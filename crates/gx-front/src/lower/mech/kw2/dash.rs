@@ -1,0 +1,96 @@
+//! Dash (CR 702.109a) and blitz (CR 702.152a): an alternative cost with a
+//! rider on the permanent the spell becomes.
+//!
+//! CR 702.109a: "Dash [cost]" means "You may cast this spell by paying
+//! [cost] rather than its mana cost," "If this spell's dash cost was paid,
+//! return the permanent this spell becomes to its owner's hand at the
+//! beginning of the next end step," and "As long as this permanent's dash
+//! cost was paid, it has haste." CR 702.152a: blitz is the same with
+//! "sacrifice the permanent this spell becomes" and "it has haste and 'When
+//! this creature dies, draw a card.'"
+//!
+//! One printed ability lowers to the alternative cost
+//! (`Casting::AlternativeCost`, by `lower::casting::alternative`, so a cost
+//! part it does not take refuses by that family's name), then the rider
+//! (`Casting::DashRider` or `Casting::BlitzRider`, which the engine reads as
+//! the spell resolves: `gx-core::control::cast::origin::rider`), and for blitz
+//! a dies trigger whose "if" is [`Cond::AltCostPaid`] (CR 603.4: the ability
+//! exists only while the blitz cost was paid; a leaves-the-battlefield
+//! trigger reads the permanent as it last existed, CR 603.10a). The wrong
+//! compiles (`cr_compile_kw2b`) drop the rider or the draw trigger.
+
+use super::super::{Refusal, args, kind, null};
+use crate::json::Value;
+use crate::toggle;
+use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::casting::Casting;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::Value as Num;
+
+/// The mechanic names this module lowers.
+pub const NAMES: [&str; 2] = ["Dash", "Blitz"];
+
+/// The abilities a printed dash or blitz ability `a` lowers to, or `None`
+/// when `a` is neither. A cost the alternative-cost family refuses, or an
+/// amount or filter on the node, refuses `engine:mechanic <name>` or that
+/// family's name.
+pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    let x = args(a);
+    let name = x.get("mechanic").and_then(Value::str)?;
+    if kind(a) != Some("Mechanic") || !NAMES.contains(&name) {
+        return None;
+    }
+    let refused = || Some(Err(format!("engine:mechanic {name}")));
+    if !null(x.get("amount")) || !null(x.get("filter")) {
+        return refused();
+    }
+    let Some(cost) = x.get("cost").filter(|c| !c.is_null()) else {
+        return refused();
+    };
+    let blitz = name == "Blitz";
+    Some(crate::lower::casting::alternative(cost).map(|c| {
+        let mut out = vec![Ability::Casting(Box::new(c))];
+        let (rider, dropped) = if blitz {
+            (Casting::BlitzRider, "blitz-rider-dropped")
+        } else {
+            (Casting::DashRider, "dash-rider-dropped")
+        };
+        if !toggle::on(dropped) {
+            out.push(Ability::Casting(Box::new(rider)));
+        }
+        if blitz && !toggle::on("blitz-draw-dropped") {
+            out.push(draw());
+        }
+        out
+    }))
+}
+
+/// Whether this module lowers mechanic `m`.
+pub fn lowers(m: &str) -> bool {
+    NAMES.contains(&m)
+}
+
+/// Blitz's "When this creature dies, draw a card", held while the blitz cost
+/// was paid (CR 702.152a, 603.4, 603.10a).
+fn draw() -> Ability {
+    Ability::Triggered {
+        event: TriggerEvent::ZoneChange {
+            from: Some(Zone::Battlefield),
+            to: Zone::Graveyard,
+            objects: Filter::SameObject(ObjRef::Source),
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![
+                Effect::Intervening(Cond::AltCostPaid),
+                Effect::Draw(PlayerSet::One(PlayerRef::You), Num::Fixed(1)),
+            ],
+        },
+    }
+}

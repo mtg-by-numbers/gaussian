@@ -76,6 +76,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-view/src/ce/riot.rs",
+        "0x7F5D",
+        "mirror of marks::link::ALT_HASTE: gx-view is below gx-core",
+    ),
+    (
+        "gx-view/src/ce/riot.rs",
         "0x7F5F",
         "mirror of marks::link::SUSPEND_HASTE: gx-view is below gx-core",
     ),

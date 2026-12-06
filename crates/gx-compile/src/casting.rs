@@ -34,6 +34,9 @@ pub const TOTAL_HOOK: bool = true;
 pub struct Rows {
     /// The records (at most [`MAX_PER_FACE`]).
     pub records: Vec<prog::Casting>,
+    /// The rider on the face's alternative cost (`prog::rider`), 0 for none
+    /// (CR 702.109a, 702.152a), served by `Program::alt_rider`.
+    pub rider: u8,
 }
 
 /// The [`Pips`] index of a coloured type: W U B R G C.
@@ -210,34 +213,12 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
-        // CR 702.51a, 702.51d: convoke pays coloured and generic mana by tapping creatures.
-        Casting::Convoke => {
-            return tap_pay(
-                rows,
-                crate::layout::types::CREATURE,
-                [1, 1, 1, 1, 1, 0, 0, 1],
-            );
-        }
-        // CR 702.126a, 702.126c: improvise pays generic mana by tapping artifacts.
-        Casting::Improvise => {
-            return tap_pay(
-                rows,
-                crate::layout::types::ARTIFACT,
-                [0, 0, 0, 0, 0, 0, 0, 1],
-            );
+        // Convoke, improvise and dash's or blitz's rider write `rows` themselves.
+        Casting::Convoke | Casting::Improvise | Casting::DashRider | Casting::BlitzRider => {
+            return pushed(x, rows);
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
-        Casting::AlternativeCost(c) => {
-            // A kicker's sacrifice leg is paid by the same stage, one leg a cast.
-            if rows
-                .records
-                .iter()
-                .any(|r| r.alternative() || r.alt.kind != 0)
-            {
-                return Err("engine:alternative cost".into());
-            }
-            alternative(c, st)?
-        }
+        Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
         // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
@@ -247,30 +228,91 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,
         // one permission a face.
-        Casting::FlashFor(m) => {
-            if rows.records.iter().any(prog::Casting::flash_for) {
-                return Err("engine:flash for count".into());
-            }
-            prog::Casting {
-                flags: flag::FLASH_FOR,
-                pips: pips_of(m)?,
-                ..Default::default()
-            }
-        }
-        Casting::OnlyAfterTurn(n) => {
-            if *n < 2 || rows.records.iter().any(|r| r.after_turn() != 0) {
-                return Err("engine:cast turn bound".into());
-            }
-            prog::Casting {
-                min_turns: *n,
-                ..Default::default()
-            }
-        }
+        Casting::FlashFor(m) => flash_for(m, rows)?,
+        Casting::OnlyAfterTurn(n) => after_turn(*n, rows)?,
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());
     }
     rows.records.push(r);
+    Ok(())
+}
+
+/// The ways to cast `x` that write `rows` themselves: convoke (CR 702.51a,
+/// 702.51d: coloured and generic mana by tapping creatures) and improvise (CR
+/// 702.126a, 702.126c: generic mana by tapping artifacts) as tap-pay records,
+/// and dash's or blitz's rider, which names the face's one alternative cost,
+/// compiled before it, and adds no record (CR 702.109a, 702.152a).
+fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
+    match x {
+        Casting::Convoke => tap_pay(
+            rows,
+            crate::layout::types::CREATURE,
+            [1, 1, 1, 1, 1, 0, 0, 1],
+        ),
+        Casting::Improvise => tap_pay(
+            rows,
+            crate::layout::types::ARTIFACT,
+            [0, 0, 0, 0, 0, 0, 0, 1],
+        ),
+        _ => rider(x, rows),
+    }
+}
+
+/// The face's one flash-for permission at the surcharge `m` (CR 601.3c,
+/// 702.8a); a second refuses `engine:flash for count`.
+fn flash_for(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::Casting, Refusal> {
+    if rows.records.iter().any(prog::Casting::flash_for) {
+        return Err("engine:flash for count".into());
+    }
+    Ok(prog::Casting {
+        flags: flag::FLASH_FOR,
+        pips: pips_of(m)?,
+        ..Default::default()
+    })
+}
+
+/// The face's one turn bound, from its caster's `n`-th turn on (CR 601.3,
+/// 117.1a); `n` below 2 or a second bound refuses `engine:cast turn bound`.
+fn after_turn(n: u8, rows: &Rows) -> Result<prog::Casting, Refusal> {
+    if n < 2 || rows.records.iter().any(|r| r.after_turn() != 0) {
+        return Err("engine:cast turn bound".into());
+    }
+    Ok(prog::Casting {
+        min_turns: n,
+        ..Default::default()
+    })
+}
+
+/// The face's one alternative cost `c` (CR 601.2b, 118.9): a second one, or
+/// one beside a kicker's sacrifice leg (paid by the same stage, one leg a
+/// cast), refuses `engine:alternative cost`.
+fn only_alternative(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    rows: &Rows,
+) -> Result<prog::Casting, Refusal> {
+    if rows
+        .records
+        .iter()
+        .any(|r| r.alternative() || r.alt.kind != 0)
+    {
+        return Err("engine:alternative cost".into());
+    }
+    alternative(c, st)
+}
+
+/// Dash's or blitz's rider `x` on the face's one alternative cost (CR
+/// 702.109a, 702.152a): a face with no alternative cost yet, or with a rider
+/// already, refuses `engine:alt rider`.
+fn rider(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
+    if rows.rider != 0 || !rows.records.iter().any(prog::Casting::alternative) {
+        return Err("engine:alt rider".into());
+    }
+    rows.rider = match x {
+        Casting::DashRider => prog::rider::DASH,
+        _ => prog::rider::BLITZ,
+    };
     Ok(())
 }
 

@@ -128,6 +128,7 @@ pub(super) mod alt_cast;
 pub(crate) mod exile_permit;
 pub(super) mod madness;
 pub(in crate::control) mod rebound;
+pub(in crate::control) mod rider;
 mod target_match;
 pub(in crate::control) mod top_permit;
 mod turn_permit;

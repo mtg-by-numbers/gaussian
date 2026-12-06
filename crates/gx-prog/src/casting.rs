@@ -80,6 +80,18 @@ pub mod flag {
     pub const TARGETS_MATCH: u16 = 32768;
 }
 
+/// The rider on a face's one alternative cost (`Program::alt_rider`): what a
+/// permanent its spell, cast for that cost, became has and does (CR 702.109a,
+/// 702.152a). 0 is none.
+pub mod rider {
+    /// Dash: haste, and it returns to its owner's hand at the beginning of the
+    /// next end step (CR 702.109a).
+    pub const DASH: u8 = 1;
+    /// Blitz: haste, and it is sacrificed at the beginning of the next end
+    /// step (CR 702.152a).
+    pub const BLITZ: u8 = 2;
+}
+
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
 /// (bits 0 to 9; CR 702.33a-f).
 pub mod kick {

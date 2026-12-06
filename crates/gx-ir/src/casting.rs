@@ -95,4 +95,17 @@ pub enum Casting {
     /// only when the permission is used ("You may cast this spell as though
     /// it had flash if you pay {2} more to cast it").
     FlashFor(Pips),
+    // Rules chunk r33 (IR 199, D-LABEL)
+    /// CR 702.109a: dash's rider on the face's one alternative cost: "If
+    /// this spell's dash cost was paid, return the permanent this spell
+    /// becomes to its owner's hand at the beginning of the next end step"
+    /// and "As long as this permanent's dash cost was paid, it has haste".
+    /// The cost itself is the face's [`Casting::AlternativeCost`].
+    DashRider,
+    /// CR 702.152a: blitz's rider on the face's one alternative cost: "If
+    /// this spell's blitz cost was paid, sacrifice the permanent this spell
+    /// becomes at the beginning of the next end step" and "As long as this
+    /// permanent's blitz cost was paid, it has haste"; its "When this
+    /// creature dies, draw a card" is a triggered ability of its own.
+    BlitzRider,
 }

@@ -42,6 +42,16 @@ impl DivBook {
         Self::build(divide, false)
     }
 
+    /// Card 4 is "you may pay {0}" (a plain pay ask, no `PAY_UNLESS` bit).
+    fn plain_pay() -> Self {
+        let mut b = Self::build(0, true);
+        b.ops[0] = Op::ZERO;
+        let n = gx_prog::op::assemble("PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nRET", &mut b.ops)
+            .expect("assemble");
+        b.ops.truncate(n);
+        b
+    }
+
     fn build(divide: u16, unless: bool) -> Self {
         let mut ops = vec![Op::ZERO; 4];
         let text = if unless {
@@ -302,4 +312,42 @@ fn an_unless_ask_is_posed_as_unless_with_pay_and_decline() {
         "PAY then DECLINE: {opts:016x?}"
     );
     assert_eq!(unpack(opts[0]).act, act::PAY);
+}
+
+/// CR 118.1, 608.2c: a spell's own "you may pay" ask is gorge's `unless_pay`
+/// mode pick: options MODE 0 (pay) then MODE 1 (decline), purpose 0, not YES / NO.
+#[test]
+fn a_spells_may_pay_ask_is_posed_as_modes() {
+    let book = DivBook::plain_pay();
+    let trace = with_session(&book, |sess, o| {
+        let d = advance_to(sess, o, |s, d| {
+            d.topic == Topic::YesNo && s.is_spell_pay_ask(d)
+        });
+        assert!(!sess.is_unless_ask(&d));
+        sess.handle_decision(d).expect("pay ask");
+        assert!(!sess.stopped, "stopped: {}", sess.out.trace);
+        sess.out.trace.clone()
+    });
+    let ds: Vec<_> = trace
+        .lines()
+        .filter_map(|l| match parse_line(l) {
+            Ok(Record::Decision(r)) if r.kind == kind::CHOOSE && r.purpose == 0 => Some(r),
+            _ => None,
+        })
+        .collect();
+    let d = ds
+        .iter()
+        .find(|r| {
+            options_of(&trace, r.k)
+                .iter()
+                .all(|&c| unpack(c).act == act::MODE)
+        })
+        .unwrap_or_else(|| panic!("a MODE decision: {trace}"));
+    let opts = options_of(&trace, d.k);
+    assert_eq!(opts.len(), 2, "{opts:016x?}");
+    assert_eq!(
+        opts.iter().map(|&c| unpack(c).x).collect::<Vec<_>>(),
+        vec![0, 1],
+        "MODE 0 (pay), MODE 1 (decline)"
+    );
 }
