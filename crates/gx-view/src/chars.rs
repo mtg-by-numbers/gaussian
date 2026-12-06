@@ -8,9 +8,10 @@
 //! first, 613.3; then timestamp, 613.7), is applied to its members in R.
 //! R is the slots whose dirty facets meet [`SLOT_INPUTS`]. It is every slot
 //! (the full-R fallback) on a first build, when `ce`'s entry set changed,
-//! when a dirty slot is the source of an entry that reaches other objects,
-//! and while an entry that removes abilities is live (whose sources must be
-//! walked for 613.6). An effect that started in an earlier layer keeps
+//! and when a dirty slot is the source of an entry that reaches other
+//! objects. While an entry that removes abilities is live it is every slot an
+//! entry can reach, sources included (they must be walked for 613.6; 06 "A
+//! live removal of abilities"). An effect that started in an earlier layer keeps
 //! applying to the same objects even if its ability is gone (613.6, one
 //! started bit per effect id); a static whose ability is gone before its
 //! first layer is dormant.
