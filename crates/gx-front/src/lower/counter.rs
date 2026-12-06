@@ -22,7 +22,7 @@ use gx_ir::effect::{Counter, Effect};
 pub const KINDS: &[&str] = &["Operation::Counter", "ObjectKind::Spell"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "counter/1";
+pub const VERSION: &str = "counter/2";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -90,6 +90,18 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         "ChargeCounter" => Ok(Counter::Charge),
         // CR 306.5b, 122.1: the loyalty lane (`lanes::m1p_loyalty`) owns the kind.
         "LoyaltyCounter" => Ok(Counter::Loyalty),
-        _ => Err(format!("CounterName::{name}")),
+        // CR 122.1: a kind with no rules meaning of its own, by its index.
+        _ => plain(name).ok_or_else(|| format!("CounterName::{name}")),
     }
+}
+
+/// The [`Counter::Plain`] the parser's counter name `name` is, if its kind
+/// has no rules meaning of its own (CR 122.1; `gx_ir::effect::PLAIN_COUNTERS`).
+pub(crate) fn plain(name: &str) -> Option<Counter> {
+    let base = name.strip_suffix("Counter")?;
+    let i = gx_ir::effect::PLAIN_COUNTERS
+        .iter()
+        .position(|n| *n == base)?;
+    let i = u8::try_from(i).ok()?;
+    gx_ir::effect::plain_counter_id(i).map(|_| Counter::Plain(i))
 }

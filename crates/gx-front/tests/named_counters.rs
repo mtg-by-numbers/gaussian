@@ -187,6 +187,49 @@ fn the_m1p_named_counters_lower_to_their_kinds() {
     }
 }
 
+/// CR 122.1: a name in the list of counters with no rules meaning of their own
+/// lowers to its `Plain` index, as an effect and as a cost removal; a counter
+/// with a rule of its own keeps its refusal by name.
+#[test]
+fn the_plain_counters_lower_to_their_index() {
+    for (name, want) in [
+        ("OilCounter", Counter::Plain(0)),
+        ("SporeCounter", Counter::Plain(2)),
+    ] {
+        let kind = format!(r#"{{"Named":"{name}"}}"#);
+        let Ability::Activated { body, .. } = activated(&activation(&[], &put_effect(&kind, 1)))
+        else {
+            unreachable!()
+        };
+        let [Effect::AddCounters { counter, .. }] = body.effects.as_slice() else {
+            panic!("{name}: one add counters: {:?}", body.effects);
+        };
+        assert_eq!(*counter, want, "{name} put");
+        let a = activated(&activation(
+            &[format!(
+                r#"{{"RemoveCounters":{{"removals":[{}]}}}}"#,
+                removal(&kind, 3)
+            )],
+            BODY,
+        ));
+        assert_eq!(
+            cost_of(&a).parts,
+            vec![CostPart::RemoveCounters {
+                from: ObjRef::Source,
+                counter: Some(want),
+                count: Num::Fixed(3),
+            }],
+            "{name} remove"
+        );
+    }
+    for name in ["Shield", "Finality", "Time", "Flying", "Poison", "Rad"] {
+        assert!(
+            !gx_ir::effect::PLAIN_COUNTERS.contains(&name),
+            "{name} has a rule of its own"
+        );
+    }
+}
+
 /// CR 122.1: a gold counter removed as a cost by the ability's controller (the
 /// real card's `player`, `Exactly` count) keeps the kind and the count.
 #[test]

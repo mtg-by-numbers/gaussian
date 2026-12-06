@@ -65,6 +65,7 @@ impl<G: Layout> Game<G> {
                 .iter()
                 .map(|(k, v)| (k.to_string(), *v))
                 .chain(program::keyword_counters(mutation))
+                .chain(plain_counters())
                 .collect(),
             staged: vec![Event::ZERO; G::SLOTS / 2].into_boxed_slice(),
             payload: vec![0u16; 1024].into_boxed_slice(),
@@ -392,4 +393,15 @@ impl<G: Layout> Game<G> {
         r.header.seat_fields[3] = seat;
         self.touched(None, None, facet::TURN | facet::CONTROL | facet::TURN_PLAN);
     }
+}
+
+/// The scenario names of the counters with no rules meaning of their own
+/// (CR 122.1): `oil`, `quest`, ..., each the kind's counter-pool id.
+fn plain_counters() -> impl Iterator<Item = (String, u8)> {
+    gx_front::ir::effect::PLAIN_COUNTERS
+        .iter()
+        .zip(0u8..)
+        .filter_map(|(n, i)| {
+            gx_front::ir::effect::plain_counter_id(i).map(|id| (n.to_lowercase(), id))
+        })
 }
