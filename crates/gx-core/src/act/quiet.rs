@@ -123,3 +123,32 @@ where
             .map_err(ActError::Trigger)?;
     }
 }
+
+/// CR 509.3e: the count rows of the attackers that lost a blocker in this
+/// batch (it left the battlefield, phased out, or stopped being a creature),
+/// emitted and observed (phase 4) like the combat check's rows.
+pub(super) fn blockers_fell<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
+    (rows, batch, pay): (&[Event], u16, Pay<'_>),
+    (before, matches): (
+        &crate::control::combat::count::Counts,
+        &mut crate::trigger::Matches,
+    ),
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    // Engine point (CR 509.3e): a departed blocker stages no count row.
+    if gx_state::mutant::on("departed-blocker-count-unstaged") {
+        return Ok(());
+    }
+    let mut out = [Event::ZERO; crate::control::combat::count::CAP];
+    let seat = crate::control::step::active(g);
+    let k = before.changes(g, rows, seat, &mut out);
+    let Some(fell) = out.get(..k).filter(|x| !x.is_empty()) else {
+        return Ok(());
+    };
+    emit_rows::<J, L, G>(g, d, log, fell, batch, pay)?;
+    crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (fell, &[]), batch, matches)
+        .map_err(ActError::Trigger)
+}

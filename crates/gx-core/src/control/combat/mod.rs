@@ -50,6 +50,7 @@ pub mod attack;
 mod attack_ext;
 pub mod block;
 mod checks;
+pub mod count;
 pub mod damage;
 pub mod declared;
 pub(crate) mod defended;
