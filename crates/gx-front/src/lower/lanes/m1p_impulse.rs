@@ -239,7 +239,9 @@ fn permission_of(inst: &Value) -> Option<&Value> {
     if kind(change) != Some("PlayerRule") {
         return None;
     }
-    args(change).get("PlayPermission")
+    args(change)
+        .get("PlayPermission")
+        .filter(|p| crate::lower::play::bare(p))
 }
 
 /// Whether the permission's cards are the result `r` of the exile before it.

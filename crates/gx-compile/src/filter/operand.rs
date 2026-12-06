@@ -36,7 +36,7 @@ pub(super) fn place(
         _ if site == Site::Routine => super::operand_reg::compile(v, sx)?,
         // CR 107.3a: a count of objects, or arithmetic over reads.
         Value::Count(_) | Value::Expr(_) => super::operand_read::compile(v, site, st)?,
-        Value::Bound(_) | Value::Kicks | Value::Share(_) | Value::Fixed(_) => {
+        Value::Bound(_) | Value::Kicks | Value::Share(_) | Value::Fixed(_) | Value::When(..) => {
             return Err(NUMBER.into());
         }
     };

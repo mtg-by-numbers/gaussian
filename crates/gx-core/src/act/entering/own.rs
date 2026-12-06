@@ -99,9 +99,7 @@ pub(super) fn entering_move<G: EmitStore + ?Sized>(
 
 /// Whether the entry `e` of the object in slot `si` moved by `ev` enters
 /// tapped (CR 614.1d, 614.1c, 614.12, 707.2): always, or when its condition
-/// holds for the controller it will have, `chars` pulled first. For
-/// `Cause::Create`, the slot is still free so the entering controller comes
-/// from `(ev.b >> 24) as u8`.
+/// holds ([`holds`]).
 fn tapped<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -117,6 +115,23 @@ where
     if e.flags & flags::TAPPED_IF == 0 {
         return Ok(false);
     }
+    holds(g, d, pcx, &e.conds, (si, ev))
+}
+
+/// Whether every test of `conds` holds for the object in slot `si` moved by
+/// `ev`, read as it would enter (CR 614.12): for the controller it will
+/// have, `chars` pulled first. For `Cause::Create`, the slot is still free so
+/// the entering controller comes from `(ev.b >> 24) as u8`.
+fn holds<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    conds: &[gx_prog::spell::Cond],
+    (si, ev): (usize, &Event),
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let create = ev.cause == Cause::Create as u8;
     let ctl = if create {
@@ -134,7 +149,7 @@ where
     };
     let from = if create { 0 } else { ev.a };
     let mut all = true;
-    for c in &e.conds {
+    for c in conds {
         all = all && crate::trigger::cond::holds(g, &*d, pcx.prog, c, ctl, from, None);
     }
     Ok(all)
@@ -203,6 +218,16 @@ where
     };
     for k in 0..2 {
         if let Some((id, n)) = e.counter(k, x) {
+            // CR 608.2c, 614.12: a conditional pair 1 ("if it was kicked, it
+            // enters with two +1/+1 counters") is added only when its test
+            // holds as it would enter.
+            if k == 1
+                && e.pair1_if.kind != gx_prog::spell::cond::NONE
+                && !gx_state::mutant::on("enter-pair1-if-ignored")
+                && !holds(g, d, pcx, core::slice::from_ref(&e.pair1_if), (si, ev))?
+            {
+                continue;
+            }
             grant::add_counter(acc, id, u16::from(n))?;
         }
     }

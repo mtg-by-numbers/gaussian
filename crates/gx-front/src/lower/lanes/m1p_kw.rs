@@ -3,7 +3,7 @@
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | a `Static` of the source alone, `CharacteristicDefining` with the keyword `Changeling` and exactly the one change `CreatureTypes` `Set` `All` | `Keyword::Changeling` | 702.73a, 604.3, 205.3m |
+//! | a `Static` of the source alone, `CharacteristicDefining` with the keyword `Changeling` and exactly the one change `AllCreatureTypes` | `Keyword::Changeling` | 702.73a, 604.3, 205.3m |
 //! | a `Static` of the source alone, `CharacteristicDefining` with the keyword `Devoid` and exactly the one change `Colors` `Set` of no colour | `Keyword::Devoid` | 702.114a, 604.3, 105.2c |
 //! | `Keyword` `HexproofFrom` of `Objects` of one quality (a colour, a card type, a subtype...) | `Keyword::HexproofFrom(filter)` | 702.11d |
 //!
@@ -57,9 +57,10 @@ fn changeling(x: &Value) -> Answer<Ability> {
     }
     let ok = statics::scope(x.get("affected")?) == Ok(Scope::This)
         && matches!(x.get("changes").and_then(Value::arr), Some([c])
-            if kind(c) == Some("CreatureTypes")
-                && args(c).get("mode").and_then(Value::str) == Some("Set")
-                && args(c).get("types").and_then(Value::str) == Some("All"));
+            if kind(c) == Some("AllCreatureTypes")
+                || (kind(c) == Some("CreatureTypes")
+                    && args(c).get("mode").and_then(Value::str) == Some("Set")
+                    && args(c).get("types").and_then(Value::str) == Some("All")));
     Some(if ok {
         statics::check_keys(x, &["kind", "affected", "changes"])
             .map(|()| Ability::Keyword(Keyword::Changeling))

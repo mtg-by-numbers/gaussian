@@ -374,6 +374,10 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
         Some("DealDamage" | "DealDamageWith") => {
+            // Further parts are `effects_of`'s (`parts::deal_damage_parts`).
+            if !empty(a.get("additional")) {
+                return Err(shape("damage parts"));
+            }
             let source = match field(a, "source") {
                 s if kind(s) == Some("EventSubject") && super::evsubj::in_body() => {
                     ObjRef::EventSubject
@@ -448,7 +452,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     })
 }
 
-/// CR 120.4a: a `DealDamageWith` whose `ExcessTo` rider sends the part above
+/// CR 120.4a: a `DealDamage` whose `ExcessTo` rider sends the part above
 /// lethal damage to the damaged creature's controller. The recipient must be
 /// one target object and the rider's `ControllerOf` must name that same
 /// target; any other rider shape is refused.

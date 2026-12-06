@@ -4,9 +4,11 @@
 //! activate for each <filter>" modifier (CR 601.2f, 118.7) onto
 //! [`gx_ir::cost::CostPart::ReduceGenericEach`].
 //!
-//! The release writes the condition two ways: "you control N or more X" as a
-//! `Controls` over a filter and a minimum, and "you control N or more
-//! permanents" as a `Compare` of a `CountObjects` with a constant. Both mean
+//! The release writes the condition two ways: "you control N or more X" as
+//! the count of one player's battlefield at least a constant
+//! (`flow::controls`; `Controls` until schema 238), and "you control N or more
+//! permanents" as a `Compare` of a `CountObjects` over the shared battlefield
+//! with a constant. Both mean
 //! one thing to the engine's `leg::REQUIRES_CONTROL`: the activator controls
 //! at least `n` phased-in permanents that pass a filter it counts with the
 //! controller and the zone already added, and tests only a card type, a
@@ -138,19 +140,19 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
 /// The condition `c` as the engine's [`ActCond`].
 fn cond(c: &Value) -> Result<ActCond, Refusal> {
     let a = args(c);
-    match kind(c) {
-        // "You control N or more <filter>" (CR 109.5, 602.5b).
-        Some("Controls") => {
-            if kind(field(a, "player")) != Some("AbilityController") {
-                return Err(shape("activation limits"));
-            }
-            let n = count(field(a, "minimum").int())?;
-            let f = filter(field(a, "filter"))?;
-            Ok(ActCond::Controls {
-                n,
-                filter: counted(f)?,
-            })
+    // "You control N or more <filter>" (CR 109.5, 602.5b).
+    if let Some(v) = crate::lower::flow::controls(c) {
+        if kind(v.player) != Some("AbilityController") {
+            return Err(shape("activation limits"));
         }
+        let n = count(Some(v.minimum))?;
+        let f = filter(v.filter)?;
+        return Ok(ActCond::Controls {
+            n,
+            filter: counted(f)?,
+        });
+    }
+    match kind(c) {
         // A count compared with a constant, over a zone of permanents.
         Some("Compare") => count_cond(a),
         // "Activate only during your turn" (CR 602.5b, 102.1).

@@ -457,8 +457,10 @@ where
 }
 
 /// The amount of a counted entry (CR 122.6, 614.1c, 614.12): the objects
-/// passing `c`'s filter (a graveyard its controller owns), counted before the
-/// batch is written, so the entering object itself is never one of them. The
+/// passing `c`'s filter (a graveyard its controller owns, or the
+/// battlefield), counted before the batch is written, so the entering object
+/// itself is never one of them; with `c.cmp` of `counted::MAX_POWER` the
+/// greatest power among them, 0 for none (CR 208.1). The
 /// controller is the one the object enters under: the resolving spell's from
 /// the stack, the creator of a `Cause::Create` token. Saturates at `u16::MAX`.
 #[cold]
@@ -502,7 +504,13 @@ where
             &chars::candidate(pcx.prog, &e, o, &c.filter, Some(s)),
             &cx,
         ) {
-            n += 1;
+            n = if c.cmp == gx_prog::enter::counted::MAX_POWER
+                && !gx_state::mutant::on("enter-counted-max-is-count")
+            {
+                n.max(u32::try_from(chars::power(&v, i).unwrap_or(0)).unwrap_or(0))
+            } else {
+                n + 1
+            };
         }
     }
     Ok(u16::try_from(n).unwrap_or(u16::MAX))

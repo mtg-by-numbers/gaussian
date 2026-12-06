@@ -71,12 +71,40 @@ const TYPES_OF: [u16; 5] = [
     ty::PLANESWALKER,
 ];
 
-/// A permanent that grants one permission: its object and rule.
+/// A permanent that grants one permission: its object, and its rule by place
+/// in the program (the `idx`th player rule of `(card, face)`), with the
+/// rule's kind and count kept beside it for the walks that test only those.
+/// A copy of the rule would carry its whole filter, so [`Permits::NONE`] would
+/// be kilobytes zeroed at every listing.
 #[derive(Clone, Copy)]
 struct Src {
     obj: ObjRef,
     seat: u8,
-    rule: PlayerRule,
+    kind: u8,
+    n: u8,
+    face: u8,
+    idx: u8,
+    card: u16,
+}
+
+impl Src {
+    const NONE: Src = Src {
+        obj: ObjRef::NONE,
+        seat: 0,
+        kind: kind::NONE,
+        n: 0,
+        face: 0,
+        idx: 0,
+        card: 0,
+    };
+
+    /// The rule this permission grants, read from the program that listed
+    /// it (a rule the program no longer has grants nothing).
+    fn rule<'p>(&self, prog: &'p dyn Program) -> &'p PlayerRule {
+        prog.player_rules(self.card, self.face)
+            .get(usize::from(self.idx))
+            .unwrap_or(&PlayerRule::NONE)
+    }
 }
 
 /// The play permissions `seat` has now, one per rule of its permanents
@@ -89,11 +117,7 @@ pub(super) struct Permits {
 impl Permits {
     const NONE: Permits = Permits {
         n: 0,
-        src: [Src {
-            obj: ObjRef::NONE,
-            seat: 0,
-            rule: PlayerRule::NONE,
-        }; MAX],
+        src: [Src::NONE; MAX],
     };
 
     /// The permissions of `seat`: one walk of the battlefield over phased-in
@@ -134,26 +158,38 @@ impl Permits {
                 slot: si,
                 incarnation: s.incarnation,
             };
-            for rule in list.iter().filter(|x| kind::is_permit(x.kind)) {
-                if let Some(at) = out.src.get_mut(out.n) {
-                    *at = Src {
-                        obj,
-                        seat,
-                        rule: *rule,
-                    };
-                    out.n += 1;
-                }
-            }
+            out.add(obj, seat, (card, face), list);
         }
         out
     }
 
+    /// Keeps each permission among `list`, the player rules of `(card, face)`
+    /// on the permanent `obj`, by its place in the list; past [`MAX`]
+    /// sources the rest are dropped.
+    fn add(&mut self, obj: ObjRef, seat: u8, (card, face): (u16, u8), list: &[PlayerRule]) {
+        for (i, rule) in list.iter().enumerate() {
+            let Ok(idx) = u8::try_from(i) else { break };
+            if !kind::is_permit(rule.kind) {
+                continue;
+            }
+            if let Some(at) = self.src.get_mut(self.n) {
+                *at = Src {
+                    obj,
+                    seat,
+                    kind: rule.kind,
+                    n: rule.n,
+                    face,
+                    idx,
+                    card,
+                };
+                self.n += 1;
+            }
+        }
+    }
+
     /// The permissions of kind `k`.
     fn of_kind(&self, k: u8) -> impl Iterator<Item = &Src> {
-        self.src
-            .iter()
-            .take(self.n)
-            .filter(move |s| s.rule.kind == k)
+        self.src.iter().take(self.n).filter(move |s| s.kind == k)
     }
 
     fn any(&self, k: u8) -> bool {
@@ -327,12 +363,12 @@ pub(super) fn push<
         };
         let rules = p
             .of_kind(kind::PLAY_FROM_TOP)
-            .filter(|s| passes(prog, seat, card, &s.rule));
+            .filter(|s| passes(prog, seat, card, s.rule(prog)));
         let mut any = false;
         let mut hit = false;
         for s in rules {
             hit = true;
-            any |= s.rule.n & permit::ANY_MANA != 0;
+            any |= s.n & permit::ANY_MANA != 0;
         }
         // The wrong engine offers the card whatever the filter says.
         let hit = hit || gx_state::mutant::on("permit-top-ignores-filter");
@@ -351,7 +387,7 @@ pub(super) fn push<
         };
         if !p
             .of_kind(kind::CAST_FROM_HAND_FREE)
-            .any(|s| passes(prog, seat, card, &s.rule))
+            .any(|s| passes(prog, seat, card, s.rule(prog)))
         {
             return true;
         }
@@ -493,7 +529,7 @@ pub(in crate::control::cast) fn any_mana<
     let prog = cx.env.derive.prog;
     let any = p
         .of_kind(kind::PLAY_FROM_TOP)
-        .any(|s| s.rule.n & permit::ANY_MANA != 0 && passes(prog, caster, card, &s.rule));
+        .any(|s| s.n & permit::ANY_MANA != 0 && passes(prog, caster, card, s.rule(prog)));
     Ok(if any { generic(t) } else { t })
 }
 
@@ -517,7 +553,7 @@ pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         && let Some(x) = r.slots.get(usize::from(s))
         && land(x.card)
         && p.of_kind(kind::PLAY_FROM_TOP)
-            .any(|s| passes(prog, seat, x.card, &s.rule))
+            .any(|s| passes(prog, seat, x.card, s.rule(prog)))
     {
         walk.insert(s);
     }
@@ -578,7 +614,7 @@ pub(in crate::control) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let mut batch = None;
     for src in p
         .of_kind(kind::PLAY_FROM_TOP)
-        .filter(|s| s.rule.n & permit::LOOK != 0)
+        .filter(|s| s.n & permit::LOOK != 0)
     {
         let r = cx.g.regions();
         let top = zone::segment(
@@ -615,4 +651,69 @@ pub(in crate::control) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         cx.emit(&Event::new(K::LookAt, b).with_a(obj.to_u32()).with_b(mask))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_prog::filter::Filter;
+    use gx_view::ce::part::{Face, Part, Static};
+
+    const fn rule(kind: u8, n: u8, needs: u16) -> PlayerRule {
+        let filter = Filter {
+            needs,
+            ..Filter::ANY
+        };
+        PlayerRule { kind, n, filter }
+    }
+
+    /// Card 3's face 1: a rule that is not a permission, then two that are,
+    /// with filters unlike each other's and [`Filter::ANY`].
+    const RULES: [PlayerRule; 3] = [
+        rule(kind::NO_MAX_HAND, 0, 0),
+        rule(kind::PLAY_FROM_TOP, permit::LOOK | permit::ANY_MANA, 1),
+        rule(kind::CAST_FROM_HAND_FREE, 0, 2),
+    ];
+
+    struct Stub;
+
+    impl Program for Stub {
+        fn face(&self, _: u16, _: u8) -> Face {
+            Face::default()
+        }
+        fn statics(&self, _: u16, _: u8) -> &[Static] {
+            &[]
+        }
+        fn part(&self, _: u16, _: u8) -> Option<Part> {
+            None
+        }
+        fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
+            if (card, face) == (3, 1) { &RULES } else { &[] }
+        }
+    }
+
+    /// A permission reads its rule from the program by place, the very rule
+    /// the program holds; one the program lacks grants nothing; and a source
+    /// carries no filter.
+    #[test]
+    fn a_permit_reads_its_rule_from_the_program() {
+        let obj = ObjRef {
+            slot: 9,
+            incarnation: 4,
+        };
+        let list = Stub.player_rules(3, 1);
+        let mut p = Permits::NONE;
+        p.add(obj, 2, (3, 1), list);
+        assert_eq!(p.n, 2, "the two play permissions, not the other rule");
+        let top = p.of_kind(kind::PLAY_FROM_TOP).next().unwrap();
+        assert_eq!((top.obj, top.seat, top.n), (obj, 2, RULES[1].n));
+        assert!(core::ptr::eq(top.rule(&Stub), &list[1]));
+        let free = p.of_kind(kind::CAST_FROM_HAND_FREE).next().unwrap();
+        assert!(core::ptr::eq(free.rule(&Stub), &list[2]));
+        assert_eq!((*top.rule(&Stub), *free.rule(&Stub)), (RULES[1], RULES[2]));
+        assert!(!p.any(kind::PLAY_FROM_GRAVE_PER_TYPE));
+        let gone = Src { card: 7, ..*top };
+        assert_eq!(*gone.rule(&Stub), PlayerRule::NONE);
+        assert!(core::mem::size_of::<Src>() <= 16);
+    }
 }

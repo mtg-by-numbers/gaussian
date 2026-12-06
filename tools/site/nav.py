@@ -72,6 +72,7 @@ TITLES = {
     "hld/24-queue-runbook.md": "Queue runbook",
     "hld/25-coverage.md": "Coverage",
     "hld/26-policies.md": "Policies",
+    "hld/27-canon-contract.md": "Canon contract",
     "blog/README.md": "All articles",
     "blog/00-series-map.md": "The crate map",
     "blog/01-gorge-lessons.md": "Lessons from gorge",
@@ -112,7 +113,7 @@ HLD_GROUPS = [
     ("Start", ["00-invariants", "00-decisions", "00-overview"]),
     ("Engine core", ["01", "02", "03", "04", "05"]),
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
-    ("Proof and speed", ["12", "14", "16", "19", "25"]),
+    ("Proof and speed", ["12", "14", "16", "19", "25", "27"]),
     ("Serving", ["17", "18", "20", "21", "22", "26"]),
     ("Landing", ["23", "24"]),
 ]

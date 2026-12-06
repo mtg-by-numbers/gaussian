@@ -364,6 +364,9 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok(format!("r{d}"))
         }
         Value::Share(i) => damage::share(*i, t),
+        // Only an entry's counter amount reads a conditional number
+        // (`crate::enter`).
+        Value::When(..) => Err("engine:conditional amount".into()),
     }
 }
 

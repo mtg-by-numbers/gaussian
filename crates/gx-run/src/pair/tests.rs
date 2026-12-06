@@ -150,3 +150,107 @@ fn hbot_tree_walks_with_hbot() {
     }
     panic!("the -hbot tree answered as the heuristic-walk tree at seeds {SEEDS:?}");
 }
+
+/// `pair` over `args` with `--commit test`, the result at `out`; its text.
+fn run_to(args: &[&str], out: &str) -> String {
+    let mut argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+    argv.extend(["--commit", "test", "--out", out].map(str::to_owned));
+    crate::pair::run(&argv, &Policies::builtin()).expect("the run succeeds");
+    std::fs::read_to_string(out).expect("the result file")
+}
+
+/// C06: over a seed's four rotations every listed arm takes every seat once,
+/// and rotation 0 seats the arms in listed order.
+#[test]
+fn every_listed_arm_sits_at_every_seat() {
+    use crate::pair::seats::{listed_at, seat_of};
+    for i in 0..4 {
+        let mut seats: Vec<usize> = (0..4).map(|r| seat_of(i, r)).collect();
+        seats.sort_unstable();
+        assert_eq!(seats, [0, 1, 2, 3], "arm {i}");
+        assert_eq!(seat_of(i, 0), i);
+        for r in 0..4 {
+            assert_eq!(listed_at(seat_of(i, r), r), i, "arm {i} rotation {r}");
+        }
+    }
+}
+
+/// C06: `--seats` takes exactly four names and no two-arm flag, and its
+/// default result path names the four arms.
+#[test]
+fn seats_takes_four_names_and_no_two_arm_flag() {
+    let parse = |args: &[&str]| {
+        let argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        crate::pair::parse(&argv)
+    };
+    let base = ["--seeds", "1..2", "--commit", "x"];
+    let ok = parse(&[&base[..], &["--seats", "a,b,c,d"]].concat()).expect("four names parse");
+    assert_eq!(
+        ok.out_path().expect("a default path"),
+        std::path::PathBuf::from("target/pair/seats-a-b-c-d-1-2.json")
+    );
+    for bad in [
+        &["--seats", "a,b,c"][..],
+        &["--seats", "a,b,,d"],
+        &["--seats", "a,b,c,d,e"],
+        &["--seats", "a,b,c,d", "--candidate", "a"],
+        &["--seats", "a,b,c,d", "--self-check", "a"],
+    ] {
+        assert!(parse(&[&base[..], bad].concat()).is_err(), "{bad:?}");
+    }
+}
+
+/// C06: one arm at every seat scores every arm exactly the null with no
+/// width (the run's own check fails otherwise), in a document of its kind.
+#[test]
+fn one_arm_at_every_seat_scores_exactly_the_null() {
+    let text = run_to(
+        &["--seats", "hbot,hbot,hbot,hbot", "--seeds", "1..2"],
+        "target/pair-tests/seats-self.json",
+    );
+    assert!(text.contains("\"kind\": \"seats\""), "{text}");
+    assert_eq!(
+        text.matches("\"win_share\": {\"mean\": 0.25, \"lo\": 0.25, \"hi\": 0.25,")
+            .count(),
+        4,
+        "{text}"
+    );
+    assert_eq!(
+        text.matches("\"place\": {\"mean\": 2.5, \"lo\": 2.5, \"hi\": 2.5,")
+            .count(),
+        4,
+        "{text}"
+    );
+    assert!(text.contains("\"games\": 8,"), "{text}");
+}
+
+/// C06: a four-arm run is a function of its arguments: the same seeds give
+/// the same bytes, and each seed's four win shares sum to 1.
+#[test]
+fn a_four_arm_run_repeats_byte_for_byte() {
+    let args = [
+        "--seats",
+        "hbot,heuristic,search-tree-4,hbot",
+        "--seeds",
+        "1..1",
+        "--cap",
+        "4000",
+    ];
+    let out = "target/pair-tests/seats-repeat.json";
+    let one = run_to(&args, out);
+    let two = run_to(&args, out);
+    assert_eq!(one, two);
+    assert!(one.contains("\"stalled\": 0,"), "{one}");
+    let blocks: f64 = one
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("\"blocks\": {\"win_share\": ["))
+        .map(|rest| {
+            rest.split(']')
+                .next()
+                .unwrap_or("")
+                .parse::<f64>()
+                .expect("one block")
+        })
+        .sum();
+    assert!((blocks - 1.0).abs() < 1e-12, "{one}");
+}

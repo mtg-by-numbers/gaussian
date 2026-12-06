@@ -108,7 +108,8 @@ fn prevent_damage(a: &Value) -> bool {
         return false;
     }
     let op = field(args(one), "operation");
-    kind(op) == Some("ModifyEvent") && field(args(op), "change").str() == Some("PreventDamage")
+    kind(op) == Some("ModifyEvent")
+        && crate::lower::replace::prevents_all(field(args(op), "change"))
 }
 
 /// One `ObjectFilter`: "attacking you" (CR 508.1b), else `None` for today's

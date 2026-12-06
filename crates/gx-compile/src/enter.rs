@@ -11,6 +11,11 @@
 //! with no rules meaning (CR 614.12b, 607.2f) sets its choice flag; a face
 //! that chooses two different things refuses `engine:enter choices`.
 //!
+//! A conditional counter amount (`Value::When`: "if it was kicked, it enters
+//! with two +1/+1 counters", CR 702.33d, 608.2c) folds its condition the
+//! same way into counter pair 1's test ([`Rows::pair1_if`]); the amount is a
+//! constant.
+//!
 //! An entry that is tapped when a condition holds ("enters tapped unless you
 //! control ...", CR 614.1c) folds its condition into one
 //! [`gx_prog::spell::Cond`] exactly as a trigger's intervening "if" does
@@ -24,7 +29,7 @@ use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::routine::{set_filter, trigger_cond};
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{Choose, Entry, Grant as IrGrant};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
 use gx_prog::enter::{Grant, grant_flags};
@@ -55,6 +60,9 @@ pub struct Rows {
     /// [`gx_prog::enter::flags::CHOOSE_TYPE`], `CHOOSE_COLOUR` or
     /// `CHOOSE_WORD`; at most one choice per face.
     pub choose: Option<Choose>,
+    /// Counter pair 1 is added only when this test holds as it enters
+    /// ([`gx_prog::enter::Entry::pair1_if`]; CR 608.2c, 614.1c, 614.12).
+    pub pair1_if: Option<Cond>,
     /// It has an echo trigger ([`is_echo`]): its echo is due whenever it
     /// comes under a player's control (CR 702.30a,
     /// [`gx_prog::enter::flags::ECHO`]).
@@ -115,6 +123,7 @@ impl Rows {
             // CR 208.2b: no gx_ir entry carries a size choice yet.
             sizes: [None; 2],
             riot: self.choose == Some(Choose::Riot),
+            pair1_if: self.pair1_if.unwrap_or(Cond::NONE),
         }
     }
 }
@@ -145,8 +154,19 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     }
     for (k, n) in &e.counters {
         let id = counter_id(*k)?;
+        if let Value::When(c, n) = n {
+            gated(rows, id, c, n, st)?;
+            continue;
+        }
         if let Value::Count(set) = n {
-            counted(rows, id, set, st)?;
+            counted(rows, id, set, st, gx_prog::enter::counted::COUNT)?;
+            continue;
+        }
+        // CR 208.1, 614.12: "the greatest power among other creatures you control".
+        if let Value::Expr(x) = n
+            && let gx_ir::arith::Expr::Most(gx_ir::filter::Prop::Power, set) = &**x
+        {
+            counted(rows, id, set, st, gx_prog::enter::counted::MAX_POWER)?;
             continue;
         }
         let (n, x) = match n {
@@ -172,30 +192,42 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
 }
 
 /// Counter pair 0 of `rows` counts the cards of a graveyard its controller
-/// owns that pass the set's filter (CR 122.6, 614.1c, 614.12). Another zone,
-/// another player's graveyard, an excluded object or a filter that reads the
-/// source's own state refuses `engine:enter counted ...`.
-fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes) -> Result<(), Refusal> {
-    let ObjSet::Zone {
-        zone: Zone::Graveyard,
-        players: Some(PlayerSet::One(PlayerRef::You)),
-        ..
-    } = set
-    else {
-        return Err("engine:enter counted set".into());
+/// owns that pass the set's filter, or the permanents of a battlefield set
+/// (CR 122.6, 614.1c, 614.12); with `mode` [`gx_prog::enter::counted::MAX_POWER`]
+/// (battlefield only) it is the greatest power among them (CR 208.1).
+/// Another zone, another player's graveyard, an excluded object other than
+/// the source on the battlefield, or a filter that reads the source's own
+/// state refuses `engine:enter counted ...`.
+fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Result<(), Refusal> {
+    let battlefield = match set {
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            ..
+        } if mode == gx_prog::enter::counted::COUNT => false,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            ..
+        } => true,
+        _ => return Err("engine:enter counted set".into()),
     };
     if rows.counted.is_some() || rows.counters[0].0 != 0 || rows.tapped_if.is_some() {
         return Err("engine:enter counted twice".into());
     }
     let (f, excluded) = set_filter(set)?;
     let filter = crate::filter::compile(&f, Site::Other, st)?;
-    if !excluded.is_empty() || filter.reads_attached() || filter.reads_chosen() {
+    // CR 614.12: the permanent is not on the battlefield as it enters, so
+    // "other" (the source excluded) changes nothing there.
+    let source_only = excluded.iter().all(|o| *o == ObjRef::Source) && battlefield;
+    if (!excluded.is_empty() && !source_only) || filter.reads_attached() || filter.reads_chosen() {
         return Err("engine:enter counted filter".into());
     }
     rows.counters[0] = (id, 0, false);
     rows.counted = Some(Cond {
         kind: cond::COUNT,
         filter,
+        cmp: mode,
         ..Cond::NONE
     });
     Ok(())
@@ -328,14 +360,48 @@ fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
     })
 }
 
+/// Counter pair 1 of `rows` is `n` counters of `id` added only when `c`
+/// holds as it enters ("if it was kicked, it enters with two +1/+1
+/// counters", CR 702.33d, 608.2c, 614.1c, 614.12). The test is the
+/// intervening "if" fold ([`tests`]) and must be one test. Two conditional
+/// amounts of one kind and test add up; another test, kind or a taken pair 1
+/// refuses `engine:enter counters`, an amount other than a constant
+/// `engine:enter counter amount`.
+fn gated(rows: &mut Rows, id: u8, c: &C, n: &Value, st: &Subtypes) -> Result<(), Refusal> {
+    let n = match n {
+        Value::Fixed(n) => u8::try_from(*n).ok().filter(|&n| n > 0),
+        _ => None,
+    }
+    .ok_or("engine:enter counter amount")?;
+    let [k, rest] = tests(c, st)?;
+    if rest != Cond::NONE {
+        return refuse("Any");
+    }
+    let p = &mut rows.counters[1];
+    match rows.pair1_if {
+        Some(x) if x == k && p.0 == id && !p.2 => {
+            p.1 = p.1.checked_add(n).ok_or("engine:enter counter amount")?;
+        }
+        None if p.0 == 0 => {
+            *p = (id, n, false);
+            rows.pair1_if = Some(k);
+        }
+        _ => return Err("engine:enter counters".into()),
+    }
+    Ok(())
+}
+
 /// Adds `n` (or X) counters of `id` to the first pair of that id and form,
-/// else to the first empty pair.
+/// else to the first empty pair; a conditional pair 1 ([`gated`]) is never
+/// one of them.
 fn add(rows: &mut Rows, id: u8, n: u8, x: bool) -> Result<(), Refusal> {
     // A counted pair 0 takes no fixed amount (`Rows::counted`).
     let skip = usize::from(rows.counted.is_some());
+    let take = if rows.pair1_if.is_some() { 1 } else { 2 };
     if let Some(p) = rows
         .counters
         .iter_mut()
+        .take(take)
         .skip(skip)
         .find(|p| !x && !p.2 && p.0 == id)
     {
@@ -345,6 +411,7 @@ fn add(rows: &mut Rows, id: u8, n: u8, x: bool) -> Result<(), Refusal> {
     let free = rows
         .counters
         .iter_mut()
+        .take(take)
         .skip(skip)
         .find(|p| p.0 == 0)
         .ok_or("engine:enter counters")?;

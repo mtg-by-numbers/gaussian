@@ -167,6 +167,22 @@ run can show, and it finishes in worse places. Ten seeds show that a bot runs; t
 rank it: this run could only have shown a win share of 0.35 or more. The report is the
 JSON file under `target/`, which is never committed.
 
+To put four different arms at one table, name them in seat order:
+
+```sh
+cargo run --release -p gx-run --example pair -- \
+  --seats hbot,heuristic,search-tree-25,search-tree-100 --seeds 1..10 --commit $(git rev-parse --short HEAD)
+```
+
+Each seed is played four times, the seat order turned one place each time, so every arm
+plays every seat on the same deal. Each arm gets the two lines above (win share and place
+against 0.25 and 2.5, then block spread, t interval and detectable), and `--seq DELTA` gives
+each arm its own verdict, the run stopping once every arm has one. The report,
+`target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json`, has `"kind": "seats"` and one entry per arm
+under `arms`, with its win share at each seat in `by_seat`. One name four times checks the
+pairing, as `--self-check` does. `--candidate` and `--field` work as before and cannot be
+combined with `--seats`.
+
 ### A6. Where else the name works
 
 - **A served table.** `gx-server` accepts the seat kind `native-berserk` as soon as the name
