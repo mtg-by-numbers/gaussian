@@ -40,6 +40,7 @@ TITLES = {
     "seeding.md": "Seeding",
     "state-encoding.md": "State encoding",
     "agents/README.md": "Agent skills",
+    "agents/do-not.md": "Do not",
     "agents/repo-map.md": "Repo map",
     "templates/core-topic.md": "Design doc template",
     "templates/rules-doc.md": "Rules doc template",
@@ -278,7 +279,7 @@ def plan(exists, titles, reports):
                 (len(k) == 2 and os.path.basename(r).startswith(k + "-") and not os.path.basename(r).startswith("00-"))]
         design.append(Group(heading, [item(r) for r in take(rels)]))
     design[0].items += [item(r) for r in take(["glossary.md"])]
-    contributing = take(["README.md", "agents/README.md", "agents/repo-map.md"] + [r for r in pages if r.startswith("templates/")])
+    contributing = take(["README.md", "agents/README.md", "agents/do-not.md", "agents/repo-map.md"] + [r for r in pages if r.startswith("templates/")])
     design.append(Group("Contributing", [item(r) for r in contributing], closed=True))
     feedback = [item(r) for r in take(["reports/README.md"])]
     feedback += [Item(r, report_title(titles.get(r, r))) for r in take(reports)]

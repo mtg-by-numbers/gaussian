@@ -41,8 +41,10 @@ impl<B: MarkOps> Regions<'_, B> {
         if !self.mb.is_open() {
             return Ok(());
         }
-        let b = bytes::slot_to_bytes(&self.slots[si]);
-        self.save::<{ region::SLOT }>(si as u16, off, &b[off..off + len], ev)
+        let sl = self.slots.get(si).ok_or(MoveError::BadSlot)?;
+        let b = bytes::slot_to_bytes(sl);
+        let prior = b.get(off..off + len).ok_or(CapacityExceeded::record(len))?;
+        self.save::<{ region::SLOT }>(si as u16, off, prior, ev)
     }
 
     #[inline]
@@ -56,8 +58,10 @@ impl<B: MarkOps> Regions<'_, B> {
         if !self.mb.is_open() {
             return Ok(());
         }
-        let b = bytes::seat_to_bytes(&self.seats[s]);
-        self.save::<{ region::SEAT }>(s as u16, off, &b[off..off + len], ev)
+        let sl = self.seats.get(s).ok_or(MoveError::BadSeat)?;
+        let b = bytes::seat_to_bytes(sl);
+        let prior = b.get(off..off + len).ok_or(CapacityExceeded::record(len))?;
+        self.save::<{ region::SEAT }>(s as u16, off, prior, ev)
     }
 
     pub(super) fn save_header(&mut self, off: usize, len: usize, ev: u16) -> Result<(), EmitError> {
@@ -85,7 +89,8 @@ impl<B: MarkOps> Regions<'_, B> {
             return self.save::<{ region::HEADER }>(0, off, &b, ev);
         }
         let b = self.header_image();
-        self.save::<{ region::HEADER }>(0, off, &b[off..off + len], ev)
+        let prior = b.get(off..off + len).ok_or(CapacityExceeded::record(len))?;
+        self.save::<{ region::HEADER }>(0, off, prior, ev)
     }
 
     /// The header's u16 field at byte `off` past the seat fields, if one
@@ -140,15 +145,20 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let w = match pool_id {
-            pool::FREE => self.free[word],
-            pool::COUNTER_FREE => self.counter_free[word],
-            pool::SHIELD_FREE => self.shields_free[word],
-            pool::TARGETS => self.targets[word].to_u32(),
-            pool::TARGETS_FREE => self.targets_free[word],
-            pool::CHOICES => self.choices[word],
-            pool::CHOICES_FREE => self.choices_free[word],
-            _ => self.locked[word],
+            pool::FREE => self.free.get(word).copied(),
+            pool::COUNTER_FREE => self.counter_free.get(word).copied(),
+            pool::SHIELD_FREE => self.shields_free.get(word).copied(),
+            pool::TARGETS => self.targets.get(word).map(|t| t.to_u32()),
+            pool::TARGETS_FREE => self.targets_free.get(word).copied(),
+            pool::CHOICES => self.choices.get(word).copied(),
+            pool::CHOICES_FREE => self.choices_free.get(word).copied(),
+            _ => self.locked.get(word).copied(),
         };
+        let w = w.ok_or(CapacityExceeded {
+            what: Capacity::Pool,
+            need: word as u32 + 1,
+            free: 0,
+        })?;
         self.save::<{ region::POOLS }>(pool_id, 4 * word, &w.to_le_bytes(), ev)
     }
 
@@ -156,7 +166,12 @@ impl<B: MarkOps> Regions<'_, B> {
         if !self.mb.is_open() {
             return Ok(());
         }
-        let b = bytes::cell_to_bytes(&self.counter_spill[cell]);
+        let c = self.counter_spill.get(cell).ok_or(CapacityExceeded {
+            what: Capacity::Counters,
+            need: cell as u32 + 1,
+            free: 0,
+        })?;
+        let b = bytes::cell_to_bytes(c);
         self.save::<{ region::POOLS }>(pool::COUNTER_CELLS, CELL_BYTES * cell, &b, ev)
     }
 
@@ -164,7 +179,11 @@ impl<B: MarkOps> Regions<'_, B> {
         if !self.mb.is_open() {
             return Ok(());
         }
-        let v = self.history[s][id];
+        let v = *self
+            .history
+            .get(s)
+            .and_then(|h| h.get(id))
+            .ok_or(EmitError::BadOperand(K::Tally))?;
         self.save::<{ region::HISTORY }>(s as u16, 2 * id, &v.to_le_bytes(), ev)
     }
 }

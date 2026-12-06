@@ -347,13 +347,11 @@ def build_drivers(selected_inputs, root=ROOT, target_dir=BUILD_DIR):
         if key not in seen:
             seen.add(key)
             targets.append(key)
-    cmd = ["cargo", "build", "--release"]
+    cmd = ["cargo", "build", "--profile", "fast"]
     for pkg, binary in targets:
         cmd.extend(["-p", pkg, "--bin", binary])
     env = _cargo_env()
     env["RUSTFLAGS"] = "-C instrument-coverage"
-    env["CARGO_PROFILE_RELEASE_LTO"] = "off"
-    env["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"] = "16"
     env["CARGO_TARGET_DIR"] = str(target_dir)
     # Build scripts compile with RUSTFLAGS too; keep their profraw out of crates/*.
     build_prof_dir = target_dir / "build-profraw"
@@ -370,7 +368,7 @@ def build_drivers(selected_inputs, root=ROOT, target_dir=BUILD_DIR):
     print(f"coverage: step build {elapsed:.2f}s")
     if p.returncode != 0:
         raise RuntimeError(f"cargo build failed with exit code {p.returncode}")
-    return target_dir / "release"
+    return target_dir / "fast"
 
 
 def _raw_profraws(raw_dir, name):
@@ -636,7 +634,7 @@ def cmd_report(args, sysroot=None, host=None, commit_info=None, root=ROOT):
         binaries = _report_objects(out_dir, inputs_path)
         if not binaries:
             print(
-                f"coverage: no built binaries found under {BUILD_DIR / 'release'}; run `measure` first",
+                f"coverage: no built binaries found under {BUILD_DIR / 'fast'}; run `measure` first",
                 file=sys.stderr,
             )
             return 1

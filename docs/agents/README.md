@@ -36,6 +36,10 @@ Skills: [orchestrate-tick](skills/orchestrate-tick/) · [lanes-worktrees](skills
 
 </details>
 
+## Do not
+
+[`do-not.md`](do-not.md) lists the mistakes that recur, each with the pull request or date that shows it and the rule that prevents it.
+
 ## Reading a skill
 
 Each skill is `skills/<name>/SKILL.md`: a front-matter block (`name`, `description` saying when to use it), then plain Markdown. A harness that discovers skills by that layout can load them; anyone else opens the file. The brief templates sit beside their skill in [`skills/worker-briefs/templates/`](skills/worker-briefs/templates/).

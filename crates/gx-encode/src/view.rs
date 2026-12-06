@@ -121,20 +121,23 @@ pub struct Object {
     pub attached: Option<u16>,
     /// Commander marker (CR 903.3), only when known.
     pub commander: bool,
-    /// Card types after layer 4 (`chars::types`), when known and current.
+    /// Card types after layer 4 (`chars::types`), when known, or face down
+    /// on the battlefield or the stack (CR 708.2, 708.4: the face-down
+    /// characteristics are public; `gx_view::seat_view::public_chars`), and
+    /// current. The same holds for the five fields below.
     pub types: u16,
-    /// Keywords after layer 6 (`chars::keywords`), when known and current;
+    /// Keywords after layer 6 (`chars::keywords`), when readable and current;
     /// the bit layout of `gx_view::chars::kw` (flying, reach, first strike
     /// and the rest of the combat keywords among them).
     pub keywords: u64,
-    /// Colours after layer 5 (`chars::colours`), W U B R G bits, when known
-    /// and current.
+    /// Colours after layer 5 (`chars::colours`), W U B R G bits, when
+    /// readable and current.
     pub colours: u8,
-    /// Power after layer 7, when known, on the battlefield and current.
+    /// Power after layer 7, when readable, on the battlefield and current.
     pub power: i16,
     /// Toughness after layer 7, likewise.
     pub toughness: i16,
-    /// Mana value, when known and current.
+    /// Mana value, when readable and current.
     pub mana_value: u8,
 }
 

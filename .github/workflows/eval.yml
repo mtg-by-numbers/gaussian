@@ -37,9 +37,8 @@ jobs:
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
           # the paired harness lives in gx-run once it has moved out of gx-search; the examples keep their names
-          pkg=gx-search; [ -d crates/gx-run/examples ] && pkg=gx-run
-          timeout --signal=TERM --kill-after=20 150 nice -n 19 cargo build -q --release -p "$pkg" --example pair --example leaf_screen
-          out="${CARGO_TARGET_DIR:-target}/release/examples"
+          timeout --signal=TERM --kill-after=20 150 nice -n 19 cargo build -q --profile fast -p gx-run --example pair --example leaf_screen
+          out="${CARGO_TARGET_DIR:-target}/fast/examples"
           mkdir -p target/eval/bin && cp "$out/pair" "$out/leaf_screen" target/eval/bin/
       - name: play the stage
         run: |

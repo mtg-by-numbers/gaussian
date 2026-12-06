@@ -9,6 +9,7 @@ first.
 
 Agent skills (orchestration, brief templates and worker contracts, invariants and
 measurements) are indexed in [`docs/agents/README.md`](docs/agents/README.md).
+The mistakes that recur, each with its evidence and rule, are in [`docs/agents/do-not.md`](docs/agents/do-not.md).
 
 ## Before a PR
 
@@ -104,7 +105,10 @@ and every gated bench row (instruction counts only, dealt over the `bench` shard
 that touches no benchmarked path skips them with the reason printed). A last job,
 `tools/ci/verdict.py`, joins the jobs into the one status: `success` only when every group ran
 and passed; a skipped group is never green. A push to main runs nothing, since main's head is
-the commit the queue just gated. The `report` workflow (four jobs: coverage, mutants, advisories, bench; each
+the commit the queue just gated. Every 2 hours (and by hand, `gh workflow run gate --ref main`)
+`gate.yml` runs full mode on main's head: all four groups, every crate's tests and every gated
+bench row, with no commit status; the run's conclusion is the result (`gh run list --workflow gate
+--event schedule --branch main --limit 1`), and a red one is the orchestrator's first priority. The `report` workflow (four jobs: coverage, mutants, advisories, bench; each
 capped at 10 minutes) runs every three hours on the pool `GX_REPORT_RUNS_ON` names, over the
 last three hours' changes, never cancelled; the docs site and the demo image build on
 GitHub-hosted runners. The design is
