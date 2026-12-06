@@ -162,7 +162,7 @@ fn malformed_files_are_refused_with_file_and_line() {
 }
 
 #[test]
-fn smoke_suite_plays_and_every_expectation_holds_shard_d() {
+fn smoke_suite_plays_and_every_expectation_holds_shard_c() {
     let rf = with(SMOKE, &scratch("smoke.jsonl"), "[1, 16]", "\"cyclic\"");
     let Some(d) = run(&rf, &opts(4, false)) else {
         return;
@@ -187,7 +187,7 @@ fn fresh40() -> Option<&'static Vec<u8>> {
 }
 
 #[test]
-fn output_is_byte_identical_at_any_worker_count_shard_a() {
+fn output_is_byte_identical_at_any_worker_count_shard_d() {
     let Some(four) = fresh40() else { return };
     let one = scratch("det1.jsonl");
     run(&with(SMOKE, &one, "[1, 40]", "[\"0123\"]"), &opts(1, false)).expect("card data");
@@ -197,7 +197,7 @@ fn output_is_byte_identical_at_any_worker_count_shard_a() {
 }
 
 #[test]
-fn rows_match_the_gx_bench_decks_play_path_shard_d() {
+fn rows_match_the_gx_bench_decks_play_path_shard_e() {
     let rf = with(SMOKE, &scratch("oracle.jsonl"), "[1, 8]", "[\"0123\"]");
     let Some(d) = run(&rf, &opts(2, false)) else {
         return;
@@ -232,7 +232,7 @@ fn rows_match_the_gx_bench_decks_play_path_shard_d() {
 }
 
 #[test]
-fn resume_equals_a_fresh_run_shard_b() {
+fn resume_equals_a_fresh_run_shard_e() {
     let Some(fresh) = fresh40() else { return };
     let part = scratch("resume.jsonl");
     let _ = std::fs::remove_file(&part);
@@ -249,7 +249,7 @@ fn resume_equals_a_fresh_run_shard_b() {
 }
 
 #[test]
-fn resume_restores_canonical_order_across_orders_shard_c() {
+fn resume_restores_canonical_order_across_orders_shard_a() {
     let orders = "[\"0123\", \"1230\"]";
     let (part, fresh) = (scratch("resume2.jsonl"), scratch("fresh2.jsonl"));
     let _ = std::fs::remove_file(&part);
@@ -276,7 +276,7 @@ fn uniform_text() -> String {
 }
 
 #[test]
-fn uniform_policy_plays_the_same_at_any_worker_count_shard_d() {
+fn uniform_policy_plays_the_same_at_any_worker_count_shard_c() {
     let rf = with(
         &uniform_text(),
         &scratch("uniform.jsonl"),
@@ -610,7 +610,7 @@ fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
 }
 
 #[test]
-fn game_autopay_reaches_the_engine_shard_d() {
+fn game_autopay_reaches_the_engine_shard_b() {
     let text = SMOKE.replace("[[seat]]", "[game]\nautopay = true\n\n[[seat]]");
     let rf = with(&text, &scratch("autopay.jsonl"), "[1, 4]", "[\"0123\"]");
     assert!(rf.run.game.autopay);
@@ -638,7 +638,7 @@ fn game_autopay_reaches_the_engine_shard_d() {
 }
 
 #[test]
-fn search_smoke_plays_a_search_seat_shard_d() {
+fn search_smoke_plays_a_search_seat_shard_b() {
     let out = scratch("search-smoke.jsonl");
     let rf = with(SEARCH_SMOKE, &out, "[1, 1]", "[\"0123\"]");
     let Some(d) = run(&rf, &opts(2, false)) else {
@@ -659,7 +659,7 @@ fn search_smoke_plays_a_search_seat_shard_d() {
 }
 
 #[test]
-fn game_seats_two_plays_a_two_seat_limited_game_shard_d() {
+fn game_seats_two_plays_a_two_seat_limited_game_shard_c() {
     let text = SMOKE.replace("[[seat]]", "[game]\nseats = 2\n\n[[seat]]");
     let rf = with(
         &text,
@@ -721,7 +721,7 @@ fn record_off_plays_the_same_rows_shard_d() {
 }
 
 #[test]
-fn pairs_smoke_plays_both_orders_of_each_pair_shard_c() {
+fn pairs_smoke_plays_both_orders_of_each_pair_shard_a() {
     let out = scratch("pairs-smoke.jsonl");
     let rf = with(PAIRS_SMOKE, &out, "", "");
     assert_eq!(rf.run.seeds, (0, 1));
