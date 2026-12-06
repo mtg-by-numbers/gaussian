@@ -20,8 +20,8 @@ group! {
     /// A reselected attacker may be pointed at its own controller (CR 508.7c).
     ReselectOffersAttackingSeat,
     /// A trigger's subject test reads no characteristic of its source, so
-    /// "greater than this creature's power" compares with 0 (CR 702.100a,
-    /// 603.2).
+    /// "greater than this creature's power" compares with 0 even when the
+    /// source is a noncreature (CR 702.100a, 702.100c, 603.2).
     TriggerOperandUnread,
     /// A trigger's count of one kind of counter on its subject as it last
     /// existed reads none, so a creature that had one returns again (CR
@@ -116,6 +116,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TriggerOperandUnread,
         &["702.100a"],
         &["a-real-evolve-creature-grows-on-greater-power-or-toughness"],
+    ),
+    (
+        M::TriggerOperandUnread,
+        &["702.100c"],
+        &["a-noncreature-cannot-evolve-or-trigger-evolve"],
     ),
     (
         M::SubjectCountersReadNone,
