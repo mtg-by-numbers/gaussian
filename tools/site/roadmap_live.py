@@ -291,7 +291,7 @@ def derive(data, facts, head=None, edits=None):
             if r.get("links"):
                 r["state"], counts = derive_row(r, facts)
                 if counts:
-                    r["measure"] = f"{counts}; {r['measure']}"
+                    r["measure"] = f"{counts}; {r['measure']}" if r.get("measure") else counts
             if roadmap.row_milestones(r):
                 r["_ms"] = {n: milestone_counts(facts, n) for n in roadmap.row_milestones(r) if str(n) in facts.get("milestones", {})}
             if not roadmap.link_items(r) and r["state"] != "done":

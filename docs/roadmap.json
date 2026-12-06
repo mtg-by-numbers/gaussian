@@ -15,6 +15,7 @@
         {
           "id": "GATE-FLOW",
           "milestone": 11,
+          "links": {"issues": [2908]},
           "name": "Flow gate: landing, overlap, issue changes in",
           "start": "2026-12-12",
           "end": "2026-12-12",
@@ -32,6 +33,7 @@
         {
           "id": "LOCK-ON",
           "milestone": 9,
+          "links": {"issues": [2909]},
           "name": "Lockstep on: every decision compared, all day",
           "start": "2026-12-08",
           "end": "2026-12-08",
@@ -48,6 +50,7 @@
         {
           "id": "M1B",
           "milestone": 15,
+          "links": {"issues": [2910]},
           "name": "M1b: all 400 cards of four decks compile",
           "start": "2026-12-10",
           "end": "2026-12-10",
@@ -96,6 +99,7 @@
         {
           "id": "M2",
           "milestone": 9,
+          "links": {"issues": [2911]},
           "name": "M2: four decks agree across engines",
           "start": "2026-12-19",
           "end": "2026-12-19",
@@ -114,6 +118,7 @@
         {
           "id": "M3",
           "milestone": 21,
+          "links": {"issues": [2912, 2913, 2914, 2915, 2916, 2917, 2918, 2919]},
           "name": "M3: rule decks, bots, search and net, a person",
           "start": "2026-12-31",
           "end": "2026-12-31",
@@ -139,6 +144,7 @@
         {
           "id": "P-LEDGER",
           "milestone": 9,
+          "links": {"issues": [2920, 2915]},
           "name": "Scenario ledger: rules proven by mutants",
           "start": "2026-11-29T05:54",
           "end": "2026-12-31",
@@ -165,7 +171,7 @@
         {
           "id": "P-STORIES",
           "milestone": 4,
-          "links": {"label": "kind/story"},
+          "links": {"issues": [16, 2915], "label": "kind/story"},
           "name": "Rule stories: reached rules first",
           "start": "2026-12-04",
           "end": "2026-12-31",
@@ -179,6 +185,7 @@
         {
           "id": "X-STATE",
           "milestone": 9,
+          "links": {"issues": [2911]},
           "name": "Cross-engine state comparison",
           "start": "2026-11-29T22:16",
           "end": "2026-12-19",
@@ -218,6 +225,7 @@
         {
           "id": "X-DIAG",
           "milestone": 9,
+          "links": {"issues": [2400]},
           "name": "Each first difference diagnosed by rule",
           "start": "2026-12-04",
           "end": "2026-12-19",
@@ -247,6 +255,7 @@
         {
           "id": "P-STRENGTH",
           "milestone": 9,
+          "links": {"issues": [2921]},
           "name": "Proof strength: red-first, coverage ratchet",
           "start": "2026-12-02T02:23",
           "end": "2026-12-12",
@@ -492,6 +501,7 @@
         {
           "id": "M1-VERDICT",
           "milestone": 15,
+          "links": {"issues": [2922]},
           "name": "Link, deck check, seeds end, repeat, replay",
           "start": "2026-12-08",
           "end": "2026-12-12",
@@ -550,6 +560,7 @@
         {
           "id": "F6",
           "milestone": 11,
+          "links": {"issues": [2414]},
           "name": "Pins land when green, rebased only on conflict",
           "start": "2026-12-06",
           "end": "2026-12-09",
@@ -580,6 +591,7 @@
         {
           "id": "HYGIENE",
           "milestone": 19,
+          "links": {"milestone": 19},
           "name": "Repo hygiene: repo map, contributing, dead config, file caps",
           "start": "2026-12-06",
           "end": "2026-12-20",
@@ -593,6 +605,7 @@
         {
           "id": "F5",
           "milestone": 11,
+          "links": {"issues": [2923]},
           "name": "Runner floor: never zero runners",
           "start": "2026-12-04",
           "end": "2026-12-06",
@@ -610,6 +623,7 @@
         {
           "id": "RULE-DECKS",
           "milestone": 7,
+          "links": {"issues": [2912]},
           "name": "Next decks picked by unproven rules reached",
           "start": "2026-12-10",
           "end": "2026-12-12",
@@ -624,6 +638,7 @@
         {
           "id": "RULE-DECKS-C",
           "milestone": 7,
+          "links": {"issues": [2913]},
           "name": "Card families the chosen decks need",
           "start": "2026-12-12",
           "end": "2026-12-29",
@@ -640,6 +655,7 @@
         {
           "id": "RULE-DECKS-V",
           "milestone": 7,
+          "links": {"issues": [2914]},
           "name": "Verdict and lockstep on each added deck",
           "start": "2026-12-15",
           "end": "2026-12-30",
@@ -726,6 +742,7 @@
         {
           "id": "BOT-H",
           "milestone": 17,
+          "links": {"issues": [2926, 2916]},
           "name": "Heuristic bots play the real decks",
           "start": "2026-12-02T10:16",
           "end": "2026-12-17",
@@ -797,6 +814,7 @@
         {
           "id": "S3",
           "milestone": 17,
+          "links": {"issues": [2927]},
           "name": "Search S3: first strength gates on M1 decks",
           "start": "2026-12-14",
           "end": "2026-12-19",
@@ -856,6 +874,7 @@
         {
           "id": "NET-TRAIN",
           "milestone": 17,
+          "links": {"issues": [2928]},
           "name": "First net from heuristic and search games",
           "start": "2026-12-17",
           "end": "2026-12-26",
@@ -872,6 +891,7 @@
         {
           "id": "S5",
           "milestone": 17,
+          "links": {"issues": [2929, 2917]},
           "name": "Search S5: network leaf and prior",
           "start": "2026-12-22",
           "end": "2026-12-29",
@@ -904,6 +924,7 @@
         {
           "id": "S7",
           "milestone": 17,
+          "links": {"issues": [2930]},
           "name": "Search S7: self-play loop and value target",
           "start": "2026-12-29",
           "end": "2026-12-31",
@@ -966,6 +987,7 @@
         {
           "id": "HUM-2",
           "milestone": 13,
+          "links": {"issues": [2918]},
           "name": "Reference web client seats a person",
           "start": "2026-12-15",
           "end": "2026-12-22",
@@ -1018,6 +1040,7 @@
         {
           "id": "SP-BENCH",
           "milestone": 10,
+          "links": {"issues": [2924]},
           "name": "Bench suite, gate on instruction counts",
           "start": "2026-11-29T10:32",
           "end": "2026-12-31",
@@ -1057,6 +1080,7 @@
         {
           "id": "SP-PASSES",
           "milestone": 10,
+          "links": {"issues": [2925]},
           "name": "Structural passes from the game profile",
           "start": "2026-12-12",
           "end": "2026-12-24",
