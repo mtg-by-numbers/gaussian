@@ -248,6 +248,7 @@ fn mix_is_the_weighted_sum() {
         stats: [4, 11, 0, 9],
         commander: [0, 6, 21, 0],
         stack: [1, 0, 2, 0],
+        mana: [0; SEATS],
     };
     // life + 2 hand + permanents + stats - 2 commander, the plain formula.
     assert_eq!(mix(&s, Weights::PLAIN), [60, 34, -16, 12]);

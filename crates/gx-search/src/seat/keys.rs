@@ -190,6 +190,8 @@ pub const KEYS: &[Key] = &[
     // C07, the turn horizon: decisions a `turns:N` settle answers a boundary.
     Key { name: "settle_cap", section: Search, state: Built, default: "160", set: |s, k, v| { s.config.settle_cap = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("settle_cap", s.config.settle_cap, D.settle_cap) },
     Key { name: "leaf_weights", section: Search, state: Built, default: "[1, 2, 3, 1, -2]", set: set_leaf_weights, label: weights_label },
+    // C38a: the played leaf's weight on mana sources; its label is the row's.
+    Key { name: "leaf_mana", section: Search, state: Built, default: "0", set: set_leaf_mana, label: |_| None },
     Key { name: "fpu", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, decimal(k, v)?, 0.0), label: |_| None },
     Key { name: "rollout_random", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
     Key { name: "dedupe_rollouts", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
@@ -212,7 +214,7 @@ pub const KEYS: &[Key] = &[
     // The leaf evaluator (`gx_search::eval`): `leaf = "mix"` scores with the
     // spec the other keys write; its label part carries the spec's hash.
     Key { name: "leaf", section: Eval, state: Built, default: "\"played\"", set: set_leaf, label: leaf_label },
-    Key { name: "signals", section: Eval, state: Built, default: "every signal", set: |s, k, v| s.eval.set_signals(&names(k, v)?), label: |_| None },
+    Key { name: "signals", section: Eval, state: Built, default: "the first six", set: |s, k, v| s.eval.set_signals(&names(k, v)?), label: |_| None },
     Key { name: "weights", section: Eval, state: Built, default: "[1, 2, 3, 1, -2, 0]", set: |s, k, v| s.eval.set_weights(&eval_weights(k, v)?), label: |_| None },
     Key { name: "mixer", section: Eval, state: Built, default: "\"fixed\"", set: |_, k, v| reserved(k, text(k, v)?, "fixed"), label: |_| None },
     Key { name: "normalise", section: Eval, state: Built, default: "\"shares\"", set: |_, k, v| reserved(k, text(k, v)?, "shares"), label: |_| None },
@@ -388,6 +390,7 @@ fn weights(k: &str, v: &Value) -> Result<Leaf, String> {
         stats: w(3),
         commander: w(4),
         stack: w(5),
+        mana: 0,
     }))
 }
 
@@ -396,11 +399,38 @@ fn weights(k: &str, v: &Value) -> Result<Leaf, String> {
 fn set_leaf_weights(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
     let l = weights(k, v)?;
     if s.config.leaf != Leaf::Mix {
-        s.config.leaf = l;
+        let mana = s.config.leaf.weights().mana;
+        s.config.leaf = if mana == 0 {
+            l
+        } else {
+            Leaf::Weighted(Weights {
+                mana,
+                ..l.weights()
+            })
+        };
     } else if l.weights() != Weights::PLAYED {
         return Err(format!(
             "`{k}` is the played leaf's row; under `leaf = \"mix\"` write `[seat.eval] weights`"
         ));
+    }
+    Ok(())
+}
+
+/// `leaf_mana`: the played leaf's weight on mana sources, -99..=99, kept
+/// with the rest of the row; under `leaf = "mix"` the evaluator's `mana`
+/// signal is listed in `[seat.eval]` instead.
+fn set_leaf_mana(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    let mana = int(k, v, -99, 99)? as i16;
+    if s.config.leaf == Leaf::Mix {
+        if mana == 0 {
+            return Ok(());
+        }
+        let m = "is the played leaf's; under `leaf = \"mix\"` list `mana` in `[seat.eval] signals`";
+        return Err(format!("`{k}` {m}"));
+    }
+    let w = s.config.leaf.weights();
+    if w.mana != mana {
+        s.config.leaf = Leaf::Weighted(Weights { mana, ..w });
     }
     Ok(())
 }
@@ -475,8 +505,11 @@ fn weights_label(s: &Settings) -> Option<String> {
         "leaf_weights={}.{}.{}.{}.{}",
         w.life, w.hand, w.permanents, w.stats, w.commander
     );
-    if w.stack != 0 {
+    if w.stack != 0 || w.mana != 0 {
         l.push_str(&format!(".{}", w.stack));
+    }
+    if w.mana != 0 {
+        l.push_str(&format!(".{}", w.mana));
     }
     Some(l)
 }
@@ -646,5 +679,55 @@ mod tests {
             .is_err()
         );
         assert_eq!(s.config.leaf, Leaf::Mix);
+    }
+
+    /// C38a: the default evaluator and a spec of the first six signals hash
+    /// as before `mana` was registered; `leaf_mana` is the played row's mana
+    /// weight, labelled through the row, kept by `leaf_weights` and refused
+    /// beside `leaf = "mix"`, where `[seat.eval]` lists `mana` instead.
+    #[test]
+    fn mana_keeps_the_defaults_and_is_an_arm() {
+        assert_eq!(Spec::DEFAULT.resolve().hash(), 0x0a4b_615a_fc66_d99f);
+        let mut two = Spec::DEFAULT;
+        two.set_signals(&[Signal::Life, Signal::Hand]).unwrap();
+        assert_eq!(two.resolve().hash(), 0x055f_d143_b4d1_c340);
+        let mut s = Settings::DEFAULT;
+        set(&mut s, Search, "leaf_mana", &Value::Int(0)).unwrap();
+        assert_eq!(
+            (s, label("search", &s).as_str()),
+            (Settings::DEFAULT, "search")
+        );
+        set(&mut s, Search, "leaf_mana", &Value::Int(2)).unwrap();
+        assert_eq!(s.config.leaf.weights().mana, 2);
+        assert_eq!(label("search", &s), "search[leaf_weights=1.2.3.1.-2.0.2]");
+        set(
+            &mut s,
+            Search,
+            "leaf_weights",
+            &Value::Row(vec![1, 2, 1, 1, -2]),
+        )
+        .unwrap();
+        assert_eq!(
+            s.config.leaf.weights(),
+            Weights {
+                mana: 2,
+                ..Weights::PLAIN
+            }
+        );
+        assert!(set(&mut s, Search, "leaf_mana", &Value::Int(100)).is_err());
+        assert!(set(&mut s, Eval, "leaf", &word("mix")).is_err());
+        let mut m = Settings::DEFAULT;
+        set(&mut m, Eval, "leaf", &word("mix")).unwrap();
+        assert!(set(&mut m, Search, "leaf_mana", &Value::Int(2)).is_err());
+        set(
+            &mut m,
+            Eval,
+            "signals",
+            &word("life,hand,permanents,stats,commander,stack,mana"),
+        )
+        .unwrap();
+        check(&m).unwrap();
+        assert_eq!(m.eval.resolve().weights()[Signal::Mana as usize], 3);
+        assert!(label("search", &m).starts_with("search[leaf=mix;eval="));
     }
 }

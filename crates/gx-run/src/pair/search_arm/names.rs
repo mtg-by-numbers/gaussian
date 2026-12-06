@@ -123,6 +123,7 @@ fn weights(s: &str) -> Option<Weights> {
         stats: next()?,
         commander: -next()?,
         stack: 0,
+        mana: 0,
     };
     match it.next() {
         None => Some(w),
