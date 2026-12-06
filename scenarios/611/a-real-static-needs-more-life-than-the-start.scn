@@ -1,0 +1,45 @@
+# Four seats. A real creature (Oracle id bfd614d5-4c7f-416b-9cb2-bb167c0893a0)
+# gets +1/+1 "as long as your life total is greater than your starting life
+# total" (CR 611.3a), and an additional +5/+5 at ten or more over it. In a
+# Commander game the start is 40 (CR 119.1c): at exactly 40 the first bonus is
+# off, since greater is strict; at 41 it is on; at 50 both are.
+scenario a-real-static-needs-more-life-than-the-start
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle multiplayer
+def "Dusk Warden" oracle bfd614d5-4c7f-416b-9cb2-bb167c0893a0
+
+[setup]
+card p1 battlefield "Dusk Warden" as @warden
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# At the starting total: not greater, so no bonus.
+[expect]
+life p1 40
+power @warden 4
+toughness @warden 4
+
+# One more than the start: the first bonus only.
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+life p1 41
+power @warden 5
+toughness @warden 5
+
+# Ten more than the start: both bonuses.
+[actions]
+p1 op GAIN_LIFE p1 9
+
+[expect]
+life p1 50
+power @warden 10
+toughness @warden 10
