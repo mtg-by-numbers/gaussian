@@ -167,6 +167,20 @@ class Events(unittest.TestCase):
         many = [dict(one, name=f"M{i}", ordinal=128 + i) for i in range(128)]
         events.check_kinds(kinds + many, row)
 
+    def test_unlistened_new_kind_warns_and_the_catalogue_does_not(self):
+        # #2841: a new kind below 128 without `listened = true` warns (report tier); existing kinds are exempt.
+        row = self.ev["row"]
+        kinds = self.ev["kind"]
+        self.assertEqual(events.unlistened_warnings(kinds, row), [])
+        new = dict(name="Fresh", ordinal=71, group="control", writes=["TALLY"], payload=[])
+        warned = events.unlistened_warnings(kinds + [new], row)
+        self.assertEqual(len(warned), 1)
+        self.assertIn("internal = true", warned[0])
+        self.assertEqual(events.unlistened_warnings(kinds + [dict(new, listened=False)], row), warned)
+        self.assertEqual(events.unlistened_warnings(kinds + [dict(new, listened=True)], row), [])
+        self.assertEqual(events.unlistened_warnings(kinds + [dict(new, ordinal=130, internal=True)], row), [])
+        events.check_kinds(kinds + [new], row)  # a warning, never a failure
+
     def test_generated_internal_kind_has_an_empty_mask(self):
         spec = tempfile.mkdtemp(dir=spike())
         try:
