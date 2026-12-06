@@ -33,6 +33,9 @@ TITLES = {
     "proving.md": "How a rule is proven",
     "roadmap.md": "Where the build is",
     "analytics.md": "Measures over time",
+    "analytics/rule-ledger.md": "Rule ledger",
+    "analytics/card-reach.md": "Card reach",
+    "analytics/bench-reviews.md": "Bench, reviews, merges",
     "coverage.md": "Line coverage",
     "policies.md": "Bots overview",
     "bot-howto.md": "Writing a bot",
@@ -301,6 +304,8 @@ def plan(exists, titles, reports):
     roadmap = [Group(None, [item(r) for r in take([
         "roadmap.md", "analytics.md",
     ])])]
+    roadmap.append(Group("Analytics", [item(r) for r in take(
+        [f"analytics/{s}.md" for s in ("rule-ledger", "card-reach", "bench-reviews")])]))
 
     blog = [r for r in pages if r.startswith("blog/")]
     articles = [Group(None, [item(r) for r in take(["blog/README.md"])])]

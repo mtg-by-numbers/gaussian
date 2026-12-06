@@ -77,6 +77,14 @@ class NavTitles(unittest.TestCase):
         proof = next(g for g in design.groups if g.heading == "Proof and speed")
         self.assertIn("hld/25-coverage.md", proof.rels())
 
+    def test_the_analytics_pages_sit_under_analytics_in_the_roadmap(self):
+        _, sections = repo()
+        roadmap = next(s for s in sections if s.key == "roadmap")
+        self.assertEqual(roadmap.groups[0].rels(), ["roadmap.md", "analytics.md"])
+        group = next(g for g in roadmap.groups if g.heading == "Analytics")
+        self.assertEqual(group.rels(), ["analytics/rule-ledger.md", "analytics/card-reach.md",
+                                        "analytics/bench-reviews.md"])
+
     def test_bots_and_policies_group_in_design(self):
         _, sections = repo()
         roadmap = next(s for s in sections if s.key == "roadmap")
