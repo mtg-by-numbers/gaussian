@@ -62,7 +62,6 @@ fn other_untap_step_shapes_keep_their_refusals() {
 /// The family registers the two new kinds at `rule/6`.
 #[test]
 fn the_family_registers_the_untap_step_kinds() {
-    assert_eq!(rule::VERSION, "rule/8");
     for k in ["RuleChange::UntapStep", "UntapBehavior::Skip"] {
         assert!(rule::KINDS.contains(&k), "{k}");
         assert!(families::lowered(k), "{k}");

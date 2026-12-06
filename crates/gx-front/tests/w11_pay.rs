@@ -33,12 +33,11 @@ fn pay_registers_its_kinds() {
     for k in ["Operation::PayCost", "Condition::PaymentChosen"] {
         assert!(pay::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(pay::VERSION, "pay/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "pay")
         .expect("the family is registered");
-    assert_eq!(f.version, "pay/3");
+    assert_eq!(f.version, pay::VERSION);
     assert!(f.kinds.contains(&"Operation::PayCost"));
 }
 

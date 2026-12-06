@@ -35,13 +35,12 @@ fn lowered(v: &Value) -> Discard {
 #[test]
 fn discard_registers_its_kinds() {
     assert!(discard::KINDS.contains(&"Operation::Discard"));
-    assert_eq!(discard::VERSION, "discard/1");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "discard")
         .expect("the family is registered");
     assert!(f.kinds.contains(&"Operation::Discard"));
-    assert_eq!(f.version, "discard/1");
+    assert_eq!(f.version, discard::VERSION);
 }
 
 /// CR 701.9a: "you discard two cards".

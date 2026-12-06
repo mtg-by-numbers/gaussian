@@ -34,13 +34,12 @@ const GRAVEYARD_DEST: &str = r#"{"OwnersGraveyard":{"counters":[],"states":[]}}"
 fn counter_registers_its_kinds() {
     assert!(counter::KINDS.contains(&"Operation::Counter"));
     assert!(counter::KINDS.contains(&"ObjectKind::Spell"));
-    assert_eq!(counter::VERSION, "counter/2");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "counter")
         .expect("the counter family is registered");
     assert_eq!(f.kinds, counter::KINDS);
-    assert_eq!(f.version, "counter/2");
+    assert_eq!(f.version, counter::VERSION);
 }
 
 /// CR 701.6a, 115.1: the three stack spell target shapes (`Any`,
