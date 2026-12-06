@@ -1,9 +1,17 @@
 # Run files: batched play
 
 `cargo run --release -p gx-bench --example play -- RUNFILE.toml [--workers N] [--resume]`
+
 plays every (seat order, seed) pair of a run file on `N` worker threads (default: the
 available cores minus two) and writes one JSON row per game. `play --check FILE...`
 parses and validates files and plays nothing.
+
+Build profiles: `release` (fat LTO, one codegen unit) is for published runs, the bench gate and any
+number you compare with another. `fast` (`cargo build --profile fast`, binary under `target/fast/`: no
+LTO, 16 codegen units, incremental) is for runs that only need the games played: `tools/repro`
+(`seed.sh`, `flake.sh`), the heap, policy-cost and game profilers, `search_sim`, the cross-engine
+correctness runs and coverage. It runs slower (issue #2682 measured 5 to 28% more cycles on the hot
+paths against fat LTO), so never quote its timings or counts as a result.
 
 Card data is loaded once per process. Each worker links each order's table once and
 reuses its program for every seed of that order. Work items go out by an atomic

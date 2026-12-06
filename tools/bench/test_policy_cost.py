@@ -6,11 +6,13 @@
 
 import os
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import policy_cost as PC  # noqa: E402
+import profiles as P  # noqa: E402
 
 
 class ParsingTests(unittest.TestCase):
@@ -406,6 +408,29 @@ class QuietGateTests(unittest.TestCase):
         self.assertEqual(load1, 8.0)
         self.assertEqual(waited, 12.0)
         self.assertEqual(rem, 0.0)
+
+
+TOML = '[profile.release]\nlto = "fat"\ncodegen-units = 1\n\n[profile.fast]\ninherits = "release"\nlto = false\ncodegen-units = 16\nincremental = true\n'
+
+
+class ProfileDescribeTests(unittest.TestCase):
+    def root(self, text):
+        d = tempfile.mkdtemp(dir=os.environ.get("GX_BENCH_SCRATCH") or None)
+        with open(os.path.join(d, "Cargo.toml"), "w") as f:
+            f.write(text)
+        return d
+
+    def test_release_and_fast(self):
+        r = self.root(TOML)
+        self.assertEqual(P.describe("release", r), "release profile (fat LTO, 1 codegen unit)")
+        self.assertEqual(P.describe("fast", r), "fast profile (no LTO, 16 codegen units)")
+
+    def test_inherited_keys(self):
+        r = self.root(TOML.replace("lto = false\n", ""))
+        self.assertEqual(P.describe("fast", r), "fast profile (fat LTO, 16 codegen units)")
+
+    def test_workspace_has_a_fast_profile(self):
+        self.assertIn("no LTO", P.describe("fast"))
 
 
 if __name__ == "__main__":
