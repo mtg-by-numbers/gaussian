@@ -70,15 +70,20 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 t.batch_ones.clear();
                 t.batch_seats.clear();
                 t.batch_zone_skip = batch_ones_of(then);
+                t.after_batch.clear();
                 let res = then.iter().try_for_each(|x| super::line(x, c, t));
                 t.batched = false;
                 t.batch_ones.clear();
                 t.batch_seats.clear();
                 t.batch_zone_skip.clear();
-                res?;
+                if let Err(err) = res {
+                    t.after_batch.clear();
+                    return Err(err);
+                }
                 if wrap {
                     t.lines.push("BATCH_CLOSE".into());
                 }
+                super::dest::flush_after_batch(t)?;
             }
         }
         Effect::If {

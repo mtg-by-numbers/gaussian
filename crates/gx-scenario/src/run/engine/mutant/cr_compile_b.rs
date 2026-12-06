@@ -27,6 +27,9 @@ group! {
     /// A set shuffled into a library shuffles once per card, so an empty set
     /// shuffles nothing (wrong, CR 701.24d).
     ShuffledSetShufflesPerCard,
+    /// Deferred shuffles queued inside a simultaneous batch are dropped at
+    /// `BATCH_CLOSE`, leaving the library unshuffled (wrong, CR 701.24a).
+    BatchedShuffleDropped,
     /// A static "if this would be destroyed, regenerate it" is dropped, so the
     /// permanent is destroyed (wrong, CR 701.19b).
     RegenerateSelfDropped,
@@ -118,6 +121,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::ShuffledSetShufflesPerCard,
     &["701.24d"],
     &["shuffling-an-empty-set-into-a-library-still-shuffles-it"],
+),
+(
+    M::BatchedShuffleDropped,
+    &["701.24a"],
+    &["batched-shuffle-puts-cards-in-library-then-shuffles"],
 ),
 (
     M::RegenerateSelfDropped,
@@ -216,6 +224,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::LibraryFromTopIsTop, "gx-compile::routine::dest"),
     (M::SourceBecameReadsGraveyardOnly, "gx-compile::routine::follow"),
     (M::ShuffledSetShufflesPerCard, "gx-compile::routine::dest"),
+    (M::BatchedShuffleDropped, "gx-compile::routine::dest"),
     (M::RegenerateSelfDropped, "gx-compile::routine::m1p_zonerepl"),
     (M::PreventAmountDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PreventAmountSourceDropped, "gx-compile::routine::m1p_dmgrepl"),
@@ -246,6 +255,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::LibraryFromTopIsTop => "library-from-top-is-top",
         M::SourceBecameReadsGraveyardOnly => "source-became-reads-graveyard-only",
         M::ShuffledSetShufflesPerCard => "shuffled-set-shuffles-per-card",
+        M::BatchedShuffleDropped => "batched-shuffle-dropped",
         M::RegenerateSelfDropped => "regenerate-self-dropped",
         M::PreventAmountDropped => "prevent-amount-dropped",
         M::PreventAmountSourceDropped => "prevent-amount-source-dropped",

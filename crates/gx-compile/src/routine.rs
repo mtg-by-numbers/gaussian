@@ -175,6 +175,10 @@ pub(crate) struct Text<'s> {
     batch_zone_skip: Vec<ObjRef>,
     /// Single-seat arms already emitted in the current union batch.
     batch_seats: Vec<PlayerRef>,
+    /// Deferred `SHUFFLE` seat operands collected during a simultaneous batch
+    /// (`batched == true`), emitted right after the enclosing `BATCH_CLOSE`
+    /// (CR 701.24a, 701.24c).
+    pub(super) after_batch: Vec<String>,
     /// The register holding target `i`'s original reference, taken before the
     /// first effect so a read after it moves uses the stale reference the
     /// `Resolve` frame holds (CR 608.2h); [`NO_COPY`] for a target the body
@@ -268,6 +272,9 @@ fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched && !t.after_batch.is_empty() && dest::reads_or_moves_library(e) {
+        return Err("engine:library read after a batched shuffle".into());
+    }
     // CR 608.2f: a set of named objects is the union batch of those objects.
     if let Some(b) = members::as_batch(e) {
         return flow::line(&b, c, t);
@@ -512,6 +519,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
         batch_seats: Vec::new(),
+        after_batch: Vec::new(),
         copies: [NO_COPY; 8],
         prologue: 0,
         token_dest: None,

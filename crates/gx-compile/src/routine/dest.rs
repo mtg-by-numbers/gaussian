@@ -17,8 +17,8 @@
 
 use super::Compiled;
 use crate::filter::Refusal;
-use gx_ir::effect::Destination;
-use gx_ir::filter::{ObjSet, PlayerRef, Zone};
+use gx_ir::effect::{Destination, Effect};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The first "`n`th from the top" position code (gx-core
 /// `exec::codes::position::FROM_TOP`); the low seven bits hold `n - 1`.
@@ -67,32 +67,168 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
 /// The position code of "shuffled in" (gx-core `exec::codes::position`).
 const SHUFFLED_IN: u16 = 2;
 
+/// Sentinel entries in [`super::Text::after_batch`] for multi-seat deferred
+/// shuffles (`PlayerSet::All` and `PlayerSet::Opponents(You)`).
+const SHUFFLE_ALL: &str = "@ALL";
+const SHUFFLE_OPP: &str = "@OPP";
+
+/// Whether `f` conjunctively requires `Owner(Relation::You)` (CR 108.3:
+/// an object's owner never changes, so any legal target satisfying `f` is
+/// owned by `ctx.controller`).
+fn filter_owner_is_you(f: &Filter) -> bool {
+    match f {
+        Filter::Owner(Relation::You) => true,
+        Filter::AllOf(parts) => parts.iter().any(filter_owner_is_you),
+        _ => false,
+    }
+}
+
+/// Whether `p` refers to a seat register bound by an enclosing `FOR_EACH_SEAT`
+/// loop (dead once `NEXT` exits).
+fn is_loop_bound(p: &PlayerRef, t: &super::Text<'_>) -> bool {
+    match p {
+        PlayerRef::Bound(_) => true,
+        PlayerRef::Target(r) => t.bound.iter().any(|&(_, reg)| reg == *r),
+        _ => false,
+    }
+}
+
+/// Whether `s` reads cards from a library.
+fn set_reads_library(s: &ObjSet) -> bool {
+    match s {
+        ObjSet::Zone {
+            zone: Zone::Library,
+            ..
+        } => true,
+        ObjSet::Union(v) => v.iter().any(set_reads_library),
+        _ => false,
+    }
+}
+
+/// Whether `e` reads or moves cards of a library in a way whose result
+/// depends on library order (CR 701.24a, 701.24g).
+pub(super) fn reads_or_moves_library(e: &Effect) -> bool {
+    match e {
+        Effect::Draw(..) | Effect::Mill(..) | Effect::Library(_) | Effect::Explore(_) => true,
+        Effect::Move(s, d) => {
+            matches!(
+                d,
+                Destination::LibraryTop
+                    | Destination::LibraryBottom
+                    | Destination::LibraryFromTop(_)
+            ) || set_reads_library(s)
+        }
+        _ => false,
+    }
+}
+
+/// Records `seat` for a deferred `SHUFFLE` after the enclosing `BATCH_CLOSE`,
+/// deduplicating identical seat operands statically (CR 701.24c).
+fn defer_shuffle(seat: String, t: &mut super::Text<'_>) {
+    if !t.after_batch.contains(&seat) {
+        t.after_batch.push(seat);
+    }
+}
+
+/// Emits every deferred `SHUFFLE` queued during a simultaneous batch right
+/// after its `BATCH_CLOSE` (CR 701.24a, 701.24c), deduplicating distinct seat
+/// operands that resolve to the same seat at runtime.
+pub(super) fn flush_after_batch(t: &mut super::Text<'_>) -> Result<(), Refusal> {
+    if t.after_batch.is_empty() {
+        return Ok(());
+    }
+    if crate::toggle::on("batched-shuffle-dropped") {
+        t.after_batch.clear();
+        return Ok(());
+    }
+    let seats = core::mem::take(&mut t.after_batch);
+    let mut singles = Vec::new();
+    let mut scratch: Option<(u8, bool)> = None;
+    for seat in seats {
+        match seat.as_str() {
+            SHUFFLE_ALL => {
+                super::each_seat(&PlayerSet::All, true, t, |p| format!("SHUFFLE {p}"))?;
+            }
+            SHUFFLE_OPP => {
+                super::each_seat(&PlayerSet::Opponents(PlayerRef::You), true, t, |p| {
+                    format!("SHUFFLE {p}")
+                })?;
+            }
+            _ => {
+                let mut skips = Vec::new();
+                if !singles.is_empty() {
+                    let k = match scratch {
+                        Some((k, _)) => k,
+                        None => {
+                            let pair = match t.arm_regs[0] {
+                                Some(r) => (r, false),
+                                None => (t.reg()?, true),
+                            };
+                            scratch = Some(pair);
+                            pair.0
+                        }
+                    };
+                    for prev in &singles {
+                        t.lines.push(format!("EQ r{k}, {seat}, {prev}"));
+                        skips.push(super::skip_hole(&mut t.lines, k, true));
+                    }
+                }
+                t.lines.push(format!("SHUFFLE {seat}"));
+                let after = t.lines.len();
+                super::patch_skips(&mut t.lines, &skips, after);
+                singles.push(seat);
+            }
+        }
+    }
+    if let Some((k, true)) = scratch
+        && k + 1 == t.next
+    {
+        t.next = k;
+    }
+    Ok(())
+}
+
 /// "Shuffle `s` into its owners' libraries" (CR 701.24a): each object on top
 /// of its owner's library, then each of those libraries shuffled once. The
 /// owner of one object is read before it moves, so the library is shuffled
-/// even when the object is gone or went elsewhere (CR 701.24c). A set of the
-/// cards in a hand, graveyard or library of named players, whose owners are
-/// those players (CR 400.3), shuffles each of their libraries even when the
-/// set is empty (CR 701.24d); any other set (permanents, several owners, a
-/// union) refuses by name.
+/// even when the object is gone or went elsewhere (CR 701.24c). Inside a
+/// simultaneous batch (`alone`), the moves stay inside the batch and each
+/// `SHUFFLE` is deferred to [`flush_after_batch`] right after `BATCH_CLOSE`
+/// (exec `NeedsFlush`). A set of the cards in a hand, graveyard or library of
+/// named players, whose owners are those players (CR 400.3), shuffles each of
+/// their libraries even when the set is empty (CR 701.24d); any other set
+/// (permanents, several owners, a union) refuses by name.
 pub(super) fn shuffled(
     s: &ObjSet,
     alone: bool,
     t: &mut super::Text<'_>,
     c: &mut Compiled,
 ) -> Result<(), Refusal> {
-    // A shuffle draws against the library as it is, so it cannot sit inside
-    // a batch whose moves are not yet written (exec `NeedsFlush`).
-    if alone {
-        return Err("engine:shuffle inside a simultaneous batch".into());
-    }
     c.library = true;
     let top = |o: &str| format!("MOVE {o}, #0, #0");
     match s {
         ObjSet::One(o) => {
-            let owner = super::player(&PlayerRef::OwnerOf(*o), t)?;
+            let before = t.next;
+            let owner = match o {
+                ObjRef::Target(i)
+                    if t.targets
+                        .get(usize::from(*i))
+                        .is_some_and(|spec| filter_owner_is_you(&spec.filter)) =>
+                {
+                    "ctx.controller".into()
+                }
+                _ => super::player(&PlayerRef::OwnerOf(*o), t)?,
+            };
+            let after_owner = t.next;
             super::each_obj(s, alone, true, t, c, top)?;
-            t.lines.push(format!("SHUFFLE {owner}"));
+            if alone {
+                defer_shuffle(owner, t);
+            } else {
+                t.lines.push(format!("SHUFFLE {owner}"));
+                if t.next == after_owner && after_owner > before {
+                    t.next = before;
+                }
+            }
             Ok(())
         }
         ObjSet::Zone {
@@ -100,6 +236,25 @@ pub(super) fn shuffled(
             players: Some(owners),
             ..
         } => {
+            if alone {
+                let deferred = match owners {
+                    PlayerSet::One(p) if is_loop_bound(p, t) => {
+                        return Err("engine:shuffle of a loop-bound library inside a batch".into());
+                    }
+                    PlayerSet::One(p) => super::player(p, t)?,
+                    PlayerSet::All => SHUFFLE_ALL.into(),
+                    PlayerSet::Opponents(PlayerRef::You) => SHUFFLE_OPP.into(),
+                    PlayerSet::Opponents(p) if is_loop_bound(p, t) => {
+                        return Err("engine:shuffle of a loop-bound library inside a batch".into());
+                    }
+                    PlayerSet::Opponents(_) => {
+                        return Err("engine:opponents of another player".into());
+                    }
+                };
+                super::each_obj(s, alone, true, t, c, top)?;
+                defer_shuffle(deferred, t);
+                return Ok(());
+            }
             if crate::toggle::on("shuffled-set-shuffles-per-card") {
                 let op = format!("MOVE {{o}}, #{}, #0", SHUFFLED_IN << 8);
                 return super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o));
