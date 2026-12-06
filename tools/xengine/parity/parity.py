@@ -10,7 +10,7 @@ stopped. This tool only reads traces; it never runs an engine. Output is determi
 keys, no clock). A measured parity.json or report is never committed.
 
 Classes of the first divergence (a game's pair record stream is its D, S, B, E and X lines in file
-order; O, P, U and M lines are side data keyed by game and stream index):
+order; O, P, U, M and R lines are side data keyed by game and stream index):
 
   start        the first S (k = 0) differs
   sequence     a different record kind, k, seat, kind or purpose at the same place
@@ -32,6 +32,12 @@ in a pair where either trace is a follower is reported with the field suffix ` a
 
 For `policy` when both sides have O and U at k, `detail.repro` carries the inputs of the missing
 heuristic.tsv row (the seed comes from game g's start line, which parity.py does not read).
+
+An `R` record (`R game k seat len perm`: one library shuffle the leader made after the deal, `perm`
+the comma-separated old positions of the cards now at 0..len-1, empty for an empty library) is side
+data like `M`: read into the ordered list `game["R"]`, never part of the pair stream, so it changes
+no class and no rolling digest. The follower replays the shuffles it lists (the answer script), so
+a game whose only random results are such shuffles is no longer excluded as `chance`.
 
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
 unencodable, error or panic sits at or before the divergence (or anywhere in an identical game)
@@ -222,12 +228,20 @@ def _pay(f):
             _hexn(f[3], 16), _int(f[4], 0, 65535), steps, cost, pool, offer)
 
 
+def _shuffle(f):
+    seat, n, perm = _int(f[2], 0, 255), _int(f[3], 0, 65535), f[4]
+    order = [_int(w, 0, 65535) for w in perm.split(",")] if perm else []
+    if len(order) != n or sorted(order) != list(range(n)):
+        raise ValueError("invalid shuffle record")
+    return ("R", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), seat, tuple(order))
+
+
 # tag -> (field counts after the tag, constructor). A tag whose count is a one
 # element tuple has exactly that many; a longer tuple allows the record's
 # optional trailing fields (`M`'s `offer`).
 RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _exception),
            "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes),
-           "M": ((8, 9), _pay)}
+           "M": ((8, 9), _pay), "R": (5, _shuffle)}
 
 
 def parse_line(line):
@@ -284,11 +298,15 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {},
+            "M": {}, "R": [],
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
             game["M"][(rec[2], rec[5])] = rec
+            continue
+        if rec[0] == "R":
+            # Side data too: a shuffle the leader made after the deal, in order.
+            game["R"].append(rec)
             continue
         pend, tag = pending.setdefault(rec[1], {}), rec[0]
         if tag in ("O", "P", "U"):

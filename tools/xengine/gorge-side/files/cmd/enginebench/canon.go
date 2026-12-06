@@ -164,6 +164,7 @@ type canonGame struct {
 	ctxSrc      state.ObjID
 	ctxStackTop state.ObjID
 	chance0     uint64
+	shuf        *gameShuffles // leader's shuffles after the deal (canon_chance.go)
 	noted       bool
 	line        []byte
 	pbuf        []byte
@@ -592,7 +593,7 @@ func (c *canonGame) play(pool *bench.SparePool) {
 		spare = pool.Get()
 		cfg.Spare = spare
 	}
-	c.e = rules.New(cfg)
+	c.e = c.newEngine(cfg)
 	panicked := false
 	func() {
 		defer func() {
@@ -615,6 +616,7 @@ func (c *canonGame) play(pool *bench.SparePool) {
 			c.internal(d)
 		}
 		c.chance0 = c.e.RNGDraws()
+		c.shuf.arm()
 		if !c.stopped {
 			c.emitSync()
 		}
@@ -666,10 +668,10 @@ func (c *canonGame) loop() {
 			c.stop(xcanon.ClassStall, "intents")
 			return
 		}
-		if !c.noted && c.e.RNGDraws() != c.chance0 {
+		if why, stray := c.chanceStray(); !c.noted && stray {
 			c.noted = true
 			c.st.Chance++
-			c.exception(xcanon.ClassChance, fmt.Sprintf("random result after the deal (rng draws %d to %d)", c.chance0, c.e.RNGDraws()))
+			c.exception(xcanon.ClassChance, why)
 		}
 		c.paySettle(d)
 		if c.followOn() {
@@ -729,6 +731,10 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 		return err
 	}
 	defer lss.close()
+	shufs, err := loadShuffleScript(o.script)
+	if err != nil {
+		return err
+	}
 	sink := &canonSink{}
 	var out *os.File
 	if o.trace != "" {
@@ -761,6 +767,7 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 			sink: sink, verbose: o.verbose, st: &st, payTrace: o.pay,
 			ls: lss, payMin: o.payMin,
 		}
+		c.shuf = shufs.game(sg.Game)
 		if script != nil {
 			c.follow = newPayFollow(script)
 		}

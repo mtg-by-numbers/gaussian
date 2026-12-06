@@ -684,6 +684,21 @@ class FollowAndPayFixtures(unittest.TestCase):
             parity.parse_trace("a.tsv", self.HEAD.replace("seats=4", "seats=4 pay=neither")
                                + "S\t0\t0\t0000000000000010\n")
 
+    def test_r_records_are_side_data(self):
+        r = "R\t0\t1\t1\t3\t2,0,1\n"
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
+        with_r = parity.parse_trace("a.tsv", self.HEAD + body.replace(self.D0, self.D0 + r + r))
+        plain = parity.parse_trace("a.tsv", self.HEAD + body)
+        game = with_r["games"][0]
+        self.assertEqual(game["R"], [("R", 0, 1, 1, (2, 0, 1))] * 2)
+        self.assertEqual(game["stream"], plain["games"][0]["stream"])
+        empty = parity.parse_trace("a.tsv", self.HEAD + body + "R\t0\t2\t0\t0\t\n")
+        self.assertEqual(empty["games"][0]["R"], [("R", 0, 2, 0, ())])
+        for bad in ("R\t0\t1\t1\t3\t2,0,0", "R\t0\t1\t1\t2\t0,1,2", "R\t0\t1\t1\t1\t1",
+                    "R\t0\t1\t1\t3"):
+            with self.assertRaises(parity.ParseError):
+                parity.parse_trace("a.tsv", self.HEAD + body + bad + "\n")
+
     def test_m_records_are_side_data(self):
         m = ("M\t0\t1\t0\t3000000000140001\t0\t0114/010000,~life:2\t01/000100"
              "\t000000,r000100\n")

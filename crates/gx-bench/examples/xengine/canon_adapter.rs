@@ -46,12 +46,13 @@ use gx_oracle::canon::{
 };
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
-use gx_state::journal::NoJournal;
+use gx_state::journal::{Full, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
+use crate::canon_chance::{ChanceLog, r_line};
 use crate::canon_state::{
     CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, canon_step, snapshot_deal,
 };
@@ -334,6 +335,7 @@ pub fn play_canon<P: Program>(
     };
     o = sess.keep_all_mulligans(o)?;
     sess.rng.draws = 0;
+    sess.out.chance.clear();
     sess.rng_after_deal = EmitStore::regions(sess.g).header.rng;
     sess.emit_sync();
     o = sess.run_loop(o, cfg.max_turns, cfg.max_decisions);
@@ -411,7 +413,14 @@ impl<P: Program> CanonSession<'_, P> {
         }
         self.native += 1;
         let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
-        apply::<NoJournal, (), St, CountingRng>(self.g, self.d, &mut (), &mut env, d.tag, idx)
+        apply::<Full, ChanceLog, St, CountingRng>(
+            self.g,
+            self.d,
+            &mut self.out.chance,
+            &mut env,
+            d.tag,
+            idx,
+        )
     }
 
     fn keep_all_mulligans(&mut self, mut o: Outcome) -> Result<Outcome, String> {
@@ -432,14 +441,38 @@ impl<P: Program> CanonSession<'_, P> {
         Ok(o)
     }
 
+    /// Writes the shuffles since the last call as `R` records and excludes
+    /// the game on any random result they do not explain: a non-shuffle
+    /// `Chance` row, or a draw from the chance source that no shuffle row
+    /// accounts for (CR 701.24a: a shuffle's order is shared, the rest is not).
     fn check_chance(&mut self) {
+        // A shuffle staged under an open mark may still roll back.
+        if EmitStore::regions(self.g).mb.open_marks() == 0 {
+            for rec in self.out.chance.take_shuffles() {
+                let line = r_line(self.out.game_idx, self.k, &rec);
+                self.out.pay_line(&line);
+            }
+        }
         if self.chance_noted {
             return;
         }
         let cur_rng = EmitStore::regions(self.g).header.rng;
-        if self.rng.draws > 0 || cur_rng != self.rng_after_deal {
+        let why = if self.out.chance.chances() > 0 {
+            Some("non-shuffle random result")
+        } else if self.rng.draws > self.out.chance.shuffles() {
+            Some("random draw not explained by a shuffle")
+        } else if self.out.chance.shuffles() == 0 && cur_rng != self.rng_after_deal {
+            Some("random state moved with no shuffle")
+        } else {
+            None
+        };
+        if let Some(why) = why {
             self.chance_noted = true;
-            let msg = format!("random result after the deal (draws={})", self.rng.draws);
+            let msg = format!(
+                "random result after the deal ({why}; draws={}, shuffles={})",
+                self.rng.draws,
+                self.out.chance.shuffles()
+            );
             self.out.exception(self.k, ExceptionClass::Chance, &msg);
         }
     }
