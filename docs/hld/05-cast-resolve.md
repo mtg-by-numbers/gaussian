@@ -1064,6 +1064,16 @@ test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 | any number | after each cast the op offers the remaining candidates again, in the caster's order | 608.2g |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
 
+The `Resolve` frame guards that contract: it counts the cast requests it meets in
+one transition (`Ctx::cast_repeats`, keyed by op index and card) and refuses
+one that repeats the last more than `control::CAST_REPEAT_LIMIT` (3) times in a row
+with `ExecError::CastRepeat`, failing the step with `StepError::Exec(pc)`: an op
+that asks again for a cast that made no progress is an error, never a spin inside
+one `step` that poses no decision. The count lives in the `Ctx`, not the store, so
+every `step` and `apply` starts it empty; it costs one compare and one store per
+request and nothing on a resolution that asks for no cast
+(`crates/gx-core/tests/hidden_cast_refused.rs`, a deliberately broken routine).
+
 An op that asks for a cast asks once for a card. The `Resolve` frame runs the op
 again when the `Cast` frame pops, and at once when the cast cannot begin and no
 frame is pushed: a stale card, split second, a face with no spell, a face with no
