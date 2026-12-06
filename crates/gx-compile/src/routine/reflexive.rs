@@ -21,11 +21,12 @@
 //! | your choice sacrifice (`Sacrifice { players: One(You), set: Zone, one: true }`) | `COUNT_SET rD, sN, #0` over the set its `MOVE_SET` moved; the guard on `rD`; `REFLEX` | 701.21a |
 //! | "sacrifice this" (`Sacrifice { players: One(You), set: One(Source), one: false }`) | the source goes into a set that `MOVE_SET` moves ([`sacrifice::source_counted`]); `COUNT_SET rD, sN, #0`; the guard; `REFLEX` | 701.21a, 614.1a |
 //! | `Move(set, Exile \| Hand \| Graveyard \| LibraryTop \| LibraryBottom)` | the set's members into `sN`; `MOVE_SET sN`; `COUNT_SET rD, sN, #0` (a member a replacement sent elsewhere is dropped); the guard; `REFLEX` | 400.3, 614.1a |
+//! | `Mill(One(p), n)` | `TAKE_TOP sN, seat, n`; `MOVE_SET sN`, the graveyard in library order, cause mill ([`mill_this_way::emit`]); `COUNT_SET rD, sN, #0` (a card a replacement sent elsewhere is dropped; an empty library leaves 0); the guard; `REFLEX` | 701.17a, 614.1a |
 //! | `Discard(Cards { players: One(You) })` | `COUNT` of the cards in every hand before and after the discard; `SUB`, `MAX rD, rD, #0` (the cards that left); the guard; `REFLEX` | 701.9a |
 //!
 //! A step that a reflexive trigger follows compiles through [`step`], which
-//! leaves the register that says it was done in `Text::done`. Mill stays
-//! refused (`engine:reflexive after Mill`), as does every other kind.
+//! leaves the register that says it was done in `Text::done`. Every other kind
+//! stays refused (`engine:reflexive after <kind>`).
 //!
 //! The guard is `JUMP_IF rK, #reflex`, `JUMP #end`, so a dead register puts
 //! nothing. "Sacrifice this" is not read: its controller test still holds
@@ -38,6 +39,7 @@
 //! event or a value bound outside it (`compile:reflexive reads outer`: its
 //! own routine has neither).
 
+use super::mill_this_way;
 use super::sacrifice::{free_set, record_this_way, source_counted};
 use super::{Compiled, Text, targets};
 use crate::filter::{Refusal, Subtypes};
@@ -118,6 +120,7 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
             one: false,
         } => Ok(()),
         Effect::Move(_, d) if move_code(*d).is_some() => Ok(()),
+        Effect::Mill(PlayerSet::One(_), _) => Ok(()),
         Effect::Discard(x)
             if matches!(
                 **x,
@@ -213,7 +216,7 @@ const fn move_code(d: Destination) -> Option<(u16, u8)> {
     }
 }
 
-/// Compiles effect `i` of `list`: through [`moved`], [`discarded`] or
+/// Compiles effect `i` of `list`: through [`moved`], [`discarded`], [`mill_this_way::emit`] or
 /// `sacrifice::source_counted` when a reflexive trigger follows it and the
 /// kind says whether it was done, else as [`super::line`] does.
 pub(super) fn step(
@@ -232,6 +235,13 @@ pub(super) fn step(
     match e {
         Effect::Move(s, d) => moved(s, *d, c, t),
         Effect::Discard(_) => discarded(e, c, t),
+        Effect::Mill(p, n) => {
+            let reg = mill_this_way::emit(p, n, c, t)?;
+            let r = t.reg()?;
+            t.lines.push(format!("COUNT_SET r{r}, s{reg}, #0"));
+            t.done = Some(r);
+            Ok(())
+        }
         Effect::Sacrifice {
             players,
             set: ObjSet::One(ObjRef::Source),
