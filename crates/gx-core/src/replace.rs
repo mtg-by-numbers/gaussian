@@ -24,6 +24,7 @@ mod apnap;
 mod counters;
 mod damage_amount;
 mod entering;
+mod lifelink;
 mod numbering;
 mod phase1;
 mod protection;
@@ -739,9 +740,6 @@ where
         rows.remove(cursor);
         return Ok(cursor);
     }
-    for (j, r) in out.iter().take(n).enumerate() {
-        rows.insert_child(cursor + j, *r)?;
-        rows.set_applied(cursor + j + 1, EMPTY)?;
-    }
+    lifelink::stage_results(rows, cursor, out.get(..n).ok_or(ReplError::Staging)?)?;
     Ok(cursor + 1)
 }
