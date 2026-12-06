@@ -1267,6 +1267,10 @@ def check():
     err = article_charts.check()
     if err:
         return err
+    import policy_cost_page  # noqa: E402 (docs/policy-cost.md and its figure)
+    err = policy_cost_page.check()
+    if err:
+        return err
     problems = manifest.check()
     if problems:
         return ("a number on a docs page is not in docs/hld/spec/bench-manifest.json and its line names no commit "

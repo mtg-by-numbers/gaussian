@@ -758,6 +758,7 @@ def main(argv=None):
         "seeds": seeds,
         "perf_repeats": [perf_lo, perf_hi],
         "perf_pin_core": PERF_PIN_CORE,
+        "quiet_wait_s": a.quiet_wait,
         "quiet_threshold_per_core": QUIET_THRESHOLD,
         "env": env_metadata(a.commit),
         "load1_readings": load_readings,
