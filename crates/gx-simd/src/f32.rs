@@ -12,8 +12,8 @@
 //! each rounded once, in the order written. Rust never fuses a multiply and an
 //! add, and never reassociates a float expression, so the compiler may
 //! vectorise this code only across independent lanes: every level runs the
-//! same source and returns the same bits, which the tests hold at every level
-//! the host has.
+//! same source (inside a `#[target_feature]` function on x86) and returns the
+//! same bits, which the tests hold at every level the host has.
 //!
 //! - A **dot** (both sides contiguous: [`dot`], [`sum`], [`gemm`]) runs in 16
 //!   lanes: lane `j` adds `a[i] * b[i]` for `i = j, j + 16, ...` in turn,
@@ -45,11 +45,18 @@ use crate::{Dims, Level, ShapeError};
 /// Lanes of a dot.
 pub const LANES: usize = 16;
 
-/// Runs kernel `$f` at `$l`: the specification on every level for now.
+/// Runs kernel `$f` at `$l`: through the x86 tiers, else the specification.
 macro_rules! run {
     ($l:expr, $f:ident($($a:expr),*)) => {{
-        let _ = $l;
-        spec::$f($($a),*)
+        #[cfg(target_arch = "x86_64")]
+        {
+            crate::x86::f32k::$f($l, $($a),*)
+        }
+        #[cfg(not(target_arch = "x86_64"))]
+        {
+            let _ = $l;
+            spec::$f($($a),*)
+        }
     }};
 }
 

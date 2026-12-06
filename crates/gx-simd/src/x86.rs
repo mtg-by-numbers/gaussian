@@ -438,3 +438,52 @@ fn dot2(a: &[u8], w: &[i8]) -> i32 {
     let s = _mm_add_epi32(s, _mm_shuffle_epi32::<0b1011_0001>(s));
     _mm_cvtsi128_si32(s)
 }
+
+/// The `f32` kernels at each tier: the specification (`crate::f32::spec`)
+/// compiled inside a `#[target_feature]` function, so the compiler vectorises
+/// the same source across lanes for AVX2 or AVX-512 and the bits are the
+/// scalar bits (no fusion, no reassociation; `crate::f32`).
+macro_rules! f32_tiers {
+    ($($f:ident($($a:ident: $t:ty),*) $(-> $r:ty)?;)*) => {
+        pub(crate) mod f32k {
+            use crate::f32::spec;
+            use crate::{Dims, Level, Tier};
+            $(
+                pub(crate) fn $f(level: Level, $($a: $t),*) $(-> $r)? {
+                    #[target_feature(enable = "avx2")]
+                    fn avx2($($a: $t),*) $(-> $r)? {
+                        spec::$f($($a),*)
+                    }
+                    #[target_feature(enable = "avx512f")]
+                    fn avx512($($a: $t),*) $(-> $r)? {
+                        spec::$f($($a),*)
+                    }
+                    match level.tier() {
+                        Tier::Scalar => spec::$f($($a),*),
+                        // SAFETY: as in `gemm`: the Level's tier was detected
+                        // on this CPU.
+                        Tier::Avx2 => unsafe { avx2($($a),*) },
+                        // SAFETY: as in `gemm`: the Level's tier was detected
+                        // on this CPU (AVX-512 F with BW, VL and VNNI).
+                        Tier::Avx512Vnni => unsafe { avx512($($a),*) },
+                    }
+                }
+            )*
+        }
+    };
+}
+
+f32_tiers! {
+    dot(a: &[f32], b: &[f32]) -> f32;
+    sum(x: &[f32]) -> f32;
+    gemm(x: &[f32], w: &[f32], bias: Option<&[f32]>, d: Dims, out: &mut [f32]);
+    gemm_nn(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]);
+    gemm_tn(a: &[f32], b: &[f32], d: Dims, out: &mut [f32]);
+    axpy(a: f32, x: &[f32], y: &mut [f32]);
+    scale(a: f32, x: &mut [f32]);
+    sum_rows(x: &[f32], width: usize, out: &mut [f32]);
+    clamp(x: &[f32], lo: f32, hi: f32, out: &mut [f32], mask: &mut [bool]);
+    gate(dy: &[f32], mask: &[bool], out: &mut [f32]);
+    exp_all(x: &[f32], out: &mut [f32]);
+    ln_all(x: &[f32], out: &mut [f32]);
+}
