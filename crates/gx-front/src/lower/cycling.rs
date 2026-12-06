@@ -6,6 +6,7 @@
 //! | `Ability::Scoped` of the graveyard wrapping an `Activated` ability | `Scoped { zone: Graveyard, .. }` | 113.6b, 602.2 |
 //! | `ActivationOrigin::Cycling` (a search included: typecycling) | `Scoped.cycling` | 702.29a, 702.29e |
 //! | `DiscardKind::Cycling` | a kind this family owns; the event itself is the discard family's | 702.29c |
+//! | `Ability::Scoped` of the stack wrapping a `Triggered` ability on its own source's cast ("when you cast this spell") | that `Ability::Triggered`, listed while the spell is on the stack | 113.6k |
 //!
 //! The wrapped ability lowers through `super::ability::ability` as any
 //! activated one; its cost must discard the source itself (the usual
@@ -47,7 +48,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cycling/3";
+pub const VERSION: &str = "cycling/4";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -107,6 +108,38 @@ fn self_spell_on_stack(v: &Value) -> bool {
     let f = field(a, "filter");
     let src = args(f);
     kind(f) == Some("SameObject") && (src.str() == Some("Source") || kind(src) == Some("Source"))
+}
+
+/// "When you cast this spell, ..." (CR 113.6c, 603.2): a `Scoped` triggered
+/// ability of the stack whose event is its own source's cast. It lowers as a
+/// plain triggered ability: the engine lists a spell's own cast row while it
+/// is on the stack, and the event names the source, so the row can never
+/// trigger from another zone. A wrapper with a condition or a key this
+/// family does not read is not this shape (`None`).
+fn own_cast(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let keys = x.obj()?;
+    if !null(x.get("condition"))
+        || keys
+            .iter()
+            .any(|(k, _)| !matches!(k.as_str(), "zones" | "condition" | "ability"))
+    {
+        return None;
+    }
+    let inner = field(x, "ability");
+    if kind(inner) != Some("Triggered") {
+        return None;
+    }
+    let spell = field(args(inner), "event").get("Spell")?;
+    if field(spell, "event").str() != Some("Cast")
+        || kind(field(spell, "spells")) != Some("SameObject")
+    {
+        return None;
+    }
+    let src = args(field(spell, "spells"));
+    if src.str() != Some("Source") && kind(src) != Some("Source") {
+        return None;
+    }
+    Some(super::ability::ability(inner))
 }
 
 /// "This spell can't be countered" (CR 101.2): a `Scoped` static of the stack
@@ -177,7 +210,7 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     // "This spell can't be countered" is a static of the card on the stack
     // (CR 101.2, 113.6e): a face fact, not a scoped activated ability.
     if stack_scope(x) {
-        return cant_be_countered(x);
+        return own_cast(x).unwrap_or_else(|| cant_be_countered(x));
     }
     let zone = zone(x)?;
     if !null(x.get("condition")) {

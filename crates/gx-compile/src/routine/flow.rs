@@ -372,6 +372,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
         C::EchoDue => row::echo::test(t)?,
+        C::AltCostPaid => row::alt::test(t)?,
     })
 }
 

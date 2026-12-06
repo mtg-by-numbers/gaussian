@@ -371,7 +371,7 @@ fn tap_part(a: &Value) -> Result<CostPart, Refusal> {
 
 /// An alternative cost (CR 601.2b, 118.9): every part is mana or one tap of a
 /// set of untapped permanents its caster controls.
-fn alternative(cost: &Value) -> Result<Casting, Refusal> {
+pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
     let parts = cost
         .get("parts")
         .and_then(Value::arr)

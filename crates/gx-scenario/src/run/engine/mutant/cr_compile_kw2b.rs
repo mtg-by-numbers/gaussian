@@ -2,7 +2,7 @@
 //! and enters keywords (Afterlife, Soulshift, Living weapon), and (rules chunk
 //! r12) of the partner abilities, the gift kinds and typecycling, and (rules
 //! chunk r21) of bushido and "becomes blocked", and (rules chunk r23) of
-//! unearth, (rules chunk r27) of madness, and (rules chunk r30) of cascade. A variant is a one-line wrong branch in `gx-front` or
+//! unearth, (rules chunk r27) of madness, (rules chunk r30) of cascade, and (rules chunk r32) of evoke. A variant is a one-line wrong branch in `gx-front` or
 //! `gx-compile` behind `toggle::on("name")`, turned on
 //! while the scenario's `oracle` card table is built ([`toggle`] names it).
 
@@ -62,6 +62,12 @@ group! {
     /// Cascade stops at a nonland card of mana value equal to the spell's,
     /// not only less (wrong, CR 702.85a).
     CascadeAtMost,
+    /// Evoke's enters trigger sacrifices the permanent whether or not its
+    /// evoke cost was paid (wrong, CR 702.74a).
+    EvokeIfDropped,
+    /// Evoke lowers the alternative cost only: an evoked permanent is never
+    /// sacrificed (wrong, CR 702.74a).
+    EvokeTriggerDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -175,6 +181,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-countered-cascade-spell-still-cascades-by-its-last-mana-value",
         ],
     ),
+    (
+        M::EvokeIfDropped,
+        &["702.74a"],
+        &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
+    ),
+    (
+        M::EvokeTriggerDropped,
+        &["702.74", "702.74a"],
+        &["a-real-evoked-creature-is-sacrificed-after-its-enters-trigger"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -197,6 +213,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModularNotOptional, "gx-front::lower::mech::kw3::kw4::modular"),
     (M::CascadeUncastToHand, "gx-front::lower::mech::kw3::cascade"),
     (M::CascadeAtMost, "gx-front::lower::mech::kw3::cascade"),
+    (M::EvokeIfDropped, "gx-front::lower::mech::kw2::evoke"),
+    (M::EvokeTriggerDropped, "gx-front::lower::mech::kw2::evoke"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -221,5 +239,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ModularNotOptional => "modular-not-optional",
         M::CascadeUncastToHand => "cascade-uncast-to-hand",
         M::CascadeAtMost => "cascade-at-most",
+        M::EvokeIfDropped => "evoke-if-dropped",
+        M::EvokeTriggerDropped => "evoke-trigger-dropped",
     }
 }
