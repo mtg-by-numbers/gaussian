@@ -148,6 +148,13 @@ pub mod static_cond {
     /// monarch (CR 726.2, 726.3, 611.3a): true while nobody is; with no host
     /// it never holds.
     pub const HOST_CONTROLLER_NOT_MONARCH: u8 = 13;
+    /// Applies only while the source's controller has at least `n` cards
+    /// whose walked card types meet a type mask (`0`: any card) in their own
+    /// graveyard (`Program::static_cond_arg` `(mask, n)`, CR 611.3a, 404.1):
+    /// kept with `FULL_WALK`, so a card entering or leaving a graveyard walks
+    /// the source again, and decided by `chars::Walk::cond_holds` over the
+    /// graveyard segment.
+    pub const YARD_AT_LEAST: u8 = 14;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
     /// it but is not dynamic: its result never changes during a layer build.

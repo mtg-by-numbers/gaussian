@@ -180,17 +180,22 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BolsterWrongCreature, &["701.39", "701.39a"]),
     (M::SupportSkipsOne, &["701.41", "701.41a"]),
     (M::AdaptAlways, &["701.46", "701.46a"]),
-    (M::ExploreLandGetsCounter, &["701.44", "701.44a"]),
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
     (M::CyclingHandIgnored, &["702.29a"]),
-    (M::AmassNoCounters, &["701.47", "701.47a"]),
     (M::EchoAskedNotRecorded, &["702.30", "702.30a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hook rewrites only a hand-written explore routine; a real explore
+    // card's routine is compiled (`cr_compile_r8` `ExploreLandCounted`).
+    (
+        M::ExploreLandGetsCounter,
+        &["701.44", "701.44a"],
+        &["explore-a-land-goes-to-hand", "a-map-token-makes-a-creature-explore"],
+    ),
     // The hook drops the test only in a stand-in program (`echo-due`); a
     // real echo card's row is the compiled `cond::ECHO` (`cr_compile_r8`).
     (
@@ -205,6 +210,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ProliferateSkipsPlayers,
         &["701.34a"],
         &["proliferate-chooses-any-number-at-once"],
+    ),
+    // The hook rewrites only a hand-written amass routine; a real amass
+    // card's routine is compiled (`cr_compile_r8` `AmassCountersDropped`).
+    (
+        M::AmassNoCounters,
+        &["701.47", "701.47a"],
+        &[
+            "amass-creates-an-army-then-adds-counters",
+            "amass-adds-to-an-army-you-already-control",
+            "amass-chooses-among-armies-you-control",
+            "amass-ignores-an-opponents-army",
+        ],
     ),
     (
         M::AmassAlwaysCreates,

@@ -427,7 +427,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
         | Effect::Unprepare(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) => obj_ref(*o, seen),
+        Effect::ReselectAttack(o) | Effect::Explore(o) => obj_ref(*o, seen),
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
@@ -497,7 +497,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             Discard::AnyNumber => {}
         },
-        Effect::BindValue(_, v) => value(v, seen),
+        Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
         Effect::BecomeMonarch(p) => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
         | Effect::SacrificeN { players, set, .. }

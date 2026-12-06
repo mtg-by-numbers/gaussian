@@ -429,14 +429,45 @@ def _sync_class(ga, gb, ra, i):
     return "projection", ",".join(names) or "bytes"
 
 
-def _walk(sa, sb):
-    """Index of the first differing record of two streams, or None."""
-    for i in range(max(len(sa), len(sb))):
+def _walk(sa, sb, start=0):
+    """Index of the first differing record of two streams at or after start, or None."""
+    for i in range(start, max(len(sa), len(sb))):
         ra = sa[i] if i < len(sa) else None
         rb = sb[i] if i < len(sb) else None
         if not _rec_equal(ra, rb):
             return i
     return None
+
+
+# Projection fields a game-over sync point does not compare (canon contract,
+# "Projection"): once the game is over (CR 104.2a, 104.3a) where its objects
+# went is engine bookkeeping. One engine stops at the loss; another applies the
+# leaver's departure first (CR 800.4a: a card its "until" effect exiled comes
+# back, an Aura it controlled goes to the graveyard), which no player decides.
+GAME_OVER_ZONES = ("battlefield", "graveyard", "exile", "command", "stack")
+
+
+def _game_over(proj):
+    seats = [k[:-5] for k in proj if k.endswith(".lost")]
+    lost = [s for s in seats if proj[s + ".lost"]]
+    return bool(lost) and len(seats) - len(lost) <= 1
+
+
+def _game_over_zones_only(ga, gb, ra, rb, i):
+    """True when ra, rb are game-over S records whose projections differ only in object lists."""
+    if ra is None or rb is None or ra[0] != "S" or rb[0] != "S" or ra[2] != rb[2]:
+        return False
+    pa, pb = _side(ga, "P", i, ra[2]), _side(gb, "P", i, rb[2])
+    if pa is None or pb is None:
+        return False
+    try:
+        fa, fb = _decode_projection(pa)[0], _decode_projection(pb)[0]
+    except Exception:
+        return False
+    if not (_game_over(fa) and _game_over(fb)):
+        return False
+    names = _diff_projection(fa, fb)
+    return bool(names) and all(n.split(".")[0] in GAME_OVER_ZONES for n in names)
 
 
 def _exclusion(streams, limit):
@@ -487,6 +518,9 @@ def compare_game(ga, gb):
     """Result for one game and one engine pair: excluded, identical or the first divergence."""
     sa, sb = ga["stream"], gb["stream"]
     i = _walk(sa, sb)
+    while i is not None and _game_over_zones_only(
+            ga, gb, sa[i] if i < len(sa) else None, sb[i] if i < len(sb) else None, i):
+        i = _walk(sa, sb, i + 1)
     ex = _exclusion((sa, sb), i)
     if ex:
         return {"status": "excluded", "reason": ex[1], "_idx": ex[0]}

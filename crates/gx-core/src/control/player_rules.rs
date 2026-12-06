@@ -113,7 +113,10 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
         let Some(e) = chars::get(v, usize::from(si)) else {
             continue;
         };
-        if e.flags & ch_flag::LOST_ALL != 0 || e.controller() != seat {
+        if (e.flags & ch_flag::LOST_ALL != 0
+            && !gx_state::mutant::on("player-rule-ignores-layer-six"))
+            || e.controller() != seat
+        {
             continue;
         }
         for (idx, rule) in list.iter().enumerate() {

@@ -66,3 +66,22 @@ pub(super) fn filter(
     }
     Ok(pf)
 }
+
+/// The card-type mask ([`crate::filter::type_bit`] order, `0`: any card) of a
+/// `YardAtLeast` count, "as long as `n` or more [cards] are in your graveyard"
+/// (CR 611.3a, 404.1, 205.2a): every card, one card type, or a union of card
+/// types (a "permanent card", an "instant and/or sorcery card"). The view
+/// counts the cards of its controller's graveyard that have any of the mask's
+/// types; any other filter refuses `engine:static yard filter`.
+pub(super) fn yard_mask(filter: &Filter) -> Result<u16, Refusal> {
+    let refuse = || -> Refusal { "engine:static yard filter".into() };
+    match filter {
+        Filter::Any => Ok(0),
+        &Filter::Type(t) => Ok(1 << crate::filter::type_bit(t)),
+        Filter::AnyOf(fs) if !fs.is_empty() => fs.iter().try_fold(0u16, |m, f| match f {
+            &Filter::Type(t) => Ok(m | 1 << crate::filter::type_bit(t)),
+            _ => Err(refuse()),
+        }),
+        _ => Err(refuse()),
+    }
+}

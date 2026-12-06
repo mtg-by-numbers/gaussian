@@ -411,6 +411,36 @@ class RegressionTests(unittest.TestCase):
         res = parity.compare_game(ta["games"][0], tc["games"][0])
         self.assertEqual((res["status"], res["class"], res["field"]), ("diverged", "terminal", "winner"))
 
+    def test_game_over_sync_ignores_object_lists_only(self):
+        def proj(lost1, life1, exile, bf):
+            head = struct.pack("<HBBB", 9, 8, 0, 0)
+            seats = struct.pack("<H", 2)
+            seats += struct.pack("<iBBHHBH", 20, 0, 0, 7, 40, 0, 0)
+            seats += struct.pack("<iBBHHBH", life1, lost1, 0, 0, 0, 0, 0)
+            zones = struct.pack("<H", 0) + struct.pack("<H", len(exile)) + b"".join(
+                struct.pack("<H", x) for x in exile) + struct.pack("<H", 0)
+            bfb = struct.pack("<H", len(bf)) + b"".join(
+                struct.pack("<HBBHHHHH", r, 0, 0, 0, 0, 0, 0, 0xFFFF) for r in bf)
+            return (head + seats + zones + bfb + struct.pack("<H", 0)).hex()
+
+        def trace(name, p, h):
+            return parity.parse_trace(name, self.HEAD.replace("engine=a", "engine=" + name)
+                                      + f"S\t0\t0\t{h}\nP\t0\t0\t{p}\nE\t0\t0\t9\t0\t0\t0\n")
+        # The game is over (seat 1 lost): one engine keeps a card the leaver
+        # exiled in exile, the other returned it (CR 800.4a). Not a difference.
+        ta = trace("a", proj(1, -2, [0x12], [0x10]), "0000000000000010")
+        tb = trace("b", proj(1, -2, [], [0x10, 0x12]), "0000000000000011")
+        self.assertEqual(parity.compare_game(ta["games"][0], tb["games"][0])["status"], "identical")
+        # Life differs too: still a projection difference.
+        tc = trace("c", proj(1, -3, [], [0x10, 0x12]), "0000000000000012")
+        res = parity.compare_game(ta["games"][0], tc["games"][0])
+        self.assertEqual(res["status"], "diverged")
+        # No seat lost: object lists are compared.
+        td = trace("d", proj(0, 5, [0x12], [0x10]), "0000000000000013")
+        te = trace("e", proj(0, 5, [], [0x10, 0x12]), "0000000000000014")
+        res = parity.compare_game(td["games"][0], te["games"][0])
+        self.assertEqual(res["status"], "diverged")
+
     def test_all_engines_earliest_divergence_beats_late_x(self):
         d0 = "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
         d1 = "D\t0\t1\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"

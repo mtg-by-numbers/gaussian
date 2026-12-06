@@ -445,7 +445,10 @@ pub(crate) fn table_with(
         if t.len() == MAX_EFFECTS
             && matches!(
                 e,
-                Effect::Continuous(_) | Effect::DelayedTrigger(_) | Effect::Reflexive { .. }
+                Effect::Continuous(_)
+                    | Effect::DelayedTrigger(_)
+                    | Effect::Reflexive { .. }
+                    | Effect::Amass { .. }
             )
         {
             return Err("engine:effect count".into());
@@ -457,6 +460,11 @@ pub(crate) fn table_with(
             }
             let regs = (doubles || x_pump(x)?.is_some()).then_some(X_REGS);
             t.push(parts(x, regs, st, granted)?);
+        }
+        // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype
+        // (`routine::seam::amass`'s `ADD_EFFECT`).
+        if let Effect::Amass { subtype, .. } = e {
+            t.push(parts(&amass_type(subtype), None, st, granted)?);
         }
         // CR 603.7a: a delayed trigger's row, compiled onto the card's list of
         // unprinted rows; the part names it for `DELAY` (never applied).
@@ -481,6 +489,21 @@ pub(crate) fn table_with(
         }
     }
     Ok(t)
+}
+
+/// The indefinite layer-4 effect amass gives the Army it chooses: it
+/// becomes a `subtype` in addition to its other types (CR 701.47a, 613.1d).
+fn amass_type(subtype: &str) -> Continuous {
+    use gx_ir::cda::{Cda, CdaChange, Mode, Types};
+    let change = CdaChange::CreatureTypes {
+        mode: Mode::Add,
+        set: Types::Listed(vec![subtype.to_owned()]),
+    };
+    Continuous {
+        duration: gx_ir::continuous::Duration::Indefinite,
+        changes: vec![Change::Cda(Box::new(Cda { change, cda: false }))],
+        on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+    }
 }
 
 /// A card's effect tables (`layout::compile` order: the spell, each

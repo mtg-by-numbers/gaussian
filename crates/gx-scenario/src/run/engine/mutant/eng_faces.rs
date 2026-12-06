@@ -119,10 +119,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BestowedAuraToGraveyard,
-        &["702.103f"],
+        &["702.103f", "702.103g"],
         &[
             "a-real-bestowed-aura-whose-creature-dies-becomes-a-creature",
             "a-real-bestowed-aura-on-an-illegal-creature-becomes-an-unattached-creature",
+            "a-real-phased-in-unattached-bestowed-aura-becomes-a-creature",
         ],
     ),
 ];

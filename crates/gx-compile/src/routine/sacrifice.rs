@@ -10,6 +10,7 @@
 //! | `Sacrifice { players: One(You), set, one: false }` (the set's filter holds `Controller(You)`) | as the `All` row below: every match is the sacrificer's | 701.21a |
 //! | `Sacrifice { players: All, set, one: false }` | `BATCH_OPEN`; `FOR_EACH_OBJ r, #f, #end`; `MOVE r, #3, #2`; `NEXT`; `BATCH_CLOSE` | 701.21a, 101.4 |
 //! | `Sacrifice { players: One(You), set: One(Source), one: false }` ("sacrifice this") | `GET rK, ctx.self, #CONTROLLER`; `EQ rK, rK, you`; `JUMP_IF rK, #move`; `JUMP #end`; `MOVE ctx.self, #3, #2` (a source that left is a new object and its dead register skips the move; one another player controls is not sacrificed) | 701.21a, 400.7 |
+//! | `Sacrifice { players: One(ControllerOf(Source)), set: One(Source), one: false }` ("its controller sacrifices it", CR 702.74a) | as the row above with the test reading the source's own controller, so it is sacrificed under whoever controls it now | 701.21a, 702.74a |
 //!
 //! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
 //! | `Destroy(set)` effect `i` that a later `Count(Moved(i))` reads | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ r, #f, #end`; `SET_ADD sN, r, #0`; `NEXT`; `MOVE_SET sN, #3, #1` (indestructible members are spared, a member a replacement sent elsewhere is dropped); every other `Destroy` keeps its batch loop | 701.8a, 614.1a |
@@ -198,19 +199,27 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 /// The controller test reads a dead register once the source is gone, so
 /// neither jump of the guard is taken and the move is skipped.
 fn source(players: &PlayerSet, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if *players != PlayerSet::One(PlayerRef::You) {
+    // "Its controller sacrifices it" (CR 702.74a): the object's own current
+    // controller, whoever that is, so the guard tests liveness only.
+    let own = *players == PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Source));
+    if *players != PlayerSet::One(PlayerRef::You) && !own {
         return Err("engine:sacrifice players".into());
     }
     if t.batched {
         return Err("engine:sacrifice this in a batch".into());
     }
-    let you = player(&PlayerRef::You, t)?;
+    let you = if own {
+        String::new()
+    } else {
+        player(&PlayerRef::You, t)?
+    };
     let k = t.reg()?;
     t.lines.push(format!(
         "GET r{k}, ctx.self, #{}",
         gx_prog::filter::prop::CONTROLLER
     ));
-    t.lines.push(format!("EQ r{k}, r{k}, {you}"));
+    let rhs = if own { format!("r{k}") } else { you };
+    t.lines.push(format!("EQ r{k}, r{k}, {rhs}"));
     let at = t.pc();
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
     // the pass jump skips the move too.

@@ -121,6 +121,10 @@ pub mod dyn_code {
     /// quiet test reads the seats from [`super::MONARCH_SEATS_SHIFT`]. One bit
     /// for both codes: they read the same things.
     pub const HOST_MONARCH: u16 = 1 << 8;
+    /// `static_cond::YARD_AT_LEAST`: reads which cards are in which graveyard
+    /// (slot `ZONE`, `INCARNATION`), their printed types (`CHARS_BASE`) and the
+    /// source's controller (`CONTROLLER`).
+    pub const YARD_AT_LEAST: u16 = 1 << 9;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
@@ -136,6 +140,7 @@ pub mod dyn_code {
             static_cond::HOST_CONTROLLER_MONARCH | static_cond::HOST_CONTROLLER_NOT_MONARCH => {
                 HOST_MONARCH
             }
+            static_cond::YARD_AT_LEAST => YARD_AT_LEAST,
             static_cond::UNLESS_OTHER_POWER => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,

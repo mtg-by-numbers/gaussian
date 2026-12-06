@@ -1,7 +1,8 @@
 //! `gx-scenario::run::engine::mutant::eng_zone`: engine points for zones,
 //! stack objects and nested replacements (CR 400.7f, 616.1g), and (rules
 //! sub-orch run 31) rebound's exile and upkeep cast (CR 702.88a, 702.88b), and
-//! (run 35) a payment scaled by a count (CR 702.24a). A variant is a
+//! (run 35) a payment scaled by a count (CR 702.24a), and (run 37) a departed
+//! explorer's last known controller (CR 701.44c). A variant is a
 //! one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only.
@@ -30,6 +31,9 @@ group! {
     /// A scaled payment pays its cost once, whatever the count (wrong, CR
     /// 702.24a).
     PayScaleIgnored,
+    /// `GET` of a departed object's controller reads nothing, so a gone
+    /// permanent's explore reveals no card (wrong, CR 701.44c).
+    LkiControllerUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +45,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReboundNotOnce, "rebound-not-once"),
     (M::ReboundCastPaysManaCost, "rebound-cast-pays-mana-cost"),
     (M::PayScaleIgnored, "pay-scale-ignored"),
+    (M::LkiControllerUnread, "lki-controller-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -90,6 +95,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-cumulative-upkeep-creature-is-sacrificed-when-the-total-is-unpayable",
         ],
     ),
+    (
+        M::LkiControllerUnread,
+        &["701.44c"],
+        &["a-real-explore-by-a-gone-permanent-still-reveals"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -101,4 +111,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReboundNotOnce, "gx-core::trigger::rebound"),
     (M::ReboundCastPaysManaCost, "gx-core::trigger::rebound"),
     (M::PayScaleIgnored, "gx-core::exec::pay"),
+    (M::LkiControllerUnread, "gx-core::exec::each"),
 ];

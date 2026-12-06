@@ -1,6 +1,7 @@
 //! Seeding R, the slots a `chars` refresh walks (06 "Incremental behaviour"):
 //! from the dirty summary, widened to every slot by the effects whose reach a
-//! change can move, or to the battlefield and the counting sources by a
+//! change can move, to every slot an entry can reach by a live removal of
+//! abilities (CR 613.1f), or to the battlefield and the counting sources by a
 //! counted size (CR 604.3).
 
 use super::patch::STATUS_ONLY;
@@ -9,6 +10,9 @@ use crate::ce::part::Part;
 use crate::derive::{self, Facts, Program, Refresh};
 use gx_state::event::emit::ce_scope;
 use gx_state::zone;
+
+mod reached;
+use reached::reached;
 
 /// Whether an affected object of a `ce` scope that is not a filter has a
 /// dirty input: a locked set's members (611.2c; REVIEW-main F13: a set id is
@@ -29,14 +33,14 @@ fn scope_dirty(
     scope != ce_scope::NONE && f.resolve(scope).is_some_and(dirty)
 }
 
-/// `SPECIAL` header bits that always widen R to every slot: a live removal of
-/// abilities (CR 613.1f) or a layer-4, layer-5, layer-6 keyword or layer-7
-/// dependency pair (CR 613.8a: the trial must see every object a provider
-/// reaches, not only dirty slots). A full-walk entry
-/// ([`ce::head::special::FULL_WALK_ANY`]) widens R to the battlefield and its
-/// own source instead ([`Reach::Battlefield`]).
-const WIDEN_ALL: u32 = ce::head::special::REMOVE_ALL
-    | ce::head::special::TYPES_REACHED
+/// `SPECIAL` header bits that always widen R to every slot: a layer-4,
+/// layer-5, layer-6 keyword or layer-7 dependency pair (CR 613.8a: the trial
+/// must see every object a provider reaches, not only dirty slots). A live
+/// removal of abilities (CR 613.1f) widens R to every slot an entry can reach
+/// ([`Reach::Reached`]); a full-walk entry
+/// ([`ce::head::special::FULL_WALK_ANY`]) widens it to the battlefield and its
+/// own source ([`Reach::Battlefield`]).
+const WIDEN_ALL: u32 = ce::head::special::TYPES_REACHED
     | ce::head::special::COLOUR_REACHED
     | ce::head::special::PT_REACHED
     | ce::head::special::ABILITY_REACHED;
@@ -65,6 +69,12 @@ enum Reach {
     /// The battlefield segment and every full-walk entry's source: what a
     /// counted size reads (CR 604.3, 613.4a).
     Battlefield,
+    /// Every slot some live entry can reach, and every entry's source: the
+    /// battlefield segment (a filtered scope passes only battlefield objects,
+    /// CR 611.3a), each entry's source and its attached object, and each
+    /// locked set's members and named object (611.2c). What a live removal
+    /// of abilities can change (CR 613.1f, 613.6; [`reached()`]).
+    Reached,
     /// Every slot.
     All,
 }
@@ -176,6 +186,12 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> Reach {
     };
     if all {
         return Reach::All;
+    }
+    // A live removal of abilities (CR 613.1f) can change which statics are
+    // present (613.6) at any source it reaches, and so any object those
+    // statics reach: R is every slot an entry can reach ([`reached`]).
+    if special & ce::head::special::REMOVE_ALL != 0 {
+        return Reach::Reached;
     }
     // A dependency among layer-2 control entries (CR 613.8a) is decided by
     // whether one entry moves any battlefield object into another's set, so a
@@ -535,7 +551,9 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     // Listing R pays back only when many entries test their members against it.
     // An added seed discards its list, so it is never written, and a
     // battlefield-sized R is read from its set.
-    let lists = !added && reach != Reach::Battlefield && ce::count_raw(r.parts.ce_orders) > 4;
+    let lists = !added
+        && !matches!(reach, Reach::Battlefield | Reach::Reached)
+        && ce::count_raw(r.parts.ce_orders) > 4;
     let facts = r.facts;
     let set = r.work.sets.get_mut(..r_words).unwrap_or(&mut []);
     // A full R is every slot below `derived`'s mark (01 "Slot high-water
@@ -575,7 +593,7 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
                     ce::status_source(facts, r.prog, si)
                 }));
         let has_full_walk = ce::special(r.parts.ce_orders) & ce::head::special::FULL_WALK_ANY != 0;
-        out.counted = counted && has_full_walk;
+        out.counted = (counted || reach == Reach::Reached) && has_full_walk;
         // The slots static entries added since the last walk may reach.
         if added {
             for si in ce::delta_slots(r.parts.ce_orders, s) {
@@ -602,6 +620,18 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
                 &mut out,
             );
         }
+        // A live removal of abilities (CR 613.1f): every slot an entry can
+        // reach, which holds whatever a counted size reads but the graveyards
+        // (their committed entries, `seed_walk`).
+        if reach == Reach::Reached {
+            reached(
+                facts,
+                (r.parts.ce_orders, r.parts.ce_entries),
+                (hi, words),
+                set,
+                &mut out,
+            );
+        }
         // Layer 2's sources (CR 613.1b): a control effect's "you" is its
         // source's controller as the layers stand when it applies, which an
         // effect later in layer 2 may change, so only a walked entry holds
@@ -624,7 +654,7 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         if over || added {
             out.listed = 0;
         }
-        if counted {
+        if counted || reach == Reach::Reached {
             drop_walked_patches(set, &mut out);
         }
     }
@@ -632,97 +662,4 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ce::part::NoProgram;
-    use crate::derive::{Buffer, Source, Work};
-    use gx_state::scratch::n4::Scratch;
-    use gx_state::store::n4::{Derived, Store};
-
-    /// Seeds a fresh n4 world with slot high-water mark `hi` after `setup`
-    /// poked its `ce_orders` and `ce_entries`; returns what [`seed`] found and
-    /// whether `slot` is in R.
-    fn seeded_hi(
-        full: bool,
-        hi: usize,
-        setup: impl FnOnce(&mut [u8], &mut [u8]),
-        slot: usize,
-    ) -> (Seeded, bool) {
-        let g = Store::EMPTY;
-        let mut d = Derived::ZERO;
-        let mut x = Scratch::ZERO;
-        let facts = g.facts();
-        let mut parts = d.parts();
-        parts.dr.raise_high(hi);
-        let mut work = x.walk_parts();
-        setup(&mut *parts.ce_orders, &mut *parts.ce_entries);
-        let mut r = Refresh {
-            facts: &facts,
-            parts: &mut parts,
-            prog: &NoProgram,
-            work: &mut work,
-            full,
-            take_seat: 0,
-            take_slot: 0,
-        };
-        let out = seed(&mut r, full);
-        let in_r = derive::has(r.work.sets, slot);
-        (out, in_r)
-    }
-
-    /// An empty store (high-water mark 0) has no slot to walk: a full seed
-    /// leaves R empty (#357).
-    #[test]
-    fn full_seed_of_an_empty_store_is_empty() {
-        let (out, _) = seeded_hi(true, 0, |_, _| {}, 0);
-        assert!(out.all);
-        assert!(!out.nonempty);
-    }
-
-    /// Five static layer-2 entries sourced by slots 5 to 9 (so R would be
-    /// listed), all added since the last walk, with one delta slot, 3, and a
-    /// control entry another can reach.
-    fn added_layer2(orders: &mut [u8], ents: &mut [u8]) {
-        let n = 5usize;
-        orders[ce::head::COUNT..ce::head::COUNT + 2].copy_from_slice(&(n as u16).to_le_bytes());
-        orders[ce::head::FLAGS..ce::head::FLAGS + 2]
-            .copy_from_slice(&ce::head::CHANGED.to_le_bytes());
-        orders[ce::head::SPECIAL..ce::head::SPECIAL + 4]
-            .copy_from_slice(&ce::head::special::CONTROL_REACHED.to_le_bytes());
-        orders[ce::head::DELTA] = 1 << 3;
-        for i in 0..n {
-            let at = CeEntry::SIZE * i;
-            ents[at..at + 4].copy_from_slice(&(5 + i as u32).to_le_bytes());
-            ents[at + 15] = layer::L2;
-            ents[at + 16..at + 18].copy_from_slice(&ce::NO_RECORD.to_le_bytes());
-        }
-    }
-
-    /// R seeded only by an added entry's delta slot still walks static layer
-    /// 2's sources below `hi` (CR 613.1b), and an added seed lists nothing (#357).
-    #[test]
-    fn delta_only_seed_walks_layer2_sources_and_lists_nothing() {
-        let (out, in_r) = seeded_hi(false, 16, added_layer2, 3);
-        assert!(in_r && out.nonempty, "the delta slot");
-        assert_eq!(out.listed, 0, "an added seed lists nothing");
-        let (_, src) = seeded_hi(false, 16, added_layer2, 7);
-        assert!(src, "a static layer-2 source joins R with the delta slot");
-        // Sources at or past `hi` (slot 8 when hi == 8) are skipped (#356).
-        let (_, past) = seeded_hi(false, 8, added_layer2, 8);
-        assert!(!past, "a source at or past high() is not added to R");
-        // CeRecord layer-2 entries (record != NO_RECORD) read their controller
-        // from the store record, never `walk[src]`, so their source is skipped (#356).
-        let (_, rec_src) = seeded_hi(
-            false,
-            16,
-            |orders, ents| {
-                added_layer2(orders, ents);
-                // Turn entry 2 (src 7) into a CeRecord entry (record = 0).
-                let at = CeEntry::SIZE * 2;
-                ents[at + 16..at + 18].copy_from_slice(&0u16.to_le_bytes());
-            },
-            7,
-        );
-        assert!(!rec_src, "a CeRecord layer-2 source is not added to R");
-    }
-}
+mod tests;

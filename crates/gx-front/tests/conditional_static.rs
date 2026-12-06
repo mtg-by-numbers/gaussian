@@ -535,3 +535,54 @@ fn an_unless_with_an_unread_key_refuses_by_its_kind() {
     let c = r#"{"kind":"Not","args":{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]},"minimum":1,"controller":"Any"}}}"#;
     assert_eq!(refused(c), "Condition::Not");
 }
+
+/// A count of the cards in the ability controller's graveyard (`players`,
+/// `zone`) that pass `filter`, at least `n`, in the `Compare` shape.
+fn yard_compare(players: &str, zone: &str, filter: &str, n: i32) -> String {
+    let s = r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"filter":@FILTER@,"kind":"Card","scope":{"Players":{"players":@PLAYERS@,"zone":"@ZONE@"}}}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":@N@}}}}}"#;
+    let s = fill(&fill(s, "@FILTER@", filter), "@PLAYERS@", players);
+    fill(&fill(&s, "@ZONE@", zone), "@N@", &n.to_string())
+}
+
+const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+
+/// CR 611.3a, 404.1: "as long as there are seven or more cards in your
+/// graveyard" (threshold) is the graveyard count over every card; "two or
+/// more instant and/or sorcery cards" keeps its filter.
+#[test]
+fn a_count_of_your_graveyard_is_a_yard_condition() {
+    assert_eq!(
+        lower_cond(&yard_compare(YOU, "Graveyard", r#"{"kind":"Any"}"#, 7)),
+        Ok(StaticCond::YardAtLeast {
+            filter: Box::new(Filter::Any),
+            n: 7
+        })
+    );
+    let spells = r#"{"kind":"AnyOf","args":[{"kind":"CardType","args":"Instant"},{"kind":"CardType","args":"Sorcery"}]}"#;
+    let want = Filter::AnyOf(vec![
+        Filter::Type(CardType::Instant),
+        Filter::Type(CardType::Sorcery),
+    ]);
+    assert_eq!(
+        lower_cond(&yard_compare(YOU, "Graveyard", spells, 2)),
+        Ok(StaticCond::YardAtLeast {
+            filter: Box::new(want),
+            n: 2
+        })
+    );
+}
+
+/// Another player's graveyard is not "your graveyard" (CR 404.1), and a hand
+/// count is no graveyard count: neither lowers to one.
+#[test]
+fn another_players_graveyard_or_a_hand_is_no_yard_condition() {
+    let them = r#"{"kind":"One","args":{"kind":"TargetPlayer"}}"#;
+    assert_eq!(
+        refused(&yard_compare(them, "Graveyard", r#"{"kind":"Any"}"#, 7)),
+        "shape:static count"
+    );
+    assert_eq!(
+        refused(&yard_compare(YOU, "Hand", r#"{"kind":"Any"}"#, 7)),
+        "shape:static count"
+    );
+}
