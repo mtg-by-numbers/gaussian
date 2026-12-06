@@ -5,6 +5,7 @@
 //! `commit`, its `command` and its `seats`, and a clock or a machine name
 //! would make two runs of the same commit look different.
 
+use crate::pair::seq::rule::Source;
 use crate::pair::seq::{Bounds, Seq, Shape, Verdict};
 use crate::pair::stats::{self, Estimate};
 
@@ -38,6 +39,9 @@ pub struct Report<'a> {
     pub commit: &'a str,
     /// The argument list, as invoked.
     pub command: &'a [String],
+    /// The `[rule]` table that gave settings (`--rule FILE`); without one
+    /// the document has no `rule` field.
+    pub rule: Option<&'a Source>,
     /// Decks per game.
     pub seats: usize,
     /// Where the decks came from.
@@ -217,6 +221,9 @@ pub struct SeatsReport<'a> {
     pub commit: &'a str,
     /// The argument list, as invoked.
     pub command: &'a [String],
+    /// The `[rule]` table that gave settings (`--rule FILE`); without one
+    /// the document has no `rule` field.
+    pub rule: Option<&'a Source>,
     /// Decks per game.
     pub seats: usize,
     /// Where the decks came from.
@@ -263,6 +270,9 @@ pub fn render_seats(r: &SeatsReport<'_>) -> String {
     o.push_str("  \"kind\": \"seats\",\n");
     o.push_str(&format!("  \"commit\": {},\n", quote(r.commit)));
     o.push_str(&format!("  \"command\": {},\n", strings(r.command)));
+    if let Some(rule) = r.rule {
+        o.push_str(&format!("  \"rule\": {},\n", rule.json()));
+    }
     o.push_str(&format!("  \"seats\": {},\n", r.seats));
     o.push_str(&format!("  \"decks\": {},\n", decks(r.decks)));
     o.push_str(&format!("  \"seeds\": [{}, {}],\n", r.seeds.0, r.seeds.1));
@@ -283,6 +293,9 @@ pub fn render(r: &Report<'_>) -> String {
     o.push_str(&format!("  \"schema\": {SCHEMA},\n"));
     o.push_str(&format!("  \"commit\": {},\n", quote(r.commit)));
     o.push_str(&format!("  \"command\": {},\n", strings(r.command)));
+    if let Some(rule) = r.rule {
+        o.push_str(&format!("  \"rule\": {},\n", rule.json()));
+    }
     o.push_str(&format!("  \"seats\": {},\n", r.seats));
     o.push_str(&format!("  \"decks\": {},\n", decks(r.decks)));
     o.push_str(&format!("  \"candidate\": {},\n", quote(r.candidate)));
@@ -347,6 +360,7 @@ mod tests {
         render(&Report {
             commit: "c45df1eae9",
             command: &command,
+            rule: None,
             seats: 4,
             decks: Decks::Fixed,
             candidate: "heuristic",
@@ -541,6 +555,7 @@ mod tests {
         let text = render_seats(&SeatsReport {
             commit: "c0ffee",
             command: &command,
+            rule: None,
             seats: 4,
             decks: Decks::Lists(&["001".to_owned()]),
             seeds: (1, 2),
