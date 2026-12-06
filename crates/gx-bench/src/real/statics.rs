@@ -119,6 +119,15 @@ fn part_of(r: &PartRow, card: u16) -> Part {
             0,
             false,
         ),
+        // CR 113.10a, 602.2: the granted ability's routine, its row past the card's own.
+        COp::GrantActivated(i) => (
+            layer::L6,
+            Op::GrantActivated,
+            u64::from(super::ABILITIES + card * 8 + u16::from(i)),
+            0,
+            0,
+            false,
+        ),
     };
     let s = r.scope;
     Part {

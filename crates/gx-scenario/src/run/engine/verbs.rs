@@ -239,8 +239,11 @@ impl<G: Layout> Game<G> {
         // permanent's back (CR 707.2, 712.6d). A face-down card has none, and
         // the engine refuses it. An index past the card's abilities is the
         // engine's refusal too (16 "Failure modes").
-        if let Some((card, face)) = self.ability_face(slot as usize) {
-            let has = gx_view::ce::part::Program::ability(&self.prog, card, face, 0).is_some();
+        // A granted ability counts as the face's (CR 113.10a).
+        if let Some(at) = self.ability_face(slot as usize) {
+            let v = gx_view::derive::Buffer::view(&*self.d);
+            let has =
+                gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, 0).is_some();
             if !has {
                 // A face no `def ... activated` names has a blank face (16).
                 return Err(not_impl(format!(

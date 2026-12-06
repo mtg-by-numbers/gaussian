@@ -261,6 +261,14 @@ tapped state: a tapped permanent loses the abilities whose cost has `{T}`
 decodes only those that remain; `ready` then decides each of them (timing,
 targets, costs, mana). No byte is added to the ledger.
 
+**Granted activated abilities** (CR 113.10a, 602.2) join the same sets: a
+permanent's ability index `i` is its face's printed ability `i` below the
+face's count, and granted ability `i - own` past it (`act_sets::ability_at`,
+`activate::ability_of`); the activation routine is the granting card's
+(`ability_by_routine`), and the permanent's controller activates it. A
+permanent that lost all abilities keeps the grants applied after the loss
+(06 "Granted abilities").
+
 **Abilities that work from a hand** (CR 113.6b, 702.29a) are not in these sets:
 a card in a hand is no activator, and the sets are of battlefield permanents.
 The program names them instead: `Program::has_hand_abilities` is one bool per

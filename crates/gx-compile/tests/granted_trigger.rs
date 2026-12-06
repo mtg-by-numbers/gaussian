@@ -1,8 +1,8 @@
 //! A static "<objects> have '<triggered ability>'" compiles (CR 113.10,
 //! 613.1f): a layer-6 `GrantTrigger` part whose value indexes the granted
 //! trigger's row, appended after the card's printed triggers (CR 113.7,
-//! 603.3a). A granted activated ability and
-//! a ninth trigger refuse by name; a leaves-the-battlefield trigger compiles
+//! 603.3a). A ninth trigger refuses by name (a granted activated ability
+//! compiles: `granted_ability.rs`); a leaves-the-battlefield trigger compiles
 //! (CR 603.10a: the engine proves the look-back in
 //! `gx-core/tests/granted_leaves_trigger.rs`).
 //!
@@ -13,10 +13,9 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
 use gx_compile::statics::Op;
-use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
-use gx_ir::cost::Cost;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
@@ -88,17 +87,6 @@ fn a_grant_after_a_printed_trigger_indexes_past_it() {
     assert_eq!(r.statics[0].parts[0].op, Op::GrantTrigger(1));
     assert_eq!(r.effects.triggers.len(), 2);
     assert_eq!(r.tokens.triggers.len(), 2);
-}
-
-#[test]
-fn a_granted_activated_ability_refuses() {
-    let a = Ability::Activated {
-        cost: Cost::default(),
-        limits: Limits::default(),
-        body: Body::default(),
-    };
-    let e = compile(&card(vec![grant(a)]), &Subtypes::default()).expect_err("refused");
-    assert_eq!(e, "engine:granted ability kind");
 }
 
 #[test]

@@ -60,6 +60,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
                 gx_ir::effect::Effect::PayMust(p) => id | parts_colours(&p.cost.parts),
                 gx_ir::effect::Effect::PayBy(p) => id | parts_colours(&p.pay.cost.parts),
                 gx_ir::effect::Effect::ModalPick(p) => id | cost_colours(&p.surcharge),
+                gx_ir::effect::Effect::Continuous(x) => id | granted_colours(&x.changes),
                 _ => id,
             })
     };
@@ -81,8 +82,18 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
         Ability::Prototype { cost, .. } => cost_colours(cost),
         // CR 204.2, 903.4: a colour indicator's colours count.
         Ability::ColourIndicator(bits) => *bits & 0x1F,
+        Ability::Static(s) => granted_colours(&s.changes),
         _ => 0,
     }
+}
+
+/// The colours of the mana symbols in the abilities `changes` grant (CR
+/// 903.4: a granted ability's text is the granting card's rules text).
+fn granted_colours(changes: &[gx_ir::change::Change]) -> u8 {
+    changes.iter().fold(0, |id, c| match c {
+        gx_ir::change::Change::GrantAbility(a) => id | ability_colours(a),
+        _ => id,
+    })
 }
 
 /// The colours of a way to cast's mana symbols (CR 903.4).

@@ -153,6 +153,9 @@ pub enum Op {
     /// (CR 113.10, 613.1f). While a face compiles the value indexes its
     /// granted list; `layout::compile` rebases it onto the trigger list.
     GrantTrigger(u8),
+    /// Layer 6: gains the activated ability in `Row::abilities` at this index
+    /// (CR 113.10, 113.10a, 613.1f), rebased as [`Op::GrantTrigger`] is.
+    GrantActivated(u8),
 }
 
 /// One layer part of a static.
@@ -601,9 +604,7 @@ pub fn row_with(
                 return Err("engine:static amount".to_owned());
             }
             Change::Double => Op::Double,
-            Change::GrantAbility(ref a) => {
-                Op::GrantTrigger(crate::layout::granted::compile(a, st, granted)?)
-            }
+            Change::GrantAbility(ref a) => crate::layout::granted::grant(a, st, granted)?,
             // A characteristic-defining or rule change: its family's part.
             Change::Cda(ref x) => {
                 parts.push(crate::cda::part(x, &sc, st)?);

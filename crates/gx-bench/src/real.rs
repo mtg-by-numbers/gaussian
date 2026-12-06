@@ -275,7 +275,7 @@ impl Program for RealBook {
     }
     fn ability(&self, card: u16, f: u8, i: u8) -> Option<Ability<'_>> {
         let card = self.dfc.row_of(card, f);
-        self.ability_row(card, i)
+        self.ability_printed(card, i)
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let k = (routine < TRIGGERS)
