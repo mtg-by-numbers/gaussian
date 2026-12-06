@@ -43,6 +43,10 @@ group! {
     /// target, though one leaves the total unpayable (CR 601.2c, 601.2h).
     /// Engine point `target-stage-ignores-cost-route`.
     TargetStageIgnoresCostRoute,
+    /// A cast from the graveyard by a card's own permission reads only the
+    /// sorcery-timing window, never a flash permission (CR 601.3e, 702.8a).
+    /// Engine point `flashback-ignores-flash-permission`.
+    FlashbackIgnoresFlashPermission,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -57,6 +61,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
     (M::TargetsMatchIgnored, "targets-match-ignored"),
     (M::TargetStageIgnoresCostRoute, "target-stage-ignores-cost-route"),
+    (
+        M::FlashbackIgnoresFlashPermission,
+        "flashback-ignores-flash-permission",
+    ),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -122,6 +130,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c"],
         &["a-target-stage-offers-only-targets-that-keep-the-cast-payable"],
     ),
+    (
+        M::FlashbackIgnoresFlashPermission,
+        &["601.3e"],
+        &["a-flash-permission-reaches-a-flashback-cast"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -144,6 +157,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::TargetStageIgnoresCostRoute,
         "gx-core::control::cast::target_pay",
+    ),
+    (
+        M::FlashbackIgnoresFlashPermission,
+        "gx-core::control::cast::origin",
     ),
 ];
 
