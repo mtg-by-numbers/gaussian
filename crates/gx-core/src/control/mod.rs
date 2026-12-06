@@ -118,8 +118,13 @@ pub const fn derive_error(e: gx_view::derive::DeriveError) -> StepError {
     }
 }
 
+mod cast_asks;
 mod errmap;
+mod resume_frame;
+pub use cast_asks::CAST_REPEAT_LIMIT;
 pub use errmap::{act_error, exec_error};
+pub use resume_frame::Resumed;
+use resume_frame::resume;
 
 // ---------------------------------------------------------------- errors, outcomes
 
@@ -327,19 +332,10 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     pub log: &'a mut L,
     /// The chance source, program and `Scratch` regions.
     pub env: &'a mut Env<'e, C>,
-    /// The last cast a `Resolve` frame's op asked for in this transition and
-    /// how often in a row ([`Ctx::cast_repeats`]): the op index in bits 40
-    /// to 55, the card in bits 8 to 39, the count in bits 0 to 7.
+    /// The last cast request and its count in a row (`cast_asks`).
     asks: u64,
     j: PhantomData<J>,
 }
-
-/// How many times in a row one transition may see the same cast request
-/// before [`Ctx::cast_repeats`] refuses it. An op asks once for a card
-/// (05 "Cast during resolution"); `CAST`'s face question asks twice (the
-/// question, then the picked face), so this leaves room and still ends a
-/// request that makes no progress at once.
-pub const CAST_REPEAT_LIMIT: u8 = 3;
 
 impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Ctx<'a, 'e, J, L, G, C>
@@ -359,28 +355,6 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             asks: 0,
             j: PhantomData,
         }
-    }
-
-    /// Counts a `Resolve` frame's cast request for `card` at op `pc` (CR
-    /// 608.2g; 05 "Cast during resolution") and says whether it repeats the
-    /// last request past [`CAST_REPEAT_LIMIT`] times in a row: an op that
-    /// asks again for the same cast with nothing changed would ask for ever
-    /// inside this transition, posing no decision. The count lives in the
-    /// `Ctx`, so it starts empty with each `step` or `apply` and is never
-    /// part of the game. Cost: one word set up per transition; one compare
-    /// and one store per cast request.
-    #[inline]
-    pub(crate) fn cast_repeats(&mut self, pc: u16, card: u32) -> bool {
-        let key = (u64::from(pc) << 32 | u64::from(card)) << 8;
-        // A new key starts at none; an empty word holds count 0.
-        let n = if self.asks & !0xFF == key {
-            (self.asks & 0xFF) as u8
-        } else {
-            0
-        };
-        let n = n.saturating_add(1);
-        self.asks = key | u64::from(n);
-        n > CAST_REPEAT_LIMIT
     }
 
     /// Emits `ev` with the staged payload.
@@ -644,42 +618,6 @@ fn dispatch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         FrameKind::DeclareBlockers => combat::block::run(cx, top),
         FrameKind::CombatDamage => combat::damage::run(cx, top),
         other => Ok(Flow::Halt(other)),
-    }
-}
-
-/// What a frame's `resume` left: its frame in place, or gone (it popped
-/// itself; W3-12).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Resumed {
-    /// The posing frame is still on the stack.
-    Kept,
-    /// The posing frame popped itself.
-    Gone,
-}
-
-fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    posing: FrameRef,
-    d: Decision,
-    code: u32,
-) -> Result<Resumed, StepError> {
-    match posing.kind {
-        FrameKind::Game => game::resume(cx, posing, d, code).map(|()| Resumed::Kept),
-        FrameKind::Priority => priority::resume(cx, posing, d, code).map(|()| Resumed::Kept),
-        FrameKind::Resolve => resolve::resume(cx, posing, d, code).map(|()| Resumed::Kept),
-        FrameKind::Choose => choose::resume(cx, posing, d, code).map(|()| Resumed::Kept),
-        FrameKind::Replace => replace::resume(cx, posing, d, code).map(|()| Resumed::Gone),
-        FrameKind::Sba => sba::resume(cx, posing, d, code).map(|()| Resumed::Kept),
-        FrameKind::TriggerOrder => trigger::resume(cx, posing, d, code).map(|()| Resumed::Kept),
-        FrameKind::Cast => cast::resume(cx, posing, d, code).map(|()| Resumed::Kept),
-        FrameKind::Activate => activate::resume(cx, posing, code).map(|()| Resumed::Kept),
-        FrameKind::DeclareAttackers => {
-            combat::attack::resume(cx, posing, d, code).map(|()| Resumed::Kept)
-        }
-        FrameKind::DeclareBlockers => {
-            combat::block::resume(cx, posing, d, code).map(|()| Resumed::Kept)
-        }
-        other => Err(StepError::Unbuilt(other)),
     }
 }
 
