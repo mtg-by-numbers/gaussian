@@ -33,6 +33,7 @@ pub mod m1_l19;
 pub mod m1_l21;
 pub mod m1_l22;
 pub mod m1_l25;
+pub mod m1_movetarget;
 pub mod m1_r7;
 pub mod m1_s1;
 pub mod m1_s10;
@@ -164,7 +165,7 @@ pub struct Lane {
 }
 
 /// Every M1 lane, one row each, in the order their hooks are asked.
-pub const ALL: [Lane; 74] = [
+pub const ALL: [Lane; 75] = [
     Lane {
         name: "m1_l17",
         kinds: m1_l17::KINDS,
@@ -314,6 +315,11 @@ pub const ALL: [Lane; 74] = [
         name: "m1_z8",
         kinds: m1_z8::KINDS,
         hooks: &m1_z8::HOOKS,
+    },
+    Lane {
+        name: "m1_movetarget",
+        kinds: m1_movetarget::KINDS,
+        hooks: &m1_movetarget::HOOKS,
     },
     Lane {
         name: "m1_z9",
