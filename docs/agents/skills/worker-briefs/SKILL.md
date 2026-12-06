@@ -7,15 +7,7 @@ description: Write a self-contained brief for a worker from the fill-in template
 
 A brief is the only context a worker gets. It carries the design already decided, so the worker builds rather than chooses. Fill a template, check it, start the worker, wait for its final message and handoff.
 
-```mermaid
-flowchart LR
-  T[("templates/")] --> F["fill placeholders"]
-  F --> C{{"collide.py"}}
-  C --> S["start worker"]:::key
-  S --> H[("handoff")]
-  S --> FM["final message"]
-  H --> O["orchestrator routes"]
-```
+![From template to worker: fill a template, check the briefs are disjoint, start the worker, and the orchestrator routes its handoff and its short final message.](../../img/skill-worker-briefs.svg)
 
 ## Templates
 

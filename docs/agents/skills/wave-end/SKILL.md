@@ -7,17 +7,7 @@ description: Close a wave of merged work - run an external review of main and a 
 
 A wave is a batch of lanes started together. When it has merged, main gets two independent reads before the next wave builds on it: an external review and a read-only audit. Findings never block merges already made; they become fix-forward work.
 
-```mermaid
-flowchart LR
-  M["wave merged"] --> X["external review"]
-  M --> A["read-only audit"]
-  X & A --> T["triage"]:::key
-  T --> F["fix briefs"]
-  T --> BL[("backlog")]
-  M --> PL["protected list"]
-  PL --> O{"owner"}
-  T --> J[("state, journal")]
-```
+![Closing a wave: an external review and a read-only audit read the same commit, triage sorts the findings into fix briefs and backlog, and the protected-change list goes to the owner.](../../img/skill-wave-end.svg)
 
 ## The steps
 

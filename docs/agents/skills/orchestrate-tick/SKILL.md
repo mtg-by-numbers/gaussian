@@ -7,15 +7,7 @@ description: Run the orchestration loop one tick at a time (read state, land wha
 
 The orchestrator plans, briefs, lands and records; it does not write engine code. Workers write it in their own worktrees and never run version control. A tick is short and leaves the state file true.
 
-```mermaid
-flowchart LR
-  S[("state file,<br/>journal tail")] --> R["1 read state"]
-  R --> L["2 land ready work"]:::key
-  L --> O["3 route reports"]
-  O --> D["4 dispatch free lanes"]
-  D --> J["5 record"]
-  J --> S
-```
+![One tick of the orchestrator: read the state file, land ready work, route reports, dispatch free lanes, record, and write the state file again.](../../img/skill-orchestrate-tick.svg)
 
 ## The five steps
 
