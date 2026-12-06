@@ -13,7 +13,7 @@ mod act_mode;
 mod legs;
 mod xtarget;
 pub(super) use legs::{announced, check_announced, check_untap, untap_leg};
-pub(crate) use legs::{is_half_life, leg, move_leg, yard_leg};
+pub(crate) use legs::{is_half_life, leg, move_leg, self_leaving_last, yard_leg};
 pub(super) use xtarget::{ability_targets, announces_x, modal_check, trigger_targets};
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {

@@ -154,6 +154,21 @@ fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, 
     })
 }
 
+/// Moves every leg that takes the source out of play (sacrifice, return to
+/// hand or exile of "this") after every other leg, keeping each group's order
+/// (CR 601.2h: the order is the payer's, and a leg that needs the source, such
+/// as removing its counters, is payable only before it leaves; when exactly one
+/// order pays, no decision is owed, `docs/hld/05-cast-resolve.md`).
+pub(crate) fn self_leaving_last(legs: &mut [spell::Leg]) {
+    use gx_prog::spell_legs;
+    legs.sort_by_key(|l| {
+        matches!(
+            l.kind,
+            spell::leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE
+        )
+    });
+}
+
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
 pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;

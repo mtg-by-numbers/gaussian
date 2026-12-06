@@ -209,6 +209,7 @@ fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
             other => legs.push(leg(other, st)?),
         }
     }
+    crate::layout::parts::self_leaving_last(&mut legs);
     let word = |i: usize| {
         let b = |k: usize| u32::from(p.get(i + k).copied().unwrap_or(0));
         b(0) | b(1) << 8 | b(2) << 16 | b(3) << 24
