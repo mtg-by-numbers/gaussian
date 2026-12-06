@@ -230,13 +230,9 @@ impl Exec<'_> {
         let sl = g.regions().slots.get(si).copied().ok_or(bad)?;
         let seat = Self::put_seat(g, s, sl.owner(), flags, pc)?;
         let departed = super::each::left(g, seat);
-        // A card enters under its owner's control (CR 110.2a); the control
-        // of another live seat is a continuous effect, not built. A departed
-        // seat still stages its explicit seat so `act::entering` drops the
-        // entry (CR 800.4b).
-        if usize::from(sl.owner()) != usize::from(seat) && !departed {
-            return Err(ExecError::Unsupported(op));
-        }
+        // CR 110.2a, 400.6: the staged seat is the controller it enters under,
+        // the owner or another seat; no layer-2 effect. A departed seat's
+        // entry is dropped by `act::entering` (CR 800.4b).
         let bf = zone::battlefield(n);
         if sl.zone == bf {
             return Ok(());

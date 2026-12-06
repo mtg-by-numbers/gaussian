@@ -32,41 +32,10 @@ pub(in crate::routine) mod look;
 
 use super::{Compiled, Text, each_obj, each_seat, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
-use gx_ir::effect::{Destination, Target};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::effect::Destination;
+use gx_ir::filter::{Filter, PlayerRef};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
-
-/// Whether `f` guarantees that every matching object is owned by `You`.
-fn filter_owner_you(f: &Filter) -> bool {
-    match f {
-        Filter::Owner(Relation::You) => true,
-        Filter::AllOf(parts) => parts.iter().any(filter_owner_you),
-        _ => false,
-    }
-}
-
-/// Whether `controller` is guaranteed to equal each moved object's owner
-/// (CR 400.3; `gx-core::exec::library` only supports owner-controlled
-/// `PUT_ONTO_BATTLEFIELD`).
-fn owner_matches_controller(set: &ObjSet, controller: &PlayerRef, targets: &[Target]) -> bool {
-    match (set, controller) {
-        (ObjSet::One(a), PlayerRef::OwnerOf(b)) => a == b,
-        (ObjSet::One(ObjRef::Target(i)), PlayerRef::You) => targets
-            .get(usize::from(*i))
-            .is_some_and(|tg| filter_owner_you(&tg.filter)),
-        (
-            ObjSet::Zone {
-                zone: Zone::Hand | Zone::Graveyard | Zone::Library,
-                players: Some(PlayerSet::One(p)),
-                ..
-            },
-            c,
-        ) => p == c,
-        (ObjSet::Zone { filter, .. }, PlayerRef::You) => filter_owner_you(filter),
-        _ => false,
-    }
-}
 
 /// Whether the routine so far holds a search: a `SEARCH` that is not a
 /// look's choice (`look`).
@@ -141,9 +110,6 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             tapped,
             controller,
         } => {
-            if !owner_matches_controller(set, controller, t.targets) {
-                return Err("engine:put under another controller".into());
-            }
             let who = player(controller, t)?;
             let tap = u8::from(*tapped);
             c.library = true;
