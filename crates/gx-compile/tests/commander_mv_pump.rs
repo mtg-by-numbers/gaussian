@@ -67,6 +67,7 @@ fn a_pump_of_the_greatest_commander_mana_value_compiles() {
             }
         ),
         Ok(PartRow {
+            ext: 0,
             op: Op::ModPtCount(COUNT_CMDR_MV),
             scope: sc,
         })

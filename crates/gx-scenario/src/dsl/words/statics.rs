@@ -63,7 +63,7 @@ pub enum SubOp {
     Pump(i16, i16),
     /// Layer-7c dynamic pump `(p, t)` per object the packed count `arg` names
     /// (`pump-per`; CR 613.4c, 107.1a).
-    PumpPer(i16, i16, u64),
+    PumpPer(i16, i16, u64, u16),
     /// Layer 7c: each affected object's power and toughness double what the
     /// earlier effects made them (`double-size`, CR 613.4c, 613.8b).
     Double,
@@ -141,11 +141,12 @@ fn set_pt(line: u32, w: &str) -> Result<SubOp, Problem> {
 /// relation, an optional `in-graveyards` (the graveyards alone) or
 /// `plus-graveyards` (the battlefield and the graveyards), and any of `other`
 /// (the source is not counted), `other-attached` (its host is not), `untapped`,
+/// `supertype WORD` (CR 205.4, the counted object has that supertype, `ext`),
 /// `with KEYWORD` (CR 702) and `without TYPE` (CR 205.2, a type it must not
 /// have). The `arg` `gx_view::ce::part` reads. `commanders` is the greatest
 /// mana value among the controller's commanders in whatever zone they are
 /// (CR 202.3, 903.3, 903.3e) and takes no relation or graveyard word.
-pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Problem> {
+pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<(u64, u16), Problem> {
     let line = c.line;
     let w = c.word(if commanders {
         "a card type, permanent, card, hand, host-hand or commanders"
@@ -156,7 +157,7 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Proble
         if !commanders {
             return err(line, "a counted size cannot read commanders");
         }
-        return Ok(COUNT_CMDR_MV);
+        return Ok((COUNT_CMDR_MV, 0));
     }
     let mut arg = if w == "host-hand" {
         COUNT_HAND | COUNT_HAND_HOST
@@ -192,6 +193,7 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Proble
         }
         _ => {}
     }
+    let mut ext = 0u16;
     // The tests past the type mask (CR 110.5, 611.3a, 702, 205.2), any order.
     loop {
         match c.peek_word() {
@@ -202,6 +204,15 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Proble
             Some("other-attached") => {
                 c.i += 1;
                 arg |= COUNT_OTHER_ATTACHED;
+            }
+            // "basic": a supertype bit of the second word (CR 205.4).
+            Some("supertype") => {
+                c.i += 1;
+                let t = c.word("a supertype (basic, snow)")?;
+                let Some(i) = crate::dsl::SUPERTYPES.iter().position(|x| *x == t) else {
+                    return err(line, format!("counted supertype {t:?}"));
+                };
+                ext |= 1u16 << i;
             }
             Some("untapped") => {
                 c.i += 1;
@@ -226,7 +237,7 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Proble
                 };
                 arg |= 1u64 << (u32::try_from(i).unwrap_or(0) + COUNT_TYPES_NOT_SHIFT);
             }
-            _ => return Ok(arg),
+            _ => return Ok((arg, ext)),
         }
     }
 }
@@ -298,7 +309,10 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
         "set-pt" => (set_pt(line, c.word("P/T")?)?, String::new()),
         "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
         // CR 613.4c, 107.1a: "this gets +1/+1 for each ..." of a count.
-        "pump-per" => (SubOp::PumpPer(1, 1, count_arg(c, true)?), String::new()),
+        "pump-per" => {
+            let (arg, ext) = count_arg(c, true)?;
+            (SubOp::PumpPer(1, 1, arg, ext), String::new())
+        }
         "grant" => keyword_op(c, "grant", SubOp::Grant)?,
         "lose-keyword" => keyword_op(c, "lose-keyword", SubOp::Lose)?,
         // CR 702.164a, 613.1f: a toxic N grant carries N in the `arg` byte

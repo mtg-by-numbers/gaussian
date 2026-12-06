@@ -61,5 +61,9 @@ pub fn part(x: &Rule, sc: &Scope) -> Result<PartRow, Refusal> {
             "engine:combat tax part".to_owned()
         }
     })?;
-    Ok(PartRow { op, scope: *sc })
+    Ok(PartRow {
+        ext: 0,
+        op,
+        scope: *sc,
+    })
 }

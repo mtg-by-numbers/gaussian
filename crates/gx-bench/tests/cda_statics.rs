@@ -27,6 +27,7 @@ fn row(parts: Vec<PartRow>) -> Row {
 /// A part over its own source.
 fn own(op: COp) -> PartRow {
     PartRow {
+        ext: 0,
         op,
         scope: Scope {
             self_only: true,

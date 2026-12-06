@@ -171,6 +171,15 @@ pub struct PartRow {
     pub op: Op,
     /// Whom.
     pub scope: Scope,
+    /// A count's second flag word (`gx_prog::count`'s `EXT_*`); 0 otherwise.
+    pub ext: u16,
+}
+
+impl PartRow {
+    /// A part with no count `ext` word.
+    pub const fn plain(op: Op, scope: Scope) -> PartRow {
+        PartRow { op, scope, ext: 0 }
+    }
 }
 
 /// Runtime condition codes for [`StaticRow::cond`]: 0 is unconditional, 1 is
@@ -615,16 +624,15 @@ pub fn row_with(
             Change::PumpExpr {
                 ref power,
                 ref toughness,
-            } => crate::count::pump(power, toughness, st)
-                .map(Op::ModPtCount)
-                .ok_or_else(|| "engine:static amount".to_owned())?,
-            Change::Pump { .. } => {
-                return Err("engine:static amount".to_owned());
+            } => {
+                parts.push(crate::count::pump_part(power, toughness, st, sc)?);
+                continue;
             }
+            Change::Pump { .. } => return Err("engine:static amount".to_owned()),
             Change::Double => Op::Double,
             Change::GrantAbility(ref a) => {
                 let ops = crate::layout::granted::grant_all(a, st, granted)?;
-                parts.extend(ops.into_iter().map(|op| PartRow { op, scope: sc }));
+                parts.extend(ops.into_iter().map(|op| PartRow::plain(op, sc)));
                 continue;
             }
             // A characteristic-defining or rule change: its family's part.
@@ -683,7 +691,7 @@ pub fn row_with(
                 continue;
             }
         };
-        parts.push(PartRow { op, scope: sc });
+        parts.push(PartRow::plain(op, sc));
     }
     // CR 614.12: an entering permanent is tested against a "loses all
     // abilities" scope before it has counters (`gx-core`
