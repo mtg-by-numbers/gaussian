@@ -127,8 +127,8 @@ build_gorge() {
 
 build_gaussian() {
 	(cd "$gx" && tools/cards/fetch.sh >/dev/null &&
-		nice -n 19 cargo build --release --locked -p gx-bench --example xengine &&
-		cp target/release/examples/xengine "$out/gaussian-xengine")
+		nice -n 19 cargo build --release --locked -p gx-bench --bin xengine &&
+		cp target/release/xengine "$out/gaussian-xengine")
 }
 
 build_third_party() {
