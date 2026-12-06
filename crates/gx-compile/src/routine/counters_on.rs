@@ -15,7 +15,7 @@
 
 use super::{Compiled, Refusal, Text, counter, counter_test, each_obj, guards};
 use gx_ir::arith::Expr;
-use gx_ir::effect::Counter;
+use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::value::Value;
 
@@ -24,7 +24,25 @@ const LKI: &str = "engine:counters as it last existed";
 
 /// `AddCounters`: a doubling of one kind on one object (CR 701.10e), else
 /// [`counter::add_counters`].
-pub(super) fn add_counters(
+/// An `AddCounters` or a `RemoveCounters` line (CR 122.1, 122.8).
+pub(super) fn line(
+    e: &Effect,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match e {
+        Effect::AddCounters { on, counter, count } => {
+            add_counters(on, *counter, count, alone, c, t)
+        }
+        Effect::RemoveCounters(on, counter, count) => {
+            counter::remove_counters(on, *counter, count, alone, c, t)
+        }
+        _ => Err("compile:not a counters line".into()),
+    }
+}
+
+fn add_counters(
     on: &ObjSet,
     k: Counter,
     count: &Value,

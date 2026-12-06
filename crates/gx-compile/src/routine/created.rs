@@ -29,7 +29,9 @@ const COLLECT: &str = "COLLECT_NEXT s0";
 /// Whether `e` reads the objects an earlier instruction created.
 fn reads(e: &Effect) -> bool {
     match e {
-        Effect::AddCounters { on, .. } => matches!(on, ObjSet::Created(_)),
+        Effect::AddCounters { on, .. } | Effect::RemoveCounters(on, ..) => {
+            matches!(on, ObjSet::Created(_))
+        }
         Effect::Continuous(x) => matches!(x.on, Recipient::Objects(ObjSet::Created(_))),
         _ => false,
     }

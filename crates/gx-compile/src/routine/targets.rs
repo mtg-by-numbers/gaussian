@@ -663,7 +663,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::ReselectAttack(o) => obj_ref(*o, seen),
             Effect::TapAnyNumber { set, .. } => obj_set(set, seen),
             Effect::PutWithCounter { set, .. } => obj_set(set, seen),
-            Effect::AddCounters { on, count, .. } => {
+            Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
                 obj_set(on, seen);
                 value(count, seen);
             }

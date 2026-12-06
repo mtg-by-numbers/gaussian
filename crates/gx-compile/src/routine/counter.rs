@@ -106,6 +106,27 @@ pub const SEAT_RAD: u8 = 2;
 /// Energy (CR 122.1g), a seat counter.
 pub const SEAT_ENERGY: u8 = 3;
 
+/// Counters of kind `k` off each object of `on` (CR 122.1, 122.8): at most
+/// the counters there are leave (`REMOVE_COUNTERS`).
+pub(super) fn remove_counters(
+    on: &gx_ir::filter::ObjSet,
+    k: gx_ir::effect::Counter,
+    count: &gx_ir::value::Value,
+    alone: bool,
+    c: &mut super::Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), crate::filter::Refusal> {
+    let id = of(k)?;
+    let n = super::amount(count, c, t)?;
+    // Mutant: the counters are put on, not removed.
+    let op = if crate::toggle::on("remove-counters-adds") {
+        "ADD_COUNTERS"
+    } else {
+        "REMOVE_COUNTERS"
+    };
+    super::each_obj(on, alone, false, t, c, |o| format!("{op} {o}, #{id}, {n}"))
+}
+
 /// Counters of kind `k` onto each object of `on` (CR 122.1).
 pub(super) fn add_counters(
     on: &gx_ir::filter::ObjSet,
