@@ -364,7 +364,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for (i, (spec, v)) in each.take(rg.end()).filter(|e| rg.has(e.0)) {
         let ok = target::legal_from(cx, spec, v, by, colours, o.to_u32())?;
         live += usize::from(ok);
-        chosen += usize::from(v != ObjRef::NONE.to_u32());
+        chosen += usize::from(v != crate::exec::UNCHOSEN);
         dead |= u8::from(!ok) << i;
         if ok {
             cx.set(at + reg_at(i), 4, u64::from(v))?;

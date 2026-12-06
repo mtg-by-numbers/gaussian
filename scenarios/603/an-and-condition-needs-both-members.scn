@@ -1,0 +1,56 @@
+# An intervening "if" is checked when the trigger event happens (CR 603.4).
+# A real creature (Oracle id d7d8784f-8d2d-4f7b-a6fb-5c841936d9e5): "When this
+# creature enters, if you control an artifact and an enchantment, draw a card
+# and gain 1 life." With neither, or with an artifact alone, nothing triggers;
+# with both, it triggers and resolves.
+scenario an-and-condition-needs-both-members
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger flow oracle
+def "Mist Watcher" oracle d7d8784f-8d2d-4f7b-a6fb-5c841936d9e5
+def "Plain Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Plain Banner" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+card p1 hand "Mist Watcher" as @first
+card p1 hand "Mist Watcher" as @second
+card p1 hand "Mist Watcher" as @third
+card p1 hand "Plain Ring" as @ring
+card p1 hand "Plain Banner" as @banner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @first battlefield
+
+# Neither: false.
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op MOVE @ring battlefield
+p1 op MOVE @second battlefield
+
+# An artifact alone: still false.
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op MOVE @banner battlefield
+p1 op MOVE @third battlefield
+
+# Both: it triggers, and resolves with the condition still true.
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+count p1 hand 1

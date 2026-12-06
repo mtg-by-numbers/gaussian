@@ -80,6 +80,7 @@ impl Book {
 
     fn mana(&self, consts: &'static [u32], routine: u16) -> Ability<'_> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),

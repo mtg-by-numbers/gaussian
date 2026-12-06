@@ -221,6 +221,7 @@ impl Program for Cards {
 
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
         (i == 0 && face == 0 && card == CITADEL_ID).then_some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,

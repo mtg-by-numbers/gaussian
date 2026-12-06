@@ -9,7 +9,9 @@
 //! (`gx_policy::seed::decision_seed`) and the decision answered just before it;
 //! its choice is the root's `Outcome.choice` (the cast of a payment plan, the
 //! first decision of a declaration's variant). The searcher is built once a
-//! run and kept, as a `pair` seat keeps its own across a game.
+//! run and kept, as a `pair` seat keeps its own across a game. The searcher,
+//! the grammar and the placing are `gx_run::judge`'s (search proposes,
+//! playouts score); this file keeps the screen's own measures.
 //!
 //! The choice is an index into the legal list, which need not be one of the
 //! screen's candidates (the tree keys its candidates, the screen orders codes);
@@ -19,55 +21,25 @@
 use std::fmt::Write as _;
 
 use gx_core::control::Decision;
-use gx_policy::seed::decision_seed;
-use gx_policy::{Hbot, WithFacts};
+use gx_run::judge;
 use gx_run::pair::game::{Live, Tables};
-use gx_run::pair::search_arm::{self, Kind, Walk};
-use gx_search::sim::{Config, Never, Root, SearchCtx, flat};
-use gx_search::tree;
 
 use crate::metrics::{self, Mean};
 
-/// Positions a `-tt` arm's table holds, as `pair` reserves them.
-const TT_ENTRIES: u32 = 4096;
+pub use gx_run::judge::place;
 
 /// One search arm to screen.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Spec {
-    pub name: String,
-    kind: Kind,
-    cfg: Config,
-    walk: Walk,
-}
+pub type Spec = judge::Search;
 
 /// A `search-` arm name as `pair` reads it; anything else is refused.
 pub fn spec(text: &str) -> Result<Spec, String> {
-    match search_arm::spec(text) {
-        Some(Ok((kind, cfg, walk))) => Ok(Spec {
-            name: text.to_owned(),
-            kind,
-            cfg,
-            walk,
-        }),
-        Some(Err(e)) => Err(format!("--search {text}: {e}")),
-        None => Err(format!(
-            "--search {text}: a search arm ({})",
-            search_arm::FORMS
-        )),
-    }
-}
-
-/// The searcher an arm holds, as `pair`'s search arm builds it.
-enum Engine<'p> {
-    Flat(flat::Searcher<'p>),
-    Tree(tree::Searcher<'p>),
-    TreeHbot(Box<tree::Searcher<'p, WithFacts<'p, Hbot>>>),
+    judge::Search::of(text).map_err(|e| format!("--search {text}: {e}"))
 }
 
 /// A search arm with its searcher and what it summed.
 pub struct Searcher<'p> {
     pub spec: Spec,
-    engine: Engine<'p>,
+    judge: judge::Searcher<'p>,
     pub sums: Picked,
 }
 
@@ -112,29 +84,11 @@ impl Picked {
 }
 
 impl<'p> Searcher<'p> {
-    /// `spec`'s searcher over `t`'s program, its walk's facts attached.
+    /// `spec`'s searcher over `t`'s program.
     pub fn new(spec: &Spec, t: &'p Tables) -> Self {
-        let engine = match (spec.kind, spec.walk) {
-            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(&t.book)),
-            (Kind::Tree, Walk::Heuristic) => {
-                let mut s = tree::Searcher::new(&t.book);
-                if spec.cfg.tt {
-                    s.tt_reserve(TT_ENTRIES);
-                }
-                Engine::Tree(s)
-            }
-            (Kind::Tree, Walk::Hbot) => {
-                let pol = WithFacts::new(Hbot::new(), &t.facts);
-                let mut s = tree::Searcher::with_policy(&t.book, pol);
-                if spec.cfg.tt {
-                    s.tt_reserve(TT_ENTRIES);
-                }
-                Engine::TreeHbot(Box::new(s))
-            }
-        };
         Searcher {
             spec: spec.clone(),
-            engine,
+            judge: judge::Searcher::new(spec, t),
             sums: Picked::default(),
         }
     }
@@ -149,39 +103,8 @@ impl<'p> Searcher<'p> {
         prev: Option<&Decision>,
         codes: &[u32],
     ) -> u16 {
-        let seat = live.dec.answerer;
-        let ordinal = live.ordinal.get(usize::from(seat)).copied().unwrap_or(0);
-        let cx = SearchCtx {
-            seed: decision_seed(seed, seat, u64::from(ordinal)),
-        };
-        let root = Root::new(&live.g, &live.d, &t.book, live.dec, codes);
-        let cfg = &self.spec.cfg;
-        match &mut self.engine {
-            Engine::Flat(s) => s.run(&root, &cx, cfg, &mut Never).choice,
-            Engine::Tree(s) => s.run(&root.after(prev), &cx, cfg, &mut Never).choice,
-            Engine::TreeHbot(s) => s.run(&root.after(prev), &cx, cfg, &mut Never).choice,
-        }
+        self.judge.choose(t, seed, live, prev, codes)
     }
-}
-
-/// Where each choice sits among a point's candidates: its position there, or
-/// a new edge after them (`extra` lists those edges' indices, each once).
-pub fn place(cands: &[u16], choices: &[u16]) -> (Vec<usize>, Vec<u16>) {
-    let mut extra: Vec<u16> = Vec::new();
-    let at = choices
-        .iter()
-        .map(|&i| match cands.iter().position(|&c| c == i) {
-            Some(k) => k,
-            None => {
-                let k = extra.iter().position(|&e| e == i).unwrap_or_else(|| {
-                    extra.push(i);
-                    extra.len() - 1
-                });
-                cands.len() + k
-            }
-        })
-        .collect();
-    (at, extra)
 }
 
 /// The summary row's fields for the C05 flags, each only when it is given
@@ -201,7 +124,6 @@ pub fn summary(playout: Option<&str>, arms: &[Spec]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gx_search::sim::Settle;
 
     fn args(extra: &[&str]) -> Result<crate::Args, String> {
         let base = ["--seeds", "1..2", "--arms", "played", "--commit", "x"];
@@ -241,32 +163,6 @@ mod tests {
         ] {
             assert!(args(bad).is_err(), "{bad:?}");
         }
-    }
-
-    #[test]
-    fn a_search_arm_is_read_by_pairs_grammar() {
-        let s = spec("search-tree-25").unwrap();
-        assert_eq!((s.kind, s.walk), (Kind::Tree, Walk::Hbot));
-        assert_eq!(s.cfg.sims, 25);
-        assert_eq!(s.cfg.leaf_settle, Settle::Stack);
-        let s = spec("search-tree-100-heuristic").unwrap();
-        assert_eq!(
-            (s.kind, s.walk, s.cfg.sims),
-            (Kind::Tree, Walk::Heuristic, 100)
-        );
-        assert_eq!(spec("search-flat").unwrap().kind, Kind::Flat);
-        for bad in ["", "hbot", "played", "search-tree-25-bogus", "search-"] {
-            assert!(spec(bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn a_choice_outside_the_candidates_is_an_extra_edge_once() {
-        let cands = [4u16, 0, 2];
-        let (at, extra) = place(&cands, &[2, 7, 4, 7, 9]);
-        assert_eq!(at, vec![2, 3, 0, 3, 4]);
-        assert_eq!(extra, vec![7, 9]);
-        assert_eq!(place(&cands, &[]), (vec![], vec![]));
     }
 
     #[test]

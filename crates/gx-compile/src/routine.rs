@@ -408,6 +408,22 @@ pub(crate) fn trigger_cond_on(
     flow::cond(b, Some(on), st)
 }
 
+/// The two members of the compound intervening "if" `cond` of body `b`
+/// (`cond::ANY_OF`, `cond::ALL_OF`; CR 603.4), for its trigger row: both
+/// [`gx_prog::spell::Cond::NONE`] for any other row condition.
+pub(crate) fn trigger_members(
+    b: &Body,
+    on: On,
+    cond: gx_prog::spell::Cond,
+    st: &Subtypes,
+) -> Result<[gx_prog::spell::Cond; 2], Refusal> {
+    use gx_prog::spell::cond::{ALL_OF, ANY_OF};
+    if cond.kind != ANY_OF && cond.kind != ALL_OF {
+        return Ok([gx_prog::spell::Cond::NONE; 2]);
+    }
+    flow::members(b, Some(on), st)
+}
+
 /// Whether a trigger on `on` carries an event group of objects, from a batch or
 /// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
 /// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,

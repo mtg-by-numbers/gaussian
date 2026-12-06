@@ -149,9 +149,10 @@ pub(super) fn best_over(
     cands: &mut [PlanCand],
     chosen: &mut [bool],
     multi: &Multi,
+    admit: u128,
 ) -> Option<usize> {
     if multi.n == 0 {
-        return plan::best(pool, pips, cands, chosen);
+        return plan::best_admit(pool, pips, cands, admit, chosen);
     }
     // The multi sources by ascending ref: the first is the slowest digit.
     let mut order = [0usize; MAX_MULTI];
@@ -169,7 +170,7 @@ pub(super) fn best_over(
             rem /= na;
         }
         work[..cands.len()].fill(false);
-        let Some(k) = plan::best(pool, pips, cands, &mut work[..cands.len()]) else {
+        let Some(k) = plan::best_admit(pool, pips, cands, admit, &mut work[..cands.len()]) else {
             continue;
         };
         let rank = Rank::of(cands, &work);

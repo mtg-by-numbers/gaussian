@@ -1,6 +1,6 @@
-//! A reflexive trigger after a move, a discard or a sacrifice of this
-//! (CR 603.12, 608.2c): the instruction writes the register the trigger's
-//! guard reads, and the kinds that do not (a mill) refuse by name.
+//! A reflexive trigger after a move, a discard or a mill or a
+//! sacrifice of this (CR 603.12, 608.2c): the instruction writes the register
+//! the trigger's guard reads, and the kinds that do not refuse by name.
 
 gx_alloc::install!();
 
@@ -86,13 +86,23 @@ fn sacrificing_this_is_counted_before_the_guard() {
 }
 
 #[test]
-fn a_mill_and_other_shapes_refuse_by_name() {
-    // A mill writes no result the trigger can read yet: it stays refused.
-    let mill = after(Effect::Mill(
+fn a_mill_is_counted_before_the_guard() {
+    // CR 701.17a, 603.12: the cards that reached the graveyard say it was done.
+    let body = after(Effect::Mill(
         PlayerSet::One(PlayerRef::You),
         Value::Fixed(2),
     ));
-    assert_eq!(ops(&mill).unwrap_err(), "engine:reflexive after Mill");
+    let ops = ops(&body).expect("a mill before a reflexive trigger compiles");
+    let want = [Opcode::TakeTop, Opcode::MoveSet, Opcode::CountSet];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn other_shapes_refuse_by_name() {
+    // A mill of every player has no one set to count.
+    let all = after(Effect::Mill(PlayerSet::All, Value::Fixed(2)));
+    assert_eq!(ops(&all).unwrap_err(), "engine:reflexive after Mill");
     // A random discard, another player's discard, a move that shuffles in.
     let random = after(Effect::Discard(Box::new(Discard::Cards {
         players: PlayerSet::One(PlayerRef::You),

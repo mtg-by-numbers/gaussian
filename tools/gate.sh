@@ -528,6 +528,10 @@ static_ci() {
 	# pull requests themselves: on a pull request its own, in a merge group every entry of the group.
 	step owner-ok python3 tools/ci/owner_ok.py --base "$BASE"
 	step owner-ok-tests python3 -m unittest tools/ci/test_owner_ok.py
+	# A pull request that touches what the gated bench rows read (tools/ci/benched.py) needs the label
+	# benched=true, read live. Pull request set only: the merge group and main's full gate run the bench.
+	[ "$PR" != 1 ] || step benched python3 tools/ci/benched.py --base "$BASE"
+	step benched-tests python3 -m unittest tools/ci/test_benched.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
 	# --strict only for the explicit hard tier: any other value, "report" included, never blocks.

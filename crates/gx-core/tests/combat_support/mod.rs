@@ -266,6 +266,7 @@ impl Book {
         };
         let routine = MANA_ROUTINES + (card - SPRING_G) * 4 + u16::from(i);
         Some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),

@@ -1,0 +1,67 @@
+# Four seats. "The player activates mana abilities" before paying the total
+# cost, and "the player pays the total cost" in any order they choose (CR
+# 601.2g, 601.2h): a cost that cannot be paid cannot be chosen (CR 601.2b).
+# A sorcery whose alternative cost is {R}{R} and tapping two untapped lands is
+# cast by a seat with three lands: one that makes {R}{R} and two that make {R}
+# each. Tapping the double land is payable alone (the two others make {R}{R}),
+# but any partner would leave one {R}: no second pick completes it, and the
+# cast would be abandoned every time it was tried. So the double land is not
+# offered for the first tap; the two single lands are tapped for the cost, and
+# the double land then pays the mana. The printed cost is out of reach, so the
+# alternative is taken without a question (CR 601.2f).
+scenario two-tapped-costs-leave-the-mana-payable
+cites 601.2g
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost alternative
+def "Twin Spire" land activated {T} "ADD_MANA ctx.controller, k0; ADD_MANA ctx.controller, k0; RET" adds {R}{R}
+def "Ember Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Quiet Rite" sorcery cost {5}{R}{R} alt-tap "land" 2 "{R}{R}" does "RET"
+
+[setup]
+card p1 battlefield "Twin Spire" as @spire
+card p1 battlefield "Ember Field" as @ember
+card p1 battlefield "Ember Field" as @field
+card p1 hand "Quiet Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @rite
+
+[actions]
+p1 cast @rite
+
+[expect]
+decision p1 choose
+offered choose @ember
+offered choose @field
+not-offered choose @spire
+
+[actions]
+p1 choose @ember
+
+[expect]
+decision p1 choose
+offered choose @field
+not-offered choose @spire
+
+[actions]
+p1 choose @field
+
+[expect]
+tapped @ember
+tapped @field
+untapped @spire
+
+[actions]
+p1 activate @spire
+
+[expect]
+tapped @spire
+zone @rite stack

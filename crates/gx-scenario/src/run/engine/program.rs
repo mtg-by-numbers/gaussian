@@ -351,6 +351,7 @@ impl ScenarioProgram {
             x: d.x,
             modes: d.modes,
             divide: d.divide,
+            up_to: d.up_to,
             abilities,
             regs: regs_of(d.does.as_deref()),
             layout: faces::layout(&d.faces, mutation),
@@ -453,6 +454,9 @@ impl Program for ScenarioProgram {
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         self.spell_row(usize::from(routine).checked_sub(1)?)
     }
+    fn up_to_targets(&self, routine: u16) -> u16 {
+        self.up_to_of(routine)
+    }
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
         self.ability_row(self.face_row(card, face)?, usize::from(i))
     }
@@ -540,19 +544,16 @@ impl Program for ScenarioProgram {
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))
     }
+    fn has_graveyard_triggers(&self) -> bool {
+        self.has.yard_triggers
+    }
+    fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8 {
+        let t = self.face_row(card, face).and_then(|r| self.rows.get(r));
+        t.and_then(|r| r.triggers.get(usize::from(i)))
+            .map_or(0, |t| if serve::from_yard(t) { 2 } else { 0 })
+    }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
-        let k = usize::from(routine.checked_sub(TRIGGER_ROUTINES)?);
-        (routine < STATIC_ROUTINES)
-            .then(|| {
-                let (row, i) = (k / ABILITIES, k % ABILITIES);
-                let own = self.rows.get(row)?.triggers.len();
-                if i < own {
-                    self.trigger_row(row, i)
-                } else {
-                    self.granted_row(row, i)
-                }
-            })
-            .flatten()
+        self.trigger_of(routine)
     }
     fn trigger_batch(&self, routine: u16) -> bool {
         let Some(k) = routine.checked_sub(TRIGGER_ROUTINES).map(usize::from) else {
@@ -686,6 +687,9 @@ impl Program for ScenarioProgram {
     }
     fn has_ascend(&self) -> bool {
         self.has.ascend
+    }
+    fn has_any_player_abilities(&self) -> bool {
+        self.has.any_player
     }
     fn has_hand_abilities(&self) -> bool {
         self.has.hand_abilities

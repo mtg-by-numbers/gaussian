@@ -144,6 +144,7 @@ impl CostAbilities {
             .ok()?;
         let e = self.entries.get(i)?;
         Some(Ability {
+            any_player: false,
             cost: e.cost,
             tap: false,
             mana: false,

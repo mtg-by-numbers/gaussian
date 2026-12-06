@@ -1,0 +1,45 @@
+# "Only an object's controller can activate its activated ability unless the
+# object specifically says otherwise" (CR 602.2): p1 controls two lamps, one
+# that any player may activate and one that is p1's alone. p2, who has
+# priority and mana, is offered only the first. p2 activates it, pays its
+# cost from p2's pool, and the ability on the stack is p2's (CR 602.2a,
+# 113.8): its "you gain 2 life" gives the life to p2, not to the lamp's
+# controller.
+scenario any-player-may-activate-an-ability-that-says-so
+cites 602.2 602.2a 113.8
+source cr-rule 602.2
+seats 2
+format duel
+tag activate any-player
+def "Shared Lamp" artifact activated {1} "GAIN_LIFE ctx.controller, #2; RET" any-player
+def "Private Lamp" artifact activated {1} "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Shared Lamp" as @shared
+card p1 battlefield "Private Lamp" as @private
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p2 {2}
+turn p2 main1
+priority p2
+
+[expect]
+offered activate @shared
+not-offered activate @private
+
+[actions]
+p2 activate @shared
+
+[expect]
+count p2 stack 1
+pool p2 1
+controller @shared p1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+life p2 22
+life p1 20

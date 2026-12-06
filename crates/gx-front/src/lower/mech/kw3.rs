@@ -9,7 +9,9 @@ use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Counter, Effect, Players, Target, TargetKind};
+use gx_ir::change::{Amount, Change};
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Body, Counter, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, Prop, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::tokens::{CreateTokens, TokenFace};
@@ -21,7 +23,8 @@ pub mod kw4;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 7] = [
+pub const MECHANICS: [&str; 8] = [
+    "BattleCry",
     "ForMirrodin",
     "JobSelect",
     "Fabricate",
@@ -61,9 +64,13 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Riot" => return riot::mechanic(name, x),
         "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
         "Mentor" if unit => Ok(mentor()),
+        // CR 702.91a: each instance is its own triggered ability (702.91b).
+        "BattleCry" if unit => Ok(battle_cry()),
         // CR 702.85a: the spell's own cast trigger.
         "Cascade" if unit => Ok(cascade::cascade()),
-        "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "Cascade" => Err(refused()),
+        "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "BattleCry" | "Cascade" => {
+            Err(refused())
+        }
         _ => {
             return kw4::mechanic(name, x)
                 .or_else(|| unearth::mechanic(name, x))
@@ -214,6 +221,38 @@ fn mentor() -> Ability {
                 players: Players::All,
             }],
             effects: vec![counter(ObjRef::Target(0), 1)],
+        },
+    }
+}
+
+/// CR 702.91a: battle cry is "Whenever this creature attacks, each other
+/// attacking creature gets +1/+0 until end of turn." The set is fixed when the
+/// ability resolves (CR 611.2c). The wrong compile pumps the source too.
+fn battle_cry() -> Ability {
+    let mut filter = vec![Filter::Type(CardType::Creature), Filter::Attacking];
+    if !toggle::on("battle-cry-pumps-source") {
+        filter.push(Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))));
+    }
+    Ability::Triggered {
+        event: attacks(),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::Continuous(Continuous {
+                duration: if toggle::on("battle-cry-never-ends") {
+                    Duration::Indefinite
+                } else {
+                    Duration::EndOfTurn
+                },
+                changes: vec![Change::Pump {
+                    power: Amount::Fixed(1),
+                    toughness: Amount::Fixed(0),
+                }],
+                on: Recipient::Objects(ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter: Filter::AllOf(filter),
+                }),
+            })],
         },
     }
 }

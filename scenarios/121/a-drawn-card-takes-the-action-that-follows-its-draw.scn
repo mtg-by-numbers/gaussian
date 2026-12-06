@@ -1,0 +1,33 @@
+# "Some effects perform additional actions on a card after it's drawn" (CR
+# 121.6c). With no replacement the draw is an ordinary draw, so the card it
+# drew is the one the follow-up action acts on: the spell
+# draws two cards and puts the card it drew last into its controller's graveyard.
+scenario a-drawn-card-takes-the-action-that-follows-its-draw
+cites 121.6c
+source cr-rule 121.6c
+seats 2
+format duel
+tag draw resolve
+
+def "Fate Sketch" instant cost {0} does "DRAW ctx.controller, #2; DRAWN r0; MOVE r0, #3, #0; RET"
+
+[setup]
+card p1 hand "Fate Sketch" as @spell
+card p1 library "Top Card" as @top
+card p1 library "Second Card" as @last
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @top hand
+zone @last graveyard
+count p1 hand 1
+count p1 library 3
+events Draw 2

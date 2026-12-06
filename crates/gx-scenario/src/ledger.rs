@@ -287,7 +287,7 @@ impl Status {
     }
 }
 
-/// Cross-engine certification from 12's differ; empty until the differ lands.
+/// Cross-engine certification from 12's differ; empty until the differ lands. Its own column: never changes `Status`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cert {
     A,

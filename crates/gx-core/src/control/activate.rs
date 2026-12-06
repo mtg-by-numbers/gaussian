@@ -68,6 +68,7 @@ mod hand;
 mod identity;
 mod listing;
 mod mana_trigger;
+mod others;
 mod pay;
 mod plain;
 mod potential;
@@ -216,7 +217,7 @@ pub(crate) fn try_activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     // `try_may_activate` pulls `chars` first, which `ability_of` reads.
-    if !try_may_activate(cx, seat, slot)? {
+    if !others::may_activate(cx, seat, (slot, i))? {
         return Ok(false);
     }
     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
@@ -397,7 +398,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Ready, StepError> {
     let prog = cx.env.derive.prog;
     cx.pull(ViewId::Chars)?;
-    if !try_may_activate(cx, seat, slot)? {
+    if !others::may_activate(cx, seat, (slot, i))? {
         return Err(StepError::OutOfRange);
     }
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(StepError::OutOfRange)?;

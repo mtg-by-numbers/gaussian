@@ -131,6 +131,7 @@ impl Book {
     fn ability_of(&self, card: u16, i: u8) -> Option<Ability<'_>> {
         match (card, i) {
             (FIELD, 0) => Some(Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: true,
                 mana: mana_bit(false, true, false, false),
@@ -145,6 +146,7 @@ impl Book {
                 zone: 0,
             }),
             (TOLL | TOMB | LEVY | UNLS | OFFS | RETN | EXLE | TAPS, 0) => Some(Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: false,
                 mana: false,
@@ -199,6 +201,7 @@ impl Program for Book {
             _ => return None,
         };
         Some(Ability {
+            any_player: false,
             cost,
             tap: false,
             mana: false,

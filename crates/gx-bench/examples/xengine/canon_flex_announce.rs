@@ -34,7 +34,7 @@ impl<P: Program> CanonSession<'_, P> {
         codes: &[u32],
         purpose: u64,
     ) -> Option<Result<u16, String>> {
-        if d.topic != Topic::Announce || !(self.pay.on() || self.follow.on()) {
+        if d.topic != Topic::Announce {
             return None;
         }
         let f = self.frame_ref(d.frame)?;
@@ -56,8 +56,16 @@ impl<P: Program> CanonSession<'_, P> {
         if spell.modes > 0 || spell.x || spell.gift || kicked {
             return None;
         }
-        let idx = usize::from(self.follow.flex_next(d.frame, base));
-        let pip = *self.book.flex_pips(card, face).get(idx)?;
+        let key = u32::from(card) << 8 | u32::from(face);
+        let pips = self.book.flex_pips(card, face);
+        let mut idx = usize::from(self.follow.flex_next(d.frame, key, base));
+        if idx >= pips.len() {
+            // Every pip of the last flex cast is settled, so this ask is a
+            // later cast on the same frame slot: start its pips over.
+            self.follow.flex_restart();
+            idx = usize::from(self.follow.flex_next(d.frame, key, base));
+        }
+        let pip = *pips.get(idx)?;
         let opts = pip.options();
         if codes.len() > usize::from(opts)
             || codes

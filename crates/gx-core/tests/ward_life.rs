@@ -378,6 +378,7 @@ impl Book {
     /// `{0}, pay 2 life`: the effect does nothing.
     fn rite(&self) -> gx_prog::spell::Ability<'_> {
         gx_prog::spell::Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,

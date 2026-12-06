@@ -129,7 +129,13 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
             filter: gx_prog::filter::Filter::ANY,
         },
+        CostPart::PayLife(v) if crate::layout::parts::is_half_life(v) => {
+            crate::layout::parts::leg(part, st)?
+        }
         CostPart::PayLife(_) => return Err("engine:cost life".into()),
+        // CR 118.3, 602.2b, 122.6: counters put on the payment's source, as an
+        // activation cost does (`gx-core` `activate::costs::counters`).
+        CostPart::PutCountersOnSource { .. } => crate::layout::parts::leg(part, st)?,
         // CR 118.3, 602.2b, 406.2: exile cards from the payer's graveyard.
         // A cost never targets (CR 601.2c): a move of a target is a lowering
         // defect, refused by name.

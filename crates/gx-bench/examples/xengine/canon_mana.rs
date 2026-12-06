@@ -23,7 +23,7 @@ use std::mem::offset_of;
 
 use gx_compile::layout::types;
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS};
-use gx_core::control::cast::autopay::pure_ops;
+use gx_core::control::cast::autopay::pure_ops_admit;
 use gx_core::control::{Decision, FrameKind, Outcome, StepError, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::REF_NONE;
@@ -490,6 +490,7 @@ impl<P: Program> CanonSession<'_, P> {
         out: &mut [PlanCand; MAX_CANDS],
         multi: &mut Multi,
         sacrifice: bool,
+        admit: u128,
     ) -> Option<usize> {
         chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
         let mut n = 0usize;
@@ -512,7 +513,7 @@ impl<P: Program> CanonSession<'_, P> {
             let chosen = self.chosen_unit(slot, &ab, sacrifice);
             if chosen.is_none()
                 && (!tap_only(&ab, sacrifice)
-                    || (pure_ops(&ab) == 0 && branch_unit_only(&ab).is_none()))
+                    || (pure_ops_admit(&ab, admit) == 0 && branch_unit_only(&ab).is_none()))
             {
                 continue;
             }
@@ -545,6 +546,7 @@ impl<P: Program> CanonSession<'_, P> {
         let pips = self.locked_pips(d).ok_or("pips")?;
         let mut cands = [PlanCand::EMPTY; MAX_CANDS];
         let pool = gx_core::mana::pool(self.g, d.seat);
+        let admit = self.cast_admit(d);
         let mut chosen = [false; MAX_CANDS];
         // The second pass admits a `{T}`, sacrifice-this source, and runs only
         // when the first finds no set, so a window that plans today is unchanged.
@@ -553,13 +555,20 @@ impl<P: Program> CanonSession<'_, P> {
         for sacrifice in [false, true] {
             let mut multi = Multi::new();
             n = self
-                .collect_window_cands(d.seat, codes, &mut cands, &mut multi, sacrifice)
+                .collect_window_cands(d.seat, codes, &mut cands, &mut multi, sacrifice, admit)
                 .ok_or("cands")?;
             if multi.over {
                 return Err("multi");
             }
             chosen = [false; MAX_CANDS];
-            found = best_over(&pool, &pips, &mut cands[..n], &mut chosen[..n], &multi);
+            found = best_over(
+                &pool,
+                &pips,
+                &mut cands[..n],
+                &mut chosen[..n],
+                &multi,
+                admit,
+            );
             if found.is_some() {
                 break;
             }
@@ -570,7 +579,14 @@ impl<P: Program> CanonSession<'_, P> {
             Some(_) => {}
         }
         let mut assigned = [unit::NO_TYPE; MAX_CANDS];
-        if !plan::assign(&pool, &pips, &cands[..n], &chosen[..n], &mut assigned[..n]) {
+        if !plan::assign_admit(
+            &pool,
+            &pips,
+            &cands[..n],
+            &chosen[..n],
+            admit,
+            &mut assigned[..n],
+        ) {
             return Err("assign");
         }
         if self.store_mana_plan(d.frame, &cands[..n], &chosen[..n], &assigned[..n]) {
@@ -712,6 +728,9 @@ mod multi;
 
 #[path = "canon_mana_chosen.rs"]
 mod chosen;
+
+#[path = "canon_mana_admit.rs"]
+mod admitted;
 
 #[cfg(test)]
 #[path = "canon_mana_tests.rs"]

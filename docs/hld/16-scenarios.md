@@ -51,7 +51,12 @@ flowchart LR
 `run` calls the rules engine only through the `Engine` trait, so gaussian,
 the dry engine and later a reference-engine harness plug in alike. The differ
 of [12](12-state-blob.md) will fill the certification column; the slot exists
-now and reads `-`.
+now and reads `-`. Certification is reported beside status and never changes
+it: a rule with only B or C evidence is not `follows`, and status stays
+computable from scenarios and mutants alone. Whether a citing scenario makes a
+`definition` id follow is settled by the proof rule above: a pass counts only
+when a mutant naming the id kills that scenario, so an id no scenario could
+fail reads `n/a`.
 
 ### Flow: a scenario's lifecycle
 
@@ -343,7 +348,8 @@ its set ops write. A spell row may also have `x` (its cost has `{X}`, announced
 at 601.2b and read by `ctx.x` at resolution), `modes N` (one of N modes
 announced first; with `modes-pick MIN MAX` from MIN to MAX of them, each once,
 and with `surcharge MANA` that cost more for each mode past the first, CR 700.2,
-702.120a) and `divide N` (N divided among its targets, at least one each).
+702.120a), `divide N` (N divided among its targets, at least one each) and
+`up-to` after a `target` (that target may be left unchosen, CR 601.2c).
 
 `activated ACOST "ASM"` gives any def an activated ability, in printed order:
 its mana cost, `{T}`, its effect, and one constant `kI` per `adds MANA` (a mana

@@ -61,6 +61,10 @@ pub struct Env<'a, C> {
     /// block tests read a bool instead of a dyn call per candidate
     /// (CR 508.1c, 509.1b).
     pub has_unless_rules: bool,
+    /// `Program::has_any_player_abilities`, read once with it: the activation
+    /// listing and admission test a bool, and only a program with an ability
+    /// any player may activate walks the other seats (CR 602.2).
+    pub any_player: bool,
 }
 
 impl<'a, C: ChanceSource> Env<'a, C> {
@@ -139,6 +143,7 @@ macro_rules! core_scratch {
                         && !gx_state::mutant::on("real-flex-pips-unread"),
                     has_casting: prog.has_casting(),
                     has_unless_rules: prog.has_unless_rules(),
+                    any_player: prog.has_any_player_abilities(),
                 }
             }
             fn legal_list(&self) -> (&[u32], &[u8; 16]) {

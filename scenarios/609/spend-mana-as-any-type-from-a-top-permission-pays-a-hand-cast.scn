@@ -1,0 +1,45 @@
+# One static that lets its controller look at and cast creature spells from the
+# top of the library and spend mana as though it were mana of any type to cast
+# creature spells (CR 609.4b): the any-type part is not limited to the top
+# card, so three lands that make only {B} and one that makes {B} or {G} pay for
+# a {2}{G}{G} creature spell in hand.
+scenario spend-mana-as-any-type-from-a-top-permission-pays-a-hand-cast
+cites 609.4b
+source cr-rule 609.4b
+seats 2
+format duel
+tag cast mana
+def "Lens of Spectrum" enchantment player-rule play-from-top "creature" look any-mana
+def "Dusk Marsh" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Dusk Fen" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Lumbering Bear" creature 4/4 colour G cost {2}{G}{G}
+def "Pale Sprite" sorcery cost {2}{G}{G}
+
+[setup]
+card p1 battlefield "Lens of Spectrum" as @lens
+card p1 battlefield "Dusk Marsh" as @m1
+card p1 battlefield "Dusk Marsh" as @m2
+card p1 battlefield "Dusk Marsh" as @m3
+card p1 battlefield "Dusk Fen" as @fen
+card p1 hand "Lumbering Bear" as @bear
+card p1 hand "Pale Sprite" as @sprite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @bear
+not-castable @sprite
+
+[actions]
+p1 cast @bear pay @m1 0 pay @m2 0 pay @m3 0 pay @fen 0
+
+[expect]
+zone @bear stack
+tapped @m1
+tapped @m2
+tapped @m3
+tapped @fen
+pool p1 0
+decision p1 priority main1

@@ -622,7 +622,7 @@
       "rows": [
         {
           "id": "RULE-DECKS",
-          "milestone": 7,
+          "milestone": 21,
           "links": {"issues": [2912]},
           "name": "Next decks picked by unproven rules reached",
           "start": "2026-12-10",
@@ -637,7 +637,7 @@
         },
         {
           "id": "RULE-DECKS-C",
-          "milestone": 7,
+          "milestone": 21,
           "links": {"issues": [2913]},
           "name": "Card families the chosen decks need",
           "start": "2026-12-12",
@@ -654,7 +654,7 @@
         },
         {
           "id": "RULE-DECKS-V",
-          "milestone": 7,
+          "milestone": 21,
           "links": {"issues": [2914]},
           "name": "Verdict and lockstep on each added deck",
           "start": "2026-12-15",
@@ -986,7 +986,7 @@
         },
         {
           "id": "HUM-2",
-          "milestone": 13,
+          "milestone": 21,
           "links": {"issues": [2918]},
           "name": "Reference web client seats a person",
           "start": "2026-12-15",

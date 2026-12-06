@@ -16,7 +16,7 @@
 //! Cost: one `val` per operand, one header read for the seat count, then the
 //! same stage the dispatcher used to do here.
 
-use gx_prog::op::{Ctx, Instr, Opcode};
+use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K, mana};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -61,6 +61,7 @@ impl Exec<'_> {
         }
         // One batch per draw, so `iter` counts the draws done; a restart
         // continues from there (W4-7).
+        self.drawn = None;
         while u32::from(self.iter) < count {
             let top = {
                 let r = g.regions();
@@ -75,8 +76,41 @@ impl Exec<'_> {
             };
             self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
             self.flush::<J, L, G>(g, d, log, pc)?;
+            // CR 121.6c, 614.11b: a draw a replacement touched leaves no
+            // card for an additional action; an empty library has none.
+            // Engine point (`gx-scenario` `mutant::rules_scn_609_616`).
+            let replaced =
+                self.result != 0 && !gx_state::mutant::on("replaced-draw-keeps-its-card");
+            // The drawn card is a new object in the hand (CR 400.7): its
+            // slot's incarnation now, not the one it had in the library.
+            self.drawn = top
+                .filter(|_| !replaced)
+                .and_then(|o| {
+                    g.regions()
+                        .slots
+                        .get(o.slot as usize)
+                        .map(|sl| (o.slot, sl))
+                })
+                .map(|(slot, sl)| {
+                    ObjRef {
+                        slot,
+                        incarnation: sl.incarnation,
+                    }
+                    .to_u32()
+                });
         }
         Ok(())
+    }
+
+    /// `DRAWN`: register `a` takes the card the last `DRAW` drew, or is left
+    /// dead (so an op reading it skips) when that draw was replaced, drew
+    /// from an empty library or has not happened (CR 121.6c, 614.11b).
+    pub(super) fn drawn_op(&mut self, ins: &Instr) {
+        match (ins.args[0], self.drawn) {
+            (a, Some(v)) => self.set(a, v),
+            (Arg::Reg(r), None) => self.regs.dead |= 1 << r,
+            _ => {}
+        }
     }
 
     /// `ADD_MANA`: CR 106.4 adds the word `b` to the seat's pool.

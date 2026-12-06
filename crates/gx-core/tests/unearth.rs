@@ -55,6 +55,7 @@ impl Book {
 
     fn by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         (routine == R_ONCE).then_some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,

@@ -262,7 +262,7 @@ flowchart LR
 | **mana unit** | One mana in a pool or one a source can make: type, restriction class, rider. | | [05](hld/05-cast-resolve.md) |
 | **restriction class** | A program-wide id for a CR 106.6 spending restriction. | | [05](hld/05-cast-resolve.md) |
 | **rider** | An effect attached to a mana unit that applies when it is spent (CR 106.6). | | [106](rules/106-mana.md) |
-| **coupled source** | A mana source whose units are not independent (one colour for several, a side cost); paid by exact bounded search. | | [05](hld/05-cast-resolve.md) |
+| **coupled source** | A mana ability with a mana cost, life, or a chosen sacrifice or discard; it is left out of the potential (no exact layer, retired 12-02), so a cast that needs one may go unlisted, never paid wrongly, and `env.mana_approx` counts the omission. | | [05](hld/05-cast-resolve.md) |
 | **Hall's condition** | Pips can be paid from units iff, for every subset of the six mana types, the pips needing only those types are at most the units of those types. The first payability design; mana payment now uses one exact matching (`mana::pays`), and object cost legs still use the condition over leg subsets. | a payment simulation | [05](hld/05-cast-resolve.md) |
 | **zeta transform** | Subset sums over the 64 type subsets, the table the first payability design read; its `Scratch` tables are unused. | | [05](hld/05-cast-resolve.md) |
 | **applied set** | The bit set of replacement entries already applied to an event and its replacements (CR 614.5). | | [07](hld/07-replacement.md) |
@@ -276,7 +276,7 @@ flowchart LR
 | **immediate pass** | A non-CR-704 check run at the `Sba` frame's points (daybound and nightbound). | | [702-b](rules/702-b-state.md) |
 
 | **mana attribute** | A per-pip limit carried by a mana unit: `snow` (pays `{S}`, CR 107.4h) and `generic` (may pay generic pips); six bits are reserved. | | [05](hld/05-cast-resolve.md) |
-| **dual use** | An object that is both a mana source and a convoke or improvise candidate; counted once when its mana unit dominates, coupled otherwise. | | [05](hld/05-cast-resolve.md) |
+| **dual use** | An object that is both a mana source and a convoke or improvise candidate; one `Multi` bucket of exclusive alternatives, so it pays one tap. | | [05](hld/05-cast-resolve.md) |
 | **automatic payment** | The game option under which the engine pays a cast's mana by one documented rule from mechanical sources instead of posing the mana window. | | [05](hld/05-cast-resolve.md) |
 | **mechanical source** | A permanent with a mana ability whose only cost is `{T}`, with no target and an effect of constant `ADD_MANA` ops only; the only sources automatic payment chooses. | | [05](hld/05-cast-resolve.md) |
 | **band spread** | The event batch that, after blockers are declared, copies each block declared on a band member to every bandmate (CR 702.22h). | | [10](hld/10-combat.md) |
@@ -340,6 +340,8 @@ flowchart LR
 | **family** | Engines that share design lineage with gaussian. Inside the lowering, compile, census and Choose code it is short for a **lowering family** ([D13](hld/00-decisions.md)). | an event group; an SBA check | [12](hld/12-state-blob.md) |
 | **lowering family** | A group of IR kinds that the front end lowers and the pipeline builds together under one version: its kinds and version in its own `gx-front/src/lower/<family>.rs`, registered in `lower/families.rs`; a card's census family (`gx-compile::family`) is the newest lowering family it needs. | an event group; an SBA check | [02](hld/02-ir-program-filters.md) |
 | **certified A** | gaussian's result equals that of at least two of Forge, XMage and phase.rs on covered facets; gorge counts only beside one of them. | | [12](hld/12-state-blob.md) |
+| **certified B** | gaussian's result equals that of one of Forge, XMage and phase.rs on covered facets, and no second one does (gorge may agree beside it). Reported in the ledger's `cert` column; never counts toward a rule's status. | | [12](hld/12-state-blob.md) |
+| **certified C** | Only gorge agrees with gaussian, or abstentions leave fewer than two engines. Reported in the `cert` column; never counts toward status. | | [12](hld/12-state-blob.md) |
 | **home** | Where gaussian implements a rule: a module from the [module map](hld/00-overview.md#module-map) plus a mechanism. | | [README](README.md) |
 | **mechanism** | One of `frame`, `op`, `event`, `view`, `filter`, `check`, `index`, `table`, `compile`, `front`, `decision`, `definition`, `deferred` (lands later, additively, through its landing plan in [15](hld/15-everything-in.md#landing-plans), on capacity reserved now; D23, D24). | | [README](README.md) |
 | **check** | A predicate exec evaluates at a fixed point: a state-based action, a legality test, a restriction. | | [09](hld/09-sba.md) |

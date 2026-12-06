@@ -214,24 +214,18 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 /// Candidates a tap pick lists past which the mana guard is not applied.
 const GUARD_MAX: usize = 32;
 
-/// Whether the permanent in `slot` may still tap as the alternative cost's tap
-/// part and leave the locked total payable (CR 601.2g, 601.2h): a permanent
-/// tapped as a cost cannot also be tapped for mana, so the mana that remains
-/// without it must pay the total. Pulls `SbaCand` for the potential.
+/// Whether the mana that remains without the permanents in `skip` pays the
+/// locked total (CR 601.2g, 601.2h): a permanent tapped as a cost cannot also
+/// be tapped for mana. Pulls `SbaCand` for the potential.
 fn keeps_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
-    slot: u16,
+    skip: [Option<u16>; 2],
 ) -> Result<bool, StepError> {
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-    super::super::activate::try_potential_into_without(
-        cx,
-        seat,
-        ([Some(slot), None], None),
-        &mut s,
-    )?;
+    super::super::activate::try_potential_into_without(cx, seat, (skip, None), &mut s)?;
     let admit = super::super::admit::admit(cx, f)?;
     Ok(mana::pays(&s, &t, admit))
 }
@@ -258,7 +252,13 @@ fn guards_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// permanents that leave the total payable when some do, so the caster is
 /// never led into a payment the mana window cannot make, abandoned and
 /// offered again unchanged (CR 601.2g: mana abilities are activated before
-/// costs are paid, in any order the player chooses).
+/// costs are paid, in any order the player chooses). With one pick still owed
+/// a candidate is offered when the mana without it pays; with two owed, also
+/// only when some other candidate completes the pair with the mana still
+/// payable (`keeps_pair`). With more than two owed only the first test is
+/// applied: the list may then hold a pick no completion keeps payable, and
+/// the cast is abandoned as an unpayable total is (no pinned card taps that
+/// many; widen `keeps_pair` when one does).
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -289,9 +289,23 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             cx.pull(ViewId::SbaCand)?;
             let mut keep = [false; GUARD_MAX];
             let mut any = false;
-            for (k, &si) in keep.iter_mut().zip(slots.iter().take(n)) {
-                *k = keeps_mana(cx, f, seat, si)?;
-                any |= *k;
+            let pairs = l.n - picked == 2 && !gx_state::mutant::on("alt-tap-one-pick-at-a-time");
+            for (i, &si) in slots.iter().take(n).enumerate() {
+                let mut k = keeps_mana(cx, f, seat, [Some(si), None])?;
+                // Two picks owed: the other one must leave the mana payable too.
+                if k && pairs {
+                    k = false;
+                    for (j, &sj) in slots.iter().take(n).enumerate() {
+                        if i != j && keeps_mana(cx, f, seat, [Some(si), Some(sj)])? {
+                            k = true;
+                            break;
+                        }
+                    }
+                }
+                if let Some(x) = keep.get_mut(i) {
+                    *x = k;
+                }
+                any |= k;
             }
             // None keeps it payable: the cast cannot be paid whichever is
             // tapped, so every candidate stays listed and it is abandoned.

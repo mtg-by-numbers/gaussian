@@ -340,7 +340,7 @@ fn stack_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .iter_mut()
         .zip(cast::targets_of(cx.g, o, MAX_TARGET_REFS))
     {
-        if v >= SEAT_LIMIT {
+        if v >= SEAT_LIMIT && v != crate::exec::UNCHOSEN {
             *to = v;
         }
     }

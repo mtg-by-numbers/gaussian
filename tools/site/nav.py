@@ -34,6 +34,7 @@ TITLES = {
     "roadmap.md": "Where the build is",
     "analytics.md": "Measures over time",
     "coverage.md": "Line coverage",
+    "evidence.md": "Evidence report",
     "policies.md": "Bots and policies",
     "bot-authors.md": "Writing a bot",
     "bot-howto.md": "Registering a bot",
@@ -300,7 +301,7 @@ def plan(exists, titles, reports):
                                        for r in rels], closed=True))
 
     roadmap = [Group(None, [item(r) for r in take([
-        "roadmap.md", "analytics.md", "coverage.md",
+        "roadmap.md", "analytics.md", "coverage.md", "evidence.md",
         "policies.md", "seeding.md", "state-encoding.md", "policy-cost.md", "bot-authors.md",
         "bot-howto.md",
     ])])]

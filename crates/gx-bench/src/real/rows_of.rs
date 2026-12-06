@@ -7,6 +7,13 @@
 use super::{ABILITIES, RealBook, types};
 use gx_prog::spell::{Ability, Spell, Timing};
 
+/// Whether some row has an ability any player may activate
+/// (`Program::has_any_player_abilities`).
+pub(super) fn any_player(rows: &[gx_compile::layout::Row]) -> bool {
+    rows.iter()
+        .any(|r| r.abilities.iter().any(|a| a.any_player))
+}
+
 impl RealBook {
     pub(super) fn spell_row(&self, card: u16) -> Option<Spell<'_>> {
         let r = self.row(card).filter(|r| r.types & types::LAND == 0)?;
@@ -32,6 +39,7 @@ impl RealBook {
         let a = self.rows.get(k)?.abilities.get(usize::from(i))?;
         let w = self.words.get(k)?.get(usize::from(i))?;
         Some(Ability {
+            any_player: a.any_player,
             cost: a.cost,
             tap: a.tap,
             mana: a.mana,

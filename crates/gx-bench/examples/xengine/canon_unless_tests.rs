@@ -130,6 +130,7 @@ impl Program for DivBook {
     /// The unless payment's cost: nothing, so the ask is always posed.
     fn cost_ability(&self, key: u16) -> Option<gx_prog::spell::Ability<'_>> {
         (self.unless && key == 4).then(|| gx_prog::spell::Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,

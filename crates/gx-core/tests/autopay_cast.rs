@@ -98,6 +98,7 @@ impl Book {
         };
         let costs: &[Leg] = if card == BLOOD { &BLOOD_LEGS } else { &[] };
         Some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),

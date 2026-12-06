@@ -22,6 +22,8 @@
 #           `ratchet`, `row`, `page`), saves the ever cache, uploads the `coverage-<sha>` artifact
 #           (14-day retention; never raw profiles), and uploads `coverage.patch` (checked with
 #           `pins.py --only-ours`). `GX_COVERAGE_RATCHET` stays report-only when unset.
+#   evidence  self-hosted, no secrets, scheduled or manual runs only: runs gx-ledger and writes the day's
+#           evidence row and page (`tools/analytics/evidence.py append`, #2906), uploaded as `evidence.patch`.
 #   open    GitHub-hosted, in the `pins` environment (main only), with the App key
 #           (tools/ci/pins_open.sh): applies the patches to main's CURRENT tip, not to the commit
 #           the run measured, and unless the bot's pull request is already in the merge queue (a
@@ -354,12 +356,61 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  evidence:
+    # The evidence report's row (tools/analytics/evidence.py, #2906): the CR ledger from gx-ledger, the
+    # census floors and the gated bench rows, kept one row a day in docs/hld/spec/evidence.json with its
+    # page docs/evidence.md. A scheduled or manual run only: a push run would only replace the day's row.
+    # A failed ledger run leaves that number "not yet measured"; the rest of the row still goes out.
+    if: github.event_name != 'push'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    outputs:
+      changed: ${{ steps.d.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # the first row's bench drift reads the baseline's previous version
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: evidence row
+        id: d
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          mkdir -p .spike
+          timeout --signal=TERM --kill-after=20 420 cargo run -q -p gx-scenario --bin gx-ledger -- --out .spike/ledger.tsv \
+            || { echo "evidence: the ledger run failed; the ledger is not yet measured"; rm -f .spike/ledger.tsv; }
+          # The four-seat no-stall rate (#2942): the play runner over runs/evidence-nostall.toml, 1,600 games (the fast profile: only the games matter).
+          # A failed or timed-out run leaves that number "not yet measured"; the rest of the row still goes out.
+          if timeout --signal=TERM --kill-after=20 420 cargo run -q --profile fast -p gx-bench --bin play -- runs/evidence-nostall.toml > .spike/nostall.out; then
+            tail -n 1 .spike/nostall.out > .spike/nostall.json
+          else
+            echo "evidence: the no-stall run failed; the four-seat rate is not yet measured"; rm -f .spike/nostall.json
+          fi
+          python3 -I tools/analytics/evidence.py append --date "$(git log -1 --format=%cI)" --nostall .spike/nostall.json
+          git add -N -- docs/hld/spec/evidence.json docs/evidence.md
+          git diff --name-only | python3 -I tools/ci/pins.py --only-ours
+          git diff --stat -- docs/hld/spec/evidence.json docs/evidence.md
+          git diff --binary -- docs/hld/spec/evidence.json docs/evidence.md > evidence.patch
+          if [ -s evidence.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "evidence: nothing changed"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
+      - name: upload patch
+        if: steps.d.outputs.changed == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pins-patch-evidence
+          path: evidence.patch
+          retention-days: 1
+
   open:
-    needs: [census, bench-merge, coverage]
+    needs: [census, bench-merge, coverage, evidence]
     # Runs when any patch exists, also when another side failed (a bench regression refused, a
     # shard timed out, a coverage ratchet failure): the patches that succeeded still go out, and
     # the failed run stays red.
-    if: ${{ always() && !cancelled() && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.coverage.outputs.changed == '1') }}
+    if: ${{ always() && !cancelled() && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.coverage.outputs.changed == '1' || needs.evidence.outputs.changed == '1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pins

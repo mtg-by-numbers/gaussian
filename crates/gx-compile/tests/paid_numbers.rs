@@ -53,6 +53,7 @@ fn card(cost: Cost, a: Value, b: Option<Value>) -> Card {
         abilities: vec![Ability::Activated {
             cost,
             limits: Limits {
+                any_player: false,
                 sorcery: false,
                 once_each_turn: false,
                 cond: None,

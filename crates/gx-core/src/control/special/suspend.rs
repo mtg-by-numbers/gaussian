@@ -104,6 +104,7 @@ fn ability_of(prog: &dyn gx_view::derive::Program, card: u16) -> Option<Ability<
         usize::from(n)
     };
     Some(Ability {
+        any_player: false,
         cost,
         tap: false,
         mana: false,

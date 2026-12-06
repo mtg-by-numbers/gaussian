@@ -11,6 +11,7 @@
 //!
 //! Cost: only an ability that carries the leg reaches this module.
 
+use gx_prog::spell_legs;
 use gx_state::event::emit::commander;
 
 use super::super::super::GameStore;
@@ -18,8 +19,19 @@ use super::super::super::GameStore;
 /// The life `seat`'s `LIFE_IDENTITY` cost part pays: the number of colours
 /// in its commanders' identity (CR 903.4, 119.4), or `None` when it has no
 /// commander and the quantity is undefined (CR 903.4f).
-pub(super) fn amount<G: GameStore>(g: &mut G, seat: u8) -> Option<u32> {
+pub(super) fn of<G: GameStore>(g: &mut G, seat: u8, kind: u8) -> Option<u32> {
     let r = g.regions();
+    // CR 119.4, 107.1a: half the seat's life rounded up; none when it is 0 or less.
+    if kind == spell_legs::LIFE_HALF {
+        let life = r.seats.get(usize::from(seat)).map_or(0, |s| s.life);
+        let half = u32::try_from(life.max(0)).map_or(0, |l| l.div_ceil(2));
+        // Engine point (CR 119.4): the half rounds down.
+        return Some(if gx_state::mutant::on("half-life-rounds-down") {
+            half - u32::from(life % 2 != 0 && life > 0)
+        } else {
+            half
+        });
+    }
     let identity = r
         .seats
         .get(usize::from(seat))

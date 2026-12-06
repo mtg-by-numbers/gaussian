@@ -29,6 +29,21 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "to-graveyard",
         on: |_| (On::ToGraveyard, seat::ANY),
     },
+    // "Whenever you discard a card" or "cycle or discard" (CR 701.9a, 702.29d).
+    TriggerWord {
+        name: "discard",
+        on: |_| (On::Discard, seat::YOU),
+    },
+    // "Whenever an opponent discards a card" (CR 701.9a).
+    TriggerWord {
+        name: "opponent-discards",
+        on: |_| (On::Discard, seat::OPPONENT),
+    },
+    // "When you cycle this card" (CR 702.29c); `ability::trigger_row` adds the mark.
+    TriggerWord {
+        name: "cycle",
+        on: |_| (On::Discard, seat::YOU),
+    },
     // "Whenever a spell you cast is countered" (CR 701.6a, 603.10e).
     TriggerWord {
         name: "countered",

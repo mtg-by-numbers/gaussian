@@ -52,6 +52,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-up-to-two-targets-word-may-choose-none",
             "a-real-up-to-two-other-targets-word-may-choose-none",
             "a-real-modal-up-to-two-targets-word-takes-zero-one-or-two",
+            "an-up-to-player-target-left-unchosen-names-no-player",
         ],
     ),
 ];

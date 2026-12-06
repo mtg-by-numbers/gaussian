@@ -99,6 +99,7 @@ impl Book {
     }
     fn sac_gain(&self, routine: u16) -> Ability<'_> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,

@@ -1,0 +1,30 @@
+# A token with the world supertype that a spell creates is newer than the
+# world permanent already in play (205.4f): the older permanent goes to its
+# owner's graveyard and the token stays.
+scenario a-world-token-is-the-newest
+cites 704.5k 205.4f
+source cr-rule 704.5k
+seats 2
+format duel
+tag token sba
+def "Tide Standard" world enchantment
+def "Raise the Standard" sorcery cost {R} token 1 "Tide Standard"
+
+[setup]
+card p2 battlefield "Tide Standard" as @old
+card p1 hand "Raise the Standard" as @raise
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @raise
+p1 pass
+p2 pass
+
+[expect]
+zone @old graveyard
+tokens p1 1
+count p2 battlefield 0

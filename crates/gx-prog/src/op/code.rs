@@ -429,6 +429,7 @@ ops! {
         chars [CHARS_ABILITIES CHARS_CONTROLLER] emits [ZoneMove LibraryOrder LibraryRandomBottom Chance FrameSet];
     Cast = 0x58 "CAST" Zone [Set Index Val] reads [ZONE STACK CONTROL] chars []
         emits [ChoiceMade FrameSet PushSpell];
+    Drawn = 0x59 "DRAWN" Zone [Dst None None] reads [] chars [] emits [];
 
     Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
     Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];

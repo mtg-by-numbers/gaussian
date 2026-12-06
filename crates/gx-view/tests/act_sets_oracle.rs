@@ -81,6 +81,7 @@ const COPY: u16 = 105;
 
 fn ability(mana: bool, tap: bool) -> Ability<'static> {
     Ability {
+        any_player: false,
         cost: [0; 8],
         tap,
         mana,

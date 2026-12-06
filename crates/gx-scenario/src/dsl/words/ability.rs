@@ -124,6 +124,8 @@ pub enum LegWord {
     /// commanders' colour identity (CR 903.4, 119.4); unpayable without a
     /// commander (CR 903.4f).
     LifeIdentity,
+    /// `cost pay life half`: half the activator's life, rounded up (CR 119.4).
+    LifeHalf,
     /// `loyalty-ability +N|0`: put `N` loyalty counters on the source (CR 606.2, 606.4).
     LoyaltyAdd(u16),
     /// `loyalty-ability -N`: remove `N` loyalty counters from the source (CR 606.2, 606.4, 606.6).
@@ -205,6 +207,8 @@ pub struct Activated {
     pub sorcery: bool,
     /// `as-instant`: activate only as an instant (CR 602.5e).
     pub instant: bool,
+    /// `any-player`: any player may activate it (CR 602.2).
+    pub any_player: bool,
     /// Its targets, `where` words and filters (CR 115.1c).
     pub aim: Aim,
 }
@@ -500,19 +504,6 @@ fn as_sorcery(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     }
 }
 
-/// `as-instant`: the last activated ability only as an instant (CR 602.5e).
-fn as_instant(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    match d.last {
-        Owner::Activated(i) => {
-            if let Some(a) = d.activated.get_mut(i) {
-                a.instant = true;
-            }
-            Ok(())
-        }
-        _ => err(c.line, "as-instant follows an activated ability"),
-    }
-}
-
 /// Parses a loyalty cost word: `+N`, `-N`, or `0` (CR 209.2, 606.2, 606.4).
 fn loyalty_cost(line: u32, w: &str) -> Result<LegWord, Problem> {
     if w == "0" {
@@ -721,13 +712,18 @@ pub const WORDS: &[Word] = &[
     },
     Word {
         name: "as-instant",
-        parse: as_instant,
+        parse: once::as_instant,
         help: "as-instant: the last activated ability as an instant (CR 602.5e)",
     },
     Word {
         name: "once-each-turn",
         parse: once::once_each_turn,
         help: "once-each-turn: the last activated ability once per turn per permanent (CR 602.5b)",
+    },
+    Word {
+        name: "any-player",
+        parse: once::any_player,
+        help: "any-player: any player may activate the last activated ability, and pays and controls it (CR 602.2, 602.2a, 113.8)",
     },
     Word {
         name: "loyalty-ability",

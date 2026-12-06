@@ -6,10 +6,14 @@
 //! [`pair`] is the paired four-seat harness: it takes a [`gx_policy::Policies`],
 //! so a crate outside the tree seats its own bot with a short `main`.
 //!
+//! [`judge`] scores a decision's candidates by playouts from common worlds
+//! (regret R1a): the offline screens' truth, never a seat's input.
+//!
 //! [`botkit`] is what a bot must pass to register: one call, run by the
 //! bot's own crate on its own `Policy`.
 
 #![forbid(unsafe_code)]
 
 pub mod botkit;
+pub mod judge;
 pub mod pair;

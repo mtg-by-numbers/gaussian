@@ -637,8 +637,8 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     if let Some(r) = super::lanes::limits(l) {
         return r;
     }
-    if !(null(l.get("activators"))
-        && null(l.get("condition"))
+    let any_player = super::activators::any_player(l)?;
+    if !(null(l.get("condition"))
         && null(l.get("keyword"))
         && empty(l.get("modifiers"))
         && is_false(l.get("once")))
@@ -650,6 +650,7 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
             && !crate::toggle::on("sorcery-restriction-dropped"),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
         cond: None,
+        any_player,
     })
 }
 

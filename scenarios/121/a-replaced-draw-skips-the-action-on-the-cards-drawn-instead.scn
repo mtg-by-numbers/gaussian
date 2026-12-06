@@ -1,0 +1,35 @@
+# "If the draw is replaced, the additional action is not performed on any
+# cards that are drawn as a result of that replacement effect" (CR 121.6c,
+# 614.11b). The draw is replaced by two draws: both cards reach the hand, and
+# the follow-up action that would have put the drawn card into the graveyard
+# is performed on neither.
+scenario a-replaced-draw-skips-the-action-on-the-cards-drawn-instead
+cites 121.6c 614.11b
+source cr-rule 121.6c
+seats 2
+format duel
+tag draw replace resolve
+
+def "Fate Sketch" instant cost {0} does "DRAW ctx.controller, #1; DRAWN r0; MOVE r0, #3, #0; RET"
+
+[setup]
+card p1 battlefield "Stub Draw Two"
+card p1 hand "Fate Sketch" as @spell
+card p1 library "Top Card" as @top
+card p1 library "Second Card" as @second
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @top hand
+zone @second hand
+count p1 hand 2
+count p1 graveyard 1
+events Draw 2

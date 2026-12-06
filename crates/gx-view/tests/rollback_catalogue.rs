@@ -56,6 +56,7 @@ struct Prog;
 /// An activated ability with no cost: a mana ability when `mana`.
 fn ability(mana: bool) -> Ability<'static> {
     Ability {
+        any_player: false,
         cost: [0; 8],
         tap: false,
         mana,

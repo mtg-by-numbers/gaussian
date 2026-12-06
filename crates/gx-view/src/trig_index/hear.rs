@@ -50,7 +50,10 @@ where
 /// 113.6b): a card newly put into a graveyard is a new source.
 #[cold]
 #[inline(never)]
-fn yard_source(prog: &dyn Program, s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
+pub(super) fn yard_source(
+    prog: &dyn Program,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) -> bool {
     prog.has_graveyard_triggers()
         && (0..gx_prog::spell::MAX_TRIGGERS)
             .map_while(|k| prog.trigger(s.card, s.face, k).map(|_| k))

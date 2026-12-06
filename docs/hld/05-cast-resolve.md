@@ -183,7 +183,7 @@ the mana part (601.2h).
 | Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 734, 601.2e |
 | Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program (63 card-type pairs, 64 spell subtypes) and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
 | Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); the matching takes them as unit attributes | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
-| Coupled non-mana costs | Life-costed mana abilities, convoke and improvise candidates that are also mana sources or leg candidates join the bounded exact search with a life budget | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, and life paid by every leg together is bounded by the life total (119.4). CR 119.4, 702.51a, 702.126a |
+| Coupled non-mana costs | Convoke and improvise candidates that are also mana sources become one `Multi` bucket of exclusive alternatives; a life-costed mana ability is a coupled source and is left out of the potential (no exact layer, retired 12-02) | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, and life paid by every leg together is bounded by the life total (119.4). CR 119.4, 702.51a, 702.126a |
 | Target-dependent costs | The listing prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
 | Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack; since the 2026-11-06 pin only through another object's replacement effect, because 605.1a makes an ability whose own cost or effect does so a stack ability), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 734.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
@@ -561,48 +561,51 @@ costs with X and the commander tax as generic, under the battlefield's cost incr
 118.7), so the largest X offered is one the caster can pay, and a program with no
 cost modifier pays one program read more.
 
-#### Exact layer (`EXACT`)
+#### Coupled sources (no exact layer)
 
-Sources whose units are not independent (k units of
-one chosen colour, converters with mana costs, sources with side costs such as
-sacrifice, conditional output) are enumerated by a bounded depth-first search
-over those sources only, with the independent units still tested by the matching
-at each leaf.
+There is no bounded search over coupled sources: the exact layer (`EXACT`, 6
+sources per seat, 730 leaves) was retired on 12-02 with its epic (#51, #619
+closed), and the direct scans do its work. A mana ability counts in the
+potential only when it is free: no mana cost and no cost part past `{T}` but
+sacrificing its own source or an "activate only if" restriction
+(`crates/gx-core/src/control/activate/potential.rs:133-147`, `free`). A mana
+cost (a filter land), life, and a chosen sacrifice or discard make a coupled
+source, and it is left out of the potential. So a payable cast that needs one
+may go unlisted; nothing is ever paid wrongly, because payment runs the real
+abilities one decision at a time.
 
-The bound is 6 coupled sources per seat (730 leaves at most); above it the
-verdict is `maybe` and the exact search runs when the seat chooses that cast.
-Object cost legs (sacrifice, discard, exile, tap untapped creatures) use Hall
-over leg subsets: for every subset of the at most 4 legs, total demand must not
-exceed the popcount of the union of their S-bit candidate sets, and mana sources
-that are also leg candidates count as coupled.
+The omission is reported, never a stall. A walk that has no room for a source,
+or counts it narrower than it is, bumps `env.mana_approx`
+(`crates/gx-core/src/control/activate/afford.rs:205-252`,
+`crates/gx-core/src/control/cast/convoke.rs:648`), and the real-game bench
+reports it per game as `mana_approx` and `mana_approx_max`
+(`crates/gx-bench/src/real_cmdr/playable.rs:429-432`). `is_exact` reads the
+counter: a potential built short skips the affordability prefilter and the
+listing answers as it did before. A measurement of unlisted casts that matter
+is the only thing that reopens the retired layer.
 
-#### Coupled non-mana costs
+Two couplings are built, each in its own walk:
 
-Three couplings join the same bounded search. Life:
-a mana ability with a life cost ("pay 1 life: add one mana of any colour") is a
-coupled source, and each leaf sums the life its activations, its Phyrexian
-splits and the spell's life costs pay; the leaf fails when that sum exceeds the
-seat's life (CR 119.4; paying 0 life always succeeds).
+- Object cost legs (sacrifice, discard, exile, tap) meet Hall's condition: for
+  every subset of at most 4 chosen legs of one pool, the slots fitting at least
+  one leg number at least the sum of their counts, a slot counted once
+  (`crates/gx-core/src/control/activate/costs.rs:76-82`, `pool_ok` at `:280`).
+  Life legs sum, and a sacrificed source is no candidate for another leg.
+- Convoke and improvise: an untapped creature is a convoke unit of its colours
+  with `generic` (CR 702.51a), an untapped artifact an improvise unit of no type
+  with `generic` (CR 702.126a), for a spell with the keyword
+  (`crates/gx-core/src/control/cast/convoke.rs`, `units`, `pays`).
 
-Damage a painland deals is an effect, not a cost, and does not enter the budget.
-Convoke and improvise: an untapped creature is a convoke unit of its colours
-with `generic` (CR 702.51a), an untapped artifact an improvise unit of no type
-with `generic` (CR 702.126a); their units count only for a spell with the
-keyword.
-
-A permanent that adds two or more mana for its `{T}` and can also convoke or
-improvise offers either its mana or its tap unit, never both: its alternatives
-and the tap unit form one `Multi` bucket of exclusive alternatives
-(`gx-core::mana::multi`), so a `{T}: Add {R}{R}` green creature still convokes
-`{G}`.
-
-One object pays one tap, so an object that is both a mana source and a convoke
-or improvise candidate is **dual use**: when its mana unit is unrestricted and
-its mask covers its colours (a green creature that taps for `{G}`, or one that
-taps for any colour), the mana unit dominates and it is counted once, as mana; otherwise
-it is coupled. A tap use and a sacrifice use of one object do not conflict
-(601.2h pays in any order); two tap uses do, and a mana ability that sacrifices
-the object conflicts with every other use.
+One object pays one tap, so a permanent that is both a mana source and a
+convoke or improvise candidate is counted once. When its mana unit is
+unrestricted and its mask covers its colours (a green creature that taps for
+`{G}`), the mana unit dominates and the tap unit is not added. Otherwise the
+source becomes one `Multi` bucket of exclusive alternatives, its mana and its
+tap unit (`merge_slot_tap_pay`, `convoke.rs:505-590`;
+`gx-core::mana::multi`), so a `{T}: Add {R}{R}` green creature still convokes
+`{G}`. A source that cannot be merged keeps its mana and is counted in
+`mana_approx`. A tap use and a sacrifice use of one object do not conflict
+(601.2h pays in any order); two tap uses do.
 
 #### Activation cost parts
 
@@ -1110,6 +1113,14 @@ stays face down and no seat learns it; a cast that begins and is then not made
 rolls the turn-up back with the move (601.2e, 734.1). The same holds for any card
 face down in exile that is cast face up; one cast face down (`cast_as::FACE_DOWN`)
 is not turned up.
+
+**Unchosen targets** (CR 601.2c, 608.2b). A targets-run entry holds a seat
+(below `SEAT_LIMIT`, so seat 0 is the zero word) or an ObjRef. The first
+`StackWord` of a run allocates it and writes every other entry
+`stack_word::UNCHOSEN` (`u32::MAX`, an ObjRef no layout's slot holds), so a
+target not chosen yet, an "up to" target left by `DONE` and a target of a mode
+not chosen are told apart from seat 0: the recheck makes it a dead register
+and counts it as no target, `TargetCount` skips it, and a view lists none.
 
 `CHANGE_TARGETS` runs during resolution too: it pushes `Choose` of kind targets
 over the stack object's targets pool, checks only the final set (115.7e) with
@@ -1898,7 +1909,7 @@ lists each seat once from nothing ([D17](00-decisions.md)).
 | Life costs of a leaf exceed the seat's life | 119.4 | the leaf fails; the cast is offered only through a leaf that fits |
 | Target-dependent cost terms above the bound | 601.2c, 601.2f | `maybe`; exact search when chosen |
 | Mark buffer overflows during a long cast | 734 | capacity stall ([D6](00-decisions.md)), counted, never a fork |
-| Coupled sources above the bound | 601.2g | `maybe` verdict; exact search when chosen; listed but proven before the decision is returned |
+| Coupled sources (filter, life, chosen sacrifice) | 601.2g | left out of the potential; `mana_approx` counts it; a cast needing one may go unlisted, never paid wrongly |
 | Mana of an undefined type | 106.5 | `AddMana` with an empty type adds nothing |
 | Spell whose cost is unpayable | 118.6 | not listed unless an alternative cost applies |
 | Target became illegal between 601.2c and 601.2e | 601.2e | stage 4 rechecks; rollback |
@@ -1939,7 +1950,7 @@ How each engine decides that a spell is affordable:
 
 | Engine | Method | Simulates payment? | Exact? |
 |---|---|---|---|
-| gaussian | one exact matching over the seat's cached supply, bounded exact layer for coupled sources | no | yes up to the bound, then proven when chosen |
+| gaussian | one exact matching over the seat's cached supply, coupled sources (filters, life, chosen sacrifice) left out of the potential, counted in `mana_approx` | no | exact over what it counts; a cast needing a coupled source may go unlisted, never paid wrongly |
 | gorge | payment planner builds a witness; sacrificing witnesses replayed on a clone; filter fees tried by every split | yes, for side-cost witnesses | yes, at exponential cost on filter fees |
 | Forge (AI) | `payManaCost` with `test=true` walks shards and picks one mana ability per shard | yes, greedy | no: greedy can miss a payment |
 | XMage | `ManaOptions` enumerates every distinct total the sources can make; `canPayMinimumManaCost` compares | no | yes, but the option list grows with the product of source choices |
@@ -1973,7 +1984,6 @@ How each engine decides that a spell is affordable:
 | Mana restricted to creature spells pays a creature but is not counted for an instant | 106.6, `admit::listing` |
 | Two snow lands pay `{S}{S}`; a non-snow land does not; a `{1}` reduction leaves `{S}` | 107.4h, 118.7 |
 | Mana that can't be spent on generic pays `{W}{U}` of `{2}{W}{U}` but not the `{2}` | 106.6, unit attributes |
-| A seat at 1 life cannot use a pay-1-life source and a Phyrexian pip paid with life together | 119.4, coupled search |
 | A green elf that taps for `{G}` convokes or makes mana, not both | 702.51a, dual use |
 | Spell costing `{2}` less if it targets a creature you control is offered with 2 lands when such a creature exists, and its other targets are not offered | 601.2c, 601.2f, no dead end |
 | Cast fails after an invented "{1}, sacrifice: add one mana" artifact, paid for by a land, was put on top of its library by an opponent's invented replacement: the artifact stays in the library, the land stays tapped | 734.1, 605.1a |

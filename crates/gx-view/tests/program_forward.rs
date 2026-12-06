@@ -376,6 +376,9 @@ impl Program for NonDefault {
     fn has_hand_abilities(&self) -> bool {
         true
     }
+    fn has_any_player_abilities(&self) -> bool {
+        true
+    }
     fn hand_abilities(&self, _: u16, _: u8) -> u8 {
         0b11
     }
@@ -587,6 +590,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.mode_pick(1), SAMPLE_PICK);
     assert_eq!(p.mode_history(1), gx_prog::spell::mode_history::THIS_GAME);
     assert!(p.has_hand_abilities());
+    assert!(p.has_any_player_abilities());
     assert_eq!(p.hand_abilities(1, 0), 0b11);
     assert!(p.has_graveyard_abilities());
     assert!(p.has_graveyard_triggers());

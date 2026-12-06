@@ -352,6 +352,12 @@ pub mod this {
     /// for a `-1/-1` counters row: every test of this bit also tests
     /// `On::Tapped`.
     pub const FOR_MANA: u8 = PER_RECIPIENT;
+    /// A discard row (`On::Discard`) that hears only a card discarded to pay
+    /// a cycling cost, "when you cycle this card" (CR 702.29c). Without it
+    /// the row is "cycles or discards", which a cycled card triggers once
+    /// (CR 702.29d). It shares a bit with a counters-put row's mark, which no
+    /// discard row is.
+    pub const CYCLE: u8 = 0x10;
     /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
     pub const BATCH: u8 = 0x40;
     /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):
@@ -461,6 +467,8 @@ pub mod cond {
     /// The source is a live object whose spell was kicked at least once (CR
     /// 702.33d); with a non-zero [`super::Cond::value`], kicked with a kicker
     /// cost whose kick bit (`casting::kick::bit`) is in that mask (CR 702.33f).
+    /// A non-zero [`super::Cond::cmp`] negates the test ("if it wasn't
+    /// kicked", CR 603.4).
     pub const KICKED: u8 = 6;
     /// The source's spell had its gift promised (CR 702.174b, 603.4).
     pub const GIFT_PROMISED: u8 = 7;
@@ -547,6 +555,14 @@ pub mod cond {
     /// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
     /// 702.74a, 603.4).
     pub const ALT_PAID: u8 = 27;
+    /// Some one of the two member conditions of the row holds (CR 603.4):
+    /// "if A or B". The members sit beside the row
+    /// (`gx_view::ce::part::Program::trigger_cond_members`); a member of kind
+    /// [`NONE`] is no member and never holds.
+    pub const ANY_OF: u8 = 28;
+    /// Both member conditions of the row hold (CR 603.4): "if A and B"; a
+    /// member of kind [`NONE`] is no member and holds.
+    pub const ALL_OF: u8 = 29;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
@@ -600,6 +616,9 @@ pub struct Ability<'a> {
     /// The zone it is activated from; 0, the battlefield, for every ability
     /// but a scoped one such as cycling (CR 702.29), which a hand lists.
     pub zone: u8,
+    /// Any player may activate it, not only its controller; the activator
+    /// pays and controls it (CR 602.2, 602.2a, 113.8).
+    pub any_player: bool,
 }
 
 /// One cost part of an activated ability past mana and `{T}` (CR 118.3,

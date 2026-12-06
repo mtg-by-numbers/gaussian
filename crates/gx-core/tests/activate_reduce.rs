@@ -95,6 +95,7 @@ impl Book {
         let mut cost: Pips = [0; 8];
         cost[gx_prog::spell::GENERIC] = 3;
         Ability {
+            any_player: false,
             cost,
             tap: false,
             mana: false,
@@ -118,6 +119,7 @@ impl Book {
         let mut cost: Pips = [0; 8];
         cost[gx_prog::spell::GENERIC] = 5;
         Ability {
+            any_player: false,
             cost,
             tap: false,
             mana: false,
@@ -139,6 +141,7 @@ impl Book {
     /// generic per source.
     fn source(&self) -> Ability<'_> {
         Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: gx_prog::spell::mana_bit(false, true, false, false),
