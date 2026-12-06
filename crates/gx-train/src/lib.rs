@@ -6,8 +6,8 @@
 //! and module map in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
 //! **Floats live here only.** Inference is exact integer (`gx-infer`); this
-//! crate trains the same layers in `f32`, and quantisation-aware training and
-//! export to `gxnet/2` come after it.
+//! crate trains the same layers in `f32`, or through the integer net's own
+//! forward pass with the weights rounded each step (`quant`).
 //!
 //! **One order of operations.** Every sum of more than two terms runs through
 //! `gx_simd::f32`'s kernels, whose canonical order makes them the same bits
@@ -27,6 +27,7 @@ pub mod layer;
 pub mod net;
 pub mod optim;
 pub mod param;
+pub mod quant;
 
 use gx_simd::ShapeError;
 

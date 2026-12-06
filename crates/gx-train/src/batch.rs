@@ -17,6 +17,7 @@ use crate::input::Input;
 use crate::net::{self, Config, Loss, Target, Work};
 use crate::optim::Optim;
 use crate::param::Params;
+use crate::quant::Quant;
 use crate::{Error, finite};
 use gx_simd::Level;
 use gx_simd::f32 as k;
@@ -39,11 +40,21 @@ fn shard<'b, 'a>(batch: &'b [Sample<'a>], s: usize) -> &'b [Sample<'a>] {
     &batch[s * n / SHARDS..(s + 1) * n / SHARDS]
 }
 
-/// A shard's summed losses and gradient.
-fn run(lv: Level, c: &Config, p: &Params, samples: &[Sample<'_>]) -> Result<(Loss, Params), Error> {
+/// A shard's summed losses and gradient: under `p`, or under `q` when the
+/// config trains through the integer net.
+fn run(
+    lv: Level,
+    c: &Config,
+    (p, q): (&Params, Option<&Quant>),
+    samples: &[Sample<'_>],
+) -> Result<(Loss, Params), Error> {
     let (mut loss, mut g, mut w) = (Loss::default(), Params::zeros(), Work::default());
     for x in samples {
-        let l = net::loss_grad(lv, c, p, x.input, &x.target, &mut w, &mut g)?;
+        let (input, t) = (x.input, &x.target);
+        let l = match q {
+            Some(q) => net::loss_grad_quant(lv, c, q, input, t, &mut w, &mut g)?,
+            None => net::loss_grad(lv, c, p, input, t, &mut w, &mut g)?,
+        };
         loss.value += l.value;
         loss.policy += l.policy;
     }
@@ -51,8 +62,10 @@ fn run(lv: Level, c: &Config, p: &Params, samples: &[Sample<'_>]) -> Result<(Los
 }
 
 /// The mean losses and gradient of `batch` under `p`, its shards run on
-/// `threads` threads (1 to [`SHARDS`]; 0 counts as 1). The first error by
-/// shard order, or a mean that is not finite, is refused.
+/// `threads` threads (1 to [`SHARDS`]; 0 counts as 1). Under
+/// [`Config::quant`] the weights are rounded once ([`Quant::new`]) and every
+/// shard runs the integer net's forward pass. The first error by shard
+/// order, or a mean that is not finite, is refused.
 pub fn grad(
     lv: Level,
     c: &Config,
@@ -64,6 +77,8 @@ pub fn grad(
         return Err(Error::Input("an empty batch"));
     }
     let threads = threads.clamp(1, SHARDS);
+    let q = if c.quant { Some(Quant::new(p)?) } else { None };
+    let q = q.as_ref();
     let mut shards: Vec<Option<Result<(Loss, Params), Error>>> = vec![None; SHARDS];
     std::thread::scope(|sc| {
         let runs: Vec<_> = (0..threads)
@@ -71,7 +86,7 @@ pub fn grad(
                 sc.spawn(move || {
                     (t..SHARDS)
                         .step_by(threads)
-                        .map(|s| (s, run(lv, c, p, shard(batch, s))))
+                        .map(|s| (s, run(lv, c, (p, q), shard(batch, s))))
                         .collect::<Vec<_>>()
                 })
             })

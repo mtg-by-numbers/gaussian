@@ -18,6 +18,7 @@
 use crate::input::Input;
 use crate::layer::{self, Shape};
 use crate::param::{Layer, Params};
+use crate::quant::{self, Quant};
 use crate::{Error, finite};
 use gx_infer::mlp::front::{GAME, GROUPS, OPTION, PLACES, SEAT};
 use gx_infer::mlp::model::{HID, OPT_IN, TRUNK_IN};
@@ -39,17 +40,21 @@ pub struct Config {
     pub value: f32,
     /// The policy loss's weight.
     pub policy: f32,
+    /// Train through the integer net's forward pass ([`quant`]): the
+    /// weights rounded each step, gradients straight through.
+    pub quant: bool,
 }
 
 impl Default for Config {
     /// Pool shift 3, context shift 2 (four full seat rows fill it), both
-    /// losses at weight 1.
+    /// losses at weight 1, the float forward pass.
     fn default() -> Config {
         Config {
             pool: 3,
             ctx: 2,
             value: 1.0,
             policy: 1.0,
+            quant: false,
         }
     }
 }
@@ -122,21 +127,100 @@ fn put(dst: &mut [f32], w: usize, r: usize, at: usize, src: &[f32]) {
     dst[r * w + at..][..src.len()].copy_from_slice(src);
 }
 
+/// Dense layer `l` then its clamp to `0..=1`: in `f32`, or the integer
+/// net's own (`q`).
+fn act(
+    lv: Level,
+    (p, q): (&Params, Option<&Quant>),
+    l: Layer,
+    x: &[f32],
+    s: Shape,
+    pre: &mut Vec<f32>,
+    (y, mask): (&mut [f32], &mut [bool]),
+) -> Result<(), Error> {
+    if let Some(q) = q {
+        return q.act(lv, l, x, s.m, y, mask);
+    }
+    let (w, b) = p.layer(l);
+    layer::dense(lv, w, b, x, s, zero(pre, s.m * s.n))?;
+    layer::clamp(lv, pre, 1.0, y, mask)?;
+    Ok(())
+}
+
+/// Logit layer `l`: in `f32`, or the integer net's sums in natural log
+/// units (`q`).
+fn logits(
+    lv: Level,
+    (p, q): (&Params, Option<&Quant>),
+    l: Layer,
+    x: &[f32],
+    m: usize,
+    z: &mut Vec<f32>,
+) -> Result<(), Error> {
+    let z = zero(z, m);
+    if let Some(q) = q {
+        return q.logits(lv, l, x, m, z);
+    }
+    let (w, b) = p.layer(l);
+    layer::dense(lv, w, b, x, Shape { m, k: HID, n: 1 }, z)?;
+    Ok(())
+}
+
+/// `narrow` of sums `x`: in `f32`, or of exact integer sums (`q`).
+fn narrow(
+    lv: Level,
+    q: Option<&Quant>,
+    x: &[f32],
+    shift: u8,
+    y: &mut [f32],
+    mask: &mut [bool],
+) -> Result<(), Error> {
+    if q.is_some() {
+        quant::narrow(x, shift, y, mask);
+        return Ok(());
+    }
+    Ok(layer::narrow(lv, x, shift, y, mask)?)
+}
+
+/// What a pool or the context sums: `x`, or under `q` its integers (in
+/// `buf`), whose sums are exact.
+fn summed<'a>(q: Option<&Quant>, x: &'a [f32], buf: &'a mut Vec<f32>) -> &'a [f32] {
+    if q.is_none() {
+        return x;
+    }
+    quant::ints(x, buf);
+    buf
+}
+
 /// The board stage: embeddings, pools and every seat row's input.
-fn board(lv: Level, c: &Config, p: &Params, x: &Input, w: &mut Work) -> Result<(), Error> {
-    let (ow, ob) = p.layer(Layer::Obj);
+fn board(
+    lv: Level,
+    c: &Config,
+    (p, q): (&Params, Option<&Quant>),
+    x: &Input,
+    w: &mut Work,
+) -> Result<(), Error> {
     let s = Shape {
         m: x.objs,
         k: OBJ,
         n: EMB,
     };
-    layer::dense(lv, ow, ob, &x.feats, s, zero(&mut w.pre, x.objs * EMB))?;
     let n = x.objs * EMB;
-    layer::clamp(lv, &w.pre, 1.0, zero(&mut w.emb, n), zero(&mut w.emb_m, n))?;
-    layer::pool(lv, &w.emb, EMB, &x.groups, zero(&mut w.pools, GROUPS * EMB))?;
+    let (emb, emb_m) = (zero(&mut w.emb, n), zero(&mut w.emb_m, n));
+    act(
+        lv,
+        (p, q),
+        Layer::Obj,
+        &x.feats,
+        s,
+        &mut w.pre,
+        (emb, emb_m),
+    )?;
+    let src = summed(q, &w.emb, &mut w.pre);
+    layer::pool(lv, src, EMB, &x.groups, zero(&mut w.pools, GROUPS * EMB))?;
     layer::context(lv, &w.pools, OWN_W, zero(&mut w.total, OWN_W))?;
     let board = zero(&mut w.pre, OWN_W);
-    layer::narrow(lv, &w.total, c.pool, board, zero(&mut w.board_m, OWN_W))?;
+    narrow(lv, q, &w.total, c.pool, board, zero(&mut w.board_m, OWN_W))?;
     let m = x.seats;
     let seat_in = zero(&mut w.seat_in, m * SEAT_IN);
     let own_m = zero(&mut w.own_m, m * OWN_W);
@@ -151,7 +235,7 @@ fn board(lv: Level, c: &Config, p: &Params, x: &Input, w: &mut Work) -> Result<(
         if let Some(id) = x.ids[r] {
             let row = &mut seat_in[r * SEAT_IN..][OWN..GAME_AT];
             let pools = &w.pools[id * OWN_W..][..OWN_W];
-            layer::narrow(lv, pools, c.pool, row, &mut own_m[r * OWN_W..][..OWN_W])?;
+            narrow(lv, q, pools, c.pool, row, &mut own_m[r * OWN_W..][..OWN_W])?;
         }
         put(seat_in, SEAT_IN, r, GAME_AT, &x.game[..GAME.len()]);
         put(seat_in, SEAT_IN, r, BOARD, &w.pre[..OWN_W]);
@@ -160,57 +244,54 @@ fn board(lv: Level, c: &Config, p: &Params, x: &Input, w: &mut Work) -> Result<(
 }
 
 /// The seat layer, the context, the trunk and the value logits.
-fn trunk(lv: Level, c: &Config, p: &Params, m: usize, w: &mut Work) -> Result<(), Error> {
-    let (sw, sb) = p.layer(Layer::Seat);
+fn trunk(
+    lv: Level,
+    c: &Config,
+    (p, q): (&Params, Option<&Quant>),
+    m: usize,
+    w: &mut Work,
+) -> Result<(), Error> {
     let s = Shape {
         m,
         k: SEAT_IN,
         n: HID,
     };
-    layer::dense(lv, sw, sb, &w.seat_in, s, zero(&mut w.pre, m * HID))?;
-    layer::clamp(
-        lv,
-        &w.pre,
-        1.0,
-        zero(&mut w.h, m * HID),
-        zero(&mut w.h_m, m * HID),
-    )?;
-    layer::context(lv, &w.h, HID, zero(&mut w.ctx_raw, HID))?;
+    let (h, h_m) = (zero(&mut w.h, m * HID), zero(&mut w.h_m, m * HID));
+    act(lv, (p, q), Layer::Seat, &w.seat_in, s, &mut w.pre, (h, h_m))?;
+    let src = summed(q, &w.h, &mut w.pre);
+    layer::context(lv, src, HID, zero(&mut w.ctx_raw, HID))?;
     let ctx = zero(&mut w.pre, HID);
-    layer::narrow(lv, &w.ctx_raw, c.ctx, ctx, zero(&mut w.ctx_m, HID))?;
+    narrow(lv, q, &w.ctx_raw, c.ctx, ctx, zero(&mut w.ctx_m, HID))?;
     let trunk_in = zero(&mut w.trunk_in, m * TRUNK_IN);
     for r in 0..m {
         put(trunk_in, TRUNK_IN, r, 0, &w.h[r * HID..][..HID]);
         put(trunk_in, TRUNK_IN, r, HID, &w.pre[..HID]);
     }
-    let (tw, tb) = p.layer(Layer::Trunk);
     let s = Shape {
         m,
         k: TRUNK_IN,
         n: HID,
     };
-    layer::dense(lv, tw, tb, &w.trunk_in, s, zero(&mut w.pre, m * HID))?;
-    layer::clamp(
+    let (t, t_m) = (zero(&mut w.t, m * HID), zero(&mut w.t_m, m * HID));
+    act(
         lv,
-        &w.pre,
-        1.0,
-        zero(&mut w.t, m * HID),
-        zero(&mut w.t_m, m * HID),
+        (p, q),
+        Layer::Trunk,
+        &w.trunk_in,
+        s,
+        &mut w.pre,
+        (t, t_m),
     )?;
-    let (vw, vb) = p.layer(Layer::Value);
-    layer::dense(
-        lv,
-        vw,
-        vb,
-        &w.t,
-        Shape { m, k: HID, n: 1 },
-        zero(&mut w.logits, m),
-    )?;
-    Ok(())
+    logits(lv, (p, q), Layer::Value, &w.t, m, &mut w.logits)
 }
 
 /// Each option row's input, the option layer and the policy logits.
-fn options(lv: Level, p: &Params, x: &Input, w: &mut Work) -> Result<(), Error> {
+fn options(
+    lv: Level,
+    (p, q): (&Params, Option<&Quant>),
+    x: &Input,
+    w: &mut Work,
+) -> Result<(), Error> {
     let n = x.opts;
     let opt_in = zero(&mut w.opt_in, n * OPT_IN);
     for j in 0..n {
@@ -244,30 +325,22 @@ fn options(lv: Level, p: &Params, x: &Input, w: &mut Work) -> Result<(), Error> 
             }
         }
     }
-    let (ow, ob) = p.layer(Layer::Option);
     let s = Shape {
         m: n,
         k: OPT_IN,
         n: HID,
     };
-    layer::dense(lv, ow, ob, &w.opt_in, s, zero(&mut w.pre, n * HID))?;
-    layer::clamp(
+    let (oh, oh_m) = (zero(&mut w.oh, n * HID), zero(&mut w.oh_m, n * HID));
+    act(
         lv,
-        &w.pre,
-        1.0,
-        zero(&mut w.oh, n * HID),
-        zero(&mut w.oh_m, n * HID),
+        (p, q),
+        Layer::Option,
+        &w.opt_in,
+        s,
+        &mut w.pre,
+        (oh, oh_m),
     )?;
-    let (pw, pb) = p.layer(Layer::Policy);
-    layer::dense(
-        lv,
-        pw,
-        pb,
-        &w.oh,
-        Shape { m: n, k: HID, n: 1 },
-        zero(&mut w.policy, n),
-    )?;
-    Ok(())
+    logits(lv, (p, q), Layer::Policy, &w.oh, n, &mut w.policy)
 }
 
 /// Softmax cross-entropy of `z` against `t` (zeros when `t` is empty) times
@@ -302,11 +375,36 @@ pub fn forward(
     t: &Target<'_>,
     w: &mut Work,
 ) -> Result<Loss, Error> {
+    pass(lv, c, (p, None), x, t, w)
+}
+
+/// [`forward`] through the integer net's arithmetic: every activation and
+/// logit sum `q`'s integer layers' own ([`quant`]).
+pub fn forward_quant(
+    lv: Level,
+    c: &Config,
+    q: &Quant,
+    x: &Input,
+    t: &Target<'_>,
+    w: &mut Work,
+) -> Result<Loss, Error> {
+    pass(lv, c, (&q.deq, Some(q)), x, t, w)
+}
+
+/// The forward pass under the float weights or `q`.
+fn pass(
+    lv: Level,
+    c: &Config,
+    pq: (&Params, Option<&Quant>),
+    x: &Input,
+    t: &Target<'_>,
+    w: &mut Work,
+) -> Result<Loss, Error> {
     finite("value target", t.value)?;
     finite("policy target", t.policy)?;
-    board(lv, c, p, x, w)?;
-    trunk(lv, c, p, x.seats, w)?;
-    options(lv, p, x, w)?;
+    board(lv, c, pq, x, w)?;
+    trunk(lv, c, pq, x.seats, w)?;
+    options(lv, pq, x, w)?;
     let value = head(
         lv,
         &w.logits,
@@ -513,7 +611,36 @@ pub fn loss_grad(
     w: &mut Work,
     g: &mut Params,
 ) -> Result<Loss, Error> {
-    let loss = forward(lv, c, p, x, t, w)?;
+    grad_of(lv, c, (p, None), x, t, w, g)
+}
+
+/// [`loss_grad`] through `q`'s forward pass ([`forward_quant`]), the
+/// gradient straight through: the backward pass multiplies by the
+/// dequantised weights, and `g` is the float weights' gradient.
+pub fn loss_grad_quant(
+    lv: Level,
+    c: &Config,
+    q: &Quant,
+    x: &Input,
+    t: &Target<'_>,
+    w: &mut Work,
+    g: &mut Params,
+) -> Result<Loss, Error> {
+    grad_of(lv, c, (&q.deq, Some(q)), x, t, w, g)
+}
+
+/// The forward and backward passes under the float weights or `q`.
+fn grad_of(
+    lv: Level,
+    c: &Config,
+    pq: (&Params, Option<&Quant>),
+    x: &Input,
+    t: &Target<'_>,
+    w: &mut Work,
+    g: &mut Params,
+) -> Result<Loss, Error> {
+    let loss = pass(lv, c, pq, x, t, w)?;
+    let p = pq.0;
     let mut de = vec![0.0; x.objs * EMB];
     let mut dt = vec![0.0; x.seats * HID];
     options_back(lv, p, x, w, g, &mut de, &mut dt)?;
