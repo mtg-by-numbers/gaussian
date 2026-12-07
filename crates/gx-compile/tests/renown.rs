@@ -111,6 +111,7 @@ fn the_routine_designates_and_retests() {
             &Body {
                 targets: Vec::new(),
                 effects,
+                divided: None,
             },
             &Subtypes::default(),
         )
