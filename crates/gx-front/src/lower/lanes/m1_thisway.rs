@@ -59,7 +59,7 @@ pub const HOOKS: Hooks = Hooks {
 pub(super) type Swap<T> = Result<Option<T>, Refusal>;
 
 /// The member a resolved node carries: the moving effect's index.
-const EFFECT: &str = "effect";
+pub(super) const EFFECT: &str = "effect";
 
 /// An ability whose body names an earlier instruction's result: lowered from
 /// a copy whose references carry the effect index; `None` for any other.
@@ -530,7 +530,7 @@ fn exiles(op_args: &Value) -> bool {
 }
 
 /// The operations whose amount a `Performed` names.
-const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw"];
+const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost"];
 
 /// The instruction before `j` whose `result` id is `r` when its operation is
 /// one of `kinds` and lowers to exactly one effect (so its effect index names

@@ -13,6 +13,13 @@
 //! both ops, with the register holding the payer's seat in `index`'s high
 //! byte: that seat is asked and pays (CR 118.12).
 //!
+//! An any-amount payment (`PAY_ANY` on the ask, with `PAY_SCALE`; CR 107.1b)
+//! is asked as one pick of a number: [`pay_resolve`] finds the most units the
+//! payer can pay now (the cost-only readiness test, by bisection) and poses
+//! an `OPTION` choice of `0..=most` that delivers the number into the
+//! scale's register; the pay op then pays the cost that many times (an
+//! unpaid 0 leaves `rK` 0). No yes or no is asked per unit.
+//!
 //! The ask's `PAY_UNLESS` bit (64) rides in `min` bit 4 of the `Choose` and
 //! lands in the frame's `ckind` as `choose::UNLESS` (`choose::is_unless`).
 //!
@@ -92,6 +99,15 @@ pub const PAY_WARD: u16 = 1 << 14;
 /// register the `index` operand's high byte numbers. It rides the `Choose`'s
 /// `min` as [`SCALED`] with the register number in bits 1 to 3.
 pub const PAY_SCALE: u16 = 1 << 13;
+/// The ask op's any-amount bit (`gx-compile` `routine::pay_any::PAY_ANY`,
+/// CR 107.1b): with [`PAY_SCALE`], the payer picks how many times the cost is
+/// paid, 0 up to the most they can pay now, into the scale's register.
+pub const PAY_ANY: u16 = 1 << 12;
+/// The `max` of the ask's `Choose` for an any-amount payment.
+const ANY: u8 = 4;
+/// The most units an any-amount payment offers (the pick's option count is
+/// one more, kept in a byte).
+const ANY_MOST: u32 = 250;
 /// The `Choose` `min` bit of a scaled payment.
 const SCALED: u8 = 0x80;
 /// The cost-only frame's scale: the cost plan's `x` field, which a cost-only
@@ -149,6 +165,7 @@ impl Exec<'_> {
             return Err(ExecError::BatchNested(pc));
         }
         let paying = ix & PAY_PHASE != 0;
+        let any = !paying && ix & PAY_ANY != 0;
         let must = ix & PAY_MUST != 0;
         let or = ix & PAY_OR != 0;
         if paying && self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) == 0 {
@@ -208,6 +225,9 @@ impl Exec<'_> {
         };
         // No answer yet is "not paid": a seat that leaves first declines.
         self.set(a, 0);
+        if any {
+            self.set(Arg::Reg((ix >> 8 & 7) as u8), 0);
+        }
         // A must payment pays at the ask and resumes past its paired pay op
         // (`pay_resolve`'s `max` 2); every other op resumes at the next one.
         let next = if must {
@@ -226,7 +246,9 @@ impl Exec<'_> {
                 } else {
                     0
                 },
-            max: if must {
+            max: if any {
+                ANY
+            } else if must {
                 2
             } else if or {
                 3
@@ -295,6 +317,9 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
     };
+    if max == ANY {
+        return any_amount(cx, f, regs, kept, (pc, seat, min_bits), (src, ab));
+    }
     let Some(ab) = n.map_or(Some(ab), |n| scaled(ab, n)) else {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
@@ -346,6 +371,55 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     let scale = n.map_or(0, |n| SCALE_ON | n.min(u32::from(!SCALE_ON)) as u16);
     begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg, scale)?;
+    Ok(Flow::Continue)
+}
+
+/// The ask of an any-amount payment (CR 107.1b): the most units of `ab` that
+/// `seat` can pay now, then the pick of how many, delivered into the scale's
+/// register (the module docs). With none payable the register stays 0.
+fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    regs: &Regs,
+    kept: [u64; 2],
+    (pc, seat, min_bits): (u16, u8, u8),
+    (src, ab): (ObjRef, Ability<'_>),
+) -> Result<Flow, StepError> {
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    // Payable amounts only shrink as the count grows: bisect the most.
+    let (mut lo, mut hi) = (0, ANY_MOST);
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let ok = match scaled(ab, mid) {
+            Some(s) => activate::cost_only::ready(cx, seat, src.slot, &s)?,
+            None => false,
+        };
+        if ok {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    let lo = if gx_state::mutant::on("pay-any-offers-none") {
+        0
+    } else {
+        lo
+    };
+    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    if lo == 0 {
+        return Ok(Flow::Continue);
+    }
+    let spec = choose::Spec {
+        kind: kind::OPTION,
+        seat,
+        min: 1,
+        max: 1,
+        apnap: false,
+        dest: f.at,
+        reg: min_bits >> 1 & 7,
+    };
+    let at = choose::push(cx, &spec)?;
+    choose::option::set_count(cx, at, lo as u8 + 1)?;
     Ok(Flow::Continue)
 }
 

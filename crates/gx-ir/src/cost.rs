@@ -236,6 +236,10 @@ pub enum CostPart {
     OneOf(Vec<Cost>),
     /// Reveal a card passing the filter from your hand (CR 701.4).
     Behold(Filter),
+    // M1c pay-any (D-LABEL)
+    /// Pay this mana cost any number of times, the number picked as the
+    /// payment is made ("pay any amount of {R}", CR 107.1b, 118.1).
+    ManaAnyNumberOfTimes(ManaCost),
 }
 
 /// A cost: its parts in printed order.

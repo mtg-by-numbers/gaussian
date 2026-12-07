@@ -27,6 +27,14 @@ group! {
     /// mana empties with the rest (wrong, CR 500.5, 106.4). Engine point
     /// `retain-mana-ignored` in `gx-core::control::step::pool`.
     RetainManaIgnored,
+    /// A payment of any amount offers no number: the most the payer can pay
+    /// reads as 0 (wrong, CR 107.1c). Engine point
+    /// `pay-any-offers-none` in `gx-core::exec::pay`.
+    PayAnyOffersNone,
+    /// A payment of any amount of 0 counts as paid, so its reflexive trigger
+    /// is put (wrong, CR 107.1c). Toggle `pay-any-zero-triggers` in
+    /// `gx-compile::routine::pay_any`.
+    PayAnyZeroTriggers,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -37,6 +45,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::PotentialCountsOne, "potential-counted-adds-one"),
     (M::RetainManaIgnored, "retain-mana-ignored"),
+    (M::PayAnyOffersNone, "pay-any-offers-none"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -66,6 +75,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["500.5", "106.4"],
         &["unspent-red-mana-stays-while-a-retain-rule-stands"],
     ),
+    (
+        M::PayAnyOffersNone,
+        &["107.1c"],
+        &["a-real-payment-of-any-amount-feeds-its-reflexive-trigger"],
+    ),
+    (
+        M::PayAnyZeroTriggers,
+        &["107.1c"],
+        &["a-real-payment-of-any-amount-feeds-its-reflexive-trigger"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -80,6 +99,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::branch",
     ),
     (M::RetainManaIgnored, "gx-core::control::step::pool"),
+    (M::PayAnyOffersNone, "gx-core::exec::pay"),
+    (M::PayAnyZeroTriggers, "gx-compile::routine::pay_any"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -88,7 +109,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::DragonManaPaysAnyDragonSpell => None,
         M::AnyColourManaWhiteOnly => Some("mana-any-colour-first-only"),
-        M::PotentialCountsOne | M::RetainManaIgnored => None,
+        M::PayAnyZeroTriggers => Some("pay-any-zero-triggers"),
+        M::PotentialCountsOne | M::RetainManaIgnored | M::PayAnyOffersNone => None,
     }
 }
 

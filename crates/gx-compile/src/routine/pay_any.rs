@@ -1,0 +1,72 @@
+//! `gx-compile::routine::pay_any`: "pay any amount of {R}" as an instruction resolves (CR 107.1b, 118.1, 118.12).
+//!
+//! A payment whose one cost part is [`CostPart::ManaAnyNumberOfTimes`] is the
+//! scaled payment of `routine::pay` ([`PAY_SCALE`], the cost paid once per
+//! unit of a count register `rN`) with the count picked by the payer:
+//!
+//! ```text
+//! PAY_COST rK, #(ANY|SCALE|N|j), #F   ask: one pick of a number, 0 up to the most the payer can pay now, into rN
+//! LE rK, #1, rN                        paying at all: the number is 1 or more
+//! PAY_COST rK, #(16|SCALE|N|j), #F    pay: the cost once per unit of rN, rK back to 0 when it cannot be paid
+//! MUL rA, rN, rK                       the amount paid: the units, or 0 when nothing was paid
+//! ```
+//!
+//! The pick is one `OPTION` choice of `0..=most` (never a yes or no per unit),
+//! posed by the engine (`gx-core::exec::pay`); paying 0 leaves `rK` at 0, so a
+//! reflexive trigger that follows ([`super::reflexive`]) is not put (CR 603.12)
+//! and "that much" is `rA`: `Expr::Performed` of the payment, carried to the
+//! trigger's row as `ctx.event_n` (`gx_prog::delayed::AMOUNT`).
+//!
+//! Refused: another cost part beside it (`engine:pay any amount part`), `{X}`
+//! (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
+//! resolving payment`).
+
+use super::pay::{PAY_SCALE, PAYER_SHIFT, entry_pair};
+use super::{Compiled, Text};
+use crate::filter::Refusal;
+use gx_ir::cost::CostPart;
+use gx_ir::pay::Pay;
+
+/// The ask op's any-amount bit: the payer picks how many units to pay.
+pub const PAY_ANY: u16 = 1 << 12;
+
+/// Whether payment `x` has a part of this kind.
+pub(super) fn is(x: &Pay) -> bool {
+    x.cost
+        .parts
+        .iter()
+        .any(|p| matches!(p, CostPart::ManaAnyNumberOfTimes(_)))
+}
+
+/// Compiles payment `x` of any amount into `t` (the module docs).
+pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let [CostPart::ManaAnyNumberOfTimes(m)] = x.cost.parts.as_slice() else {
+        return Err("engine:pay any amount part".into());
+    };
+    if m.x > 0 {
+        return Err("engine:pay X".into());
+    }
+    if !m.flex.is_empty() {
+        return Err("engine:flex pip in resolving payment".into());
+    }
+    let n = t.reg()?;
+    let k = entry_pair(
+        x,
+        c,
+        t,
+        PAY_SCALE | PAY_ANY | u16::from(n) << PAYER_SHIFT,
+        |t, k| {
+            // Test-only wrong compile (`M1pMana::PayAnyZeroTriggers`): a pick of
+            // 0 counts as paid.
+            if crate::toggle::on("pay-any-zero-triggers") {
+                t.lines.push(format!("LOAD r{k}, #1"));
+            } else {
+                t.lines.push(format!("LE r{k}, #1, r{n}"));
+            }
+        },
+    )?;
+    let a = t.reg()?;
+    t.lines.push(format!("MUL r{a}, r{n}, r{k}"));
+    t.pay_any = Some((k, a));
+    Ok(())
+}

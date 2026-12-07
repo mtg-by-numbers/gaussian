@@ -21,6 +21,7 @@ use gx_ir::filter::Filter;
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
     "CostPart::Behold",
+    "CostPart::ManaAnyNumberOfTimes",
     "Operand::Term[CardsInHand/IsCreatureType]",
     "Operand::Vocabulary[CreatureType/Dragon]",
     // The release's other beheld creature types (a spell's additional cost,
@@ -40,7 +41,14 @@ pub const HOOKS: Hooks = Hooks {
 
 /// `Behold` to `CostPart::Behold` (CR 701.4a), else `None`.
 fn cost_part(k: &str, a: &Value) -> Answer<CostPart> {
-    (k == "Behold").then(|| behold(a))
+    match k {
+        "Behold" => Some(behold(a)),
+        // CR 107.1c: "pay any amount of {R}", the symbols paid once per unit.
+        "ManaAnyNumberOfTimes" => Some(
+            crate::lower::ability::mana_cost(a).map(CostPart::ManaAnyNumberOfTimes),
+        ),
+        _ => None,
+    }
 }
 
 /// `Behold { count 1, what: Term CardsInHand/IsCreatureType [CreatureType

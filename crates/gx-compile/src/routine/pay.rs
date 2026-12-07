@@ -218,6 +218,12 @@ fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
                     *d = d.saturating_add(s);
                 }
             }
+            // CR 107.1b: one unit of the cost; the count scales it (`pay_any`).
+            CostPart::ManaAnyNumberOfTimes(m) => {
+                for (d, s) in p.iter_mut().zip(pips(m)) {
+                    *d = d.saturating_add(s);
+                }
+            }
             CostPart::Tap | CostPart::Untap => return Err("engine:pay tap".into()),
             // CR 118.3, 122.6: the payment's synthetic ability has the routine's
             // source as its source (`gx-core` `exec::pay`), so the activation
@@ -264,6 +270,9 @@ fn ops(t: &Text<'_>) -> Vec<(u8, bool, u16)> {
 
 /// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if super::pay_any::is(x) {
+        return super::pay_any::line(x, c, t);
+    }
     if let Some(r) = super::pay_chosen::line(x, c, t) {
         return r;
     }
@@ -273,6 +282,9 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
 /// Compiles a payment `x` that is not optional into `t` (CR 118.12): the
 /// same ask op with [`PAY_MUST`], then the pay op the engine skips.
 pub(super) fn line_must(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if super::pay_any::is(x) {
+        return super::pay_any::line(x, c, t);
+    }
     pair(x, c, t, PAY_MUST)
 }
 
@@ -320,9 +332,21 @@ pub(super) fn line_per(
 /// of two options uses both payment slots (`j = 0` and `j = 1`) over one result
 /// register, jumping past the second option when the first is paid (CR 118.8).
 fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Refusal> {
+    entry_pair(x, c, t, bit, |_, _| ()).map(|_| ())
+}
+
+/// [`pair`] with `between` run after the ask op, given the result register
+/// (which it returns): the ops that read the ask's answer (`pay_any`).
+pub(super) fn entry_pair(
+    x: &Pay,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    bit: u16,
+    between: impl FnOnce(&mut Text<'_>, u8),
+) -> Result<u8, Refusal> {
     let j = ops(t).iter().filter(|o| !o.1).count();
     if let [CostPart::OneOf(opts)] = x.cost.parts.as_slice() {
-        return pair_one_of(opts, c, t, bit, j);
+        return pair_one_of(opts, c, t, bit, j).map(|()| 0);
     }
     if j >= MAX_PER_ROUTINE {
         return Err("compile:pay count".into());
@@ -335,12 +359,13 @@ fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Ref
         "PAY_COST r{k}, #{}, #@F{off}",
         usize::from(bit) + j
     ));
+    between(t, k);
     let payer = bit & (PAY_PAYER | 0xff00);
     t.lines.push(format!(
         "PAY_COST r{k}, #{}, #@F{off}",
         usize::from(PAY_PHASE | payer) + j
     ));
-    Ok(())
+    Ok(k)
 }
 
 /// Compiles `[CostPart::OneOf([a, b])]` into two `PAY_COST` pairs (`j = 0`,
