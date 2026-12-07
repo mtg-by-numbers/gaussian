@@ -36,6 +36,7 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
     Some(match a.kind {
         atom::POWER => (c.power, a.value),
         atom::TOUGHNESS => (c.toughness, a.value),
+        // Fits: `mana_value` is a u8 (0..=255).
         atom::MANA_VALUE => (c.mana_value as i16, a.value),
         // An id is never 0, the empty cell.
         atom::SUBTYPE => (

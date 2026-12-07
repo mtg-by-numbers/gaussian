@@ -146,6 +146,7 @@ pub fn seat_from_bytes(b: &[u8; SEAT_BYTES]) -> Seat {
         team: b[at::TEAM],
         range: b[at::RANGE],
         hand_mod: b[at::HAND_MOD] as i8,
+        // Fits: the i16 the encoder wrote as a u16, read back bit for bit.
         life_mod: u16_at(b, at::LIFE_MOD) as i16,
         lands_played: b[at::LANDS_PLAYED],
         adventures: b[at::ADVENTURES],
