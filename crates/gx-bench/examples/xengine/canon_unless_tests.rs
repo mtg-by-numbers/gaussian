@@ -37,6 +37,8 @@ pub(super) struct DivBook {
     unless: bool,
     /// Card 4's casting records (a kicker, for `canon_kick_tests.rs`).
     pub(super) castings: Vec<gx_prog::casting::Casting>,
+    /// Card 4 asks for a gift as it is cast (CR 702.174a).
+    pub(super) gift: bool,
 }
 
 impl DivBook {
@@ -78,6 +80,7 @@ impl DivBook {
             divide,
             unless,
             castings: Vec::new(),
+            gift: false,
         }
     }
 }
@@ -99,6 +102,7 @@ impl Program for DivBook {
             regs: 1,
             routine: 4,
             divide: self.divide,
+            gift: self.gift,
             ..Spell::EMPTY
         })
     }
