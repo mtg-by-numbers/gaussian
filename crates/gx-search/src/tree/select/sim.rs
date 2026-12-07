@@ -19,7 +19,7 @@ use crate::tree::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE};
 use crate::tree::pay::{self, Ask, Buf, Plan, Plans};
 
 use super::resume::{NO_SNAP, ROOT};
-use super::{ALL_SEATS, PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
+use super::{PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
 
 /// A searched point reached in the world: its legal list, candidates and the
 /// payment plans its lead cast's edges stand for.
@@ -339,11 +339,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         pt: &mut Point,
     ) -> Option<At> {
         loop {
-            let stop_at = if sim.cfg.opponent_nodes {
-                ALL_SEATS
-            } else {
-                1 << sim.searching
-            };
+            let stop_at = sim.stop_at;
             let wcfg = WalkCfg {
                 stop_at,
                 cap: sim.cfg.walk_cap.saturating_sub(sim.spent),

@@ -177,6 +177,9 @@ pub struct Tree {
     cpuct: i128,
     /// Whether selection reads the edges' priors ([`Tree::set_priors`]).
     priors: bool,
+    /// When `Some(me)`, opponent nodes select by `ONE - q(me)` (paranoid
+    /// TP-MCTS) instead of their own seat's `q(seat)` (max-n).
+    paranoid: Option<u8>,
 }
 
 impl Default for Tree {
@@ -188,6 +191,7 @@ impl Default for Tree {
             len: 0,
             cpuct: C_PUCT,
             priors: false,
+            paranoid: None,
         }
     }
 }
@@ -212,6 +216,11 @@ impl Tree {
     /// Whether selection reads the edges' priors ([`Tree::set_priors`]).
     pub fn has_priors(&self) -> bool {
         self.priors
+    }
+
+    /// Sets paranoid opponent selection for `me` (`None` = default max-n).
+    pub fn set_paranoid(&mut self, me: Option<u8>) {
+        self.paranoid = me;
     }
 
     /// Key `k`'s seeded prior at node `i` (from its active edges or pending
@@ -459,22 +468,29 @@ impl Tree {
     /// Edge `e`'s value for node `i`'s acting seat in Q16 of the pot: the
     /// visit-weighted mean over its children (one child gives that child's
     /// mean, as before), or, with no child visit yet, the node's own mean
-    /// (first-play value).
+    /// (first-play value). Under paranoid mode (`self.paranoid == Some(me)`),
+    /// opponent nodes score `ONE - q(me)`.
     pub fn q(&self, i: u32, e: u32) -> i128 {
-        let seat = usize::from(self.nodes[i as usize].seat) % SEATS;
-        if self.edges[e as usize].child == NONE {
-            return self.mean(i, seat);
-        }
-        let (mut sum, mut visits) = (0i128, 0i128);
-        for c in self.children(e) {
-            sum += i128::from(self.sums[c as usize][seat]);
-            visits += i128::from(self.nodes[c as usize].visits);
-        }
-        if visits > 0 {
-            sum / visits
-        } else {
+        let actor = usize::from(self.nodes[i as usize].seat) % SEATS;
+        let (seat, invert) = match self.paranoid {
+            Some(me) if usize::from(me) != actor => (usize::from(me) % SEATS, true),
+            _ => (actor, false),
+        };
+        let raw = if self.edges[e as usize].child == NONE {
             self.mean(i, seat)
-        }
+        } else {
+            let (mut sum, mut visits) = (0i128, 0i128);
+            for c in self.children(e) {
+                sum += i128::from(self.sums[c as usize][seat]);
+                visits += i128::from(self.nodes[c as usize].visits);
+            }
+            if visits > 0 {
+                sum / visits
+            } else {
+                self.mean(i, seat)
+            }
+        };
+        if invert { ONE - raw } else { raw }
     }
 
     /// [`Tree::q`] of node `i`'s edge keyed `key` in Q16 (saturated to

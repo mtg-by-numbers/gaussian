@@ -91,6 +91,8 @@ struct Sim {
     cfg: Config,
     /// The searching seat.
     searching: u8,
+    /// Bitmask of seats whose decisions receive tree nodes.
+    stop_at: u8,
     /// Candidates per point, clamped.
     cap: usize,
     /// The index the policy seed is drawn under: the simulation's, or with
@@ -238,6 +240,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self.world.hold(cfg.worlds);
         self.tree.set_cpuct(cfg.cpuct);
         self.tree.set_priors(self.eval.prior_on());
+        self.tree.set_paranoid((!cfg.max_n).then_some(seat));
         self.tree.reserve(cfg.sims);
         // One generation a run, and the root is the first position in it.
         let mut root_key = None;
@@ -266,6 +269,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         {
             out.tt_full += 1;
         }
+        let mut stop_at: Option<u8> = if !cfg.opponent_nodes {
+            Some(1 << seat)
+        } else if cfg.opponent_focus == crate::sim::OpponentFocus::All {
+            Some(ALL_SEATS)
+        } else {
+            None
+        };
         for j in 0..cfg.sims {
             if cfg.stop_early && j > 0 && self.gap_holds(r0, cfg, j) {
                 out.stopped_early = true;
@@ -293,10 +303,48 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                     continue;
                 }
             }
+            let mask = match stop_at {
+                Some(m) => m,
+                None => {
+                    let vals = if cfg.leaf == crate::sim::Leaf::Mix {
+                        self.eval.value(
+                            &mut self.world.g,
+                            &mut self.world.d,
+                            self.program,
+                            &mut self.world.x,
+                            seat,
+                        )
+                    } else {
+                        crate::sim::leaf::value_with(
+                            &self.world.g,
+                            &mut self.world.d,
+                            self.program,
+                            &mut self.world.x,
+                            cfg.leaf,
+                        )
+                    };
+                    let live = crate::sim::leaf::live(&self.world.g);
+                    let mut best: Option<(u8, i64)> = None;
+                    for off in 1..SEATS {
+                        let opp = (usize::from(seat) + off) % SEATS;
+                        if live & (1 << opp) == 0 {
+                            continue;
+                        }
+                        let v = vals[opp];
+                        if best.is_none_or(|(_, bv)| v > bv) {
+                            best = Some((opp as u8, v));
+                        }
+                    }
+                    let m = (1u8 << seat) | best.map_or(0, |(l, _)| 1u8 << l);
+                    stop_at = Some(m);
+                    m
+                }
+            };
             let mut sim = Sim {
                 cx: *cx,
                 cfg: *cfg,
                 searching: seat,
+                stop_at: mask,
                 cap: usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8)),
                 j: sj,
                 seed: sim_seed,

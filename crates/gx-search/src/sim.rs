@@ -151,6 +151,17 @@ pub enum Settle {
     Turns(u8),
 }
 
+/// Which opponents receive tree nodes when `Config::opponent_nodes` is `true`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpponentFocus {
+    /// Every opponent receives tree nodes (default, 4-player max-n).
+    All,
+    /// Only the single leading live opponent (highest root value share)
+    /// receives tree nodes; the remaining opponents are stepped by the base
+    /// policy (two-player decomposition / TP-MCTS).
+    Leader,
+}
+
 /// One search's settings: no other knobs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -216,6 +227,12 @@ pub struct Config {
     /// points, as gorge does with `OpponentNodes` off, so every expansion is
     /// the searching seat's. The flat strategy ignores it.
     pub opponent_nodes: bool,
+    /// Which opponents receive tree nodes when `opponent_nodes` is `true`:
+    /// [`OpponentFocus::All`] (default) or [`OpponentFocus::Leader`].
+    pub opponent_focus: OpponentFocus,
+    /// Whether opponent nodes maximise their own share (`true`, default max-n)
+    /// or minimise the searching seat's share (`false`, paranoid TP-MCTS).
+    pub max_n: bool,
     /// Candidates an opponent's node keeps, clamped to `1..=candidates`: `1`
     /// is the base answer only, a point the walk plays without a node (so the
     /// tree's shape is that of `opponent_nodes: false`). Gaussian-only. The
@@ -284,6 +301,8 @@ impl Config {
         edge_state: true,
         payment_plans: 1,
         opponent_nodes: true,
+        opponent_focus: OpponentFocus::All,
+        max_n: true,
         opponent_limit: MAX_CANDIDATES as u8,
         skip_pass: false,
         land_first: false,

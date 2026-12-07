@@ -188,6 +188,7 @@ pub const KEYS: &[Key] = &[
     // landmiss (gx-b41e): a land the base plays is played, not searched.
     Key { name: "land_first", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.land_first = boolean(k, v)?; Ok(()) }, label: |s| flag("land_first", s.config.land_first, D.land_first) },
     Key { name: "opponent_nodes", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.opponent_nodes = boolean(k, v)?; Ok(()) }, label: |s| flag("opponent_nodes", s.config.opponent_nodes, D.opponent_nodes) },
+    Key { name: "opponent_focus", section: Search, state: Built, default: "\"all\"", set: |s, k, v| { s.config.opponent_focus = match word(k, v, &["all", "leader"])? { "leader" => crate::sim::OpponentFocus::Leader, _ => crate::sim::OpponentFocus::All }; Ok(()) }, label: |s| (s.config.opponent_focus == crate::sim::OpponentFocus::Leader).then(|| "opponent_focus=leader".to_owned()) },
     Key { name: "leaf_settle", section: Search, state: Built, default: "\"stack\"", set: |s, k, v| { s.config.leaf_settle = settle(k, v)?; Ok(()) }, label: settle_label },
     // C07, the turn horizon: decisions a `turns:N` settle answers a boundary.
     Key { name: "settle_cap", section: Search, state: Built, default: "160", set: |s, k, v| { s.config.settle_cap = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("settle_cap", s.config.settle_cap, D.settle_cap) },
@@ -204,7 +205,7 @@ pub const KEYS: &[Key] = &[
     Key { name: "temp", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, decimal(k, v)?, 0.0), label: |_| None },
     // `1` reads as "unset", as gorge's `Discount` does.
     Key { name: "discount", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, Some(decimal(k, v)?).filter(|&g| g != 1.0).unwrap_or(0.0), 0.0), label: |_| None },
-    Key { name: "max_n", section: Search, state: Reserved, default: "true", set: |_, k, v| reserved(k, boolean(k, v)?, true), label: |_| None },
+    Key { name: "max_n", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.max_n = boolean(k, v)?; Ok(()) }, label: |s| flag("max_n", s.config.max_n, D.max_n) },
     // The seat's roles, its preset and its list knowledge.
     Key { name: "base", section: Seat, state: Reserved, default: "\"engine\"", set: |_, k, v| reserved(k, text(k, v)?, "engine"), label: |_| None },
     Key { name: "fallback", section: Seat, state: Reserved, default: "\"walk\"", set: |_, k, v| reserved(k, text(k, v)?, "walk"), label: |_| None },
