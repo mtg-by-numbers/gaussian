@@ -4,7 +4,7 @@
 //!
 //! | Parser kind | IR | CR |
 //! |---|---|---|
-//! | `Transition { phase: Before, result: r }` over a sacrifice or a destroy | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j |
+//! | `Transition { phase: Before, result: r }` over a sacrifice, a destroy or a `Move` to any zone but the battlefield | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j, 608.2h |
 //! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` | `ObjSet::Moved(i)` | 610.3a |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
@@ -19,8 +19,8 @@
 //! index (the lowering of an instruction may be zero or several effects), and
 //! hands the shared lowering a copy of the ability whose nodes carry that
 //! index in an `effect` member. The `set` hook then reads the member; a node
-//! without one (no such instruction, a mover that is not a sacrifice or a
-//! destroy, a reference inside a nested body other than an `Optional`'s, or the "after" phase of any
+//! without one (no such instruction, a mover that is not a sacrifice, a
+//! destroy or a move that stays off the battlefield, a reference inside a nested body other than an `Optional`'s, or the "after" phase of any
 //! move but an exile a `ReturnAfter` reads) refuses
 //! `shape:this way source`. A `Matching` the mover's filter does not imply
 //! refuses `shape:matching this way`. A devotion count over any other objects
@@ -501,7 +501,18 @@ fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
 }
 
 /// The operations whose moved objects a `Transition` names.
-const MOVERS: &[&str] = &["Sacrifice", "Destroy"];
+const MOVERS: &[&str] = &["Sacrifice", "Destroy", "Move"];
+
+/// Whether a mover's arguments are no move this lane reads "before": a `Move`
+/// to the battlefield, or one of chosen, looked-at or observed cards (the
+/// choose and look lanes pair those with their own reads).
+fn enters(op_args: &Value) -> bool {
+    let Some(d) = op_args.get("destination") else {
+        return false;
+    };
+    let objects = op_args.get("objects").unwrap_or(&Value::Null);
+    d.get("Battlefield").is_some() || !matches!(kind(objects), Some("One" | "Zone"))
+}
 
 /// The operation whose moved objects a `ReturnAfter` names.
 const EXILERS: &[&str] = &["Move"];
@@ -537,6 +548,10 @@ fn mover<'a>(
     };
     let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
     if !kind(op).is_some_and(|k| kinds.contains(&k)) {
+        return Ok(None);
+    }
+    // Checked before the prefix lowers: a refusal there is not this read's.
+    if kinds == MOVERS && enters(args(op)) {
         return Ok(None);
     }
     let before = instructions(&ins[..i])?.len();

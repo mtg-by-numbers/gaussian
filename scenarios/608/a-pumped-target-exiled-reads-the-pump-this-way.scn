@@ -1,0 +1,42 @@
+# A target pumped by a static ability is exiled by a spell that gives its
+# caster life equal to the exiled creature's power and then life for each card
+# exiled this way: the power is the last known one, pump included (608.2h with
+# 613), so seat 1 gains 5; the one card that reached exile counts once
+# (608.2c, 400.7j), so it gains 1 more.
+#
+# The routine is what `gx-compile` emits for Move(target, Exile) then
+# GainLife(Sum(Power, Moved(0))) and GainLife(Count(Moved(0))): the target goes
+# into a set register, its power is read before MOVE_SET, and the count reads
+# the register MOVE_SET left.
+scenario a-pumped-target-exiled-reads-the-pump-this-way
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format duel
+tag resolve layers exile
+def "Banish Grace" instant cost {0} target creature does "SET_OP s0, s0, #0; SET_ADD s0, r0, #0; LOAD r2, #0; FOR_EACH_IN r1, s0, #6; GET r2, r1, #1; NEXT #3; MOVE_SET s0, #5, #3; GAIN_LIFE ctx.controller, r2; COUNT_SET r3, s0, #0; GAIN_LIFE ctx.controller, r3; RET"
+def "Quarry Ox" creature 3/3
+def "Crest of Grit" enchantment static pump +2/+0 yours
+
+[setup]
+card p1 hand "Banish Grace" as @grace
+card p2 battlefield "Quarry Ox" as @ox
+card p2 battlefield "Crest of Grit" as @crest
+life p1 20
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @grace target @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 26
+zone @ox exile

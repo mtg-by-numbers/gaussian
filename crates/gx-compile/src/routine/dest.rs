@@ -47,6 +47,9 @@ pub(super) fn line(
     if let Some(done) = super::linked::line(s, d, alone, c, t) {
         return done;
     }
+    if t.this_way.read() {
+        return super::sacrifice::move_this_way(s, d, c, t);
+    }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
 }
@@ -72,6 +75,22 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         // A move into the shuffled library is [`shuffled`]'s: one move and a
         // shuffle of the library, never a lone op.
         Destination::LibraryShuffled => return Err("compile:shuffled library move".into()),
+    })
+}
+
+/// The `MOVE_SET` operands of a move to `d`: the zone operand and the cause
+/// (exile has its own, CR 701.13). `MOVE_SET` places only on top or at the
+/// bottom, so any other destination refuses.
+pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
+    Ok(match d {
+        Destination::Exile => (5, 3),
+        Destination::Hand => (1, 0),
+        Destination::Graveyard => (3, 0),
+        Destination::LibraryTop => (0, 0),
+        Destination::LibraryBottom => (256, 0),
+        Destination::LibraryFromTop(_) | Destination::LibraryShuffled => {
+            return Err(super::sacrifice::THIS_WAY.into());
+        }
     })
 }
 
