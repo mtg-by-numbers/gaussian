@@ -368,6 +368,13 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                                 at.subject
                             },
                         )
+                    } else if e.flags & flags::GROUP != 0
+                        && ev.cause == gx_state::event::emit::act_kind::BLOCKERS_DECLARED
+                        && gx_state::mutant::on("blocked-group-unnamed")
+                    {
+                        // Engine point (CR 509.3c, 603.2): the declaration of blockers
+                        // names no attacker for its group.
+                        (false, 0)
                     } else {
                         (false, at.subject)
                     };
