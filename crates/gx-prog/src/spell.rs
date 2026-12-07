@@ -20,11 +20,17 @@ pub const SNOW: usize = 6;
 pub const GENERIC: usize = 7;
 
 /// The flag on an entry of `Program::mana_subtypes` (a subtype id, below
-/// `0x8000`) whose class pays only a creature spell of that subtype, both
+/// `0x4000`) whose class pays only a creature spell of that subtype, both
 /// conditions (CR 106.6, 205.3: "a Dragon creature spell"; a Kindred Dragon
 /// spell is not a creature spell). Without it the class pays any spell of
 /// the subtype.
 pub const MANA_SUB_CREATURE: u16 = 0x8000;
+
+/// The flag on an entry of `Program::mana_subtypes` whose class also pays an
+/// ability whose source has that subtype (CR 106.6, 205.3: "cast an Angel
+/// spell or activate an ability of an Angel"). A subtype id is below
+/// `0x4000`.
+pub const MANA_SUB_ABILITY: u16 = 0x4000;
 
 mod flex;
 
