@@ -317,6 +317,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::TapUntapped { .. } => "engine:cost part tap untapped",
         CostPart::TapPower { .. } => "engine:cost part tap power",
         CostPart::OneOf(_) => "engine:cost part one of",
+        CostPart::ManaAnyNumberOfTimes(_) => "engine:cost part any amount",
         _ => "engine:cost part other",
     }
 }

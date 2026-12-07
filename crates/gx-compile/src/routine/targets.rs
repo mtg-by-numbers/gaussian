@@ -31,6 +31,8 @@ struct Seen {
     this_way: u8,
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
     performed: u8,
+    /// The body reads `Expr::Performed(CARRIED)` (`reflexive`).
+    carried: bool,
     returned: u8,
     /// Bit mask of targets an instruction walked so far moved, in any branch
     /// (unlike `returned`, which a branch resets).
@@ -134,6 +136,14 @@ pub(super) fn performed_mask(b: &Body) -> u8 {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.performed
+}
+
+/// Whether the body reads the amount its reflexive trigger carries
+/// (`Expr::Performed(reflexive::CARRIED)`, CR 603.12).
+pub(super) fn reads_carried(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.carried
 }
 
 /// Whether the body reads the event that triggered it (its subject, group or
@@ -348,6 +358,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::SubjectCountersLki(_) => {}
+            Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
