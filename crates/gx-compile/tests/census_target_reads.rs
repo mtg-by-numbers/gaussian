@@ -280,7 +280,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::Renowned => {}
     }
 }
 
@@ -541,7 +541,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::PutAttacking { from } => filter(from, seen),
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
-        | Effect::SkipNextUntap(s) => obj_set(s, seen),
+        | Effect::SkipNextUntap(s)
+        | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
         Effect::CreateTokenCopies(k) => {
             obj_ref(k.of, seen);
