@@ -1,0 +1,55 @@
+# Four seats. A static ability that states the zone it functions in functions
+# only from that zone (CR 113.6b). A real creature card (Oracle id
+# eaabd151-2160-4bff-82c0-3fa88659be98) says "As long as this card is in your
+# graveyard and you control a Mountain, creatures you control have haste." With
+# a copy in p1's graveyard and a Mountain, p1's creatures have haste; without
+# the Mountain they do not; the same card on the battlefield or in exile gives
+# nothing from that ability, and a copy in p2's graveyard grants p1 nothing.
+scenario a-real-graveyard-static-works-only-from-its-owners-graveyard
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag zone static oracle multiplayer
+def "Yard Haste" oracle eaabd151-2160-4bff-82c0-3fa88659be98
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p1 graveyard "Yard Haste" as @yard
+card p1 hand "Red Land" as @land
+card p2 graveyard "Yard Haste" as @theirs
+card p1 library "Filler Bear" x 5
+card p2 library "Filler Bear" x 5
+card p3 library "Filler Bear" x 5
+card p4 library "Filler Bear" x 5
+turn p1 main1
+priority p1
+
+# No Mountain yet: the graveyard copy grants nothing.
+[expect]
+not-keyword @bear haste
+
+[actions]
+p1 play @land
+
+# A Mountain and a copy in p1's own graveyard.
+[expect]
+zone @land battlefield
+has-keyword @bear haste
+
+# The card leaves the graveyard for exile: no grant.
+[actions]
+p1 op MOVE @yard exile
+
+[expect]
+not-keyword @bear haste
+
+# On the battlefield it does not work from there either.
+[actions]
+p1 op MOVE @yard battlefield
+
+[expect]
+zone @yard battlefield
+not-keyword @bear haste

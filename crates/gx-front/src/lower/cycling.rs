@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | `Ability::Scoped` of the hand wrapping an `Activated` ability | `Ability::Scoped` (`Scoped { zone: Hand, .. }`) | 113.6b |
 //! | `Ability::Scoped` of the graveyard wrapping an `Activated` ability | `Scoped { zone: Graveyard, .. }` | 113.6b, 602.2 |
+//! | `Ability::Scoped` of the graveyard wrapping a `Static` over objects ("as long as this card is in your graveyard and you control a [filter], ...") | `Scoped { zone: Graveyard, .. }` around that `Ability::Static`, its condition on the static | 113.6b, 604.2, 611.3a |
 //! | `Ability::Scoped` of the graveyard wrapping a `Triggered` ability ("whenever ..., return this card from your graveyard ...") | `Scoped { zone: Graveyard, .. }` around that `Ability::Triggered`, listed while the card is in its owner's graveyard | 113.6b |
 //! | `ActivationOrigin::Cycling` (a search included: typecycling) | `Scoped.cycling` | 702.29a, 702.29e |
 //! | `DiscardKind::Cycling` | a kind this family owns; the event itself is the discard family's | 702.29c |
@@ -17,7 +18,7 @@
 //! | Refusal | Stops |
 //! |---|---|
 //! | `shape:scoped <zone>` | a zone other than a hand or a graveyard, one name per zone (`exile`, `command`); several zones: `shape:scoped zones` |
-//! | `shape:scoped graveyard <kind>` | a graveyard ability that is neither activated nor triggered (`static`) |
+//! | `shape:scoped graveyard <kind>` | a graveyard ability that is not activated, triggered or a static over a set of objects (an unread static shape: `shape:scoped graveyard static`) |
 //! | `shape:scoped condition` | a scope with a condition |
 //! | `shape:scoped <kind>` | a wrapped ability that is not an activated one (`triggered`, `static`, ...) |
 //! | `shape:scoped mana` | a mana ability (CR 605.1a) |
@@ -214,10 +215,15 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
         return own_cast(x).unwrap_or_else(|| cant_be_countered(x));
     }
     let zone = zone(x)?;
+    let inner = field(x, "ability");
+    // CR 113.6b, 604.2: a static that works from its owner's graveyard; its
+    // scope's condition is the static's own (`statics::yard`).
+    if zone == ScopeZone::Graveyard && kind(inner) == Some("Static") {
+        return super::statics::yard::scoped(x, inner);
+    }
     if !null(x.get("condition")) {
         return Err(shape("scoped condition"));
     }
-    let inner = field(x, "ability");
     // CR 113.6b: a triggered ability that says it works from its
     // owner's graveyard keeps the scope; the compiler lists it there alone.
     if zone == ScopeZone::Graveyard && kind(inner) == Some("Triggered") {
