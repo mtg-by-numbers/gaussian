@@ -24,6 +24,7 @@
 
 pub mod front;
 pub mod model;
+mod view;
 
 pub use model::Mlp;
 

@@ -396,4 +396,15 @@ impl Model for Mlp {
         }
         Ok(())
     }
+
+    fn eval_view(
+        &self,
+        v: &gx_encode::SeatView<'_>,
+        p: Option<&gx_encode::view::Pending<'_>>,
+        want: Heads,
+        s: &mut Scratch,
+        out: &mut Out<'_>,
+    ) -> Option<Result<usize, EvalError>> {
+        Some(self.eval_view_impl(v, p, want, s, out))
+    }
 }
