@@ -34,12 +34,6 @@ zone @c1 graveyard
 zone @l1 graveyard
 count p1 library 5
 decision p1 choose
-
-[actions]
-p1 choose 1
-
-[expect]
-decision p1 choose
 offered choose @c1
 offered choose @l1
 not-offered choose @old

@@ -44,12 +44,6 @@ p4 pass
 
 [expect]
 decision p1 choose
-
-[actions]
-p1 choose yes
-
-[expect]
-decision p1 choose
 offered choose @pike
 offered choose @second
 

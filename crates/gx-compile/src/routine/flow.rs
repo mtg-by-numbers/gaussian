@@ -9,6 +9,7 @@
 //! | `If { cond, then, otherwise }` | `cond`, `JUMP_IF rD, #then`, otherwise, `JUMP #end`, then: `then`, end | 608.2c |
 //! | `AddManaChoice` outside a mana ability ([`mana_pick`]) | `CHOOSE_VALUE rD, #(OPTION_BASE + n)`, then per type `EQ`, `JUMP_IF_NOT`, `ADD_MANA`, `JUMP #end` | 608.2d, 106.4 |
 //! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
+//! | `May([PutFromHand \| PutAttacking \| ChooseCards { n: 1 }])` | the step alone, its `CHOOSE_HAND` "up to one": one pick list and a done, no yes or no | 608.2d |
 //! | `Intervening(c)` | `cond`, `JUMP_IF rD, #next`, `RET`, next: (first in the routine) | 603.4 |
 //!
 //! The jump of an `If` is `JUMP_IF` over an `otherwise` arm that comes first in
@@ -36,7 +37,7 @@ mod union;
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
@@ -51,40 +52,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             then,
             otherwise,
         } if is_batch(k, otherwise) => {
-            if t.batched {
-                for x in then {
-                    super::line(x, c, t)?;
-                }
-            } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
-                union_draw_or_mill(is_draw, &arms, c, t)?;
-            } else {
-                super::seats::check_union(then, t.targets)?;
-                // CR 121.2: draws and mills are not grouped into one simultaneous batch.
-                let wrap = !then
-                    .iter()
-                    .all(|x| matches!(x, Effect::Draw(..) | Effect::Mill(..)));
-                if wrap {
-                    t.lines.push("BATCH_OPEN".into());
-                }
-                t.batched = true;
-                t.batch_ones.clear();
-                t.batch_seats.clear();
-                t.batch_zone_skip = batch_ones_of(then);
-                t.after_batch.clear();
-                let res = then.iter().try_for_each(|x| super::line(x, c, t));
-                t.batched = false;
-                t.batch_ones.clear();
-                t.batch_seats.clear();
-                t.batch_zone_skip.clear();
-                if let Err(err) = res {
-                    t.after_batch.clear();
-                    return Err(err);
-                }
-                if wrap {
-                    t.lines.push("BATCH_CLOSE".into());
-                }
-                super::dest::flush_after_batch(t)?;
-            }
+            batch_if(then, c, t)?;
         }
         Effect::If {
             cond: k,
@@ -135,6 +103,14 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             }
         }
         Effect::ChooseOne(arms) => choose_one(arms, false, c, t)?,
+        // CR 608.2d: "you may" choose one card of a set is one pick list (a
+        // pick per candidate, none the decline) and no yes or no before it:
+        // the choice itself is "up to one".
+        Effect::May(steps) if up_to_one(steps).is_some() => {
+            if let Some(e) = up_to_one(steps) {
+                super::line(&e, c, t)?;
+            }
+        }
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
         Effect::May(steps) => {
             // A mana ability refuses a `May` in `layout` (CR 605.1a).
@@ -160,6 +136,68 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         _ => return Err("engine:flow".into()),
     }
     Ok(())
+}
+
+/// Compiles the `then` arm of a batched `If` (see [`is_batch`]) into `t`.
+fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched {
+        for x in then {
+            super::line(x, c, t)?;
+        }
+    } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
+        union_draw_or_mill(is_draw, &arms, c, t)?;
+    } else {
+        super::seats::check_union(then, t.targets)?;
+        // CR 121.2: draws and mills are not grouped into one simultaneous batch.
+        let wrap = !then
+            .iter()
+            .all(|x| matches!(x, Effect::Draw(..) | Effect::Mill(..)));
+        if wrap {
+            t.lines.push("BATCH_OPEN".into());
+        }
+        t.batched = true;
+        t.batch_ones.clear();
+        t.batch_seats.clear();
+        t.batch_zone_skip = batch_ones_of(then);
+        t.after_batch.clear();
+        let res = then.iter().try_for_each(|x| super::line(x, c, t));
+        t.batched = false;
+        t.batch_ones.clear();
+        t.batch_seats.clear();
+        t.batch_zone_skip.clear();
+        if let Err(err) = res {
+            t.after_batch.clear();
+            return Err(err);
+        }
+        if wrap {
+            t.lines.push("BATCH_CLOSE".into());
+        }
+        super::dest::flush_after_batch(t)?;
+    }
+    Ok(())
+}
+
+/// The effect "you may" wraps when it is one choice of one card of the
+/// controller's own hand, graveyard or milled set (CR 608.2d): `PutFromHand`,
+/// `PutAttacking` or a one-card `ChooseCards`, the last made "up to one". The
+/// choice then stands alone as a pick list with no yes or no before it.
+fn up_to_one(steps: &[Effect]) -> Option<Effect> {
+    // Wrong compiles (CR 608.2d): the yes or no comes back before the list,
+    // by its own toggle or by the rule-wide `MayForced`'s real-card toggle.
+    if crate::toggle::on("may-set-yes-no") || crate::toggle::on("split-found-choice-skipped") {
+        return None;
+    }
+    match steps {
+        [e @ (Effect::PutFromHand { upto: 1, .. } | Effect::PutAttacking { .. })] => {
+            Some(e.clone())
+        }
+        [Effect::ChooseCards(x)] if x.n == 1 && x.player == PlayerRef::You => {
+            let mut x = x.clone();
+            x.upto = true;
+            Some(Effect::ChooseCards(x))
+        }
+        _ => None,
+    }
 }
 
 /// Compiles "choose one of two instruction lists" (CR 608.2d, 700.2):
