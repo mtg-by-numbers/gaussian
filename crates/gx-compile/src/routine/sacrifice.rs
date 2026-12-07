@@ -329,6 +329,9 @@ pub(super) struct ThisWay {
     moves: Vec<(usize, u8, usize)>,
     /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
     pub(super) returns: u8,
+    /// Bit `k` set: that return is at the next end step, not when the source
+    /// leaves (`m1p_delayed::mask`).
+    ends: u8,
     /// Bit `k` set: `until::exile` compiled effect `k` with its return.
     pub(super) returned: u8,
     /// Each `(k, p)` a later `Sum(p, Moved(k))` reads ([`prop_reads`]).
@@ -346,9 +349,11 @@ pub(super) struct ThisWay {
 impl ThisWay {
     /// The state for compiling `b`.
     pub(super) fn new(b: &Body) -> ThisWay {
+        let ends = super::m1p::delayed::mask(b);
         ThisWay {
             reads: targets::this_way_mask(b),
-            returns: super::until::mask(b),
+            returns: super::until::mask(b) | ends,
+            ends,
             props: prop_reads(b),
             ..ThisWay::default()
         }
@@ -357,6 +362,11 @@ impl ThisWay {
     /// Whether a later return reads the exile of the effect being compiled.
     pub(super) fn returns(&self) -> bool {
         self.at < 8 && self.returns & (1 << self.at) != 0
+    }
+
+    /// Whether the return of the exile being compiled is at the next end step.
+    pub(super) fn ends(&self) -> bool {
+        self.at < 8 && self.ends & (1 << self.at) != 0
     }
 
     /// Notes that the effect being compiled milled the controller's library.

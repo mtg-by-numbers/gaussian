@@ -375,7 +375,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
         Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::line(e, c, t)?,
-        Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
+        Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } => attach::later(e, c, t)?,

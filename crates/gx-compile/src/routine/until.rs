@@ -31,7 +31,7 @@
 //! departed source leaves its register dead (`ADD` keeps it dead and `JUMP_IF`
 //! reads it as 0), as the scenario `until` words do.
 
-use super::{Compiled, Text};
+use super::{Compiled, Text, m1p};
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
@@ -67,18 +67,27 @@ pub(super) fn exile(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // M1P-17: the same exile and link, returned at the next end step.
+    let end = t.this_way.ends();
+    let refused = || {
+        if end {
+            m1p::delayed::refused()
+        } else {
+            REFUSED.into()
+        }
+    };
     let (ObjSet::One(o), Destination::Exile) = (s, d) else {
-        return Err(REFUSED.into());
+        return Err(refused());
     };
     if t.batched || matches!(o, ObjRef::Source) {
-        return Err(REFUSED.into());
+        return Err(refused());
     }
     let o = super::resolve_obj(*o, t)?;
     let in_exile = super::filter_ref_regs(c, &Filter::Zone(Zone::Exile), t)?;
     let a = t.reg()?;
     let m = t.reg()?;
     // Test-only wrong compile: the exile ignores that the source has left.
-    let left = if crate::toggle::on("until-exile-unguarded") {
+    let left = if end || crate::toggle::on("until-exile-unguarded") {
         None
     } else {
         t.lines.push(format!("BASE_PT r{a}, ctx.self, #0"));
@@ -93,8 +102,10 @@ pub(super) fn exile(
     t.lines.push(format!("TEST r{a}, {in_exile}, r{m}"));
     let missing = t.pc();
     t.lines.push(String::new());
-    // Test-only wrong compile: the exile is never undone.
-    if !crate::toggle::on("until-return-dropped") {
+    if end {
+        m1p::delayed::record(m, t);
+    } else if !crate::toggle::on("until-return-dropped") {
+        // Test-only wrong compile: the exile is never undone.
         t.lines.push(format!("LINK r{m}, #{ROUTINE}"));
         t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
     }

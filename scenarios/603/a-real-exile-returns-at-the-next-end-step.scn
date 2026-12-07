@@ -1,0 +1,58 @@
+# A real sorcery (Oracle id 631f04d6-5693-4414-a378-fd839c3b6f6d): "Exile target
+# creature. Return that card to the battlefield under its owner's control at
+# the beginning of the next end step." Four seats. p1 exiles p2's creature in
+# the precombat main phase: it stays in exile through combat and the second
+# main phase, and as the end step begins it returns under its owner's control
+# with nothing on the stack (CR 603.7, 610.3).
+scenario a-real-exile-returns-at-the-next-end-step
+cites 603.7
+source cr-rule 603.7
+seats 4
+format commander
+tag effect delayed multiplayer oracle
+def "Brief Absence" oracle 631f04d6-5693-4414-a378-fd839c3b6f6d
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 hand "Brief Absence" as @spell
+mana p1 {1}{W}
+card p2 battlefield "Fire Pup" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose target @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+zone @pup exile
+count p2 battlefield 0
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @pup exile
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pup battlefield
+controller @pup p2
+count p1 stack 0
