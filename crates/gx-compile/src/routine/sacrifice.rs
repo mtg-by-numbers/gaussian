@@ -15,6 +15,7 @@
 //! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
 //! | `Sum(p, Moved(i))` after effect `i`, one player's sacrifice of one ("that creature's toughness") | between its `CHOOSE_OBJ` and `MOVE_SET`: `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `GET rA, rO, #p`; `NEXT` (at most one member); the read is `rA`, the creature as it last existed on the battlefield | 608.2c, 608.2h |
 //! | `Destroy(set)` effect `i` that a later `Count(Moved(i))` reads | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ r, #f, #end`; `SET_ADD sN, r, #0`; `NEXT`; `MOVE_SET sN, #3, #1` (indestructible members are spared, a member a replacement sent elsewhere is dropped); every other `Destroy` keeps its batch loop | 701.8a, 614.1a |
+//! | `Move(set, d)` effect `i` that a later `Moved(i)` read names, `d` any zone but the battlefield and a shuffle | the destroy's set form, the properties read captured as for a sacrifice, then `MOVE_SET sN, #<zone>, #<cause>` (`dest::set_zone`); every other `Move` keeps its per-object ops | 608.2c, 608.2h, 614.1a |
 //!
 //! `Moved` anywhere but a count or that property read, a count of a move that left no set register (a
 //! sacrifice of every permanent, a move in a nested body, an unrecorded index), one
@@ -444,6 +445,36 @@ pub(super) fn destroy_this_way(
     t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
     each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
     t.lines.push(format!("MOVE_SET s{reg}, #3, #1"));
+    record_this_way(t);
+    Ok(())
+}
+
+/// Compiles `Move(s, d)` that a later instruction reads as `Moved(k)`: the
+/// objects go to a set register, the properties read of them are captured
+/// as they last existed (CR 608.2h), and `MOVE_SET` moves them at once; the
+/// register then holds only the members that reached `d` (a member a
+/// replacement sent elsewhere is dropped, CR 614.1a).
+pub(super) fn move_this_way(
+    s: &ObjSet,
+    d: Destination,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let at = t.this_way.at;
+    let reads = t.this_way.props.iter().any(|(k, _)| *k == at);
+    // The capture holds one member; a read of several refuses by name.
+    if t.batched || (reads && !matches!(s, ObjSet::One(_))) {
+        return Err(THIS_WAY.into());
+    }
+    let (zone, cause) = super::dest::set_zone(d)?;
+    if matches!(d, Destination::LibraryTop | Destination::LibraryBottom) {
+        c.library = true;
+    }
+    let reg = free_set(t, "move")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
+    capture(reg, t)?;
+    t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
     record_this_way(t);
     Ok(())
 }
