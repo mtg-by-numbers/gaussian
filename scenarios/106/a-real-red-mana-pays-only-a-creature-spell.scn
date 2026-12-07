@@ -1,0 +1,30 @@
+# Two seats. A real land with a coloured, restricted ability: "{T}: Add {R}.
+# Spend this mana only to cast a creature spell" (Oracle id
+# 7e103748-3f76-42ce-a063-d0256b2dce2b), beside its unrestricted {C} ability.
+# The land alone pays a {R} creature spell (the restricted {R}) and not a {R}
+# instant: the {C} cannot pay the coloured pip, and the {R} may not pay a
+# spell that is no creature spell (CR 106.6). The instant has a creature to
+# target.
+scenario a-real-red-mana-pays-only-a-creature-spell
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag cast mana oracle
+def "Burrow Annex" oracle 7e103748-3f76-42ce-a063-d0256b2dce2b
+def "Ember Sprite" oracle 1a668cef-bdc5-410b-b9e3-044e4203a0aa
+def "Surge Charm" oracle 0140cf53-71ef-4d37-9197-48aab35ca4a2
+
+[setup]
+card p1 battlefield "Burrow Annex" as @annex
+card p1 hand "Ember Sprite" as @sprite
+card p1 hand "Surge Charm" as @charm
+card p2 battlefield "Ember Sprite"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @sprite
+not-castable @charm
