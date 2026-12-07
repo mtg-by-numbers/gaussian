@@ -102,6 +102,7 @@ pub(crate) fn argmax(x: &[i32]) -> u16 {
 }
 
 /// The dispatch where no SIMD kernel exists: every level runs the scalar code.
+#[cfg(not(target_arch = "x86_64"))]
 pub(crate) mod portable {
     use crate::{Block, Dims, Level};
 

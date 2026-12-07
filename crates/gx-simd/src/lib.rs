@@ -36,6 +36,11 @@ pub mod f32;
 mod gemm;
 mod level;
 mod scalar;
+// x86 holds every unsafe block of the crate, each with its SAFETY note:
+// calls into #[target_feature] kernels under a detected Level, and raw loads.
+#[cfg(target_arch = "x86_64")]
+#[allow(unsafe_code)]
+mod x86;
 
 pub use elem::{argmax, narrow, pool_max, pool_sum, requant};
 pub use gemm::{dot, gemm, pack, packed_len};
