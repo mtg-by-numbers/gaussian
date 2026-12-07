@@ -10,13 +10,10 @@
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
-use gx_compile::layout;
 use gx_compile::routine::compile;
-use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::Expr;
-use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 
@@ -38,17 +35,6 @@ fn refusal(effect: Effect) -> Option<String> {
     compile(&body, &Subtypes::default()).err()
 }
 
-/// The refusal compiling a card with `ability` alone produces, `None` when it
-/// compiles.
-fn face(ability: Ability) -> Option<String> {
-    let card = Card {
-        types: vec![CardType::Artifact],
-        abilities: vec![ability],
-        ..Card::default()
-    };
-    layout::compile(&card, &Subtypes::default()).err()
-}
-
 /// "You gain `v` life".
 fn gain(v: Value) -> Effect {
     Effect::GainLife(PlayerSet::One(PlayerRef::You), v)
@@ -60,17 +46,6 @@ fn when(cond: Cond) -> Effect {
         cond,
         then: vec![gain(Value::Fixed(1))],
         otherwise: Vec::new(),
-    }
-}
-
-/// A triggered ability on `event` that gains one life.
-fn triggered(event: TriggerEvent) -> Ability {
-    Ability::Triggered {
-        event,
-        body: Body {
-            targets: Vec::new(),
-            effects: vec![gain(Value::Fixed(1))],
-        },
     }
 }
 
@@ -112,14 +87,8 @@ fn conditions_refuse() {
 // `CostPart::Move` is built (tests/move_cost.rs) and `CostPart::ReduceGenericIf`
 // is built (tests/activate_reduce_if.rs): no cost part is left to refuse.
 
-#[test]
-fn trigger_events_refuse() {
-    // `ClassLevel` is built (tests/class_level_trigger.rs).
-    let cases = [TriggerEvent::State(Filter::SameObject(ObjRef::Source))];
-    for ev in cases {
-        stub(face(triggered(ev)), "engine:trigger event not built");
-    }
-}
+// `TriggerEvent::State` is built (tests/state_trigger.rs): no trigger event of the
+// seam is left to refuse.
 
 // `Change::ProhibitGameEnd` is built (tests/game_end_prohibition.rs) and
 // `Change::MaxBlockers` is built (tests/sweep_m1l_22.rs): no static change

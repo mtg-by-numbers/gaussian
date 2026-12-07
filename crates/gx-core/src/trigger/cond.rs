@@ -464,13 +464,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
             si.and_then(|si| chars::get(&v, usize::from(si)))
                 .is_some_and(|e| {
-                    let k = chars::candidate(
-                        prog,
-                        &e,
-                        source,
-                        &c.filter,
-                        si.and_then(|si| g.regions().slots.get(usize::from(si))),
-                    );
+                    let r = g.regions();
+                    let slot = si.and_then(|si| r.slots.get(usize::from(si)));
+                    let mut k = chars::candidate(prog, &e, source, &c.filter, slot);
+                    // CR 122.1: a count of counters reads the store's cells.
+                    chars::fill_counters(&mut k, &c.filter, r.counter_spill, slot);
                     pf::test(&c.filter, &k, &cx)
                 })
         }

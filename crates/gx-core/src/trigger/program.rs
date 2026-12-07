@@ -24,7 +24,7 @@
 
 pub(crate) mod chapter;
 
-use super::{Seen, dmgtrig, event_seat, slot_of};
+use super::{Seen, condition_holds, dmgtrig, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{cond, seat, this};
 use gx_state::event::emit::{act_kind, face_change};
@@ -33,6 +33,7 @@ use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, Cause, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source};
+use gx_view::trig_index::condition;
 
 /// The `entered` flag of `DeclareAttacker` (flags bit 0; CR 508.4) and
 /// `DeclareBlocker` (flags bit 1; CR 509.4): neither matches an "attacks"
@@ -495,4 +496,34 @@ fn class_level_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             .is_some_and(|r| r.effect.routine == t.effect.routine)
             && u32::from(prog.trigger_min_level(card, face, k)) == at.ev.c()
     })
+}
+
+/// Whether state entry `e` holds for controller `ctl` (CR 603.8): a program
+/// row's own condition (no event, so none of its read), else the built-in
+/// code's.
+pub(super) fn state_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    ctl: u8,
+) -> bool {
+    if e.condition != condition::PROGRAM {
+        return condition_holds(g, d, e.condition, ctl);
+    }
+    let c = prog.trigger_cond(e.ability);
+    c.kind != cond::NONE && super::cond::holds(g, d, prog, &c, ctl, e.source, None)
+}
+
+/// Whether state entry `e` waits for its ability to leave the stack (CR 603.8).
+/// Engine point: a second copy may join one already on the stack.
+pub(super) fn state_held<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntry) -> bool {
+    if !super::on_stack(g, e.source, e.ability) {
+        return false;
+    }
+    if !gx_state::mutant::on("state-trigger-repends") {
+        return true;
+    }
+    let f = g.facts();
+    zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).len() >= 2
 }

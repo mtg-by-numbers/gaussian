@@ -96,7 +96,7 @@ groups! {
     m1_t15::M1T15 + HOMES + SCOPED + PLAN,
     m1_t16::M1T16 + HOMES + SCOPED + PLAN,
     m1_counters::M1Counters + HOMES + SCOPED + PLAN,
-    m1_state::M1State + HOMES + SCOPED + PLAN,
+    m1_state::M1State + HOMES + SCOPED + PLAN + POINTS,
     m1_thisway::M1Thisway + HOMES + SCOPED + PLAN,
     pb13a::Pb13a + HOMES + SCOPED + PLAN,
     m1_z4::M1Z4 + HOMES + SCOPED + PLAN,

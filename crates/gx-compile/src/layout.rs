@@ -58,6 +58,7 @@ pub mod upto;
 pub use keyword::{PROTECTION_ARG, granted_bits, keyword_bit};
 pub(crate) mod paid;
 mod split;
+mod statetrig;
 mod targeting;
 pub use split::mana_split;
 pub(crate) mod parts;
@@ -408,7 +409,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         this |= counters::this_bits(*counter, nth);
     }
     let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
-    let (cond, once) = targeting::cond(ev, blocked::cond(ev, got)?, st)?;
+    let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
+    let (cond, once) = targeting::cond(ev, got, st)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     let mut tally = Box::new(c.tally);
     tally.row(&cond);
@@ -490,8 +492,8 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // CR 717.2a: the level itself is the row's `trigger_min` (see
         // `class::compile_class`, which checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
-        // Seam M1-IR2 (CHUNK-m1state): built by that lane.
-        T::State(_) => return Err("engine:trigger event not built".into()),
+        // CR 603.8: no event; `statetrig::cond` makes the row's condition.
+        T::State(_) => (On::State, seat::ANY, &ANY),
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
