@@ -6,5 +6,8 @@
 
 #![forbid(unsafe_code)]
 
-pub mod evaluator;
+pub mod fixed;
+pub mod model;
 pub mod net;
+
+pub use model::{EvalError, Heads, Model, ModelInfo, Obs, ObsError, Out, POT, Scratch};
