@@ -48,6 +48,7 @@ pub mod clair_arm;
 mod cli;
 pub mod game;
 mod json;
+pub mod record;
 pub mod search_arm;
 mod seats;
 mod seq;
@@ -90,6 +91,8 @@ struct Args {
     seats: Option<[String; N]>,
     /// `--report qgap`: print each tree arm's root Q-gap histograms.
     qgap: bool,
+    /// `--record DIR`: where the run's game record goes.
+    record: Option<PathBuf>,
 }
 
 impl Args {
@@ -108,10 +111,7 @@ impl Args {
                 self.candidate, self.field, self.seeds.0, self.seeds.1
             )),
         };
-        if !path
-            .components()
-            .any(|c| c.as_os_str() == std::ffi::OsStr::new("target"))
-        {
+        if !under_target(&path) {
             return Err(format!(
                 "--out {}: a result file lives under target/ (a result is never committed)",
                 path.display()
@@ -119,6 +119,31 @@ impl Args {
         }
         Ok(path)
     }
+
+    /// `--record DIR`'s writer over `t`, `arms` the listed arms' labels;
+    /// `None` without the flag. A file is the result file's stem in its DIR.
+    fn recorder(&self, t: &game::Tables, arms: [String; N]) -> Result<record::Sinks, String> {
+        let Some(dir) = &self.record else {
+            return Ok(record::Sinks::default());
+        };
+        let out = self.out_path()?;
+        let stem = out.file_stem().unwrap_or_default().to_string_lossy();
+        let path = dir.join(format!("{stem}.gxgame"));
+        if !under_target(&path) {
+            return Err(format!(
+                "--record {}: a record lives under target/ (a record is never committed)",
+                dir.display()
+            ));
+        }
+        let h = record::header(t, &self.commit, arms, self.cap);
+        Ok(record::Sinks::game(record::Writer::create(&path, &h)?))
+    }
+}
+
+/// `path` has a `target` component.
+fn under_target(path: &Path) -> bool {
+    path.components()
+        .any(|c| c.as_os_str() == std::ffi::OsStr::new("target"))
 }
 
 /// One game of the schedule, and what it scored.
@@ -134,7 +159,12 @@ struct Row {
 }
 
 /// Every game of the schedule.
-fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>, String> {
+fn schedule(
+    policies: &Policies,
+    a: &Args,
+    t: &game::Tables,
+    w: &mut record::Sinks,
+) -> Result<Vec<Row>, String> {
     let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * ROTATIONS);
     for seed in a.seeds.0..=a.seeds.1 {
         for rotation in 0..ROTATIONS {
@@ -149,7 +179,7 @@ fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>,
                     &t.facts,
                 )?,
             };
-            match game::play(t, seed, &mut arms, a.cap) {
+            match record::play(t, seed, rotation, &mut arms, a.cap, w) {
                 Ok(played) => {
                     let share = stats::shares(&played)[rotation];
                     let place = stats::places(&played)[rotation];
@@ -248,7 +278,8 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     let field = arm::arm(policies, &a.field, &t.book, &t.facts)?
         .name()
         .to_owned();
-    let rows = schedule(policies, a, &t)?;
+    let mut w = a.recorder(&t, [&candidate, &field, &field, &field].map(String::clone))?;
+    let rows = schedule(policies, a, &t, &mut w)?;
     let (win_seeds, place_seeds) = (series(&rows, a, |r| r.share), series(&rows, a, |r| r.place));
     let (win_blocks, place_blocks) = (stats::flat(&win_seeds), stats::flat(&place_seeds));
     let win_share = stats::estimate(&win_blocks, 0.25);
@@ -322,6 +353,9 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     }
     if a.qgap {
         println!("{}", search_arm::qgap::report());
+    }
+    for line in w.finish()? {
+        println!("{line}");
     }
     if a.self_check.is_some() {
         self_check(&rows, a, win_share, place)?;

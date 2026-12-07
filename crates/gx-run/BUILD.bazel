@@ -13,6 +13,8 @@ DEPS = [
     "//crates/gx-search:gx_search",
     "//crates/gx-view:gx_view",
     "//crates/gx-prog:gx_prog",
+    "//crates/gx-log:gx_log",
+    "//crates/gx-blob:gx_blob",
     "@crates//:toml",
 ]
 
@@ -40,6 +42,14 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
+# `pair --record` files: the replay check (nets G1).
+[rust_binary(
+    name = name,
+    srcs = ["examples/%s.rs" % name],
+    deps = [":gx_run"] + DEPS,
+    visibility = ["//visibility:public"],
+) for name in ["replay"]]
+
 # The shared census (D-AP12): the kit plays real-card Commander games through
 # `gx-bench`'s `link::Pool::load`, which reads the lowered table and verdicts caches.
 gx_census(
@@ -50,8 +60,8 @@ gx_census(
 
 gx_tests(
     lib = ":gx_run",
-    card_data = ["botkit", "outside_bot", "seat_fair"],
-    census_data = ["botkit", "outside_bot", "seat_fair"],
+    card_data = ["botkit", "game_record", "outside_bot", "seat_fair"],
+    census_data = ["botkit", "game_record", "outside_bot", "seat_fair"],
     oracle = ORACLE,
     # A seeded `mlp/1` test net for the search arm's `net` key (nets N1b).
     deps = DEPS + ["//crates/gx-infer:gx_infer"],

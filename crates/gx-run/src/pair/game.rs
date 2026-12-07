@@ -25,13 +25,14 @@ use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
 use gx_policy::seed::decision_seed;
 use gx_prog::format::{FORMATS, FormatId};
-use gx_state::journal::NoJournal;
+use gx_state::journal::{FullLog, Journal, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::n4;
 
 use crate::pair::arm::{Arm, Pos};
+use crate::pair::record::Tape;
 
 /// The store the four-seat layout is built for.
 pub type St = n4::Store;
@@ -42,7 +43,7 @@ pub const N: usize = n4::N;
 /// The format row every game plays.
 const FORMAT: u8 = FormatId::Commander as u8;
 /// Where the header keeps the seats that left (CR 800.4a).
-const LEFT: usize = core::mem::offset_of!(SeatHeader, left);
+pub(crate) const LEFT: usize = core::mem::offset_of!(SeatHeader, left);
 /// Where it keeps `GameOver`'s winners (CR 104.2).
 const WINNERS: usize = core::mem::offset_of!(SeatHeader, winners);
 
@@ -399,6 +400,17 @@ impl Live {
     /// Answers the posed decision with index `i`: `Ok(true)` while the game
     /// goes on, `Ok(false)` at its end. `Err` is a stall, with its reason.
     pub fn apply(&mut self, t: &Tables, i: u16) -> Result<bool, String> {
+        self.apply_with::<NoJournal, ()>(t, i, &mut ())
+    }
+
+    /// [`Live::apply`] under journal mode `J` with event log `log`: the
+    /// census (`pair::census`) replays a game under `Full` to see its events.
+    pub fn apply_with<J: Journal, L: FullLog>(
+        &mut self,
+        t: &Tables,
+        i: u16,
+        log: &mut L,
+    ) -> Result<bool, String> {
         let seat = usize::from(self.dec.answerer);
         self.ordinal[seat] = self.ordinal[seat].saturating_add(1);
         self.decisions += 1;
@@ -406,15 +418,9 @@ impl Live {
         let mut src = StoreRng;
         let program: &dyn gx_view::ce::part::Program = &t.book;
         let mut env = Env::new(&mut src, program, &mut *self.x);
-        let o = apply::<NoJournal, (), St, StoreRng>(
-            &mut self.g,
-            &mut self.d,
-            &mut (),
-            &mut env,
-            self.dec.tag,
-            i,
-        )
-        .map_err(|e| format!("apply refused at decision {decisions}: {e:?}"))?;
+        let o =
+            apply::<J, L, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env, self.dec.tag, i)
+                .map_err(|e| format!("apply refused at decision {decisions}: {e:?}"))?;
         note_left(&self.g, decisions, &mut self.left_at);
         match o {
             Outcome::Decision(next) => {
@@ -452,10 +458,41 @@ pub fn play(
     arms: &mut [Box<dyn Arm + '_>; N],
     cap: u64,
 ) -> Result<Played, String> {
+    play_on(t, seed, arms, cap, None)
+}
+
+/// [`play`], and with `tape` each choice, each turn boundary and the end
+/// written down (`pair --record`); it only reads the store.
+pub fn play_on(
+    t: &Tables,
+    seed: u64,
+    arms: &mut [Box<dyn Arm + '_>; N],
+    cap: u64,
+    mut tape: Option<&mut Tape>,
+) -> Result<Played, String> {
     for (s, a) in arms.iter_mut().enumerate() {
         a.reset(seed, s as u8);
     }
     let mut live = Live::begin(t, seed)?;
+    if let Some(tp) = tape.as_deref_mut() {
+        tp.after(&live.g, 0);
+    }
+    let r = steps(t, seed, arms, cap, &mut live, tape.as_deref_mut());
+    if let Some(tp) = tape {
+        tp.end(&live.g);
+    }
+    r.map(|()| live.played())
+}
+
+/// [`play_on`]'s loop.
+fn steps(
+    t: &Tables,
+    seed: u64,
+    arms: &mut [Box<dyn Arm + '_>; N],
+    cap: u64,
+    live: &mut Live,
+    mut tape: Option<&mut Tape>,
+) -> Result<(), String> {
     while live.decisions < cap {
         let codes = live.codes(t);
         if codes.is_empty() {
@@ -466,9 +503,16 @@ pub fn play(
         }
         let seat = usize::from(live.dec.answerer);
         let i = live.ask(t, seed, &mut *arms[seat], &codes);
-        if !live.apply(t, i)? {
+        if let Some(tp) = tape.as_deref_mut() {
+            tp.choice(i);
+        }
+        let more = live.apply(t, i)?;
+        if let Some(tp) = tape.as_deref_mut() {
+            tp.after(&live.g, live.decisions);
+        }
+        if !more {
             break;
         }
     }
-    Ok(live.played())
+    Ok(())
 }

@@ -31,6 +31,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     (runs/README.md, \"Search seat roles and layers\")
   --report qgap     after the cost row, each tree arm's root Q-gap (best minus
                     chosen), chosen visit share and Q span (report only)
+  --record DIR      every game as a gxgame/1 frame in DIR/<result stem>.gxgame
+                    (a path under target/; off by default)
 
 SETTINGS of the sequential read (report only; with --seats each arm's, the run
 stopping once every arm has a verdict), each as its flag or as its key in the
@@ -141,6 +143,7 @@ struct RawFlags {
     seats: Option<[String; N]>,
     defaults: Option<String>,
     qgap: bool,
+    record: Option<PathBuf>,
     settings: seq::rule::Given,
 }
 
@@ -159,6 +162,7 @@ impl Default for RawFlags {
             seats: None,
             defaults: None,
             qgap: false,
+            record: None,
             settings: seq::rule::Given::default(),
         }
     }
@@ -178,6 +182,7 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
         "--out" => raw.out = Some(PathBuf::from(value)),
         "--defaults" => raw.defaults = Some(value.clone()),
         "--lists" => raw.lists = Some(PathBuf::from(value)),
+        "--record" => raw.record = Some(PathBuf::from(value)),
         "--self-check" => raw.self_check = Some(value.clone()),
         "--seats" => raw.seats = Some(parse_seats(value)?),
         "--report" => match value.as_str() {
@@ -243,5 +248,6 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         rule: read.source,
         seats,
         qgap: raw.qgap,
+        record: raw.record,
     })
 }
