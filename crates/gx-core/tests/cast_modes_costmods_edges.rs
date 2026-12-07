@@ -39,6 +39,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::PullCx;
 
@@ -249,8 +250,11 @@ impl Program for Book {
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         self.spell_of(r.checked_sub(200)?)
     }
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            faces: true,
+            ..Features::NONE
+        }
     }
     fn has_face_down_cast(&self, card: u16) -> bool {
         card == SHELL_BEAST

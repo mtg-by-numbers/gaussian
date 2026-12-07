@@ -32,6 +32,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static, layout};
 use gx_view::chars::kw;
 
@@ -246,8 +247,12 @@ impl Program for Book {
             _ => layout::NORMAL,
         }
     }
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            faces: true,
+            flex_mana: true,
+            ..Features::NONE
+        }
     }
     fn has_face_down_cast(&self, card: u16) -> bool {
         card == MORPH_ANGEL
@@ -271,9 +276,6 @@ impl Program for Book {
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         let k = r.checked_sub(ROUTINES)?;
         self.ability_of(k / 8, (k % 8) as u8)
-    }
-    fn has_flex_mana(&self) -> bool {
-        true
     }
     fn has_restricted_mana(&self) -> bool {
         true
