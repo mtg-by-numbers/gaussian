@@ -1,7 +1,7 @@
 # The same card with one quest counter, attacking with a second creature: two attackers against one counter, so the ability triggers. While it waits on the stack the second creature is destroyed and leaves combat. The intervening "if" is checked again as it resolves, now one attacker against one counter and false, so the ability does nothing (CR 603.4, 608.2a).
 scenario a-count-versus-counters-condition-is-checked-again-on-resolution
-cites 603.4
-source cr-rule 603.4
+cites 608.2a
+source cr-rule 608.2a
 seats 4
 format commander
 tag trigger flow oracle multiplayer

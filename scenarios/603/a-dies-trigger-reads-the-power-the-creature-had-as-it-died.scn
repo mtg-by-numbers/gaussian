@@ -1,6 +1,6 @@
 # A real card (Oracle id 4658ae19-..., "When this creature dies, if its power was 3 or greater, create a 2/2 black Zombie Berserker creature token"): the intervening "if" reads the creature's power as it last existed on the battlefield (CR 603.10a, 603.4, 608.2h). Its 2/2 body with a +1/+1 counter has power 3 as it dies, so the ability triggers and, checked again as it resolves against the same last-known power, makes the token. The copy without a counter has power 2, so nothing triggers. Four seats.
 scenario a-dies-trigger-reads-the-power-the-creature-had-as-it-died
-cites 603.4 603.10a
+cites 603.4
 source cr-rule 603.4
 seats 4
 format commander

@@ -14,6 +14,8 @@ def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
 tape shuffle p1 5 4 3 2 1
 card p1 battlefield "Survey Wagon" as @wagon
 card p1 battlefield "Ash Bear" as @bear
+card p1 battlefield "Survey Wagon" as @wagon2
+card p1 battlefield "Ash Bear" as @bear2
 card p2 battlefield "Green Wood" x 2
 card p1 library "White Meadow" as @plains
 card p1 library "Filler Card" x 5
@@ -31,8 +33,15 @@ decision p1 choose
 
 [actions]
 p1 choose @bear
+p1 choose done
+p1 activate @wagon2 ability 0
+p1 choose @bear2
 
 [actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
 p1 pass
 p2 pass
 p3 pass
@@ -40,6 +49,7 @@ p4 pass
 
 [expect]
 has-type @wagon creature
+has-type @wagon2 creature
 
 [actions]
 p1 pass
@@ -47,6 +57,7 @@ p2 pass
 p3 pass
 p4 pass
 p1 attack @wagon p2
+p1 attack @wagon2 p3
 
 [expect]
 events TriggerPend 1
