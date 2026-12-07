@@ -64,3 +64,10 @@ pub const RETURN_FROM_GRAVEYARD: u8 = 37;
 /// 406.2): one `Choose` decision per card, each a card of that hand that
 /// passes the filter.
 pub const EXILE_FROM_HAND: u8 = 38;
+/// Not a part to pay: it marks that the effect reads the object the leg of kind
+/// `n >> 8` paid, as the number `n & 0xFF` (a [`crate::filter::prop`] code), and
+/// the engine writes that number into the ability's X as the object is paid
+/// (CR 400.7j, 602.2b, 608.2h): a discarded or exiled card's mana value or power
+/// as it was in its zone, a tapped creature's power as it was tapped. The
+/// leg paid is the one chosen leg of that kind in the cost.
+pub const RECORD_PAID: u8 = 40;

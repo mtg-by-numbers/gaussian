@@ -46,7 +46,7 @@ fn another(set: &ObjSet) -> bool {
 /// unless every read is `Expr::Of(p, ObjRef::Paid(k))` for one `p` and one
 /// `k`, part `k` is a sacrifice of count 1, and no mana part has `X`
 /// (CR 107.3c).
-pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<bool, Refusal> {
+pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
     let mask = paid_mask(body);
     if mask == 0 {
         return Ok(false);
@@ -55,8 +55,15 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<
         return Err("compile:paid object two reads".into());
     }
     let k = mask.trailing_zeros();
-    let Some(CostPart::Sacrifice { count: 1, set }) = cost.parts.get(k as usize) else {
-        return Err("compile:paid object non-sacrifice".into());
+    let part = cost.parts.get(k as usize);
+    let sacrifice = match part {
+        Some(CostPart::Sacrifice { count: 1, set }) => Some(set),
+        Some(
+            CostPart::Discard { count: 1, .. }
+            | CostPart::TapUntapped { count: 1, .. }
+            | CostPart::Move { count: 1, .. },
+        ) => None,
+        _ => return Err("compile:paid object non-sacrifice".into()),
     };
     // CR 107.3c: an `{X}` in the cost is chosen on announcement, so it can
     // never be the sacrificed object's power.
@@ -80,6 +87,9 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<
     let Some(l) = legs.get_mut(before) else {
         return Err("compile:paid object leg".into());
     };
+    let Some(set) = sacrifice else {
+        return record(paid_prop(body), before, legs);
+    };
     // The release nests "another" in the set's card-kind conjunction
     // (`AllOf([Permanent, AllOf([Type, Not(SameObject(Source))]))]`), which
     // `parts::leg` reads as a plain sacrifice; the compiled filter still
@@ -99,6 +109,36 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<
         (None, _) => return Err("compile:paid object two reads".into()),
         _ => return Err("compile:paid object prop".into()),
     };
+    Ok(true)
+}
+
+/// A discarded or exiled card's number, or a tapped creature's power (CR 400.7j,
+/// 602.2b): the paying leg at `at` stays as it is and a `RECORD_PAID` leg
+/// beside it makes the engine write the number as the object is paid. The
+/// leg's kind must be the cost's only one of that kind, since the record names
+/// the leg by kind. Any other leg or number refuses by name.
+fn record(p: Option<Prop>, at: usize, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
+    use gx_prog::filter::prop;
+    let Some(l) = legs.get(at) else {
+        return Err("compile:paid object leg".into());
+    };
+    let (kind, n) = (l.kind, l.n);
+    let code = match (kind, p) {
+        (leg::DISCARD | leg::DISCARD_RANDOM, Some(Prop::ManaValue)) => prop::MANA_VALUE,
+        (gx_prog::spell_legs::EXILE_FROM_GRAVEYARD, Some(Prop::ManaValue)) => prop::MANA_VALUE,
+        (leg::TAP_UNTAPPED | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD, Some(Prop::Power)) => {
+            prop::POWER
+        }
+        _ => return Err("compile:paid object prop".into()),
+    };
+    if n != 1 || legs.iter().filter(|l| l.kind == kind).count() != 1 {
+        return Err("compile:paid object leg kind".into());
+    }
+    legs.push(spell::Leg {
+        kind: gx_prog::spell_legs::RECORD_PAID,
+        n: u16::from(kind) << 8 | u16::from(code),
+        filter: gx_prog::filter::Filter::ANY,
+    });
     Ok(true)
 }
 

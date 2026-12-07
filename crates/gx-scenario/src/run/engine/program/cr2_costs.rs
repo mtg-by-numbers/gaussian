@@ -692,3 +692,13 @@ fn push_addl_leg(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> R
     });
     Ok(())
 }
+
+/// `cost record-paid LEG PROP` (CR 400.7j): the recording leg that makes the
+/// engine write the paid object's number as X, named by the paying leg's kind.
+pub(super) fn record_leg(kind: u8, prop: u8) -> Leg {
+    Leg {
+        kind: gx_prog::spell_legs::RECORD_PAID,
+        n: u16::from(kind) << 8 | u16::from(prop),
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}

@@ -259,8 +259,10 @@ pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
 /// with targets.
 pub(super) fn records_x(ab: &Ability<'_>) -> bool {
     ab.costs.iter().any(|l| {
-        matches!(l.kind, leg::X_MANA | spell_legs::LOYALTY_REMOVE_X)
-            || power_x::records(l.kind).is_some()
+        matches!(
+            l.kind,
+            leg::X_MANA | spell_legs::LOYALTY_REMOVE_X | spell_legs::RECORD_PAID
+        ) || power_x::records(l.kind).is_some()
     })
 }
 
@@ -387,7 +389,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
             // it is applied where the total is locked ([`reduce`]).
-            leg::REDUCE_EACH | leg::REDUCE_IF => {}
+            leg::REDUCE_EACH | leg::REDUCE_IF | spell_legs::RECORD_PAID => {}
             // CR 602.1b, 602.5: checked as the activation begins, so a
             // permanent a mana ability sacrifices later (`gone`) still counts.
             leg::REQUIRES_CONTROL => {
@@ -511,7 +513,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return pay_life(cx, f, src, seat, n, nx);
         }
         // CR 701.9b: no one chooses the cards.
-        leg::DISCARD_RANDOM => return random::pay(cx, f, seat, l, nx),
+        leg::DISCARD_RANDOM => return random::pay(cx, f, seat, (ab, l), nx),
         // CR 107.6: the source untaps.
         spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
@@ -533,6 +535,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         | leg::REQUIRES_SAME_NAME
         | leg::REDUCE_EACH
         | leg::REDUCE_IF
+        | spell_legs::RECORD_PAID
         | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
@@ -690,6 +693,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if !fits(cx, &l, seat, si) {
         return Err(StepError::OutOfRange);
     }
+    // CR 400.7j: the number a paid card or tapped creature hands the effect.
+    power_x::record_paid(cx, f, ab, &l, si)?;
     if tap::taps(l.kind) {
         return tap::pick(cx, f, (si, seat), &l, part);
     }

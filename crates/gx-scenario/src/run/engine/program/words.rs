@@ -608,6 +608,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 filter: Filter::ANY,
             }),
             LegWord::Sacrifice(n, fw) => object_leg(leg::SACRIFICE, *n, fw, ids, m),
+            LegWord::RecordPaid(k, p) => Ok(super::cr2_costs::record_leg(*k, *p)),
             LegWord::Discard(n, fw) => object_leg(leg::DISCARD, *n, fw, ids, m),
             LegWord::DiscardRandom(n) => Ok(random_leg(*n, m)),
             LegWord::SacrificeAnotherAsX(fw) => {
