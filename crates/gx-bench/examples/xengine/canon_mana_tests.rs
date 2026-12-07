@@ -65,6 +65,9 @@ const CARD_SAC: u16 = 17;
 /// A land that taps for one green unit "spend this mana only on spells" (class
 /// 8, spell use 1: any spell; CR 106.6).
 const CARD_ONLY_SPELLS: u16 = 18;
+/// A land with two `{T}` abilities of one unit each, one unrestricted and one
+/// spells-only: the restriction classes differ across its abilities.
+const CARD_CAVERN: u16 = 19;
 const SAC_SELF: [Leg; 1] = [Leg {
     kind: leg::SACRIFICE_SELF,
     n: 1,
@@ -223,7 +226,7 @@ impl Program for EdgeBook {
                 ..Face::default()
             },
             CARD_GLADE | CARD_SAC | CARD_ONLY_SPELLS | CARD_DUAL | CARD_COND | CARD_ISLE
-            | CARD_PAIR | CARD_SPLIT | CARD_BRANCH => Face {
+            | CARD_PAIR | CARD_SPLIT | CARD_BRANCH | CARD_CAVERN => Face {
                 types: types::LAND,
                 name,
                 ..Face::default()
@@ -343,6 +346,21 @@ impl Program for EdgeBook {
                     ops: &self.add_ops,
                     consts: &self.spells_const,
                     routine: 0x4200 + 2 * CARD_ONLY_SPELLS,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            (CARD_CAVERN, 0 | 1) => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: if i == 0 {
+                        &self.green_const
+                    } else {
+                        &self.spells_const
+                    },
+                    routine: 0x4200 + 2 * CARD_CAVERN + u16::from(i),
                     ..Spell::EMPTY
                 },
                 ..Ability::default()

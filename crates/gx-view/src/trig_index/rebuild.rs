@@ -206,7 +206,7 @@ fn add_program_triggers(
     src: u32,
     si: usize,
 ) -> Result<(), DeriveError> {
-    if !prog.has_triggers() {
+    if !prog.features().triggers {
         return Ok(());
     }
     // CR 113.6b: a trigger works from the battlefield, or from its

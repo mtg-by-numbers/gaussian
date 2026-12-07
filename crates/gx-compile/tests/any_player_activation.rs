@@ -30,6 +30,7 @@ fn card(any_player: bool, effect: Effect, tap: bool) -> Card {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![effect],
+                divided: None,
             },
         }],
         ..Card::default()

@@ -337,6 +337,9 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
         }
         Some(PlayerSet::One(p)) => Some((*p, true)),
         Some(PlayerSet::Opponents(p)) => Some((*p, false)),
+        Some(PlayerSet::OpponentsExcept(_)) => {
+            return Err("engine:opponents of another player".into());
+        }
     };
     Ok(ZoneSet {
         filter: Filter::AllOf(keep),

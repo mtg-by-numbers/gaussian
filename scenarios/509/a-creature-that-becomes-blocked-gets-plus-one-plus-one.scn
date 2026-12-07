@@ -1,0 +1,58 @@
+# "Whenever a creature you control becomes blocked, it gets +1/+1 until end of
+# turn" on a real card (Oracle id 11b12954-dd1b-4c50-8433-15d8c1a15e29, a 3/2)
+# acts on the creature the event names (CR 509.3c, 603.2): the card and a
+# vanilla 2/2 attack, and only the 2/2 is blocked, so only the 2/2 grows. The
+# unblocked card does not trigger and stays 3/2.
+# Four seats: the attack goes to p2.
+scenario a-creature-that-becomes-blocked-gets-plus-one-plus-one
+cites 509.3c
+source cr-rule 509.3c
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Pack Leader" oracle 11b12954-dd1b-4c50-8433-15d8c1a15e29
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Pack Leader" as @leader
+card p1 battlefield "Field Hound" as @bear
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @leader p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+stats @bear 2 2
+
+[actions]
+p2 block @hound @bear
+
+[expect]
+blocked @bear
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @bear 3 3
+stats @leader 3 2

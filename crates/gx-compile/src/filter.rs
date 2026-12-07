@@ -117,6 +117,8 @@ pub mod fills {
     pub const TRIGGER: u16 = operand_read::AT_TRIGGER;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
     pub const SCOPE: u16 = counters::AT_SCOPE;
+    /// A state trigger's condition on its own source (CR 603.8).
+    pub const STATE: u16 = counters::AT_STATE;
 }
 
 /// The refusal of "that player controls" (the triggering event's player, CR

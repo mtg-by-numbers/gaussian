@@ -17,7 +17,7 @@ use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
 use gx_ir::value::Value;
-use gx_prog::op::{Instr, Opcode};
+use gx_prog::op::{Arg, Instr, Opcode};
 
 fn count(k: Option<Counter>, o: ObjRef) -> Value {
     Value::Expr(Box::new(Expr::CountersOn(k, o)))
@@ -57,6 +57,7 @@ fn a_doubling_counts_then_adds() {
         let b = Body {
             targets: vec![creature()],
             effects: vec![add(o, count(Some(Counter::PlusOne), o))],
+            divided: None,
         };
         let ops = ops(&b);
         let at = |x| ops.iter().position(|&o| o == x);
@@ -78,12 +79,47 @@ fn the_lone_target_is_counted() {
             gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
             count(Some(Counter::PlusOne), ObjRef::Target(0)),
         )],
+        divided: None,
     };
     assert!(ops(&b).contains(&Opcode::CountCounters));
 }
 
+/// CR 122.1: "the number of counters on" an object, of no named kind, is one
+/// `COUNT_COUNTERS` of kind 0 (every kind), for the source and the lone
+/// target; a second target, which may have left, still refuses by name.
+#[test]
+fn a_count_of_every_kind_is_one_kind_zero_count() {
+    let st = Subtypes::default();
+    for o in [ObjRef::Source, ObjRef::Target(0)] {
+        let b = Body {
+            targets: vec![creature()],
+            effects: vec![Effect::GainLife(
+                gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
+                count(None, o),
+            )],
+        };
+        let r = compile(&b, &st).expect("compiles");
+        let zero = r.ops.iter().any(|&op| {
+            Instr::decode(op)
+                .is_ok_and(|i| i.op == Opcode::CountCounters && i.args[2] == Arg::Imm(0))
+        });
+        assert!(zero, "{o:?}: a kind-0 count");
+    }
+    let b = Body {
+        targets: vec![creature(), creature()],
+        effects: vec![Effect::GainLife(
+            gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
+            count(None, ObjRef::Target(1)),
+        )],
+    };
+    assert_eq!(
+        compile(&b, &st).err().unwrap_or_default(),
+        "engine:counters as it last existed"
+    );
+}
+
 /// CR 608.2h: the source may have left before its ability resolves, and a
-/// count of every kind has no op: both refuse by name.
+/// second target may have left: the second refuses by name.
 #[test]
 fn other_reads_refuse() {
     let st = Subtypes::default();
@@ -91,6 +127,7 @@ fn other_reads_refuse() {
         let b = Body {
             targets: vec![creature()],
             effects: vec![add(ObjRef::Target(0), n)],
+            divided: None,
         };
         compile(&b, &st).err().unwrap_or_default()
     };
@@ -101,10 +138,8 @@ fn other_reads_refuse() {
         "",
         "the source's count compiles"
     );
-    assert_eq!(
-        refused(count(None, ObjRef::Target(0))),
-        "engine:count of every counter kind"
-    );
+    // CR 122.1: a count of every kind compiles for the lone target too (below).
+    assert_eq!(refused(count(None, ObjRef::Target(0))), "");
     // Two targets: the other may have left; the read refuses.
     let b = Body {
         targets: vec![creature(), creature()],
@@ -112,6 +147,7 @@ fn other_reads_refuse() {
             ObjRef::Target(1),
             count(Some(Counter::PlusOne), ObjRef::Target(0)),
         )],
+        divided: None,
     };
     assert_eq!(
         compile(&b, &st).err().unwrap_or_default(),
@@ -130,6 +166,7 @@ fn the_sources_own_leave_carries_its_counters() {
             ObjRef::Target(0),
             count(Some(Counter::PlusOne), ObjRef::Source),
         )],
+        divided: None,
     };
     let dies = |objects| TriggerEvent::ZoneChange {
         from: Some(Zone::Battlefield),

@@ -38,6 +38,7 @@ fn payment(from: ObjRef, counter: Option<Counter>, count: Value) -> Body {
                 otherwise: Vec::new(),
             },
         ],
+        divided: None,
     }
 }
 

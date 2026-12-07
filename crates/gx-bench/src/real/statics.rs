@@ -216,12 +216,16 @@ impl Statics {
                     parts: u8::try_from(s.parts.len()).map_err(|e| e.to_string())?,
                     // CR 604.3: a characteristic-defining ability works in
                     // every zone; every other static is the battlefield's.
+                    // CR 113.6b, 604.2: a static that says it works from its
+                    // owner's graveyard is that zone's alone.
                     zones: if s
                         .parts
                         .iter()
                         .any(|p| matches!(p.op, COp::SetPtCount(_) | COp::SetPowerCount(_)))
                     {
                         zone_bit::ALL
+                    } else if s.yard {
+                        zone_bit::GRAVEYARD
                     } else {
                         0
                     },

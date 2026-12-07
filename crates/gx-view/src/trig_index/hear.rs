@@ -69,7 +69,7 @@ pub(super) fn yard_source(
 fn stack_source(prog: &dyn Program, s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
     !gx_state::mutant::on("cast-spell-not-a-new-source")
         && s.stack_source == 0
-        && prog.has_triggers()
+        && prog.features().triggers
         && super::stack_rows::rows(prog, (s.card, s.face))
             .next()
             .is_some()

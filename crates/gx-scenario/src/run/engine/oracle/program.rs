@@ -15,6 +15,7 @@ use gx_prog::player_rule::PlayerRule;
 use gx_prog::spell::{
     Ability, Cond, FlexPip, ModePick, Pips, Spell, Timing, Trigger, tally::Clamp,
 };
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::ReplDef;
 
@@ -112,6 +113,19 @@ impl Program for OracleBook {
             .map(|s| self.mutate_spell(routine, 0, s))
     }
 
+    fn trigger_cond(&self, routine: u16) -> Cond {
+        let c = self.book.trigger_cond(routine);
+        // CR 603.8 (`StateTriggersIgnored`): a state row's condition never holds.
+        let state = self
+            .book
+            .trigger_by_routine(routine)
+            .is_some_and(|t| t.on == gx_prog::spell::On::State);
+        if state && self.mutation == Mutation::StateTriggersIgnored {
+            return Cond { kind: u8::MAX, ..c };
+        }
+        c
+    }
+
     fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
         if self.mutation == Mutation::Pb13b(mutant::pb13b::M::EntryCountersByOwner) {
             owner
@@ -145,6 +159,7 @@ impl Program for OracleBook {
         fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_triggers(&self) -> bool;
         fn has_flex_mana(&self) -> bool;
+        fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
         fn has_landwalk(&self) -> bool;
         fn basic_land_subtypes(&self) -> [u16; 5];
@@ -170,7 +185,6 @@ impl Program for OracleBook {
         fn up_to_targets(&self, routine: u16) -> u16;
         fn mode_pick(&self, routine: u16) -> ModePick;
         fn mode_history(&self, routine: u16) -> u8;
-        fn trigger_cond(&self, routine: u16) -> Cond;
         fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];
         fn has_hand_abilities(&self) -> bool;
         fn has_any_player_abilities(&self) -> bool;

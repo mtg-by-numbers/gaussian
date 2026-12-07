@@ -36,7 +36,8 @@
 //! resolving payment`), a move of a target (`engine:cost names a target`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
 //! a fixed number of one kind from the source (`engine:pay counters`), a sacrifice of a target or of
 //! the event group (`engine:cost sacrifice target`, `engine:cost sacrifice event group`: the frame
-//! reads neither); a leg the
+//! reads neither; a payment of one card milled this way is a pick instead,
+//! `pay_chosen`); a leg the
 //! activation cost refuses refuses as it.
 
 use super::{Compiled, Text};
@@ -263,6 +264,9 @@ fn ops(t: &Text<'_>) -> Vec<(u8, bool, u16)> {
 
 /// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(r) = super::pay_chosen::line(x, c, t) {
+        return r;
+    }
     pair(x, c, t, 0)
 }
 
@@ -384,6 +388,9 @@ pub(super) fn unless(x: &gx_ir::flow::Cond, t: &mut Text<'_>) {
     let gx_ir::flow::Cond::Paid(n) = x else {
         return;
     };
+    if t.chosen_pays.iter().any(|p| p.0 == usize::from(*n)) {
+        return;
+    }
     let Some(reg) = ops(t)
         .into_iter()
         .filter(|o| !o.1)
@@ -415,6 +422,12 @@ fn ops_ix(l: &str) -> Option<u16> {
 /// 118.12, 608.2c), for `Cond::Paid`: a copy of the payment's own.
 pub(super) fn cond(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     let _ = c;
+    // A payment made by a pick (`pay_chosen`) is named by its effect index.
+    if let Some(&(_, k)) = t.chosen_pays.iter().find(|p| p.0 == usize::from(n)) {
+        let d = t.reg()?;
+        t.lines.push(format!("MAX r{d}, r{k}, r{k}"));
+        return Ok(format!("r{d}"));
+    }
     let asks: Vec<u8> = ops(t).iter().filter(|o| !o.1).map(|o| o.0).collect();
     let Some(&k) = asks.get(usize::from(n)) else {
         return Err("compile:payment number".into());
