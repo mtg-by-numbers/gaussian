@@ -160,6 +160,11 @@ pub mod static_cond {
     /// printed types in exile (CR 607.2a, 611.3a): kept with `FULL_WALK` and
     /// decided by `chars::Walk::cond_holds` through `ce::linked::holds`.
     pub const LINKED_CREATURE_CARD: u8 = 15;
+    /// Applies only while the source's controller's this-turn tally
+    /// (`Program::static_cond_arg` `(id, n)`, the seat's `history` row) is at
+    /// least `n` (CR 611.3a, 500.4): kept with `FULL_WALK` and decided by
+    /// `chars::Walk::cond_holds`; a seat's tally facets moving walk it again.
+    pub const TURN_HISTORY: u8 = 16;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
     /// it but is not dynamic: its result never changes during a layer build.

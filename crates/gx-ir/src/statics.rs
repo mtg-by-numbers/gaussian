@@ -12,6 +12,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::arith::History;
 use crate::change::{Amount, Change};
 use crate::filter::{CardType, Filter, ObjSet};
 use crate::keyword::Keyword;
@@ -97,6 +98,12 @@ pub enum StaticCond {
         /// The least count.
         n: u8,
     },
+    // M1P-5c (#2365): a this-turn tally of the controller.
+    /// Applies only while the static's controller's this-turn tally of the
+    /// history is at least `n` ("as long as two or more nonland permanents
+    /// entered the battlefield under your control this turn", celebration;
+    /// CR 611.3a, 500.4, 110.1): read from the seat's tally row at each walk.
+    TurnHistory(History, u8),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

@@ -89,6 +89,7 @@ macro_rules! layout {
                     },
                     seats: &self.seats,
                     seat_facts: &self.seat_facts,
+                    history: &self.history,
                     cmd_damage: self.cmd_damage.as_flattened(),
                     left: self.header.seat_fields[LEFT_AT],
                     active: self.header.seat_fields[ACTIVE_AT],

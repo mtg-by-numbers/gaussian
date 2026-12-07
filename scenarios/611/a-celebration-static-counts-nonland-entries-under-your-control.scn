@@ -1,0 +1,68 @@
+# A static that applies "as long as two or more nonland permanents entered the
+# battlefield under your control this turn" is checked against the turn's
+# entries all the time (CR 611.3a, 500.4): a real creature (Oracle id
+# 68f7d1bf-48c7-483e-b17f-a60008854b46, a 3/1) gets +0/+2 once the second one
+# enters. A land entering is no nonland permanent, and a permanent entering
+# under an opponent's control is no entry of its controller's; neither moves
+# the count. Four seats: the count is the controller's own.
+scenario a-celebration-static-counts-nonland-entries-under-your-control
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle history multiplayer
+def "Party Rodent" oracle 68f7d1bf-48c7-483e-b17f-a60008854b46
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Cinder Vault" oracle 690c7f8e-fea2-4920-afa7-02ff120701a1
+
+[setup]
+card p1 battlefield "Party Rodent" as @rodent
+card p1 library "Filler Bear" as @urn1
+card p1 library "Filler Bear" as @urn2
+card p1 library "Cinder Vault" as @plot
+card p3 library "Filler Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# No entry yet.
+[expect]
+power @rodent 3
+toughness @rodent 1
+
+# One nonland permanent of its controller's entered: not two yet.
+[actions]
+p1 op MOVE @urn1 battlefield
+
+[expect]
+zone @urn1 battlefield
+toughness @rodent 1
+
+# A land entering is no nonland permanent.
+[actions]
+p1 op MOVE @plot battlefield
+
+[expect]
+zone @plot battlefield
+toughness @rodent 1
+
+# A permanent entering under another seat's control is no entry of its
+# controller's.
+[actions]
+p1 op MOVE @theirs battlefield
+
+[expect]
+zone @theirs battlefield
+toughness @rodent 1
+
+# The second nonland permanent of its controller's: two or more.
+[actions]
+p1 op MOVE @urn2 battlefield
+
+[expect]
+zone @urn2 battlefield
+power @rodent 3
+toughness @rodent 3
