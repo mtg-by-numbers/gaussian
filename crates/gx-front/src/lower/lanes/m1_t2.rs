@@ -284,7 +284,8 @@ fn cards_in(left: &Value, cmp: Cmp, v: i32) -> Option<Result<ActCond, Refusal>> 
 
 /// The filter the leg counts with: the controller and "permanent" leaves are
 /// the leg's own (it counts the activator's phased-in permanents), and the
-/// rest is only a card type, a subtype, a colour or a fixed power test, joined
+/// rest is only a card type, a subtype, a colour, a supertype (or its
+/// negation, "nonbasic") or a fixed power test, joined
 /// by `AllOf` or `AnyOf` (anything else the leg could not test).
 pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
     let f = match f {
@@ -304,7 +305,7 @@ pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
     Ok(f)
 }
 
-/// Whether `f` holds only the leaves the `REQUIRES_CONTROL` leg tests.
+/// Whether `f` holds only the leaves the `REQUIRES_CONTROL` and `REDUCE_IF` legs test.
 fn only_testable(f: &Filter) -> Result<(), Refusal> {
     /// The leaves the leg tests; "another" is the source-exclusion atom
     /// (CR 109.2), which the leg's filter carries.
@@ -313,8 +314,12 @@ fn only_testable(f: &Filter) -> Result<(), Refusal> {
             Filter::Type(_)
             | Filter::Subtype(_)
             | Filter::Colour(_)
+            | Filter::Supertype(_)
             | Filter::Compare(Prop::Power, Cmp::Ge, Num::Fixed(_)) => true,
-            Filter::Not(inner) => matches!(**inner, Filter::SameObject(ObjRef::Source)),
+            // "Nonbasic" is a negated supertype (CR 205.4, 109.2).
+            Filter::Not(inner) => {
+                matches!(**inner, Filter::SameObject(ObjRef::Source) | Filter::Supertype(_))
+            }
             _ => false,
         }
     }

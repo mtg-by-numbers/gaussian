@@ -62,7 +62,12 @@ impl<P: Program> CanonSession<'_, P> {
         match ckind {
             Some(choose::kind::DAMAGE) => self.encode_numbers(codes, act::NUMBER),
             Some(choose::kind::OBJECT) => self.encode_picks(codes, OBJECT_BASE),
-            Some(choose::kind::COLOUR) => self.encode_numbers(codes, act::MODE),
+            // A colour, one of a resolving instruction's numbered options
+            // (CR 608.2d, 700.2) or a word (CR 614.1c): the follower's
+            // enumerated ask, its ordinal as a mode.
+            Some(choose::kind::COLOUR | choose::kind::OPTION | choose::kind::WORD) => {
+                self.encode_numbers(codes, act::MODE)
+            }
             Some(choose::kind::TYPE) => self.encode_types(codes),
             _ => {
                 self.stop_with(ExceptionClass::Unencodable, "unsupported plain choose");

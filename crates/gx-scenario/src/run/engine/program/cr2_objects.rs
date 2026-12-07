@@ -79,6 +79,18 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "opponent-sacrifices",
         on: |_| (On::Sacrifice, seat::OPPONENT),
     },
+    // "Whenever a permanent becomes the target of a spell or ability an
+    // opponent controls" (CR 603.2, 115.1): the row's seat is the targeting
+    // spell or ability's controller.
+    TriggerWord {
+        name: "targeted-by-opponent",
+        on: |_| (On::BecomesTarget, seat::OPPONENT),
+    },
+    // "... a spell or ability you control" (CR 603.2, 115.1).
+    TriggerWord {
+        name: "targeted-by-you",
+        on: |_| (On::BecomesTarget, seat::YOU),
+    },
 ];
 
 /// The `objects` lane's part of def `i`'s row.

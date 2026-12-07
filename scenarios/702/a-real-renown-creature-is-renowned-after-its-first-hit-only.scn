@@ -1,0 +1,59 @@
+# Four seats. A real creature (Oracle id 40999aa6-6424-42e4-9d47-33bee6bbb886)
+# with renown 1: when it deals combat damage to a player and is not renowned,
+# it gets a +1/+1 counter and becomes renowned (CR 702.112a, 702.112b). It
+# hits seat 2 and grows; on a later turn it hits seat 3 and, being renowned,
+# gets nothing more (CR 702.112a, 603.4).
+scenario a-real-renown-creature-is-renowned-after-its-first-hit-only
+cites 702.112a 702.112b
+source cr-rule 702.112a
+seats 4
+format commander
+tag combat keyword trigger designation oracle multiplayer
+def "Stand-in Duelist" oracle 40999aa6-6424-42e4-9d47-33bee6bbb886
+
+[setup]
+card p1 battlefield "Stand-in Duelist" as @duelist
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[expect]
+not-renowned @duelist
+power @duelist 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @duelist p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+renowned @duelist
+power @duelist 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @duelist p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+life p3 36
+renowned @duelist
+power @duelist 4

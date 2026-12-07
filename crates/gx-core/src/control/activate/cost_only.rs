@@ -49,6 +49,17 @@ pub(crate) fn ready_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     super::flex::pays(cx, seat, slot, ab, &mut super::afford::Afford::new())
 }
 
+/// Whether a cost of `ab` takes its own source away and `src` is no longer
+/// that object (CR 400.7: it left, so it is a new object): such a cost cannot
+/// be paid, whoever asks (a resolving trigger whose source was exiled).
+pub(crate) fn source_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: gx_state::store::ObjRef,
+    ab: &Ability<'_>,
+) -> bool {
+    super::costs::removes_self(ab) && gx_state::store::resolve(cx.g.regions().slots, src).is_none()
+}
+
 /// The synthetic cost ability of the cost-only frame `f`.
 pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,

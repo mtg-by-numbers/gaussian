@@ -270,6 +270,9 @@ pub struct StaticRow {
     /// The filter a `CONTROLS_AT_LEAST` count tests past its type mask: "as
     /// long as you control a [filter]" (CR 611.3a, 109.4; [`gate`]).
     pub cond_filter: Option<gx_prog::filter::Filter>,
+    /// Whether this static works from its owner's graveyard instead of the
+    /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
+    pub yard: bool,
 }
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
@@ -726,16 +729,16 @@ pub fn row_with(
     // `act::entering::remove_all`), so that scope may not count them.
     counter_site(&sc, &parts)?;
     let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags)?;
-    let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
     let cond_filter = match &s.cond {
         Some(StaticCond::ControlsWhere { filter, .. }) => Some(gate::filter(filter, &parts, st)?),
         _ => None,
     };
     Ok(StaticRow {
+        ascend: cond == cond::TEN_PERMANENTS && parts.is_empty(),
         parts,
         cond,
         arg,
-        ascend,
         cond_filter,
+        yard: false,
     })
 }

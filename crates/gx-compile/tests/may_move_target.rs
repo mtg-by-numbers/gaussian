@@ -35,6 +35,7 @@ fn enters(effects: Vec<Effect>) -> Card {
                     players: Players::All,
                 }],
                 effects,
+                divided: None,
             },
         }],
         ..Card::default()

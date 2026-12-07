@@ -168,6 +168,7 @@ fn chosen_mana_is_code_seven() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::AddMana(vec![(Mana::Chosen, 1)])],
+                divided: None,
             },
         }],
         ..Card::default()

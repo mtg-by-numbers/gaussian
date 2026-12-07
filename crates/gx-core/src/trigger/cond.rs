@@ -64,6 +64,47 @@ fn compare(n: i32, c: u8, value: i16) -> bool {
     }
 }
 
+/// Whether `n cmp m` holds for two counts.
+fn compare_counts(n: i32, c: u8, m: i32) -> bool {
+    match c {
+        cmp::EQ => n == m,
+        cmp::NE => n != m,
+        cmp::LT => n < m,
+        cmp::LE => n <= m,
+        cmp::GT => n > m,
+        cmp::GE => n >= m,
+        _ => false,
+    }
+}
+
+/// Whether [`cond::COUNT_VS_EVENT`] holds (CR 603.4, 603.2): the one filter
+/// counted with the event's seat as "you" against the same with the
+/// controller (`cx`'s). Engine point: the event's seat is the controller.
+fn count_vs_event<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    cx: &FilterCx,
+    ev: Option<&Event>,
+) -> bool {
+    let Some(s) = event_seat(g, v, ev) else {
+        return false;
+    };
+    let seat = if gx_state::mutant::on("count-vs-reads-controller") {
+        cx.controller
+    } else {
+        s
+    };
+    let theirs = FilterCx {
+        controller: seat,
+        ..*cx
+    };
+    let n = tally(g, v, prog, &c.filter, &theirs, false);
+    let m = tally(g, v, prog, &c.filter, cx, false);
+    compare_counts(n, c.cmp, m)
+}
+
 /// Whether the gift was promised for the source (CR 702.174b, 603.4): a fact
 /// of the source, live or kept when it departed (D-ARCH1).
 fn gift_promised<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
@@ -423,13 +464,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
             si.and_then(|si| chars::get(&v, usize::from(si)))
                 .is_some_and(|e| {
-                    let k = chars::candidate(
-                        prog,
-                        &e,
-                        source,
-                        &c.filter,
-                        si.and_then(|si| g.regions().slots.get(usize::from(si))),
-                    );
+                    let r = g.regions();
+                    let slot = si.and_then(|si| r.slots.get(usize::from(si)));
+                    let mut k = chars::candidate(prog, &e, source, &c.filter, slot);
+                    // CR 122.1: a count of counters reads the store's cells.
+                    chars::fill_counters(&mut k, &c.filter, r.counter_spill, slot);
                     pf::test(&c.filter, &k, &cx)
                 })
         }
@@ -462,6 +501,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             };
             compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value)
         }),
+        // CR 603.4, 603.2: "that player" against the controller, the one
+        // filter read with each as "you". Engine point: the event's seat is
+        // counted as the controller.
+        cond::COUNT_VS_EVENT => count_vs_event(g, &v, prog, c, &cx, ev),
         cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
         // CR 607.2m, 614.12b: an ability anchored to a word functions only
         // while its object's word choice is that word (CR 607.2f). The mark

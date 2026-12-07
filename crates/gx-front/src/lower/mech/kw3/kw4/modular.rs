@@ -75,6 +75,7 @@ fn modular(n: i16) -> Vec<Ability> {
                 players: Default::default(),
             }],
             effects: vec![effect],
+            divided: None,
         },
     };
     vec![enter, dies]

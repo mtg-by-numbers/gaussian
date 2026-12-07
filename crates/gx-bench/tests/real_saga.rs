@@ -294,6 +294,7 @@ fn the_real_program_serves_read_ahead() {
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(1),
             )],
+            divided: None,
         },
     };
     let mk = |ahead: bool| {

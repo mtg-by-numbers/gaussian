@@ -300,8 +300,18 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Ok(Flow::Continue);
     };
     cx.pull(gx_view::derive::ViewId::Chars)?;
-    if !activate::cost_only::ready(cx, seat, src.slot, &ab)? {
+    let gone = activate::cost_only::source_gone(cx, src, &ab);
+    if gone || !activate::cost_only::ready(cx, seat, src.slot, &ab)? {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+        // Engine point (CR 400.7): a payment that moves a source that left
+        // counts as made, though nothing moved.
+        if gone && gx_state::mutant::on("pay-moves-gone-source") {
+            cx.set(
+                f.at as usize + offset_of!(FrameResolve, regs) + 4 * usize::from(reg),
+                4,
+                1,
+            )?;
+        }
         return Ok(Flow::Continue);
     }
     // CR 118.8, 118.12: the first option of a mandatory `OneOf` asks only when

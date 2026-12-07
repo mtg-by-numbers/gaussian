@@ -39,6 +39,7 @@ fn id(h: History) -> Result<u16, Refusal> {
         History::Draws => Ok(tally::DRAWS),
         History::LeftBattlefield => Ok(tally::LEFT_BATTLEFIELD),
         History::CreatureLeftBattlefield => Ok(tally::CREATURE_LEFT_BATTLEFIELD),
+        History::CreatureDiedControlled => Ok(tally::CREATURE_DIED_CONTROLLED),
         History::Attacked => super::raid::not_built(),
     }
 }
@@ -55,7 +56,9 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
             Err("engine:creatures died by one player".into())
         }
         PlayerSet::One(r) => Ok((tally, Some(*r))),
-        PlayerSet::Opponents(_) => Err("engine:turn history over opponents".into()),
+        PlayerSet::Opponents(_) | PlayerSet::OpponentsExcept(_) => {
+            Err("engine:turn history over opponents".into())
+        }
     }
 }
 
