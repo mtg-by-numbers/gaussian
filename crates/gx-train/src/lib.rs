@@ -24,6 +24,7 @@
 
 pub mod input;
 pub mod layer;
+pub mod net;
 pub mod param;
 pub mod quant;
 
