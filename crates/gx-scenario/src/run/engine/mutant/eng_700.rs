@@ -22,6 +22,12 @@ group! {
     /// attacker, not every declared attacker passing the filter (CR 508.3a,
     /// 603.2c).
     AttackGroupLeaderOnly,
+    /// A "becomes blocked" trigger's group names no attacker, so "it" or "that
+    /// creature" in its routine is nothing (CR 509.3c, 603.2).
+    BlockedGroupUnnamed,
+    /// A creature that dies is not tallied for the seat that controlled it:
+    /// "a creature died under your control this turn" never holds (CR 700.4).
+    CreatureDiedControlledUntallied,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +36,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LifelinkPerRecipient, "lifelink-per-recipient"),
     (M::CreatureLeftUntallied, "creature-left-untallied"),
     (M::AttackGroupLeaderOnly, "attack-group-leader-only"),
+    (M::BlockedGroupUnnamed, "blocked-group-unnamed"),
+    (
+        M::CreatureDiedControlledUntallied,
+        "creature-died-controlled-untallied",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -57,6 +68,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "one-treasure-for-each-attacking-dinosaur-and-none-for-others",
         ],
     ),
+    (
+        M::BlockedGroupUnnamed,
+        &["509.3c"],
+        &["a-creature-that-becomes-blocked-gets-plus-one-plus-one"],
+    ),
+    (
+        M::CreatureDiedControlledUntallied,
+        &["603.4"],
+        &["an-end-step-trigger-reads-only-a-creature-that-died-under-your-control"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -65,4 +86,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifelinkPerRecipient, "gx-core::replace::lifelink"),
     (M::CreatureLeftUntallied, "gx-core::act::tally"),
     (M::AttackGroupLeaderOnly, "gx-core::trigger::group"),
+    (M::BlockedGroupUnnamed, "gx-core::trigger"),
+    (M::CreatureDiedControlledUntallied, "gx-core::act::tally"),
 ];

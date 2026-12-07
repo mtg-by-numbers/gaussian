@@ -167,6 +167,11 @@ pub enum PlayerSet {
     All,
     /// Every opponent of a player (in a free-for-all game, every other seat, 102.3).
     Opponents(PlayerRef),
+    // D-LABEL (m1c other-opp)
+    /// Every opponent of the ability's controller except one player: "each
+    /// opponent other than that player" (CR 102.3, 603.2). The player is
+    /// read once, when the set is used.
+    OpponentsExcept(PlayerRef),
 }
 
 /// Whose object a filter names, relative to the ability's controller.

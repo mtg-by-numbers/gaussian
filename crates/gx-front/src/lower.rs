@@ -434,6 +434,7 @@ fn intrinsic(card: &mut Card) {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::AddMana(vec![(m, 1)])],
+                divided: None,
             },
         });
     }

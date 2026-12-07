@@ -446,7 +446,10 @@ impl<P: Program> CanonSession<'_, P> {
         let Some(first) = m.first else {
             return Some(());
         };
-        if y.proved() {
+        // A source whose abilities each prove one yield but differ in
+        // restriction class has no one `rest` for a flex candidate: read each
+        // ability as an alternative, as a multi source does (CR 106.6, 605.3a).
+        if y.proved() || (m.multi && !m.units && y.all_proved()) {
             return self.push_proved(m.slot, y, out, n, multi);
         }
         let obj_ref = self.refs.ref_of(self.g, m.slot)?;

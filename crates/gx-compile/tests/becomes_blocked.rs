@@ -21,6 +21,7 @@ fn body(effects: Vec<Effect>) -> Body {
     Body {
         targets: Vec::new(),
         effects,
+        divided: None,
     }
 }
 
@@ -50,4 +51,24 @@ fn becomes_blocked_with_an_intervening_if_refuses() {
         r.err(),
         Some("engine:becomes blocked with a condition".to_owned())
     );
+}
+
+/// CR 509.3c, 603.2: the declaration of blockers names the attacker, so a
+/// routine that reads "it" or "that creature" (the event group) compiles, as a
+/// group of that one attacker.
+#[test]
+fn a_routine_reading_the_blocked_creature_compiles_with_a_group_row() {
+    use gx_ir::filter::ObjSet;
+    let read = Effect::AddCounters {
+        on: ObjSet::EventGroup,
+        counter: gx_ir::effect::Counter::PlusOne,
+        count: Num::Fixed(1),
+    };
+    let ev = TriggerEvent::BecomesBlocked(Filter::Type(gx_ir::filter::CardType::Creature));
+    let row = layout::trigger_row(&ev, &body(vec![read]), &Subtypes::default())
+        .expect("the group read compiles");
+    assert_eq!(row.on, On::BlockersDeclared);
+    assert_ne!(row.this & gx_prog::spell::this::GROUP, 0);
+    assert_eq!(row.this & gx_prog::spell::this::BATCH, 0);
+    assert_eq!(row.cond.kind, cond::EVENT_N);
 }

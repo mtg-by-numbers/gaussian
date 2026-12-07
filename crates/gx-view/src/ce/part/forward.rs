@@ -79,6 +79,9 @@ macro_rules! forward_program {
         fn has_flex_mana(&$s) -> bool {
             $inner.has_flex_mana()
         }
+        fn features(&$s) -> $crate::ce::part::features::Features {
+            $inner.features()
+        }
         fn has_mana_trigger(&$s) -> bool {
             $inner.has_mana_trigger()
         }
@@ -219,6 +222,9 @@ macro_rules! forward_program {
         }
         fn morph_cost(&$s, card: u16) -> Option<gx_prog::spell::Pips> {
             $inner.morph_cost(card)
+        }
+        fn morph_flex(&$s, card: u16) -> &[gx_prog::spell::Leg] {
+            $inner.morph_flex(card)
         }
         fn has_madness(&$s) -> bool {
             $inner.has_madness()

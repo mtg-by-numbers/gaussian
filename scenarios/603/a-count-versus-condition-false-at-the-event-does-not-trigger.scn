@@ -1,0 +1,32 @@
+# The same card: p2 controls one creature, as many as p1's one, not more. The intervening "if" is false when the end step begins, so the ability does not trigger at all (CR 603.4).
+scenario a-count-versus-condition-false-at-the-event-does-not-trigger
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow oracle multiplayer
+def "Parity Keeper" oracle 49b9a3ac-d245-431a-bf40-64d1b8dc2b91
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Parity Keeper"
+card p2 battlefield "Ash Bear"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 end
+
+[expect]
+decision p2 priority end
+events TriggerPend 0
+tokens p1 0

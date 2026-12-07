@@ -38,6 +38,10 @@ type trigPlan struct {
 	base    int         // len(Stack) when the order was asked: placement j sits at Stack[base+j]
 	answers [][]trigAns // per placement, its asks in order
 	next    []int       // real asks answered so far, per placement
+	// alive[j] is whether placement j stays on the stack once the order is
+	// submitted: a trigger with no legal target is removed as it is put (CR
+	// 603.3d), so the view must not show it on the stack (gaussian does not).
+	alive []bool
 
 	// While a placed trigger's ask is posed on the clone: choose records
 	// instead of submitting, and purpose names src (canon.go).
@@ -122,6 +126,59 @@ func placedAsk(g *state.Game, base int, d *decision.Decision) (int, state.ObjID)
 	return -1, 0
 }
 
+// placedSurvives reports whether placement j of the order full stays on g's
+// stack above base. The placements are stacked in order, each by its source; one
+// removed as it is put (no legal target, CR 603.3d) leaves no entry, which shows
+// only when a later placement of the order is stacked after the gap. A trigger
+// gorge has not put yet (it puts one at a time while it asks for targets or
+// modes) is not known removed, so it stays listed.
+func placedSurvives(g *state.Game, base int, d *decision.Decision, full []int, j int) bool {
+	if base > len(g.Stack) || j >= len(full) {
+		return true
+	}
+	pos := base
+	matched := make([]bool, len(full))
+	for k := range full {
+		if pos >= len(g.Stack) {
+			break
+		}
+		if o := g.Obj(g.Stack[pos]); o != nil && state.StackKindOf(g, o) == state.StackKindTriggered && o.Source == d.Options[full[k]].Obj {
+			matched[k] = true
+			pos++
+		}
+	}
+	if matched[j] {
+		return true
+	}
+	for k := j + 1; k < len(full); k++ {
+		if matched[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// placedAlive counts the first n placements of the open trigger-order plan that
+// stay on the stack.
+func (c *canonGame) placedAlive(n int) int {
+	v, ok := trigPlans.Load(c)
+	if !ok {
+		return n
+	}
+	s := v.(*trigPlanSet)
+	if len(s.plans) == 0 {
+		return n
+	}
+	alive := s.plans[len(s.plans)-1].alive
+	cnt := 0
+	for k := 0; k < n; k++ {
+		if k >= len(alive) || alive[k] {
+			cnt++
+		}
+	}
+	return cnt
+}
+
 // optsPrint fingerprints d's options, so a recorded answer is replayed only on
 // the ask it was made for.
 func optsPrint(d *decision.Decision) uint64 {
@@ -150,11 +207,13 @@ func (c *canonGame) planPlacement(d *decision.Decision, p *trigPlan, order, rema
 	j := len(order) - 1
 	p.answers = append(p.answers, nil)
 	p.next = append(p.next, 0)
+	p.alive = append(p.alive, true)
 	full := append(append(make([]int, 0, len(order)+len(remaining)), order...), remaining...)
 	ce := c.e.Clone()
 	if err := ce.Submit(decision.Intent{Seq: d.Seq, Player: d.Player, Choices: full}); err != nil {
 		return
 	}
+	p.alive[j] = placedSurvives(ce.G, p.base, d, full, j)
 	used := make([]int, j+1)
 	for n := 0; n < maxTrigPlanAsks && !c.stopped; n++ {
 		pd := ce.Pending()

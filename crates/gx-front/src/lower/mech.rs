@@ -43,6 +43,7 @@ use gx_ir::value::{Cmp, Value as Num};
 
 pub mod kw2;
 pub mod kw3;
+pub mod renown;
 
 /// The kinds this module lowers (added to the lowering's own list).
 pub const LOWERED: &[&str] = &[
@@ -60,7 +61,8 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 21] = [
+pub const MECHANICS: [&str; 22] = [
+    renown::NAME,
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -139,6 +141,7 @@ fn prowess() -> Ability {
                 }],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],
+            divided: None,
         },
     }
 }
@@ -377,6 +380,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                     counter: Counter::PlusOne,
                     count: Num::Fixed(1),
                 }],
+                divided: None,
             },
         }),
         "Fortify" => Ok(Ability::Keyword(Keyword::Fortify(c()?))),
@@ -418,6 +422,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                         ObjSet::One(ObjRef::Target(0)),
                         Destination::Hand,
                     )])],
+                    divided: None,
                 },
             })
         }
@@ -481,6 +486,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // bottom in a random order." The first link id is 0: the face's own
         // hideaway pair is the only one it prints.
         "Hideaway" => hideaway(x, &refused),
+        // CR 702.112a: renown N.
+        renown::NAME => renown::renown(x, &refused),
         _ => kw2::echo::mechanic(name, x).unwrap_or_else(|| Err(refused())),
     }
 }
@@ -506,6 +513,7 @@ fn hideaway(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal
         body: Body {
             targets: Vec::new(),
             effects: vec![Effect::Library(Box::new(Library::Hideaway { n, link: 0 }))],
+            divided: None,
         },
     })
 }
@@ -625,6 +633,7 @@ fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Re
                 who: PlayerRef::You,
                 face,
             })],
+            divided: None,
         },
     })
 }
@@ -662,6 +671,7 @@ fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusa
                 who: PlayerRef::You,
                 face,
             }))],
+            divided: None,
         },
     })
 }
@@ -709,6 +719,7 @@ fn reinforce(
                     counter: Counter::PlusOne,
                     count: Num::Fixed(n),
                 }],
+                divided: None,
             },
         },
     })))

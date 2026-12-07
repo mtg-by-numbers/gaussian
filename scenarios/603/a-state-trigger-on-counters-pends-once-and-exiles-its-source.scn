@@ -1,0 +1,51 @@
+# A real card (by Oracle id; the name here is invented): "when there are four
+# or more page counters on this, exile it; if you do, you gain 4 life" is a
+# state trigger (CR 603.8). Three counters are not enough. The fourth makes it
+# trigger; while that trigger waits on the stack a fifth counter does not make
+# it trigger again (CR 603.8), so the exile and the four life happen once.
+scenario a-state-trigger-on-counters-pends-once-and-exiles-its-source
+cites 603.8
+source cr-rule 603.8
+seats 4
+format duel
+tag trigger state oracle
+def "Paper Archive" oracle 800fb917-8898-4eba-9f94-aec6e9d75236
+
+[setup]
+card p1 battlefield "Paper Archive" counter page 3 as @archive
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @archive battlefield
+counter @archive page 3
+life p1 20
+
+[actions]
+p1 op ADD_COUNTERS @archive page 1
+p1 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 op ADD_COUNTERS @archive page 1
+p2 pass
+
+[expect]
+events TriggerPend 1
+counter @archive page 5
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @archive exile
+life p1 24

@@ -9,6 +9,9 @@
 //! type, a subtype or a fixed power remain), and any property other than
 //! `Names` refuses `shape:activation limits`. [`super::m1_t2`] hands the
 //! shape over from its `Compare` reading; this lane sets no hook of its own.
+//! Its [`KINDS`] name the two kinds of that shape, so the census's kind walk
+//! does not refuse a face for them; every other reader of an
+//! `Expr::LargestSharedGroup` still refuses it by name.
 
 use super::super::filter::{filter, scope};
 use super::Hooks;
@@ -19,7 +22,7 @@ use gx_ir::ability::ActCond;
 use gx_ir::filter::Zone;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &["Expr::LargestSharedGroup", "DistinctProperty::Names"];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.

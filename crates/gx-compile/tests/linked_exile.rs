@@ -30,6 +30,7 @@ fn exile_target() -> Ability {
             ObjSet::One(ObjRef::Target(0)),
             Destination::Exile,
         )],
+        divided: None,
     })
 }
 
@@ -45,6 +46,7 @@ fn return_linked(link: u8, d: Destination) -> Ability {
             },
             d,
         )],
+        divided: None,
     })
 }
 
@@ -123,6 +125,7 @@ fn the_unbuilt_uses_refuse() {
     let body = Body {
         targets: Vec::new(),
         effects: vec![this],
+        divided: None,
     };
     let got = face(vec![activated(body), return_linked(0, Destination::Hand)]).err();
     assert_eq!(got.as_deref(), Some("engine:linked exile of this object"));

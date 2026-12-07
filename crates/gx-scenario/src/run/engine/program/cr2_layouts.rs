@@ -117,10 +117,19 @@ pub(super) fn row(
     row.face_down_cast =
         d.cr2_layouts.morph.is_some() || mutation == Mutation::Cr2Layouts(M::FaceDownFromAnyCard);
     // CR 702.37e: the turn-up cost is the morph cost.
-    row.morph_cost = match &d.cr2_layouts.morph {
-        Some(m) => Some(super::pips(m, false)?),
-        None => None,
-    };
+    if let Some(m) = &d.cr2_layouts.morph {
+        // CR 107.4e, 602.2b: its hybrid and Phyrexian symbols are announced.
+        let (fixed, flex) = super::pips::spell_cost(m)?;
+        row.morph_cost = Some(fixed);
+        row.morph_legs = flex
+            .iter()
+            .map(|f| gx_prog::spell::Leg {
+                kind: gx_prog::spell::leg::FLEX_PIP,
+                n: f.pack(),
+                filter: gx_prog::filter::Filter::ANY,
+            })
+            .collect();
+    }
     // CR 201.4, 709.4a: `choose-name` poses `CHOOSE_VALUE r0, #0, ctx.controller`
     // and gains life equal to the chosen name id so scenarios observe the pick.
     if d.cr2_layouts.choose_name {

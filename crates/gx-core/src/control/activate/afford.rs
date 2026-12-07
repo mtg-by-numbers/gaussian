@@ -155,7 +155,7 @@ pub(super) fn ruled_out_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     // `potential_cells_only` answers `Ok(false)` at once for these programs.
     let prog = cx.env.derive.prog;
-    if prog.has_flex_mana() || prog.has_mana_trigger() || cx.env.restricted_mana {
+    if prog.features().flex_mana || prog.has_mana_trigger() || cx.env.restricted_mana {
         af.tried = true;
         return false;
     }

@@ -78,10 +78,12 @@ pub const fn mask_words(rows: usize) -> usize {
 
 /// A free mask with the first `rows` bits set (every row free).
 pub const fn free_mask<const W: usize>(rows: usize) -> [u32; W] {
+    assert!(rows <= 32 * W);
     let mut m = [0u32; W];
     let mut i = 0;
     while i < rows {
-        m[i / 32] |= 1 << (i % 32);
+        let w = crate::zone::pick(&m, i / 32, 0) | 1 << (i % 32);
+        crate::zone::put(&mut m, i / 32, w);
         i += 1;
     }
     m
@@ -373,14 +375,18 @@ macro_rules! layout {
                     let mut seats = [Seat::ZERO; N];
                     let mut i = 0;
                     while i < N {
-                        seats[i].team = i as u8;
-                        seats[i].range = 0xFF;
+                        if let Some((_, [seat, ..])) = seats.split_at_mut_checked(i) {
+                            seat.team = i as u8;
+                            seat.range = 0xFF;
+                        }
                         i += 1;
                     }
                     let mut counter_spill = [CounterCell::ZERO; S / 8];
                     let mut c = 0;
                     while c < S / 8 {
-                        counter_spill[c].next = END;
+                        if let Some((_, [cell, ..])) = counter_spill.split_at_mut_checked(c) {
+                            cell.next = END;
+                        }
                         c += 1;
                     }
                     // The LKI spill pool starts with every entry free, in
@@ -388,11 +394,9 @@ macro_rules! layout {
                     let mut lki_spill = [LkiSpill::ZERO; S / 8];
                     let mut k = 0;
                     while k < S / 8 {
-                        lki_spill[k].next = if k + 1 < S / 8 {
-                            k as u16 + 1
-                        } else {
-                            END
-                        };
+                        if let Some((_, [cell, ..])) = lki_spill.split_at_mut_checked(k) {
+                            cell.next = if k + 1 < S / 8 { k as u16 + 1 } else { END };
+                        }
                         k += 1;
                     }
                     Self {
@@ -555,9 +559,11 @@ macro_rules! layout {
                     if !zone::bit(&self.free, i) {
                         return Err(MoveError::NotFree);
                     }
-                    self.slots[i].card = card;
-                    self.slots[i].face = face;
-                    self.slots[i].set_owner(owner);
+                    if let Some(s) = self.slots.get_mut(i) {
+                        s.card = card;
+                        s.face = face;
+                        s.set_owner(owner);
+                    }
                     self.zone_move(slot, zone::NONE, to, pos, zone::Cause::Create)
                 }
 

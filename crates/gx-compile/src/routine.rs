@@ -76,11 +76,13 @@ mod m1z_8;
 mod m1z_9;
 mod modal;
 pub mod pay;
+mod pay_chosen;
 pub(in crate::routine) mod players;
 mod proliferate;
 mod put_counter;
 mod put_from_hand;
 pub(crate) mod reflexive;
+pub mod renowned;
 mod sacrifice;
 mod sacrifice_any;
 mod seam;
@@ -204,6 +206,9 @@ pub(crate) struct Text<'s> {
     /// True while a `Library::Search`'s found set in `s0` has not yet been
     /// consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
+    /// Each payment made by a pick among the cards a mill took
+    /// (`pay_chosen`): (effect index, register that says it was made).
+    pub(super) chosen_pays: Vec<(usize, u8)>,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -380,6 +385,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
+        Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } => attach::later(e, c, t)?,
     }
     Ok(())
@@ -490,7 +496,8 @@ pub(crate) fn trigger_members(
 /// Whether a trigger on `on` carries an event group of objects, from a batch or
 /// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
 /// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,
-/// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows, and, for a
+/// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows, the
+/// declaration-of-blockers `Act` (it names the attacker, CR 509.3c), and, for a
 /// damage row, the source or the recipient object its entry tests
 /// (`gx-core::trigger::dmgtrig::subject`; [`crate::dmgtrig::groups`] says which damage
 /// rows qualify).
@@ -515,6 +522,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::PhasesOut
         | On::Sacrifice
         | On::Damage
+        | On::BlockersDeclared
         | On::Unattached => true,
         On::Step(_)
         | On::Draw
@@ -523,10 +531,11 @@ pub fn carries_group(on: &On) -> bool {
         | On::ManifestDread
         | On::RingTempts
         | On::Unblocked
-        | On::BlockersDeclared
+        | On::BecomesTarget
         | On::ClassLevel
         | On::PlayerLoses
         | On::DamagePrevented
+        | On::State
         | On::Chapter => false,
     }
 }
@@ -582,6 +591,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         performed: arith::Performed::new(b),
         done: None,
         found_live: false,
+        chosen_pays: Vec::new(),
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the

@@ -104,6 +104,7 @@ gx_tests(
         "reflexive_trigger",
         "sacrifice_effect",
         "saga",
+        "shared_name",
         "source_cache",
         "split",
         "split_mechs",

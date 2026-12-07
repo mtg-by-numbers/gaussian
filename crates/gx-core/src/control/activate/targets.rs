@@ -258,7 +258,7 @@ pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 ) -> Result<(), StepError> {
     let raw = cx.read(f.at as usize + STACK_OBJ, 4) as u32;
     if raw != 0 {
-        crate::trigger::keyword::ward_on_targets(cx, ObjRef::from_u32(raw), seat)?;
+        crate::trigger::becomes_target::targeted(cx, ObjRef::from_u32(raw), seat)?;
     }
     Ok(())
 }

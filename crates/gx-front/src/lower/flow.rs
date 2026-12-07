@@ -232,6 +232,8 @@ fn tests_source(e: &Effect) -> bool {
             Cond::DuringStep(_) | Cond::ActivePlayerIs(_) | Cond::OpponentHistory(..) => false,
             // CR 702.30a: the source's echo-due mark.
             Cond::EchoDue => true,
+            // CR 702.112b: the source's renowned designation.
+            Cond::Renowned => true,
             Cond::Not(x) => cond(x),
             Cond::All(v) | Cond::Any(v) => v.iter().any(cond),
         }

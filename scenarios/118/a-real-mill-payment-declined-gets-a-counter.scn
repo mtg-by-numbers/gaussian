@@ -1,0 +1,72 @@
+# Four seats. A real creature (Oracle id 8d1a367a-542e-4b94-b466-c922c5fb717b):
+# when it enters its controller mills three cards, then may put a land card
+# from among them into their hand; if they don't, it gets a +1/+1 counter.
+# The chooser ends the pick list with none (CR 118.12: a payment may be
+# declined), so no card moves and the unpaid branch runs (CR 608.2c): the
+# counter. Cast again over a mill that took no land card, no payment can be
+# made, so there is nothing to choose and the counter comes at once.
+scenario a-real-mill-payment-declined-gets-a-counter
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Mill Pay Stand-in" oracle 8d1a367a-542e-4b94-b466-c922c5fb717b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Mill Pay Stand-in" as @elem
+card p1 hand "Mill Pay Stand-in" as @elem2
+card p1 library "Blue Shore" as @l1
+card p1 library "Ash Bear" as @c1
+card p1 library "Blue Shore" as @l2
+card p1 library "Ash Bear" as @c2
+card p1 library "Ash Bear" as @c3
+card p1 library "Ash Bear" as @c4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}{G}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @elem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+zone @l1 graveyard
+zone @l2 graveyard
+power @elem 2
+
+[actions]
+p1 cast @elem2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 graveyard
+zone @c3 graveyard
+zone @c4 graveyard
+power @elem2 2

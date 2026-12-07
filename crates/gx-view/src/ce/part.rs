@@ -12,6 +12,7 @@ pub use codes::{attach, case_gate, layout, linked, split, static_cond, zone_bit}
 
 mod face;
 pub use face::{Face, copy_val, face_down};
+pub mod features;
 mod forward;
 mod no_program;
 pub use no_program::NoProgram;
@@ -27,9 +28,12 @@ pub mod layer;
 pub mod level_src;
 mod printed;
 pub use printed::printed_counter;
+mod program;
 
 /// The program reads of `ce` and `chars` (F6): the one input besides the
-/// store, `derived` and `Scratch`.
+/// store, `derived` and `Scratch`. The trait body is assembled from the
+/// per-area groups under `program/` (invoked at its end) plus the methods
+/// below.
 pub trait Program {
     /// Face `face` of card `card`, layer 0.
     fn face(&self, card: u16, face: u8) -> Face;
@@ -67,8 +71,7 @@ pub trait Program {
     }
     /// The [`split`] bits of split card `card`: fuse (CR 702.102a), aftermath
     /// half (CR 702.127a). Split cards only; zero by default.
-    fn split_flags(&self, card: u16) -> u8 {
-        let _ = card;
+    fn split_flags(&self, _card: u16) -> u8 {
         0
     }
     /// Whether some card has an aftermath half (CR 702.127a); false by default.
@@ -111,9 +114,8 @@ pub trait Program {
         let _ = routine;
         None
     }
-    /// Whether any card of the program has a triggered ability: a flag the
-    /// program keeps, so a game with none never asks [`trigger`](Self::trigger)
-    /// per slot (`trig_index`'s rebuild and quiet test). False by default.
+    /// Whether any card has a triggered ability: a game with none never asks
+    /// [`trigger`](Self::trigger) per slot (`trig_index`'s rebuild). False by default.
     fn has_triggers(&self) -> bool {
         false
     }
@@ -124,10 +126,13 @@ pub trait Program {
     fn has_statics(&self) -> bool {
         true
     }
-    /// Whether any card has two or more `{T}`-only mana abilities (precomputed
-    /// so false counts only each source's first ability; 05 "Mana potential").
+    /// Whether a card has two or more `{T}`-only mana abilities (05 "Mana potential").
     fn has_flex_mana(&self) -> bool {
         false
+    }
+    /// The program-wide facts as one value, read by the engine; the old flags by default.
+    fn features(&self) -> features::Features {
+        features::Features::of(self)
     }
     /// Whether any card has a "tapped for mana" trigger (CR 106.12a,
     /// precomputed): false costs the tap-for-mana hook one flag test.
@@ -184,10 +189,9 @@ pub trait Program {
         let _ = (card, face);
         gx_prog::enter::Entry::NONE
     }
-    /// The loyalty number printed on face `face` of card `card` (CR 209.1,
-    /// 306.5b): the loyalty counters the face enters with, from the same
-    /// [`entry`](Self::entry) rows the entering path reads. 0 by default, and
-    /// for a face that enters with none.
+    /// The loyalty printed on face `face` of card `card` (CR 209.1, 306.5b): the
+    /// counters it enters with, from the same [`entry`](Self::entry) rows the
+    /// entering path reads. 0 by default, and for a face that enters with none.
     fn printed_loyalty(&self, card: u16, face: u8) -> i16 {
         printed_counter(self, card, face, crate::sba_cand::counter::LOYALTY)
     }
@@ -196,9 +200,9 @@ pub trait Program {
     fn printed_defense(&self, card: u16, face: u8) -> i16 {
         printed_counter(self, card, face, crate::sba_cand::counter::DEFENSE)
     }
-    /// The seat that puts the counters an entering object receives as it
-    /// enters (CR 122.6, 122.6a): the controller it enters under, named on the
-    /// counter row the entry stages, so "whenever you put counters" hears that player.
+    /// The seat that puts the counters an entering object receives (CR 122.6,
+    /// 122.6a): the controller it enters under, named on the counter row the
+    /// entry stages, so "whenever you put counters" hears that player.
     fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
         let _ = owner;
         ctl
@@ -235,9 +239,8 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// Whether some face changes what spells cost
-    /// ([`cost_mods`](Self::cost_mods)): a fact of the program, so casting
-    /// reads no modifier when false (the w10-costred brief fills it; CR 601.2f). False by default.
+    /// Whether some face changes what spells cost ([`cost_mods`](Self::cost_mods)):
+    /// casting reads no modifier when false (CR 601.2f). False by default.
     fn has_cost_mods(&self) -> bool {
         false
     }
@@ -247,9 +250,8 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// Whether any static's scope carries a program filter (computed when the
-    /// program is built). False keeps the layer walk on its five tests alone
-    /// (the w7-filters brief fills it).
+    /// Whether any static's scope carries a program filter (computed at build).
+    /// False keeps the layer walk on its five tests alone.
     fn has_part_filters(&self) -> bool {
         false
     }
@@ -365,8 +367,7 @@ pub trait Program {
     }
     /// Card `card`'s suspend: its time counters and the cost of the special
     /// action that exiles it with them (CR 702.62a, 116.2f). None by default.
-    fn suspend(&self, card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
-        let _ = card;
+    fn suspend(&self, _card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
         None
     }
     /// Whether some card has foretell (CR 702.143a). False by default.
@@ -374,8 +375,7 @@ pub trait Program {
         false
     }
     /// Card `card`'s foretell cost (CR 702.143a). None by default.
-    fn foretell_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
-        let _ = card;
+    fn foretell_cost(&self, _card: u16) -> Option<gx_prog::spell::Pips> {
         None
     }
     /// Whether some card has plot (CR 702.170a). False by default.
@@ -388,16 +388,19 @@ pub trait Program {
     }
     /// Whether card `card` may be cast face down for {3} (CR 708.4; morph,
     /// megamorph, disguise). False by default.
-    fn has_face_down_cast(&self, card: u16) -> bool {
-        let _ = card;
+    fn has_face_down_cast(&self, _card: u16) -> bool {
         false
     }
     /// The cost of turning card `card` face up when it is face down: its morph
     /// or disguise cost (CR 702.37e, 702.168a). None by default: a face-down
     /// card without one turns up for its mana cost (CR 701.40b, 701.58b).
-    fn morph_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
-        let _ = card;
+    fn morph_cost(&self, _card: u16) -> Option<gx_prog::spell::Pips> {
         None
+    }
+    /// The hybrid and Phyrexian symbols of `morph_cost`, as `FLEX_PIP` legs in
+    /// printed order (CR 107.4e, 602.2b). Empty by default.
+    fn morph_flex(&self, _card: u16) -> &[gx_prog::spell::Leg] {
+        &[]
     }
     /// Whether some face has madness (CR 702.35a): a fact of the program, so
     /// a batch looks for a madness exile only when it is true. False by default.
@@ -504,98 +507,11 @@ pub trait Program {
         let _ = (card, face);
         false
     }
-    /// Whether any face has Class level-gated abilities or level-up bars (CR 717.2a).
-    fn has_class_levels(&self) -> bool {
-        false
-    }
-    /// Minimum Class level (`0`/`1` = always, `N >= 2`) for static `i` (CR 717.2a, 717.3).
-    fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
-        let _ = (card, face, i);
-        0
-    }
-    /// Minimum Class level (`0`/`1` = always, `N >= 2`) for trigger `i` (CR 717.2a, 717.3).
-    fn trigger_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
-        let _ = (card, face, i);
-        0
-    }
-    /// Class level requirement `(min, up_to)` of activated ability `routine` (CR 717.2a).
-    fn ability_level_req(&self, routine: u16) -> (u8, u8) {
-        let _ = routine;
-        (0, 0)
-    }
-    /// Whether any face has Case solved-gated abilities or a "To solve" trigger (CR 720.3a, 720.3c).
-    fn has_cases(&self) -> bool {
-        false
-    }
-    /// Whether static `i` of `(card, face)` requires solved (CR 720.3c).
-    fn static_requires_solved(&self, card: u16, face: u8, i: u8) -> bool {
-        let _ = (card, face, i);
-        false
-    }
-    /// Whether activated ability `routine` requires solved (CR 720.3c).
-    fn ability_requires_solved(&self, routine: u16) -> bool {
-        let _ = routine;
-        false
-    }
-    /// Case gating mode ([`case_gate`]) of trigger `i` of `(card, face)` (CR 720.3a, 720.3c).
-    fn trigger_case_gate(&self, card: u16, face: u8, i: u8) -> u8 {
-        let _ = (card, face, i);
-        case_gate::NONE
-    }
-    /// Whether resolving trigger `routine` solves its source Case (CR 720.3a).
-    fn trigger_solves_by_routine(&self, routine: u16) -> bool {
-        let _ = routine;
-        false
-    }
-    /// Minimum Class level for record `i` of the `source` list of `(card,
-    /// face)` to function (CR 717.2a): one of [`level_src`], `0` or `1` for
-    /// always active, `N >= 2` for active only while the level is at least
-    /// `N`. `0` by default.
-    fn record_min_level(&self, _card: u16, _face: u8, _source: u8, _i: u8) -> u8 {
-        0
-    }
     /// Whether subtype `id` is a creature type for changeling and
     /// `ALL_CREATURE_TYPES` (CR 205.3m, 702.73a). Consults [`Self::subtype_types`]
     /// when non-zero; falls back to excluding basic land subtypes otherwise.
     fn is_creature_subtype(&self, id: u16) -> bool {
         printed::creature_subtype(self, id)
-    }
-    /// The program's ward table: costs a ward code holds by index when the
-    /// compact form cannot (CR 702.21a); at most 128 entries.
-    fn ward_costs(&self) -> &[gx_prog::spell::Pips] {
-        &[]
-    }
-    /// Printed ward mana cost of `(card, face)` (CR 702.21a); all zero if none.
-    fn ward_cost(&self, _card: u16, _face: u8) -> gx_prog::spell::Pips {
-        [0; 8]
-    }
-    /// Printed "ward - pay N life" of `(card, face)` (CR 702.21a, 119.4): `N`
-    /// (1 to 15), or `0` when the face has no life ward. The ward code's low
-    /// byte holds it (`WARD_LIFE_BASE`). `0` by default.
-    fn ward_life(&self, _card: u16, _face: u8) -> u8 {
-        0
-    }
-    /// Who must control what the Aura `(card, face)` enchants, relative to its
-    /// controller (`gx_prog::spell::enchant`, CR 702.5a, 303.4a). `ANY` by default.
-    fn enchant_controller(&self, _card: u16, _face: u8) -> u8 {
-        gx_prog::spell::enchant::ANY
-    }
-    /// Whether any Aura has an enchant filter (gates the host re-test).
-    fn has_enchant_filters(&self) -> bool {
-        false
-    }
-    /// The compiled filter the Aura `(card, face)` may enchant beyond types and
-    /// controller (CR 702.5a, 303.4a); `None` by default.
-    fn enchant_filter(&self, _card: u16, _face: u8) -> Option<&gx_prog::filter::Filter> {
-        None
-    }
-    /// Printed "hexproof from" `(colours, types)` masks of `(card, face)` (CR 702.11d).
-    fn hexproof_from(&self, _card: u16, _face: u8) -> (u8, u16) {
-        (0, 0)
-    }
-    /// Printed "protection from" filters of `(card, face)` (CR 702.16a).
-    fn protection_filters(&self, _card: u16, _face: u8) -> &[gx_prog::filter::Filter] {
-        &[]
     }
     /// Whether the triggered ability whose effect routine is `routine` is a
     /// "one or more" batch trigger (CR 603.2c): fires once per event batch and
@@ -646,97 +562,6 @@ pub trait Program {
     fn name_count(&self) -> u32 {
         0
     }
-    /// Whether any card of the program serves replacement definitions
-    /// ([`repl_defs`](Self::repl_defs)): a fact of the program, so a slot the
-    /// stub table does not know reads none with one flag test when false (07
-    /// "Data"). False by default.
-    fn has_repl_defs(&self) -> bool {
-        false
-    }
-    /// Replacement definitions of `(card, face)` (CR 614.1, 615.1; read only
-    /// when [`Self::has_repl_defs`] is true; stub ids come from
-    /// [`crate::repl_index::stub::defs`]).
-    fn repl_defs(&self, card: u16, face: u8) -> &[crate::repl_index::ReplDef] {
-        let _ = (card, face);
-        &[]
-    }
-    /// The card id of the token face the `EXILE_RIDER` replacement of `card`
-    /// with rider index `rider` creates (CR 111.1, 614.1a); `0` for none.
-    fn repl_token(&self, card: u16, rider: u16) -> u16 {
-        let _ = (card, rider);
-        0
-    }
-    /// Whether any routine serves a created replacement def (D-M1S-3).
-    fn has_repl_routines(&self) -> bool {
-        false
-    }
-    /// Created replacement definition for `routine` (D-M1S-3; CR 614.1).
-    fn repl_routine(&self, routine: u16) -> Option<crate::repl_index::ReplDef> {
-        let _ = routine;
-        None
-    }
-    /// Whether some face has a chapter ability (CR 715.2): gates every Saga
-    /// path with one flag test. False by default.
-    fn has_sagas(&self) -> bool {
-        false
-    }
-    /// The program's subtype id (02 "Subtypes in faces and filters") of
-    /// `Saga` (CR 715.1), or `0` when the program names no Saga subtype.
-    fn saga_subtype(&self) -> u16 {
-        0
-    }
-    /// The final chapter number of `(card, face)` (CR 715.2d): the greatest
-    /// chapter number among its chapter abilities, `0` for none.
-    fn final_chapter(&self, card: u16, face: u8) -> u8 {
-        let _ = (card, face);
-        0
-    }
-    /// Chapter number N of trigger `i` of `(card, face)` (CR 715.2b), `0`
-    /// when that trigger is not a chapter ability.
-    fn trigger_chapter(&self, card: u16, face: u8, i: u8) -> u8 {
-        let _ = (card, face, i);
-        0
-    }
-    /// Whether `(card, face)` has read ahead (CR 702.155a, 715.3b): it
-    /// enters with the chosen number of lore counters instead of one.
-    fn read_ahead(&self, card: u16, face: u8) -> bool {
-        let _ = (card, face);
-        false
-    }
-    /// Whether some card is a Room (CR 709.5). False by default.
-    fn has_rooms(&self) -> bool {
-        false
-    }
-    /// Door of trigger `i` of `(card, face)` (CR 709.5h): 0 none, 1 left, 2 right.
-    fn trigger_door(&self, card: u16, face: u8, i: u8) -> u8 {
-        let _ = (card, face, i);
-        0
-    }
-    /// Whether some face has a counter band (CR 711.2, 722.2). False by default.
-    fn has_bands(&self) -> bool {
-        false
-    }
-    /// Counter band of trigger `i` of `(card, face)` (CR 711.2, 722.2): the
-    /// counter id, `min << 8`, `max << 16` (`0xFF` none); `0` for no band.
-    fn trigger_band(&self, card: u16, face: u8, i: u8) -> u32 {
-        let _ = (card, face, i);
-        0
-    }
-    /// Counter band of activated ability `routine` (CR 711.2, 722.2), packed
-    /// as [`trigger_band`](Self::trigger_band); `0` for no band.
-    fn ability_band(&self, routine: u16) -> u32 {
-        let _ = routine;
-        0
-    }
-    /// Whether some card is a preparation card (CR 723.1). False by default.
-    fn has_prepare(&self) -> bool {
-        false
-    }
-    /// Whether `(card, face)` says "this enters prepared" (CR 723.3a).
-    fn enters_prepared(&self, card: u16, face: u8) -> bool {
-        let _ = (card, face);
-        false
-    }
     /// Whether some card has mutate (CR 702.140a). False by default.
     fn has_mutate(&self) -> bool {
         false
@@ -747,4 +572,8 @@ pub trait Program {
         let _ = card;
         None
     }
+    program::levels::items!();
+    program::protection::items!();
+    program::repl::items!();
+    program::counters::items!();
 }

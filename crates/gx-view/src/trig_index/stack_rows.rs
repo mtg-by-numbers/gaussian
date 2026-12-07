@@ -33,7 +33,7 @@ pub(super) fn face(
     if gx_state::mutant::on("countered-stack-row-unlisted") {
         return None;
     }
-    (prog.has_triggers()
+    (prog.features().triggers
         && slot.stack_source == 0
         && slot.status & (status::COPY | status::PHASED_OUT) == 0
         && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0)

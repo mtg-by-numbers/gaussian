@@ -29,9 +29,20 @@ pub(super) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -
     if s.stack_source != 0 {
         return 0;
     }
+    // CR 122.1: kind 0 is no kind, the operand "of every kind": the total of
+    // every cell the slot holds (each kind sits in one cell).
+    let all = id == 0;
+    let mut total = 0u32;
     for c in [s.counters_0, s.counters_1, s.counters_2] {
-        if c != 0 && c & 0xff == id as u32 {
-            return c >> 8;
+        if c != 0 && (all || c & 0xff == id as u32) {
+            if !all {
+                return c >> 8;
+            }
+            total = total.saturating_add(c >> 8);
+            // Mutant: the total stops at the first kind (CR 122.1 broken).
+            if gx_state::mutant::on("count-all-kinds-first-only") {
+                return total;
+            }
         }
     }
     let (mut cell, mut steps) = (s.spill, 0);
@@ -39,13 +50,16 @@ pub(super) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -
         let Some(&c) = r.counter_spill.get(cell as usize) else {
             break;
         };
-        if c.cell != 0 && c.cell & 0xff == id as u32 {
-            return c.cell >> 8;
+        if c.cell != 0 && (all || c.cell & 0xff == id as u32) {
+            if !all {
+                return c.cell >> 8;
+            }
+            total = total.saturating_add(c.cell >> 8);
         }
         cell = c.next;
         steps += 1;
     }
-    0
+    total
 }
 
 impl Exec<'_> {

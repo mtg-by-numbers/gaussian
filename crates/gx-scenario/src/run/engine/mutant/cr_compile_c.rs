@@ -112,6 +112,15 @@ group! {
     /// `OwnerOf(SourceBecame)` returns `ctx.controller` instead of reading
     /// `OWNER` of `ctx.self` (wrong, CR 108.3, 400.7e).
     SourceBecameOwnerIsController,
+    /// A real card's "you may put a card milled this way into your hand" reads
+    /// as paid though the chooser took none (wrong, CR 118.12, 608.2c).
+    ChosenPayAlwaysPaid,
+    /// A real card's renown drops its "if it isn't renowned": a renowned
+    /// creature gets counters on every hit (wrong, CR 702.112a, 603.4).
+    RenownIfDropped,
+    /// A real card's renown compiles to no designation: the creature gets its
+    /// counters and never becomes renowned (wrong, CR 702.112b).
+    RenownCompiledUndesignated,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -299,6 +308,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["400.7e"],
         &["a-granted-dies-trigger-returns-the-card-under-its-owners-control"],
     ),
+    (
+        M::ChosenPayAlwaysPaid,
+        &["118.12"],
+        &["a-real-mill-payment-declined-gets-a-counter"],
+    ),
+    (
+        M::RenownIfDropped,
+        &["702.112a"],
+        &["a-real-renown-creature-is-renowned-after-its-first-hit-only"],
+    ),
+    (
+        M::RenownCompiledUndesignated,
+        &["702.112b"],
+        &["a-real-renown-creature-is-renowned-after-its-first-hit-only"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -336,6 +360,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MilledMoveIgnoresFilter, "gx-compile::routine::mill_this_way"),
     (M::TargetBecameEffectUsesSource, "gx-compile::effects"),
     (M::SourceBecameOwnerIsController, "gx-compile::routine::value"),
+    (M::ChosenPayAlwaysPaid, "gx-compile::routine::pay_chosen"),
+    (M::RenownIfDropped, "gx-front::lower::mech::renown"),
+    (M::RenownCompiledUndesignated, "gx-compile::routine::renowned"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -375,5 +402,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::MilledMoveIgnoresFilter => "milled-move-ignores-filter",
         M::TargetBecameEffectUsesSource => "target-became-effect-uses-source",
         M::SourceBecameOwnerIsController => "source-became-owner-is-controller",
+        M::ChosenPayAlwaysPaid => "chosen-pay-always-paid",
+        M::RenownIfDropped => "renown-if-dropped",
+        M::RenownCompiledUndesignated => "renown-compiled-undesignated",
     }
 }

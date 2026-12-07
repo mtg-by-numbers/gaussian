@@ -3,8 +3,9 @@
 
 use super::super::set_filter;
 use super::cmps::{code, early, negate, refuse, swap};
-use super::count::count_set;
+use super::count::{count_set, versus};
 use crate::filter::{self, Refusal, Site, Subtypes};
+use crate::routine::Text;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
@@ -15,6 +16,7 @@ use gx_prog::spell::{Cond, On, cond};
 pub(in crate::routine) mod alt;
 mod compound;
 pub(in crate::routine) mod echo;
+pub(in crate::routine) mod renowned;
 
 /// A condition the trigger row tests when the event occurs, folded to one
 /// count or one source test.
@@ -37,6 +39,9 @@ pub(super) enum Fold {
     /// A life total compared with a number: the controller's, or with `true`
     /// the event's seat's (CR 119.1).
     Life(bool, Cmp, i32),
+    /// The count of one set compared with the count of another (CR 603.4):
+    /// the event player's against the controller's of the same kind.
+    CountVs(ObjSet, Cmp, ObjSet),
     /// The total power of the set's battlefield objects compared with a
     /// number (CR 208.1).
     Power(ObjSet, Cmp, i32),
@@ -52,6 +57,18 @@ pub(super) enum Fold {
     Versus(C),
     /// The event's subject had a counter as it last existed (CR 603.10a).
     HadCounters,
+    /// The source's renowned designation is set (`true`) or not (CR 702.112b).
+    Renowned(bool),
+}
+
+/// The resolution re-test of a source-state condition: echo due (CR 702.30a),
+/// the alternative cost paid (702.74a) or renowned (702.112b); 1 when it holds.
+pub(in crate::routine) fn source_test(k: &C, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match k {
+        C::EchoDue => echo::test(t),
+        C::AltCostPaid => alt::test(t),
+        _ => renowned::test(t),
+    }
 }
 
 /// A number the trigger row can read when its event occurs, compared with a
@@ -81,6 +98,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::Compare(Value::Fixed(n), op, Value::Count(s)) => {
             Fold::Count((**s).clone(), swap(*op), *n)
         }
+        C::Compare(Value::Count(a), op, Value::Count(b)) => {
+            Fold::CountVs((**a).clone(), *op, (**b).clone())
+        }
         C::Compare(v, op, Value::Fixed(n)) if !matches!(v, Value::Fixed(_)) => {
             return measure(v, *op, *n).map_or_else(|| refuse(k), Ok);
         }
@@ -102,9 +122,13 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         // CR 702.30a: the echo-due mark (`echo::row`); CR 702.74a: the
         // alternative cost paid (`alt::row`).
         C::EchoDue | C::AltCostPaid => Fold::Versus(k.clone()),
+        // CR 702.112a, 702.112b: the source's renowned designation.
+        C::Renowned => Fold::Renowned(true),
         C::Not(x) if matches!(**x, C::ActivePlayerIs(_)) => Fold::Versus(k.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
+            Fold::Renowned(on) => Fold::Renowned(!on),
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
+            Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
             Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
             Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
@@ -123,10 +147,12 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Gift
                         | Fold::Life(..)
                         | Fold::Power(..)
+                        | Fold::CountVs(..)
                         | Fold::Opponents(..)
                         | Fold::Step(_)
                         | Fold::Versus(_)
-                        | Fold::HadCounters,
+                        | Fold::HadCounters
+                        | Fold::Renowned(_),
                     )
                     | Err(_) => refuse(k),
                     ok => ok,
@@ -227,6 +253,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
         }
+        Fold::CountVs(a, op, b) => versus(&a, op, &b, on, st)?,
         Fold::Source(f) => Cond {
             kind: cond::SOURCE,
             filter: filter::compile(&f, Site::Other, st)?,
@@ -266,6 +293,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         }
         Fold::Versus(C::EchoDue) => echo::row(),
         Fold::Versus(C::AltCostPaid) => alt::row(),
+        Fold::Renowned(on) => renowned::row(on),
         Fold::Versus(k) => super::super::players::row(&k, st)?,
         // CR 603.10a: the subject as it left, tested when the event occurs.
         Fold::HadCounters if on.is_some_and(On::moves_subject) => Cond {
