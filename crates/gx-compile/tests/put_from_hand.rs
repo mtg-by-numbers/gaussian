@@ -73,6 +73,28 @@ fn a_second_put_uses_the_next_set_register() {
     assert_eq!(got.regs >> 4, 2, "two set registers");
 }
 
+/// CR 508.4: "put a creature card from your hand onto the battlefield tapped
+/// and attacking" is the tapped put, then per card the source's attack target
+/// (dead when the source attacks nothing), `ENTER_ATTACKING` and the
+/// controller's `RESELECT` of what it attacks.
+#[test]
+fn a_put_attacking_compiles_to_the_put_loop_then_enter_attacking_and_reselect() {
+    let b = body(vec![Effect::PutAttacking { from: land() }]);
+    let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let want = assemble_text(
+        "CHOOSE_HAND r0, #0, ctx.controller\n\
+         FOR_EACH_IN r0, s0, #7\n\
+         PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1\n\
+         GET r1, ctx.self, #14\n\
+         ENTER_ATTACKING r0, r1\n\
+         RESELECT r0\n\
+         NEXT #1\n\
+         RET",
+    )
+    .expect("expected text assembles");
+    assert_eq!(format!("{:?}", got.ops), format!("{want:?}"));
+}
+
 /// Every shape the compile does not build refuses by name.
 #[test]
 fn the_shapes_not_built_refuse_by_name() {

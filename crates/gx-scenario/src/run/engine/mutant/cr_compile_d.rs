@@ -62,6 +62,10 @@ group! {
     /// A real card's "draw a card, then act on it" omits `DRAWN`, so the
     /// follow-up action never sees the drawn card (wrong, CR 121.6c, 614.11b).
     DrawnOpOmitted,
+    /// "Put a creature card from your hand onto the battlefield tapped and
+    /// attacking" only puts it: it enters tapped and never attacks (wrong,
+    /// CR 508.4).
+    PutAttackingNotAttacking,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -165,6 +169,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["121.6c"],
         &["a-real-card-reveals-its-drawn-card-and-discards-a-nonland"],
     ),
+    (
+        M::PutAttackingNotAttacking,
+        &["508.4"],
+        &[
+            "a-real-attack-trigger-puts-a-creature-from-hand-onto-the-attack",
+            "a-real-attack-trigger-put-creature-may-attack-the-same-player",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -189,6 +201,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
     (M::DrawnOpOmitted, "gx-compile::routine"),
+    (M::PutAttackingNotAttacking, "gx-compile::routine::m1p_combat"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -212,5 +225,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DiesInsteadAnyObject => "dies-instead-any-object",
         M::GainLifeTimesAdds => "gain-life-times-adds",
         M::DrawnOpOmitted => "drawn-op-omitted",
+        M::PutAttackingNotAttacking => "put-attacking-not-attacking",
     }
 }

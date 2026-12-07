@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set (you control), count: AsManyAsCan 1 }` then `Move { Selected(r) -> OwnersHand }` | `Effect::ChooseMove { player: You, set, to: Hand }` |
 //! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
+//! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped, states: [Attacking { player: null, or_planeswalker: false }]] (you control) }` | `Effect::PutAttacking { from: filter }` (CR 508.4, 506.3) |
 //! | `CreateTokens` (one token, result `r`), `ChooseObjects { player: you, objects: Created(r), count: AsManyAsCan 1 }`, `Attach { attachments: One(Source), host: Result(choice) }` | `Effect::CreateTokenAndAttach` (CR 701.3a, 111.1) |
 //! | `ChooseObjects { player: p, objects: p's hand or graveyard Card set, count: AsManyAsCan\|Exactly\|UpTo n }` then `Move { Selected(r) -> a zone \| Battlefield[tapped] (you control, p is you) }` (any other pair over cards) | `Effect::ChooseCards { player: p, set, n, upto, to, tapped }` (CR 608.2d, 400.3, 609.3) |
 //! | `ChooseObjects { player: you, objects: Matching { filter, Transition { After, r } }, count }` then `Move { Selected(r) -> OwnersHand }` ("a creature card from among the cards milled this way") | `Effect::ChooseCards { player: You, set: MovedWhere(i, filter), n, upto, to: Some(Hand) }` (CR 608.2c, 608.2d, 701.17a) |
@@ -85,6 +86,8 @@ enum To<'a> {
     Hand,
     /// `Battlefield`, entering tapped when `true`.
     Battlefield { tapped: bool },
+    /// `Battlefield`, tapped and attacking (CR 508.4): [`attacking_arrival`].
+    Attacking,
     /// Any other destination, lowered by `ability::destination`.
     Zone(&'a Value),
 }
@@ -167,6 +170,29 @@ fn plain_arrival(dest: &Value) -> Option<bool> {
         Some(Value::Bool(true)) => Some(true),
         Some(_) => None,
     }
+}
+
+/// Whether `dest` is an arrival under the ability controller's control, tapped
+/// and attacking, the controller choosing what it attacks (CR 508.4, 506.3):
+/// the one state `Attacking` with no named player and no planeswalker option,
+/// and nothing else about how it enters. Any other state keeps its refusal.
+fn attacking_arrival(dest: &Value) -> bool {
+    let Some(b) = dest.get("Battlefield") else {
+        return false;
+    };
+    let arrival = field(b, "arrival");
+    let one_state = matches!(
+        field(arrival, "states").arr(),
+        Some([s]) if s.get("Attacking").is_some_and(|a| {
+            matches!(a.get("or_planeswalker"), Some(Value::Bool(false)))
+                && field(a, "player").is_null()
+        })
+    );
+    kind(field(field(b, "controller"), "Player")) == Some("AbilityController")
+        && field(arrival, "controller").is_null()
+        && empty(arrival.get("counters"))
+        && matches!(arrival.get("tapped"), Some(Value::Bool(true)))
+        && one_state
 }
 
 /// Matches the pair at `ins[at]` and `ins[at + 1]`: a choice of exactly the
@@ -253,11 +279,16 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             To::Hand
         }
         None => {
-            let tapped = plain_arrival(dest)?;
             if !players_hand(objects) {
                 return None;
             }
-            To::Battlefield { tapped }
+            if attacking_arrival(dest) {
+                To::Attacking
+            } else {
+                To::Battlefield {
+                    tapped: plain_arrival(dest)?,
+                }
+            }
         }
     };
     Some(Pair {
@@ -422,6 +453,17 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
             upto: 1,
             tapped,
         }),
+        // CR 508.4: tapped and attacking, put by the controller from their hand.
+        (
+            ObjSet::Zone {
+                zone: Zone::Hand,
+                players: Some(PlayerSet::One(PlayerRef::You)),
+                filter,
+            },
+            To::Attacking,
+        ) => Ok(Effect::PutAttacking {
+            from: filter.clone(),
+        }),
         _ => Err(shape("choose objects set")),
     });
     Some((2, lowered))
@@ -448,7 +490,7 @@ fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     let (to, tapped) = match p.to {
         To::Battlefield { tapped } => (None, tapped),
         To::Zone(d) => (Some(destination(d)?), false),
-        To::Hand => return Err(shape("choose cards set")),
+        To::Hand | To::Attacking => return Err(shape("choose cards set")),
     };
     let (n, upto) = p.count;
     Ok(Effect::ChooseCards(Box::new(ChooseCards {
@@ -526,6 +568,21 @@ fn host_only_in_tap(v: &Value) -> bool {
     }
 }
 
+/// Whether every `Attacking` state in `v` sits in a destination that
+/// [`attacking_arrival`] takes.
+fn attacking_only_in_arrival(v: &Value) -> bool {
+    if let Some(xs) = v.arr() {
+        return xs.iter().all(attacking_only_in_arrival);
+    }
+    if attacking_arrival(v) {
+        return true;
+    }
+    v.obj().is_none_or(|kv| {
+        kv.iter()
+            .all(|(k, x)| k != "Attacking" && attacking_only_in_arrival(x))
+    })
+}
+
 /// Whether the kind `k` is lowered here inside ability `a`: every
 /// `ChooseObjects` instruction is a pair [`pair`] takes, every `AnyNumber`
 /// count a controller's sacrifice, every last-known host the tap [`effect`] takes.
@@ -537,6 +594,8 @@ fn exempt(a: &Value, k: &str) -> bool {
         "Count::AnyNumber" => any_number_only_in_sacrifice(a),
         // CR 608.2h, 303.4: the reference lowers only as the one tap of it.
         "ObjectRef::AttachedToCurrentOrLastKnown" => host_only_in_tap(a),
+        // CR 508.4: the state lowers only as the arrival of a put from hand.
+        "BattlefieldState::Attacking" => attacking_only_in_arrival(a),
         _ => false,
     }
 }

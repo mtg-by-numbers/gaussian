@@ -255,11 +255,12 @@ fn create_emblem_refuses() {
     assert_eq!(got, want("engine:m1p loyalty not built"));
 }
 
-/// `Effect::PutAttacking` (CR 508.4).
+/// `Effect::PutAttacking` (CR 508.4): built by the combat lane (M1P-10b),
+/// proven in `put_from_hand.rs`.
 #[test]
-fn put_attacking_refuses() {
+fn put_attacking_compiles() {
     let got = refusal(Effect::PutAttacking { from: Filter::Any });
-    assert_eq!(got, want("engine:m1p combat not built"));
+    assert_eq!(got, None);
 }
 
 /// `Effect::DieExileThisTurn` (CR 614.1a): built by the created lane (M1P-7).
