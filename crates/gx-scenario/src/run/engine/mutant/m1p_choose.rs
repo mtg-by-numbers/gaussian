@@ -11,6 +11,9 @@ group! {
     /// "Discard any number of cards" puts the chosen cards into exile, not
     /// their owner's graveyard (wrong, CR 701.9a).
     DiscardAnyToExile,
+    /// "Sacrifice any number of other permanents" lists one pick, not as many
+    /// as the controller chooses (wrong, CR 608.2d).
+    SacrificeAnyPicksOne,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -19,20 +22,31 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::DiscardAnyToExile,
-    &["701.9a"],
-    &["a-real-saga-discards-any-number-then-draws-that-many"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DiscardAnyToExile,
+        &["701.9a"],
+        &["a-real-saga-discards-any-number-then-draws-that-many"],
+    ),
+    (
+        M::SacrificeAnyPicksOne,
+        &["701.21a"],
+        &["a-real-sacrifice-of-any-number-is-one-pick-list"],
+    ),
+];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[(M::DiscardAnyToExile, "gx-compile::routine::m1p_choose")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::DiscardAnyToExile, "gx-compile::routine::m1p_choose"),
+    (M::SacrificeAnyPicksOne, "gx-compile::routine::sacrifice_any"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
 /// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::DiscardAnyToExile => "discard-any-to-exile",
+        M::SacrificeAnyPicksOne => "sacrifice-any-one",
     }
 }
 

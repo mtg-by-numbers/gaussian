@@ -2,8 +2,8 @@
 # 4945f03b-ff99-4923-b62d-3cdb60275ef1); its chapter II reads "Discard any
 # number of cards, then draw that many cards." The discarding player chooses
 # the cards (CR 701.9b), here any number of them as the chapter resolves (CR
-# 608.2d): the controller answers once for each card in their hand, and every
-# card answered yes goes to the graveyard (CR 701.9a); the draw counts exactly
+# 608.2d): one pick list of the cards in their hand ended by done, and every
+# card picked goes to the graveyard (CR 701.9a); the draw counts exactly
 # those discarded (CR 608.2c). The first Saga keeps the second in hand and
 # discards the other two, so two cards are drawn; the second Saga discards
 # none, so none is drawn (a zero count draws nothing, CR 121.1).
@@ -51,23 +51,16 @@ p4 pass
 
 [expect]
 decision p1 choose
+offered choose @war2
+offered choose @x
+offered choose @y
 events Draw 0
 
-# The hand is the second Saga, then the two spare cards, in that order.
+# One pick list: the two spare cards, then done; the second Saga is kept.
 [actions]
-p1 choose no
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose yes
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose yes
+p1 choose @x
+p1 choose @y
+p1 choose done
 
 [expect]
 zone @war2 hand
@@ -93,13 +86,7 @@ p4 pass
 decision p1 choose
 
 [actions]
-p1 choose no
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose no
+p1 choose done
 
 [expect]
 zone @war2 battlefield
