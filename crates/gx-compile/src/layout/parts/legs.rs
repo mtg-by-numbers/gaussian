@@ -38,23 +38,13 @@ fn without_other(f: &Filter) -> Filter {
     }
 }
 
-/// Whether `f` names the source anywhere ("another", CR 109.2): a chosen
-/// move leg keeps no such atom.
-fn mentions_source(f: &Filter) -> bool {
-    match f {
-        Filter::SameObject(ObjRef::Source) => true,
-        Filter::Not(x) => mentions_source(x),
-        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(mentions_source),
-        _ => false,
-    }
-}
-
 /// A move cost leg (CR 118.3, 602.2b): a permanent the activator controls
 /// returns to its owner's hand (CR 400.3) or is exiled (CR 406.2), the
 /// activator choosing; or the ability's own source does, one object and no
 /// choice (`spell_legs::MOVE_SELF`, `::MOVE_SELF_EXILE`, CR 602.2b, 608.2h).
-/// "Another", moving more than the source itself, other zones and other
-/// destinations stay refused.
+/// "Another" is a filter atom the payment reads against the source (CR 109.2);
+/// moving more than the source itself, other zones and other destinations stay
+/// refused.
 pub(crate) fn move_leg(
     set: &ObjSet,
     count: u8,
@@ -69,7 +59,7 @@ pub(crate) fn move_leg(
     // then reads its last-known information (CR 608.2h).
     if let (ObjSet::One(ObjRef::Source), Destination::Hand | Destination::Exile) = (set, to) {
         if count != 1 {
-            return Err("engine:cost move".into());
+            return Err("engine:cost move source count".into());
         }
         return Ok(spell::Leg {
             kind: if to == Destination::Hand {
@@ -91,13 +81,13 @@ pub(crate) fn move_leg(
         Destination::Exile,
     ) = (set, to)
     {
-        if count == 0 || mentions_source(f) {
-            return Err("engine:cost move".into());
+        if count == 0 {
+            return Err("engine:cost move hand".into());
         }
         return Ok(spell::Leg {
             kind: gx_prog::spell_legs::EXILE_FROM_HAND,
             n: u16::from(count),
-            filter: filter::compile(f, Site::Other, st)?,
+            filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
         });
     }
     let (
@@ -109,10 +99,10 @@ pub(crate) fn move_leg(
         Destination::Hand | Destination::Exile,
     ) = (set, to)
     else {
-        return Err("engine:cost move".into());
+        return Err(move_set_reason(set, to).into());
     };
-    if count == 0 || mentions_source(f) {
-        return Err("engine:cost move".into());
+    if count == 0 {
+        return Err("engine:cost move battlefield".into());
     }
     Ok(spell::Leg {
         kind: if to == Destination::Hand {
@@ -121,7 +111,7 @@ pub(crate) fn move_leg(
             spell::leg::MOVE_EXILE
         },
         n: u16::from(count),
-        filter: filter::compile(f, Site::Other, st)?,
+        filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
     })
 }
 
@@ -310,8 +300,44 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         // CR 606.4: loyalty legs (M1P-9); M1P-0b: the additional-cost lane's.
         CostPart::Loyalty(_) | CostPart::LoyaltyX => routine::m1p::loyalty::cost_leg(part)?,
         CostPart::OneOf(_) | CostPart::Behold(_) => return routine::m1p::addcost::not_built(),
-        _ => return Err("engine:cost part".into()),
+        other => return Err(part_reason(other).into()),
     })
+}
+
+/// The census reason of a cost part no leg is built for, named by its variant.
+pub(crate) fn part_reason(part: &CostPart) -> &'static str {
+    match part {
+        CostPart::Mana(_) => "engine:cost part mana",
+        CostPart::Tap => "engine:cost part tap",
+        CostPart::Untap => "engine:cost part untap",
+        CostPart::Sacrifice { .. } => "engine:cost part sacrifice",
+        CostPart::Discard { .. } => "engine:cost part discard",
+        CostPart::PayLife(_) => "engine:cost part life",
+        CostPart::RemoveCounters { .. } => "engine:cost part remove counters",
+        CostPart::TapUntapped { .. } => "engine:cost part tap untapped",
+        CostPart::TapPower { .. } => "engine:cost part tap power",
+        CostPart::OneOf(_) => "engine:cost part one of",
+        _ => "engine:cost part other",
+    }
+}
+
+/// Why a move of `set` to `to` is not a leg: the set's kind, for the census.
+pub(crate) fn move_set_reason(set: &ObjSet, to: Destination) -> &'static str {
+    match (set, to) {
+        (_, Destination::Hand | Destination::Exile) => match set {
+            ObjSet::One(ObjRef::Source) => "engine:cost move source",
+            ObjSet::One(ObjRef::Target(_)) => "engine:cost move target",
+            ObjSet::Zone {
+                zone: Zone::Hand, ..
+            } => "engine:cost move hand set",
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                ..
+            } => "engine:cost move battlefield",
+            _ => "engine:cost move set",
+        },
+        _ => "engine:cost move destination",
+    }
 }
 
 /// A life cost as a leg (CR 119.4): a fixed number; CR 903.4, 903.4f the
@@ -335,7 +361,7 @@ fn life_leg(v: &gx_ir::value::Value) -> Result<spell::Leg, Refusal> {
             Ok(any(spell::leg::LIFE_IDENTITY, 0))
         }
         v if is_half_life(v) => Ok(any(gx_prog::spell_legs::LIFE_HALF, 0)),
-        _ => Err("engine:cost life".into()),
+        _ => Err("engine:cost life activation".into()),
     }
 }
 
@@ -436,7 +462,7 @@ pub(crate) fn check_untap(legs: &[spell::Leg], tap: bool, mana: bool) -> Result<
 /// "Exile N cards from your graveyard" or "return N cards from your graveyard
 /// to your hand" (CR 118.3, 602.2b, 406.2, 400.3): the activator's own
 /// graveyard only, the activator choosing each card; a card the filter names
-/// the source of ("another") stays refused. `None` when the set is not a
+/// the source of ("another") reads the source at payment. `None` when the set is not a
 /// graveyard, so the caller reads it as any other move.
 pub(crate) fn yard_leg(
     set: &ObjSet,
@@ -456,13 +482,18 @@ pub(crate) fn yard_leg(
     let kind = match to {
         Destination::Exile => gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
         Destination::Hand => gx_prog::spell_legs::RETURN_FROM_GRAVEYARD,
-        _ => return Some(Err("engine:cost move".into())),
+        _ => return Some(Err("engine:cost move graveyard destination".into())),
     };
-    if !own || count == 0 || mentions_source(f) {
-        return Some(Err("engine:cost move".into()));
+    if !own || count == 0 {
+        return Some(Err(if own {
+            "engine:cost move graveyard"
+        } else {
+            "engine:cost move other graveyard"
+        }
+        .into()));
     }
     Some(
-        filter::compile(f, Site::Other, st).map(|filter| spell::Leg {
+        filter::compile_with(f, Site::Cost, st, filter::fills::COST).map(|filter| spell::Leg {
             kind,
             n: u16::from(count),
             filter,

@@ -121,23 +121,22 @@ fn a_hybrid_symbol_in_a_payment_refuses() {
     );
 }
 
-/// "Another" (CR 109.2) and a move of other zones stay refused.
+/// "Another" (CR 109.2) is a filter atom the payment reads against the source;
+/// a move to the graveyard stays refused, by the set it moves.
 #[test]
-fn another_and_other_sets_refuse() {
+fn another_compiles_and_other_destinations_refuse() {
     let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
-    assert_eq!(
-        refusal(mv(
-            yours(Filter::AllOf(vec![creature(), other])),
-            Destination::Hand
-        )),
-        "engine:cost move"
-    );
+    let w = words(mv(
+        yours(Filter::AllOf(vec![creature(), other])),
+        Destination::Hand,
+    ));
+    assert_eq!(w.get(3), Some(&head(leg::MOVE, 1)), "{w:?}");
     assert_eq!(
         refusal(mv(yours(creature()), Destination::Graveyard)),
-        "engine:cost move"
+        "engine:cost move destination"
     );
     assert_eq!(
         refusal(mv(ObjSet::One(ObjRef::Source), Destination::Graveyard)),
-        "engine:cost move"
+        "engine:cost move destination"
     );
 }

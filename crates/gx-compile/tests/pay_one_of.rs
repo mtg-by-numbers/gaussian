@@ -176,7 +176,7 @@ fn unsupported_one_of_shapes_refuse() {
     };
     assert_eq!(
         routine::compile(&three, &st).unwrap_err(),
-        "engine:cost part"
+        "engine:cost part one of arity"
     );
 
     let after_pay = Body {

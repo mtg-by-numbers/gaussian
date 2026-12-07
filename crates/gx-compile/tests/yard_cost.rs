@@ -179,16 +179,30 @@ fn another_graveyard_or_destination_still_refuses() {
             Destination::Exile,
             Filter::Card,
         ),
-        yard(Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)))),
     ];
     for p in bad {
-        assert_eq!(
-            compile(&activated(p.clone()), &st).unwrap_err(),
-            "engine:cost move"
+        assert!(
+            compile(&activated(p.clone()), &st)
+                .unwrap_err()
+                .starts_with("engine:cost move"),
         );
-        assert_eq!(
-            routine::compile(&payment(p), &st).unwrap_err(),
-            "engine:cost part"
+        assert!(
+            routine::compile(&payment(p), &st)
+                .unwrap_err()
+                .starts_with("engine:cost move"),
         );
     }
+}
+
+/// CR 109.2, 602.2b, 406.2: "exile another card from your graveyard" is the
+/// leg with the source atom in its filter, for an activation and a payment;
+/// on main both refused.
+#[test]
+fn another_card_in_your_graveyard_compiles() {
+    let st = Subtypes::default();
+    let p = yard(Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))));
+    let row = compile(&activated(p.clone()), &st).expect("activation compiles");
+    let kinds: Vec<u8> = row.abilities[0].legs.iter().map(|l| l.kind).collect();
+    assert_eq!(kinds, vec![EXILE_FROM_GRAVEYARD]);
+    assert!(routine::compile(&payment(p), &st).is_ok());
 }

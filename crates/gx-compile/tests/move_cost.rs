@@ -74,16 +74,17 @@ fn an_exile_compiles_to_its_leg() {
     assert_eq!(legs(&c), Ok(vec![(leg::MOVE_EXILE, 2)]));
 }
 
-/// "Another" keeps the source out of the candidates; the move legs do not
-/// carry that atom, so it refuses rather than let the source pay.
+/// "Another" keeps the source out of the candidates: the leg's filter carries
+/// the atom and the payment reads it against the source (CR 109.2, 602.2b). On
+/// main this refused `engine:cost move`.
 #[test]
-fn another_still_refuses() {
+fn another_compiles_with_its_atom_in_the_filter() {
     let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
     let c = card(
         battlefield(Filter::AllOf(vec![Filter::Type(CardType::Creature), other])),
         Destination::Hand,
     );
-    assert_eq!(legs(&c), Err("engine:cost move".to_owned()));
+    assert_eq!(legs(&c), Ok(vec![(leg::MOVE, 2)]));
 }
 
 /// CR 118.3, 602.2b, 400.3, 406.2, 608.2h: "return this to its owner's hand"
@@ -103,7 +104,7 @@ fn the_source_itself_compiles_to_its_own_leg() {
     // The source is one object, so any other count is a program error.
     assert_eq!(
         legs(&card_of(source, 2, Destination::Hand)),
-        Err("engine:cost move".to_owned())
+        Err("engine:cost move source count".to_owned())
     );
 }
 
@@ -116,8 +117,8 @@ fn another_zone_and_destination_still_refuse() {
     };
     assert_eq!(
         legs(&card(graveyard, Destination::Exile)),
-        Err("engine:cost move".to_owned())
+        Err("engine:cost move other graveyard".to_owned())
     );
     let c = card(battlefield(Filter::Any), Destination::LibraryTop);
-    assert_eq!(legs(&c), Err("engine:cost move".to_owned()));
+    assert_eq!(legs(&c), Err("engine:cost move destination".to_owned()));
 }
