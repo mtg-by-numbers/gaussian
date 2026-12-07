@@ -24,6 +24,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program, Static, layout};
 use gx_view::derive::{PullCx, Source};
 use gx_view::sba_cand::counter;
@@ -144,8 +145,12 @@ impl Program for Cards {
         }
     }
 
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            faces: true,
+            triggers: true,
+            ..Features::NONE
+        }
     }
 
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
@@ -193,10 +198,6 @@ impl Program for Cards {
             STRIKE_RT => self.spell(STRIKE_ID, 0),
             _ => None,
         }
-    }
-
-    fn has_triggers(&self) -> bool {
-        true
     }
 
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {

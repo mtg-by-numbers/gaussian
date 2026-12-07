@@ -18,6 +18,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static, copy_val, layout};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
@@ -139,8 +140,11 @@ impl Program for Book {
         }
     }
 
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            faces: true,
+            ..Features::NONE
+        }
     }
 
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
