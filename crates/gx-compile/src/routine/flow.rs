@@ -98,11 +98,17 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // guarded branch on a condition that cannot be met.)
             let d = test(k, c, t)?;
             let jump = hole(t);
-            // The test of a bound count against a number is read by the jump
-            // alone: its fresh register is free for the arms and the next
-            // branch (a ladder of them, "investigate once for each ...").
-            if let (C::Compare(Value::Bound(_), _, Value::Fixed(_)), Some(n)) =
-                (k, d.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()))
+            // The test of a bound count against a number, or of the source's
+            // gift or kicker, is read by the jump alone: its fresh register is
+            // free for the arms and the next branch (a ladder of them,
+            // "investigate once for each ...").
+            if let (
+                C::Compare(Value::Bound(_), _, Value::Fixed(_))
+                | C::GiftPromised
+                | C::Kicked
+                | C::KickedWith(_),
+                Some(n),
+            ) = (k, d.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()))
                 && n + 1 == t.next
                 && !t.bound_values.iter().any(|b| b.1 == n)
             {
