@@ -105,6 +105,8 @@ struct Args {
     train_all_seats: bool,
     /// `--jobs N`: parallel worker threads across seeds (1 = serial).
     jobs: usize,
+    /// `--rotations N`: rotations per seed (`1..=4`, default `4`).
+    pub(crate) rotations: usize,
 }
 
 impl Args {
@@ -202,7 +204,7 @@ fn schedule(
         }
         return Ok(batches.into_iter().flatten().collect());
     }
-    let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * ROTATIONS);
+    let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * a.rotations);
     for seed in a.seeds.0..=a.seeds.1 {
         rows.extend(seed_rows(policies, a, t, seed, w)?);
         if let Some(delta) = a.seq

@@ -22,6 +22,8 @@ mod opp;
 #[allow(dead_code)]
 #[path = "tree/roots.rs"]
 mod roots;
+#[path = "tree_opts/selfplay.rs"]
+mod selfplay;
 #[path = "tree_opts/skip.rs"]
 mod skip;
 

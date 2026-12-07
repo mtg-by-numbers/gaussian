@@ -54,7 +54,7 @@ fn seed_games(
     out: &mut Vec<Game>,
     w: &mut record::Sinks,
 ) -> Result<(), String> {
-    for rotation in 0..ROTATIONS {
+    for rotation in 0..a.rotations {
         let at: [&str; N] = core::array::from_fn(|s| names[listed_at(s, rotation)].as_str());
         let mut arms = arm::seated(policies, at, &t.book, &t.facts)?;
         let (played, share, place) = match record::play(t, seed, rotation, &mut arms, a.cap, w) {
@@ -91,7 +91,7 @@ fn schedule(
     if a.jobs > 1 && a.seq.is_none() && w.game.is_none() {
         let (batches, trainers) =
             par::run_seeds(a.seeds, a.jobs, w.train.as_ref(), |seed, local| {
-                let mut batch = Vec::with_capacity(ROTATIONS);
+                let mut batch = Vec::with_capacity(a.rotations);
                 seed_games(policies, a, names, t, seed, &mut batch, local)?;
                 Ok(batch)
             })?;
@@ -103,7 +103,7 @@ fn schedule(
         return Ok(batches.into_iter().flatten().collect());
     }
     let seeds = (a.seeds.1 - a.seeds.0 + 1) as usize;
-    let mut games = Vec::with_capacity(seeds * ROTATIONS);
+    let mut games = Vec::with_capacity(seeds * a.rotations);
     for seed in a.seeds.0..=a.seeds.1 {
         seed_games(policies, a, names, t, seed, &mut games, w)?;
         if let Some(delta) = a.seq {
@@ -233,7 +233,7 @@ pub(super) fn execute(
     for line in w.finish()? {
         println!("{line}");
     }
-    if names.iter().all(|n| *n == names[0]) {
+    if a.rotations == ROTATIONS && names.iter().all(|n| *n == names[0]) {
         self_check(&games, a, &names[0], &arms)?;
     }
     Ok(())
