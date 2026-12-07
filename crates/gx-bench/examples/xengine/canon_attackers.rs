@@ -248,7 +248,13 @@ impl AttackTaxState {
                 let attached =
                     store::resolve(r.slots, ObjRef::from_u32(s.attached)).unwrap_or(u16::MAX);
                 let ctl = e.controller();
+                let tapped = s.status & status::TAPPED != 0;
                 for &check in list {
+                    // CR 611.3a: "as long as this is untapped" taxes nothing
+                    // while its source is tapped (the core's `Row::active`).
+                    if check.flags & gx_prog::combat::flags::SOURCE_UNTAPPED != 0 && tapped {
+                        continue;
+                    }
                     if check.kind == CombatCheckKind::AttackCost
                         && !is_zero_pips(&check.pips)
                         && let Some(dst) = rows.get_mut(n_rows)
