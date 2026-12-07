@@ -91,7 +91,15 @@ fn count_vs_event<G: EmitStore + ?Sized>(
     let Some(s) = event_seat(g, v, ev) else {
         return false;
     };
-    count_vs_seat(g, v, prog, c, cx, s, "count-vs-reads-controller")
+    count_vs_seat(
+        g,
+        v,
+        prog,
+        c,
+        cx,
+        s,
+        gx_state::mutant::on("count-vs-reads-controller"),
+    )
 }
 
 /// Whether [`cond::COUNT_VS_DEFENDING`] holds (CR 506.2, 603.4): the seat the
@@ -107,12 +115,20 @@ fn count_vs_defending<G: EmitStore + ?Sized>(
 ) -> bool {
     let s = crate::control::combat::defended::defending_of_source(g, v, cx.source);
     s != gx_prog::filter::NO_DEFENDING
-        && count_vs_seat(g, v, prog, c, cx, s, "count-vs-defending-reads-controller")
+        && count_vs_seat(
+            g,
+            v,
+            prog,
+            c,
+            cx,
+            s,
+            gx_state::mutant::on("count-vs-defending-reads-controller"),
+        )
 }
 
 /// The filter counted with `seat` as "you" against the same with the
-/// controller (`cx`'s), compared by the row's `cmp`; `wrong` names the engine
-/// point that counts the controller twice.
+/// controller (`cx`'s), compared by the row's `cmp`; `wrong` (an engine point) counts
+/// the controller twice.
 fn count_vs_seat<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
@@ -120,13 +136,9 @@ fn count_vs_seat<G: EmitStore + ?Sized>(
     c: &Cond,
     cx: &FilterCx,
     seat: u8,
-    wrong: &'static str,
+    wrong: bool,
 ) -> bool {
-    let seat = if gx_state::mutant::on(wrong) {
-        cx.controller
-    } else {
-        seat
-    };
+    let seat = if wrong { cx.controller } else { seat };
     let theirs = FilterCx {
         controller: seat,
         ..*cx
