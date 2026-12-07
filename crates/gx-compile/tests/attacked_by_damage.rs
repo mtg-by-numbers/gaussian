@@ -107,7 +107,7 @@ fn the_whole_face_compiles() {
         .map(|o| Instr::decode(*o).expect("a compiled op decodes").op)
         .collect();
     for want in [
-        Opcode::ChooseMay,
+        Opcode::ChooseObjs,
         Opcode::Tap,
         Opcode::Get,
         Opcode::DealDamage,

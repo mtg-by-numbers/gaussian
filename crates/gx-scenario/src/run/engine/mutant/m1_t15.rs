@@ -6,9 +6,6 @@
 //!   whatever the instruction says, because the wrong engine reads no flag
 //!   (CR 614.1d).
 //!
-//! - `SacrificeAnyTakesAll`: a sacrifice of "any number" takes every
-//!   permanent it offers, because the wrong engine never asks the controller
-//!   (CR 701.21a, 608.2d).
 //! - `AttachedLkiReadsCurrentOnly`: the object an Aura was attached to is
 //!   forgotten when the Aura leaves, so a trigger that outlives it reads no
 //!   host (CR 608.2h).
@@ -31,9 +28,6 @@ group! {
     /// says: the wrong engine reads no `PUT_ONTO_BATTLEFIELD` flag
     /// (CR 614.1d).
     PutFromHandTappedIgnored,
-    /// A sacrifice of any number takes every permanent it offers: the wrong
-    /// engine never asks the controller which (CR 701.21a, 608.2d).
-    SacrificeAnyTakesAll,
     /// A held last-known row forgets the object its Aura was attached to, so
     /// a trigger that outlives the Aura reads no host (CR 608.2h).
     AttachedLkiReadsCurrentOnly,
@@ -50,11 +44,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PutFromHandTappedIgnored,
         &["614.1d"],
         &["a-card-put-from-a-hand-onto-the-battlefield-enters-tapped"],
-    ),
-    (
-        M::SacrificeAnyTakesAll,
-        &["701.21a"],
-        &["sacrifice-any-number-then-draw-that-many"],
     ),
     (
         M::AttachedLkiReadsCurrentOnly,
@@ -86,11 +75,6 @@ impl Hooks for M {
                     "PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1",
                     "PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0",
                 ))
-            }
-            // The question of the any-number loop (`CHOOSE_MAY` over each
-            // permanent) answers yes without asking (CR 701.21a, 608.2d).
-            M::SacrificeAnyTakesAll if t.contains("SET_ADD") && t.contains("CHOOSE_MAY") => {
-                Some(t.replace("CHOOSE_MAY r1, ctx.controller", "LOAD r1, #1"))
             }
             _ => None,
         }

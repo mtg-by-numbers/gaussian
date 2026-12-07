@@ -11,7 +11,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, Compiled};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
 
@@ -65,52 +65,38 @@ fn index(ops: &[Opcode], op: Opcode) -> usize {
         .unwrap_or_else(|| panic!("{op:?} missing from {ops:?}"))
 }
 
-/// CR 701.21a, 608.2d: one question per permanent, each yes added to a set
-/// that one move then sacrifices; "that many" counts the set the move left
-/// (CR 608.2c), after the move.
+/// CR 701.21a, 608.2d: one pick list of the permanents (never a yes or no per
+/// permanent), the picks sacrificed by one move; "that many" counts the set the
+/// move left (CR 608.2c), after the move.
 #[test]
-fn any_number_is_asked_per_permanent_then_sacrificed_at_once() {
+fn any_number_is_one_pick_list_then_sacrificed_at_once() {
     let c = compile(vec![any(PlayerSet::One(PlayerRef::You)), draw_that_many()])
         .expect("a sacrifice of any number then a draw of that many compiles");
     let o = ops(&c);
-    let (clear, each, ask, add, mv, count, draw) = (
-        index(&o, Opcode::SetOp),
-        index(&o, Opcode::ForEachObj),
-        index(&o, Opcode::ChooseMay),
-        index(&o, Opcode::SetAdd),
+    let (pick, mv, count, draw) = (
+        index(&o, Opcode::ChooseObjs),
         index(&o, Opcode::MoveSet),
         index(&o, Opcode::CountSet),
         index(&o, Opcode::Draw),
     );
-    assert!(
-        clear < each && each < ask && ask < add && add < mv && mv < count && count < draw,
-        "{o:?}"
-    );
+    assert!(pick < mv && mv < count && count < draw, "{o:?}");
     assert_eq!(o.iter().filter(|&&x| x == Opcode::MoveSet).count(), 1);
+    assert!(!o.contains(&Opcode::ChooseMay), "{o:?}");
+    assert!(!o.contains(&Opcode::ForEachObj), "{o:?}");
     assert!(!o.contains(&Opcode::BatchOpen), "{o:?}");
 }
 
-/// The loop offers only the controller's permanents, never the source (CR
-/// 701.21a: a player sacrifices only a permanent they control): its filter
-/// words are those of a loop over "permanents you control" with the source
-/// split off as a skip, and the whole routine is the one the scenario
-/// `sacrifice-any-number-then-draw-that-many` runs.
+/// The routine is the one the scenario
+/// `a-real-sacrifice-of-any-number-is-one-pick-list` runs: a count word of up
+/// to 255 picks over the controller's other permanents (CR 701.21a: a player
+/// sacrifices only a permanent they control).
 #[test]
-fn the_loop_filter_is_the_controllers_other_permanents() {
+fn the_pick_list_is_any_count_of_the_controllers_permanents() {
     let c = compile(vec![any(PlayerSet::One(PlayerRef::You)), draw_that_many()]).expect("compiles");
-    let own = compile(vec![Effect::Tap(battlefield(Filter::AllOf(vec![
-        Filter::Permanent,
-        Filter::Controller(Relation::You),
-        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
-    ])))])
-    .expect("a tap loop compiles");
-    assert_eq!(c.words, own.words, "the loop's filter");
     let mut text = String::new();
     gx_prog::op::disassemble(&c.ops, &mut text).expect("disassembles");
-    let want = "SET_OP #0, #0, #0\nFOR_EACH_OBJ r0, #0, #9\nEQ r2, r0, ctx.self\n\
-JUMP_IF_NOT r2, #5\nJUMP #8\nCHOOSE_MAY r1, ctx.controller\nJUMP_IF_NOT r1, #8\n\
-SET_ADD #0, r0, #0\nNEXT #1\nMOVE_SET #0, #3, #2\nCOUNT_SET r3, #0, #0\n\
-DRAW ctx.controller, r3\nRET\nRET\n";
+    let want = "ADD r0, ctx.controller, #65280\nCHOOSE_OBJS r1, #0, r0\n\
+MOVE_SET #0, #3, #2\nCOUNT_SET r2, #0, #0\nDRAW ctx.controller, r2\nRET\nRET\n";
     assert_eq!(text, want);
 }
 
