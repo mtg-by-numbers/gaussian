@@ -99,11 +99,12 @@ fn a_count_of_objects_is_counted_first() {
     );
 }
 
-/// A constant over the op's bound refuses by name.
+/// A constant count has no compile bound: the op stages what the batch holds
+/// and fails by name past it (`gx-core` `a_count_past_the_batch_fails_by_name`).
 #[test]
-fn a_constant_over_the_bound_refuses() {
-    let b = body(PlayerRef::You, Value::Fixed(16), false, PlayUntil::ThisTurn);
-    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse amount"));
+fn a_large_constant_compiles() {
+    let b = body(PlayerRef::You, Value::Fixed(20), false, PlayUntil::ThisTurn);
+    assert!(impulse(&b).is_ok());
 }
 
 /// A zero count is still the one op: it exiles nothing at resolution.
