@@ -57,6 +57,33 @@ func TestResolutionMayIsYesNo(t *testing.T) {
 	}
 }
 
+// firstPolicy picks the first sorted canonical option (YES for a "may").
+type firstPolicy struct{}
+
+func (firstPolicy) Reset(uint64, uint8) {}
+
+func (firstPolicy) Pick([]uint64, uint8, uint64, *xcanon.CanonCtx) uint16 { return 0 }
+
+// A free cast a resolving "may" offers is still a cast (CR 601.2): after YES
+// the cast's own decisions (targets, CR 601.2c) name it as their purpose,
+// exactly as a cast announced from priority does (#3155); after NO nothing is
+// in progress.
+func TestResolutionMayYesOpensTheCast(t *testing.T) {
+	c, _ := newTestCanonGame(1)
+	c.pol[0] = firstPolicy{}
+	c.handle(mayDecision(decision.KModes, "play", 0, 1, 1, nil))
+	if c.ctxAct != xcanon.ActCast || c.ctxSrc != state.ObjID(1) {
+		t.Fatalf("after YES: ctx act %d src %d, want CAST of object 1", c.ctxAct, c.ctxSrc)
+	}
+
+	c, _ = newTestCanonGame(1)
+	c.pol[0] = highestPolicy{}
+	c.handle(mayDecision(decision.KModes, "play", 0, 1, 1, nil))
+	if c.ctxAct != 0 || c.ctxSrc != 0 {
+		t.Fatalf("after NO: ctx act %d src %d, want none", c.ctxAct, c.ctxSrc)
+	}
+}
+
 // A pick that is not one resolution "may" keeps its form: a mandatory ask, a
 // list of several objects, a modal ask, and a dig (one card or several, any
 // destination): gaussian poses a dig as PICK of the card + DONE (#3116).
