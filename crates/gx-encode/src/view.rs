@@ -388,6 +388,8 @@ pub struct SeatView<'a> {
     /// The pick set of an open APNAP round, read on first use: the bytes of
     /// the top `Choose` frame's slot bitset, as a range of the frame bytes.
     picks: core::cell::OnceCell<Option<(usize, usize)>>,
+    /// Optional printed card facts attached for leaf/view encoders (`rows/3`).
+    facts: Option<&'a CardFacts>,
 }
 
 /// Seat `s` relative to `seat` among `k` seats: 0 the viewer, then turn order.
@@ -458,7 +460,20 @@ impl<'a> SeatView<'a> {
             nz,
             offs: core::cell::OnceCell::new(),
             picks: core::cell::OnceCell::new(),
+            facts: None,
         }
+    }
+
+    /// Attaches printed card facts ([`CardFacts`]) to this view for encoders
+    /// that read them even when no decision is pending (e.g. leaf evaluation).
+    pub fn with_facts(mut self, facts: &'a CardFacts) -> Self {
+        self.facts = Some(facts);
+        self
+    }
+
+    /// Printed card facts attached to this view, if any.
+    pub fn facts(&self) -> Option<&'a CardFacts> {
+        self.facts
     }
 
     /// The viewing seat.

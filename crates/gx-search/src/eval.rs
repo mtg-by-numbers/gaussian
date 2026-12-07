@@ -49,8 +49,11 @@ pub mod mix;
 pub mod net;
 pub mod signals;
 
+use std::sync::Arc;
+
 use gx_core::control::Decision;
 use gx_encode::SeatView;
+use gx_encode::facts::CardFacts;
 use gx_encode::view::{Board, Pending};
 use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
@@ -368,7 +371,11 @@ impl Spec {
             }
             _ => None,
         };
-        Evaluator { core, net }
+        Evaluator {
+            core,
+            net,
+            facts: None,
+        }
     }
 }
 
@@ -408,6 +415,7 @@ struct Core {
 pub struct Evaluator {
     core: Core,
     net: Option<Box<net::Read>>,
+    facts: Option<Arc<CardFacts>>,
 }
 
 impl Clone for Evaluator {
@@ -425,6 +433,7 @@ impl Clone for Evaluator {
         Evaluator {
             core: self.core,
             net,
+            facts: self.facts.clone(),
         }
     }
 }
@@ -450,6 +459,20 @@ impl Default for Evaluator {
 }
 
 impl Evaluator {
+    /// Attaches printed [`CardFacts`] so every leaf and prior [`SeatView`]
+    /// carries them via [`SeatView::with_facts`] (zero allocation at leaves).
+    #[must_use]
+    pub fn with_facts(mut self, facts: Arc<CardFacts>) -> Self {
+        self.facts = Some(facts);
+        self
+    }
+
+    /// Builds and attaches [`CardFacts`] once for `program` (`cards` entries).
+    #[must_use]
+    pub fn build_facts(self, program: &dyn Program, cards: u16) -> Self {
+        self.with_facts(Arc::new(CardFacts::build(program, cards)))
+    }
+
     /// The weight of each registered signal (0 for a signal it does not
     /// read).
     pub fn weights(&self) -> [i16; COUNT] {
@@ -557,8 +580,12 @@ impl Evaluator {
             return Err(PriorError::Chars);
         }
         let view = gx_view::derive::Buffer::view(&*d);
-        let v = SeatView::new(Board::new(g, Some(view)), dec.answerer);
-        let p = pending(program, dec, codes);
+        let mut v = SeatView::new(Board::new(g, Some(view)), dec.answerer);
+        let mut p = pending(program, dec, codes);
+        if let Some(f) = self.facts.as_deref() {
+            v = v.with_facts(f);
+            p = p.with_facts(f);
+        }
         net.policy(&v, &p, cands, out)
     }
 
@@ -599,7 +626,10 @@ impl Evaluator {
         }
         let current = chars::pull(&*g, d, &program, x).is_ok();
         let view = current.then(|| gx_view::derive::Buffer::view(&*d));
-        let v = SeatView::new(Board::new(g, view), seat);
+        let mut v = SeatView::new(Board::new(g, view), seat);
+        if let Some(f) = self.facts.as_deref() {
+            v = v.with_facts(f);
+        }
         let (w, nw) = (self.weights(), self.net_weights());
         let c = &self.core;
         let read = signals::read(&v, program, current, c.on);
@@ -617,7 +647,10 @@ impl Evaluator {
                     out,
                 }),
             ) if current => {
-                let p = pending(program, dec, codes);
+                let mut p = pending(program, dec, codes);
+                if let Some(f) = self.facts.as_deref() {
+                    p = p.with_facts(f);
+                }
                 let mut heads: [PerSeat; NETS] = [[0; SEATS]; NETS];
                 pr = if reads {
                     net.both(&v, &p, &mut heads, cands, out)

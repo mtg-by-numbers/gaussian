@@ -38,6 +38,7 @@ rust_binary(
     deps = [
         ":gx_train",
         "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-bench:gx_bench",
         "//crates/gx-encode:gx_encode",
         "//crates/gx-infer:gx_infer",
         "//crates/gx-simd:gx_simd",

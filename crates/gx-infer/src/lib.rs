@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attn;
 pub mod file;
 pub mod fixed;
 pub mod kit;
