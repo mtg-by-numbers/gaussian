@@ -24,6 +24,7 @@ members = [
     "crates/gx-search",
     "crates/gx-infer",
     "crates/gx-simd",
+    "crates/gx-train",
     "crates/gx-server",
     "crates/gx-client",
     "crates/gx-web",
@@ -94,5 +95,9 @@ opt-level = 3
 
 # Blob encode/redact hashes 77 KB+ per call; running it optimised in test
 # builds keeps per-transition seat-view checks inside the scenario suite budget.
+# The trainer's tests run gradient checks and short fits over whole nets.
+[profile.dev.package.gx-train]
+opt-level = 3
+
 [profile.dev.package.gx-blob]
 opt-level = 3

@@ -1,0 +1,17 @@
+[package]
+name = "gx-train"
+description = "gaussian: the native trainer of mlp/1, reproducible to the bit at any thread count and level"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# Every float sum through the f32 kernels' one canonical order.
+gx-simd = { path = "../gx-simd" }
+# The checking allocator the binary installs: export takes the kit's goldens.
+gx-alloc = { path = "../gx-alloc" }
+
+[lints]
+workspace = true
