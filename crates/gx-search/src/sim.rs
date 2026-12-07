@@ -288,6 +288,11 @@ pub struct Config {
     pub sims_pool: [u32; 8],
     /// Number of active entries in `sims_pool` (`0` = fixed `sims`, default).
     pub sims_pool_len: u8,
+    /// Non-muting winning-line urgency bonus in Q16 of the pot (`0` = off,
+    /// default). Adds an urgency bonus on terminal wins and opponent
+    /// eliminations inversely weighted by turns elapsed from the root, without
+    /// compressing normal mid-game leaf probabilities.
+    pub urgency: u32,
 }
 
 impl Config {
@@ -328,6 +333,7 @@ impl Config {
         noise: 0,
         sims_pool: [0; 8],
         sims_pool_len: 0,
+        urgency: 0,
     };
 }
 

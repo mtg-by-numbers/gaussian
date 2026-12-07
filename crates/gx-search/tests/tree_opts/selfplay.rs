@@ -189,3 +189,34 @@ fn sims_pool_is_deterministic_uses_pool_budgets_and_zero_alloc() {
         "expected all three pool budgets to be selected across 24 seeds, got mask {seen_mask:#b}"
     );
 }
+
+#[test]
+fn urgency_is_bit_exact_when_zero_deterministic_and_zero_alloc() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut tree = Searcher::new(fx.program());
+    let r = multi_visit_root(&fx, &mut tree, 16);
+
+    let off = Config {
+        sims: 16,
+        stop_early: false,
+        urgency: 0,
+        ..Config::DEFAULT
+    };
+    let a = outcome(&mut tree, r, fx.program(), SEED, &off);
+    let b = outcome(&mut tree, r, fx.program(), SEED, &off);
+    assert_eq!(a, b);
+
+    let on = Config {
+        urgency: 3_277, // 0.05 * POT
+        ..off
+    };
+    let first = outcome(&mut tree, r, fx.program(), SEED, &on);
+    let again = {
+        let _guard = gx_alloc::check::arm();
+        outcome(&mut tree, r, fx.program(), SEED, &on)
+    };
+    assert_eq!(first, again, "urgency must be deterministic and zero-alloc");
+}

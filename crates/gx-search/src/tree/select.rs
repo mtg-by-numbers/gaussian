@@ -116,6 +116,10 @@ struct Sim {
     spent: u32,
     /// Tree edges played from the root (`Outcome::leaf_points`).
     points: u32,
+    /// Root turn number (for non-muting winning-line urgency).
+    root_turn: u32,
+    /// Number of live seats at the root (for opponent-elimination urgency).
+    root_live: u8,
 }
 
 impl Sim {
@@ -311,6 +315,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         {
             out.tt_full += 1;
         }
+        let root_turn = self.seat_root.store().turn_plan.turn_no;
+        let root_live = crate::sim::leaf::live(self.seat_root.store()).count_ones() as u8;
         let mut stop_at: Option<u8> = if !cfg.opponent_nodes {
             Some(1 << seat)
         } else if cfg.opponent_focus == crate::sim::OpponentFocus::All {
@@ -359,6 +365,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 ord: 1,
                 spent: 0,
                 points: 0,
+                root_turn,
+                root_live,
             };
             if self.simulate(root, r0, &rp, &mut sim, &mut out, resumes) {
                 out.scored += 1;
