@@ -81,6 +81,14 @@ pub(super) const fn reads(codes: u16) -> Reads {
     if codes & dyn_code::YARD_AT_LEAST != 0 {
         r.slot |= facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::CONTROLLER;
     }
+    if codes & dyn_code::HOST_CHARS != 0 {
+        r.slot |= facet::ATTACH
+            | facet::ZONE
+            | facet::CONTROLLER
+            | facet::PHASING
+            | facet::CHARS_BASE
+            | facet::CE;
+    }
     if codes & dyn_code::LINKED_CREATURE_CARD != 0 {
         r.slot |= facet::ZONE | facet::INCARNATION | facet::CHARS_BASE;
     }

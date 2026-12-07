@@ -187,64 +187,8 @@ impl PartRow {
     }
 }
 
-/// Runtime condition codes for [`StaticRow::cond`]: 0 is unconditional, 1 is
-/// monarch (CR 726.5), 2 is ten or more permanents (CR 702.131b), 4 the source
-/// untapped (CR 110.5), 5 a count of one card type (CR 611.3a), 6 a commander
-/// its controller owns (CR 903.3), 7 a life total (CR 119.1), 8 an "unless"
-/// on its own attack and block restrictions (CR 508.1c, 509.1b), 9 life
-/// over the seat's starting total (CR 611.3a, 119.1, 103.4), 10 the source
-/// attacking (CR 611.3a, 506.4) and 11 the controller's own turn (CR 102.1,
-/// 500.1). Code 3 is the
-/// view-level city's-blessing gate and has no `gx-ir` variant. Matches
-/// `gx_view::ce::part::static_cond`; `gx-bench::real::statics` asserts the two
-/// tables agree.
-pub mod cond {
-    /// Unconditional static ability.
-    pub const NONE: u8 = 0;
-    /// Applies only while some player is the monarch (CR 726.5).
-    pub const MONARCH: u8 = 1;
-    /// Ascend on a permanent: controller has ten or more permanents (CR 702.131b).
-    pub const TEN_PERMANENTS: u8 = 2;
-    /// Applies only while the static's source is untapped (CR 110.5).
-    pub const SOURCE_UNTAPPED: u8 = 4;
-    /// Applies only while its controller controls at least `n` permanents of a
-    /// card type ([`StaticRow::arg`], CR 611.3a).
-    pub const CONTROLS_AT_LEAST: u8 = 5;
-    /// Applies only while its controller controls a commander it owns (CR 903.3).
-    pub const CONTROLS_COMMANDER: u8 = 6;
-    /// Applies only while its controller has at least `n` life
-    /// ([`StaticRow::arg`], CR 119.1).
-    pub const LIFE_AT_LEAST: u8 = 7;
-    /// "Can't attack or block unless you control another creature with power
-    /// `n` or greater" ([`StaticRow::arg`], CR 508.1c, 509.1b): combat checks
-    /// it at declaration, never a layer entry.
-    pub const UNLESS_OTHER_POWER: u8 = 8;
-    /// Applies only while its controller has at least `n` more life than their
-    /// starting life total ([`StaticRow::arg`] `(0, n)`, CR 611.3a, 119.1,
-    /// 103.4): the seat fact `START_LIFE` is the base.
-    pub const LIFE_OVER_START: u8 = 9;
-    /// Applies only while the static's source is attacking (CR 611.3a, 506.4).
-    pub const SOURCE_ATTACKING: u8 = 10;
-    /// Applies only while its controller is the active player (CR 102.1,
-    /// 500.1, 611.3a).
-    pub const DURING_YOUR_TURN: u8 = 11;
-    /// Applies only while the controller of the static's host (the object its
-    /// source is attached to) is the monarch (CR 726.2, 611.3a).
-    pub const HOST_CONTROLLER_MONARCH: u8 = 12;
-    /// Applies only while the controller of the static's host is not the
-    /// monarch, or nobody is (CR 726.2, 611.3a).
-    pub const HOST_CONTROLLER_NOT_MONARCH: u8 = 13;
-    /// Applies only while its controller has at least `n` cards of a card-type
-    /// mask (`0`: any card) in their own graveyard ([`StaticRow::arg`],
-    /// CR 611.3a, 404.1).
-    pub const YARD_AT_LEAST: u8 = 14;
-    /// Applies only while some card exiled with the source under link `n`
-    /// ([`StaticRow::arg`] `(0, n)`) is a creature card (CR 607.2a, 611.3a).
-    pub const LINKED_CREATURE_CARD: u8 = 15;
-    /// Applies only while its controller's this-turn tally ([`StaticRow::arg`]
-    /// `(id, n)`) is at least `n` (CR 611.3a, 500.4).
-    pub const TURN_HISTORY: u8 = 16;
-}
+/// Runtime condition codes for [`StaticRow::cond`] (`cond.rs`).
+pub mod cond;
 
 /// One static ability: its parts, in printed order, and its condition code.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -259,7 +203,8 @@ pub struct StaticRow {
     /// (CR 611.3a, 119.1, 103.4), `10` the source attacking (CR 506.4) and
     /// `11` the controller's own turn (CR 102.1, 500.1), `12` the host's
     /// controller is the monarch and `13` it is not (CR 726.2), `14` a count
-    /// of cards in its controller's graveyard (CR 611.3a, 404.1).
+    /// of cards in its controller's graveyard (CR 611.3a, 404.1) and `17` the
+    /// host passes a filter ([`StaticRow::cond_filter`], CR 611.3a, 303.4).
     pub cond: u8,
     /// The condition's argument: a card-type mask in `Face::types`' bit order
     /// ([`crate::filter::type_bit`]) and `n` (CR 611.3a, 119.1, 508.1c,
@@ -268,7 +213,8 @@ pub struct StaticRow {
     /// Whether this static is Ascend on a permanent (CR 702.131b).
     pub ascend: bool,
     /// The filter a `CONTROLS_AT_LEAST` count tests past its type mask: "as
-    /// long as you control a [filter]" (CR 611.3a, 109.4; [`gate`]).
+    /// long as you control a [filter]" (CR 611.3a, 109.4; [`gate`]), or the
+    /// one a `HOST_MATCHES` host must pass.
     pub cond_filter: Option<gx_prog::filter::Filter>,
     /// Whether this static works from its owner's graveyard instead of the
     /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
@@ -569,6 +515,8 @@ fn cond_arg(
         // CR 611.3a, 109.4: a count over any type, its filter beside the
         // row (`gate`).
         Some(&StaticCond::ControlsWhere { n, .. }) => (cond::CONTROLS_AT_LEAST, (0, n)),
+        // CR 611.3a, 303.4: the host's filter rides beside the row (`gate`).
+        Some(StaticCond::HostMatches(_)) => (cond::HOST_MATCHES, (0, 0)),
         // CR 611.3a, 404.1: cards of a type mask in the controller's graveyard.
         Some(StaticCond::YardAtLeast { filter, n }) => {
             (cond::YARD_AT_LEAST, (gate::yard_mask(filter)?, *n))
@@ -608,6 +556,23 @@ fn counter_site(sc: &Scope, parts: &[PartRow]) -> Result<(), Refusal> {
         return Err(crate::filter::COUNTER_SITE.into());
     }
     Ok(())
+}
+
+/// The filter that rides beside a `ControlsWhere` or `HostMatches` row (`gate`).
+fn cond_gate(
+    c: Option<&StaticCond>,
+    parts: &[PartRow],
+    st: &Subtypes,
+) -> Result<Option<gx_prog::filter::Filter>, Refusal> {
+    Ok(match c {
+        Some(StaticCond::ControlsWhere { filter, .. }) => {
+            Some(gate::filter(filter, parts, st, "controls where")?)
+        }
+        Some(StaticCond::HostMatches(filter)) => {
+            Some(gate::filter(filter, parts, st, "host matches")?)
+        }
+        _ => None,
+    })
 }
 
 /// [`row`] with the card's granted triggers: a static that grants a
@@ -729,10 +694,7 @@ pub fn row_with(
     // `act::entering::remove_all`), so that scope may not count them.
     counter_site(&sc, &parts)?;
     let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags)?;
-    let cond_filter = match &s.cond {
-        Some(StaticCond::ControlsWhere { filter, .. }) => Some(gate::filter(filter, &parts, st)?),
-        _ => None,
-    };
+    let cond_filter = cond_gate(s.cond.as_ref(), &parts, st)?;
     Ok(StaticRow {
         ascend: cond == cond::TEN_PERMANENTS && parts.is_empty(),
         parts,

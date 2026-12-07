@@ -1,0 +1,75 @@
+//! "As long as enchanted creature is red" (CR 611.3a, 303.4): a static gated
+//! on `StaticCond::HostMatches` compiles to the `HOST_MATCHES` code with the
+//! host's filter beside the row, and refuses by name where the walk's read of
+//! the host would not be final (CR 613.1, 613.8). Invented statics only (no
+//! card data).
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::statics::{StaticRow, cond, row};
+use gx_ir::cda::{Cda, CdaChange};
+use gx_ir::change::{Amount, Change};
+use gx_ir::filter::{CardType, Colour, Filter, Prop};
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+use gx_ir::value::{Cmp, Value};
+use gx_prog::op::spec::chars_field as cf;
+
+fn pump() -> Change {
+    Change::Pump {
+        power: Amount::Fixed(1),
+        toughness: Amount::Fixed(1),
+    }
+}
+
+fn compile(change: Change, host: Filter) -> Result<StaticRow, String> {
+    let s = StaticAbility {
+        scope: Scope::Attached,
+        changes: vec![change],
+        cond: Some(StaticCond::HostMatches(Box::new(host))),
+    };
+    row(&s, &Subtypes::default(), &mut Vec::new())
+}
+
+/// CR 611.3a, 105.1: the colour test rides beside the row under its own code,
+/// with no count. A stub that dropped the condition fails the code; one that
+/// dropped the filter fails the last assert.
+#[test]
+fn a_host_colour_is_its_own_code_with_its_filter() {
+    let r = compile(pump(), Filter::Colour(Colour::R)).expect("compiles");
+    assert_eq!(r.cond, cond::HOST_MATCHES);
+    assert_eq!(r.arg, (0, 0));
+    let f = r.cond_filter.expect("the host's filter rides on the row");
+    assert_ne!(f.chars_reads & cf::CHARS_COLORS, 0);
+}
+
+/// CR 613.8: a static that changes types could change its own host test, so
+/// it refuses rather than read a host the walk has not settled.
+#[test]
+fn a_host_test_on_a_type_change_refuses() {
+    let add = Change::Cda(Box::new(Cda {
+        change: CdaChange::AddTypes(vec![CardType::Artifact]),
+        cda: false,
+    }));
+    assert_eq!(
+        compile(add, Filter::Type(CardType::Creature))
+            .err()
+            .as_deref(),
+        Some("engine:static host matches layer")
+    );
+}
+
+/// CR 613.4, 110.5: power and status are not final in layer 6, so a host test
+/// that reads them refuses.
+#[test]
+fn a_host_test_reading_power_or_status_refuses() {
+    let power = Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4));
+    assert_eq!(
+        compile(pump(), power).err().as_deref(),
+        Some("engine:static host matches reads")
+    );
+    assert_eq!(
+        compile(pump(), Filter::Tapped).err().as_deref(),
+        Some("engine:static host matches reads")
+    );
+}

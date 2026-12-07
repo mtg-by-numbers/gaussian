@@ -89,6 +89,9 @@ pub(super) struct Row {
     pub(super) static_conds: Vec<u8>,
     /// Static condition arguments `(type_mask, n)` (`Program::static_cond_arg`, CR 611.3a).
     pub(super) static_args: Vec<(u16, u8)>,
+    /// Static condition filters (`Program::static_cond_filter`, CR 611.3a):
+    /// the colour test of a `while-host-colour` static.
+    pub(super) static_filters: Vec<Option<gx_prog::filter::Filter>>,
     /// May be cast face down for {3} (CR 708.4; `morph`).
     pub(super) face_down_cast: bool,
     /// The `morph COST` turn-up cost (CR 702.37e).
