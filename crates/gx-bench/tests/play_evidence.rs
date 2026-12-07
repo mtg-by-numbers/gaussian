@@ -413,3 +413,30 @@ fn a_corrupted_record_does_not_re_apply_shard_a() {
     let err = play::reapply(&rec, &end).expect_err("a bad row does not re-apply");
     assert!(err.contains("BadRow"), "{err}");
 }
+
+/// A continuous table seats a registered policy, and `[game] autopay` reaches
+/// the run (#3218): the policy needs autopay, so the file without it is
+/// refused, and with it the soak plays.
+#[test]
+fn a_continuous_table_seats_hbot_under_autopay_shard_a() {
+    let table = concat!(
+        "[[table]]\nname = \"t1\"\ndecks = [\"001\", \"002\", \"004\", \"005\"]\n",
+        "standins = true\norders = [\"0123\"]\nseats = [\"hbot\"]\n"
+    );
+    let head = concat!(
+        "[run]\nname = \"t\"\nmode = \"continuous\"\nbatch = 1\ncursor = \"c.cursor\"\n",
+        "out = \"c.jsonl\"\nrebase_seeds = 0\nreplay_every = 100000\n",
+        "stop_after_cycles = 1\n"
+    );
+    let parse = |t: &str| RunFile::parse(Path::new("runs/h.toml"), t, play::policies());
+    let e = parse(&format!("{head}\n{table}")).expect_err("accepted");
+    assert!(e.contains("[game] autopay = true"), "{e}");
+    let rf = parse(&format!("{head}\n[game]\nautopay = true\n\n{table}")).expect("valid");
+    assert!(rf.run.game.autopay);
+    let dir = scratch("hbot_autopay");
+    let Some(done) = run(&rf, &opts(&dir)) else {
+        return;
+    };
+    assert_eq!(done.games, 1);
+    assert_eq!(done.bad, 0);
+}

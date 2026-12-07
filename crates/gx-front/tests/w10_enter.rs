@@ -246,3 +246,45 @@ fn a_raid_entry_reads_the_entering_controller_as_you() {
         other => panic!("{other:?}"),
     }
 }
+
+/// The release's reveal land: an optional payment of one revealed card
+/// matching a filter, then tapped when it was not made.
+fn reveal_body(count: i64, optional: bool, random: bool) -> Vec<String> {
+    let pay = format!(
+        r#"{{"kind":"Effect","args":{{"operation":{{"kind":"PayCost","args":{{"cost":{{"parts":[{{"Reveal":{{"count":{{"Exactly":{{"kind":"Constant","args":{count}}}}},"filter":{{"kind":"Subtype","args":"Island"}},"random":{random}}}}}]}},"optional":{optional},"player":{{"kind":"AbilityController"}}}}}},"result":0}}}}"#
+    );
+    let tapped = modify(TAPPED);
+    let ifs = format!(
+        r#"{{"kind":"If","args":{{"condition":{{"kind":"Not","args":{{"kind":"PaymentChosen","args":0}}}},"otherwise":{{"instructions":[]}},"then":{{"instructions":[{tapped}]}}}}}}"#
+    );
+    vec![pay, ifs]
+}
+
+/// CR 614.1c, 614.12, 701.20a: "you may reveal an Island card from your hand;
+/// if you don't, it enters tapped" is `tapped_if` of "no such card in hand".
+#[test]
+fn a_reveal_land_lowers_to_a_hand_test() {
+    let e = entry(&reveal_body(1, true, false));
+    assert!(!e.tapped && e.choose.is_none() && e.counters.is_empty());
+    let Some(Cond::Not(c)) = e.tapped_if else {
+        panic!("{:?}", e.tapped_if)
+    };
+    let s = format!("{c:?}");
+    assert!(
+        s.contains("zone: Hand") && s.contains("Subtype(\"Island\")") && s.contains("Ge"),
+        "{s}"
+    );
+}
+
+/// A reveal of another count, one that is not optional or is random keeps
+/// the payment refusal.
+#[test]
+fn another_reveal_payment_refuses() {
+    for (n, opt, rnd) in [(2, true, false), (1, false, false), (1, true, true)] {
+        assert_eq!(
+            refusal(own(&reveal_body(n, opt, rnd))),
+            "shape:enter payment",
+            "{n} {opt} {rnd}"
+        );
+    }
+}

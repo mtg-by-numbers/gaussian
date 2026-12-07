@@ -597,11 +597,10 @@ fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
             "autopai",
         ),
         (
-            "game option in continuous mode",
-            "[run]\nname = \"t\"\nmode = \"continuous\"\nout = \"o\"\n\n[game]\nautopay = true\n"
-                .into(),
-            6,
-            "[game] is not read",
+            "two seats in continuous mode",
+            "[run]\nname = \"t\"\nmode = \"continuous\"\nout = \"o\"\n\n[game]\nseats = 2\n".into(),
+            7,
+            "continuous mode plays four seats",
         ),
     ];
     for (what, text, line, needle) in cases {
