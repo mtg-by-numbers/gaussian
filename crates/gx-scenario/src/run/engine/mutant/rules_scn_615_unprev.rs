@@ -26,6 +26,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &[
         "unpreventable-damage-leaves-a-shield-whole",
         "a-static-prevention-applies-once-to-unpreventable-damage",
+        "a-real-spell-whose-damage-cant-be-prevented-ignores-a-prevention-effect",
     ],
 )];
 

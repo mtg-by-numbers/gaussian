@@ -130,12 +130,55 @@ fn a_source_source_keeps_damage() {
     );
 }
 
+const NOT_PREVENTABLE: (&str, &str) = (r#""preventable": true"#, r#""preventable": false"#);
+
+fn unpreventable_effects(source: &str, recipients: &str) -> Result<Vec<Effect>, String> {
+    let body =
+        spell(source, recipients, POWER_OF_TARGET_0).replace(NOT_PREVENTABLE.0, NOT_PREVENTABLE.1);
+    let card = lower::lower(&face_rec(&body))?;
+    let Ability::Spell(b) = &card.abilities[0] else {
+        panic!("expected a spell");
+    };
+    Ok(b.effects.clone())
+}
+
+/// CR 615.12: "the damage can't be prevented" wraps the damage effect.
 #[test]
-fn an_unpreventable_target_source_stays_refused() {
-    let body = spell(TARGET_0, TO_TARGET_1, POWER_OF_TARGET_0)
-        .replace(r#""preventable": true"#, r#""preventable": false"#);
+fn an_unpreventable_target_source_lowers_wrapped() {
     assert_eq!(
-        lower::lower(&face_rec(&body)).err().as_deref(),
+        unpreventable_effects(TARGET_0, TO_TARGET_1).unwrap(),
+        vec![Effect::Unpreventable(Box::new(Effect::DamageFrom {
+            source: ObjRef::Target(0),
+            to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
+            amount: Num::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(0)))),
+        }))]
+    );
+}
+
+#[test]
+fn an_unpreventable_source_source_lowers_wrapped() {
+    assert_eq!(
+        unpreventable_effects(r#"{"kind":"Source"}"#, TO_TARGET_1).unwrap(),
+        vec![Effect::Unpreventable(Box::new(Effect::Damage {
+            to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
+            amount: Num::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(0)))),
+        }))]
+    );
+}
+
+/// A union of recipients is one simultaneous batch the wrapper does not
+/// enter: it stays refused, by name, for either kind of source.
+#[test]
+fn an_unpreventable_union_stays_refused() {
+    let union = format!(r#"{{"kind":"Union","args":[{TO_TARGET_1},{TO_TARGET_1}]}}"#);
+    assert_eq!(
+        unpreventable_effects(r#"{"kind":"Source"}"#, &union)
+            .err()
+            .as_deref(),
+        Some("shape:unpreventable damage union")
+    );
+    assert_eq!(
+        unpreventable_effects(TARGET_0, &union).err().as_deref(),
         Some("shape:damage source")
     );
 }

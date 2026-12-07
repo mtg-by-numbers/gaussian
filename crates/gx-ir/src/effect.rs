@@ -644,6 +644,11 @@ pub enum Effect {
     // #2947 (D-LABEL append)
     /// Reveal the objects of `ObjSet` to every player (CR 701.20a).
     Reveal(ObjSet),
+    // D-LABEL append (CR 615.12 real-card producer)
+    /// Damage that can't be prevented (CR 615.12): the inner effect is a
+    /// damage effect ([`Effect::Damage`]); it is dealt as an unpreventable
+    /// damage instruction.
+    Unpreventable(Box<Effect>),
 }
 
 /// An ability's announced targets and its effects in order.
