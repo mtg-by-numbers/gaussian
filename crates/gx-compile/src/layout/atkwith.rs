@@ -13,10 +13,15 @@
 //! is tested when the event occurs only; the routine holds no copy of it, so
 //! resolution does not test it again.
 //!
+//! A routine that reads the event group ("that many", "each of those
+//! creatures", their total power) carries the attackers that pass the filter:
+//! the row keeps `this::GROUP` beside `this::BATCH`, so the declaration's
+//! matching attackers join the first as one group (CR 508.3a, 603.2c), and
+//! with fewer than `min` of them the row does not match at all.
+//!
 //! Refused: an intervening "if" or a turn limit beside it (the row has one
-//! condition), a batch around it, "this" or "another" among the attackers,
-//! and a routine that reads the event group (the row carries one attacker,
-//! not the declaration's).
+//! condition), a batch around it, and "this" or "another" among the
+//! attackers.
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{Filter, Zone};
@@ -42,9 +47,6 @@ pub(super) fn cond(
     }
     if bits & this::BATCH != 0 {
         return Err("engine:nested batch trigger".into());
-    }
-    if bits & this::GROUP != 0 {
-        return Err("engine:event group on attacks with".into());
     }
     if bits & this::RELATION_MASK != this::ANY {
         return Err("engine:attacks with this".into());

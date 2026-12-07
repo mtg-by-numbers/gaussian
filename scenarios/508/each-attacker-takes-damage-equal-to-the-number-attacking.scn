@@ -1,0 +1,50 @@
+# "Whenever one or more creatures attack, this deals damage to each of those
+# creatures equal to the number of attacking creatures" (CR 508.3a, 603.2c):
+# the trigger reads the declaration's attackers as one group, counted and
+# visited. Two creatures (2/2) are declared of three: each takes 2 damage and
+# dies, and the one that stayed home is untouched.
+scenario each-attacker-takes-damage-equal-to-the-number-attacking
+cites 508.1k
+source cr-rule 508.1k
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Mine Field" oracle 20490b29-4f08-48a2-bf54-2ba118e746ac
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mine Field"
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear" as @b
+card p1 battlefield "Ash Bear" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 attack done
+
+[expect]
+events TriggerPend 1
+zone @a battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events DamageDealt 2
+zone @a graveyard
+zone @b graveyard
+zone @c battlefield
+damage @c 0
