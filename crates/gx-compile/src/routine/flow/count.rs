@@ -41,12 +41,17 @@ pub(super) fn count_set(s: &ObjSet, on: Option<On>) -> Result<(Filter, Vec<ObjRe
     }
 }
 
-/// Whether the set names the event's player as the controller.
-fn names_event(z: &ZoneSet) -> bool {
-    matches!(
-        z.guards.as_slice(),
-        [DynCompare::Controller(Relation::EventSubject)]
-    )
+/// The row kind of a set whose only guard names its controller: the event's
+/// player ([`cond::COUNT_VS_EVENT`]) or the source's defending player
+/// ([`cond::COUNT_VS_DEFENDING`]); `None` for any other set.
+fn named_seat(z: &ZoneSet) -> Option<u8> {
+    match z.guards.as_slice() {
+        [DynCompare::Controller(Relation::EventSubject)] => Some(cond::COUNT_VS_EVENT),
+        [DynCompare::Controller(Relation::DefendingPlayerOfSource)] => {
+            Some(cond::COUNT_VS_DEFENDING)
+        }
+        _ => None,
+    }
 }
 
 /// Whether the set is a plain zone set: no event group, owner or exclusion.
@@ -54,12 +59,14 @@ fn plain(z: &ZoneSet) -> bool {
     !z.event_group && z.owner.is_none() && z.excluded.is_empty()
 }
 
-/// The row test of a count of the event player's objects set against the
-/// controller's count of the same kind ("if that player controls more
-/// creatures than you", CR 603.4, 603.2): [`cond::COUNT_VS_EVENT`], the
-/// filter the controller's (it carries "you"), `cmp` the event player's count
-/// against it. Either side may come first; any other pair of sets (another
-/// kind, an excluded object, a zone of another player) refuses
+/// The row test of a count of the event player's (or the source's defending
+/// player's) objects set against the controller's count of the same kind
+/// ("if that player controls more creatures than you", CR 603.4, 603.2; "if
+/// defending player controls more lands than you", 506.2):
+/// [`cond::COUNT_VS_EVENT`] or [`cond::COUNT_VS_DEFENDING`], the filter the
+/// controller's (it carries "you"), `cmp` the named player's count against
+/// it. Either side may come first; any other pair of sets (another kind, an
+/// excluded object, a zone of another player) refuses
 /// `engine:intervening if Compare`.
 pub(super) fn versus(
     a: &ObjSet,
@@ -70,12 +77,15 @@ pub(super) fn versus(
 ) -> Result<Cond, Refusal> {
     let refused = || Refusal::from("engine:intervening if Compare");
     let (za, zb) = (set_filter_owner(a)?, set_filter_owner(b)?);
-    let (theirs, op, mine) = if names_event(&za) {
+    let (theirs, op, mine) = if named_seat(&za).is_some() {
         (za, op, zb)
     } else {
         (zb, swap(op), za)
     };
-    if on.is_none() || !names_event(&theirs) || !mine.guards.is_empty() {
+    let Some(kind) = named_seat(&theirs) else {
+        return Err(refused());
+    };
+    if on.is_none() || !mine.guards.is_empty() {
         return Err(refused());
     }
     if !plain(&theirs) || !plain(&mine) {
@@ -97,9 +107,32 @@ pub(super) fn versus(
     }
     yours.push(kept);
     Ok(Cond {
-        kind: cond::COUNT_VS_EVENT,
+        kind,
         filter: filter::compile(&Filter::AllOf(yours), Site::Other, st)?,
         cmp: code(op),
         value: 0,
+    })
+}
+
+/// The row test of a count of objects against the counters of one kind on the
+/// source ("if the number of attacking creatures is greater than the number of
+/// quest counters on it", CR 603.4, 122.1): [`cond::COUNT_VS_COUNTERS`], the
+/// counter's id in `value`. An excluded object in the set refuses
+/// `engine:intervening if Compare`.
+pub(super) fn versus_counters(
+    s: &ObjSet,
+    op: Cmp,
+    kind: gx_ir::effect::Counter,
+    st: &Subtypes,
+) -> Result<Cond, Refusal> {
+    let (f, excluded) = set_filter(s)?;
+    if !excluded.is_empty() {
+        return Err("engine:intervening if Compare".into());
+    }
+    Ok(Cond {
+        kind: cond::COUNT_VS_COUNTERS,
+        filter: filter::compile(&f, Site::Other, st)?,
+        cmp: code(op),
+        value: i16::from(crate::routine::counter::of(kind)?),
     })
 }

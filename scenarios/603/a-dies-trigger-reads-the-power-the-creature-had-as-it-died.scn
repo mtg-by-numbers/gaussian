@@ -1,0 +1,45 @@
+# A real card (Oracle id 4658ae19-..., "When this creature dies, if its power was 3 or greater, create a 2/2 black Zombie Berserker creature token"): the intervening "if" reads the creature's power as it last existed on the battlefield (CR 603.10a, 603.4, 608.2h). Its 2/2 body with a +1/+1 counter has power 3 as it dies, so the ability triggers and, checked again as it resolves against the same last-known power, makes the token. The copy without a counter has power 2, so nothing triggers. Four seats.
+scenario a-dies-trigger-reads-the-power-the-creature-had-as-it-died
+cites 603.4 603.10a
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow oracle multiplayer
+def "Death Berserker" oracle 4658ae19-d203-4c12-b56e-42cd8f0db91d
+
+[setup]
+card p1 battlefield "Death Berserker" as @big counter +1/+1 1
+card p1 battlefield "Death Berserker" as @small
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Power 2 as it dies: the intervening "if" is false and nothing triggers.
+[actions]
+p1 op DESTROY @small
+
+[expect]
+zone @small graveyard
+events TriggerPend 0
+tokens p1 0
+
+# Power 3 as it dies: the ability triggers, and its last-known power still
+# holds as it resolves.
+[actions]
+p1 op DESTROY @big
+
+[expect]
+zone @big graveyard
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1

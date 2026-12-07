@@ -33,6 +33,14 @@ group! {
     /// event's seat as the controller, so the two counts are the same (wrong,
     /// CR 603.4, 603.2).
     CountVsReadsController,
+    /// An intervening "if defending player controls more than you" counts the
+    /// defending seat as the controller, so the two counts are the same
+    /// (wrong, CR 603.4, 506.2).
+    CountVsDefendingReadsController,
+    /// An intervening "if the number of attackers is greater than the number
+    /// of counters on it" reads the source as holding none (wrong, CR 603.4,
+    /// 122.1).
+    CountVsCountersReadsNone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -45,6 +53,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CompoundAndNeedsEither, "compound-and-needs-either"),
     (M::NotKickedTestsKicked, "not-kicked-tests-kicked"),
     (M::CountVsReadsController, "count-vs-reads-controller"),
+    (
+        M::CountVsDefendingReadsController,
+        "count-vs-defending-reads-controller",
+    ),
+    (M::CountVsCountersReadsNone, "count-vs-counters-reads-none"),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -96,6 +109,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["a-count-versus-condition-compares-the-event-players-count-with-yours"],
     ),
+    (
+        M::CountVsDefendingReadsController,
+        &["603.4"],
+        &["a-defending-players-count-versus-yours-condition-compares-their-lands-with-yours"],
+    ),
+    (
+        M::CountVsCountersReadsNone,
+        &["603.4"],
+        &["a-count-versus-counters-condition-false-at-the-event-does-not-trigger"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -108,6 +131,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CompoundAndNeedsEither, "gx-core::trigger::program"),
     (M::NotKickedTestsKicked, "gx-core::trigger::cond::holds"),
     (M::CountVsReadsController, "gx-core::trigger::cond::holds"),
+    (M::CountVsDefendingReadsController, "gx-core::trigger::cond::holds"),
+    (M::CountVsCountersReadsNone, "gx-core::trigger::cond::holds"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

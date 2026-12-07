@@ -3,11 +3,11 @@
 
 use super::super::set_filter;
 use super::cmps::{code, early, negate, refuse, swap};
-use super::count::{count_set, versus};
+use super::count::{count_set, versus, versus_counters};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine::Text;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
@@ -42,6 +42,9 @@ pub(super) enum Fold {
     /// The count of one set compared with the count of another (CR 603.4):
     /// the event player's against the controller's of the same kind.
     CountVs(ObjSet, Cmp, ObjSet),
+    /// The count of a set compared with the counters of one kind on the
+    /// source (CR 603.4, 122.1).
+    CountVsCounters(ObjSet, Cmp, Counter),
     /// The total power of the set's battlefield objects compared with a
     /// number (CR 208.1).
     Power(ObjSet, Cmp, i32),
@@ -81,6 +84,10 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Life(PlayerRef::You) => Fold::Life(false, op, n),
         Expr::Life(PlayerRef::EventSubject) => Fold::Life(true, op, n),
         Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
+        // CR 603.4, 608.2h: the source's own power (or toughness or mana
+        // value), as it is or as it last existed: the source passes a test of
+        // that property.
+        Expr::Of(p, ObjRef::Source) => Fold::Source(Filter::Compare(*p, op, Value::Fixed(n))),
         Expr::Players(PlayerSet::Opponents(PlayerRef::You)) => Fold::Opponents(op, n),
         // CR 603.4, 500.4: a this-turn tally, the history lane's row.
         Expr::TurnHistory(..) => Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n))),
@@ -101,6 +108,18 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::Compare(Value::Count(a), op, Value::Count(b)) => {
             Fold::CountVs((**a).clone(), *op, (**b).clone())
         }
+        C::Compare(Value::Count(s), op, Value::Expr(e)) => match &**e {
+            Expr::CountersOn(Some(c), ObjRef::Source) => {
+                Fold::CountVsCounters((**s).clone(), *op, *c)
+            }
+            _ => return refuse(k),
+        },
+        C::Compare(Value::Expr(e), op, Value::Count(s)) => match &**e {
+            Expr::CountersOn(Some(c), ObjRef::Source) => {
+                Fold::CountVsCounters((**s).clone(), swap(*op), *c)
+            }
+            _ => return refuse(k),
+        },
         C::Compare(v, op, Value::Fixed(n)) if !matches!(v, Value::Fixed(_)) => {
             return measure(v, *op, *n).map_or_else(|| refuse(k), Ok);
         }
@@ -129,6 +148,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Renowned(on) => Fold::Renowned(!on),
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
+            Fold::CountVsCounters(s, op, c) => Fold::CountVsCounters(s, negate(op), c),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
             Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
             Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
@@ -148,6 +168,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Life(..)
                         | Fold::Power(..)
                         | Fold::CountVs(..)
+                        | Fold::CountVsCounters(..)
                         | Fold::Opponents(..)
                         | Fold::Step(_)
                         | Fold::Versus(_)
@@ -254,6 +275,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             }
         }
         Fold::CountVs(a, op, b) => versus(&a, op, &b, on, st)?,
+        Fold::CountVsCounters(s, op, c) => versus_counters(&s, op, c, st)?,
         Fold::Source(f) => Cond {
             kind: cond::SOURCE,
             filter: filter::compile(&f, Site::Other, st)?,

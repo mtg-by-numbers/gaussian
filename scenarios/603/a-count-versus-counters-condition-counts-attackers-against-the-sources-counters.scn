@@ -1,0 +1,39 @@
+# A real card (Oracle id 1b1bbad2-..., "Whenever you attack, if the number of attacking creatures is greater than the number of quest counters on this creature, put a quest counter on it"): p1 controls it with no counters and attacks with it and one other creature. Two attackers against none: the intervening "if" holds when the attack is declared, so the ability triggers and its counter is put (CR 603.4, 603.2, 122.1).
+scenario a-count-versus-counters-condition-counts-attackers-against-the-sources-counters
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow oracle multiplayer
+def "Quest Drone" oracle 1b1bbad2-13b3-4716-85ef-3956268e23ad
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quest Drone" as @drone
+card p1 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @drone p2
+p1 attack @bear p2
+
+[expect]
+events TriggerPend 1
+now-counter @drone quest 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @drone quest 1

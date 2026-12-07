@@ -1,0 +1,27 @@
+# The same card with one quest counter on it: p1 attacks with it alone. One attacker is not more than one counter, so the intervening "if" is false when the attack is declared and the ability does not trigger at all (CR 603.4).
+scenario a-count-versus-counters-condition-false-at-the-event-does-not-trigger
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow oracle multiplayer
+def "Quest Drone" oracle 1b1bbad2-13b3-4716-85ef-3956268e23ad
+
+[setup]
+card p1 battlefield "Quest Drone" as @drone counter quest 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @drone p2
+
+[expect]
+events TriggerPend 0
+now-counter @drone quest 1

@@ -91,10 +91,41 @@ fn count_vs_event<G: EmitStore + ?Sized>(
     let Some(s) = event_seat(g, v, ev) else {
         return false;
     };
-    let seat = if gx_state::mutant::on("count-vs-reads-controller") {
+    count_vs_seat(g, v, prog, c, cx, s, "count-vs-reads-controller")
+}
+
+/// Whether [`cond::COUNT_VS_DEFENDING`] holds (CR 506.2, 603.4): the seat the
+/// source attacks, read live (none when the source is not an attacker, so the
+/// test fails), as [`count_vs_event`] reads the event's. Engine point: the
+/// defending seat is counted as the controller.
+fn count_vs_defending<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    cx: &FilterCx,
+) -> bool {
+    let s = crate::control::combat::defended::defending_of_source(g, v, cx.source);
+    s != gx_prog::filter::NO_DEFENDING
+        && count_vs_seat(g, v, prog, c, cx, s, "count-vs-defending-reads-controller")
+}
+
+/// The filter counted with `seat` as "you" against the same with the
+/// controller (`cx`'s), compared by the row's `cmp`; `wrong` names the engine
+/// point that counts the controller twice.
+fn count_vs_seat<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    cx: &FilterCx,
+    seat: u8,
+    wrong: &'static str,
+) -> bool {
+    let seat = if gx_state::mutant::on(wrong) {
         cx.controller
     } else {
-        s
+        seat
     };
     let theirs = FilterCx {
         controller: seat,
@@ -103,6 +134,31 @@ fn count_vs_event<G: EmitStore + ?Sized>(
     let n = tally(g, v, prog, &c.filter, &theirs, false);
     let m = tally(g, v, prog, &c.filter, cx, false);
     compare_counts(n, c.cmp, m)
+}
+
+/// Whether [`cond::COUNT_VS_COUNTERS`] holds (CR 603.4, 122.1): the objects
+/// passing the filter against the counters of kind `value` on the source, read
+/// live. Engine point: the source is read as holding none.
+fn count_vs_counters<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    cx: &FilterCx,
+) -> bool {
+    let n = tally(g, v, prog, &c.filter, cx, false);
+    let r = g.regions();
+    let held = gx_state::store::resolve(r.slots, ObjRef::from_u32(cx.source))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .map_or(0, |s| {
+            gx_view::sba_cand::counter::counters_in(r.counter_spill, s, c.value as u8)
+        });
+    let held = if gx_state::mutant::on("count-vs-counters-reads-none") {
+        0
+    } else {
+        i32::try_from(held).unwrap_or(i32::MAX)
+    };
+    compare_counts(n, c.cmp, held)
 }
 
 /// Whether the gift was promised for the source (CR 702.174b, 603.4): a fact
@@ -505,6 +561,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // filter read with each as "you". Engine point: the event's seat is
         // counted as the controller.
         cond::COUNT_VS_EVENT => count_vs_event(g, &v, prog, c, &cx, ev),
+        // CR 506.2, 603.4: the defending player against the controller.
+        cond::COUNT_VS_DEFENDING => count_vs_defending(g, &v, prog, c, &cx),
+        // CR 603.4, 122.1: a count against the source's counters of one kind.
+        cond::COUNT_VS_COUNTERS => count_vs_counters(g, &v, prog, c, &cx),
         cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
         // CR 607.2m, 614.12b: an ability anchored to a word functions only
         // while its object's word choice is that word (CR 607.2f). The mark

@@ -1,0 +1,68 @@
+# A real Vehicle (Oracle id 92c9b2fd-..., "Whenever this Vehicle attacks, if defending player controls more lands than you, search your library for up to one basic Plains card, put it onto the battlefield tapped, then shuffle"): p1 crews it and attacks p2. p2 controls two lands and p1 none, so the intervening "if" holds when the attack is declared: the ability triggers and p1 puts a Plains onto the battlefield (CR 603.4, 603.2, 506.2).
+scenario a-defending-players-count-versus-yours-condition-compares-their-lands-with-yours
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow oracle multiplayer
+def "Survey Wagon" oracle 92c9b2fd-95d6-4937-aee2-67b4bb8ca29d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 battlefield "Survey Wagon" as @wagon
+card p1 battlefield "Ash Bear" as @bear
+card p2 battlefield "Green Wood" x 2
+card p1 library "White Meadow" as @plains
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 activate @wagon ability 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @wagon creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wagon p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @plains
+
+[actions]
+p1 choose @plains
+
+[expect]
+zone @plains battlefield
