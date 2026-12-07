@@ -1,4 +1,5 @@
-//! `gx-encode::rows`: the reference encoder `rows/1`.
+//! `gx-encode::rows`: the reference encoders `rows/1` and, in `rows::v2`,
+//! `rows/2` (`rows/1`'s columns, then keywords, colours and relations).
 //!
 //! Design: [22-encoders.md](../../../docs/hld/22-encoders.md) ("The
 //! reference encoder"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -36,6 +37,9 @@
 use crate::encoder::{EncodeError, Out, SeatEncoder, check_options};
 use crate::schema::{Block, Col, Elem, Rows, Schema};
 use crate::view::{Act, Named, Object, Pending, SeatFacts, SeatView};
+
+mod v2;
+pub use v2::{MAX_TARGETS, OBJECT2_W, OPTION2_W, ROWS_2, Rows2, SEAT2_W, TARGET_W};
 
 const GAME_COLS: [Col; 7] = [
     Col::new("turn", Elem::Num),
