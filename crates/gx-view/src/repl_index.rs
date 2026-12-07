@@ -177,6 +177,10 @@ pub mod routine {
     /// instead, and gx-core `replace` marks the exiled card so its madness
     /// trigger pends (`trigger::madness`). `arg` is unused.
     pub const MADNESS: u8 = 13;
+    /// A [`SHIELD`] whose prevention carries a rider (CR 615.5): right after the
+    /// use, the shield's controller gains life equal to the amount it prevented
+    /// (`arg` unused). gx-core `replace::rider` stages the gain.
+    pub const SHIELD_GAIN: u8 = 14;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 

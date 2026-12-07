@@ -37,7 +37,7 @@ no allocation.
 | 802.4 | Defending players declare blockers in APNAP order | `gx-core::control::combat` APNAP declaration rounds | `frame` | follows |
 | 802.4a | Block only with your creatures, only attackers of you or yours | `gx-core::control::combat` block legality | `check` | follows |
 | 802.4b | Block legality ignores other defenders' combats | `gx-core::control::combat` per-defender check | `check` | follows |
-| 802.5 | Combat damage assigned in APNAP order | `gx-core::control::combat` damage assignment | `frame` | follows |
+| 802.5 | Combat damage assigned in APNAP order | `gx-core::control::combat` damage assignment | `frame` | follows; gx n/a: `scenarios/unobservable.txt`, only the attacking seat divides damage (one blocker blocks one attacker), so the APNAP order cannot be seen; reopen when blocking several attackers lands (#2391) |
 
 ### CR 806 Free-for-All
 

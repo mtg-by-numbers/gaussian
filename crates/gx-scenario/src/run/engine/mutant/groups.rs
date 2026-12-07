@@ -10,6 +10,7 @@ groups! {
     eng_title_d::EngTitleD + HOMES + SCOPED + POINTS,
     rules_scn_702_trig_b::RulesScn702TrigB + HOMES + SCOPED + POINTS,
     rules_scn_615_unprev::Rules615Unprev + HOMES + SCOPED + POINTS,
+    rules_scn_615_rider::Rules615Rider + HOMES + SCOPED + POINTS,
     life::Life + SCOPED,
     moves::Moves + HOMES,
     start::Start,
