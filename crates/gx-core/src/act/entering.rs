@@ -100,6 +100,7 @@ mod gate;
 pub(crate) mod grant;
 mod own;
 mod remove_all;
+pub(crate) mod stamps;
 
 /// What [`any`] saw in a single pass over a proposed batch.
 #[derive(Clone, Copy, Default)]
@@ -122,6 +123,9 @@ impl Scan {
     /// Some move puts an Aura card onto the battlefield with no `Attach`
     /// row (CR 303.4g, [`aura`]).
     const AURA: u8 = 16;
+    /// Two moves onto the battlefield are out of APNAP order of their
+    /// controllers, so phase 1 sorts them (CR 613.7m, [`stamps`]).
+    const STAMPS: u8 = 32;
 
     /// Whether the batch must be staged by `entering`.
     #[inline]
@@ -360,6 +364,7 @@ fn scan_move<G: EmitStore + ?Sized>(
 pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> Scan {
     let mut flags = 0u8;
     let (mut bf, mut grant) = (None, None);
+    let mut seen = stamps::Seen::default();
     for ev in events {
         if kind_of(ev.kind) != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
             continue;
@@ -383,9 +388,17 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
                 flags |= Scan::AURA;
             }
         }
-        if flags == (Scan::ENTRIES | Scan::GRANTS | Scan::STRANDED | Scan::UNEARTH | Scan::AURA) {
+        if to_bf && events.len() > 1 {
+            seen.see(g, ev);
+        }
+        if flags == (Scan::ENTRIES | Scan::GRANTS | Scan::STRANDED | Scan::UNEARTH | Scan::AURA)
+            && (seen.out || events.len() < 2)
+        {
             break;
         }
+    }
+    if seen.out {
+        flags |= Scan::STAMPS;
     }
     Scan(flags)
 }
