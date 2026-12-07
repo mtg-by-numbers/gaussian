@@ -436,6 +436,7 @@ impl Walk<'_, '_> {
                     .is_some_and(|s| s.life >= i32::from(n))
             }
             static_cond::YARD_AT_LEAST => self.yard_holds(e, ctl),
+            static_cond::TURN_HISTORY => self.history_holds(e, ctl),
             static_cond::LINKED_CREATURE_CARD => {
                 crate::ce::linked::entry_holds(self.f, self.prog, e.src, (e.reserve >> 8) as u8)
             }
@@ -457,6 +458,42 @@ impl Walk<'_, '_> {
                     .is_some_and(|(s, f)| s.life - i32::from(f.start_life) >= i32::from(n))
             }
             _ => true,
+        }
+    }
+
+    /// Whether the `TURN_HISTORY` condition of entry `e` holds for its
+    /// controller `ctl`: the controller's own this-turn tally (the id the
+    /// condition names, CR 500.4) is at least `n` (CR 611.3a). A source slot
+    /// that is gone holds nothing.
+    #[cold]
+    #[inline(never)]
+    fn history_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+            return false;
+        };
+        let face = super::printed_face(self.prog, slot.card, slot.face);
+        let (id, n) = self
+            .prog
+            .static_cond_arg(slot.card, face, (e.reserve >> 8) as u8);
+        let tally = |s: usize| {
+            self.f
+                .history
+                .get(s)
+                .and_then(|h| h.get(usize::from(id)))
+                .map_or(0, |&t| i32::from(t))
+        };
+        // Engine point: every seat's tally counts, not only the
+        // controller's own (CR 611.3a, "under your control").
+        let have = if gx_state::mutant::on("static-turn-history-any-seat") {
+            (0..self.f.n_seats).map(tally).sum()
+        } else {
+            tally(usize::from(ctl))
+        };
+        // Engine point: "two or more" reads as "more than two" (CR 611.3a).
+        if gx_state::mutant::on("static-turn-history-strict") {
+            have > i32::from(n)
+        } else {
+            have >= i32::from(n)
         }
     }
 
@@ -504,6 +541,7 @@ impl Walk<'_, '_> {
                     .is_some_and(|s| s.life >= i32::from(n))
             }
             static_cond::YARD_AT_LEAST => self.yard_holds(e, ctl),
+            static_cond::TURN_HISTORY => self.history_holds(e, ctl),
             static_cond::LINKED_CREATURE_CARD => {
                 crate::ce::linked::entry_holds(self.f, self.prog, e.src, (e.reserve >> 8) as u8)
             }

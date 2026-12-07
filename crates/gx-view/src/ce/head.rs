@@ -129,6 +129,10 @@ pub mod dyn_code {
     /// (slot `ZONE`, `INCARNATION`) and their printed types (`CHARS_BASE`);
     /// the link rows change in the batch of the move they record.
     pub const LINKED_CREATURE_CARD: u16 = 1 << 10;
+    /// `static_cond::TURN_HISTORY`: reads the seat's `history` row, which the
+    /// seat facets `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` and
+    /// `HISTORY` write.
+    pub const TURN_HISTORY: u16 = 1 << 11;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
@@ -146,6 +150,7 @@ pub mod dyn_code {
             }
             static_cond::YARD_AT_LEAST => YARD_AT_LEAST,
             static_cond::LINKED_CREATURE_CARD => LINKED_CREATURE_CARD,
+            static_cond::TURN_HISTORY => TURN_HISTORY,
             static_cond::UNLESS_OTHER_POWER => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,

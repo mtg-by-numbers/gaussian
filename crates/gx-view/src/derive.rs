@@ -208,6 +208,9 @@ pub struct Facts<'a> {
     /// The seat facts records (`gx_state::facts`): the recorded starting life
     /// total (`START_LIFE`) a condition over it reads (CR 103.4, 119.1).
     pub seat_facts: &'a [SeatFacts],
+    /// The seats' this-turn tally rows (`history`, ids `gx_state::event::tally`)
+    /// a static's turn-history condition reads (CR 500.4, 611.3a).
+    pub history: &'a [[u16; gx_state::event::tally::COUNT]],
     /// Commander damage `[victim][2 x owner + index]`, flattened by victim (13).
     pub cmd_damage: &'a [u8],
     /// The header's left mask (13-seat-header: seats that have left the game).

@@ -7,10 +7,12 @@
 //! `gx-compile::statics::gate`.
 
 use super::super::filter::{and, filter};
+use super::super::lanes::m1p_history;
 use super::super::{Refusal, args, kind, shape};
 use crate::json::Value;
-use gx_ir::filter::{Filter, Relation};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
 use gx_ir::statics::StaticCond;
+use gx_ir::value::Cmp;
 
 /// The gate over the permanents its controller controls that pass `f`, at
 /// least `n` of them (CR 611.3a, 109.4).
@@ -23,6 +25,20 @@ pub(super) fn controls_where(f: &Value, n: u8) -> Result<StaticCond, Refusal> {
         filter: Box::new(counted),
         n,
     })
+}
+
+/// "As long as `n` or more [things] happened this turn" (CR 611.3a, 500.4): an
+/// `EventHistory` count compared with a constant lowers, through the tally the
+/// activation condition reads (`lanes::m1p_history::activation`), to
+/// `StaticCond::TurnHistory` of the controller's own tally. `None` when `left`
+/// is no event history; a tally of another player, a comparison other than
+/// "at least" or another measure, window or object filter refuses.
+pub(super) fn turn_history(left: &Value, n: u8) -> Option<Result<StaticCond, Refusal>> {
+    let tally = m1p_history::activation(left, Cmp::Ge, i32::from(n))?;
+    Some(tally.and_then(|t| match t.who {
+        PlayerSet::One(PlayerRef::You) => Ok(StaticCond::TurnHistory(t.history, t.n)),
+        _ => Err(shape("static turn history players")),
+    }))
 }
 
 /// "As long as `n` or more [cards] are in your graveyard" (CR 611.3a, 404.1):

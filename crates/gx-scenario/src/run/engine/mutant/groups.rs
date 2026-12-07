@@ -213,6 +213,7 @@ groups! {
     eng_ctype::EngCtype + HOMES + SCOPED + POINTS,
     eng_gate::EngGate + HOMES + SCOPED + POINTS,
     eng_yard::EngYard + HOMES + SCOPED + POINTS,
+    eng_turn_history::EngTurnHistory + HOMES + SCOPED + POINTS,
     eng_discard::EngDiscard + HOMES + SCOPED + POINTS,
     eng_loses::EngLoses + HOMES + SCOPED + POINTS,
     eng_repl_you::EngReplYou + HOMES + SCOPED + POINTS,
