@@ -14,7 +14,7 @@ priority-activate	PRIORITY	0	PASS; ACTIVATE a=0x92 own=1; ACTIVATE a=0x92 x=1 ow
 priority-kicked-cast	PRIORITY	0	PASS; CAST a=0x12 own=0; CAST a=0x12 own=0 kicked	0000000000000000,3000120000000001,3000120000000011	0f063b85d378b4c1	-	-	#2583 FLAG_KICKED; gap G4 (gorge follower never lists it)
 mulligan	MULLIGAN	0	KEEP; MULLIGAN	0100000000000000,0200000000000000	f4b5c85bcc646aec	-	mulligan : keep idx=0; mulligan idx=1	golden/options.tsv
 attack-a-player	ATTACK	0	ATTACK a=0x10 b=1; NO_ATTACK a=0x10	7000100001000000,7100100000000000	324cc74d52c791d5	-	attackers : attack obj=1 player=1	grain rule 4; golden/options.tsv
-block-an-attacker	BLOCK	0	BLOCK a=0x90 b=0x10 own=1; NO_BLOCK a=0x90 own=1	8000900010000002,8100900000000002	8125e615dd6e2b82	-	blockers player=1 : block obj=5 attacker=1	grain rule 4; golden/options.tsv
+block-an-attacker	BLOCK	0	BLOCK a=0x90 b=0x10 own=1; DONE	8000900010000002,f000000000000000	8941952a18ccb437	-	blockers player=1 : block obj=5 attacker=1	grain rule 4; golden/options.tsv
 trigger-order	ORDER	0	ORDER a=0x10 own=0; ORDER a=0x10 x=1 own=0; ORDER a=0x11 own=0	6000100000000001,6000100000000101,6000110000000001	3da7db757524cfd0	-	trigger_order : order obj=1; order obj=1; order obj=2	grain rule 6; golden/options.tsv
 target-one	CHOOSE	CAST a=0x10 own=0	TARGET b=1; TARGET b=0x90 own=1; TARGET b=0x91 own=1	9000000001000000,9000000090000002,9000000091000002	8ab67d2a7e329eb5	-	target min=1 max=1 : player player=1; creature obj=5; creature obj=6	grain rule 5; golden/options.tsv
 target-up-to	CHOOSE	CAST a=0x10 own=0	DONE; TARGET b=0; TARGET b=1	9000000000000000,9000000001000000,f000000000000000	f52d1fbc116d2892	targets:DONE,C0,C1	target min=0 max=1 : player player=0; player player=1	#2560

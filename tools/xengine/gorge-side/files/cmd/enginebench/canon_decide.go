@@ -714,13 +714,16 @@ func (c *canonGame) attackers(d *decision.Decision) {
 	c.choose(d, picks...)
 }
 
-// blockers asks one creature at a time: block an attacker, or not. An attacker
-// whose CR 509.1a floor (MinBlockers; 2 for Menace, CR 702.110b) the walk can
-// reach only with creatures still to come is not started on one blocker: the
-// walk has no second pass, so the creature that starts a blocking team binds the
-// ones still to be asked, which are then posed with the BLOCK alone. A
-// declaration that leaves the attacker one blocker short is refused by the
-// engine and ends the trace.
+// blockers poses the block declaration as one pick list: a BLOCK (blocker,
+// attacker) option for every pair legal now, then DONE while the declaration can
+// close (issue #3117; gaussian's combat::block lists the same). A pick takes the
+// pair and poses the list again; DONE ends it. The pairs legal now are the block
+// options of the creatures not yet picked, inside d.Max, the payer's budget and
+// the used exclusivity groups. DONE is offered unless a creature with a BlockMust
+// duty (CR 509.1c) still has an admissible block, or an attacker holds fewer
+// blockers than its CR 509.1a floor (MinBlockers; 2 for Menace, CR 702.110b): a
+// list that cannot close there (a lone Menace blocker) has no DONE and ends the
+// trace, as the engine would refuse the declaration.
 func (c *canonGame) blockers(d *decision.Decision) {
 	c.ctxAct, c.ctxSrc = 0, 0
 	c.declCached = false
@@ -732,86 +735,56 @@ func (c *canonGame) blockers(d *decision.Decision) {
 	creatures := c.byCreature(d)
 	minB := blockMinimums(d, c.e)
 	assigned := map[state.ObjID]int{}
-	for ci, cr := range creatures {
-		// admissible is a block option the walk may take now: inside d.Max and
-		// the payer's budget, in no used exclusivity group, and leaving the
-		// attacker's floor reachable by the creatures still to be asked.
-		admissible := func(o *decision.Option) bool {
-			if (d.Max > 0 && len(picks) >= d.Max) || (o.Group != "" && !d.GroupAdmits(used, o.Group)) || !bud.admits(o) {
-				return false
-			}
-			m := minB[o.Attacker]
-			return m <= 1 || assigned[o.Attacker]+1+blockersAfter(d, creatures, ci+1, o.Attacker) >= m
-		}
-		reserve := c.reserveBlocker(d, cr, minB, assigned, admissible)
+	picked := map[state.ObjID]bool{}
+	for {
 		var cands []cand
-		required := false
-		flags := c.ownerFlags(cr.obj)
-		for _, i := range cr.opts {
-			o := &d.Options[i]
-			required = required || o.BlockMust
-			if reserve != 0 && o.Attacker != reserve {
+		duty := false
+		for _, cr := range creatures {
+			if picked[cr.obj] {
 				continue
 			}
-			if !admissible(o) {
-				continue
+			flags := c.ownerFlags(cr.obj)
+			must, any := false, false
+			for _, i := range cr.opts {
+				o := &d.Options[i]
+				must = must || o.BlockMust
+				if (d.Max > 0 && len(picks) >= d.Max) || (o.Group != "" && !d.GroupAdmits(used, o.Group)) || !bud.admits(o) {
+					continue
+				}
+				any = true
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActBlock, cr.ref, c.ref(o.Attacker), 0, flags), idx: i})
 			}
-			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActBlock, cr.ref, c.ref(o.Attacker), 0, flags), idx: i})
+			duty = duty || (must && any)
 		}
-		if reserve == 0 && (!required || len(cands) == 0) {
-			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoBlock, cr.ref, 0, 0, flags), idx: -1})
+		short := false
+		for atk, n := range assigned {
+			short = short || n < minB[atk]
+		}
+		if !duty && !short {
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), idx: -1})
 		}
 		ch, ok := c.poseDeclared(d, xcanon.KindBlock, 0, cands, declared)
 		if !ok {
 			return
 		}
-		if ch.idx >= 0 {
-			bud.take(&d.Options[ch.idx])
-			assigned[d.Options[ch.idx].Attacker]++
-			picks = append(picks, ch.idx)
-			if g := d.Options[ch.idx].Group; g != "" {
-				if used == nil {
-					used = map[string]int{}
-				}
-				used[g]++
-			}
-			u := xcanon.Unpack(ch.code)
-			declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
+		if ch.idx < 0 {
+			break
 		}
+		o := &d.Options[ch.idx]
+		bud.take(o)
+		assigned[o.Attacker]++
+		picked[o.Obj] = true
+		picks = append(picks, ch.idx)
+		if g := o.Group; g != "" {
+			if used == nil {
+				used = map[string]int{}
+			}
+			used[g]++
+		}
+		u := xcanon.Unpack(ch.code)
+		declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 	}
 	c.choose(d, picks...)
-}
-
-// reserveBlocker is the attacker this creature must block, or 0 when it may
-// decline: the walk has already assigned it a blocker but not yet reached its
-// CR 509.1a floor, so declining here would leave the attacker one blocker short
-// and the engine would refuse the whole declaration. The lowest canonical ref
-// wins when one creature could fill either of two short attackers, and a
-// creature with a BlockMust duty of its own is never reserved (the engine
-// refuses a declaration that misses that duty too).
-func (c *canonGame) reserveBlocker(d *decision.Decision, cr creatureOpts, minB map[state.ObjID]int, assigned map[state.ObjID]int, admissible func(*decision.Option) bool) state.ObjID {
-	for _, i := range cr.opts {
-		o := &d.Options[i]
-		if o.BlockMust || o.Required {
-			return 0
-		}
-	}
-	reserve := state.ObjID(0)
-	var reserveRef uint16
-	for _, i := range cr.opts {
-		o := &d.Options[i]
-		if o.Attacker == 0 || assigned[o.Attacker] == 0 || assigned[o.Attacker] >= minB[o.Attacker] {
-			continue
-		}
-		if !admissible(o) {
-			continue
-		}
-		r := c.ref(o.Attacker)
-		if reserve == 0 || r < reserveRef {
-			reserve, reserveRef = o.Attacker, r
-		}
-	}
-	return reserve
 }
 
 // blockMinimums is, per attacker, the CR 509.1a floor on how many creatures
@@ -833,22 +806,6 @@ func blockMinimums(d *decision.Decision, e *rules.Engine) map[state.ObjID]int {
 		}
 	}
 	return out
-}
-
-// blockersAfter counts the creatures from position from that still have a block
-// option against attacker, i.e. the creatures that could still be assigned to
-// it.
-func blockersAfter(d *decision.Decision, creatures []creatureOpts, from int, attacker state.ObjID) int {
-	n := 0
-	for _, cr := range creatures[from:] {
-		for _, i := range cr.opts {
-			if d.Options[i].Attacker == attacker {
-				n++
-				break
-			}
-		}
-	}
-	return n
 }
 
 // abilityOrdinal is the position of the option's ability among the object's

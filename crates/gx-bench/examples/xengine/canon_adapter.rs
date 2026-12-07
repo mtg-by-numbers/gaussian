@@ -235,8 +235,6 @@ pub(super) struct CanonSession<'a, P: Program> {
     atk_chosen: Vec<(u16, u32)>,
     /// Scratch `(ref, slot, native index, native code, attacker row)` blocker rows.
     blk_rows: Vec<(u16, u16, u16, u32, u32)>,
-    /// The blockers already posed in this declaration.
-    asked: Vec<u16>,
     /// A divided cast's plan (CR 601.2d): its stack object, then a share per target.
     divide_plan: Vec<u16>,
     /// The combat damage step's division plans (CR 510.1c), one block per
@@ -332,7 +330,6 @@ pub fn play_canon<P: Program>(
         atk_rows: Vec::new(),
         atk_chosen: Vec::new(),
         blk_rows: Vec::new(),
-        asked: Vec::new(),
         divide_plan: Vec::new(),
         combat_plans: Vec::new(),
         src_occ: Vec::new(),

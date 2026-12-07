@@ -34,7 +34,7 @@
 //! | `ATTACK` | `0x70` | `a` = creature, `b` = defender ref |
 //! | `NO_ATTACK` | `0x71` | `a` = creature |
 //! | `BLOCK` | `0x80` | `a` = blocker, `b` = attacker |
-//! | `NO_BLOCK` | `0x81` | `a` = blocker |
+//! | `NO_BLOCK` | `0x81` | retired: no block decision lists it (the block declaration is one pick list of `BLOCK` pairs and `DONE`); the code stays reserved |
 //! | `TARGET` | `0x90` | `b` = target |
 //! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered; a chosen colour is 0..4 for W U B R G, a chosen creature type is its place in the contract's list of creature names in byte order (`tools/xengine/parity/golden/creature_types.tsv`) |
 //! | `NUMBER` | `0x92` | `x` = chosen number |
@@ -124,17 +124,20 @@
 //!
 //! 3. A decision with one option is elided (glossary: decision elision) and
 //!    counted.
-//! 4. Attackers and blockers are asked one creature at a time in ascending ref.
-//!    A BLOCK or ATTACK option is offered only if a legal declaration can
-//!    follow from it given the picks already made, a NO pick being final
-//!    (a menace attacker with no blocker yet is offered BLOCK only while an
-//!    unasked creature can be its second blocker, CR 509.1b, 702.111b).
+//! 4. Attackers are asked one creature at a time in ascending ref; a ATTACK
+//!    option is offered only if a legal declaration can follow from it given
+//!    the picks already made, a NO pick being final. The blocks are one pick
+//!    list: a `BLOCK` (blocker, attacker) option per pair legal now, sorted,
+//!    then `DONE` while the engine lets the declaration close (CR 509.1b,
+//!    509.1c); a pick re-poses the list, and `DONE` ends it. A list that
+//!    cannot close (a lone menace blocker, CR 702.111b) is what the engine
+//!    decides.
 //! 5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
 //! 6. Trigger order is one placement per decision.
 //! 7. Within one attack or block declaration, every bot view is the state
 //!    before the declaration's first pick; `declared` lists the ATTACK
 //!    (creature, defender) or BLOCK (blocker, attacker) picks already made in
-//!    it. NO_ATTACK and NO_BLOCK picks are not listed.
+//!    it. NO_ATTACK and DONE picks are not listed.
 //! 8. Before each `D` record a bot-view policy answered, write `B` (after the
 //!    `S` at the same `k`, if any); with verbose tracing also `U`. Neither
 //!    enters `rolling` (`is_digest_line` stays `D`, `S`, `E`).

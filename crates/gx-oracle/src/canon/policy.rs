@@ -157,7 +157,7 @@ impl CanonPolicy for CanonFixed {
             kind::MULLIGAN => Self::find_act(options, act::KEEP).unwrap_or(0),
             kind::PRIORITY => self.pick_priority(options, cx),
             kind::ATTACK => Self::pick_attack(options, cx),
-            kind::BLOCK => Self::find_act(options, act::NO_BLOCK).unwrap_or(0),
+            kind::BLOCK => Self::find_act(options, act::DONE).unwrap_or(0),
             kind::CHOOSE => Self::pick_target(options, cx),
             _ => 0,
         }

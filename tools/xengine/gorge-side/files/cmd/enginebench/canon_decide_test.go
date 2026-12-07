@@ -415,8 +415,8 @@ func TestTargetWithDivideTotalIsEncodable(t *testing.T) {
 }
 
 // blockThenDecline answers the first block decision with a BLOCK and every
-// later one with NO_BLOCK: the creature that starts a blocking team and the one
-// that would leave the team short.
+// later one with the last option (DONE sorts last): it starts a blocking team
+// and then closes the list whenever the list allows.
 type blockThenDecline struct{ block bool }
 
 func (p *blockThenDecline) Reset(uint64, uint8) {}
@@ -430,7 +430,7 @@ func (p *blockThenDecline) Pick(options []uint64, kind uint8, purpose uint64, cx
 			}
 		}
 	}
-	return uint16(len(options) - 1) // NO_BLOCK sorts last
+	return uint16(len(options) - 1) // DONE sorts last
 }
 
 // middlePolicy answers with the second option when a decision offers three or
@@ -446,15 +446,15 @@ func (middlePolicy) Pick(options []uint64, kind uint8, purpose uint64, cx *xcano
 	return uint16(len(options) - 1)
 }
 
-// TestBlockersReserveTheSecondMenaceBlocker feeds one Menace attacker
-// (MinBlockers 2: CR 509.1a, CR 702.110b) with two creatures that can block it.
-// The walk has no second pass, so a creature that starts the blocking team binds
-// the ones still to be asked: the second creature is posed with the BLOCK alone
-// (no NO_BLOCK, so the decision is elided) and the declaration reaches the
-// bound. Without the reserve the second creature declines, and gorge's own
-// engine refuses the whole answer ("attacker N must be blocked by at least 2
-// creatures (got 1)"), which ends the trace.
-func TestBlockersReserveTheSecondMenaceBlocker(t *testing.T) {
+// TestBlockersArePosedAsOnePickList feeds one Menace attacker (MinBlockers 2:
+// CR 509.1a, CR 702.110b) with two creatures that can block it (issue #3117).
+// The declaration is one pick list of BLOCK pairs plus DONE, never a per-creature
+// ask with a decline: the first decision lists both pairs and DONE, and the
+// policy's BLOCK is taken. The list is then posed again with DONE withheld (the
+// attacker holds one blocker, short of its floor), so the second creature's pair
+// is the only option and is elided, and the last list holds DONE alone, also
+// elided.
+func TestBlockersArePosedAsOnePickList(t *testing.T) {
 	c, buf := newTestCanonGame(3)
 	pol := &blockThenDecline{}
 	c.pol[0] = pol
@@ -470,23 +470,30 @@ func TestBlockersReserveTheSecondMenaceBlocker(t *testing.T) {
 
 	decs := parseCanonDecisionsWithOpts(t, buf.String())
 	if len(decs) != 1 {
-		t.Fatalf("posed %d canonical decisions, want 1 (the second creature is reserved for the bound):\n%s", len(decs), buf.String())
+		t.Fatalf("posed %d canonical decisions, want 1 (the later lists have one option each):\n%s", len(decs), buf.String())
 	}
 	got := decs[0]
-	if len(got.opts) != 2 {
-		t.Fatalf("first creature options = %d, want 2 (BLOCK and NO_BLOCK):\n%s", len(got.opts), buf.String())
+	if len(got.opts) != 3 {
+		t.Fatalf("first list = %d options, want 3 (two BLOCK pairs and DONE):\n%s", len(got.opts), buf.String())
 	}
-	if u := xcanon.Unpack(got.opts[0]); u.Act != xcanon.ActBlock || u.A != xcanon.DealtRef(0, 0) || u.B != xcanon.DealtRef(0, 2) {
-		t.Fatalf("option 0 = %+v, want BLOCK of blocker 0x%x against attacker 0x%x", u, xcanon.DealtRef(0, 0), xcanon.DealtRef(0, 2))
+	for i, blocker := range []uint16{xcanon.DealtRef(0, 0), xcanon.DealtRef(0, 1)} {
+		if u := xcanon.Unpack(got.opts[i]); u.Act != xcanon.ActBlock || u.A != blocker || u.B != xcanon.DealtRef(0, 2) {
+			t.Fatalf("option %d = %+v, want BLOCK of blocker 0x%x against attacker 0x%x", i, u, blocker, xcanon.DealtRef(0, 2))
+		}
 	}
-	if u := xcanon.Unpack(got.opts[1]); u.Act != xcanon.ActNoBlock {
-		t.Fatalf("option 1 = %+v, want NO_BLOCK", u)
+	if u := xcanon.Unpack(got.opts[2]); u.Act != xcanon.ActDone {
+		t.Fatalf("option 2 = %+v, want DONE", u)
+	}
+	for _, o := range got.opts {
+		if xcanon.Unpack(o).Act == xcanon.ActNoBlock {
+			t.Fatalf("NO_BLOCK is retired, listed in %016x", o)
+		}
 	}
 	if u := chose(t, got); u.Act != xcanon.ActBlock {
 		t.Fatalf("chosen = %+v, want BLOCK", u)
 	}
-	if c.elided != 1 {
-		t.Fatalf("elided = %d, want 1 (the second creature's decision lists the BLOCK alone)", c.elided)
+	if c.elided != 2 {
+		t.Fatalf("elided = %d, want 2 (the second creature's pair, then DONE alone)", c.elided)
 	}
 }
 
