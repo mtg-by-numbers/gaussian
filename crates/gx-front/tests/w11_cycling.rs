@@ -141,12 +141,13 @@ fn other_shapes_refuse_by_name() {
         r#"{"kind":"Scoped","args":{"zones":["Graveyard"],"condition":null,"ability":{"kind":"Triggered","args":{}}}}"#,
     );
     // CR 113.6b: a graveyard trigger lowers (here its empty body
-    // refuses by its own name); a graveyard static still refuses.
+    // refuses by its own name); so does a graveyard static (`yard_static`),
+    // and one of no kind refuses by that name.
     assert_ne!(refusal(&yard_triggered), "shape:scoped graveyard triggered");
     let yard_static = json(
         r#"{"kind":"Scoped","args":{"zones":["Graveyard"],"condition":null,"ability":{"kind":"Static","args":{}}}}"#,
     );
-    assert_eq!(refusal(&yard_static), "shape:scoped graveyard static");
+    assert_eq!(refusal(&yard_static), "StaticKind::?");
     let yard_cycling = scoped(
         r#"["Graveyard"]"#,
         c,
