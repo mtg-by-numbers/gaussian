@@ -1,4 +1,4 @@
-//! `play RUNFILE.toml [--workers N] [--resume]` and `play --check RUNFILE.toml...`:
+//! `play RUNFILE.toml [--workers N] [--resume] [--soak-dir DIR]` and `play --check RUNFILE.toml...`:
 //! batched four-seat play from a TOML run file. See `play/mod.rs`.
 
 // The soak counts allocations in the play loop, which needs the checking allocator.

@@ -479,13 +479,14 @@ impl RunFile {
         }
         let seat = read_seats(&file, text, &doc, policies)?;
         if doc.run.mode.as_deref() == Some("continuous") {
-            if doc.game != Game::default() {
+            if doc.game.seats != four() {
                 return Err(at(
-                    find_line(text, &["[game]"]),
-                    "[game] is not read in continuous mode",
+                    find_line(text, &["seats", "="]),
+                    "continuous mode plays four seats: `[game] seats` is not read",
                 ));
             }
-            return continuous(path, text, doc.run, doc.table, doc.expect, &seat, policies);
+            let tables = (doc.table, doc.game);
+            return continuous(path, text, doc.run, tables, doc.expect, &seat, policies);
         }
         let line = |k: &str| find_line(text, &[k, "="]);
         let given = spec::Given {
@@ -618,7 +619,7 @@ fn read_tables(
     file: &str,
     text: &str,
     tables: Vec<RawTable>,
-    policies: &Policies,
+    (policies, autopay): (&Policies, bool),
 ) -> Result<Vec<Table>, String> {
     let mut out_tables: Vec<Table> = Vec::new();
     for t in tables {
@@ -645,12 +646,12 @@ fn read_tables(
             if p == SEARCH {
                 return Err(tl("continuous mode plays no search seat yet"));
             }
-            if policies.info(&p).is_some() {
+            if policies.info(&p).is_some_and(|i| i.needs_autopay) && !autopay {
                 return Err(tl(&format!(
-                    "continuous mode plays no registered policy seat yet (`{p}`)"
+                    "policy `{p}` does not pay for spells itself: it needs `[game] autopay = true`"
                 )));
             }
-            if !WORLD.contains(&p.as_str()) {
+            if !WORLD.contains(&p.as_str()) && policies.info(&p).is_none() {
                 return Err(tl(&format!(
                     "unknown policy `{p}`; valid: {}",
                     valid_names(policies).join(", ")
@@ -680,7 +681,7 @@ fn continuous(
     path: &Path,
     text: &str,
     r: RawRun,
-    tables: Vec<RawTable>,
+    (tables, game): (Vec<RawTable>, Game),
     expect: Expect,
     seat: &[SeatSpec],
     policies: &Policies,
@@ -714,7 +715,7 @@ fn continuous(
     if tables.is_empty() {
         return Err(at("mode", "continuous mode wants at least one [[table]]"));
     }
-    let out_tables = read_tables(&file, text, tables, policies)?;
+    let out_tables = read_tables(&file, text, tables, (policies, game.autopay))?;
     let seats = out_tables[0].seats.clone();
     Ok(RunFile {
         path: path.to_path_buf(),
@@ -730,7 +731,7 @@ fn continuous(
             swap: false,
             metrics: false,
             record: r.record,
-            game: Game::default(),
+            game,
             out: r.out,
         },
         seats,
