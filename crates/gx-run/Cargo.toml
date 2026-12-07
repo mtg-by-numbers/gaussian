@@ -37,5 +37,9 @@ gx-prog = { path = "../gx-prog" }
 # read by the same parser as the run files (`gx-bench`'s `play`).
 toml = "0.8"
 
+[dev-dependencies]
+# A seeded `mlp/1` test net for the search arm's `net` key (nets N1b).
+gx-infer = { path = "../gx-infer" }
+
 [lints]
 workspace = true
