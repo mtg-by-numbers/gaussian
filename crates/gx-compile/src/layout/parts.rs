@@ -386,6 +386,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         return Err("compile:targets".into());
     }
     row.targets = xtarget::spell_targets(&b.targets, st)?;
+    super::per_player::patch(b, &mut row.targets)?;
     row.up_to = super::upto::mask(&b.targets);
     super::kicked::check(b)?;
     let r = routine::compile(b, st)?;

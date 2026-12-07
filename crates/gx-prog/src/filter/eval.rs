@@ -107,6 +107,16 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
+        // CR 115.1c: the other seats in order, the controller's own skipped.
+        atom::NTH_OPPONENT => {
+            let ctl = (c.sig >> sig::CTL) as u8;
+            let seat = ctl.trailing_zeros() as u8;
+            let nth = seat.wrapping_sub(u8::from(seat > cx.controller));
+            (
+                i16::from(ctl != 0 && seat != cx.controller && i16::from(nth) == a.value),
+                1,
+            )
+        }
         // CR 510.2: one shift and one mask test of the controller's one-hot seat.
         atom::DEALT_TO_CONTROLLER => (
             i16::from((c.sig >> sig::CTL) as u8 as u16 & cx.mark != 0),

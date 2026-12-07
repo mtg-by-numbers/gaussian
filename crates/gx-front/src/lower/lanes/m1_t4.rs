@@ -97,14 +97,14 @@ fn continuable(t: &Value) -> bool {
 }
 
 /// The ability's node under any presentation wrapper, mutable.
-fn inner(a: &mut Value) -> Option<&mut Value> {
+pub(super) fn inner(a: &mut Value) -> Option<&mut Value> {
     if a.get("kind").and_then(Value::str) != Some("WithPresentation") {
         return Some(a);
     }
     inner(field_mut(field_mut(a, "args")?, "ability")?)
 }
 
-fn field_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut Value> {
+pub(super) fn field_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut Value> {
     match v {
         Value::Obj(m) => m.iter_mut().find(|(n, _)| n == k).map(|(_, v)| v),
         _ => None,
@@ -120,9 +120,9 @@ fn node(k: &str, a: Value) -> Value {
 }
 
 /// Where each original slot's targets start and how many it has.
-struct Map {
-    start: Vec<i64>,
-    count: Vec<i64>,
+pub(super) struct Map {
+    pub start: Vec<i64>,
+    pub count: Vec<i64>,
 }
 
 impl Map {
@@ -133,7 +133,7 @@ impl Map {
 }
 
 /// Rewrites every reference to a target in `v` (see the module table).
-fn rewrite(v: &mut Value, m: &Map) {
+pub(super) fn rewrite(v: &mut Value, m: &Map) {
     let kind = v.get("kind").and_then(Value::str).map(str::to_owned);
     let arg_int = v.get("args").and_then(Value::int);
     match (kind.as_deref(), arg_int) {
@@ -323,7 +323,7 @@ fn names_other(a: &Value) -> bool {
     })
 }
 
-fn body_mut(a: &mut Ability) -> Option<&mut Body> {
+pub(super) fn body_mut(a: &mut Ability) -> Option<&mut Body> {
     match a {
         Ability::Spell(b)
         | Ability::Activated { body: b, .. }
