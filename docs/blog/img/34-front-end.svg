@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a34l" viewBox="0 0 720 282" width="720" height="282" role="img" aria-label="The 20 features of each seat row in the observation above, as mlp/1's front end computes them from the cells. A flag reads 127; a count is scaled by a fixed factor and clamped to 0..127: life times 2, hand times 12, library times 1, graveyard times 4, lands played times 64. Seat 0, the answering seat, holds priority."><title>From cells to features: one seat row</title><style>.a34l text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a34l .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a34l .b{font-weight:600;font-size:13px}.a34l .s{font-weight:600}.a34l .wt{fill:#fff;font-size:12px;font-weight:700}.a34l .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a34l .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a34l .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a34l .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a34l .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a34l .ah{fill:var(--svg-muted,#5d6570)}.a34l .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a34l .ar{fill:#c9432c}.a34l .tr{fill:#c9432c;font-size:11px}.a34l .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a34l .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a34l .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a34l .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a34l .c1{fill:#2f6fd6}.a34l .c2{fill:#1f8a4c}.a34l .c3{fill:#b07d00}.a34l .c4{fill:#c9432c}.a34l .c5{fill:var(--svg-fg,#1c2128)}.a34l .g{fill:var(--svg-muted,#5d6570)}.a34l .a{fill:var(--svg-accent,#0b6e69)}.a34l .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a34l .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a34l .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a34l .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a34l .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a34l .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a34l .k3{stroke:#b07d00;stroke-width:2;fill:none}.a34l .k4{stroke:#c9432c;stroke-width:2;fill:none}.a34l .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a34l .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a34l .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a34l .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a34l .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a34l .h1{stroke:#2f6fd6}.a34l .h2{stroke:#1f8a4c}.a34l .h3{stroke:#b07d00}.a34l .h4{stroke:#c9432c}.a34l .sm{font-size:10px}.a34l .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a34l text{fill:#dde2e7}.a34l .mu{fill:#9aa3ad}.a34l .st{fill:#1c2126;stroke:#353c43}.a34l .ok{fill:#15302e;stroke:#5ec4bc}.a34l .lv{fill:#33280f}.a34l .q{fill:#33280f}.a34l .ln{stroke:#9aa3ad}.a34l .ah{fill:#9aa3ad}.a34l .axis{stroke:#353c43}.a34l .sep{stroke:#353c43}.a34l .null{stroke:#9aa3ad}.a34l .ci{stroke:#dde2e7}.a34l .c5{fill:#dde2e7}.a34l .g{fill:#9aa3ad}.a34l .a{fill:#5ec4bc}.a34l .gl{fill:#3a424a}.a34l .wt{fill:#fff}.a34l .pl{stroke:#9aa3ad}.a34l .ch{fill:#14181c;stroke:#353c43}.a34l .dl{stroke:#5ec4bc}.a34l .hol{fill:#14181c}.a34l .t1{fill:#1a2a45}.a34l .t2{fill:#16301f}.a34l .t3{fill:#33280f}.a34l .t4{fill:#3a1d17}.a34l .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a34l-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a34l-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">mlp/1's front end: each feature a rule over one row's cells, clamped to 0..127</text>
+<circle class="c1" cx="8.0" cy="53.0" r="5"/>
+<text class="s" x="18" y="57">seat 0</text>
+<rect class="c1" x="62" y="42" width="29" height="22" rx="3"/>
+<text class="wt" x="76.5" y="57" text-anchor="middle">127</text>
+<rect class="ch" x="94" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="108.5" y="57" text-anchor="middle">0</text>
+<rect class="ch" x="126" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="140.5" y="57" text-anchor="middle">0</text>
+<rect class="ch" x="158" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="172.5" y="57" text-anchor="middle">0</text>
+<rect class="ch" x="190" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="204.5" y="57" text-anchor="middle">0</text>
+<rect class="ch" x="222" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="236.5" y="57" text-anchor="middle">0</text>
+<rect class="t3" x="254" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="268.5" y="57" text-anchor="middle">80</text>
+<rect class="ch" x="286" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="300.5" y="57" text-anchor="middle">0</text>
+<rect class="t3" x="318" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="332.5" y="57" text-anchor="middle">60</text>
+<rect class="t3" x="350" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="364.5" y="57" text-anchor="middle">89</text>
+<rect class="t3" x="382" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="396.5" y="57" text-anchor="middle">4</text>
+<rect class="t3" x="414" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="428.5" y="57" text-anchor="middle">64</text>
+<rect class="ch" x="446" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="460.5" y="57" text-anchor="middle">0</text>
+<rect class="ch" x="478" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="492.5" y="57" text-anchor="middle">0</text>
+<rect class="ch" x="510" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="524.5" y="57" text-anchor="middle">0</text>
+<rect class="ch" x="542" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="556.5" y="57" text-anchor="middle">0</text>
+<rect class="ch" x="574" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="588.5" y="57" text-anchor="middle">0</text>
+<rect class="ch" x="606" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="620.5" y="57" text-anchor="middle">0</text>
+<rect class="c1" x="638" y="42" width="29" height="22" rx="3"/>
+<text class="wt" x="652.5" y="57" text-anchor="middle">127</text>
+<rect class="ch" x="670" y="42" width="29" height="22" rx="3"/>
+<text class="sm" x="684.5" y="57" text-anchor="middle">0</text>
+<circle class="c2" cx="8.0" cy="83.0" r="5"/>
+<text class="s" x="18" y="87">seat 1</text>
+<rect class="ch" x="62" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="76.5" y="87" text-anchor="middle">0</text>
+<rect class="c1" x="94" y="72" width="29" height="22" rx="3"/>
+<text class="wt" x="108.5" y="87" text-anchor="middle">127</text>
+<rect class="ch" x="126" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="140.5" y="87" text-anchor="middle">0</text>
+<rect class="ch" x="158" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="172.5" y="87" text-anchor="middle">0</text>
+<rect class="ch" x="190" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="204.5" y="87" text-anchor="middle">0</text>
+<rect class="ch" x="222" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="236.5" y="87" text-anchor="middle">0</text>
+<rect class="t3" x="254" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="268.5" y="87" text-anchor="middle">80</text>
+<rect class="ch" x="286" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="300.5" y="87" text-anchor="middle">0</text>
+<rect class="t3" x="318" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="332.5" y="87" text-anchor="middle">60</text>
+<rect class="t3" x="350" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="364.5" y="87" text-anchor="middle">90</text>
+<rect class="t3" x="382" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="396.5" y="87" text-anchor="middle">4</text>
+<rect class="ch" x="414" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="428.5" y="87" text-anchor="middle">0</text>
+<rect class="ch" x="446" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="460.5" y="87" text-anchor="middle">0</text>
+<rect class="ch" x="478" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="492.5" y="87" text-anchor="middle">0</text>
+<rect class="ch" x="510" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="524.5" y="87" text-anchor="middle">0</text>
+<rect class="ch" x="542" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="556.5" y="87" text-anchor="middle">0</text>
+<rect class="ch" x="574" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="588.5" y="87" text-anchor="middle">0</text>
+<rect class="c1" x="606" y="72" width="29" height="22" rx="3"/>
+<text class="wt" x="620.5" y="87" text-anchor="middle">127</text>
+<rect class="ch" x="638" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="652.5" y="87" text-anchor="middle">0</text>
+<rect class="ch" x="670" y="72" width="29" height="22" rx="3"/>
+<text class="sm" x="684.5" y="87" text-anchor="middle">0</text>
+<circle class="c3" cx="8.0" cy="113.0" r="5"/>
+<text class="s" x="18" y="117">seat 2</text>
+<rect class="ch" x="62" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="76.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="94" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="108.5" y="117" text-anchor="middle">0</text>
+<rect class="c1" x="126" y="102" width="29" height="22" rx="3"/>
+<text class="wt" x="140.5" y="117" text-anchor="middle">127</text>
+<rect class="ch" x="158" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="172.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="190" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="204.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="222" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="236.5" y="117" text-anchor="middle">0</text>
+<rect class="t3" x="254" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="268.5" y="117" text-anchor="middle">80</text>
+<rect class="ch" x="286" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="300.5" y="117" text-anchor="middle">0</text>
+<rect class="t3" x="318" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="332.5" y="117" text-anchor="middle">36</text>
+<rect class="t3" x="350" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="364.5" y="117" text-anchor="middle">89</text>
+<rect class="t3" x="382" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="396.5" y="117" text-anchor="middle">12</text>
+<rect class="t3" x="414" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="428.5" y="117" text-anchor="middle">64</text>
+<rect class="ch" x="446" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="460.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="478" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="492.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="510" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="524.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="542" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="556.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="574" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="588.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="606" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="620.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="638" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="652.5" y="117" text-anchor="middle">0</text>
+<rect class="ch" x="670" y="102" width="29" height="22" rx="3"/>
+<text class="sm" x="684.5" y="117" text-anchor="middle">0</text>
+<circle class="c4" cx="8.0" cy="143.0" r="5"/>
+<text class="s" x="18" y="147">seat 3</text>
+<rect class="ch" x="62" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="76.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="94" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="108.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="126" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="140.5" y="147" text-anchor="middle">0</text>
+<rect class="c1" x="158" y="132" width="29" height="22" rx="3"/>
+<text class="wt" x="172.5" y="147" text-anchor="middle">127</text>
+<rect class="ch" x="190" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="204.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="222" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="236.5" y="147" text-anchor="middle">0</text>
+<rect class="t3" x="254" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="268.5" y="147" text-anchor="middle">80</text>
+<rect class="ch" x="286" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="300.5" y="147" text-anchor="middle">0</text>
+<rect class="t3" x="318" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="332.5" y="147" text-anchor="middle">72</text>
+<rect class="t3" x="350" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="364.5" y="147" text-anchor="middle">88</text>
+<rect class="t3" x="382" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="396.5" y="147" text-anchor="middle">8</text>
+<rect class="t3" x="414" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="428.5" y="147" text-anchor="middle">64</text>
+<rect class="ch" x="446" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="460.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="478" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="492.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="510" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="524.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="542" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="556.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="574" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="588.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="606" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="620.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="638" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="652.5" y="147" text-anchor="middle">0</text>
+<rect class="ch" x="670" y="132" width="29" height="22" rx="3"/>
+<text class="sm" x="684.5" y="147" text-anchor="middle">0</text>
+<text class="cl" x="79.5" y="166" text-anchor="end" transform="rotate(-50 79.5 166)">seat 0</text>
+<text class="cl" x="111.5" y="166" text-anchor="end" transform="rotate(-50 111.5 166)">seat 1</text>
+<text class="cl" x="143.5" y="166" text-anchor="end" transform="rotate(-50 143.5 166)">seat 2</text>
+<text class="cl" x="175.5" y="166" text-anchor="end" transform="rotate(-50 175.5 166)">seat 3</text>
+<text class="cl" x="207.5" y="166" text-anchor="end" transform="rotate(-50 207.5 166)">seat 4-7</text>
+<text class="cl" x="239.5" y="166" text-anchor="end" transform="rotate(-50 239.5 166)">left</text>
+<text class="cl" x="271.5" y="166" text-anchor="end" transform="rotate(-50 271.5 166)">life x2</text>
+<text class="cl" x="303.5" y="166" text-anchor="end" transform="rotate(-50 303.5 166)">poison x12</text>
+<text class="cl" x="335.5" y="166" text-anchor="end" transform="rotate(-50 335.5 166)">hand x12</text>
+<text class="cl" x="367.5" y="166" text-anchor="end" transform="rotate(-50 367.5 166)">library x1</text>
+<text class="cl" x="399.5" y="166" text-anchor="end" transform="rotate(-50 399.5 166)">graveyard x4</text>
+<text class="cl" x="431.5" y="166" text-anchor="end" transform="rotate(-50 431.5 166)">lands played x64</text>
+<text class="cl" x="463.5" y="166" text-anchor="end" transform="rotate(-50 463.5 166)">mana pool x16</text>
+<text class="cl" x="495.5" y="166" text-anchor="end" transform="rotate(-50 495.5 166)">cmdr dmg x6</text>
+<text class="cl" x="527.5" y="166" text-anchor="end" transform="rotate(-50 527.5 166)">designation</text>
+<text class="cl" x="559.5" y="166" text-anchor="end" transform="rotate(-50 559.5 166)">attackers x32</text>
+<text class="cl" x="591.5" y="166" text-anchor="end" transform="rotate(-50 591.5 166)">targeted x32</text>
+<text class="cl" x="623.5" y="166" text-anchor="end" transform="rotate(-50 623.5 166)">active</text>
+<text class="cl" x="655.5" y="166" text-anchor="end" transform="rotate(-50 655.5 166)">priority</text>
+<text class="cl" x="687.5" y="166" text-anchor="end" transform="rotate(-50 687.5 166)">rad+energy x8</text>
+<text class="mu" x="0" y="240">From seat 0's row: life 40 x 2 = 80; hand 5 x 12 = 60; library 89 x 1 = 89; graveyard 1 x 4 = 4; one land played x 64 = 64; holds priority = 127.</text>
+<text class="mu" x="0" y="255">Scales are fixed in the front end, so a cell saturates: library 89 fits, but 128 would read 127. The card number is never read.</text>
+<rect class="c1" x="0" y="264" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="274">127: a flag on</text>
+<rect class="t3" x="124.4" y="264" width="12" height="12" rx="2"/>
+<text class="mu" x="144.4" y="274">a scaled count</text>
+<rect class="ch" x="248.8" y="264" width="12" height="12" rx="2"/>
+<text class="mu" x="268.8" y="274">0</text>
+</svg>
