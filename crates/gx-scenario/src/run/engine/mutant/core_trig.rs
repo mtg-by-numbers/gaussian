@@ -30,6 +30,10 @@ group! {
     /// controller instead of the player the event names (CR 603.2). Engine
     /// point `event-player-is-controller` in `gx-core::trigger::player`.
     EventPlayerIsController,
+    /// Objects entering the battlefield in one batch are stamped in slot
+    /// order, not APNAP order of their controllers (CR 613.7m). Engine point
+    /// `stamps-in-slot-order` in `gx-core::act::entering::stamps`.
+    StampsInSlotOrder,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -39,6 +43,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CounteredStackRowUnlisted, "countered-stack-row-unlisted"),
     (M::ToGraveyardMissesMill, "to-graveyard-misses-mill"),
     (M::EventPlayerIsController, "event-player-is-controller"),
+    (M::StampsInSlotOrder, "stamps-in-slot-order"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -73,6 +78,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["510.1a"],
         &["a-real-combat-damage-trigger-targets-what-the-damaged-player-controls"],
     ),
+    (
+        M::StampsInSlotOrder,
+        &["613.7m"],
+        &["objects-entering-together-are-stamped-in-apnap-order"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -85,6 +95,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CounteredStackRowUnlisted, "gx-view::trig_index"),
     (M::ToGraveyardMissesMill, "gx-view::trig_index"),
     (M::EventPlayerIsController, "gx-core::trigger::player"),
+    (M::StampsInSlotOrder, "gx-core::act::entering::stamps"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
