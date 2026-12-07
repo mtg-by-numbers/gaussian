@@ -45,6 +45,7 @@
 
 pub mod arm;
 pub mod census;
+pub mod census_doc;
 pub mod clair_arm;
 mod cli;
 pub mod game;
