@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The pins workflow's `open` step (.github/workflows/pins.yml): commits the derived-pin patches the
-# run measured and force-pushes them to `bot/pins` as one pull request on auto-merge.
+# run measured and force-pushes them to `bot/pins` as one pull request, which the sweeper merges when green.
 #
 # The commit is made on main's CURRENT tip, never on the commit the run measured: a run that started
 # on an older main and pushed after a newer pins pull request merged left the bot's pull request
@@ -153,7 +153,8 @@ main() {
 			exit 0
 		fi
 	fi
-	gh pr merge "$pr" -R "$REPO" --auto
+	# Native auto-merge is off (owner 12-04: no merge queue); the sweeper merges a green #$pr.
+	echo "pins: #$pr is open and up to date; the sweeper merges it once its checks are green"
 	exit 0
 }
 

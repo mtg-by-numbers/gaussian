@@ -151,7 +151,7 @@ class PinsOpen(unittest.TestCase):
         floors = git("show", head + ":docs/floors.txt", cwd=self.remote)
         self.assertIn("row3 4", floors)
         self.assertIn("row18 19", floors, "the newer merge is kept")
-        self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list", "pr merge"])
+        self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list"])
 
     def test_the_open_bench_change_is_kept_by_a_run_without_a_bench(self):
         self.open_bot_pins()
@@ -221,7 +221,7 @@ class PinsOpen(unittest.TestCase):
         out = self.run_open(state={"open": "12"})
         self.assertNotIn("main moved", out)
         self.assertEqual(git("rev-parse", self.bot_pins() + "^", cwd=self.remote), self.measured)
-        self.assertEqual(self.gh_verbs(), ["pr list", "api graphql", "run list", "pr edit", "pr list", "pr merge"])
+        self.assertEqual(self.gh_verbs(), ["pr list", "api graphql", "run list", "pr edit", "pr list"])
 
     def test_a_queued_pull_request_is_never_pushed_over(self):
         self.measure("row3 3\n", "row3 4\n")
@@ -260,7 +260,7 @@ class PinsOpen(unittest.TestCase):
         old = subprocess.run(["date", "-u", "-d", "-61 min", "+%Y-%m-%dT%H:%M:%SZ"], capture_output=True,
                              text=True, check=True).stdout.strip()
         self.run_open(state={"merged_at": old})
-        self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list", "pr merge"])
+        self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list"])
 
 
 class CarryCoversEveryPin(unittest.TestCase):
