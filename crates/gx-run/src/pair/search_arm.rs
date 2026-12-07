@@ -231,10 +231,13 @@ pub fn of<'p>(
             Walk::Hbot => "hbot",
         };
         let base = Bot::of(policies, base).expect("the registry has the walk's policy");
+        let resolved_eval = eval
+            .resolve()
+            .with_facts(std::sync::Arc::new(facts.clone()));
         let s = match (kind, walk) {
-            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(program).with_eval(eval.resolve())),
+            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(program).with_eval(resolved_eval)),
             (Kind::Tree, Walk::Heuristic) => {
-                let mut s = tree::Searcher::new(program).with_eval(eval.resolve());
+                let mut s = tree::Searcher::new(program).with_eval(resolved_eval);
                 if cfg.tt {
                     // The table's only allocation, before the first run.
                     s.tt_reserve(TT_ENTRIES);
@@ -243,7 +246,7 @@ pub fn of<'p>(
             }
             (Kind::Tree, Walk::Hbot) => {
                 let pol = WithFacts::new(Hbot::new(), facts);
-                let mut s = tree::Searcher::with_policy(program, pol).with_eval(eval.resolve());
+                let mut s = tree::Searcher::with_policy(program, pol).with_eval(resolved_eval);
                 if cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }

@@ -185,9 +185,7 @@ impl Net {
     /// each refusal by name, and refused when not exact.
     pub fn from_bytes(b: &[u8], level: Level) -> Result<Net, String> {
         let reg = Registry::builtin();
-        let mut archs = Archs::builtin();
-        // A fresh `Archs` holds no `mlp/1`, so this cannot refuse.
-        let _ = archs.register(Box::new(gx_infer::mlp::MlpArch { level }));
+        let archs = Archs::for_level(level);
         let model = gx_infer::load(b, &reg, &archs).map_err(|e| format!("refused: {e:?}"))?;
         model
             .info()

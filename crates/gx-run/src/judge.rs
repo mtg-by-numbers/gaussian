@@ -280,12 +280,14 @@ pub struct Searcher<'p> {
 impl<'p> Searcher<'p> {
     /// `spec`'s searcher over `t`'s program, its walk's facts attached.
     pub fn new(spec: &Search, t: &'p Tables) -> Self {
+        let resolved_eval = spec
+            .eval
+            .resolve()
+            .with_facts(std::sync::Arc::new(t.facts.clone()));
         let engine = match (spec.kind, spec.walk) {
-            (Kind::Flat, _) => {
-                Engine::Flat(flat::Searcher::new(&t.book).with_eval(spec.eval.resolve()))
-            }
+            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(&t.book).with_eval(resolved_eval)),
             (Kind::Tree, Walk::Heuristic) => {
-                let mut s = tree::Searcher::new(&t.book).with_eval(spec.eval.resolve());
+                let mut s = tree::Searcher::new(&t.book).with_eval(resolved_eval);
                 if spec.cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }
@@ -293,8 +295,7 @@ impl<'p> Searcher<'p> {
             }
             (Kind::Tree, Walk::Hbot) => {
                 let pol = WithFacts::new(Hbot::new(), &t.facts);
-                let mut s =
-                    tree::Searcher::with_policy(&t.book, pol).with_eval(spec.eval.resolve());
+                let mut s = tree::Searcher::with_policy(&t.book, pol).with_eval(resolved_eval);
                 if spec.cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }
