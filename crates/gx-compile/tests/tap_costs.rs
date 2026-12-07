@@ -38,6 +38,7 @@ fn gain_one() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        divided: None,
     }
 }
 
@@ -56,6 +57,7 @@ fn crew_body() -> Body {
             changes: vec![add(CardType::Artifact), add(CardType::Creature)],
             on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
         })],
+        divided: None,
     }
 }
 
@@ -69,6 +71,7 @@ fn activated(cost: Cost, body: Body, sorcery: bool) -> Card {
                 sorcery,
                 once_each_turn: false,
                 cond: None,
+                ..Limits::default()
             },
             body,
         }],

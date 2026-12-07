@@ -27,6 +27,9 @@ group! {
     /// A set shuffled into a library shuffles once per card, so an empty set
     /// shuffles nothing (wrong, CR 701.24d).
     ShuffledSetShufflesPerCard,
+    /// Deferred shuffles queued inside a simultaneous batch are dropped at
+    /// `BATCH_CLOSE`, leaving the library unshuffled (wrong, CR 701.24a).
+    BatchedShuffleDropped,
     /// A static "if this would be destroyed, regenerate it" is dropped, so the
     /// permanent is destroyed (wrong, CR 701.19b).
     RegenerateSelfDropped,
@@ -40,6 +43,10 @@ group! {
     /// of the named player, so the other player never pays (wrong, CR
     /// 118.12a).
     PayOtherPlayerIsYou,
+    /// "You may move target [object]. If you do, [effect]" lowers the effect
+    /// beside the optional move and not inside it, so declining the move
+    /// still does the effect (wrong, CR 608.2c, 608.2d; its scenario cites 601.2c).
+    MayMoveEffectAlways,
     /// "The colour of your choice" always takes the first colour, white,
     /// without asking (wrong, CR 608.2d, 105.1).
     ChosenColourIsWhite,
@@ -50,6 +57,10 @@ group! {
     /// ability, so it is offered from the hand and not from the graveyard
     /// (wrong, CR 113.6b).
     YardAbilityFromHand,
+    /// A static that works from its owner's graveyard is compiled as an
+    /// ordinary one, so it works from the battlefield alone and a card in the
+    /// graveyard grants nothing (wrong, CR 113.6b, 604.2).
+    YardStaticOnBattlefield,
     /// Cards a player chooses from their own graveyard are chosen from their
     /// hand instead (wrong, CR 608.2d, 400.3).
     ChosenCardsFromHand,
@@ -70,6 +81,13 @@ group! {
     /// every seat's departures summed, not the controller's own (wrong, CR
     /// 701.8a: an opponent's destroyed permanent counts).
     LeftHistoryEverySeat,
+    /// A damage multiplier over any permanent or player narrows its affected
+    /// filter to opponents, and an any-source multiplier narrows its source
+    /// filter to your sources (wrong, CR 614.1a).
+    DamageMultiplyRecipientsRestricted,
+    /// Several chosen cards put into a library skip the owner's order choice
+    /// and stay in slot order (wrong, CR 401.4).
+    ChosenLibraryNoOrder,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -112,6 +130,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["shuffling-an-empty-set-into-a-library-still-shuffles-it"],
 ),
 (
+    M::BatchedShuffleDropped,
+    &["701.24a"],
+    &["batched-shuffle-puts-cards-in-library-then-shuffles"],
+),
+(
     M::RegenerateSelfDropped,
     &["701.19b"],
     &["a-real-static-regeneration-replaces-each-destruction"],
@@ -139,6 +162,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     ],
 ),
 (
+    M::MayMoveEffectAlways,
+    &["601.2c"],
+    &["a-real-may-exile-of-the-target-gains-life-only-if-done"],
+),
+(
     M::ChosenColourIsWhite,
     &["601.2c"],
     &["a-real-spell-grants-protection-from-the-colour-chosen-as-it-resolves"],
@@ -152,6 +180,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::YardAbilityFromHand,
     &["113.6b"],
     &["a-real-graveyard-ability-works-only-from-its-owners-graveyard"],
+),
+(
+    M::YardStaticOnBattlefield,
+    &["113.6b"],
+    &["a-real-graveyard-static-works-only-from-its-owners-graveyard"],
 ),
 (
     M::ChosenCardsFromHand,
@@ -186,7 +219,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::LeftHistoryEverySeat,
     &["701.8a"],
     &["a-real-revolt-spell-ignores-an-opponents-permanent-leaving"],
-)];
+),
+    (
+        M::DamageMultiplyRecipientsRestricted,
+        &["614.1a"],
+        &[
+            "a-real-your-source-doubler-multiplies-damage-to-any-recipient",
+            "a-real-any-source-doubler-multiplies-every-sources-damage",
+        ],
+    ),
+    (
+        M::ChosenLibraryNoOrder,
+        &["401.4"],
+        &["put-two-cards-from-hand-on-top-of-library-in-any-order"],
+    ),
+];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::flow"),
@@ -195,19 +242,27 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::LibraryFromTopIsTop, "gx-compile::routine::dest"),
     (M::SourceBecameReadsGraveyardOnly, "gx-compile::routine::follow"),
     (M::ShuffledSetShufflesPerCard, "gx-compile::routine::dest"),
+    (M::BatchedShuffleDropped, "gx-compile::routine::dest"),
     (M::RegenerateSelfDropped, "gx-compile::routine::m1p_zonerepl"),
     (M::PreventAmountDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PreventAmountSourceDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PayOtherPlayerIsYou, "gx-front::lower::pay"),
+    (M::MayMoveEffectAlways, "gx-front::lower::lanes::m1_movetarget"),
     (M::ChosenColourIsWhite, "gx-compile::routine::choose_among"),
     (M::GrantedProtectionColourless, "gx-compile::layout::keyword"),
     (M::YardAbilityFromHand, "gx-compile::cycling"),
+    (M::YardStaticOnBattlefield, "gx-compile::cycling"),
     (M::ChosenCardsFromHand, "gx-compile::routine::put_from_hand"),
     (M::ChosenCardsCountOne, "gx-compile::routine::put_from_hand"),
     (M::CreatedTokenAttachDropped, "gx-front::lower::lanes::m1_t15"),
     (M::StrictStartLifeReadsAtLeast, "gx-front::lower::statics"),
     (M::DrawHistoryEverySeat, "gx-front::lower::lanes::sb_draws"),
     (M::LeftHistoryEverySeat, "gx-front::lower::lanes::sb_draws"),
+    (
+        M::DamageMultiplyRecipientsRestricted,
+        "gx-compile::routine::m1p_dmgrepl",
+    ),
+    (M::ChosenLibraryNoOrder, "gx-compile::routine::put_from_hand"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -220,18 +275,23 @@ pub const fn toggle(m: M) -> &'static str {
         M::LibraryFromTopIsTop => "library-from-top-is-top",
         M::SourceBecameReadsGraveyardOnly => "source-became-reads-graveyard-only",
         M::ShuffledSetShufflesPerCard => "shuffled-set-shuffles-per-card",
+        M::BatchedShuffleDropped => "batched-shuffle-dropped",
         M::RegenerateSelfDropped => "regenerate-self-dropped",
         M::PreventAmountDropped => "prevent-amount-dropped",
         M::PreventAmountSourceDropped => "prevent-amount-source-dropped",
         M::PayOtherPlayerIsYou => "pay-other-player-is-you",
+        M::MayMoveEffectAlways => "may-move-effect-always",
         M::ChosenColourIsWhite => "chosen-colour-is-white",
         M::GrantedProtectionColourless => "granted-protection-colourless",
         M::YardAbilityFromHand => "yard-ability-from-hand",
+        M::YardStaticOnBattlefield => "yard-static-on-battlefield",
         M::ChosenCardsFromHand => "chosen-cards-from-hand",
         M::ChosenCardsCountOne => "chosen-cards-count-one",
         M::CreatedTokenAttachDropped => "created-token-attach-dropped",
         M::StrictStartLifeReadsAtLeast => "strict-start-life-reads-at-least",
         M::DrawHistoryEverySeat => "draw-history-every-seat",
         M::LeftHistoryEverySeat => "left-history-every-seat",
+        M::DamageMultiplyRecipientsRestricted => "damage-multiply-recipients-restricted",
+        M::ChosenLibraryNoOrder => "chosen-library-no-order",
     }
 }

@@ -10,17 +10,7 @@ compile to a branch in the routine. Mechanisms:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  R[ROLL op] --> G[(gx-state::rng)]
-  G --> N[natural result]
-  N -->|act| P{repl_index entry?}
-  P -- none --> E["emit Chance (die)"]
-  P -- entries --> F[Replace frame]
-  F --> E
-  E --> T[results table branch]
-  E --> X[after-write triggers]
-```
+![Flow for CR 705 from ROLL op to after-write triggers: 8 boxes, coloured steps, decisions and stores.](img/705-706-coins-and-dice-1.svg)
 
 The `ROLL` op draws one natural result per die from the seeded stream, then
 `act` probes `repl_index` on the `Chance` bucket key with the die qualifier.
@@ -68,17 +58,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 705 and 706: rule ids (of 23) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 23
-  bar [21, 10, 3, 1]
-```
+![CR 705 and 706: rule ids (of 23) each engine's source names: gorge rows 21, phase.rs cites 10, XMage cites 3, Forge cites 1.](img/705-706-coins-and-dice-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`crcoverage/700-additional-rules.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/700-additional-rules.md), [`dice.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/dice.go) | follows 8, partial 5, unknown 7, n/a 1 | Coin flips on a seeded stream follow; modifier ordering (706.2a, 706.2b) and stored results (706.8) are not traced. |
+| gorge | [`crcoverage/700-additional-rules.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/700-additional-rules.md), [`dice.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/dice.go) | follows 8 of 21, partial 5, unknown 7, n/a 1 | Coin flips on a seeded stream follow; modifier ordering (706.2a, 706.2b) and stored results (706.8) are not traced. |
 | Forge | one citation | not established | No code read for this group. |
 | XMage | three citations | not established | No code read for this group. |
 | phase.rs | ten citations | not established | No behaviour read for this doc. |

@@ -75,6 +75,22 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
         r.parts.dr.set_chars_moved(si);
     }
     r.parts.dr.take_slot(si, r.take_slot);
+    if r.facts.slots.get(si).is_some_and(|s| s.attach_head != 0) {
+        host_status(r, si);
+    }
+}
+
+/// A host's status moved: what is attached to it re-tests its enchant filter
+/// ("enchant tapped creature", CR 702.5a, 704.5m), so `sba_cand` must see the
+/// slot move and `chars`' output with it. Only a program with an enchant
+/// filter asks; a host with no such Aura pays one test of its chain head.
+#[cold]
+#[inline(never)]
+fn host_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
+    if r.prog.has_enchant_filters() {
+        r.parts.dr.set_chars_moved(si);
+        r.parts.dr.bump_view(derive::CHARS_OUT);
+    }
 }
 
 /// Byte offsets of the entry fields a status-only refresh touches (06-ch-entry).

@@ -1,0 +1,35 @@
+# An Omen spell whose only target became illegal does not resolve (CR 608.2b),
+# so it is not shuffled into its library: it goes to its owner's graveyard,
+# where it has its normal characteristics (CR 721.3d, 721.4), and no shuffle
+# happens.
+scenario an-omen-with-an-illegal-target-goes-to-its-owners-graveyard
+cites 721.3d 608.2b
+source cr-rule 721.3d
+seats 2
+format duel
+tag faces resolve
+def "Dusk Drake" creature 3/3 cost {2}{B} back "Gust Call" layout omen
+def "Gust Call" sorcery cost {1} target creature does "GAIN_LIFE ctx.controller, #3; DEAL_DAMAGE ctx.self, r0, #3; RET"
+def "Quarry Ox" creature 3/3
+
+[setup]
+card p1 hand "Dusk Drake" as @dd
+card p2 battlefield "Quarry Ox" as @ox
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dd face 1 as inset target @ox
+p1 op EXILE @ox
+p1 pass
+p2 pass
+
+[expect]
+zone @dd graveyard
+count p1 library 5
+count p1 exile 0
+life p1 20
+events Shuffle 0

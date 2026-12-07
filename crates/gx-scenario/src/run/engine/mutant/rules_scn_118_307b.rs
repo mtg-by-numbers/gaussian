@@ -13,12 +13,20 @@ group! {
     /// A "choose a creature type" offers every subtype, a land type
     /// included (CR 205.3e broken).
     TypeChoiceOffersAnySubtype,
+    /// A sacrifice cost leaves its object on the battlefield so one payment
+    /// can pay a second cost (CR 118.10 broken).
+    SacrificeCostLeavesObject,
+    /// A sacrifice payment modified by a replacement effect is treated as
+    /// unpaid and rolls back the activation (CR 118.11 broken).
+    ModifiedPaymentUnpaid,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::TypedPipPaidByAnyMana, "typed-pip-paid-by-any-mana"),
     (M::TypeChoiceOffersAnySubtype, "type-choice-offers-any-subtype"),
+    (M::SacrificeCostLeavesObject, "sacrifice-cost-leaves-object"),
+    (M::ModifiedPaymentUnpaid, "modified-payment-unpaid"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -37,10 +45,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["205.3e"],
         &["a-subtype-choice-offers-only-subtypes-of-the-right-kind"],
     ),
+    (
+        M::SacrificeCostLeavesObject,
+        &["118.10"],
+        &["one-creature-cannot-pay-two-sacrifice-costs"],
+    ),
+    (
+        M::ModifiedPaymentUnpaid,
+        &["118.11"],
+        &["a-sacrifice-replaced-by-exile-still-pays-the-cost"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::TypedPipPaidByAnyMana, "gx-core::mana"),
     (M::TypeChoiceOffersAnySubtype, "gx-core::control::choose"),
+    (M::SacrificeCostLeavesObject, "gx-core::control::activate::costs"),
+    (M::ModifiedPaymentUnpaid, "gx-core::control::activate::costs"),
 ];

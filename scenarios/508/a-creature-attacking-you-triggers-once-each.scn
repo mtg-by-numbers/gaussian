@@ -39,23 +39,8 @@ p2 pass
 p3 pass
 p4 pass
 p1 attack @r1 p2
-
-[expect]
-events TriggerPend 2
-
-[actions]
 p1 attack @r2 p2
-
-[expect]
-events TriggerPend 4
-
-[actions]
 p1 attack @hound @seer
-
-[expect]
-events TriggerPend 5
-
-[actions]
 p1 attack @bear p3
 
 [expect]

@@ -10,23 +10,48 @@
 //! duration.
 
 use super::super::mutant::Mutation;
+use super::ability::{ABILITIES, ABILITY_ROUTINES, TRIGGER_ROUTINES};
+use super::{INSTANT, SORCERY};
 use crate::dsl::{Def, EffectScope, SubEffect, SubOp};
 use crate::run::engine::mutant::cr2_layers::M;
 use gx_state::event::emit::dur;
 use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
 use std::borrow::Cow;
 
-/// The def's effect parts, by (routine, part): routine is the spell's
-/// (`row + 1`), parts from 0. Part filters are the scope's, read only
-/// when the set is not locked (the `EffectSetNotLocked` engine).
+/// The def's effect parts, by (routine, part): served for the spell routine
+/// (`row + 1`) and every activated, triggered, or granted-triggered ability
+/// routine on the same def so `ADD_EFFECT` works from any of them (CR 611.2).
+/// Part filters are the scope's, read only when the set is not locked (the
+/// `EffectSetNotLocked` engine).
 pub(super) fn parts(d: &Def, row: usize, m: Mutation) -> Vec<((u16, u8), Part)> {
-    let routine = u16::try_from(row + 1).unwrap_or(u16::MAX);
-    d.effects
-        .list
-        .iter()
-        .zip(0u8..)
-        .map(|(e, i)| ((routine, i), part(e, m)))
-        .collect()
+    let mut out = Vec::new();
+    let mut push = |routine: u16| {
+        out.extend(
+            d.effects
+                .list
+                .iter()
+                .zip(0u8..)
+                .map(|(e, i)| ((routine, i), part(e, m))),
+        );
+    };
+    push(u16::try_from(row + 1).unwrap_or(u16::MAX));
+    for k in 0..d.activated.len() {
+        if let Some(r) = u16::try_from(row * ABILITIES + k)
+            .ok()
+            .and_then(|o| ABILITY_ROUTINES.checked_add(o))
+        {
+            push(r);
+        }
+    }
+    for k in 0..(d.triggered.len() + d.granted_triggers.len()) {
+        if let Some(r) = u16::try_from(row * ABILITIES + k)
+            .ok()
+            .and_then(|o| TRIGGER_ROUTINES.checked_add(o))
+        {
+            push(r);
+        }
+    }
+    out
 }
 
 /// The registers a doubling's per-object routine loads the object's power and
@@ -96,7 +121,10 @@ fn part(e: &SubEffect, m: Mutation) -> Part {
 /// and no `does`.
 pub(super) fn text(d: &Def, m: Mutation) -> Option<String> {
     let first = d.effects.list.first()?;
-    if d.does.is_some() {
+    if d.does.is_some()
+        || (d.types & (INSTANT | SORCERY) == 0
+            && (!d.triggered.is_empty() || !d.activated.is_empty()))
+    {
         return None;
     }
     let dur = if m == Mutation::EffectNeverEnds {

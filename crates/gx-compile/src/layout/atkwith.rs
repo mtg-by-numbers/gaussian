@@ -3,19 +3,25 @@
 //! attack with two or more creatures".
 //!
 //! The row is the plain attack row (`On::Attacks`) with the attacking
-//! player's relation (the attacker's controller, CR 508.1a) and the
-//! attackers' filter, and a trigger-time [`cond::COUNT`] of the attacking
-//! creatures passing that filter equal to `min`. Every declared attacker is
-//! its own event batch, read after its fold (`gx-core::trigger`, phase 4), so
-//! the count reaches `min` on exactly one declaration: the row fires once for
-//! the whole declaration (CR 508.3a), never once per creature, and not at
-//! all when fewer attack. The condition is tested when the event occurs only;
-//! the routine holds no copy of it, so resolution does not test it again.
+//! player's relation (the attacker's controller, CR 508.1a), the attackers'
+//! filter, `this::BATCH`, and a trigger-time [`cond::COUNT`] of the attacking
+//! creatures passing that filter at least `min` (`cmp::GE`). Because attack
+//! triggers are observed once in the closing batch of attacker declaration
+//! (CR 508.1k, 508.1m, 508.2a), the count sees every declared attacker and
+//! `this::BATCH` fires the row once for the whole declaration (CR 508.3a),
+//! never once per creature, and not at all when fewer attack. The condition
+//! is tested when the event occurs only; the routine holds no copy of it, so
+//! resolution does not test it again.
+//!
+//! A routine that reads the event group ("that many", "each of those
+//! creatures", their total power) carries the attackers that pass the filter:
+//! the row keeps `this::GROUP` beside `this::BATCH`, so the declaration's
+//! matching attackers join the first as one group (CR 508.3a, 603.2c), and
+//! with fewer than `min` of them the row does not match at all.
 //!
 //! Refused: an intervening "if" or a turn limit beside it (the row has one
-//! condition), a batch around it, "this" or "another" among the attackers,
-//! and a routine that reads the event group (the row carries one attacker,
-//! not the declaration's).
+//! condition), a batch around it, and "this" or "another" among the
+//! attackers.
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{Filter, Zone};
@@ -42,9 +48,6 @@ pub(super) fn cond(
     if bits & this::BATCH != 0 {
         return Err("engine:nested batch trigger".into());
     }
-    if bits & this::GROUP != 0 {
-        return Err("engine:event group on attacks with".into());
-    }
     if bits & this::RELATION_MASK != this::ANY {
         return Err("engine:attacks with this".into());
     }
@@ -58,17 +61,14 @@ pub(super) fn cond(
     } else {
         i16::from(*min)
     };
+    let per_attacker = crate::toggle::on("attacks-with-counts-every-attacker");
     Ok((
         Cond {
             kind: cond::COUNT,
             filter: filter::compile(&counted, Site::Other, st)?,
-            cmp: if crate::toggle::on("attacks-with-counts-every-attacker") {
-                cmp::GE
-            } else {
-                cmp::EQ
-            },
+            cmp: cmp::GE,
             value,
         },
-        0,
+        if per_attacker { 0 } else { this::BATCH },
     ))
 }

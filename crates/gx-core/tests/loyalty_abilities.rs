@@ -13,6 +13,7 @@ use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, Spell, Timing, leg, mana_bit};
+use gx_prog::spell_legs;
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
@@ -42,6 +43,8 @@ const ROLLBACK_WALKER: u16 = 5;
 const FLASH_CARD: u16 = 6;
 /// Card 7: vanilla filler card for libraries.
 const FILLER: u16 = 7;
+/// Card 8: artifact with one `ONCE_EVER` instant ability (CR 602.5b, 400.7).
+const VOW: u16 = 8;
 
 const R_PLUS2: u16 = 100;
 const R_ZERO: u16 = 101;
@@ -52,6 +55,7 @@ const R_ONCE_A: u16 = 105;
 const R_ONCE_B: u16 = 106;
 const R_ROLLBACK: u16 = 107;
 const R_INSTANT_SPELL: u16 = 108;
+const R_ONCE_EVER: u16 = 109;
 
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const GREEN_CONSTS: [u32; 1] = [GREEN];
@@ -79,6 +83,11 @@ const LEG_PLUS1: [Leg; 1] = [Leg {
 }];
 const LEG_ONCE: [Leg; 1] = [Leg {
     kind: leg::ONCE_PER_TURN,
+    n: 1,
+    filter: Filter::ANY,
+}];
+const LEG_EVER: [Leg; 1] = [Leg {
+    kind: spell_legs::ONCE_EVER,
     n: 1,
     filter: Filter::ANY,
 }];
@@ -155,6 +164,7 @@ impl Book {
             )),
             R_INSTANT_LOY => Some(mk(&self.gain1, &[], Timing::Instant, false, &LEG_PLUS1)),
             R_ONCE_A => Some(mk(&self.gain1, &[], Timing::Instant, false, &LEG_ONCE)),
+            R_ONCE_EVER => Some(mk(&self.gain1, &[], Timing::Instant, false, &LEG_EVER)),
             R_ONCE_B => Some(mk(&self.gain2, &[], Timing::Instant, false, &LEG_ONCE)),
             R_ROLLBACK => Some(mk(
                 &self.gain1,
@@ -172,7 +182,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let types = match card {
             WALKER | MANA_WALKER | TIMED_WALKER | ROLLBACK_WALKER => PLANESWALKER,
-            RELIC => ARTIFACT,
+            RELIC | VOW => ARTIFACT,
             FLASH_CARD => INSTANT,
             _ => 0,
         };
@@ -210,6 +220,7 @@ impl Program for Book {
             (TIMED_WALKER, 0) => R_INSTANT_LOY,
             (RELIC, 0) => R_ONCE_A,
             (RELIC, 1) => R_ONCE_B,
+            (VOW, 0) => R_ONCE_EVER,
             (ROLLBACK_WALKER, 0) => R_ROLLBACK,
             _ => return None,
         };
@@ -651,5 +662,53 @@ fn loyalty_activation_rollback_restores_counters_and_mark() {
         w.with(|cx| activate::activatable(cx, 0, pw.slot, 0, false)),
         "after rollback, planeswalker may still activate a loyalty ability this turn"
     );
+    drop(guard);
+}
+
+/// CR 602.5b, 400.7: an "activate only once" ability is not offered again on
+/// the same turn or on a later one, but a new object (the same card after a
+/// blink) is offered it, and the old object's mark is freed at the next turn.
+#[test]
+fn once_ever_holds_for_the_object_and_not_for_a_new_one() {
+    let mut w = World::new();
+    let bf = zone::battlefield(4);
+    let vow = w.put(0, bf, VOW);
+    let mut dec = w.step();
+    dec = w.pass_to(dec, 0, gx_core::control::step::id::MAIN1);
+
+    let guard = gx_alloc::check::arm();
+    assert!(w.has_code(&dec, World::act_code(vow, 0)));
+    dec = w.apply_code(&dec, World::act_code(vow, 0));
+    dec = w.pass_both(dec);
+    assert!(!w.has_code(&dec, World::act_code(vow, 0)), "same turn");
+    assert_eq!(w.used_links(), 1, "one object-lifetime mark");
+
+    // A later turn does not free it (the once-each-turn mark would be gone).
+    dec = w.pass_next_turn(dec, 1, gx_core::control::step::id::MAIN1);
+    dec = w.pass_next_turn(dec, 0, gx_core::control::step::id::MAIN1);
+    assert!(!w.has_code(&dec, World::act_code(vow, 0)), "later turn");
+    assert_eq!(w.used_links(), 1, "the mark outlives the turn");
+
+    // CR 400.7: a blink makes a new object, which may activate it again.
+    let to_exile = Event::zone_move(
+        0,
+        vow.to_u32(),
+        pack_dest(zone::exile(4), Pos::Top),
+        Cause::Exile,
+    );
+    let ex =
+        gx_state::event::emit::<J, _, _>(&mut *w.g, &mut *w.d, &mut NoLog, &to_exile, &[]).unwrap();
+    let to_bf = Event::zone_move(0, ex.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+    let back =
+        gx_state::event::emit::<J, _, _>(&mut *w.g, &mut *w.d, &mut NoLog, &to_bf, &[]).unwrap();
+    assert!(
+        w.with(|cx| activate::activatable(cx, 0, back.slot, 0, false)),
+        "a new object is offered the ability (400.7)"
+    );
+
+    // The old object's row is freed by the next turn's sweep.
+    dec = w.pass_next_turn(dec, 1, gx_core::control::step::id::MAIN1);
+    assert_eq!(w.used_links(), 0, "the departed object's mark is swept");
+    let _ = dec;
     drop(guard);
 }

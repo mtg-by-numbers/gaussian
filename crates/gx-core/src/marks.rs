@@ -63,7 +63,8 @@ pub mod link {
     /// controller chose for it as it entered (0 first; CR 208.2b, 614.12a);
     /// `gx_view::chars` reads it as the permanent's base power and toughness.
     pub const CHOSEN_SIZE: u16 = 0x7F49;
-    /// Id on a seat's Ring emblem holding its tempt count (CR 701.54c).
+    /// Retired, never reused: the Ring's tempt count (CR 701.54c) is the seat
+    /// fact `ring_level` (`gx_state::facts`, D-ARCH1).
     pub const RING_LEVEL: u16 = 0x7F54;
     /// The seat mask this source dealt combat damage to this turn, written by
     /// the settlement of a combat `DamageDealt` row (CR 510.2, 120.3a;
@@ -133,6 +134,10 @@ pub mod link {
     /// Staged with the entering move. An object-lifetime mark. Rules sub-orch
     /// run 33's.
     pub const ALT_HASTE: u16 = 0x7F5D;
+    /// Id on a permanent holding the routine id of an activated ability it has
+    /// activated, "activate only once" (CR 602.5b): an object-lifetime mark, so
+    /// CR 400.7 ends it with the object (`control::activate::costs::loyalty`).
+    pub const ACT_ONCE: u16 = 0x7F65;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -143,7 +148,7 @@ pub mod link {
         (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
         (CHOSEN_WORD, "CHOSEN_WORD"),
         (CHOSEN_SIZE, "CHOSEN_SIZE"),
-        (RING_LEVEL, "RING_LEVEL"),
+        (RING_LEVEL, "RING_LEVEL (retired)"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
         (CAST_THIS_TURN, "CAST_THIS_TURN"),
         (READ_AHEAD, "READ_AHEAD"),
@@ -157,6 +162,7 @@ pub mod link {
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),
+        (ACT_ONCE, "ACT_ONCE"),
         (LOYALTY, "LOYALTY"),
     ];
 

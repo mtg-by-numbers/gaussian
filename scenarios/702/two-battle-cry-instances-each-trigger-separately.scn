@@ -1,0 +1,50 @@
+# CR 702.91, 702.91a, 702.91b: multiple instances of battle cry on one creature
+# each trigger separately. When the creature attacks beside another attacker
+# while a third creature stays home, both triggers resolve and give the other
+# attacker +2/+0 until end of turn; neither pumps the source or the
+# non-attacker, and the pump ends at cleanup.
+scenario two-battle-cry-instances-each-trigger-separately
+cites 702.91 702.91a 702.91b
+source cr-rule 702.91b
+seats 2
+format duel
+tag combat keyword trigger
+def "War Leader" creature 2/2 effect pump +1/+0 each eot triggered attacks this "SET_OP s0, s0, #0; FOR_EACH_OBJ r1, #0, #4; SET_ADD s0, r1, #0; NEXT #1; ADD_EFFECT #256, ctx.self, #1; RET" filter "creature attacking another" triggered attacks this "SET_OP s0, s0, #0; FOR_EACH_OBJ r1, #0, #4; SET_ADD s0, r1, #0; NEXT #1; ADD_EFFECT #256, ctx.self, #1; RET" filter "creature attacking another"
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "War Leader" as @leader
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Field Hound" as @idle
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @leader p2
+p1 attack @hound p2
+p1 attack done
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 2
+stats @leader 2 2
+stats @hound 4 2
+stats @idle 2 2
+
+[actions]
+p1 pass-to p2 begin-combat
+
+[expect]
+stats @hound 2 2

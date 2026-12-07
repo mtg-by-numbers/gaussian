@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="f6" viewBox="0 0 720 356" width="720" height="356" role="img" aria-label="Ops per op group, planned against built: the table holds 147 ops; effect (7 to 16), turn (11 to 13) and overflow (3 to 14) grew most"><title>Ops per op group</title><style>.f6 text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.f6 .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.f6 .b{font-weight:600;font-size:13px}.f6 .s{font-weight:600}.f6 .wt{fill:#fff;font-size:12px;font-weight:700}.f6 .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.f6 .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.f6 .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.f6 .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.f6 .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.f6 .ah{fill:var(--svg-muted,#5d6570)}.f6 .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.f6 .ar{fill:#c9432c}.f6 .tr{fill:#c9432c;font-size:11px}.f6 .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.f6 .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.f6 .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.f6 .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.f6 .c1{fill:#2f6fd6}.f6 .c2{fill:#1f8a4c}.f6 .c3{fill:#b07d00}.f6 .c4{fill:#c9432c}.f6 .c5{fill:var(--svg-fg,#1c2128)}.f6 .g{fill:var(--svg-muted,#5d6570)}.f6 .a{fill:var(--svg-accent,#0b6e69)}.f6 .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.f6 .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.f6 .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.f6 .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.f6 .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.f6 .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.f6 .k3{stroke:#b07d00;stroke-width:2;fill:none}.f6 .k4{stroke:#c9432c;stroke-width:2;fill:none}.f6 .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.f6 .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.f6 .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.f6 .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.f6 .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.f6 .h1{stroke:#2f6fd6}.f6 .h2{stroke:#1f8a4c}.f6 .h3{stroke:#b07d00}.f6 .h4{stroke:#c9432c}.f6 .sm{font-size:10px}.f6 .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.f6 text{fill:#dde2e7}.f6 .mu{fill:#9aa3ad}.f6 .st{fill:#1c2126;stroke:#353c43}.f6 .ok{fill:#15302e;stroke:#5ec4bc}.f6 .lv{fill:#33280f}.f6 .q{fill:#33280f}.f6 .ln{stroke:#9aa3ad}.f6 .ah{fill:#9aa3ad}.f6 .axis{stroke:#353c43}.f6 .sep{stroke:#353c43}.f6 .null{stroke:#9aa3ad}.f6 .ci{stroke:#dde2e7}.f6 .c5{fill:#dde2e7}.f6 .g{fill:#9aa3ad}.f6 .a{fill:#5ec4bc}.f6 .gl{fill:#3a424a}.f6 .wt{fill:#fff}.f6 .pl{stroke:#9aa3ad}.f6 .ch{fill:#14181c;stroke:#353c43}.f6 .dl{stroke:#5ec4bc}.f6 .hol{fill:#14181c}.f6 .t1{fill:#1a2a45}.f6 .t2{fill:#16301f}.f6 .t3{fill:#33280f}.f6 .t4{fill:#3a1d17}.f6 .cl{fill:#9aa3ad}}.f6 .w-f{fill:#1f8a4c}.f6 .w-p{fill:#b07d00}.f6 .w-d{fill:var(--svg-bg,#ffffff);stroke:#c9432c;stroke-width:2}.f6 .w-n{fill:#c9432c}.f6 .w-u{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 45%,var(--svg-bg,#ffffff))}.f6 .w-x{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:3 2}.f6 .sl{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.f6 .hi{fill:#2f6fd6}.f6 .lo{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 55%,var(--svg-bg,#ffffff))}.f6 .gd{stroke:var(--svg-rule,#dedbd4);stroke-width:1;stroke-dasharray:2 3}.f6 .hi-t{font-weight:700}@media (prefers-color-scheme: dark){.f6 .w-d{fill:#14181c}.f6 .w-x{fill:#14181c}.f6 .w-u{fill:#4a525a}.f6 .lo{fill:#6b747d}.f6 .gd{stroke:#353c43}.f6 .sl{stroke:#4a525a}}</style>
+<defs><marker id="f6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="f6-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="20" y="18">Ops per op group: the plan against the op table</text>
+<text x="106" y="52" text-anchor="end">control</text>
+<line class="lr" x1="344" y1="48" x2="328" y2="48"/>
+<circle class="hol h3" cx="344" cy="48" r="6"/><circle class="hi" cx="328" cy="48" r="6"/>
+<text class="mu" x="356" y="52">plan 14, built 13</text>
+<text x="106" y="78" text-anchor="end">register</text>
+<line class="ln" x1="376" y1="74" x2="376" y2="74"/>
+<circle class="hol h3" cx="376" cy="74" r="6"/><circle class="hi" cx="376" cy="74" r="6"/>
+<text class="mu" x="388" y="78">plan 16, built 16</text>
+<text x="106" y="104" text-anchor="end">query</text>
+<line class="lr" x1="376" y1="100" x2="360" y2="100"/>
+<circle class="hol h3" cx="376" cy="100" r="6"/><circle class="hi" cx="360" cy="100" r="6"/>
+<text class="mu" x="388" y="104">plan 16, built 15</text>
+<text x="106" y="130" text-anchor="end">choice</text>
+<line class="lr" x1="296" y1="126" x2="280" y2="126"/>
+<circle class="hol h3" cx="296" cy="126" r="6"/><circle class="hi" cx="280" cy="126" r="6"/>
+<text class="mu" x="308" y="130">plan 11, built 10</text>
+<text x="106" y="156" text-anchor="end">zone</text>
+<line class="ln" x1="520" y1="152" x2="520" y2="152"/>
+<circle class="hol h3" cx="520" cy="152" r="6"/><circle class="hi" cx="520" cy="152" r="6"/>
+<text class="mu" x="532" y="156">plan 25, built 25</text>
+<text x="106" y="182" text-anchor="end">status</text>
+<line class="ln" x1="296" y1="178" x2="312" y2="178"/>
+<circle class="hol h3" cx="296" cy="178" r="6"/><circle class="hi" cx="312" cy="178" r="6"/>
+<text class="mu" x="324" y="182">plan 11, built 12</text>
+<text x="106" y="208" text-anchor="end">amount</text>
+<line class="ln" x1="328" y1="204" x2="328" y2="204"/>
+<circle class="hol h3" cx="328" cy="204" r="6"/><circle class="hi" cx="328" cy="204" r="6"/>
+<text class="mu" x="340" y="208">plan 13, built 13</text>
+<text x="106" y="234" text-anchor="end">effect</text>
+<line class="ln" x1="232" y1="230" x2="376" y2="230"/>
+<circle class="hol h3" cx="232" cy="230" r="6"/><circle class="hi" cx="376" cy="230" r="6"/>
+<text class="mu" x="388" y="234">plan 7, built 16</text>
+<text x="106" y="260" text-anchor="end">turn</text>
+<line class="ln" x1="296" y1="256" x2="328" y2="256"/>
+<circle class="hol h3" cx="296" cy="256" r="6"/><circle class="hi" cx="328" cy="256" r="6"/>
+<text class="mu" x="340" y="260">plan 11, built 13</text>
+<text x="106" y="286" text-anchor="end">overflow</text>
+<line class="ln" x1="168" y1="282" x2="344" y2="282"/>
+<circle class="hol h3" cx="168" cy="282" r="6"/><circle class="hi" cx="344" cy="282" r="6"/>
+<text class="mu" x="356" y="286">plan 3, built 14</text>
+<circle class="hol h3" cx="26.0" cy="318.0" r="4.5"/>
+<text class="mu" x="40" y="322">planned rows (127 ops)</text>
+<circle class="hi" cx="195.2" cy="318.0" r="5"/>
+<text class="mu" x="209.2" y="322">built: the op table (147 ops)</text>
+</svg>

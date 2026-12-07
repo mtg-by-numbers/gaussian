@@ -30,6 +30,13 @@
 //! alternative cost or leg (`engine:alternative cost`), another condition
 //! (`engine:conditional cast cost condition`), and a count of another set or
 //! filter (`engine:conditional cast cost count`).
+//!
+//! A reduction whose count is a battlefield filter of several clauses (an
+//! opponent's, a keyword, a colour, a counter, attacking, legendary, not a
+//! land) keeps the compiled filter in `alt.filter` with no type mask and no
+//! subtype (`gx_prog::casting::Casting::filtered`): the engine's counted walk
+//! tests each permanent against it, the caster being "you". A filtered count
+//! under an alternative cost refuses.
 
 use crate::casting::{pips_of, type_mask};
 use crate::filter::{Refusal, Subtypes};
@@ -68,7 +75,14 @@ pub(crate) fn conditional(
     if at_least == 0 {
         return Err("engine:conditional cast cost condition".into());
     }
-    let (mine, per_types, subtype) = counted(set, st)?;
+    let (mine, per_types, subtype, filter) = match counted(set, st) {
+        Ok((m, p, s)) => (m, p, s, None),
+        // A battlefield count of more than one clause: the filter itself.
+        Err(e) if e == COUNT && matches!(rule, Casting::ReduceSelf(_)) => {
+            (false, 0, 0, Some(filtered(set, st)?))
+        }
+        Err(e) => return Err(e),
+    };
     let base = match rule {
         Casting::AlternativeCost(c) => {
             // CR 118.9a: one alternative cost; the stage pays one leg a cast.
@@ -85,19 +99,48 @@ pub(crate) fn conditional(
         _ => return Err("engine:conditional cast cost rule".into()),
     };
     let whose = if mine { 0 } else { flag::ANY_CONTROLLER };
+    let mut alt = base.alt;
+    if let Some(f) = filter {
+        alt.filter = f;
+    }
     Ok(prog::Casting {
         flags: base.flags | flag::AT_LEAST | whose,
         per_types,
         subtype,
         at_least,
+        alt,
         ..base
     })
+}
+
+/// The refusal of a count the record cannot hold.
+const COUNT: &str = "engine:conditional cast cost count";
+
+/// The battlefield count of `set` as one compiled filter (CR 601.2f, 118.7a):
+/// the engine tests each battlefield object against it with the caster as
+/// "you", so a controller, keyword, colour, counter, attacking, legendary or
+/// negated clause rides in the filter. A set that is not the battlefield, or
+/// whose filter holds no clause at all, refuses.
+fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = set
+    else {
+        return Err(COUNT.into());
+    };
+    let f = crate::filter::compile(filter, crate::filter::Site::Other, st)?;
+    if f.is_any() {
+        return Err(COUNT.into());
+    }
+    Ok(f)
 }
 
 /// The battlefield count of `set`: whether only the caster's permanents
 /// count, and the card-type mask or the subtype id they must have.
 fn counted(set: &ObjSet, st: &Subtypes) -> Result<(bool, u16, u16), Refusal> {
-    let bad = || "engine:conditional cast cost count".to_owned();
+    let bad = || COUNT.to_owned();
     let ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,

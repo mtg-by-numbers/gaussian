@@ -5,7 +5,8 @@
 use super::super::mutant::Mutation;
 use super::ability::{ABILITIES, AbilityRow};
 use super::{pips, regs_of, routine, statics::STATIC_ROUTINES};
-use crate::dsl::AttachWords;
+use crate::dsl::{AttachWords, EquipQuality};
+use gx_prog::filter::{Clause, Filter, sig};
 use gx_prog::spell::{Target, Timing};
 use gx_view::ce::part::{Face, Part, Static, zone_bit};
 
@@ -32,9 +33,30 @@ pub(super) fn control_part(m: Mutation) -> Part {
     }
 }
 
-/// An equip ability (CR 702.6a): `cost`, sorcery timing, one target (a
-/// creature its controller controls) and `ATTACH_TO` the source to it.
-fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
+/// Target filter for an equip ability's optional quality (CR 702.6c).
+fn equip_filter(quality: Option<EquipQuality>) -> Filter {
+    let Some(EquipQuality::Legendary) = quality else {
+        return Filter::ANY;
+    };
+    let bit = u128::from(super::LEGENDARY) << sig::SUPER;
+    let mut f = Filter::ANY;
+    f.n = 1;
+    f.clauses[0] = Clause {
+        mask: bit,
+        want: bit,
+        ..Clause::default()
+    };
+    f.with_reads()
+}
+
+/// An equip ability (CR 702.6a, 702.6c): `cost`, sorcery timing, one target (a
+/// creature its controller controls, optionally restricted by `quality`) and
+/// `ATTACH_TO` the source to it.
+fn equip_row(
+    cost: &str,
+    quality: Option<EquipQuality>,
+    mutation: Mutation,
+) -> Result<AbilityRow, String> {
     let does = match mutation {
         Mutation::AttachIgnored => "RET",
         Mutation::EquipReattaches => "UNATTACH ctx.self; ATTACH_TO ctx.self, r0; RET",
@@ -45,6 +67,7 @@ fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
         targets: vec![Target {
             zones: zone_bit::BATTLEFIELD | Target::YOURS,
             types: 1 << 3,
+            filter: equip_filter(quality),
             ..Target::default()
         }],
         timing: if mutation == Mutation::EquipAnyTime {
@@ -90,8 +113,14 @@ pub(super) fn abilities(
     out: &mut Vec<AbilityRow>,
 ) -> Result<(), String> {
     let first = |only: bool| if only { 1 } else { usize::MAX };
-    for c in a.equip.iter().take(first(m == Mutation::EquipFirstOnly)) {
-        out.push(equip_row(c, m)?);
+    let first_quality = a.equip.first().and_then(|(_, q)| *q);
+    for (c, q) in a.equip.iter().take(first(m == Mutation::EquipFirstOnly)) {
+        let quality = if m == Mutation::EquipRestrictionShared {
+            first_quality
+        } else {
+            *q
+        };
+        out.push(equip_row(c, quality, m)?);
     }
     for c in a
         .fortify
@@ -103,15 +132,15 @@ pub(super) fn abilities(
     Ok(())
 }
 
-/// The face's attachment kind as the mutation reads it. An Aura's enchant
+/// The face's unmutated attachment kind (`face::mutate` applies
+/// `AuraNotAura` and `EquipmentAsAura` afterwards). An Aura's enchant
 /// restriction is its target's card types (CR 303.4a).
-pub(super) fn face(face: &mut Face, a: &AttachWords, targets: &[Target], mutation: Mutation) {
+pub(super) fn face(face: &mut Face, a: &AttachWords, targets: &[Target]) {
     use gx_view::ce::part::attach;
-    face.attach = match (a.kind, mutation) {
-        (1, Mutation::AuraNotAura) => attach::NONE,
-        (2, Mutation::EquipmentAsAura) | (1, _) => attach::AURA,
-        (2, _) => attach::EQUIPMENT,
-        (3, _) => attach::FORTIFICATION,
+    face.attach = match a.kind {
+        1 => attach::AURA,
+        2 => attach::EQUIPMENT,
+        3 => attach::FORTIFICATION,
         _ => attach::NONE,
     };
     face.enchant = targets.first().map_or(0, |t| t.types);
@@ -146,4 +175,22 @@ pub(super) fn enchant_controller(target: Option<&Target>, mutation: Mutation) ->
         Some(patch::CTRL_NE) => enchant::OPPONENT,
         _ => enchant::ANY,
     }
+}
+
+/// What an Aura may enchant beyond its card types, read off its spell
+/// target's filter (`Program::enchant_filter`, CR 702.5a, 303.4a: "enchant
+/// tapped creature"); none when the target adds nothing, and under
+/// `AuraHostControllerIgnored` (which drops the controller clause it reads).
+pub(super) fn enchant_filter(
+    target: Option<&Target>,
+    mutation: Mutation,
+) -> Option<&gx_prog::filter::Filter> {
+    if mutation
+        == Mutation::Attach(crate::run::engine::mutant::attach::M::AuraHostControllerIgnored)
+    {
+        return None;
+    }
+    target
+        .map(|t| &t.filter)
+        .filter(|f| **f != gx_prog::filter::Filter::ANY)
 }

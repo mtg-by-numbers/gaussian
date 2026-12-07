@@ -70,7 +70,7 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::SourceCard => Err("compile:source card as an object".into()),
         // CR 400.7j: a paid object is read as the power the leg wrote to X,
         // never as an operand of its own.
-        ObjRef::Paid(_) => Err("compile:paid object".into()),
+        ObjRef::Paid(_) => Err("compile:paid object as an object (guard)".into()),
         // CR 608.2h, 303.4: the same read, outside a batch (`host_lki`).
         ObjRef::AttachedToSourceLki => host_lki(t),
         // CR 400.7: the register the move of target `i` left holds the object
@@ -78,8 +78,9 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::TargetBecame(i) => Ok(format!("r{i}")),
         // The source's card after it left is found by a loop (`routine::follow`),
         // never held as an operand; the event subject's new object needs `FOLLOW`.
-        ObjRef::SourceBecame | ObjRef::EventDestination => {
-            Err("engine:object after a move not built".into())
+        ObjRef::SourceBecame => Err("engine:object after a move not built: operand source".into()),
+        ObjRef::EventDestination => {
+            Err("engine:object after a move not built: operand event".into())
         }
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => Err("engine:event subject".into()),
@@ -134,12 +135,15 @@ pub(crate) fn emit_skips(
                 format!("r{tmp}")
             }
             ObjRef::SourceCard => return Err("compile:source card as an object".into()),
-            ObjRef::Paid(_) => return Err("compile:paid object".into()),
+            ObjRef::Paid(_) => return Err("compile:paid object as an object (guard skip)".into()),
             ObjRef::AttachedToSourceLki => {
                 return Err("engine:attached to source lki not built".into());
             }
-            ObjRef::SourceBecame | ObjRef::EventDestination => {
-                return Err("engine:object after a move not built".into());
+            ObjRef::SourceBecame => {
+                return Err("engine:object after a move not built: skip source".into());
+            }
+            ObjRef::EventDestination => {
+                return Err("engine:object after a move not built: skip event".into());
             }
             ObjRef::EventSubject => return Err("engine:event subject".into()),
         };
@@ -180,8 +184,10 @@ pub(crate) fn skip_hole(lines: &mut Vec<String>, k: u8, on_true: bool) -> usize 
 pub(crate) enum DynCompare {
     /// The object's `prop` compared with `rhs`.
     Compare { prop: Prop, cmp: Cmp, rhs: Value },
-    /// The object's controller is the player chosen as target slot `k`.
-    Controller(u8),
+    /// The object's controller is the player the relation names: a chosen
+    /// target slot (`TargetPlayer`) or the triggering event's player
+    /// (`EventSubject`, CR 603.2).
+    Controller(Relation),
 }
 
 /// A [`DynCompare`] whose right-hand side has already been evaluated into an
@@ -268,15 +274,26 @@ fn split_clauses(
                 rhs: v.clone(),
             });
         }
-        // CR 115.1, 109.5: the target player's seat is a register the loop
-        // compares each object's controller with.
-        // Test-only wrong compile: the relation is dropped, every
-        // controller's objects pass.
-        Filter::Controller(Relation::TargetPlayer(_))
-            if crate::toggle::on("target-player-relation-dropped") => {}
-        Filter::Controller(Relation::TargetPlayer(k)) => guards.push(DynCompare::Controller(*k)),
+        Filter::Controller(
+            r @ (Relation::TargetPlayer(_)
+            | Relation::EventSubject
+            | Relation::DefendingPlayerOfSource),
+        ) => guards.extend(seat_guard(*r)),
         _ => keep.push(f.clone()),
     }
+}
+
+/// The loop guard for "[objects] a player controls" whose player is a seat the
+/// routine holds: a chosen target (CR 115.1, 109.5), the triggering event's
+/// player (CR 603.2) or the source's defending player (CR 506.2). Test-only
+/// wrong compiles drop the relation, so every controller's objects pass.
+fn seat_guard(r: Relation) -> Option<DynCompare> {
+    let dropped = match r {
+        Relation::TargetPlayer(_) => "target-player-relation-dropped",
+        Relation::EventSubject => "event-player-relation-dropped",
+        _ => "defending-player-relation-dropped",
+    };
+    (!crate::toggle::on(dropped)).then_some(DynCompare::Controller(r))
 }
 
 /// Splits an `ObjSet::Zone` into its static filter, excluded-object skips,
@@ -320,6 +337,9 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
         }
         Some(PlayerSet::One(p)) => Some((*p, true)),
         Some(PlayerSet::Opponents(p)) => Some((*p, false)),
+        Some(PlayerSet::OpponentsExcept(_)) => {
+            return Err("engine:opponents of another player".into());
+        }
     };
     Ok(ZoneSet {
         filter: Filter::AllOf(keep),
@@ -340,7 +360,7 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
     let (f, ex, seats) = set_filter_seats(s)?;
     let mut keep = vec![f];
     keep.extend(seats.into_iter().filter_map(|g| match g {
-        DynCompare::Controller(k) => Some(Filter::Controller(Relation::TargetPlayer(k))),
+        DynCompare::Controller(r) => Some(Filter::Controller(r)),
         DynCompare::Compare { .. } => None,
     }));
     Ok((Filter::AllOf(keep), ex))
@@ -390,10 +410,27 @@ pub(crate) fn eval_guards(
                 cmp: *cmp,
                 rhs: amount(rhs, c, t)?,
             },
-            DynCompare::Controller(k) => EvalCompare {
+            DynCompare::Controller(Relation::DefendingPlayerOfSource) => {
+                let r = t.reg()?;
+                t.lines
+                    .push(format!("GET r{r}, ctx.self, #{}", prop::DEFENDING));
+                EvalCompare {
+                    code: prop::CONTROLLER,
+                    cmp: Cmp::Eq,
+                    rhs: format!("r{r}"),
+                }
+            }
+            DynCompare::Controller(r) => EvalCompare {
                 code: prop::CONTROLLER,
                 cmp: Cmp::Eq,
-                rhs: super::player(&PlayerRef::Target(*k), t)?,
+                rhs: super::player(
+                    &match r {
+                        Relation::EventSubject => PlayerRef::EventSubject,
+                        Relation::TargetPlayer(k) => PlayerRef::Target(*k),
+                        _ => return Err("engine:player relation guard".into()),
+                    },
+                    t,
+                )?,
             },
         });
     }

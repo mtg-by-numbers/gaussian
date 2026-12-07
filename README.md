@@ -9,7 +9,7 @@ every design decision is written down before the code.
 
 - **Design:** [docs/README.md](docs/README.md): the glossary, the lead decisions,
   24 topic docs from HLD to LLD (`docs/hld/`), and one doc per CR rule group
-  (all 3,329 rule ids homed).
+  (all <!--num ledger.ids-->3,329<!--/num--> rule ids homed).
 - **Work:** GitHub issues. Epics come from `docs/hld/`, stories from `docs/rules/`,
   each labelled by functional area.
 - **Contribute:** [CONTRIBUTING.md](CONTRIBUTING.md): set up, build, test one crate and open a pull request.

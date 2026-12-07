@@ -74,8 +74,8 @@ later not-impl, a number standing for an object).
 
 ## The static gate
 
-`tools/gate.sh` is the one gate: CI runs the same script, and a PR merges only on
-`gate: PASS`.
+`tools/gate.sh` is the one gate: CI runs the same script by group (`static`, `lint`, `test`, `bench`), and a PR merges only on
+`gate: PASS`. The table lists the steps at the pin; [AGENTS.md](../../AGENTS.md) has the current set (`bazel-test-data`, `census-data`, `test-times` and more).
 
 | Tier | Steps | On a violation |
 |---|---|---|
@@ -87,17 +87,10 @@ The report tier's mutation run copies the source tree to build it, and that copy
 on disk, never into `/tmp` (RAM on the CI hosts). The script sweeps copies a cancelled run left behind
 at the start of each run and removes its own on exit or SIGTERM.
 
-<figure class="bars">
-<div class="bar hi"><span>indexing_slicing</span><span class="t"><i style="--v:1.000"></i><b>129</b></span></div>
-<div class="bar"><span>machete</span><span class="t"><i style="--v:0.163"></i><b>21</b></span></div>
-<div class="bar"><span>too_many_lines</span><span class="t"><i style="--v:0.047"></i><b>6</b></span></div>
-<div class="bar"><span>cognitive</span><span class="t"><i style="--v:0.031"></i><b>4</b></span></div>
-<div class="bar"><span>file-length</span><span class="t"><i style="--v:0.031"></i><b>4</b></span></div>
-<div class="bar"><span>too_many_args</span><span class="t"><i style="--v:0.008"></i><b>1</b></span></div>
-<figcaption>129 of the baseline's 165 items are one lint, indexing_slicing; no PR may add a line.</figcaption></figure>
+![The static baseline went from 165 items at the pin to 19, measured at 1f5d0c29c; no PR may add a line.](img/07-ratchet.svg)
 
 Counts are lines of [`tools/static/baseline/ratchet.txt`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/tools/static/baseline/ratchet.txt)
-at the pin, 165 items. The baseline admitted the debt of code written before the
+at the pin, 165 items; the same file has 19 now (measured at 1f5d0c29c). The baseline admitted the debt of code written before the
 gate (#221); no PR may add a line, and a line the code no longer has must go.
 
 | Check | Holds | Where |

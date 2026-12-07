@@ -147,6 +147,7 @@ impl Exec<'_> {
             let mut c = gx_view::chars::candidate(prog, &e, o, f, Some(s));
             // CR 122.1: the count of counters on the object.
             gx_view::chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
+            gx_view::chars::fill_printed(&mut c, f, prog, Some(s)); // CR 702.29b
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, si, cx.controller);
@@ -250,6 +251,7 @@ impl Exec<'_> {
             // CR 122.1: the count of counters on the live object.
             let r = g.regions();
             gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+            gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller);
@@ -584,15 +586,16 @@ impl Exec<'_> {
         if p == PIPS {
             return self.pips_of(g, d, v, arg, pc);
         }
-        // CR 702.174a/b, 118.9: the facts word, held for a departed object.
-        if matches!(p, prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID) {
+        if matches!(
+            p,
+            prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID | prop::RENOWNED
+        ) {
             let group = self.group;
             let w = crate::facts::of(g, group, v);
             return Ok(Some(match p {
-                prop::GIFT_PROMISED => {
-                    u32::from(gx_state::facts::get(w, gx_state::facts::GIFT) != 0)
+                prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED => {
+                    crate::facts::flag_prop(w, p)
                 }
-                prop::ALT_PAID => u32::from(gx_state::facts::get(w, gx_state::facts::ALT) != 0),
                 _ => match gx_state::facts::get(w, gx_state::facts::REF_SEAT) {
                     0 => u32::from(gx_state::event::SEAT_NONE),
                     s => (s - 1) as u32,
@@ -662,6 +665,8 @@ impl Exec<'_> {
             prop::COLOR_COUNT => e.map(|e| colour_count::of(&e)),
             // CR 120.3, 506.3, 508.1b: whom the attacker attacks now.
             prop::ATTACKED => attacked_by::of(g, &d.view(), si),
+            // CR 506.2: the attacker's defending player, as its filter atom reads it.
+            prop::DEFENDING => crate::control::combat::defended::get(g, &d.view(), v),
             _ => None,
         })
     }

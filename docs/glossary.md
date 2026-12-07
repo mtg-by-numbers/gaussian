@@ -278,7 +278,7 @@ flowchart LR
 | **mana attribute** | A per-pip limit carried by a mana unit: `snow` (pays `{S}`, CR 107.4h) and `generic` (may pay generic pips); six bits are reserved. | | [05](hld/05-cast-resolve.md) |
 | **dual use** | An object that is both a mana source and a convoke or improvise candidate; one `Multi` bucket of exclusive alternatives, so it pays one tap. | | [05](hld/05-cast-resolve.md) |
 | **automatic payment** | The game option under which the engine pays a cast's mana by one documented rule from mechanical sources instead of posing the mana window. | | [05](hld/05-cast-resolve.md) |
-| **mechanical source** | A permanent with a mana ability whose only cost is `{T}`, with no target and an effect of constant `ADD_MANA` ops only; the only sources automatic payment chooses. | | [05](hld/05-cast-resolve.md) |
+| **mechanical source** | A permanent with a mana ability whose only cost is `{T}`, with no target and an effect of `ADD_MANA` ops whose amounts are constant or counted from the board; the only sources automatic payment chooses. | | [05](hld/05-cast-resolve.md) |
 | **band spread** | The event batch that, after blockers are declared, copies each block declared on a band member to every bandmate (CR 702.22h). | | [10](hld/10-combat.md) |
 </details>
 
@@ -463,22 +463,22 @@ Terms of the bot policy, deterministic seeding, view mode and cross-engine parit
 | **policy** | A bot implementing `gx_policy::Policy` that answers one decision for one seat from its `SeatView`, `Pending` decision and `Ctx`, returning a legal-list index. | a driver; the engine | [26](hld/26-policies.md), [Bots and policies](policies.md) |
 | **baseline policy** | A pinned reference policy in `gx-policy` (`first`, `random`, `replay`, `fixed`, `fixed-commander`, `heuristic`) whose answers serve as a contract and cost yardstick. | an experimental or out-of-tree policy | [26](hld/26-policies.md) |
 | **driver** | The outer runner (bench runner, parity driver, server session, scenario runner, search) that owns stores, stepping, seeds, forks, batching and counts and calls a policy. | a policy | [26](hld/26-policies.md) |
-| **canonical decision** | An engine-neutral parity decision (`gx-oracle::canon`) holding a seat, kind, purpose and sorted `u64` canonical actions, answered by its sorted index. | an engine-native legal list | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
-| **canon contract** | The cross-engine wording of every canonical decision: its codes, option order, compared records and named gaps, pinned by the conformance fixtures both adapters pass. | an adapter's own mapping | [27](hld/27-canon-contract.md) |
-| **question shape** | A difference where two engines offer the same legal choices in different words; both adapters normalise it to one canonical form. | a capability gap; a rules disagreement | [27](hld/27-canon-contract.md#classify-every-difference-first) |
-| **capability gap** | A difference where one engine or driver cannot reach a legal action in the mode tested; fixed in the driver that lacks it, never hidden by an adapter. | a question shape; a rules disagreement | [27](hld/27-canon-contract.md#classify-every-difference-first) |
-| **rules disagreement** | A difference where two engines offer different legal choices for one state; fixed in the wrong engine with CR and corroborating evidence. | a question shape; a capability gap | [27](hld/27-canon-contract.md#classify-every-difference-first) |
-| **canonical action** | One `u64` option in a canonical decision (`act:8 \| a:16 \| b:16 \| x:16 \| flags:8`), naming objects by deal id or creation order rather than store slots. | an engine action code | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
-| **deal id** | The `u16` object ref (`16 + seat*128 + pos`) assigned to a card from its seat and position in the shared start file (commanders, hand, then library top first). | a store slot; a CIx | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
+| **canonical decision** | An engine-neutral parity decision (`gx-oracle::canon`) holding a seat, kind, purpose and sorted `u64` canonical actions, answered by its sorted index. | an engine-native legal list | [26](hld/26-policies.md), [22](hld/22-encoders.md#built-today-the-rows1-layout) |
+| **canon contract** | The cross-engine wording of every canonical decision: its codes, option order, compared records and named gaps, pinned by the conformance fixtures both adapters pass. | an adapter's own mapping | [26](hld/26-policies.md#canonical-decisions) |
+| **question shape** | A difference where two engines offer the same legal choices in different words; both adapters normalise it to one canonical form. | a capability gap; a rules disagreement | [26](hld/26-policies.md#classify-every-difference-first) |
+| **capability gap** | A difference where one engine or driver cannot reach a legal action in the mode tested; fixed in the driver that lacks it, never hidden by an adapter. | a question shape; a rules disagreement | [26](hld/26-policies.md#classify-every-difference-first) |
+| **rules disagreement** | A difference where two engines offer different legal choices for one state; fixed in the wrong engine with CR and corroborating evidence. | a question shape; a capability gap | [26](hld/26-policies.md#classify-every-difference-first) |
+| **canonical action** | One `u64` option in a canonical decision (`act:8 \| a:16 \| b:16 \| x:16 \| flags:8`), naming objects by deal id or creation order rather than store slots. | an engine action code | [26](hld/26-policies.md), [22](hld/22-encoders.md#built-today-the-rows1-layout) |
+| **deal id** | The `u16` object ref (`16 + seat*128 + pos`) assigned to a card from its seat and position in the shared start file (commanders, hand, then library top first). | a store slot; a CIx | [26](hld/26-policies.md), [22](hld/22-encoders.md#built-today-the-rows1-layout) |
 | **bot view** | The canonical record (`gx_oracle::canon::BotView`) a portable bot reads at one canonical decision: sync-point projection, answering seat's hand, castable card facts, current permanent facts and earlier declaration picks. | a seat view; a state blob | [26](hld/26-policies.md), [Bots and policies](policies.md) |
 | **card facts** | Printed mana value and card types per deck card (`gx_oracle::canon::CardFacts`), read from the run's facts file and joined by deal id. | deck facts (`gx-prog::card::DeckFacts`); engine `chars` | [26](hld/26-policies.md) |
 | **portable heuristic** | The stateless, integer-only bot (`canon-heuristic`, `gx_oracle::canon::canon_heuristic`) that every parity engine runs over a bot view, pinned across Rust and Go by shared golden files. | gaussian's native `heuristic` baseline | [26](hld/26-policies.md), [Bots and policies](policies.md) |
 | **parity run** | A four-engine run (gaussian, gorge, dirac, third-party engine) over shared start deals under one canonical policy, compared offline by trace (`parity.py`). | a standalone perf run | [26](hld/26-policies.md), [Bots and policies](policies.md) |
 | **first divergence** | The earliest trace line where two engines disagree in a parity game, classified as `start`, `sequence`, `options`, `botview`, `policy`, `projection`, `payment` or `terminal`. | a majority vote | [26](hld/26-policies.md) |
 | **agreement depth** | The number (or fraction) of canonical decisions two engines agree on in a parity game before the first divergence. | decision count | [26](hld/26-policies.md) |
-| **full view** | `gx_encode::FullView`: the unmasked projection of a store that adds opponents' hands and every library to the seat view's layout, for analysis only. | a seat view | [State encoding](state-encoding.md) |
+| **full view** | `gx_encode::FullView`: the unmasked projection of a store that adds opponents' hands and every library to the seat view's layout, for analysis only. | a seat view | [22](hld/22-encoders.md#built-today-the-rows1-layout) |
 | **clairvoyant policy** | A bot implementing `gx_policy::ClairvoyantPolicy` over `&FullView`; never a `Policy`, refused at live server tables and excluded from parity runs. | a fair masked policy | [26](hld/26-policies.md) |
-| **view mode** | The runtime driver switch (`ViewMode`: `--view=masked` default, or `--view=clairvoyant`) recorded in every trace header and report; never a Cargo feature. | a compile-time feature flag | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
+| **view mode** | The runtime driver switch (`ViewMode`: `--view=masked` default, or `--view=clairvoyant`) recorded in every trace header and report; never a Cargo feature. | a compile-time feature flag | [26](hld/26-policies.md), [22](hld/22-encoders.md#built-today-the-rows1-layout) |
 | **seat seed** | A seat's per-game seed derived as `game_seed ^ (seat + 1)` (`gx_policy::seed::seat_seed`). | a carried RNG state | [Seeding](seeding.md) |
 | **decision seed** | The stateless seed for one decision derived as `splitmix64(seat_seed ^ splitmix64(ordinal))` (`gx_policy::seed::decision_seed`). | a game seed | [Seeding](seeding.md) |
 | **domain-separation tag** | A unique 8-byte big-endian ASCII constant (`gx_policy::seed::tag`) mixed into a decision seed so simulation, redeal, chance, tie-break and random streams stay independent. | a salt reused across streams | [Seeding](seeding.md) |
@@ -558,6 +558,7 @@ Every store facet, as named in the write-sets of [03](hld/03-events-journal.md):
 | `TEAM` | the seat reserve's team, range and modifier bytes and the header's options (reserved) | [15](hld/15-everything-in.md) |
 | `MARKERS` | the header's turn markers and removal mask (reserved) | [15](hld/15-everything-in.md) |
 | `NEST` | the header's nest depth and the `Subgame` frame's result (reserved) | [15](hld/15-everything-in.md) |
+| `SEAT_MARKS` | seat flags only the state-based pass reads: drew from an empty library (CR 704.5b), commander pending return (CR 903.9a, 704.6d) | [09](hld/09-sba.md), [13](hld/13-multiplayer.md) |
 
 </details>
 
@@ -683,7 +684,7 @@ left column is wrong.
 | `POISON` | `SEAT_COUNTERS` |
 | `SUMMONING` | `CONTROL_SINCE` |
 | `STORED_ROLLS` | `HISTORY` |
-| `DREW_FROM_EMPTY`, `DRAW_EMPTY` | `SEAT_STATUS` (the drew-from-empty flag, CR 704.5b); `Draw` also writes `DRAW_TALLY` |
+| `DREW_FROM_EMPTY`, `DRAW_EMPTY` | `SEAT_MARKS` (the drew-from-empty flag, CR 704.5b); `Draw` also writes `DRAW_TALLY` |
 | `CHARS_SUPERTYPES` | `CHARS_TYPES` |
 | `CHARS_COST` | `CHARS_COPY` |
 | `REPL_INDEX`, `TRIG_INDEX`, `SBA_CAND` (as facets) | the views `repl_index`, `trig_index`, `sba_cand` |

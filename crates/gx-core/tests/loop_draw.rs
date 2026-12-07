@@ -113,7 +113,7 @@ impl World {
 
     fn fp(&mut self) -> u64 {
         let armed = gx_alloc::check::arm();
-        let v = fingerprint(&mut *self.g);
+        let v = fingerprint(&mut *self.g, &gx_prog::spell::tally::Clamp::MASKED);
         assert_eq!(armed.disarm(), 0, "the fingerprint must not allocate");
         v
     }

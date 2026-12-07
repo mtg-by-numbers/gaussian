@@ -7,8 +7,9 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::library::Library;
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
@@ -24,6 +25,7 @@ fn after(step: Effect) -> Body {
                 body: Box::new(Body::default()),
             },
         ])],
+        divided: None,
     }
 }
 
@@ -122,6 +124,89 @@ fn a_token_is_counted_before_the_guard() {
     })));
     let ops = ops(&body).expect("a token before a reflexive trigger compiles");
     let want = [Opcode::CollectNext, Opcode::CreateToken, Opcode::CountSet];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn a_surveil_is_counted_before_the_guard() {
+    // CR 701.25a, 603.12: a non-empty library says surveil was done.
+    let body = after(Effect::Library(Box::new(Library::Surveil(
+        PlayerRef::You,
+        Value::Fixed(2),
+    ))));
+    let ops = ops(&body).expect("a surveil before a reflexive trigger compiles");
+    let want = [Opcode::Count, Opcode::Surveil];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn a_shuffle_sets_done_before_the_guard() {
+    // CR 701.24a, 603.12: shuffling your library performs the shuffle.
+    let body = after(Effect::Library(Box::new(Library::Shuffle(PlayerSet::One(
+        PlayerRef::You,
+    )))));
+    let ops = ops(&body).expect("a shuffle before a reflexive trigger compiles");
+    let want = [Opcode::Shuffle, Opcode::Load];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn added_mana_is_measured_before_the_guard() {
+    // CR 106.3, 603.12: the pool before and after says mana was added.
+    let body = after(Effect::AddMana(vec![(Mana::R, 1)]));
+    let ops = ops(&body).expect("adding mana before a reflexive trigger compiles");
+    let want = [
+        Opcode::PoolCount,
+        Opcode::AddMana,
+        Opcode::PoolCount,
+        Opcode::Sub,
+    ];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn player_damage_is_measured_before_the_guard() {
+    // CR 120.3a, 603.12: life before and after says damage was dealt.
+    let body = after(Effect::Damage {
+        to: Recipient::Players(PlayerSet::One(PlayerRef::You)),
+        amount: Value::Fixed(2),
+    });
+    let ops = ops(&body).expect("damage before a reflexive trigger compiles");
+    let want = [Opcode::Get, Opcode::DealDamage, Opcode::Get, Opcode::Sub];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn removed_counters_are_measured_before_the_guard() {
+    // CR 122.1, 603.12: counters before and after say all N were removed.
+    let body = after(Effect::RemoveCounters(
+        ObjSet::One(ObjRef::Source),
+        Counter::PlusOne,
+        Value::Fixed(2),
+    ));
+    let ops = ops(&body).expect("removing counters before a reflexive trigger compiles");
+    let want = [
+        Opcode::CountCounters,
+        Opcode::RemoveCounters,
+        Opcode::CountCounters,
+        Opcode::Sub,
+        Opcode::Le,
+    ];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn a_tap_is_tested_before_and_after_the_guard() {
+    // CR 701.26a, 603.12: untapped before and tapped after says it was tapped.
+    let body = after(Effect::Tap(ObjSet::One(ObjRef::Source)));
+    let ops = ops(&body).expect("a tap before a reflexive trigger compiles");
+    let want = [Opcode::Test, Opcode::Tap, Opcode::Test, Opcode::Mul];
     assert!(in_order(&ops, &want), "{ops:?}");
     assert!(in_order(&ops, &GUARDED), "{ops:?}");
 }

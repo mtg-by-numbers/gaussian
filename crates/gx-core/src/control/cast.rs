@@ -513,7 +513,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     close_mark_logged::<J, L, G>(cx.g, cx.log, h)
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
-    crate::trigger::keyword::ward_on_targets(cx, o, seat)?;
+    crate::trigger::becomes_target::targeted(cx, o, seat)?;
     // 608.2g: cast during a resolution, it returns to the `Resolve` frame
     // with no priority; the routine goes on.
     if cx

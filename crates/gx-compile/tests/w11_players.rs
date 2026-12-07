@@ -22,6 +22,7 @@ fn each(body: Vec<Effect>) -> Body {
             seats: Seats::Opponents,
             body,
         }))],
+        divided: None,
     }
 }
 
@@ -59,6 +60,7 @@ fn an_unbound_player_refuses() {
     let b = Body {
         targets: Vec::new(),
         effects: vec![token(PlayerRef::Bound(3))],
+        divided: None,
     };
     assert_eq!(
         compile(&b, &Subtypes::default()).err().as_deref(),
@@ -69,6 +71,7 @@ fn an_unbound_player_refuses() {
     let b = Body {
         targets: Vec::new(),
         effects: v,
+        divided: None,
     };
     assert_eq!(
         compile(&b, &Subtypes::default()).err().as_deref(),

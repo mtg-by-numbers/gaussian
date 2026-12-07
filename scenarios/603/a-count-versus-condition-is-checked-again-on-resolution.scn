@@ -1,0 +1,41 @@
+# The same card, triggered with p2 at two creatures against p1's one; while the ability waits on the stack one of p2's creatures is destroyed. The intervening "if" is checked again as it resolves, now false (one against one), so the ability does nothing (CR 603.4, 608.2a).
+scenario a-count-versus-condition-is-checked-again-on-resolution
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow oracle multiplayer
+def "Parity Keeper" oracle 49b9a3ac-d245-431a-bf40-64d1b8dc2b91
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Parity Keeper"
+card p2 battlefield "Ash Bear" as @bear
+card p2 battlefield "Ash Bear"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op DESTROY @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 0

@@ -243,7 +243,12 @@ fn new_targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let top = cx.top().ok_or(StepError::NoGame)?;
     cx.set(top.at as usize + N_TGT, 1, n as u64)?;
     cx.set(top.at as usize + super::CURSOR, 1, start as u64)?;
-    cx.set_pc(top.at, stage::TARGETS)
+    let pc = if gx_state::mutant::on("new-targets-asks-mode") {
+        stage::ANNOUNCE
+    } else {
+        stage::TARGETS
+    };
+    cx.set_pc(top.at, pc)
 }
 
 /// The end of a copy's new targets: the mark closes and the frame pops
@@ -258,6 +263,6 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     close_mark_logged::<J, L, G>(cx.g, cx.log, h)
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
-    crate::trigger::keyword::ward_on_targets(cx, o, seat)?;
+    crate::trigger::becomes_target::targeted(cx, o, seat)?;
     Ok(Flow::Continue)
 }

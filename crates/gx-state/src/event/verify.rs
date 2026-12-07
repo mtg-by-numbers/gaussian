@@ -111,13 +111,16 @@ const SEAT_RANGES: [(usize, usize, FacetSet); 14] = [
     // then the departure turn and step (`SeatLeaves`, `SEAT_STATUS`).
     (64, 68, facet::DESIGNATION),
     (68, 70, facet::CAST_TALLY),
-    (70, 72, facet::DESIGNATION),
+    // Identity, then `cmdr_flags`, whose pending-return bits only `sba_cand`
+    // reads (`SEAT_MARKS`): one range, so a restore dirties both.
+    (70, 72, facet::DESIGNATION | facet::SEAT_MARKS),
     (72, 75, facet::SEAT_STATUS),
     (75, 76, 0),
     (76, 80, facet::LIFE),
     (80, 86, facet::SEAT_COUNTERS),
     (86, 88, facet::DESIGNATION),
-    (88, 89, facet::SEAT_STATUS),
+    // The seat `flags` byte: the drew-from-empty flag (`SEAT_MARKS`).
+    (88, 89, facet::SEAT_MARKS),
     (89, 94, facet::TEAM),
     // `lands_played` (CR 305.2): a this-turn count.
     (94, 95, facet::TALLY),
@@ -188,74 +191,57 @@ const fn tiles(mut r: &[(usize, usize, FacetSet)], end: usize) -> bool {
 /// (`Create`) or wiping one (`Cease`) is the zone change itself: the slot's
 /// identity there counts as `ZONE`, not `OWNER` (01, `Store::create`).
 pub fn slot_facets(a: &Slot, b: &Slot) -> FacetSet {
-    let mut f = 0;
-    if a.incarnation != b.incarnation {
-        f |= facet::INCARNATION;
-    }
-    if a.card != b.card || a.face != b.face {
-        f |= facet::CHARS_BASE;
-    }
-    if a.zone != b.zone {
-        f |= facet::ZONE;
-    }
-    if a.owner() != b.owner() {
-        f |= facet::OWNER;
-    }
-    if a.controller() != b.controller() {
-        f |= facet::CONTROLLER;
-    }
-    if a.known != b.known {
-        f |= facet::KNOWN;
-    }
-    f |= status_facets(a.status, b.status);
-    if a.damage != b.damage {
-        f |= facet::DAMAGE;
-    }
-    if a.timestamp != b.timestamp {
-        f |= facet::TIMESTAMP;
-    }
-    if a.attached != b.attached || a.attach_head != b.attach_head || a.attach_next != b.attach_next
-    {
-        f |= facet::ATTACH;
-    }
-    if a.counters_0 != b.counters_0
-        || a.counters_1 != b.counters_1
-        || a.counters_2 != b.counters_2
-        || a.spill != b.spill
-    {
-        f |= facet::COUNTERS;
-    }
-    if a.stack_source != b.stack_source
-        || a.cast_x != b.cast_x
-        || a.cast_flags != b.cast_flags
-        || a.stack_ability != b.stack_ability
-        || a.targets_at != b.targets_at
-        || a.choice_at != b.choice_at
-    {
-        f |= facet::STACK;
-    }
-    if a.pile != b.pile {
-        f |= facet::PILE;
-    }
-    if a.cast_as != b.cast_as || a.base != b.base || a.origin != b.origin {
-        f |= facet::CHARS_BASE;
-    }
-    if a.cmdr != b.cmdr {
-        f |= facet::DESIGNATION;
-    }
-    if a.down != b.down {
-        f |= facet::FACE_DOWN;
-    }
-    if a.ctl_base & 0x0F != b.ctl_base & 0x0F {
-        f |= facet::CONTROLLER;
-    }
-    if a.ctl_base & 0xF0 != b.ctl_base & 0xF0 {
-        f |= facet::CHARS_BASE;
-    }
+    let diff = [
+        (a.incarnation != b.incarnation, facet::INCARNATION),
+        (a.card != b.card || a.face != b.face, facet::CHARS_BASE),
+        (a.zone != b.zone, facet::ZONE),
+        (a.owner() != b.owner(), facet::OWNER),
+        (a.controller() != b.controller(), facet::CONTROLLER),
+        (a.known != b.known, facet::KNOWN),
+        (a.damage != b.damage, facet::DAMAGE),
+        (a.timestamp != b.timestamp, facet::TIMESTAMP),
+        (
+            a.attached != b.attached
+                || a.attach_head != b.attach_head
+                || a.attach_next != b.attach_next,
+            facet::ATTACH,
+        ),
+        (
+            a.counters_0 != b.counters_0
+                || a.counters_1 != b.counters_1
+                || a.counters_2 != b.counters_2
+                || a.spill != b.spill,
+            facet::COUNTERS,
+        ),
+        (
+            a.stack_source != b.stack_source
+                || a.cast_x != b.cast_x
+                || a.cast_flags != b.cast_flags
+                || a.stack_ability != b.stack_ability
+                || a.targets_at != b.targets_at
+                || a.choice_at != b.choice_at,
+            facet::STACK,
+        ),
+        (a.pile != b.pile, facet::PILE),
+        (
+            a.cast_as != b.cast_as || a.base != b.base || a.origin != b.origin,
+            facet::CHARS_BASE,
+        ),
+        (a.cmdr != b.cmdr, facet::DESIGNATION),
+        (a.down != b.down, facet::FACE_DOWN),
+        (a.ctl_base & 0x0F != b.ctl_base & 0x0F, facet::CONTROLLER),
+        (a.ctl_base & 0xF0 != b.ctl_base & 0xF0, facet::CHARS_BASE),
+    ];
+    let f = diff
+        .iter()
+        .fold(status_facets(a.status, b.status), |f, &(d, x)| {
+            f | if d { x } else { 0 }
+        });
     if (a.zone == zone::NONE || b.zone == zone::NONE) && f != 0 {
-        f = (f & !facet::OWNER) | facet::ZONE;
+        (f & !facet::OWNER) | facet::ZONE
+    } else {
+        f
     }
-    f
 }
 
 /// Facets whose fields differ between two seat records.

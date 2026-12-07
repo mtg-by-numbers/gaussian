@@ -12,7 +12,6 @@ Rust engine (the third-party engine). One runner reports wall ns per game and pe
 | `gaussian/` | How to build the gaussian two-seat driver. The source is `crates/gx-bench/examples/xengine.rs`. |
 | `third-party/` | Scripts, the driver source and notes for the third-party engine. Nothing of its source is copied. |
 | `gorge-side/` | The gorge half: runner scripts, the gorge and dirac drivers, the docs page, as plain files under `files/`, plus `gorge-perf-compare.patch` (`git diff origin/main...HEAD` of the local gorge branch `perf-compare`) to re-apply with `git apply`. |
-| `results/` | The 12-01 results: `results.json`, `report.md`, `manifest.json`, `deck-check-report.json`. Box home paths were rewritten to `~`. |
 | `parity/` | The trace comparison: `parity.py` names each game's first difference and its class; `classes.py` is the uncapped class census and the roadmap M2 measure over a run directory, with the sub-classes a named finding already explains in `known-classes.tsv`. No run data is committed, so its tests build traces in a temp dir. |
 
 Quarantine-box flow: the third-party clone and build are untrusted code. Run the whole runbook on a
@@ -149,3 +148,7 @@ PY
 A file of this tree that is older than the pin's breaks that build (`c.notePayMinFallback
 undefined` was the symptom when `paymin.go`, `decks.go` and `main.go` lagged it); refresh such a
 file from the pin rather than dropping it.
+
+## The parity summary
+
+`parity/summary.py` turns `parity.py compare` JSON into the counts-only `docs/hld/spec/parity-latest.json` (date, commit, engines, per-policy counts); the standing run (#2909) writes it through the pins patch path, and the evidence report reads it and states its date. Absent, the row says "not yet measured".

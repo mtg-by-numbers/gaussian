@@ -170,7 +170,15 @@ impl Exec<'_> {
             return Err(bad);
         };
         let counts = self.val(routine, a, pc, op)?.ok_or(bad)?;
-        let (max, min) = (counts as u8, (counts >> 8 & 0x7f) as u8);
+        let (mut max, mut min) = (counts as u8, (counts >> 8 & 0x7f) as u8);
+        // Engine points `search-any-finds-one` and `search-any-must-find`: a
+        // search for any number of cards (count word 255) goes wrong.
+        if max == u8::MAX && gx_state::mutant::on("search-any-finds-one") {
+            max = 1;
+        }
+        if max == u8::MAX && gx_state::mutant::on("search-any-must-find") {
+            min = max;
+        }
         if min > max || counts > 0xffff {
             return Err(bad);
         }

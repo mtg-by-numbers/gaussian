@@ -195,8 +195,15 @@ fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row, mutation: Mutation) -> Re
             });
             continue;
         }
+        let mut alt = Casting::NONE.alt;
+        if let Some(fw) = &r.counted {
+            // CR 601.2f: as the compile path emits it, the counted filter in
+            // `alt.filter` with no type mask and no subtype.
+            alt.filter = words::words_filter(fw, 0, ids, mutation)?;
+        }
         row.casting.push(Casting {
             flags: casting::flag::REDUCE | casting::flag::PER_TYPE | r.flags,
+            alt,
             pips: pips(&r.mana, false)?,
             per_types: r.types,
             subtype: r.subtype.as_deref().map_or(0, |s| ids.id(s)),
@@ -582,6 +589,22 @@ pub(super) fn reduce_each(
     })
 }
 
+/// One "costs `n` less if an opponent controls `k` or more ..." leg (CR 601.2f,
+/// 118.7): `n` generic in the low byte, `k` in the high byte.
+pub(super) fn reduce_if(
+    n: u8,
+    k: u8,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind: leg::REDUCE_IF,
+        n: u16::from(n) | u16::from(k) << 8,
+        filter: words::words_filter(fw, 0, ids, m)?,
+    })
+}
+
 /// One "activate only if you control ..." leg (CR 602.1b, 602.5): `same_name`
 /// asks for `n` permanents that share one name (CR 602.5b, 201.2).
 pub(super) fn requires(
@@ -618,21 +641,25 @@ pub(super) fn untap_leg(m: Mutation) -> Leg {
     }
 }
 
-/// `cost exile-from-graveyard N "F"` (CR 118.3, 602.2b, 406.2). The wrong
-/// engine `YardExileFromBattlefield` draws the cards from the battlefield
-/// instead of the graveyard (the leg of a chosen permanent exiled).
-pub(super) fn yard_leg(
-    n: u16,
-    fw: &FilterWords,
-    ids: &mut Ids,
-    m: Mutation,
-) -> Result<Leg, String> {
+/// `cost exile-from-graveyard N "F"` (CR 118.3, 602.2b, 406.2) or
+/// `cost return-from-graveyard N "F"` (CR 400.3). The wrong engine
+/// `YardExileFromBattlefield` draws the cards from the battlefield instead of
+/// the graveyard (the leg of a chosen permanent exiled).
+pub(super) fn yard_leg(l: &crate::dsl::LegWord, ids: &mut Ids, m: Mutation) -> Result<Leg, String> {
+    let (exile, n, fw) = match l {
+        crate::dsl::LegWord::ExileFromGraveyard(n, fw) => (true, *n, fw),
+        crate::dsl::LegWord::ReturnFromGraveyard(n, fw) => (false, *n, fw),
+        _ => return Err("not a yard leg".into()),
+    };
+    let kind = if !exile {
+        gx_prog::spell_legs::RETURN_FROM_GRAVEYARD
+    } else if m == Mutation::YardExileFromBattlefield {
+        leg::MOVE_EXILE
+    } else {
+        gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+    };
     Ok(Leg {
-        kind: if m == Mutation::YardExileFromBattlefield {
-            leg::MOVE_EXILE
-        } else {
-            gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
-        },
+        kind,
         n,
         filter: words::words_filter(fw, 0, ids, m)?,
     })
@@ -664,4 +691,14 @@ fn push_addl_leg(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> R
         ..Default::default()
     });
     Ok(())
+}
+
+/// `cost record-paid LEG PROP` (CR 400.7j): the recording leg that makes the
+/// engine write the paid object's number as X, named by the paying leg's kind.
+pub(super) fn record_leg(kind: u8, prop: u8) -> Leg {
+    Leg {
+        kind: gx_prog::spell_legs::RECORD_PAID,
+        n: u16::from(kind) << 8 | u16::from(prop),
+        filter: gx_prog::filter::Filter::ANY,
+    }
 }

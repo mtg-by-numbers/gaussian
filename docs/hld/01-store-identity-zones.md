@@ -44,33 +44,7 @@ the byte and instruction budgets in [14 speed and allocation](14-speed-alloc.md)
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph state[gx-state]
-    store[("store<br/>header, seats, slots,<br/>zones, LKI, pools")]
-    zone["zone<br/>segments, LKI"]
-    ev["emit"]
-    jr["journal<br/>mark buffer"]
-  end
-  subgraph view[gx-view]
-    dv[("derived<br/>dirty, chars, indexes")]
-    sv["seat_view"]
-  end
-  subgraph core[gx-core]
-    act["act(event)"]
-  end
-  subgraph edge[edge crates]
-    fork["gx-search fork"]
-    det["determinise"]
-    blob["gx-blob"]
-  end
-  act --> ev --> zone --> store
-  ev --> jr
-  ev -->|"set dirty"| dv
-  dv -->|"chars copy"| zone
-  store --> sv & fork & det
-  store <--> blob
-```
+![Which crate owns which part of the store path: act calls emit, emit writes zones and the journal and sets dirty bits.](img/01-store-crates.svg)
 
 `emit` folds each event into the store, journals it and sets dirty bits in
 `derived` ([D4](00-decisions.md)); the LKI copy is the departing slot's pre-batch
@@ -79,19 +53,7 @@ only; fork also copies `derived` ([D17](00-decisions.md)).
 
 ### Flow: one zone move
 
-```mermaid
-flowchart LR
-  OP["MOVE op"] --> R{"ObjRef<br/>resolves?"}
-  R -->|no| NO["nothing happens"]
-  R -->|yes| P["act: probe<br/>repl_index"]
-  P --> RF["Replace frame"] --> E
-  P -->|"no entry"| E["emit ZoneMove"]
-  E --> L[("LKI record")]
-  E --> SEG["move segment,<br/>bump incarnation"]
-  SEG --> D[("derived:<br/>set dirty")]
-  E --> OB["observe:<br/>look-back triggers"]
-  L --> OB
-```
+![The MOVE op: resolve the reference, probe replacements, emit ZoneMove, write the LKI record, move the segment and set dirty.](img/01-move-op.svg)
 
 A stale incarnation makes the move do nothing (CR 400.7). `act` decides the
 final event first: replacements, then owner redirection (CR 400.6, 400.3);
@@ -328,6 +290,16 @@ Version 2 sizes each bookkeeping region from the worst cases above.
 The four-seat store is 129,728 B: 1,344 B under the 128 KB ceiling, the const assert in `store.rs` and the size test hold it. At eight
 seats it is 258,560 B, which [D17](00-decisions.md) accepts as measured.
 
+![The undo mark buffer and the slots hold 67% of the four-seat store's 129,728 bytes (measured at 1f5d0c29c).](img/01-budget.svg)
+
+**Where the bytes go.** The size test (`crates/gx-state/tests/layout_store.rs`, `STORE_ROWS`) holds
+every ledger row at its ledger size (D8). Two rows hold two thirds of the store: the mark buffer
+(45,600 B, the worst case of a 99-card reshuffle under one mark) and the slots (40,960 B, one
+cache line each). The rest are small pools sized by a worst case: LKI 6,928 B, the facts word 5,120 B,
+ce records 4,504 B, control 3,912 B and pending 3,864 B. Of the three buffers a game owns, only the store is
+exported, hashed, undone and forked; `derived` is forked but rebuilt by `verify`; `Scratch` is
+neither, since nothing in it survives a decision.
+
 **Amendments carried here.** The mark buffer is a store region, so a fork
 carries an open mark ([D6](00-decisions.md)). Frames are padded to multiples of
 8 bytes ([D7](00-decisions.md)); the control stack is 6 x S bytes (3,840 at four
@@ -535,7 +507,7 @@ attacking, blocking, revealed on top (CR 401.5), face-down in a pile
 |---|---|
 | seat counter (`AddCounters`, `RemoveCounters` with `seat` set; `SEAT_COUNTERS`) | poison 1 (CR 122.1f), rad 2 (CR 122.1i), energy 3 (CR 122.1g); 0 is an empty cell |
 | seat designation (`Designate`, `Undesignate`; `DESIGNATION`) | `designations` bits: monarch 0 (CR 726), initiative 1 (CR 727), city's blessing 2 (CR 702.131), 3 to 7 free; speed 8 writes the `speed` byte (CR 702.179); `CMDR_RETURN` 9 (CR 903.9a); object designations (`seat = SEAT_NONE`): `COMMANDER` 10 (CR 903.3, `cmdr` bits 0-1), `PROTECTOR` 11 (CR 310.9, `cmdr` bits 2-5, value `seat + 1`), `MONSTROUS` 12 (facts word `desig` bit 32, CR 701.37b; cleared by any zone move) |
-| tally (`history`, 64 per seat) | life gained 0, life lost 1 (`LIFE_TALLY`); cards drawn 2 (`DRAW_TALLY`); spells cast 3, commander casts 4 (`CAST_TALLY`, CR 903.8); creatures that died 5 (a seat's owned creatures put into a graveyard from the battlefield, CR 700.4, 111.7), damage taken 6 (damage dealt to the seat as a player, summed, CR 120.3a) and nonland permanents entered 7 (under the seat's control), all `TALLY`; the damage fold writes 6; gx-core's `act` writes 5 and 7 with a `Tally` row after the batch's rows, since the move fold cannot see types (D-M1P-TALLY2: 5 by the dying creature's pre-batch types, 7 by the entered permanent's types once written; a land does not count); 8 to 47 `TALLY`, the open ids the `Tally` kind writes, besides 5 and 7; 48 to 63 `HISTORY` |
+| tally (`history`, 64 per seat) | life gained 0, life lost 1 (`LIFE_TALLY`); cards drawn 2 (`DRAW_TALLY`); spells cast 3, commander casts 4 (`CAST_TALLY`, CR 903.8); creatures that died 5 (a seat's owned creatures put into a graveyard from the battlefield, CR 700.4, 111.7), damage taken 6 (damage dealt to the seat as a player, summed, CR 120.3a) and nonland permanents entered 7 (under the seat's control), all `TALLY`; the damage fold writes 6; gx-core's `act` writes 5 and 7 with a `Tally` row after the batch's rows, since the move fold cannot see types (D-M1P-TALLY2: 5 by the dying creature's pre-batch types, 7 by the entered permanent's types once written; a land does not count); 8 and 9 `TALLY`, permanents and creatures that left the battlefield under the seat's control (`gx-core`'s `act` writes both with a `Tally` row, `act/tally.rs`); 10 to 47 `TALLY`, the open ids the `Tally` kind writes, besides 5, 7, 8 and 9; 48 to 63 `HISTORY` |
 
 ### Algorithms
 
@@ -651,15 +623,7 @@ freed slot before it raises the mark.
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Free
-  Free --> Live: ZoneMove cause Create (token, emblem), or deck load at game start
-  Live --> Live: ZoneMove (incarnation + 1, LKI written)
-  Live --> Departed: token leaves the battlefield
-  Departed --> Free: ZoneMove cause Cease at the next SBA check (111.7)
-  Live --> Free: game end or the owner leaves (800.4a)
-```
+![Slot life states Free, Live and Departed for tokens and emblems.](img/01-token-life.svg)
 
 A ZoneMove dirties `WRITES[ZoneMove]` of one slot ([03](03-events-journal.md)'s
 write-set, which holds the reset fields), so `chars`, its signature and every
@@ -708,25 +672,13 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Bytes copied by one fork, four seats, 240 cards in libraries (KB)"
-  x-axis ["gaussian store", "gaussian store + derived", "dirac State", "gorge Object headers only"]
-  y-axis "KB" 0 --> 400
-  bar [62, 134, 42, 375]
-```
+![Bytes one fork copies: gaussian store and store with derived, dirac State, gorge object headers.](img/01-fork-bytes.svg)
 
 gorge `Object` is 1,600 bytes and `dirac.State` 42,576 bytes (`unsafe.Sizeof` at the
 pin); gorge's clone also copies each object's slices. Forge, XMage and phase.rs have no
 fixed-size state to count.
 
-```mermaid
-xychart-beta
-  title "gorge statuses over CR 400 to 408 (87 ids, 78 rows)"
-  x-axis ["follows", "partial", "not-impl", "unknown", "n/a or definition"]
-  y-axis "ids" 0 --> 50
-  bar [46, 9, 4, 9, 10]
-```
+![One square per gorge row over CR 400 to 408, coloured by status.](img/01-gorge-cr400.svg)
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|

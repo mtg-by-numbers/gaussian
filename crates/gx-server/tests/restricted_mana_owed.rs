@@ -65,6 +65,7 @@ fn book() -> RealBook {
                 body: Body {
                     targets: Vec::new(),
                     effects: vec![Effect::AddMana(vec![(Mana::W, 1)])],
+                    divided: None,
                 },
             }],
             ..Card::default()
@@ -87,6 +88,7 @@ fn book() -> RealBook {
                         ability: Use::None,
                         spell_subtype: Some("Construct".into()),
                     }))],
+                    divided: None,
                 },
             }],
             ..Card::default()
@@ -125,6 +127,7 @@ fn book() -> RealBook {
                         ability: Use::Any,
                         spell_subtype: None,
                     }))],
+                    divided: None,
                 },
             }],
             ..Card::default()

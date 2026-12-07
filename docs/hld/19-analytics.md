@@ -30,19 +30,7 @@ None. This page homes no rule id; the ledger it reads is designed in
 
 ### Context
 
-```mermaid
-flowchart LR
-  L[("ledger.tsv<br/>gx-ledger")] --> T["analytics tool"]
-  S[("scenarios and<br/>mutation catalogue")] --> T
-  C[("census test counts<br/>and census.counts")] --> T
-  B[("bench baseline")] --> T
-  R[("review reports")] --> T
-  G[("main's merges<br/>git log")] --> T
-  T --> J[("analytics.json<br/>one row per commit")]
-  J --> P["analytics page<br/>and trend charts"]
-  J --> M["roadmap measures"]
-  T -.->|gitignored| K[("per-card shards<br/>carddb shape")]
-```
+![Context](img/19-context.svg)
 
 Every source is already in the repo or its history; the tool adds no new measurement.
 It reads, counts and appends. Card-level facts leave only through the dotted line, into
@@ -50,18 +38,7 @@ a gitignored directory.
 
 ### Flow: a row per merge
 
-```mermaid
-flowchart TD
-  M["merge to main"] --> Q{"refresh due?"}
-  Q -->|no| W["wait"]
-  Q -->|yes| BF["backfill: rows for<br/>merges since last row"]
-  BF --> SN["snapshot: run ledger<br/>and census at head"]
-  SN --> J[("analytics.json")]
-  J --> PG["write page, charts,<br/>roadmap"]
-  PG --> PR["one refresh PR"]
-  PR --> GT{"gate check"}
-  GT -->|page matches data| MG["merge"]
-```
+![Flow: a row per merge](img/19-flow-a-row-per-merge.svg)
 
 One writer edits the history file, so no other pull request ever conflicts on it. The
 gate checks that the page matches the data, never that the data is current: a PR does
@@ -78,7 +55,7 @@ not go red because main moved.
 | Where history lives | `docs/hld/spec/analytics.json`, tracked | a data branch with a release asset (carddb's way); CI artifacts | The site builds from the tree with no fetch; a history row is about 2.7 KB, so 1,000 merges are under 3 MB. |
 | Who writes | a refresh pull request from one writer (local tool or a scheduled job) | a CI step that pushes to main; every PR adds its own row | A push to main bypasses the gate; per-PR rows would make every concurrent PR edit one file (16 rejects a committed ledger for the same reason). |
 | What a row may hold | counts, kind names, shas, dates, PR numbers | card names or ids | Card text is never copied (docs rule 8); card-level rows go to a gitignored directory. |
-| The ledger in history | gx-ledger's counts, overall and by CR section | the full TSV per commit | The TSV is 3,329 rows; the counts answer the trend question. |
+| The ledger in history | gx-ledger's counts, overall and by CR section | the full TSV per commit | The TSV is <!--num ledger.ids-->3,329<!--/num--> rows; the counts answer the trend question. |
 | Census extras | every refusing kind (`census: kind`), the cards one gap alone blocks (`census: alone`), sole kinds, compile refusals and families on the newest row only | on every row | They answer "what next", a question about today; older rows keep the three counts and `top`. |
 | Gate | `analytics.py --check`: page and charts match the data | also require a row for HEAD | A row for HEAD needs a build; the check stays a text comparison. |
 | Roadmap | measures with `from` read the newest row | typed numbers | One number, one place: the roadmap cannot disagree with the ledger. |
@@ -158,15 +135,7 @@ commit.
 
 ### Rebuilding history from git
 
-```mermaid
-flowchart LR
-  LOG["git log<br/>first-parent merges"] --> C["each merge sha"]
-  C --> SH["git show<br/>sha:path"]
-  SH --> RW["row from tracked<br/>sources"]
-  RW --> Q{"ledger tracked?"}
-  Q -->|no| RM["typed roadmap<br/>count, if any"]
-  Q -->|yes| RW2["row complete"]
-```
+![Rebuilding history from git](img/19-rebuilding-history-from-git.svg)
 
 Every source but the ledger is tracked, so `backfill --git-log main` rebuilds those
 measures for every merge with read-only git. The ledger is never committed

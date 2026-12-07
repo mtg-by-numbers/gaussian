@@ -94,6 +94,10 @@ fn collect_members(
         if members.iter().take(count).any(|&(s, _, _)| s == x.subject) {
             continue;
         }
+        // Engine point (CR 508.3a, 603.2c): the group holds only its leader.
+        if count >= 1 && gx_state::mutant::on("attack-group-leader-only") {
+            break;
+        }
         let Some(dst) = members.get_mut(count) else {
             break;
         };

@@ -49,6 +49,15 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                 // it moves is the original reference's, so it goes through
                 // the copy register when the body reads it.
                 ObjRef::Target(i) => (format!("r{}", t.copy(i)), t.reg()?),
+                // CR 108.3: an object's owner never changes when it moves
+                // zones, so `OwnerOf(SourceBecame)` reads `OWNER` of `ctx.self`
+                // (from held LKI once the source has departed).
+                ObjRef::SourceBecame if matches!(p, PlayerRef::OwnerOf(_)) => {
+                    if crate::toggle::on("source-became-owner-is-controller") {
+                        return Ok("ctx.controller".into());
+                    }
+                    ("ctx.self".into(), t.reg()?)
+                }
                 other => (resolve_obj(other, t)?, t.reg()?),
             };
             t.lines.push(format!("GET r{r}, {src}, #{k}"));
@@ -71,6 +80,12 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 return sacrifice::count_this_way(k, t);
             }
             if let ObjSet::MovedWhere(k, f) = &**s {
+                if let Some(reg) = sacrifice::drawn_reg(*k, t) {
+                    let f = filter_ref(c, f, t.st)?;
+                    let yes = t.reg()?;
+                    t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
+                    return Ok(format!("r{yes}"));
+                }
                 return super::mill_this_way::count(*k, f, c, t);
             }
             let zs = set_filter_owner(s)?;

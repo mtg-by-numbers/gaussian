@@ -219,6 +219,29 @@ pub enum TriggerEvent {
     /// A permanent passing the filter phases out (CR 702.26, 603.10b): "when
     /// this creature phases out". It looks back (CR 603.10b).
     PhasesOut(Filter),
+    // #2416 (D-LABEL, appended)
+    /// A player of `players` sacrifices a permanent passing `objects` (CR
+    /// 701.21a, 603.2): "whenever you sacrifice a creature". The sacrificed
+    /// object is gone, so it is tested as it last existed (CR 603.10a).
+    Sacrifices {
+        /// Who sacrifices, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the sacrificed permanent must be.
+        objects: Filter,
+    },
+    // #2368 (D-LABEL, appended)
+    /// A permanent passing `objects` becomes the target of a spell or
+    /// ability a player of `by` controls (CR 603.2, 115.1, 601.2c): "whenever
+    /// a Dragon you control becomes the target of a spell or ability an
+    /// opponent controls". One trigger per targeted object (CR 603.2c); the
+    /// controller of the targeting spell or ability is the event's player.
+    BecomesTarget {
+        /// What the targeted permanent must be.
+        objects: Filter,
+        /// Who controls the targeting spell or ability, relative to the
+        /// trigger's controller.
+        by: PlayerSet,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
@@ -299,6 +322,8 @@ pub struct Limits {
     /// pays the cost and controls the ability on the stack (CR 602.2, 602.2a,
     /// 113.8).
     pub any_player: bool,
+    /// Only once, for the object's life (CR 602.5b, 400.7).
+    pub once: bool,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a

@@ -11,19 +11,7 @@ from [combat](../hld/10-combat.md). Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  KW[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> T1["entry: exploit, fabricate, backup,<br/>For Mirrodin!, job select"]
-  CO --> T2["attack: dethrone, myriad, melee, mentor,<br/>training, mobilize, firebending"]
-  CO --> T3["combat damage, blocked: renown, ingest, afflict"]
-  CO --> T4["cast: extort, prowess, increment, demonstrate"]
-  CO --> T5["zone move: evolve, afterlife"]
-  T1 & T2 & T3 & T4 & T5 --> TI[("trig_index<br/>event kind + subject filter")]
-  TI --> TR["control::trigger: put on stack (603.3)"]
-  TR --> RS["control::resolve: intervening if again (608.2a)"]
-  RS --> EV["events other cards watch:<br/>Evolved, Exploited, Mentored, Trained, Firebent"]
-```
+![Flow for CR 702 from keyword in IR to events other cards watch: Evolved, Exploited, Mentored, Trained, Firebent: 11 boxes, coloured steps, decisions and stores.](img/702-b-triggers-1.svg)
 
 The template is built once per keyword; the card supplies only parameters
 (N, a cost). A granted keyword (layer 6) adds `(template id, parameter
@@ -81,7 +69,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.100 | Evolve: group title | `gx-compile::keyword` trigger template | `compile` | none; gx n/a: group title |
 | 702.100a | Evolve: entering creature with greater power or toughness; one counter | `gx-view::trig_index` entry on `ZoneMove`; the event-time size test reads the source through `gx-core::trigger::operand` (`gx-compile::filter::fills::TRIGGER`); the resolution re-test is a routine `If` over the entering creature as it last existed; lowered by `gx-front::lower::mech::kw3::kw4`: scenario `a-real-evolve-creature-grows-on-greater-power-or-toughness`, mutants `EvolvePowerOnly`, `EvolveNoResolutionTest` (`cr_compile_kw2a`), `TriggerOperandUnread` (`eng_keyword`) | `index` | partial: evolve intervening-if trigger and resolution recheck incomplete; gx follows (1 scn) |
 | 702.100b | Evolve: "evolves" means a counter was put by its own evolve | `gx-state::event` `Act` (evolved) from the routine | `event` | follows; gx unbuilt |
-| 702.100c | Evolve: a noncreature has no greater power or toughness | intervening if filter: both sides must be creatures; at the event a noncreature source has no size to compare (`gx-core::trigger::operand`) | `filter` | follows; gx unbuilt: the resolution re-test reads no card type (RS-702-100c) |
+| 702.100c | Evolve: a noncreature has no greater power or toughness | intervening if filter: both sides must be creatures; at the event a noncreature source has no size to compare (`gx-core::trigger::operand`): scenario `a-noncreature-cannot-evolve-or-trigger-evolve`, mutant `TriggerOperandUnread` (`eng_keyword`) | `filter` | follows; gx partial: event-time check proven with hand-written def scenario only; the resolution re-test reads no card type (RS-702-100c) |
 | 702.100d | Evolve: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.101 | Extort: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.101a | Extort: on each spell you cast, pay {W/B} to drain each opponent 1 | `gx-view::trig_index` entry on `Cast`; resolution-time cost (118.12) | `index` | follows; gx unbuilt |
@@ -95,10 +83,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.110 | Exploit: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.110a | Exploit: optional sacrifice on entry | `gx-view::trig_index` entry on self entering | `index` | follows; gx unbuilt |
 | 702.110b | Exploit: "exploits a creature" | `gx-state::event` `Act` (exploited) from the routine | `event` | follows; gx unbuilt |
-| 702.112 | Renown: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
-| 702.112a | Renown: combat damage to a player, if not renowned, N counters and renowned | `gx-view::trig_index` entry on `DamageDealt` (combat, player) | `index` | follows; gx unbuilt |
-| 702.112b | Renown: the renowned designation | `DESIGNATION` renowned; cleared by a zone change (new object) | `event` | follows; gx unbuilt |
-| 702.112c | Renown: instances trigger separately; only the first does anything | keyword `independent`: one trigger per instance; intervening if rechecked at resolution | `compile` | follows; gx unbuilt |
+| 702.112 | Renown: group title | `gx-compile::keyword` trigger template: scenario `a-creature-with-renown-gets-counters-and-becomes-renowned` (hand-written trigger: `triggered combat-damage this`, `intervening renowned eq 0`, `ADD_COUNTERS` then `DESIGNATE #OBJ_RENOWNED`), mutant `RenownedNotDesignated` (`eng_renown`) | `compile` | follows; `gx-front::lower::mech::renown` lowers the release's `Renown` node (`Cond::Renowned`, `Effect::BecomeRenowned`); real-card scenario `a-real-renown-creature-is-renowned-after-its-first-hit-only` |
+| 702.112a | Renown: combat damage to a player, if not renowned, N counters and renowned | `gx-view::trig_index` entry on `DamageDealt` (combat, player); the event-time test is `cond::RENOWNED` (`gx-core::trigger::cond`): scenarios `a-creature-with-renown-gets-counters-and-becomes-renowned`, `a-double-striker-with-renown-is-renowned-after-the-first-hit`, mutant `RenownCondIgnored` (`eng_renown`) | `index` | follows; the real-card scenario `a-real-renown-creature-is-renowned-after-its-first-hit-only` reads the lowered trigger |
+| 702.112b | Renown: the renowned designation | `DESIGNATE`/`UNDESIGNATE` `OBJ_RENOWNED` sets the facts bit `RENOWNED` of a live battlefield permanent (`gx-core::exec::status::flag_designation`); cleared by a zone change (new object): scenarios `renowned-lasts-only-while-the-permanent-stays`, `a-creature-with-renown-gets-counters-and-becomes-renowned`, mutant `RenownedNotDesignated` (`eng_renown`) | `event` | follows; the real-card scenario `a-real-renown-creature-is-renowned-after-its-first-hit-only` reads the lowered designation |
+| 702.112c | Renown: instances trigger separately; only the first does anything | keyword `independent`: one trigger per instance; intervening if rechecked at resolution by `GET #RENOWNED` (`gx-core::facts::renowned`): scenario `two-renown-instances-put-counters-once`, mutant `RenownRecheckUnseen` (`eng_renown`) | `compile` | follows; real cards lower the same trigger once per instance |
 | 702.115 | Ingest: group title | `gx-compile::keyword` trigger template: scenario `an-ingest-creature-exiles-the-top-card-of-the-library`, mutant `DamageTriggersNeverListed` (`rules_scn_702_trig_b`) | `compile` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
 | 702.115a | Ingest: combat damage to a player exiles their top card | `gx-view::trig_index` entry on `DamageDealt` (combat, player): scenario `an-ingest-creature-exiles-the-top-card-of-the-library`, mutant `DamageTriggersNeverListed` (`rules_scn_702_trig_b`) | `index` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
 | 702.115b | Ingest: instances trigger separately | keyword `independent`: one trigger per instance: scenario `two-ingest-instances-each-trigger-separately`, mutant `OnlyFirstInstanceTriggers` (`rules_scn_702_trig_b`) | `compile` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
@@ -148,17 +136,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Triggers group: keywords (of 21) each engine names"
-  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
-  y-axis "keywords" 0 --> 21
-  bar [19, 21, 21, 20]
-```
+![Triggers group: keywords (of 21) each engine names: gorge all ids follow 19, Forge Keyword 21, XMage class 21, phase.rs Keyword 20.](img/702-b-triggers-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`kwEvolve`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/kw_evolve.go), [`incrementAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/trigmatch/cast.go) | follows 61 of 66 ids, partial 4 | Evolve's trigger row is partial (702.100a); increment lacks the is-a-creature check (702.191). |
+| gorge | [`kwEvolve`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/kw_evolve.go), [`incrementAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/trigmatch/cast.go) | follows 56 of 66 ids, partial 9 | Evolve's trigger row is partial (702.100a); increment lacks the is-a-creature check (702.191). |
 | Forge | [evolve and increment conditions](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/trigger/Trigger.java#L377), [evolve trigger string](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardFactoryUtil.java#L987) | evolve correct at trigger time; resolution recheck not established | The keyword becomes a parsed trigger string (changes zone, creature you control, other); the power and toughness comparison and the both-creatures rule (702.100c) sit in one hard-coded keyword branch of the trigger requirement test. |
 | XMage | [`EvolveAbility.checkInterveningIfClause`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EvolveAbility.java#L77) | evolve correct | An enters-the-battlefield-all triggered ability with an intervening-if override comparing the source (or its LKI) with the entering creature, which XMage tests both when it triggers and when it resolves. |
 | phase.rs | [trigger matcher registry](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/trigger_matchers.rs#L639) | evolve not established | Evolve is a trigger mode mapped to the shared zone-change matcher in a registry built by `insert` calls; the comparison is delegated to a trigger-condition check that was not read. |

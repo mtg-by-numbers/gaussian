@@ -26,7 +26,7 @@
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::op::spec::chars_field as cf;
@@ -241,6 +241,9 @@ pub mod cond {
     /// Applies only while some card exiled with the source under link `n`
     /// ([`StaticRow::arg`] `(0, n)`) is a creature card (CR 607.2a, 611.3a).
     pub const LINKED_CREATURE_CARD: u8 = 15;
+    /// Applies only while its controller's this-turn tally ([`StaticRow::arg`]
+    /// `(id, n)`) is at least `n` (CR 611.3a, 500.4).
+    pub const TURN_HISTORY: u8 = 16;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -267,6 +270,9 @@ pub struct StaticRow {
     /// The filter a `CONTROLS_AT_LEAST` count tests past its type mask: "as
     /// long as you control a [filter]" (CR 611.3a, 109.4; [`gate`]).
     pub cond_filter: Option<gx_prog::filter::Filter>,
+    /// Whether this static works from its owner's graveyard instead of the
+    /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
+    pub yard: bool,
 }
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
@@ -567,6 +573,12 @@ fn cond_arg(
         Some(StaticCond::YardAtLeast { filter, n }) => {
             (cond::YARD_AT_LEAST, (gate::yard_mask(filter)?, *n))
         }
+        // CR 611.3a, 500.4: the controller's tally id rides in the mask.
+        Some(&StaticCond::TurnHistory(h, n)) => {
+            let own = PlayerSet::One(PlayerRef::You);
+            let id = crate::routine::m1p::history::activation_tally(&own, h)?;
+            (cond::TURN_HISTORY, (id, n))
+        }
     })
 }
 
@@ -709,16 +721,16 @@ pub fn row_with(
         return Err(crate::filter::COUNTER_SITE.into());
     }
     let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags)?;
-    let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
     let cond_filter = match &s.cond {
         Some(StaticCond::ControlsWhere { filter, .. }) => Some(gate::filter(filter, &parts, st)?),
         _ => None,
     };
     Ok(StaticRow {
+        ascend: cond == cond::TEN_PERMANENTS && parts.is_empty(),
         parts,
         cond,
         arg,
-        ascend,
         cond_filter,
+        yard: false,
     })
 }

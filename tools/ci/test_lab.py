@@ -8,10 +8,12 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,6 +51,9 @@ elif a[:2] == ["label", "create"]:
     S["labels"].append(a[2])
     save()
 elif a[:2] == ["pr", "create"]:
+    if "fail_create_after" in S and len(S["prs"]) >= S["fail_create_after"]:
+        sys.stderr.write("fake gh: pull request refused\n")
+        sys.exit(1)
     S["next"] += 1
     n = str(S["next"])
     S["prs"][n] = {"state": "OPEN", "labels": [], "head": opt("--head"), "base": opt("--base"),
@@ -82,6 +87,24 @@ else:
     sys.exit(3)
 '''
 
+# A stand-in for tools/ci/queue.sh: `add N...` is logged, then by MODE the pull requests merge
+# ("merge"), the call fails ("fail") or nothing happens ("hang": they stay open).
+FAKE_QUEUE = r'''#!%(py)s
+import json, os, sys
+d = os.environ["FAKE"]
+with open(os.path.join(d, "calls"), "a") as f:
+    f.write("queue " + " ".join(sys.argv[1:]) + "\n")
+mode = os.environ.get("QUEUE_MODE", "merge")
+if mode == "fail":
+    sys.exit(1)
+if mode == "merge":
+    sp = os.path.join(d, "state.json")
+    S = json.load(open(sp))
+    for n in sys.argv[2:]:
+        S["prs"][n]["state"] = "MERGED"
+    json.dump(S, open(sp, "w"))
+'''
+
 
 def read(path):
     with open(path) as f:
@@ -104,6 +127,10 @@ class Lab(unittest.TestCase):
         with open(gh, "w") as f:
             f.write(FAKE_GH % {"py": sys.executable})
         os.chmod(gh, os.stat(gh).st_mode | stat.S_IXUSR)
+        self.queue = os.path.join(bindir, "queue")
+        with open(self.queue, "w") as f:
+            f.write(FAKE_QUEUE % {"py": sys.executable})
+        os.chmod(self.queue, os.stat(self.queue).st_mode | stat.S_IXUSR)
         # the throwaway remote: a bare repository seeded with main and one unrelated branch
         self.remote = os.path.join(self.tmp, "remote.git")
         seed = os.path.join(self.tmp, "seed")
@@ -122,7 +149,7 @@ class Lab(unittest.TestCase):
         self.env.update(GIT_ENV)
         self.env.update(PATH=bindir + os.pathsep + os.environ["PATH"], HOME=self.tmp, FAKE=self.tmp,
                         GX_REPO="owner/repo", GX_LAB_REMOTE=self.remote, GX_LAB_DIR=self.labdir,
-                        GX_LAB_STAMP="20260101000000")
+                        GX_LAB_STAMP="20260101000000", GX_LAB_QUEUE=self.queue, GX_LAB_POLL="1", GX_LAB_WAIT="60")
         self.state = {"labels": ["bug"], "prs": {}, "next": 100, "rulesets": {}}
         self.save()
 
@@ -376,6 +403,103 @@ class Teardown(Lab):
         r = self.lab("teardown", "--apply")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.heads(), ["feature/unrelated", "main"])
+
+
+class Closes(Lab):
+    """The lab closes the pull requests it opened when a case fails or a run ends (#799)."""
+
+    def setUp(self):
+        super().setUp()
+        self.setup_lab()
+
+    def assert_clean(self, closed):
+        prs = self.load()["prs"]
+        self.assertEqual({n: p["state"] for n, p in prs.items() if p["state"] == "OPEN"}, {})
+        self.assertEqual(sorted(p for p in prs if prs[p]["state"] == "CLOSED"), closed)
+        self.assertEqual(self.heads(), ["feature/unrelated", "main"])
+
+    def test_a_case_that_fails_part_way_closes_what_it_opened(self):
+        self.state = self.load()
+        self.state["fail_create_after"] = 2
+        self.save()
+        r = self.lab("case", "docs", "--apply")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        prs = self.load()["prs"]
+        self.assertEqual({n: p["state"] for n, p in prs.items()}, {"101": "CLOSED", "102": "CLOSED"})
+        self.assertEqual(self.heads(), ["feature/unrelated", "main", "queue-lab"])
+        self.assertFalse(os.path.exists(os.path.join(self.labdir, "cases.tsv")))
+
+    def test_a_failed_case_keeps_the_rows_of_an_earlier_case(self):
+        self.case("one")
+        self.state = self.load()
+        self.state["fail_create_after"] = 2
+        self.save()
+        self.assertEqual(self.lab("case", "docs", "--apply").returncode, 1)
+        rows = read(os.path.join(self.labdir, "cases.tsv")).splitlines()
+        self.assertEqual([r.split("\t")[1] for r in rows], ["101"])
+        self.assertEqual(self.load()["prs"]["101"]["state"], "OPEN")
+        self.assertEqual(self.load()["prs"]["102"]["state"], "CLOSED")
+        self.assertIn("lab/one-1-20260101000000", self.heads())
+
+    def test_run_dry_run_changes_nothing(self):
+        n = len(self.writes())
+        r = self.lab("run", "docs")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("nothing changed", r.stdout)
+        self.assertEqual((len(self.writes()), self.load()["prs"]), (n, {}))
+        self.assertEqual(self.lab("run").returncode, 2)
+
+    def test_run_queues_waits_and_tears_down(self):
+        r = self.lab("run", "docs", "--apply")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("queue add 101 102 103", self.calls())
+        self.assertEqual({p["state"] for p in self.load()["prs"].values()}, {"MERGED"})
+        self.assertEqual(self.heads(), ["feature/unrelated", "main"])
+        self.assertFalse(os.path.exists(self.labdir))
+
+    def test_run_tears_down_when_queueing_fails(self):
+        self.env["QUEUE_MODE"] = "fail"
+        r = self.lab("run", "docs", "--apply")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assert_clean(["101", "102", "103"])
+        self.assertFalse(os.path.exists(self.labdir))
+
+    def test_run_tears_down_when_the_wait_times_out(self):
+        self.env.update(QUEUE_MODE="hang", GX_LAB_WAIT="2")
+        r = self.lab("run", "one", "--apply")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("still open", r.stderr)
+        self.assert_clean(["101"])
+
+    def test_run_tears_down_when_the_case_fails(self):
+        self.state = self.load()
+        self.state["fail_create_after"] = 1
+        self.save()
+        r = self.lab("run", "docs", "--apply")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assert_clean(["101"])
+        self.assertEqual([c for c in self.calls() if c.startswith("queue ")], [])
+
+    def test_an_interrupted_run_closes_its_pull_requests(self):
+        self.env.update(QUEUE_MODE="hang")
+        for sig, code in ((signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)):
+            self.setUp()
+            self.env.update(QUEUE_MODE="hang")
+            p = subprocess.Popen([LAB, "run", "docs", "--apply"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 text=True, env=self.env)
+            for _ in range(200):
+                if any(c.startswith("queue add") for c in self.calls()):
+                    break
+                time.sleep(0.1)
+            else:
+                p.kill()
+                self.fail("the run never queued: " + p.communicate()[1])
+            self.assertEqual({q["state"] for q in self.load()["prs"].values()}, {"OPEN"})
+            p.send_signal(sig)
+            out, err = p.communicate(timeout=60)
+            self.assertEqual(p.returncode, code, out + err)
+            self.assert_clean(["101", "102", "103"])
+            self.assertFalse(os.path.exists(self.labdir))
 
 
 class Ruleset(Lab):

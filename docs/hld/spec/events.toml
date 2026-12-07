@@ -31,7 +31,7 @@ listened_unchecked = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 
 
 [sets]
 # The full write-set of ZoneMove, owned by 03; Draw and PushSpell share it.
-MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "COMBAT", "STACK", "CE", "PILE", "CONTROL", "TALLY"]
+MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "SEAT_MARKS", "COMBAT", "STACK", "CE", "PILE", "CONTROL", "TALLY"]
 
 [[free]]
 start = 66
@@ -211,7 +211,7 @@ names = "exchange control (701.12); `ChangeControl`"
 ordinal = 17
 name = "Designate"
 group = "status"
-writes = ["DESIGNATION"]
+writes = ["DESIGNATION", "SEAT_MARKS"]
 payload = [{ operand = "a", width = 32, means = "obj or seat" }, { operand = "c", width = 24, means = "designation id and value" }]
 names = "goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it)"
 
@@ -219,9 +219,9 @@ names = "goad (701.15), suspect, monarch (726), initiative (727), speed, command
 ordinal = 18
 name = "Undesignate"
 group = "status"
-writes = ["DESIGNATION"]
+writes = ["DESIGNATION", "SEAT_MARKS"]
 payload = [{ operand = "a", width = 32, means = "obj or seat" }, { operand = "c", width = 24, means = "designation id" }]
-names = "the same designations ending"
+names = "the same designations ending; a seat's commander pending-return bit (`CMDR_RETURN`, CR 903.9a) writes `SEAT_MARKS` alone"
 
 [[kind]]
 ordinal = 19
@@ -539,7 +539,7 @@ names = "flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `Die
 ordinal = 58
 name = "SeatLeaves"
 group = "game"
-writes = ["SEAT_STATUS"]
+writes = ["SEAT_STATUS", "SEAT_MARKS"]
 payload = [{ operand = "b", width = 32, means = "seat mask" }, { operand = "cause", width = 8, means = "reason: 0 lose, 1 concede; one seat per row from now on (a mask with several seats is still folded)" }]
 names = "concede (104.3a), 800.4a; `PlayerLeft`"
 
@@ -707,7 +707,7 @@ names = "514.2, 615.1, 800.4a: a prevention shield's duration ends (cleanup) or 
 ordinal = 81
 name = "SbaChecked"
 group = "control"
-writes = ["SEAT_STATUS"]
+writes = ["SEAT_MARKS"]
 payload = [{ operand = "a", width = 32, means = "seat mask" }]
 names = "704.5b: the state-based check read the seats' drew-from-empty flags; it clears them, whether or not the loss happens"
 

@@ -297,7 +297,7 @@ fn spawn_token<G: Layout>(g: &mut Game<G>, card: u16, face: u8, owner: u8) -> Re
 }
 
 impl super::hooks::Hooks for M {
-    fn row(self, _d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
         if self == M::SpellTypesUnread {
             face.types &= !(INSTANT | SORCERY);
         }

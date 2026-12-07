@@ -30,6 +30,7 @@ fn body(h: History) -> Body {
             )],
             otherwise: Vec::new(),
         }],
+        divided: None,
     }
 }
 
@@ -67,6 +68,7 @@ fn branch(cond: Cond) -> Body {
             )],
             otherwise: Vec::new(),
         }],
+        divided: None,
     }
 }
 
@@ -78,6 +80,7 @@ fn intervening(cond: Cond) -> Body {
             Effect::Intervening(cond),
             Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
         ],
+        divided: None,
     }
 }
 
@@ -107,6 +110,23 @@ fn a_death_this_turn_reads_every_seats_tally() {
     assert_eq!(one.as_deref(), Some("engine:creatures died by one player"));
 }
 
+/// CR 700.4: "a creature died under your control this turn" reads the
+/// controller's own controlled-death tally, as a branch and as a row.
+#[test]
+fn a_death_under_your_control_reads_the_controllers_tally() {
+    let st = Subtypes::default();
+    let e = Expr::TurnHistory(
+        PlayerSet::One(PlayerRef::You),
+        History::CreatureDiedControlled,
+    );
+    let k = Cond::Compare(Value::Expr(Box::new(e)), Cmp::Ge, Value::Fixed(1));
+    let id = tally::CREATURE_DIED_CONTROLLED;
+    let c = compile(&branch(k.clone()), &st).expect("compiles");
+    assert!(reads(&c, id), "{:?}", c.ops);
+    let row = trigger_cond(&intervening(k), &st).expect("row");
+    assert_eq!(row, spell::turn_history(id, gxcmp::GE, 1));
+}
+
 /// CR 119.3, 102.2, 800.4a: "an opponent lost life this turn" as an
 /// intervening "if" is the row over the opponents still in the game.
 #[test]
@@ -131,4 +151,70 @@ fn whose_turn_is_the_active_row() {
     let c = compile(&branch(you), &st).expect("compiles");
     // `EQ` (0x1A) of the active seat with the controller.
     assert!(c.ops.iter().any(|o| o.code() == 0x1A), "{:?}", c.ops);
+}
+
+/// CR 102.1, 603.2, 603.4: "if it's their turn" / "if it's not their turn"
+/// on the triggering event's player (`PlayerRef::EventSubject`) sets bit 1
+/// of `cond::ACTIVE` (values 3 and 2); other players still refuse by name,
+/// and the trigger body's resolution re-test reads `ctx.event_a`.
+#[test]
+fn event_subject_active_is_bit_1_row() {
+    let st = Subtypes::default();
+    let subj = Cond::ActivePlayerIs(PlayerRef::EventSubject);
+    let not_subj = Cond::Not(Box::new(subj.clone()));
+    for (k, v) in [(subj.clone(), 3), (not_subj.clone(), 2)] {
+        let row = trigger_cond(&intervening(k.clone()), &st).expect("intervening row");
+        assert_eq!((row.kind, row.value), (spell::cond::ACTIVE, v));
+        let on_ev = trigger_cond(&intervening(Cond::OnEvent(Box::new(k))), &st).expect("event row");
+        assert_eq!((on_ev.kind, on_ev.value), (spell::cond::ACTIVE, v));
+    }
+    let other = Cond::ActivePlayerIs(PlayerRef::Target(0));
+    for k in [other.clone(), Cond::Not(Box::new(other))] {
+        assert_eq!(
+            trigger_cond(&intervening(k), &st).err().as_deref(),
+            Some("engine:intervening if active player")
+        );
+    }
+    let compiled = gx_compile::routine::compile_trigger(
+        &intervening(not_subj),
+        &st,
+        gx_ir::filter::Zone::Battlefield,
+    )
+    .expect("trigger body compiles");
+    // `EQ` (0x1A) comparing `ctx.active` with `ctx.event_a` (resolution re-test).
+    assert!(
+        compiled.ops.iter().any(|o| o.code() == 0x1A),
+        "{:?}",
+        compiled.ops
+    );
+    assert!(compiled.reads_event_subject);
+}
+
+/// CR 104.4b, 733.4 (#618): the loop fingerprint caps each tally a routine
+/// compares at the largest constant plus one, keeps one compared with
+/// anything else whole, and masks one nothing compares.
+#[test]
+fn a_compared_tally_notes_its_cap_for_the_loop_fingerprint() {
+    let st = Subtypes::default();
+    let c = compile(&body(History::DamageTaken), &st).expect("compiles");
+    assert_eq!(c.tally.of(usize::from(tally::DAMAGE_TAKEN)), 8, "7 or more");
+    assert_eq!(c.tally.of(usize::from(tally::LIFE_LOST)), 0, "not compared");
+    let ever = || {
+        Value::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::All,
+            History::CreaturesDied,
+        )))
+    };
+    let three = Cond::Compare(ever(), Cmp::Ge, Value::Fixed(3));
+    let c = compile(&branch(three), &st).expect("compiles");
+    let died_id = usize::from(tally::CREATURES_DIED);
+    assert_eq!(c.tally.of(died_id), 4, "3 or more");
+    let own = Value::Expr(Box::new(Expr::TurnHistory(
+        PlayerSet::One(PlayerRef::You),
+        History::LifeGained,
+    )));
+    let versus = Cond::Compare(ever(), Cmp::Gt, own);
+    let c = compile(&branch(versus), &st).expect("compiles");
+    assert_eq!(c.tally.of(died_id), u16::MAX, "against another tally");
+    assert_eq!(c.tally.of(usize::from(tally::LIFE_GAINED)), u16::MAX);
 }

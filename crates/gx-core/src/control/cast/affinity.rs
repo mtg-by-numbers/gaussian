@@ -20,9 +20,11 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#total-cost-6012f); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use gx_prog::casting::{Casting, MAX_PER_FACE};
+use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::Pips;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
@@ -120,7 +122,20 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if rec.from_yard() || (e.controller() != seat && !rec.any_controller()) {
                 continue;
             }
-            let matches = if rec.per_types != 0 {
+            let matches = if rec.filtered() {
+                // CR 601.2f, 109.5: the filter's own "you" is the caster.
+                let o = ObjRef {
+                    slot: si,
+                    incarnation: s.incarnation,
+                };
+                let fcx = FilterCx {
+                    controller: seat,
+                    ..FilterCx::EMPTY
+                };
+                let c = chars::candidate(prog, &e, o.to_u32(), &rec.alt.filter, Some(s));
+                pf::test(&rec.alt.filter, &c, &fcx)
+                    || gx_state::mutant::on("filtered-count-ignores-filter")
+            } else if rec.per_types != 0 {
                 types & rec.per_types != 0
             } else if rec.subtype != 0 {
                 chars::has_subtype(prog, &e, rec.subtype)

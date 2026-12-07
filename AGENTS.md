@@ -168,6 +168,8 @@ group ahead has no result). It only reads runs and writes issues: the queue remo
 The commands (`bazelisk test`, `cargo test -p <crate>`, clippy, `tools/spike/check.py`) are in
 [`CONTRIBUTING.md` sections 2 and 3](CONTRIBUTING.md#2-build). Agents test the crates they changed, never `--workspace`.
 
+Through Cargo the card-data tests skip, and say so, unless the release is linked in `.cards/oracle-grammar/`
+(`tools/cards/fetch.sh`; `GX_ORACLE_REQUIRE=1` makes a missing release an error); a clean checkout runs without it.
 Under Bazel the card-data release is the `@oracle_grammar` repository rule (`tools/build/oracle.bzl`), found
 through `GX_ORACLE_DIR` (`--repo_env`), else the fetch cache (`GX_CARD_DATA` is a deprecated alias for one release), and checked
 against `crates/gx-front/src/ogram.rs`'s pins at fetch time; a test's cache key holds the data,

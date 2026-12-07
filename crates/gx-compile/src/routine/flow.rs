@@ -70,15 +70,20 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 t.batch_ones.clear();
                 t.batch_seats.clear();
                 t.batch_zone_skip = batch_ones_of(then);
+                t.after_batch.clear();
                 let res = then.iter().try_for_each(|x| super::line(x, c, t));
                 t.batched = false;
                 t.batch_ones.clear();
                 t.batch_seats.clear();
                 t.batch_zone_skip.clear();
-                res?;
+                if let Err(err) = res {
+                    t.after_batch.clear();
+                    return Err(err);
+                }
                 if wrap {
                     t.lines.push("BATCH_CLOSE".into());
                 }
+                super::dest::flush_after_batch(t)?;
             }
         }
         Effect::If {
@@ -103,12 +108,16 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             {
                 t.next = n;
             }
+            let found_before = t.found_live;
             for x in otherwise {
                 super::line(x, c, t)?;
             }
+            let found_otherwise = t.found_live;
             let skip = hole(t);
             let other = t.pc();
+            t.found_live = found_before;
             super::created::lines(then, c, t)?;
+            t.found_live |= found_otherwise;
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF {d}, #{other}"));
             fill(t, skip, format!("JUMP #{end}"));
@@ -126,9 +135,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             let d = t.reg()?;
             t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
             let jump = hole(t);
+            let found_before = t.found_live;
             for i in 0..steps.len() {
                 super::reflexive::step(steps, i, c, t)?;
             }
+            t.found_live |= found_before;
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
         }
@@ -170,13 +181,20 @@ fn choose_one(
         None
     };
     let second = hole(t);
+    let found_before = t.found_live;
     for x in &arms[0] {
         super::line(x, c, t)?;
     }
+    let found_first = t.found_live;
     let skip = hole(t);
     let at_second = t.pc();
+    t.found_live = found_before;
     for x in &arms[1] {
         super::line(x, c, t)?;
+    }
+    t.found_live |= found_first;
+    if neither {
+        t.found_live |= found_before;
     }
     let end = t.pc();
     if let Some((e, at)) = none {
@@ -262,6 +280,28 @@ fn dst(v: &[&str], t: &mut Text<'_>) -> Result<String, Refusal> {
     }
 }
 
+/// CR 121.6c, 614.11b: `Not(Compare(Count(MovedWhere(k, f)), >= 1 | > 0))` on
+/// a drawn card negates in the filter (`TEST rD, #!f, rN`), so a dead register
+/// (replaced draw or empty library) still tests 0 rather than flipping 0 to 1.
+fn drawn_not_test(x: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    let (C::Compare(Value::Count(s), Cmp::Ge, Value::Fixed(1))
+    | C::Compare(Value::Count(s), Cmp::Gt, Value::Fixed(0))) = x
+    else {
+        return Ok(None);
+    };
+    let gx_ir::filter::ObjSet::MovedWhere(k, f) = &**s else {
+        return Ok(None);
+    };
+    let Some(reg) = super::sacrifice::drawn_reg(*k, t) else {
+        return Ok(None);
+    };
+    let nf = Filter::Not(f.clone());
+    let f = filter_ref_regs(c, &nf, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("TEST r{d}, {f}, r{reg}"));
+    Ok(Some(format!("r{d}")))
+}
+
 /// The ops that leave 1 in a register when `k` holds, else 0; the register.
 ///
 /// `Not(Is(o, f))` pushes the negation into the filter (`Is(o, Not(f))`), as
@@ -275,6 +315,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             super::m1p::raid::compare(l, *op, r, t)?
         }
         C::Compare(l, op, r) => {
+            super::m1p::history::compares(l, r, &mut c.tally);
             let (a, b) = (amount(l, c, t)?, amount(r, c, t)?);
             let d = dst(&[&a, &b], t)?;
             let (name, x, y) = match op {
@@ -289,6 +330,9 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             d
         }
         C::Is(o, f) => {
+            if let Some(r) = super::counter_test::source_read(*o, f, c, t)? {
+                return Ok(r);
+            }
             super::counter_test::guard(*o, f, &t.lines, t.targets.len())?;
             let f = filter_ref_regs(c, f, t)?;
             let o = info_obj(*o, t)?;
@@ -299,6 +343,9 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::Not(x) => match &**x {
             C::Is(o, f) => test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?,
             _ => {
+                if let Some(r) = drawn_not_test(x, c, t)? {
+                    return Ok(r);
+                }
                 let r = test(x, c, t).inspect(|_| super::pay::unless(x, t))?;
                 t.lines.push(format!("EQ {r}, {r}, #0"));
                 r
@@ -372,8 +419,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::ActivePlayerIs(p) => super::m1p::history::active(p, t)?,
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
-        C::EchoDue => row::echo::test(t)?,
-        C::AltCostPaid => row::alt::test(t)?,
+        C::EchoDue | C::AltCostPaid | C::Renowned => row::source_test(k, t)?,
     })
 }
 

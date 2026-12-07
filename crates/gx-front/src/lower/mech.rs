@@ -43,6 +43,7 @@ use gx_ir::value::{Cmp, Value as Num};
 
 pub mod kw2;
 pub mod kw3;
+pub mod renown;
 
 /// The kinds this module lowers (added to the lowering's own list).
 pub const LOWERED: &[&str] = &[
@@ -60,7 +61,8 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 20] = [
+pub const MECHANICS: [&str; 22] = [
+    renown::NAME,
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -81,6 +83,7 @@ pub const MECHANICS: [&str; 20] = [
     "ReadAhead",
     "Fuse",
     "Aftermath",
+    "Phasing",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -138,6 +141,7 @@ fn prowess() -> Ability {
                 }],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],
+            divided: None,
         },
     }
 }
@@ -282,11 +286,17 @@ fn hosts(f: &Filter) -> Option<Hosts> {
 }
 
 /// Enchant (CR 702.5a): permanents of some card types, perhaps by their
-/// controller. Enchant player and graveyard cards are not built.
+/// controller; any other restriction is the one filter the Aura's target and
+/// attachment test share (`Keyword::EnchantWhere`, D-FILT-1). Enchant player
+/// and graveyard cards are not built.
 fn enchant(h: &Value) -> Result<Keyword, Refusal> {
     let refused = || "engine:enchant filter".to_owned();
-    let f = h.get("Permanents").ok_or_else(refused)?;
-    hosts(&filter(f)?).map(Keyword::Enchant).ok_or_else(refused)
+    let f = filter(h.get("Permanents").ok_or_else(refused)?)?;
+    match hosts(&f) {
+        Some(h) => Ok(Keyword::Enchant(h)),
+        None if !empty_choice(&f) => Ok(Keyword::EnchantWhere(Box::new(f))),
+        None => Err(refused()),
+    }
 }
 
 /// The one mana part of a cost with no `{X}`, if that is all it is.
@@ -361,9 +371,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             },
             limits: Limits {
                 sorcery: true,
-                once_each_turn: false,
-                cond: None,
-                any_player: false,
+                ..Limits::default()
             },
             body: Body {
                 targets: Vec::new(),
@@ -372,6 +380,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                     counter: Counter::PlusOne,
                     count: Num::Fixed(1),
                 }],
+                divided: None,
             },
         }),
         "Fortify" => Ok(Ability::Keyword(Keyword::Fortify(c()?))),
@@ -413,6 +422,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                         ObjSet::One(ObjRef::Target(0)),
                         Destination::Hand,
                     )])],
+                    divided: None,
                 },
             })
         }
@@ -459,9 +469,11 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Multikicker" => kicker_cost(x, &refused, &c)
             .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed toxic N (granted toxic stays refused).
-        "Toxic" => toxic(x, &refused),
+        "Toxic" => kw2::toxic(x, &refused),
         // CR 702.83a: exalted.
         "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
+        // CR 702.26: phasing.
+        "Phasing" => unit_keyword(x, Keyword::Phasing, &refused),
         // CR 702.102a: fuse (a split card's two halves cast together from hand).
         "Fuse" => unit_keyword(x, Keyword::Fuse, &refused),
         // CR 702.127a: aftermath (cast only from the graveyard; the right half).
@@ -474,6 +486,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // bottom in a random order." The first link id is 0: the face's own
         // hideaway pair is the only one it prints.
         "Hideaway" => hideaway(x, &refused),
+        // CR 702.112a: renown N.
+        renown::NAME => renown::renown(x, &refused),
         _ => kw2::echo::mechanic(name, x).unwrap_or_else(|| Err(refused())),
     }
 }
@@ -499,6 +513,7 @@ fn hideaway(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal
         body: Body {
             targets: Vec::new(),
             effects: vec![Effect::Library(Box::new(Library::Hideaway { n, link: 0 }))],
+            divided: None,
         },
     })
 }
@@ -618,6 +633,7 @@ fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Re
                 who: PlayerRef::You,
                 face,
             })],
+            divided: None,
         },
     })
 }
@@ -655,6 +671,7 @@ fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusa
                 who: PlayerRef::You,
                 face,
             }))],
+            divided: None,
         },
     })
 }
@@ -702,6 +719,7 @@ fn reinforce(
                     counter: Counter::PlusOne,
                     count: Num::Fixed(n),
                 }],
+                divided: None,
             },
         },
     })))
@@ -731,20 +749,4 @@ fn affinity(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal
         _ => return Err(refused()),
     };
     Ok(Ability::Casting(Box::new(c)))
-}
-
-/// The `Toxic` arm of [`mechanic`] (CR 702.164a): printed `toxic N` with
-/// a constant `1 <= N <= 255`.
-fn toxic(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
-    if !null(x.get("cost")) || !null(x.get("filter")) {
-        return Err(refused());
-    }
-    let n = x
-        .get("amount")
-        .filter(|v| kind(v) == Some("Constant"))
-        .and_then(|v| args(v).int())
-        .and_then(|v| u8::try_from(v).ok())
-        .filter(|&v| v >= 1)
-        .ok_or_else(refused)?;
-    Ok(Ability::Keyword(Keyword::Toxic(n)))
 }

@@ -1,6 +1,6 @@
 # Where the search loses: not hidden cards, but its opponents' choices
 
-*Building a bot · part 10 of 15*
+*Building a bot · part 10 of 14*
 
 
 Our tree search wins about a third of its games at a four-player table against three default

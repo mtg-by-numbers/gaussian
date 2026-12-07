@@ -126,12 +126,17 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::SourceCard => return Err("engine:effect source card".into()),
         // CR 400.7j: a paid object is read only as the power its leg wrote
         // to X, never as a change's object.
-        ObjRef::Paid(_) => return Err("compile:paid object".into()),
+        ObjRef::Paid(_) => return Err("compile:paid object as an object (effect)".into()),
         // CR 608.2h, 303.4: the host now, or the one the source last had.
         ObjRef::AttachedToSourceLki => crate::routine::host_lki(t)?,
-        // M1L-19 (seam M1-IR2): built by that lane.
-        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
-            return Err("engine:object after a move not built".into());
+        // CR 400.7, 400.7j, 611.2c: the register the move of target `i` left
+        // holds the object it made (`exec::moved`).
+        ObjRef::TargetBecame(_) if crate::toggle::on("target-became-effect-uses-source") => {
+            "ctx.self".to_owned()
+        }
+        ObjRef::TargetBecame(i) => format!("r{i}"),
+        ObjRef::SourceBecame | ObjRef::EventDestination => {
+            return Err("engine:object after a move not built: effect object".into());
         }
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => return Err("engine:event subject".into()),

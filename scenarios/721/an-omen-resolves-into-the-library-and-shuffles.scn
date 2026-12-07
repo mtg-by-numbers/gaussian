@@ -1,0 +1,45 @@
+# An Omen card may be cast as its Omen inset (CR 721.3); a spell cast that way
+# resolves by being shuffled into its owner's library, not into exile or a
+# graveyard (721.3d), and the card is a creature again from the library
+# (721.4: it has its normal characteristics anywhere but the stack). The
+# shuffle draws its order from the scenario's tape.
+scenario an-omen-resolves-into-the-library-and-shuffles
+cites 721.3 721.3d
+source cr-rule 721.3d
+seats 4
+format commander
+tag faces cast resolve
+def "Dusk Drake" creature 3/3 cost {1} back "Gust Call" layout omen
+def "Gust Call" sorcery cost {1} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Dusk Drake" as @dd
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @dd 1 inset
+castable-face @dd 0
+
+[actions]
+tape shuffle p1 6 5 4 3 2 1
+p1 cast @dd face 1 as inset target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+stale @dd
+count p1 library 6
+count p1 exile 0
+count p1 graveyard 0
+count p1 hand 0
+events Shuffle 1
+tape-empty

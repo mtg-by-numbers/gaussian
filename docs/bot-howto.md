@@ -1,11 +1,20 @@
-# Registering a bot and a net, step by step
+# Writing a bot and registering it, step by step
 
-[Writing a bot](bot-authors.md) says what a bot is and shows one. This page is the checklist
-that seats it at a four-seat table through gaussian's own interface: the `gx_policy::Policy`
-trait, the encoder registry and the net header. There are two tracks. In **track A** the bot
-lives in the gaussian tree, as a contributor's does. In **track B** it lives in a crate of
-your own, built against a pinned gaussian commit. Every command and listing on this page was
-run at commit `d2a0409e3` (track B's B1 and B4 at `596cdf8f7`), and each step says what does not work yet.
+There are two ways to put your own player at a gaussian table. You can write a **heuristic
+bot**: start from the default bot, keep what it does well and replace the decisions you care
+about with your own rules. Or you can plug into the **evaluation interface**: supply an
+encoder, a signal, a mixer or a net, and let a search or a policy call it. This page writes
+one bot and seats it at a four-seat table through gaussian's own interface: the
+`gx_policy::Policy` trait, the encoder registry and the net header. What a bot is, its
+trait and its determinism rules are on [Bots and policies](policies.md#what-a-bot-is);
+the design is [Policies](hld/26-policies.md), [Encoders](hld/22-encoders.md),
+[One interface for many nets](blog/24-one-interface-for-nets.md) and, for what an evaluation
+is made of, [What a position is worth](blog/25-belief-signals-mixing.md).
+
+There are two tracks. In **track A** the bot lives in the gaussian tree, as a contributor's
+does. In **track B** it lives in a crate of your own, built against a pinned gaussian commit.
+Every command and listing on this page was run at commit `d2a0409e3` (track B's B1 and B4 at
+`596cdf8f7`), and each step says what does not work yet.
 
 <figure class="strip"><ol>
 <li><b>Write the bot</b><span>one trait, one file</span></li>
@@ -27,8 +36,7 @@ run at commit `d2a0409e3` (track B's B1 and B4 at `596cdf8f7`), and each step sa
 | your own encoder, held to the kit | yes | yes: the encoder registry is a value you build |
 | a net | a bot that holds its weights; no model trait or net file yet | the same |
 
-The seams that turn each remaining "no" into a "yes" are designed and not built:
-[the planned seam](#the-planned-seam).
+The seams that turn each remaining "no" into a "yes" are designed and not built ([the planned seam](#the-planned-seam)).
 
 ## Before either track
 
@@ -43,10 +51,94 @@ The toolchain is pinned in `rust-toolchain.toml`; `rustup` installs it at the fi
 call. Card data is fetched once into a cache and linked at `.cards/oracle-grammar`; every
 test and runner that plays real cards reads it from there.
 
+## The example: `berserk`
+
+The default bot is `gx_policy::Hbot`. It is a public type, it is `Copy`, and it is itself
+a `Policy`, so your bot can hold one and ask it. That is what inheriting means today: you
+own whole decisions, and the default bot answers the rest. This bot plays as the default
+bot does, except that every creature that can attack does:
+
+```rust
+//! `berserk`: the default bot, except that every creature that can attack does.
+
+use gx_core::control::DecisionKind;
+use gx_core::legal::{class, class_of};
+use gx_encode::{Pending, SeatView};
+
+use crate::{Ctx, Hbot, Info, Policy, Tier};
+
+/// The default bot with one stage replaced.
+#[derive(Clone, Copy, Debug)]
+pub struct Berserk {
+    inner: Hbot,
+}
+
+/// `berserk`'s description: what the default bot needs, under a new name.
+pub static INFO: Info = Info {
+    name: "berserk",
+    tier: Tier::Experimental,
+    needs_autopay: true,
+    needs_chars: true,
+    memory_bytes: core::mem::size_of::<Berserk>() as u16,
+};
+
+impl Berserk {
+    /// A fresh `berserk`.
+    pub const fn new() -> Self {
+        Berserk { inner: Hbot::new() }
+    }
+}
+
+impl Default for Berserk {
+    fn default() -> Self {
+        Berserk::new()
+    }
+}
+
+impl Policy for Berserk {
+    fn info(&self) -> &'static Info {
+        &INFO
+    }
+
+    fn reset(&mut self, seed: u64, seat: u8) {
+        self.inner.reset(seed, seat);
+    }
+
+    fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
+        // Ask the default bot at every decision, so its memory stays in step.
+        let base = self.inner.choose(v, p, cx);
+        if p.kind != DecisionKind::DeclareAttackers {
+            return base;
+        }
+        // CR 508.1: declare the first listed attacker; when none is left, finish.
+        let pick = |k: u8| p.codes.iter().position(|&c| class_of(c) == k);
+        pick(class::ATTACK)
+            .or_else(|| pick(class::DONE))
+            .and_then(|i| u16::try_from(i).ok())
+            .unwrap_or(base)
+    }
+}
+```
+
+Two things in it are the pattern, not this bot. **Ask the inner bot at every decision, even
+the ones you override**: the default bot keeps memory across a turn (its block plan, what it
+has activated), and a bot that is skipped goes stale. The trait's `forced` hook, which a
+search walk offers a decision with one legal action, defaults to `false`, so such a decision
+is asked too; override it only to forward to the inner bot. And **read the decision, not the
+engine**: `p.kind` says what is asked, `class_of(code)` what each listed action is, and
+attackers are posed one creature at a time, so "attack with everything" is "take the first
+attack listed until none is". A7 lists what else a wrapper copies and keeps.
+
+**What inheriting cannot do yet.** The default bot's stages (which land to play, how casts
+are ranked, how blocks are planned) and the board tables they share are private to its
+module. You can replace a whole kind of decision, as above; you cannot replace one stage's
+ranking and keep the rest of that stage, or reuse its tables in your own rule. The seam
+that would allow it, public stage hooks on the default bot that read shared signals, is
+proposed and not on main ([page 25](blog/25-belief-signals-mixing.md) has the signals).
+
 ## Track A: a bot in the gaussian tree
 
-The example is `berserk`, the bot of [Writing a bot, section 2](bot-authors.md#2-a-bot-that-inherits-from-the-default-bot):
-the default bot, except that every creature that can attack does.
+The example is `berserk`, above: the default bot, except that every creature that can attack does.
 
 ### A1. Add the file
 
@@ -79,6 +171,8 @@ use crate::berserk::{self, Berserk};
             Baseline::Berserk(q) => q.choose(v, p, cx),
             Baseline::Berserk(p) => p.note(),
 ```
+
+On main today the same `impl` also forwards `forced` (since #2571). `berserk` does not override it, and the trait's default answers `false` ("ask as usual"), so the nine lines above compile and play unchanged at `d2a0409e3` and on main; a bot that overrides `forced` adds `Baseline::Berserk(p) => p.forced(kind),` as a tenth.
 
 </details>
 
@@ -357,7 +451,7 @@ mybot/tally resolves at hash 42e7e07fb4d8008d` and checked 52 seat views with no
 
 ### B6. A net, today
 
-gaussian has no model trait and no net file loader yet ([Writing a bot, section 5](bot-authors.md#5-plugging-into-the-evaluation-interface)).
+gaussian has no model trait and no net file loader yet ([plugging into the evaluation interface](#plugging-into-the-evaluation-interface)).
 What works today is a bot that holds its weights: it encodes inside `choose` into a buffer
 of fixed size, scores the rows and answers the best one. `src/linear.rs` is a struct with
 the default bot (`inner`) and `weights: [i32; W]`, one weight per column of an option row
@@ -397,14 +491,47 @@ At commit `d2a0409e3`, a table loop played it and `berserk` on seeds 1..3 and re
 same answers, so the two bots played the same games, decision for decision. A real net replaces the
 weights and the scoring loop and keeps the shape: fixed buffers, integers, no allocation.
 
+## Plugging into the evaluation interface
+
+A search does not ask a bot what to play; it asks an **evaluator** what a position is
+worth and which options look promising. The evaluator is a composition: a belief about
+hidden cards, a set of named signals, and a mixer
+([page 25](blog/25-belief-signals-mixing.md)). A net is one possible part.
+
+| Part | State | Where |
+|---|---|---|
+| `SeatEncoder`, `Schema`, `Registry`, the conformance kit, the reference encoder `rows/1` | on main | [Encoders](hld/22-encoders.md) |
+| `NetHeader`: a net names its encoder and schema hash, checked at load | on main, types only | `crates/gx-infer/src/net.rs` |
+| Evaluator interface | an empty module; a [roadmap](roadmap.md) row | `crates/gx-infer/src/evaluator.rs` |
+| Signals, mixers, belief, the model trait, the net file format | designed | pages [24](blog/24-one-interface-for-nets.md) and [25](blog/25-belief-signals-mixing.md) |
+| Net as a search leaf and prior; `[seat.net]` and `[seat.eval]` keys | planned; roadmap rows | [roadmap](roadmap.md) |
+
+**What works today: your own encoder.** Implement `SeatEncoder`, describe its output in a
+`Schema`, and register it into a `Registry` you are handed. The repository's own test does
+exactly this with an encoder the built-in registry has never heard of, then runs the kit
+over real four-seat games and resolves a net header against it:
+
+```sh
+cargo test --release -p gx-encode --test conformance
+cargo test --release -p gx-infer --test net_header
+```
+
+At `d2a0409e3` the first runs three tests and the second five, and all pass. The kit is the bar an outside encoder has to clear: no allocation, every
+bound kept, and the same bytes after every card the seat cannot see has been shuffled.
+
+**What you would write once the rest lands.** A heuristic author writes a signal (one named
+measurement per seat, seat on seat, or per option) or a mixer (weights by game stage or
+archetype); a learned author wraps a model as a signal, or trains a mixer or a belief on game
+results. Each part would register by name, a run file would pick the mix, and the paired
+harness would measure one part on and off. The first step on the roadmap is the evaluator
+interface with today's hand-written leaf as its first body.
+
 ## The planned seam
 
-Nothing below is on main, and nothing here has a date.
-
-| Seam | What it removes |
-|---|---|
-| the model trait, the net file and the evaluator ([page 24](blog/24-one-interface-for-nets.md), [page 25](blog/25-belief-signals-mixing.md), [roadmap](roadmap.md)) | B6's hand-held weights |
-| an adapter for a bot written against another engine's own decision interface | porting such a bot to `Policy` by hand |
+Nothing below is on main, and nothing here has a date: the model trait, the net file and the
+evaluator (which remove B6's hand-held weights; the [roadmap](roadmap.md) has the rows), and
+an adapter for a bot written against another engine's own decision interface (which removes
+porting such a bot to `Policy` by hand).
 
 <details>
 <summary>Where it lives</summary>

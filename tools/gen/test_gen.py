@@ -10,7 +10,7 @@ import glob, os, re, shutil, subprocess, sys, tempfile, tomllib, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-import events, layouts, sources  # noqa: E402
+import events, lanes, layouts, sources  # noqa: E402
 
 SPECS = os.path.join(ROOT, "docs/hld/layouts")
 SPEC = os.path.join(ROOT, "docs/hld/spec")
@@ -256,6 +256,28 @@ class Sources(unittest.TestCase):
             self.assertIn('("../a.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/a.rs"))),', text)
         finally:
             shutil.rmtree(d)
+
+
+class Lanes(unittest.TestCase):
+    def test_order_first_then_unlisted_sorted(self):
+        d = tempfile.mkdtemp(dir=spike())
+        self.addCleanup(shutil.rmtree, d)
+        os.makedirs(os.path.join(d, "lanes"))
+        for f in ["b.rs", "a.rs", "z.rs", "m.rs", "notes.txt"]:
+            open(os.path.join(d, "lanes", f), "w").write("x")
+        open(os.path.join(d, "ORDER"), "w").write("z\n# c\n\nb  # why\n")
+        found = set(lanes.scan(d, "lanes"))
+        self.assertEqual(found, {"a", "b", "m", "z"})
+        names = lanes.arrange(found, lanes.read_order(os.path.join(d, "ORDER")))
+        self.assertEqual(names, ["z", "b", "a", "m"])  # a name not in ORDER is appended
+        text = lanes.render(names, lambda n: "p/" + n + ".rs")
+        self.assertIn('#[path = "p/a.rs"]\npub mod a;', text)
+        self.assertLess(text.index('name: "z"'), text.index('name: "a"'))
+
+    def test_a_missing_or_repeated_name_in_order_fails(self):
+        for order in (["a", "gone"], ["a", "a"]):
+            with self.assertRaises(SystemExit):
+                lanes.arrange({"a"}, order)
 
 
 def spike():

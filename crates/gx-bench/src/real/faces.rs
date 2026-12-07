@@ -30,12 +30,13 @@ const _: () = assert!(
 );
 
 /// Whether `l` has faces beyond face 0 the program serves: a transforming or
-/// modal double-faced card, an Adventure card or a split card.
+/// modal double-faced card, an Adventure card, an Omen card (CR 721.1) or a
+/// split card.
 fn has_extra_faces(l: &Lowered) -> bool {
     !l.faces.is_empty()
         && matches!(
             l.layout,
-            Layout::Transforming | Layout::Modal | Layout::Adventure | Layout::Split
+            Layout::Transforming | Layout::Modal | Layout::Adventure | Layout::Omen | Layout::Split
         )
 }
 

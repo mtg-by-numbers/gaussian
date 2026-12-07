@@ -117,3 +117,67 @@ fn a_reference_to_no_mill_refuses() {
         assert!(why.iter().any(|w| w == "shape:this way source"), "{why:?}");
     }
 }
+
+fn judge_card(card_json: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("this_way_mill: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let rec = FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub Card".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(card_json.as_bytes()).expect("sample JSON parses"),
+    };
+    Some(lower::judge(&schema, &rec))
+}
+
+/// CR 603.2, 608.2c: an `AnyOf` triggered ability with a milled-this-way test lowers.
+#[test]
+fn an_anyof_trigger_with_milled_condition_lowers() {
+    let body = format!("{MILL},{}", if_land(0));
+    let card = format!(
+        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{body}]}},"event":{{"AnyOf":[{{"ZoneChange":{{"from":null,"objects":{{"args":{{"kind":"Source"}},"kind":"SameObject"}},"to":"Battlefield"}}}},{{"Object":{{"event":"Attacks","objects":{{"args":{{"kind":"Source"}},"kind":"SameObject"}}}}}}]}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}],"characteristics":{{"card_types":["Artifact"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    );
+    let Some(r) = judge_card(&card) else {
+        return;
+    };
+    let l = r.expect("anyof trigger with milled condition lowers");
+    assert_eq!(l.card.abilities.len(), 2);
+    for ab in &l.card.abilities {
+        let s = format!("{ab:?}");
+        assert!(s.contains("MovedWhere(0,"), "{s}");
+    }
+}
+
+/// CR 700.2, 608.2c: a modal spell whose mode reads cards milled this way lowers.
+#[test]
+fn a_modal_spell_with_milled_move_lowers() {
+    let move_lands = r#"{"args":{"operation":{"args":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"objects":{"args":{"filter":{"args":"Land","kind":"CardType"},"objects":{"args":{"phase":"After","result":0},"kind":"Transition"}},"kind":"Matching"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}"#;
+    let card = format!(
+        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":{{"budget":null,"count":{{"maximum":{{"args":1,"kind":"Constant"}},"minimum":{{"args":1,"kind":"Constant"}}}},"mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},"options":[{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{MILL},{move_lands}]}},"requires":null,"weight":1}},{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{GAIN}]}},"requires":null,"weight":1}}],"rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}}}},"targets":[]}},"body":{{"instructions":[]}}}},"kind":"Spell"}}],"characteristics":{{"card_types":["Sorcery"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    );
+    let Some(r) = judge_card(&card) else {
+        return;
+    };
+    let l = r.expect("modal spell with milled move lowers");
+    assert!(shown(&l).contains("MovedWhere(0,"), "{}", shown(&l));
+}
+
+/// CR 608.2c, 400.7j: a bare `Transition(After, r)` over a mill lowers to `Moved(i)`.
+#[test]
+fn a_bare_milled_transition_lowers_for_aggregate() {
+    let draw_mv = r#"{"args":{"operation":{"args":{"amount":{"args":{"aggregation":"Sum","objects":{"args":{"phase":"After","result":0},"kind":"Transition"},"property":"ManaValue"},"kind":"Aggregate"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}"#;
+    let Some(r) = judge(&[MILL, draw_mv]) else {
+        return;
+    };
+    let l = r.expect("bare milled transition lowers");
+    assert!(shown(&l).contains("Moved(0)"), "{}", shown(&l));
+}

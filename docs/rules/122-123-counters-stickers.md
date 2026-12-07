@@ -13,18 +13,7 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  op[ADD_COUNTERS op] --> r[act probes repl_index]
-  r --> e[emit AddCounters]
-  e --> c{kind already inline?}
-  c -- yes --> i[add to count]
-  c -- no --> f{free inline cell?}
-  f -- yes --> i2[claim cell]
-  f -- no --> s[take spill cell]
-  i & i2 & s --> d[set COUNTERS dirty]
-  d --> v1[chars] & v2[sba_cand] & v3[repl_index] & v4[trig_index]
-```
+![Flow for CR 122 from ADD_COUNTERS op to trig_index: 13 boxes, coloured steps, decisions and stores.](img/122-123-counters-stickers-1.svg)
 
 The probe is keyed by `AddCounters`, so stun counters see the proposed event first
 (122.1d). The shield and finality rules entries are re-listed whenever a counter
@@ -75,17 +64,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 122: gorge statuses (21 ids)"
-  x-axis ["follows", "unknown", "partial", "not-impl", "group title"]
-  y-axis "rule ids" 0 --> 16
-  bar [14, 4, 1, 1, 1]
-```
+![CR 122: gorge statuses (21 ids): follows 13, unknown 3, partial 3, not-impl 1, group title 1.](img/122-123-counters-stickers-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | coverage rows | follows 14 of 21, partial 1, not-impl 1, unknown 4 | 122.4 has no static for a counter maximum; counter moves of unusual shapes are only noted. |
+| gorge | coverage rows | follows 13 of 21, partial 3, not-impl 1, unknown 3 | 122.4 has no static for a counter maximum; counter moves of unusual shapes are only noted. |
 | Forge | [`stateBasedAction704_5q`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1845) | 122.3 correct | Removes the smaller count of each kind, and skips when an effect forbids removing either kind. |
 | XMage | [`checkStateBasedActions`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L2905) | 122.3 correct | Removes the minimum of the two counts from each permanent that has both. |
 | phase.rs | [`sba.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/sba.rs#L2426) | 122.3 correct | Removes pairs up to the smaller count. |

@@ -6,7 +6,7 @@
 //! Design: [08 "LKI"](../../../../docs/hld/08-triggers.md) and
 //! [04 "Data"](../../../../docs/hld/04-control-stack.md).
 
-use gx_state::event::emit::{NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, SUBJECT_SEAT, frame};
+use gx_state::event::emit::{NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, frame};
 use gx_state::event::{EmitStore, push_ability, stack_word};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
@@ -327,6 +327,11 @@ pub(crate) fn source_card_for_resolving<G: EmitStore + ?Sized>(g: &mut G, source
         if gx_state::mutant::on("aura-new-object-lost") {
             return 0;
         }
+        // CR 400.7f broken: an Aura that left in the same event as its host
+        // (its row still names the host) finds no new object.
+        if l.attached != 0 && gx_state::mutant::on("aura-lost-with-host") {
+            return 0;
+        }
         return public_new_ref(g, &l);
     }
     live_public_obj(g, source)
@@ -343,7 +348,7 @@ fn top_subject_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki
     let top = resolving_stack_slot(g)?;
     let r = g.regions();
     let s = r.slots.get(top)?;
-    if s.stack_source == 0 || s.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0 {
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
         return None;
     }
     let row = usize::from(s.cast_x.checked_sub(1)?);

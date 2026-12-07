@@ -43,6 +43,7 @@ def tree(root, baseline=BASELINE, gate_rows=None):
     if gate_rows is not None:
         put(e.GATE_ROWS_REL, json.dumps({"rows": gate_rows}))
     put(e.LEDGER_REL, LEDGER)
+    put(e.PAGE_REL, f"# Compliance\n\nIntro.\n\n{e.BEGIN}\n\nold\n\n{e.END}\n\nTail.\n")
 
 
 class Readers(unittest.TestCase):
@@ -71,11 +72,51 @@ class Readers(unittest.TestCase):
         self.assertIsNone(e.mutants("status=ok\ntried=0\nsurvived=0\n"))
         self.assertIsNone(e.mutants(None))
 
+    def test_sum_mutants_adds_the_ok_summaries(self):
+        got = e.sum_mutants(["status=ok\ntried=40\nsurvived=6\n", "status=ok\ntried=10\nsurvived=4\n"])
+        self.assertEqual(e.mutants(got), {"killed": 40, "tried": 50})
+
+    def test_sum_mutants_skips_a_summary_that_did_not_end_ok(self):
+        got = e.sum_mutants(["status=ok\ntried=40\nsurvived=6\n", "status=deadline\ntried=9\nsurvived=9\n", None, "junk"])
+        self.assertEqual(e.mutants(got), {"killed": 34, "tried": 40})
+
+    def test_sum_mutants_with_none_left_is_unmeasured(self):
+        self.assertIsNone(e.mutants(e.sum_mutants([])))
+        self.assertIsNone(e.mutants(e.sum_mutants(["status=baseline-failed\ntried=0\nsurvived=0\n"])))
+
+    def test_sum_mutants_verb_prints_the_sum_of_files(self):
+        d = scratch()
+        paths = []
+        for i, text in enumerate(("status=ok\ntried=8\nsurvived=2\n", "status=ok\ntried=2\nsurvived=0\n")):
+            paths.append(os.path.join(d, f"{i}.txt"))
+            with open(paths[-1], "w") as f:
+                f.write(text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(e.main(["sum-mutants", *paths]), 0)
+        self.assertEqual(e.mutants(out.getvalue()), {"killed": 8, "tried": 10})
+        shutil.rmtree(d)
+
+    def test_the_page_says_the_mutant_row_is_the_days_changed_code(self):
+        self.assertIn("day's changed code", e.SOURCES["mutants"])
+
     def test_parity_names_differences_and_exclusions_apart(self):
         doc = {"all": {"games_compared": 10, "identical": 7, "games_excluded": 3}}
         self.assertEqual(e.parity(doc), {"compared": 10, "first_difference": 3, "excluded": 3})
         self.assertIsNone(e.parity(None))
         self.assertIsNone(e.parity({"all": {}}))
+
+    def test_parity_summary_states_its_date(self):
+        doc = {"schema": 1, "date": "2026-12-05T09:00:00Z", "commit": "c" * 40,
+               "all": {"games_compared": 10, "identical": 7, "games_excluded": 3}}
+        got = e.parity(doc)
+        self.assertEqual(got, {"compared": 10, "first_difference": 3, "excluded": 3, "as_of": "2026-12-05"})
+        self.assertEqual(e.cell("parity", {"parity": got}), "10 compared, 3 differ; 3 excluded (run of 2026-12-05)")
+
+    def test_parity_without_a_date_prints_no_date(self):
+        got = e.parity({"all": {"games_compared": 10, "identical": 7}})
+        self.assertNotIn("as_of", got)
+        self.assertNotIn("run of", e.cell("parity", {"parity": got}))
 
     def test_census_reads_the_floors(self):
         self.assertEqual(e.census("cards\t300\ncompiled\t150\ntop\tX\t3\n"), {"cards": 300, "compiled": 150})
@@ -134,6 +175,12 @@ class Page(unittest.TestCase):
             self.assertIn(f"| {e.TITLES[name]} | {e.MILESTONES[name]} |", text)
         self.assertIn("No rows yet", text)
 
+    def test_section_replaces_only_between_the_markers(self):
+        page = f"head\n{e.BEGIN}\nold\n{e.END}\ntail\n"
+        self.assertEqual(e.splice(page, "new\n"), f"head\n{e.BEGIN}\n\nnew\n\n{e.END}\ntail\n")
+        self.assertIsNone(e.splice("no markers\n", "new\n"))
+        self.assertIsNone(e.splice(f"{e.END}\n{e.BEGIN}\n", "new\n"))
+
     def test_committed_page_is_fresh(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rc = e.main(["--check"])
@@ -164,6 +211,7 @@ class Verbs(unittest.TestCase):
             page = f.read()
         self.assertIn("2 of 4 (50.0%)", page)
         self.assertIn("150 compiled", page)
+        self.assertTrue(page.startswith("# Compliance\n\nIntro.\n") and page.endswith("Tail.\n"))
 
     def test_row_prints_one_json_line(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -186,11 +234,47 @@ class Verbs(unittest.TestCase):
                        root=self.root)
             self.assertEqual(json.loads(out.getvalue())["four_seat"], want)
 
+    def parity_of(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            e.main(["row", *args, "--commit", "c" * 40, "--date", "2026-12-09T10:00:00Z"], root=self.root)
+        return json.loads(out.getvalue())["parity"]
+
+    def test_parity_latest_is_read_by_default_and_an_absent_file_is_unmeasured(self):
+        self.assertIsNone(self.parity_of())
+        path = os.path.join(self.root, e.PARITY_REL)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump({"schema": 1, "date": "2026-12-01T00:00:00Z",
+                       "all": {"games_compared": 8, "identical": 8, "games_excluded": 1}}, f)
+        # an old run still counts: its date is stated, no number is dropped for age
+        self.assertEqual(self.parity_of(), {"compared": 8, "first_difference": 0, "excluded": 1, "as_of": "2026-12-01"})
+
+    def test_parity_flag_wins_over_the_committed_file(self):
+        path = os.path.join(self.root, e.PARITY_REL)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump({"all": {"games_compared": 8, "identical": 8}}, f)
+        mine = os.path.join(self.root, "mine.json")
+        with open(mine, "w") as f:
+            json.dump({"all": {"games_compared": 5, "identical": 4}}, f)
+        self.assertEqual(self.parity_of("--parity", mine)["compared"], 5)
+
     def test_stale_page_fails_the_check(self):
         with contextlib.redirect_stdout(io.StringIO()):
             e.main(["page"], root=self.root)
-            with open(os.path.join(self.root, e.PAGE_REL), "a") as f:
-                f.write("edited\n")
+            path = os.path.join(self.root, e.PAGE_REL)
+            with open(path) as f:
+                text = f.read()
+            with open(path, "w") as f:
+                f.write(text.replace("No rows yet", "edited"))
+            self.assertEqual(e.main(["--check"], root=self.root), 1)
+
+    def test_a_page_without_markers_is_refused(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            with open(os.path.join(self.root, e.PAGE_REL), "w") as f:
+                f.write("# Compliance\n")
+            self.assertEqual(e.main(["page"], root=self.root), 1)
+            self.assertEqual(e.main(["append", "--commit", "c" * 40, "--date", "2026-12-06T10:00:00Z"], root=self.root), 1)
             self.assertEqual(e.main(["--check"], root=self.root), 1)
 
 

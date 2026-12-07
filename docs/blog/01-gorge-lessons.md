@@ -22,7 +22,7 @@ gorge's discipline, drops the second engine, and reads Oracle text instead.
 | # | Seen in gorge or dirac | gaussian decision | Enforced by |
 |---|---|---|---|
 | 1 | One mutation door works: only `events.Apply` writes `state.Game` (G2) | `emit` is the only `&mut` to a store facet; ops reach it through `act` ([D4](#d)) | write-sets are a static table; `verify` snapshots every facet outside `WRITES[kind]` and fails on a touch ([03](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/03-events-journal.md)) |
-| 2 | Inserting an event kind renumbers ordinals and breaks every log and golden head (G4, G9) | `#[repr(u8)]` kinds, append-only, at most 96 used, 32 reserved ([D5](#d), [D24](#d)) | an ordinal test fails a renumbering, a 97th kind, or a reserved kind with no landing plan |
+| 2 | Inserting an event kind renumbers ordinals and breaks every log and golden head (G4, G9) | `#[repr(u8)]` kinds, append-only, at most 112 ordinary kinds, the rest reserved ([D5](#d), [D24](#d)) | an ordinal test fails a renumbering, a 113th kind, or a reserved kind with no landing plan |
 | 3 | Undo of an illegal cast is a compensating `SpellCastReversed` event every reader must skip ([03 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/03-events-journal.md)) | one rollback mechanism, the undo mark; no compensating events ([D5](#d), [D6](#d)) | `verify` compares a rolled-back store with a fork taken at the mark: byte-identical |
 | 4 | gorge's clone allocates per call; arena regrowth was 11% of the bytes search allocated ([14 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/14-speed-alloc.md)) | store and `derived` are pointer-free `Copy` buffers; fork is two `memcpy`s ([D1](#d)) | core crates are `no_std` without `alloc`; gate steps `no-alloc` and `no-std` ([AGENTS.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/AGENTS.md)) |
 | 5 | dirac holds a byte bar (`maxStateBytes`) and zero allocations per transition (G13) | every allocation outside core sits in a signed-off `alloc_scope!` | `gx_alloc::install!()` in every test binary fails an unsigned allocation; unknown scope ids fail to compile |
@@ -70,13 +70,15 @@ mid-cast carries the open mark ([D6](https://github.com/mtg-by-numbers/gaussian/
 
 ## Speed: pointer-free state and a byte budget
 
-<div class="stats cols3"><div class="stat"><span class="stat-q">dirac State</span><span class="stat-v">42,576 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian store</span><span class="stat-v">108,544 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">the store's budget</span></div></div>
+<div class="stats cols3"><div class="stat"><span class="stat-q">dirac State</span><span class="stat-v">42,576 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian store</span><span class="stat-v">129,728 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">the store's budget</span></div></div>
+
+The store tile is the size test's total, measured at 1f5d0c29c (it was 108,544 B at the article's pin; the layout grew since, [01 byte ledger](../hld/01-store-identity-zones.md#byte-ledger)).
 
 One object: gorge's `Object` is 1,600 B; a gaussian slot is 64 B and its layered `chars` entry 48 B.
 
 Sources: gorge's 1,600-byte `Object` and dirac's 42,576-byte `State` from
 [01's reference table](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#how-the-reference-engines-do-it);
-gaussian's slot and `chars` sizes from 01's [byte ledger](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#byte-ledger); the store total from the size test [`layout_store.rs`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/crates/gx-state/tests/layout_store.rs) ([One door](05-one-door.md) explains why it differs from the doc ledger's 63,616 B).
+gaussian's slot and `chars` sizes from 01's [byte ledger](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#byte-ledger); the store total from the size test [`layout_store.rs`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/crates/gx-state/tests/layout_store.rs) ([the store](../hld/01-store-identity-zones.md#byte-ledger) explains why it differs from the doc ledger's 63,616 B).
 dirac's state covers its supported cards at fixed capacities; gaussian's store
 covers every rule's reserved capacity (D23, D24), so the bars are not a race.
 
@@ -114,13 +116,13 @@ are tracked (G6). Its typed IR and oracle-grammar reader exist, but nothing that
 plays a game imports them
 ([02 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#how-the-reference-engines-do-it)).
 gaussian starts where gorge was heading: Oracle text in, its own IR, nothing
-copied. [From Oracle text to bytes](02-oracle-text-to-bytes.md) follows that path.
+copied. [From Oracle text to bytes](../hld/02-ir-program-filters.md#worked-example-one-card-to-bytes) follows that path.
 
 ## What gaussian did not take
 
 | gorge habit | Why not | gaussian instead |
 |---|---|---|
 | a second engine for speed | two implementations, one lockstep tax | one engine built for speed from the first commit |
-| pending decision on `Engine` | a saved state cannot resume mid-cast | frames in the store ([Frames, not call stacks](06-frames.md)) |
-| filters as strings (inherited from Forge scripts) | read-sets cannot be stated | compiled clauses plus a residual ([What it lowers to](03-what-it-lowers-to.md)) |
+| pending decision on `Engine` | a saved state cannot resume mid-cast | frames in the store ([Worked example: a cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision)) |
+| filters as strings (inherited from Forge scripts) | read-sets cannot be stated | compiled clauses plus a residual ([Filters](../hld/02-ir-program-filters.md#algorithms)) |
 | an exclusion list | each exclusion becomes a special case when it lands | reserved capacity, additive landings (D23, D24) |

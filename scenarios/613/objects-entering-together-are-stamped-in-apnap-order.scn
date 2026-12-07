@@ -1,0 +1,40 @@
+# Two creatures enter in one event and each sets the power and toughness of
+# every creature (layer 7b). Their relative timestamps go in APNAP order
+# (CR 613.7m): the active player's creature is the older, so the creature
+# the last seat in turn order controls wins, whatever slots they hold. Four
+# seats, the active seat is the third.
+scenario objects-entering-together-are-stamped-in-apnap-order
+cites 613.7m
+source cr-rule 613.7m
+seats 4
+format duel
+tag layer timestamp
+def "Stand-in Idol Late" creature 1/1 set-pt 5/5 creatures
+def "Stand-in Idol Early" creature 1/1 set-pt 3/3 creatures
+def "Stand-in Witness" creature 1/1
+def "Stand-in Mass Return" sorcery cost {0} filter "creature in-graveyard" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #32; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p2 graveyard "Stand-in Idol Late" as @late
+card p3 graveyard "Stand-in Idol Early" as @early
+card p3 battlefield "Stand-in Witness" as @witness
+card p3 hand "Stand-in Mass Return" as @recall
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @recall
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @late battlefield
+zone @early battlefield
+power @witness 5
+toughness @witness 5

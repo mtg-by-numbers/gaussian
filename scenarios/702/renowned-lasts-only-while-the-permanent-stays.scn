@@ -1,0 +1,40 @@
+# The renowned designation is only for permanents and lasts until the permanent
+# leaves the battlefield (CR 702.112b): designating a card in a hand changes
+# nothing, a renowned permanent stays renowned when it taps, and the card that
+# goes to the hand and returns is a new object that is not renowned (CR 400.7).
+scenario renowned-lasts-only-while-the-permanent-stays
+cites 702.112b
+source cr-rule 702.112b
+seats 2
+format duel
+tag designation
+def "Oath Squire" creature 2/2
+
+[setup]
+card p1 battlefield "Oath Squire" as @squire
+card p1 hand "Oath Squire" as @card
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @card renowned 0
+p1 op DESIGNATE @squire renowned 0
+
+[expect]
+not-renowned @card
+renowned @squire
+
+[actions]
+p1 op TAP @squire
+
+[expect]
+renowned @squire
+
+[actions]
+p1 op MOVE @squire hand
+p1 op MOVE @squire battlefield
+
+[expect]
+not-renowned @squire

@@ -359,11 +359,14 @@ jobs:
   evidence:
     # The evidence report's row (tools/analytics/evidence.py, #2906): the CR ledger from gx-ledger, the
     # census floors and the gated bench rows, kept one row a day in docs/hld/spec/evidence.json with its
-    # page docs/evidence.md. A scheduled or manual run only: a push run would only replace the day's row.
+    # page docs/compliance.md (its generated "Evidence over time" section). A scheduled or manual run only: a push run would only replace the day's row.
     # A failed ledger run leaves that number "not yet measured"; the rest of the row still goes out.
     if: github.event_name != 'push'
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    permissions:
+      contents: read
+      actions: read  # the day's report runs and their mutants-summary artifacts (#2940)
     outputs:
       changed: ${{ steps.d.outputs.changed }}
     steps:
@@ -377,6 +380,9 @@ jobs:
         run: tools/toolchain.sh fetch
       - name: evidence row
         id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
@@ -391,11 +397,19 @@ jobs:
           else
             echo "evidence: the no-stall run failed; the four-seat rate is not yet measured"; rm -f .spike/nostall.json
           fi
-          python3 -I tools/analytics/evidence.py append --date "$(git log -1 --format=%cI)" --nostall .spike/nostall.json
-          git add -N -- docs/hld/spec/evidence.json docs/evidence.md
+          # The mutant kill rate over the day's changed code: the summaries of the report runs of the last 24 hours, summed (#2940).
+          # A run without one, or a download that fails, adds nothing; with none the rate stays "not yet measured".
+          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          mkdir -p .spike/mutants
+          for id in $(gh run list -R "$REPO" -w report --created ">=$since" --limit 20 --json databaseId -q '.[].databaseId' || true); do
+            gh run download -R "$REPO" "$id" -n mutants-summary -D ".spike/mutants/$id" > /dev/null 2>&1 || true
+          done
+          python3 -I tools/analytics/evidence.py sum-mutants .spike/mutants/*/mutants-summary.txt > .spike/mutants-sum.txt
+          python3 -I tools/analytics/evidence.py append --date "$(git log -1 --format=%cI)" --nostall .spike/nostall.json --mutants .spike/mutants-sum.txt
+          git add -N -- docs/hld/spec/evidence.json docs/compliance.md
           git diff --name-only | python3 -I tools/ci/pins.py --only-ours
-          git diff --stat -- docs/hld/spec/evidence.json docs/evidence.md
-          git diff --binary -- docs/hld/spec/evidence.json docs/evidence.md > evidence.patch
+          git diff --stat -- docs/hld/spec/evidence.json docs/compliance.md
+          git diff --binary -- docs/hld/spec/evidence.json docs/compliance.md > evidence.patch
           if [ -s evidence.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "evidence: nothing changed"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
       - name: upload patch
         if: steps.d.outputs.changed == '1'

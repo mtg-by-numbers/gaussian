@@ -110,3 +110,10 @@ pub(super) fn words(rows: &[Row]) -> Words {
     }
     out
 }
+
+/// The loop fingerprint's tally caps over every row (`Program::tally_clamp`).
+pub(crate) fn tally(rows: &[Row]) -> gx_prog::spell::tally::Clamp {
+    let mut all = gx_prog::spell::tally::Clamp::MASKED;
+    rows.iter().for_each(|r| all.merge(&r.tally_clamp()));
+    all
+}

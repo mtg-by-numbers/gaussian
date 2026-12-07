@@ -9,15 +9,7 @@ why, and how the reference engines handle the same rule.
 
 Pins: CR effective 2026-11-06; source shas in [`tools/spike/pins.toml`](../tools/spike/pins.toml).
 
-```mermaid
-flowchart LR
-  G["glossary"] --> H["hld/<br/>core topics"]
-  H --> R["rules/<br/>one doc per CR group"]
-  R --> E["GitHub<br/>epics and stories"]
-  I[("rule index")] -.->|refs.py| H
-  I -.->|refs.py| R
-  C{{"check.py"}} --> R
-```
+![How the docs fit together: the glossary feeds the design docs, which feed one rules doc per CR group; the rule index and check.py keep every rule id at exactly one home.](img/readme-flow.svg)
 
 The rule index (`.spike/index.json`) holds every CR id with the places gorge,
 Forge, XMage and phase.rs handle it; `refs.py` prints its links. `check.py` proves
@@ -63,7 +55,7 @@ The living pages sit beside the design:
 | [roadmap](roadmap.md) | the buildout chart, one row per workstream, as of the newest merge |
 | [analytics](analytics.md), [proving](proving.md), [coverage](coverage.md) | rule ids followed, proof strength, census and coverage floors |
 | [policies](policies.md), [policy-cost](policy-cost.md), [seeding](seeding.md) | bot policies, what each costs per decision, how seeds are drawn |
-| [state-encoding](state-encoding.md), [compliance](compliance.md) | the state blob and the cross-engine comparison |
+| [encoders](hld/22-encoders.md), [compliance](compliance.md) | the built seat view and rows, and the cross-engine comparison |
 | [bench](bench/README.md), [profiling](bench/profiling.md) | instruction counts, the engine comparison and the profiling tools |
 
 ## Rules for every doc
@@ -75,7 +67,7 @@ The living pages sit beside the design:
 |---|---|---|
 | 1 | **Common terminology.** Use [glossary](glossary.md) terms only. A new term gets a row in the glossary, never an inline synonym. | review |
 | 2 | **Pictures before prose, and no prose inside pictures.** A mechanism is a diagram first, then at most three short sentences per paragraph. Labels are at most four words; a self-message is a flowchart step; sequence diagrams only when three or more participants exchange messages; data as cylinders, decisions as diamonds, cadence as subgraphs; byte layouts from `tools/spike/layout.py`. **No walls of text:** a page opens with what it is for in at most three sentences and one picture or small table; any table over five rows goes in a closed [fold](#folds) whose summary starts "Full numbers:", except the page's one main table; a prose paragraph over about 120 words is split or turned into a table or list. | `check.py` counts diagrams and long labels and fails on an open table over five rows (`tools/site/walls.py`); `prose_check.py` reports walls, per page |
-| 3 | **Comparisons are charts.** a vs b, or a now vs a before: a Mermaid `xychart-beta` chart, or a table when the values are of different kinds. Never a comparison in prose. | review |
+| 3 | **Comparisons are charts.** a vs b, or a now vs a before: a hand-drawn SVG (dot-and-interval, dumbbell, small multiples or a stacked share, with colour carrying the meaning), or a table when the values are of different kinds. Never a single-colour bar chart, a Mermaid `xychart-beta` bar or a comparison in prose. | review |
 | 4 | **Always references.** Every rule cites its CR id. Every claim about gorge, Forge, XMage or phase.rs links pinned source (`tools/spike/refs.py` prints the links). | `check.py` link pins |
 | 5 | **Judge the competition.** For each reference engine: what it does, where, and a verdict (correct, partial, wrong, absent, not established) with the evidence. | review |
 | 6 | **Every rule id, one home.** Each rules doc has a rule map whose CR column covers its group's ids exactly once. | `check.py` |
@@ -134,13 +126,7 @@ Every flowchart on the site is drawn in one theme (`tools/site/assets/diagrams.j
 the `--dg-*` tokens in `site.css`, light and dark). The shape says what a node is; a class adds
 what the shape cannot.
 
-```mermaid
-flowchart LR
-  A["a step"] --> D{"a decision?"}
-  D -->|yes| S[("data or store")]
-  D -->|no| K["the point"]:::key
-  E["reference engine"]:::engine -.-> A
-```
+![The six node kinds of a flowchart on the site: a step, data, a shared store, a decision or check, an outside engine or tool, and the point of the picture.](img/readme-vocab.svg)
 
 <details>
 <summary>Full numbers: diagram vocabulary, 6 rows</summary>

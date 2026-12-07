@@ -54,12 +54,12 @@ p2 pass-to p2 begin-combat
 p2 pass
 p1 pass
 p2 attack @hound1 p1
+p2 attack done
 
 [expect]
 events TriggerPend 1
 
 [actions]
-p2 attack done
 p2 pass
 p1 pass
 

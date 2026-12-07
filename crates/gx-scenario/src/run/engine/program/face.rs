@@ -2,52 +2,96 @@
 //! `protection` and `landwalk` on the def's layer-0 face, as the mutation
 //! reads them (02 "Keyword bits"; CR 105.1, 202.2, 702.16a, 702.14a).
 
-use super::super::mutant::Mutation;
+use super::super::mutant::{self, FaceCtx, Mutation};
 use super::statics::STATIC_ROUTINES;
 use crate::dsl::FaceWords;
-use gx_prog::spell::Pips;
-use gx_view::ce::part::{Face, Filter, Op, Part, Static, layer};
+use gx_prog::spell::{Pips, Timing};
+use gx_view::ce::part::{Face, Filter, Op, Part, Static, attach, layer};
 use gx_view::chars::ch_flag;
 
-/// Writes the face's keywords, colours, protection and landwalk.
-pub(super) fn build(face: &mut Face, w: &FaceWords, cost: &Pips, mutation: Mutation) {
-    face.keywords = w.keywords & !mutation.dropped_keywords();
-    // Colours come from coloured mana symbols in the cost (CR 202.2) OR any
-    // colour indicator (`colour` word, CR 204.2); devoid overrides to colourless
-    // (CR 702.114a, 604.3). Under `IndicatorIgnored`, only the indicator is
-    // dropped so overlapping mana-cost colours stay intact (CR 204.2, 202.2e).
-    let cost_colours = cost
-        .iter()
+const CREATURE: u16 = gx_compile::layout::types::CREATURE;
+const PLANESWALKER: u16 = gx_compile::layout::types::PLANESWALKER;
+const LEGENDARY: u8 = 1 << 1;
+
+/// Colour mask from coloured mana symbols in `cost` (CR 202.2).
+pub(in crate::run::engine) fn pips_colours(cost: &Pips) -> u8 {
+    cost.iter()
         .take(5)
         .enumerate()
         .filter(|(_, p)| **p > 0)
-        .fold(0u8, |m, (i, _)| m | (1 << i));
-    let indicator = if mutation == Mutation::IndicatorIgnored {
-        0
-    } else {
-        w.colours
-    };
+        .fold(0u8, |m, (i, _)| m | (1 << i))
+}
+
+/// Writes the unmutated layer-0 face's keywords, colours, protection and
+/// landwalk from DSL words (`mutate` applies all face mutations afterwards).
+pub(super) fn build(face: &mut Face, w: &FaceWords, cost: &Pips) {
+    face.keywords = w.keywords;
+    // Colours come from coloured mana symbols in the cost (CR 202.2) OR any
+    // colour indicator (`colour` word, CR 204.2); devoid overrides to colourless
+    // (CR 702.114a, 604.3).
+    let cost_colours = pips_colours(cost);
     face.colours = if face.keywords & gx_view::chars::kw::DEVOID != 0 {
         0
     } else {
-        indicator | cost_colours
+        w.colours | cost_colours
     };
-    face.protection = if mutation == Mutation::ProtectionEverythingIgnored {
-        w.protection & !gx_view::chars::PROTECTION_EVERYTHING
-    } else {
-        w.protection
-    };
-    face.landwalk = if mutation == Mutation::LandwalkIgnored {
-        0
-    } else {
-        w.landwalk
-    };
+    face.protection = w.protection;
+    face.landwalk = w.landwalk;
     face.trample_over_planeswalkers = w.trample_over_planeswalkers;
     face.toxic = w.toxic;
-    if mutation == Mutation::NoProtection {
-        face.protection = 0;
-        face.keywords &= !gx_view::chars::kw::PROTECTION;
+}
+
+/// Applies every face-and-timing mutation that acts on a compiled [`Face`] and
+/// [`Timing`], shared by both DSL defs (`ScenarioProgram`) and real cards
+/// (`OracleBook`).
+pub(in crate::run::engine) fn mutate(
+    mutation: Mutation,
+    ctx: &FaceCtx<'_>,
+    face: &mut Face,
+    timing: &mut Timing,
+) {
+    if mutation == Mutation::None {
+        return;
     }
+    let orig_types = face.types;
+    face.keywords &= !mutation.dropped_keywords();
+    match mutation {
+        Mutation::DevoidIgnored if face.colours == 0 => {
+            face.colours = ctx.unmasked_colours;
+        }
+        // Under `IndicatorIgnored`, only the indicator is dropped so
+        // overlapping mana-cost colours stay intact, and devoid stays
+        // colourless (CR 204.2, 202.2e, 702.114a).
+        Mutation::IndicatorIgnored if face.keywords & gx_view::chars::kw::DEVOID == 0 => {
+            face.colours = ctx.cost_colours;
+        }
+        Mutation::ProtectionEverythingIgnored => {
+            face.protection &= !gx_view::chars::PROTECTION_EVERYTHING;
+        }
+        Mutation::LandwalkIgnored => {
+            face.landwalk = 0;
+        }
+        Mutation::NoProtection => {
+            face.protection = 0;
+            face.keywords &= !gx_view::chars::kw::PROTECTION;
+        }
+        Mutation::NoLegendRule => face.supertypes &= !LEGENDARY,
+        Mutation::NoLoyaltyCheck => face.types &= !PLANESWALKER,
+        Mutation::ToughnessFloor => face.toughness = face.toughness.max(1),
+        Mutation::NoncreaturesAttack => face.types |= CREATURE,
+        Mutation::ManaCostFree | Mutation::SpellCostDropped => face.mana_value = 0,
+        Mutation::AuraNotAura if face.attach == attach::AURA => face.attach = attach::NONE,
+        Mutation::EquipmentAsAura if face.attach == attach::EQUIPMENT => {
+            face.attach = attach::AURA;
+        }
+        Mutation::SorceryAnyTime
+        | Mutation::NonInstantAnyTime
+        | Mutation::CastRestrictionDropped => *timing = Timing::Instant,
+        _ => {}
+    }
+    mutant::cr_2_3::face(face, mutation);
+    *timing = mutant::cr_2_3::timing(*timing, orig_types, mutation);
+    mutation.ext_row(ctx, face, timing);
 }
 
 /// Under `LandwalkAlways`, a landwalker gets a `CANT_BE_BLOCKED` rule static

@@ -20,6 +20,7 @@ fn body(effects: Vec<Library>) -> Body {
             .into_iter()
             .map(|l| Effect::Library(Box::new(l)))
             .collect(),
+        divided: None,
     }
 }
 
@@ -133,6 +134,7 @@ fn a_mandatory_take_from_the_owners_library() {
             tapped: false,
             rest: Rest::Top,
         }))],
+        divided: None,
     };
     // `GET r1, r0, #5`: the target's owner (prop 5).
     let text = "GET r1, r0, #5; TAKE_TOP s1, r1, #1; BATCH_OPEN; FOR_EACH_IN r2, s1, #6; \

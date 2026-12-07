@@ -74,7 +74,8 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::SEAT_STATUS
         | facet::CMDR_DAMAGE
         | facet::GAME
-        | facet::DESIGNATION,
+        | facet::DESIGNATION
+        | facet::SEAT_MARKS,
     0,
     0,
     0,

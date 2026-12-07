@@ -20,14 +20,25 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 
 /// Compiles a discard instruction `x` into `t`.
 pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let Discard::Cards {
-        players,
-        count,
-        random,
-    } = x
-    else {
+    let (players, count, random) = match x {
+        Discard::Cards {
+            players,
+            count,
+            random,
+        } => (players, count, random),
         // CR 608.2d: any number, the M1P-19 lane's.
-        return super::m1p::choose::discard_any(c, t);
+        Discard::AnyNumber => return super::m1p::choose::discard_any(c, t),
+        // CR 701.9a, 121.6c: discard the specific drawn card.
+        Discard::Objects(s) => {
+            let gx_ir::filter::ObjSet::Moved(k) = s else {
+                return Err("compile:discard objects set".into());
+            };
+            let Some(reg) = super::sacrifice::drawn_reg(*k, t) else {
+                return Err("compile:discard objects set".into());
+            };
+            t.lines.push(format!("DISCARD r{reg}, #0, #0"));
+            return Ok(());
+        }
     };
     if *random {
         return Err("engine:discard random".into());
@@ -41,7 +52,9 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let flag = match players {
         PlayerSet::All => 1,
         PlayerSet::Opponents(PlayerRef::You) => 2,
-        PlayerSet::Opponents(_) => return Err("engine:opponents of another player".into()),
+        PlayerSet::Opponents(_) | PlayerSet::OpponentsExcept(_) => {
+            return Err("engine:opponents of another player".into());
+        }
         PlayerSet::One(_) => {
             return each_seat(players, true, t, |s| format!("DISCARD {s}, {n}, #0"));
         }

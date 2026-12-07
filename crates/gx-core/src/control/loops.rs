@@ -13,6 +13,7 @@
 
 use core::mem::offset_of;
 
+use gx_prog::spell::tally::Clamp;
 use gx_state::event::emit::{Regions, frame};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal, MarkOps};
@@ -71,13 +72,14 @@ pub fn on_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// At a priority grant after a resolution (the caller tests that): when
 /// armed, records the fingerprint and ends the game as a draw if the last
 /// three at one period agree (CR 733.4, 104.4b). Returns whether it did.
-pub(super) fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
     if cx.read(FORCED, 2) < ARM || cx.game_over() {
         return Ok(false);
     }
-    let fp = fingerprint(cx.g);
+    let clamp = *cx.env.derive.prog.tally_clamp();
+    let fp = fingerprint(cx.g, &clamp);
     let (n, at) = (cx.read(RING_N, 1) as usize, cx.read(RING_N + 1, 1) as usize);
     cx.set(RING + 8 * at, 8, fp)?;
     let n = (n + 1).min(8);
@@ -133,7 +135,8 @@ fn pos<B: MarkOps>(r: &Regions<'_, B>, v: u32) -> u64 {
 /// The canonical state's 64-bit fingerprint: what is kept, masked and hashed
 /// raw is listed in hld 04 "Loop detection". References are hashed as zone
 /// positions, effects by timestamp rank; incarnations and timestamps never.
-pub fn fingerprint<G: EmitStore>(g: &mut G) -> u64 {
+/// Each this-turn tally is hashed capped at `clamp` ([`Clamp`]; masked at 0).
+pub fn fingerprint<G: EmitStore>(g: &mut G, clamp: &Clamp) -> u64 {
     let r = g.regions();
     let mut h = Fnv(0xcbf2_9ce4_8422_2325);
     h.bytes(&r.header.seat_fields);
@@ -147,7 +150,7 @@ pub fn fingerprint<G: EmitStore>(g: &mut G) -> u64 {
     t.skips.iter().for_each(|&s| h.w(u64::from(s)));
     h.bytes(&t.inserted);
     h.bytes(&t.extra_turns);
-    seats_walk(&r, &mut h);
+    seats_walk(&r, &mut h, clamp);
     h.bytes(r.cmd_damage);
     for z in r.zones.iter() {
         h.w(u64::from(z.len));
@@ -176,8 +179,8 @@ pub fn fingerprint<G: EmitStore>(g: &mut G) -> u64 {
     h.0
 }
 
-/// Per seat: its record and facts (commander bytes raw).
-fn seats_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv) {
+/// Per seat: its record, facts (commander bytes raw) and this-turn tallies.
+fn seats_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, clamp: &Clamp) {
     let n = r.header.seat_fields[0] as usize;
     for (i, s) in r.seats.iter().enumerate().take(n) {
         h.bytes(&s.mana_pool);
@@ -190,6 +193,9 @@ fn seats_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv) {
         h.w(u64::from(s.life_mod as u16) << 16
             | u64::from(s.lands_played) << 8
             | u64::from(s.adventures));
+        for (id, &v) in r.history.get(i).into_iter().flatten().enumerate() {
+            h.w(u64::from(v.min(clamp.of(id))));
+        }
         if let Some(f) = r.seat_facts.get(i) {
             let w = [f.turns_taken, f.ring_level.into(), f.room.into(), f.dungeon];
             let w = w

@@ -34,6 +34,7 @@ fn compiled(e: Effect) -> Result<String, String> {
     let b = Body {
         targets: Vec::new(),
         effects: vec![e],
+        divided: None,
     };
     routine::compile(&b, &Subtypes::default()).map(|r| format!("{:?}", r.ops))
 }
@@ -71,6 +72,7 @@ fn a_target_exiles_two_cards_of_their_hand() {
             false,
             Some(Destination::Exile),
         )],
+        divided: None,
     };
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let ops: Vec<(u16, u16, u16, u16)> =
@@ -118,17 +120,85 @@ fn onto_the_battlefield_puts_each_card_in_one_batch() {
     assert_eq!(got.as_deref(), Ok(want.as_str()));
 }
 
-/// The shapes the engine does not build refuse by name: several cards into a
-/// library (their owner orders them, CR 401.4), a chooser bound by "each
-/// player" (CR 101.4) and a battlefield or exile set.
+/// Putting two cards from hand on top or bottom of a library compiles to one
+/// `CHOOSE_HAND`, one initial `MOVE_SET`, and the owner's ordering loop over
+/// `s1` (`SEARCH` with `0x8000`, CR 401.4).
+#[test]
+fn several_cards_to_library_emit_order_loop() {
+    let got_top = compiled(choose(
+        PlayerRef::You,
+        Zone::Hand,
+        2,
+        false,
+        Some(Destination::LibraryTop),
+    ));
+    let want_top = text(
+        "ADD r0, ctx.controller, #512\n\
+         CHOOSE_HAND r0, #0, r0\n\
+         MOVE_SET s0, #0, #0\n\
+         COUNT_SET r1, s0, #0\n\
+         LE r1, r1, #1\n\
+         JUMP_IF r1, #16\n\
+         SET_OP s1, s0, #1\n\
+         LOAD r0, #33025\n\
+         SEARCH r0, #10, ctx.controller\n\
+         SET_OP s1, s0, #3\n\
+         MOVE_SET s0, #0, #0\n\
+         COUNT_SET r1, s1, #0\n\
+         LE r1, r1, #1\n\
+         JUMP_IF r1, #15\n\
+         JUMP #8\n\
+         MOVE_SET s1, #0, #0\n\
+         RET",
+    );
+    assert_eq!(got_top.as_deref(), Ok(want_top.as_str()));
+
+    let got_bottom = compiled(choose(
+        PlayerRef::You,
+        Zone::Hand,
+        3,
+        false,
+        Some(Destination::LibraryBottom),
+    ));
+    let want_bottom = text(
+        "ADD r0, ctx.controller, #768\n\
+         CHOOSE_HAND r0, #0, r0\n\
+         MOVE_SET s0, #256, #0\n\
+         COUNT_SET r1, s0, #0\n\
+         LE r1, r1, #1\n\
+         JUMP_IF r1, #16\n\
+         SET_OP s1, s0, #1\n\
+         LOAD r0, #33025\n\
+         SEARCH r0, #10, ctx.controller\n\
+         SET_OP s1, s0, #3\n\
+         MOVE_SET s0, #256, #0\n\
+         COUNT_SET r1, s1, #0\n\
+         LE r1, r1, #1\n\
+         JUMP_IF r1, #15\n\
+         JUMP #8\n\
+         MOVE_SET s1, #256, #0\n\
+         RET",
+    );
+    assert_eq!(got_bottom.as_deref(), Ok(want_bottom.as_str()));
+}
+
+/// The shapes the engine does not build refuse by name: a chooser bound by
+/// "each player" (CR 101.4), a battlefield or exile set, an unsupported
+/// library position, and a count past 31.
 #[test]
 fn the_shapes_not_built_refuse_by_name() {
     let top = Some(Destination::LibraryTop);
-    assert_eq!(
-        compiled(choose(PlayerRef::You, Zone::Hand, 2, false, top)),
-        Err("engine:order of chosen cards in a library".into())
-    );
     assert!(compiled(choose(PlayerRef::You, Zone::Hand, 1, false, top)).is_ok());
+    assert_eq!(
+        compiled(choose(
+            PlayerRef::You,
+            Zone::Hand,
+            2,
+            false,
+            Some(Destination::LibraryFromTop(2)),
+        )),
+        Err("engine:choose cards destination".into())
+    );
     assert_eq!(
         compiled(choose(
             PlayerRef::Bound(0),

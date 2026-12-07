@@ -11,3 +11,12 @@ fn skip_untap_id_is_the_engine_one() {
         gx_core::control::combat::require::OBJ_EXERT
     );
 }
+
+/// The compile writes renown's designation (CR 702.112b) with the engine's id.
+#[test]
+fn renowned_id_is_the_engine_one() {
+    assert_eq!(
+        gx_compile::routine::renowned::OBJ_RENOWNED,
+        gx_core::control::combat::require::OBJ_RENOWNED
+    );
+}

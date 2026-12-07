@@ -1,0 +1,56 @@
+# "This ability costs {2} less to activate if an opponent controls two or more
+# artifacts" (CR 601.2f): the reduction is tested for each opponent alone when
+# the total is locked, and takes only generic mana. Three opponents with one
+# artifact each (three in all) do not lower the {3}; one opponent with two
+# does, leaving {1}. The activator's own artifacts never count.
+scenario an-activation-costs-less-if-one-opponent-controls-two-artifacts
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost
+def "Toll Engine" artifact activated {3}{T} "GAIN_LIFE ctx.controller, #3; RET" reduce-if "artifact" 2 2
+def "Brass Gear" artifact
+
+[setup]
+card p1 battlefield "Toll Engine" as @engine
+card p1 battlefield "Brass Gear" x 3
+card p2 battlefield "Brass Gear" x 1
+card p3 battlefield "Brass Gear" as @gear3a
+card p3 battlefield "Brass Gear" as @gear3b
+card p4 battlefield "Brass Gear" x 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {1}
+
+# Each opponent has at most one artifact: {3} is not lowered, one mana is
+# not enough.
+[actions]
+p1 op PHASE_OUT @gear3b
+
+[expect]
+phased-out @gear3b
+not-offered activate @engine
+
+# One opponent has two: {3} becomes {1}, which the pool pays.
+[actions]
+p1 op PHASE_IN @gear3b
+
+[expect]
+offered activate @engine
+
+[actions]
+p1 activate @engine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @engine
+life p1 43
+pool p1 0

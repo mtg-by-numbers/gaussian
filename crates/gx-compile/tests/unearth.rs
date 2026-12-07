@@ -74,6 +74,9 @@ fn a_hand_ability_is_not_a_graveyard_one() {
         a.zone = HAND | cycling::CYCLING;
     }
     assert!(!cycling::graveyard_any(&hand));
+    // CR 702.29b: only a row with the cycling bit is a printed cycling.
+    assert_eq!(cycling::printed_mask(&hand), 1);
+    assert_eq!(cycling::printed_mask(&row.abilities), 0);
 }
 
 #[test]

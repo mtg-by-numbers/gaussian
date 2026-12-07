@@ -7,15 +7,7 @@ description: The design invariants gaussian holds (determinism, no allocation wh
 
 Each invariant below is enforced by something that fails, not by memory. Where only review enforces it, the reviewer checks it by the command given. `docs/hld/00-decisions.md` (the D-rows) is the source; this page indexes it.
 
-```mermaid
-flowchart LR
-  C["a change"] --> G{{"tools/gate.sh"}}
-  G --> T["tests, ratchets,<br/>spec checks"]
-  G --> BR["bench gate"]
-  C --> CO{"protected path?"}
-  CO -->|additive| LIST[("wave-end list")]
-  CO -->|other| OW["owner sign-off"]:::key
-```
+![Every change meets the gate and the bench gate; a change to a protected path is either additive and goes on the wave-end list, or waits for the owner.](../../img/skill-invariants.svg)
 
 <!-- main-table -->
 <details>

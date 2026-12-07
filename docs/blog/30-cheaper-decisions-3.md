@@ -1,6 +1,6 @@
 # Cheaper decisions, same games, part 3
 
-*Building a bot · part 13 of 15 · Cheaper decisions, same games, part 3 of 3*
+*Building a bot · part 13 of 14 · Cheaper decisions, same games, part 3 of 3*
 
 A bot that searches plays the same game thousands of times in its head before it moves, so
 every instruction the engine spends on a decision is paid again and again. This series is
@@ -412,9 +412,6 @@ Three lessons run through these four cuts.
 
 What is still open: neither mirror cut was run on the search seat, so their effect there is
 not known, and the one-option root stays unskipped until someone can show it is exact.
-
-*Next in this series: [Nets that plug in](34-nets-plug-in.md), the interface a learned
-evaluator uses to score positions for the search.*
 
 ## Engineering notes
 

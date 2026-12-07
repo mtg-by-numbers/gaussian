@@ -29,6 +29,7 @@ fn body(effects: Vec<Effect>) -> Body {
     Body {
         targets: Vec::new(),
         effects,
+        divided: None,
     }
 }
 
@@ -163,7 +164,10 @@ fn a_paid_object_operand_keeps_its_refusal() {
         Cmp::Le,
         Value::Expr(Box::new(Expr::Of(Prop::ManaValue, ObjRef::Paid(0)))),
     );
-    assert_eq!(refusal(&search(f)).as_deref(), Some("compile:paid object"));
+    assert_eq!(
+        refusal(&search(f)).as_deref(),
+        Some("compile:paid object filter operand")
+    );
 }
 
 /// A value outside routine registers (a bare count at a site that carries no

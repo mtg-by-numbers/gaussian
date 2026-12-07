@@ -43,6 +43,16 @@ pub const SET_REG: u8 = 0;
 /// whatever they hold and no seat (`exec::choice::objs`, CR 608.2d).
 pub const PLAIN: u8 = 0x10;
 
+/// A bit of an `ExecError::Choose` kind only, like [`PLAIN`] (cleared before
+/// the push): the mixed choice is a source of damage (CR 120.7, 609.7a), one
+/// pick among the permanents, the spells on the stack and the objects of the
+/// command zone.
+pub const SOURCE: u8 = 0x40;
+
+/// The count word `CHOOSE_OBJS` reads for a source-of-damage choice: no other
+/// choice asks for 254 permanents (255 is `ANY`, "any number of").
+pub const SOURCE_WORD: u8 = 0xFE;
+
 /// The most seats a mask byte holds.
 const SEATS: usize = 8;
 
@@ -54,6 +64,42 @@ fn tail<G: EmitStore>(g: &mut G, at: usize) -> usize {
 /// Whether the frame at `at` is a mixed choice.
 pub(super) fn is<G: EmitStore>(g: &mut G, at: usize) -> bool {
     byte(g, at + CKIND) & MIXED != 0
+}
+
+/// Whether the mixed frame at `at` is a source-of-damage choice: its third
+/// tail byte is set by [`begin_source`].
+pub(super) fn is_source<G: EmitStore>(g: &mut G, at: usize) -> bool {
+    let t = tail(g, at);
+    is(g, at) && byte(g, t + 2) != 0
+}
+
+/// Whether slot `sl` is where a source of damage may be (CR 120.7): a phased-in
+/// permanent, a spell on the stack (never an ability) or an object of the
+/// command zone.
+pub(super) fn source_zone(sl: &Slot, n: usize) -> bool {
+    if gx_state::mutant::on("source-pick-battlefield-only") {
+        return sl.zone == zone::battlefield(n) && sl.status & zone::status::PHASED_OUT == 0;
+    }
+    match sl.zone {
+        z if z == zone::battlefield(n) => sl.status & zone::status::PHASED_OUT == 0,
+        z if z == zone::stack(n) => sl.stack_source == 0,
+        z => z == zone::command(n),
+    }
+}
+
+/// Marks the candidates of the source-of-damage frame `at` ([`source_zone`]
+/// slots that pass `f`) and flags the frame.
+pub(crate) fn begin_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    seat: u8,
+    f: &pf::Filter,
+    src: (u32, i16),
+    ctl: u8,
+) -> Result<(), StepError> {
+    super::object::begin(cx, at, seat, f, src, ctl, super::kind::SOURCE_ZONES)?;
+    let t = tail(cx.g, usize::from(at));
+    cx.set(t + 2, 1, 1)
 }
 
 /// Whether seat `s` is a candidate of the mixed frame at `at` not yet picked.

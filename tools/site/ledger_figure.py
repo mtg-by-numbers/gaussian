@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""docs/hld/img/16-ledger.svg: the CR ledger's two stacked bars, the bottom one drawn from the newest analytics row.
+
+The top bar is the dry engine at the 3,311-id pin (`DRY`, historical: that run is over and does not move). The
+bottom bar and the note under the legend are the newest row of docs/hld/spec/analytics.json (the same row the
+analytics page reads), so the figure says what the page beside it says. The
+file's own head (its <style> block, the dark block and the marker) is kept as committed; only the body is drawn.
+
+  python3 tools/site/ledger_figure.py            # print the counts the figure shows
+  python3 tools/site/ledger_figure.py --check    # fail when the committed figure differs from the row
+  python3 tools/site/ledger_figure.py --write    # redraw it (tools/analytics/analytics.py snapshot does)
+"""
+import html
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+ANALYTICS = os.path.join(ROOT, "docs", "hld", "spec", "analytics.json")
+FIGURE = os.path.join(ROOT, "docs", "hld", "img", "16-ledger.svg")
+# state, css class, legend label
+STATES = (("follows", "k7"), ("partial", "k6"), ("not-impl", "k5"), ("n/a", "k9"), ("deferred", "k10"))
+# the dry-engine run at the 2026-11-06 pin (historical: nothing follows, the ledger had no engine yet)
+DRY = {"title": "dry engine, at the 3,311-id pin (historical)", "ids": 3311,
+       "counts": {"follows": 0, "partial": 0, "not-impl": 2762, "n/a": 218, "deferred": 331}}
+X0, WIDTH = 40, 620
+
+
+def esc(s):
+    return html.escape(s, quote=False)
+
+
+def head(svg):
+    """The committed file up to the end of its <defs>: the style, the dark block, the arrow marker."""
+    end = svg.index("</defs>") + len("</defs>")
+    return svg[:end]
+
+
+def newest_row():
+    with open(ANALYTICS, encoding="utf-8") as f:
+        return json.load(f)["rows"][-1]
+
+
+def bar(title, counts, ids, y, parts):
+    parts.append(f'<text x="{X0}" y="{y - 8}" class="s">{esc(title)}</text>')
+    x = X0
+    for state, cls in STATES:
+        v = counts[state]
+        if not v:
+            continue
+        w = v / ids * WIDTH
+        parts.append(f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="30" class="{cls}"/>')
+        if w > 54:
+            parts.append(f'<text x="{x + w / 2:.1f}" y="{y + 19}" text-anchor="middle" class="wt">{v:,}</text>')
+        else:
+            parts.append(f'<text x="{x + w / 2:.1f}" y="{y + 46}" text-anchor="middle" class="s sm">{v}</text>')
+        x += w
+
+
+def body(row):
+    led = row["ledger"]
+    counts = {s: led[s] for s, _ in STATES}
+    ids = led["ids"]
+    if sum(counts.values()) != ids:
+        raise SystemExit(f"ledger_figure: the row's states add to {sum(counts.values())}, not its {ids} ids")
+    parts = ['<text x="14" y="18" class="b">CR ledger: where each rule id stands</text>']
+    bar(DRY["title"], DRY["counts"], DRY["ids"], 52, parts)
+    bar(f"with the engine, {ids:,} ids, analytics row {row['commit'][:8]}", counts, ids, 142, parts)
+    parts.append(f'<path d="M{X0} 128V122" class="gr"/>')
+    lx = X0
+    for state, cls in STATES:
+        parts.append(f'<rect x="{lx}" y="212" width="12" height="10" class="{cls}"/><text x="{lx + 17}" y="221" class="mu">{state}</text>')
+        lx += 40 + len(state) * 7
+    parts.append(f'<text x="{X0}" y="244" class="mu">top row: the dry-engine run measured at the earlier pin; bottom row: '
+                 f'analytics.json newest row ({row["date"][:10]}), {counts["follows"]} follows</text>')
+    return "\n".join(parts)
+
+
+def render(row=None, current=None):
+    """The figure's text for a row, with the head of `current` (default: the committed file)."""
+    if current is None:
+        with open(FIGURE, encoding="utf-8") as f:
+            current = f.read()
+    return head(current) + "\n" + body(row or newest_row()) + "\n</svg>\n"
+
+
+def check():
+    with open(FIGURE, encoding="utf-8") as f:
+        have = f.read()
+    if render(current=have) != have:
+        print("ledger_figure: docs/hld/img/16-ledger.svg differs from the newest analytics row; run tools/site/ledger_figure.py --write")
+        return 1
+    return 0
+
+
+def main(argv):
+    if argv == ["--check"]:
+        rc = check()
+        print(f"ledger_figure: {'FAIL' if rc else 'ok'}")
+        return rc
+    if argv == ["--write"]:
+        text = render()
+        with open(FIGURE, "w", encoding="utf-8") as f:
+            f.write(text)
+        print("ledger_figure: wrote docs/hld/img/16-ledger.svg")
+        return 0
+    row = newest_row()
+    print({s: row["ledger"][s] for s, _ in STATES}, "of", row["ledger"]["ids"], "ids, row", row["commit"][:12])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -41,11 +41,14 @@ fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
+        divided: None,
     };
     compile(&body, &Subtypes::default()).err()
 }
 
-/// `Filter::ExiledWith` (CR 607.1, 607.2a): the linked-exile atom of CORE-2.
+/// `Filter::ExiledWith` as a per-object test (CR 607.1, 607.2a) keeps its
+/// refusal: a continuous effect over the linked cards has no per-object atom.
+/// The set read of a move out of exile is `tests/linked_exile.rs`'s.
 #[test]
 fn exiled_with_refuses() {
     let on = Recipient::Objects(ObjSet::Zone {

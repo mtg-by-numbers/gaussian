@@ -38,6 +38,7 @@ fn draw_one() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        divided: None,
     }
 }
 
@@ -51,6 +52,7 @@ fn activated(part: CostPart) -> Result<Vec<Leg>, String> {
                 sorcery: false,
                 once_each_turn: false,
                 cond: None,
+                ..Limits::default()
             },
             body: draw_one(),
         }],
@@ -72,6 +74,7 @@ fn paid(part: CostPart) -> Result<Vec<u32>, String> {
                 otherwise: Vec::new(),
             },
         ],
+        divided: None,
     };
     routine::compile(&body, &Subtypes::default()).map(|c| c.words)
 }
@@ -103,9 +106,12 @@ fn other_fractions_of_life_stay_refused() {
     for (d, r) in [(2, Round::Down), (3, Round::Up)] {
         assert_eq!(
             activated(life_over(d, r)),
-            Err("engine:cost life".to_owned())
+            Err("engine:cost life activation".to_owned())
         );
-        assert_eq!(paid(life_over(d, r)), Err("engine:cost life".to_owned()));
+        assert_eq!(
+            paid(life_over(d, r)),
+            Err("engine:cost life payment".to_owned())
+        );
     }
 }
 

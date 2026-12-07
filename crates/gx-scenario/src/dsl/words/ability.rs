@@ -53,9 +53,8 @@ pub struct FilterWords {
     /// Colour bits `W U B R G` (02-signature order), all required.
     pub colour: u8,
     pub wheres: Vec<Where>,
-    /// `in-library`, `in-hand`, `in-graveyard`, `in-stack`, `in-exile`: the
-    /// zone literal of the signature (`zone_bit`), 0 for the routine's own
-    /// zone (CR 109.2a).
+    /// `in-library`, `in-hand`, `in-graveyard`, `in-stack`, `in-exile`: the zone
+    /// literal (`zone_bit`); `in-any-zone` is `u8::MAX`; 0 is the routine's own (CR 109.2a).
     pub zone: u8,
     /// `tapped` (`Some(true)`) or `untapped` (`Some(false)`): the status literal (CR 110.5).
     pub tapped: Option<bool>,
@@ -77,17 +76,17 @@ pub enum LegWord {
     /// the ability's X (CR 602.2b, 400.7j, 608.2h).
     SacrificeAnotherAsX(FilterWords),
     /// `cost sacrifice-as-x power|toughness|mana-value|another-toughness
-    /// "FILTER"`: sacrifice exactly one permanent, the source among them
-    /// unless "another", and that number of it is X: the recording leg kind
-    /// (`gx_prog::spell::leg`, CR 400.7j).
+    /// "FILTER"`: one permanent (the source too unless "another"), whose number
+    /// is X: the recording leg kind (`gx_prog::spell::leg`, CR 400.7j).
     SacrificeAsX(u8, FilterWords),
+    /// `cost record-paid LEG PROP`: X is that paid object's number (CR 400.7j).
+    RecordPaid(u8, u8),
     /// `cost discard N ["FILTER"]` (CR 701.9a).
     Discard(u16, FilterWords),
     /// `cost discard-random N`: N cards at random (CR 701.9b).
     DiscardRandom(u16),
     /// `cost tap N "FILTER"`: tap N untapped permanents its controller
-    /// controls that pass the filter, the source counting itself when it
-    /// passes (CR 602.2b).
+    /// controls that pass the filter, the source too if it does (CR 602.2b).
     Tap(u16, FilterWords),
     /// `cost tap-power N "FILTER"`: tap any number of untapped creatures
     /// other than the source whose total power is at least N (CR 702.122a).
@@ -99,9 +98,12 @@ pub enum LegWord {
     /// `cost move-to-exile N "FILTER"`: exile N such permanents (CR 118.3,
     /// 602.2b, 406.2).
     MoveToExile(u16, FilterWords),
-    /// `cost exile-from-graveyard N "FILTER"`: exile N cards of its controller's
-    /// graveyard that pass the filter (CR 118.3, 602.2b, 406.2).
+    /// `cost exile-from-graveyard N "FILTER"`: exile N such cards of its
+    /// controller's graveyard (CR 118.3, 602.2b, 406.2).
     ExileFromGraveyard(u16, FilterWords),
+    /// `cost return-from-graveyard N "FILTER"`: return N cards of its
+    /// controller's graveyard to their owner's hand (CR 118.3, 602.2b, 400.3).
+    ReturnFromGraveyard(u16, FilterWords),
     /// `cost move-this-to-hand`: the source itself returns to its owner's hand
     /// as the cost (CR 118.3, 602.2b, 400.3), one object and no choice
     /// (`gx_prog::spell_legs::MOVE_SELF`).
@@ -132,16 +134,18 @@ pub enum LegWord {
     LoyaltyRemove(u16),
     /// `once-each-turn`: activate only once each turn per permanent (CR 602.5b).
     OncePerTurn,
+    /// `once-ever`: activate only once per object (CR 602.5b, 400.7).
+    OnceEver,
     /// `activate-only-if-controls N "FILTER"`: activate only while its
     /// controller controls at least N permanents that pass the filter (CR
     /// 602.1b, 602.5); a restriction, never paid.
     RequiresControl(u16, FilterWords),
     /// `requires-same-name "FILTER" N` (CR 602.5b, 201.2): never paid.
     RequiresSameName(u16, FilterWords),
-    /// `reduce-each "FILTER" N`: this ability's mana cost costs N generic less
-    /// for each permanent its controller controls that passes the filter
-    /// (CR 601.2f, 118.7); a reduction of the total, never paid.
+    /// `reduce-each "FILTER" N`: N generic less per permanent (CR 601.2f, 118.7).
     ReduceEach(u8, FilterWords),
+    /// `reduce-if "FILTER" K N`: N generic less while one opponent has K such.
+    ReduceIf(u8, u8, FilterWords),
 }
 
 /// One `triggered EVENT [batch] [this|another] [from "FILTER"] "ASM"` ability (CR 603.1): a
@@ -282,6 +286,7 @@ fn where_of(
         ("attached", _) => Where::Attached,
         ("not-attached", _) => Where::NotAttached,
         ("commander", _) => Where::Commander,
+        ("has-cycling", _) => Where::HasCycling,
         ("protector-controls", _) => Where::ProtectorControls,
         ("defending-controls", _) => Where::DefendingControls,
         ("chosen-type", _) => Where::ChosenType,
@@ -291,10 +296,10 @@ fn where_of(
         ("attacking-you", _) => Where::AttackingYou,
         ("attacked-you", _) => Where::AttackedYou,
         ("attacking", _) => Where::Attacking,
-        // CR 110.5: the status literal, which only a static scope's `where`
-        // words reach (a quoted filter's own `tapped` word is read earlier).
+        // CR 110.5, 701.27h: status literals (a quoted filter reads `tapped` earlier).
         ("tapped", _) => Where::Tapped,
         ("untapped", _) => Where::Untapped,
+        ("transformed", _) => Where::Transformed,
         ("power<=x", _) => Where::PowerAtMostX,
         ("power<=lands", _) => Where::PowerRead(cmp::LE, Read::Lands),
         ("power<=source", _) => Where::PowerRead(cmp::LE, Read::SourcePower),
@@ -338,6 +343,7 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
             "in-graveyard" => f.zone = 8,
             "in-exile" => f.zone = 32,
             "in-stack" => f.zone = 16,
+            "in-any-zone" => f.zone = u8::MAX,
             "tapped" => f.tapped = Some(true),
             "untapped" => f.tapped = Some(false),
             "event-group" => f.event_group = true,
@@ -658,6 +664,7 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::MoveToHand(_, f)
             | LegWord::MoveToExile(_, f)
             | LegWord::ExileFromGraveyard(_, f)
+            | LegWord::ReturnFromGraveyard(_, f)
             | LegWord::RequiresControl(_, f)
             | LegWord::RequiresSameName(_, f) => Some(f),
             _ => None,
@@ -719,6 +726,11 @@ pub const WORDS: &[Word] = &[
         name: "once-each-turn",
         parse: once::once_each_turn,
         help: "once-each-turn: the last activated ability once per turn per permanent (CR 602.5b)",
+    },
+    Word {
+        name: "once-ever",
+        parse: once::once_ever,
+        help: "once-ever: the last activated ability only once per object (CR 602.5b, 400.7)",
     },
     Word {
         name: "any-player",

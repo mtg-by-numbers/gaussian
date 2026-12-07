@@ -37,35 +37,7 @@ routine's ops in order. Terms: [glossary](../glossary.md).
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph view[gx-view]
-    CH[("chars, ce")]
-    MP[("mana_potential:<br/>Supply per seat")]
-    CC[("cast_cand:<br/>listing memo")]
-  end
-  subgraph core[gx-core]
-    LEG["legal"] --> PRI["Priority frame"]
-    PRI -->|"cast, activate"| CAST["Cast or<br/>Activate frame"]
-    CAST --> COST["cost: totals"]
-    CAST --> MANA["mana: pay"]
-    CAST --> TGT["target: legality"]
-    CAST --> CHO["Choose frame"]
-    CAST -->|committed| PRI
-    PRI -->|all passed| RES["Resolve frame"]
-    RES --> TGT
-    RES --> EX["exec: ops"]
-  end
-  subgraph state[gx-state]
-    EV[("events")]
-    JR[("journal:<br/>undo mark")]
-  end
-  CH --> MP --> CC --> LEG
-  CC --> CAST
-  CAST -->|act| EV
-  RES -->|act| EV
-  CAST -->|"open, close"| JR
-```
+![Cast and activate flow across gx-view, gx-core and gx-state.](img/05-cast-crates.svg)
 
 `legal`'s priority listing reads a seat's casts and activations from its
 `cast_cand` memo while the memo's key holds, and lists them from nothing (and
@@ -75,29 +47,7 @@ opens the undo mark at 601.2a and closes it at `CastCommitted`.
 
 ### Flow
 
-```mermaid
-stateDiagram-v2
-  [*] --> Propose: cast action
-  Propose --> Announce: mark, PushSpell
-  Announce --> Announce: next choice
-  Announce --> Targets
-  Targets --> Targets: next target
-  Targets --> Divide: divides
-  Targets --> Check
-  Divide --> Check
-  Check --> Rollback: illegal
-  Rollback --> [*]: undo to mark
-  Check --> Total: legal
-  Total --> Costs: stage 9
-  Costs --> Costs: next tap
-  Costs --> ManaWindow: mana part
-  Total --> ManaWindow: no tap part
-  ManaWindow --> ManaWindow: mana ability
-  ManaWindow --> Pay: seat pays
-  Pay --> Pay: next part
-  Pay --> BecomeCast
-  BecomeCast --> [*]: CastCommitted
-```
+![States of a cast from Propose through announcement, targets, check, total, costs, mana window and pay to commit or rollback.](img/05-cast-stages.svg)
 
 The priority listing has already checked the 601.3 permission. The undo mark is opened
 before `PushSpell` (601.2a), so rollback removes the spell from the stack too.
@@ -136,33 +86,7 @@ stack object; `facts::CARRY_MASK` keeps it on the resolved permanent. The
 listing still offers one way to cast the card: a caster able to pay only the
 alternative is not handled.
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant Seat
-  participant Cast as Cast frame
-  participant CC as feasibility
-  participant Mana as mana
-  participant Jr as journal
-  participant St as store
-  Seat->>Cast: cast slot 41
-  Cast->>Jr: open undo mark
-  Cast->>St: PushSpell
-  loop each 601.2b to 601.2d choice
-    Cast->>CC: feasible options?
-    CC-->>Cast: feasible set
-    Cast-->>Seat: decision
-    Seat->>Cast: option
-  end
-  Cast->>St: FrameSet locked total
-  Seat->>Mana: activate mana ability
-  Mana->>St: Tap, AddMana
-  Seat->>Cast: pay
-  Cast->>Mana: spend units
-  Mana->>St: SpendMana, other parts
-  Cast->>St: CastCommitted
-  Cast->>Jr: close undo mark
-```
+![Sequence of one cast between seat, Cast frame, feasibility, mana, journal and store.](img/05-cast-sequence.svg)
 
 Six participants exchange messages here, so a sequence is the right picture.
 Each choice lists only options the feasibility function proves completable. Spending checks
@@ -280,15 +204,7 @@ only in the activating seat's own hand. The `Activate` frame runs unchanged
 (602.2): its cost stage pays the discard of the card itself like any chosen
 card, and the ability resolves from the stack apart from its source (113.7a).
 
-```mermaid
-flowchart LR
-  P["Program::has_hand_abilities"] -->|false: one bool| N["no hand walk"]
-  P -->|true| W["walk the seat's hand segment"]
-  W --> M["hand_abilities(card, face): mask"]
-  M --> R{"ready: pool or potential pays, cost parts payable"}
-  R -->|yes| L["class ACTIVATE code in the list"]:::key
-  L --> F["Activate frame: propose, total, window, pay, costs, commit"]
-```
+![Hand activation listing: a one-bool gate, a hand walk and a readiness test.](img/05-hand-abilities.svg)
 
 A battlefield permanent that carries the same ability decodes it in its
 activator masks but never pays it: `ready_in` offers an ability only from the
@@ -370,15 +286,7 @@ and tested by one exact matching, `gx-core::mana::{plan, plan_flex, owed}`; the
 `mana_potential` view caches the walk's result per seat ("Incremental
 behaviour"):
 
-```mermaid
-flowchart LR
-  S["each ready source:<br/>cost-free mana abilities"] --> K{"how many?"}
-  K -->|one| F["fixed units<br/>into the cells"]
-  K -->|"several, one unit each"| X["bucketed flexible unit<br/>(key, type mask) + count"]
-  K -->|"multi-unit / unequal / mixed-class"| U["counted multi-unit bucket<br/>mana::Multi (exact)"]
-  K -->|"overflow / other"| A["first ability only<br/>mana_approx + 1"]
-  F & X & U --> M["exact matching:<br/>cells + flex + multi vs pips"]
-```
+![Each ready mana source goes to a fixed, flexible, multi-unit or approximate bucket before exact matching.](img/05-mana-supply.svg)
 
 A tapped source's `{T}` abilities are skipped on one status read before any decode (`activate::mana_mask`), by the potential and by automatic payment alike.
 
@@ -452,7 +360,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   there, so no listed cast is unpayable, but a payable one may go unlisted).
   One-unit sources admitted under several restriction classes (CR 106.6) land
   in `mana::Multi` below when their distinct keys fit `mana::ALTS` (exact for
-  one tap), and otherwise fall back to one flexible bucket per restriction key.
+  one tap: the abilities of a permanent share its one `{T}`, CR 605.3a, so it
+  adds one unit under one class, never one per class), and otherwise count
+  their first ability only and add one to `env.mana_approx`.
 - **A branched ability yields the arm its predicate proves.** `if / else`
   inside a mana ability (CR 608.2c) is one routine with a `JUMP_IF` over the
   `else` arm and a `JUMP` past it, so an `ADD_MANA` in one arm is conditional
@@ -764,25 +674,7 @@ no live row; with a live row, its marks are collected in one pass over the
 used rows and merged with the casting records' slots by slot number, so the
 codes stay ascending.
 
-```mermaid
-flowchart LR
-  L["cast::list"] --> H["hand: printed casts"]
-  L --> O["origin::list"]
-  O --> G{"casting records,<br/>or a live this-turn mark?"}
-  G -->|no| X["nothing: one bitmap test"]
-  G -->|yes| W["walk the graveyard"]:::key
-  W --> T["timing, targets,<br/>permission cost payable"]
-  T --> C["CAST code, mode 8"]
-  T --> Y["yard::holds: the<br/>named subtype permanent"]
-  Y --> D["CAST code, mode 9"]
-  T --> M["turn_permit: the mark<br/>names this seat"]
-  M --> P["CAST code, mode 10"]
-  C --> F["PushSpell sets cast_as"]
-  D --> F
-  P --> F
-  F --> R["resolve::finish"]
-  R --> E["exile: flashback only"]
-```
+![Graveyard cast listing: records or a live mark gate the walk; three permissions produce CAST codes.](img/05-graveyard-casts.svg)
 
 
 #### Modes and their targets
@@ -800,15 +692,7 @@ surcharge the seat cannot then pay is not offered (the mode stage prices the cho
 modes as it prices kicker options, CR 601.2b, 601.2f); the modes the pick requires
 are always offered.
 
-```mermaid
-flowchart LR
-  M["stage 1: modes, one bit each"]:::key --> R["range: union of offsets[m] to offsets[m+1]"]
-  R --> C["stage 2: cursor walks the chosen targets"]
-  C --> K["stage 4: only the range is rechecked"]
-  R --> V["resolve: the range is loaded and counted (608.2b)"]
-  R --> P["copy: same mode, new targets in the range (707.10c)"]
-  O[("offsets: 0, 1, 2, 3, 3")]:::store --> R
-```
+![Mode bits give a target range that stages 2 and 4, resolution and copying reuse.](img/05-mode-ranges.svg)
 
 - **Listing.** A mode is listed at 601.2b only if a legal candidate exists for
   each target of its range (`first_candidate`), so a listed cast reaches stage 8.
@@ -872,18 +756,7 @@ double-counting ready free mana sources, and generic-only tap-pay permanents
 (colourless creatures for convoke, artifacts for improvise) reduce generic
 demand without ever paying `{C}`.
 
-```mermaid
-flowchart LR
-  L["listing:<br/>pool, else potential"] --> P0["Activate frame<br/>propose, targets"]
-  P0 --> T["stage 5 total"]
-  T --> Q{"pool pays?"}
-  Q -->|yes| PAY["stage 7 pay"]
-  Q -->|no| M["stage 9 window"]
-  M -->|"mana ability pops"| M
-  M -->|DONE| PAY
-  M -->|"DONE ABANDON"| RB["rollback to mark"]
-  PAY --> C["stage 6 costs"] --> K["stage 8 commit"]
-```
+![Activate frame stages: propose, total, pool pays or mana window, pay, costs, commit.](img/05-activate-flow.svg)
 
 **A payment during a resolution (118.12, 608.2c).** "You may pay [cost]; if
 you do, [effect]" compiles to two `PAY_COST` ops over one result register (the
@@ -894,20 +767,7 @@ when the payer can pay now (118.12: a cost that cannot be paid cannot be
 chosen); a yes pays inside an undo mark through an `Activate` frame flagged
 `COST_ONLY`, with no stack object and no priority.
 
-```mermaid
-flowchart LR
-  R["Resolve frame<br/>ASK op"] --> A{"payable now?"}
-  A -->|no| Z["register 0"]
-  A -->|yes| Q["Choose frame (PAY)<br/>yes or no"]
-  Q -->|no| Z
-  Q -->|yes| P["PAY op: open mark,<br/>register = 1"]
-  P --> F["cost-only Activate frame<br/>total, window, pay, costs"]
-  F -->|"payment stands"| K["close mark, pop"]
-  F -->|"abandon or part fails"| RB["rollback: register 0"]
-  K --> N["If on the register"]
-  RB --> N
-  Z --> N
-```
+![ASK and PAY ops: a yes or no Choose, a cost-only Activate frame, and a register that records the outcome.](img/05-ask-pay.svg)
 
 The register is written **inside** the mark, so one rollback undoes the
 payment and the "paid" answer together. The `Resolve` frame is suspended at
@@ -915,17 +775,7 @@ the op after the pay while the frames above it run; nothing in it changes.
 
 **Automatic payment (game option).**
 
-```mermaid
-flowchart LR
-  W["stage 6<br/>window"] --> O{"autopay<br/>set?"}
-  O -->|no| A["pose window"]
-  O -->|yes| P{"pool<br/>pays?"}
-  P -->|yes| Y["stage 7<br/>pay"]
-  P -->|no| R{"rule<br/>pays?"}
-  R -->|no| A
-  R -->|yes| M["activate lowest<br/>slot source"]
-  M -->|"frame pops"| W
-```
+![Autopay at the mana window: the pool pays, a rule pays, or the window is posed.](img/05-autopay.svg)
 
 The option is chosen at setup (`game::Options`) and written by `GameSetup`
 into bit 2 of 13's seat header `flags`, so replays and blobs carry it; it is
@@ -936,7 +786,10 @@ answering the window with those abilities in slot order, less the
 `SetDecision` and `ChoiceMade` rows.
 
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
-  other cost, no target, and an effect of constant `ADD_MANA` ops only.
+  other cost, no target, and an effect of `ADD_MANA` ops whose amounts are
+  constant or counted from the board (the units the ability adds if it
+  resolves now, as the mana potential reads them; CR 106.4, 605.3b). A count of
+  none adds none (CR 106.5), so that source is not mechanical at that opening.
 - **The rule.** Among all subsets of ready mechanical sources whose mana,
   together with the pool, pays the locked total, `autopay::plan::best` chooses
   the subset smallest by, in order: fewest creature sources (reading
@@ -1052,15 +905,7 @@ until it pops (608.2h, D17).
 
 **Divide at cast (601.2d), planned.**
 
-```mermaid
-flowchart LR
-  T["stage 2:<br/>targets chosen"] --> D{"divided<br/>spec?"}
-  D -->|no| C["stage 4<br/>check"]
-  D -->|yes| A["Choose number<br/>per target"]
-  A --> W[("choice pool:<br/>shares")]
-  W --> C
-  W -.->|resolution| S["TARGET_SHARE i"]
-```
+![Divided targets: a Choose number per target stores shares in the choice pool, read by TARGET_SHARE.](img/05-divided-targets.svg)
 
 Stage 3 asks the caster for target i's share, one `Choose` of kind number per
 target, offering only 1 to (left minus targets still to come), so each target
@@ -1135,19 +980,7 @@ control stack to the `Cast` frame's `below` ([04](04-control-stack.md)).
 `CastCommitted` closes the mark. A mark buffer overflow is a capacity stall,
 counted and visible to the gate, never a fork ([D6](00-decisions.md)).
 
-```mermaid
-flowchart TB
-  MA["mana ability<br/>during the cast"] --> IR{"library move,<br/>shuffle or reveal?"}
-  IR -->|no| UN["reversible"]
-  IR -->|yes| KP["kept"]
-  KP --> PM{"paid a<br/>mana cost?"}
-  PM -->|yes| ER["earlier mana<br/>abilities kept"]
-  PM -->|no| BUF
-  ER --> BUF[("mark buffer:<br/>keep records")]
-  FAIL["proposal illegal"] --> UD["undo to mark"]
-  UD --> RE["re-emit keep records"]
-  BUF --> RE
-```
+![Mana abilities with library effects are kept across rollback; keep records are re-emitted after the undo.](img/05-keep-records.svg)
 
 Since the 2026-11-06 pin (605.1a), an ability whose own cost or effect moves a
 card to or from a library is not a mana ability, so it never runs in the mana
@@ -1239,16 +1072,7 @@ otherwise. Neither holds a dirty bit, owns an owed set or appears in
 `VIEW_READS`, so `emit`, `derive::pull` and the gated refresh rows pay nothing
 for them.
 
-```mermaid
-flowchart LR
-  P["priority listing,<br/>seat s"] --> K{"key now ==<br/>memo key?"}
-  K -->|yes| R["push the memo's codes:<br/>mana, cast, activate"]:::key
-  K -->|no| L["list from nothing:<br/>activate::try_list, cast::list"]
-  L --> F["copy the codes and the key<br/>into seat s's memo"]
-  L --> M{"Supply key now ==<br/>entry key?"}
-  M -->|yes| C["copy the cached Supply"]:::key
-  M -->|no| W["walk the sources,<br/>store the Supply"]
-```
+![Priority listing reuses the memo when keys match, else lists from nothing and refreshes the Supply.](img/05-listing-memo-flow.svg)
 
 **The key.** A seat's key is two parts, both read after the listing's
 `sba_cand` pull (`crates/gx-core/src/control/priority.rs:622`), so `ce`, `chars`
@@ -1348,16 +1172,7 @@ codes, with a count per segment, and is read in their place:
   deck's hand pays the record tests only for the faces that have records.
   Either answers the same.
 
-```mermaid
-stateDiagram-v2
-  [*] --> Empty
-  Empty --> Valid: miss, list whole, store key
-  Valid --> Valid: hit, key equal
-  Valid --> Stale: a stamped facet written, CHARS_OUT moved, or timing bit flipped
-  Stale --> Valid: miss, list whole, store key
-  Valid --> Empty: fork into this buffer (keys zeroed)
-  Stale --> Empty: fork into this buffer
-```
+![Listing memo entry states Empty, Valid and Stale.](img/05-listing-memo-states.svg)
 
 **Fork, rollback, import.** Fork copies `generations` and skips both views'
 bytes past the activation sets (`crates/gx-state/src/fork.rs:256-275`). So that a
@@ -1416,7 +1231,7 @@ equals a listing from nothing.
 - In debug builds every hit is checked: the three listings run again with the
   memo off into a local buffer and the codes must be equal; every cached `Supply`
   read is compared with a fresh walk.
-- `crates/gx-bench/tests/listing_memo_oracle.rs` plays the two four-seat
+- `crates/gx-bench/tests/listing_memo_oracle.rs` (planned, IL11: not in the tree at b0efcfb2f) plays the two four-seat
   Commander games of `policy_cost::verify` (a heuristic and a random one) and
   the Commander search sims, which fork and roll back, with the all-seat switch on:
   at every priority pose, every seat whose entries the key calls valid is listed
@@ -1477,14 +1292,7 @@ Playing it removes them, adds the land's mana ability, and re-tests only
 whether each entry can be paid, so a spell the new land pays for appears then,
 not before.
 
-```mermaid
-flowchart LR
-  L0["the seat's entries<br/>and their answers"] --> U["re-test only what<br/>the records name"]
-  E["events since the seat's<br/>last listing"] --> R["change records"] --> U
-  U --> G["timing gate:<br/>sorcery-speed entries on or off"]
-  G --> P["the list, in the order<br/>a fresh listing gives"]
-  U --> L1["entries kept for<br/>the next decision"]
-```
+![Incremental listing: re-test only entries the change records name, then apply the timing gate.](img/05-incremental-listing.svg)
 
 **What an entry holds.** Its action code, and an answer to each of four tests,
 each one of untested, no or yes:
@@ -1756,7 +1564,7 @@ The order is the code order a fresh listing uses. What no record covers is in
 
 - **Every listing, in debug builds and tests**: the seat is listed again from
   nothing with the entries off, into a local buffer, and the two lists must be
-  equal code for code. `listing_memo_oracle` (IL11) runs this at every priority
+  equal code for code. `listing_memo_oracle` (IL11, planned) runs this at every priority
   pose of the two Commander games and the search sims, which fork and roll back.
 - **Registered mutants**, one per record kind, each caught by that check: no
   card record on `Draw`; no mana record on `Tap`; no source record on a
@@ -1936,13 +1744,7 @@ gorge coverage statuses for CR 601, 602, 605 to 608 (`refs.py --stats 6`):
 
 </details>
 
-```mermaid
-xychart-beta
-  title "gorge ids followed, share of group (percent)"
-  x-axis ["601", "602", "605", "606", "607", "608"]
-  y-axis "percent" 0 --> 100
-  bar [60, 82, 83, 100, 17, 86]
-```
+![gorge status by CR group for casting and resolving; linked abilities are the weakest group.](img/05-gorge-ids-followed.svg)
 
 Linked abilities (607) are gorge's weakest group: 4 of 23 ids follow.
 

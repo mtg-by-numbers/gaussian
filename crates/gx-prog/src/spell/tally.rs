@@ -31,6 +31,10 @@ pub const LEFT_BATTLEFIELD: u16 = 8;
 /// each (CR 400.7): the row's second open id, written beside
 /// [`LEFT_BATTLEFIELD`].
 pub const CREATURE_LEFT_BATTLEFIELD: u16 = 9;
+/// Creatures that died under the seat's control this turn (CR 700.4), a token
+/// included: the row's third open id, written beside [`CREATURES_DIED`], which
+/// counts by owner.
+pub const CREATURE_DIED_CONTROLLED: u16 = 10;
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:
 /// the tally summed over every seat of the game, a seat that left included,
 /// in place of the named seat's ("a creature died this turn", CR 700.4).
@@ -83,5 +87,77 @@ pub const fn history_of(f: &crate::filter::Filter) -> Option<(u16, u8)> {
         Some(((c.want & 0xFFF) as u16, (c.want >> 12) as u8))
     } else {
         None
+    }
+}
+
+/// Tallies a seat's `history` row holds (`gx_state::event::tally::COUNT`).
+pub const IDS: usize = 64;
+
+/// What the loop fingerprint keeps of each this-turn tally: the value capped
+/// at the program's largest constant any condition compares that tally with,
+/// plus one (CR 104.4b, 733.4). A threshold read ("three or more this turn")
+/// then tells the states apart on both sides of the threshold, and a tally
+/// that only grows past every threshold repeats, so the loop is still found.
+/// A tally no condition compares holds 0: it is masked.
+///
+/// Built when the program is, from the rows and routines that compare a
+/// tally ([`Clamp::compares`]); never in the store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clamp([u16; IDS]);
+
+impl Clamp {
+    /// Every tally masked: no condition compares one.
+    pub const MASKED: Clamp = Clamp([0; IDS]);
+
+    /// The cap of tally `id` (flags ignored); 0 for an id past the row.
+    pub fn of(&self, id: usize) -> u16 {
+        self.0.get(id).copied().unwrap_or(0)
+    }
+
+    /// A condition compares tally `id` (flags ignored) with the constant `n`:
+    /// the cap is at least `n + 1` (a negative `n` caps like 0).
+    pub fn compares(&mut self, id: u16, n: i32) {
+        let n = n.clamp(0, i32::from(u16::MAX) - 1) as u16;
+        self.raise(id, n + 1);
+    }
+
+    /// A condition reads tally `id` (flags ignored) against a value this
+    /// table cannot know: the tally is kept whole.
+    pub fn unbounded(&mut self, id: u16) {
+        self.raise(id, u16::MAX);
+    }
+
+    /// Every tally is kept whole.
+    pub fn unbounded_all(&mut self) {
+        self.0 = [u16::MAX; IDS];
+    }
+
+    fn raise(&mut self, id: u16, cap: u16) {
+        let i = usize::from(id & 0xFF);
+        if let Some(c) = self.0.get_mut(i) {
+            *c = (*c).max(cap);
+        }
+    }
+
+    /// The caps of both.
+    pub fn merge(&mut self, other: &Clamp) {
+        for (c, &o) in self.0.iter_mut().zip(&other.0) {
+            *c = (*c).max(o);
+        }
+    }
+
+    /// Notes the tally a row compares ([`super::Cond::tally_id`]) with its
+    /// constant; any other row notes nothing.
+    pub fn row(&mut self, c: &super::Cond) {
+        let tallied = c.kind == super::cond::TALLY_NTH || c.kind == super::cond::TURN_HISTORY;
+        if let (true, Some(id)) = (tallied, c.tally_id()) {
+            self.compares(id, i32::from(c.value));
+        }
+    }
+}
+
+impl Default for Clamp {
+    fn default() -> Self {
+        Self::MASKED
     }
 }

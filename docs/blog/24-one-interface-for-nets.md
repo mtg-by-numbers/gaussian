@@ -1,6 +1,6 @@
 # One interface for many nets
 
-*Building a bot · part 7 of 15*
+*Building a bot · part 7 of 14*
 
 Could a neural net trained somewhere else, or one nobody has published, play on gaussian
 without the engine learning anything about it? We read three learned players from two other
@@ -287,7 +287,7 @@ private encoder, model or policy goes in a separate crate that depends on gaussi
 other way around. It registers itself into a registry that is handed to it as a value, not a
 global, so nothing in the public tree names what registers. The encoder half of this works
 today: the conformance test registers an encoder the built-in registry has never heard of.
-[Writing a bot](../bot-authors.md) is the how-to.
+[Writing a bot](../bot-howto.md) is the how-to.
 
 A binary library loaded at run time is out: it needs unsafe code and a stable binary
 interface. An inference server is a call per leaf outside the engine's checks, so it is for
@@ -367,7 +367,7 @@ played whole games, so at the time this was a plan.
 **Since then.** Much of that order has been built on the net branch, ahead of main: a richer
 encoder, a first exact integer model, a net file format, a training record and a reproducible
 trainer, and the net's value as one signal in the search's leaf. No trained net has yet been
-measured in play. [Nets that plug in](34-nets-plug-in.md) tells that part of the story.
+measured in play. A later article in this series will tell that part of the story.
 
 ## Licences
 

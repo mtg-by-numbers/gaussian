@@ -174,6 +174,7 @@ fn crew_is_a_power_tap_cost() {
                     sorcery: false,
                     once_each_turn: false,
                     cond: None,
+                    ..Limits::default()
                 }
             );
             assert_eq!(body.effects.len(), 1, "the crew effect lowers");
@@ -215,6 +216,7 @@ fn a_crew_ability_is_an_ordinary_activated_ability() {
                 changes: vec![add(CardType::Artifact), add(CardType::Creature)],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],
+            divided: None,
         }
     );
 }

@@ -98,10 +98,11 @@ pub struct Sample {
 
 /// Samples the store `g` the way both recorders do.
 pub fn sample(g: &mut determinise::St, candidate: u64, value: [i64; SEATS]) -> Sample {
-    let fp = gx_core::control::loops::fingerprint(&mut *g);
+    let fp = gx_core::control::loops::fingerprint(&mut *g, &gx_prog::spell::tally::Clamp::MASKED);
     let saved = g.header.rng;
     g.header.rng = saved.map(|_| 0);
-    let masked = gx_core::control::loops::fingerprint(&mut *g);
+    let masked =
+        gx_core::control::loops::fingerprint(&mut *g, &gx_prog::spell::tally::Clamp::MASKED);
     g.header.rng = saved;
     Sample {
         candidate,

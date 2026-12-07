@@ -1,0 +1,69 @@
+# A cost that discards or exiles a card, or taps a creature, can make X a number
+# of that object (CR 400.7j, 602.2b): "discard a creature card: you gain life
+# equal to its mana value", "exile a creature card from your graveyard: you
+# gain life equal to its power", "tap an untapped creature you control: you
+# gain life equal to its power". The number is the object's as it was paid:
+# the card in hand has mana value 3 and power 2, so a wrong number shows.
+scenario x-is-the-paid-cards-or-tapped-creatures-number
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag activate cost multiplayer
+def "Pit Engine" artifact activated {0} "GAIN_LIFE ctx.controller, ctx.x; RET" cost discard 1 "creature" cost record-paid discard mana-value
+def "Yard Engine" artifact activated {0} "GAIN_LIFE ctx.controller, ctx.x; RET" cost exile-from-graveyard 1 "creature" cost record-paid exile-from-graveyard power
+def "Tap Engine" artifact activated {0} "GAIN_LIFE ctx.controller, ctx.x; RET" cost tap 1 "creature" cost record-paid tap power
+def "Stout Mule" creature cost {3} 2/5
+
+[setup]
+card p1 battlefield "Pit Engine" as @pit
+card p1 battlefield "Yard Engine" as @yard
+card p1 battlefield "Tap Engine" as @tap
+card p1 hand "Stout Mule" as @held
+card p1 graveyard "Stout Mule" as @buried
+card p1 battlefield "Stout Mule" as @mule
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The card in hand: its mana value, 3, not its power.
+[actions]
+p1 activate @pit
+p1 choose @held
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @held graveyard
+life p1 43
+
+# The card in the graveyard: its power, 2.
+[actions]
+p1 activate @yard
+p1 choose @buried
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @buried exile
+life p1 45
+
+# The tapped creature: its power, 2, and it stays on the battlefield.
+[actions]
+p1 activate @tap
+p1 choose @mule
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mule battlefield
+life p1 47

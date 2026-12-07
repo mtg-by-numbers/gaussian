@@ -1,10 +1,10 @@
 # Articles
 
-Thirty-six articles for readers outside the project, in five sections. The first argues
-for the design against the alternatives; the second is *Building a bot*, a series in fifteen
+Twenty-four articles for readers outside the project, in five sections. The first argues
+for the design against the alternatives; the second is *Building a bot*, a series in fourteen
 parts on how the bots are built: search, its cost, what a position is worth, and nets; the
-third is how the code gets built; the fourth explains parts of the engine, and each of those
-will move into its design doc; the fifth is a series in three parts on talking to, using and
+third is how the code gets built; the fourth is how the rules are proved, with pointers to the
+worked examples that moved into the design docs; the fifth is a series in three parts on talking to, using and
 extending the engine.
 
 ## Why this design
@@ -17,7 +17,7 @@ extending the engine.
 
 ## Bot development
 
-*Building a bot*, a series in fifteen parts: how a bot looks ahead, what that costs, what a
+*Building a bot*, a series in fourteen parts: how a bot looks ahead, what that costs, what a
 position is worth, and how a net plugs in.
 
 6. [How a search looks ahead](13-search-primer.md): a bot plays many futures in its head and keeps the best; here is how, in a four-player game.
@@ -33,37 +33,32 @@ position is worth, and how a net plugs in.
 16. [Cheaper decisions, same games](23-cheaper-decisions.md): a decision cut from about 20,500 instructions to 14,900, and every game played exactly as before.
 17. [Cheaper decisions, same games, part 2](27-cheaper-decisions-2.md): nine more exact cuts, and the biggest waste was asking a bot to choose when it had one choice.
 18. [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md): four more exact cuts, two on the search seat and two on a plain decision.
-19. [Nets that plug in](34-nets-plug-in.md): one position followed from the engine to the number the search uses, worked by hand.
-20. [First trained nets](35-first-trained-nets.md): three traps in play, a two-round Commander loop, and where the single-core CPU went.
+19. [First trained nets](35-first-trained-nets.md): three traps in play, a two-round Commander loop, and where the single-core CPU went.
 
 ## How it is built
 
-21. [Building with agents](08-building-with-agents.md): the loop of briefs, gates, reviews and fix-forward, and what broke.
+20. [Building with agents](08-building-with-agents.md): the loop of briefs, gates, reviews and fix-forward, and what broke.
 
 ## How it works
 
-These explain one part each and will move into the design doc named.
+21. [Proving the rules](07-proving-the-rules.md): scenarios, the CR ledger and the static gate ([scenarios](../hld/16-scenarios.md), [compliance](../compliance.md)).
 
-22. [The crate map](00-series-map.md): the crates, build time against run time, one transition ([overview](../hld/00-overview.md)).
-23. [From Oracle text to bytes](02-oracle-text-to-bytes.md): the front end, one invented card end to end ([program and filters](../hld/02-ir-program-filters.md)).
-24. [What it lowers to](03-what-it-lowers-to.md): the program's records, ops and filters ([program and filters](../hld/02-ir-program-filters.md)).
-25. [One door](05-one-door.md): the store, `emit`, undo marks and the log ([store](../hld/01-store-identity-zones.md), [events](../hld/03-events-journal.md)).
-26. [Frames, not call stacks](06-frames.md): the control stack and resumable decisions ([control stack](../hld/04-control-stack.md)).
-27. [Proving the rules](07-proving-the-rules.md): scenarios, the CR ledger and the static gate ([scenarios](../hld/16-scenarios.md), [compliance](../compliance.md)).
-28. [A reference server](11-anatomy-of-a-reference-server.md): the server's pieces and one answer through the code ([wire protocol](../hld/17-wire-protocol.md)).
-29. [Filters](16-filters.md): how the engine checks "target creature an opponent controls" and its kin, what a check costs, why 120 cards are refused, and the three-phase plan ([program and filters](../hld/02-ir-program-filters.md)).
-30. [How a filter is lowered](21-lowering-a-filter.md): one filter from card text to the compiled inline record, stage by stage, and what each stage refuses.
-31. [Cards with more than one face](18-card-layouts.md): transform, modal, Adventure, split, sagas, rooms and kin: which face shows in each zone, and what is on main versus designed.
-32. [Continuous effects](20-layers-copy-grants.md): the layers, copy effects and granted abilities, traced through one object ([layers](../hld/06-layers.md), [copy and faces](../hld/11-copy-faces.md)).
-33. [What happened this turn](22-history.md): where the engine keeps turn history, what it costs, when it clears and how a condition reads it.
+The other explainers of this section now live in their design docs, as worked examples:
+
+- [Build time and run time](../hld/00-overview.md#build-time-and-run-time): the crate tiers.
+- [One card to bytes](../hld/02-ir-program-filters.md#worked-example-one-card-to-bytes) and [lowering a filter](../hld/02-ir-program-filters.md#worked-example-lowering-a-filter): the front end and filters, with what is [built and open](../hld/02-ir-program-filters.md#filter-capacity-built-and-open).
+- [One door, one cast](../hld/03-events-journal.md#worked-example-one-door-one-cast) and [what happened this turn](../hld/03-events-journal.md#worked-example-what-happened-this-turn): the store, `emit`, undo marks and turn history.
+- [A cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision): frames, not call stacks.
+- [Six effects on one creature](../hld/06-layers.md#worked-example-six-effects-on-one-creature) and [a card with more than one face](../hld/11-copy-faces.md#worked-example-a-card-with-more-than-one-face): layers, copies, grants and faces.
+- [The life of one answer](../hld/17-wire-protocol.md#worked-example-the-life-of-one-answer): the reference server.
 
 ## Working with the engine
 
 One way in per job, and the build profile each one uses.
 
-34. [Talking to the engine](31-talking-to-the-engine.md): what crosses the boundary (decisions, answers, seat views), sessions and seats, the messages, bots, nets and other engines.
-35. [Using the engine](32-using-the-engine.md): setup, the four build profiles, one command per job, run files and the repro kit.
-36. [Extending the engine](33-extending-the-engine.md): a card through the front end, a rule with a scenario and a mutant, the IR, a bot, and the pull request path.
+22. [Talking to the engine](31-talking-to-the-engine.md): what crosses the boundary (decisions, answers, seat views), sessions and seats, the messages, bots, nets and other engines.
+23. [Using the engine](32-using-the-engine.md): setup, the four build profiles, one command per job, run files and the repro kit.
+24. [Extending the engine](33-extending-the-engine.md): a card through the front end, a rule with a scenario and a mutant, the IR, a bot, and the pull request path.
 
 Articles link gaussian's docs and gorge's source at pinned commits, so a link shows the
 text the article was written against; numbers in them are as of those commits.

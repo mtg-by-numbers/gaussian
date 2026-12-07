@@ -75,14 +75,14 @@ impl SeatCheck {
     /// `SEAT_STATUS` (a seat that has left the game takes no action); every
     /// built check also reads `GAME` (`seat_bits` reads `n_seats`, and
     /// `CommanderDamage` also reads the format row's threshold, 903.12h; F15):
-    /// `Life` reads `LIFE | GAME`, `DrewEmpty` reads `GAME`, `Poison` reads
+    /// `Life` reads `LIFE | GAME`, `DrewEmpty` reads `GAME | SEAT_MARKS`, `Poison` reads
     /// `SEAT_COUNTERS | GAME`, `CommanderDamage` reads `CMDR_DAMAGE | GAME`;
     /// `TeamLife` and `TeamPoison` are not built.
     pub const fn reads(self) -> FacetSet {
         facet::SEAT_STATUS
             | match self {
                 SeatCheck::Life => facet::LIFE | facet::GAME,
-                SeatCheck::DrewEmpty => facet::GAME,
+                SeatCheck::DrewEmpty => facet::GAME | facet::SEAT_MARKS,
                 SeatCheck::Poison => facet::SEAT_COUNTERS | facet::GAME,
                 // The threshold is the format row's (903.12h; F15).
                 SeatCheck::CommanderDamage => facet::CMDR_DAMAGE | facet::GAME,
@@ -104,7 +104,8 @@ pub const SEAT_INPUTS: FacetSet = facet::LIFE
     | facet::SEAT_STATUS
     | facet::CMDR_DAMAGE
     | facet::GAME
-    | facet::DESIGNATION;
+    | facet::DESIGNATION
+    | facet::SEAT_MARKS;
 
 /// Poison counters at which a player loses (CR 704.5c).
 pub const POISON_LOSS: u16 = 10;
@@ -309,6 +310,11 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     };
     let types = chars::types(&e);
     let mut b = 0u32;
+    // CR 110.4c: a permanent that loses all its permanent types stays a
+    // permanent; engine point puts it into its owner's graveyard instead.
+    if gx_state::mutant::on("typeless-permanent-leaves") && types & ty::PERMANENT == 0 {
+        b |= 1 << obj::TOUGHNESS;
+    }
     // CR 702.12b: lethal and deathtouch damage destroy, which an
     // indestructible permanent ignores; 0 toughness is no destroy (704.5f).
     let indestructible = chars::has(&e, chars::kw::INDESTRUCTIBLE);
@@ -512,7 +518,8 @@ fn refresh_objects(
         chars: &*r.parts.chars,
         // `act_sets::try_classify` reads the granted abilities (CR 113.10a).
         chars_spill: &*r.parts.chars_spill,
-        ce_entries: &[],
+        // The world rule reads the records that grant the supertype (CR 704.5k).
+        ce_entries: &*r.parts.ce_entries,
         trig_index: &[],
         // `act_sets::try_classify` reads a copy's face (CR 707.2).
         ce_orders: &*r.parts.ce_orders,
@@ -603,7 +610,7 @@ fn refresh_objects(
         live |= 1 << obj::LEGEND;
     }
     if world {
-        live = world::refresh(r.facts, &v, sc, (lay, live))?;
+        live = world::refresh(r.facts, &v, r.prog, sc, (lay, live))?;
     }
     let summary = (u32::from(cmdr_ret) << obj::COMMANDER_RETURN) | obj_summary(sc, lay, live);
     Ok((summary, tested))

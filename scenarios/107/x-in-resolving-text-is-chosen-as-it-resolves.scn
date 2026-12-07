@@ -1,7 +1,7 @@
 # "You may tap X untapped Myr you control. If you do, this creature gets +X/+0
 # and deals X damage": X appears in the text, not in a cost, and is not defined,
 # so its controller chooses it as the ability resolves (CR 107.3f). The real
-# card's controller taps one of two Myr, so X is 1 for the pump and the damage
+# card's controller picks one of two Myr from one list, so X is 1 for the pump and the damage
 # alike (CR 107.3i): power 4 becomes 5, and the defending seat loses 1.
 scenario x-in-resolving-text-is-chosen-as-it-resolves
 cites 107.3f
@@ -42,10 +42,13 @@ p4 pass
 
 [expect]
 decision p1 choose
+offered choose @s1
+offered choose @s2
+not-offered choose @big
 
 [actions]
-p1 choose yes
-p1 choose no
+p1 choose @s1
+p1 choose done
 
 [expect]
 power @big 5

@@ -1,0 +1,43 @@
+# "Abilities that trigger when an enchanted permanent leaves the battlefield
+# can find the new object that each Aura enchanting that permanent became in
+# its owner's graveyard if it was put into that graveyard at the same time the
+# enchanted permanent left the battlefield" (CR 400.7f, first sentence). A
+# sweeper destroys every permanent in one move, so the host and its Aura reach
+# the graveyard together (no state-based action puts the Aura there), and the
+# Aura's own trigger returns the card it became there to its owner's hand.
+scenario an-aura-trigger-finds-its-new-object-when-the-host-leaves-with-it
+cites 400.7f
+source cr-rule 400.7f
+seats 2
+format duel
+tag trigger attach zone
+def "Field Hound" creature cost {0} 2/2
+def "Homing Mantle" enchantment aura cost {0} target creature triggered dies from "attached" "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; MOVE r0, #1, #0; NEXT #1; BATCH_CLOSE; RET" filter "in-graveyard source-card"
+def "Clean Sweep" sorcery cost {0} filter "creature" filter "enchantment" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; FOR_EACH_OBJ r0, #65, #3; SET_ADD s0, r0, #0; NEXT #0; MOVE_SET s0, #3, #1; RET"
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Homing Mantle" attached @host as @mantle
+card p1 hand "Clean Sweep" as @sweep
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+
+[expect]
+zone @host graveyard
+zone @mantle graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @mantle hand
+count p1 hand 1

@@ -32,30 +32,7 @@ run look-back, `emit` and after-write ([D4](00-decisions.md)).
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph prog["program"]
-    RD[("replacement<br/>definitions")]
-  end
-  subgraph state["gx-state"]
-    ST[("store<br/>shields")]
-    EM["emit"]
-  end
-  subgraph view["gx-view"]
-    RI[("repl_index<br/>in derived")]
-  end
-  subgraph core["gx-core"]
-    OP["op"] --> ACT["act"]
-    ACT -->|"1 probe"| RI
-    ACT -->|"entries apply"| RF["Replace frame"]
-    RF -->|"entry routine"| ACT
-    ACT -->|"2 final events"| EM
-    ACT -->|"3 observe"| TR["trigger"]
-  end
-  RD --> RI
-  ST --> RI
-  EM --> ST
-```
+![How act probes repl_index, runs entries in a Replace frame and emits final events](img/07-repl-context.svg)
 
 `gx-core::replace` owns the probe, the `Replace` frame and the entry routines;
 `gx-view` derives `repl_index` from the program and the store. Shields are
@@ -66,29 +43,7 @@ construction.
 
 ### Flow
 
-```mermaid
-flowchart TB
-  OP["op at pc"] --> ACT["act(batch)"]
-  ACT --> NX{"next member?"}
-  NX -->|none| P2["phases 2 to 4<br/>of 03"]
-  NX -->|yes| K{"kind bit set?"}
-  K -->|no| NX
-  K -->|yes| PB["probe bucket"]
-  PB --> C{"candidates left?"}
-  C -->|none| NX
-  C -->|some| D{"choice needed?"}
-  D -->|yes| RF[("Replace frame:<br/>staged batch")]
-  RF --> SU(["suspend"])
-  SU -->|"apply(action)"| AP
-  D -->|no| AP["run entry routine"]
-  AP --> RS{"result"}
-  RS -->|modified| PB
-  RS -->|instead| CH["children join<br/>the batch"]
-  RS -->|"dropped"| NX
-  CH --> NX
-  P2 --> RT["result to op"]
-  SU -.->|"op restarts at pc"| OP
-```
+![The act loop over members and replacement entries, with the suspend and restart path](img/07-repl-flow.svg)
 
 Members are replaced in batch order, each to completion. A modified member
 is probed again with its applied set, so newly applicable entries appear
@@ -287,22 +242,7 @@ probe(E, applied):
 
 **Replace frame step** (CR 616.1):
 
-```mermaid
-flowchart TB
-  A[("candidate set")] --> B{"class can't present?"}
-  B -->|yes| X["event dropped"]
-  B -->|no| C["keep lowest<br/>replacement class"]
-  C --> D{"one, mandatory?"}
-  D -->|yes| F["apply entry"]
-  D -->|no| E["Choose decision"]
-  E --> F
-  F --> G{"routine result"}
-  G -->|modified| I["re-probe"]
-  G -->|instead| J["act per child"]
-  G -->|"skip or prevent"| K["drop, run riders"]
-  I -->|candidates| A
-  I -->|none| W["emit final event"]
-```
+![Choosing among replacement candidates: class filter, Choose decision, routine result, re-probe](img/07-repl-choice.svg)
 
 "Can't" wins over every replacement (CR 614.17c). The classes after it are
 control, copy, back face and other (CR 616.1b to 616.1e). A prevented event
@@ -312,20 +252,7 @@ set register must refuse `engine:set in a replacement`.
 
 **Decider** (CR 616.1):
 
-```mermaid
-flowchart TB
-  S["affected thing"] --> P{"a player?"}
-  P -->|yes| AP["that player"]
-  P -->|no| BF{"entering battlefield?"}
-  BF -->|yes| EC["entering controller"]
-  BF -->|no| HC{"has a controller?"}
-  HC -->|yes| CT["its controller"]
-  HC -->|no| OW["its owner"]
-  AP & EC & CT & OW --> MB{"several deciders?"}
-  MB -->|yes| SPL["one row each, sorted"]
-  MB -->|no| ONE["one decision"]
-  SPL --> APN["APNAP order"]
-```
+![Who decides a replacement: player, entering controller, controller or owner, then APNAP](img/07-repl-decider.svg)
 
 An object in a hidden zone has no controller, so its owner decides. The frame
 does not split one event: every staged row is its own sub-event with its own
@@ -382,21 +309,7 @@ the entering objects are not on the battlefield before the batch is written
 (CR 614.12); a thirty-third granter is a counted capacity stall, never a
 dropped grant.
 
-```mermaid
-flowchart LR
-  P["proposed batch"] --> H{"has_entries()?"}
-  H -->|no| C["no-listener test"]
-  H -->|yes| M{"a move of a card<br/>with an entry?"}
-  M -->|no| G{"a granter on<br/>the battlefield?"}
-  M -->|yes| S["stage the batch"]
-  G -->|no| C
-  G -->|yes| S
-  S --> R["entry rewrite:<br/>tapped bit, counter rows"]:::key
-  R --> O["own_first, then phase 1"]
-  E[("Program::entry")] -.-> M
-  E -.-> R
-  Y[("Program::entry_grants")] -.-> G
-```
+![The entering-the-battlefield test: no-listener path or staged batch with entry rewrite](img/07-repl-entry-rewrite.svg)
 
 A row that names the object a move makes (an Aura's `Attach`, an entry's
 `AddCounters`) reads the nearest `ZoneMove` of its slot before it
@@ -439,19 +352,7 @@ resolves, while a live permanent keeps its mark. One batch making several
 such entries asks its choices in APNAP order (CR 101.4), each move grouped
 with its own mark row.
 
-```mermaid
-flowchart LR
-  P["proposed batch"] --> M{"a move of a card<br/>with an entry?"}
-  M -->|no| C["no-listener test"]
-  M -->|yes| S["stage the batch,<br/>mark rows per flag"]:::key
-  S -->{"a mark that awaits<br/>an answer?"}
-  S -->|yes| F["Replace frame, step ENTRY:<br/>Choose TYPE / COLOUR"]:::key
-  F --> A["answer into the mark row"]
-  A --> F
-  S -->|no| O["own_first, then phase 1"]
-  F -->|no mark left| O
-  O --> W["emit: move, mark, counters"]
-```
+![The staged entering batch with a mark that awaits an answer in a Replace frame](img/07-repl-entry-choice.svg)
 
 Cost: an entry without the flags pays one flag test in the entry rewrite,
 and a batch with no staged mark never sees the entry stage.
@@ -483,8 +384,12 @@ amount lives in bits 16 to 23 of the 24-bit `CHOOSE` operand (8 bits, 0 meaning
 greedy apply for every non-split candidate), a contested finite shield with
 `m > 255` lists no amount codes and falls back to plain greedy apply or decline
 (counted 8-bit limit). Damage that
-can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
-`remaining` untouched.
+can't be prevented (CR 615.12) is a `DamageDealt` row whose `flags` bit 1
+(`DEALT_UNPREVENTABLE`) is set, staged by `DEAL_DAMAGE_UNPREVENTABLE`: each
+applicable prevention still applies once (the applied set, CR 615.12a), a
+shield stages a `ShieldUse` with `b = 0` and leaves `remaining` untouched, a
+static prevention changes nothing, and the row is dealt in full. A use that
+prevented nothing triggers no "damage is prevented" watcher (CR 615.13).
 
 **Body shield rows** (D-M1S-3; CR 614.1, 615.1): a replacement or prevention
 effect created by a resolving spell or ability is staged by the `SHIELD` op
@@ -620,8 +525,8 @@ prevention effect that is always on, so it is not an index entry. Phase 1
 checks a `DamageDealt` row before its probe: a live damaged permanent whose
 `chars` protection byte names one of its live source's colours loses the row
 (result `PREVENTED`). It prevents all of the damage, so its place among the
-other effects (616.1) cannot change the outcome; "can't be prevented"
-(614.17) is not built. Cost: one `chars` byte per damage row probe, and the
+other effects (616.1) cannot change the outcome; damage that can't
+be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
 source's colours only when that byte is set. A departed source's last known
 colours are not read.
 
@@ -637,17 +542,7 @@ colours are not read.
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Absent
-  Absent --> Live: source enters zone
-  Absent --> Live: shield created
-  Live --> Live: chars change
-  Live --> Spent: shield used
-  Live --> Absent: source leaves
-  Live --> Absent: duration ends
-  Spent --> Absent: next pull
-```
+![Life of a replacement entry: absent, live, spent](img/07-repl-shield-life.svg)
 
 An entry's presence depends only on the source's zone, abilities and phasing
 (CR 614.4), or on a shield row. **Quiet refresh:** a stale index keeps its
@@ -668,14 +563,7 @@ built (and whether the game's commander test is unchanged since), whether a
 slot that is or was a source is dirty or owed, and whether only the shield
 rows moved.
 
-```mermaid
-flowchart TD
-  Q{{"quiet test fails"}} --> A{"never built, rebuild owed,<br/>or commander test changed?"}
-  A -->|yes| F["Full: zero the region,<br/>visit every slot and shield row"]
-  A -->|no| B{"a source slot<br/>dirty or owed?"}
-  B -->|yes| S["Slots: update the kept source set<br/>for those slots, write entries again"]
-  B -->|no| H["Shields: keep slot entries,<br/>write the shield tail again"]
-```
+![Which part of repl_index is rebuilt: Full, Slots or Shields](img/07-repl-rebuild.svg)
 
 The kept words are what make the two cheaper forms possible. They sit in the
 top five bucket sets (ids 123 to 127, which no bucket key uses): the
@@ -739,13 +627,7 @@ tested commanders). **Slots** costs O(sources + S/64) and never O(S);
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge status of CR 614, 615, 616 ids (64 ids)"
-  x-axis ["follows", "partial", "not-impl", "unknown", "no row"]
-  y-axis "rule ids" 0 --> 40
-  bar [38, 6, 2, 15, 3]
-```
+![One square per gorge rule id over CR 614 to 616, coloured by status.](img/07-gorge-cr614.svg)
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|

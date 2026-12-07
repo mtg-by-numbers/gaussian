@@ -189,6 +189,9 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
             };
             (layer::L4, op, u64::from(ty), 0, 0)
         }
+        // `AddTypes` reads bits 16..24 of its `arg` as supertypes (the walk's
+        // 24-bit field, CR 613.1d).
+        LayerOp::AddSupertypes(s) => (layer::L4, Op::AddTypes, u64::from(s) << 16, 0, 0),
         LayerOp::SetTypes(_) if m == Mutation::SubtypeEffectsDropped => return None,
         LayerOp::SetTypes(ty) => {
             let op = if w == Some(M::TypeSetAdds) {

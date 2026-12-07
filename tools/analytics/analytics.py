@@ -13,7 +13,7 @@ and the review reports (docs/reports/*.md).
   python3 -I tools/analytics/analytics.py backfill (--git-log [REV] | COMMIT ...)
         add a row per merge commit from git (`git log`, `git show`, `git ls-tree`, read only);
         a commit already in the file keeps its row and gains only a missing date or PR
-  python3 -I tools/analytics/analytics.py page      write docs/analytics.md and its charts
+  python3 -I tools/analytics/analytics.py page      write docs/analytics.md, docs/analytics/*.md and the charts
   python3 -I tools/analytics/analytics.py --check   exit 1 if the page or a chart is stale
   python3 -I tools/analytics/analytics.py support [OUT]
         per-card status rows (engine gaussian): carddb support shards under OUT/tree and the
@@ -524,7 +524,7 @@ def tiles(now, earlier):
     ]
     out = ['<div class="stats cols3">']
     for q, v, unit, change, href in items:
-        out.append(f'<a class="stat" href="#{href}"><span class="stat-q">{q}</span>'
+        out.append(f'<a class="stat" href="{HOME[href]}#{href}"><span class="stat-q">{q}</span>'
                    f'<span class="stat-v">{v}</span><span class="stat-u">{unit}</span>'
                    f'<span class="stat-c">{change}</span></a>')
     out.append("</div>")
@@ -624,7 +624,28 @@ def reach(cen):
     return out
 
 
+# The detail pages under docs/analytics/: file stem, page title, nav title. The summary page is
+# docs/analytics.md; each detail page holds whole sections of what the build measures.
+DETAIL = [("rule-ledger", "Analytics: the rule ledger", "Rule ledger"),
+          ("card-reach", "Analytics: card reach", "Card reach"),
+          ("bench-reviews", "Analytics: bench, reviews and merges", "Bench, reviews, merges")]
+DETAIL_DIR = os.path.join(ROOT, "docs", "analytics")
+# A tile on the summary page links to the section on its detail page.
+HOME = {"rule-ledger": "analytics/rule-ledger.html", "card-reach": "analytics/card-reach.html",
+        "bench": "analytics/bench-reviews.html", "reviews": "analytics/bench-reviews.html"}
+
+
+def detail_path(stem):
+    return os.path.join(DETAIL_DIR, stem + ".md")
+
+
 def text(data):
+    """The summary page: the newest row, the trend charts, and where each measure's detail is."""
+    return page_texts(data)["summary"]
+
+
+def page_texts(data):
+    """{"summary": text, stem: text of each detail page}, each without its provenance footer."""
     rows = data["rows"]
     now = rows[-1] if rows else None
     first = rows[0] if rows else None
@@ -634,10 +655,8 @@ def text(data):
            "data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the design is",
            "[analytics](hld/19-analytics.md).", ""]
     if not now:
-        return "\n".join(out + ["No rows yet: run `python3 -I tools/analytics/analytics.py snapshot`.", ""])
+        return {"summary": "\n".join(out + ["No rows yet: run `python3 -I tools/analytics/analytics.py snapshot`.", ""])}
     led, cen, bch, rev = now.get("ledger") or {}, now.get("census") or {}, now.get("bench") or {}, now.get("reviews") or {}
-    led0, cen0 = (first.get("ledger") or {}), (first.get("census") or {})
-    latest = rev.get("latest_main") or {}
     stamp = f"`{now['commit'][:7]}`" + (f", {now['date'][:16].replace('T', ' ')}" if now.get("date") else "")
     out += [f"Latest row: commit {stamp}; {len(rows)} row{'s' if len(rows) != 1 else ''} of history since "
             f"`{first['commit'][:7]}`.", "",
@@ -645,71 +664,93 @@ def text(data):
     out += tiles(now, rows[:-1])
     out += [""]
     out += table_fold(now, first)
-    out += ["## Rule ledger", "",
-            "A rule id follows only when a passing scenario cites it and a deliberately wrong engine fails",
-            "that scenario ([16](hld/16-scenarios.md)). The line is the history; the table splits today's",
-            "row by CR section.", "", "![CR ledger: rule ids that follow](img/analytics-ledger.svg)", ""]
+    out += ["## Trends", "",
+            "![CR ledger: rule ids that follow](img/analytics-ledger.svg)", "",
+            "![Card census: pool cards that lower and compile](img/analytics-census.svg)", "",
+            "## The measures", "",
+            "| Page | What it holds |", "|---|---|",
+            "| [Rule ledger](analytics/rule-ledger.md) | rule ids by status, and today's row split by CR section |",
+            "| [Card reach](analytics/card-reach.md) | pool cards that lower and compile, and every reason a card does not |",
+            "| [Bench, reviews and merges](analytics/bench-reviews.md) | instructions per unit, review findings, pull requests merged per day |",
+            ""]
+    out += ["## Keeping it current", "",
+            "```sh",
+            "python3 -I tools/analytics/analytics.py snapshot          # measure the tree, add its row, write these pages",
+            "python3 -I tools/analytics/analytics.py backfill --git-log  # a row per merge on main, from git (read only)",
+            "python3 -I tools/analytics/analytics.py --check            # the gate: these pages match the data",
+            "```", ""]
+
+    def head(title, what):
+        return [f"# {title}", "", f"{what} Part of [analytics](../analytics.md); the newest row is {stamp}.", ""]
+
+    ledger = ["# Analytics: the rule ledger", "",
+        "A rule id follows only when a passing scenario cites it and a deliberately wrong engine fails",
+        "that scenario ([16](../hld/16-scenarios.md)). The table splits today's row by CR section; the trend is on",
+        f"[analytics](../analytics.md#trends); the newest row is {stamp}.", ""]
+    ledger += ["## Rule ledger", ""]
     if led.get("sections"):
-        out += fold("Full numbers: rule ids by CR section", ["Section"] + STATUSES,
-                    [[f"{k}xx {SECTIONS.get(k, '')}"] + [num(led["sections"][k].get(st, 0)) for st in STATUSES]
-                     for k in sorted(led["sections"])])
-    out += ["## Card reach", ""] + reach(cen)
-    out += ["![Card census: pool cards that lower and compile](img/analytics-census.svg)", ""]
+        ledger += fold("Full numbers: rule ids by CR section", ["Section"] + STATUSES,
+                       [[f"{k}xx {SECTIONS.get(k, '')}"] + [num(led["sections"][k].get(st, 0)) for st in STATUSES]
+                        for k in sorted(led["sections"])])
+    reach_ = ["# Analytics: card reach", ""]
+    body = reach(cen)
+    body = [l.replace("](hld/", "](../hld/") for l in body]
+    reach_ += body[:-1] if body and body[-1] == "" else body
+    reach_ += ["", f"The trend is on [analytics](../analytics.md#trends); the newest row is {stamp}.", ""]
+    reach_ += ["## Card reach", ""]
     if cen.get("top"):
-        out += fold("Top refusing kinds, cards each refuses", ["Kind", "In rules text", "Cards"],
-                    [[f"`{k}`", KIND_WORDS.get(k, ""), num(n)] for k, n in cen["top"]])
+        reach_ += fold("Top refusing kinds, cards each refuses", ["Kind", "In rules text", "Cards"],
+                       [[f"`{k}`", KIND_WORDS.get(k, ""), num(n)] for k, n in cen["top"]])
     run = cen.get("run") or {}
     if run.get("sole"):
-        out += fold("Cards one gap unlocks (sole refusing kind)", ["Kind", "Cards"],
-                    [[f"`{k}`", num(n)] for k, n in run["sole"]])
+        reach_ += fold("Cards one gap unlocks (sole refusing kind)", ["Kind", "Cards"],
+                       [[f"`{k}`", num(n)] for k, n in run["sole"]])
     if run.get("compile"):
-        out += fold("Compile and engine refusals of lowered cards", ["Kind", "Cards"],
-                    [[f"`{k}`", num(n)] for k, n in run["compile"]])
+        reach_ += fold("Compile and engine refusals of lowered cards", ["Kind", "Cards"],
+                       [[f"`{k}`", num(n)] for k, n in run["compile"]])
     if run.get("kinds"):
-        out += ["### Every reason a card does not compile", "",
-                "Each reason with the step that refuses it and what it is in rules text where that is known.",
-                "*Cards* is the cards it refuses (a card lacking several kinds is counted under each); *Only",
-                "gap* is the cards on which it is the only one missing. The list holds kind names only; the",
-                "cards themselves are in the card release, not in this repository.", ""]
-        out += every_reason(run)
+        reach_ += ["### Every reason a card does not compile", "",
+                   "Each reason with the step that refuses it and what it is in rules text where that is known.",
+                   "*Cards* is the cards it refuses (a card lacking several kinds is counted under each); *Only",
+                   "gap* is the cards on which it is the only one missing. The list holds kind names only; the",
+                   "cards themselves are in the card release, not in this repository.", ""]
+        reach_ += every_reason(run)
+    bench_ = head("Analytics: bench, reviews and merges",
+                  "Instructions per unit, review findings and pull requests merged per day.")
     if bch.get("rows"):
         b0 = (first.get("bench") or {}).get("rows", {})
-        out += ["## Bench", "",
-                f"Instructions per unit from the committed baseline (commit `{bch.get('baseline', '')[:7]}`,"
-                f" {bch.get('backend')}); the [methods](bench/methods.md) page names each unit.", ""]
+        bench_ += ["## Bench", "",
+                   f"Instructions per unit from the committed baseline (commit `{bch.get('baseline', '')[:7]}`,"
+                   f" {bch.get('backend')}); the [methods](../bench/methods.md) page names each unit.", ""]
         r = bch["rows"]
         fmt = lambda v: num(round(v)) if v is not None else "n/a"  # noqa: E731
-        out += fold("Full numbers: instructions per unit", ["Bench", "Four seats", "Eight seats", "Four seats, first row"],
-                    [[name, fmt(r.get(name + '/4')), fmt(r.get(name + '/8')), fmt(b0.get(name + '/4'))]
-                     for name in KEY_BENCHES])
+        bench_ += fold("Full numbers: instructions per unit", ["Bench", "Four seats", "Eight seats", "Four seats, first row"],
+                       [[name, fmt(r.get(name + '/4')), fmt(r.get(name + '/8')), fmt(b0.get(name + '/4'))]
+                        for name in KEY_BENCHES])
     if rev:
         f = rev.get("findings") or {}
-        out += ["## Reviews", "",
-                "Findings filed in every [report](reports/README.md), by severity, and the latest review of main.", "",
-                "| Severity | Findings filed |", "|---|---:|"] + [f"| {s} | {num(f.get(s, 0))} |" for s in SEVERITIES] + [""]
+        latest = rev.get("latest_main") or {}
+        bench_ += ["## Reviews", "",
+                   "Findings filed in every [report](../reports/README.md), by severity, and the latest review of main.", "",
+                   "| Severity | Findings filed |", "|---|---:|"] + [f"| {s} | {num(f.get(s, 0))} |" for s in SEVERITIES] + [""]
         if latest:
-            out += [f"Latest review of main: [{latest['report']}](reports/{latest['report']}.md), filed {latest['filed']}:"
-                    f" {latest['blocker']} blockers, {latest['fix-soon']} fix-soon.", ""]
+            bench_ += [f"Latest review of main: [{latest['report']}](../reports/{latest['report']}.md), filed {latest['filed']}:"
+                       f" {latest['blocker']} blockers, {latest['fix-soon']} fix-soon.", ""]
     dated = [r for r in rows if r.get("date") and r.get("pr")]
-    out += ["## Merges per day", ""]
+    bench_ += ["## Merges per day", ""]
     if dated:
         days = {}
         for r in dated:
             days[r["date"][:10]] = days.get(r["date"][:10], 0) + 1
         table = [[d, n] for d, n in sorted(days.items())]
         if len(table) > 5:
-            out += fold("Full numbers: pull requests merged per day", ["Day", "Pull requests merged"], table)
+            bench_ += fold("Full numbers: pull requests merged per day", ["Day", "Pull requests merged"], table)
         else:
-            out += ["| Day | Pull requests merged |", "|---|---:|"] + [f"| {d} | {n} |" for d, n in table] + [""]
+            bench_ += ["| Day | Pull requests merged |", "|---|---:|"] + [f"| {d} | {n} |" for d, n in table] + [""]
     else:
-        out += ["No row carries a merge date and pull request yet; `backfill --git-log` adds them from main's", "merge commits.", ""]
-    out += ["## Keeping it current", "",
-            "```sh",
-            "python3 -I tools/analytics/analytics.py snapshot          # measure the tree, add its row, write this page",
-            "python3 -I tools/analytics/analytics.py backfill --git-log  # a row per merge on main, from git (read only)",
-            "python3 -I tools/analytics/analytics.py --check            # the gate: this page matches the data",
-            "```", ""]
-    return "\n".join(out)
+        bench_ += ["No row carries a merge date and pull request yet; `backfill --git-log` adds them from main's", "merge commits.", ""]
+    return {"summary": "\n".join(out), "rule-ledger": "\n".join(ledger), "card-reach": "\n".join(reach_),
+            "bench-reviews": "\n".join(bench_)}
 
 
 SNAPSHOT = "python3 -I tools/analytics/analytics.py snapshot"
@@ -737,14 +778,23 @@ def meta(data):
 
 
 def generate(data):
-    """({path: text} of the page and charts, {page: manifest entry})."""
+    """({path: text} of the pages and charts, {page: manifest entry})."""
     manifest.begin()
     w = manifest.wrap(data, manifest.rel(DATA), provenance)
     pics = picture(w["rows"])
     m = meta(data)
-    page = text(w).rstrip("\n") + "\n" + "\n".join(manifest.footer(m, "hld/spec/bench-manifest.json")) + "\n"
-    return ({PAGE: page, IMG["ledger"]: pics["ledger"], IMG["census"]: pics["census"]},
-            {manifest.rel(PAGE): manifest.entry(PAGE, "tools/analytics/analytics.py", page, m)})
+    texts = page_texts(w)
+    paths = {"summary": PAGE, **{stem: detail_path(stem) for stem, _, _ in DETAIL}}
+    out, entries = {}, {}
+    for key, path in paths.items():
+        if key not in texts:
+            continue
+        link = ("" if key == "summary" else "../") + "hld/spec/bench-manifest.json"
+        page = texts[key].rstrip("\n") + "\n" + "\n".join(manifest.footer(m, link)) + "\n"
+        out[path] = page
+        entries[manifest.rel(path)] = manifest.entry(path, "tools/analytics/analytics.py", page, m)
+    out.update({IMG["ledger"]: pics["ledger"], IMG["census"]: pics["census"]})
+    return out, entries
 
 
 def outputs(data):
@@ -753,6 +803,7 @@ def outputs(data):
 
 def write_page(data):
     out, entries = generate(data)
+    os.makedirs(DETAIL_DIR, exist_ok=True)
     for path, want in out.items():
         with open(path, "w") as f:
             f.write(want)
@@ -793,11 +844,19 @@ def check():
         problems += row_problems(r)
     if os.path.exists(DATA) and open(DATA).read() != dump(data):
         problems.append("analytics: docs/hld/spec/analytics.json is not in the writer's form; run the tool")
+    figure = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "ledger_figure.py"), "--check"],
+                            capture_output=True, text=True)
+    if figure.returncode:
+        problems.append(figure.stdout.splitlines()[0].replace("ledger_figure:", "analytics:", 1))
     out, entries = generate(data)
     for path, want in out.items():
         if not os.path.exists(path) or open(path).read() != want:
             problems.append(f"analytics: {os.path.relpath(path, ROOT)} is stale; run tools/analytics/analytics.py page")
     problems += [f"analytics: {x}" for x in manifest.stale(entries)]
+    bound = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "bound_numbers.py"), "--check"],
+                           capture_output=True, text=True)
+    if bound.returncode:
+        problems += [f"analytics: {x}" for x in bound.stdout.splitlines() if not x.startswith("bound_numbers: FAIL")]
     for p in problems:
         print(p)
     return 1 if problems else 0
@@ -817,8 +876,12 @@ def finish(data):
     with open(DATA, "w") as f:
         f.write(dump(data))
     write_page(data)
+    # the scenarios page's ledger figure draws the newest row (tools/site/ledger_figure.py)
+    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "ledger_figure.py"), "--write"], check=True)
     # the roadmap reads its ledger and census measures from the newest row
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "roadmap.py")], check=True)
+    # and prose pages quote them through <!--num ...--> markers (tools/site/bound_numbers.py)
+    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "bound_numbers.py"), "--write"], check=True)
 
 
 def snapshot(args):

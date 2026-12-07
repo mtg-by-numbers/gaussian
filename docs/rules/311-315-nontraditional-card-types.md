@@ -12,15 +12,7 @@ types beyond the type table. Mechanisms:
 
 ## Mechanism
 
-```mermaid
-stateDiagram-v2
-  [*] --> OutsideOrDeck: game start
-  OutsideOrDeck --> FaceUpCommand: put face up
-  FaceUpCommand --> FaceUpCommand: abilities function
-  FaceUpCommand --> FaceDown: leaves play
-  FaceDown --> OutsideOrDeck: new object
-  FaceUpCommand --> [*]: stays all game
-```
+![Flow for CR 311 from OutsideOrDeck to FaceDown: 3 boxes, coloured steps, decisions and stores.](img/311-315-nontraditional-card-types-1.svg)
 
 Planar and scheme decks, vanguards and conspiracies start outside the game or in
 their deck; a planeswalk, a scheme set in motion or the start of the game puts a
@@ -88,13 +80,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 311 to 315: gorge statuses per group"
-  x-axis ["311 planes", "312 phenomena", "313 vanguards", "314 schemes", "315 conspiracies"]
-  y-axis "rule ids" 0 --> 10
-  bar [7, 7, 7, 7, 9]
-```
+![Rule ids per group, coloured by gorge status: 311 planes 7, 312 phenomena 7, 313 vanguards 7, 314 schemes 7, 315 conspiracies 9.](img/311-315-nontraditional-card-types-2.svg)
 
 Every row gorge has here is partial (311), not-impl (312) or n/a (313 to 315);
 the bars count those rows, none of which follows.

@@ -74,7 +74,8 @@ pub(super) mod counters {
 }
 
 /// Whether a batch trigger on `on` carries an event group of objects
-/// (CR 603.2c): mirrors `gx-core::trigger::subject_of`.
+/// (CR 603.2c): mirrors `gx-core::trigger::subject_of`, and a damage row's
+/// source or recipient object (`gx-core::trigger::dmgtrig::subject`).
 fn carries_group(on: On) -> bool {
     match on {
         On::Enter
@@ -92,18 +93,22 @@ fn carries_group(on: On) -> bool {
         | On::TurnedFaceUp
         | On::Countered
         | On::PhasesOut
+        | On::Sacrifice
+        | On::Damage
         | On::Unattached => true,
         On::Step(_)
         | On::Draw
         | On::GainLife
         | On::LoseLife
-        | On::Damage
         | On::ManifestDread
         | On::RingTempts
         | On::Unblocked
         | On::BlockersDeclared
+        | On::BecomesTarget
         | On::ClassLevel
         | On::PlayerLoses
+        | On::DamagePrevented
+        | On::State
         | On::Chapter => false,
     }
 }
@@ -190,7 +195,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     let has_group = t.aim.filters.iter().any(|f| f.event_group);
     if has_group {
         let (raw_on, _) = trigger_on(&t.on, Mutation::None)?;
-        if !carries_group(raw_on) {
+        if !carries_group(raw_on) || (t.batch && matches!(raw_on, On::Damage)) {
             return Err(format!(
                 "not-impl: event-group requires a batch trigger with an object subject, not {:?} (CR 603.2c)",
                 t.on
@@ -465,4 +470,13 @@ pub(super) fn granted(
         ));
     }
     list.iter().map(|t| trigger_row(t, ids, m)).collect()
+}
+
+/// The tallies its trigger conditions compare (`Program::tally_clamp`).
+pub(super) fn tally_of(
+    conds: &std::collections::BTreeMap<u16, Cond>,
+) -> gx_prog::spell::tally::Clamp {
+    let mut all = gx_prog::spell::tally::Clamp::MASKED;
+    conds.values().for_each(|c| all.row(c));
+    all
 }

@@ -11,33 +11,12 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  subgraph plan[turn plan]
-    u[Untap] --> up[Upkeep] --> dr[Draw] --> m1[Main 1] --> cb[Combat steps] --> m2[Main 2] --> en[End] --> cl[Cleanup]
-  end
-  ins[AddStep inserts entries] -.-> plan
-  xt[AddTurn queue] -.-> next[next Turn]
-  cl --> next
-```
+![Flow for CR 500 from Untap to next Turn: 12 boxes, coloured steps, decisions and stores.](img/500-505-turn-beginning-main-1.svg)
 
 `AddStep` inserts a step or phase before or after a plan entry, and `AddTurn`
 queues extra turns, newest first (500.7).
 
-```mermaid
-flowchart TB
-  B["StepBegin"] --> E1["end expired effects"]
-  E1 --> TB{"which step?"}
-  TB -->|untap| T1["phase, day, untap"]
-  TB -->|draw| T2["active player draws"]
-  TB -->|"precombat main"| T3["Saga lore counters"]
-  TB -->|other| TR
-  T1 & T2 & T3 --> TR["beginning-of-step<br/>triggers"]
-  TR --> PR{"priority given?"}
-  PR -->|no| EN["StepEnd"]
-  PR -->|yes| P["Sba, TriggerOrder,<br/>Priority frames"]
-  P --> EN
-```
+![Flow for CR 500 from StepBegin to Sba, TriggerOrder, Priority frames: 10 boxes, coloured steps, decisions and stores.](img/500-505-turn-beginning-main-2.svg)
 
 `CeEnd` ends effects that last until this step (500.4). The turn-based actions
 are phasing (502.1), day and night (502.2), untapping (502.3), the draw (504.1)
@@ -106,17 +85,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 500 to 505: gorge statuses (of 42 ids)"
-  x-axis ["follows", "partial", "not-impl", "unknown", "n/a", "no row (titles)"]
-  y-axis "ids" 0 --> 42
-  bar [28, 2, 2, 2, 2, 6]
-```
+![CR 500 to 505: gorge statuses (of 42 ids): follows 28, partial 2, not-impl 2, unknown 2, n/a 2, no row (titles) 6.](img/500-505-turn-beginning-main-3.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`finishEnteredStep`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L121), [`step`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L740) | follows 28 of 36 rows, partial 2, not-impl 2, unknown 2 | Coverage rows: until-your-next-turn effects expire at the prior cleanup (500.4); an extra phase granted in the same step as an older grant skips its follow-up main (500.8); 500.10a not enforced. |
+| gorge | [`finishEnteredStep`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L121), [`step`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L740) | follows 28 of 36 rows, partial 2, not-impl 2, unknown 2, n/a 2 | Coverage rows: until-your-next-turn effects expire at the prior cleanup (500.4); an extra phase granted in the same step as an older grant skips its follow-up main (500.8); 500.10a not enforced. |
 | Forge | [`PhaseHandler.onPhaseBegin`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/phase/PhaseHandler.java#L240) | not established | A switch per phase runs turn-based actions and decides whether priority is given (`givePriorityToPlayer`); individual rules not traced. |
 | XMage | [`Turn.play`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/turn/Turn.java#L84) | not established | Phases are objects played in order; an end-turn request skips to the end phase. 7 cites across these groups. |
 | phase.rs | [`advance_phase`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/turns.rs#L234) | not established | The transition can pause for a choice and store its progress in the state; 29 cites across these groups. |

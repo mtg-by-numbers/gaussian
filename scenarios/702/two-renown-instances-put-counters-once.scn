@@ -1,0 +1,39 @@
+# A creature with two instances of renown has two triggers on combat damage to
+# a player, and each one has the intervening "if it isn't renowned" (CR 702.112c,
+# 608.2a). Both trigger while it is not renowned; the first to resolve puts its
+# counters and makes the creature renowned, and the second finds it renowned as
+# it resolves and does nothing: one set of counters, not two.
+scenario two-renown-instances-put-counters-once
+cites 702.112c 608.2a
+source cr-rule 702.112c
+seats 2
+format duel
+tag combat keyword trigger designation
+def "Twin Oath" creature 2/2 triggered combat-damage this "ADD_COUNTERS ctx.self, #1, #1; DESIGNATE ctx.self, #16, #0; RET" intervening renowned eq 0 triggered combat-damage this "ADD_COUNTERS ctx.self, #1, #1; DESIGNATE ctx.self, #16, #0; RET" intervening renowned eq 0
+
+[setup]
+card p1 battlefield "Twin Oath" as @twin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @twin p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+renowned @twin
+power @twin 3

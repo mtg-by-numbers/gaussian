@@ -27,6 +27,7 @@ fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
+        divided: None,
     };
     compile(&body, &Subtypes::default()).err()
 }
@@ -48,6 +49,7 @@ fn on(event: TriggerEvent) -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![gain()],
+            divided: None,
         },
     }
 }
@@ -77,6 +79,7 @@ fn counter_compiles(k: Counter, id: u8) {
             counter: k,
             count: Value::Fixed(1),
         }],
+        divided: None,
     };
     let c = compile(&body, &Subtypes::default()).expect("compiles");
     let w = assemble_text(&format!("ADD_COUNTERS ctx.self, #{id}, #1\nRET")).expect("ops");
@@ -230,6 +233,7 @@ fn unearth_compiles_and_kicked_only_targets_refuse_by_name() {
             to: Recipient::Target(0),
             amount: Value::Fixed(1),
         }],
+        divided: None,
     };
     let card = Card {
         types: vec![CardType::Instant],
@@ -256,17 +260,32 @@ fn the_event_subject_refuses_by_name() {
 // --- Enchant filter (D-FILT-1): CR 702.5a, 303.4a.
 
 #[test]
-fn an_enchant_filter_refuses_by_name() {
-    let card = Card {
+fn an_enchant_filter_compiles_to_the_aura_target_and_the_served_filter() {
+    let card = |abilities| Card {
         types: vec![CardType::Enchantment],
         subtypes: vec!["Aura".into()],
-        abilities: vec![Ability::Keyword(Keyword::EnchantWhere(Box::new(
-            Filter::Tapped,
-        )))],
+        abilities,
         ..Card::default()
     };
+    let tapped = card(vec![Ability::Keyword(Keyword::EnchantWhere(Box::new(
+        Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::Tapped]),
+    )))]);
+    let row = layout::compile(&tapped, &Subtypes::default()).unwrap();
+    // CR 303.4a: the spell's one target is the filter; 702.5a: the same one is served.
+    assert_eq!(row.targets.len(), 1);
+    let served = row.enchant_filter.as_ref().unwrap();
+    assert_eq!(&row.targets[0].filter, served);
+    assert_eq!(row.mech.attach, gx_compile::mech::attach::AURA);
+    // A restriction that is not an Aura's refuses by name.
+    let mut not_aura = tapped;
+    not_aura.subtypes.clear();
     assert_eq!(
-        layout::compile(&card, &Subtypes::default()).err(),
+        layout::compile(&not_aura, &Subtypes::default()).err(),
         want("engine:enchant filter")
     );
+    // A filter reading the Aura's own source refuses by name.
+    let own = card(vec![Ability::Keyword(Keyword::EnchantWhere(Box::new(
+        Filter::SameObject(ObjRef::Source),
+    )))]);
+    assert!(layout::compile(&own, &Subtypes::default()).is_err());
 }

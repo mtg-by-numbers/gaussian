@@ -51,6 +51,10 @@ group! {
     /// sorcery-timing window, never a flash permission (CR 601.3e, 702.8a).
     /// Engine point `flashback-ignores-flash-permission`.
     FlashbackIgnoresFlashPermission,
+    /// A reduction counting the permanents that pass a filter ("if an
+    /// opponent controls three or more creatures") counts every permanent
+    /// (CR 601.2f, 118.7a). Engine point `filtered-count-ignores-filter`.
+    FilteredCountIgnoresFilter,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -72,6 +76,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::FlashbackIgnoresFlashPermission,
         "flashback-ignores-flash-permission",
+    ),
+    (
+        M::FilteredCountIgnoresFilter,
+        "filtered-count-ignores-filter",
     ),
 ];
 
@@ -121,7 +129,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AltListingTapIgnoresMana,
         &["601.2f"],
-        &["a-spell-payable-only-by-its-alternative-cost-is-listed"],
+        &[
+            "a-spell-payable-only-by-its-alternative-cost-is-listed",
+            "a-cost-tapping-three-lands-needs-a-set-that-leaves-the-mana",
+        ],
     ),
     (
         M::FlashForSurchargeUnpaid,
@@ -154,6 +165,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.3e"],
         &["a-flash-permission-reaches-a-flashback-cast"],
     ),
+    (
+        M::FilteredCountIgnoresFilter,
+        &["601.2f"],
+        &["a-spell-costs-less-while-an-opponent-controls-creatures"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -185,6 +201,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::FlashbackIgnoresFlashPermission,
         "gx-core::control::cast::origin",
     ),
+    (M::FilteredCountIgnoresFilter, "gx-core::control::cast::affinity"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

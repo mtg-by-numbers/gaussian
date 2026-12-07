@@ -133,18 +133,23 @@ impl Exec<'_> {
         // A hand choice is one seat's own cards, never an APNAP round. The
         // seat operand's count word (gx-compile `put_from_hand`): `n` in bits
         // 8-12, "up to" in bit 13, the graveyard in bit 14; a word of 0 is
-        // one card "you may" choose or not (CR 608.2d). A chooser with fewer
+        // one card "you may" choose or not, "up to" alone any number
+        // (CR 608.2d). A chooser with fewer
         // candidates than `n` picks them all (CR 609.3).
         if from_hand {
             let word = s >> 8;
             let seat = Self::seat(g, s & 0xFF, pc, op)?;
             let n = (word & 0x1F) as u8;
             let (min, max) = match (n, word & 0x20 != 0) {
-                (0, _) => (0, 1),
+                // "Up to" with no count is any number of the candidates.
+                (0, true) => (0, u8::MAX),
+                (0, false) => (0, 1),
                 (n, true) => (0, n),
                 (n, false) => (n, n),
             };
-            let zone = if word & 0x40 != 0 {
+            let zone = if word & 0x80 != 0 {
+                kind::SET_ZONE
+            } else if word & 0x40 != 0 {
                 kind::GRAVE_ZONE
             } else {
                 kind::HAND_ZONE
@@ -255,6 +260,7 @@ impl Exec<'_> {
                 let mut c = gx_view::chars::candidate(prog, &e, o, f, r.slots.get(si));
                 // CR 122.1: the count of counters on the live object.
                 gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+                gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
                 pf::test(f, &c, &cx)
             }));
         }

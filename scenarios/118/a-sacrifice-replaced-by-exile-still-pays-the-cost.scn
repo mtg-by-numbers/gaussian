@@ -1,0 +1,32 @@
+# If a cost is modified by a replacement effect, the cost is still considered
+# paid (CR 118.11). A real enchantment ("If a card or token would be put into
+# a graveyard from anywhere, exile it instead", Oracle id
+# 087f9ad7-e74f-40e2-8102-1ed2925d0418) replaces the graveyard move of a real
+# artifact's sacrifice cost ("Sacrifice a creature: Add {C}{C}.", Oracle id
+# 4d18bcba-a346-445e-a182-6cc30b7e066d) with exile: the creature is exiled,
+# the cost is still paid, and the mana is added.
+scenario a-sacrifice-replaced-by-exile-still-pays-the-cost
+cites 118.11
+source cr-rule 118.11
+seats 2
+format duel
+tag activate cost replacement oracle
+def "Quiet Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Ash Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quiet Rest" as @rest
+card p1 battlefield "Ash Altar" as @altar
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @altar sacrifice @bear
+
+[expect]
+zone @bear exile
+pool p1 2

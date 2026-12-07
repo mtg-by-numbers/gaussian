@@ -24,6 +24,9 @@ group! {
     /// The cards drawn this way are the planned draws, not the cards that
     /// arrived (CR 121.4, 608.2c).
     DrawReadsPlanned,
+    /// The power of a creature a move exiled is read after the move, from the
+    /// exiled card, not as it last existed on the battlefield (CR 608.2h).
+    MoveReadsAfterMove,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -47,6 +50,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DrawReadsPlanned,
         &["608.2h"],
         &["a-draw-for-each-card-drawn-this-way"],
+    ),
+    (
+        M::MoveReadsAfterMove,
+        &["608.2h"],
+        &["a-pumped-target-exiled-reads-the-pump-this-way"],
     ),
 ];
 
@@ -76,6 +84,10 @@ impl Hooks for M {
             M::DrawReadsPlanned => Some(t.replace(
                 "MAX r0, r0, #0; DRAW ctx.controller",
                 "LOAD r0, #3; DRAW ctx.controller",
+            )),
+            M::MoveReadsAfterMove => Some(t.replace(
+                "FOR_EACH_IN r1, s0, #6; GET r2, r1, #1; NEXT #3; MOVE_SET s0, #5, #3;",
+                "MOVE_SET s0, #5, #3; FOR_EACH_IN r1, s0, #7; GET r2, r1, #1; NEXT #4;",
             )),
         }
     }

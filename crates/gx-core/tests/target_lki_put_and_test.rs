@@ -473,6 +473,7 @@ fn destroy_then_test_tapped_reads_target_lki() {
                 otherwise: Vec::new(),
             },
         ],
+        divided: None,
     };
 
     for tapped in [true, false] {
@@ -517,6 +518,7 @@ fn bounce_animated_permanent_then_test_creature_reads_target_lki() {
                 otherwise: Vec::new(),
             },
         ],
+        divided: None,
     };
 
     let book = Book::from_body(&body, &ONE_BF_OBJECT);

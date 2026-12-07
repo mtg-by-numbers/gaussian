@@ -1,0 +1,43 @@
+# A real instant (Oracle id f1ba56e3-3d09-4610-88e7-8681b5736105): "deals 5
+# damage to target white or blue creature. The damage can't be prevented."
+# p2's creature (Oracle id 307421ed-aa59-4518-a0eb-689c60d7b709, a white
+# creature) has "prevent all damage that would be dealt to this creature". An ordinary damage
+# event is prevented and the creature lives; the spell's damage is dealt in
+# full, though the prevention effect applies to it, and the creature is
+# destroyed (CR 615.12, 615.12a).
+scenario a-real-spell-whose-damage-cant-be-prevented-ignores-a-prevention-effect
+cites 615.12 615.12a
+source cr-rule 615.12
+seats 2
+format duel
+tag replace damage oracle
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+def "Fire Burst" oracle f1ba56e3-3d09-4610-88e7-8681b5736105
+def "Pale Claw" oracle 307421ed-aa59-4518-a0eb-689c60d7b709
+
+[setup]
+card p1 battlefield "Rune Brace" as @urn
+card p2 battlefield "Pale Claw" as @claw
+card p1 hand "Fire Burst" as @burst
+mana p1 {1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @urn @claw 5
+
+[expect]
+zone @claw battlefield
+damage @claw 0
+
+[actions]
+p1 cast @burst target @claw
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+events DamageDealt 1
+zone @claw graveyard

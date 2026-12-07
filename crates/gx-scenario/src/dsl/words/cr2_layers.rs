@@ -3,7 +3,7 @@
 //! `eot`, as an effect its spell makes until end of turn (CR 611.2).
 //!
 //! `set-pt P/T SCOPE`, `switch-pt SCOPE`, `colour-set C... SCOPE`,
-//! `colour-add C... SCOPE`, `add-type TYPE SCOPE`, `set-type TYPE SCOPE`, `lose-abilities SCOPE`,
+//! `colour-add C... SCOPE`, `add-type TYPE SCOPE`, `add-supertype SUPERTYPE SCOPE`, `set-type TYPE SCOPE`, `lose-abilities SCOPE`,
 //! each optionally ending `eot`; `copy-of INDEX [eot]` (the def's first target
 //! becomes a copy of target INDEX, CR 707.2, 613.1a); `cda-set-pt P/T`,
 //! `cda-colour C...` and
@@ -35,6 +35,8 @@ pub enum LayerOp {
     AddTypes(u16),
     /// `set-type`: the card types become these (CR 205.1a).
     SetTypes(u16),
+    /// `add-supertype`: add these supertype bits (CR 205.4, 613.1d).
+    AddSupertypes(u8),
     /// `lose-abilities` (CR 113.10, 613.1f).
     LoseAll,
     /// `copy-of`: the affected object becomes a copy of its target `index`,
@@ -140,6 +142,13 @@ fn add_type(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     };
     push(d, LayerOp::AddTypes(1 << i), scope(c)?, false)
 }
+fn add_supertype(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let w = c.word("a supertype")?;
+    let Some(i) = crate::dsl::SUPERTYPES.iter().position(|t| *t == w) else {
+        return err(c.line, format!("add-supertype {w:?}"));
+    };
+    push(d, LayerOp::AddSupertypes(1 << i), scope(c)?, false)
+}
 fn set_type(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let w = c.word("a card type")?;
     let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == w) else {
@@ -228,6 +237,11 @@ pub const WORDS: &[Word] = &[
         name: "add-type",
         parse: add_type,
         help: "add-type TYPE SCOPE [eot]: add a card type (CR 205.1b)",
+    },
+    Word {
+        name: "add-supertype",
+        parse: add_supertype,
+        help: "add-supertype SUPERTYPE SCOPE [eot]: add a supertype (CR 205.4, 613.1d)",
     },
     Word {
         name: "set-type",

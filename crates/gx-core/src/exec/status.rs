@@ -25,7 +25,8 @@
 //! An object operand for `DESIGNATE`/`UNDESIGNATE` names an object
 //! designation: `OBJ_EXERT` the exerted bitmask (701.43a), `OBJ_MONSTROUS`
 //! the monstrous flag of the object's facts word (701.37b, D-ARCH1), or, for
-//! `UNDESIGNATE`, `OBJ_SUSPECT` the end of suspect (701.60a). Any other id
+//! `UNDESIGNATE`, `OBJ_SUSPECT` the end of suspect (701.60a), and
+//! `OBJ_RENOWNED` the renowned flag likewise (702.112b). Any other id
 //! (goaded, detained: nothing stores them) ends the routine
 //! [`ExecError::Unsupported`].
 //!
@@ -42,14 +43,14 @@ use gx_state::facts;
 use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::{self, ObjRef};
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
-    EXERT_LINK, OBJ_EXERT, OBJ_MONSTROUS, OBJ_SUSPECT, RING_LEVEL_LINK, RING_TEMPT_ACT,
+    EXERT_LINK, OBJ_EXERT, OBJ_MONSTROUS, OBJ_RENOWNED, OBJ_SUSPECT, RING_TEMPT_ACT,
     RING_TEMPT_STEP,
 };
 
@@ -118,8 +119,13 @@ impl Exec<'_> {
                     if op == Opcode::Designate && id as u8 == OBJ_EXERT {
                         return self.exert(g, x, v, pc);
                     }
-                    if id as u8 == OBJ_MONSTROUS {
-                        return self.monstrous(g, x, op == Opcode::Designate, pc);
+                    if id as u8 == OBJ_MONSTROUS || id as u8 == OBJ_RENOWNED {
+                        let des = if id as u8 == OBJ_MONSTROUS {
+                            designation::MONSTROUS
+                        } else {
+                            designation::RENOWNED
+                        };
+                        return self.flag_designation(g, x, des, op == Opcode::Designate, pc);
                     }
                     return Err(ExecError::Unsupported(op));
                 }
@@ -420,8 +426,8 @@ impl Exec<'_> {
     }
 
     /// `DESIGNATE seat, RING_TEMPT_STEP, emblem_card` (CR 701.54a, 701.54c):
-    /// creates The Ring emblem in the command zone if `seat` lacks one, then
-    /// increments its Ring tempt count via `LinkSet`.
+    /// creates The Ring emblem in the command zone on the seat's first tempt,
+    /// then designates the seat's `ring_level` fact one higher (D-ARCH1).
     fn ring_tempt_level<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -435,68 +441,51 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.need_flush(pc)?;
-        let existing = {
-            let r = g.regions();
-            let cmd = zone::command(r.n);
-            crate::marks::used_rows(r.links_free, r.links.len()).find_map(|i| {
-                let rec = r.links.get(i)?;
-                if rec.link != RING_LEVEL_LINK {
-                    return None;
-                }
-                let si = store::resolve(r.slots, ObjRef::from_u32(rec.owner))?;
-                r.slots
-                    .get(usize::from(si))
-                    .filter(|s| s.zone == cmd && s.owner() == seat)
-                    .map(|_| (rec.owner, rec.value))
-            })
-        };
-        let (emblem, next) = match existing {
-            Some((owner, val)) => (owner, val.saturating_add(1)),
-            None => {
-                let (slot, cmd) = {
-                    let r = g.regions();
-                    let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
-                        .ok_or(ExecError::Staging(pc))?;
-                    (slot, zone::command(r.n))
-                };
-                let ev = Event::zone_move(
-                    0,
-                    slot as u32 | u32::from(emblem_card) << 16,
-                    pack_dest(cmd, Pos::Top),
-                    Cause::Create,
-                )
-                .with_b(u32::from(emblem_card) | u32::from(seat) << 24);
-                self.stage(ev, pc)?;
-                self.flush::<J, L, G>(g, d, log, pc)?;
-                let inc = g.regions().slots.get(slot).map_or(0, |s| s.incarnation);
-                let o = ObjRef {
-                    slot: slot as u16,
-                    incarnation: inc,
-                }
-                .to_u32();
-                (o, 1)
-            }
-        };
-        let ev = Event::new(K::LinkSet, 0)
-            .with_a(emblem)
-            .with_b(u32::from(RING_LEVEL_LINK) | u32::from(next) << 16);
+        let level = crate::control::combat::require::ring_level(g, seat);
+        if level == 0 {
+            let (slot, cmd) = {
+                let r = g.regions();
+                let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
+                    .ok_or(ExecError::Staging(pc))?;
+                (slot, zone::command(r.n))
+            };
+            let ev = Event::zone_move(
+                0,
+                slot as u32 | u32::from(emblem_card) << 16,
+                pack_dest(cmd, Pos::Top),
+                Cause::Create,
+            )
+            .with_b(u32::from(emblem_card) | u32::from(seat) << 24);
+            self.stage(ev, pc)?;
+            self.flush::<J, L, G>(g, d, log, pc)?;
+        }
+        let next = level.saturating_add(1).min(u16::from(u8::MAX));
+        let ev = Event::new(K::Designate, 0)
+            .with_seat(seat)
+            .with_c(u32::from(gx_state::facts::id::RING_LEVEL) | u32::from(next) << 8);
         self.stage(ev, pc)
     }
 
-    /// `DESIGNATE obj, OBJ_MONSTROUS, value` / `UNDESIGNATE obj, OBJ_MONSTROUS`
-    /// (CR 701.37a, 701.37b): sets or clears the monstrous flag of a live
-    /// battlefield permanent in its facts word (`gx_state::facts::MONSTROUS`,
-    /// D-ARCH1). The value operand is ignored: the entry is a flag. A
+    /// `DESIGNATE obj, OBJ_MONSTROUS|OBJ_RENOWNED, value` / `UNDESIGNATE obj, ..`
+    /// (CR 701.37a, 701.37b, 702.112a, 702.112b): sets or clears the monstrous
+    /// or renowned flag of a live battlefield permanent in its facts word
+    /// (`gx_state::facts`, D-ARCH1). The value operand is ignored: the entry is
+    /// a flag. Engine point `renowned-not-designated`: the renowned write is
+    /// dropped. A
     /// permanent that is gone, phased out (CR 702.26b) or not on the
     /// battlefield is a no-op, as the store refuses a designation outside its
     /// zone.
-    fn monstrous<G: EmitStore + ?Sized>(
+    fn flag_designation<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         obj: u32,
+        des: u8,
         on: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
+        if des == designation::RENOWNED && gx_state::mutant::on("renowned-not-designated") {
+            return Ok(());
+        }
         let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };
@@ -515,12 +504,7 @@ impl Exec<'_> {
             .to_u32()
         };
         let k = if on { K::Designate } else { K::Undesignate };
-        self.stage(
-            Event::new(k, 0)
-                .with_a(target)
-                .with_c(u32::from(designation::MONSTROUS)),
-            pc,
-        )
+        self.stage(Event::new(k, 0).with_a(target).with_c(u32::from(des)), pc)
     }
 
     /// `DESIGNATE obj, OBJ_EXERT, seat` (CR 701.43, 701.43a): marks a live,

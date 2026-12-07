@@ -13,7 +13,9 @@ mod act_mode;
 mod legs;
 mod xtarget;
 pub(super) use legs::{announced, check_announced, check_untap, untap_leg};
-pub(crate) use legs::{is_half_life, leg, move_leg, self_leaving_last, yard_leg};
+pub(crate) use legs::{
+    is_half_life, leg, move_leg, move_set_reason, part_reason, self_leaving_last, yard_leg,
+};
 pub(super) use xtarget::{ability_targets, announces_x, modal_check, trigger_targets};
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
@@ -81,10 +83,12 @@ pub(super) fn targets(
 ) -> Result<Vec<spell::Target>, Refusal> {
     let mut out = Vec::with_capacity(ts.len());
     let (mut gift, mut kicked) = (false, false);
+    let moved = filter::move_forward_exclusions(ts);
+    let ts = moved.as_deref().unwrap_or(ts);
     for (k, t) in ts.iter().enumerate() {
         // CR 601.2c: "another target" names an earlier one.
         if filter::forward_ref(&t.filter, k) {
-            return Err("engine:filter same object".into());
+            return Err("engine:filter same object forward target".into());
         }
         let x = target(t, site, st)?;
         if x.kicked_only && site != Site::SpellTarget {
@@ -395,6 +399,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         return Err("engine:event group outside batch trigger".into());
     }
     check_gift_targets(b)?;
+    row.tally = r.tally;
     row.ops = r.ops;
     row.adds = r.adds;
     row.words = r.words;

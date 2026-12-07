@@ -123,7 +123,19 @@ fn census_ratchet() {
     let st = gx_compile::filter::Subtypes::default();
     for l in &cards {
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
-        match gx_compile::layout::compile_card(&faces, l.layout, &st) {
+        let levels: Vec<gx_compile::class::ClassBar> = l
+            .levels
+            .iter()
+            .map(|lv| gx_compile::class::ClassBar {
+                cost: lv.cost,
+                first: lv.first,
+            })
+            .collect();
+        let case = l.case.map(|m| gx_compile::case::CaseBar {
+            to_solve: m.to_solve,
+            solved_first: m.solved_first,
+        });
+        match gx_compile::layout::compile_lowered(&faces, l.layout, &levels, case, &st) {
             Ok(rows) => {
                 compiled += 1;
                 ids.insert(l.oracle_id.as_str());

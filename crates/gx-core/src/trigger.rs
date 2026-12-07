@@ -32,6 +32,8 @@ use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
 mod attack;
+pub(crate) mod becomes_target;
+pub use attack::observe_batch;
 mod carry;
 mod subject;
 use subject::{event_object, subject_of};
@@ -355,15 +357,34 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
                 EntryMatch::Leader(ctl) => {
                     // CR 603.2, 510.2: a per-recipient damage row's later
-                    // occurrence to the same recipient joins its leader.
-                    let cont = ev.kind == K::DamageDealt as u8
-                        && dmgtrig::continues(prog, (&e, i as u16), rows, ev, out);
+                    // occurrence to the same recipient joins its leader, and a
+                    // damage row's "that creature" is the object its entry tests
+                    // (CR 603.2, 120.3).
+                    let (cont, subject) = if ev.kind == K::DamageDealt as u8 {
+                        (
+                            dmgtrig::continues(prog, (&e, i as u16), rows, ev, out),
+                            if e.flags & flags::GROUP != 0 {
+                                dmgtrig::subject(prog, &e, ev)
+                            } else {
+                                at.subject
+                            },
+                        )
+                    } else if e.flags & flags::GROUP != 0
+                        && ev.cause == gx_state::event::emit::act_kind::BLOCKERS_DECLARED
+                        && gx_state::mutant::on("blocked-group-unnamed")
+                    {
+                        // Engine point (CR 509.3c, 603.2): the declaration of blockers
+                        // names no attacker for its group.
+                        (false, 0)
+                    } else {
+                        (false, at.subject)
+                    };
                     let m = Match {
                         entry: i as u16,
                         row: ri as u16,
                         from,
                         ctl: if cont { ctl | group::BATCH_CONT } else { ctl },
-                        subject: at.subject,
+                        subject,
                         amount: if back { carry::amount(g, &e, &at) } else { 0 },
                     };
                     out.push(m)?;
@@ -693,11 +714,11 @@ where
     {
         for i in bits(&idx.live()) {
             let e = idx.entry(i);
-            if e.flags & flags::STATE == 0 || on_stack(g, e.source, e.ability) {
+            if e.flags & flags::STATE == 0 || program::state_held(g, &e) {
                 continue;
             }
             let ctl = controller_of(g, &*d, &e);
-            if condition_holds(g, &*d, e.condition, ctl) {
+            if program::state_holds(g, &*d, pcx.prog, &e, ctl) {
                 m.push(Match {
                     entry: i as u16,
                     row: 0,

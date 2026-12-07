@@ -5,6 +5,10 @@ reviews and merges; worker agents write the code and docs. The method below hold
 long as three things do: agents work on disjoint files, a gate decides every merge, and
 an independent review reads every change after it lands.
 
+The article describes the first waves. Landing has moved on since: a pull request check (`pr`) and a merge
+queue batch gate (`gate`) replace the single strict-protection gate and the rebase loop below
+([23 merge queue](../hld/23-merge-queue.md), [AGENTS.md](../../AGENTS.md)).
+
 Sources: the merged pull requests, their bodies and handoffs, and the
 [dev agent feedback](../history/README.md).
 
@@ -68,7 +72,7 @@ agents kept going.
 | three agents in `derive` and `emit` at once | about 640 lines of conflicts between two designs | a fixed landing order, then a briefed integrator agent that edits files while the orchestrator drives git |
 | the report job (coverage, mutants) ran on every PR | it held both self-hosted runners; gates queued behind report-only work | [#226](https://github.com/mtg-by-numbers/gaussian/pull/226): report runs on main only, one run at a time |
 | a test race in the allocator pool tests | random red gates on every PR | [#208](https://github.com/mtg-by-numbers/gaussian/pull/208): serialize the pool tests |
-| a spec claim stronger than the math | "one changed row always changes the hash" is false for 128 bits into 64 | corrected to one changed 8-byte word in #209 ([One door](05-one-door.md)) |
+| a spec claim stronger than the math | "one changed row always changes the hash" is false for 128 bits into 64 | corrected to one changed 8-byte word in #209 ([events and journal](../hld/03-events-journal.md#worked-example-one-door-one-cast)) |
 | two agents picked the same self-generated id | a confusing PR trail | ids kept; uniqueness to be enforced when claims and leases arrive |
 | agents near their context limit | a resumed agent restarts at full context | wrap up with a handoff; unfinished items go to a new, re-briefed agent |
 | code written before the static gate | 165 baseline items at the pin | the ratchet admits it once; no PR may add a line ([Proving the rules](07-proving-the-rules.md)) |

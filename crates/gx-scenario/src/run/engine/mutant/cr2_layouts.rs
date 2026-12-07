@@ -214,9 +214,9 @@ impl super::hooks::Hooks for M {
         None
     }
 
-    fn row(self, d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
         // The sorcery face of a double-faced card reads as a creature.
-        if self == M::SpellFacesTurn && d.name == "Sorcery Side" {
+        if self == M::SpellFacesTurn && ctx.name == "Sorcery Side" {
             face.types = CREATURE;
             face.power = 7;
             face.toughness = 7;

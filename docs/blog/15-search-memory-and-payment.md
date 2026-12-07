@@ -1,6 +1,6 @@
 # What a search remembers, and how it pays
 
-*Building a bot · part 4 of 15*
+*Building a bot · part 4 of 14*
 
 
 A game tree search spends its budget learning which moves are good. This article asks
@@ -73,8 +73,10 @@ Every number names the commit it was measured at.
   [`autopay.rs:14-41`](https://github.com/mtg-by-numbers/gaussian/blob/b710c099d80b71d46ab21aecee1adb5826e2f397/crates/gx-core/src/control/cast/autopay.rs#L14-L41)).
 - The tree is a pure tree: two orders that reach one position are two nodes
   ([`tree.rs:43-46`](https://github.com/mtg-by-numbers/gaussian/blob/b710c099d80b71d46ab21aecee1adb5826e2f397/crates/gx-search/src/tree.rs#L43-L46)).
-- A 100-simulation searched decision costs about 0.10 G instructions on the four-seat
-  Commander roots, so one simulation is about 1 M
+- A 100-simulation searched decision cost about 0.10 G instructions on the four-seat
+  Commander roots when the note was written, so one simulation was about 1 M; the bench's
+  four-seat 100-simulation tree row now reads <!-- pin search_tree_cmdr_s100@4 now G3 -->0.045<!-- /pin --> G a decision and
+  <!-- pin search_tree_cmdr_s100@4 now M2/100 -->0.45<!-- /pin --> M a simulation (the newest baseline)
   ([`run.py:97-99`](https://github.com/mtg-by-numbers/gaussian/blob/b710c099d80b71d46ab21aecee1adb5826e2f397/tools/bench/run.py#L97-L99)).
 
 </details>

@@ -29,6 +29,7 @@ fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
+        divided: None,
     };
     compile(&body, &Subtypes::default()).err()
 }
@@ -157,6 +158,7 @@ fn play_from_top_refuses() {
     let spell = Ability::Spell(Body {
         targets: Vec::new(),
         effects: vec![change_effect(change)],
+        divided: None,
     });
     assert_eq!(face(spell), want("engine:m1p permit not built"));
 }
@@ -255,11 +257,12 @@ fn create_emblem_refuses() {
     assert_eq!(got, want("engine:m1p loyalty not built"));
 }
 
-/// `Effect::PutAttacking` (CR 508.4).
+/// `Effect::PutAttacking` (CR 508.4): built by the combat lane (M1P-10b),
+/// proven in `put_from_hand.rs`.
 #[test]
-fn put_attacking_refuses() {
+fn put_attacking_compiles() {
     let got = refusal(Effect::PutAttacking { from: Filter::Any });
-    assert_eq!(got, want("engine:m1p combat not built"));
+    assert_eq!(got, None);
 }
 
 /// `Effect::DieExileThisTurn` (CR 614.1a): built by the created lane (M1P-7).
@@ -271,11 +274,13 @@ fn die_exile_this_turn_compiles() {
 /// `Effect::ReturnAtNextEndStep` (CR 603.7, 610.3).
 #[test]
 fn return_at_next_end_step_refuses() {
+    // M1P-17a: built; a return of the source (no exile before it) refuses by
+    // its own name (`tests/delayed_return.rs` holds the proof).
     let got = refusal(Effect::ReturnAtNextEndStep {
         set: this(),
         under_owner: true,
     });
-    assert_eq!(got, want("engine:m1p delayed not built"));
+    assert_eq!(got, want("compile:return at next end step"));
 }
 
 /// `Effect::PreventToObject` and its `shield::PreventToObject` (CR 615.1a):
@@ -374,20 +379,52 @@ fn rows(r: Repl) -> Vec<gx_compile::replace::ReplDef> {
 /// `DAMAGE_DEALT` row, routine `MULTIPLY` by the factor.
 #[test]
 fn damage_multiply_compiles() {
-    let got = rows(Repl::DamageMultiply {
-        sources: Filter::Controller(Relation::You),
-        objects: Filter::Controller(Relation::Opponent),
-        players: PlayerSet::Opponents(PlayerRef::You),
-        factor: 2,
-    });
-    let [d] = got.as_slice() else {
-        panic!("one row")
-    };
-    assert_eq!((d.kind, d.routine >> 12, d.routine & 0xFFF), (25, 3, 2));
-    assert_eq!((d.affected, d.source), (3, 2));
-    // A shape with no codes refuses by its own name.
+    let cases = [
+        (
+            Filter::Controller(Relation::You),
+            Filter::Controller(Relation::Opponent),
+            PlayerSet::Opponents(PlayerRef::You),
+            2,
+            (3, 2),
+        ),
+        (
+            Filter::Controller(Relation::You),
+            Filter::Any,
+            PlayerSet::All,
+            2,
+            (0, 2),
+        ),
+        (
+            Filter::Controller(Relation::You),
+            Filter::Any,
+            PlayerSet::All,
+            3,
+            (0, 2),
+        ),
+        (Filter::Any, Filter::Any, PlayerSet::All, 2, (0, 0)),
+    ];
+    for (sources, objects, players, factor, (affected, source)) in cases {
+        let got = rows(Repl::DamageMultiply {
+            sources,
+            objects,
+            players,
+            factor,
+        });
+        let [d] = got.as_slice() else {
+            panic!("one row")
+        };
+        assert_eq!(
+            (d.kind, d.routine >> 12, d.routine & 0xFFF),
+            (25, 3, u16::from(factor))
+        );
+        assert_eq!((d.affected, d.source), (affected, source));
+    }
+    // A subtype source filter has no code and keeps its refusal by name.
     let got = repl(Repl::DamageMultiply {
-        sources: Filter::Any,
+        sources: Filter::AllOf(vec![
+            Filter::Subtype("Giant".into()),
+            Filter::Controller(Relation::You),
+        ]),
         objects: Filter::Any,
         players: PlayerSet::All,
         factor: 2,

@@ -1,0 +1,33 @@
+# Damage that can't be prevented meets an applicable static prevention
+# effect once: it prevents nothing and does not invoke itself again, and the
+# amount is dealt in full (CR 615.12, 615.12a). "Prevent 1 of that damage"
+# faces 3 unpreventable damage and 3 ordinary damage: p1 takes all 3 of the
+# first and 2 of the second.
+scenario a-static-prevention-applies-once-to-unpreventable-damage
+cites 615.12a
+source cr-rule 615.12a
+seats 2
+format duel
+tag replace damage
+def "Tin Aegis" artifact replacement damage prevent 1 affected=controller
+def "Ash Urn" artifact
+
+[setup]
+card p1 battlefield "Tin Aegis" as @aegis
+card p2 battlefield "Ash Urn" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE_UNPREVENTABLE @urn p1 3
+
+[expect]
+life p1 17
+
+[actions]
+p1 op DEAL_DAMAGE @urn p1 3
+
+[expect]
+life p1 15

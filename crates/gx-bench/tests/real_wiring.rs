@@ -24,7 +24,7 @@ const SAMPLE_CAP: usize = 1_000;
 
 /// Pinned wiring gaps in [`RealBook`] (sorted). This list may only shrink;
 /// fixing a gap is `crates/gx-bench/src` work.
-const KNOWN_GAPS: &[&str] = &["face_down_cast"];
+const KNOWN_GAPS: &[&str] = &[];
 
 /// A casting record with its table-relative subtype id reduced to "names a
 /// subtype" (0 or 1). Two compilations number a program's subtypes from their
@@ -96,7 +96,16 @@ const CLASSES: &[Class] = &[
     Class {
         name: "face_down_cast",
         has: |row| row.mech.morph.is_some(),
-        served: |book, id, _| book.has_face_down_cast(id),
+        served: |book, id, row| {
+            book.has_faces()
+                && book.has_face_down_cast(id)
+                && book.morph_cost(id) == row.mech.morph.map(|m| m.0)
+        },
+    },
+    Class {
+        name: "morph_flex",
+        has: |row| !row.morph_legs.is_empty(),
+        served: |book, id, row| book.morph_flex(id) == row.morph_legs.as_slice(),
     },
     Class {
         name: "class_levels",

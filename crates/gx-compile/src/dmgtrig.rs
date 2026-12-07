@@ -74,6 +74,18 @@ pub fn this_bits(x: &DamageEvent) -> u8 {
     }
 }
 
+/// Whether a damage row can read its event group, "that creature" (CR 603.2, 120.3):
+/// one occurrence names one object, the source or the recipient. Damage grouped by
+/// recipient with the source side has several sources in one record, which no group
+/// of objects is built for: refused by the caller.
+pub fn groups(x: &DamageEvent) -> bool {
+    match (x.per, row(x)) {
+        (Per::SourceRecipient, _) => true,
+        (Per::Recipient, Ok((_, seat, _))) => seat & bits::ON_RECIPIENT != 0,
+        (Per::Recipient, Err(_)) => false,
+    }
+}
+
 /// The player relation of a recipient set.
 fn relation(p: &PlayerSet) -> Result<u8, Refusal> {
     Ok(match p {

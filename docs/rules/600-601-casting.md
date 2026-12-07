@@ -57,13 +57,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 601: rule ids (of 28) named or covered"
-  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 28
-  bar [27, 18, 9, 3]
-```
+![CR 601: rule ids (of 28) named or covered: gorge rows 27, phase.rs cites 18, XMage cites 9, Forge cites 3.](img/600-601-casting-1.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|

@@ -144,6 +144,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::LosesLife",
     // "Whenever a player loses the game" (CR 603.9), `TriggerEvent::PlayerLoses`.
     "PlayerEvent::LosesGame",
+    // "Whenever you sacrifice a permanent" (CR 701.21a), `TriggerEvent::Sacrifices`.
+    "PlayerEvent::Sacrifices",
     "PlayerEvent::Draws",
     "PlayerEvent::EntersUnderControl",
     "SpellEvent::Cast",
@@ -432,6 +434,7 @@ fn intrinsic(card: &mut Card) {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::AddMana(vec![(m, 1)])],
+                divided: None,
             },
         });
     }
@@ -682,8 +685,9 @@ pub(crate) fn judge_as(
         let grant_ok = enter::lowers_battlefield_grant(a);
         let replace_ok = replace::lowers_battlefield(a);
         // Crew's cost is the one position a count of "any number" lowers
-        // (CR 702.122a); every other one keeps the count's refusal.
-        let tap_ok = ability::tapcost::handles(a);
+        // (CR 702.122a), and a search's count (CR 701.23a); every other one
+        // keeps the count's refusal.
+        let tap_ok = ability::tapcost::handles(a) || library::search_any_number(a);
         let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
             && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
         {

@@ -1,13 +1,11 @@
-//! `gx-core::control::activate::costs`: an activated ability's cost parts
-//! past mana and `{T}` (CR 602.2b, 601.2h, 118.3): sacrifice the source,
-//! sacrifice chosen permanents (one of them handing its power to the
-//! ability's X, [`power_x`]), move a chosen permanent or the source itself to
-//! hand or exile ([`moved`]), tap chosen permanents (one of them a creature
-//! for its power, [`tap`]), discard chosen cards, pay life, behold an object
-//! (a permanent or a card in hand, [`yard`]); and the
-//! activation restrictions carried as legs (loyalty timing, once each turn,
-//! only as an instant, only if you control ...: [`requires`]) and a
-//! reduction of the mana total (`reduce`).
+//! `gx-core::control::activate::costs`: an activated ability's cost parts past mana and `{T}`
+//! (CR 602.2b, 601.2h, 118.3): sacrifice the source, sacrifice chosen permanents (one of them
+//! handing its power to the ability's X, [`power_x`]), move a chosen permanent or the source
+//! itself to hand or exile ([`moved`]), tap chosen permanents (one of them a creature for its
+//! power, [`tap`]), discard chosen cards, pay life, behold an object (a permanent or a card in
+//! hand, [`yard`]); and the activation restrictions carried as legs (loyalty timing, once each
+//! turn, only once, only as an instant, only if you control ...: [`requires`]) and a reduction
+//! of the mana total (`reduce`).
 //!
 //! They are paid at stage [`super::stage::COSTS`], after the mana and
 //! `{T}` (so those find the source where it was, 601.2h lets the parts be
@@ -18,13 +16,12 @@
 //! candidate as slot + 16, ascending; each answer is paid at once, through
 //! `act`, so replacements and look-back triggers see it (D4).
 //!
-//! Cost: an ability with no leg never enters this module (`costs` empty is
-//! one compare in [`super::ready`]). Listing one with a single chosen leg
-//! counts that leg's candidates, walking the zone's segment, never every
-//! slot. Two or more chosen legs, or a sacrificed source and a chosen leg,
-//! are payable together (CR 602.2b, 118.3): the life legs sum, the source is
-//! no candidate for another leg, and the legs that draw from one pool meet
-//! Hall's condition (one walk per subset of at most four legs).
+//! Cost: an ability with no leg never enters this module (`costs` empty is one compare in
+//! [`super::ready`]). Listing one with a single chosen leg counts that leg's candidates, walking
+//! the zone's segment, never every slot. Two or more chosen legs, or a sacrificed source and a
+//! chosen leg, are payable together (CR 602.2b, 118.3): the life legs sum, the source is no
+//! candidate for another leg, and the legs that draw from one pool meet Hall's condition (one
+//! walk per subset of at most four legs).
 
 use core::mem::offset_of;
 
@@ -49,9 +46,7 @@ mod identity_life;
 mod life;
 
 /// The life a `LIFE_IDENTITY` leg pays (CR 903.4), for the Phyrexian search.
-pub(super) fn identity_amount<G: GameStore>(g: &mut G, seat: u8, kind: u8) -> Option<u32> {
-    identity_life::of(g, seat, kind)
-}
+pub(super) use identity_life::of as identity_amount;
 mod lost;
 mod loyalty;
 mod moved;
@@ -67,6 +62,7 @@ pub(super) use lost::{lost, lost_with};
 pub(super) use loyalty::counters as loyalty_counters;
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use moved::removes_self;
+use moved::sacrifice;
 
 const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -159,7 +155,12 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     );
     let mut fx = FilterCx {
         controller: seat,
-        source: src,
+        // Engine point (CR 109.2, 602.2b): "another" reads no source.
+        source: if gx_state::mutant::on("cost-source-unread") {
+            u32::MAX
+        } else {
+            src
+        },
         attached: if l.filter.reads_attached() && !gx_state::mutant::on("cost-attached-unread") {
             crate::trigger::attached_of(cx.g.regions().slots, src)
         } else {
@@ -233,6 +234,8 @@ const fn chosen(k: u8) -> bool {
             | leg::MOVE
             | leg::MOVE_EXILE
             | spell_legs::EXILE_FROM_GRAVEYARD
+            | spell_legs::RETURN_FROM_GRAVEYARD
+            | spell_legs::EXILE_FROM_HAND
             | spell_legs::BEHOLD
     ) || power_x::records(k).is_some()
 }
@@ -256,8 +259,10 @@ pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
 /// with targets.
 pub(super) fn records_x(ab: &Ability<'_>) -> bool {
     ab.costs.iter().any(|l| {
-        matches!(l.kind, leg::X_MANA | spell_legs::LOYALTY_REMOVE_X)
-            || power_x::records(l.kind).is_some()
+        matches!(
+            l.kind,
+            leg::X_MANA | spell_legs::LOYALTY_REMOVE_X | spell_legs::RECORD_PAID
+        ) || power_x::records(l.kind).is_some()
     })
 }
 
@@ -371,6 +376,10 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN => once = true,
+            spell_legs::ONCE_EVER if loyalty::spent(cx.g, slot, ab.effect.routine) => {
+                return false;
+            }
+            spell_legs::ONCE_EVER => {}
             // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
             spell_legs::UNTAP_SELF if !untap::payable(cx, slot) => return false,
             spell_legs::UNTAP_SELF => {}
@@ -380,7 +389,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
             // it is applied where the total is locked ([`reduce`]).
-            leg::REDUCE_EACH => {}
+            leg::REDUCE_EACH | leg::REDUCE_IF | spell_legs::RECORD_PAID => {}
             // CR 602.1b, 602.5: checked as the activation begins, so a
             // permanent a mana ability sacrifices later (`gone`) still counts.
             leg::REQUIRES_CONTROL => {
@@ -504,7 +513,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return pay_life(cx, f, src, seat, n, nx);
         }
         // CR 701.9b: no one chooses the cards.
-        leg::DISCARD_RANDOM => return random::pay(cx, f, seat, l, nx),
+        leg::DISCARD_RANDOM => return random::pay(cx, f, seat, (ab, l), nx),
         // CR 107.6: the source untaps.
         spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
@@ -515,6 +524,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return loyalty::pay_loyalty(cx, f, src, false, x, nx);
         }
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
+        spell_legs::ONCE_EVER => return loyalty::pay_once_ever(cx, f, src, ab.effect.routine, nx),
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may
         // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h). The
@@ -524,6 +534,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         | leg::REQUIRES_CONTROL
         | leg::REQUIRES_SAME_NAME
         | leg::REDUCE_EACH
+        | leg::REDUCE_IF
+        | spell_legs::RECORD_PAID
         | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
@@ -583,29 +595,19 @@ fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(match acted {
         act::Acted::Done {
             emitted, result, ..
-        } => emitted > 0 && result & crate::replace::result::SKIPPED == 0,
+        } => {
+            // Engine point (CR 118.11): a payment modified by a replacement
+            // effect is treated as unpaid.
+            if gx_state::mutant::on("modified-payment-unpaid")
+                && result & (crate::replace::result::MODIFIED | crate::replace::result::INSTEAD)
+                    != 0
+            {
+                return Ok(false);
+            }
+            emitted > 0 && result & crate::replace::result::SKIPPED == 0
+        }
         act::Acted::Suspended { .. } => true,
     })
-}
-
-/// CR 701.21a: the object moves to its owner's graveyard, cause sacrifice.
-fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    o: ObjRef,
-) -> Result<(), StepError> {
-    let owner =
-        cx.g.regions()
-            .slots
-            .get(usize::from(o.slot))
-            .map_or(0, |s| s.owner());
-    let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-    emit(
-        cx,
-        f,
-        &Event::zone_move(0, o.to_u32(), to, Cause::Sacrifice),
-    )
-    .map(|_| ())
 }
 
 /// CR 701.4a, 701.20a: a beheld card in hand is revealed to every player; a
@@ -691,6 +693,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if !fits(cx, &l, seat, si) {
         return Err(StepError::OutOfRange);
     }
+    // CR 400.7j: the number a paid card or tapped creature hands the effect.
+    power_x::record_paid(cx, f, ab, &l, si)?;
     if tap::taps(l.kind) {
         return tap::pick(cx, f, (si, seat), &l, part);
     }
@@ -713,21 +717,19 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if l.kind == spell_legs::BEHOLD {
         return behold(cx, f, o);
     }
-    // CR 118.3, 602.2b: the chosen permanent returns to its owner's hand or
-    // goes to exile as the cost (CR 400.3, 406.2).
-    if matches!(l.kind, leg::MOVE | leg::MOVE_EXILE) {
-        return moved::pay(cx, f, o, l.kind == leg::MOVE_EXILE);
-    }
-    // CR 406.2, 602.2b: the chosen card leaves the graveyard for exile.
-    if l.kind == spell_legs::EXILE_FROM_GRAVEYARD {
-        return moved::pay(cx, f, o, true);
+    // CR 118.3, 602.2b, 400.3, 406.2: chosen move legs (battlefield, graveyard, hand).
+    if moved::pay_chosen(cx, f, o, l.kind)? {
+        return Ok(());
     }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.
     if power_x::records(l.kind).is_some() {
         power_x::record(cx, f, si, l.kind)?;
     }
-    sacrifice(cx, f, o)
+    if !sacrifice(cx, f, o)? {
+        cx.set(f.at as usize + PART, 1, u64::from(part))?;
+    }
+    Ok(())
 }
 
 /// The frame's activator, source slot, and whether the source is sacrificed

@@ -29,6 +29,10 @@ group! {
     /// An intervening "if it wasn't kicked" tests the kick itself (wrong,
     /// CR 603.4, 702.33a).
     NotKickedTestsKicked,
+    /// An intervening "if that player controls more than you" counts the
+    /// event's seat as the controller, so the two counts are the same (wrong,
+    /// CR 603.4, 603.2).
+    CountVsReadsController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +44,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CompoundOrNeedsBoth, "compound-or-needs-both"),
     (M::CompoundAndNeedsEither, "compound-and-needs-either"),
     (M::NotKickedTestsKicked, "not-kicked-tests-kicked"),
+    (M::CountVsReadsController, "count-vs-reads-controller"),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -61,7 +66,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ActiveCondIgnored,
         &["102.1"],
-        &["a-spell-cast-in-an-opponents-turn-triggers-the-watcher"],
+        &[
+            "a-spell-cast-in-an-opponents-turn-triggers-the-watcher",
+            "an-off-turn-cast-trigger-checks-the-casters-turn",
+        ],
     ),
     (
         M::YourTurnFlagIgnored,
@@ -83,6 +91,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["a-not-kicked-condition-spares-a-kicked-permanent"],
     ),
+    (
+        M::CountVsReadsController,
+        &["603.4"],
+        &["a-count-versus-condition-compares-the-event-players-count-with-yours"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -94,6 +107,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CompoundOrNeedsBoth, "gx-core::trigger::program"),
     (M::CompoundAndNeedsEither, "gx-core::trigger::program"),
     (M::NotKickedTestsKicked, "gx-core::trigger::cond::holds"),
+    (M::CountVsReadsController, "gx-core::trigger::cond::holds"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

@@ -11,24 +11,43 @@ group! {
     /// row's spill pool entries, so the ability that reads them as the source
     /// last existed finds none (CR 608.2h, 122.2).
     LkiCountersDropped,
+    /// A count of the counters of every kind stops at the first kind the
+    /// object holds, so an object with two kinds counts one (CR 122.1 broken).
+    CountAllKindsFirstOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::LkiCountersDropped, "lki-counters-dropped")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::LkiCountersDropped, "lki-counters-dropped"),
+    (M::CountAllKindsFirstOnly, "count-all-kinds-first-only"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::LkiCountersDropped,
-    &["608.2h"],
-    &["a-sacrificed-source-keeps-the-counters-it-last-had"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::LkiCountersDropped,
+        &["608.2h"],
+        &[
+            "a-sacrificed-source-keeps-the-counters-it-last-had",
+            "a-sacrificed-source-passes-a-counter-test-it-last-met",
+        ],
+    ),
+    (
+        M::CountAllKindsFirstOnly,
+        &["122.1a"],
+        &["a-count-of-every-counter-kind-is-the-sum-over-the-kinds"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::LkiCountersDropped,
-    "gx-state::event::emit::triggers::spill",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::LkiCountersDropped,
+        "gx-state::event::emit::triggers::spill",
+    ),
+    (M::CountAllKindsFirstOnly, "gx-core::exec::counters"),
+];

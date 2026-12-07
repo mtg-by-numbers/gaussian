@@ -101,8 +101,11 @@ def parse_03(text):
     fs = _section(text, "**Store facets** that write-sets name", "**Zone numbers**")
     head, tail = fs.split(": 41.", 1)
     used = _ticks(head.split("D12):", 1)[1])
+    tail, _, appended = tail.partition("**Appended facets**")
     reserved = re.findall(r"`([A-Z_]+)`\s+\(", tail)
-    return dict(kinds=kinds, ranges=ranges, move=move, facets=used, reserved_facets=reserved)
+    appended = _ticks(appended.split("):", 1)[1].split("(", 1)[0]) if appended else []
+    return dict(kinds=kinds, ranges=ranges, move=move, facets=used, reserved_facets=reserved,
+                appended_facets=appended)
 
 
 def parse_glossary(text):
@@ -202,7 +205,7 @@ def problems(root=ROOT):
     fw = f"{SPEC}/facets.toml"
     facets = fa.get("facet", [])
     names = [f["name"] for f in facets]
-    want = doc["facets"] + doc["reserved_facets"]
+    want = doc["facets"] + doc["reserved_facets"] + doc["appended_facets"]
     if names != want:
         fails.append(f"{fw}: facets {names}, 03 lists {want}")
     if [f.get("bit") for f in facets] != list(range(len(facets))):

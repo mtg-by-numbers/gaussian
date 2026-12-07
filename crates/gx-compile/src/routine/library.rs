@@ -16,8 +16,9 @@
 //! just before): the filter operand is a constant offset and the op has no
 //! third value slot. `min` is `max` for an exact search with no stated
 //! quality (CR 701.23d), else 0: a search for a quality may find fewer (CR
-//! 701.23b). The found cards land in set register `s0`. A body holds one
-//! search (`engine:two searches`); a `Put` before any search refuses
+//! 701.23b). The found cards land in set register `s0`. A second search while
+//! the found set is still live refuses `engine:two searches`; a `Put` before
+//! any search refuses
 //! `compile:selected without search`; a search in a mana ability refuses
 //! `engine:search in a mana ability` (a mana ability resolves in its
 //! activation, where no choice is posed).
@@ -44,47 +45,65 @@ pub(in crate::routine) fn searched(t: &Text<'_>) -> bool {
     t.lines.iter().any(|l| l.starts_with("SEARCH ")) && !look::looked(t)
 }
 
+/// Compiles a `Library::Search` instruction into `t` (CR 701.23).
+fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Library::Search {
+        searcher,
+        owner,
+        filter,
+        max,
+        exact,
+        into,
+    } = x
+    else {
+        return Err("compile:search".into());
+    };
+    if *owner != PlayerRef::You {
+        return Err("engine:search another library".into());
+    }
+    if *into != 0 {
+        return Err("engine:search result".into());
+    }
+    if look::looked(t) {
+        return Err("engine:two library sets".into());
+    }
+    if t.found_live {
+        return Err("engine:two searches".into());
+    }
+    if !c.adds.is_empty() {
+        return Err("engine:search in a mana ability".into());
+    }
+    let filter = if crate::toggle::on("search-filter-ignored") {
+        &Filter::Any
+    } else {
+        filter
+    };
+    let min = if *exact && *filter == Filter::Any {
+        *max
+    } else {
+        0
+    };
+    let f = filter_ref_regs(c, filter, t)?;
+    let who = player(searcher, t)?;
+    let k = t.reg()?;
+    c.library = true;
+    t.lines.push(format!(
+        "LOAD r{k}, #{}",
+        u16::from(*max) | u16::from(min) << 8
+    ));
+    if crate::toggle::on("search-ignored") {
+        t.lines.push("SET_OP s0, s0, #0".into());
+    } else {
+        t.lines.push(format!("SEARCH r{k}, {f}, {who}"));
+    }
+    t.found_live = true;
+    Ok(())
+}
+
 /// Compiles a library instruction `x` into `t`.
 pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match x {
-        Library::Search {
-            searcher,
-            owner,
-            filter,
-            max,
-            exact,
-            into,
-        } => {
-            if *owner != PlayerRef::You {
-                return Err("engine:search another library".into());
-            }
-            if *into != 0 {
-                return Err("engine:search result".into());
-            }
-            if look::looked(t) {
-                return Err("engine:two library sets".into());
-            }
-            if searched(t) {
-                return Err("engine:two searches".into());
-            }
-            if !c.adds.is_empty() {
-                return Err("engine:search in a mana ability".into());
-            }
-            let min = if *exact && *filter == Filter::Any {
-                *max
-            } else {
-                0
-            };
-            let f = filter_ref_regs(c, filter, t)?;
-            let who = player(searcher, t)?;
-            let k = t.reg()?;
-            c.library = true;
-            t.lines.push(format!(
-                "LOAD r{k}, #{}",
-                u16::from(*max) | u16::from(min) << 8
-            ));
-            t.lines.push(format!("SEARCH r{k}, {f}, {who}"));
-        }
+        Library::Search { .. } => search(x, c, t)?,
         Library::Shuffle(p) => {
             c.library = true;
             each_seat(p, true, t, |s| format!("SHUFFLE {s}"))?;
@@ -95,7 +114,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             tapped,
             controller,
         } => {
-            if !searched(t) {
+            if !searched(t) && !crate::toggle::on("search-ignored") {
                 return Err("compile:selected without search".into());
             }
             c.library = true;
@@ -246,6 +265,7 @@ pub(in crate::routine) fn put_found(
         Dest::Zone(Destination::Graveyard) => t.lines.push("MOVE_SET s0, #3, #0".into()),
         Dest::Zone(_) => return Err("engine:put zone".into()),
     }
+    t.found_live = false;
     Ok(())
 }
 

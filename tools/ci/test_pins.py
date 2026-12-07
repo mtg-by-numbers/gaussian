@@ -33,6 +33,13 @@ class Problems(unittest.TestCase):
         self.assertEqual(pins.problems([floors]), [])
         self.assertFalse(pins.census_moved([floors]))
 
+    def test_the_parity_summary_is_a_pin_the_patch_may_carry(self):
+        latest = "docs/hld/spec/parity-latest.json"
+        self.assertEqual(pins.problems(["crates/gx-core/src/lib.rs", latest]), [latest])
+        self.assertEqual(pins.problems([latest]), [])
+        self.assertEqual(pins.strays([latest]), [])
+        self.assertFalse(pins.census_moved([latest]))
+
     def test_empty_change_passes(self):
         self.assertEqual(pins.problems([]), [])
 
@@ -67,7 +74,7 @@ class CombinedPatch(unittest.TestCase):
     PATCH = [CENSUS, "crates/gx-compile/tests/census.counts", BASELINE,
              "docs/hld/spec/bench-manifest.json", "docs/bench/README.md", "docs/bench/methods.md",
              "docs/bench/img/transition.svg", "docs/blog/09-search-copy-undo-playout.md",
-             "docs/blog/11-anatomy-of-a-reference-server.md", "docs/blog/img/09-depth.svg"]
+             "docs/hld/17-wire-protocol.md", "docs/blog/img/09-depth.svg"]
 
     def test_is_pins_only(self):
         self.assertEqual(pins.problems(self.PATCH), [])

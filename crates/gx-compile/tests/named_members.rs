@@ -49,6 +49,7 @@ fn sorcery(targets: Vec<Target>, effect: Effect) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets,
             effects: vec![effect],
+            divided: None,
         })],
         ..Card::default()
     }
@@ -121,6 +122,7 @@ fn the_source_and_a_target_move_in_one_batch() {
                     named(&[ObjRef::Target(0), ObjRef::Source]),
                     Destination::Hand,
                 )],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -157,6 +159,6 @@ fn a_named_member_with_another_test_still_refuses() {
     );
     assert_eq!(
         layout::compile(&card, &Subtypes::default()).err(),
-        Some("engine:filter same object".to_owned())
+        Some("engine:filter same object site".to_owned())
     );
 }

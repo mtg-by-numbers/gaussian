@@ -121,6 +121,12 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
             }
             TriggerEvent::PlayerLoses(players()?)
         }
+        // CR 701.21a: "whenever you sacrifice a permanent"; its objects are
+        // what the sacrificed permanent must be.
+        ("Player", Some("Sacrifices")) => TriggerEvent::Sacrifices {
+            players: players()?,
+            objects: objects()?,
+        },
         ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws"))) => {
             if !null(a.get("objects")) {
                 return Err(shape("player event objects"));

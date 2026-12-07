@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | `Damage { to, amount }` | `DEAL_DAMAGE ctx.self, o, n`, one op per recipient | 120.2 |
 //! | `DamageFrom { source: Target(s), to, amount }` | `DEAL_DAMAGE rs, o, n` | 120.2, 120.3 |
+//! | `Unpreventable(Damage or DamageFrom)` | the same, as `DEAL_DAMAGE_UNPREVENTABLE` | 615.12 |
 //! | `DamageExcess { source, to: Target(t), amount }` | `DEAL_DAMAGE_EXCESS rs, rt, n` | 120.2, 120.4a |
 
 use gx_ir::effect::{Effect, Recipient, TargetKind};
@@ -87,6 +88,34 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     };
     let n = amount(n, c, t)?;
     deal(&src, to, &n, alone, c, t)
+}
+
+/// `Effect::Unpreventable(inner)` (CR 615.12): the ops of the damage effect
+/// `inner`, each `DEAL_DAMAGE` becoming `DEAL_DAMAGE_UNPREVENTABLE` (same
+/// operands, so the jump targets stay). Any other inner effect has no
+/// unpreventable op and is refused by name.
+pub(super) fn unpreventable(
+    inner: &Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !matches!(inner, Effect::Damage { .. } | Effect::DamageFrom { .. }) {
+        return Err("compile:unpreventable effect".into());
+    }
+    let from = t.lines.len();
+    line(inner, c, t)?;
+    let mut flagged = false;
+    for l in t.lines.iter_mut().skip(from) {
+        if let Some(rest) = l.strip_prefix("DEAL_DAMAGE ") {
+            *l = format!("DEAL_DAMAGE_UNPREVENTABLE {rest}");
+            flagged = true;
+        }
+    }
+    if flagged {
+        Ok(())
+    } else {
+        Err("compile:unpreventable damage op".into())
+    }
 }
 
 /// "It deals N damage" by the object the trigger fired for (CR 603.2, 120.3):

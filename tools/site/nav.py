@@ -33,13 +33,13 @@ TITLES = {
     "proving.md": "How a rule is proven",
     "roadmap.md": "Where the build is",
     "analytics.md": "Measures over time",
+    "analytics/rule-ledger.md": "Rule ledger",
+    "analytics/card-reach.md": "Card reach",
+    "analytics/bench-reviews.md": "Bench, reviews, merges",
     "coverage.md": "Line coverage",
-    "evidence.md": "Evidence report",
-    "policies.md": "Bots and policies",
-    "bot-authors.md": "Writing a bot",
-    "bot-howto.md": "Registering a bot",
+    "policies.md": "Bots overview",
+    "bot-howto.md": "Writing a bot",
     "seeding.md": "Seeding",
-    "state-encoding.md": "State encoding",
     "agents/README.md": "Agent skills",
     "agents/do-not.md": "Do not",
     "agents/repo-map.md": "Repo map",
@@ -47,6 +47,7 @@ TITLES = {
     "templates/rules-doc.md": "Rules doc template",
     "reports/README.md": "Measurements",
     "history/README.md": "All history",
+    "history/merge-queue-what-it-replaced-2026-11-30.md": "What the queue replaced",
     "reports/review-main-870b6c6.md": "Review of main 870b6c6",
     "hld/00-invariants.md": "Invariants",
     "hld/00-decisions.md": "Decisions",
@@ -74,34 +75,22 @@ TITLES = {
     "hld/21-web-client.md": "Web client",
     "hld/22-encoders.md": "Encoders",
     "hld/23-merge-queue.md": "Merge queue",
-    "hld/24-queue-runbook.md": "Queue runbook",
     "hld/25-coverage.md": "Coverage",
     "hld/26-policies.md": "Policies",
-    "hld/27-canon-contract.md": "Canon contract",
+    "hld/27-decision-api.md": "Decision API",
     "blog/README.md": "All articles",
-    "blog/00-series-map.md": "The crate map",
     "blog/01-gorge-lessons.md": "Lessons from gorge",
-    "blog/02-oracle-text-to-bytes.md": "Oracle text to bytes",
-    "blog/03-what-it-lowers-to.md": "What it lowers to",
     "blog/04-effects-are-routines.md": "Effects are routines",
-    "blog/05-one-door.md": "One door",
-    "blog/06-frames.md": "Frames, not call stacks",
     "blog/07-proving-the-rules.md": "Proving the rules",
     "blog/08-building-with-agents.md": "Building with agents",
     "blog/09-search-copy-undo-playout.md": "Copy, undo or play out",
     "blog/10-wire-protocol-and-clients.md": "Intents in, views out",
-    "blog/11-anatomy-of-a-reference-server.md": "A reference server",
     "blog/12-from-reference-server-to-service.md": "Server to service",
     "blog/13-search-primer.md": "Search, a primer",
     "blog/14-search-lessons-and-direction.md": "Search lessons, plan",
     "blog/15-search-memory-and-payment.md": "Search memory, payment",
-    "blog/16-filters.md": "Filters",
     "blog/17-search-knobs.md": "Search knobs",
-    "blog/18-card-layouts.md": "Cards with many faces",
     "blog/19-engine-interface-differences.md": "Talking to an engine",
-    "blog/20-layers-copy-grants.md": "Layers, copies, grants",
-    "blog/21-lowering-a-filter.md": "Lowering a filter",
-    "blog/22-history.md": "Turn history",
     "blog/23-cheaper-decisions.md": "Cheaper decisions",
     "blog/24-one-interface-for-nets.md": "One interface for nets",
     "blog/25-belief-signals-mixing.md": "Belief, signals, mixing",
@@ -113,7 +102,6 @@ TITLES = {
     "blog/31-talking-to-the-engine.md": "Talking to the engine",
     "blog/32-using-the-engine.md": "Using the engine",
     "blog/33-extending-the-engine.md": "Extending the engine",
-    "blog/34-nets-plug-in.md": "Nets that plug in",
     "blog/35-first-trained-nets.md": "First trained nets",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
@@ -126,8 +114,9 @@ HLD_GROUPS = [
     ("Start", ["00-invariants", "00-decisions", "00-overview"]),
     ("Engine core", ["01", "02", "03", "04", "05"]),
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
-    ("Proof and speed", ["12", "14", "16", "19", "25", "27"]),
-    ("Serving", ["17", "18", "20", "21", "22", "26"]),
+    ("Proof and speed", ["12", "14", "16", "19", "25"]),
+    ("Serving", ["17", "18", "20", "21", "22", "27"]),
+    ("Bots and policies", ["26", "policies", "bot-howto", "policy-cost", "seeding"]),
     ("Landing", ["23", "24"]),
 ]
 # Groups that start closed unless they hold the page being read.
@@ -144,11 +133,9 @@ ARTICLE_GROUPS = [
                          "25-belief-signals-mixing", "24-one-interface-for-nets",
                          "26-one-turn-ahead", "28-held-worlds", "29-where-the-search-loses",
                          "23-cheaper-decisions", "27-cheaper-decisions-2", "30-cheaper-decisions-3",
-                         "34-nets-plug-in", "35-first-trained-nets"]),
+                         "35-first-trained-nets"]),
     ("How it is built", ["08-building-with-agents"]),
-    ("How it works", ["00-series-map", "02-oracle-text-to-bytes", "03-what-it-lowers-to", "05-one-door",
-                      "06-frames", "07-proving-the-rules", "11-anatomy-of-a-reference-server", "16-filters",
-                      "21-lowering-a-filter", "18-card-layouts", "20-layers-copy-grants", "22-history"]),
+    ("How it works", ["07-proving-the-rules"]),
     ("Working with the engine", ["31-talking-to-the-engine", "32-using-the-engine",
                                  "33-extending-the-engine"]),
 ]
@@ -188,9 +175,8 @@ RULES = {
     "712-714-double-faced": "Double-faced", "715-723-card-frames": "Card frames",
     "724-730-control-designations-subgames": "Designations",
     "731-732-merge-day-night": "Merge, day/night", "733-734-shortcuts-illegal-actions": "Illegal actions",
-    "800-multiplayer": "General", "801-805-multiplayer-options": "Options",
-    "806-811-multiplayer-variants": "Variants", "900-902-casual-variants": "General",
-    "903-commander": "Commander", "904-905-archenemy-conspiracy": "Archenemy",
+    "800-multiplayer": "General", "800-905-not-implemented": "Not implemented",
+    "900-902-casual-variants": "General", "903-commander": "Commander",
 }
 
 
@@ -288,6 +274,7 @@ def plan(exists, titles, reports):
     for heading, keys in HLD_GROUPS:
         rels = [r for k in keys for r in hld if os.path.basename(r)[:-3] == k or
                 (len(k) == 2 and os.path.basename(r).startswith(k + "-") and not os.path.basename(r).startswith("00-"))]
+        rels += [r for k in keys for r in pages if "/" not in r and r[:-3] == k]  # top-level pages named in the group
         design.append(Group(heading, [item(r) for r in take(rels)]))
     design[0].items += [item(r) for r in take(["glossary.md"])]
     contributing = take(["README.md", "agents/README.md", "agents/do-not.md", "agents/repo-map.md"] + [r for r in pages if r.startswith("templates/")])
@@ -297,17 +284,31 @@ def plan(exists, titles, reports):
     design.append(Group("Measurements", measured, closed=True))
 
     rules = [r for r in pages if r.startswith("rules/")]
-    compliance = [Group(None, [item(r) for r in take(["compliance.md", "proving.md"])])]
+    compliance = [Group(None, [item(r) for r in take(["compliance.md", "proving.md", "coverage.md"])])]
     for digit, name in CR_SECTIONS.items():
         rels = take([r for r in rules if os.path.basename(r).startswith(digit)])
-        compliance.append(Group(name, [Item(r, RULES.get(os.path.basename(r)[:-3], titles.get(r, r)), rule_num(r))
-                                       for r in rels], closed=True))
+
+        def rule_item(r):
+            return Item(r, RULES.get(os.path.basename(r)[:-3], titles.get(r, r)), rule_num(r))
+
+        if digit == "7":
+            # 701 keyword actions and 702 keywords are menu groups of their own (a, then b; topics sorted)
+            def base(r):
+                return os.path.basename(r)
+            actions = [r for r in rels if base(r).startswith("701-")]
+            words = sorted((r for r in rels if base(r).startswith("702-")), key=lambda r: (base(r)[4], RULES.get(base(r)[:-3], "")))
+            rels = [r for r in rels if r not in actions and r not in words]
+            compliance.append(Group(name, [rule_item(r) for r in rels], closed=True))
+            compliance.append(Group("Keyword actions", [rule_item(r) for r in actions], closed=True))
+            compliance.append(Group("Keywords", [rule_item(r) for r in words], closed=True))
+            continue
+        compliance.append(Group(name, [rule_item(r) for r in rels], closed=True))
 
     roadmap = [Group(None, [item(r) for r in take([
-        "roadmap.md", "analytics.md", "coverage.md", "evidence.md",
-        "policies.md", "seeding.md", "state-encoding.md", "policy-cost.md", "bot-authors.md",
-        "bot-howto.md",
+        "roadmap.md", "analytics.md",
     ])])]
+    roadmap.append(Group("Analytics", [item(r) for r in take(
+        [f"analytics/{s}.md" for s in ("rule-ledger", "card-reach", "bench-reviews")])]))
 
     blog = [r for r in pages if r.startswith("blog/")]
     articles = [Group(None, [item(r) for r in take(["blog/README.md"])])]
@@ -328,6 +329,9 @@ def plan(exists, titles, reports):
 
     # History: the wave audits and reviews, apart from the live spec.
     hist = [Group(None, [item(r) for r in take(["history/README.md"])])]
+    records = [r for r in pages if r.startswith("history/") and "/reports/" not in r and r != "history/README.md"]
+    if records:
+        hist.append(Group("Records", [item(r) for r in take(records)], closed=True))
     pool = [r for r in reports if r.startswith("history/reports/")]
     kinds = [("Wave audits", lambda t: "audit" in os.path.basename(t)),
              ("Reviews of main", lambda t: "review-main" in os.path.basename(t)),

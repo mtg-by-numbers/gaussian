@@ -94,7 +94,10 @@ pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3
             Some((2, cast_as::HALF)),
             (flags & split::FUSE != 0 && !in_yard).then_some((0, cast_as::FUSED)),
         ],
-        layout::ADVENTURE => [Some((0, cast_as::NORMAL)), Some((1, cast_as::INSET)), None],
+        // CR 716.3 and 721.3: the card, or its inset (an Adventure or an Omen).
+        layout::ADVENTURE | layout::OMEN => {
+            [Some((0, cast_as::NORMAL)), Some((1, cast_as::INSET)), None]
+        }
         layout::PROTOTYPE => [
             Some((0, cast_as::NORMAL)),
             Some((1, cast_as::PROTOTYPE)),

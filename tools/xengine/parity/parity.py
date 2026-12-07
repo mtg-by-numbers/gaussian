@@ -47,7 +47,9 @@ changes no class and no rolling digest. The follower replays the shuffles and bo
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
 unencodable, error or panic sits at or before the divergence (or anywhere in an identical game)
 on either side, when an `error` X detail starts with `refused` (class `refused`: a refused deck),
-or when one engine has no trace for it (class `missing`). `panic` is a recovered driver panic,
+or when one engine has no trace for it (class `missing`). A diverged game is also excluded, class
+`i16-bound`, when a bot view at or before the divergence, on either side, holds a permanent whose
+power or toughness sits at the `i16` bound (#3015: gaussian clamps there, the follower does not). `panic` is a recovered driver panic,
 counted on its own so a crashed game is never read as an engine that cannot encode a decision.
 """
 import json
@@ -64,7 +66,10 @@ from botview_diff import (BF_FIELDS, PERM_FIELDS, VIEW_VERSION, _decode_projecti
 __all__ = ("BF_FIELDS", "PERM_FIELDS", "VIEW_VERSION", "_decode_projection",
            "_decode_view", "_diff_projection", "projection_fields", "view_fields")
 
-EXCLUDE = ("chance", "stall", "unencodable", "refused", "error", "panic", "missing")
+EXCLUDE = ("chance", "stall", "unencodable", "refused", "error", "panic", "missing", "i16-bound")
+# Power and toughness are i16 in gaussian (clamped, docs/hld/06-layers.md); a game that reaches
+# the bound is past any real result (#3015).
+I16_BOUND = (32767, -32768)
 CLASSES = ("start", "sequence", "options", "policy", "projection", "botview", "payment", "follow",
            "terminal")
 X_CLASSES = ("chance", "stall", "unencodable", "error", "panic", "follow")
@@ -507,6 +512,21 @@ def _exclusion(streams, limit):
     return best
 
 
+def _at_i16_bound(games, i):
+    """True when a bot view at stream index <= i on either side has a power or toughness at the bound."""
+    for g in games:
+        for at, payload in (g.get("U_at") or {}).items():
+            if at > i:
+                continue
+            try:
+                perms = _decode_view(payload)["perm"]
+            except Exception:
+                continue
+            if any(p[0] in I16_BOUND or p[1] in I16_BOUND for p in perms):
+                return True
+    return False
+
+
 def _follow(streams, limit):
     """Earliest (idx, side, record) for an `X follow` at index <= limit on either side, or None."""
     best = None
@@ -541,6 +561,8 @@ def compare_game(ga, gb):
         return {"status": "excluded", "reason": ex[1], "_idx": ex[0]}
     if i is None:
         return {"status": "identical", "depth": 1.0}
+    if _at_i16_bound((ga, gb), i):
+        return {"status": "excluded", "reason": "i16-bound", "_idx": i}
     fol = _follow((sa, sb), i)
     if fol is not None:
         idx, side, r = fol

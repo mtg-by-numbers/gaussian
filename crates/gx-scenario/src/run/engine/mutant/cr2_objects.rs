@@ -181,7 +181,7 @@ pub(super) fn clear_cast_free(t: &str) -> Option<String> {
 impl super::hooks::Hooks for M {
     /// [`M::LegendarySpellsUnrestricted`]: clears the legendary supertype on
     /// instant and sorcery faces (CR 205.4e).
-    fn row(self, _d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
         if self == M::LegendarySpellsUnrestricted && face.types & (INSTANT | SORCERY) != 0 {
             face.supertypes &= !LEGENDARY;
         }

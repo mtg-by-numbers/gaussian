@@ -192,14 +192,20 @@ fn push_word(words: &mut [u32; MAX_WORDS], len: &mut u8, w: u32) -> Option<()> {
 /// Extracts the fixed yield of `slot`'s ability `abil`.
 fn fixed_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     slot: u16,
     abil: u8,
 ) -> Option<Yield> {
     let ab = act_::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, abil)?;
     let mut words = [0u32; MAX_WORDS];
     let mut len = 0u8;
-    for &op in ab.effect.ops {
-        if let Some(w) = act_::yield_of(op, ab.effect.consts) {
+    for (pc, &op) in ab.effect.ops.iter().enumerate() {
+        // An amount counted from the board adds what it counts now (CR 106.4,
+        // 605.3b), as the mana potential reads it; a count of none adds none
+        // (CR 106.5).
+        let w = act_::yield_of(op, ab.effect.consts)
+            .or_else(|| act_::counted_yield(cx, ab.effect.ops, ab.effect.consts, seat, pc));
+        if let Some(w) = w {
             push_word(&mut words, &mut len, w)?;
         }
     }
@@ -266,7 +272,7 @@ pub fn collect_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         } else if m.multi && !m.units {
             return None;
         } else {
-            fixed_yield(cx, slot, first)?
+            fixed_yield(cx, seat, slot, first)?
         };
         let creature = gx_view::chars::get(&cx.d.view(), usize::from(slot))
             .is_some_and(|e| gx_view::chars::types(&e) & crate::control::combat::ty::CREATURE != 0);

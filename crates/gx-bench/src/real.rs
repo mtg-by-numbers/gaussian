@@ -82,8 +82,7 @@ pub struct RealBook {
     pub(crate) rows: Vec<Row>,
     /// The `ADD_MANA` constants per (row, ability), as `kI`.
     words: Vec<Vec<Vec<u32>>>,
-    /// The triggered abilities' `ADD_MANA` constants per (row, trigger), as
-    /// `kI`.
+    /// The triggered abilities' `ADD_MANA` constants per (row, trigger), as `kI`.
     trigger_words: Vec<Vec<Vec<u32>>>,
     /// The spell routine's `ADD_MANA` constants per row.
     spell_words: Vec<Vec<u32>>,
@@ -106,14 +105,11 @@ pub struct RealBook {
     /// Each row's layer-0 face, built once (a card's name id is its card
     /// id, a token's by its name, [`tokens`]): `Program::face` is one copy.
     faces: Vec<Face>,
-    /// Some row has two or more cost-free mana abilities
-    /// (`Program::has_flex_mana`).
+    /// Some row has two or more cost-free mana abilities (`Program::has_flex_mana`).
     flex: bool,
-    /// Some row's cost has a hybrid or Phyrexian symbol
-    /// (`Program::has_flex_pips`, CR 107.4e, 107.4f).
+    /// Some row's cost has a hybrid or Phyrexian symbol (`Program::has_flex_pips`).
     flex_pips: bool,
-    /// Some row has a "tapped for mana" trigger (`Program::has_mana_trigger`,
-    /// CR 106.12a).
+    /// Some row has a "tapped for mana" trigger (`Program::has_mana_trigger`).
     mana_trigger: bool,
     /// The keyword mechanics' program facts (`Program::has_landwalk`,
     /// `Program::basic_land_subtypes`).
@@ -147,6 +143,8 @@ pub struct RealBook {
     /// Replacement and prevention definitions (`Program::has_repl_defs`,
     /// `Program::repl_defs`).
     replace: replace::Replaces,
+    /// The loop fingerprint's tally caps (`Program::tally_clamp`).
+    tally: gx_prog::spell::tally::Clamp,
 }
 
 /// The decks and the program they are built from.
@@ -194,13 +192,16 @@ impl Program for RealBook {
         self.dfc.layout(card)
     }
     fn has_faces(&self) -> bool {
-        self.dfc.any()
+        self.dfc.any() || self.casting.any_morph()
     }
     fn split_flags(&self, card: u16) -> u8 {
         self.dfc.split_flags(card)
     }
     fn has_aftermath(&self) -> bool {
         self.dfc.has_aftermath()
+    }
+    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
+        &self.tally
     }
     fn siege_subtype(&self) -> u16 {
         self.dfc.siege
@@ -212,8 +213,7 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn subtype_name(&self, id: u16) -> Option<&str> { self.mech.subtype_name(id) }
     fn statics(&self, card: u16, f: u8) -> &[Static] {
-        let card = self.dfc.row_of(card, f);
-        self.statics.of_card(card)
+        self.statics.of_card(self.dfc.row_of(card, f))
     }
     fn has_statics(&self) -> bool {
         self.statics.any()
@@ -224,8 +224,7 @@ impl Program for RealBook {
             .or_else(|| effects::part(&self.rows, routine, part))
     }
     fn spell(&self, card: u16, f: u8) -> Option<Spell<'_>> {
-        let card = self.dfc.row_of(card, f);
-        self.spell_row(card)
+        self.spell_row(self.dfc.row_of(card, f))
     }
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         (routine < statics::BASE)
@@ -233,8 +232,7 @@ impl Program for RealBook {
             .flatten()
     }
     fn ability(&self, card: u16, f: u8, i: u8) -> Option<Ability<'_>> {
-        let card = self.dfc.row_of(card, f);
-        self.ability_printed(card, i)
+        self.ability_printed(self.dfc.row_of(card, f), i)
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let (card, i) = trig::printed_ability(routine)?;
@@ -253,6 +251,10 @@ impl Program for RealBook {
         let card = self.dfc.row_of(card, f);
         self.row(card).map_or(&[], |r| &r.flex)
     }
+    fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
+        let row = self.dfc.row_of(card, 0);
+        self.row(row).map_or(&[], |r| &r.morph_legs)
+    }
     fn has_mana_trigger(&self) -> bool {
         self.mana_trigger
     }
@@ -263,12 +265,10 @@ impl Program for RealBook {
         self.class.any()
     }
     fn static_min_level(&self, card: u16, f: u8, i: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        self.class.static_min(card, i)
+        self.class.static_min(self.dfc.row_of(card, f), i)
     }
     fn trigger_min_level(&self, card: u16, f: u8, i: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        self.class.trigger_min(card, i)
+        self.class.trigger_min(self.dfc.row_of(card, f), i)
     }
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
         trig::printed_ability(routine).map_or((0, 0), |(c, i)| self.class.ability_req(c, i))
@@ -314,20 +314,22 @@ impl Program for RealBook {
         self.mech.ward_costs()
     }
     fn ward_cost(&self, card: u16, f: u8) -> gx_prog::spell::Pips {
-        let card = self.dfc.row_of(card, f);
-        mech::ward_cost(&self.rows, card)
+        mech::ward_cost(&self.rows, self.dfc.row_of(card, f))
     }
     fn ward_life(&self, card: u16, f: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        mech::ward_life(&self.rows, card)
+        mech::ward_life(&self.rows, self.dfc.row_of(card, f))
     }
     fn hexproof_from(&self, card: u16, f: u8) -> (u8, u16) {
-        let card = self.dfc.row_of(card, f);
-        mech::hexproof_from(&self.rows, card)
+        mech::hexproof_from(&self.rows, self.dfc.row_of(card, f))
     }
     fn enchant_controller(&self, card: u16, f: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        mech::enchant_controller(&self.rows, card)
+        mech::enchant_controller(&self.rows, self.dfc.row_of(card, f))
+    }
+    fn enchant_filter(&self, card: u16, f: u8) -> Option<&gx_prog::filter::Filter> {
+        mech::enchant_filter(&self.rows, self.dfc.row_of(card, f))
+    }
+    fn has_enchant_filters(&self) -> bool {
+        self.mech.enchant_filters()
     }
     fn has_rebound(&self) -> bool {
         self.mech.rebound()
@@ -336,8 +338,7 @@ impl Program for RealBook {
         mech::rebound(&self.rows, self.dfc.row_of(card, f))
     }
     fn protection_filters(&self, card: u16, f: u8) -> &[gx_prog::filter::Filter] {
-        let card = self.dfc.row_of(card, f);
-        protection::filters(&self.rows, card)
+        protection::filters(&self.rows, self.dfc.row_of(card, f))
     }
     fn trigger(&self, card: u16, f: u8, i: u8) -> Option<Trigger<'_>> {
         let card = self.dfc.row_of(card, f);
@@ -390,8 +391,7 @@ impl Program for RealBook {
         self.statics.cond_arg_of(card, i)
     }
     fn static_cond_filter(&self, card: u16, f: u8, i: u8) -> Option<&gx_prog::filter::Filter> {
-        let card = self.dfc.row_of(card, f);
-        self.statics.cond_filter_of(card, i)
+        self.statics.cond_filter_of(self.dfc.row_of(card, f), i)
     }
     fn has_dynamic_static_conds(&self) -> bool {
         self.statics.any_dynamic()
@@ -430,8 +430,10 @@ impl Program for RealBook {
         self.hand.any()
     }
     fn hand_abilities(&self, card: u16, f: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        self.hand.of_card(card)
+        self.hand.of_card(self.dfc.row_of(card, f))
+    }
+    fn printed_abilities(&self, card: u16, f: u8) -> u8 {
+        self.hand.printed_of_card(self.dfc.row_of(card, f))
     }
     fn has_graveyard_abilities(&self) -> bool {
         self.hand.yard()
@@ -446,8 +448,7 @@ impl Program for RealBook {
         self.cda.any()
     }
     fn cda(&self, card: u16, f: u8) -> &[gx_prog::cda::Cda] {
-        let card = self.dfc.row_of(card, f);
-        self.cda.of_card(card)
+        self.cda.of_card(self.dfc.row_of(card, f))
     }
     fn cost_ability(&self, routine: u16) -> Option<Ability<'_>> {
         self.pay.of_routine(routine)
@@ -464,6 +465,12 @@ impl Program for RealBook {
     fn foretell_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
         self.casting.foretell(self.dfc.row_of(card, 0))
     }
+    fn has_face_down_cast(&self, card: u16) -> bool {
+        self.morph_cost(card).is_some()
+    }
+    fn morph_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
+        self.casting.morph(self.dfc.row_of(card, 0))
+    }
     fn has_plot(&self) -> bool {
         self.casting.any_plot()
     }
@@ -474,8 +481,7 @@ impl Program for RealBook {
         self.casting.any()
     }
     fn casting(&self, card: u16, f: u8) -> &[gx_prog::casting::Casting] {
-        let card = self.dfc.row_of(card, f);
-        self.casting.of_card(card)
+        self.casting.of_card(self.dfc.row_of(card, f))
     }
     fn has_madness(&self) -> bool {
         self.casting.any_madness()
@@ -622,6 +628,7 @@ impl RealBook {
             })
         });
         Ok(Self {
+            tally: rows::tally(&rows),
             statics,
             class,
             sagas,
@@ -681,16 +688,7 @@ pub fn load() -> Result<Real, Missing> {
     let book = RealBook::of(&cards).map_err(|e| broken(&e))?;
     let names: Vec<String> = cards.iter().map(|l| l.name.clone()).collect();
     let rows = &book.rows;
-    // Basic land per colour: a basic land whose only mana is that colour.
-    let mut basic = [None::<u16>; 5];
-    for (i, r) in rows.iter().enumerate() {
-        if r.types & types::LAND != 0 && r.supertypes & 1 != 0 && r.abilities.len() == 1 {
-            let c = usize::from(r.abilities[0].adds.first().map_or(u8::MAX, |a| a.0));
-            if c < 5 && basic[c].is_none() {
-                basic[c] = u16::try_from(i + 1).ok();
-            }
-        }
-    }
+    let basic = rows_of::basics(rows);
     // Nonland candidates per colour, (mana value, Oracle id) order.
     // The deck pool stays the proof of concept's (the cross-engine
     // comparison plays these exact decks): cards whose keywords were lowered

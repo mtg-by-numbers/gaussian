@@ -17,7 +17,15 @@ gx_tests(
     lib = ":gx_view",
     heavy = ["rollback_oracle"],
     # tests/program_forward.rs reads the trait (part.rs) and `forward_program!`.
-    compile_data = ["src/lib.rs", "src/ce/part.rs", "src/ce/part/forward.rs"],
+    compile_data = [
+        "src/lib.rs",
+        "src/ce/part.rs",
+        "src/ce/part/forward.rs",
+        "src/ce/part/program/levels.rs",
+        "src/ce/part/program/protection.rs",
+        "src/ce/part/program/repl.rs",
+        "src/ce/part/program/counters.rs",
+    ],
     # tests/incremental_oracle/keyword_dep.rs shares the layer-6 board.
     extra_srcs = {"incremental_oracle": ["tests/chars_layer6_dependency/board.rs"]},
     deps = [

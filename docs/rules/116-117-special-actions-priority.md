@@ -9,22 +9,7 @@ casting: [05](../hld/05-cast-resolve.md). Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  p[Priority frame] --> l[legal list]
-  l --> a{action}
-  a -- Pass --> c[count pass, next seat]
-  c --> q{all live seats passed?}
-  q -- stack nonempty --> r[push Resolve]
-  q -- stack empty --> s[step ends]
-  q -- no --> p
-  a -- special action --> sa[run routine, reset]
-  sa --> pre[Sba, TriggerOrder]
-  a -- cast or activate --> ca[push frame, reset]
-  ca --> pre
-  r --> pre
-  pre --> p
-```
+![Flow for CR 116 from Priority frame to push frame, reset: 10 boxes, coloured steps, decisions and stores.](img/116-117-special-actions-priority-1.svg)
 
 The legal list holds Pass, special actions, and the casts and activations of
 `cast_cand`. A pass adds one to the pass counter and moves priority to the next
@@ -89,17 +74,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 116 and 117: ids (of 37) each engine's source names or follows"
-  x-axis ["gorge follows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 37
-  bar [27, 24, 4, 1]
-```
+![CR 116 and 117: ids (of 37) each engine's source names or follows: gorge follows 27, phase.rs cites 24, XMage cites 4, Forge cites 1.](img/116-117-special-actions-priority-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`handlePriority`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/legal_priority.go#L29), [`priorityRound`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L840), [`drainTriggers`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L920) | follows 27 of 35 rows, partial 1, not-impl 2, unknown 3 | Coverage rows: 116.2b's manifest and cloak paths never reached; companion (116.2g) and the planar die (116.2i) are absent; 117.1d offers no manual mana abilities at priority. |
+| gorge | [`handlePriority`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/legal_priority.go#L29), [`priorityRound`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L840), [`drainTriggers`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go#L920) | follows 27 of 35 rows, partial 1, not-impl 2, unknown 3, n/a 2 | Coverage rows: 116.2b's manifest and cloak paths never reached; companion (116.2g) and the planar die (116.2i) are absent; 117.1d offers no manual mana abilities at priority. |
 | Forge | [`mainLoopStep`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/phase/PhaseHandler.java#L1039) | 117.4 correct; others not established | The pass round ends when priority would return to `pFirstPriority` ([1129](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/phase/PhaseHandler.java#L1129)), which is reset to the acting player whenever someone plays a spell or ability. |
 | XMage | [`playPriority`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1719) | 117.4 and 117.5 correct; others not established | State-based actions and triggers run (`checkStateAndTriggered`) before each player's priority; `allPassed` with a nonempty stack resolves and then resets every passed flag. |
 | phase.rs | [`handle_priority_pass`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/priority.rs#L43) | not established | Cites 24 of the ids; the pass outcome counts consumed stack entries exactly; behaviour not traced for this doc. |

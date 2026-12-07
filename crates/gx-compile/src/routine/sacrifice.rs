@@ -15,6 +15,7 @@
 //! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
 //! | `Sum(p, Moved(i))` after effect `i`, one player's sacrifice of one ("that creature's toughness") | between its `CHOOSE_OBJ` and `MOVE_SET`: `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `GET rA, rO, #p`; `NEXT` (at most one member); the read is `rA`, the creature as it last existed on the battlefield | 608.2c, 608.2h |
 //! | `Destroy(set)` effect `i` that a later `Count(Moved(i))` reads | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ r, #f, #end`; `SET_ADD sN, r, #0`; `NEXT`; `MOVE_SET sN, #3, #1` (indestructible members are spared, a member a replacement sent elsewhere is dropped); every other `Destroy` keeps its batch loop | 701.8a, 614.1a |
+//! | `Move(set, d)` effect `i` that a later `Moved(i)` read names, `d` any zone but the battlefield and a shuffle | the destroy's set form, the properties read captured as for a sacrifice, then `MOVE_SET sN, #<zone>, #<cause>` (`dest::set_zone`); every other `Move` keeps its per-object ops | 608.2c, 608.2h, 614.1a |
 //!
 //! `Moved` anywhere but a count or that property read, a count of a move that left no set register (a
 //! sacrifice of every permanent, a move in a nested body, an unrecorded index), one
@@ -71,7 +72,7 @@ fn requires_you(set: &ObjSet) -> bool {
 /// Whether an earlier line of the routine names set register `i`: as `sN`,
 /// as a `CHOOSE_OBJ`'s delivery register `rN`, or (for `s0`) through
 /// `SEARCH`, which writes it.
-fn names_set(t: &Text<'_>, i: u8) -> bool {
+pub(super) fn names_set(t: &Text<'_>, i: u8) -> bool {
     let s = format!("s{i}");
     let choose = format!("CHOOSE_OBJ r{i},");
     t.lines.iter().any(|l| {
@@ -135,7 +136,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 };
                 each_obj(set, t.batched, true, t, c, |o| format!("MOVE {o}, #3, #2"))
             }
-            PlayerSet::One(_) | PlayerSet::Opponents(_) => Err("engine:sacrifice players".into()),
+            _ => Err("engine:sacrifice players".into()),
         };
     }
     if t.batched {
@@ -188,7 +189,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 seat
             }
         }
-        PlayerSet::Opponents(_) => return Err("engine:sacrifice players".into()),
+        _ => return Err("engine:sacrifice players".into()),
     };
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     let one = count == 1 && matches!(players, PlayerSet::One(_));
@@ -329,20 +330,31 @@ pub(super) struct ThisWay {
     moves: Vec<(usize, u8, usize)>,
     /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
     pub(super) returns: u8,
+    /// Bit `k` set: that return is at the next end step, not when the source
+    /// leaves (`m1p_delayed::mask`).
+    ends: u8,
     /// Bit `k` set: `until::exile` compiled effect `k` with its return.
     pub(super) returned: u8,
     /// Each `(k, p)` a later `Sum(p, Moved(k))` reads ([`prop_reads`]).
     props: Vec<(usize, Prop)>,
     /// Each captured read: (effect index, property, the register holding it).
     captured: Vec<(usize, Prop, u8)>,
+    /// Bit `k` set: effect `k` is a mill of the ability's controller.
+    yours: u8,
+    /// Bit `k` set: effect `k` is a mill (of any player set).
+    milled: u8,
+    /// Each recorded single-card draw: (effect index, register filled by `DRAWN`).
+    drawn: Vec<(usize, u8)>,
 }
 
 impl ThisWay {
     /// The state for compiling `b`.
     pub(super) fn new(b: &Body) -> ThisWay {
+        let ends = super::m1p::delayed::mask(b);
         ThisWay {
             reads: targets::this_way_mask(b),
-            returns: super::until::mask(b),
+            returns: super::until::mask(b) | ends,
+            ends,
             props: prop_reads(b),
             ..ThisWay::default()
         }
@@ -353,10 +365,56 @@ impl ThisWay {
         self.at < 8 && self.returns & (1 << self.at) != 0
     }
 
+    /// Whether the return of the exile being compiled is at the next end step.
+    pub(super) fn ends(&self) -> bool {
+        self.at < 8 && self.ends & (1 << self.at) != 0
+    }
+
+    /// Notes that the effect being compiled milled the controller's library.
+    pub(super) fn note_yours(&mut self) {
+        if self.at < 8 {
+            self.yours |= 1 << self.at;
+        }
+    }
+
+    /// Whether effect `k` milled the controller's library.
+    pub(super) fn yours(&self, k: u8) -> bool {
+        k < 8 && self.yours & (1 << k) != 0
+    }
+
+    /// Notes that the effect being compiled milled cards into a set register.
+    pub(super) fn note_milled(&mut self) {
+        if self.at < 8 {
+            self.milled |= 1 << self.at;
+        }
+    }
+
+    /// Whether effect `k` milled cards into a set register.
+    pub(super) fn is_milled(&self, k: u8) -> bool {
+        k < 8 && self.milled & (1 << k) != 0
+    }
+
     /// Whether a later instruction reads the move of the effect being compiled.
     pub(super) fn read(&self) -> bool {
         self.at < 8 && self.reads & (1 << self.at) != 0
     }
+}
+
+/// Notes that the single-card `Draw` being compiled left its drawn card in
+/// register `reg` (CR 121.6c, 614.11b).
+pub(super) fn record_drawn(t: &mut Text<'_>, reg: u8) {
+    if t.this_way.read() {
+        t.this_way.drawn.push((t.this_way.at, reg));
+    }
+}
+
+/// The register holding the card effect `k`'s single-card `Draw` drew, if any.
+pub(super) fn drawn_reg(k: u8, t: &Text<'_>) -> Option<u8> {
+    t.this_way
+        .drawn
+        .iter()
+        .find(|&&(at, _)| at == usize::from(k))
+        .map(|&(_, reg)| reg)
 }
 
 /// Notes that the effect being compiled left its move in set register `reg`,
@@ -371,6 +429,12 @@ pub(super) fn record_this_way(t: &mut Text<'_>) {
     }) else {
         return;
     };
+    record_this_way_reg(t, reg);
+}
+
+/// Notes that the effect being compiled left its moved objects in set register
+/// `reg`, when a later instruction reads it.
+pub(super) fn record_this_way_reg(t: &mut Text<'_>, reg: u8) {
     if t.this_way.read() {
         let at = (t.this_way.at, reg, t.lines.len());
         t.this_way.moves.push(at);
@@ -395,17 +459,53 @@ pub(super) fn destroy_this_way(
     Ok(())
 }
 
+/// Compiles `Move(s, d)` that a later instruction reads as `Moved(k)`: the
+/// objects go to a set register, the properties read of them are captured
+/// as they last existed (CR 608.2h), and `MOVE_SET` moves them at once; the
+/// register then holds only the members that reached `d` (a member a
+/// replacement sent elsewhere is dropped, CR 614.1a).
+pub(super) fn move_this_way(
+    s: &ObjSet,
+    d: Destination,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let at = t.this_way.at;
+    let reads = t.this_way.props.iter().any(|(k, _)| *k == at);
+    // The capture holds one member; a read of several refuses by name.
+    if t.batched || (reads && !matches!(s, ObjSet::One(_))) {
+        return Err(THIS_WAY.into());
+    }
+    let (zone, cause) = super::dest::set_zone(d)?;
+    if matches!(d, Destination::LibraryTop | Destination::LibraryBottom) {
+        c.library = true;
+    }
+    let reg = free_set(t, "move")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
+    capture(reg, t)?;
+    t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
+    record_this_way(t);
+    Ok(())
+}
+
 /// The set register effect `k` left, when nothing since has changed it.
 pub(super) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
     let Some(&(_, reg, from)) = t.this_way.moves.iter().find(|m| m.0 == usize::from(k)) else {
         return Err(THIS_WAY.into());
     };
     let name = format!("s{reg}");
+    let set_op_dst = format!("SET_OP {name},");
     // Reads of the set are fine; any other line naming it since the move may
-    // have changed it (`SEARCH` writes `s0` without naming it).
+    // have changed it (`SEARCH` writes `s0` without naming it). A `SET_OP`
+    // that only reads `s{reg}` as its source (e.g. copying it) leaves it intact.
     let touched = t.lines[from..]
         .iter()
-        .filter(|l| !l.starts_with("COUNT_SET ") && !l.starts_with("FOR_EACH_IN "))
+        .filter(|l| {
+            !l.starts_with("COUNT_SET ")
+                && !l.starts_with("FOR_EACH_IN ")
+                && !(l.starts_with("SET_OP ") && !l.starts_with(&set_op_dst))
+        })
         .any(|l| {
             (reg == 0 && l.starts_with("SEARCH "))
                 || l.split(|ch: char| !ch.is_ascii_alphanumeric())

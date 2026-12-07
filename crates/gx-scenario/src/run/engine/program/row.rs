@@ -93,6 +93,8 @@ pub(super) struct Row {
     pub(super) face_down_cast: bool,
     /// The `morph COST` turn-up cost (CR 702.37e).
     pub(super) morph_cost: Option<Pips>,
+    /// The turn-up cost's hybrid symbols as `FLEX_PIP` legs (CR 107.4e).
+    pub(super) morph_legs: Vec<gx_prog::spell::Leg>,
     /// Def carries `ascend` (CR 702.131b; kept even when a mutant suppresses
     /// `TEN_PERMANENTS` so mutation fixtures can identify Ascend permanents).
     pub(super) ascend: bool,

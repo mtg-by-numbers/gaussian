@@ -212,7 +212,7 @@ def generate(spec_dir):
           "    pub const fn entry_byte(self) -> u8 {",
           "        assert!(!self.is_internal(), \"an internal event kind cannot key an entry (D5)\");",
           "        self as u8", "    }",
-          "    /// The static write-set.", "    pub const fn writes(self) -> facet::FacetSet { WRITES[self as usize] }",
+          "    /// The static write-set.", "    pub const fn writes(self) -> facet::FacetSet { match WRITES.split_at_checked(self as usize) { Some((_, [w, ..])) => *w, _ => 0 } }",
           "    /// Reserved for a deferred group: named now, emitted only once the group lands (15).",
           "    pub const fn is_deferred(self) -> bool { DEFERRED & self.mask() != 0 }",
           "    /// The event group.", "    pub const fn group(self) -> EventGroup {", "        match self {"]
@@ -247,8 +247,8 @@ def generate(spec_dir):
     o += [f"    pub const {n.upper()}: u8 = {w};" for n, w in sorted(widths.items())]
     o += ["}", ""]
     o += ["// 03's invariants, checked at compile time.",
-          "#[allow(clippy::bad_bit_mask)]", "const _: () = {", "    let mut i = 0;", "    while i < 256 {",
-          "        let w = WRITES[i];",
+          "#[allow(clippy::bad_bit_mask)]", "const _: () = {", "    let mut i = 0;", "    let mut rest: &[facet::FacetSet] = &WRITES;", "    while let Some((&w, tail)) = rest.split_first() {",
+          "        rest = tail;",
           "        assert!(i < 128 || w == 0 || INTERNAL_USED & (1u128 << (i - 128)) != 0, \"a write-set at a free internal ordinal\");",
           "        assert!(w & !facet::ALL == 0, \"a write-set names an unknown facet\");",
           "        assert!(w & facet::ZONE == 0 || w & facet::INCARNATION != 0, \"ZONE without INCARNATION (CR 400.7)\");",
@@ -261,11 +261,10 @@ def generate(spec_dir):
           f"    assert!(((USED & !DEFERRED) >> {ev['row']['reserved_from']}) & !({(1 << (ev['row']['ordinary_to'] - ev['row']['ordinary_from'] + 1)) - 1:#x}u128 << {ev['row']['ordinary_from'] - ev['row']['reserved_from']}) == 0, \"an ordinary kind in the reserved range (D24)\");",
           "    assert!(EventKind::COUNT == USED.count_ones() as usize + INTERNAL_USED.count_ones() as usize);",
           "    assert!(EventKind::INTERNAL_COUNT == INTERNAL_USED.count_ones() as usize);",
-          "    let mut k = 0;", "    while k < EventKind::COUNT {",
-          "        let kind = EventKind::ALL[k];",
+          "    let mut kinds: &[EventKind] = &EventKind::ALL;", "    while let Some((&kind, tail)) = kinds.split_first() {", "        kinds = tail;",
           "        assert!((kind.mask() == 0) == kind.is_internal(), \"an internal kind's mask must be empty, no other\");",
-          "        assert!(!kind.is_internal() || WRITES[kind as usize] != 0, \"an internal kind with an empty write-set\");",
-          "        k += 1;", "    }",
+          "        assert!(!kind.is_internal() || kind.writes() != 0, \"an internal kind with an empty write-set\");",
+          "    }",
           "    assert!(core::mem::size_of::<EventKind>() == 1);", "};", ""]
     return {OUT: "\n".join(o)}
 

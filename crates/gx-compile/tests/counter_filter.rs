@@ -1,8 +1,9 @@
 //! The counters filter compiles (CR 122.1) to the `COUNTERS` atom where the
 //! engine counts counters (a target spec, a routine's operand, a static's
 //! scope) and refuses by name everywhere else: a trigger's subject, a cost. A
-//! routine that tests the count of an object that may have left refuses too:
-//! the last-known information holds no count (CR 122.2, 608.2h).
+//! routine that tests the count of an object that may have left refuses too,
+//! unless it is the ability's source: its count is read from the last-known
+//! row (CR 122.2, 608.2h).
 
 gx_alloc::install!();
 
@@ -151,6 +152,11 @@ fn a_lose_all_scope_refuses() {
 
 /// "If `o` has a counter, gain 1 life" after `before`, over `targets` targets.
 fn tested(o: ObjRef, before: Vec<Effect>, targets: usize) -> Result<(), String> {
+    tested_by(o, counters(atom::ANY_COUNTER, Cmp::Gt, 0), before, targets)
+}
+
+/// The same test with the filter `f`.
+fn tested_by(o: ObjRef, f: Filter, before: Vec<Effect>, targets: usize) -> Result<(), String> {
     let target = Target {
         kind: TargetKind::Object(Zone::Battlefield),
         filter: Filter::Type(CardType::Creature),
@@ -159,15 +165,50 @@ fn tested(o: ObjRef, before: Vec<Effect>, targets: usize) -> Result<(), String> 
     let gain = Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1));
     let mut effects = before;
     effects.push(Effect::If {
-        cond: Cond::Is(o, counters(atom::ANY_COUNTER, Cmp::Gt, 0)),
+        cond: Cond::Is(o, f),
         then: vec![gain],
         otherwise: Vec::new(),
     });
     let body = Body {
         targets: vec![target; targets],
         effects,
+        divided: None,
     };
     compile_body(&body, &Subtypes::default()).map(|_| ())
+}
+
+/// The ability's own source, tested for one kind (CR 122.1), reads its count
+/// with `COUNT_COUNTERS` on `ctx.self`, which answers from the last-known row
+/// once the source left (CR 608.2h, 122.2); "no counters" negates in the
+/// comparison, not by flipping a `TEST` of a gone object. Every kind stays
+/// refused.
+#[test]
+fn a_test_of_the_source_reads_its_count() {
+    let st = Subtypes::default();
+    let wish = counters(19, Cmp::Ge, 2);
+    let body = |f: Filter| Body {
+        targets: Vec::new(),
+        effects: vec![Effect::If {
+            cond: Cond::Is(ObjRef::Source, f),
+            then: vec![Effect::GainLife(
+                PlayerSet::One(PlayerRef::You),
+                Value::Fixed(1),
+            )],
+            otherwise: Vec::new(),
+        }],
+        divided: None,
+    };
+    let text = |f: Filter| compile_body(&body(f), &st).map(|c| format!("{:?}", c.ops));
+    assert!(text(wish.clone()).is_ok());
+    assert!(text(Filter::Not(Box::new(wish.clone()))).is_ok());
+    assert_ne!(
+        text(wish.clone()),
+        text(Filter::Not(Box::new(wish.clone())))
+    );
+    assert_eq!(
+        text(counters(atom::ANY_COUNTER, Cmp::Eq, 0)),
+        Err("engine:counter test of a gone object".to_owned())
+    );
 }
 
 /// A test of a lone target compiles when nothing moved it first; after a
@@ -181,4 +222,5 @@ fn a_test_of_a_gone_object_refuses() {
     assert_eq!(tested(t0, vec![destroy], 1), gone);
     assert_eq!(tested(t0, Vec::new(), 2), gone);
     assert_eq!(tested(ObjRef::Source, Vec::new(), 0), gone);
+    assert_eq!(tested_by(t0, counters(19, Cmp::Ge, 1), Vec::new(), 2), gone);
 }

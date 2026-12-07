@@ -7,16 +7,7 @@ description: Bring the published state up to main on a fixed cadence - roadmap, 
 
 A round is one docs-only worker on a fresh worktree of main. It updates what the site publishes, never the baseline, and lands like any other change.
 
-```mermaid
-flowchart LR
-  P["pub-prep.sh"] --> W["worker: round"]
-  W --> R["roadmap"]
-  W --> A["analytics row"]
-  W --> B["bench findings"]:::key
-  R & A & B --> S{"site builds,<br/>shots look right?"}
-  S -->|yes| L["landing train"]
-  L --> D["pub-prep.sh --done"]
-```
+![A publish round: one docs worker brings the roadmap, the analytics row and the bench findings up to main, the site is built and looked at, then the round lands.](../../img/skill-publish-round.svg)
 
 ## Steps
 

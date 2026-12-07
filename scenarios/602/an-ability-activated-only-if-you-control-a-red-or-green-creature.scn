@@ -1,0 +1,61 @@
+# "Activate only if you control a red creature or a green creature":
+# the ability is offered while its activator controls either one, and not
+# otherwise. A blue creature of its own, a phased-out red or green creature,
+# and an opponent's red creature do not count.
+scenario an-ability-activated-only-if-you-control-a-red-or-green-creature
+cites 602.1b 602.5
+source cr-rule 602.1b
+seats 4
+format commander
+tag activate restriction
+def "Ember Reed" artifact activated {T} "DRAW ctx.controller, #1; RET" activate-only-if-controls-either 1 "R creature you-control" "G creature you-control"
+def "Cinder Hound" creature cost {R} 2/2
+def "Moss Runner" creature cost {G} 2/2
+def "Tide Finch" creature cost {U} 2/2
+def "Phase Bolt" instant cost {0} target permanent does "PHASE_OUT r0; RET"
+
+[setup]
+card p1 battlefield "Ember Reed" as @reed
+card p1 battlefield "Tide Finch" as @finch
+card p1 battlefield "Cinder Hound" as @hound
+card p1 battlefield "Moss Runner" as @runner
+card p2 battlefield "Cinder Hound" as @theirs
+card p1 hand "Phase Bolt" as @phase1
+card p1 hand "Phase Bolt" as @phase2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Both arms hold: offered.
+[expect]
+offered activate @reed
+
+# The red creature phases out: the green creature is enough.
+[actions]
+p1 cast @phase1 target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @hound
+offered activate @reed
+
+# The green creature phases out too: only a blue creature and an opponent's
+# red creature remain, so neither arm holds.
+[actions]
+p1 cast @phase2 target @runner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @runner
+zone @finch battlefield
+zone @theirs battlefield
+not-offered activate @reed

@@ -18,7 +18,6 @@ use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{On, Spell, Trigger, seat, this};
-use gx_state::event::emit::SUBJECT_SEAT;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal, NoJournal};
 use gx_state::rng::Xoshiro256;
@@ -343,11 +342,12 @@ fn the_enchanted_creature_attacks_and_the_creature_controls_the_trigger() {
     let sl = w.g.slots[usize::from(top.slot)];
     // Every trigger event names its player (#1829): the attacking seat, which
     // is the creature's controller (seat 0), never the seat 1 Aura's.
+    assert_eq!(sl.cast_x, 0, "no LKI row");
     assert_eq!(
-        sl.cast_x, 0,
+        gx_state::facts::get(w.g.facts[usize::from(top.slot)], gx_state::facts::REF_SEAT),
+        1,
         "the subject seat is the creature's controller"
     );
-    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0);
 
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0, "zero allocations");

@@ -1,6 +1,6 @@
 # Held worlds: a simulation that starts where its world left off
 
-*Building a bot · part 9 of 15*
+*Building a bot · part 9 of 14*
 
 Our tree search spends more than half its time doing work it has already done. Every simulation
 guesses the hidden cards afresh and then replays its whole path from the top of the tree, so the

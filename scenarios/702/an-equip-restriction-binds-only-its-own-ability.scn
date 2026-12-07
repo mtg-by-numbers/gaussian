@@ -1,0 +1,115 @@
+# An Equipment with a restricted equip ability (`equip {1} legendary`) and an
+# unrestricted one (`equip {3}`): each restriction binds only its own ability.
+# With only a non-legendary creature on the battlefield, only the unrestricted
+# equip ability is offered and attaches the Equipment to it (and the Equipment
+# stays attached); once a legendary creature is also on the battlefield, the
+# restricted equip ability is offered and targets only the legendary creature,
+# while the unrestricted equip ability targets either (CR 702.6c, 702.6d).
+scenario an-equip-restriction-binds-only-its-own-ability
+cites 702.6c 702.6d
+source cr-rule 702.6d
+seats 2
+format duel
+tag attach keyword
+def "Crown Blade" artifact equipment equip {1} legendary equip {3}
+def "Field Hound" creature 2/2
+def "Sworn Captain" legendary creature 2/2 cost {0}
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Crown Blade" as @blade
+card p1 battlefield "Field Hound" as @hound
+card p1 hand "Sworn Captain" as @captain
+card p1 battlefield "Old Mill" as @m1
+card p1 battlefield "Old Mill" as @m2
+card p1 battlefield "Old Mill" as @m3
+card p1 battlefield "Old Mill" as @m4
+card p1 battlefield "Old Mill" as @m5
+card p1 battlefield "Old Mill" as @m6
+card p1 battlefield "Old Mill" as @m7
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+
+[expect]
+pool p1 3
+not-offered activate @blade 0
+offered activate @blade 1
+unattached @blade
+
+[actions]
+p1 activate @blade ability 1
+
+[expect]
+decision p1 choose
+offered target @hound
+
+[actions]
+p1 choose target @hound
+p1 pass
+p2 pass
+
+[expect]
+attached @blade @hound
+pool p1 0
+
+[actions]
+p1 cast @captain
+p1 pass
+p2 pass
+p1 activate @m4
+
+[expect]
+zone @captain battlefield
+pool p1 1
+offered activate @blade 0
+offered activate @blade 1
+
+[actions]
+p1 activate @blade ability 0
+
+[expect]
+decision p1 choose
+offered target @captain
+not-offered target @hound
+
+[actions]
+p1 choose target @captain
+p1 pass
+p2 pass
+
+[expect]
+attached @blade @captain
+pool p1 0
+
+[actions]
+p1 activate @m5
+p1 activate @m6
+p1 activate @m7
+
+[expect]
+pool p1 3
+offered activate @blade 1
+
+[actions]
+p1 activate @blade ability 1
+
+[expect]
+decision p1 choose
+offered target @captain
+offered target @hound
+
+[actions]
+p1 choose target @hound
+p1 pass
+p2 pass
+
+[expect]
+attached @blade @hound
+pool p1 0

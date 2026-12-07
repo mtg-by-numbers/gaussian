@@ -11,20 +11,7 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  op[DRAW op] --> o[order the seats]
-  o --> m[apply count modifiers]
-  m --> loop[each single draw]
-  loop --> r{act: draw replaced?}
-  r -- yes --> rr[run replacement fully]
-  r -- no --> e{library empty?}
-  e -- yes --> f[set drew-from-empty]
-  e -- no --> d[emit Draw]
-  d --> c{cast in progress?}
-  c -- yes --> fd[keep card hidden]
-  rr & d & f & fd --> loop
-```
+![Flow for CR 121 from DRAW op to keep card hidden: 11 boxes, coloured steps, decisions and stores.](img/121-drawing-1.svg)
 
 Seats draw active first, then in turn order (121.2c), and a count modifier applies
 to the whole instruction before the loop (121.2a). `act` probes `repl_index` with
@@ -57,27 +44,21 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 121.3a | Same when another player makes the choice | `gx-core::control::choose` answering seat | `decision` | unknown: not reached; gx follows: another seat's choice; scenarios `another-seat-may-be-offered-an-empty-draw`, `a-seat-chooses-whether-another-seat-draws` |
 | 121.4 | Drawing from an empty library loses at the next state-based check | `gx-core::control::sba` (704.5b) reads `SEAT_STATUS` drew from empty; the `Draw` row carries no card, and `gx-core::trigger::look_back` marks it (`BeforeRow::no_card`, read from the pre-batch library) and `test_entry` skips it, so no draw trigger fires (test `empty_library_draw_fires_no_draw_trigger`) | `check` | follows |
 | 121.5 | Library-to-hand without "draw" is not a draw | `gx-prog::op` `MOVE` (emits `ZoneMove`) versus `DRAW` (emits `Draw`); triggers in `gx-core::trigger::program` | `event` | follows |
-| 121.6 | Some effects replace draws | `gx-core::replace` with `gx-view::repl_index` bucket key `Draw` (scenario `draw-two-replaces-a-draw`, mutant `InsteadIgnored`) | `index` | unknown: not reached; gx partial (open: 121.6c); the title's own part follows: a draw replacement (`gx-core::replace`); scenarios `draw-two-replaces-a-draw`, `draw-step-draw-is-replaced` |
+| 121.6 | Some effects replace draws | `gx-core::replace` with `gx-view::repl_index` bucket key `Draw` (scenario `draw-two-replaces-a-draw`, mutant `InsteadIgnored`) | `index` | unknown: not reached; gx follows: a draw replacement (`gx-core::replace`) and every subrule (`121.6a`, `121.6b`, `121.6c`); scenarios `draw-two-replaces-a-draw`, `draw-step-draw-is-replaced` |
 | 121.6a | A draw replacement applies even with an empty library | `gx-core::exec::seat_ops::draw` stages a `Draw` event with no card on an empty library and `gx-core::replace` probes it (scenario `a-draw-replacement-applies-with-no-cards-in-the-library`, scoped mutant `EmptyDrawNotProposed`); real draw replacements by `gx-front::lower::replace` and `gx-compile::replace` | `index` | unknown: not reached; gx follows |
 | 121.6b | A replaced draw in a sequence completes before the next | `gx-core::exec::seat_ops::draw`: each draw is its own batch, so its replacement finishes before the next draw (scenario `a-replaced-draw-finishes-its-draws-before-the-sequence-resumes`, scoped mutant `ReplacedDrawEndsSequence`); real draw replacements by `gx-front::lower::replace` and `gx-compile::replace` | `op` | unknown: not reached; gx follows |
-| 121.6c | Follow-up actions on a replaced draw are not performed | `gx-core::exec::seat_ops::draw` leaves the drawn card in `Exec::drawn` (none when a replacement touched the draw or the library was empty) and `DRAWN` (0x59) copies it into a register, dead when none, so the op that acts on it skips (scenarios `a-drawn-card-takes-the-action-that-follows-its-draw`, `a-replaced-draw-skips-the-action-on-the-cards-drawn-instead`, `a-draw-replaced-by-a-non-draw-skips-the-action-on-the-top-card`, `a-sequence-of-replaced-draws-skips-the-action-on-every-card-drawn`, `a-replaced-draw-from-an-empty-library-skips-the-action`; scoped mutant `ReplacedDrawKeepsItsCard`) | `op` | unknown: not reached; gx partial: the engine op exists, but no real card's "draw, then act on it" text is lowered to `DRAWN` yet (the lowering program) |
+| 121.6c | Follow-up actions on a replaced draw are not performed | `gx-core::exec::seat_ops::draw` leaves the drawn card in `Exec::drawn` (none when a replacement touched the draw or the library was empty) and `DRAWN` (0x59) copies it into a register, dead when none, so the op that acts on it skips; real "draw a card, then act on it" text lowers via `gx-front::lower::lanes::sb_drawn` and compiles to `DRAWN` in `gx-compile::routine` (scenarios `a-drawn-card-takes-the-action-that-follows-its-draw`, `a-replaced-draw-skips-the-action-on-the-cards-drawn-instead`, `a-draw-replaced-by-a-non-draw-skips-the-action-on-the-top-card`, `a-sequence-of-replaced-draws-skips-the-action-on-every-card-drawn`, `a-replaced-draw-from-an-empty-library-skips-the-action`, `a-real-card-reveals-its-drawn-card-and-discards-a-nonland`, `a-real-card-with-a-replaced-draw-skips-its-reveal-and-discard`; scoped mutants `ReplacedDrawKeepsItsCard`, `DrawnOpOmitted`) | `op` | unknown: not reached; gx follows |
 | 121.7 | Replacements whose result includes draws | `gx-core::replace` replacement routine calls `DRAW` (scenario `draw-two-replaces-a-draw`, mutant `InsteadIgnored`) | `index` | unknown: not reached; gx follows: a replacement's draws happen one at a time; scenario `draw-two-replaces-a-draw` |
 | 121.8 | A card drawn during casting stays face down until the cast ends | `gx-core::control::cast` hides cards drawn while a `Cast` frame is open | `frame` | unknown: not reached; gx not-impl: a card drawn mid-cast is not kept face down |
 | 121.9 | Option to reveal as drawn: the player may look first | `gx-core::control::choose` reveal choice after the `Draw` is visible to its seat | `decision` | unknown: `REVEAL` has no fold route (#858) and no register holds the drawn card; gx not-impl: `REVEAL` has no fold route (#858) and no register holds the drawn card |
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 121: ids (of 18) each engine names or follows"
-  x-axis ["gorge follows", "gorge unknown", "phase.rs cites", "Forge cites", "XMage cites"]
-  y-axis "rule ids" 0 --> 18
-  bar [4, 13, 11, 3, 0]
-```
+![CR 121: ids (of 18) each engine names or follows: gorge follows 5, gorge unknown 12, phase.rs cites 11, Forge cites 3, XMage cites 0.](img/121-drawing-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`Engine.drawCard`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/engine.go), [`MoveZone`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/event.go) | follows 4 of 17 rows, unknown 13 | `Draw` is its own event kind, separate from `MoveZone`; every multi-draw and draw-replacement row is untraced. |
+| gorge | [`Engine.drawCard`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/engine.go), [`MoveZone`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/event.go) | follows 5 of 17 rows, unknown 12 | `Draw` is its own event kind, separate from `MoveZone`; every multi-draw and draw-replacement row is untraced. |
 | Forge | 3 cites | not established | No behaviour read for this doc. |
 | XMage | no cites | not established | No behaviour read for this doc. |
 | phase.rs | 11 cites | not established | No behaviour read for this doc. |

@@ -1,6 +1,6 @@
 # "You may tap any number of untapped Pups you control; gain that much life"
 # taps the creatures as the effect resolves and counts them (CR 118.12,
-# 701.26a): each untapped Pup is offered once, a tapped Pup is not offered,
+# 701.26a): each untapped Pup is offered in one list, a tapped Pup is not offered,
 # and a summoning-sick Pup is (tapping it is no {T} cost, CR 302.6, so
 # sickness does not stop it). Saying yes to two gains two life.
 scenario tap-any-number-then-gain-by-the-number-tapped
@@ -9,7 +9,7 @@ source cr-rule 701.26a
 seats 4
 format duel
 tag trigger cost
-def "Gear Marshal" creature 2/2 triggered attacks this "LOAD r0, #0; FOR_EACH_OBJ r1, #0, #7; CHOOSE_MAY r2, ctx.controller; JUMP_IF_NOT r2, #6; TAP r1; ADD r0, r0, #1; NEXT #1; GAIN_LIFE ctx.controller, r0; RET" filter "creature subtype Pup you-control untapped"
+def "Gear Marshal" creature 2/2 triggered attacks this "ADD r5, ctx.controller, #65280; CHOOSE_OBJS r6, #0, r5; COUNT_SET r0, s0, #0; BATCH_OPEN; FOR_EACH_IN r1, s0, #7; TAP r1; NEXT #4; BATCH_CLOSE; GAIN_LIFE ctx.controller, r0; RET" filter "creature subtype Pup you-control untapped"
 def "Gear Pup" creature 1/1 subtype Pup
 
 [setup]
@@ -30,12 +30,12 @@ p2 pass
 p3 pass
 p4 pass
 p1 attack @marshal p2
+p1 attack done
 
 [expect]
 events TriggerPend 1
 
 [actions]
-p1 attack done
 p1 pass
 p2 pass
 p3 pass
@@ -43,21 +43,15 @@ p4 pass
 
 [expect]
 decision p1 choose
+offered choose @pup1
+offered choose @pup2
+offered choose @sick
+not-offered choose @spent
 
 [actions]
-p1 choose yes
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose yes
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose no
+p1 choose @pup1
+p1 choose @pup2
+p1 choose done
 
 [expect]
 decision p1 priority attackers

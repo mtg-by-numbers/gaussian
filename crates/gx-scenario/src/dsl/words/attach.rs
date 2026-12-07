@@ -1,9 +1,16 @@
-//! `gx-scenario::dsl::words::attach`: `aura`, `equipment`, `equip MANA`,
+//! `gx-scenario::dsl::words::attach`: `aura`, `equipment`, `equip MANA [legendary]`,
 //! `fortification`, `fortify MANA` and `control-enchanted` (CR 303.4, 301.5,
-//! 301.6, 702.6a, 702.67a, 613.1b).
+//! 301.6, 702.6a, 702.6c, 702.6d, 702.67a, 613.1b).
 
 use super::Word;
 use crate::dsl::{Cur, Def, Problem, err, is_mana};
+
+/// An optional target quality on an `equip` word (CR 702.6c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EquipQuality {
+    /// `equip MANA legendary`: targets only a legendary creature you control.
+    Legendary,
+}
 
 /// A def's attachment words.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -12,8 +19,8 @@ pub struct AttachWords {
     /// attachment kind (gx-view `ce::part::attach`, CR 303.4, 301.5, 301.6);
     /// 0 for none.
     pub kind: u8,
-    /// `equip MANA`, once per equip ability, in order (CR 702.6a, 702.6d).
-    pub equip: Vec<String>,
+    /// `equip MANA [legendary]`, once per equip ability, in order (CR 702.6a, 702.6c, 702.6d).
+    pub equip: Vec<(String, Option<EquipQuality>)>,
     /// `fortify MANA`, once per fortify ability, in order (CR 702.67a, 702.67c).
     pub fortify: Vec<String>,
     /// `control-enchanted`: an Aura's static, "you control enchanted
@@ -54,7 +61,13 @@ fn equip(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if !is_mana(m) {
         return err(line, format!("bad equip cost {m:?}"));
     }
-    d.attach.equip.push(m.to_string());
+    let quality = if c.peek_word() == Some("legendary") {
+        let _ = c.word("equip quality")?;
+        Some(EquipQuality::Legendary)
+    } else {
+        None
+    };
+    d.attach.equip.push((m.to_string(), quality));
     Ok(())
 }
 
@@ -115,7 +128,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "equip",
         parse: equip,
-        help: "equip MANA: an equip ability, repeatable (CR 702.6a, 702.6d)",
+        help: "equip MANA [legendary]: an equip ability, repeatable (CR 702.6a, 702.6c, 702.6d)",
     },
     Word {
         name: "fortification",

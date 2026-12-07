@@ -13,7 +13,7 @@ use std::cell::Cell;
 use gx_compile::layout::types::CREATURE;
 use gx_core::act;
 use gx_core::control::combat::operand;
-use gx_core::control::combat::require::{RING_BEARER, RING_LEVEL_LINK};
+use gx_core::control::combat::require::RING_BEARER;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, class, code};
@@ -266,6 +266,13 @@ impl<'p> W<'p> {
         self.em(ev);
     }
 
+    fn set_ring_level(&mut self, seat: u8, level: u32) {
+        let ev = Event::new(K::Designate, 0)
+            .with_seat(seat)
+            .with_c(u32::from(gx_state::facts::id::RING_LEVEL) | level << 8);
+        self.em(ev);
+    }
+
     fn add_effect(&mut self, scope: ObjRef, routine: u16, part: u8, ctl: u8, dur_kind: u8) {
         let k = (0..self.g.ce.len())
             .find(|&k| self.g.ce_free[k / 32] & (1 << (k % 32)) != 0)
@@ -459,10 +466,9 @@ fn ring_bearer_cannot_be_blocked_by_greater_power_and_scans_ce_once() {
     let b2 = w.create(BRUTE, def_seat);
     let equal_b = w.create(SCOUT, def_seat);
 
-    // Ring emblem in the command zone + two-part Ring-bearer effect on `bearer`,
+    // Ring level fact on the active seat + two-part Ring-bearer effect on `bearer`,
     // plus two non-Ring CeRecords on the non-bearer attackers.
-    let emblem = w.create_in(MARKER, act_seat, zone::command(n4::N));
-    w.add_link(emblem, RING_LEVEL_LINK, 1);
+    w.set_ring_level(act_seat, 1);
     w.add_effect(bearer, RING_ROUTINE, 0, act_seat, dur::WHILE_CONTROLLED);
     w.add_effect(bearer, RING_ROUTINE, 1, act_seat, dur::WHILE_CONTROLLED);
     w.add_effect(plain1, NON_RING_ROUTINE, 0, act_seat, dur::END_OF_TURN);

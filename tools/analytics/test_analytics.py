@@ -6,6 +6,7 @@ Backfill is tested against the working tree through its `tree_of` seam (a GitTre
 the same paths at a commit), so no test runs git or cargo.
 """
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -166,7 +167,7 @@ class History(unittest.TestCase):
         self.assertGreater(r["reviews"]["reports"], 0)
         self.assertIn("transition/4", r["bench"]["rows"])
         # the page renders from any history, and the dump round-trips
-        self.assertIn("Merges per day", a.text(out["data"]))
+        self.assertIn("Merges per day", a.page_texts(out["data"])["bench-reviews"])
         self.assertIn('"rows": [', a.dump(out["data"]))
 
 
@@ -278,8 +279,35 @@ class Page(unittest.TestCase):
         self.assertIn("| Partial ids that only lack a four-seat pass | 104 | 104 | `gx-ledger` |", page)
         self.assertIn("Full numbers: every measure: 11 rows", page)
 
+    def test_the_summary_is_short_and_links_every_detail_page(self):
+        texts = a.page_texts({"rows": [_row("a", 10, 20)]})
+        self.assertEqual(list(texts), ["summary"] + [stem for stem, _, _ in a.DETAIL])
+        for stem, title, _ in a.DETAIL:
+            self.assertIn(f"](analytics/{stem}.md)", texts["summary"])
+            self.assertTrue(texts[stem].startswith(f"# {title}\n"), stem)
+            self.assertIn("(../analytics.md", texts[stem])
+        self.assertNotIn("## Card reach", texts["summary"])
+        self.assertIn("## Card reach", texts["card-reach"])
+        self.assertIn("## Rule ledger", texts["rule-ledger"])
+
+    def test_every_tile_links_a_section_that_exists(self):
+        texts = a.page_texts({"rows": [_row("a", 10, 20)]})
+        for href, frag in re.findall(r'class="stat" href="([^#"]+)\.html#([^"]+)"', texts["summary"]):
+            stem = os.path.basename(href)
+            heading = {"rule-ledger": "Rule ledger", "card-reach": "Card reach", "bench": "Bench",
+                       "reviews": "Reviews"}[frag]
+            self.assertIn(f"## {heading}\n", texts[stem])
+
+    def test_generate_writes_the_summary_the_detail_pages_and_the_charts(self):
+        data = {"rows": [_row("a", 10, 20)]}
+        out, entries = a.generate(data)
+        want = {a.PAGE, a.IMG["ledger"], a.IMG["census"]} | {a.detail_path(s) for s, _, _ in a.DETAIL}
+        self.assertEqual(set(out), want)
+        self.assertEqual(set(entries), {"docs/analytics.md"} | {f"docs/analytics/{s}.md" for s, _, _ in a.DETAIL})
+        self.assertIn("(../hld/spec/bench-manifest.json)", out[a.detail_path("card-reach")])
+
     def test_reviews_table_is_one_column_of_values(self):
-        page = a.text({"rows": [_row("a", 10, 20)]})
+        page = a.page_texts({"rows": [_row("a", 10, 20)]})["bench-reviews"]
         self.assertIn("| Severity | Findings filed |\n|---|---:|\n| blocker | 1 |\n| fix-soon | 0 |", page)
 
     def test_first_row_has_no_comparison(self):

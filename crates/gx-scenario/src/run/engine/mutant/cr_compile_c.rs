@@ -71,6 +71,12 @@ group! {
     /// A real card's "[objects] target player controls" drops the relation:
     /// every player's objects are acted on (wrong, CR 601.2c, 109.5).
     TargetPlayerRelationDropped,
+    /// A real card's "[objects] that player controls" in a trigger drops the
+    /// relation: every player's objects are acted on (wrong, CR 603.2, 109.5).
+    EventPlayerRelationDropped,
+    /// A real card's "[objects] defending player controls" drops the
+    /// relation: every player's objects are acted on (wrong, CR 506.2).
+    DefendingPlayerRelationDropped,
     /// A creature card with bestow lowers with the normal layout: it has no
     /// bestowed face, so it cannot be cast bestowed (wrong, CR 702.103a).
     BestowLowersAsNormal,
@@ -93,6 +99,28 @@ group! {
     /// A real card's "for each creature card milled this way" counts every
     /// card the mill took, whatever its type (wrong, CR 608.2c, 400.7j).
     MilledCountIgnoresFilter,
+    /// A real card's "a permanent card from among the cards milled this way"
+    /// offers every permanent card in the graveyard, not only the milled ones
+    /// (wrong, CR 608.2c).
+    MilledChoiceAnyCard,
+    /// A real card's "put all <subtype> cards milled this way into your hand"
+    /// ignores the filter and moves every milled card (wrong, CR 608.2c, 400.7j).
+    MilledMoveIgnoresFilter,
+    /// A continuous effect naming `TargetBecame(i)` applies to `ctx.self`
+    /// instead of the moved object's register `r{i}` (wrong, CR 400.7j).
+    TargetBecameEffectUsesSource,
+    /// `OwnerOf(SourceBecame)` returns `ctx.controller` instead of reading
+    /// `OWNER` of `ctx.self` (wrong, CR 108.3, 400.7e).
+    SourceBecameOwnerIsController,
+    /// A real card's "you may put a card milled this way into your hand" reads
+    /// as paid though the chooser took none (wrong, CR 118.12, 608.2c).
+    ChosenPayAlwaysPaid,
+    /// A real card's renown drops its "if it isn't renowned": a renowned
+    /// creature gets counters on every hit (wrong, CR 702.112a, 603.4).
+    RenownIfDropped,
+    /// A real card's renown compiles to no designation: the creature gets its
+    /// counters and never becomes renowned (wrong, CR 702.112b).
+    RenownCompiledUndesignated,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -213,6 +241,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::EventPlayerRelationDropped,
+        &["510.1a"],
+        &["a-real-combat-damage-trigger-hits-only-what-the-damaged-player-controls"],
+    ),
+    (
+        M::DefendingPlayerRelationDropped,
+        &["506.2"],
+        &["an-attack-trigger-reaches-only-what-the-defending-player-controls"],
+    ),
+    (
         M::BestowLowersAsNormal,
         &["702.103a"],
         &["a-real-bestow-card-cast-bestowed-is-an-aura-spell-that-enchants-a-creature"],
@@ -238,6 +276,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-untaps-no-more-lands-than-it-names"],
     ),
     (
+        M::MilledChoiceAnyCard,
+        &["701.17a"],
+        &["a-real-spell-offers-only-the-cards-it-milled"],
+    ),
+    (
+        M::MilledMoveIgnoresFilter,
+        &["701.17a"],
+        &["a-real-mill-returns-only-matching-milled-cards"],
+    ),
+    (
         M::MilledCountIgnoresFilter,
         &["701.17a"],
         &[
@@ -249,6 +297,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CdaPowerCountSetsToughness,
         &["604.3a"],
         &["a-counted-power-cda-keeps-the-printed-toughness"],
+    ),
+    (
+        M::TargetBecameEffectUsesSource,
+        &["400.7j"],
+        &["a-returned-permanent-gains-a-keyword-from-the-same-effect"],
+    ),
+    (
+        M::SourceBecameOwnerIsController,
+        &["400.7e"],
+        &["a-granted-dies-trigger-returns-the-card-under-its-owners-control"],
+    ),
+    (
+        M::ChosenPayAlwaysPaid,
+        &["118.12"],
+        &["a-real-mill-payment-declined-gets-a-counter"],
+    ),
+    (
+        M::RenownIfDropped,
+        &["702.112a"],
+        &["a-real-renown-creature-is-renowned-after-its-first-hit-only"],
+    ),
+    (
+        M::RenownCompiledUndesignated,
+        &["702.112b"],
+        &["a-real-renown-creature-is-renowned-after-its-first-hit-only"],
     ),
 ];
 
@@ -274,6 +347,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RaidConditionDropped, "gx-compile::routine::m1p_raid"),
     (M::UntapNextUnmarked, "gx-compile::routine::untap_next"),
     (M::TargetPlayerRelationDropped, "gx-compile::routine::guards"),
+    (M::EventPlayerRelationDropped, "gx-compile::routine::guards"),
+    (M::DefendingPlayerRelationDropped, "gx-compile::routine::guards"),
     (M::BestowLowersAsNormal, "gx-front::lower::mech::kw3::bestow"),
     (M::BestowedFaceStaysCreature, "gx-compile::bestow"),
     (M::SacrificedReadAfterMove, "gx-compile::routine::sacrifice"),
@@ -281,6 +356,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenUpToOne, "gx-compile::routine::chosen"),
     (M::CdaPowerCountSetsToughness, "gx-compile::cda"),
     (M::MilledCountIgnoresFilter, "gx-compile::routine::mill_this_way"),
+    (M::MilledChoiceAnyCard, "gx-compile::routine::put_from_hand"),
+    (M::MilledMoveIgnoresFilter, "gx-compile::routine::mill_this_way"),
+    (M::TargetBecameEffectUsesSource, "gx-compile::effects"),
+    (M::SourceBecameOwnerIsController, "gx-compile::routine::value"),
+    (M::ChosenPayAlwaysPaid, "gx-compile::routine::pay_chosen"),
+    (M::RenownIfDropped, "gx-front::lower::mech::renown"),
+    (M::RenownCompiledUndesignated, "gx-compile::routine::renowned"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -307,6 +389,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::RaidConditionDropped => "raid-condition-dropped",
         M::UntapNextUnmarked => "untap-next-unmarked",
         M::TargetPlayerRelationDropped => "target-player-relation-dropped",
+        M::EventPlayerRelationDropped => "event-player-relation-dropped",
+        M::DefendingPlayerRelationDropped => "defending-player-relation-dropped",
         M::BestowLowersAsNormal => "bestow-lowers-as-normal",
         M::BestowedFaceStaysCreature => "bestowed-face-stays-creature",
         M::SacrificedReadAfterMove => "sacrificed-read-after-move",
@@ -314,5 +398,12 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenUpToOne => "chosen-up-to-one",
         M::CdaPowerCountSetsToughness => "cda-power-count-sets-toughness",
         M::MilledCountIgnoresFilter => "milled-count-ignores-filter",
+        M::MilledChoiceAnyCard => "milled-choice-any-card",
+        M::MilledMoveIgnoresFilter => "milled-move-ignores-filter",
+        M::TargetBecameEffectUsesSource => "target-became-effect-uses-source",
+        M::SourceBecameOwnerIsController => "source-became-owner-is-controller",
+        M::ChosenPayAlwaysPaid => "chosen-pay-always-paid",
+        M::RenownIfDropped => "renown-if-dropped",
+        M::RenownCompiledUndesignated => "renown-compiled-undesignated",
     }
 }

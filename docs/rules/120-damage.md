@@ -10,17 +10,7 @@ state-based actions see damage the same way whatever dealt it. Mechanisms:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  op[DEAL_DAMAGE op] --> a[redirect excess]
-  a --> b[replace and prevent]
-  b --> z{amount above 0?}
-  z -- no --> n[nothing dealt]
-  z -- yes --> c[results by recipient]
-  c --> d[DamageDealt event]
-  R[(repl_index)] -.-> b & c
-  d -.-> T[(trig_index)]
-```
+![Flow for CR 120 from DEAL_DAMAGE op to trig_index: 9 boxes, coloured steps, decisions and stores.](img/120-damage-1.svg)
 
 The four parts are CR 120.4a to 120.4d. Every result is an event made through
 `act` ([D4](../hld/00-decisions.md)), so each result meets its own replacements
@@ -50,20 +40,7 @@ result (120.3c and 120.3e both apply). The source's abilities are read from
 `chars` when the damage is dealt, or from its LKI if it has left its zone
 (CR 608.2h).
 
-```mermaid
-sequenceDiagram
-  participant Ctl as CombatDamage frame
-  participant Act as act
-  participant Rep as repl_index
-  participant St as store
-  participant Tr as trig_index
-  Ctl->>Act: event batch 17
-  Act->>Rep: probe DamageDealt
-  Rep-->>Act: final amounts
-  Act->>Tr: look-back probe
-  Act->>St: emit final events
-  Act->>Tr: after-write probe
-```
+![Sequence of calls for CR 120 between CombatDamage frame, act, repl_index, store, trig_index.](img/120-damage-2.svg)
 
 Combat damage, and any effect that deals damage to several recipients at once,
 is one event batch run in D4's four phases: replacements over the whole event batch,
@@ -118,20 +95,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 120.4d | The damage event occurs | `gx-state::event` `DamageDealt` | `event` | follows; gx follows (damage-to-a-creature-does-not-destroy-it-until-the-check) |
 | 120.5 | Damage destroys nothing by itself | `gx-core::control::sba` (704.5g, 704.5h) | `check` | follows |
 | 120.6 | Marked damage lasts until cleanup; lethal damage defined | `gx-state::store` `DAMAGE` facet; cleared by `control::step` cleanup | `event` | follows |
-| 120.7 | What counts as a source when a player chooses one | `gx-core::control::choose` source choice filter | `decision` | unknown: not traced; gx not-impl: no effect has a player choose a source of damage |
+| 120.7 | What counts as a source when a player chooses one | `gx-core::control::choose` source choice filter | `decision` | unknown: not traced; gx partial: `CHOOSE_OBJS` with the source count word poses one pick among permanents, spells on the stack and command-zone objects (`gx-core::control::choose::mixed::begin_source`; scenarios `a-source-of-damage-may-be-a-spell-on-the-stack`, `a-source-of-damage-may-be-an-object-of-the-command-zone`, `a-permanent-chosen-as-a-source-of-damage-is-the-only-one-prevented`); open: no gx-front lowering emits it (queued: r1207-c2), objects referred to by stack objects, waiting effects and delayed triggers are not offered (r1207-c3) |
 | 120.8 | Zero damage is not dealt | `DEAL_DAMAGE` after 120.4b: amount 0 emits nothing | `op` | follows |
 | 120.9 | "The damage dealt" by named sources counts only those sources | `gx-core::trigger` event batch read (`dmgtrig::amount`); lowered by `gx-front::lower::dmgtrig` into `gx-compile::dmgtrig` rows | `index` | unknown: not traced; gx follows: one `DamageDealt` per source (`gx-state::event::emit::objects`), and a damage trigger sums only the matching sources of a recipient's batch (`gx-core::trigger::dmgtrig`); gx follows: `gx-front::lower::dmgtrig` to `gx-compile::dmgtrig`; scenarios a-damage-trigger-reads-only-its-own-sources-damage |
 | 120.10 | Excess damage checked after all sources of an event batch | `gx-core::trigger` event batch read | `index` | follows |
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 120: rule ids (of 25) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "Forge cites", "XMage cites"]
-  y-axis "rule ids" 0 --> 25
-  bar [25, 23, 6, 0]
-```
+![CR 120: rule ids (of 25) each engine's source names: gorge rows 25, phase.rs cites 23, Forge cites 6, XMage cites 0.](img/120-damage-3.svg)
 
 Naming a rule is not following it. The chart shows where to look, the verdicts
 below say what was found.
@@ -160,6 +131,6 @@ case fall out of the structure without a special case.
 | Prevent all damage from a source with lifelink: no life gained, no damage trigger | 120.4b, 120.8 |
 | Two attackers deal combat damage to one creature; "excess damage" trigger counts the event batch total | 120.9, 120.10 |
 | Damage to a noncreature artifact from an effect that names it: nothing marked | 120.1a |
-| An attacker deals damage to what it attacks when its ability resolves: a player loses life, a planeswalker loses loyalty, an attacker removed from combat first and an attacker of a battle deal none (CR 608.2b: the recipient the words describe does not exist) (`scenarios/120/an-attacker-deals-damage-to-what-it-is-attacking.scn`) | 120.3, 506.3, 508.1b |
+| An attacker deals damage to what it attacks when its ability resolves: a player loses life, a planeswalker loses loyalty, an attacker removed from combat first and an attacker of a battle deal none (CR 608.2b: the recipient the words describe does not exist) (`scenarios/506/an-attacker-deals-damage-to-what-it-is-attacking.scn`) | 120.3, 506.3, 508.1b |
 
 </details>

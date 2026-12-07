@@ -1,0 +1,43 @@
+# A search for any number of cards (count word 255) may find none even though
+# matching cards are present (CR 701.23b): p1 ends the search at once, so both
+# creature cards stay in the library.
+scenario a-search-for-any-number-may-find-none
+cites 701.23b
+source cr-rule 701.23b
+seats 2
+format duel
+tag decision
+def "Grave Call" sorcery cost {B} does "LOAD r0, #255; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #3, #0; RET" filter "creature in-library"
+def "Moor Hound" creature 2/2
+
+[setup]
+card p1 hand "Grave Call" as @call
+card p1 library "Moor Hound" as @a
+card p1 library "Moor Hound" as @b
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @a library
+zone @b library
+zone @call graveyard
+count p1 graveyard 1
+count p1 library 5

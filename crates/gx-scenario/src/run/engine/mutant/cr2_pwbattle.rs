@@ -174,7 +174,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 impl Hooks for M {
-    fn row(self, _d: &crate::dsl::Def, face: &mut Face, timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, timing: &mut Timing) {
         match self {
             M::NoBattleType => face.types &= !BATTLE,
             M::BattlesAtInstantSpeed if face.types & BATTLE != 0 => *timing = Timing::Instant,

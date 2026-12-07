@@ -10,14 +10,10 @@
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
-use gx_compile::layout;
 use gx_compile::routine::compile;
-use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::arith::Expr;
-use gx_ir::card::Card;
-use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 
@@ -35,19 +31,9 @@ fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
+        divided: None,
     };
     compile(&body, &Subtypes::default()).err()
-}
-
-/// The refusal compiling a card with `ability` alone produces, `None` when it
-/// compiles.
-fn face(ability: Ability) -> Option<String> {
-    let card = Card {
-        types: vec![CardType::Artifact],
-        abilities: vec![ability],
-        ..Card::default()
-    };
-    layout::compile(&card, &Subtypes::default()).err()
 }
 
 /// "You gain `v` life".
@@ -61,37 +47,6 @@ fn when(cond: Cond) -> Effect {
         cond,
         then: vec![gain(Value::Fixed(1))],
         otherwise: Vec::new(),
-    }
-}
-
-/// An activated ability `{1}` plus `part` that gains one life.
-fn activated(part: CostPart, limits: Limits) -> Ability {
-    Ability::Activated {
-        cost: Cost {
-            parts: vec![
-                CostPart::Mana(ManaCost {
-                    generic: 1,
-                    ..ManaCost::default()
-                }),
-                part,
-            ],
-        },
-        limits,
-        body: Body {
-            targets: Vec::new(),
-            effects: vec![gain(Value::Fixed(1))],
-        },
-    }
-}
-
-/// A triggered ability on `event` that gains one life.
-fn triggered(event: TriggerEvent) -> Ability {
-    Ability::Triggered {
-        event,
-        body: Body {
-            targets: Vec::new(),
-            effects: vec![gain(Value::Fixed(1))],
-        },
     }
 }
 
@@ -130,30 +85,11 @@ fn conditions_refuse() {
     }
 }
 
-/// `CostPart::Move` is built (tests/move_cost.rs).
-#[test]
-fn cost_parts_refuse() {
-    let artifact = Filter::Type(CardType::Artifact);
-    let cases = [(
-        CostPart::ReduceGenericIf {
-            amount: 1,
-            opponent_controls: (3, artifact),
-        },
-        "engine:cost reduce if not built",
-    )];
-    for (part, want) in cases {
-        stub(face(activated(part, Limits::default())), want);
-    }
-}
+// `CostPart::Move` is built (tests/move_cost.rs) and `CostPart::ReduceGenericIf`
+// is built (tests/activate_reduce_if.rs): no cost part is left to refuse.
 
-#[test]
-fn trigger_events_refuse() {
-    // `ClassLevel` is built (tests/class_level_trigger.rs).
-    let cases = [TriggerEvent::State(Filter::SameObject(ObjRef::Source))];
-    for ev in cases {
-        stub(face(triggered(ev)), "engine:trigger event not built");
-    }
-}
+// `TriggerEvent::State` is built (tests/state_trigger.rs): no trigger event of the
+// seam is left to refuse.
 
 // `Change::ProhibitGameEnd` is built (tests/game_end_prohibition.rs) and
 // `Change::MaxBlockers` is built (tests/sweep_m1l_22.rs): no static change

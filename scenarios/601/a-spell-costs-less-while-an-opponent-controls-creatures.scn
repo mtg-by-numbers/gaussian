@@ -1,0 +1,46 @@
+# A spell that costs {1} less to cast if an opponent controls N or more
+# creatures counts the permanents passing that whole filter as its total cost
+# is determined (CR 601.2f, 118.7): the caster's own creatures and an
+# opponent's land do not count, the reduction takes off generic mana only.
+scenario a-spell-costs-less-while-an-opponent-controls-creatures
+cites 601.2f 118.7
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce
+def "Gloom Tithe" sorcery cost {2}{B} reduce-if-count-filter "creature opponent-controls" 2 "{1}"
+def "Gloom Levy" sorcery cost {2}{B} reduce-if-count-filter "creature opponent-controls" 3 "{1}"
+def "Pupil" creature 1/1 cost {0}
+def "Black Fen" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+
+[setup]
+card p1 hand "Gloom Tithe" as @tithe
+card p1 hand "Gloom Levy" as @levy
+card p1 battlefield "Pupil" x 2
+card p2 battlefield "Pupil" x 2
+card p3 battlefield "Black Fen"
+card p1 battlefield "Black Fen" as @land1
+card p1 battlefield "Black Fen" as @land2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Two creatures of opponents: {2}{B} costs {1}{B}, which two lands pay; with
+# the caster's two creatures and an opponent's land counted too, the threshold
+# of three would be reached, and it is not.
+[expect]
+castable @tithe
+not-castable @levy
+
+# Cast it for {1}{B}: the locked total.
+[actions]
+p1 activate @land1
+p1 activate @land2
+p1 cast @tithe
+
+[expect]
+zone @tithe stack
+pool p1 0

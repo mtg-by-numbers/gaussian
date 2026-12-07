@@ -309,6 +309,17 @@ static STATICS4: [Bench; 3] = [
     },
 ];
 
+// The departure bench at four seats (`crates/gx-bench/src/leave.rs`, #466):
+// report-only, registered in `all()` and in no gate row (owner decision A27).
+static LEAVE4: [Bench; 1] = [Bench {
+    name: "leave",
+    seats: 4,
+    per: 1,
+    unit: "restore a four-seat board (one stolen and one lent permanent), then one seat concedes (CR 800.4a)",
+    run: n4::leave,
+    waiting: "",
+}];
+
 // The Commander-rooted search sim at four seats: `search_sim.rs`'s definition
 // over roots of the four-seat Commander game (`crates/gx-bench/src/search_sim_cmdr.rs`),
 // where the activated-ability listing is half of a decision instead of 7% of
@@ -439,6 +450,7 @@ pub fn all() -> impl Iterator<Item = &'static Bench> {
         .chain(SIM4.iter())
         .chain(TREE4.iter())
         .chain(STATICS4.iter())
+        .chain(LEAVE4.iter())
         .chain(N8.iter())
 }
 

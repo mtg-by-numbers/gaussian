@@ -5,19 +5,9 @@ description: Land finished worktrees onto a protected main - prep (commit, rebas
 
 # The landing train
 
-Main requires a green `gate` check and an up-to-date branch, and merges by squash. Every merge leaves every other open pull request behind, so landing is serial: one train at a time, each item rebased onto the newest main and gated again.
+Main requires a green `pr` check (the pull request set of `tools/gate.sh`) and an up-to-date branch, and merges by squash; the batch's `gate` status runs the rest ([AGENTS.md](../../../../AGENTS.md), "CI and the gate"). Every merge leaves every other open pull request behind, so landing is serial: one train at a time, each item rebased onto the newest main and gated again.
 
-```mermaid
-flowchart LR
-  H[("handoff:<br/>gate PASS")] --> P["prep.sh"]
-  P -->|exit 0| PU["push, PR, auto-merge"]
-  P -->|exit 3 to 6| F["failure table"]:::key
-  PU --> L["land.sh"]
-  L -->|BEHIND| RB["rebase, push"]
-  RB --> L
-  L -->|merged| N["next item"]
-  L -->|fail| F
-```
+![The landing train: prep a worktree, push and queue it, land it and keep it up to date; an exit code of 3 to 6 or a red check goes to the failure table.](../../img/skill-landing-train.svg)
 
 ## Commands
 

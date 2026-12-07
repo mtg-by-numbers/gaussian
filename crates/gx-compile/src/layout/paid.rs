@@ -11,7 +11,7 @@
 //! sacrifice may be the source itself takes the recording leg of that number
 //! that may take the source (`gx_prog::spell_legs`: `SACRIFICE_POWER`,
 //! `SACRIFICE_TOUGHNESS`, `SACRIFICE_MANA_VALUE`), and "another" toughness
-//! `SACRIFICE_OTHER_TOUGHNESS`.
+//! or mana value (`SACRIFICE_OTHER_TOUGHNESS`, `SACRIFICE_OTHER_MANA_VALUE`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -22,9 +22,6 @@ use gx_prog::spell::{self, leg};
 
 use crate::filter::Refusal;
 use crate::routine::targets::{paid_mask, paid_other, paid_prop};
-
-/// The one refusal a paid object outside this shape gives.
-const PAID_OBJECT: &str = "compile:paid object";
 
 /// Whether `f` excludes the ability's source at any depth (CR 109.2).
 fn excludes_source(f: &Filter) -> bool {
@@ -46,20 +43,27 @@ fn another(set: &ObjSet) -> bool {
 
 /// Marks the sacrifice leg `body` reads as the paid object's power, toughness
 /// or mana value, returning whether it did (CR 400.7j, 608.2h). Refuses
-/// `compile:paid object` unless every read is `Expr::Of(p, ObjRef::Paid(k))`
-/// for one `p` and one `k`, part `k` is a sacrifice of count 1 (a mana value
-/// read not of "another", CR 109.2), and no mana part has `X` (CR 107.3c).
-pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<bool, Refusal> {
+/// unless every read is `Expr::Of(p, ObjRef::Paid(k))` for one `p` and one
+/// `k`, part `k` is a sacrifice of count 1, and no mana part has `X`
+/// (CR 107.3c).
+pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
     let mask = paid_mask(body);
     if mask == 0 {
         return Ok(false);
     }
     if mask.count_ones() != 1 || paid_other(body) {
-        return Err(PAID_OBJECT.into());
+        return Err("compile:paid object two reads".into());
     }
     let k = mask.trailing_zeros();
-    let Some(CostPart::Sacrifice { count: 1, set }) = cost.parts.get(k as usize) else {
-        return Err(PAID_OBJECT.into());
+    let part = cost.parts.get(k as usize);
+    let sacrifice = match part {
+        Some(CostPart::Sacrifice { count: 1, set }) => Some(set),
+        Some(
+            CostPart::Discard { count: 1, .. }
+            | CostPart::TapUntapped { count: 1, .. }
+            | CostPart::Move { count: 1, .. },
+        ) => None,
+        _ => return Err("compile:paid object non-sacrifice".into()),
     };
     // CR 107.3c: an `{X}` in the cost is chosen on announcement, so it can
     // never be the sacrificed object's power.
@@ -68,15 +72,23 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<
         .iter()
         .any(|p| matches!(p, CostPart::Mana(m) if m.x > 0))
     {
-        return Err(PAID_OBJECT.into());
+        return Err("compile:paid object with x".into());
     }
-    // `ability_row` pushes one leg for every part but mana and `{T}`.
-    let before = cost.parts[..k as usize]
+    // `ability_row` pushes one leg per flex pip on a mana part (already checked
+    // `m.x == 0`), none for `{T}`, and one for every other part.
+    let before: usize = cost.parts[..k as usize]
         .iter()
-        .filter(|p| !matches!(p, CostPart::Mana(_) | CostPart::Tap))
-        .count();
+        .map(|p| match p {
+            CostPart::Mana(m) => crate::mech::flex_pips(m).len(),
+            CostPart::Tap => 0,
+            _ => 1,
+        })
+        .sum();
     let Some(l) = legs.get_mut(before) else {
-        return Err(PAID_OBJECT.into());
+        return Err("compile:paid object leg".into());
+    };
+    let Some(set) = sacrifice else {
+        return record(paid_prop(body), before, legs);
     };
     // The release nests "another" in the set's card-kind conjunction
     // (`AllOf([Permanent, AllOf([Type, Not(SameObject(Source))]))]`), which
@@ -85,7 +97,7 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<
     let other = match l.kind {
         leg::SACRIFICE_OTHER => true,
         leg::SACRIFICE => another(set),
-        _ => return Err(PAID_OBJECT.into()),
+        _ => return Err("compile:paid object leg kind".into()),
     };
     l.kind = match (paid_prop(body), other) {
         (Some(Prop::Power), true) => leg::SACRIFICE_OTHER_POWER,
@@ -93,16 +105,49 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<
         (Some(Prop::Toughness), true) => gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS,
         (Some(Prop::Toughness), false) => gx_prog::spell_legs::SACRIFICE_TOUGHNESS,
         (Some(Prop::ManaValue), false) => gx_prog::spell_legs::SACRIFICE_MANA_VALUE,
-        _ => return Err(PAID_OBJECT.into()),
+        (Some(Prop::ManaValue), true) => gx_prog::spell_legs::SACRIFICE_OTHER_MANA_VALUE,
+        (None, _) => return Err("compile:paid object two reads".into()),
+        _ => return Err("compile:paid object prop".into()),
     };
     Ok(true)
 }
 
-/// Refuses `compile:paid object` when a body outside an activated ability
-/// reads a paid object: only an activation has cost parts (CR 400.7j).
+/// A discarded or exiled card's number, or a tapped creature's power (CR 400.7j,
+/// 602.2b): the paying leg at `at` stays as it is and a `RECORD_PAID` leg
+/// beside it makes the engine write the number as the object is paid. The
+/// leg's kind must be the cost's only one of that kind, since the record names
+/// the leg by kind. Any other leg or number refuses by name.
+fn record(p: Option<Prop>, at: usize, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
+    use gx_prog::filter::prop;
+    let Some(l) = legs.get(at) else {
+        return Err("compile:paid object leg".into());
+    };
+    let (kind, n) = (l.kind, l.n);
+    let code = match (kind, p) {
+        (leg::DISCARD | leg::DISCARD_RANDOM, Some(Prop::ManaValue)) => prop::MANA_VALUE,
+        (gx_prog::spell_legs::EXILE_FROM_GRAVEYARD, Some(Prop::ManaValue)) => prop::MANA_VALUE,
+        (leg::TAP_UNTAPPED | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD, Some(Prop::Power)) => {
+            prop::POWER
+        }
+        _ => return Err("compile:paid object prop".into()),
+    };
+    if n != 1 || legs.iter().filter(|l| l.kind == kind).count() != 1 {
+        return Err("compile:paid object leg kind".into());
+    }
+    legs.push(spell::Leg {
+        kind: gx_prog::spell_legs::RECORD_PAID,
+        n: u16::from(kind) << 8 | u16::from(code),
+        filter: gx_prog::filter::Filter::ANY,
+    });
+    Ok(true)
+}
+
+/// Refuses `compile:paid object outside activation` when a body outside an
+/// activated ability reads a paid object: only an activation has cost parts
+/// (CR 400.7j).
 pub(crate) fn none(body: &Body) -> Result<(), Refusal> {
     if paid_mask(body) != 0 || paid_other(body) {
-        return Err(PAID_OBJECT.into());
+        return Err("compile:paid object outside activation".into());
     }
     Ok(())
 }

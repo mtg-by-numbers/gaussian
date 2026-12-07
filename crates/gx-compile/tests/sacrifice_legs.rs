@@ -26,6 +26,7 @@ fn draw_one() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        divided: None,
     }
 }
 
@@ -43,6 +44,7 @@ fn activated(part: CostPart) -> Result<Vec<Leg>, String> {
                 sorcery: false,
                 once_each_turn: false,
                 cond: None,
+                ..Limits::default()
             },
             body: draw_one(),
         }],
@@ -64,6 +66,7 @@ fn paid(part: CostPart) -> Result<Vec<u32>, String> {
                 otherwise: Vec::new(),
             },
         ],
+        divided: None,
     };
     routine::compile(&body, &Subtypes::default()).map(|c| c.words)
 }

@@ -19,31 +19,7 @@ Terms: [glossary](../glossary.md); decisions [D1 to D24](00-decisions.md) win ov
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph clients[Clients]
-    TERM["gx-play<br/>terminal client"]
-    BOT["bot seat"]
-    WEB["browser client<br/>planned"]:::engine
-  end
-  subgraph server[gx-server]
-    NET["net: TCP lines"]
-    HOST["host: games, tokens"]
-    SES["session"]:::key
-    POSE["posed: adapter"]
-    VIEW["view: seat filter"]:::decision
-  end
-  subgraph core[gx-core]
-    ENG["step and apply"]
-    LEG["legal enumerate"]
-  end
-  TERM & BOT & WEB --> NET
-  NET --> HOST --> SES
-  SES --> ENG
-  SES --> POSE --> LEG
-  SES --> VIEW
-  ST[("store")] --> VIEW
-```
+![Context](img/17-context.svg)
 
 - `posed` is the one function that knows how the engine poses a decision:
   it reads the legal list `step` left in `Scratch` (`legal::posed`) and the
@@ -59,27 +35,7 @@ flowchart LR
 
 ### Flow
 
-```mermaid
-sequenceDiagram
-  participant C as client
-  participant H as host
-  participant S as session
-  participant E as engine
-  C->>H: hello with token
-  H->>S: resync for seat
-  S-->>C: welcome, view, decision
-  C->>H: answer tag and ids
-  H->>S: answer from seat
-  S->>S: check against options
-  alt refused
-    S-->>C: refused with reason
-  else accepted
-    S->>E: apply index
-    E-->>S: outcome and events
-    S-->>C: update per seat
-    S-->>C: decision to answerer
-  end
-```
+![Flow](img/17-flow.svg)
 
 The session steps the engine under the `Full` journal into a collector, so
 it knows every event of a transition ([03](03-events-journal.md)). After the
@@ -133,20 +89,7 @@ A connection's first line is `hello` (a seat) or `create` (a table, then the
 connection closes). A seat of a table sends `deck` until every seat holds a
 checked deck; then the game starts ([18](18-production-service.md), phase 1).
 
-```mermaid
-sequenceDiagram
-  participant A as creator
-  participant P as person's client
-  participant S as server
-  A->>S: create format, four seat kinds
-  S-->>A: created: id, tokens
-  P->>S: hello game, seat, token
-  S-->>P: welcome, table
-  P->>S: deck names and counts
-  S-->>P: table, or refused
-  S-->>P: view, decision
-  P->>S: answer or concede
-```
+![Messages from a client](img/17-messages-from-a-client.svg)
 
 <details>
 <summary>Full numbers: every client message and the server's answer, 8 rows</summary>
@@ -273,15 +216,7 @@ and `card` only when visible: a hidden slot can never appear as
 
 ### Events sent
 
-```mermaid
-flowchart LR
-  EV["event row"] --> T{"kind in the table?"}
-  T -->|no| N["not sent"]
-  T -->|yes| P["public operands only"]
-  P --> O{"object visible to seat?"}
-  O -->|yes| C["with card"]:::key
-  O -->|no| S["slot only"]
-```
+![Events sent](img/17-events-sent.svg)
 
 <details>
 <summary>Full numbers: every event kind sent and its operands, 7 rows</summary>
@@ -303,35 +238,14 @@ slot is visible to the receiving seat after the transition.
 
 ### Visibility
 
-```mermaid
-flowchart TB
-  S["slot of an object"] --> Z{"zone live?"}
-  Z -- no --> H["hidden"]
-  Z -- yes --> K{"known holds seat?"}
-  K -- no --> H
-  K -- yes --> F{"face down?"}
-  F -- no --> V["visible"]
-  F -- yes --> C{"seat controls it?"}
-  C -- yes --> V
-  C -- no --> H
-```
+![Visibility](img/17-visibility.svg)
 
 The `known` mask is the `ZoneMove` fold's ([01](01-store-identity-zones.md)):
 every seat in a public zone, the owner in its hand, no seat in a library.
 
 ### A seat's connection
 
-```mermaid
-stateDiagram-v2
-  [*] --> Joining: connect
-  Joining --> Seated: hello accepted
-  Joining --> [*]: refused
-  Seated --> Seated: update or answer
-  Seated --> Seated: resync
-  Seated --> Done: over sent
-  Seated --> [*]: bye or drop
-  Done --> [*]: bye
-```
+![A seat's connection](img/17-a-seat-s-connection.svg)
 
 A dropped seat joins again with the same token and is sent a `view` and
 the posed decision: the session never waits on a connection.
@@ -418,14 +332,7 @@ the module docs and below; none is on an armed thread.
 
 ### Failure modes
 
-```mermaid
-flowchart LR
-  F["a bad line or answer"] --> R["refused"]:::key
-  R --> U["state unchanged"]
-  L["a limit crossed"] --> D["seat dropped"]
-  D --> J["joins again, resynced"]
-  E["engine halts"] --> O["over with halt"]
-```
+![Failure modes](img/17-failure-modes.svg)
 
 <details>
 <summary>Full numbers: every failure and its handling, 18 rows</summary>
@@ -476,32 +383,7 @@ gaussian's own client ([21](21-web-client.md), `web/`) speaks this same adapter
 for a table, and adds the lobby's routes; every table route below is per table
 id and seat token, for the default table and each lobby table alike.
 
-```mermaid
-sequenceDiagram
-  participant B as browser client
-  participant W as gx-web
-  participant S as session
-  participant R as bot seats
-  B->>W: GET /api/stream?token
-  alt no token or a wrong one
-    W-->>B: 401, closed at once
-  else the seat's token
-    W-->>B: hello (stream session, table)
-  end
-  B->>W: POST /api/subscribe
-  W-->>B: match_start, snapshot
-  B->>W: GET view, events, pending
-  W-->>B: View with Decision
-  B->>W: POST intent (seq, choices)
-  W->>S: answer_chain (tag, option ids): all or none
-  S-->>W: seat 0's update lines
-  loop slices of 64 answers, the table's lock let go between them
-    W->>R: their decision lines
-    R->>S: answers
-    W-->>B: event frames so far
-  end
-  W-->>B: decision frame, or match_end
-```
+![Adapter to the reference web client](img/17-adapter-to-the-reference-web-client.svg)
 
 `gx-web` lets the reference engine's browser client (gorge's `web/`, a
 Svelte page that holds no rules and renders what its server sends) play one
@@ -594,18 +476,7 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 
 ### Board facts, payment and trigger order
 
-```mermaid
-flowchart LR
-  ST[("store slot: counters, attached, targets_at")]:::data --> SV["session seat view: ctr, att, tg"]
-  CH[("derived chars: layer 7 power and toughness, keyword bits")]:::data --> SV2["session seat view: pt, kw, only for a known battlefield object"]
-  CF[("cast frame: locked total")]:::data --> ASK["decision: pay (cost, owed), ask x or mode"]
-  SV --> CV["CardView and StackView"]:::key
-  SV2 --> CV
-  ASK --> MP["Decision.mana_payment, x and mode options"]
-  P["client permutation"] --> CHK{"every shown index once?"}
-  CHK -->|yes| SA["one answer_chain: a row per decision while the engine asks, all or none"]
-  CHK -->|no| R400["400, nothing reaches the session"]
-```
+![Board facts, payment and trigger order](img/17-board-facts-payment-and-trigger-order.svg)
 
 The adapter copies; the engine computes. Power and toughness are the
 `chars` entry (CR 613.4), so a token with two +1/+1 counters reads two more
@@ -640,19 +511,7 @@ Nothing runs per event, and a game with no session pays nothing.
 
 ### Commander at the table
 
-```mermaid
-flowchart LR
-  P["person: POST /api/table, optional deck"] --> T{"token?"}
-  T -->|no| U["401, nothing read"]
-  T -->|yes| B{"at most 4 KiB, 100 names?"}
-  B -->|no| R4["413 or 400"]
-  B -->|yes| D["table::read_deck, format::deck::check"]
-  D -->|refused| RT["400 with the check's reason"]
-  D -->|ok| G["Commander session: 40 life, each commander in the command zone"]:::key
-  G --> V["seat rows: cmdrs, cmd_casts, cmd_dmg; objects: cmdr"]:::data
-  V --> PV["PlayerView: command, commanders, commander_casts, cmd_damage"]
-  G --> E["last frame: winners, losses with causes, seed"]
-```
+![Commander at the table](img/17-commander-at-the-table.svg)
 
 `gx-web` seats a four-seat Commander game by default: the four decks of
 `gx-bench::real_cmdr`, one commander each, at 40 life (CR 903.6, 903.7);
@@ -737,6 +596,90 @@ an X announced, and a trigger order answered as one permutation.
 What the client and the adapter do not offer yet is on the
 [issue list](https://github.com/mtg-by-numbers/gaussian/issues).
 
+## Worked example: the life of one answer
+
+`gx-server` is a reference: it shows what the engine needs around it to be played by people, and each
+promise below is pinned by a test under [Scenarios](#scenarios). Each question has one home. Only `posed`
+knows how the engine poses a decision, and only `view` decides what a seat may see.
+
+<figure class="strip"><ol>
+<li><b>Clients</b><span>gx-play over the network, or a bot thread</span></li>
+<li><b>Host</b><span>net, wire: reads a line, finds the seat's session</span></li>
+<li class="hi"><b>Session</b><span>checks the answer, poses options, filters the view</span></li>
+<li><b>Engine</b><span>gx-core apply, legal enumerate, the store</span></li>
+</ol><figcaption>An answer passes from a client through the host to its session, the only piece that touches the engine.</figcaption></figure>
+
+<details>
+<summary>Full table: the pieces of the server, 11 rows</summary>
+
+| Piece | File (in `crates/gx-server/src`, the client in `crates/gx-client/src`) | Responsibility | Deliberately does not |
+|---|---|---|---|
+| session | `session.rs` | one game: setup, step, check an answer, apply it all or none, write each seat's messages, export and replay | know about sockets, tokens or threads |
+| posed | `posed.rs` | list a posed decision's options once; map an option id to `apply`'s index | describe options or decide visibility |
+| view | `view.rs` | the visibility rule; a seat's view, events and options as JSON | change state |
+| wire | `wire.rs` | the client messages, the export line, a typed reading of `decision` | validate an answer against the game |
+| json | `json.rs` | the JSON writer: members in written order, never a raw newline | parse (the reader is `gx-front::json`) |
+| host | `host.rs` | games by id, seat tokens, one line from a seat, replies | do any I/O |
+| net | `net.rs` | TCP: a reader and a writer thread per connection; bot seats | parse or judge a message beyond `bye` |
+| bot | `bot.rs` | the fixed and random policies, over the `decision` message only | read the store or the session |
+| real | `real.rs` | the bench's real-card game as a setup | build a program from deck lists |
+| `gx-server` binary | `bin/gx-server.rs` | flags, tokens from the system's random source, bot seats, exit when done | judge a game |
+| terminal client | `term.rs`, `bin/gx-play.rs` | draw a seat's board in 100 columns, number the options, send the chosen id | validate beyond "is this a listed number" |
+
+</details>
+
+![The life of one answer, from the reader thread to the writer threads.](img/17-life.svg)
+
+<details>
+<summary>Full table: the life of one answer, 13 rows</summary>
+
+| # | Step | Code |
+|---|---|---|
+| 1 | The connection's reader thread reads one line; `bye` ends the loop | `net::connection` |
+| 2 | Lock the host; parse the line | `Shared::lock`, `Host::handle`, `wire::read` |
+| 3 | Read `tag` and `ids` (each a u32), or reply `refused` | `wire::read_answer` |
+| 4 | The seat is the connection's, fixed at `hello` by a constant-time token compare | `Host::hello`, `same` |
+| 5 | Check: a decision is posed, this seat answers it, the tag is its tag, at least one id | `Session::check` |
+| 6 | Several ids only for a declaration | `Session::answer_chain` (`NotMulti`) |
+| 7 | Copy the store and `derived`, for all or none | `Session::snap` |
+| 8 | For each id: find it in the listed codes, `apply` its index under the `Full` journal | `Session::apply_one`, `Posed::index_of` |
+| 9 | Record the answer; list the next decision's options once | `Session::settle`, `posed::pose` |
+| 10 | Any refusal: restore both copies, clear the legal list's tag, reply `refused` | `Session::restore` |
+| 11 | Fold this transition's events into the game hash; per seat, write an `update` of the events it may see | `Session::publish`, `Session::update` |
+| 12 | Write the `decision` for its answering seat, or `over` for all | `Session::decision_line`, `over_line` |
+| 13 | Unlock; notify; each writer takes its seat's lines and writes them | `Host::take`, `net::write_loop` |
+
+</details>
+
+Steps 5 to 10 are the whole trust boundary: a client's bytes reach the engine only as an index the server
+found in its own list.
+
+**Threading.** Readers, writers and bot threads share one `Mutex<Host>` (`net::Shared`), so one thread
+writes game state. Every handled line, join and leave notifies one `Condvar`, which wakes the writers, the
+bots and the main thread. A writer drops the lock before it writes to its socket; a bot answers under the
+lock through `Host::handle`, from its seat's lines only; sockets set `TCP_NODELAY`. A dropped seat is
+marked not joined, joins again with the same token and is sent its view and the waiting decision. A session
+never waits on a connection: an answer that does not come leaves the decision posed. One lock is enough for
+one four-seat game, and it is the first thing a busier server replaces ([18](18-production-service.md)).
+
+**What one answer costs.** The core crates are `no_std` with no `alloc` (D2, [14](14-speed-alloc.md)); the
+server is an edge crate that allocates freely, on threads the allocation checker does not arm, and none of
+its work changes engine state (sites above under "Read-sets, costs and allocation").
+
+<!-- gen:answer_chart -->
+![Per answer, the server's copy of the store costs more than the engine's own decision (four seats, Callgrind Ir).](img/17-answer.svg)
+<!-- /gen:answer_chart -->
+
+<!-- gen:answer -->
+An estimate from two measured rows: `real_game` (11,776 instructions per posed decision of a real game, the policy reading the legal list included) and `fork` (52,332 per copy of the store and `derived`, which the per-answer snapshot is), both Callgrind at four seats on the release profile (fat link-time optimisation, 1 codegen unit), measured at `8a6fad5b92` ([results](../bench/methods.md#bench-results)). Callgrind counts every copied word, so the copy is overstated against wall time; JSON writing is not measured. Even so, the all-or-none copy costs more than the decision it protects; an undo mark is the engine's own way to take back an attempt (`search_mark`: 16,637 per action tried, apply included) and is the obvious replacement.
+<!-- /gen:answer -->
+
+**Limits of the reference.** Four seats only (`Session` is typed to `store::n4`; `n8` exists in
+`gx-state`). One lock for every game. Seat tokens are bearer secrets with no accounts: whoever holds one is
+that seat. A concession is recorded as a leave, and there is no game clock. The visibility rule is
+computed in `view` from the `known` mask, though `gx-view::seat_view` and `gx-blob::redact` now exist
+([12](12-state-blob.md)). The production plan for the rest is [18](18-production-service.md).
+
 ## How the reference engines do it
 
 | Engine | Where | Approach | Verdict | Evidence |
@@ -774,3 +717,10 @@ transport it would inform.
 - [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259): the JSON data interchange format.
 - [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455): the WebSocket protocol, for the planned browser transport.
 - [26 policies](26-policies.md) and [Bots and policies](../policies.md): in-process native bot seats (`native-<baseline>`) through `gx-policy` and live-table refusal of clairvoyant seats.
+
+<!-- gen:provenance -->
+
+---
+
+*Provenance.* Measured at `8a6fad5b92` on 2026-12-06 12:50 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `c11fe972526974a8`. Counters and tools: Callgrind from valgrind-3.22.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.39; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
+<!-- /gen:provenance -->

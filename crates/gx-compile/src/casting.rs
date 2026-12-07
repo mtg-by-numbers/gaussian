@@ -144,8 +144,13 @@ fn by_count(set: &ObjSet) -> Result<prog::Casting, Refusal> {
     Ok(counted(flag::PER_TYPE | extra, mask, 0))
 }
 
+/// Most permanents an alternative cost's tap leg may ask for (`gx-core`'s
+/// `costs::TAP_SET_MAX`, CR 601.2g, 601.2h).
+const ALT_TAP_MAX: u16 = 4;
+
 /// One alternative cost (CR 601.2b, 118.9): its mana parts become `pips`,
-/// its one tap part becomes `alt`, and any other part refuses the face.
+/// its one tap part becomes `alt` (up to [`ALT_TAP_MAX`] taps, else
+/// `engine:alt tap over 4`), and any other part refuses the face.
 pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
     let mut pips: Pips = [0; 8];
     let mut alt = prog::Casting::NONE.alt;
@@ -159,6 +164,9 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
             }
             CostPart::TapUntapped { .. } if !tapped => {
                 alt = crate::layout::parts::leg(part, st)?;
+                if alt.n > ALT_TAP_MAX {
+                    return Err("engine:alt tap over 4".into());
+                }
                 tapped = true;
             }
             _ => return Err("engine:alternative cost".into()),

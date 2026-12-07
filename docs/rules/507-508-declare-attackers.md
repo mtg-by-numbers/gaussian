@@ -9,21 +9,7 @@ Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-stateDiagram-v2
-  [*] --> ChooseDefender: multiplayer
-  [*] --> Scan
-  ChooseDefender --> Scan
-  Scan --> PerCreature: slot order
-  PerCreature --> PerCreature: one attacker
-  PerCreature --> Bands: banding chosen
-  PerCreature --> Costs
-  Bands --> Costs
-  Costs --> Pay: total locked
-  Pay --> Commit: paid
-  Costs --> Commit: no costs
-  Commit --> [*]: event batch
-```
+![Flow for CR 507 from ChooseDefender to Commit: 7 boxes, coloured steps, decisions and stores.](img/507-508-declare-attackers-1.svg)
 
 A multiplayer game first chooses the defender (507.1); candidates come in slot
 order (508.1a) and each action declares one attacker, a target, or finishes

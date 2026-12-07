@@ -407,9 +407,10 @@ impl<'w> Exec<'w> {
                     // the last-known row it holds (zero when it holds none).
                     match live(g, o) {
                         Some(si) => counters_on(g, si, id as u8),
-                        None => {
-                            crate::act::held_lki_counters(g, self.group, o, id as u8).unwrap_or(0)
-                        }
+                        None => crate::act::held_lki_counters(g, self.group, o, id as u8)
+                            .unwrap_or_else(|| {
+                                u32::from(gx_state::mutant::on("undetermined-count-is-one"))
+                            }),
                     }
                 };
                 self.set(a, n);
@@ -581,7 +582,7 @@ impl<'w> Exec<'w> {
                 self.exchange_life(g, d, [x, y], source, pc)?;
             }
             // ---------------- damage marking (CR 120.3, 120.4a)
-            Opcode::DealDamage | Opcode::DealDamageExcess => {
+            Opcode::DealDamage | Opcode::DealDamageUnpreventable | Opcode::DealDamageExcess => {
                 return self.damage_step(g, d, routine, ins, pc);
             }
             Opcode::RemoveDamage => self.remove_damage(g, routine, ins, pc)?,
@@ -652,6 +653,13 @@ pub const fn damage(src: u32, to: u32, n: u32, combat: bool) -> Event {
         .with_b(to)
         .with_c(n)
         .with_flags(combat as u8)
+}
+
+/// [`damage`] that can't be prevented (CR 615.12): the row carries
+/// `DEALT_UNPREVENTABLE`.
+pub const fn damage_unpreventable(src: u32, to: u32, n: u32) -> Event {
+    let ev = damage(src, to, n, false);
+    ev.with_flags(ev.flags() | gx_state::event::emit::DEALT_UNPREVENTABLE)
 }
 
 /// An amount operand (damage, life, a count): read as i32, and a negative

@@ -41,7 +41,7 @@ pub mod fused;
 pub mod granted;
 use abilities::{abilities, ability_row};
 use colours::ability_colours;
-pub use faces::compile_card;
+pub use faces::{compile_card, compile_lowered};
 mod identity;
 use identity::cost_colours;
 pub use identity::{deck_facts, identity, identity_of};
@@ -58,6 +58,7 @@ pub mod upto;
 pub use keyword::{PROTECTION_ARG, granted_bits, keyword_bit};
 pub(crate) mod paid;
 mod split;
+mod statetrig;
 mod targeting;
 pub use split::mana_split;
 pub(crate) mod parts;
@@ -107,6 +108,8 @@ pub struct AbilityRow {
     pub up_to: u16,
     /// Any player may activate it (CR 602.2; `Limits::any_player`).
     pub any_player: bool,
+    /// The tallies its routine compares with a constant (`Compiled::tally`).
+    pub tally: Box<gx_prog::spell::tally::Clamp>,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -152,6 +155,9 @@ pub struct TriggerRow {
     /// The zone it works from: 0, the battlefield, for every trigger but a
     /// graveyard-scoped one, [`crate::cycling::GRAVEYARD`] (CR 113.6b).
     pub zone: u8,
+    /// The tallies its routine and its intervening "if" compare with a
+    /// constant (`Compiled::tally`, `Clamp::row`).
+    pub tally: Box<gx_prog::spell::tally::Clamp>,
 }
 
 impl Default for TriggerRow {
@@ -176,6 +182,7 @@ impl Default for TriggerRow {
             up_to: 0,
             mode_history: 0,
             zone: 0,
+            tally: Box::default(),
         }
     }
 }
@@ -205,6 +212,9 @@ pub struct Row {
     pub no_cost: bool,
     /// Optional hybrid and Phyrexian pip side-list (CR 107.4e, 107.4f; empty for ordinary cards).
     pub flex: Vec<spell::FlexPip>,
+    /// The morph or disguise cost's hybrid and Phyrexian symbols as `FLEX_PIP`
+    /// legs, printed order (CR 107.4e, 602.2b; `Program::morph_flex`).
+    pub morph_legs: Vec<spell::Leg>,
     /// Its cost has `{X}` (CR 107.3).
     pub x: bool,
     /// Gift: the spell may promise a gift at 601.2b (CR 702.174a).
@@ -243,6 +253,9 @@ pub struct Row {
     /// (CR 702.16a), served by `Program::protection_filters`; at most
     /// [`crate::mech::MAX_PROTECTION_FILTERS`].
     pub protection_filters: Vec<gx_prog::filter::Filter>,
+    /// The compiled filter of an Aura's `Keyword::EnchantWhere` (CR 702.5a),
+    /// served by `Program::enchant_filter`: its spell's target and what it may enchant.
+    pub enchant_filter: Option<gx_prog::filter::Filter>,
     /// How it enters the battlefield (CR 614.1c; [`crate::enter`]).
     pub enter: crate::enter::Rows,
     /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).
@@ -300,6 +313,20 @@ pub struct Row {
     pub madness: Option<Pips>,
     /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
     pub bestow: Option<crate::bestow::Bestow>,
+    /// The tallies its spell routine compares with a constant (`Compiled::tally`).
+    pub tally: gx_prog::spell::tally::Clamp,
+}
+
+impl Row {
+    /// What the loop fingerprint keeps of each this-turn tally for this card:
+    /// the caps of its spell, abilities and triggers together
+    /// (`Program::tally_clamp`; CR 104.4b, 733.4).
+    pub fn tally_clamp(&self) -> gx_prog::spell::tally::Clamp {
+        let mut all = self.tally;
+        self.abilities.iter().for_each(|a| all.merge(&a.tally));
+        self.triggers.iter().for_each(|t| all.merge(&t.tally));
+        all
+    }
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -359,7 +386,13 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     manatrig::row_shape(&c, targets.len(), for_mana)?;
     routine::counters_lki(ev, batch || nth.is_some(), &c)?;
     routine::source_counters(ev, &c)?;
-    if c.reads_group && !routine::carries_group(&on) {
+    // A damage row reads a group of one object; a batch of damage or damage
+    // grouped by its sources has none built.
+    let damage_groups = match ev {
+        T::Damage(x) => !batch && crate::dmgtrig::groups(x),
+        _ => true,
+    };
+    if c.reads_group && !(routine::carries_group(&on) && damage_groups) {
         return Err("engine:event group without a batch of objects".into());
     }
     // Every event kind a trigger row listens for names a player (its seat, or
@@ -376,9 +409,13 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         this |= counters::this_bits(*counter, nth);
     }
     let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
-    let (cond, once) = targeting::cond(ev, blocked::cond(ev, got)?, st)?;
+    let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
+    let (cond, once) = targeting::cond(ev, got, st)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
+    let mut tally = Box::new(c.tally);
+    tally.row(&cond);
     Ok(TriggerRow {
+        tally,
         on,
         seat,
         this,
@@ -436,6 +473,12 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         T::PlayerLoses(p) => (On::PlayerLoses, seat_of(p)?, &ANY),
         // CR 603.10b: the phasing permanent is the event's subject.
         T::PhasesOut(f) => (On::PhasesOut, seat::ANY, f),
+        // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
+        // last existed.
+        T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
+        // CR 603.2, 115.1: the targeted permanent is the event's subject and
+        // `by` is the targeting spell or ability's controller, the row's seat.
+        T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
@@ -452,8 +495,8 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // CR 717.2a: the level itself is the row's `trigger_min` (see
         // `class::compile_class`, which checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
-        // Seam M1-IR2 (CHUNK-m1state): built by that lane.
-        T::State(_) => return Err("engine:trigger event not built".into()),
+        // CR 603.8: no event; `statetrig::cond` makes the row's condition.
+        T::State(_) => (On::State, seat::ANY, &ANY),
         // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
@@ -590,6 +633,8 @@ fn compile_rows(
         proto: crate::proto::from_card(c)?,
         ..Row::default()
     };
+    // CR 607.2a: the exiles of a face that reads a link write it.
+    let _link = routine::linked::face(c);
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
     // Routine ids leave room for four checks; a face holds no more
     // (CR 508.1g, `gx_prog::combat::MAX_PER_FACE`).

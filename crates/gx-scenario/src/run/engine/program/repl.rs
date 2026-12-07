@@ -52,6 +52,10 @@ pub(super) fn defs(d: &Def, m: Mutation) -> Vec<ReplDef> {
             .filter(|x| {
                 routine::form(x.routine) != routine::ZONE_REPL || routine::arg(x.routine) == 2
             })
+            // "Deals double/triple that damage ... instead" (CR 614.1a).
+            .filter(|x| {
+                !(x.kind == EventKind::DamageDealt && routine::form(x.routine) == routine::MULTIPLY)
+            })
             .collect(),
         _ => d.repl.defs.clone(),
     }

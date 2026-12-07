@@ -1,0 +1,62 @@
+# An activated ability whose cost sacrifices another artifact can read the
+# sacrificed artifact's mana value as the ability's X (CR 400.7j): here a real
+# card (Oracle id 1787ac2f-762d-4f3a-b7e5-12db6d3d470d) sacrifices another
+# artifact to search the library for an artifact card with mana value equal to
+# 1 plus the sacrificed artifact's mana value. The source itself is not offered
+# for "another" (CR 109.2), and sacrificing a 2-mana-value artifact finds only
+# the 3-mana-value artifact in the library.
+scenario x-is-another-sacrificed-artifacts-mana-value
+cites 400.7j
+source cr-rule 400.7j
+seats 2
+format duel
+tag activate cost search oracle
+def "Forge Loom" oracle 1787ac2f-762d-4f3a-b7e5-12db6d3d470d
+def "Tin Pin" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Brass Cog" oracle 02500f21-6e15-423e-93ff-891e09fe9904
+def "Iron Bell" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Gold Drum" oracle 0da19cd4-7b3f-47bb-bb35-cbcc88ab53cd
+
+[setup]
+tape shuffle p1 6 5 4 3 2 1
+card p1 battlefield "Forge Loom" as @loom
+card p1 battlefield "Brass Cog" as @cog
+card p1 library "Tin Pin" as @pin
+card p1 library "Brass Cog" as @ring
+card p1 library "Iron Bell" as @bell
+card p1 library "Gold Drum" as @drum
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+mana p1 {2}
+turn p1 main1
+priority p1
+
+# Activating offers the other artifact as the sacrifice cost, never the source.
+[actions]
+p1 activate @loom
+
+[expect]
+decision p1 choose
+offered choose @cog
+not-offered choose @loom
+
+# Sacrificing the 2-mana-value artifact searches for mana value 3 only.
+[actions]
+p1 choose @cog
+p1 pass
+p2 pass
+
+[expect]
+zone @cog graveyard
+zone @loom battlefield
+decision p1 choose
+offered choose @bell
+not-offered choose @pin
+not-offered choose @ring
+not-offered choose @drum
+
+[actions]
+p1 choose @bell
+
+[expect]
+zone @bell battlefield

@@ -1,0 +1,73 @@
+# Four seats. "The player activates mana abilities" before paying the total
+# cost, and "the player pays the total cost" in any order they choose (CR
+# 601.2g, 601.2h): a cost that cannot be paid cannot be chosen (CR 601.2b).
+# A sorcery whose alternative cost is {R}{R} and tapping three untapped lands
+# is cast by a seat with a double land, two lands that make {R} each, and one
+# that makes no mana. Tapping the double land is payable alone (the three
+# others make {R}{R}), but any two partners leave one land that makes at most
+# {R}: no three-land set is payable with the double land in it, so it is not
+# offered for the first tap. The two single lands and the plain land are
+# tapped for the cost, and the double land then pays the mana. The printed
+# cost is out of reach, so the alternative is taken without a question (CR
+# 601.2f).
+scenario three-tapped-costs-leave-the-mana-payable
+cites 601.2g
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost alternative
+def "Twin Spire" land activated {T} "ADD_MANA ctx.controller, k0; ADD_MANA ctx.controller, k0; RET" adds {R}{R}
+def "Ember Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Bare Field" land
+def "Quiet Rite" sorcery cost {5}{R}{R} alt-tap "land" 3 "{R}{R}" does "RET"
+
+[setup]
+card p1 battlefield "Twin Spire" as @spire
+card p1 battlefield "Ember Field" as @ember
+card p1 battlefield "Ember Field" as @field
+card p1 battlefield "Bare Field" as @bare
+card p1 hand "Quiet Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @rite
+
+[actions]
+p1 cast @rite
+
+[expect]
+decision p1 choose
+offered choose @ember
+offered choose @field
+offered choose @bare
+not-offered choose @spire
+
+[actions]
+p1 choose @ember
+p1 choose @field
+
+[expect]
+decision p1 choose
+offered choose @bare
+not-offered choose @spire
+
+[actions]
+p1 choose @bare
+
+[expect]
+tapped @ember
+tapped @field
+tapped @bare
+untapped @spire
+
+[actions]
+p1 activate @spire
+
+[expect]
+tapped @spire
+zone @rite stack
