@@ -12,10 +12,9 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_compile::routine::compile;
-use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
-use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
@@ -61,26 +60,6 @@ fn when(cond: Cond) -> Effect {
         cond,
         then: vec![gain(Value::Fixed(1))],
         otherwise: Vec::new(),
-    }
-}
-
-/// An activated ability `{1}` plus `part` that gains one life.
-fn activated(part: CostPart, limits: Limits) -> Ability {
-    Ability::Activated {
-        cost: Cost {
-            parts: vec![
-                CostPart::Mana(ManaCost {
-                    generic: 1,
-                    ..ManaCost::default()
-                }),
-                part,
-            ],
-        },
-        limits,
-        body: Body {
-            targets: Vec::new(),
-            effects: vec![gain(Value::Fixed(1))],
-        },
     }
 }
 
@@ -130,21 +109,8 @@ fn conditions_refuse() {
     }
 }
 
-/// `CostPart::Move` is built (tests/move_cost.rs).
-#[test]
-fn cost_parts_refuse() {
-    let artifact = Filter::Type(CardType::Artifact);
-    let cases = [(
-        CostPart::ReduceGenericIf {
-            amount: 1,
-            opponent_controls: (3, artifact),
-        },
-        "engine:cost reduce if not built",
-    )];
-    for (part, want) in cases {
-        stub(face(activated(part, Limits::default())), want);
-    }
-}
+// `CostPart::Move` is built (tests/move_cost.rs) and `CostPart::ReduceGenericIf`
+// is built (tests/activate_reduce_if.rs): no cost part is left to refuse.
 
 #[test]
 fn trigger_events_refuse() {

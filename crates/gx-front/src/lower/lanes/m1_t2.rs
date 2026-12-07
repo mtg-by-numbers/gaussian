@@ -29,7 +29,8 @@
 //! ability controller (the engine leg adds exactly that controller), and after
 //! dropping that leaf it may hold only a card type, a subtype, a colour or a
 //! fixed power test (an `AnyOf` union of them is allowed too). The per-object amount is 1: the `Multiply` shape never appears in a
-//! release reduction, so it refuses. A conditional reduction, two reductions,
+//! release reduction, so it refuses. A conditional reduction is
+//! [`super::m1_t3`]'s ("if an opponent controls K or more"); two reductions,
 //! a coloured reduction or any other modifier refuses by name.
 //!
 //! Every other limit (`keyword`; `once` and `activators` are `lower::activators`) keeps the shared
@@ -348,8 +349,9 @@ fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
         return Err(shape("activation cost modifier"));
     }
     let cost = field(args(m), "Cost");
+    // "...if an opponent controls K or more" is M1T-3's.
     if !null(cost.get("condition")) {
-        return Err(shape("conditional activation reduction"));
+        return super::m1_t3::reduce_if(cost).map(Some);
     }
     let ra = field(cost, "modifier").get("Reduce").ok_or_else(refused)?;
     if ra.get("spill_into_generic") != Some(&Value::Bool(true)) {

@@ -382,7 +382,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
             // it is applied where the total is locked ([`reduce`]).
-            leg::REDUCE_EACH => {}
+            leg::REDUCE_EACH | leg::REDUCE_IF => {}
             // CR 602.1b, 602.5: checked as the activation begins, so a
             // permanent a mana ability sacrifices later (`gone`) still counts.
             leg::REQUIRES_CONTROL => {
@@ -527,6 +527,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         | leg::REQUIRES_CONTROL
         | leg::REQUIRES_SAME_NAME
         | leg::REDUCE_EACH
+        | leg::REDUCE_IF
         | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.

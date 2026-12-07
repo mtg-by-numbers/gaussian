@@ -582,6 +582,22 @@ pub(super) fn reduce_each(
     })
 }
 
+/// One "costs `n` less if an opponent controls `k` or more ..." leg (CR 601.2f,
+/// 118.7): `n` generic in the low byte, `k` in the high byte.
+pub(super) fn reduce_if(
+    n: u8,
+    k: u8,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind: leg::REDUCE_IF,
+        n: u16::from(n) | u16::from(k) << 8,
+        filter: words::words_filter(fw, 0, ids, m)?,
+    })
+}
+
 /// One "activate only if you control ..." leg (CR 602.1b, 602.5): `same_name`
 /// asks for `n` permanents that share one name (CR 602.5b, 201.2).
 pub(super) fn requires(

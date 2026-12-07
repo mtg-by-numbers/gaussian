@@ -143,10 +143,10 @@ pub enum LegWord {
     RequiresControl(u16, FilterWords),
     /// `requires-same-name "FILTER" N` (CR 602.5b, 201.2): never paid.
     RequiresSameName(u16, FilterWords),
-    /// `reduce-each "FILTER" N`: this ability's mana cost costs N generic less
-    /// for each permanent its controller controls that passes the filter
-    /// (CR 601.2f, 118.7); a reduction of the total, never paid.
+    /// `reduce-each "FILTER" N`: N generic less per permanent (CR 601.2f, 118.7).
     ReduceEach(u8, FilterWords),
+    /// `reduce-if "FILTER" K N`: N generic less while one opponent has K such.
+    ReduceIf(u8, u8, FilterWords),
 }
 
 /// One `triggered EVENT [batch] [this|another] [from "FILTER"] "ASM"` ability (CR 603.1): a
