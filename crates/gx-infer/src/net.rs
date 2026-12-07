@@ -13,7 +13,7 @@
 
 use gx_encode::{Registry, ResolveError, Resolved, SeatEncoder};
 
-/// The net file major this crate reads (`gxnet/2`, `crate::file`).
+/// The net file major this crate reads (`gxnet/2`, [`crate::file`]).
 pub const NET_FORMAT: u32 = 2;
 
 /// A net file's header: the encoder it was trained under.

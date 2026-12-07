@@ -6,8 +6,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod file;
 pub mod fixed;
 pub mod model;
 pub mod net;
 
+pub use file::{Arch, Archs, LoadError, Loaded, load};
 pub use model::{EvalError, Heads, Model, ModelInfo, Obs, ObsError, Out, POT, Scratch};
