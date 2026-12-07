@@ -1,0 +1,363 @@
+//! `attn/1` (Perceiver / ISAB over `rows/3`, `front = 3`) integration tests:
+//! round-trip `gxnet/2` load, `Archs::builtin()` and `Archs::for_level`,
+//! full `gx_infer::kit::check` at every SIMD level, edge cases (`N=0,1,60`,
+//! `M=0,1,32`), `eval_view` vs `eval` bit-exact parity, zero-alloc under
+//! `gx_alloc::check::arm()`, custom `Cfg` shapes, and malformed net refusals.
+
+gx_alloc::install!();
+
+use gx_core::control::{Decision, DecisionKind, Topic};
+use gx_core::legal::{class, code};
+use gx_encode::facts::CardFacts;
+use gx_encode::rows::{ROWS_1, ROWS_2, Rows2};
+use gx_encode::view::{Board, Pending};
+use gx_encode::{Out as EncOut, Registry, SeatEncoder, SeatView};
+use gx_infer::attn::{Cfg, test_net, test_net_cfg};
+use gx_infer::file::{Archs, LoadError, Spec, load, read, write};
+use gx_infer::kit::{Check, check, fixed, gold};
+use gx_infer::model::{HeadSpec, Heads, ModelInfo, Norm, Obs, Out, POT, Scratch, Shape, Unit};
+use gx_simd::{Level, Tier};
+use gx_state::event::{Event, emit};
+use gx_state::journal::NoJournal;
+use gx_state::store::n4;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::NoProgram;
+
+fn loaded(b: &[u8], level: Level) -> Result<gx_infer::Loaded, LoadError> {
+    load(b, &Registry::builtin(), &Archs::for_level(level))
+}
+
+#[test]
+fn default_param_count_and_builtin_registration() {
+    assert_eq!(Cfg::DEFAULT.param_count(), 37_410);
+    let bytes = test_net(7, 4, None);
+    let m = load(&bytes, &Registry::builtin(), &Archs::builtin()).expect("builtin loads attn/1");
+    assert_eq!(m.info().arch, "attn");
+    assert_eq!(m.info().major, 1);
+    assert_eq!(m.info().front, 3);
+    assert!(m.info().exact);
+}
+
+#[test]
+fn passes_kit_and_matches_across_all_simd_levels() {
+    let top = Level::detect();
+    let levels: Vec<Level> = top.available().collect();
+    for &t in &Tier::ALL {
+        assert!(top.cap(t) <= top, "a cap never raises");
+    }
+    let m_scalar = loaded(&test_net(7, 4, None), Level::SCALAR).expect("scalar loads");
+    let g_scalar = gold(m_scalar.as_ref(), &ROWS_2).expect("gold digests");
+
+    for l in levels {
+        let m = loaded(&test_net(7, 4, Some(g_scalar)), l).expect("loads with GOLD");
+        assert_eq!(m.info().gold, Some(g_scalar));
+        let g = gold(m.as_ref(), &ROWS_2).expect("digests");
+        assert_eq!(g, g_scalar, "level {} diverged from scalar", l.name());
+        let rep = check(m.as_ref(), &ROWS_2, &[]).expect("passes kit");
+        assert!(rep.gold && rep.rotations > 0 && rep.batches == 2, "{rep:?}");
+    }
+
+    // Also passes kit for 3 seats.
+    let m3 = loaded(&test_net(7, 3, None), Level::SCALAR).expect("3 seats");
+    assert!(check(m3.as_ref(), &ROWS_2, &[]).is_ok());
+
+    // Wrong golden digest fails Check::Gold.
+    let bad = loaded(
+        &test_net(7, 4, Some([g_scalar[0], g_scalar[1] ^ 1])),
+        Level::SCALAR,
+    )
+    .expect("loads");
+    let err = check(bad.as_ref(), &ROWS_2, &[]).expect_err("wrong gold fails");
+    assert_eq!(err.check, Check::Gold);
+}
+
+#[test]
+fn edge_cases_objects_and_options_and_zero_alloc() {
+    let m = loaded(&test_net(11, 4, None), Level::detect()).expect("loads");
+    let info = m.info();
+    let mut scratch = Scratch::new(info);
+    let mut out_buf = vec![0i32; info.out_cells()];
+
+    let base = fixed(&ROWS_2, 0);
+    for &n_obj in &[0u16, 1, 60] {
+        for &n_opt in &[0u16, 1, 32] {
+            let mut x = base.clone();
+            x.rows[2] = n_obj;
+            x.n = n_opt;
+            x.options.truncate(ROWS_2.option_cells(usize::from(n_opt)));
+
+            // Value-only eval (skips policy head) — must allocate 0 bytes.
+            let armed = gx_alloc::check::arm();
+            {
+                let mut out = Out {
+                    cells: &mut out_buf,
+                };
+                m.eval(&x.obs(), Heads::one(0), &mut scratch, &mut out)
+                    .expect("value-only eval");
+            }
+            assert_eq!(armed.disarm(), 0, "value-only eval allocated");
+            let val_only: Vec<i32> = out_buf[..4].to_vec();
+            assert_eq!(val_only.iter().copied().sum::<i32>(), POT);
+
+            // Full value + policy eval — must allocate 0 bytes and match value bit-for-bit.
+            let armed = gx_alloc::check::arm();
+            {
+                let mut out = Out {
+                    cells: &mut out_buf,
+                };
+                m.eval(&x.obs(), info.all(), &mut scratch, &mut out)
+                    .expect("full eval");
+            }
+            assert_eq!(armed.disarm(), 0, "full eval allocated");
+            assert_eq!(&out_buf[..4], &val_only[..]);
+            assert_eq!(out_buf[..4].iter().copied().sum::<i32>(), POT);
+        }
+    }
+}
+
+#[test]
+fn eval_view_matches_eval_bit_for_bit_with_zero_alloc() {
+    let mut g = Box::new(n4::Store::EMPTY);
+    let mut derived = Box::new(n4::Derived::ZERO);
+    for (slot, dest, card) in [
+        (0u32, pack_dest(zone::hand(0), Pos::Bottom), 1u32),
+        (1, pack_dest(zone::battlefield(4), Pos::Bottom), 2),
+        (2, pack_dest(zone::battlefield(4), Pos::Bottom), 3),
+    ] {
+        let ev = Event::zone_move(0, slot, dest, Cause::Create).with_b(card);
+        assert!(emit::<NoJournal, (), n4::Store>(&mut g, &mut derived, &mut (), &ev, &[]).is_ok());
+    }
+
+    let facts = CardFacts::build(&NoProgram, 4);
+    let m = loaded(&test_net(19, 4, None), Level::detect()).expect("loads");
+    let info = m.info();
+    let mut scratch = Scratch::new(info);
+
+    // 1. Leaf eval (p = None, value only) with SeatView::with_facts.
+    let v = SeatView::new(Board::new(&mut *g, None), 0).with_facts(&facts);
+    let mut enc_cells = vec![0i32; ROWS_2.cells()];
+    let mut enc_rows = vec![0u16; ROWS_2.blocks.len()];
+    let mut enc = EncOut {
+        cells: &mut enc_cells,
+        rows: &mut enc_rows,
+    };
+    Rows2.encode(&v, &mut enc).expect("encode");
+
+    let mut out_obs = vec![0i32; info.out_cells()];
+    let obs = Obs {
+        cells: &enc_cells,
+        rows: &enc_rows,
+        options: &[],
+        n: 0,
+    };
+    m.eval(
+        &obs,
+        Heads::one(0),
+        &mut scratch,
+        &mut Out {
+            cells: &mut out_obs,
+        },
+    )
+    .expect("eval obs");
+
+    let mut out_view = vec![0i32; info.out_cells()];
+    let armed = gx_alloc::check::arm();
+    let res = m
+        .eval_view(
+            &v,
+            None,
+            Heads::one(0),
+            &mut scratch,
+            &mut Out {
+                cells: &mut out_view,
+            },
+        )
+        .expect("supports eval_view")
+        .expect("eval_view ok");
+    assert_eq!(armed.disarm(), 0, "eval_view leaf allocated");
+    assert_eq!(res, 0);
+    assert_eq!(&out_view[..4], &out_obs[..4]);
+
+    // 2. Decision eval (p = Some(&Pending), value + policy).
+    let codes = [code(class::PASS, 0)];
+    let dec = Decision {
+        seat: 0,
+        answerer: 0,
+        kind: DecisionKind::Priority,
+        topic: Topic::Plain,
+        frame: 0,
+        count: 1,
+        tag: 0,
+    };
+    let p = Pending::of(&dec, &codes).with_facts(&facts);
+    let mut enc_opts = vec![0i32; ROWS_2.option_cells(1)];
+    let n_opts = Rows2
+        .encode_options(&v, &p, &mut enc_opts)
+        .expect("encode opts");
+    assert_eq!(n_opts, 1);
+
+    let obs_p = Obs {
+        cells: &enc_cells,
+        rows: &enc_rows,
+        options: &enc_opts,
+        n: 1,
+    };
+    out_obs.fill(0);
+    m.eval(
+        &obs_p,
+        info.all(),
+        &mut scratch,
+        &mut Out {
+            cells: &mut out_obs,
+        },
+    )
+    .expect("eval obs policy");
+
+    out_view.fill(0);
+    let armed = gx_alloc::check::arm();
+    let res = m
+        .eval_view(
+            &v,
+            Some(&p),
+            info.all(),
+            &mut scratch,
+            &mut Out {
+                cells: &mut out_view,
+            },
+        )
+        .expect("supports eval_view")
+        .expect("eval_view policy ok");
+    assert_eq!(armed.disarm(), 0, "eval_view policy allocated");
+    assert_eq!(res, 1);
+    let pol_at = info.offset(1);
+    assert_eq!(&out_view[..4], &out_obs[..4]);
+    assert_eq!(out_view[pol_at], out_obs[pol_at]);
+}
+
+#[test]
+fn custom_cfg_shapes_load_and_pass_kit() {
+    let cfg = Cfg {
+        k_latents: 2,
+        d_model: 16,
+        n_heads: 2,
+        d_seat: 16,
+        h_trunk: 96,
+        d_opt: 16,
+        d_pol: 16,
+        attn_shift: 10,
+    };
+    let bytes = test_net_cfg(42, 4, cfg, None);
+    let m = loaded(&bytes, Level::detect()).expect("custom cfg loads");
+    let rep = check(m.as_ref(), &ROWS_2, &[]).expect("custom cfg passes kit");
+    assert!(rep.rotations > 0 && rep.batches == 2);
+}
+
+fn edit(
+    b: &[u8],
+    f: impl Fn(&mut ModelInfo),
+    g: impl Fn(&mut Vec<(u8, u32, u32, Vec<u8>)>),
+) -> Vec<u8> {
+    let reg = Registry::builtin();
+    let (net, _) = read(b, &reg).expect("reads");
+    let mut info = net.info.clone();
+    f(&mut info);
+    let mut ls: Vec<(u8, u32, u32, Vec<u8>)> = net
+        .layers
+        .iter()
+        .map(|l| (l.kind, l.k, l.n, net.data(l).to_vec()))
+        .collect();
+    g(&mut ls);
+    let layers: Vec<(u8, u32, u32, &[u8])> =
+        ls.iter().map(|(a, k, n, d)| (*a, *k, *n, &d[..])).collect();
+    write(&Spec {
+        info: &info,
+        layers: &layers,
+        extra: &[],
+    })
+}
+
+fn refusal(b: &[u8]) -> LoadError {
+    loaded(b, Level::SCALAR).err().expect("refused")
+}
+
+#[test]
+fn malformed_attn_nets_are_refused_by_name() {
+    let net = test_net(7, 4, None);
+    let keep = |_: &mut Vec<(u8, u32, u32, Vec<u8>)>| {};
+
+    // Wrong encoder / wrong front.
+    let b = edit(
+        &net,
+        |i| (i.encoder, i.encoder_hash) = ("rows/1".into(), ROWS_1.hash()),
+        keep,
+    );
+    assert_eq!(
+        refusal(&b),
+        LoadError::Front {
+            front: 3,
+            encoder: "rows/1".into()
+        }
+    );
+    assert_eq!(
+        refusal(&edit(&net, |i| i.front = 1, keep)),
+        LoadError::Front {
+            front: 1,
+            encoder: "rows/2".into()
+        }
+    );
+
+    // Unknown head / missing value head.
+    let extra = HeadSpec {
+        name: "clock".into(),
+        shape: Shape::Seat,
+        len: 4,
+        unit: Unit::Count,
+        norm: Norm::None,
+    };
+    assert_eq!(
+        refusal(&edit(&net, |i| i.heads.push(extra.clone()), keep)),
+        LoadError::Head("clock".into())
+    );
+    assert_eq!(
+        refusal(&edit(&net, |i| i.heads.retain(|h| h.name != "value"), keep)),
+        LoadError::Head("value".into())
+    );
+
+    // Truncated layer table.
+    assert!(matches!(
+        refusal(&edit(
+            &net,
+            |_| {},
+            |ls| {
+                ls.pop();
+            }
+        )),
+        LoadError::Shape(_)
+    ));
+
+    // Zero requant shift in hidden dense layer (obj_in, layer 1).
+    assert!(matches!(
+        refusal(&edit(
+            &net,
+            |_| {},
+            |ls| {
+                let n = ls[1].3.len();
+                ls[1].3[n - 4..n].copy_from_slice(&0u32.to_le_bytes());
+            }
+        )),
+        LoadError::Shape(_)
+    ));
+
+    // Softmax shift > 24 in val_head (layer 14).
+    assert!(matches!(
+        refusal(&edit(
+            &net,
+            |_| {},
+            |ls| {
+                let n = ls[14].3.len();
+                ls[14].3[n - 4..n].copy_from_slice(&25u32.to_le_bytes());
+            }
+        )),
+        LoadError::Shape(_)
+    ));
+}
