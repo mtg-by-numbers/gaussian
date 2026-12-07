@@ -91,17 +91,7 @@ impl Target {
     }
 }
 
-/// Who must control what an Aura enchants (CR 702.5a, 303.4a: "enchant
-/// creature you control", "enchant artifact an opponent controls"), relative
-/// to the Aura's controller (`Program::enchant_controller`).
-pub mod enchant {
-    /// Anyone.
-    pub const ANY: u8 = 0;
-    /// The Aura's controller.
-    pub const YOU: u8 = 1;
-    /// An opponent of the Aura's controller.
-    pub const OPPONENT: u8 = 2;
-}
+pub mod enchant;
 
 /// `live` without seat `by`, out of line: only "target opponent" pays for it.
 #[cold]
@@ -203,17 +193,7 @@ impl Default for ModePick {
     }
 }
 
-/// How long a modal trigger remembers the modes chosen for its source, a mode
-/// so remembered not being offered again: "choose one that hasn't been chosen
-/// [this turn]" (CR 700.2b, 603.3c; `Program::mode_history`).
-pub mod mode_history {
-    /// Every mode is offered: no memory.
-    pub const NONE: u8 = 0;
-    /// The modes chosen this turn are not offered.
-    pub const THIS_TURN: u8 = 1;
-    /// The modes chosen this game (for this object, CR 400.7) are not offered.
-    pub const THIS_GAME: u8 = 2;
-}
+pub mod mode_history;
 
 /// Whether an activated ability is a mana ability (CR 605.1a): it has no
 /// target, it could add mana, it is not a loyalty ability, and neither its
@@ -304,6 +284,9 @@ pub enum On {
     /// A permanent is sacrificed (CR 701.21a): a `ZoneMove` off the battlefield
     /// whose cause is a sacrifice; it looks back (CR 603.10a). Appended.
     Sacrifice,
+    /// A state trigger (CR 603.8): no event; its [`Cond`] is tested whenever
+    /// state-based actions are checked. Appended.
+    State,
 }
 
 impl On {

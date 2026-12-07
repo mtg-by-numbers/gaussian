@@ -532,6 +532,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::ClassLevel
         | On::PlayerLoses
         | On::DamagePrevented
+        | On::State
         | On::Chapter => false,
     }
 }

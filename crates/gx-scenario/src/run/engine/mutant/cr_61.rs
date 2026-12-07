@@ -70,6 +70,8 @@ impl Mutation {
     pub(in crate::run::engine) fn cr61_on(self, on: On) -> On {
         match (self, on) {
             (Self::TriggersNeverMatch | Self::NothingTriggers, _) => On::Step(0xFF),
+            // CR 603.8: a compiled state row never triggers.
+            (Self::StateTriggersIgnored, On::State) => On::Step(0xFF),
             (Self::UpkeepReadAsDraw, On::Step(1)) => On::Step(2),
             (Self::EnterReadAsDie, On::Enter) => On::Die,
             (Self::DiesReadAsLeave, On::Die) => On::Leave,
