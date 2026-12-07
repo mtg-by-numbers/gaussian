@@ -195,8 +195,15 @@ fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row, mutation: Mutation) -> Re
             });
             continue;
         }
+        let mut alt = Casting::NONE.alt;
+        if let Some(fw) = &r.counted {
+            // CR 601.2f: as the compile path emits it, the counted filter in
+            // `alt.filter` with no type mask and no subtype.
+            alt.filter = words::words_filter(fw, 0, ids, mutation)?;
+        }
         row.casting.push(Casting {
             flags: casting::flag::REDUCE | casting::flag::PER_TYPE | r.flags,
+            alt,
             pips: pips(&r.mana, false)?,
             per_types: r.types,
             subtype: r.subtype.as_deref().map_or(0, |s| ids.id(s)),
