@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
@@ -8,12 +9,33 @@ rust_library(
     deps = [
         "//crates/gx-encode:gx_encode",
         "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-simd:gx_simd",
     ],
     visibility = ["//visibility:public"],
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl).
+# The shared census (D-AP12): tests/mlp_game.rs loads the release through
+# `gx-bench`'s `real_cmdr::load`, which reads the lowered table cache.
+gx_census(
+    name = "census_table",
+    tool = "//crates/gx-front:gx_census",
+    oracle = ORACLE,
+)
+
+# One rust_test per tests/*.rs (tools/build/tests.bzl); mlp_game plays the
+# real Commander decks of gx-bench through the pinned release.
 gx_tests(
     lib = ":gx_infer",
-    deps = ["//crates/gx-encode:gx_encode"],
+    card_data = ["mlp_game"],
+    census_data = ["mlp_game"],
+    oracle = ORACLE,
+    deps = [
+        "//crates/gx-encode:gx_encode",
+        "//crates/gx-simd:gx_simd",
+        "//crates/gx-bench:gx_bench",
+        "//crates/gx-front:gx_front",
+        "//crates/gx-core:gx_core",
+        "//crates/gx-state:gx_state",
+        "//crates/gx-view:gx_view",
+    ],
 )

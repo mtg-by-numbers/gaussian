@@ -23,7 +23,10 @@ pub(super) fn measure(m: &Measure, seen: &mut Seen) {
 pub(super) fn cost(c: &Cost, seen: &mut Seen) {
     for p in &c.parts {
         match p {
-            CostPart::Mana(_) | CostPart::Tap | CostPart::Untap => {}
+            CostPart::Mana(_)
+            | CostPart::ManaAnyNumberOfTimes(_)
+            | CostPart::Tap
+            | CostPart::Untap => {}
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Sacrifice { set, .. } => obj_set(set, seen),

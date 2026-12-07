@@ -7,12 +7,13 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl); golden.rs reads its
-# digest table with include_str!.
+# One rust_test per tests/*.rs (tools/build/tests.bzl); golden.rs and
+# f32_golden.rs read their digest tables with include_str!.
 gx_tests(
     lib = ":gx_simd",
     compile_data = [
         "src/lib.rs",
         "tests/golden.tsv",
+        "tests/golden_f32.tsv",
     ],
 )

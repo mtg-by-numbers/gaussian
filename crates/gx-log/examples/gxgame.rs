@@ -1,0 +1,30 @@
+//! The `gxgame` command over a `gxgame/1` record (`gx_log::game::inspect`):
+//! `cargo run -p gx-log --example gxgame -- inspect FILE`. Exits 1 at a
+//! refusal, naming it.
+
+gx_alloc::install!();
+
+use std::process::ExitCode;
+
+fn run(argv: &[String]) -> Result<String, String> {
+    let usage = "usage: gxgame inspect FILE";
+    let (Some("inspect"), Some(path)) = (argv.first().map(String::as_str), argv.get(1)) else {
+        return Err(usage.into());
+    };
+    let b = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    gx_log::game::inspect(&b).map_err(|e| format!("{path}: refused: {e:?}"))
+}
+
+fn main() -> ExitCode {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    match run(&argv) {
+        Ok(s) => {
+            println!("{}", s.trim_end());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("gxgame: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

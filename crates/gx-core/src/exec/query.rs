@@ -222,7 +222,7 @@ impl Exec<'_> {
             // CR 510.2: the source's damage seats, read only for the history atom.
             mark: crate::target::mark_of(g, f, source),
             // CR 107.3a: the X the spell or ability announced.
-            x: self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0) as i16,
+            x: gx_prog::filter::x_i16(self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0)),
             ..FilterCx::default()
         };
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
@@ -230,6 +230,8 @@ impl Exec<'_> {
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
+        // CR 608.2b, 115.3: the targets the resolving object holds.
+        crate::filter_cx::targets::fill_resolving(g, f, &mut cx, self.stack_obj);
         let mut c =
             gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si));
         // CR 508.1b: whom the creature attacks, from the combat table.

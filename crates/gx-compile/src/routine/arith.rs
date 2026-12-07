@@ -13,9 +13,11 @@
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
+//! | `OpponentsWithFewer(m)` | the same loop with the comparison turned round: adding 1 for each with fewer | 603.4 |
 //! | `Sum(p, Moved(k))` | the register effect `k`'s sacrifice read `p` into before its move (`routine::sacrifice`) | 608.2c, 608.2h |
 //! | `Of(p, o)` | `GET v, o, #p`, through the target's copy register when the body reads its information (CR 608.2h) | 608.2h, 208.1, 202.3 |
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
+//! | `Performed(CARRIED)` in a reflexive trigger's body (`reflexive::CARRIED`) | `ctx.event_n`, the amount the payment of any amount it follows paid, carried by `REFLEX` (`routine::pay_any`) | 603.12, 107.1c |
 //! | `Performed(i)`, effect `i` a life loss or gain or a draw | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
 //! | `SubjectCountersLki(PlusOne)` | `ctx.event_n`, the +1/+1 counters the source had as its own leaves-the-battlefield event occurred (the pending row's amount) | 603.10a, 702.43a |
@@ -79,7 +81,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // amount.
         Expr::IdentityColours(_) => Err("compile:identity colours".into()),
         // CR 603.4: how many opponents have more than the controller.
-        Expr::OpponentsWithMore(m) => super::players::opponent_more(m, true, c, t),
+        Expr::OpponentsWithMore(m) => super::players::opponent_more(m, true, false, c, t),
+        Expr::OpponentsWithFewer(m) => super::players::opponent_more(m, true, true, c, t),
         // Seam M1-IR2 (M1L-17): no routine op reads a starting life total
         // (a prop code in `gx-prog` and `gx-core::exec::each` would); the
         // activation condition reads it in the engine instead.
@@ -208,6 +211,15 @@ fn fold(
         .owner
         .as_ref()
         .is_some_and(|(who, _)| owner_needs_live_guard(who));
+    // The result register comes first: the loop's own registers (the member,
+    // its property, the guards' scratch) are dead once the loop ends, so the
+    // next allocation reuses them and only the result stays taken.
+    let acc = t.reg()?;
+    let mark = t.next;
+    // Scenario mutant: the loop's registers start at the result's own.
+    if crate::toggle::on("fold-result-register-reused") {
+        t.next = acc;
+    }
     let owner = match zs.owner {
         Some((who, want_eq)) => Some((player(&who, t)?, want_eq)),
         None => None,
@@ -224,7 +236,7 @@ fn fold(
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
     };
-    let (acc, o, v) = (t.reg()?, t.reg()?, t.reg()?);
+    let (o, v) = (t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
         t.lines.push(format!("LOAD r{o}, #0"));
@@ -252,6 +264,7 @@ fn fold(
         *l = format!("JUMP_IF_NOT r{o}, #{end}");
     }
     patch_guards(&skips, next, t);
+    t.next = mark;
     Ok(format!("r{acc}"))
 }
 
@@ -412,6 +425,12 @@ pub(super) fn performed_after(
 
 /// `Expr::Performed(i)`: the register holding what effect `i` did.
 fn performed(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
+    // CR 107.1b, 603.12: a reflexive trigger's row reads the amount the
+    // payment it follows paid, which `REFLEX` carried as `ctx.event_n`
+    // (`reflexive::check` lets only that read through).
+    if i == super::reflexive::CARRIED {
+        return Ok("ctx.event_n".into());
+    }
     t.performed
         .done
         .iter()

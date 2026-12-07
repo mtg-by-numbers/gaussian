@@ -1,0 +1,318 @@
+//! Quantisation-aware training: the float weights rounded to `mlp/1`'s
+//! integer layers, and a forward pass that is the integer net's own.
+//!
+//! Design: the nets plan's trainer section ("quantisation-aware training
+//! with the inference clamps"); module map row `gx-train` in
+//! [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! **Units.** An activation of 1.0 is the integer net's 127: a `u7` value
+//! `v` is `v / 127`. A layer's weights share one scale `s`: weight `w` is
+//! `i8` `round(w / s)` and bias `b` is `i32` `round(127 b / s)`, so the
+//! integer sum times `s` is the float pre-activation times 127.
+//!
+//! **Scales, chosen from the weights alone.** A clamped layer's `s` is its
+//! `requant` factor `mult / 2^shift`: the largest `shift` (to 62) whose
+//! `mult = ceil(max |w| 2^shift / 127)` stays under `2^15`, so no weight
+//! clips. The value layer's logits go to `softmax_q16`, which counts
+//! `2^shift` steps a doubling: its `s` is `127 ln 2 / 2^shift`, the largest
+//! `shift` to 24 that holds `max |w|`. The policy layer's logits are Q16 by
+//! the same rule (`2^16` steps a doubling, [`POLICY_SHIFT`]), so its scale is
+//! fixed and a weight past `127 s` clips. Every choice is `f64` arithmetic
+//! on the weights, rounded once: the same scales on any machine.
+//!
+//! **The forward pass is exact.** [`Quant::act`] runs the integer layer
+//! (`gx_simd`'s `gemm` and `requant`) on the activations, which stay on the
+//! `v / 127` grid, and [`narrow`] shifts exact integer sums, so every
+//! activation equals the integer net's. Gradients are straight through:
+//! the backward pass runs on the dequantised weights ([`Quant::deq`]) with
+//! the masks where the unrounded value lies inside the clamp, and the
+//! optimiser moves the float weights.
+
+use crate::Error;
+use crate::param::{LAYERS, Layer, Params};
+use core::f64::consts::LN_2;
+use gx_infer::mlp::Dense;
+use gx_simd::{Level, MAX_PRODUCT, requant};
+
+/// The policy head's steps a doubling, `2^16`: its logits are Q16, the unit
+/// a search's net prior reads them in (`gx_infer::model::LOGIT_SHIFT`).
+pub const POLICY_SHIFT: u8 = gx_infer::model::LOGIT_SHIFT;
+
+/// Minimum shift for [`Layer::Policy`]: guarantees `(|acc| << (16 - shift))`
+/// stays strictly inside `i32` for `HID = 64` (covers `amax` up to ~174.6).
+pub const POLICY_SHIFT_MIN: u8 = 6;
+/// The largest size of a quantised weight: `-127..=127`.
+const WMAX: f64 = 127.0;
+
+/// The largest policy weight the fixed Q16 scale holds unclipped: `127 s`,
+/// about 0.171.
+pub const POLICY_MAX: f64 = WMAX * WMAX * LN_2 / 65_536.0;
+
+/// A requant multiplier stays under this.
+const MULT_LIMIT: f64 = 32_768.0;
+
+/// One layer, rounded: the integer layer and the scale that maps it back.
+#[derive(Clone, Debug)]
+pub struct QLayer {
+    /// Weights, output by input.
+    pub w: Vec<i8>,
+    /// Biases.
+    pub bias: Vec<i32>,
+    /// The `requant` multiplier (1 for a logit layer).
+    pub mult: i32,
+    /// The `requant` shift, or a logit layer's steps a doubling.
+    pub shift: u8,
+    /// `s`: an integer sum times `s` is the float sum times 127.
+    pub scale: f64,
+    dense: Dense,
+}
+
+impl QLayer {
+    /// The layer's bytes in a net file (`Dense::bytes`).
+    pub fn bytes(&self) -> Vec<u8> {
+        Dense::bytes(&self.w, &self.bias, self.mult, self.shift)
+    }
+}
+
+/// Every layer of a net, rounded, and the dequantised weights.
+#[derive(Clone, Debug)]
+pub struct Quant {
+    /// Each layer in [`Layer`] order.
+    pub layers: Vec<QLayer>,
+    /// The rounded weights back in `f32` (`q s` and `bias s / 127`): what
+    /// the backward pass multiplies by.
+    pub deq: Params,
+}
+
+/// Whether layer `i` (in [`Layer`] order) ends in a logit, not a clamp.
+fn logit(i: usize) -> bool {
+    i == Layer::Value as usize || i == Layer::Policy as usize
+}
+
+/// `2^shift`, exact.
+fn two(shift: u8) -> f64 {
+    f64::from_bits((1023 + u64::from(shift)) << 52)
+}
+
+/// Layer `i`'s (`mult`, `shift`, `s`) for weights of largest size `amax`.
+fn scale(i: usize, amax: f64) -> (i32, u8, f64) {
+    if i == Layer::Policy as usize {
+        let s = |shift| WMAX * LN_2 / two(shift);
+        let shift = (POLICY_SHIFT_MIN..=POLICY_SHIFT)
+            .rev()
+            .find(|&sh| amax <= WMAX * s(sh))
+            .unwrap_or(POLICY_SHIFT_MIN);
+        return (1, shift, s(shift));
+    }
+    if i == Layer::Value as usize {
+        let s = |shift| WMAX * LN_2 / two(shift);
+        let shift = (0..=24).rev().find(|&sh| amax <= WMAX * s(sh)).unwrap_or(0);
+        return (1, shift, s(shift));
+    }
+    if amax == 0.0 {
+        return (1, 1, 0.5);
+    }
+    for shift in (1..=62).rev() {
+        let m = (amax * two(shift) / WMAX).ceil();
+        if m < MULT_LIMIT {
+            let m = m.max(1.0);
+            return (m as i32, shift, m / two(shift));
+        }
+    }
+    let m = MULT_LIMIT - 1.0;
+    (m as i32, 1, m / 2.0)
+}
+
+/// Reusable buffers for QAT forward calls ([`Quant::act_with`], [`Quant::logits_with`]),
+/// avoiding per-layer heap allocations inside the sample loop.
+#[derive(Clone, Debug, Default)]
+pub struct QScratch {
+    xu: Vec<u8>,
+    acc: Vec<i32>,
+    out: Vec<u8>,
+}
+
+impl Quant {
+    /// The float weights `p` rounded, layer by layer.
+    pub fn new(p: &Params) -> Result<Quant, Error> {
+        crate::finite("weights", &p.data)?;
+        let (mut layers, mut deq) = (Vec::new(), Params::zeros());
+        for (i, &(k, n)) in LAYERS.iter().enumerate() {
+            let l = LAYER_ORDER[i];
+            let (w, b) = p.layer(l);
+            let amax = w.iter().fold(0.0f64, |a, &v| a.max(f64::from(v.abs())));
+            let (mult, shift, s) = scale(i, amax);
+            let head_room = if l == Layer::Policy && shift < POLICY_SHIFT {
+                i64::from(i32::MAX) >> (POLICY_SHIFT - shift)
+            } else {
+                i64::from(i32::MAX)
+            };
+            let lim = (head_room - MAX_PRODUCT * k as i64).max(0) as f64;
+            let w: Vec<i8> = w
+                .iter()
+                .map(|&v| (f64::from(v) / s).round().clamp(-WMAX, WMAX) as i8)
+                .collect();
+            let bias: Vec<i32> = b
+                .iter()
+                .map(|&v| (f64::from(v) * WMAX / s).round().clamp(-lim, lim) as i32)
+                .collect();
+            let (dw, db) = deq.layer_mut(l);
+            dw.iter_mut()
+                .zip(&w)
+                .for_each(|(d, &q)| *d = (f64::from(q) * s) as f32);
+            db.iter_mut()
+                .zip(&bias)
+                .for_each(|(d, &q)| *d = (f64::from(q) * s / WMAX) as f32);
+            let dense =
+                Dense::read(&Dense::bytes(&w, &bias, mult, shift), k, n).map_err(Error::Input)?;
+            layers.push(QLayer {
+                w,
+                bias,
+                mult,
+                shift,
+                scale: s,
+                dense,
+            });
+        }
+        Ok(Quant { layers, deq })
+    }
+
+    /// Layer `l`, rounded.
+    pub fn layer(&self, l: Layer) -> &QLayer {
+        &self.layers[l as usize]
+    }
+
+    /// Layer `l`'s integer sums over `m` rows of `x`, into `sc.acc`.
+    fn sums_into(
+        &self,
+        lv: Level,
+        l: Layer,
+        x: &[f32],
+        m: usize,
+        sc: &mut QScratch,
+    ) -> Result<(), Error> {
+        let q = self.layer(l);
+        sc.xu.clear();
+        sc.xu.reserve(x.len());
+        sc.xu.extend(x.iter().map(|&v| to_u7(v)));
+        sc.acc.clear();
+        sc.acc.resize(m * LAYERS[l as usize].1, 0);
+        q.dense.acc(lv, &sc.xu, m, &mut sc.acc)?;
+        Ok(())
+    }
+
+    /// Clamped layer `l` over `m` rows of `x` as the integer net runs it:
+    /// `y` the `requant`ed outputs over 127, `mask` where the product
+    /// before rounding lies strictly inside `0..127`.
+    pub fn act(
+        &self,
+        lv: Level,
+        l: Layer,
+        x: &[f32],
+        m: usize,
+        y: &mut [f32],
+        mask: &mut [bool],
+    ) -> Result<(), Error> {
+        let mut sc = QScratch::default();
+        self.act_with(lv, l, x, m, (y, mask), &mut sc)
+    }
+
+    /// Like [`Quant::act`], reusing `sc` across calls.
+    pub fn act_with(
+        &self,
+        lv: Level,
+        l: Layer,
+        x: &[f32],
+        m: usize,
+        (y, mask): (&mut [f32], &mut [bool]),
+        sc: &mut QScratch,
+    ) -> Result<(), Error> {
+        if logit(l as usize) {
+            return Err(Error::Input("a logit layer has no clamp"));
+        }
+        self.sums_into(lv, l, x, m, sc)?;
+        let q = self.layer(l);
+        sc.out.clear();
+        sc.out.resize(sc.acc.len(), 0);
+        requant(lv, &sc.acc, q.mult, q.shift, &mut sc.out)?;
+        let top = 127i64 << q.shift;
+        for (((y, mk), &a), &u) in y.iter_mut().zip(mask.iter_mut()).zip(&sc.acc).zip(&sc.out) {
+            let v = i64::from(a) * i64::from(q.mult);
+            *mk = v > 0 && v < top;
+            *y = f32::from(u) / 127.0;
+        }
+        Ok(())
+    }
+
+    /// Logit layer `l` over `m` rows of `x`: the integer net's sums, each
+    /// times `ln 2 / 2^shift` (natural log units).
+    pub fn logits(
+        &self,
+        lv: Level,
+        l: Layer,
+        x: &[f32],
+        m: usize,
+        z: &mut [f32],
+    ) -> Result<(), Error> {
+        let mut sc = QScratch::default();
+        self.logits_with(lv, l, x, m, z, &mut sc)
+    }
+
+    /// Like [`Quant::logits`], reusing `sc` across calls.
+    pub fn logits_with(
+        &self,
+        lv: Level,
+        l: Layer,
+        x: &[f32],
+        m: usize,
+        z: &mut [f32],
+        sc: &mut QScratch,
+    ) -> Result<(), Error> {
+        if !logit(l as usize) {
+            return Err(Error::Input("a clamped layer has no logit"));
+        }
+        self.sums_into(lv, l, x, m, sc)?;
+        let f = (LN_2 / two(self.layer(l).shift)) as f32;
+        z.iter_mut()
+            .zip(&sc.acc)
+            .for_each(|(z, &a)| *z = a as f32 * f);
+        Ok(())
+    }
+}
+
+/// [`Layer`] by index.
+const LAYER_ORDER: [Layer; 6] = [
+    Layer::Obj,
+    Layer::Seat,
+    Layer::Trunk,
+    Layer::Value,
+    Layer::Option,
+    Layer::Policy,
+];
+
+/// An activation on the `v / 127` grid back to its `u7`.
+/// Uses `round_ties_even` (hardware `vroundss`, no libc `roundf` call);
+/// identical to `round` for every value on the `0..=127 / 127` grid.
+#[inline(always)]
+fn to_u7(v: f32) -> u8 {
+    (v * 127.0).round_ties_even().clamp(0.0, 127.0) as u8
+}
+
+/// `x`'s activations as integers (`v`, not `v / 127`) into `out`: sums of
+/// them are exact in `f32` below `2^24`.
+pub fn ints(x: &[f32], out: &mut Vec<f32>) {
+    out.clear();
+    out.extend(x.iter().map(|&v| f32::from(to_u7(v))));
+}
+
+/// The integer `narrow` of exact integer sums `x`: `y = clamp(x >> shift,
+/// 0, 127) / 127`, `mask` where `0 < x < 127 * 2^shift`, as the float
+/// `narrow` masks.
+pub fn narrow(x: &[f32], shift: u8, y: &mut [f32], mask: &mut [bool]) {
+    let top = 127i64 << shift;
+    for ((y, mk), &v) in y.iter_mut().zip(mask.iter_mut()).zip(x) {
+        let n = v as i64;
+        *mk = n > 0 && n < top;
+        *y = (n >> shift).clamp(0, 127) as f32 / 127.0;
+    }
+}

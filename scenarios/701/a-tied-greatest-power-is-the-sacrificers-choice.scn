@@ -1,0 +1,49 @@
+# Four seats. A real instant with gift a card (Oracle id
+# b548578c-4910-402c-8e78-498924e0a9be): the target opponent sacrifices a
+# creature with the greatest power among the creatures they control. p2
+# controls three creatures tied at the greatest power, so p2 chooses which of
+# the tied creatures goes (CR 701.21a: the player chooses what they sacrifice).
+# The gift is declined, so nobody draws and the graveyard card stays put.
+scenario a-tied-greatest-power-is-the-sacrificers-choice
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format commander
+tag cast gift sacrifice oracle
+def "Dusk Gift" oracle b548578c-4910-402c-8e78-498924e0a9be
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Dusk Gift" as @gift
+mana p1 {1}{B}{B}
+card p1 graveyard "Plain Bear" as @corpse
+card p2 battlefield "Plain Bear" as @bear1
+card p2 battlefield "Plain Bear" as @bear2
+card p2 battlefield "Plain Bear" as @bear3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift gift none target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @bear2
+
+[expect]
+zone @bear2 graveyard
+zone @bear1 battlefield
+zone @bear3 battlefield
+zone @corpse graveyard
+zone @gift graveyard
+count p3 hand 0

@@ -21,10 +21,12 @@ use crate::filter::Refusal;
 /// object's snapshot copy register (`t.copy(s)`, CR 608.2h), which the
 /// `Resolve` frame leaves dead when that target is illegal, so the op skips
 /// and no damage is dealt (CR 120.2, 608.2b).
-/// Seam M1-IR2 (M1T-5): the share of a divided amount assigned to target
-/// `i` (CR 601.2d), built by that lane.
-pub(super) fn share(_i: u8, _t: &mut Text<'_>) -> Result<String, Refusal> {
-    Err("engine:divided share not built".into())
+/// The share of a divided amount assigned to target `i` (CR 601.2d):
+/// `TARGET_SHARE` reads it from the resolving spell.
+pub(super) fn share(i: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let d = t.reg()?;
+    t.lines.push(format!("TARGET_SHARE r{d}, #{i}"));
+    Ok(format!("r{d}"))
 }
 
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {

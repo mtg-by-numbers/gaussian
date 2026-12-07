@@ -80,8 +80,9 @@ A `[[seat]]` names its policy, one per seat. Four seats may name four different 
 - `search` is a seat that runs `gx-search` (below, "Search settings"); its unsearched decisions
   are the bench world's policy.
 
-Continuous mode plays `commander` and `uniform` only: a `[[table]]` that names a registry bot or
-a search seat is refused. A runner of your own passes its own `Policies` to `RunFile::read` and
+Continuous mode plays `commander`, `uniform` and the registry bots (a table's `seats`), and reads
+`[game] autopay` (a bot that needs it is refused without it; `[game] seats` stays 4); a search
+seat is refused. A bad game's `repro.toml` carries the four seats and the `[game]` table. A runner of your own passes its own `Policies` to `RunFile::read` and
 `execute`; the `play` command seats `Policies::builtin()`.
 
 ## Match keys
@@ -285,5 +286,5 @@ None is wired into CI. Output lands in `runs/out/` (ignored by git).
 `[run] mode = "continuous"` plays forever from a cursor instead of one seed range. It takes
 `batch`, `cursor`, `evidence`, `evidence_max_mb`, `rebase_seeds`, `replay_every` and
 `[[table]]` entries (each: `name`, `decks`, `lists`, `standins`, `orders`, `seats`) in place of
-`decks`, `seeds` and `[[seat]]`. Every path is relative to `GX_SOAK_DIR`, and the runner
-refuses to start without it. `[expect]` adds `replay_mismatches`. See `continuous.toml`.
+`decks`, `seeds` and `[[seat]]`. Every path is relative to `GX_SOAK_DIR` (or `--soak-dir DIR`), and the runner
+refuses to start without one. `[expect]` adds `replay_mismatches`. See `continuous.toml`.

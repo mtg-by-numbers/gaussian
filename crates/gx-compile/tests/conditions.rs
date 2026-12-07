@@ -168,6 +168,29 @@ fn a_count_of_opponents_with_more_is_an_amount() {
     }
 }
 
+/// CR 603.4: the count of opponents with fewer is an amount too, and its loop
+/// reads the comparison the other way round.
+#[test]
+fn a_count_of_opponents_with_fewer_is_an_amount() {
+    let mut texts = Vec::new();
+    for fewer in [false, true] {
+        let m = Measure::Count(hand());
+        let e = if fewer {
+            Expr::OpponentsWithFewer(m)
+        } else {
+            Expr::OpponentsWithMore(m)
+        };
+        let body = Body {
+            targets: Vec::new(),
+            effects: vec![gain(Value::Expr(Box::new(e)))],
+            ..Default::default()
+        };
+        let got = compile(&body, &Subtypes::default()).expect("compiles");
+        texts.push(format!("{:?}", got.ops));
+    }
+    assert_ne!(texts[0], texts[1], "the two loops differ");
+}
+
 /// CR 602.5b, 903.7: the activation leg carries the margin over the start.
 #[test]
 fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {

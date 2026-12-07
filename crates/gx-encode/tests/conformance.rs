@@ -50,7 +50,7 @@ const COUNTS_BOARD: [Col; 3] = [
     Col::new("status", Elem::Bits),
 ];
 
-const COUNTS_OPTS: [Col; 2] = [Col::new("class", Elem::Id), Col::new("subject", Elem::Row)];
+const COUNTS_OPTS: [Col; 2] = [Col::new("class", Elem::Id), Col::row("subject", "board")];
 
 const COUNTS_BLOCKS: [Block; 2] = [
     Block {
@@ -462,9 +462,9 @@ fn rows1_options_match(w: &mut Game<'_>, p: &Pending<'_>) {
 /// The required properties the games so far have not shown: each of the
 /// four topics in the seat encoders' reports, a stack, an activation, a
 /// non-priority decision and a board of eight permanents.
-fn unseen(reports: &[Report; 3], seen: &Seen) -> Vec<String> {
+fn unseen(reports: &[Report; 4], seen: &Seen) -> Vec<String> {
     let mut out = Vec::new();
-    for (n, r) in reports[..2].iter().enumerate() {
+    for (n, r) in reports[..3].iter().enumerate() {
         for t in [
             Topic::Plain,
             Topic::Target,
@@ -496,8 +496,8 @@ fn unseen(reports: &[Report; 3], seen: &Seen) -> Vec<String> {
 
 /// Plays games until `unseen` is empty or `MAX_SEEDS` are played; returns
 /// the reports, what was seen, and the number of games played.
-fn play(c: &RealCmdr, reg: &Registry) -> ([Report; 3], Seen, u64) {
-    let mut reports = [Report::default(); 3];
+fn play(c: &RealCmdr, reg: &Registry) -> ([Report; 4], Seen, u64) {
+    let mut reports = [Report::default(); 4];
     let mut seen = Seen::default();
     let mut kc = KitChars::new();
     let mut games = 0;
@@ -580,7 +580,8 @@ fn every_encoder_passes_the_kit_on_real_commander_games() {
     reg.register_hidden(Box::new(Omniscient))
         .expect("hidden registers");
     let names: Vec<&str> = reg.list().iter().map(|e| e.schema().name).collect();
-    assert_eq!(names, ["plugin/counts", "rows/1", "test/omniscient"]);
+    let want = ["plugin/counts", "rows/1", "rows/2", "test/omniscient"];
+    assert_eq!(names, want);
     let (reports, seen, games) = play(&c, &reg);
     println!("conformance: seeds {FIRST_SEED}..{}", FIRST_SEED + games);
     let missing = unseen(&reports, &seen);
@@ -615,7 +616,7 @@ fn every_encoder_passes_the_kit_on_real_commander_games() {
     }
     // The seat encoders: every other seat refused, every action decoded
     // back to its code, and option lists of the topics the view decodes.
-    for r in &reports[..2] {
+    for r in &reports[..3] {
         assert_eq!(
             r.refusals,
             want * (N as u32 - 1),
@@ -637,12 +638,11 @@ fn every_encoder_passes_the_kit_on_real_commander_games() {
     assert!(seen.activations > 0, "no ability activated: {seen:?}");
     // Seat encoders never changed (the kit failed otherwise); the hidden
     // encoder changed under the same permutations: they reach hidden cards.
-    assert_eq!(reports[0].hidden_changed, 0);
-    assert_eq!(reports[1].hidden_changed, 0);
+    assert!(reports[..3].iter().all(|r| r.hidden_changed == 0));
     assert!(
-        reports[2].hidden_changed >= reports[2].views / 2,
+        reports[3].hidden_changed >= reports[3].views / 2,
         "the hidden encoder sees the permutation: {:?}",
-        reports[2]
+        reports[3]
     );
 }
 
@@ -722,4 +722,28 @@ fn the_kit_permutes_hidden_objects_in_listed_zones() {
         rep.listed_moved > 0,
         "the hidden graveyard card was never permuted: {rep:?}"
     );
+}
+
+/// Seed 54 loses a seat on turn 45; its `seats` row stays, and `rows/1` passes the kit after.
+#[test]
+fn rows_1_passes_the_kit_after_a_seat_has_left() {
+    let Ok(c) = real_cmdr::load() else { return };
+    let (reg, mut kc) = (Registry::builtin(), KitChars::new());
+    let ((mut w, d), mut n, mut samples) = (Game::start(&c, 54), 0u64, 0);
+    let mut o = Outcome::Decision(d);
+    while let (Outcome::Decision(d), true) = (o, samples < 8 && w.turn() <= TURNS) {
+        let v = SeatView::new(Board::new(&mut *w.g, None), 0);
+        let left = (0..v.seats() as u8).any(|r| v.seat_facts(r).left);
+        let codes = w.codes(&d);
+        if left && n.is_multiple_of(7) {
+            let p = Pending::of(&d, &codes).with_names(c.book.choosable_names());
+            let p = p.with_name_count(c.book.name_count());
+            let r = kc.check(&mut w, &reg.list()[0], &p, n);
+            assert!(r.is_ok(), "decision {n}: {r:?}");
+            samples += 1;
+        }
+        let i = w.choose(&d, &codes);
+        (o, n) = (w.apply(&d, i), n + 1);
+    }
+    assert_eq!(samples, 8, "positions after a departure by turn {TURNS}");
 }

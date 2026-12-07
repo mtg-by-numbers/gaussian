@@ -177,7 +177,7 @@ action:  63..56   55..40   39..24   23..8    7..4         3..0
 | `ATTACK` | `0x70` | `a` creature, `b` defender (owner of `b` when it is a permanent) | `ATTACK` |
 | `NO_ATTACK` | `0x71` | `a` creature, owner always `0` | `ATTACK` |
 | `BLOCK` | `0x80` | `a` blocker, `b` attacker | `BLOCK` |
-| `NO_BLOCK` | `0x81` | `a` blocker | `BLOCK` |
+| `NO_BLOCK` | `0x81` | retired: blocks are one pick list of `BLOCK` pairs and `DONE` (`0xF0`) | `BLOCK` |
 | `TARGET` | `0x90` | `b` target | `CHOOSE` |
 | `MODE` | `0x91` | `x` mode ordinal | `CHOOSE` |
 | `NUMBER` | `0x92` | `x` the number | `CHOOSE` |

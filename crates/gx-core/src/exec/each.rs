@@ -37,6 +37,11 @@ pub mod attacked_by;
 #[path = "colour_count.rs"]
 mod colour_count;
 
+/// The wrong-engine switches of the loop and query ops (CR 608.2j, 608.2k).
+#[path = "each_mutants.rs"]
+mod mutants;
+use mutants::{group_recheck, lost_creature, related_colour_fails};
+
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]
 pub(crate) fn left<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
@@ -117,7 +122,7 @@ impl Exec<'_> {
                 0
             },
             // CR 107.3a: the X the spell or ability announced.
-            x: self.ctx_of(Ctx::X) as i16,
+            x: gx_prog::filter::x_i16(self.ctx_of(Ctx::X)),
             protector: crate::chosen::protector_cx(g, f, source),
             // CR 510.2: the source's damage seats, read only for the history atom.
             mark: crate::target::mark_of(g, f, source),
@@ -128,6 +133,8 @@ impl Exec<'_> {
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
+        // CR 608.2b, 115.3: the targets the resolving object holds.
+        crate::filter_cx::targets::fill_resolving(g, f, &mut cx, self.stack_obj);
         let prog = self.work.derive.prog;
         let v = d.view();
         let r = g.regions();
@@ -230,7 +237,7 @@ impl Exec<'_> {
                 0
             },
             // CR 107.3a: the X the spell or ability announced.
-            x: self.ctx_of(Ctx::X) as i16,
+            x: gx_prog::filter::x_i16(self.ctx_of(Ctx::X)),
             protector: crate::chosen::protector_cx(g, f, source),
             // CR 510.2: the source's damage seats, read only for the history atom.
             mark: crate::target::mark_of(g, f, source),
@@ -241,6 +248,8 @@ impl Exec<'_> {
         crate::chosen::fill_resolving(g, f, &mut cx, self.stack_obj);
         // CR 608.2h: the values the routine computed before this op.
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
+        // CR 608.2b, 115.3: the targets the resolving object holds.
+        crate::filter_cx::targets::fill_resolving(g, f, &mut cx, self.stack_obj);
         let prog = self.work.derive.prog;
         if let Some(si) = si {
             let v = d.view();
@@ -722,29 +731,4 @@ impl Exec<'_> {
         }
         Ok(())
     }
-}
-
-/// Wrong engine (`colour-test-reads-related`, CR 608.2j): a colour literal also
-/// rejects a candidate with another colour, as if the test read related ones.
-fn related_colour_fails(f: &pf::Filter, c: &pf::Candidate) -> bool {
-    gx_state::mutant::on("colour-test-reads-related")
-        && c.sig & (1u128 << (pf::sig::COLOURS + 6)) != 0
-        && f.clauses
-            .iter()
-            .take(usize::from(f.n))
-            .any(|cl| cl.mask & (0x1fu128 << pf::sig::COLOURS) != 0)
-}
-
-/// Wrong engine (`group-member-rechecks-type`, CR 608.2k): an event-group
-/// member that is no longer a creature is skipped, as if the trigger's filter
-/// were tested again against its changed characteristics.
-fn lost_creature<D: Buffer + ?Sized>(d: &D, si: usize) -> bool {
-    group_recheck()
-        && gx_view::chars::get(&d.view(), si)
-            .is_some_and(|e| gx_view::chars::types(&e) & crate::control::combat::ty::CREATURE == 0)
-}
-
-/// Whether the wrong engine `group-member-rechecks-type` is on.
-fn group_recheck() -> bool {
-    gx_state::mutant::on("group-member-rechecks-type")
 }

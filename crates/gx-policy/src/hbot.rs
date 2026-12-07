@@ -231,6 +231,12 @@ struct Memory {
     mulled: bool,
     /// The turn a cast was abandoned in: nothing more is cast in it.
     no_cast: u32,
+    /// The turn an attack cost could not be paid in (CR 508.1h): nothing
+    /// attacks again in it, so the declaration is not made over and over.
+    no_attack: u32,
+    /// The last decision answered was an attacker declaration: a mana window
+    /// now is its attack cost, not a cast.
+    attacking: bool,
     /// This turn's activations, per source (A5, A1).
     acts: Acts,
     /// A board table overflowed since the last [`reset`](Policy::reset).
@@ -248,6 +254,8 @@ impl Memory {
     const NEW: Memory = Memory {
         mulled: false,
         no_cast: NEVER,
+        no_attack: NEVER,
+        attacking: false,
         acts: Acts::NEW,
         overflow: false,
         combat: (NEVER, 0),
@@ -356,8 +364,14 @@ impl Hbot {
             return Some(i);
         }
         let i = p.codes.iter().position(|&c| decode(c) == Action::Abandon)?;
-        // CR 601.2h: give the cast up, and cast nothing more this turn.
-        self.m.no_cast = turn;
+        if self.m.attacking {
+            // CR 508.1h: an attack cost that cannot be paid undoes the
+            // declaration; attack with nothing more this turn.
+            self.m.no_attack = turn;
+        } else {
+            // CR 601.2h: give the cast up, and cast nothing more this turn.
+            self.m.no_cast = turn;
+        }
         Some(i)
     }
 }
@@ -419,9 +433,9 @@ impl Policy for Hbot {
     }
 
     /// A priority decision with one legal action, the pass (CR 117.3d).
-    /// `choose` there writes memory three ways: the fallback's (kept in step
-    /// by its own hook) and the per-decision `overflow` and `spill`, which it
-    /// clears. `priority` reaches no stage that writes: with no activation
+    /// `choose` there writes memory four ways: the fallback's (kept in step
+    /// by its own hook), the per-decision `overflow` and `spill`, which it
+    /// clears, and `attacking`, which a priority decision ends. `priority` reaches no stage that writes: with no activation
     /// listed, `ability` never counts one in the turn's table. No board is
     /// filled here, so no table overflows. Every other kind asks.
     fn forced(&mut self, kind: DecisionKind) -> bool {
@@ -430,6 +444,7 @@ impl Policy for Hbot {
         }
         self.m.overflow = false;
         self.m.acts.spill = false;
+        self.m.attacking = false;
         true
     }
 
@@ -458,6 +473,7 @@ impl Policy for Hbot {
         let i = match p.kind {
             DecisionKind::Mulligan => self.mulligan(v, p),
             DecisionKind::Priority => self.priority(v, p, &b),
+            DecisionKind::DeclareAttackers if self.m.no_attack == v.turn() => first(p, class::DONE),
             DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
             DecisionKind::DeclareBlockers => block::choose(v, p, &b, &mut self.m),
             DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
@@ -465,6 +481,11 @@ impl Policy for Hbot {
             DecisionKind::Choose | DecisionKind::TriggerOrder => choose::choose(v, p, &b),
         };
         self.m.overflow |= self.m.acts.spill;
+        match p.kind {
+            DecisionKind::DeclareAttackers => self.m.attacking = true,
+            DecisionKind::Priority | DecisionKind::DeclareBlockers => self.m.attacking = false,
+            _ => {}
+        }
         i.and_then(|i| u16::try_from(i).ok()).unwrap_or(fallback)
     }
 

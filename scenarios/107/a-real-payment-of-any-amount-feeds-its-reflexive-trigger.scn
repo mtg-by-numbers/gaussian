@@ -1,0 +1,85 @@
+# Four seats. A real flying creature (Oracle id
+# f92aaa00-6ece-4033-b3df-b2fc2c4718d9): "When this creature dies, you may pay
+# any amount of {R}. When you do, it deals that much damage to any target."
+# The player's pool holds three red and one green. The first copy dies and its
+# controller says yes, then picks one number, 0 (CR 107.1c): nothing is paid,
+# so no reflexive trigger is made and no target is asked (CR 603.12). The
+# second dies and the pick is 3: the three red are paid, the green is not
+# (only red pays), and the trigger goes on the stack, takes its target then
+# and deals 3. The third dies with only green left: no red can be paid, so no
+# number is asked and nothing triggers.
+scenario a-real-payment-of-any-amount-feeds-its-reflexive-trigger
+cites 107.1c
+source cr-rule 107.1c
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Stand-in Tyrant" oracle f92aaa00-6ece-4033-b3df-b2fc2c4718d9
+
+[setup]
+card p1 battlefield "Stand-in Tyrant" as @first
+card p1 battlefield "Stand-in Tyrant" as @second
+card p1 battlefield "Stand-in Tyrant" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}{R}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DESTROY @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+pool p1 4
+count p1 stack 0
+life p2 40
+
+[actions]
+p3 op DESTROY @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose 3
+
+[expect]
+decision p1 choose
+pool p1 1
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+count p1 stack 0
+
+[actions]
+p3 op DESTROY @third
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+pool p1 1
+count p1 stack 0
+life p2 37

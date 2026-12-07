@@ -41,6 +41,7 @@ pub fn here(facts: &Facts<'_>, slot: &Slot) -> bool {
 /// How many hone counters `slot` carries, clamped to the entry's `i16` value.
 #[inline]
 fn hone_count(facts: &Facts<'_>, slot: &Slot) -> i16 {
+    // Fits: `.min(i16::MAX)` bounds the count before the cast.
     counter::counters_in(facts.counter_spill, slot, counter::HONE).min(i16::MAX as u32) as i16
 }
 

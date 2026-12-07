@@ -1,0 +1,23 @@
+[package]
+name = "gx-train"
+description = "gaussian: the native trainer of mlp/1, reproducible to the bit at any thread count and level"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# gxtrain/1, the corpus a fit reads.
+gx-log = { path = "../gx-log" }
+# rows/2, the schema an observation is checked against.
+gx-encode = { path = "../gx-encode" }
+# mlp/1's shapes and its front end: one front end for inference and training.
+gx-infer = { path = "../gx-infer" }
+# Every float sum through the f32 kernels' one canonical order.
+gx-simd = { path = "../gx-simd" }
+# The checking allocator the binary installs: export takes the kit's goldens.
+gx-alloc = { path = "../gx-alloc" }
+
+[lints]
+workspace = true

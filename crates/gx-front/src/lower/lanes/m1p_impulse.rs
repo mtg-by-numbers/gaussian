@@ -6,7 +6,10 @@
 //! to face-up exile (result `r`), then a `CreateContinuousEffect` over the
 //! controller whose one change is a `PlayPermission` of `Either` (play = cast
 //! or land) for the cards of that result (`One(Result { index 0, After, r })`,
-//! or `Transition { After, r }`) from exile, `filter` `Any`.
+//! `Transition { After, r }`, or the cards of exile in `InSet(Transition {
+//! After, r })`) from exile, `filter` `Any`. The count is a constant or a
+//! number the shared lowering reads (a count of objects: "the top X cards,
+//! where X is the number of ..."), read as the instruction runs.
 //!
 //! | `duration` | `PlayUntil` | CR |
 //! |---|---|---|
@@ -36,12 +39,12 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::library::{Library, PlayUntil};
-use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`). Each is
 /// read only by the shared effects that refuse an unknown shape by name.
 pub const KINDS: &[&str] = &[
     "ObjectSet::Take",
+    "ObjectFilter::InSet",
     "SequenceEnd::Top",
     "Duration::UntilEndOfNextTurn",
     "Duration::UntilNext",
@@ -72,27 +75,24 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     if k != OP {
         return None;
     }
-    let n = a
-        .get("count")
-        .and_then(Value::int)
-        .and_then(|n| i32::try_from(n).ok());
+    let n = match a.get("count") {
+        Some(c) => crate::lower::filter::number(c),
+        None => Err(shape("impulse permission")),
+    };
     let until = match a.get("until").and_then(Value::str) {
         Some("this") => PlayUntil::ThisTurn,
         Some("next") => PlayUntil::EndOfYourNextTurn,
         Some("end") => PlayUntil::YourNextEndStep,
         _ => return Some(Err(shape("impulse permission"))),
     };
-    Some(
-        n.map(|n| {
-            Effect::Library(Box::new(Library::ExilePlayable {
-                player: PlayerRef::You,
-                n: Num::Fixed(n),
-                choose_one: false,
-                until,
-            }))
-        })
-        .ok_or_else(|| shape("impulse permission")),
-    )
+    Some(n.map(|n| {
+        Effect::Library(Box::new(Library::ExilePlayable {
+            player: PlayerRef::You,
+            n,
+            choose_one: false,
+            until,
+        }))
+    }))
 }
 
 /// `v` with every pair under it rewritten; `Ok(None)` when it holds none.
@@ -149,7 +149,7 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
             if ins[i + 2..].iter().any(|x| mentions(x, r)) {
                 return Err(shape("impulse result"));
             }
-            out.push(instruction(count, until));
+            out.push(instruction(count.clone(), until));
             changed = true;
             i += 2;
             continue;
@@ -164,9 +164,9 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
     Ok(changed.then_some(Value::Arr(out)))
 }
 
-/// The count and result id of an instruction that exiles the top cards of the
+/// The count node and result id of an instruction that exiles the top cards of the
 /// controller's library face up (CR 406.1, 401.2).
-fn exile(inst: &Value) -> Option<(i64, i64)> {
+fn exile(inst: &Value) -> Option<(&Value, i64)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -197,10 +197,13 @@ fn exile(inst: &Value) -> Option<(i64, i64)> {
         return None;
     }
     let count = t.get("count")?;
-    if kind(count) != Some("Constant") {
-        return None;
+    match kind(count) {
+        Some("Constant") => {
+            args(count).int().filter(|n| *n >= 0)?;
+        }
+        Some("CountObjects") => {}
+        _ => return None,
     }
-    let n = args(count).int().filter(|n| *n >= 0)?;
     let zone = t.get("objects")?;
     let z = args(zone);
     let scope = z.get("scope")?.get("Players")?;
@@ -211,7 +214,7 @@ fn exile(inst: &Value) -> Option<(i64, i64)> {
         && scope.get("zone").and_then(Value::str) == Some("Library")
         && kind(you) == Some("One")
         && kind(args(you)) == Some("AbilityController");
-    yours.then_some((n, r))
+    yours.then_some((count, r))
 }
 
 /// Whether an arrival changes nothing about how the card enters.
@@ -249,13 +252,24 @@ fn reads(inst: &Value, r: i64) -> bool {
     let Some(cards) = permission_of(inst).and_then(|p| p.get("cards")) else {
         return false;
     };
-    let node = if kind(cards) == Some("One") {
-        args(cards)
-    } else {
-        cards
-    };
+    let node = cards_node(cards);
     matches!(kind(node), Some("Result" | "Transition"))
         && args(node).get("result").and_then(Value::int) == Some(r)
+}
+
+/// The node that names the exile's result inside a permission's `cards`: the
+/// `One` of it, the `Transition` itself, or the `Transition` a `Zone` of cards
+/// in exile is the `InSet` of (CR 406.1: the cards the move made).
+fn cards_node(cards: &Value) -> &Value {
+    let z = args(cards);
+    let in_exile = z.get("scope").and_then(|s| s.get("Shared")).and_then(Value::str) == Some("Exile")
+        && kind(z) == Some("Card");
+    let set = z.get("filter").filter(|f| kind(f) == Some("InSet"));
+    match (kind(cards), set) {
+        (Some("Zone"), Some(f)) if in_exile => args(f),
+        (Some("One"), _) => args(cards),
+        _ => cards,
+    }
 }
 
 /// The window the pair's permission names, or the shape refusal when any part
@@ -268,11 +282,7 @@ fn until_of(inst: &Value) -> Result<&'static str, Refusal> {
     crate::lower::statics::check_keys(p, &["action", "cards", "filter", "origins"])
         .map_err(|_| deny())?;
     let cards = p.get("cards").ok_or_else(deny)?;
-    let node = if kind(cards) == Some("One") {
-        args(cards)
-    } else {
-        cards
-    };
+    let node = cards_node(cards);
     // One card is `Result` index 0 after the move; many are a `Transition`.
     let phase = args(node).get("phase").and_then(Value::str) == Some("After");
     let index =
@@ -332,8 +342,8 @@ fn mentions(v: &Value, r: i64) -> bool {
     }
 }
 
-/// The one `ImpulseExile` instruction for `count` cards and window `until`.
-fn instruction(count: i64, until: &str) -> Value {
+/// The one `ImpulseExile` instruction for the `count` node's cards and window `until`.
+fn instruction(count: Value, until: &str) -> Value {
     let obj =
         |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
     obj(vec![
@@ -349,7 +359,7 @@ fn instruction(count: i64, until: &str) -> Value {
                         (
                             "args",
                             obj(vec![
-                                ("count", Value::Int(count)),
+                                ("count", count),
                                 ("until", Value::Str(until.into())),
                             ]),
                         ),

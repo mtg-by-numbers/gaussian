@@ -241,7 +241,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::TimesMutated
             | Expr::SubjectCountersLki(_) => {}
             Expr::StartingLife(p) => player_ref(*p, seen),
-            Expr::OpponentsWithMore(m) => measure(m, seen),
+            Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::TurnHistory(p, _) => player_set(p, seen),
             Expr::Of(_, o) | Expr::CountersOn(_, o) => {
                 obj_ref(*o, seen);
@@ -293,7 +293,10 @@ fn measure(m: &Measure, seen: &mut Seen) {
 fn cost(c: &Cost, seen: &mut Seen) {
     for p in &c.parts {
         match p {
-            CostPart::Mana(_) | CostPart::Tap | CostPart::Untap => {}
+            CostPart::Mana(_)
+            | CostPart::ManaAnyNumberOfTimes(_)
+            | CostPart::Tap
+            | CostPart::Untap => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Sacrifice { set, .. } => obj_set(set, seen),

@@ -81,7 +81,7 @@ fn sources_at(g: &St, d: &Dv, program: &dyn Program) -> bool {
 
 /// Compares every pair at `(g, d)` for every searching seat, on copies.
 fn check_at(g: &St, d: &Dv, program: &dyn Program, at: &str) {
-    for (leaf, ev) in pairs() {
+    for (leaf, mut ev) in pairs() {
         let (g1, mut d1) = (Box::new(*g), Box::new(*d));
         let mut x = Box::new(Scratch::ZERO);
         let want = value_with(&g1, &mut d1, program, &mut x, leaf);
@@ -173,7 +173,7 @@ fn a_mix_search_is_the_played_search() {
         ..played
     };
     let ev = Evaluator::default();
-    let mut tree = Searcher::new(fx.program()).with_eval(ev);
+    let mut tree = Searcher::new(fx.program()).with_eval(ev.clone());
     let mut fl = flat::Searcher::new(fx.program()).with_eval(ev);
     let d = perm::fresh();
     let mut runs = 0;

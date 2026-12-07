@@ -76,6 +76,7 @@ mod m1z_8;
 mod m1z_9;
 mod modal;
 pub mod pay;
+mod pay_any;
 mod pay_chosen;
 pub(in crate::routine) mod players;
 mod proliferate;
@@ -203,6 +204,12 @@ pub(crate) struct Text<'s> {
     /// performed, left for the reflexive trigger that follows it
     /// (`reflexive::step`, `reflexive::line`).
     pub(super) done: Option<u8>,
+    /// The registers of the any-amount payment just compiled: the one that
+    /// says it was paid, and the amount (`pay_any`).
+    pub(super) pay_any: Option<(u8, u8)>,
+    /// The amount register the reflexive trigger being compiled carries
+    /// (`reflexive::line`).
+    pub(super) carry: Option<u8>,
     /// True while a `Library::Search`'s found set in `s0` has not yet been
     /// consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
@@ -590,6 +597,8 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         this_way: sacrifice::ThisWay::new(b),
         performed: arith::Performed::new(b),
         done: None,
+        pay_any: None,
+        carry: None,
         found_live: false,
         chosen_pays: Vec::new(),
     };

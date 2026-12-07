@@ -369,7 +369,11 @@ impl Exec<'_> {
                     if self.regs.dead & (1 << r) != 0 {
                         return Ok(None);
                     }
-                    Ok(self.regs.r.get(r).map(|&v| v as u16 as i16))
+                    Ok(self
+                        .regs
+                        .r
+                        .get(r)
+                        .map(|&v| gx_prog::filter::sat_i16(v as i32)))
                 };
                 return Ok(match (reg(p.p)?, reg(p.t)?) {
                     (Some(x), Some(y)) => Some([x, y, 0]),
@@ -480,7 +484,117 @@ impl Exec<'_> {
             regs,
             ..CeRecord::ZERO
         };
+        if set == 0 && !suspect && !ring && dur_kind == dur::INDEFINITE {
+            self.end_superseded(g, &rec, pc)?;
+        }
         self.stage_record(g, rec, set, pc)
+    }
+
+    /// Ends the live record `rec` makes again (CR 613.7, 611.2a; #3203): the
+    /// same source, routine, part, scope and controller, indefinite, made of
+    /// parts that set a state (a later one re-sets it exactly), with a layer-4
+    /// part. It goes only when no other layer-4 record that could touch the
+    /// object is stamped after it (a locked set or no scope counts as
+    /// touching): the new record, stamped last, re-applies everything the old
+    /// one did, so the walk's result is unchanged and `chars::dep::MAX`
+    /// counts one effect, not one per activation. Layers 5, 6 and 7 parts of the
+    /// record go with it: each is a set (never a count), so the later one
+    /// covers them; an effect in those layers between the two does not stop it.
+    fn end_superseded<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        rec: &CeRecord,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let prog = self.work.derive.prog;
+        let ctl = self
+            .ctx
+            .slots
+            .get(Ctx::Controller as usize)
+            .map_or(0, |&s| s as u8);
+        let sets_state = |p: &gx_view::ce::part::Part| {
+            matches!(
+                p.op,
+                gx_view::ce::part::Op::AddTypes
+                    | gx_view::ce::part::Op::SetTypes
+                    | gx_view::ce::part::Op::RemoveTypes
+                    | gx_view::ce::part::Op::AddSubtypes
+                    | gx_view::ce::part::Op::RemoveSubtypes
+                    | gx_view::ce::part::Op::SetSubtypes
+                    | gx_view::ce::part::Op::SetCreatureSubtypes
+                    | gx_view::ce::part::Op::AddColors
+                    | gx_view::ce::part::Op::SetColors
+                    | gx_view::ce::part::Op::AddKeywords
+                    | gx_view::ce::part::Op::RemoveKeywords
+                    | gx_view::ce::part::Op::SetPt
+                    | gx_view::ce::part::Op::SetPower
+                    | gx_view::ce::part::Op::SetToughness
+            ) && !p.cda
+                && !p.from_regs
+        };
+        // The record's parts: all set a state, and one is layer 4.
+        let mut l4 = false;
+        for i in 0..gx_view::ce::RECORD_PARTS {
+            let Some(p) = prog.part(rec.routine, rec.part.wrapping_add(i)) else {
+                break;
+            };
+            if !sets_state(&p) {
+                return Ok(());
+            }
+            l4 |= p.layer == gx_view::ce::part::layer::L4;
+        }
+        // A `CeAdd` staged in this batch is stamped after the old record.
+        if !l4 || self.claimed().0 != 0 {
+            return Ok(());
+        }
+        let ending = |k: usize| {
+            self.work
+                .staged
+                .iter()
+                .take(self.staged)
+                .any(|ev| ev.event_kind() == Some(K::CeEnd) && ev.c() as usize == k)
+        };
+        let old = {
+            let r = g.regions();
+            let mut best: Option<(usize, u32)> = None;
+            for (k, o) in r.ce.iter().enumerate() {
+                let same = o.src == rec.src
+                    && o.scope == rec.scope
+                    && o.routine == rec.routine
+                    && o.part == rec.part
+                    && o.dur_kind == rec.dur_kind
+                    && o.until == rec.until
+                    && o.regs == rec.regs
+                    && o.controller() == ctl;
+                if !same || free(r.ce_free, k) || ending(k) {
+                    continue;
+                }
+                if best.is_none_or(|(_, ts)| o.ts > ts) {
+                    best = Some((k, o.ts));
+                }
+            }
+            let Some((k, ts)) = best else {
+                return Ok(());
+            };
+            let between = r.ce.iter().enumerate().any(|(j, o)| {
+                // An object scope that is not this one cannot touch it.
+                let touches = o.scope == rec.scope
+                    || o.scope < ce_scope::SET + ce_scope::SETS
+                    || o.flags() & ce_flag::LOCKED == 0;
+                j != k
+                    && !free(r.ce_free, j)
+                    && o.ts > ts
+                    && touches
+                    && (0..gx_view::ce::RECORD_PARTS)
+                        .map_while(|i| prog.part(o.routine, o.part.wrapping_add(i)))
+                        .any(|p| p.layer == gx_view::ce::part::layer::L4)
+            });
+            (!between).then_some(k)
+        };
+        if let Some(k) = old {
+            self.stage(Event::new(K::CeEnd, 0).with_c(k as u32), pc)?;
+        }
+        Ok(())
     }
 
     /// Cold fallback when every locked set is held: ends the lowest record

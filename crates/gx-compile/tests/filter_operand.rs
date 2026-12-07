@@ -67,7 +67,8 @@ fn every_value_kind_refuses_as_before() {
     );
 }
 
-/// "Another target" (CR 115.3) refuses as before, negated or not, at every site.
+/// "Another target" (CR 115.3) refuses as before, negated or not, at every site
+/// that fills no earlier targets (a routine's `compile_x` does, CR 608.2b).
 #[test]
 fn another_target_refuses_as_before() {
     let same = Filter::SameObject(ObjRef::Target(0));

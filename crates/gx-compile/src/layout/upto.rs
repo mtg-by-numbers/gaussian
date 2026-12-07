@@ -36,3 +36,24 @@ pub fn mask(ts: &[Target]) -> u16 {
     }
     m
 }
+
+/// The amount `b` divides among its targets at 601.2d (CR 601.2d): the
+/// constant total of its divided word, at least one to each of its targets;
+/// 0 for a body with none. A share read with no division, a total that is
+/// not constant, or one smaller than the targets, refuses.
+pub(super) fn divide(b: &gx_ir::effect::Body) -> Result<u16, crate::filter::Refusal> {
+    use gx_ir::effect::TargetForm;
+    use gx_ir::value::Value;
+    let total = match &b.divided {
+        None if crate::routine::targets::share_mask(&b.effects) == 0 => return Ok(0),
+        None => return Err("compile:share without division".into()),
+        Some(TargetForm::Divided {
+            total: Value::Fixed(n),
+            ..
+        }) => u16::try_from(*n).ok(),
+        Some(_) => None,
+    };
+    total
+        .filter(|&n| n >= 1 && usize::from(n) >= b.targets.len())
+        .ok_or_else(|| "compile:divided total".into())
+}

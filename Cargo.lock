@@ -119,7 +119,13 @@ name = "gx-infer"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+ "gx-bench",
+ "gx-core",
  "gx-encode",
+ "gx-front",
+ "gx-simd",
+ "gx-state",
+ "gx-view",
 ]
 
 [[package]]
@@ -205,8 +211,10 @@ dependencies = [
  "gx-core",
  "gx-encode",
  "gx-front",
+ "gx-infer",
  "gx-policy",
  "gx-prog",
+ "gx-simd",
  "gx-state",
  "gx-view",
 ]
@@ -240,6 +248,17 @@ name = "gx-state"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+]
+
+[[package]]
+name = "gx-train"
+version = "0.0.0"
+dependencies = [
+ "gx-alloc",
+ "gx-encode",
+ "gx-infer",
+ "gx-log",
+ "gx-simd",
 ]
 
 [[package]]
