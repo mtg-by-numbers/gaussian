@@ -142,7 +142,9 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
 
 fn player_set(p: &PlayerSet, seen: &mut Seen) {
     match p {
-        PlayerSet::One(x) | PlayerSet::Opponents(x) => player_ref(*x, seen),
+        PlayerSet::One(x) | PlayerSet::Opponents(x) | PlayerSet::OpponentsExcept(x) => {
+            player_ref(*x, seen);
+        }
         PlayerSet::All => {}
     }
 }
