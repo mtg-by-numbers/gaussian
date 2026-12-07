@@ -13,6 +13,7 @@
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
+//! | `OpponentsWithFewer(m)` | the same loop with the comparison turned round: adding 1 for each with fewer | 603.4 |
 //! | `Sum(p, Moved(k))` | the register effect `k`'s sacrifice read `p` into before its move (`routine::sacrifice`) | 608.2c, 608.2h |
 //! | `Of(p, o)` | `GET v, o, #p`, through the target's copy register when the body reads its information (CR 608.2h) | 608.2h, 208.1, 202.3 |
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
@@ -79,7 +80,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // amount.
         Expr::IdentityColours(_) => Err("compile:identity colours".into()),
         // CR 603.4: how many opponents have more than the controller.
-        Expr::OpponentsWithMore(m) => super::players::opponent_more(m, true, c, t),
+        Expr::OpponentsWithMore(m) => super::players::opponent_more(m, true, false, c, t),
+        Expr::OpponentsWithFewer(m) => super::players::opponent_more(m, true, true, c, t),
         // Seam M1-IR2 (M1L-17): no routine op reads a starting life total
         // (a prop code in `gx-prog` and `gx-core::exec::each` would); the
         // activation condition reads it in the engine instead.

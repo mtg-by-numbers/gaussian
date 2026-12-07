@@ -350,7 +350,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::SubjectCountersLki(_) => {}
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::StartingLife(p) => player_ref(*p, seen),
-            Expr::OpponentsWithMore(m) => measure(m, seen),
+            Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
             Expr::TurnHistory(p, _) => player_set(p, seen),
             // CR 122.1, 608.2h: a count of the counters on an object reads it.

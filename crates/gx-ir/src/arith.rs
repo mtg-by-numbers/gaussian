@@ -91,6 +91,11 @@ pub enum Expr {
     /// The number of opponents of the controller with more of the measure
     /// than the controller (CR 603.4).
     OpponentsWithMore(crate::flow::Measure),
+    // #3239 follow-on (M3 wave 1, D-LABEL append)
+    /// The number of opponents of the controller with fewer of the measure
+    /// than the controller (CR 603.4): "for each player who controls fewer
+    /// creatures than you".
+    OpponentsWithFewer(crate::flow::Measure),
     // M1L-12 (seam M1-IR2)
     /// The amount the body's effect at index `i` did, as the difference
     /// before and after it: life lost, cards drawn (CR 608.2c).
