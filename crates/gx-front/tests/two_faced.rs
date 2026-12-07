@@ -112,10 +112,10 @@ fn two_faced_cards_lower_over_the_release() {
         n(Layout::Modal)
     );
     assert!(n(Layout::Transforming) > 0 && n(Layout::Modal) > 0);
-    // Adventure and split cards carry faces too (CR 716.1, 709).
+    // Adventure, Omen and split cards carry faces too (CR 716.1, 721.1, 709).
     assert!(cards.iter().all(|c| !c.faces.is_empty()
         == matches!(
             c.layout,
-            Layout::Transforming | Layout::Modal | Layout::Adventure | Layout::Split
+            Layout::Transforming | Layout::Modal | Layout::Adventure | Layout::Omen | Layout::Split
         )));
 }
