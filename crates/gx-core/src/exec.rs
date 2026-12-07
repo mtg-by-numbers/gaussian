@@ -619,9 +619,11 @@ impl<'w> Exec<'w> {
             // (`choice`; the flow family's).
             Opcode::Test | Opcode::ChooseMay => self.choice_step(g, d, routine, ins, pc)?,
             // CR 701.23, 701.22: library instructions (`library`).
-            Opcode::Search | Opcode::Scry | Opcode::Surveil | Opcode::PutOntoBattlefield => {
-                self.library_step::<J, L, G>(g, d, log, routine, ins, pc)?
-            }
+            Opcode::Search
+            | Opcode::Scry
+            | Opcode::Surveil
+            | Opcode::PutOntoBattlefield
+            | Opcode::PutAttached => self.library_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 611.2, 614.1: continuous effect or created shield (`effect`).
             Opcode::AddEffect | Opcode::Shield => self.effect_step(g, routine, ins, pc)?,
             // CR 118.1: a payment an instruction makes (`pay`; the pay family's).

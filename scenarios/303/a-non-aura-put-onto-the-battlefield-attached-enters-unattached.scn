@@ -1,0 +1,32 @@
+# An effect puts a creature card, which is not an Aura, Equipment or
+# Fortification, onto the battlefield attached to a land: it enters on the
+# battlefield attached to nothing (CR 303.4h).
+scenario a-non-aura-put-onto-the-battlefield-attached-enters-unattached
+cites 303.4h
+source cr-rule 303.4h
+seats 2
+format duel
+tag attach zone
+def "Old Mill" land
+def "Ash Knight" creature 2/2
+def "Claim the Plot" sorcery cost {0} target graveyard-card target permanent does "PUT_ATTACHED r0, ctx.controller, r1; RET"
+
+[setup]
+card p1 battlefield "Old Mill" as @mill
+card p1 graveyard "Ash Knight" as @knight
+card p1 hand "Claim the Plot" as @claim
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @claim target @knight target @mill
+p1 pass
+p2 pass
+
+[expect]
+zone @knight battlefield
+unattached @knight
+unattached @mill
+events Attach 0

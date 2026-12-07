@@ -1,0 +1,137 @@
+//! `gx-core::exec::library::put_attached`: `PUT_ATTACHED o, seat, host`, an
+//! effect that puts a permanent onto the battlefield attached to an object
+//! (CR 303.4h, 303.4i, 301.5e).
+//!
+//! The legality is read when the op runs, as the object would enter (the
+//! controller it enters under, `chars` of the card and of the host):
+//!
+//! - an object that is not an Aura, Equipment or Fortification enters
+//!   unattached: no `Attach` row (CR 303.4h);
+//! - an Aura whose host is undefined, gone, or not a legal object for it to
+//!   enchant ([`aura::fits`]: its enchant restriction, "you control",
+//!   protection) enters nowhere: it remains in its current zone, or, from the
+//!   stack, is put into its owner's graveyard (CR 303.4i). Token Auras are
+//!   made by `CREATE_TOKEN`, which this op never reaches;
+//! - an Equipment or Fortification whose host does not fit enters unattached
+//!   (CR 301.5e);
+//! - otherwise the move carries an `Attach` row right after it, naming the
+//!   object the move makes (as an Aura spell's does, CR 608.3c).
+//!
+//! Cost: only a routine that names the op pays; one `chars` pull and one
+//! host read.
+
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::attach;
+use gx_view::derive::{Buffer, Source, ViewId};
+
+use super::super::{Exec, ExecError, Routine, derive_err};
+use crate::act::entering::aura;
+use gx_prog::op::Arg;
+
+/// What the host operand of `PUT_ATTACHED` decides.
+pub(super) enum Host {
+    /// The object enters, attached to nothing.
+    Unattached,
+    /// The object enters attached to this live host reference.
+    Attach(u32),
+    /// An Aura that may not enter: it stays where it is (CR 303.4i).
+    Stays,
+}
+
+/// The `Attach` row riding the move of `o` onto the battlefield: it names the
+/// object the move makes, the slot's next incarnation (CR 400.7).
+pub(super) fn entering_attach(o: ObjRef, host: u32) -> Event {
+    let me = ObjRef {
+        slot: o.slot,
+        incarnation: zone::next_incarnation(o.incarnation),
+    };
+    Event::new(K::Attach, 0).with_a(me.to_u32()).with_b(host)
+}
+
+impl Exec<'_> {
+    /// CR 303.4i: the Aura `o` (register `a`, slot data `sl`) remains in its
+    /// current zone; from the stack it goes to its owner's graveyard.
+    pub(super) fn stays_put<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (a, o, sl): (Arg, ObjRef, Slot),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if sl.zone != zone::stack(g.regions().n) {
+            return Ok(());
+        }
+        let gy = zone::graveyard(usize::from(sl.owner()));
+        let ev = Event::zone_move(0, o.to_u32(), pack_dest(gy, Pos::Top), Cause::Effect);
+        self.stage(ev, pc)?;
+        self.moved::<J, L, G>(g, d, log, a, o, pc)
+    }
+
+    /// The [`Host`] operand `c` gives the object in slot `sl` entering under
+    /// `seat`.
+    pub(super) fn enter_host<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        c: Arg,
+        (si, sl, seat): (usize, Slot, u8),
+        pc: u16,
+    ) -> Result<Host, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let prog = self.work.derive.prog;
+        let kind = prog.face(sl.card, 0).attach;
+        // The wrong engines (scoped points `PutAttachedNonAttachmentAttaches`
+        // and `PutAttachedAuraIllegalHostEnters`) attach what may not be, and
+        // let an Aura with no legal host enter.
+        let wrong_none = gx_state::mutant::on("put-attached-non-attachment-attaches");
+        if kind == attach::NONE && !wrong_none {
+            return Ok(Host::Unattached);
+        }
+        let aura = kind == attach::AURA;
+        let wrong_aura = aura && gx_state::mutant::on("put-attached-aura-illegal-host-enters");
+        let miss = if aura && !wrong_aura {
+            Host::Stays
+        } else {
+            Host::Unattached
+        };
+        let Some(h) = self
+            .val(routine, c, pc, gx_prog::op::Opcode::PutAttached)?
+            .and_then(|v| super::super::live_existing(g, v))
+        else {
+            return Ok(miss);
+        };
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        let v = d.view();
+        let r = g.regions();
+        let Some(mut e) = gx_view::chars::get(&v, si) else {
+            return Ok(miss);
+        };
+        e.set_controller(seat);
+        let Some(hs) = r.slots.get(h) else {
+            return Ok(miss);
+        };
+        let host = ObjRef {
+            slot: h as u16,
+            incarnation: hs.incarnation,
+        };
+        if wrong_none || wrong_aura || aura::fits(&r, &v, prog, (si, &e), h) {
+            Ok(Host::Attach(host.to_u32()))
+        } else {
+            Ok(miss)
+        }
+    }
+}

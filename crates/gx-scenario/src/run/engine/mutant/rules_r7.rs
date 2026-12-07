@@ -37,6 +37,12 @@ group! {
     /// what it enchants, though a legal object exists: it enters unattached
     /// (CR 303.4f).
     AuraHostNotChosen,
+    /// An effect that puts a non-Aura onto the battlefield attached to an
+    /// object attaches it (CR 303.4h).
+    PutAttachedNonAttachmentAttaches,
+    /// An effect that puts an Aura onto the battlefield attached to an
+    /// object it can't legally enchant lets it enter (CR 303.4i).
+    PutAttachedAuraIllegalHostEnters,
     /// A `-X` loyalty cost's X is not capped by the loyalty counters: the
     /// announcement offers an X the permanent cannot pay (CR 606.6).
     LoyaltyXUncapped,
@@ -61,6 +67,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StaticRegenerationIgnored, "static-regeneration-ignored"),
     (M::AuraHostNotChosen, "aura-host-not-chosen"),
     (M::LoyaltyXUncapped, "loyalty-x-uncapped"),
+    (
+        M::PutAttachedNonAttachmentAttaches,
+        "put-attached-non-attachment-attaches",
+    ),
+    (
+        M::PutAttachedAuraIllegalHostEnters,
+        "put-attached-aura-illegal-host-enters",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -111,6 +125,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::PutAttachedNonAttachmentAttaches,
+        &["303.4h"],
+        &["a-non-aura-put-onto-the-battlefield-attached-enters-unattached"],
+    ),
+    (
+        M::PutAttachedAuraIllegalHostEnters,
+        &["303.4i"],
+        &["an-aura-put-onto-the-battlefield-attached-to-an-illegal-host-stays-where-it-is"],
+    ),
+    (
         M::LoyaltyXUncapped,
         &["606.6"],
         &["a-real-planeswalker-pays-minus-x-loyalty"],
@@ -138,6 +162,14 @@ pub const HOMES: &[(M, &str)] = &[
     // The point stages no host row, so no host choice is posed (the rule
     // row's home, CR 303.4f).
     (M::AuraHostNotChosen, "gx-core::control::choose"),
+    (
+        M::PutAttachedNonAttachmentAttaches,
+        "gx-core::exec::library::put_attached",
+    ),
+    (
+        M::PutAttachedAuraIllegalHostEnters,
+        "gx-core::exec::library::put_attached",
+    ),
     (
         M::LoyaltyXUncapped,
         "gx-core::control::activate::xcost",
