@@ -252,7 +252,7 @@ fn digest(lv: Level, c: &Corpus, threads: usize) -> (u64, Vec<Epoch>) {
 
 /// The fixture corpus's weights under `small()`: a change is a change of
 /// the corpus reading, the targets, the split, the shuffle or the trainer.
-const FIT: u64 = 0x6bdc_5637_5edf_f190;
+const FIT: u64 = 0x7d5a_cf81_44b1_5bdf;
 
 #[test]
 fn a_fit_gives_one_digest_cold_or_cached_at_threads_1_3_8_and_every_level() {
@@ -299,17 +299,13 @@ fn a_fit_gives_one_digest_cold_or_cached_at_threads_1_3_8_and_every_level() {
 
 #[test]
 fn the_split_shuffle_and_targets_are_fixed_by_the_records() {
-    let held = (0..10_000u64)
-        .filter(|&g| fit::held_out(g, (g % 4) as u8, 0.1))
-        .count();
+    let held = (0..10_000u64).filter(|&g| fit::held_out(g, 0.1)).count();
     assert!((900..1_100).contains(&held), "{held} of 10000 held out");
-    assert!((0..100).all(|g| !fit::held_out(g, 0, 0.0) && fit::held_out(g, 0, 1.0)));
-    let side: Vec<bool> = (0..100).map(|g| fit::held_out(g, 1, 0.3)).collect();
+    assert!((0..100).all(|g| !fit::held_out(g, 0.0) && fit::held_out(g, 1.0)));
+    let side: Vec<bool> = (0..100).map(|g| fit::held_out(g, 0.3)).collect();
     assert_eq!(
         side,
-        (0..100)
-            .map(|g| fit::held_out(g, 1, 0.3))
-            .collect::<Vec<_>>()
+        (0..100).map(|g| fit::held_out(g, 0.3)).collect::<Vec<_>>()
     );
 
     let mut a: Vec<usize> = (0..50).collect();
@@ -333,7 +329,7 @@ fn the_split_shuffle_and_targets_are_fixed_by_the_records() {
     let d = Data::new(&c, &s).expect("inputs");
     for (i, r) in c.records.iter().enumerate() {
         let on = d.held.contains(&i);
-        assert_eq!(on, fit::held_out(r.seed, r.rotation, 0.5), "by game");
+        assert_eq!(on, fit::held_out(r.seed, 0.5), "by seed");
         let x = &d.inputs[i];
         // The fixture's winner is the deciding seat: relative row 0.
         assert_eq!(d.value[i][0], 1.0);

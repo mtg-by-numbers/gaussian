@@ -143,7 +143,7 @@ pub struct Settings {
     pub grad_clip: f32,
     /// Decoupled AdamW weight decay (`0.0` disables).
     pub weight_decay: f32,
-    /// The fraction of games held out (by seed and rotation), never trained.
+    /// The fraction of seeds held out (all rotations of a seed together), never trained.
     pub holdout: f64,
     /// Threads a step's shards run on: changes the time, never a weight.
     pub threads: usize,
@@ -188,11 +188,12 @@ fn splitmix(x: &mut u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Whether the game of `seed` and `rotation` is held out at `fraction`: a
-/// hash of the game alone, so a sample's side never depends on the files'
-/// order or the fit's seed.
-pub fn held_out(seed: u64, rotation: u8, fraction: f64) -> bool {
-    let mut x = seed ^ (u64::from(rotation) << 56) ^ 0x6865_6c64_6f75_7421;
+/// Whether `seed` (all of its rotations together) is held out at `fraction`:
+/// a hash of `seed` alone, so a sample's side never depends on the files'
+/// order, the fit's seed, or rotation (preventing cross-rotation leakage
+/// between rotated games of the same initial deal).
+pub fn held_out(seed: u64, fraction: f64) -> bool {
+    let mut x = seed ^ 0x6865_6c64_6f75_7421;
     let u = (splitmix(&mut x) >> 11) as f64 / (1u64 << 53) as f64;
     u < fraction
 }
@@ -280,7 +281,7 @@ impl Data {
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
-            if held_out(r.seed, r.rotation, s.holdout) {
+            if held_out(r.seed, s.holdout) {
                 if d.agree_obs.len() < s.agree {
                     d.agree_obs.push((owned, r.visits.clone()));
                 }
@@ -313,7 +314,7 @@ impl Data {
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
-            if held_out(r.seed, r.rotation, s.holdout) {
+            if held_out(r.seed, s.holdout) {
                 if d.agree_obs.len() < s.agree {
                     d.agree_obs.push((owned, r.visits));
                 }
@@ -354,7 +355,7 @@ impl Data {
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
-            if held_out(r.seed, r.rotation, s.holdout) {
+            if held_out(r.seed, s.holdout) {
                 if d.agree_obs.len() < s.agree {
                     d.agree_obs.push((
                         Owned {
