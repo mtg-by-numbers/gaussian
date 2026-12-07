@@ -23,6 +23,10 @@ func (c *canonGame) handle(d *decision.Decision) {
 	if c.trigAnswer(d) || c.shapePick(d) {
 		return
 	}
+	if resolutionMay(d) {
+		c.mayYesNo(d)
+		return
+	}
 	switch d.Kind {
 	case decision.KPriority:
 		if c.shapeStep(d) {
