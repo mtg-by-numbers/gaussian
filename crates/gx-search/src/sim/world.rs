@@ -169,7 +169,7 @@ impl World {
             return Err(Refuse::Mark);
         }
         redeal
-            .world(sr.store(), sr.derived(), &mut self.g, &mut self.d, seat, ws)
+            .world_of(sr, &mut self.g, &mut self.d, seat, ws)
             .map_err(|_| Refuse::Mark)?;
         legal::clear_tag(&mut self.x.legal_tag);
         let dec = root.dec;
