@@ -4,12 +4,11 @@
 //
 // Gorge poses some of these as an optional one-option pick: a resolving Play
 // effect (cast an exiled card or a card in hand without paying, play a hideaway
-// card) is a "modes" ask of ResumeKind "play", and a resolving Dig that may put
-// the one card it can take onto a zone is a choose ask of ResumeKind "dig",
-// both with Min 0 and exactly one option. Left as a pick that is MODE 0 / DONE
-// (or PICK / DONE), which the leader never offers. The mapping is narrow: a
-// pick of several objects, a mandatory ask, a modal ask and a dig that
-// repositions the card within the library keep their forms.
+// card) is a "modes" ask of ResumeKind "play" with Min 0 and exactly one
+// option. Left as a pick that is MODE 0 / DONE, which the leader never offers.
+// The mapping is narrow: a pick of several objects, a mandatory ask, a modal
+// ask and every dig keep their forms (gaussian poses a dig, even of one card,
+// as PICK of the card + DONE).
 package main
 
 import (
@@ -23,15 +22,7 @@ func resolutionMay(d *decision.Decision) bool {
 	if d.Min != 0 || d.Max != 1 || len(d.Options) != 1 || d.Source == 0 || d.Options[0].Obj == 0 {
 		return false
 	}
-	switch {
-	case d.Kind == decision.KModes && d.ResumeKind == "play":
-		return true
-	case d.Kind == decision.KChoose && d.ResumeKind == "dig" && d.Options[0].Kind == "dig":
-		// A dig onto the library (put it on the bottom) is a placement, not a
-		// "may put it onto" a zone.
-		return d.ResumeSA != nil && d.ResumeSA.Params["DestinationZone"] != "Library"
-	}
-	return false
+	return d.Kind == decision.KModes && d.ResumeKind == "play"
 }
 
 // mayYesNo poses the one-option pick as YES / NO: YES picks the option, NO
