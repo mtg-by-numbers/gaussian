@@ -476,6 +476,9 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
+        // CR 603.2, 115.1: the targeted permanent is the event's subject and
+        // `by` is the targeting spell or ability's controller, the row's seat.
+        T::BecomesTarget { objects, by } => (On::BecomesTarget, seat_of(by)?, objects),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the

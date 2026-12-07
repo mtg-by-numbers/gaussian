@@ -342,7 +342,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::ManifestDread
             | On::RingTempts
             | On::Unblocked
-            | On::BlockersDeclared => (EventKind::Act, 0),
+            | On::BlockersDeclared
+            | On::BecomesTarget => (EventKind::Act, 0),
         }
     };
     let mut f = if t.on.looks_back() {
