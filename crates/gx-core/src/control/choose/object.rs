@@ -67,6 +67,10 @@ fn own_zone<G: EmitStore>(g: &mut G, at: usize, seat: u8) -> Option<u8> {
 pub(super) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8, i: usize) -> bool {
     let s = g.regions().slots.len();
     let marked = byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0;
+    // A source-of-damage choice (CR 609.7a) marked its own zones.
+    if super::mixed::is_source(g, at) {
+        return marked;
+    }
     // A mixed choice (`CHOOSE_OBJS`) offers the marked permanents of every
     // controller (CR 701.34a).
     if super::mixed::is(g, at) {
@@ -134,6 +138,10 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         zone::battlefield(cx.g.regions().n)
     };
+    // CR 120.7, 609.7a: a source of damage may be a permanent, a spell on the
+    // stack or an object of the command zone.
+    let n = cx.g.regions().n;
+    let sources = own & super::kind::SOURCE_ZONES != 0;
     let attached = if f.reads_attached() {
         crate::trigger::attached_of(cx.g.regions().slots, source)
     } else {
@@ -180,7 +188,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                     slot: i as u16,
                     incarnation: sl.incarnation,
                 };
-                sl.zone == field
+                (sl.zone == field || sources && super::mixed::source_zone(sl, n))
                     && chars::get(&v, i).is_some_and(|e| {
                         let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
                         c.defender = defender;

@@ -53,9 +53,8 @@ pub struct FilterWords {
     /// Colour bits `W U B R G` (02-signature order), all required.
     pub colour: u8,
     pub wheres: Vec<Where>,
-    /// `in-library`, `in-hand`, `in-graveyard`, `in-stack`, `in-exile`: the
-    /// zone literal of the signature (`zone_bit`), 0 for the routine's own
-    /// zone (CR 109.2a).
+    /// `in-library`, `in-hand`, `in-graveyard`, `in-stack`, `in-exile`: the zone
+    /// literal (`zone_bit`); `in-any-zone` is `u8::MAX`; 0 is the routine's own (CR 109.2a).
     pub zone: u8,
     /// `tapped` (`Some(true)`) or `untapped` (`Some(false)`): the status literal (CR 110.5).
     pub tapped: Option<bool>,
@@ -344,6 +343,7 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
             "in-graveyard" => f.zone = 8,
             "in-exile" => f.zone = 32,
             "in-stack" => f.zone = 16,
+            "in-any-zone" => f.zone = u8::MAX,
             "tapped" => f.tapped = Some(true),
             "untapped" => f.tapped = Some(false),
             "event-group" => f.event_group = true,
