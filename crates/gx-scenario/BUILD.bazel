@@ -136,8 +136,8 @@ gx_tests(
         "//:rule_docs",
         "//:cr_ids",
     ],
-    card_data = ["adventures_mutants", "chosen_pay_mutant", "oracle_face"],
-    census_data = ["adventures_mutants", "chosen_pay_mutant", "oracle_face"],
+    card_data = ["adventures_mutants", "chosen_pay_mutant", "oracle_face", "per_opponent_mutant"],
+    census_data = ["adventures_mutants", "chosen_pay_mutant", "oracle_face", "per_opponent_mutant"],
     oracle = ORACLE,
     data = {
         "adventures_mutants": LEDGER_DATA,
@@ -159,6 +159,7 @@ gx_tests(
         "mutant_moves_dirty": LEDGER_DATA,
         "oracle_face": LEDGER_DATA,
         "owed_moves_dirty": LEDGER_DATA,
+        "per_opponent_mutant": LEDGER_DATA,
         "proliferate_mutants": LEDGER_DATA,
         "revfix_b1_mutants": LEDGER_DATA,
         "sagas_mutants": LEDGER_DATA,

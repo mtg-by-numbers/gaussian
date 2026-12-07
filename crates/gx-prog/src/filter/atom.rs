@@ -96,6 +96,13 @@ pub const EVENT_PLAYER: u8 = 21;
 /// every zone). Reads [`Candidate::printed`](super::Candidate::printed), which
 /// the tester fills from `Program::printed_abilities`.
 pub const PRINTED: u8 = 22;
+/// Its controller is the `value`th opponent of the ability's controller,
+/// counting the other seats in seat order from 0 (CR 115.1c: "for each
+/// opponent ... that player controls", one target slot per opponent): `EQ`
+/// is, `NE` is not. Reads the controller's seat from [`FilterCx::controller`](super::FilterCx::controller)
+/// and the candidate's from its signature; a candidate with no controller is
+/// no opponent's.
+pub const NTH_OPPONENT: u8 = 23;
 
 /// Bits of a [`PRINTED`] atom's mask and of `Program::printed_abilities`.
 pub mod printed {

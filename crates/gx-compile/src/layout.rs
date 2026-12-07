@@ -54,6 +54,7 @@ mod library;
 mod manatrig;
 mod nth;
 mod pending;
+mod per_player;
 pub mod upto;
 pub use keyword::{PROTECTION_ARG, granted_bits, keyword_bit};
 pub(crate) mod paid;
@@ -373,7 +374,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    let targets = parts::trigger_targets(&body.targets, st)?;
+    let mut targets = parts::trigger_targets(&body.targets, st)?;
+    per_player::patch(body, &mut targets)?;
     let (mut this, rest) = this_of(objects);
     let rest = library::from_library(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;

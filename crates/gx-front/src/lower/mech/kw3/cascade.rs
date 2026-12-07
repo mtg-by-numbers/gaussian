@@ -58,7 +58,7 @@ pub(super) fn cascade() -> Ability {
                 cast_free: Some(cap),
                 into: 0,
             }))],
-            divided: None,
+            ..Default::default()
         },
     }
 }

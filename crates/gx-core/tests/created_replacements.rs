@@ -50,7 +50,7 @@ fn compiled(e: Effect) -> layout::Row {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: vec![e],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     };

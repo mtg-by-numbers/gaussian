@@ -17,6 +17,10 @@ group! {
     /// A real Vehicle lowers with no printed power and toughness, so the
     /// crewed permanent is a 0/0 creature and dies (wrong, CR 301.7b, 704.5f).
     VehicleSizeDropped,
+    /// A "for each opponent, up to one target ... that player controls" word
+    /// compiles with no opponent test: every target of it may be any
+    /// player's permanent (wrong, CR 601.2c).
+    PerOpponentSeatDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -48,6 +52,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.122"],
         &["a-real-vehicle-crewed-is-a-noncreature-next-turn"],
     ),
+    (
+        M::PerOpponentSeatDropped,
+        &["601.2c"],
+        &["a-real-saga-destroys-up-to-one-creature-of-each-opponent"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -55,6 +64,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CantBlockEveryBlocker, "gx-compile::combat"),
     (M::CantBlockOnlyInverted, "gx-front::lower::rule"),
     (M::VehicleSizeDropped, "gx-front::lower"),
+    (M::PerOpponentSeatDropped, "gx-compile::layout::per_player"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -64,6 +74,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CantBlockEveryBlocker => "cant-block-every-blocker",
         M::CantBlockOnlyInverted => "cant-block-only-inverted",
         M::VehicleSizeDropped => "vehicle-size-dropped",
+        M::PerOpponentSeatDropped => "per-opponent-seat-dropped",
     }
 }
 

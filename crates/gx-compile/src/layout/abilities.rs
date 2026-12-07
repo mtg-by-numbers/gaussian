@@ -52,7 +52,8 @@ pub(super) fn ability_row(
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    let targets = parts::ability_targets(&body.targets, &legs, st)?;
+    let mut targets = parts::ability_targets(&body.targets, &legs, st)?;
+    super::per_player::patch(body, &mut targets)?;
     let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());

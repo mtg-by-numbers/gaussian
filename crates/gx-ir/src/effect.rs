@@ -76,8 +76,9 @@ pub struct Target {
 }
 
 /// How many objects or players one target word announces (CR 115.1, 601.2c).
-/// [`Body::targets`] still holds one [`Target`] per target (M1S-11 moves it
-/// onto this form); only [`TargetForm::Divided`] is read from [`Body::divided`].
+/// [`Body::targets`] still holds one [`Target`] per target; only
+/// [`TargetForm::Divided`] is read from [`Body::divided`] and
+/// [`TargetForm::PerPlayer`] from [`Body::per_player`].
 ///
 /// Grown only by appending variants (additive IR).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -668,4 +669,13 @@ pub struct Body {
     /// is what the controller divides as the spell is put on the stack, and
     /// `Value::Share(i)` reads target `i`'s share. `None` for no division.
     pub divided: Option<TargetForm>,
+    // M1S-11 (D-M1-RETYPE, defaulted-field form)
+    /// A target announced once for each of a set of players (CR 115.1c, "for
+    /// each opponent, up to one target ... that player controls"): the slot
+    /// of its first target in `targets` and its [`TargetForm::PerPlayer`].
+    /// Its word is the last of `targets`: one `UpTo(base, 0)` target for each
+    /// seat that may be named, in seat order, so the effects name it as
+    /// those targets and nothing here changes how they read it. `None`: no
+    /// such word.
+    pub per_player: Option<(u8, TargetForm)>,
 }

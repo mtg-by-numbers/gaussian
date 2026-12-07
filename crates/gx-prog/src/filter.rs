@@ -511,6 +511,8 @@ impl Filter {
                     chars |= cf::CHARS_CONTROLLER;
                     ctx |= f::DESIGNATION;
                 }
+                // CR 115.1c: the candidate's controller against the seat order.
+                atom::NTH_OPPONENT => chars |= cf::CHARS_CONTROLLER,
                 // CR 510.2: the candidate's controller against the source's
                 // link-pool damage record.
                 atom::DEALT_TO_CONTROLLER => {
