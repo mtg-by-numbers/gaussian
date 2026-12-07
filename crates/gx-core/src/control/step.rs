@@ -53,6 +53,7 @@ use crate::act::{self, ActError, Acted};
 
 mod ends;
 mod lore;
+mod pool;
 mod untap;
 
 pub use ends::{ce_can_end, end_durations, end_turn_start, none_used};
@@ -649,26 +650,6 @@ pub fn discard_row(seat: u8, pick: ObjRef) -> Event {
     )
 }
 
-/// CR 500.4: unspent mana empties from each seat's pool as the step ends;
-/// `EmptyPool` is emitted only for a pool that holds something.
-fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    b: u16,
-) -> Result<(), StepError> {
-    let n = cx.seats();
-    for s in 0..n {
-        let full =
-            cx.g.regions()
-                .seats
-                .get(s)
-                .is_some_and(|x| x.mana_pool.iter().any(|&v| v != 0));
-        if full {
-            cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(s as u8), &[])?;
-        }
-    }
-    Ok(())
-}
-
 /// The end of the step: pools empty, `StepEnd` (CR 500.2, 500.4); then the
 /// frame pops, or a cleanup that gave priority begins again (514.3a).
 fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -686,7 +667,7 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let b = cx.batch()?;
-    empty_pools(cx, b)?;
+    pool::empty_pools(cx, b)?;
     cx.emit_with(&Event::new(K::StepEnd, b).with_c(step as u32), &[])?;
     let fl = cx.read(at + FLAGS, 1) as u8;
     if super::turn_end::repeat_cleanup(cx, step, fl)? {

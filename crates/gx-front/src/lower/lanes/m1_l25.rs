@@ -126,5 +126,8 @@ fn holds_counters(v: &Value) -> bool {
 /// (CR 122.2), so no trigger site reads one. The card stays unlowered under a
 /// named shape refusal rather than lowering and failing to compile.
 fn not_in_an_event(_args: &Value, event: &Value) -> Answer<Ability> {
-    holds_counters(event).then(|| Err(shape("counter filter in a trigger event")))
+    // CR 603.8: a state trigger reads the source as it is, not a departed
+    // subject (`m1_state`).
+    (holds_counters(event) && !super::m1_state::is_state(event))
+        .then(|| Err(shape("counter filter in a trigger event")))
 }

@@ -1,0 +1,42 @@
+//! Replacement definitions (CR 614.1, 615.1; 07 "Data").
+//!
+//! A group of `Program`'s methods, assembled into the one trait body by
+//! `part.rs` (`program.rs` explains the scheme). A lane adding a method in this
+//! area adds it here with a neutral default body, plus one forward line in
+//! `part/forward.rs`.
+
+macro_rules! items {
+    () => {
+        /// Whether any card of the program serves replacement definitions
+        /// ([`repl_defs`](Self::repl_defs)): a fact of the program, so a slot the
+        /// stub table does not know reads none with one flag test when false (07
+        /// "Data"). False by default.
+        fn has_repl_defs(&self) -> bool {
+            false
+        }
+        /// Replacement definitions of `(card, face)` (CR 614.1, 615.1; read only
+        /// when [`Self::has_repl_defs`] is true; stub ids come from
+        /// [`crate::repl_index::stub::defs`]).
+        fn repl_defs(&self, card: u16, face: u8) -> &[crate::repl_index::ReplDef] {
+            let _ = (card, face);
+            &[]
+        }
+        /// The card id of the token face the `EXILE_RIDER` replacement of `card`
+        /// with rider index `rider` creates (CR 111.1, 614.1a); `0` for none.
+        fn repl_token(&self, card: u16, rider: u16) -> u16 {
+            let _ = (card, rider);
+            0
+        }
+        /// Whether any routine serves a created replacement def (D-M1S-3).
+        fn has_repl_routines(&self) -> bool {
+            false
+        }
+        /// Created replacement definition for `routine` (D-M1S-3; CR 614.1).
+        fn repl_routine(&self, routine: u16) -> Option<crate::repl_index::ReplDef> {
+            let _ = routine;
+            None
+        }
+    };
+}
+
+pub(in crate::ce::part) use items;

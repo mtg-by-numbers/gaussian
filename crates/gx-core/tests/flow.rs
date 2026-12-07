@@ -12,6 +12,7 @@
 gx_alloc::install!();
 
 use core::mem::offset_of;
+use gx_view::ce::part::features::Features;
 
 use gx_compile::filter::Subtypes;
 use gx_core::control::game::{self, Setup};
@@ -184,8 +185,11 @@ impl Program for Book {
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         (r == SPELL_R).then(|| self.spell_of())
     }
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         (card == WATCH && i == 0).then(|| self.watcher())
@@ -611,6 +615,7 @@ fn an_if_whose_condition_reads_a_gone_target_does_nothing() {
             )],
             otherwise: Vec::new(),
         }],
+        divided: None,
     };
     for gone in [false, true] {
         let book = Book::compiled(&body, &CREATURE_THEN_PLAYER);
@@ -657,6 +662,7 @@ fn a_loop_guard_whose_number_reads_a_gone_target_does_nothing() {
                 ),
             ]),
         })],
+        divided: None,
     };
     for gone in [false, true] {
         let book = Book::compiled(&body, &CREATURE_THEN_PLAYER);

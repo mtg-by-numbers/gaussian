@@ -63,6 +63,7 @@ fn card(cost: Cost, a: Value, b: Option<Value>) -> Card {
             body: Body {
                 targets: Vec::new(),
                 effects,
+                divided: None,
             },
         }],
         ..Card::default()
@@ -164,6 +165,7 @@ fn search_for_one_plus_another_sacrificed_artifacts_mana_value_compiles() {
                     exact: false,
                     into: 0,
                 }))],
+                divided: None,
             },
         }],
         ..Card::default()

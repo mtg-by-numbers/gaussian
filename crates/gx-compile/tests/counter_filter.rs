@@ -172,6 +172,7 @@ fn tested_by(o: ObjRef, f: Filter, before: Vec<Effect>, targets: usize) -> Resul
     let body = Body {
         targets: vec![target; targets],
         effects,
+        divided: None,
     };
     compile_body(&body, &Subtypes::default()).map(|_| ())
 }
@@ -195,6 +196,7 @@ fn a_test_of_the_source_reads_its_count() {
             )],
             otherwise: Vec::new(),
         }],
+        divided: None,
     };
     let text = |f: Filter| compile_body(&body(f), &st).map(|c| format!("{:?}", c.ops));
     assert!(text(wish.clone()).is_ok());

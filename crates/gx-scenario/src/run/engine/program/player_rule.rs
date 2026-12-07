@@ -62,10 +62,12 @@ pub(super) fn row(
                 filter,
                 look,
                 any_mana,
+                grant_haste,
             } => PlayerRule {
                 kind: kind::PLAY_FROM_TOP,
                 n: if *look { permit::LOOK } else { 0 }
-                    | if *any_mana { permit::ANY_MANA } else { 0 },
+                    | if *any_mana { permit::ANY_MANA } else { 0 }
+                    | if *grant_haste { permit::GRANT_HASTE } else { 0 },
                 filter: words::words_filter(filter, zone_bit::STACK, ids, mutation)?,
             },
             RuleWord::CastFromHandFree(f) => PlayerRule {
@@ -77,6 +79,11 @@ pub(super) fn row(
                 kind: kind::SPEND_ANY_TYPE,
                 n: 0,
                 filter: words::words_filter(f, zone_bit::STACK, ids, mutation)?,
+            },
+            RuleWord::RetainMana(ty) => PlayerRule {
+                kind: kind::RETAIN_MANA,
+                n: *ty,
+                ..PlayerRule::NONE
             },
             RuleWord::PlayFromGravePerType => PlayerRule {
                 kind: kind::PLAY_FROM_GRAVE_PER_TYPE,

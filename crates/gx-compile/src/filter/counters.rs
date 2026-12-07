@@ -24,6 +24,10 @@ pub(super) const AT_ROUTINE: u16 = needs::COUNTERS;
 /// slot input, so the walk reaches it again.
 pub(super) const AT_SCOPE: u16 = needs::COUNTERS;
 
+/// The [`needs`] bit a state trigger's condition fills for this atom (CR 603.8,
+/// 122.1): `gx-core::trigger::cond` counts the source's counters.
+pub(super) const AT_STATE: u16 = needs::COUNTERS;
+
 /// The refusal of a counters atom at a site that does not count them.
 pub(super) const SITE: &str = "engine:counter filter site";
 /// The refusal of a filter that counts two kinds of counter: one count serves

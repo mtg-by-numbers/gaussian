@@ -1,0 +1,45 @@
+//! `gx-prog::spell::this`: which object a trigger's event must name, relative to its
+//! source (CR 109.2, 603.6a), and the row's other flag bits (`ONCE_EACH_TURN`,
+//! `BATCH`, `GROUP`, ...).
+
+/// Any object the filter accepts.
+pub const ANY: u8 = 0;
+/// The source itself ("when this creature enters").
+pub const SOURCE: u8 = 1;
+/// Any object but the source ("another").
+pub const OTHER: u8 = 2;
+/// Mask of the object relation (`ANY`, `SOURCE`, `OTHER`).
+pub const RELATION_MASK: u8 = 0x07;
+/// "This ability triggers only once each turn" (CR 603.2h) on a row that
+/// is not a counters-put row (that row carries its own mark): once it
+/// has triggered in a turn, its later events that turn are spent, and
+/// several events of one batch trigger it once.
+pub const ONCE_EACH_TURN: u8 = 0x08;
+/// A damage row (`On::Damage`) triggers once per recipient of a batch,
+/// for every source that passes its test (CR 603.2, 510.2, 120.3), not
+/// once per source and recipient; its event amount is the sum.
+pub const PER_RECIPIENT: u8 = 0x20;
+/// A "tapped for mana" row (CR 106.12a) carried on `On::Tapped`: the
+/// trigger hears a mana ability with `{T}` in its cost being activated
+/// (605.1b) and resolves at once, with no stack (605.4a), so
+/// `gx-core::control::activate::mana_trigger` runs it and the ordinary
+/// tap-trigger path never matches it. `gx-view::trig_index` keys it in
+/// the `Tap` bucket with the mana type it needs produced (a trigger's
+/// qualifier), which only `{C}` lowers today.
+///
+/// It reuses [`PER_RECIPIENT`], the damage row's bit, on a `Tap` row —
+/// which no damage row is — as `gx-compile::layout::counters` reuses it
+/// for a `-1/-1` counters row: every test of this bit also tests
+/// `On::Tapped`.
+pub const FOR_MANA: u8 = PER_RECIPIENT;
+/// A discard row (`On::Discard`) that hears only a card discarded to pay
+/// a cycling cost, "when you cycle this card" (CR 702.29c). Without it
+/// the row is "cycles or discards", which a cycled card triggers once
+/// (CR 702.29d). It shares a bit with a counters-put row's mark, which no
+/// discard row is.
+pub const CYCLE: u8 = 0x10;
+/// "One or more" batch trigger (CR 603.2c): fires once per event batch.
+pub const BATCH: u8 = 0x40;
+/// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):
+/// collect matching members in the batch and carry the group to `Resolve`.
+pub const GROUP: u8 = 0x80;

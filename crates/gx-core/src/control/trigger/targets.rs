@@ -255,13 +255,13 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 Ok(Stage::Ask(by.0))
             }
             None => {
-                crate::trigger::keyword::ward_on_targets(cx, o, by.0)?;
+                crate::trigger::becomes_target::targeted(cx, o, by.0)?;
                 Ok(Stage::Done)
             }
         };
     }
     let Some(spec) = t.effect.targets.get(i) else {
-        crate::trigger::keyword::ward_on_targets(cx, o, by.0)?;
+        crate::trigger::becomes_target::targeted(cx, o, by.0)?;
         return Ok(Stage::Done);
     };
     // CR 601.2c: an "up to" target lists `DONE` even with no candidate.

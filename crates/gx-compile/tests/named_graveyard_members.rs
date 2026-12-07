@@ -54,6 +54,7 @@ fn spell(set: ObjSet) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: vec![card_target(CardType::Creature), card_target(CardType::Land)],
             effects: vec![Effect::Move(set, Destination::Hand)],
+            divided: None,
         })],
         ..Card::default()
     }

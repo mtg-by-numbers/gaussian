@@ -82,6 +82,7 @@ mod proliferate;
 mod put_counter;
 mod put_from_hand;
 pub(crate) mod reflexive;
+pub mod renowned;
 mod sacrifice;
 mod sacrifice_any;
 mod seam;
@@ -384,6 +385,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
+        Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } => attach::later(e, c, t)?,
     }
     Ok(())
@@ -529,9 +531,11 @@ pub fn carries_group(on: &On) -> bool {
         | On::ManifestDread
         | On::RingTempts
         | On::Unblocked
+        | On::BecomesTarget
         | On::ClassLevel
         | On::PlayerLoses
         | On::DamagePrevented
+        | On::State
         | On::Chapter => false,
     }
 }
