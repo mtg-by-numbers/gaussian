@@ -158,16 +158,26 @@ fn deal_damage(op: &Value, a: &Value) -> Result<Vec<Effect>, Refusal> {
         }
         return super::effect(op).map(|e| vec![e]);
     }
-    if is_false(a.get("preventable")) {
-        return Err(shape("damage source"));
-    }
+    // CR 615.12: "the damage can't be prevented" wraps the damage; a union
+    // batch of such arms stays refused.
+    let unpreventable = is_false(a.get("preventable"));
     let amount = number(field(a, "amount"))?;
     let tos = expand_recipients(field(a, "recipients"))?;
+    if unpreventable && tos.len() > 1 {
+        return Err(shape("unpreventable damage union"));
+    }
     Ok(batch(
         tos.into_iter()
-            .map(|to| Effect::Damage {
-                to,
-                amount: amount.clone(),
+            .map(|to| {
+                let e = Effect::Damage {
+                    to,
+                    amount: amount.clone(),
+                };
+                if unpreventable {
+                    Effect::Unpreventable(Box::new(e))
+                } else {
+                    e
+                }
             })
             .collect(),
     ))

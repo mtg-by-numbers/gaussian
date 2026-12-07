@@ -287,6 +287,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Damage { .. } | Effect::DamageFrom { .. } | Effect::DamageExcess { .. } => {
             damage::line(e, c, t)?
         }
+        // CR 615.12: the same damage ops, each flagged as unpreventable.
+        Effect::Unpreventable(inner) => damage::unpreventable(inner, c, t)?,
         Effect::Destroy(s) if t.this_way.read() => sacrifice::destroy_this_way(s, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)?,

@@ -374,7 +374,6 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
         Some("DealDamage") => {
-            // Further parts are `effects_of`'s (`parts::deal_damage_parts`).
             if !empty(a.get("additional")) {
                 return Err(shape("damage parts"));
             }
@@ -384,19 +383,25 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 }
                 s => obj_ref(s)?,
             };
-            if is_false(a.get("preventable")) {
-                return Err(shape("damage source"));
-            }
+            // CR 615.12: wraps the damage (parts: `parts::deal_damage_parts`); no excess form.
+            let unpreventable = is_false(a.get("preventable"));
             let to = recipient(field(a, "recipients"))?;
             let amount = n("amount")?;
             if !null(a.get("rider")) {
-                return excess_rider(a, source, to, amount);
+                return match unpreventable {
+                    true => Err(shape("unpreventable excess damage")),
+                    false => excess_rider(a, source, to, amount),
+                };
             }
+            let unprev = |e| match unpreventable {
+                true => Effect::Unpreventable(Box::new(e)),
+                false => e,
+            };
             match source {
-                ObjRef::Source => Effect::Damage { to, amount },
+                ObjRef::Source => unprev(Effect::Damage { to, amount }),
                 // CR 120.2, 120.3: the object itself deals the damage.
                 source @ (ObjRef::Target(_) | ObjRef::EventSubject) => {
-                    Effect::DamageFrom { source, to, amount }
+                    unprev(Effect::DamageFrom { source, to, amount })
                 }
                 // Neither is an object a damage instruction can name.
                 ObjRef::AttachedToSource
