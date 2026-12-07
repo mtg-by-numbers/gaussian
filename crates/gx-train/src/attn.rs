@@ -5,11 +5,18 @@
 //! Design: `docs/reports/commander-bot-iterations/arch-and-rows3-design.md` and
 //! `docs/reports/commander-bot-iterations/offline-net-architectures.md` (`M4b`).
 
+pub mod data;
+pub mod fit;
 pub mod input;
 pub mod model;
 pub mod param;
 pub mod quant;
 
+pub use data::{AttnData, ObsArena, SampleTargets};
+pub use fit::{
+    AttnEpoch, AttnReport, AttnSettings, EvalMetrics, evaluate, evaluate_parallel, fit, report,
+    report_parallel,
+};
 pub use input::{AttnTarget, InputScratch, InputV3};
 pub use model::{AttnLoss, AttnWork, forward, loss_grad};
 pub use param::{AttnLayout, AttnParams};

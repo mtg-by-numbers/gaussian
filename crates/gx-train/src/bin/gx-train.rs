@@ -14,10 +14,12 @@
 
 gx_alloc::install!();
 
+use gx_bench::real_cmdr;
 use gx_encode::Registry;
+use gx_encode::facts::CardFacts;
 use gx_infer::file::Archs;
-use gx_infer::mlp::MlpArch;
 use gx_simd::Level;
+use gx_train::attn::{self, AttnData, AttnEpoch, AttnSettings, AttnTrainCfg};
 use gx_train::corpus;
 use gx_train::fit::{self, CLAMPED_NAMES, Data, LrDecay, Settings, Value};
 use gx_train::init;
@@ -28,35 +30,66 @@ use std::process::ExitCode;
 
 const USAGE: &str = "\
 usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
-       gx-train gxnet inspect|kit NET   (the gxnet command, mlp/1 registered)
-  --out NET          the gxnet/2 file written, and its float checkpoint NET's stem .gxtw
+       gx-train gxnet inspect|kit NET   (the gxnet command, mlp/1 and attn/1 registered)
+  --arch A           mlp | attn (mlp)
+  --out NET          the gxnet/2 file written, and (for mlp) its float checkpoint .gxtw
   --corpus DIR       every *.gxtrain in DIR, by name; repeat for a window of runs
-  --init FILE        start from a gxtw/1 checkpoint or a gxnet/2 file (fresh weights)
+  --eval-corpus DIR  explicit OOS eval *.gxtrain dir (attn only; bypasses --holdout)
+  --eval FILE        explicit OOS eval .gxtrain file (attn only; bypasses --holdout)
+  --cards fixed      populate rows/3 CardFacts from fixed Commander decks (uses GX_ORACLE_DIR)
+  --init FILE        start from a gxtw/1 checkpoint or a gxnet/2 file (mlp only)
   --name NAME        the net's name (the file's stem)
   --cache DIR        the dense corpus cache (target/gx-train/cache)
   --no-cache         read cold, write no cache
   --seed N           initial weights and shuffle (1)
-  --epochs N         passes over the training samples (8)
-  --float-epochs N   the first N train the float pass, the rest the integer net (4)
+  --epochs N         passes over the training samples (8 for mlp, 4 for attn)
+  --float-epochs N   the first N train the float pass, the rest the integer net (4, mlp)
   --batch N          samples a step (256)
   --lr X             Adam's learning rate (0.001)
-  --lr-decay M       none | cosine, learning-rate schedule (none)
-  --value-weight F   weight of the value loss (1.0)
+  --lr-decay M       none | cosine, learning-rate schedule (none for mlp, cosine for attn)
+  --value-weight F   weight of the value loss (1.0 for mlp, 0.15 for attn)
   --policy-weight F  weight of the policy loss (1.0)
-  --grad-clip F      global-norm gradient clip, 0 disables (0.0)
-  --weight-decay F   decoupled AdamW weight decay, 0 disables (0.0)
+  --grad-clip F      global-norm gradient clip, 0 disables (0.0 for mlp, 1.0 for attn)
+  --weight-decay F   decoupled AdamW weight decay, 0 disables (0.0 for mlp, 0.02 for attn)
   --holdout F        the fraction of games held out (0.1)
-  --value T          outcome | root | mix:W, the value target (outcome)
+  --stride N         subsample every Nth training sample per game (1, attn)
+  --best-epoch / --no-best-epoch  export best OOS epoch instead of final (enabled, attn)
+  --value T          outcome | root | mix:W, the value target (outcome, mlp)
+  --val-drop F       attn M4 value trunk dropout (0.35)
+  --val-smooth F     attn M4 value label smoothing (0.15)
+  --val-mix F        attn M4 root-value blend weight (0.25)
+  --aux / --no-aux   enable/disable attn M4 auxiliary heads (enabled)
+  --aux-place2 F     attn M4 aux_place2 weight (0.5)
+  --aux-surv F       attn M4 aux_surv weight (0.25)
+  --aux-lead4 F      attn M4 aux_lead4 weight (0.3)
+  --aux-opt-q F      attn M4 aux_opt_q weight (0.25)
   --agree N          held-out samples the report reads (1000)
   --threads N        threads a step runs on (the machine's, at most 16)";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Arch {
+    Mlp,
+    Attn,
+}
+
 /// A run's arguments.
 struct Args {
+    arch: Arch,
     s: Settings,
+    attn_cfg: AttnTrainCfg,
+    stride: usize,
+    best_epoch: bool,
+    epochs_set: bool,
+    lr_decay_set: bool,
+    val_w_set: bool,
+    grad_clip_set: bool,
+    wd_set: bool,
     out: PathBuf,
     name: Option<String>,
     cache: Option<PathBuf>,
     files: Vec<PathBuf>,
+    eval_files: Vec<PathBuf>,
+    cards_fixed: bool,
     init: Option<PathBuf>,
 }
 
@@ -67,14 +100,25 @@ fn num<T: core::str::FromStr>(flag: &str, v: &str) -> Result<T, String> {
 fn parse(args: &[String]) -> Result<Args, String> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(16));
     let mut a = Args {
+        arch: Arch::Mlp,
         s: Settings {
             threads,
             ..Settings::default()
         },
+        attn_cfg: AttnTrainCfg::default(),
+        stride: 1,
+        best_epoch: true,
+        epochs_set: false,
+        lr_decay_set: false,
+        val_w_set: false,
+        grad_clip_set: false,
+        wd_set: false,
         out: PathBuf::new(),
         name: None,
         cache: Some(PathBuf::from("target/gx-train/cache")),
         files: Vec::new(),
+        eval_files: Vec::new(),
+        cards_fixed: false,
         init: None,
     };
     let mut it = args.iter();
@@ -83,43 +127,136 @@ fn parse(args: &[String]) -> Result<Args, String> {
             a.files.push(PathBuf::from(f));
             continue;
         }
-        if f == "--no-cache" {
-            a.cache = None;
+        if switch(&mut a, f) {
             continue;
         }
         let v = it.next().ok_or_else(|| format!("{f}: needs a value"))?;
-        let s = &mut a.s;
-        match f.as_str() {
-            "--out" => a.out = PathBuf::from(v),
-            "--name" => a.name = Some(v.clone()),
-            "--cache" => a.cache = Some(PathBuf::from(v)),
-            "--corpus" => a
-                .files
-                .extend(corpus::files_in(Path::new(v)).map_err(|e| format!("--corpus {v}: {e}"))?),
-            "--init" => a.init = Some(PathBuf::from(v)),
-            "--seed" => s.seed = num(f, v)?,
-            "--epochs" => s.epochs = num(f, v)?,
-            "--float-epochs" => s.float_epochs = num(f, v)?,
-            "--batch" => s.batch = num(f, v)?,
-            "--lr" => s.lr = num(f, v)?,
-            "--lr-decay" => {
-                s.lr_decay = LrDecay::parse(v).ok_or_else(|| format!("--lr-decay: {v}"))?;
-            }
-            "--value-weight" => s.net.value = num(f, v)?,
-            "--policy-weight" => s.net.policy = num(f, v)?,
-            "--grad-clip" => s.grad_clip = num(f, v)?,
-            "--weight-decay" => s.weight_decay = num(f, v)?,
-            "--holdout" => s.holdout = num(f, v)?,
-            "--agree" => s.agree = num(f, v)?,
-            "--threads" => s.threads = num(f, v)?,
-            "--value" => s.value = Value::parse(v).ok_or(format!("--value: {v}"))?,
-            _ => return Err(format!("unknown flag {f}")),
+        if !(set_path_flag(&mut a, f, v)?
+            || set_train_flag(&mut a, f, v)?
+            || set_attn_flag(&mut a.attn_cfg, f, v)?)
+        {
+            return Err(format!("unknown flag {f}"));
         }
     }
     if a.out.as_os_str().is_empty() || a.files.is_empty() {
         return Err("--out NET and at least one corpus file".to_owned());
     }
     Ok(a)
+}
+
+/// Applies a flag that takes no value; `false` when `f` is not one.
+fn switch(a: &mut Args, f: &str) -> bool {
+    match f {
+        "--no-cache" => a.cache = None,
+        "--aux" => a.attn_cfg.aux = true,
+        "--no-aux" => a.attn_cfg.aux = false,
+        "--best-epoch" => a.best_epoch = true,
+        "--no-best-epoch" => a.best_epoch = false,
+        _ => return false,
+    }
+    true
+}
+
+/// Applies an architecture, output, corpus, cards or init flag; `false`
+/// when `f` is not one.
+fn set_path_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
+    match f {
+        "--arch" => {
+            a.arch = match v {
+                "mlp" => Arch::Mlp,
+                "attn" => Arch::Attn,
+                _ => return Err(format!("--arch: expected mlp or attn, got {v}")),
+            };
+        }
+        "--out" => a.out = PathBuf::from(v),
+        "--name" => a.name = Some(v.to_owned()),
+        "--cache" => a.cache = Some(PathBuf::from(v)),
+        "--corpus" => a
+            .files
+            .extend(corpus::files_in(Path::new(v)).map_err(|e| format!("--corpus {v}: {e}"))?),
+        "--eval-corpus" => a
+            .eval_files
+            .extend(corpus::files_in(Path::new(v)).map_err(|e| format!("--eval-corpus {v}: {e}"))?),
+        "--eval" => a.eval_files.push(PathBuf::from(v)),
+        "--cards" => {
+            if v == "fixed" {
+                a.cards_fixed = true;
+            } else {
+                return Err(format!("--cards: expected fixed, got {v}"));
+            }
+        }
+        "--init" => a.init = Some(PathBuf::from(v)),
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Applies a training-run flag (seed, schedule, weights, split, threads,
+/// value target); `false` when `f` is not one.
+fn set_train_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
+    let s = &mut a.s;
+    match f {
+        "--seed" => s.seed = num(f, v)?,
+        "--epochs" => {
+            s.epochs = num(f, v)?;
+            a.epochs_set = true;
+        }
+        "--float-epochs" => s.float_epochs = num(f, v)?,
+        "--batch" => s.batch = num(f, v)?,
+        "--lr" => s.lr = num(f, v)?,
+        "--lr-decay" => {
+            s.lr_decay = LrDecay::parse(v).ok_or_else(|| format!("--lr-decay: {v}"))?;
+            a.lr_decay_set = true;
+        }
+        "--value-weight" => {
+            let w = num(f, v)?;
+            s.net.value = w;
+            a.attn_cfg.val_w = w;
+            a.val_w_set = true;
+        }
+        "--policy-weight" => {
+            let w = num(f, v)?;
+            s.net.policy = w;
+            a.attn_cfg.pol_w = w;
+        }
+        "--grad-clip" => {
+            s.grad_clip = num(f, v)?;
+            a.grad_clip_set = true;
+        }
+        "--weight-decay" => {
+            s.weight_decay = num(f, v)?;
+            a.wd_set = true;
+        }
+        "--holdout" => s.holdout = num(f, v)?,
+        "--stride" => {
+            let n: usize = num(f, v)?;
+            if n == 0 {
+                return Err("--stride: must be >= 1".to_owned());
+            }
+            a.stride = n;
+        }
+        "--agree" => s.agree = num(f, v)?,
+        "--threads" => s.threads = num(f, v)?,
+        "--value" => s.value = Value::parse(v).ok_or(format!("--value: {v}"))?,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Applies an `attn/1` value-regularisation or aux-weight flag; `false`
+/// when `f` is not one.
+fn set_attn_flag(c: &mut AttnTrainCfg, f: &str, v: &str) -> Result<bool, String> {
+    match f {
+        "--val-drop" => c.val_drop = num(f, v)?,
+        "--val-smooth" => c.val_smooth = num(f, v)?,
+        "--val-mix" => c.val_mix = num(f, v)?,
+        "--aux-place2" => c.aux_place2_w = num(f, v)?,
+        "--aux-surv" => c.aux_surv_w = num(f, v)?,
+        "--aux-lead4" => c.aux_lead4_w = num(f, v)?,
+        "--aux-opt-q" => c.aux_opt_q_w = num(f, v)?,
+        _ => return Ok(false),
+    }
+    Ok(true)
 }
 
 fn print_layer_scales(p: &Params) -> Result<(), String> {
@@ -191,7 +328,132 @@ fn print_epoch(e: &fit::Epoch) {
     );
 }
 
+fn print_attn_epoch(e: &AttnEpoch) {
+    let ev = &e.eval;
+    let q_str = if ev.q_samples > 0 {
+        format!(" q_regret {:.3}pp", ev.q_regret_pp)
+    } else {
+        String::new()
+    };
+    let best_str = if e.best { " [best]" } else { "" };
+    println!(
+        "epoch {:>3} attn/1 lr {:.2e}: train val {:.4} pol {:.4} | eval brier_all {:.4} brier_t1_12 {:.4} pol_xe {:.4} pol_top1 {:.1}%{q_str}{best_str}",
+        e.epoch,
+        e.lr,
+        e.train_val,
+        e.train_pol,
+        ev.brier_all,
+        ev.brier_t1_12,
+        ev.pol_xe,
+        ev.pol_top1,
+    );
+}
+
+fn load_facts(fixed: bool) -> Result<Option<CardFacts>, String> {
+    if !fixed {
+        return Ok(None);
+    }
+    let c = real_cmdr::load_fixed().map_err(|e| format!("--cards fixed: {e:?}"))?;
+    let cards = u16::try_from(c.book.len()).unwrap_or(u16::MAX);
+    Ok(Some(CardFacts::build(&c.book, cards)))
+}
+
+fn run_attn(a: &Args) -> Result<(), String> {
+    let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
+    let mut cfg = a.attn_cfg;
+    if !a.val_w_set {
+        cfg.val_w = AttnTrainCfg::default().val_w;
+    }
+    let def = AttnSettings::default();
+    let s = AttnSettings {
+        seed: a.s.seed,
+        epochs: if a.epochs_set { a.s.epochs } else { def.epochs },
+        batch: a.s.batch,
+        lr: a.s.lr,
+        lr_decay: if a.lr_decay_set {
+            a.s.lr_decay
+        } else {
+            def.lr_decay
+        },
+        grad_clip: if a.grad_clip_set {
+            a.s.grad_clip
+        } else {
+            def.grad_clip
+        },
+        weight_decay: if a.wd_set {
+            a.s.weight_decay
+        } else {
+            def.weight_decay
+        },
+        holdout: a.s.holdout,
+        stride: a.stride,
+        best_epoch: a.best_epoch,
+        threads: a.s.threads,
+        agree: a.s.agree,
+        cfg,
+    };
+    let facts = load_facts(a.cards_fixed)?;
+    let has_facts = facts.is_some();
+    let d = if !a.eval_files.is_empty() {
+        let (_, _, d) = AttnData::load_split_stream(&a.files, &a.eval_files, &s, facts)?;
+        d
+    } else {
+        let (_, d) = AttnData::load_stream(&a.files, &s, facts)?;
+        d
+    };
+    let mem_mb = d.mem_bytes() as f64 / (1024.0 * 1024.0);
+    println!(
+        "gx-train fit --arch attn: {} train files, {} eval files, train {}, held out {}; seats {}; facts {}; mem {:.1} MiB",
+        a.files.len(),
+        a.eval_files.len(),
+        d.train.len(),
+        d.held.len(),
+        d.seats,
+        if has_facts { "fixed" } else { "none" },
+        mem_mb,
+    );
+    println!(
+        "  seed {}, epochs {}, batch {}, stride {}, best-epoch {}, lr {} ({}), wd {}, grad-clip {}, val_w {}, pol_w {}, val_drop {}, val_smooth {}, val_mix {}, aux {}; level {}, threads {}",
+        s.seed,
+        s.epochs,
+        s.batch,
+        s.stride,
+        s.best_epoch,
+        s.lr,
+        s.lr_decay,
+        s.weight_decay,
+        s.grad_clip,
+        s.cfg.val_w,
+        s.cfg.pol_w,
+        s.cfg.val_drop,
+        s.cfg.val_smooth,
+        s.cfg.val_mix,
+        s.cfg.aux,
+        lv.name(),
+        s.threads,
+    );
+    let p = attn::fit(lv, &s, &d, print_attn_epoch).map_err(|e| e.to_string())?;
+    let name = a.name.clone().unwrap_or_else(|| {
+        let stem = a.out.file_stem().map(|s| s.to_string_lossy());
+        stem.map_or_else(|| "attn".to_owned(), |s| s.into_owned())
+    });
+    let r = attn::report_parallel(lv, &d, &p, &name, s.threads).map_err(|e| e.to_string())?;
+    std::fs::write(&a.out, &r.file).map_err(|e| format!("{}: {e}", a.out.display()))?;
+    println!(
+        "weights {:#018x}, file {} {:#018x} ({} bytes)",
+        p.digest(),
+        a.out.display(),
+        gx_infer::file::fnv(&r.file),
+        r.file.len(),
+    );
+    println!("held out, float vs i8 agreement: {}", r.agree);
+    Ok(())
+}
+
 fn run(a: &Args) -> Result<(), String> {
+    if a.arch == Arch::Attn {
+        return run_attn(a);
+    }
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
     let s = &a.s;
     let (key, cached, total, seats, digests, d) = if let Some(cache) = a.cache.as_deref() {
@@ -279,14 +541,11 @@ fn run(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// The `gxnet` command (`gx_infer::tool`) with `mlp/1` registered at the
-/// level: its `kit` loads a fitted net and checks it against its `GOLD`.
+/// The `gxnet` command (`gx_infer::tool`) with `mlp/1` and `attn/1` registered
+/// at the level: its `kit` loads a fitted net and checks it against its `GOLD`.
 fn gxnet(argv: &[String]) -> Result<(), String> {
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
-    let mut archs = Archs::builtin();
-    archs
-        .register(Box::new(MlpArch { level: lv }))
-        .map_err(|_| "mlp/1 registered twice".to_owned())?;
+    let archs = Archs::for_level(lv);
     let out = gx_infer::tool::run(argv, &Registry::builtin(), &archs)?;
     println!("{}", out.trim_end());
     Ok(())

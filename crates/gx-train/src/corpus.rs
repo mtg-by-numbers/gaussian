@@ -49,7 +49,7 @@ pub fn files_in(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 /// The cache format's version: a change of [`Record`] or its layout.
-pub const CACHE_VERSION: u16 = 1;
+pub const CACHE_VERSION: u16 = 2;
 
 /// The cache file's first bytes.
 const MAGIC: &[u8; 8] = b"gxtcache";
@@ -77,15 +77,43 @@ pub struct Record {
     pub root: Vec<i64>,
     /// Each seat's share at the game's end, absolute seats, in pot units.
     pub shares: Vec<u64>,
+    /// Turn number when this decision was taken.
+    pub turn: u32,
+    /// Turn number at the end of the game.
+    pub end_turn: u32,
+    /// Each seat's doubled placement at game end (2 = 1st, 4 = 2nd, ...), absolute seats.
+    pub place2: Vec<u8>,
+    /// Turn each seat left (0 if still in the game at the end), absolute seats.
+    pub left: Vec<u32>,
+    /// Visit-weighted mean search Q per option row (pot units; 0 when `visits[opt] == 0`).
+    pub opt_q: Vec<i64>,
 }
 
 impl Record {
     fn new(s: &Sample, g: &train::Ending) -> Record {
-        let mut visits = vec![0u32; usize::from(s.n)];
+        let n_opts = usize::from(s.n);
+        let mut visits = vec![0u32; n_opts];
+        let mut q_weighted = vec![0i128; n_opts];
         for c in &s.cands {
-            let v = &mut visits[usize::from(c.option)];
-            *v = v.saturating_add(c.visits);
+            let idx = usize::from(c.option);
+            if idx < n_opts {
+                visits[idx] = visits[idx].saturating_add(c.visits);
+                if c.visits > 0 {
+                    q_weighted[idx] += i128::from(c.q) * i128::from(c.visits);
+                }
+            }
         }
+        let opt_q = visits
+            .iter()
+            .zip(&q_weighted)
+            .map(|(&v, &qw)| {
+                if v > 0 {
+                    (qw / i128::from(v)).clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
+                } else {
+                    0
+                }
+            })
+            .collect();
         Record {
             seed: g.seed,
             rotation: g.rotation,
@@ -97,6 +125,11 @@ impl Record {
             visits,
             root: s.value.clone(),
             shares: g.shares.clone(),
+            turn: s.turn,
+            end_turn: g.turn,
+            place2: g.place2.clone(),
+            left: g.left.clone(),
+            opt_q,
         }
     }
 
@@ -143,16 +176,17 @@ pub struct CorpusMeta {
     pub records: usize,
 }
 
-/// Streams `paths` one file at a time, calling `on_record(seats, record)` for
-/// each sample without materialising the whole corpus in memory.
-pub fn stream<E>(
+/// Streams `paths` one file at a time, calling `on_game(seats, one, records)`
+/// for each game without materialising the whole corpus in memory.
+pub fn stream_games<E>(
     paths: &[PathBuf],
-    mut on_record: impl FnMut(u8, Record) -> Result<(), E>,
+    mut on_game: impl FnMut(u8, u64, &[Record]) -> Result<(), E>,
 ) -> Result<CorpusMeta, Result<Refusal, E>> {
     let mut seats = 0u8;
     let mut one = 0u64;
     let mut digests = Vec::with_capacity(paths.len());
     let mut records = 0usize;
+    let mut game_buf = Vec::new();
     for (i, p) in paths.iter().enumerate() {
         let bytes = std::fs::read(p).map_err(|e| {
             Ok(Refusal {
@@ -186,10 +220,13 @@ pub fn stream<E>(
                 Ok(())
             },
             |h, g| {
+                game_buf.clear();
+                game_buf.reserve(g.samples.len());
                 for s in &g.samples {
-                    on_record(h.seats, Record::new(s, &g.result)).map_err(StreamErr::User)?;
-                    records += 1;
+                    game_buf.push(Record::new(s, &g.result));
                 }
+                records += game_buf.len();
+                on_game(h.seats, h.one, &game_buf).map_err(StreamErr::User)?;
                 Ok(())
             },
         )
@@ -209,6 +246,20 @@ pub fn stream<E>(
         digests,
         key,
         records,
+    })
+}
+
+/// Streams `paths` one file at a time, calling `on_record(seats, record)` for
+/// each sample without materialising the whole corpus in memory.
+pub fn stream<E>(
+    paths: &[PathBuf],
+    mut on_record: impl FnMut(u8, Record) -> Result<(), E>,
+) -> Result<CorpusMeta, Result<Refusal, E>> {
+    stream_games(paths, |seats, _one, recs| {
+        for r in recs {
+            on_record(seats, r.clone())?;
+        }
+        Ok(())
     })
 }
 
@@ -366,6 +417,11 @@ pub fn load(paths: &[PathBuf], cache: Option<&Path>) -> Result<Corpus, Refusal> 
     Ok(c)
 }
 
+fn put_u8s(b: &mut Vec<u8>, x: &[u8]) {
+    b.extend_from_slice(&(x.len() as u32).to_le_bytes());
+    b.extend_from_slice(x);
+}
+
 fn put_u16s(b: &mut Vec<u8>, x: &[u16]) {
     b.extend_from_slice(&(x.len() as u32).to_le_bytes());
     x.iter().for_each(|v| b.extend_from_slice(&v.to_le_bytes()));
@@ -405,6 +461,11 @@ pub fn encode(c: &Corpus) -> Vec<u8> {
         put_u32s(&mut b, &r.visits);
         put_64s(&mut b, r.root.iter().map(|v| v.to_le_bytes()));
         put_64s(&mut b, r.shares.iter().map(|v| v.to_le_bytes()));
+        b.extend_from_slice(&r.turn.to_le_bytes());
+        b.extend_from_slice(&r.end_turn.to_le_bytes());
+        put_u8s(&mut b, &r.place2);
+        put_u32s(&mut b, &r.left);
+        put_64s(&mut b, r.opt_q.iter().map(|v| v.to_le_bytes()));
     }
     let check = fnv64(&b);
     b.extend_from_slice(&check.to_le_bytes());
@@ -467,6 +528,11 @@ pub fn decode(b: &[u8], key: u64, digests: &[u64]) -> Option<Corpus> {
             visits: c.list(u32::from_le_bytes)?,
             root: c.list(i64::from_le_bytes)?,
             shares: c.list(u64::from_le_bytes)?,
+            turn: u32::from_le_bytes(c.take()?),
+            end_turn: u32::from_le_bytes(c.take()?),
+            place2: c.list(|b: [u8; 1]| b[0])?,
+            left: c.list(u32::from_le_bytes)?,
+            opt_q: c.list(i64::from_le_bytes)?,
         });
     }
     c.0.is_empty().then(|| Corpus {
