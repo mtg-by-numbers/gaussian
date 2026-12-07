@@ -22,6 +22,9 @@ group! {
     /// attacker, not every declared attacker passing the filter (CR 508.3a,
     /// 603.2c).
     AttackGroupLeaderOnly,
+    /// A "becomes blocked" trigger's group names no attacker, so "it" or "that
+    /// creature" in its routine is nothing (CR 509.3c, 603.2).
+    BlockedGroupUnnamed,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LifelinkPerRecipient, "lifelink-per-recipient"),
     (M::CreatureLeftUntallied, "creature-left-untallied"),
     (M::AttackGroupLeaderOnly, "attack-group-leader-only"),
+    (M::BlockedGroupUnnamed, "blocked-group-unnamed"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -57,6 +61,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "one-treasure-for-each-attacking-dinosaur-and-none-for-others",
         ],
     ),
+    (
+        M::BlockedGroupUnnamed,
+        &["509.3c"],
+        &["a-creature-that-becomes-blocked-gets-plus-one-plus-one"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -65,4 +74,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifelinkPerRecipient, "gx-core::replace::lifelink"),
     (M::CreatureLeftUntallied, "gx-core::act::tally"),
     (M::AttackGroupLeaderOnly, "gx-core::trigger::group"),
+    (M::BlockedGroupUnnamed, "gx-core::trigger"),
 ];
