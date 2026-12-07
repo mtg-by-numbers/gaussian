@@ -121,19 +121,19 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 | When | Status | Runs |
 |---|---|---|
 | Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches |
-| Merge queue | `gate` | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
-| Push to main | nothing | the queue already gated that commit |
+| Every 2 hours on main | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
+| Push to main | nothing | the 2-hourly run is the backstop |
 
 A draft, a stacked pull request and a fork run nothing. A change to `.github/**`, `tools/ci/**` or
-`tools/gate.sh` lands alone in its merge group. The ratchet checks (`tools/static/ratchet.py`) fail
-only on new violations: fix them in the code, never add a baseline line. Design:
+`tools/gate.sh` is a pipeline change: it needs an owner look. The ratchet checks (`tools/static/ratchet.py`) fail
+only on new violations: fix them in the code, never add a baseline line. Design (landing: the `pr` check, the sweeper, the gate on main; no merge queue):
 [docs/hld/23-merge-queue.md](docs/hld/23-merge-queue.md).
 
 **Opening it.** Branch from `main`, keep one logical change per pull request, and write a body that says
 what changed and why, the checks you ran, and `Fixes #N` (the issue's acceptance is fully met) or
 `Part of #N` with a `Left:` line (it is not). Never `Fixes` beside a `Left:`. A pull request that
-approximates a rule or leaves a map row `partial` names the follow-up issue. The merge queue lands it
-once the gate is green; do not merge it by hand.
+approximates a rule or leaves a map row `partial` names the follow-up issue. The sweeper merges it
+once its `pr` check is green; do not merge it by hand.
 
 **Signing.** Agents sign commits and pull requests with a self-generated id such as `gx-a7f3` (four hex
 digits, kept for the session), never a model or vendor name. Human contributors use their own name.

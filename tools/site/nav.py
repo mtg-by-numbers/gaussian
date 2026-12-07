@@ -74,7 +74,7 @@ TITLES = {
     "hld/20-container-image.md": "Container image",
     "hld/21-web-client.md": "Web client",
     "hld/22-encoders.md": "Encoders",
-    "hld/23-merge-queue.md": "Merge queue",
+    "hld/23-merge-queue.md": "Landing",
     "hld/25-coverage.md": "Coverage",
     "hld/26-policies.md": "Policies",
     "hld/27-decision-api.md": "Decision API",
