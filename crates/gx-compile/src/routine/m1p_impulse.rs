@@ -9,8 +9,9 @@
 //! end of the player's next turn, 2 the player's next end step
 //! (`gx_core::control::cast::origin::exile_permit`). The op exiles the top `n`
 //! cards (all there are when the library is shorter, CR 121.6a) and marks each
-//! for the player. A count that is not a constant refuses
-//! `engine:impulse amount`; a mana ability refuses `engine:impulse in a mana
+//! for the player. The count is a constant, X or a count of objects (read as
+//! the op runs); a bound or shared number refuses `engine:impulse amount`, as
+//! does a constant over [`MOST`]; a mana ability refuses `engine:impulse in a mana
 //! ability` (it exiles a card from a library); `choose_one` refuses
 //! `engine:impulse choose one` until a lane builds the choice (the release has
 //! no parse tree for it, so no card reaches this refusal).
@@ -34,10 +35,9 @@ pub(crate) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let Value::Fixed(k) = n else {
-        return Err("engine:impulse amount".into());
-    };
-    if !(0..=MOST).contains(k) {
+    if let Value::Fixed(k) = n
+        && !(0..=MOST).contains(k)
+    {
         return Err("engine:impulse amount".into());
     }
     if choose_one {
@@ -47,6 +47,15 @@ pub(crate) fn line(
         return Err("engine:impulse in a mana ability".into());
     }
     let who = player(who, t)?;
+    // CR 107.1b, 121.6a: a counted amount is read as the op runs; a count past
+    // the op's bound exiles `MOST` cards (see `gx-core::exec::m1p_impulse`).
+    let n = match n {
+        Value::Fixed(k) => format!("#{k}"),
+        Value::Bound(_) | Value::Share(_) | Value::Kicks | Value::When(..) => {
+            return Err("engine:impulse amount".into());
+        }
+        other => crate::routine::value::amount(other, c, t)?,
+    };
     c.library = true;
     let until = match until {
         PlayUntil::ThisTurn => 0,
@@ -54,6 +63,6 @@ pub(crate) fn line(
         PlayUntil::YourNextEndStep => 2,
     };
     t.lines
-        .push(format!("IMPULSE_EXILE {who}, #{k}, #{}", until << 1));
+        .push(format!("IMPULSE_EXILE {who}, {n}, #{}", until << 1));
     Ok(())
 }

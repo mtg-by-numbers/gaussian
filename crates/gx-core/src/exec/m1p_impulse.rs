@@ -49,10 +49,13 @@ impl Exec<'_> {
         ) else {
             return Ok(());
         };
+        // A counted amount past the op's bound exiles `MOST` cards (left on
+        // the issue of the counted-impulse family).
+        let n = (n as usize).min(MOST);
         let seat = Self::seat(g, who, pc, op)?;
         let window = Self::imm(c);
         let until = (window >> 1) as u8;
-        if window & 1 != 0 || until > 2 || n as usize > MOST {
+        if window & 1 != 0 || until > 2 {
             return Err(bad);
         }
         self.need_flush(pc)?;
@@ -61,7 +64,7 @@ impl Exec<'_> {
         let (turn, active, cursor, exile) = {
             let r = g.regions();
             let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
-            for (&si, to) in lib.iter().zip(top.iter_mut()).take(n as usize) {
+            for (&si, to) in lib.iter().zip(top.iter_mut()).take(n) {
                 let Some(s) = r.slots.get(usize::from(si)) else {
                     continue;
                 };

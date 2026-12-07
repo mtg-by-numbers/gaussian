@@ -1,0 +1,57 @@
+# An impulse exile whose count is a number the ability computes (here a register
+# the routine loaded) exiles that many cards from the top of its controller's
+# library and offers each for play (CR 406.1): the count is read as the
+# instruction runs, not fixed when the card is built. The third case is an
+# engine limit, not a rule: a count past the op's 15-card bound exiles 15.
+scenario an-impulse-exile-reads-its-count-as-it-resolves
+cites 406.1
+source cr-rule 406.1
+seats 2
+format duel
+tag exile cast
+def "Brazier Three" artifact activated {0} "LOAD r1, #3; IMPULSE_EXILE ctx.controller, r1, #0; RET"
+def "Brazier Many" artifact activated {0} "LOAD r1, #20; IMPULSE_EXILE ctx.controller, r1, #0; RET"
+def "Quick Scout" creature 2/1 cost {0} keywords flash
+
+[setup]
+card p1 battlefield "Brazier Three" as @three
+card p1 battlefield "Brazier Many" as @many
+card p1 library "Quick Scout" as @a
+card p1 library "Quick Scout" as @b
+card p1 library "Quick Scout" as @c
+card p1 library "Quick Scout" as @d
+card p1 library "Filler Card" x 13
+card p1 library "Quick Scout" as @e
+card p1 library "Quick Scout" as @f
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# Case 1: a count of three exiles three cards and offers each; the fourth stays.
+[actions]
+p1 activate @three
+p1 pass
+p2 pass
+
+[expect]
+zone @a exile
+zone @b exile
+zone @c exile
+zone @d library
+castable-impulse @a
+castable-impulse @c
+not-castable-impulse @d
+
+# Case 2 (engine limit): a count of twenty exiles the top fifteen, the first case's fourth card
+# included, and not the sixteenth.
+[actions]
+p1 activate @many
+p1 pass
+p2 pass
+
+[expect]
+zone @d exile
+zone @e exile
+zone @f library
+castable-impulse @e

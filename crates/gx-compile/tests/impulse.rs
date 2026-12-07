@@ -53,10 +53,56 @@ fn the_window_is_the_index_operand() {
     }
 }
 
-/// A count that is not a constant refuses by name.
+/// CR 107.3: X rides the operand as the ability's `ctx.x`; a number no
+/// routine binds refuses by name.
 #[test]
-fn a_computed_count_refuses() {
+fn a_computed_count_is_an_operand() {
     let b = body(PlayerRef::You, Value::X, false, PlayUntil::ThisTurn);
+    let (args, _) = impulse(&b).expect("compiles");
+    assert_ne!(args[1], Arg::Imm(0), "the count is read, not a constant");
+    let b = body(PlayerRef::You, Value::Bound(0), false, PlayUntil::ThisTurn);
+    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse amount"));
+}
+
+/// A count of objects is counted into a register before the op, not folded.
+#[test]
+fn a_count_of_objects_is_counted_first() {
+    use gx_ir::filter::Zone;
+    use gx_ir::filter::{Filter, ObjSet, PlayerSet};
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: Some(PlayerSet::All),
+        filter: Filter::Any,
+    };
+    let b = body(
+        PlayerRef::You,
+        Value::Count(Box::new(set)),
+        false,
+        PlayUntil::YourNextEndStep,
+    );
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    let ops: Vec<Opcode> = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok())
+        .map(|i| i.op)
+        .collect();
+    let at = ops
+        .iter()
+        .position(|o| *o == Opcode::ImpulseExile)
+        .expect("the op");
+    assert!(
+        ops[..at]
+            .iter()
+            .any(|o| *o == Opcode::Count || *o == Opcode::ForEachObj),
+        "{ops:?}"
+    );
+}
+
+/// A constant over the op's bound refuses by name.
+#[test]
+fn a_constant_over_the_bound_refuses() {
+    let b = body(PlayerRef::You, Value::Fixed(16), false, PlayUntil::ThisTurn);
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse amount"));
 }
 
