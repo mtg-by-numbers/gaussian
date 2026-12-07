@@ -124,12 +124,66 @@ fn other_shapes_are_refused_by_name() {
         compiled(at_least(yard, 1), one_less()).err().as_deref(),
         Some("engine:conditional cast cost count")
     );
-    let two = yours(Filter::AllOf(vec![
+    // A count of another zone stays refused.
+    let hand = Value::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Hand,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    }));
+    assert_eq!(
+        compiled(at_least(hand, 1), one_less()).err().as_deref(),
+        Some("engine:conditional cast cost count")
+    );
+}
+
+/// An opponent's, a negated, an attacking and a two-type count keep the
+/// compiled filter (CR 601.2f, 118.7a): no type mask, no subtype, the filter
+/// in `alt.filter`, the caster as "you".
+#[test]
+fn a_multi_clause_battlefield_count_keeps_its_filter() {
+    let theirs = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::Opponent),
+    ]);
+    let not_land = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Not(Box::new(Filter::Type(CardType::Land))),
+        Filter::Controller(Relation::You),
+    ]);
+    let attacking = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Attacking,
+        Filter::Controller(Relation::You),
+    ]);
+    let two_types = yours(Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
         Filter::Subtype("Wizard".into()),
     ]));
+    for f in [theirs, not_land, attacking, two_types] {
+        let row = compiled(at_least(count(f), 3), one_less()).expect("compiles");
+        let [rec] = row.casting.records.as_slice() else {
+            panic!("one casting record, got {}", row.casting.records.len());
+        };
+        assert_eq!(
+            rec.flags,
+            flag::REDUCE | flag::PER_TYPE | flag::AT_LEAST | flag::ANY_CONTROLLER
+        );
+        assert_eq!((rec.per_types, rec.subtype, rec.at_least), (0, 0, 3));
+        assert!(rec.filtered() && rec.counted() && !rec.from_yard());
+    }
+}
+
+/// A filtered count never rides an alternative cost: that record's `alt` is
+/// the cost's own leg.
+#[test]
+fn a_filtered_count_under_an_alternative_cost_is_refused() {
+    let theirs = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::Opponent),
+    ]);
     assert_eq!(
-        compiled(at_least(count(two), 1), one_less())
+        compiled(at_least(count(theirs), 3), pay_black())
             .err()
             .as_deref(),
         Some("engine:conditional cast cost count")
