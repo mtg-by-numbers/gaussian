@@ -21,7 +21,7 @@ fn body(player: PlayerRef, n: Value, choose_one: bool, until: PlayUntil) -> Body
             choose_one,
             until,
         }))],
-        divided: None,
+        ..Default::default()
     }
 }
 

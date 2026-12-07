@@ -57,7 +57,7 @@ fn a_doubling_counts_then_adds() {
         let b = Body {
             targets: vec![creature()],
             effects: vec![add(o, count(Some(Counter::PlusOne), o))],
-            divided: None,
+            ..Default::default()
         };
         let ops = ops(&b);
         let at = |x| ops.iter().position(|&o| o == x);
@@ -79,7 +79,7 @@ fn the_lone_target_is_counted() {
             gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
             count(Some(Counter::PlusOne), ObjRef::Target(0)),
         )],
-        divided: None,
+        ..Default::default()
     };
     assert!(ops(&b).contains(&Opcode::CountCounters));
 }
@@ -97,7 +97,7 @@ fn a_count_of_every_kind_is_one_kind_zero_count() {
                 gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
                 count(None, o),
             )],
-            divided: None,
+            ..Default::default()
         };
         let r = compile(&b, &st).expect("compiles");
         let zero = r.ops.iter().any(|&op| {
@@ -112,7 +112,7 @@ fn a_count_of_every_kind_is_one_kind_zero_count() {
             gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
             count(None, ObjRef::Target(1)),
         )],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         compile(&b, &st).err().unwrap_or_default(),
@@ -129,7 +129,7 @@ fn other_reads_refuse() {
         let b = Body {
             targets: vec![creature()],
             effects: vec![add(ObjRef::Target(0), n)],
-            divided: None,
+            ..Default::default()
         };
         compile(&b, &st).err().unwrap_or_default()
     };
@@ -149,7 +149,7 @@ fn other_reads_refuse() {
             ObjRef::Target(1),
             count(Some(Counter::PlusOne), ObjRef::Target(0)),
         )],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         compile(&b, &st).err().unwrap_or_default(),
@@ -168,7 +168,7 @@ fn the_sources_own_leave_carries_its_counters() {
             ObjRef::Target(0),
             count(Some(Counter::PlusOne), ObjRef::Source),
         )],
-        divided: None,
+        ..Default::default()
     };
     let dies = |objects| TriggerEvent::ZoneChange {
         from: Some(Zone::Battlefield),
