@@ -5,9 +5,10 @@
 //! inference"); module map row `gx-train` in
 //! [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
-//! The front end's `u7` features become `v / 127` ([`UNIT`]), and every row
-//! reference (an object's pool, an option's objects and seats) is resolved
-//! here once, as `mlp/1` resolves it.
+//! Features are stored compactly as `u7` bytes (`0..=127`) and expanded to
+//! `v / 127` ([`UNIT`]) into L1-resident scratch via [`UNIT_LUT`] on the fly,
+//! cutting corpus RAM and memory bandwidth by ~4-5x while preserving bit-exact
+//! `f32` values.
 
 use crate::Error;
 use gx_encode::rows::ROWS_2;
@@ -18,36 +19,69 @@ use gx_infer::model::Obs;
 /// The float value of the integer net's 127.
 pub const UNIT: f32 = 127.0;
 
-/// One observation, through the front end.
+/// Sentinel for an absent object reference in [`Input::refs`].
+pub const NO_OBJ: u16 = u16::MAX;
+
+/// Sentinel for an absent seat reference in [`Input::opt_seats`].
+pub const NO_SEAT: u8 = u8::MAX;
+
+/// Precomputed `v as f32 / 127.0` for every `u7` feature value `0..=127`.
+pub const UNIT_LUT: [f32; 128] = {
+    let mut t = [0.0f32; 128];
+    let mut i = 0;
+    while i < 128 {
+        t[i] = (i as f32) / UNIT;
+        i += 1;
+    }
+    t
+};
+
+/// Expands `u7` bytes `src` into `dst` via [`UNIT_LUT`].
+#[inline]
+pub fn expand_u7(src: &[u8], dst: &mut [f32]) {
+    for (d, &b) in dst.iter_mut().zip(src) {
+        *d = UNIT_LUT[usize::from(b & 0x7f)];
+    }
+}
+
+/// One observation, through the front end, stored compactly as `u7` bytes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Input {
     /// Listed objects.
     pub objs: usize,
-    /// Their features, [`OBJ`] each.
-    pub feats: Vec<f32>,
+    /// Their features, [`OBJ`] each (`u7`).
+    pub feats: Vec<u8>,
     /// Each one's pool (`front::group`).
     pub groups: Vec<u8>,
     /// Seat rows the value head answers.
     pub seats: usize,
     /// Each seat row's seat id, when in `0..8` (its own pools).
     pub ids: Vec<Option<usize>>,
-    /// Each seat row's features, `front::SEAT.len()` each.
-    pub seat: Vec<f32>,
-    /// The game's features.
-    pub game: Vec<f32>,
+    /// Each seat row's features, `front::SEAT.len()` each (`u7`).
+    pub seat: Vec<u8>,
+    /// The game's features (`u7`).
+    pub game: [u8; front::GAME.len()],
     /// Option rows.
     pub opts: usize,
-    /// Their features, `front::OPTION.len()` each.
-    pub opt: Vec<f32>,
-    /// Each option's subject, target and attacker objects.
-    pub refs: Vec<[Option<usize>; 3]>,
+    /// Their features, `front::OPTION.len()` each (`u7`).
+    pub opt: Vec<u8>,
+    /// Each option's subject, target and attacker objects ([`NO_OBJ`] if none).
+    pub refs: Vec<[u16; 3]>,
     /// The seat rows each option reads the trunk of: the seat it names and
-    /// the viewer's (seat id 0).
-    pub opt_seats: Vec<[Option<usize>; 2]>,
+    /// the viewer's (seat id 0), [`NO_SEAT`] if none.
+    pub opt_seats: Vec<[u8; 2]>,
 }
 
-fn unit(x: &[u8]) -> Vec<f32> {
-    x.iter().map(|&v| f32::from(v) / UNIT).collect()
+fn opt_obj(r: Option<usize>) -> u16 {
+    r.and_then(|v| u16::try_from(v).ok())
+        .filter(|&v| v != NO_OBJ)
+        .unwrap_or(NO_OBJ)
+}
+
+fn opt_seat(r: Option<usize>) -> u8 {
+    r.and_then(|v| u8::try_from(v).ok())
+        .filter(|&v| v != NO_SEAT)
+        .unwrap_or(NO_SEAT)
 }
 
 impl Input {
@@ -59,9 +93,9 @@ impl Input {
         let at = At::default();
         let objs = usize::from(x.rows[2]);
         let m = usize::from(x.rows[1]).min(seats);
-        let (mut feats, mut groups) = (vec![0; objs * OBJ], vec![0; objs]);
+        let (mut feats, mut groups) = (vec![0u8; objs * OBJ], vec![0u8; objs]);
         front::objects(&at, x, objs, &mut feats, &mut groups);
-        let mut seat = vec![0; m * front::SEAT.len()];
+        let mut seat = vec![0u8; m * front::SEAT.len()];
         for (r, row) in seat
             .as_chunks_mut::<{ front::SEAT.len() }>()
             .0
@@ -70,11 +104,11 @@ impl Input {
         {
             front::seat(&at, x, r, row);
         }
-        let mut game = [0; front::GAME.len()];
+        let mut game = [0u8; front::GAME.len()];
         front::game(&at, x, &mut game);
         let opts = usize::from(x.n);
-        let mut opt = vec![0; opts * front::OPTION.len()];
-        let (mut refs, mut opt_seats) = (Vec::new(), Vec::new());
+        let mut opt = vec![0u8; opts * front::OPTION.len()];
+        let (mut refs, mut opt_seats) = (Vec::with_capacity(opts), Vec::with_capacity(opts));
         for (j, row) in opt
             .as_chunks_mut::<{ front::OPTION.len() }>()
             .0
@@ -82,19 +116,21 @@ impl Input {
             .enumerate()
         {
             let r = front::option(x, j, objs, row);
-            refs.push([r.subject, r.target, r.attacker]);
-            opt_seats.push([r.seat, Some(0)].map(|id| id.and_then(|id| at.seat_row(x, m, id))));
+            refs.push([opt_obj(r.subject), opt_obj(r.target), opt_obj(r.attacker)]);
+            opt_seats.push(
+                [r.seat, Some(0)].map(|id| opt_seat(id.and_then(|id| at.seat_row(x, m, id)))),
+            );
         }
         Ok(Input {
             objs,
-            feats: unit(&feats),
+            feats,
             groups,
             seats: m,
             ids: (0..m).map(|r| at.id(x, r)).collect(),
-            seat: unit(&seat),
-            game: unit(&game),
+            seat,
+            game,
             opts,
-            opt: unit(&opt),
+            opt,
             refs,
             opt_seats,
         })

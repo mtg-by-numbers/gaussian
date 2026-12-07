@@ -113,7 +113,11 @@ fn xent(z: &[f64], t: &[f32]) -> f64 {
 
 /// The loss of `x` against `t` under `p`, in `f64`.
 fn loss64(c: &Config, p: &[f64], x: &Input, t: &Target<'_>) -> f64 {
-    let f = |v: &[f32]| v.iter().map(|&v| f64::from(v)).collect::<Vec<f64>>();
+    let f = |v: &[u8]| {
+        v.iter()
+            .map(|&b| f64::from(gx_train::input::UNIT_LUT[usize::from(b & 0x7f)]))
+            .collect::<Vec<f64>>()
+    };
     let emb = cut(dense(p, 0, &f(&x.feats), x.objs));
     let mut pools = vec![0.0; GROUPS * EMB];
     for (i, &g) in x.groups.iter().enumerate() {
@@ -149,13 +153,15 @@ fn loss64(c: &Config, p: &[f64], x: &Input, t: &Target<'_>) -> f64 {
     for j in 0..n {
         let row = &mut opt_in[j * OPT_IN..][..OPT_IN];
         row[..OPTION.len()].copy_from_slice(&f(&x.opt[j * OPTION.len()..][..OPTION.len()]));
-        for (i, r) in x.refs[j].iter().enumerate() {
-            if let Some(r) = r {
+        for (i, &r) in x.refs[j].iter().enumerate() {
+            if r != gx_train::input::NO_OBJ {
+                let r = usize::from(r);
                 row[OPTION.len() + i * EMB..][..EMB].copy_from_slice(&emb[r * EMB..][..EMB]);
             }
         }
-        for (i, r) in x.opt_seats[j].iter().enumerate() {
-            if let Some(r) = r {
+        for (i, &r) in x.opt_seats[j].iter().enumerate() {
+            if r != gx_train::input::NO_SEAT {
+                let r = usize::from(r);
                 row[OPTION.len() + 3 * EMB + i * HID..][..HID]
                     .copy_from_slice(&tr[r * HID..][..HID]);
             }
@@ -218,7 +224,8 @@ fn the_whole_net_matches_finite_differences() {
             "a sample that exercises every head"
         );
         assert!(
-            x.opt_seats.iter().any(|s| s[0].is_some()) && x.refs.iter().any(|r| r[0].is_some())
+            x.opt_seats.iter().any(|s| s[0] != gx_train::input::NO_SEAT)
+                && x.refs.iter().any(|r| r[0] != gx_train::input::NO_OBJ)
         );
         let (tv, tp) = (shares(&mut r, x.seats), shares(&mut r, x.opts));
         let t = Target {

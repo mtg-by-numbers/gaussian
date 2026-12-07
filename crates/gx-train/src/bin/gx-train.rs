@@ -126,25 +126,27 @@ fn run(a: &Args) -> Result<(), String> {
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
     let c = corpus::load(&a.files, a.cache.as_deref()).map_err(|e| e.to_string())?;
     let s = &a.s;
-    let d = Data::new(&c, s).map_err(|e| format!("a record: {e}"))?;
+    let (key, cached, total, seats, digests) =
+        (c.key, c.cached, c.records.len(), c.seats, c.digests.clone());
+    let d = Data::from_corpus(c, s).map_err(|e| format!("a record: {e}"))?;
     println!(
         "gx-train fit: {} files, corpus key {:#018x} ({}), {} samples: train {}, held out {}; seats {}",
         a.files.len(),
-        c.key,
-        if c.cached { "cached" } else { "cold" },
-        c.records.len(),
+        key,
+        if cached { "cached" } else { "cold" },
+        total,
         d.train.len(),
         d.held.len(),
-        c.seats
+        seats
     );
-    for (p, dg) in a.files.iter().zip(&c.digests) {
+    for (p, dg) in a.files.iter().zip(&digests) {
         println!("  corpus {} {dg:#018x}", p.display());
     }
     let (p0, warm_msg) = match &a.init {
         None => (Params::init(s.seed), None),
         Some(path) => {
             let b = std::fs::read(path).map_err(|e| format!("--init {}: {e}", path.display()))?;
-            let p = init::load(&b, c.seats, &s.net)
+            let p = init::load(&b, seats, &s.net)
                 .map_err(|e| format!("--init {}: {e}", path.display()))?;
             let msg = format!(
                 "  warm start {} {:#018x}: weights {:#018x}",
@@ -214,10 +216,10 @@ fn run(a: &Args) -> Result<(), String> {
         let stem = a.out.file_stem().map(|s| s.to_string_lossy());
         stem.map_or_else(|| "net".to_owned(), |s| s.into_owned())
     });
-    let r = fit::report(lv, s, &c, &d, &p, &name).map_err(|e| e.to_string())?;
+    let r = fit::report_data(lv, s, &d, &p, &name).map_err(|e| e.to_string())?;
     std::fs::write(&a.out, &r.file).map_err(|e| format!("{}: {e}", a.out.display()))?;
     let ck = a.out.with_extension("gxtw");
-    let w = init::write(&p, &s.net, c.seats);
+    let w = init::write(&p, &s.net, seats);
     std::fs::write(&ck, &w).map_err(|e| format!("{}: {e}", ck.display()))?;
     println!(
         "weights {:#018x}, file {} {:#018x} ({} bytes), checkpoint {} {:#018x}",

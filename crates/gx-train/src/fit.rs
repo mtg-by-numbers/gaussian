@@ -239,6 +239,8 @@ pub fn targets(r: &Record, x: &Input, seats: usize, value: Value) -> (Vec<f32>, 
 /// A corpus made ready: each record's input and targets, and its side.
 #[derive(Clone, Debug)]
 pub struct Data {
+    /// Seat count of the corpus.
+    pub seats: u8,
     /// Each record's input.
     pub inputs: Vec<Input>,
     /// Each record's value target (empty: none).
@@ -249,6 +251,9 @@ pub struct Data {
     pub train: Vec<usize>,
     /// Indexes of the held-out records, in corpus order.
     pub held: Vec<usize>,
+    /// Held-out observations and visit counts saved for [`report_data`]
+    /// (at most `s.agree`), so the raw [`Corpus`] can be dropped before fit.
+    agree_obs: Vec<(Owned, Vec<u32>)>,
 }
 
 impl Data {
@@ -257,19 +262,58 @@ impl Data {
     pub fn new(c: &Corpus, s: &Settings) -> Result<Data, Error> {
         let seats = usize::from(c.seats);
         let mut d = Data {
+            seats: c.seats,
             inputs: Vec::with_capacity(c.records.len()),
             value: Vec::with_capacity(c.records.len()),
             policy: Vec::with_capacity(c.records.len()),
             train: Vec::new(),
             held: Vec::new(),
+            agree_obs: Vec::with_capacity(s.agree.min(c.records.len())),
         };
         for (i, r) in c.records.iter().enumerate() {
-            let x = Input::new(&r.obs().obs(), seats)?;
+            let owned = r.obs();
+            let x = Input::new(&owned.obs(), seats)?;
             let (v, p) = targets(r, &x, seats, s.value);
             d.inputs.push(x);
             d.value.push(v);
             d.policy.push(p);
             if held_out(r.seed, r.rotation, s.holdout) {
+                if d.agree_obs.len() < s.agree {
+                    d.agree_obs.push((owned, r.visits.clone()));
+                }
+                d.held.push(i);
+            } else {
+                d.train.push(i);
+            }
+        }
+        Ok(d)
+    }
+
+    /// Like [`Data::new`], consuming `c` record by record so raw `i32` cells
+    /// are freed as each compact `u7` [`Input`] is built.
+    pub fn from_corpus(c: Corpus, s: &Settings) -> Result<Data, Error> {
+        let seats = usize::from(c.seats);
+        let total = c.records.len();
+        let mut d = Data {
+            seats: c.seats,
+            inputs: Vec::with_capacity(total),
+            value: Vec::with_capacity(total),
+            policy: Vec::with_capacity(total),
+            train: Vec::new(),
+            held: Vec::new(),
+            agree_obs: Vec::with_capacity(s.agree.min(total)),
+        };
+        for (i, r) in c.records.into_iter().enumerate() {
+            let owned = r.obs();
+            let x = Input::new(&owned.obs(), seats)?;
+            let (v, p) = targets(&r, &x, seats, s.value);
+            d.inputs.push(x);
+            d.value.push(v);
+            d.policy.push(p);
+            if held_out(r.seed, r.rotation, s.holdout) {
+                if d.agree_obs.len() < s.agree {
+                    d.agree_obs.push((owned, r.visits));
+                }
                 d.held.push(i);
             } else {
                 d.train.push(i);
@@ -546,11 +590,10 @@ fn first_max<T: PartialOrd + Copy>(x: &[T]) -> usize {
 
 /// `p` exported as `name` (`export::export`, through the integer net) and
 /// loaded back, and its agreement and policy argmax over at most `s.agree`
-/// of `c`'s held-out records.
-pub fn report(
+/// of `d`'s saved held-out records.
+pub fn report_data(
     lv: Level,
     s: &Settings,
-    c: &Corpus,
     d: &Data,
     p: &Params,
     name: &str,
@@ -559,20 +602,17 @@ pub fn report(
         quant: true,
         ..s.net
     };
-    let file = export::export(&Quant::new(p)?, &cq, name, c.seats)?;
+    let file = export::export(&Quant::new(p)?, &cq, name, d.seats)?;
     let m = export::load(&file, lv)?;
-    let held = &d.held[..d.held.len().min(s.agree)];
-    let owned: Vec<Owned> = held.iter().map(|&i| c.records[i].obs()).collect();
-    let xs: Vec<_> = owned.iter().map(Owned::obs).collect();
+    let xs: Vec<_> = d.agree_obs.iter().map(|(o, _)| o.obs()).collect();
     let integer = export::agreement(lv, &cq, p, true, m.as_ref(), &xs)?;
     let float = export::agreement(lv, &cq, p, false, m.as_ref(), &xs)?;
     let info = m.info();
     let pol = info.offset(1);
     let (mut sc, mut cells) = (Scratch::new(info), vec![0; info.out_cells()]);
     let mut top1 = (0, 0);
-    for (x, &i) in xs.iter().zip(held) {
+    for (x, (_, visits)) in xs.iter().zip(&d.agree_obs) {
         let n = usize::from(x.n);
-        let visits = &c.records[i].visits;
         if n < 2 || visits.iter().all(|&v| v == 0) {
             continue;
         }
@@ -588,4 +628,16 @@ pub fn report(
         float,
         top1,
     })
+}
+
+/// [`report_data`] taking the [`Corpus`] handle for compatibility.
+pub fn report(
+    lv: Level,
+    s: &Settings,
+    _c: &Corpus,
+    d: &Data,
+    p: &Params,
+    name: &str,
+) -> Result<Report, Error> {
+    report_data(lv, s, d, p, name)
 }

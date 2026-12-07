@@ -15,7 +15,7 @@
 //! shares against the value target and of the option logits against the
 //! policy target (visit shares), each times its weight in [`Config`].
 
-use crate::input::Input;
+use crate::input::{Input, NO_OBJ, NO_SEAT, expand_u7};
 use crate::layer::{self, Shape};
 use crate::param::{Layer, Params};
 use crate::quant::{self, QScratch, Quant};
@@ -87,6 +87,7 @@ impl Loss {
 /// One sample's activations, masks and gradients, reused between samples.
 #[derive(Clone, Debug, Default)]
 pub struct Work {
+    feats_f32: Vec<f32>,
     pre: Vec<f32>,
     emb: Vec<f32>,
     emb_m: Vec<bool>,
@@ -218,12 +219,14 @@ fn board(
         n: EMB,
     };
     let n = x.objs * EMB;
+    w.feats_f32.resize(x.feats.len(), 0.0);
+    expand_u7(&x.feats, &mut w.feats_f32);
     let (emb, emb_m) = (zero(&mut w.emb, n), zero(&mut w.emb_m, n));
     act(
         lv,
         (p, q),
         Layer::Obj,
-        &x.feats,
+        &w.feats_f32,
         s,
         &mut w.pre,
         &mut w.qsc,
@@ -237,20 +240,19 @@ fn board(
     let m = x.seats;
     let seat_in = zero(&mut w.seat_in, m * SEAT_IN);
     let own_m = zero(&mut w.own_m, m * OWN_W);
+    let mut game_f = [0.0f32; GAME.len()];
+    expand_u7(&x.game, &mut game_f);
     for r in 0..m {
-        put(
-            seat_in,
-            SEAT_IN,
-            r,
-            0,
+        expand_u7(
             &x.seat[r * SEAT.len()..][..SEAT.len()],
+            &mut seat_in[r * SEAT_IN..][..SEAT.len()],
         );
         if let Some(id) = x.ids[r] {
             let row = &mut seat_in[r * SEAT_IN..][OWN..GAME_AT];
             let pools = &w.pools[id * OWN_W..][..OWN_W];
             narrow(lv, q, pools, c.pool, row, &mut own_m[r * OWN_W..][..OWN_W])?;
         }
-        put(seat_in, SEAT_IN, r, GAME_AT, &x.game[..GAME.len()]);
+        put(seat_in, SEAT_IN, r, GAME_AT, &game_f);
         put(seat_in, SEAT_IN, r, BOARD, &w.pre[..OWN_W]);
     }
     Ok(())
@@ -318,15 +320,13 @@ fn options(
     let n = x.opts;
     let opt_in = zero(&mut w.opt_in, n * OPT_IN);
     for j in 0..n {
-        put(
-            opt_in,
-            OPT_IN,
-            j,
-            0,
+        expand_u7(
             &x.opt[j * OPTION.len()..][..OPTION.len()],
+            &mut opt_in[j * OPT_IN..][..OPTION.len()],
         );
-        for (i, r) in x.refs[j].iter().enumerate() {
-            if let Some(r) = *r {
+        for (i, &r) in x.refs[j].iter().enumerate() {
+            if r != NO_OBJ {
+                let r = usize::from(r);
                 put(
                     opt_in,
                     OPT_IN,
@@ -336,8 +336,9 @@ fn options(
                 );
             }
         }
-        for (i, r) in x.opt_seats[j].iter().enumerate() {
-            if let Some(r) = *r {
+        for (i, &r) in x.opt_seats[j].iter().enumerate() {
+            if r != NO_SEAT {
+                let r = usize::from(r);
                 put(
                     opt_in,
                     OPT_IN,
@@ -499,8 +500,9 @@ fn options_back(
     )?;
     for j in 0..n {
         let row = &din[j * OPT_IN..][..OPT_IN];
-        for (i, r) in x.refs[j].iter().enumerate() {
-            if let Some(r) = *r {
+        for (i, &r) in x.refs[j].iter().enumerate() {
+            if r != NO_OBJ {
+                let r = usize::from(r);
                 k::axpy(
                     lv,
                     1.0,
@@ -509,8 +511,9 @@ fn options_back(
                 )?;
             }
         }
-        for (i, r) in x.opt_seats[j].iter().enumerate() {
-            if let Some(r) = *r {
+        for (i, &r) in x.opt_seats[j].iter().enumerate() {
+            if r != NO_SEAT {
+                let r = usize::from(r);
                 let src = &row[OPTION.len() + 3 * EMB + i * HID..][..HID];
                 k::axpy(lv, 1.0, src, &mut dt[r * HID..][..HID])?;
             }
@@ -628,7 +631,15 @@ fn board_back(
         k: OBJ,
         n: EMB,
     };
-    layer::dense_back(lv, ow, &x.feats, &w.pre, s, g.layer_mut(Layer::Obj), None)?;
+    layer::dense_back(
+        lv,
+        ow,
+        &w.feats_f32,
+        &w.pre,
+        s,
+        g.layer_mut(Layer::Obj),
+        None,
+    )?;
     Ok(())
 }
 
