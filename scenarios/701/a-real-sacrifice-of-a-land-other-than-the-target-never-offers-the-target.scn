@@ -1,10 +1,10 @@
 # A real arcane sorcery (Oracle id 905889fb-a123-4f7a-afc6-b4c6ccac9105) destroys a target land and,
 # when that land is legendary, its controller sacrifices a land other than it. The
 # destroyed land is gone when the sacrifice is posed, so the controller's other lands are the
-# whole list (CR 115.3, 701.21a); the filter that excludes the target is compiled and reads it. A land
+# whole list (CR 701.21a); the filter that excludes the target is compiled and reads it. A land
 # another player controls is not offered: a player sacrifices only a permanent they control.
 scenario a-real-sacrifice-of-a-land-other-than-the-target-never-offers-the-target
-cites 115.3 701.21a
+cites 701.21a
 source cr-rule 701.21a
 seats 4
 format duel
