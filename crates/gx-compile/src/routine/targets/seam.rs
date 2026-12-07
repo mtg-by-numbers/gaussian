@@ -73,7 +73,8 @@ pub(super) fn m1p_effect(e: &Effect, seen: &mut Seen) {
         Effect::PutAttacking { from } => filter(from, seen),
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
-        | Effect::SkipNextUntap(s) => {
+        | Effect::SkipNextUntap(s)
+        | Effect::BecomeRenowned(s) => {
             obj_set(s, seen);
         }
         Effect::PreventToObject(x) => obj_set(&x.set, seen),

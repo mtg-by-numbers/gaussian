@@ -649,6 +649,10 @@ pub enum Effect {
     /// damage effect ([`Effect::Damage`]); it is dealt as an unpreventable
     /// damage instruction.
     Unpreventable(Box<Effect>),
+    // #2393 renown (D-LABEL append)
+    /// The permanents of the set become renowned (CR 702.112b): a designation
+    /// that stays while the permanent stays on the battlefield.
+    BecomeRenowned(ObjSet),
 }
 
 /// An ability's announced targets and its effects in order.

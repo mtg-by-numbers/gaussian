@@ -43,6 +43,7 @@ use gx_ir::value::{Cmp, Value as Num};
 
 pub mod kw2;
 pub mod kw3;
+pub mod renown;
 
 /// The kinds this module lowers (added to the lowering's own list).
 pub const LOWERED: &[&str] = &[
@@ -60,7 +61,8 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 21] = [
+pub const MECHANICS: [&str; 22] = [
+    renown::NAME,
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -481,6 +483,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // bottom in a random order." The first link id is 0: the face's own
         // hideaway pair is the only one it prints.
         "Hideaway" => hideaway(x, &refused),
+        // CR 702.112a: renown N.
+        renown::NAME => renown::renown(x, &refused),
         _ => kw2::echo::mechanic(name, x).unwrap_or_else(|| Err(refused())),
     }
 }

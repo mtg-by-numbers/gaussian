@@ -98,6 +98,10 @@ pub enum Cond {
     /// alternative cost (CR 118.9, 601.2b): "if its evoke cost was paid"
     /// (CR 702.74a).
     AltCostPaid,
+    // #2393 renown (D-LABEL append)
+    /// The source is renowned (CR 702.112b, 603.4): "if it isn't renowned" is
+    /// `Not(Renowned)`. Tested when the event occurs and again on resolution.
+    Renowned,
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

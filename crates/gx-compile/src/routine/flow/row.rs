@@ -15,6 +15,7 @@ use gx_prog::spell::{Cond, On, cond};
 pub(in crate::routine) mod alt;
 mod compound;
 pub(in crate::routine) mod echo;
+pub(in crate::routine) mod renowned;
 
 /// A condition the trigger row tests when the event occurs, folded to one
 /// count or one source test.
@@ -55,6 +56,8 @@ pub(super) enum Fold {
     Versus(C),
     /// The event's subject had a counter as it last existed (CR 603.10a).
     HadCounters,
+    /// The source's renowned designation is set (`true`) or not (CR 702.112b).
+    Renowned(bool),
 }
 
 /// A number the trigger row can read when its event occurs, compared with a
@@ -108,8 +111,11 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         // CR 702.30a: the echo-due mark (`echo::row`); CR 702.74a: the
         // alternative cost paid (`alt::row`).
         C::EchoDue | C::AltCostPaid => Fold::Versus(k.clone()),
+        // CR 702.112a, 702.112b: the source's renowned designation.
+        C::Renowned => Fold::Renowned(true),
         C::Not(x) if matches!(**x, C::ActivePlayerIs(_)) => Fold::Versus(k.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
+            Fold::Renowned(on) => Fold::Renowned(!on),
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
@@ -134,7 +140,8 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Opponents(..)
                         | Fold::Step(_)
                         | Fold::Versus(_)
-                        | Fold::HadCounters,
+                        | Fold::HadCounters
+                        | Fold::Renowned(_),
                     )
                     | Err(_) => refuse(k),
                     ok => ok,
@@ -275,6 +282,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         }
         Fold::Versus(C::EchoDue) => echo::row(),
         Fold::Versus(C::AltCostPaid) => alt::row(),
+        Fold::Renowned(on) => renowned::row(on),
         Fold::Versus(k) => super::super::players::row(&k, st)?,
         // CR 603.10a: the subject as it left, tested when the event occurs.
         Fold::HadCounters if on.is_some_and(On::moves_subject) => Cond {
