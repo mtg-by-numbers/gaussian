@@ -26,7 +26,7 @@ fn you_gain_one() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
-        divided: None,
+        ..Default::default()
     }
 }
 

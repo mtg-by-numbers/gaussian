@@ -390,6 +390,53 @@ func TestChooseUnlessIsPayOrDecline(t *testing.T) {
 	}
 }
 
+// TestChooseGiftPromiseIsDeclineAndOneTargetPerOpponent feeds CR 702.174a's
+// gift promise as it is cast: a decline and one promise per opponent. The
+// contract poses DECLINE and one TARGET of the opponent's seat, the same list
+// the gaussian adapter poses for its CHOOSE 0 and CHOOSE seat+1.
+func TestChooseGiftPromiseIsDeclineAndOneTargetPerOpponent(t *testing.T) {
+	c, buf := newTestCanonGame(3)
+	c.pol[0] = highestPolicy{}
+	d := &decision.Decision{
+		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
+		Options: []decision.Option{
+			{Index: 0, Kind: "gift_decline"},
+			{Index: 1, Kind: "gift_promise", Player: 1},
+			{Index: 2, Kind: "gift_promise", Player: 2},
+		},
+	}
+	c.choosing(d)
+	_ = c.sink.w.Flush()
+
+	decs := parseCanonDecisionsWithOpts(t, buf.String())
+	if len(decs) != 1 {
+		t.Fatalf("posed %d canonical decisions, want 1:\n%s", len(decs), buf.String())
+	}
+	got := decs[0]
+	if got.kind != xcanon.KindChoose {
+		t.Fatalf("decision kind = %d, want CHOOSE", got.kind)
+	}
+	want := []xcanon.Unpacked{
+		{Act: xcanon.ActDecline},
+		{Act: xcanon.ActTarget, B: xcanon.SeatRef(1)},
+		{Act: xcanon.ActTarget, B: xcanon.SeatRef(2)},
+	}
+	if len(got.opts) != len(want) {
+		t.Fatalf("options = %d, want %d:\n%s", len(got.opts), len(want), buf.String())
+	}
+	seen := map[xcanon.Unpacked]bool{}
+	for _, opt := range got.opts {
+		seen[xcanon.Unpack(opt)] = true
+	}
+	for _, w := range want {
+		if !seen[w] {
+			t.Fatalf("option %+v missing from %+v", w, got.opts)
+		}
+	}
+	// The hand-built ask is not pending in the engine, so the answer's own
+	// refusal ends the game here; the pose is what this test reads.
+}
+
 // TestTargetWithDivideTotalIsEncodable checks that a KTarget carrying
 // DivideTotal (CR 601.2d) is the ordinary target pick list: the total only
 // announces that the cast's own "divide" ask follows.

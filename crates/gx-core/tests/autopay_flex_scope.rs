@@ -24,6 +24,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
 type St = n4::Store;
@@ -146,8 +147,11 @@ impl Program for Book {
             .filter_map(|(c, i)| self.ability_of(c, i))
             .find(|a| a.effect.routine == r)
     }
-    fn has_flex_mana(&self) -> bool {
-        self.flex
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: self.flex,
+            ..Features::NONE
+        }
     }
 }
 
@@ -206,7 +210,7 @@ impl World {
     }
 }
 
-/// CR 601.2g, 605.3a: when `Program::has_flex_mana()` is true (the program
+/// CR 601.2g, 605.3a: when `Program::features().flex_mana` is true (the program
 /// contains a flexible card) but the seat under test controls only a
 /// two-ability non-unit source whose second ability pays `{G}`, `flex_step`
 /// must not return `Auto::Ask`; the greedy rule runs and activates ability 1.
@@ -214,7 +218,7 @@ impl World {
 fn seat_without_flex_sources_uses_greedy_when_program_has_flex_mana() {
     let mut with_flex = World::new(COST_G, true, &[MULTI_RR_G]);
     let mut no_flex = World::new(COST_G, false, &[MULTI_RR_G]);
-    assert!(with_flex.book.has_flex_mana());
+    assert!(with_flex.book.features().flex_mana);
     let armed = gx_alloc::check::arm();
     let got = with_flex.with(|cx| autopay::next(cx, 0, &COST_G));
     let expected = no_flex.with(|cx| autopay::next(cx, 0, &COST_G));

@@ -23,6 +23,7 @@ members = [
     "crates/gx-scenario",
     "crates/gx-search",
     "crates/gx-infer",
+    "crates/gx-simd",
     "crates/gx-server",
     "crates/gx-client",
     "crates/gx-web",
@@ -84,6 +85,11 @@ debug = "line-tables-only"
 # The front end reads a 256 MB release; its readers run optimised even in
 # test builds so the data-backed census stays inside a test's budget.
 [profile.dev.package.gx-front]
+opt-level = 3
+
+# The net kernels' property tests run millions of multiply-adds at every level,
+# and a net's tests run them in every evaluation: optimised in test builds too.
+[profile.dev.package.gx-simd]
 opt-level = 3
 
 # Blob encode/redact hashes 77 KB+ per call; running it optimised in test

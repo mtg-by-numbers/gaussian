@@ -30,7 +30,7 @@ fn body() -> Body {
             then: vec![gain(2)],
             otherwise: vec![gain(1)],
         }],
-        divided: None,
+        ..Default::default()
     }
 }
 

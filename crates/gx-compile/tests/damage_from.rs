@@ -167,7 +167,7 @@ fn damage_from_refuses_player_and_any_source_targets() {
                     to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
                     amount: Value::Fixed(3),
                 }],
-                divided: None,
+                ..Default::default()
             })],
             ..Card::default()
         };
@@ -219,7 +219,7 @@ fn a_damage_from_source_reads_its_snapshot_after_it_moves() {
                     amount,
                 },
             ],
-            divided: None,
+            ..Default::default()
         };
         let compiled = compile(&body, &Subtypes::default()).expect("body compiles");
         let ops: Vec<_> = compiled
@@ -273,7 +273,7 @@ fn a_damage_from_source_is_snapshotted_even_when_the_body_does_not_move_it() {
             to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
             amount: Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(0)))),
         }],
-        divided: None,
+        ..Default::default()
     };
     let compiled = compile(&body, &Subtypes::default()).expect("body compiles");
     let ops: Vec<_> = compiled

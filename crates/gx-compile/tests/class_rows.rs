@@ -60,7 +60,7 @@ fn upkeep_gain_life(n: i32) -> Ability {
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(n),
             )],
-            divided: None,
+            ..Default::default()
         },
     }
 }
@@ -77,7 +77,7 @@ fn activated_gain_life(generic: u8, life: i32) -> Ability {
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(life),
             )],
-            divided: None,
+            ..Default::default()
         },
     }
 }
@@ -441,7 +441,7 @@ fn compile_class_refuses_ungated_abilities_at_level_2_and_3() {
                     PlayerSet::One(PlayerRef::You),
                     Value::Fixed(1),
                 )],
-                divided: None,
+                ..Default::default()
             }),
             &[],
         ),

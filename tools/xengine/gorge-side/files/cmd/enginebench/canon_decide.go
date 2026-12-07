@@ -157,6 +157,8 @@ func (c *canonGame) choosing(d *decision.Decision) {
 			}
 			return xcanon.Pack(xcanon.ActMode, 0, 0, uint16(o.Index), 0), true
 		})
+	case "gift_decline", "gift_promise":
+		c.giftPromise(d)
 	case "altaddcost":
 		c.altAddCost(d)
 	case "x":
@@ -183,6 +185,27 @@ func (c *canonGame) choosing(d *decision.Decision) {
 		if !c.flexPip(d, kind) {
 			c.unencodable("choose decision of kind %q", kind)
 		}
+	}
+}
+
+// giftPromise poses CR 702.174a's gift promise as a spell is cast: DECLINE for
+// "don't promise a gift" and one TARGET of the opponent's seat per promise, the
+// list gaussian's CHOOSE 0 and CHOOSE seat+1 encode to.
+func (c *canonGame) giftPromise(d *decision.Decision) {
+	cands := make([]cand, 0, len(d.Options))
+	for i := range d.Options {
+		switch d.Options[i].Kind {
+		case "gift_decline":
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDecline, 0, 0, 0, 0), idx: i})
+		case "gift_promise":
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActTarget, 0, xcanon.SeatRef(uint8(d.Options[i].Player)), 0, 0), idx: i})
+		default:
+			c.unencodable("gift decision with an option of kind %q", d.Options[i].Kind)
+			return
+		}
+	}
+	if ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands); ok {
+		c.choose(d, ch.idx)
 	}
 }
 

@@ -1,0 +1,47 @@
+# "At the beginning of the upkeep of enchanted creature's controller, put a
+# -1/-1 counter on that creature" (CR 503.1a, 603.2, 303.4): a real Aura
+# (Oracle id 278b237e-9699-43eb-a03e-0b68eccc08b3; enchanted creature gets
+# +3/+3). "That creature" is the object the Aura is attached to, whoever
+# controls the Aura. p1's Aura enchants p2's 2/2 and p4's Aura enchants p1's:
+# at p2's upkeep only the first triggers and p2's creature, 5/5 under it,
+# shrinks to 4/4; p1's stays 5/5 and p3's bare creature 2/2.
+scenario an-aura-upkeep-trigger-puts-a-counter-on-the-creature-it-enchants
+cites 503.1
+source cr-rule 503.1
+seats 4
+format commander
+tag trigger attach counters oracle multiplayer
+def "Rot Mantle" oracle 278b237e-9699-43eb-a03e-0b68eccc08b3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Ash Bear" as @theirs
+card p1 battlefield "Ash Bear" as @mine
+card p3 battlefield "Ash Bear" as @bare
+card p1 battlefield "Rot Mantle" attached @theirs
+card p4 battlefield "Rot Mantle" attached @mine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+# p2 controls the enchanted creature: only p1's Aura triggers.
+[expect]
+events TriggerPend 1
+stats @theirs 5 5
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stats @theirs 4 4
+stats @mine 5 5
+stats @bare 2 2

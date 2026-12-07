@@ -27,6 +27,10 @@ group! {
     /// `potential-counted-adds-one` in
     /// `gx-core::control::activate::potential::branch`.
     PotentialCountsOne,
+    /// A seat's retained-mana rule is ignored as a step ends, so its unspent
+    /// mana empties with the rest (wrong, CR 500.5, 106.4). Engine point
+    /// `retain-mana-ignored` in `gx-core::control::step::pool`.
+    RetainManaIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -37,6 +41,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::SubtypeManaPaysNoAbility, "mana-ability-subtype-ignored"),
     (M::PotentialCountsOne, "potential-counted-adds-one"),
+    (M::RetainManaIgnored, "retain-mana-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -66,6 +71,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3b"],
         &["a-real-counted-mana-source-pays-what-it-counts"],
     ),
+    (
+        M::RetainManaIgnored,
+        &["500.5", "106.4"],
+        &["unspent-red-mana-stays-while-a-retain-rule-stands"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -80,6 +90,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::PotentialCountsOne,
         "gx-core::control::activate::potential::branch",
     ),
+    (M::RetainManaIgnored, "gx-core::control::step::pool"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -88,7 +99,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::DragonManaPaysAnyDragonSpell | M::SubtypeManaPaysNoAbility => None,
         M::AnyColourManaWhiteOnly => Some("mana-any-colour-first-only"),
-        M::PotentialCountsOne => None,
+        M::PotentialCountsOne | M::RetainManaIgnored => None,
     }
 }
 

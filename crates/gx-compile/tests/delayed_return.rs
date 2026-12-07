@@ -23,7 +23,7 @@ fn compiled(effects: Vec<Effect>) -> Result<Vec<u8>, String> {
     let body = Body {
         targets: Vec::new(),
         effects,
-        divided: None,
+        ..Default::default()
     };
     compile(&body, &Subtypes::default()).map(|c| c.ops.iter().map(|o| o.opcode).collect())
 }

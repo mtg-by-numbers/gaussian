@@ -12,13 +12,14 @@
 //!    `costs`) and `autopay::mechanical` admits deterministic
 //!    `leg::REQUIRES_CONTROL`-only mana abilities.
 //! 5. `potential` and `SlotPot::build` fall back to `source` / `add_source`
-//!    when `want != 0` even with `has_flex_mana() == false`.
+//!    when `want != 0` even with `features().flex_mana == false`.
 //!
 //! Every engine call runs armed with zero allocations.
 
 gx_alloc::install!();
 
 use core::mem::offset_of;
+use gx_view::ce::part::features::Features;
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, SORCERY};
 use gx_core::control::activate::{self, Bar};
@@ -221,8 +222,11 @@ impl Program for Book {
     fn has_restricted_mana(&self) -> bool {
         true
     }
-    fn has_flex_mana(&self) -> bool {
-        self.flex_mana
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: self.flex_mana,
+            ..Features::NONE
+        }
     }
     fn has_repl_defs(&self) -> bool {
         true
@@ -638,12 +642,12 @@ fn item4_non_sac_cost_and_requires_control_autopay() {
     );
 }
 
-/// #1397 item 6: even with `has_flex_mana() == false`, both `potential` and
+/// #1397 item 6: even with `features().flex_mana == false`, both `potential` and
 /// `SlotPot::build` fall back to `source` / `add_source` when `want != 0` so a
 /// second `REQUIRES_CONTROL` mana ability after `{T}: Add {C}` is counted.
 #[test]
 fn item5_potential_counts_second_ability_when_want_nonzero() {
-    let mut w = World::new(false); // has_flex_mana() == false
+    let mut w = World::new(false); // features().flex_mana == false
     let bf = zone::battlefield(4);
     let _dual = w.add_card(0, bf, DUAL_SHARD);
     let sac = w.add_card(0, bf, SAC_SHARD); // also satisfies req >= 2
