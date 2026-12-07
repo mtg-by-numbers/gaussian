@@ -1,6 +1,6 @@
 # How a search looks ahead: a primer
 
-*Building a bot · part 1 of 15*
+*Building a bot · part 1 of 16*
 
 A good player thinks a few moves ahead: "if I cast this, what can they do about it?"
 A search bot does the same thing by brute force. It plays out many possible futures in

@@ -1,6 +1,6 @@
 # What a search remembers, and how it pays
 
-*Building a bot · part 4 of 15*
+*Building a bot · part 4 of 16*
 
 
 A game tree search spends its budget learning which moves are good. This article asks

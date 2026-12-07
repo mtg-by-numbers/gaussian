@@ -1,6 +1,6 @@
 # First trained nets: calibrating the tree, a two-round loop, and where the CPU went
 
-*Building a bot · part 14 of 15*
+*Building a bot · part 15 of 16*
 
 [Article 34 on `side/nets`](https://github.com/mtg-by-numbers/gaussian/blob/6852ad2ec/docs/blog/34-nets-plug-in.md)
 left every piece of the net track wired up and zero trained nets measured in play. This article
@@ -27,8 +27,7 @@ showed about where the time actually goes.
 >   not a CPU speedup. Five single-core fixes cut steady-state single-core CPU by `23.5%`
 >   (`1.74` to `1.33` CPU-seconds a game, `1.31x` per core) with bit-for-bit identical games.
 
-*Previously in this series: [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md),
-and on `side/nets`, [Nets that plug in](https://github.com/mtg-by-numbers/gaussian/blob/6852ad2ec/docs/blog/34-nets-plug-in.md).*
+*Previously in this series: [Nets that plug in](34-nets-plug-in.md).*
 
 ![Win share of one seat at a four-player table on unseen seeds 101 to 150. Uncalibrated arms lose (0.120 to 0.230). With calibrated prior and weight 16, v1 scores 0.310 against the same-knobs search, v2 scores 0.295 against the default search, 0.280 against the same-knobs search, 0.265 against v1, and 0.380 against three heuristic bots.](img/35-results.svg)
 
