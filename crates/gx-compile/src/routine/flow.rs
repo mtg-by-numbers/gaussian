@@ -52,40 +52,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             then,
             otherwise,
         } if is_batch(k, otherwise) => {
-            if t.batched {
-                for x in then {
-                    super::line(x, c, t)?;
-                }
-            } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
-                union_draw_or_mill(is_draw, &arms, c, t)?;
-            } else {
-                super::seats::check_union(then, t.targets)?;
-                // CR 121.2: draws and mills are not grouped into one simultaneous batch.
-                let wrap = !then
-                    .iter()
-                    .all(|x| matches!(x, Effect::Draw(..) | Effect::Mill(..)));
-                if wrap {
-                    t.lines.push("BATCH_OPEN".into());
-                }
-                t.batched = true;
-                t.batch_ones.clear();
-                t.batch_seats.clear();
-                t.batch_zone_skip = batch_ones_of(then);
-                t.after_batch.clear();
-                let res = then.iter().try_for_each(|x| super::line(x, c, t));
-                t.batched = false;
-                t.batch_ones.clear();
-                t.batch_seats.clear();
-                t.batch_zone_skip.clear();
-                if let Err(err) = res {
-                    t.after_batch.clear();
-                    return Err(err);
-                }
-                if wrap {
-                    t.lines.push("BATCH_CLOSE".into());
-                }
-                super::dest::flush_after_batch(t)?;
-            }
+            batch_if(then, c, t)?;
         }
         Effect::If {
             cond: k,
@@ -161,6 +128,45 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Intervening(k) if t.pc() == t.prologue => cmps::retest(k, c, t)?,
         Effect::Intervening(_) => return Err("compile:intervening if not first".into()),
         _ => return Err("engine:flow".into()),
+    }
+    Ok(())
+}
+
+/// Compiles the `then` arm of a batched `If` (see [`is_batch`]) into `t`.
+fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched {
+        for x in then {
+            super::line(x, c, t)?;
+        }
+    } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
+        union_draw_or_mill(is_draw, &arms, c, t)?;
+    } else {
+        super::seats::check_union(then, t.targets)?;
+        // CR 121.2: draws and mills are not grouped into one simultaneous batch.
+        let wrap = !then
+            .iter()
+            .all(|x| matches!(x, Effect::Draw(..) | Effect::Mill(..)));
+        if wrap {
+            t.lines.push("BATCH_OPEN".into());
+        }
+        t.batched = true;
+        t.batch_ones.clear();
+        t.batch_seats.clear();
+        t.batch_zone_skip = batch_ones_of(then);
+        t.after_batch.clear();
+        let res = then.iter().try_for_each(|x| super::line(x, c, t));
+        t.batched = false;
+        t.batch_ones.clear();
+        t.batch_seats.clear();
+        t.batch_zone_skip.clear();
+        if let Err(err) = res {
+            t.after_batch.clear();
+            return Err(err);
+        }
+        if wrap {
+            t.lines.push("BATCH_CLOSE".into());
+        }
+        super::dest::flush_after_batch(t)?;
     }
     Ok(())
 }
