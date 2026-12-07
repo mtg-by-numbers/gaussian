@@ -407,8 +407,7 @@ fn ids_from_disk(run_file: &Path) -> impl Fn(&str) -> Result<String, String> {
     }
 }
 
-const USAGE: &str =
-    "usage: play RUNFILE.toml [--workers N] [--resume]\n       play --check RUNFILE.toml...";
+const USAGE: &str = "usage: play RUNFILE.toml [--workers N] [--resume] [--soak-dir DIR]\n       play --check RUNFILE.toml...";
 
 /// The command line; the exit code.
 pub fn cli(args: &[String]) -> ExitCode {
@@ -443,6 +442,13 @@ pub fn cli(args: &[String]) -> ExitCode {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--resume" => opts.resume = true,
+            "--soak-dir" => match it.next() {
+                Some(d) => opts.soak_dir = Some(std::path::PathBuf::from(d)),
+                None => {
+                    eprintln!("--soak-dir wants a directory");
+                    return ExitCode::from(2);
+                }
+            },
             "--workers" => match it
                 .next()
                 .and_then(|v| v.parse::<usize>().ok())

@@ -1,0 +1,70 @@
+# The same Vehicle: p1 controls one land and p2 two, so the ability triggers when the Vehicle attacks p2. While it waits on the stack one of p2's lands is destroyed. The intervening "if" is checked again as it resolves, now one land against one and false, so the ability does nothing and p1's Plains stays in the library (CR 603.4, 608.2a, 506.2).
+scenario a-defending-players-count-versus-yours-condition-is-checked-again-on-resolution
+cites 608.2a
+source cr-rule 608.2a
+seats 4
+format commander
+tag trigger flow oracle multiplayer
+def "Survey Wagon" oracle 92c9b2fd-95d6-4937-aee2-67b4bb8ca29d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 battlefield "Survey Wagon" as @wagon
+card p1 battlefield "Ash Bear" as @bear
+card p1 battlefield "Survey Wagon" as @wagon2
+card p1 battlefield "Ash Bear" as @bear2
+card p1 battlefield "Green Wood"
+card p2 battlefield "Green Wood" as @gone
+card p2 battlefield "Green Wood"
+card p1 library "White Meadow" as @plains
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 activate @wagon ability 0
+p1 choose @bear
+p1 choose done
+p1 activate @wagon2 ability 0
+p1 choose @bear2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @wagon creature
+has-type @wagon2 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wagon p2
+p1 attack @wagon2 p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op DESTROY @gone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gone graveyard
+zone @plains library
+decision p1 priority attackers

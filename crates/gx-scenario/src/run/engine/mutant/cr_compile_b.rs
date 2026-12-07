@@ -88,6 +88,10 @@ group! {
     /// Several chosen cards put into a library skip the owner's order choice
     /// and stay in slot order (wrong, CR 401.4).
     ChosenLibraryNoOrder,
+    /// "You may put a card from your hand onto the battlefield" asks a yes or
+    /// no (naming no card) before the pick list, instead of posing the one
+    /// "up to one" pick list alone (wrong, CR 608.2d).
+    MaySetAsksYesNo,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -233,6 +237,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["401.4"],
         &["put-two-cards-from-hand-on-top-of-library-in-any-order"],
     ),
+    (
+        M::MaySetAsksYesNo,
+        &["608.2d"],
+        &[
+            "a-real-may-put-from-hand-is-one-pick-list",
+            "a-real-may-put-from-hand-with-no-candidate-asks-nothing",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -263,6 +275,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         "gx-compile::routine::m1p_dmgrepl",
     ),
     (M::ChosenLibraryNoOrder, "gx-compile::routine::put_from_hand"),
+    (M::MaySetAsksYesNo, "gx-compile::routine::flow"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -293,5 +306,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::LeftHistoryEverySeat => "left-history-every-seat",
         M::DamageMultiplyRecipientsRestricted => "damage-multiply-recipients-restricted",
         M::ChosenLibraryNoOrder => "chosen-library-no-order",
+        M::MaySetAsksYesNo => "may-set-yes-no",
     }
 }

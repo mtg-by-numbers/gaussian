@@ -289,3 +289,45 @@ fn a_ceased_token_source_keeps_its_owner_flag() {
         );
     });
 }
+
+/// `Part of #3180` (CR 726.2, 727.2, 113.8): an inherent trigger of a
+/// designation (the monarch's, the initiative's) has no source object, and it
+/// orders beside the permanents' triggers. Its ORDER option names `REF_NONE`
+/// as its source with no owner flag (the other engine's option for it has no
+/// object), and two of them number their occurrences from 0, so the walk is
+/// not an unencodable stop.
+#[test]
+fn a_sourceless_trigger_orders_as_ref_none() {
+    use gx_oracle::canon::REF_NONE;
+    let book = DiesBook::new();
+    with_session(&book, |sess, o| {
+        ceased_token_board(sess);
+        let dec: Decision = advance_to(sess, o, |_, d| d.kind == DecisionKind::TriggerOrder);
+        {
+            let r = EmitStore::regions(sess.g);
+            for p in r.pending.iter_mut().filter(|p| p.source != 0) {
+                p.source = 0;
+            }
+        }
+        // The rows were rewritten by hand, so the engine refuses the answer
+        // the walk then applies; the posed ORDER decision is what this checks.
+        let _ = sess.handle_trigger_order(dec);
+        assert!(!sess.stopped, "no stop: {}", sess.out.trace);
+        let orders = posed(&sess.out.trace, kind::ORDER);
+        let first = orders.first().expect("an ORDER decision is posed");
+        let mut opts: Vec<_> = opts_of(&sess.out.trace, first.k)
+            .into_iter()
+            .map(unpack)
+            .collect();
+        opts.sort_by_key(|u| u.x);
+        let got: Vec<_> = opts
+            .iter()
+            .map(|u| (u.a, u.x, flag_owner(u.flags)))
+            .collect();
+        assert_eq!(
+            got,
+            [(REF_NONE, 0, None), (REF_NONE, 1, None)],
+            "two sourceless triggers: {opts:?}"
+        );
+    });
+}

@@ -50,7 +50,7 @@ fn spell(targets: Vec<Target>, effects: Vec<Effect>) -> Card {
     card(vec![Ability::Spell(Body {
         targets,
         effects,
-        divided: None,
+        ..Default::default()
     })])
 }
 
@@ -256,7 +256,7 @@ fn body(targets: Vec<Target>, effects: Vec<Effect>) -> Body {
     Body {
         targets,
         effects,
-        divided: None,
+        ..Default::default()
     }
 }
 

@@ -105,7 +105,9 @@ impl super::Mutation {
             }
             // "A choice made as the effect applies is not asked" (`flow`'s
             // `MayForced`, CR 608.2d) breaks a real search's split of the
-            // found cards the same way (`gx-compile::routine::library`).
+            // found cards the same way (`gx-compile::routine::library`), and a
+            // real "you may" choice of one card of a set gets its yes or no
+            // back (`gx-compile::routine::flow`).
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a

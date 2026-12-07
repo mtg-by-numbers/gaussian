@@ -71,7 +71,7 @@ fn instant() -> Card {
                         )],
                     },
                 ],
-                divided: None,
+                ..Default::default()
             }),
         ],
         ..Card::default()
@@ -93,7 +93,7 @@ fn creature() -> Card {
                 body: Body {
                     targets: Vec::new(),
                     effects: vec![Effect::Intervening(Cond::GiftPromised), gift_draw()],
-                    divided: None,
+                    ..Default::default()
                 },
             },
             Ability::Triggered {
@@ -104,7 +104,7 @@ fn creature() -> Card {
                         Effect::Intervening(Cond::GiftPromised),
                         Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(2)),
                     ],
-                    divided: None,
+                    ..Default::default()
                 },
             },
         ],
@@ -125,11 +125,11 @@ fn the_instant_row_sets_gift_marks_its_gift_only_target_and_reads_the_facts() {
          NE r2, r2, #0\n\
          JUMP_IF r2, #4\n\
          JUMP #6\n\
-         GET r3, ctx.self, #12\n\
-         DRAW r3, #1\n\
-         GET r4, ctx.self, #11\n\
-         NE r4, r4, #0\n\
-         JUMP_IF r4, #11\n\
+         GET r2, ctx.self, #12\n\
+         DRAW r2, #1\n\
+         GET r3, ctx.self, #11\n\
+         NE r3, r3, #0\n\
+         JUMP_IF r3, #11\n\
          DRAW r0, #1\n\
          JUMP #13\n\
          DRAW r0, #3\n\

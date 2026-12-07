@@ -219,6 +219,8 @@ pub struct Row {
     pub x: bool,
     /// Gift: the spell may promise a gift at 601.2b (CR 702.174a).
     pub gift: bool,
+    /// The amount divided among the targets at 601.2d (CR 601.2d); 0 for none.
+    pub divide: u16,
     /// Instant or sorcery speed.
     pub timing: Timing,
     /// Target specifications.
@@ -392,7 +394,10 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::Damage(x) => !batch && crate::dmgtrig::groups(x),
         _ => true,
     };
-    if c.reads_group && !(routine::carries_group(&on) && damage_groups) {
+    // CR 303.4, 603.2: a step row about the enchanted object's controller names
+    // that object, "that creature" (`gx-core::trigger::subject::step_host`).
+    let host_step = seat == seat::HOST_CONTROLLER && !batch;
+    if c.reads_group && !((routine::carries_group(&on) && damage_groups) || host_step) {
         return Err("engine:event group without a batch of objects".into());
     }
     // Every event kind a trigger row listens for names a player (its seat, or

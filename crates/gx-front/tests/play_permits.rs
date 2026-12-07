@@ -92,19 +92,40 @@ fn look_and_cast_from_the_top_lowers_to_play_from_top() {
     );
 }
 
-/// CR 611.2c: the granted haste has no IR node, so the face refuses by the
-/// rider's own kind names
-/// (`Operand::Term[SpellEffect/AddAbilityUntil]`) instead of dropping it.
+/// CR 611.2c: the granted haste lowers to the permission that carries it, not
+/// to a bare permission with the rider dropped.
 #[test]
-fn a_granted_rider_refuses_by_name() {
-    let Some(r) = judge(TOP_RIDER) else { return };
+fn a_granted_rider_lowers_with_its_keyword() {
+    let Some((scope, changes)) = the_static(TOP_RIDER) else {
+        return;
+    };
+    assert_eq!(scope, you());
+    let [
+        Change::PlayFromTopGrant {
+            filter,
+            look,
+            any_mana_type,
+            grant,
+        },
+    ] = changes.as_slice()
+    else {
+        panic!("one granting permission: {changes:?}");
+    };
+    assert!(matches!(**filter, Filter::AllOf(_)), "{filter:?}");
+    assert!(*look && !*any_mana_type, "the top card is looked at");
+    assert_eq!(*grant, gx_ir::keyword::Keyword::Haste);
+}
+
+/// Any other rider refuses by name: another duration, and a second effect.
+#[test]
+fn another_rider_refuses_by_name() {
+    let until = TOP_RIDER.replace("\"EndOfTurn\"", "\"UntilYourNextTurn\"");
+    let Some(r) = judge(&until) else { return };
     let got = r.err().unwrap_or_default();
+    assert!(!got.is_empty(), "a changed duration must not lower");
     assert!(
-        got.contains(&"Operand::Term[SpellEffect/AddAbilityUntil]".to_owned()),
-        "{got:?}"
-    );
-    assert!(
-        !got.iter().any(|k| k.starts_with("PlayerRule::")),
+        got.iter()
+            .any(|k| k.contains("Duration") || k.contains("AddAbilityUntil")),
         "{got:?}"
     );
 }

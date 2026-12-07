@@ -32,7 +32,7 @@ fn sorcery_with(effect: Effect) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: vec![effect],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }
@@ -100,7 +100,7 @@ fn a_targeted_ability_chooses_on_resolution() {
                 players: Players::All,
             }],
             effects: vec![choice(false)],
-            divided: None,
+            ..Default::default()
         },
     };
     let c = Card {

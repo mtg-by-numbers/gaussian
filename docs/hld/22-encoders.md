@@ -571,10 +571,8 @@ This example traces one four-seat Commander turn-1 precombat-main priority decis
 
 `gx-infer` holds the net-loading boundary between `gx-encode` and future search ([`crates/gx-infer/src/lib.rs`](../../crates/gx-infer/src/lib.rs)):
 
-- [`crates/gx-infer/src/net.rs`](../../crates/gx-infer/src/net.rs) defines `NET_FORMAT = 1`, `NetHeader { format, encoder, encoder_hash }`, and `NetHeader::resolve_seat(&registry)`, which binds a trained model header to the exact `SeatEncoder` whose schema hash matches.
-- [`crates/gx-infer/src/evaluator.rs`](../../crates/gx-infer/src/evaluator.rs) is a three-line module stub reserved for the `Evaluator` trait that `gx-search` will call. On paper, an evaluator takes the encoded state buffer (`Out { cells, rows }`) and option rows (`encode_options`) built from a `SeatView` by its resolved `SeatEncoder` and returns leaf seat values and action priors over `0..n` options.
-
-No neural network, no inference runtime, and no SIMD evaluation path exists yet (deferred by the owner).
+- [`crates/gx-infer/src/net.rs`](../../crates/gx-infer/src/net.rs) defines `NET_FORMAT = 2`, `NetHeader { format, encoder, encoder_hash }`, and `NetHeader::resolve_seat(&registry)`, which binds a trained model header to the exact `SeatEncoder` whose schema hash matches.
+- [`crates/gx-infer/src/model.rs`](../../crates/gx-infer/src/model.rs) holds the `Model` trait a net implements: given an observation (the encoded state buffer and option rows a `SeatView` gives its resolved `SeatEncoder`), it writes the heads asked for, such as per-seat values and per-option policy logits. [`crates/gx-infer/src/file.rs`](../../crates/gx-infer/src/file.rs) is the `gxnet/2` file and its one loader, and [`crates/gx-infer/src/kit.rs`](../../crates/gx-infer/src/kit.rs) the checks a model passes before a search may load it. The search's evaluator, which reads a net's heads, lives in `gx-search` ([`crates/gx-search/src/eval.rs`](../../crates/gx-search/src/eval.rs)); the earlier `evaluator` stub is gone.
 
 ## How the reference engines do it
 

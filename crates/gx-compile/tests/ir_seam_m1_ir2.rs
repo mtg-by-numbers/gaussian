@@ -31,7 +31,7 @@ fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
-        divided: None,
+        ..Default::default()
     };
     compile(&body, &Subtypes::default()).err()
 }
@@ -65,13 +65,10 @@ fn routine_effects_refuse() {
 
 #[test]
 fn numbers_refuse() {
-    let cases = [
-        (Value::Share(0), "engine:divided share not built"),
-        (
-            Value::Expr(Box::new(Expr::StartingLife(PlayerRef::You))),
-            "engine:starting life not built",
-        ),
-    ];
+    let cases = [(
+        Value::Expr(Box::new(Expr::StartingLife(PlayerRef::You))),
+        "engine:starting life not built",
+    )];
     for (v, want) in cases {
         stub(refusal(gain(v)), want);
     }

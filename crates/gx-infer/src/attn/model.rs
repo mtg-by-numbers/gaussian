@@ -283,96 +283,114 @@ impl Attn {
 
     /// Perceiver / ISAB object encoder: `objs_u7 (N x 72)` -> `lat2 (K x d)`.
     fn encode_board(&self, n_obj: usize, w: &mut Work<'_>) -> Result<(), EvalError> {
+        if n_obj == 0 {
+            self.latents_only(w);
+        } else {
+            self.cross_attend(n_obj, w)?;
+        }
+        self.latent_ffn(w)
+    }
+
+    /// No objects: each latent is its own LayerNormed query row.
+    fn latents_only(&self, w: &mut Work<'_>) {
+        let l = &self.l;
+        let (k, d) = (l.cfg.k_latents, l.cfg.d_model);
+        for ki in 0..k {
+            let q_row = &l.latents[ki * d..(ki + 1) * d];
+            for (dst, &q) in w.ln_tmp[..d].iter_mut().zip(q_row) {
+                *dst = i32::from(q);
+            }
+            l.ln_attn
+                .apply(&w.ln_tmp[..d], &mut w.lat1[ki * d..(ki + 1) * d]);
+        }
+    }
+
+    /// Cross-attention of the latents over `n_obj` object rows, then the
+    /// output projection, residual and LayerNorm into `lat1`.
+    fn cross_attend(&self, n_obj: usize, w: &mut Work<'_>) -> Result<(), EvalError> {
         let lv = self.level;
         let l = &self.l;
         let c = l.cfg;
         let (k, d, heads, d_head) = (c.k_latents, c.d_model, c.n_heads, c.d_head());
+        let obj_len = n_obj * d;
+        k_err(l.obj_in.act(
+            lv,
+            &w.objs_u7[..n_obj * OBJ3_DIM],
+            n_obj,
+            &mut w.acc[..obj_len],
+            &mut w.obj_emb[..obj_len],
+        ))?;
+        k_err(
+            l.k_proj
+                .acc(lv, &w.obj_emb[..obj_len], n_obj, &mut w.acc[..obj_len]),
+        )?;
+        requant_i8(
+            &w.acc[..obj_len],
+            l.k_proj.mult,
+            l.k_proj.shift,
+            &mut w.k_obj[..obj_len],
+        );
+        k_err(l.v_proj.act(
+            lv,
+            &w.obj_emb[..obj_len],
+            n_obj,
+            &mut w.acc[..obj_len],
+            &mut w.v_obj[..obj_len],
+        ))?;
 
-        if n_obj == 0 {
+        for h in 0..heads {
+            let off = h * d_head;
             for ki in 0..k {
-                let q_row = &l.latents[ki * d..(ki + 1) * d];
-                for (dst, &q) in w.ln_tmp[..d].iter_mut().zip(q_row) {
-                    *dst = i32::from(q);
-                }
-                l.ln_attn
-                    .apply(&w.ln_tmp[..d], &mut w.lat1[ki * d..(ki + 1) * d]);
-            }
-        } else {
-            let obj_len = n_obj * d;
-            k_err(l.obj_in.act(
-                lv,
-                &w.objs_u7[..n_obj * OBJ3_DIM],
-                n_obj,
-                &mut w.acc[..obj_len],
-                &mut w.obj_emb[..obj_len],
-            ))?;
-            k_err(
-                l.k_proj
-                    .acc(lv, &w.obj_emb[..obj_len], n_obj, &mut w.acc[..obj_len]),
-            )?;
-            requant_i8(
-                &w.acc[..obj_len],
-                l.k_proj.mult,
-                l.k_proj.shift,
-                &mut w.k_obj[..obj_len],
-            );
-            k_err(l.v_proj.act(
-                lv,
-                &w.obj_emb[..obj_len],
-                n_obj,
-                &mut w.acc[..obj_len],
-                &mut w.v_obj[..obj_len],
-            ))?;
-
-            for h in 0..heads {
-                let off = h * d_head;
-                for ki in 0..k {
-                    let q_slice = &l.latents[ki * d + off..ki * d + off + d_head];
-                    for n in 0..n_obj {
-                        let k_slice = &w.k_obj[n * d + off..n * d + off + d_head];
-                        let mut dot: i32 = 0;
-                        for j in 0..d_head {
-                            dot += i32::from(q_slice[j]) * i32::from(k_slice[j] as i8);
-                        }
-                        w.scores[n] = dot;
-                    }
-                    k_err(softmax_q16(
-                        &w.scores[..n_obj],
-                        c.attn_shift,
-                        &mut w.weights[..n_obj],
-                    ))?;
+                let q_slice = &l.latents[ki * d + off..ki * d + off + d_head];
+                for n in 0..n_obj {
+                    let k_slice = &w.k_obj[n * d + off..n * d + off + d_head];
+                    let mut dot: i32 = 0;
                     for j in 0..d_head {
-                        let mut sum: i64 = 0;
-                        let col = off + j;
-                        for n in 0..n_obj {
-                            sum += i64::from(w.weights[n]) * i64::from(w.v_obj[n * d + col]);
-                        }
-                        w.attn_out[ki * d + col] = ((sum + 32_768) >> 16).clamp(0, 127) as u8;
+                        dot += i32::from(q_slice[j]) * i32::from(k_slice[j] as i8);
                     }
+                    w.scores[n] = dot;
                 }
-            }
-
-            k_err(
-                l.o_proj
-                    .acc(lv, &w.attn_out[..k * d], k, &mut w.acc[..k * d]),
-            )?;
-            requant_i8(
-                &w.acc[..k * d],
-                l.o_proj.mult,
-                l.o_proj.shift,
-                &mut w.res_i8[..k * d],
-            );
-            for ki in 0..k {
-                let base = ki * d;
-                for j in 0..d {
-                    w.ln_tmp[j] =
-                        i32::from(l.latents[base + j]) + i32::from(w.res_i8[base + j] as i8);
+                k_err(softmax_q16(
+                    &w.scores[..n_obj],
+                    c.attn_shift,
+                    &mut w.weights[..n_obj],
+                ))?;
+                for j in 0..d_head {
+                    let mut sum: i64 = 0;
+                    let col = off + j;
+                    for n in 0..n_obj {
+                        sum += i64::from(w.weights[n]) * i64::from(w.v_obj[n * d + col]);
+                    }
+                    w.attn_out[ki * d + col] = ((sum + 32_768) >> 16).clamp(0, 127) as u8;
                 }
-                l.ln_attn.apply(&w.ln_tmp[..d], &mut w.lat1[base..base + d]);
             }
         }
 
-        // Latent FFN: d -> 2*d -> d + residual + LayerNorm.
+        k_err(
+            l.o_proj
+                .acc(lv, &w.attn_out[..k * d], k, &mut w.acc[..k * d]),
+        )?;
+        requant_i8(
+            &w.acc[..k * d],
+            l.o_proj.mult,
+            l.o_proj.shift,
+            &mut w.res_i8[..k * d],
+        );
+        for ki in 0..k {
+            let base = ki * d;
+            for j in 0..d {
+                w.ln_tmp[j] = i32::from(l.latents[base + j]) + i32::from(w.res_i8[base + j] as i8);
+            }
+            l.ln_attn.apply(&w.ln_tmp[..d], &mut w.lat1[base..base + d]);
+        }
+        Ok(())
+    }
+
+    /// Latent FFN: d -> 2*d -> d + residual + LayerNorm, `lat1` into `lat2`.
+    fn latent_ffn(&self, w: &mut Work<'_>) -> Result<(), EvalError> {
+        let lv = self.level;
+        let l = &self.l;
+        let (k, d) = (l.cfg.k_latents, l.cfg.d_model);
         k_err(l.ffn1.act(
             lv,
             &w.lat1[..k * d],

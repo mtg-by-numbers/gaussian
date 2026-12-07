@@ -28,7 +28,7 @@ fn body(effects: Vec<Effect>) -> Body {
     Body {
         targets: Vec::new(),
         effects,
-        divided: None,
+        ..Default::default()
     }
 }
 
@@ -84,12 +84,12 @@ fn text(c: &routine::Compiled) -> String {
 fn a_sacrifice_count_reads_the_sacrificed_set() {
     let got = compile(vec![sacrifice(), tokens(moved(0))]).expect("compiles");
     let own = compile(vec![sacrifice()]).expect("a sacrifice alone compiles");
-    // The sacrifice's own three ops are untouched; `COUNT_SET r1, s0, #0` follows.
+    // The sacrifice's own three ops are untouched; `COUNT_SET r0, s0, #0` follows.
     assert_eq!(
         format!("{:?}", &got.ops[..3]),
         format!("{:?}", &own.ops[..3])
     );
-    let want = assemble_text("COUNT_SET r1, s0, #0\nRET").expect("assembles");
+    let want = assemble_text("COUNT_SET r0, s0, #0\nRET").expect("assembles");
     assert_eq!(format!("{:?}", got.ops[3]), format!("{:?}", want[0]));
     assert_eq!(got.regs >> 4, 1, "one set register");
 }
@@ -233,7 +233,7 @@ fn targeted(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
         &Body {
             targets,
             effects,
-            divided: None,
+            ..Default::default()
         },
         &Subtypes::default(),
     )

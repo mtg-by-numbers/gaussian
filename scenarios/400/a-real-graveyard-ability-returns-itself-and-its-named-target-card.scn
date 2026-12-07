@@ -1,0 +1,39 @@
+# A real legendary creature (Oracle id 8b205480-b1fb-490c-b1c9-cf5cc3c5acdb) has an
+# ability that works from the graveyard: it returns itself and one target land card from its
+# controller's graveyard to the battlefield tapped. The set it moves is named by the source and the
+# target, and the resolving ability reads that target (CR 400.1): both cards
+# are on the battlefield afterwards, and a land card the ability did not name stays in the graveyard.
+scenario a-real-graveyard-ability-returns-itself-and-its-named-target-card
+cites 400.1
+source cr-rule 400.1
+seats 4
+format duel
+tag target resolve graveyard multiplayer oracle
+
+def "Shifting Sand" oracle 8b205480-b1fb-490c-b1c9-cf5cc3c5acdb
+def "Edge Land" oracle e10e84a7-d564-487a-ac64-5a001a45ee90
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Shifting Sand" as @sand
+card p1 graveyard "Edge Land" as @named
+card p1 graveyard "Edge Land" as @spare
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @sand target @named
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sand battlefield
+zone @named battlefield
+zone @spare graveyard

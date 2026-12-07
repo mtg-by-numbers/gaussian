@@ -1,6 +1,6 @@
 # One turn ahead: what the search seat sees, and what measuring it fixed
 
-*Building a bot · part 8 of 14*
+*Building a bot · part 8 of 16*
 
 
 How far ahead does our tree search actually look? We spent a day measuring it: how far a

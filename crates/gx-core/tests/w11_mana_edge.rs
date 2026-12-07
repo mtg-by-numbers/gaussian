@@ -21,6 +21,7 @@
 gx_alloc::install!();
 
 use core::mem::offset_of;
+use gx_view::ce::part::features::Features;
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE};
 use gx_core::control::activate::operand;
@@ -239,8 +240,11 @@ impl Program for Book {
         }
     }
 
-    fn has_flex_mana(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: true,
+            ..Features::NONE
+        }
     }
 
     fn has_restricted_mana(&self) -> bool {

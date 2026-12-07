@@ -126,7 +126,9 @@ pub(super) fn decode(x: &[u8; ChEntry::SIZE]) -> ChEntry {
         signature,
         copy: u32_at(16),
         name: u32_at(20),
+        // Fits: power and toughness are i16 (clamped, #3015) stored as u16, read back bit for bit.
         power: u16_at(24) as i16,
+        // Fits: as for power, an i16 stored as a u16.
         toughness: u16_at(26) as i16,
         r#gen: u16_at(28),
         changed: u16_at(30),

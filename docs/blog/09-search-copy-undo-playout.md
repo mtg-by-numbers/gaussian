@@ -1,6 +1,6 @@
 # Copy, undo or play it out
 
-*Building a bot · part 2 of 14*
+*Building a bot · part 2 of 16*
 
 
 A search bot thinks by trying lines of play in its head, thousands of them for every move it

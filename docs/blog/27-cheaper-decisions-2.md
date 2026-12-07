@@ -1,6 +1,6 @@
 # Cheaper decisions, same games, part 2
 
-*Building a bot · part 12 of 14 · Cheaper decisions, same games, part 2 of 3*
+*Building a bot · part 12 of 16 · Cheaper decisions, same games, part 2 of 3*
 
 A bot that searches plays thousands of imagined games for every real one, so every instruction
 the engine spends on a decision is paid many times over. This part follows nine more cuts, each

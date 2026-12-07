@@ -182,12 +182,27 @@ pub fn reflexive<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     routine: u16,
     ctl: u8,
 ) -> Result<(), TrigError> {
+    reflexive_with::<J, L, G>(g, d, log, source, routine, ctl, 0)
+}
+
+/// [`reflexive`] whose row carries `amount`, which its routine reads as
+/// `ctx.event_n` ("that much", CR 603.12, 107.1b); saturated to the row's two
+/// bytes.
+pub fn reflexive_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    source: u32,
+    routine: u16,
+    ctl: u8,
+    amount: u32,
+) -> Result<(), TrigError> {
     let batch = next_batch(g)?;
     let p = Pending {
         source,
         subject: 0,
         ability: ABILITY_RECORD | routine,
-        amount: 0,
+        amount: u16::try_from(amount).unwrap_or(u16::MAX),
         batch,
         source_lki: NO_LKI,
         subject_lki: NO_LKI,

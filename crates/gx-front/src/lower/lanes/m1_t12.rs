@@ -21,7 +21,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::m1_thisway::{Swap, body_map, with};
+use super::m1_thisway::{EFFECT, Swap, body_map, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::{ability as lower_ability, announcement, body, instructions};
@@ -39,6 +39,10 @@ pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     ..Hooks::NONE
 };
+
+/// The `Expr::Performed` index a reflexive trigger's body reads for what the
+/// instruction it follows performed (`gx-compile` `routine::reflexive::CARRIED`).
+const CARRIED: i64 = 255;
 
 /// The member a resolved trigger carries: the index of the instruction whose
 /// doing fires it.
@@ -138,8 +142,15 @@ fn marked_effect(ins: &[Value], j: usize) -> Swap<Value> {
     if kind(op) != Some("ReflexiveTrigger") || args(op).get(AFTER).is_some() {
         return Ok(None);
     }
-    let i = index(ins, j, args(op).get("performed").and_then(Value::int))?;
+    let r = args(op).get("performed").and_then(Value::int);
+    let i = index(ins, j, r)?;
     let op = with(op, "args", with(args(op), AFTER, Value::Int(i)));
+    // CR 608.2c, 107.1b: "that much" in the trigger's body reads what the
+    // payment it follows paid (`Expr::Performed(i)`, the payment's index).
+    let op = match r {
+        Some(r) if paid(ins, j, r) => with(&op, "args", with(args(&op), "body", marked(args(&op).get("body"), r))),
+        _ => op,
+    };
     Ok(Some(with(inst, "args", with(x, "operation", op))))
 }
 
@@ -159,4 +170,28 @@ fn index(ins: &[Value], j: usize, r: Option<i64>) -> Result<i64, Refusal> {
         return Err(shape("reflexive index"));
     }
     i64::try_from(before).map_err(|_| shape("reflexive index"))
+}
+
+/// Whether the instruction before `j` whose `result` is `r` is a payment.
+fn paid(ins: &[Value], j: usize, r: i64) -> bool {
+    ins[..j]
+        .iter()
+        .find(|x| kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r))
+        .is_some_and(|x| kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("PayCost"))
+}
+
+/// `v` with each `Performed` node naming result `r` marked [`CARRIED`].
+fn marked(v: Option<&Value>, r: i64) -> Value {
+    match v {
+        Some(Value::Obj(m)) => {
+            let node = Value::Obj(m.clone());
+            let hit = kind(&node) == Some("Performed") && args(&node).int() == Some(r);
+            let out = m.iter().map(|(k, x)| (k.clone(), marked(Some(x), r))).collect();
+            let out = Value::Obj(out);
+            if hit { with(&out, EFFECT, Value::Int(CARRIED)) } else { out }
+        }
+        Some(Value::Arr(xs)) => Value::Arr(xs.iter().map(|x| marked(Some(x), r)).collect()),
+        Some(x) => x.clone(),
+        None => Value::Null,
+    }
 }

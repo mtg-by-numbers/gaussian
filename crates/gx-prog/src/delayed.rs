@@ -27,6 +27,13 @@ pub const PROGRAM: u16 = 0x8000;
 /// routine's effect part that grants the card's unprinted trigger row, not a
 /// routine id (CR 603.12).
 pub const PART: u16 = 0x8000;
+/// The `REFLEX` part operand's bit (with [`PART`]) saying the trigger's row
+/// carries an amount: the register the `REFLEX` operand's bits
+/// [`AMOUNT_SHIFT`] up name holds it, and the row's routine reads it as
+/// `ctx.event_n` ("that much", CR 603.12, 107.1b).
+pub const AMOUNT: u16 = 0x4000;
+/// Where the amount's register number (0 to 7) sits in the `REFLEX` operand.
+pub const AMOUNT_SHIFT: u16 = 8;
 /// Key bit: the trigger lasts until end of turn (CR 603.7b).
 pub const THIS_TURN: u16 = 1;
 /// Key bit: the trigger follows one object (CR 603.7c).

@@ -85,7 +85,7 @@ fn pips(m: &ManaCost) -> Pips {
 }
 
 /// One cost part past mana as an engine leg (CR 118.3).
-fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+fn leg(part: &CostPart, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<spell::Leg, Refusal> {
     use spell::leg;
     let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
     Ok(match part {
@@ -166,6 +166,8 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             ..
         } => return Err("engine:cost names a target".into()),
         CostPart::Move { set, count, to } => {
+            let own = own_yard(set, payer);
+            let set = own.as_ref().unwrap_or(set);
             match crate::layout::parts::yard_leg(set, *count, *to, st) {
                 Some(r) => r?,
                 // CR 118.3, 602.2b, 400.3, 406.2: a permanent the payer
@@ -200,8 +202,28 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     })
 }
 
+/// The payer's own graveyard (CR 406.2, 118.12): a graveyard set of the
+/// player who pays (`payer`, a payment by another player) is the payer's own
+/// graveyard, which the cost-only frame reads as "you"; `None` for any other
+/// set, which keeps its own reading.
+fn own_yard(set: &ObjSet, payer: Option<&PlayerRef>) -> Option<ObjSet> {
+    let ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(who)),
+        filter,
+    } = set
+    else {
+        return None;
+    };
+    (payer? == who).then(|| ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: filter.clone(),
+    })
+}
+
 /// The words of `x`'s cost entry (see the module docs).
-fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
+fn entry(x: &Pay, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<Vec<u32>, Refusal> {
     let mut p: Pips = [0; 8];
     let mut legs = Vec::new();
     for part in &x.cost.parts {
@@ -218,6 +240,12 @@ fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
                     *d = d.saturating_add(s);
                 }
             }
+            // CR 107.1b: one unit of the cost; the count scales it (`pay_any`).
+            CostPart::ManaAnyNumberOfTimes(m) => {
+                for (d, s) in p.iter_mut().zip(pips(m)) {
+                    *d = d.saturating_add(s);
+                }
+            }
             CostPart::Tap | CostPart::Untap => return Err("engine:pay tap".into()),
             // CR 118.3, 122.6: the payment's synthetic ability has the routine's
             // source as its source (`gx-core` `exec::pay`), so the activation
@@ -228,7 +256,7 @@ fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
                 count: gx_ir::value::Value::Fixed(1..=255),
             } => legs.push(crate::layout::parts::leg(part, st)?),
             CostPart::RemoveCounters { .. } => return Err("engine:pay counters".into()),
-            other => legs.push(leg(other, st)?),
+            other => legs.push(leg(other, st, payer)?),
         }
     }
     crate::layout::parts::self_leaving_last(&mut legs);
@@ -264,16 +292,22 @@ fn ops(t: &Text<'_>) -> Vec<(u8, bool, u16)> {
 
 /// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if super::pay_any::is(x) {
+        return super::pay_any::line(x, c, t);
+    }
     if let Some(r) = super::pay_chosen::line(x, c, t) {
         return r;
     }
-    pair(x, c, t, 0)
+    pair(x, c, t, 0, None)
 }
 
 /// Compiles a payment `x` that is not optional into `t` (CR 118.12): the
 /// same ask op with [`PAY_MUST`], then the pay op the engine skips.
 pub(super) fn line_must(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    pair(x, c, t, PAY_MUST)
+    if super::pay_any::is(x) {
+        return super::pay_any::line(x, c, t);
+    }
+    pair(x, c, t, PAY_MUST, None)
 }
 
 /// Compiles a payment by another player `x` into `t` (CR 118.12): the
@@ -290,7 +324,13 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         }
     };
     let must = if x.must { PAY_MUST } else { 0 };
-    pair(&x.pay, c, t, must | PAY_PAYER | r << PAYER_SHIFT)
+    pair(
+        &x.pay,
+        c,
+        t,
+        must | PAY_PAYER | r << PAYER_SHIFT,
+        Some(&x.payer),
+    )
 }
 
 /// Compiles "you may pay `x` for each `k` counter on this" into `t` (CR
@@ -311,7 +351,7 @@ pub(super) fn line_per(
     let r = t.reg()?;
     t.lines
         .push(format!("COUNT_COUNTERS r{r}, ctx.self, #{id}"));
-    pair(x, c, t, PAY_SCALE | u16::from(r) << PAYER_SHIFT)
+    pair(x, c, t, PAY_SCALE | u16::from(r) << PAYER_SHIFT, None)
 }
 
 /// The pair of ops one payment is: the ask op whose `index` carries `bit`
@@ -319,15 +359,34 @@ pub(super) fn line_per(
 /// payer), then the pay op (which repeats the payer bits). A `[CostPart::OneOf]`
 /// of two options uses both payment slots (`j = 0` and `j = 1`) over one result
 /// register, jumping past the second option when the first is paid (CR 118.8).
-fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Refusal> {
+fn pair(
+    x: &Pay,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    bit: u16,
+    who: Option<&PlayerRef>,
+) -> Result<(), Refusal> {
+    entry_pair(x, c, t, bit, who, |_, _| ()).map(|_| ())
+}
+
+/// [`pair`] with `between` run after the ask op, given the result register
+/// (which it returns): the ops that read the ask's answer (`pay_any`).
+pub(super) fn entry_pair(
+    x: &Pay,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    bit: u16,
+    who: Option<&PlayerRef>,
+    between: impl FnOnce(&mut Text<'_>, u8),
+) -> Result<u8, Refusal> {
     let j = ops(t).iter().filter(|o| !o.1).count();
     if let [CostPart::OneOf(opts)] = x.cost.parts.as_slice() {
-        return pair_one_of(opts, c, t, bit, j);
+        return pair_one_of(opts, c, t, bit, j, who).map(|()| 0);
     }
     if j >= MAX_PER_ROUTINE {
         return Err("compile:pay count".into());
     }
-    let words = entry(x, t.st)?;
+    let words = entry(x, t.st, who)?;
     let off = c.words.len();
     c.words.extend(words);
     let k = t.reg()?;
@@ -335,12 +394,13 @@ fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Ref
         "PAY_COST r{k}, #{}, #@F{off}",
         usize::from(bit) + j
     ));
+    between(t, k);
     let payer = bit & (PAY_PAYER | 0xff00);
     t.lines.push(format!(
         "PAY_COST r{k}, #{}, #@F{off}",
         usize::from(PAY_PHASE | payer) + j
     ));
-    Ok(())
+    Ok(k)
 }
 
 /// Compiles `[CostPart::OneOf([a, b])]` into two `PAY_COST` pairs (`j = 0`,
@@ -351,6 +411,7 @@ fn pair_one_of(
     t: &mut Text<'_>,
     bit: u16,
     j: usize,
+    who: Option<&PlayerRef>,
 ) -> Result<(), Refusal> {
     let [a, b] = opts else {
         return Err("engine:cost part one of arity".into());
@@ -358,8 +419,8 @@ fn pair_one_of(
     if j != 0 {
         return Err("compile:pay count".into());
     }
-    let wa = entry(&Pay { cost: a.clone() }, t.st)?;
-    let wb = entry(&Pay { cost: b.clone() }, t.st)?;
+    let wa = entry(&Pay { cost: a.clone() }, t.st, who)?;
+    let wb = entry(&Pay { cost: b.clone() }, t.st, who)?;
     let off_a = c.words.len();
     c.words.extend(wa);
     let off_b = c.words.len();

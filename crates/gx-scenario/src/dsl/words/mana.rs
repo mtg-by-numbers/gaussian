@@ -18,6 +18,9 @@ pub struct ManaWords {
     /// `spend-only-subtype-any "S"`: as `spend-only-subtype`, but one mana of
     /// any one colour, one ability per colour (CR 106.1, 106.6).
     pub subtype_any: bool,
+    /// `spend-only-subtype-ability "S"`: as `spend-only-subtype`, and it also
+    /// pays an ability whose source has subtype `S` (CR 106.6, 205.3).
+    pub subtype_ability: bool,
     /// `mana chosen`: `{T}`: add one mana of the colour the permanent chose as
     /// it entered (CR 607.2, 106.1). One per def.
     pub chosen: bool,
@@ -59,6 +62,12 @@ fn spend_only_subtype_any(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn spend_only_subtype_ability(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    spend_only_subtype(c, d)?;
+    d.mana.subtype_ability = true;
+    Ok(())
+}
+
 /// The mana words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -75,6 +84,11 @@ pub const WORDS: &[Word] = &[
         name: "spend-only-subtype",
         parse: spend_only_subtype,
         help: "spend-only-subtype \"S\": tap for {W}, spend only on a spell of subtype S (CR 106.6)",
+    },
+    Word {
+        name: "spend-only-subtype-ability",
+        parse: spend_only_subtype_ability,
+        help: "spend-only-subtype-ability \"S\": tap for {W}, spend only on a spell of subtype S or an ability of a source of subtype S (CR 106.6)",
     },
     Word {
         name: "spend-only-subtype-any",

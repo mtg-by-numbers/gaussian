@@ -117,4 +117,9 @@ pub enum Expr {
     /// counters on this artifact"), as it is now or, if it has left its zone,
     /// as it last existed (CR 608.2h).
     CountersOn(Option<crate::effect::Counter>, ObjRef),
+    // #3239 follow-on (M3 wave 1, D-LABEL append)
+    /// The number of opponents of the controller with fewer of the measure
+    /// than the controller (CR 603.4): "for each player who controls fewer
+    /// creatures than you".
+    OpponentsWithFewer(crate::flow::Measure),
 }

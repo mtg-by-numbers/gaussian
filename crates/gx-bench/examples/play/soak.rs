@@ -8,6 +8,7 @@
 //! point leaves a cursor that matches `out` (the cursor holds `out`'s length
 //! and a start truncates a longer file back to it).
 
+use gx_core::control::game::Options;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +17,7 @@ use super::decks::{self, IdsSource, PrepError, Prepared};
 use super::evidence::{Bad, Evidence, clean};
 use super::game::{Played, Setup, policy_of};
 use super::rows::{Row, quote};
-use super::runfile::{Run, RunFile, Soak, Table, order_name};
+use super::runfile::{Run, RunFile, Soak, Table, is_bot, order_name};
 use super::runner::{Cache, Item, Shared, one_game, play_items};
 use super::trace::{Trace, install_hook};
 use super::{Fail, Opts, commit_of, fail};
@@ -169,15 +170,26 @@ fn lists_word(t: &Table) -> &'static str {
 /// The run file that replays exactly one game.
 fn repro(rf: &RunFile, t: &Table, order: &str, seed: u64, expect: &str) -> String {
     let decks: Vec<String> = t.decks.iter().map(|d| quote(d)).collect();
+    let seats: String = t
+        .seats
+        .iter()
+        .map(|s| format!("[[seat]]\npolicy = {}\n", quote(&s.policy)))
+        .collect();
+    let game = if rf.run.game.autopay {
+        "\n[game]\nautopay = true\n"
+    } else {
+        ""
+    };
     format!(
-        "# Replays one bad game: `play repro.toml`.\n[run]\nname = {}\ndecks = [{}]\nlists = \"{}\"\nstandins = {}\norders = [{}]\nseeds = [{seed}, {seed}]\ncap = {}\nout = \"repro.jsonl\"\n\n[[seat]]\npolicy = {}\n\n[expect]\n{expect}",
+        "# Replays one bad game: `play repro.toml`.\n[run]\nname = {}\ndecks = [{}]\nlists = \"{}\"\nstandins = {}\norders = [{}]\nseeds = [{seed}, {seed}]\ncap = {}\nout = \"repro.jsonl\"\n\n{}{}\n[expect]\n{expect}",
         quote(&format!("repro-{}-{order}-{seed}", t.name)),
         decks.join(", "),
         lists_word(t),
         t.standins,
         quote(order),
         rf.run.cap,
-        quote(&t.seats[0].policy),
+        seats,
+        game,
     )
 }
 
@@ -483,9 +495,41 @@ fn rebase_plan(ctxs: &[Ctx<'_>], cfg: &Soak) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// The play setup of one table: the run's `[game]`, a registered policy's
+/// seats as bots, the world policy of the rest.
+fn setup_of(c: &Ctx<'_>, rf: &RunFile) -> Result<Setup, Fail> {
+    let bad = |m: String| Fail { code: 2, msg: m };
+    let reg = super::policies();
+    let world = c
+        .table
+        .seats
+        .iter()
+        .filter(|s| !is_bot(&s.policy))
+        .map(|s| s.policy.as_str())
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut bots = [None; 4];
+    for (k, s) in c.table.seats.iter().enumerate().take(4) {
+        if is_bot(&s.policy) {
+            let i = reg
+                .info(&s.policy)
+                .ok_or_else(|| bad(format!("unknown policy `{}`", s.policy)))?;
+            bots[k] = Some(i.name);
+        }
+    }
+    Ok(Setup {
+        options: Options {
+            autopay: rf.run.game.autopay,
+        },
+        policy: policy_of(&world).map_err(bad)?,
+        bots,
+        ..Setup::default()
+    })
+}
+
 /// The shared play setup of one table's block.
 fn shared<'a>(
-    c: &'a Ctx<'_>,
+    (c, rf): (&'a Ctx<'_>, &RunFile),
     cap: u64,
     commit: &'a str,
     (stop, fault): (&'a AtomicBool, Option<u64>),
@@ -496,10 +540,7 @@ fn shared<'a>(
         order_names: &c.names,
         cap,
         policies: super::policies(),
-        setup: Setup {
-            policy: policy_of(&c.seats).map_err(|m| Fail { code: 2, msg: m })?,
-            ..Setup::default()
-        },
+        setup: setup_of(c, rf)?,
         commit,
         seats: &c.seats,
         swap: None,
@@ -587,7 +628,7 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             (t, cur.order, (cur.next[t], cur.next[t] + cfg.batch - 1))
         };
         let c = &ctxs[t];
-        let sh = shared(c, rf.run.cap, &commit, (&stop, opts.fault_panic_at))?;
+        let sh = shared((c, rf), rf.run.cap, &commit, (&stop, opts.fault_panic_at))?;
         let items = block_items(seeds, cur.block_done, o);
         let mut seen = 0u64;
         let rows = play_items(&sh, &items, opts.workers.max(1), &mut |_| {

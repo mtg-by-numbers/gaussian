@@ -19,7 +19,7 @@ fn body(effects: Vec<Effect>) -> Body {
     Body {
         targets: Vec::new(),
         effects,
-        divided: None,
+        ..Default::default()
     }
 }
 
@@ -94,6 +94,42 @@ fn a_put_attacking_compiles_to_the_put_loop_then_enter_attacking_and_reselect() 
     )
     .expect("expected text assembles");
     assert_eq!(format!("{:?}", got.ops), format!("{want:?}"));
+}
+
+/// CR 608.2d: "you may" around one choice of one card of a set is that one
+/// pick list ("up to one", a done to decline) and no `CHOOSE_MAY` before it.
+#[test]
+fn a_may_around_a_one_card_choice_is_the_pick_list_alone() {
+    use gx_ir::effect::{ChooseCards, Destination};
+    use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
+    let ops = |e: Effect| {
+        let got = routine::compile(&body(vec![e]), &Subtypes::default()).expect("compiles");
+        format!("{:?}", got.ops)
+    };
+    let may = |e: Effect| Effect::May(vec![e]);
+    let put = put_from_hand(land(), 1, false);
+    assert_eq!(ops(may(put.clone())), ops(put));
+    let attack = Effect::PutAttacking { from: land() };
+    assert_eq!(ops(may(attack.clone())), ops(attack));
+    let cards = |n: u8, upto: bool| {
+        Effect::ChooseCards(Box::new(ChooseCards {
+            player: PlayerRef::You,
+            set: ObjSet::Zone {
+                zone: Zone::Hand,
+                players: Some(PlayerSet::One(PlayerRef::You)),
+                filter: land(),
+            },
+            n,
+            upto,
+            to: Some(Destination::Graveyard),
+            tapped: false,
+        }))
+    };
+    // The exact one card under a "may" is the up-to-one choice, not an
+    // optional exact one; two cards keep the yes or no.
+    assert_eq!(ops(may(cards(1, false))), ops(cards(1, true)));
+    assert_ne!(ops(may(cards(1, false))), ops(cards(1, false)));
+    assert_ne!(ops(may(cards(2, true))), ops(cards(2, true)));
 }
 
 /// Every shape the compile does not build refuses by name.

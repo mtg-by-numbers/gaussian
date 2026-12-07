@@ -177,6 +177,6 @@ empty and multi-row pages, `--check`).
 
 - [16 scenarios and the CR ledger](16-scenarios.md): scenario corpus and ledger derivation.
 - [19 analytics](19-analytics.md): one-writer history files and derived-pin rules.
-- [23 merge queue](23-merge-queue.md): the 10-minute job budget and gate structure.
+- [23 landing](23-merge-queue.md): the 10-minute job budget and gate structure.
 - [Line coverage](../coverage.md): the generated public page.
 - [How a rule is proven](../proving.md): red-first checks and production mutant sweeps.

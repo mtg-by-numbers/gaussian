@@ -24,7 +24,10 @@ mod cond;
 pub(crate) use cond::{own_status_reads, status_source};
 mod delta;
 pub(crate) mod head;
-pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
+pub use builtin::{
+    BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE,
+    BUILTIN_RIOT_HASTE_ROUTINE, part_of,
+};
 mod hone;
 pub(crate) mod linked;
 pub mod part;
@@ -142,6 +145,7 @@ pub fn entry_from_bytes(b: &[u8]) -> CeEntry {
         record: take(2) as u16,
         filter: take(2) as u16,
         order: take(2) as u16,
+        // Fits: the i16 the encoder wrote in two bytes, read back bit for bit.
         value: take(2) as u16 as i16,
         flags: take(1) as u8,
         zones: take(1) as u8,
@@ -423,6 +427,7 @@ fn record_entry(
         // The record's hash ([`sum`]): bytes the entry comparison reads.
         filter: hash as u16,
         order: 0,
+        // Fits: `as u16` keeps 16 bits of the hash, reinterpreted as an opaque i16 key.
         value: (hash >> 16) as u16 as i16,
         flags,
         zones: zone_bit::ALL,

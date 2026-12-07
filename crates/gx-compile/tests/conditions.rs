@@ -68,7 +68,7 @@ fn trigger_row(c: Cond) -> Result<Row, String> {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::Intervening(c), gain(Value::Fixed(1))],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -120,7 +120,7 @@ fn the_resolution_routines_compile() {
                 then: vec![gain(Value::Fixed(1))],
                 otherwise: Vec::new(),
             }],
-            divided: None,
+            ..Default::default()
         };
         let got = compile(&body, &Subtypes::default());
         assert!(got.is_ok(), "{c:?}: {:?}", got.err());
@@ -137,7 +137,7 @@ fn a_measure_with_no_owner_refuses() {
             then: vec![gain(Value::Fixed(1))],
             otherwise: Vec::new(),
         }],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         compile(&body, &Subtypes::default()).err(),
@@ -161,11 +161,34 @@ fn a_count_of_opponents_with_more_is_an_amount() {
         let body = Body {
             targets: Vec::new(),
             effects: vec![gain(Value::Expr(Box::new(Expr::OpponentsWithMore(m))))],
-            divided: None,
+            ..Default::default()
         };
         let got = compile(&body, &Subtypes::default());
         assert!(got.is_ok(), "{:?}", got.err());
     }
+}
+
+/// CR 603.4: the count of opponents with fewer is an amount too, and its loop
+/// reads the comparison the other way round.
+#[test]
+fn a_count_of_opponents_with_fewer_is_an_amount() {
+    let mut texts = Vec::new();
+    for fewer in [false, true] {
+        let m = Measure::Count(hand());
+        let e = if fewer {
+            Expr::OpponentsWithFewer(m)
+        } else {
+            Expr::OpponentsWithMore(m)
+        };
+        let body = Body {
+            targets: Vec::new(),
+            effects: vec![gain(Value::Expr(Box::new(e)))],
+            ..Default::default()
+        };
+        let got = compile(&body, &Subtypes::default()).expect("compiles");
+        texts.push(format!("{:?}", got.ops));
+    }
+    assert_ne!(texts[0], texts[1], "the two loops differ");
 }
 
 /// CR 602.5b, 903.7: the activation leg carries the margin over the start.
@@ -187,7 +210,7 @@ fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![gain(Value::Fixed(1))],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -216,7 +239,7 @@ fn the_source_condition_is_a_flagged_requires_leg_with_a_filter() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![gain(Value::Fixed(1))],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -244,7 +267,7 @@ fn the_monarch_test_reads_the_controllers_designation() {
                 then: vec![gain(Value::Fixed(4))],
                 otherwise: vec![gain(Value::Fixed(1))],
             }],
-            divided: None,
+            ..Default::default()
         };
         let got = compile(&body, &Subtypes::default()).unwrap_or_else(|e| panic!("{c:?}: {e}"));
         let ops: Vec<Instr> = got
@@ -279,7 +302,7 @@ fn a_bound_count_ladder_compiles() {
     let body = Body {
         targets: Vec::new(),
         effects,
-        divided: None,
+        ..Default::default()
     };
     let got = compile(&body, &Subtypes::default());
     assert!(got.is_ok(), "{:?}", got.err());
@@ -341,7 +364,7 @@ fn the_turn_history_condition_is_a_flagged_requires_leg_with_a_tally() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![gain(Value::Fixed(1))],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()

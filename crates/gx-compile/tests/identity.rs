@@ -27,7 +27,7 @@ fn card(types: Vec<CardType>, pips: [u8; 6], adds: Vec<Mana>) -> Card {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::AddMana(vec![(m, 1)])],
-                divided: None,
+                ..Default::default()
             },
         })
         .collect();
@@ -122,7 +122,7 @@ fn spell(ty: CardType, adds: Vec<Mana>, choice: Option<Vec<Mana>>) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects,
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }

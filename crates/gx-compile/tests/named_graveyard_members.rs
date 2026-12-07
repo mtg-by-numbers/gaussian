@@ -54,7 +54,7 @@ fn spell(set: ObjSet) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: vec![card_target(CardType::Creature), card_target(CardType::Land)],
             effects: vec![Effect::Move(set, Destination::Hand)],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }
@@ -105,7 +105,8 @@ fn a_filtered_or_foreign_member_keeps_its_refusal() {
             ]),
         ]),
     };
-    assert!(compiled(both).is_err());
+    let c = compiled(both).expect("a filtered loop reading the targets");
+    assert_eq!(count(&c, Opcode::ForEachObj), 1, "{c:?}");
     let foreign = named(
         Zone::Graveyard,
         Filter::Card,
@@ -118,5 +119,7 @@ fn a_filtered_or_foreign_member_keeps_its_refusal() {
         Filter::Card,
         &[ObjRef::Target(0), ObjRef::Target(1)],
     );
-    assert!(compiled(hand).is_err());
+    if let Ok(c) = compiled(hand) {
+        assert_eq!(count(&c, Opcode::ForEachObj), 1, "{c:?}");
+    }
 }

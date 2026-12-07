@@ -19,7 +19,9 @@
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!   With `gx_prog::delayed::PART` set, the rest names the running routine's
 //!   `GrantTrigger` effect part, resolved to its unprinted row's routine as
-//!   for `DELAY`'s `PROGRAM` filter.
+//!   for `DELAY`'s `PROGRAM` filter. With `gx_prog::delayed::AMOUNT` also set,
+//!   the register its bits above `AMOUNT_SHIFT` name holds the amount the row
+//!   carries ("that much", read as `ctx.event_n`).
 //!
 //! `DELAY` takes the link row `LINK` wrote for the routine and clears it in the
 //! `DelayedAdd`'s batch (CR 610.3): `Delayed.named` is then the only record of
@@ -103,8 +105,16 @@ impl Exec<'_> {
     {
         let slot = |x: Ctx| self.ctx.slots.get(x as usize).copied().unwrap_or(0);
         let (source, controller) = (slot(Ctx::Source), slot(Ctx::Controller) as u8);
+        // CR 603.12, 107.1b: the amount the row carries, named by a register.
+        let amount = if arg & (delayed::PART | delayed::AMOUNT) == delayed::PART | delayed::AMOUNT {
+            let at = usize::from(arg >> delayed::AMOUNT_SHIFT & 7);
+            self.regs.r.get(at).copied().unwrap_or(0)
+        } else {
+            0
+        };
         let routine = if arg & delayed::PART != 0 {
-            self.program_row(g, arg & !delayed::PART, source, pc)?.0
+            let part = arg & 0xFF;
+            self.program_row(g, part, source, pc)?.0
         } else {
             arg
         };
@@ -112,7 +122,7 @@ impl Exec<'_> {
             let op = gx_prog::op::Opcode::Reflex;
             return Err(ExecError::Operand { pc, op });
         }
-        trigger::reflexive::<J, L, G>(g, d, log, source, routine, controller)
+        trigger::reflexive_with::<J, L, G>(g, d, log, source, routine, controller, amount)
             .map_err(|e| refused(pc, e))
     }
 

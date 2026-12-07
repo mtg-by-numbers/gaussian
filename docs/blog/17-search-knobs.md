@@ -1,6 +1,6 @@
 # What makes the search fast
 
-*Building a bot · part 5 of 14*
+*Building a bot · part 5 of 16*
 
 A search bot thinks by playing the game forward in its head, many times, before it moves.
 `gx-search` has about a dozen settings, its knobs, that decide how much of that imagined

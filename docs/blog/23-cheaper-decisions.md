@@ -1,6 +1,6 @@
 # Cheaper decisions, same games
 
-*Building a bot · part 11 of 14 · Cheaper decisions, same games, part 1 of 3*
+*Building a bot · part 11 of 16 · Cheaper decisions, same games, part 1 of 3*
 
 A bot that learns by playing itself is only as fast as the engine under it, and the engine's
 unit of work is the decision: every time a seat must choose, the engine works out the legal

@@ -49,7 +49,7 @@ fn sorcery(targets: Vec<Target>) -> Card {
                 Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
                 Effect::Destroy(ObjSet::One(ObjRef::Target(1))),
             ],
-            divided: None,
+            ..Default::default()
         })],
     }
 }
@@ -149,7 +149,9 @@ fn a_fifth_or_later_target_cannot_be_named() {
 }
 
 /// A site whose engine does not fill the earlier targets refuses, whatever the
-/// index: `compile` fills none, and a routine's filter operand fills none yet.
+/// index: `compile` fills none. A routine's filter operand ([`compile_x`]) fills
+/// them from the resolving object (CR 608.2b), so "each other than target 0"
+/// compiles there to the `TARGET_REF` atom.
 #[test]
 fn a_site_that_fills_no_targets_refuses() {
     let f = another(0);
@@ -158,8 +160,48 @@ fn a_site_that_fills_no_targets_refuses() {
         let r = gx_compile::filter::compile(&f, site, &st);
         assert_eq!(r.err().as_deref(), Some(SITE), "{site:?}");
     }
-    assert_eq!(
-        compile_x(&f, Site::Routine, &st).err().as_deref(),
-        Some(SITE)
+    let pf = compile_x(&f, Site::Routine, &st).expect("a routine reads the targets");
+    assert_ne!(pf.needs & needs::TARGETS, 0);
+    let atoms = &pf.atoms[..usize::from(pf.atoms_n)];
+    assert!(
+        atoms
+            .iter()
+            .any(|x| (x.kind, x.cmp, x.value) == (atom::TARGET_REF, cmp::NE, 0)),
+        "{atoms:?}"
     );
+    // A fifth target still cannot be read back.
+    assert_eq!(
+        compile_x(&another(4), Site::Routine, &st).err().as_deref(),
+        Some(SAME)
+    );
+}
+
+/// "Its controller sacrifices a land other than it" (CR 115.3, 701.21a): a
+/// sacrifice over a set that excludes target 0 compiles, the choice's filter
+/// reading the resolving object's target.
+#[test]
+fn a_sacrifice_set_that_excludes_a_target_compiles() {
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Permanent,
+            Filter::AllOf(vec![Filter::Type(CardType::Land), another(0)]),
+        ]),
+    };
+    let mut card = sorcery(vec![creature(None)]);
+    card.abilities = vec![Ability::Spell(Body {
+        targets: vec![creature(None)],
+        effects: vec![
+            Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
+            Effect::Sacrifice {
+                players: PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Target(0))),
+                set,
+                one: true,
+            },
+        ],
+        divided: None,
+    })];
+    layout::compile(&card, &Subtypes::default()).expect("compiles");
 }

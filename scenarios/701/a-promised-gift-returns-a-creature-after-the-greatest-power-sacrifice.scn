@@ -1,0 +1,47 @@
+# Four seats. The same real instant (Oracle id
+# b548578c-4910-402c-8e78-498924e0a9be) with its gift promised to p3: p3 draws
+# a card (CR 702.174e), p2 sacrifices the one creature with the greatest power
+# among those p2 controls (CR 701.21a), and the promised gift returns the
+# targeted creature card from p1's graveyard to p1's hand (promised).
+scenario a-promised-gift-returns-a-creature-after-the-greatest-power-sacrifice
+cites 701.21a 702.174e
+source cr-rule 701.21a
+seats 4
+format commander
+tag cast gift sacrifice oracle
+def "Dusk Gift" oracle b548578c-4910-402c-8e78-498924e0a9be
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Big Myr" oracle c53ba31a-ba27-4e17-9a92-311acb1cab29
+
+[setup]
+card p1 hand "Dusk Gift" as @gift
+mana p1 {1}{B}{B}
+card p1 graveyard "Plain Bear" as @corpse
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Big Myr" as @myr
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift gift p3 target p2 target @corpse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @myr
+
+[expect]
+zone @myr graveyard
+zone @bear battlefield
+zone @corpse hand
+zone @gift graveyard
+count p3 hand 1

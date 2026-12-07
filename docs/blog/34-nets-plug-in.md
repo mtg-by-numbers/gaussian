@@ -1,6 +1,6 @@
 # Nets that plug in: the interface, what goes in, and how it is mixed
 
-*Building a bot · part 14 of 15*
+*Building a bot · part 14 of 16*
 
 So far the search bot has judged every position it stops at with a handful of hand-written
 counts: life, cards in hand, permanents on the battlefield. A learned net could judge better,

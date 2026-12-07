@@ -1,6 +1,6 @@
 # Cheaper decisions, same games, part 3
 
-*Building a bot · part 13 of 14 · Cheaper decisions, same games, part 3 of 3*
+*Building a bot · part 13 of 16 · Cheaper decisions, same games, part 3 of 3*
 
 A bot that searches plays the same game thousands of times in its head before it moves, so
 every instruction the engine spends on a decision is paid again and again. This series is

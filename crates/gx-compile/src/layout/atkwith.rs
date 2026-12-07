@@ -19,9 +19,12 @@
 //! matching attackers join the first as one group (CR 508.3a, 603.2c), and
 //! with fewer than `min` of them the row does not match at all.
 //!
-//! Refused: an intervening "if" or a turn limit beside it (the row has one
-//! condition), a batch around it, and "this" or "another" among the
-//! attackers.
+//! An intervening "if" stands in the row's count when the declaration needs
+//! one attacker of any kind ("whenever you attack, if ..."): the event
+//! itself is that count (CR 508.3a). Refused: an intervening "if" beside a
+//! count of two or more or an attackers filter, or beside a turn limit (the
+//! row has one condition), a batch around it, and "this" or "another" among
+//! the attackers.
 
 use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::{Filter, Zone};
@@ -42,7 +45,12 @@ pub(super) fn cond(
     let TriggerEvent::AttacksWith { attackers, min, .. } = ev else {
         return Ok(got);
     };
-    if got.0.kind != cond::NONE || got.1 != 0 {
+    // CR 508.3a: with no filter a declaration of one attacker is any
+    // declaration, so the row's own count would always hold and the
+    // intervening "if" may stand in its place.
+    let own = got.0.kind != cond::NONE;
+    let lone = *min <= 1 && matches!(attackers, Filter::Any);
+    if (own || got.1 != 0) && !(own && got.1 == 0 && lone) {
         return Err("engine:attacks with an intervening if".into());
     }
     if bits & this::BATCH != 0 {
@@ -50,6 +58,14 @@ pub(super) fn cond(
     }
     if bits & this::RELATION_MASK != this::ANY {
         return Err("engine:attacks with this".into());
+    }
+    if own {
+        let batch = if crate::toggle::on("attacks-with-counts-every-attacker") {
+            0
+        } else {
+            this::BATCH
+        };
+        return Ok((got.0, batch));
     }
     let counted = Filter::AllOf(vec![
         Filter::Zone(Zone::Battlefield),

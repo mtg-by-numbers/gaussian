@@ -34,7 +34,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 703.4h | Choose the player to attack in some multiplayer games | `gx-core::control::combat` beginning of combat op | `frame` | n/a: every attacker picks |
 | 703.4i | Declare attackers | `gx-core::control::combat` | `frame` | follows; gx follows (1 scn) |
 | 703.4j | Declare blockers | `gx-core::control::combat` | `frame` | follows; gx follows (1 scn) |
-| 703.4k | Assign combat damage in APNAP order | `gx-core::control::combat` `CombatDamage` frame | `frame` | follows; gx unbuilt |
+| 703.4k | Assign combat damage in APNAP order | `gx-core::control::combat` `CombatDamage` frame | `frame` | follows; gx n/a: `scenarios/unobservable.txt`, only the attacking seat divides damage (one blocker blocks one attacker), so the APNAP order cannot be seen; reopen when blocking several attackers lands (#2391) |
 | 703.4m | Deal all combat damage at once | `gx-core::control::combat` one damage event batch | `frame` | follows; gx follows (1 scn) |
 | 703.4n | Discard to maximum hand size in cleanup | `gx-core::control::step` cleanup entry op | `frame` | follows; gx follows (1 scn) |
 | 703.4p | Remove damage, end "this turn" effects | `gx-core::control::step` cleanup entry op | `frame` | follows; gx follows (1 scn) |

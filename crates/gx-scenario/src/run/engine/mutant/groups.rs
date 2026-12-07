@@ -86,7 +86,7 @@ groups! {
     m1_t2::M1T2 + HOMES + SCOPED + PLAN,
     m1_t3::M1T3 + HOMES + SCOPED + PLAN + POINTS,
     m1_t4::M1T4 + HOMES + SCOPED + PLAN + POINTS,
-    m1_t5::M1T5 + HOMES + SCOPED + PLAN,
+    m1_t5::M1T5 + HOMES + SCOPED + PLAN + POINTS,
     m1_t7::M1T7 + HOMES + SCOPED + PLAN,
     m1_t8::M1T8 + HOMES + SCOPED + PLAN,
     m1_t10::M1T10 + HOMES + SCOPED + PLAN,
@@ -228,6 +228,7 @@ groups! {
     eng_search_any::EngSearchAny + HOMES + SCOPED + POINTS,
     eng_once_ever::EngOnceEver + HOMES + SCOPED + POINTS,
     eng_dmg_group::EngDmgGroup + HOMES + SCOPED + POINTS,
+    eng_step_host::EngStepHost + HOMES + SCOPED + POINTS,
     eng_paid_mv::EngPaidMv + HOMES + SCOPED + POINTS,
     eng_paid_record::EngPaidRecord + HOMES + SCOPED + POINTS,
     rules_scn_107_115b::RulesScn107b + HOMES + SCOPED + POINTS,
@@ -238,4 +239,5 @@ groups! {
     eng_renown::EngRenown + HOMES + SCOPED + POINTS,
     eng_lki_host::EngLkiHost + HOMES + SCOPED + POINTS,
     eng_source_pick::EngSourcePick + HOMES + SCOPED + POINTS,
+    eng_resolving_targets::EngResolvingTargets + HOMES + SCOPED + POINTS,
 }

@@ -80,8 +80,9 @@ A `[[seat]]` names its policy, one per seat. Four seats may name four different 
 - `search` is a seat that runs `gx-search` (below, "Search settings"); its unsearched decisions
   are the bench world's policy.
 
-Continuous mode plays `commander` and `uniform` only: a `[[table]]` that names a registry bot or
-a search seat is refused. A runner of your own passes its own `Policies` to `RunFile::read` and
+Continuous mode plays `commander`, `uniform` and the registry bots (a table's `seats`), and reads
+`[game] autopay` (a bot that needs it is refused without it; `[game] seats` stays 4); a search
+seat is refused. A bad game's `repro.toml` carries the four seats and the `[game]` table. A runner of your own passes its own `Policies` to `RunFile::read` and
 `execute`; the `play` command seats `Policies::builtin()`.
 
 ## Match keys
@@ -152,20 +153,21 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `cpuct` | `CPUCT` | PUCT's exploration constant, applied after each node's values are rescaled to their span; stored in Q16; the flat strategy ignores it | `1.25` | built |
 | `stop_early` | `StopEarly` | The exact gap stop: the tree ends once the most-visited root edge leads the runner-up by more visits than remain, so no simulation left could change the choice (`Config::stop_early`); the flat strategy ignores it | `true` | built |
 | `diverge_siblings` | none (gorge keeps one child per key path) | A world that reaches a point whose `(seat, kind)` differs from an edge's child adds a sibling child under that edge, so its value reaches the edge's Q instead of counting a visit the edge never sees (`Config::diverge_siblings`); `false` is the single-child rule; the flat strategy ignores it | `true` | built |
-| `max_n` | `MaxN` | Each opponent's node maximises its own entry of the value vector. The tree is always max-n; `false` (paranoid) is not built | `true` | built (`true` only) |
+| `max_n` | `MaxN` | Each opponent's node maximises its own entry of the value vector (`true`, max-n); `false` makes each opponent's node minimise the searching seat's entry instead (paranoid; `Config::max_n`) | `true` | built |
 | `leaf_settle` | none | Where a leaf's stack has to be before the leaf is scored: `"none"` scores it where the walk stopped, `"stack"` answers the base policy until a decision is posed with an empty stack, `"turn"` until the turn number changes, `"turns:N"` (N 1 to 8, the turn horizon, article 26) until N turn boundaries are crossed, under `settle_cap` instead of the walk cap (`Config::leaf_settle`); the base policy answers every decision, so it costs decisions per simulation (+30% walked for `"stack"`, measured at ce54e8c07f; about 2.0x the `"stack"` control's cost at `"turns:1"` and 3.1x at `"turns:2"`, article 26, measured at c50287226). A pair tree arm writes `-turns<N>` in `-settle`'s place | `"stack"` (SRCH-FLIP2, D26) | built |
 | `settle_cap` | none | Decisions a `"turns:N"` settle answers per boundary, so N times this in all, before the leaf is scored where it stopped (`Config::settle_cap`); every other `leaf_settle` mode spends what the walk cap left, and ignores it | `160` | built |
 | `leaf_weights` | none | The leaf's weight row, five integers in -99..=99: life, cards in hand, permanents, their power plus toughness, commander damage, and an optional sixth, a spell on the stack (`gx_search::sim::leaf::Weights`, `Config::leaf`). `[1, 2, 3, 1, -2]` with `leaf_mana = 3` is the played leaf (the default), `[1, 2, 1, 1, -2]` with `leaf_mana = 0` the plain one; any other row is an experiment arm. A row written here keeps `leaf_mana`, so a row written alone weighs mana sources 3 (write `leaf_mana = 0` for the row as it was measured before the leaf-mana flip). A pair arm's `-w` row (`search-tree-100-w1.2.1.1.2`) is a whole row and weighs mana sources 0 | `[1, 2, 3, 1, -2]` | built |
 | `leaf_mana` | none | The leaf row's weight, -99..=99, on each seat's mana sources (C38a): the battlefield objects it controls that are lands after layer 4, or face up with a mana ability printed on the card's main face (CR 305.6, 605.1a, 708.2), tapped or not, counted to at most 10 (`gx_search::sim::leaf::{mana_source, MANA_CAP}`). A land played is then worth `3 + leaf_mana` against `2` in hand. The default since the leaf-mana flip (owner 12-06; `search-tree-25` against three `hbot` seats, 400 games an arm, paired over seed blocks: +0.088 [+0.037, +0.138] win share on seeds 1,001,201..1,001,300 and +0.063 [+0.013, +0.113] on 1,001,301..1,001,400 over `leaf_mana = 0`, at +23% searches a game); `0` is the leaf before it. Not `"mix"`'s: there `signals` lists `"mana"` and `weights` weighs it, and only the default is accepted. Off its default the label part is the row's, `leaf_weights=1.2.3.1.-2.0.<mana>` | `3` | built |
 | `opponent_nodes` | `OpponentNodes` | Opponents' searched points are tree nodes (max-n). `false` lets the base policy answer the opponents, so every expansion is the searching seat's (`Config::opponent_nodes`); the flat strategy ignores it | `true` | built |
 | `opponent_limit` | none | Candidates an opponent's node keeps, 1 to 6, the base answer first (`Config::opponent_limit`); `1` makes an opponent's point a single-candidate point the walk plays without a node | `6` | built |
+| `opponent_focus` | none | Which opponents get tree nodes when `opponent_nodes` is `true`: `"all"` every opponent, `"leader"` only the leading live opponent by root value share, the others answered by the base policy (`Config::opponent_focus`); the flat strategy ignores it | `"all"` | built |
 | `skip_pass` | `SkipPass` | A priority point outside a main phase with an empty stack where the base policy passes is not searched: the walk plays the pass, in the tree and the flat strategy alike (`Config::skip_pass`, `sim::walk::skippable`); the root is never skipped | `false` | built |
 | `land_first` | none | A priority point where the base policy plays a land is not searched: the land is played, at the root and below it (`Config::land_first`, `sim::walk::land_first`); the flat strategy ignores it | `false` | built |
 | `fpu` | `FPU` | First-play urgency: an unvisited edge reads its node's mean minus `fpu`; today the reduction is zero | `0.0` | reserved |
 | `payment_plans` | `PaymentPlans` | Payment plans per cast searched as their own macro edges (owner 12-04, `Config::payment_plans`), 1 to 3: the engine's plan is the cast's own edge, and `2` or `3` add one or two alternative plans beside it; `0` and `1` leave mana to the base policy | `1` | built |
 | `rollout_random` | none | The walk's policies draw from their per-simulation seed. Today `Fixed` and `Heuristic` ignore the seed `reset` passes, so two simulations of one world walk the same line | `false` | reserved |
 | `dedupe_rollouts` | none | A simulation whose world and line repeat an earlier one is counted once | `false` | reserved |
-| `node_cache` | `NodeCache` | Tree nodes whose engine state is kept, so a simulation resumes there; cost only, never the choice | `0` | reserved |
+| `node_cache` | `NodeCache` | Snapshot slots of a search: a simulation in a held world resumes from the deepest state an earlier one saved on its path instead of replaying from the root; cost only, never the choice; armed only with `world_seeds` and `worlds` in 1 to 64 (`Config::node_cache`); `0` is off | `0` | built |
 | `tt` | none (`NodeCache` is a different cache) | A transposition table at tree nodes: one entry per position, however it was reached (`Config::tt`); also a key of a hosted search seat | `Config::DEFAULT.tt` (`false`) | built |
 | `tt_entries` | none | The table's entries, with `tt` | `4096` | reserved |
 | `edge_state` | none | A public-state digest in edge keys (`Config::edge_state`); the default is `Config::DEFAULT`'s, and `false` is a different arm, named in the row's label; also a key of a hosted search seat | `Config::DEFAULT.edge_state` (`true`) | built |
@@ -295,5 +297,5 @@ None is wired into CI. Output lands in `runs/out/` (ignored by git).
 `[run] mode = "continuous"` plays forever from a cursor instead of one seed range. It takes
 `batch`, `cursor`, `evidence`, `evidence_max_mb`, `rebase_seeds`, `replay_every` and
 `[[table]]` entries (each: `name`, `decks`, `lists`, `standins`, `orders`, `seats`) in place of
-`decks`, `seeds` and `[[seat]]`. Every path is relative to `GX_SOAK_DIR`, and the runner
-refuses to start without it. `[expect]` adds `replay_mismatches`. See `continuous.toml`.
+`decks`, `seeds` and `[[seat]]`. Every path is relative to `GX_SOAK_DIR` (or `--soak-dir DIR`), and the runner
+refuses to start without one. `[expect]` adds `replay_mismatches`. See `continuous.toml`.

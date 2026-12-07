@@ -20,10 +20,10 @@
 //! A card-type restriction outside that set, riders on spending (`shape:mana
 //! when spent`), mana that lasts past its step (`shape:mana persists`), the
 //! creature type its source chose (`shape:mana restriction chosen type`), a
-//! choice of other than the five colours, and a colour with a card-type
-//! restriction are each refused by their own name; a fixed colour with a
-//! subtype restriction lowers, since the colour identity reads the
-//! production (`gx-compile` `layout::produced`).
+//! choice of other than the five colours, and the colour its source chose are
+//! each refused by their own name; a fixed colour lowers with any restriction,
+//! since the colour identity reads the production (`gx-compile`
+//! `layout::produced`).
 //!
 //! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
 //! `super::families::key`).
@@ -49,7 +49,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/6";
+pub const VERSION: &str = "mana/7";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -258,6 +258,7 @@ fn clause(
     spell: &mut Use,
     ability: &mut Use,
     subtype: &mut Option<String>,
+    ability_sub: &mut Option<String>,
 ) -> Result<(), Refusal> {
     let Some([(k, a)]) = c.obj() else {
         return Err(shape("mana restriction"));
@@ -277,6 +278,18 @@ fn clause(
             }
             None => (&mut *spell, filter_use(a)?),
         },
+        // "activate an ability of an Angel" (CR 205.3, 106.6): the source's
+        // subtype, valid only beside the same subtype's spells (`restriction`).
+        "ActivateAbility" if kind(field(a, "sources")) == Some("Subtype") => {
+            let Some(name) = args(field(a, "sources")).str() else {
+                return Err(shape("mana restriction filter"));
+            };
+            if ability_sub.is_some() {
+                return Err(shape("mana restriction"));
+            }
+            *ability_sub = Some(name.to_owned());
+            return Ok(());
+        }
         "ActivateAbility" => (&mut *ability, filter_use(field(a, "sources"))?),
         "Persists" => return Err(shape("mana persists")),
         "WhenSpent" | "SpentOn" | "SpentGives" => return Err(shape("mana when spent")),
@@ -323,19 +336,26 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     }
     let (mut spell, mut ability) = (Use::None, Use::None);
-    let mut subtype = None;
+    let (mut subtype, mut ability_sub) = (None, None);
     let clauses = match r.get("Either").and_then(Value::arr) {
         Some(cs) => cs,
         None => std::slice::from_ref(r),
     };
     let lowered = clauses
         .iter()
-        .try_for_each(|c| clause(c, &mut spell, &mut ability, &mut subtype))
-        .and_then(|()| mana_of(field(a, "mana"), subtype.is_some()))
+        .try_for_each(|c| clause(c, &mut spell, &mut ability, &mut subtype, &mut ability_sub))
+        .and_then(|()| mana_of(field(a, "mana")))
         .and_then(|mana| {
             // A subtype class and an ability class are two restrictions: the
             // compiled unit's one class word cannot carry both (CR 106.6a).
             if subtype.is_some() && ability != Use::None {
+                return Err(shape("mana restriction"));
+            }
+            // An ability of a subtype's sources goes with the spells of that
+            // same subtype alone: any spell of it, no other use (CR 106.6).
+            if ability_sub.is_some()
+                && (ability_sub != subtype || spell != Use::Any || ability != Use::None)
+            {
                 return Err(shape("mana restriction"));
             }
             // Nothing allowed is mana no spell or ability could use.
@@ -347,6 +367,7 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
                 spell,
                 ability,
                 spell_subtype: subtype,
+                ability_subtype: ability_sub,
             })))
         });
     Some(lowered)
@@ -398,20 +419,17 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
 /// The units a restricted production adds. A choice of one of the five
 /// colours is `Mana::Any`, which the compile splits into one ability per
 /// colour (CR 106.1, 605.1a); any other choice is refused. A colour is
-/// refused unless the restriction names a spell subtype (CR 106.6): a colour
-/// is a printed symbol its card's colour identity reads (CR 903.4), which
+/// refused; a fixed colour lowers with any restriction (CR 106.6): it is a
+/// printed symbol its card's colour identity reads (CR 903.4), which
 /// `gx-compile` `layout::produced` reads from `AddManaMore`; "any colour"
-/// prints none.
-fn mana_of(m: &Value, subtype: bool) -> Result<Vec<(Mana, u8)>, Refusal> {
+/// prints none. The colour its source chose is refused.
+fn mana_of(m: &Value) -> Result<Vec<(Mana, u8)>, Refusal> {
     const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
     match prod(m, 1)? {
         Prod::Choice(colours, n) if colours == FIVE => Ok(vec![(Mana::Any, n)]),
         Prod::Choice(..) => Err(shape("mana restricted choice")),
         Prod::Counted(..) => Err(shape("mana counted restriction")),
         Prod::Fixed(v) if v.iter().any(|(c, _)| *c == Mana::Chosen) => {
-            Err(shape("mana restricted colour"))
-        }
-        Prod::Fixed(v) if !subtype && v.iter().any(|(c, _)| *c != Mana::C) => {
             Err(shape("mana restricted colour"))
         }
         Prod::Fixed(v) => Ok(v),

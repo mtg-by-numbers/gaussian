@@ -105,20 +105,22 @@ Every model was trained for 4 epochs (`batch_size=256`, AdamW + cosine decay) on
 ## 5. Exact Reproduction Commands (Remote 4-vCPU Runner)
 
 ```bash
+# PROBE: a checkout of the offline architecture probe (the exporter crate and bench.py),
+# kept outside this repository; RUNS: the run directory holding the self-play iterations.
 # 1. Build Rust offline rows/3 + CardFacts + aux exporter
-cd ~/nets-loop/arch-probe/exporter
+cd "$PROBE/exporter"
 taskset -c 0-3 env CARGO_BUILD_JOBS=4 cargo build --release
 
 # 2. Export strictly seed-disjoint train (iter0..iter3, seeds 1..256) & OOS eval (iter4, seeds 257..320)
-export GX_ORACLE_DIR=~/.cache/gaussian/oracle-grammar/faces-oracle-20261126100203-s239-g0.18.0-r4
-taskset -c 0-3 ./target/release/arch-exporter ~/nets-loop/arch-probe/data/train 8 \
-  ~/nets-loop/gaussian/target/run5/iter{0,1,2,3}/gen.gxtrain
-taskset -c 0-3 ./target/release/arch-exporter ~/nets-loop/arch-probe/data/eval 8 \
-  ~/nets-loop/gaussian/target/run5/iter4/gen.gxtrain
+export GX_ORACLE_DIR="$GAUSSIAN/.cards/oracle-grammar"   # GAUSSIAN: this checkout; the pinned release (crates/gx-front/src/ogram.rs)
+taskset -c 0-3 ./target/release/arch-exporter "$PROBE"/data/train 8 \
+  "$RUNS"/iter{0,1,2,3}/gen.gxtrain
+taskset -c 0-3 ./target/release/arch-exporter "$PROBE"/data/eval 8 \
+  "$RUNS"/iter4/gen.gxtrain
 
 # 3. Reproduce baseline (M0b) and the two promoted winners (M4e & M4b)
-PY=~/nets-loop/arch-probe/venv/bin/python
-BENCH=~/nets-loop/arch-probe/bench.py
+PY="$PROBE/venv/bin/python"
+BENCH="$PROBE/bench.py"
 RUN="taskset -c 0-3 env OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 $PY $BENCH"
 
 # Baseline M0b (mlp/1 32/64, rows/2)

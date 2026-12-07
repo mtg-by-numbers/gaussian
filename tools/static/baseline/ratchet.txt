@@ -2,5 +2,3 @@
 # Remove a line when its violation goes; never add one (fix the code instead).
 allow:too_many_arguments	gx-core	crates/gx-core/src/exec.rs	Exec::step
 complexity:too_many_lines	gx-core	crates/gx-core/src/exec.rs	Exec::step
-panic:indexing_slicing	gx-state	crates/gx-state/src/store.rs	Store::obj
-panic:indexing_slicing	gx-state	crates/gx-state/src/store.rs	resolve

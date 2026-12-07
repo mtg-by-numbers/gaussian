@@ -101,7 +101,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "aura" | "equipment" | "equip" MANA
            | "colour" COLOUR+ | "protection" COLOUR+ | "mana-choice" COLOUR+
            | "chooses-colour"
-           | "spend-only-subtype" STR
+           | "spend-only-subtype" STR | "spend-only-subtype-ability" STR
            | "landwalk" BASIC
            | "subtype" NAME | "static" SUBOP NAME SCOPE
            | "static" ("pump" "+P/+T" | "grant" KEYWORD) SCOPE
@@ -189,7 +189,7 @@ one event batch (`BATCH_OPEN` to `BATCH_CLOSE`, [03](03-events-journal.md)).
 `cast @h` answers the priority decision with that cast, then each decision the
 cast poses, in the order the Cast frame poses them whatever the order of the
 pairs: each `mode N` (a several-mode spell takes one per mode, and `mode done`
-ends its choice before its most) and `x N` (601.2b), each `target SEAT|@h` (601.2c), `divide A B
+ends its choice before its most) and `x N` (601.2b), each `target SEAT|@h` (601.2c; `target done` leaves the rest of an "up to" word unchosen), `divide A B
 ...` (one share per target, the last included, 601.2d), and `pay @h [N]` for
 each mana ability, ability N of `@h` (default 0), activated in the mana window
 (601.2g, 605.3a). When the window still offers `DONE` after the last `pay`, the
@@ -343,7 +343,8 @@ so the player chooses the colour by choosing the ability (106.1, 605.1a; 05
 its unit carries the subtype's class, `64 + k` for the subtype's place among
 the scenario's `spend-only-subtype` names, which the engine reads through
 `Program::mana_subtypes`, so it pays a spell of that subtype and never an
-ability. The setup
+ability; `spend-only-subtype-ability "S"` is the same with the entry flagged
+`MANA_SUB_ABILITY`, so it also pays an ability whose source has subtype `S`. The setup
 flag `attached @h` attaches the card to a permanent bound on an earlier line
 through an `Attach` event (701.3a); `attached @a @h` holds when the card `@a` is
 now attached to `@h`'s live object, `unattached @a` when it is attached to

@@ -326,12 +326,14 @@ fn rows_2_writes_what_the_view_says_on_real_games() {
     }
 }
 
-/// Seed 54 loses a seat on turn 45; `rows/2` passes the kit at eight
-/// positions after, its `chars` rebuilt for every permutation.
+/// Under this file's driver, seed 3 loses a seat on turn 59 (seed 54, the
+/// `rows/1` conformance seed, loses none by turn 80 here); `rows/2` passes
+/// the kit at eight positions after, its `chars` rebuilt for every
+/// permutation.
 #[test]
 fn rows_2_passes_the_kit_after_a_seat_has_left() {
     let Some(c) = load() else { return };
-    let ((mut w, d), mut n, mut samples) = (Game::start(&c, 54), 0u64, 0);
+    let ((mut w, d), mut n, mut samples) = (Game::start(&c, 3), 0u64, 0);
     let (mut kd, mut kx) = (Box::new(Dv::ZERO), Box::new(Scratch::ZERO));
     let mut o = Outcome::Decision(d);
     while let (Outcome::Decision(d), true) = (o, samples < 8 && w.turn() <= 80) {

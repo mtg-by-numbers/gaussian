@@ -55,6 +55,7 @@ fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
         spell,
         ability,
         spell_subtype: None,
+        ability_subtype: None,
     }))
 }
 
@@ -66,6 +67,7 @@ fn more_sub(mana: &[(Mana, u8)], subtype: &str) -> Effect {
         spell: Use::Any,
         ability: Use::None,
         spell_subtype: Some(subtype.to_owned()),
+        ability_subtype: None,
     }))
 }
 
@@ -185,6 +187,26 @@ fn a_restriction_of_the_set_lowers() {
     );
 }
 
+/// CR 106.6, 903.4: "{T}: add {R}. Spend this mana only to cast a creature
+/// spell" lowers: a fixed colour with a card-type restriction (the colour
+/// identity reads the production, `gx-compile` `layout::produced`).
+#[test]
+fn a_fixed_colour_with_a_card_type_restriction_lowers() {
+    assert_eq!(
+        lower(&amount("Red", 1), &cast(CREATURE)),
+        Ok(more(&[(Mana::R, 1)], Use::Creature, Use::None))
+    );
+    let either = format!(
+        r#"{{"Either":[{},{}]}}"#,
+        cast(ARTIFACT),
+        activate(r#"{"kind":"Any"}"#)
+    );
+    assert_eq!(
+        lower(&amount("Blue", 1), &either),
+        Ok(more(&[(Mana::U, 1)], Use::Artifact, Use::Any))
+    );
+}
+
 /// CR 106.6, 205.3: "spend this mana only to cast an Angel spell" is any
 /// spell of that subtype, whichever card types it has; the subtype travels to
 /// the compile, which numbers its class. A fixed colour is allowed with it
@@ -243,12 +265,8 @@ fn a_restriction_outside_the_set_refuses_by_name() {
         lower(&two, r#"{"Persists":"EndOfTurn"}"#),
         Err("shape:mana persists".into())
     );
-    // A colour is a printed symbol the colour identity reads; a choice of
-    // other than the five colours has no ability per type to carry the class.
-    assert_eq!(
-        lower(&amount("Red", 2), &cast(CREATURE)),
-        Err("shape:mana restricted colour".into())
-    );
+    // A choice of other than the five colours has no ability per type to
+    // carry the class.
     let two_colours = format!(
         r#"{{"ChooseOne":[{},{}]}}"#,
         amount("White", 1),
@@ -273,6 +291,7 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
         spell: Use::Creature,
         ability: Use::None,
         spell_subtype: Some("Dragon".to_owned()),
+        ability_subtype: None,
     }));
     assert_eq!(lower(&any_colour(), &cast(&creature_dragon)), Ok(want));
     // The order of the two conditions is not read.
@@ -396,4 +415,30 @@ fn a_repeated_choice_of_zero_mana_refuses() {
     );
     let overflow = repeat("Once", &constant(200), &overflow_choice);
     assert_eq!(lower(&overflow, "null"), Err("shape:mana amount".into()));
+}
+
+/// CR 106.6, 205.3: "cast an Angel spell or activate an ability of an Angel"
+/// names one subtype twice and lowers to both halves of it; two different
+/// subtypes, a lone ability subtype and a subtype beside a card-type use refuse.
+#[test]
+fn a_spell_subtype_or_its_sources_ability_lowers_both_halves() {
+    let angel = r#"{"kind":"Subtype","args":"Angel"}"#;
+    let soldier = r#"{"kind":"Subtype","args":"Soldier"}"#;
+    let two = amount("Colorless", 2);
+    let either = |a: &str, b: &str| format!(r#"{{"Either":[{},{}]}}"#, cast(a), activate(b));
+    let mut want = more_sub(&[(Mana::C, 2)], "Angel");
+    if let Effect::AddManaMore(m) = &mut want {
+        m.ability_subtype = Some("Angel".to_owned());
+    }
+    assert_eq!(lower(&two, &either(angel, angel)), Ok(want));
+    assert_eq!(
+        lower(&two, &either(angel, soldier)),
+        Err("shape:mana restriction".into())
+    );
+    assert_eq!(
+        lower(&two, &activate(angel)),
+        Err("shape:mana restriction".into())
+    );
+    let both = format!(r#"{{"Either":[{},{}]}}"#, cast(angel), activate(CREATURE));
+    assert_eq!(lower(&two, &both), Err("shape:mana restriction".into()));
 }

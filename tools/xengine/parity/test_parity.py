@@ -705,6 +705,21 @@ class I16BoundExclusion(unittest.TestCase):
         res = parity.compare_game(self._game(32766, 5, 1), ok_b)
         self.assertEqual(res["status"], "diverged")
 
+    def _life_game(self, life):
+        p = _pack_proj(life0=life)
+        text = (self.HEAD + self.D0 + f"S\t0\t1\t{life & 0xFFFFFFFF:016x}\nP\t0\t1\t{p.hex()}\n"
+                + "E\t0\t0\t1\t1\t1\t0\n")
+        return parity.parse_trace("t.tsv", text)["games"][0]
+
+    def test_both_lives_past_the_bound_are_excluded(self):
+        """Owner A31 a: gaussian stops near -32768, the follower goes on; same seat on both sides."""
+        res = parity.compare_game(self._life_game(-32749), self._life_game(-524270))
+        self.assertEqual((res["status"], res["reason"]), ("excluded", "i16-bound"))
+        # Only one side past the bound, or both above it: an ordinary difference.
+        for a, b in ((-32749, 3), (-5, -7)):
+            res = parity.compare_game(self._life_game(a), self._life_game(b))
+            self.assertEqual(res["status"], "diverged")
+
 
 class FollowAndPayFixtures(unittest.TestCase):
     HEAD = "# engine=a commit=c policy=canon-fixed view=masked start=" + "0" * 64 + " seats=4\n"

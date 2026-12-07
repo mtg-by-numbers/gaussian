@@ -859,9 +859,10 @@ func TestCanonPickListUnlimitedMax(t *testing.T) {
 		t.Fatalf("attackers GroupAdmits: got canon=%d elided=%d, want 1 and 1; trace:\n%s", cAtk.canon, cAtk.elided, bufAtk.String())
 	}
 
-	// Blockers with d.Max == 1 and required first blocker: creature 1 blocks
-	// (elided because BlockMust), then creature 2 must only see ActNoBlock
-	// (elided because d.Max == 1 is reached).
+	// Blockers with d.Max == 1 and required first blocker: DONE is withheld
+	// while creature 1's BlockMust block is admissible, so the first list is two
+	// pairs (posed, the fixed policy takes the first), then d.Max == 1 is reached
+	// and the list holds DONE alone (elided).
 	cBlk, bufBlk := newTestCanonGame(4)
 	dBlk := &decision.Decision{
 		Seq:    1,
@@ -876,8 +877,8 @@ func TestCanonPickListUnlimitedMax(t *testing.T) {
 	}
 	cBlk.blockers(dBlk)
 	_ = cBlk.sink.w.Flush()
-	if cBlk.canon != 0 || cBlk.elided != 2 {
-		t.Fatalf("blockers d.Max==1: got canon=%d elided=%d, want 0 and 2; trace:\n%s", cBlk.canon, cBlk.elided, bufBlk.String())
+	if cBlk.canon != 1 || cBlk.elided != 1 {
+		t.Fatalf("blockers d.Max==1: got canon=%d elided=%d, want 1 and 1; trace:\n%s", cBlk.canon, cBlk.elided, bufBlk.String())
 	}
 }
 

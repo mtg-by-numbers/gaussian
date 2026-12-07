@@ -22,6 +22,7 @@ fn well(subtype: Option<&str>) -> Card {
         spell: Use::Any,
         ability: Use::None,
         spell_subtype: subtype.map(str::to_owned),
+        ability_subtype: None,
     }));
     Card {
         types: vec![CardType::Artifact],
@@ -33,7 +34,7 @@ fn well(subtype: Option<&str>) -> Card {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![more],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -80,6 +81,7 @@ fn a_subtype_with_an_ability_restriction_refuses() {
         spell: Use::Any,
         ability: Use::Creature,
         spell_subtype: Some("Soldier".into()),
+        ability_subtype: None,
     }));
     let mut card = well(Some("Soldier"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -101,6 +103,7 @@ fn a_card_type_restriction_keeps_its_own_class() {
         spell: Use::Creature,
         ability: Use::None,
         spell_subtype: None,
+        ability_subtype: None,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -123,6 +126,7 @@ fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
         spell: Use::Artifact,
         ability: Use::None,
         spell_subtype: Some("Angel".into()),
+        ability_subtype: None,
     }));
     let mut card = well(Some("Angel"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -138,6 +142,7 @@ fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
         spell: Use::None,
         ability: Use::None,
         spell_subtype: None,
+        ability_subtype: None,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -163,6 +168,7 @@ fn any_colour_for_a_creature_spell_of_a_subtype_splits_per_colour() {
         spell: Use::Creature,
         ability: Use::None,
         spell_subtype: Some("Dragon".into()),
+        ability_subtype: None,
     }));
     let mut card = well(Some("Dragon"));
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
@@ -198,10 +204,45 @@ fn any_colour_outside_a_mana_ability_refuses() {
         spell: Use::Creature,
         ability: Use::None,
         spell_subtype: None,
+        ability_subtype: None,
     }));
     let mut card = well(None);
     if let Ability::Activated { body, .. } = &mut card.abilities[0] {
         body.effects = vec![Effect::May(vec![any])];
     }
     assert!(compile(&card, &st).is_err());
+}
+
+/// CR 106.6, 205.3: a subtype that also pays its sources' abilities is a class
+/// of its own (`64 + k`), its list entry flagged `MANA_SUB_ABILITY`; a different
+/// subtype in the two halves refuses.
+#[test]
+fn a_subtype_that_pays_abilities_is_its_own_flagged_class() {
+    let st = Subtypes::default();
+    let with = |spell: &str, ability: &str| {
+        let mut card = well(Some(spell));
+        if let Ability::Activated { body, .. } = &mut card.abilities[0] {
+            body.effects = vec![Effect::AddManaMore(Box::new(ManaMore {
+                mana: vec![(Mana::W, 1)],
+                spell: Use::Any,
+                ability: Use::None,
+                spell_subtype: Some(spell.into()),
+                ability_subtype: Some(ability.into()),
+            }))];
+        }
+        card
+    };
+    let spells = compile(&well(Some("Angel")), &st).expect("spells only");
+    assert_eq!(class(&spells), 64);
+    let both = compile(&with("Angel", "Angel"), &st).expect("spells and abilities");
+    assert_eq!(class(&both), 65, "a place of its own");
+    let again = compile(&with("Angel", "Angel"), &st).expect("again");
+    assert_eq!(class(&again), 65);
+    let ids = st.mana_subtypes().expect("the subtype ids");
+    let angel = st.id("Angel").expect("Angel's id");
+    assert_eq!(ids, [angel, angel | gx_prog::spell::MANA_SUB_ABILITY]);
+    assert_eq!(
+        compile(&with("Angel", "Soldier"), &st).err(),
+        Some("compile:mana ability subtype".to_owned())
+    );
 }

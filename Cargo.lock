@@ -13,13 +13,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "direct-cargo-bazel-deps"
-version = "0.0.1"
-dependencies = [
- "tikv-jemalloc-sys",
-]
-
-[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -265,6 +258,7 @@ name = "gx-train"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+ "gx-bench",
  "gx-encode",
  "gx-infer",
  "gx-log",

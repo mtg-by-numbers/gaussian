@@ -28,7 +28,7 @@ const ACTS: &[(&str, u8)] = &[
     ("PASS", act::PASS), ("KEEP", act::KEEP), ("MULLIGAN", act::MULLIGAN),
     ("PLAY_LAND", act::PLAY_LAND), ("CAST", act::CAST), ("ACTIVATE", act::ACTIVATE),
     ("ORDER", act::ORDER), ("ATTACK", act::ATTACK), ("NO_ATTACK", act::NO_ATTACK),
-    ("BLOCK", act::BLOCK), ("NO_BLOCK", act::NO_BLOCK), ("TARGET", act::TARGET),
+    ("BLOCK", act::BLOCK), ("TARGET", act::TARGET),
     ("MODE", act::MODE), ("NUMBER", act::NUMBER), ("YES", act::YES), ("NO", act::NO),
     ("PICK", act::PICK), ("TOP", act::TOP), ("BOTTOM", act::BOTTOM),
     ("GRAVEYARD", act::GRAVEYARD), ("NEXT_ON_TOP", act::NEXT_ON_TOP), ("ASSIGN", act::ASSIGN),
