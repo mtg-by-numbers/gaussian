@@ -1,0 +1,52 @@
+# "Transformed permanent" means a double-faced permanent on the battlefield with
+# its back face up; one with its front face up is never one, even if its back
+# face was up before (CR 701.27h). Two such permanents are turned over, one
+# once and one twice, and a bonus for "transformed creatures" reaches only the
+# one now showing its back face.
+scenario a-permanent-turned-back-to-its-front-face-is-not-transformed
+cites 701.27h
+source cr-rule 701.27h
+seats 2
+format duel
+tag faces layers
+def "Village Watcher" creature 2/2 back "Night Prowler" layout transforming
+def "Night Prowler" creature 4/4
+def "Turn Rite" sorcery cost {G} target creature does "SET_FACE r0, #0, #0; RET"
+def "Rally Horn" sorcery cost {W} filter "creature transformed" effect pump +1/+1 each eot
+
+[setup]
+card p1 battlefield "Village Watcher" as @once
+card p1 battlefield "Village Watcher" as @twice
+card p1 hand "Turn Rite" as @r1
+card p1 hand "Turn Rite" as @r2
+card p1 hand "Turn Rite" as @r3
+card p1 hand "Rally Horn" as @horn
+mana p1 {G}{G}{G}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r1 target @once
+p1 pass
+p2 pass
+p1 cast @r2 target @twice
+p1 pass
+p2 pass
+p1 cast @r3 target @twice
+p1 pass
+p2 pass
+
+[expect]
+power @once 4
+power @twice 2
+
+[actions]
+p1 cast @horn
+p1 pass
+p2 pass
+
+[expect]
+power @once 5
+power @twice 2

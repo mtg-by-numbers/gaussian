@@ -297,10 +297,10 @@ fn where_of(
         ("attacking-you", _) => Where::AttackingYou,
         ("attacked-you", _) => Where::AttackedYou,
         ("attacking", _) => Where::Attacking,
-        // CR 110.5: the status literal, which only a static scope's `where`
-        // words reach (a quoted filter's own `tapped` word is read earlier).
+        // CR 110.5, 701.27h: status literals (a quoted filter reads `tapped` earlier).
         ("tapped", _) => Where::Tapped,
         ("untapped", _) => Where::Untapped,
+        ("transformed", _) => Where::Transformed,
         ("power<=x", _) => Where::PowerAtMostX,
         ("power<=lands", _) => Where::PowerRead(cmp::LE, Read::Lands),
         ("power<=source", _) => Where::PowerRead(cmp::LE, Read::SourcePower),

@@ -197,6 +197,7 @@ groups! {
     cr_compile_frames_a::CrCompileFramesA + HOMES + SCOPED,
     cr_compile_r8::CrCompileR8 + HOMES + SCOPED,
     eng_frames_b::EngFramesB + HOMES + SCOPED + POINTS,
+    eng_transform::EngTransform + HOMES + SCOPED + POINTS,
     eng_r8::EngR8 + HOMES + SCOPED + POINTS,
     rules_r6::RulesR6 + HOMES + SCOPED + POINTS,
     r6_low::R6Low + HOMES + SCOPED + POINTS,
