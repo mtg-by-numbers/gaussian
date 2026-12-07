@@ -18,6 +18,8 @@ gx-infer = { path = "../gx-infer" }
 gx-simd = { path = "../gx-simd" }
 # The checking allocator the binary installs: export takes the kit's goldens.
 gx-alloc = { path = "../gx-alloc" }
+# Fixed Commander card program for populating rows/3 CardFacts during attn/1 training.
+gx-bench = { path = "../gx-bench" }
 
 [lints]
 workspace = true
