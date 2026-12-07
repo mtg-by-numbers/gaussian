@@ -45,12 +45,18 @@ use crate::{Dims, Level, ShapeError};
 /// Lanes of a dot.
 pub const LANES: usize = 16;
 
-/// Runs kernel `$f` at `$l`: the specification on every level until the x86
-/// tiers land.
+/// Runs kernel `$f` at `$l`: through the x86 tiers, else the specification.
 macro_rules! run {
     ($l:expr, $f:ident($($a:expr),*)) => {{
-        let _ = $l;
-        spec::$f($($a),*)
+        #[cfg(target_arch = "x86_64")]
+        {
+            crate::x86::f32k::$f($l, $($a),*)
+        }
+        #[cfg(not(target_arch = "x86_64"))]
+        {
+            let _ = $l;
+            spec::$f($($a),*)
+        }
     }};
 }
 
