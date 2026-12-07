@@ -1,0 +1,203 @@
+//! `gx-infer::mlp`: `mlp/1`, the exact integer pooled MLP over `rows/2`.
+//!
+//! Design: [blog 24](../../../docs/blog/24-one-interface-for-nets.md)
+//! ("The contract", "The rules a model keeps inside a search"); module map
+//! row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! Activations are `u8` in `0..=127`, weights `i8`, sums `i32`, every kernel
+//! `gx-simd`'s, so a [`gx_simd::Level`] changes speed and never a bit.
+//!
+//! 1. **Front end** ([`front`], version [`FRONT`] reads `rows/2` at its
+//!    pinned hash): game, seat, object and option rows to `u7` features.
+//! 2. **Object layer**: each listed object's 48 features to a 32-wide
+//!    embedding (`OBJ`, `requant`), one `gemm` over every listed object.
+//! 3. **Pools**: embeddings summed per (controller, place group), 27 pools of
+//!    32 (`front::GROUPS`), then `narrow`ed by the net's pool shift; the
+//!    sum over controllers gives three board pools. Order free.
+//! 4. **Seat rows**: each seat row's input (`SEAT_IN` cells): its 20
+//!    features, 4 zero, its own three pools (by its `seat` id), the game's 8
+//!    features, the three board pools (`seat_inputs`).
+//!
+//! The trunk and heads are seat-shared: one function of a seat
+//! row and of what every seat row sees alike, so turning the seat rows turns
+//! the per-seat outputs.
+
+pub mod front;
+
+use crate::mlp::front::{At, GROUPS, OBJECT, PLACES};
+use crate::model::Obs;
+use gx_simd::{Block, Dims, Level, ShapeError, gemm, narrow, pack, packed_len, pool_sum, requant};
+
+/// The front-end version this crate reads: 1, over `rows/2`.
+pub const FRONT: u32 = 1;
+/// The encoder front end [`FRONT`] reads.
+pub const ENCODER: &str = "rows/2";
+/// An object's embedding width.
+pub const EMB: usize = 32;
+/// An object row's features.
+pub const OBJ: usize = OBJECT.len();
+/// A seat row's input to the seat layer.
+pub const SEAT_IN: usize = 224;
+/// Where a seat row's input holds its own pools (after its features and 4
+/// zeros), the game's features, and the board pools (to the end).
+pub const OWN: usize = 24;
+/// Where a seat row's input holds the game's features.
+pub const GAME_AT: usize = OWN + PLACES * EMB;
+/// Where a seat row's input holds the board pools.
+pub const BOARD: usize = GAME_AT + front::GAME.len();
+
+/// One dense layer: `k` inputs to `n` outputs, packed weights, `i32`
+/// biases, and the `requant` that brings its sums back to `u7`.
+#[derive(Clone, Debug)]
+pub struct Dense {
+    /// Inputs, a multiple of 4.
+    pub k: usize,
+    /// Outputs.
+    pub n: usize,
+    w: Vec<Block>,
+    bias: Vec<i32>,
+    /// The `requant` multiplier.
+    pub mult: i32,
+    /// The `requant` shift (a head's own use for a logit layer).
+    pub shift: u8,
+}
+
+impl Dense {
+    /// A layer's bytes in a net file: `n * k` weights (`i8`, output by
+    /// input), `n` biases (`i32`), the multiplier (`i32`), the shift (`u32`),
+    /// little-endian.
+    pub fn bytes(w: &[i8], bias: &[i32], mult: i32, shift: u8) -> Vec<u8> {
+        let mut b: Vec<u8> = w.iter().map(|&v| v as u8).collect();
+        bias.iter()
+            .for_each(|v| b.extend_from_slice(&v.to_le_bytes()));
+        b.extend_from_slice(&mult.to_le_bytes());
+        b.extend_from_slice(&u32::from(shift).to_le_bytes());
+        b
+    }
+
+    /// Reads a layer of `k` inputs and `n` outputs from its bytes
+    /// ([`Dense::bytes`]), refusing a length, a shift past 62, or a bias that
+    /// could leave `i32`.
+    pub fn read(b: &[u8], k: usize, n: usize) -> Result<Dense, &'static str> {
+        if !k.is_multiple_of(4) || b.len() != n * k + 4 * n + 8 {
+            return Err("a dense layer's length is not its shape's");
+        }
+        let (w, rest) = b.split_at(n * k);
+        let w: Vec<i8> = w.iter().map(|&v| v as i8).collect();
+
+        let mut words = rest
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| i32::from_le_bytes(*c));
+        let bias: Vec<i32> = words.by_ref().take(n).collect();
+        let (mult, shift) = (words.next().unwrap_or(0), words.next().unwrap_or(-1));
+        let shift = u8::try_from(shift)
+            .ok()
+            .filter(|&s| s <= 62)
+            .ok_or("a shift past 62")?;
+        let mut packed = vec![Block::ZERO; packed_len(n, k)];
+        pack(&w, n, k, &mut packed).map_err(|_| "a dense layer that does not pack")?;
+        let d = Dense {
+            k,
+            n,
+            w: packed,
+            bias,
+            mult,
+            shift,
+        };
+        d.acc(Level::SCALAR, &[], 0, &mut [])
+            .map_err(|_| "a bias past the i32 bound")?;
+        Ok(d)
+    }
+
+    /// `out` (`m` rows of `n`) = the layer's sums over `x` (`m` rows of `k`).
+    pub fn acc(&self, l: Level, x: &[u8], m: usize, out: &mut [i32]) -> Result<(), ShapeError> {
+        let d = Dims {
+            m,
+            k: self.k,
+            n: self.n,
+        };
+        gemm(l, x, &self.w, &self.bias, d, out)
+    }
+
+    /// The layer's sums into `acc`, then `requant`ed into `out`.
+    pub fn act(
+        &self,
+        l: Level,
+        x: &[u8],
+        m: usize,
+        acc: &mut [i32],
+        out: &mut [u8],
+    ) -> Result<(), ShapeError> {
+        self.acc(l, x, m, acc)?;
+        requant(l, acc, self.mult, self.shift, out)
+    }
+}
+
+/// The board stage's working memory for one observation.
+pub struct Board<'s> {
+    /// Object features: [`OBJ`] per object.
+    pub feats: &'s mut [u8],
+    /// Each object's pool.
+    pub groups: &'s mut [u8],
+    /// The object layer's sums: [`EMB`] per object.
+    pub acc: &'s mut [i32],
+    /// The pools' sums: [`GROUPS`] by [`EMB`].
+    pub pools: &'s mut [i32],
+    /// The board pools' sums: [`PLACES`] by [`EMB`].
+    pub total: &'s mut [i32],
+    /// Out: each listed object's embedding, [`EMB`] each.
+    pub emb: &'s mut [u8],
+    /// Out: the first `m` seat rows' inputs, [`SEAT_IN`] each.
+    pub seat_in: &'s mut [u8],
+}
+
+/// The board stage of observation `x` into `w`: every listed object's
+/// embedding (through layer `obj`), the pools, and the first `m` seat rows'
+/// inputs. `shift` narrows a pool's sums.
+pub fn seat_inputs(
+    l: Level,
+    x: &Obs<'_>,
+    obj: &Dense,
+    shift: u8,
+    m: usize,
+    w: Board<'_>,
+) -> Result<(), ShapeError> {
+    let at = At::default();
+    let n = x.rows.get(2).map_or(0, |&r| usize::from(r));
+    let (feats, groups) = (&mut w.feats[..n * OBJ], &mut w.groups[..n]);
+    front::objects(&at, x, n, feats, groups);
+    let emb = &mut w.emb[..n * EMB];
+    obj.act(l, feats, n, &mut w.acc[..n * EMB], emb)?;
+    pool_sum(l, emb, EMB, groups, &mut w.pools[..GROUPS * EMB])?;
+    let width = PLACES * EMB;
+    w.total.fill(0);
+    for pool in w.pools.as_chunks::<{ PLACES * EMB }>().0 {
+        w.total.iter_mut().zip(pool).for_each(|(t, p)| *t += p);
+    }
+    let mut game_u7 = [0u8; front::GAME.len()];
+    front::game(&at, x, &mut game_u7);
+    let mut board_u7 = [0u8; PLACES * EMB];
+    if m > 0 {
+        narrow(l, w.total, shift, &mut board_u7)?;
+    }
+    for (r, row) in w
+        .seat_in
+        .as_chunks_mut::<SEAT_IN>()
+        .0
+        .iter_mut()
+        .take(m)
+        .enumerate()
+    {
+        row.fill(0);
+        front::seat(&at, x, r, &mut row[..front::SEAT.len()]);
+        if let Some(id) = at.id(x, r) {
+            let own = &w.pools[id * width..(id + 1) * width];
+            narrow(l, own, shift, &mut row[OWN..GAME_AT])?;
+        }
+        row[GAME_AT..BOARD].copy_from_slice(&game_u7);
+        row[BOARD..].copy_from_slice(&board_u7);
+    }
+    Ok(())
+}
