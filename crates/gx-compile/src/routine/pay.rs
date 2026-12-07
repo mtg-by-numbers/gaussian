@@ -153,7 +153,7 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::PayLife(v) if crate::layout::parts::is_half_life(v) => {
             crate::layout::parts::leg(part, st)?
         }
-        CostPart::PayLife(_) => return Err("engine:cost life".into()),
+        CostPart::PayLife(_) => return Err("engine:cost life payment".into()),
         // CR 118.3, 602.2b, 122.6: counters put on the payment's source, as an
         // activation cost does (`gx-core` `activate::costs::counters`).
         CostPart::PutCountersOnSource { .. } => crate::layout::parts::leg(part, st)?,
@@ -166,7 +166,7 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         } => return Err("engine:cost names a target".into()),
         CostPart::Move { set, count, to } => {
             match crate::layout::parts::yard_leg(set, *count, *to, st) {
-                Some(r) => r.map_err(|_| "engine:cost part".to_owned())?,
+                Some(r) => r?,
                 // CR 118.3, 602.2b, 400.3, 406.2: a permanent the payer
                 // controls, the source itself, or a card in the payer's hand
                 // returns to hand or is exiled, as an activation's cost does.
@@ -181,7 +181,7 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
                 {
                     crate::layout::parts::move_leg(set, *count, *to, st)?
                 }
-                None => return Err("engine:cost part".into()),
+                None => return Err(crate::layout::parts::move_set_reason(set, *to).into()),
             }
         }
         // CR 602.2b: tap untapped permanents the payer controls, as an
@@ -195,7 +195,7 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             n: 1,
             filter: filter::compile(f, Site::Other, st)?,
         },
-        _ => return Err("engine:cost part".into()),
+        other => return Err(crate::layout::parts::part_reason(other).into()),
     })
 }
 
@@ -349,7 +349,7 @@ fn pair_one_of(
     j: usize,
 ) -> Result<(), Refusal> {
     let [a, b] = opts else {
-        return Err("engine:cost part".into());
+        return Err("engine:cost part one of arity".into());
     };
     if j != 0 {
         return Err("compile:pay count".into());

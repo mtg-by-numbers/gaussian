@@ -1,0 +1,43 @@
+# A cost that returns "another" creature to hand (CR 602.2b): the
+# source is no candidate for its own cost leg. With a second creature of yours
+# it is offered and that one is returned, not the source; with only the source
+# and an opponent's creature left it is not offered again.
+scenario a-move-cost-leg-never-takes-its-own-source
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost
+def "Tide Warden" creature 2/2 activated {1} "GAIN_LIFE ctx.controller, #4; RET" cost move-to-hand 1 "creature another"
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Tide Warden" as @warden
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hound" as @theirs
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @warden
+
+[actions]
+p1 activate @warden move @hound
+
+[expect]
+zone @hound hand
+zone @warden battlefield
+zone @theirs battlefield
+pool p1 1
+not-offered activate @warden
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 24
+decision p1 priority main1

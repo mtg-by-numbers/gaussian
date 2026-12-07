@@ -155,7 +155,12 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     );
     let mut fx = FilterCx {
         controller: seat,
-        source: src,
+        // Engine point (CR 109.2, 602.2b): "another" reads no source.
+        source: if gx_state::mutant::on("cost-source-unread") {
+            u32::MAX
+        } else {
+            src
+        },
         attached: if l.filter.reads_attached() && !gx_state::mutant::on("cost-attached-unread") {
             crate::trigger::attached_of(cx.g.regions().slots, src)
         } else {
