@@ -2,8 +2,8 @@
 //! 508.3a, 508.3d): `TriggerEvent::AttacksWith` is the plain attack row with
 //! the attacking player's relation and a trigger-time count of the attacking
 //! creatures equal to its `min`, so the row fires once per declaration. An
-//! intervening "if", a batch, a turn limit, "this" among the attackers and an
-//! event-group read refuse by name.
+//! intervening "if", a batch, a turn limit and "this" among the attackers refuse
+//! by name; a routine reading the event group compiles with `this::GROUP`.
 
 gx_alloc::install!();
 
@@ -130,15 +130,27 @@ fn every_other_shape_refuses_by_name() {
         .as_deref(),
         Some("engine:attacks with this")
     );
-    assert_eq!(
-        refused(
-            with(you(), creature, 2),
-            body(vec![Effect::GainLife(
-                you(),
-                Value::Count(Box::new(ObjSet::EventGroup)),
-            )])
-        )
-        .as_deref(),
-        Some("engine:event group on attacks with")
-    );
+}
+
+/// CR 508.3a, 603.2c: a routine that reads the declaration's attackers ("that
+/// many", "each of those creatures") compiles; the row is one batch with a
+/// group, counted at `min`.
+#[test]
+fn a_routine_reading_the_group_compiles_with_a_group_row() {
+    use gx_prog::spell::this;
+    let st = Subtypes::default();
+    let row = layout::trigger_row(
+        &with(you(), Filter::Type(CardType::Creature), 2),
+        &body(vec![Effect::GainLife(
+            you(),
+            Value::Count(Box::new(ObjSet::EventGroup)),
+        )]),
+        &st,
+    )
+    .expect("the group read compiles");
+    assert_eq!(row.on, On::Attacks);
+    assert_ne!(row.this & this::GROUP, 0);
+    assert_ne!(row.this & this::BATCH, 0);
+    assert_eq!(row.cond.kind, cond::COUNT);
+    assert_eq!(row.cond.value, 2);
 }
