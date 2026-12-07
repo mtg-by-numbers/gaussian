@@ -1,0 +1,56 @@
+# Effects put Aura cards onto the battlefield attached to an object. A host
+# the Aura can't legally enchant (the creature has protection from green, and
+# the Aura is green) leaves it in its graveyard, and so does a host the effect
+# never defined (CR 303.4i). A legal host (a white Aura, same creature) gets
+# the Aura attached as it enters.
+scenario an-aura-put-onto-the-battlefield-attached-to-an-illegal-host-stays-where-it-is
+cites 303.4i
+source cr-rule 303.4i
+seats 2
+format duel
+tag attach zone
+def "Thorn Ward" enchantment aura cost {G} target creature
+def "Kin Charm" enchantment aura cost {W} target creature
+def "Ash Knight" creature 2/2 protection G
+def "Claim the Plot" sorcery cost {0} target graveyard-card target permanent does "PUT_ATTACHED r0, ctx.controller, r1; RET"
+def "Lose the Plot" sorcery cost {0} target graveyard-card does "PUT_ATTACHED r0, ctx.controller, r2; RET"
+
+[setup]
+card p1 battlefield "Ash Knight" as @knight
+card p1 graveyard "Thorn Ward" as @thorn
+card p1 graveyard "Kin Charm" as @kin
+card p1 graveyard "Kin Charm" as @kin2
+card p1 hand "Claim the Plot" as @claim
+card p1 hand "Claim the Plot" as @claim2
+card p1 hand "Lose the Plot" as @lose
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @claim target @thorn target @knight
+p1 pass
+p2 pass
+
+[expect]
+zone @thorn graveyard
+events Attach 0
+
+[actions]
+p1 cast @lose target @kin
+p1 pass
+p2 pass
+
+[expect]
+zone @kin graveyard
+events Attach 0
+
+[actions]
+p1 cast @claim2 target @kin2 target @knight
+p1 pass
+p2 pass
+
+[expect]
+zone @kin2 battlefield
+attached @kin2 @knight

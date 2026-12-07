@@ -351,7 +351,8 @@ impl Exec<'_> {
             | Opcode::Exile
             | Opcode::Discard
             | Opcode::Counter
-            | Opcode::PutOntoBattlefield => {
+            | Opcode::PutOntoBattlefield
+            | Opcode::PutAttached => {
                 if let (Arg::Reg(_), Some(v)) = (a, self.val(routine, a, pc, ins.op)?) {
                     self.follow(g, a, v);
                 }
