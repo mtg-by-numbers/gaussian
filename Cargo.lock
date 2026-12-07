@@ -255,6 +255,7 @@ dependencies = [
  "gx-alloc",
  "gx-encode",
  "gx-infer",
+ "gx-log",
  "gx-simd",
 ]
 
