@@ -8,6 +8,7 @@
 
 pub mod file;
 pub mod fixed;
+pub mod kit;
 pub mod model;
 pub mod net;
 
