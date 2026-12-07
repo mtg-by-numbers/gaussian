@@ -45,7 +45,9 @@
 //! - (t) the tree walks with `hbot` and its card facts: same `Outcome` twice,
 //!   allocation-free once sized, no failed simulation (`tree/walk_policy.rs`);
 //! - (u) the evaluator of `Leaf::Mix` is the played leaf bit for bit, and a
-//!   search under it is the search under `Leaf::Played` (`tree/leaf_mix.rs`).
+//!   search under it is the search under `Leaf::Played` (`tree/leaf_mix.rs`);
+//! - (v) a net's `value` head as a signal: at weight 0 the default bit for
+//!   bit, at a weight the same at every SIMD level (`tree/leaf_net.rs`).
 //!
 //! Opponent narrowing and `skip_pass` are in their own target,
 //! `tests/tree_opts.rs`, so neither target passes the test-time gate.
@@ -72,6 +74,8 @@ mod held;
 mod key_state;
 #[path = "tree/leaf_mix.rs"]
 mod leaf_mix;
+#[path = "tree/leaf_net.rs"]
+mod leaf_net;
 #[path = "tree/leaf_played.rs"]
 mod leaf_played;
 #[path = "tree/macro_root.rs"]
@@ -286,7 +290,8 @@ fn root_visits_sum_to_the_scored_simulations() {
 }
 
 /// (R0) `root_q` is the root edge's `Tree::q` for each candidate, the
-/// searching seat's value, and the choice is still the most-visited edge.
+/// searching seat's value, and the choice is still the most-visited edge;
+/// `root_codes` index the legal list, the base answer's first.
 #[test]
 fn root_q_is_the_root_edges_q() {
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
@@ -305,7 +310,13 @@ fn root_q_is_the_root_edges_q() {
             let e = t.edges_of(0).find(|&e| t.edge(e).key == o.root_keys[k]);
             let q = e.map_or(0, |e| i64::try_from(t.q(0, e)).expect("a Q16 value"));
             assert_eq!(o.root_q[k], q, "root {i} ({}) candidate {k}", r.label);
+            assert!(
+                usize::from(o.root_codes[k]) < r.codes.len(),
+                "root {i}: {k}"
+            );
         }
         assert!(o.root_q[usize::from(o.root_n)..].iter().all(|&q| q == 0));
+        // G5b: the base answer is the first candidate, its code the base.
+        assert_eq!(o.root_codes[0], o.base, "root {i} ({})", r.label);
     }
 }
