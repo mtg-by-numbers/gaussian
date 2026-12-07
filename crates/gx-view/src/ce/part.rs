@@ -124,8 +124,7 @@ pub trait Program {
     fn has_statics(&self) -> bool {
         true
     }
-    /// Whether any card has two or more `{T}`-only mana abilities (precomputed
-    /// so false counts only each source's first ability; 05 "Mana potential").
+    /// Whether a card has two or more `{T}`-only mana abilities (05 "Mana potential").
     fn has_flex_mana(&self) -> bool {
         false
     }
