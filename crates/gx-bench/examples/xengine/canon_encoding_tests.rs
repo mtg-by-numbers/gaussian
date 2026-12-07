@@ -42,6 +42,23 @@ const CARD_COSTLY: u16 = 17;
 /// An artifact whose ability pays a cost an instruction makes (CR 118.12).
 const CARD_PAYER: u16 = 18;
 
+/// Artifacts whose ability taps three, or two, untapped permanents (CR 602.2b).
+const CARD_TAP3: u16 = 19;
+const CARD_TAP2: u16 = 20;
+
+const RT_TAP3: u16 = 0x5302;
+const RT_TAP2: u16 = 0x5303;
+const TAP_THREE: [Leg; 1] = [Leg {
+    kind: leg::TAP_UNTAPPED,
+    n: 3,
+    filter: Filter::ANY,
+}];
+const TAP_TWO: [Leg; 1] = [Leg {
+    kind: leg::TAP_UNTAPPED,
+    n: 2,
+    filter: Filter::ANY,
+}];
+
 const RT_WATCHER: u16 = 0x5100;
 const RT_SAC: u16 = 0x5200;
 const RT_COSTLY: u16 = 0x5300;
@@ -173,7 +190,21 @@ impl Program for EncBook {
             },
             ..Ability::default()
         };
+        let tapper = |routine: u16, costs: &'static [Leg]| Ability {
+            cost: [0; 8],
+            tap: false,
+            mana: false,
+            costs,
+            effect: Spell {
+                ops: &self.ret_ops,
+                routine,
+                ..Spell::EMPTY
+            },
+            ..Ability::default()
+        };
         match card {
+            CARD_TAP3 => Some(tapper(RT_TAP3, &TAP_THREE)),
+            CARD_TAP2 => Some(tapper(RT_TAP2, &TAP_TWO)),
             CARD_SAC_CHIEF => Some(Ability {
                 cost: [0; 8],
                 tap: false,
@@ -197,6 +228,8 @@ impl Program for EncBook {
             RT_SAC => self.ability(CARD_SAC_CHIEF, 0, 0),
             RT_COSTLY => self.ability(CARD_COSTLY, 0, 0),
             RT_PAYER => self.ability(CARD_PAYER, 0, 0),
+            RT_TAP3 => self.ability(CARD_TAP3, 0, 0),
+            RT_TAP2 => self.ability(CARD_TAP2, 0, 0),
             _ => None,
         }
     }
@@ -745,3 +778,6 @@ fn non_commander_replacement_still_stops_unencodable() {
         out.trace_lines
     );
 }
+
+#[path = "canon_may_tests.rs"]
+mod may_tests;
