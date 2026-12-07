@@ -25,13 +25,14 @@
 //! **Each row alone.** `gemm` computes every batch row by itself, so row `i`
 //! of a batch equals the same row computed alone, at any batch size.
 //!
-//! **Floats, for the trainer only.** `f32` holds the trainer's `f32`
+//! **Floats, for the trainer only.** [`f32`](mod@f32) holds the trainer's `f32`
 //! kernels: one canonical order for every sum (16 lanes, unfused), its own
 //! `exp` and `ln`, the same bits at every level and on every machine.
 
 #![deny(unsafe_code)]
 
 mod elem;
+pub mod f32;
 mod gemm;
 mod level;
 mod scalar;
@@ -113,7 +114,7 @@ pub enum ShapeError {
     Count(usize),
     /// `f32::clamp` bounds that are NaN or out of order.
     Bounds,
-    /// A value that is NaN or infinite (`f32::finite`).
+    /// A value that is NaN or infinite ([`f32::finite`]).
     NonFinite {
         /// Its index.
         index: usize,
