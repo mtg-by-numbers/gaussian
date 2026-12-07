@@ -1,6 +1,6 @@
 [package]
 name = "gx-infer"
-description = "gaussian: the Evaluator trait search calls"
+description = "gaussian: the Model trait a net implements, the gxnet/2 file and its loader"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,15 @@ gx-encode = { path = "../gx-encode" }
 gx-alloc = { path = "../gx-alloc" }
 # The exact integer kernels mlp/1 runs (gemm, requant, narrow, pool_sum).
 gx-simd = { path = "../gx-simd" }
+
+[dev-dependencies]
+# mlp/1 on real four-seat Commander games (tests/mlp_game.rs): the decks,
+# the engine that plays them and the views the rows are encoded from.
+gx-bench = { path = "../gx-bench" }
+gx-front = { path = "../gx-front" }
+gx-core = { path = "../gx-core" }
+gx-state = { path = "../gx-state" }
+gx-view = { path = "../gx-view" }
 
 [lints]
 workspace = true

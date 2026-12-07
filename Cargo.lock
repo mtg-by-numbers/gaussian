@@ -126,8 +126,13 @@ name = "gx-infer"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+ "gx-bench",
+ "gx-core",
  "gx-encode",
+ "gx-front",
  "gx-simd",
+ "gx-state",
+ "gx-view",
 ]
 
 [[package]]
