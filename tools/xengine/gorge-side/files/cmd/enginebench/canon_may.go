@@ -40,5 +40,9 @@ func (c *canonGame) mayYesNo(d *decision.Decision) {
 		c.choose(d)
 		return
 	}
+	// YES begins a cast (CR 601.2), though not from priority: its decisions
+	// (targets, CR 601.2c) name it as their purpose, as a priority cast's do.
+	// The ask itself was posed above with purpose 0.
+	c.ctxAct, c.ctxSrc = xcanon.ActCast, d.Options[ch.idx].Obj
 	c.choose(d, ch.idx)
 }
