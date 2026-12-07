@@ -52,6 +52,7 @@ fn target_card_from_your_graveyard_compiles_to_put_onto_battlefield() {
             tapped: false,
             controller: PlayerRef::You,
         }))],
+        divided: None,
     };
     assert_ops(&body, "PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0");
 }
@@ -68,6 +69,7 @@ fn target_card_under_owners_control_reads_owner() {
             tapped: true,
             controller: PlayerRef::OwnerOf(ObjRef::Target(0)),
         }))],
+        divided: None,
     };
     let owner = prop::OWNER;
     assert_ops(
@@ -93,6 +95,7 @@ fn all_creature_cards_from_your_graveyard_compiles_to_batched_loop() {
             tapped: false,
             controller: PlayerRef::You,
         }))],
+        divided: None,
     };
     assert_ops(
         &body,
@@ -113,6 +116,7 @@ fn another_players_card_under_your_control_compiles() {
             tapped: false,
             controller: PlayerRef::You,
         }))],
+        divided: None,
     };
     assert_ops(&body, "PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0");
 }
@@ -129,6 +133,7 @@ fn move_target_to_battlefield_lowers_and_compiles() {
     let body = Body {
         targets: vec![target_any_gy_creature()],
         effects: vec![eff],
+        divided: None,
     };
     let owner = prop::OWNER;
     assert_ops(

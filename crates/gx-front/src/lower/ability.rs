@@ -343,8 +343,7 @@ fn counter(k: &Value) -> Result<Counter, Refusal> {
 }
 
 /// One `Operation`, possibly expanded into multiple sequential effects
-/// (`Keyword`) or a simultaneous union batch (`Recipients::Union`,
-/// `ObjectSet::Union`; CR 608.2f).
+/// (`Keyword`) or a simultaneous union batch (`Recipients::Union`, `ObjectSet::Union`; CR 608.2f).
 pub fn effects(op: &Value) -> Result<Vec<Effect>, Refusal> {
     if kind(op) == Some("Keyword") {
         return super::tokens::keyword_actions(args(op));
@@ -374,7 +373,6 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
         Some("DealDamage") => {
-            // Further parts are `effects_of`'s (`parts::deal_damage_parts`).
             if !empty(a.get("additional")) {
                 return Err(shape("damage parts"));
             }
@@ -384,19 +382,25 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 }
                 s => obj_ref(s)?,
             };
-            if is_false(a.get("preventable")) {
-                return Err(shape("damage source"));
-            }
+            // CR 615.12: wraps the damage (parts: `parts::deal_damage_parts`); no excess form.
+            let unpreventable = is_false(a.get("preventable"));
             let to = recipient(field(a, "recipients"))?;
             let amount = n("amount")?;
             if !null(a.get("rider")) {
-                return excess_rider(a, source, to, amount);
+                return match unpreventable {
+                    true => Err(shape("unpreventable excess damage")),
+                    false => excess_rider(a, source, to, amount),
+                };
             }
+            let unprev = |e| match unpreventable {
+                true => Effect::Unpreventable(Box::new(e)),
+                false => e,
+            };
             match source {
-                ObjRef::Source => Effect::Damage { to, amount },
+                ObjRef::Source => unprev(Effect::Damage { to, amount }),
                 // CR 120.2, 120.3: the object itself deals the damage.
                 source @ (ObjRef::Target(_) | ObjRef::EventSubject) => {
-                    Effect::DamageFrom { source, to, amount }
+                    unprev(Effect::DamageFrom { source, to, amount })
                 }
                 // Neither is an object a damage instruction can name.
                 ObjRef::AttachedToSource
@@ -548,6 +552,7 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     Ok(Body {
         targets,
         effects: instructions(ins)?,
+        divided: None,
     })
 }
 
@@ -637,12 +642,9 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     if let Some(r) = super::lanes::limits(l) {
         return r;
     }
-    if !(null(l.get("activators"))
-        && null(l.get("condition"))
-        && null(l.get("keyword"))
-        && empty(l.get("modifiers"))
-        && is_false(l.get("once")))
-    {
+    let any_player = super::activators::any_player(l)?;
+    let once = super::activators::once(l)?;
+    if !(null(l.get("condition")) && null(l.get("keyword")) && empty(l.get("modifiers"))) {
         return Err(shape("activation limits"));
     }
     Ok(Limits {
@@ -650,6 +652,8 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
             && !crate::toggle::on("sorcery-restriction-dropped"),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
         cond: None,
+        any_player,
+        once,
     })
 }
 

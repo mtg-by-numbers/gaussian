@@ -34,6 +34,9 @@ macro_rules! forward_program {
         fn subtype_id_end(&$s) -> u16 {
             $inner.subtype_id_end()
         }
+        fn subtype_name(&$s, id: u16) -> Option<&str> {
+            $inner.subtype_name(id)
+        }
         fn statics(&$s, card: u16, face: u8) -> &[$crate::ce::part::Static] {
             $inner.statics(card, face)
         }
@@ -48,6 +51,9 @@ macro_rules! forward_program {
         }
         fn has_aftermath(&$s) -> bool {
             $inner.has_aftermath()
+        }
+        fn tally_clamp(&$s) -> &gx_prog::spell::tally::Clamp {
+            $inner.tally_clamp()
         }
         fn has_faces(&$s) -> bool {
             $inner.has_faces()
@@ -72,6 +78,9 @@ macro_rules! forward_program {
         }
         fn has_flex_mana(&$s) -> bool {
             $inner.has_flex_mana()
+        }
+        fn features(&$s) -> $crate::ce::part::features::Features {
+            $inner.features()
         }
         fn has_mana_trigger(&$s) -> bool {
             $inner.has_mana_trigger()
@@ -154,11 +163,20 @@ macro_rules! forward_program {
         fn trigger_cond(&$s, routine: u16) -> gx_prog::spell::Cond {
             $inner.trigger_cond(routine)
         }
+        fn trigger_cond_members(&$s, routine: u16) -> [gx_prog::spell::Cond; 2] {
+            $inner.trigger_cond_members(routine)
+        }
         fn has_hand_abilities(&$s) -> bool {
             $inner.has_hand_abilities()
         }
+        fn has_any_player_abilities(&$s) -> bool {
+            $inner.has_any_player_abilities()
+        }
         fn hand_abilities(&$s, card: u16, face: u8) -> u8 {
             $inner.hand_abilities(card, face)
+        }
+        fn printed_abilities(&$s, card: u16, face: u8) -> u8 {
+            $inner.printed_abilities(card, face)
         }
         fn has_graveyard_abilities(&$s) -> bool {
             $inner.has_graveyard_abilities()
@@ -204,6 +222,9 @@ macro_rules! forward_program {
         }
         fn morph_cost(&$s, card: u16) -> Option<gx_prog::spell::Pips> {
             $inner.morph_cost(card)
+        }
+        fn morph_flex(&$s, card: u16) -> &[gx_prog::spell::Leg] {
+            $inner.morph_flex(card)
         }
         fn has_madness(&$s) -> bool {
             $inner.has_madness()
@@ -300,6 +321,12 @@ macro_rules! forward_program {
         }
         fn enchant_controller(&$s, card: u16, face: u8) -> u8 {
             $inner.enchant_controller(card, face)
+        }
+        fn has_enchant_filters(&$s) -> bool {
+            $inner.has_enchant_filters()
+        }
+        fn enchant_filter(&$s, card: u16, face: u8) -> Option<&gx_prog::filter::Filter> {
+            $inner.enchant_filter(card, face)
         }
         fn hexproof_from(&$s, card: u16, face: u8) -> (u8, u16) {
             $inner.hexproof_from(card, face)

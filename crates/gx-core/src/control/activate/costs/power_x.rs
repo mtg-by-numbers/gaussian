@@ -19,8 +19,15 @@
 //! The frame write needs no undo record: a rolled-back activation pops the
 //! frame that holds it.
 //!
+//! A discarded or exiled card, or a tapped creature, is read the same way
+//! through a [`RECORD_PAID`] leg that names the paying leg's kind
+//! ([`record_paid`]): the number is the object's as it is paid (CR 400.7j,
+//! 602.2b).
+//!
 //! Cost: only an ability that carries the leg reaches this module.
 
+use gx_prog::spell::{Ability, Leg};
+use gx_prog::spell_legs::RECORD_PAID;
 use gx_state::event::Event;
 use gx_state::event::EventKind as K;
 use gx_state::event::emit::stack_word;
@@ -43,6 +50,7 @@ pub(in crate::control::activate) const fn records(k: u8) -> Option<(u8, bool)> {
         gx_prog::spell_legs::SACRIFICE_TOUGHNESS => (prop::TOUGHNESS, false),
         gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS => (prop::TOUGHNESS, true),
         gx_prog::spell_legs::SACRIFICE_MANA_VALUE => (prop::MANA_VALUE, false),
+        gx_prog::spell_legs::SACRIFICE_OTHER_MANA_VALUE => (prop::MANA_VALUE, true),
         _ => return None,
     })
 }
@@ -59,13 +67,58 @@ pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     k: u8,
 ) -> Result<(), StepError> {
     use gx_prog::filter::prop;
+    let p = match records(k) {
+        Some((prop::MANA_VALUE, true))
+            if gx_state::mutant::on("sacrifice-other-mv-records-power") =>
+        {
+            prop::POWER
+        }
+        Some((p, _)) => p,
+        None => prop::POWER,
+    };
+    write(cx, f, si, p)
+}
+
+/// Writes the number the [`RECORD_PAID`] leg of `ab` names for the leg `l`
+/// being paid with the object in `si`, if there is one (CR 400.7j): read
+/// before the object is paid, so a discarded card's value is as it was in
+/// hand.
+pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    l: &Leg,
+    si: usize,
+) -> Result<(), StepError> {
+    if gx_state::mutant::on("record-paid-dropped") {
+        return Ok(());
+    }
+    let Some(r) = ab
+        .costs
+        .iter()
+        .find(|r| r.kind == RECORD_PAID && r.n >> 8 == u16::from(l.kind))
+    else {
+        return Ok(());
+    };
+    write(cx, f, si, (r.n & 0xFF) as u8)
+}
+
+/// Writes the characteristic `p` (a `prop` code) of the object in `si` as the
+/// ability's X.
+fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    si: usize,
+    p: u8,
+) -> Result<(), StepError> {
+    use gx_prog::filter::prop;
     // The cost stage pulled `chars` before the leg ran; a miss is no object,
     // which reads 0 (CR 208.5).
     cx.pull(ViewId::Chars)?;
     let v = cx.d.view();
-    let power = match records(k) {
-        Some((prop::TOUGHNESS, _)) => gx_view::chars::toughness(&v, si).unwrap_or(0),
-        Some((prop::MANA_VALUE, _)) => gx_view::chars::get(&v, si).map_or(0, |e| {
+    let power = match p {
+        prop::TOUGHNESS => gx_view::chars::toughness(&v, si).unwrap_or(0),
+        prop::MANA_VALUE => gx_view::chars::get(&v, si).map_or(0, |e| {
             i16::try_from(u32::from(e.mana_value)).unwrap_or(i16::MAX)
         }),
         _ => gx_view::chars::power(&v, si).unwrap_or(0),

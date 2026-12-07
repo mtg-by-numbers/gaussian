@@ -1,0 +1,42 @@
+# "Activate only if this creature's power is 4 or greater" (CR 602.1b,
+# 602.5): a real card's ability is offered only while its own source passes
+# the test. A 2/3 source is not offered it; once a pump makes it 5/6 it is.
+scenario an-ability-activated-only-if-its-source-has-power-four
+cites 602.1b 602.5
+source cr-rule 602.1b
+seats 4
+format commander
+tag activate restriction oracle multiplayer
+def "Steady Pupil" oracle 1d7d340d-fe6f-4314-97ba-e0bf36a4ef6c
+def "Sudden Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Steady Pupil" as @small
+card p1 battlefield "Steady Pupil" as @pumped
+card p1 hand "Sudden Growth" as @boost
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Both are 2/3: neither is offered it.
+[expect]
+not-offered activate @small
+not-offered activate @pumped
+
+[actions]
+p1 cast @boost target @pumped
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Only the 5/6 source is offered it.
+[expect]
+zone @boost graveyard
+not-offered activate @small
+offered activate @pumped
+decision p1 priority main1

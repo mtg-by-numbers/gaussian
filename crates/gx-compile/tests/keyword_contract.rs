@@ -12,7 +12,7 @@ use gx_ir::keyword::Keyword;
 
 /// Every keyword the front end accepts, once: the unit variants of
 /// `gx_ir::keyword::Keyword` (`front_name` names each).
-const ALL_UNIT: [Keyword; 26] = [
+const ALL_UNIT: [Keyword; 27] = [
     Keyword::Flying,
     Keyword::Reach,
     Keyword::FirstStrike,
@@ -39,6 +39,7 @@ const ALL_UNIT: [Keyword; 26] = [
     Keyword::TrampleOverPlaneswalkers,
     Keyword::Exalted,
     Keyword::Flanking,
+    Keyword::Phasing,
 ];
 
 /// The oracle-grammar `Keyword::<name>` kind of `k`, or `None` when `k` carries
@@ -76,6 +77,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::TrampleOverPlaneswalkers => Some("TrampleOverPlaneswalkers"),
         K::Exalted => Some("Exalted"),
         K::Flanking => Some("Flanking"),
+        K::Phasing => Some("Phasing"),
         // Gift lowers from its own `Ability::Gift` node, not a keyword kind.
         K::Gift => None,
         // The rest take a parameter, so the front end writes the argument after

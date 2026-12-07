@@ -12,7 +12,7 @@ facet table (read, written) and the cost per transition. Omit the section otherw
 
 ## Rule map
 
-Reference status is the reference engine's status for the rule (informational only; never read by the ledger and not for gaussian's notes); this engine's own status is in the CR ledger ([Compliance](../compliance.md)).
+Reference status is the reference engine's status for the rule (informational only; never read by the ledger and not for gaussian's notes); this engine's own status is in the CR ledger ([Compliance](../compliance.md)). A count of those statuses on the page (the gorge row, a figure's alt text and title) is never typed: it equals the count over the rule map, and `tools/site/rule_status.py --check` (run by `tools/spike/check.py`) fails a page where it does not.
 
 <!-- Every CR id of the group exactly once: a row per id or per range (601.2a-601.2c).
 Home = a module from docs/hld/00-overview.md#module-map. Mechanism = one glossary

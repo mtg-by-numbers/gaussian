@@ -401,3 +401,43 @@ class EvalPanel(unittest.TestCase):
         import panel
         with redirect_stdout(io.StringIO()):
             self.assertEqual(panel.check(), 0)
+
+
+class InlineSvgDarkBlock(unittest.TestCase):
+    """tools/spike/site.py drops an SVG's own dark-mode blocks when it inlines it (the page's
+    tokens theme it) and keeps every other rule: a class defined after the dark block, or
+    between two of them, survives (a cut to `</style>` dropped those, and boxes drew black)."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(SPIKE, exist_ok=True)
+        cls.build, _ = _load_build()
+
+    def setUp(self):
+        if self.build is None:
+            self.skipTest("markdown package unavailable in this Python environment")
+
+    def test_rules_after_and_between_dark_blocks_are_kept(self):
+        svg = ('<svg><style>.a{fill:red}@media (prefers-color-scheme: dark){.a{fill:#111}.b{fill:#222}}'
+               '.c{fill:blue}</style><rect class="c"/><style>.d{fill:green}'
+               '@media (prefers-color-scheme: dark){.d{fill:#333}}</style></svg>')
+        out = self.build.spike.drop_dark(svg)
+        self.assertNotIn("prefers-color-scheme", out)
+        self.assertNotIn("#111", out)
+        self.assertNotIn("#333", out)
+        for kept in (".a{fill:red}", ".c{fill:blue}", '<rect class="c"/>', ".d{fill:green}"):
+            self.assertIn(kept, out)
+
+    def test_an_svg_without_a_dark_block_is_unchanged(self):
+        svg = "<svg><style>.a{fill:red}</style></svg>"
+        self.assertEqual(self.build.spike.drop_dark(svg), svg)
+
+    def test_every_committed_figure_keeps_its_classes(self):
+        # Each class a figure's elements use, and its light stylesheet defines, is still defined inlined.
+        for path in glob.glob(os.path.join(ROOT, "docs", "**", "*.svg"), recursive=True):
+            svg = open(path, encoding="utf-8").read()
+            out = self.build.spike.drop_dark(svg)
+            self.assertNotIn("prefers-color-scheme: dark){", out, path)
+            light = re.sub(r"@media \(prefers-color-scheme: dark\)\{(?:[^{}]|\{[^{}]*\})*\}", "", svg)
+            for name in set(re.findall(r"\.([A-Za-z][\w-]*)\{", light)):
+                self.assertIn("." + name + "{", out, f"{path}: .{name}")

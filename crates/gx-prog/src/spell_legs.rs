@@ -50,3 +50,24 @@ pub const BEHOLD: u8 = 33;
 /// read as the cost is paid, so a life total of 0 or less pays 0 (CR 119.4b).
 /// `n` unused.
 pub const LIFE_HALF: u8 = 34;
+/// Activate only once (CR 602.5b): tracked per object and ability for the
+/// object's life (CR 400.7), so a later turn does not free it. `n` unused.
+pub const ONCE_EVER: u8 = 35;
+/// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] recording mana value instead
+/// (CR 400.7j, 202.3, 109.2).
+pub const SACRIFICE_OTHER_MANA_VALUE: u8 = 36;
+/// Return `n` cards from the activator's own graveyard to their owner's hand
+/// as a cost (CR 118.3, 602.2b, 400.3): one `Choose` decision per card, each
+/// a card of that graveyard that passes the filter.
+pub const RETURN_FROM_GRAVEYARD: u8 = 37;
+/// Exile `n` cards from the activator's own hand as a cost (CR 118.3, 602.2b,
+/// 406.2): one `Choose` decision per card, each a card of that hand that
+/// passes the filter.
+pub const EXILE_FROM_HAND: u8 = 38;
+/// Not a part to pay: it marks that the effect reads the object the leg of kind
+/// `n >> 8` paid, as the number `n & 0xFF` (a [`crate::filter::prop`] code), and
+/// the engine writes that number into the ability's X as the object is paid
+/// (CR 400.7j, 602.2b, 608.2h): a discarded or exiled card's mana value or power
+/// as it was in its zone, a tapped creature's power as it was tapped. The
+/// leg paid is the one chosen leg of that kind in the cost.
+pub const RECORD_PAID: u8 = 40;

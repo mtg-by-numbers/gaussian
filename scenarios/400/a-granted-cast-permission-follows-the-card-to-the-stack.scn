@@ -1,0 +1,42 @@
+# "If an effect allows a nonland card to be cast, other parts of that effect
+# can find the new object that card becomes after it moves to the stack as a
+# result of being cast this way" (CR 400.7g). A suspended creature card in
+# exile has its last time counter removed at p1's upkeep; the last-counter
+# trigger allows p1 to cast it without paying its mana cost and grants haste
+# to the creature spell cast this way. Moving to the stack makes a new object,
+# and the permission's haste grant follows that new stack object onto the
+# battlefield.
+scenario a-granted-cast-permission-follows-the-card-to-the-stack
+cites 400.7g
+source cr-rule 400.7g
+seats 2
+format duel
+tag zone suspend oracle
+def "Delayed Lancer" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
+
+[setup]
+card p1 exile "Delayed Lancer" as @lancer counter time 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+new-object @lancer
+zone @lancer stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @lancer battlefield
+has-keyword @lancer haste

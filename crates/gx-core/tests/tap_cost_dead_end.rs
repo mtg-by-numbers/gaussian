@@ -93,6 +93,7 @@ impl Book {
     fn by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         match routine {
             R_WELL => Some(Ability {
+                any_player: false,
                 cost: [0, 0, 0, 0, 0, 0, 0, 1],
                 tap: false,
                 mana: false,
@@ -109,6 +110,7 @@ impl Book {
                 zone: 0,
             }),
             R_MANA => Some(Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: true,
                 mana: mana_bit(false, true, false, false),

@@ -51,6 +51,7 @@ use gx_ir::value::Value as Num;
 use std::cell::RefCell;
 
 mod gate;
+pub(super) mod yard;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
 /// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and
@@ -571,6 +572,8 @@ fn compare(c: &Value) -> Result<StaticCond, Refusal> {
                 gate::yard_at_least(left, n).unwrap_or_else(|| counted_control(left, n))
             }
             Some("PlayerNumber") => life_at_least(args(left), n),
+            // CR 611.3a, 500.4: a this-turn count of the controller's own.
+            Some("EventHistory") => gate::turn_history(left, n).unwrap_or_else(|| Err(refuse())),
             _ => Err(refuse()),
         };
     }

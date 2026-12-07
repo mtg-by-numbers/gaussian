@@ -106,6 +106,7 @@ impl Book {
     }
     fn mana(&self, routine: u16, k: usize, costs: &'static [Leg]) -> Option<Ability<'_>> {
         Some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),
@@ -137,6 +138,7 @@ impl Book {
                 a
             }),
             SELFSAC if i == 1 => Some(Ability {
+                any_player: false,
                 cost: generic(1),
                 tap: false,
                 mana: false,
@@ -158,6 +160,7 @@ impl Book {
                 let mut p = [0u8; 8];
                 p[4] = 2;
                 Some(Ability {
+                    any_player: false,
                     cost: p,
                     tap: true,
                     mana: false,
@@ -174,6 +177,7 @@ impl Book {
                 })
             }
             SEER if i == 0 => Some(Ability {
+                any_player: false,
                 cost: generic(1),
                 tap: false,
                 mana: false,

@@ -26,9 +26,11 @@ fn token_with_targeted_ability() -> TokenFace {
                 parts: vec![CostPart::Tap],
             },
             limits: Limits {
+                any_player: false,
                 sorcery: true,
                 once_each_turn: false,
                 cond: None,
+                ..Limits::default()
             },
             body: Body {
                 targets: vec![Target {
@@ -47,6 +49,7 @@ fn token_with_targeted_ability() -> TokenFace {
                     }],
                     on: Recipient::Target(0),
                 })],
+                divided: None,
             },
         }],
         ..TokenFace::default()
@@ -73,6 +76,7 @@ fn untargeted_trigger_creating_targeted_token_compiles() {
                     who: PlayerRef::You,
                     face: token_with_targeted_ability(),
                 }))],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -102,6 +106,7 @@ fn targeted_spell_creating_targeted_token_counts_only_outer_target() {
                 who: PlayerRef::Target(0),
                 face: token_with_targeted_ability(),
             }))],
+            divided: None,
         })],
         ..Card::default()
     };
@@ -123,6 +128,7 @@ fn genuine_out_of_bounds_target_still_refuses() {
                 counter: Counter::PlusOne,
                 count: Value::Fixed(1),
             }],
+            divided: None,
         })],
         ..Card::default()
     };

@@ -20,7 +20,7 @@ pub struct FaceNames {
 }
 
 /// The layout words of `layout W` (gx-view `ce::part::layout`).
-pub const LAYOUTS: [(&str, u8); 7] = [
+pub const LAYOUTS: [(&str, u8); 8] = [
     ("split", 1),
     ("flip", 2),
     ("transforming", 3),
@@ -28,6 +28,7 @@ pub const LAYOUTS: [(&str, u8); 7] = [
     ("adventure", 6),
     ("prototype", 7),
     ("class", 8),
+    ("omen", 10),
 ];
 
 fn face(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -42,7 +43,7 @@ fn layout(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(
             line,
             format!(
-                "layout {w:?}: split, flip, transforming, modal, adventure, prototype or class"
+                "layout {w:?}: split, flip, transforming, modal, adventure, prototype, class or omen"
             ),
         );
     }
@@ -85,6 +86,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "layout",
         parse: layout,
-        help: "layout W: split, flip, transforming, modal, adventure, prototype or class",
+        help: "layout W: split, flip, transforming, modal, adventure, prototype, class or omen",
     },
 ];

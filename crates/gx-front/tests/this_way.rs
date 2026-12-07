@@ -234,3 +234,55 @@ fn another_query_of_a_moved_set_refuses() {
         assert!(why.iter().any(|w| w.contains(why_has)), "{why:?}");
     }
 }
+
+/// A spell with one creature target and `instructions`.
+fn targeting(instructions: &[&str]) -> String {
+    let target = r#"{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":"Creature","kind":"CardType"},"kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}"#;
+    sorcery(instructions).replace(r#""targets":[]"#, &format!(r#""targets":[{target}]"#))
+}
+
+/// "Exile target creature" (or return it to its owner's hand): effect result 0.
+fn move_target(destination: &str) -> String {
+    format!(
+        r#"{{"args":{{"operation":{{"args":{{"destination":{destination},"objects":{{"args":{{"args":{{"index":0,"slot":0}},"kind":"Target"}},"kind":"One"}},"qualifiers":[]}},"kind":"Move"}},"result":0}},"kind":"Effect"}}"#
+    )
+}
+
+const EXILE: &str = r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#;
+const HAND: &str = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
+const BATTLEFIELD: &str = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}}"#;
+
+/// CR 608.2c, 400.7j, 608.2h: "exile target creature; you gain life equal to
+/// its power" (and "return target creature to its owner's hand; ... mana
+/// value of the card returned this way") read the set the move made.
+#[test]
+fn a_move_before_read_lowers_to_the_moved_set() {
+    for (dest, prop, want) in [
+        (EXILE, "Power", "Sum(Power, Moved(0))"),
+        (HAND, "ManaValue", "Sum(ManaValue, Moved(0))"),
+    ] {
+        let card = targeting(&[&move_target(dest), &gain_equal(prop, &that_one(0, 0))]);
+        let Some(r) = judge_card(&card) else {
+            return;
+        };
+        let l = r.expect("the move and the property of what it moved lower");
+        assert!(shown(&l).contains(want), "{}", shown(&l));
+    }
+    let card = targeting(&[&move_target(EXILE), &tokens(&transition(0))]);
+    if let Some(r) = judge_card(&card) {
+        let l = r.expect("the move and the count of what it moved lower");
+        assert!(shown(&l).contains("Moved(0)"), "{}", shown(&l));
+    }
+}
+
+/// A move to the battlefield is a return the copy cannot follow (CR 608.2h):
+/// its "this way" read keeps the refusal.
+#[test]
+fn a_move_to_the_battlefield_stays_refused() {
+    let card = targeting(&[&move_target(BATTLEFIELD), &tokens(&transition(0))]);
+    let Some(r) = judge_card(&card) else {
+        return;
+    };
+    let why = r.expect_err("a return to the battlefield is not a Before move");
+    assert!(why.iter().any(|w| w == "shape:this way source"), "{why:?}");
+}

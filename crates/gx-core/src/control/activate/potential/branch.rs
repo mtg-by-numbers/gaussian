@@ -136,6 +136,18 @@ fn sum_linear(
     Some(out)
 }
 
+/// The word the `ADD_MANA` at `at` adds when its amount is counted from the
+/// board ([`cond::counted_word`]): what autopay sizes a counted source by.
+pub(crate) fn counted_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ops: &[Op],
+    consts: &[u32],
+    seat: u8,
+    at: usize,
+) -> Option<u32> {
+    cond::counted_word(cx, ops, consts, seat, at)
+}
+
 /// Merges into `cells` each `ADD_MANA` of `ab` whose amount is counted from
 /// the board ([`cond::counted_word`]): the units the ability adds if it
 /// resolves now (CR 106.4, 605.3b), a count of none adding none (CR 106.5).

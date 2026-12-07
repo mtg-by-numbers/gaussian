@@ -28,7 +28,7 @@
 
 use gx_compile::layout::Row;
 use gx_compile::statics::{Op as COp, PartRow, Rel as CRel};
-use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond, zone_bit};
+use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, linked, static_cond, zone_bit};
 
 // The compiled condition codes and the codes the engine reads are two tables
 // (`gx-compile` has no `gx-view` edge), so a program maps one onto the other:
@@ -104,6 +104,24 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0, false),
         // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).
         COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0, false),
+        // CR 607.2a, 613.4b, 613.1d: the last linked card's size and creature
+        // types, read from the link rows each walk (D-M2).
+        COp::SetPtLinked(n) => (
+            layer::L7B,
+            Op::SetPt,
+            linked::arg(linked::SET_PT, n),
+            0,
+            0,
+            false,
+        ),
+        COp::AddTypesLinked(n) => (
+            layer::L4,
+            Op::AddChosenType,
+            linked::arg(linked::ADD_TYPES, n),
+            0,
+            0,
+            false,
+        ),
         // CR 604.3, 613.4a: a counted base size is a CDA, layer 7a.
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1, true),
         // CR 613.4c, 107.1a: a pump of one count on both sides (D-M2).
@@ -198,12 +216,16 @@ impl Statics {
                     parts: u8::try_from(s.parts.len()).map_err(|e| e.to_string())?,
                     // CR 604.3: a characteristic-defining ability works in
                     // every zone; every other static is the battlefield's.
+                    // CR 113.6b, 604.2: a static that says it works from its
+                    // owner's graveyard is that zone's alone.
                     zones: if s
                         .parts
                         .iter()
                         .any(|p| matches!(p.op, COp::SetPtCount(_) | COp::SetPowerCount(_)))
                     {
                         zone_bit::ALL
+                    } else if s.yard {
+                        zone_bit::GRAVEYARD
                     } else {
                         0
                     },

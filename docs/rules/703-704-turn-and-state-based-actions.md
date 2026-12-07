@@ -56,7 +56,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.5h | Deathtouch damage: destroyed; the mark is read once (`DeathtouchSeen` clears it, damage stays) | `gx-view::sba_cand` SBA checks on `DEATHTOUCHED`; `gx-core::control::sba` | `check` | follows; gx follows (2 scn) |
 | 704.5i | Planeswalker with 0 loyalty | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows; gx follows (2 scn) |
 | 704.5j | Legend rule: keep one, the rest to the graveyard | `gx-view::sba_cand` legend groups; `control::choose` | `check` | follows; gx follows (1 scn) |
-| 704.5k | World rule: newest world stays | `gx-view::sba_cand` SBA check on `CHARS_TYPES`, `TIMESTAMP` (index 7 of the object checks is reserved for it in `sba_cand::obj`, with no check function; the deathtouch seen set is index 23), and its action in `gx-core::control::sba` (`sba::rows` has no world-rule row) | `check` | follows; gx unproven |
+| 704.5k | World rule: newest world stays | `gx-view::sba_cand::world` (index 7 of the object checks, rebuilt when a re-tested slot is a world permanent or the set holds a bit; reads `CHARS_TYPES`, `TIMESTAMP`, and the live `ce` records that add the supertype), and its action in `gx-core::control::sba::rows` | `check` | follows; gx partial, known limit: a printed world permanent is ranked by its zone-entry timestamp and one that gained the supertype from an effect record by that record's own timestamp (the later of it and the entry; the earliest live record when several reach it), but two that enter at once (a tie, all go) rank apart, since no store field records a shared entry batch (owner decision A25.4: no layout change); a supertype a static ability grants ranks by entry, and an earlier effect that has ended is not remembered |
 | 704.5m | Aura on an illegal object, or unattached | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_ABILITIES`; an enchant controller restriction compares the host's controller with the Aura's (`sba_cand::attach::host_controller_fits`) | `check` | follows; gx follows (3 scn) |
 | 704.5n | Equipment or Fortification on an illegal permanent | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_ABILITIES` | `check` | partial: protection ignored; gx follows (2 scn) |
 | 704.5p | A battle or creature attached to something | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_TYPES` | `check` | follows; gx follows (1 scn) |
@@ -82,17 +82,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 703 and 704: rule ids (of 61) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 61
-  bar [59, 35, 18, 15]
-```
+![CR 703 and 704: rule ids (of 61) each engine's source names: gorge rows 59, phase.rs cites 35, XMage cites 18, Forge cites 15.](img/703-704-turn-and-state-based-actions-1.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`checkStateBased`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go#L233), [`crcoverage/700-additional-rules.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/700-additional-rules.md) | follows 45, partial 5, not-impl 4, n/a 5 | One event batch per pass; a 32-pass cap; 704.5n ignores protection; 704.5r and 704.5u absent. |
+| gorge | [`checkStateBased`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go#L233), [`crcoverage/700-additional-rules.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/700-additional-rules.md) | follows 45 of 59, partial 5, not-impl 4, n/a 5 | One event batch per pass; a 32-pass cap; 704.5n ignores protection; 704.5r and 704.5u absent. |
 | Forge | [`GameAction.checkStateEffects`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/GameAction.java#L1400) | 704.3 partial | Gathers destroy and move lists then applies them together, but stops after 9 passes and rescans every zone each pass. |
 | XMage | [`GameImpl.checkStateBasedActions`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L2389) | 704.3 partial | The toughness-0 move happens inside the walk over permanents ([L2596](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L2596)), so the board changes before the walk ends; whether later checks see changed values depends on when effects are reapplied, which was not established. |
 | phase.rs | [`sba.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/sba.rs#L166) | 704.5a to 704.5c correct; 704.3 partial | Every player loss of a pass is collected and applied together; the loop is capped at 9 iterations. |

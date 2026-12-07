@@ -4,7 +4,8 @@
 #   tools/ci/lab.sh setup [--apply]            create the lab branch and the two labels
 #   tools/ci/lab.sh ruleset [--delete] [--apply]   print (or create, or remove) the lab ruleset
 #   tools/ci/lab.sh case NAME [--apply]        create the branches and pull requests of one case
-#   tools/ci/lab.sh list                       the recorded pull requests and their state
+#   tools/ci/lab.sh run NAME [--apply]         case, queue, wait, then teardown on any exit
+#   tools/ci/lab.sh list                     the recorded pull requests and their state
 #   tools/ci/lab.sh teardown [--apply]         close, delete and forget everything the lab made
 #   tools/ci/lab.sh --help
 #
@@ -41,6 +42,14 @@
 #   draft      1 note, opened as a draft
 #   handmerge  1 note, for a hand merge against the lab ruleset
 #
+# A case that fails part-way (a push or a pull request that is refused) closes the pull requests it
+# opened, deletes its branches and forgets its rows.
+#
+# run NAME is case, queue, wait, then teardown: the teardown runs on every way out (the case
+# finished or failed, the wait timed out, INT, TERM or HUP), so a run leaves no pull request open
+# and no lab branch behind. It needs setup first, and a run ends the lab branch too. Exit status:
+# 0 when every pull request ended in time; 1 otherwise; 130, 143 or 129 when interrupted.
+#
 # teardown closes the open recorded pull requests, removes the recorded ruleset, deletes the
 # lab/*, hotfix/lab-* and lab branches, and clears the state directory.
 #
@@ -52,6 +61,9 @@
 #   GX_BRANCH        the default branch the lab branch is cut from (default: main)
 #   GX_LAB_KIT       the lab's test files (default: tools/ci/labkit of this checkout)
 #   GX_LAB_STAMP     the stamp in branch names (default: the UTC time)
+#   GX_LAB_QUEUE     the tool run queues with, called as `QUEUE add N...` (default: tools/ci/queue.sh)
+#   GX_LAB_WAIT      seconds run waits for its pull requests to end (default: 3600)
+#   GX_LAB_POLL      seconds between run's looks (default: 30)
 #
 # Exit status: 0 done; 1 refused or a step failed; 2 usage or environment.
 set -u
@@ -82,6 +94,9 @@ init() {
 	GX_BRANCH=${GX_BRANCH:-main}
 	GX_LAB_KIT=${GX_LAB_KIT:-$ROOT/tools/ci/labkit}
 	GX_LAB_STAMP=${GX_LAB_STAMP:-$(date -u +%Y%m%d%H%M%S)}
+	GX_LAB_QUEUE=${GX_LAB_QUEUE:-$ROOT/tools/ci/queue.sh}
+	GX_LAB_WAIT=${GX_LAB_WAIT:-3600}
+	GX_LAB_POLL=${GX_LAB_POLL:-30}
 	CLONE=$GX_LAB_DIR/clone
 	CASES=$GX_LAB_DIR/cases.tsv
 	RULESET_ID_FILE=$GX_LAB_DIR/ruleset-id
@@ -259,7 +274,40 @@ fn lab_trivial() {}
 	esac
 }
 
+# What one case invocation has made so far, for case_abort.
+CASE_PRS=()
+CASE_BRANCHES=()
+CASE_ROWS=0
+
+# case_abort: a case that failed part-way closes the pull requests it opened, deletes the branches it
+# pushed and forgets its rows, so nothing is left for a hand teardown (#799).
+case_abort() {
+	local n b
+	echo "lab: the case failed part-way; closing what it opened" >&2
+	for n in ${CASE_PRS[@]+"${CASE_PRS[@]}"}; do
+		ghq pr close "$n" --repo "$GX_REPO" || echo "lab: could not close #$n" >&2
+	done
+	for b in ${CASE_BRANCHES[@]+"${CASE_BRANCHES[@]}"}; do
+		"${LGIT[@]}" push -q origin --delete "$b" || echo "lab: could not delete $b" >&2
+	done
+	if [ -f "$CASES" ]; then
+		if [ "$CASE_ROWS" -gt 0 ]; then
+			head -n "$CASE_ROWS" "$CASES" >"$CASES.new" && mv "$CASES.new" "$CASES"
+		else
+			rm -f "$CASES"
+		fi
+	fi
+}
+
 cmd_case() {
+	local rc
+	case_build "$@"
+	rc=$?
+	if [ "$rc" -ne 0 ] && [ "$APPLY" = 1 ]; then case_abort; fi
+	return "$rc"
+}
+
+case_build() {
 	[ $# -ge 1 ] || die "usage: lab.sh case NAME [--apply]"
 	local name=$1 roles role n=0 id branch url num order="" want
 	shift
@@ -269,6 +317,7 @@ cmd_case() {
 		branch_exists "$GX_LAB_BRANCH" || { echo "lab: no branch $GX_LAB_BRANCH on $GX_LAB_REMOTE; run setup first" >&2; return 1; }
 		ensure_clone || return 1
 		mkdir -p "$GX_LAB_DIR"
+		if [ -f "$CASES" ]; then CASE_ROWS=$(($(wc -l <"$CASES"))); else CASE_ROWS=0; fi
 	else
 		echo "+ git -C $CLONE fetch -q origin"
 	fi
@@ -281,6 +330,7 @@ cmd_case() {
 		write_role "$role" "$id" "$n" || return 1
 		run "${LGIT[@]}" add -A || return 1
 		run "${LGIT[@]}" commit -q -m "lab $name $n" || return 1
+		[ "$APPLY" != 1 ] || CASE_BRANCHES+=("$branch")
 		run "${LGIT[@]}" push -q origin "$branch" || return 1
 		want=(--repo "$GX_REPO" --base "$GX_LAB_BRANCH" --head "$branch" --title "lab $name $n"
 			--body "A synthetic pull request of the queue lab (case $name, number $n). It never merges to $GX_BRANCH.")
@@ -290,6 +340,7 @@ cmd_case() {
 			url=$(gh pr create "${want[@]}" </dev/null | tail -n 1) || return 1
 			num=${url##*/}
 			[[ $num =~ ^[0-9]+$ ]] || { echo "lab: gh did not print a pull request url: $url" >&2; return 1; }
+			CASE_PRS+=("$num")
 			printf '%s\t%s\t%s\t%s\n' "$name" "$num" "$branch" "$role" >>"$CASES" || return 1
 			order="$order #$num"
 		else
@@ -357,6 +408,68 @@ cmd_teardown() {
 	fi
 }
 
+# ---- run
+
+# run_end: the EXIT trap of a run. Whatever ended it (done, failed, interrupted), tear the lab down and
+# leave with the run's own status.
+run_end() {
+	local rc=$?
+	trap - EXIT INT TERM HUP
+	echo "run: ended with status $rc; tearing the lab down" >&2
+	APPLY=1
+	if ! cmd_teardown --apply; then
+		echo "lab: the teardown failed; run: tools/ci/lab.sh teardown --apply" >&2
+		[ "$rc" -ne 0 ] || rc=1
+	fi
+	exit "$rc"
+}
+
+# run_wait ROW0: until none of the pull requests recorded after row ROW0 is open, or GX_LAB_WAIT seconds.
+run_wait() {
+	local row0=$1 waited=0 open c n b r st
+	while :; do
+		open=0
+		while IFS=$'\t' read -r c n b r; do
+			[ -n "$n" ] || continue
+			st=$(ghq pr view "$n" --repo "$GX_REPO" --json state --jq .state) || st=unknown
+			[ "$st" != OPEN ] || open=$((open + 1))
+		done < <(tail -n +$((row0 + 1)) "$CASES")
+		if [ "$open" -eq 0 ]; then echo "run: every pull request has ended"; return 0; fi
+		if [ "$waited" -ge "$GX_LAB_WAIT" ]; then
+			echo "lab: $open pull request(s) still open after ${GX_LAB_WAIT}s" >&2
+			return 1
+		fi
+		sleep "$GX_LAB_POLL"
+		waited=$((waited + GX_LAB_POLL))
+	done
+}
+
+cmd_run() {
+	[ $# -ge 1 ] || die "usage: lab.sh run NAME [--apply]"
+	local name=$1 row0=0 nums
+	shift
+	parse_flags run 0 "$@"
+	case_roles "$name" >/dev/null || die "no such case '$name'"
+	if [ "$APPLY" != 1 ]; then
+		echo "+ lab.sh case $name --apply"
+		echo "+ $GX_LAB_QUEUE add <the case's pull requests, in order>"
+		echo "+ wait up to ${GX_LAB_WAIT}s for every one to end"
+		echo "+ lab.sh teardown --apply (always: on success, failure, INT, TERM and HUP)"
+		echo "run: nothing changed (add --apply)"
+		return 0
+	fi
+	[ ! -f "$CASES" ] || row0=$(($(wc -l <"$CASES")))
+	trap run_end EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+	cmd_case "$name" --apply || return 1
+	nums=$(tail -n +$((row0 + 1)) "$CASES" | cut -f2)
+	# shellcheck disable=SC2086
+	"$GX_LAB_QUEUE" add $nums </dev/null || return 1
+	run_wait "$row0"
+}
+
 case "${1:-}" in
 -h | --help) usage; exit 0 ;;
 "") usage >&2; exit 2 ;;
@@ -369,6 +482,7 @@ case "$verb" in
 setup) cmd_setup "$@" ;;
 ruleset) cmd_ruleset "$@" ;;
 case) cmd_case "$@" ;;
+run) cmd_run "$@" ;;
 list) cmd_list "$@" ;;
 teardown) cmd_teardown "$@" ;;
 *) usage >&2; exit 2 ;;

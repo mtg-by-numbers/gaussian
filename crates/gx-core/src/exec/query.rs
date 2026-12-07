@@ -107,11 +107,13 @@ impl Exec<'_> {
         let mut out = [0u32; 8];
         let mut count = 0usize;
         for i in 0..n {
-            if rg.is_some_and(|m| !m.has(i)) {
+            // CR 115.9a: an "up to" target left unchosen was not chosen.
+            let t = r.targets.get(first + i).map_or(0, |t| t.to_u32());
+            if rg.is_some_and(|m| !m.has(i)) || t == crate::exec::UNCHOSEN {
                 continue;
             }
             if let Some(dst) = out.get_mut(count) {
-                *dst = r.targets.get(first + i).map_or(0, |t| t.to_u32());
+                *dst = t;
                 count += 1;
             }
         }
@@ -237,6 +239,8 @@ impl Exec<'_> {
         // CR 122.1: the count of counters on the object.
         let r = g.regions();
         gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+        let prog = self.work.derive.prog;
+        gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
         pf::test(f, &c, &cx)
     }
 

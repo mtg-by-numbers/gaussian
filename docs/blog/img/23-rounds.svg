@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="d23g" viewBox="0 0 720 414" width="720" height="414" role="img" aria-label="Each round-1 and round-2 pull request as a before and after pair on the R/G mirror and FDN pair A, each on its own base: #2183 22,344 to 21,020; #2216 20,473 to 19,334; #2217 20,473 to 19,281; #2220 20,473 to 18,920; #2217 and #2220 stacked on main 19,764 to 16,937; #2250 16,937 to 16,085; #2253 16,927 to 16,252; #2283 15,688 to 14,882 on the R/G mirror."><title>Round 1 and round 2, pull request by pull request</title><style>.d23g text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.d23g .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.d23g .b{font-weight:600;font-size:13px}.d23g .s{font-weight:600}.d23g .wt{fill:#fff;font-size:12px;font-weight:700}.d23g .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.d23g .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.d23g .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.d23g .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.d23g .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.d23g .ah{fill:var(--svg-muted,#5d6570)}.d23g .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.d23g .ar{fill:#c9432c}.d23g .tr{fill:#c9432c;font-size:11px}.d23g .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.d23g .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23g .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.d23g .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.d23g .c1{fill:#2f6fd6}.d23g .c2{fill:#1f8a4c}.d23g .c3{fill:#b07d00}.d23g .c4{fill:#c9432c}.d23g .c5{fill:var(--svg-fg,#1c2128)}.d23g .g{fill:var(--svg-muted,#5d6570)}.d23g .a{fill:var(--svg-accent,#0b6e69)}.d23g .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.d23g .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.d23g .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23g .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.d23g .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.d23g .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.d23g .k3{stroke:#b07d00;stroke-width:2;fill:none}.d23g .k4{stroke:#c9432c;stroke-width:2;fill:none}.d23g .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.d23g .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.d23g .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.d23g .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.d23g .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.d23g .h1{stroke:#2f6fd6}.d23g .h2{stroke:#1f8a4c}.d23g .h3{stroke:#b07d00}.d23g .h4{stroke:#c9432c}.d23g .sm{font-size:10px}.d23g .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.d23g text{fill:#dde2e7}.d23g .mu{fill:#9aa3ad}.d23g .st{fill:#1c2126;stroke:#353c43}.d23g .ok{fill:#15302e;stroke:#5ec4bc}.d23g .lv{fill:#33280f}.d23g .q{fill:#33280f}.d23g .ln{stroke:#9aa3ad}.d23g .ah{fill:#9aa3ad}.d23g .axis{stroke:#353c43}.d23g .sep{stroke:#353c43}.d23g .null{stroke:#9aa3ad}.d23g .ci{stroke:#dde2e7}.d23g .c5{fill:#dde2e7}.d23g .g{fill:#9aa3ad}.d23g .a{fill:#5ec4bc}.d23g .gl{fill:#3a424a}.d23g .wt{fill:#fff}.d23g .pl{stroke:#9aa3ad}.d23g .ch{fill:#14181c;stroke:#353c43}.d23g .dl{stroke:#5ec4bc}.d23g .hol{fill:#14181c}.d23g .t1{fill:#1a2a45}.d23g .t2{fill:#16301f}.d23g .t3{fill:#33280f}.d23g .t4{fill:#3a1d17}.d23g .cl{fill:#9aa3ad}}</style>
+<defs><marker id="d23g-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="d23g-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">Each pull request against its own base</text>
+<text class="mu" x="0" y="32">instructions per decision; open dot is before, filled dot after</text>
+<text class="mu" x="720" y="32" text-anchor="end">cut, R/G / pair A</text>
+<line class="sep" x1="200.0" y1="52" x2="200.0" y2="364"/>
+<text class="mu" x="200" y="378" text-anchor="middle">14k</text>
+<line class="sep" x1="280.0" y1="52" x2="280.0" y2="364"/>
+<text class="mu" x="280" y="378" text-anchor="middle">16k</text>
+<line class="sep" x1="360.0" y1="52" x2="360.0" y2="364"/>
+<text class="mu" x="360" y="378" text-anchor="middle">18k</text>
+<line class="sep" x1="440.0" y1="52" x2="440.0" y2="364"/>
+<text class="mu" x="440" y="378" text-anchor="middle">20k</text>
+<line class="sep" x1="520.0" y1="52" x2="520.0" y2="364"/>
+<text class="mu" x="520" y="378" text-anchor="middle">22k</text>
+<line class="sep" x1="600.0" y1="52" x2="600.0" y2="364"/>
+<text class="mu" x="600" y="378" text-anchor="middle">24k</text>
+<text class="s" x="0" y="60">Round 1</text>
+<text class="s" x="188" y="78" text-anchor="end">#2183</text>
+<text class="cl" x="188" y="91" text-anchor="end">own base 98db39617</text>
+<line class="k1" x1="480.8" y1="74" x2="533.8" y2="74"/>
+<circle class="hol h1" cx="533.8" cy="74.0" r="4.5"/>
+<circle class="c1" cx="480.8" cy="74.0" r="4.5"/>
+<line class="k3" x1="529.4" y1="88" x2="581.6" y2="88"/>
+<circle class="hol h3" cx="581.6" cy="88.0" r="4.5"/>
+<circle class="c3" cx="529.4" cy="88.0" r="4.5"/>
+<text x="720" y="85" text-anchor="end">5.9% / 5.6%</text>
+<text class="s" x="188" y="112" text-anchor="end">#2216</text>
+<text class="cl" x="188" y="125" text-anchor="end">cast listing</text>
+<line class="k1" x1="413.4" y1="108" x2="458.9" y2="108"/>
+<circle class="hol h1" cx="458.9" cy="108.0" r="4.5"/>
+<circle class="c1" cx="413.4" cy="108.0" r="4.5"/>
+<line class="k3" x1="500.5" y1="122" x2="507.6" y2="122"/>
+<circle class="hol h3" cx="507.6" cy="122.0" r="4.5"/>
+<circle class="c3" cx="500.5" cy="122.0" r="4.5"/>
+<text x="720" y="119" text-anchor="end">5.6% / 0.8%</text>
+<text class="s" x="188" y="146" text-anchor="end">#2217</text>
+<text class="cl" x="188" y="159" text-anchor="end">events and folds</text>
+<line class="k1" x1="411.2" y1="142" x2="458.9" y2="142"/>
+<circle class="hol h1" cx="458.9" cy="142.0" r="4.5"/>
+<circle class="c1" cx="411.2" cy="142.0" r="4.5"/>
+<line class="k3" x1="461.2" y1="156" x2="507.6" y2="156"/>
+<circle class="hol h3" cx="507.6" cy="156.0" r="4.5"/>
+<circle class="c3" cx="461.2" cy="156.0" r="4.5"/>
+<text x="720" y="153" text-anchor="end">5.8% / 5.3%</text>
+<text class="s" x="188" y="180" text-anchor="end">#2220</text>
+<text class="cl" x="188" y="193" text-anchor="end">view refreshes</text>
+<line class="k1" x1="396.8" y1="176" x2="458.9" y2="176"/>
+<circle class="hol h1" cx="458.9" cy="176.0" r="4.5"/>
+<circle class="c1" cx="396.8" cy="176.0" r="4.5"/>
+<line class="k3" x1="454.1" y1="190" x2="507.6" y2="190"/>
+<circle class="hol h3" cx="507.6" cy="190.0" r="4.5"/>
+<circle class="c3" cx="454.1" cy="190.0" r="4.5"/>
+<text x="720" y="187" text-anchor="end">7.6% / 6.2%</text>
+<text class="s" x="188" y="214" text-anchor="end">#2217 + #2220</text>
+<text class="cl" x="188" y="227" text-anchor="end">stacked on main</text>
+<line class="k1" x1="317.5" y1="210" x2="430.6" y2="210"/>
+<circle class="hol h1" cx="430.6" cy="210.0" r="4.5"/>
+<circle class="c1" cx="317.5" cy="210.0" r="4.5"/>
+<line class="k3" x1="421.9" y1="224" x2="525.7" y2="224"/>
+<circle class="hol h3" cx="525.7" cy="224.0" r="4.5"/>
+<circle class="c3" cx="421.9" cy="224.0" r="4.5"/>
+<text x="720" y="221" text-anchor="end">14.3% / 11.7%</text>
+<text class="s" x="0" y="252">Round 2</text>
+<text class="s" x="188" y="270" text-anchor="end">#2250</text>
+<text class="cl" x="188" y="283" text-anchor="end">activation listing</text>
+<line class="k1" x1="283.4" y1="266" x2="317.5" y2="266"/>
+<circle class="hol h1" cx="317.5" cy="266.0" r="4.5"/>
+<circle class="c1" cx="283.4" cy="266.0" r="4.5"/>
+<line class="k3" x1="354.2" y1="280" x2="421.9" y2="280"/>
+<circle class="hol h3" cx="421.9" cy="280.0" r="4.5"/>
+<circle class="c3" cx="354.2" cy="280.0" r="4.5"/>
+<text x="720" y="277" text-anchor="end">5.0% / 8.7%</text>
+<text class="s" x="188" y="304" text-anchor="end">#2253</text>
+<text class="cl" x="188" y="317" text-anchor="end">commit path, lazy pull</text>
+<line class="k1" x1="290.1" y1="300" x2="317.1" y2="300"/>
+<circle class="hol h1" cx="317.1" cy="300.0" r="4.5"/>
+<circle class="c1" cx="290.1" cy="300.0" r="4.5"/>
+<line class="k3" x1="403.9" y1="314" x2="421.9" y2="314"/>
+<circle class="hol h3" cx="421.9" cy="314.0" r="4.5"/>
+<circle class="c3" cx="403.9" cy="314.0" r="4.5"/>
+<text x="720" y="311" text-anchor="end">4.0% / 2.3%</text>
+<text class="s" x="188" y="338" text-anchor="end">#2283</text>
+<text class="cl" x="188" y="351" text-anchor="end">cast listing, targets</text>
+<line class="k1" x1="235.3" y1="334" x2="267.5" y2="334"/>
+<circle class="hol h1" cx="267.5" cy="334.0" r="4.5"/>
+<circle class="c1" cx="235.3" cy="334.0" r="4.5"/>
+<line class="k3" x1="327.2" y1="348" x2="395.7" y2="348"/>
+<circle class="hol h3" cx="395.7" cy="348.0" r="4.5"/>
+<circle class="c3" cx="327.2" cy="348.0" r="4.5"/>
+<text x="720" y="345" text-anchor="end">5.1% / 9.1%</text>
+<circle class="c1" cx="206.0" cy="400.0" r="5"/>
+<text class="mu" x="220" y="404">R/G mirror</text>
+<circle class="c3" cx="308.0" cy="400.0" r="5"/>
+<text class="mu" x="322" y="404">FDN pair A</text>
+</svg>

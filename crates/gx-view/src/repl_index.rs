@@ -75,8 +75,9 @@ pub const ID: ViewId = ViewId::ReplIndex;
 
 /// Slot facets an entry's presence reads (07 "Read-sets and write-sets").
 /// `FACE_DOWN` stands in for the abilities `chars` will supply (CR 708.2a).
-/// `DESIGNATION` carries the commander marker the 903.9b entries read, `LINK`
-/// carries the unearth mark the 702.84a entries read, and `CONTROLLER` is the
+/// `DESIGNATION` carries the commander marker the 903.9b entries read and the
+/// unearth fact of the facts word the 702.84a entries read, `LINK` is kept
+/// for the spec's read-set row (07), and `CONTROLLER` is the
 /// source controller the can't-lose mask reads (CR 104.3a, 108.4).
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::INCARNATION

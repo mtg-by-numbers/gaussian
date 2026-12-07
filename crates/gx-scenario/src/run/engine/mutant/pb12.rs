@@ -3,7 +3,6 @@
 //! 613.2b, 613.2c). A fixture, never a game.
 
 use super::hooks::Hooks;
-use crate::dsl::Def;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::spell::Timing;
@@ -115,8 +114,8 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 impl Hooks for M {
     /// `VehicleSizeZero`: a Vehicle's face serves a 0/0 printed size, so the
     /// permanent that becomes a creature is no 3/3 (CR 301.7b broken).
-    fn row(self, d: &Def, face: &mut Face, _timing: &mut Timing) {
-        if self == M::VehicleSizeZero && d.statics.subtypes.iter().any(|s| s == "Vehicle") {
+    fn row(self, ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
+        if self == M::VehicleSizeZero && ctx.is_vehicle {
             face.power = 0;
             face.toughness = 0;
         }

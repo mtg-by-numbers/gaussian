@@ -235,7 +235,8 @@ pub struct Config {
     pub land_first: bool,
     /// The leaf formula: [`Leaf::Played`] (the default since SRCH-FLIP1), which
     /// counts a permanent at `HAND_W + 1` so a played card never lowers its
-    /// seat's score, or [`Leaf::Plain`] (the earlier formula). Both strategies
+    /// seat's score, and a mana source at `MANA_W` (since the leaf-mana flip,
+    /// C38a), or [`Leaf::Plain`] (the earlier formula). Both strategies
     /// honour it.
     pub leaf: Leaf,
     /// The walk policies' seed is the simulation's world's, not the

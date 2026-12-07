@@ -286,8 +286,11 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         } else {
             first_candidate(cx, t, slot, (seat, 0))?.is_some()
         };
-        // CR 601.2c: an "up to" target may be left unchosen.
-        if !found && !upto::optional(cx.env.derive.prog.up_to_targets(spell.routine), i) {
+        // CR 601.2c, 115.6: an "up to" target may be left unchosen.
+        if !found
+            && (!upto::optional(cx.env.derive.prog.up_to_targets(spell.routine), i)
+                || gx_state::mutant::on("zero-targets-not-allowed"))
+        {
             return Ok(false);
         }
     }

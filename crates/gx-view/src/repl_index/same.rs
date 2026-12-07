@@ -31,7 +31,7 @@ pub(super) fn entries_kept(
     let Some(slot) = facts.slots.get(si) else {
         return false;
     };
-    if commander_here(slot, facts.n) || super::unearth::unearth_here_live(facts, slot, si) {
+    if commander_here(slot, facts.n) || super::unearth::unearth_here(facts, slot, si) {
         return false;
     }
     let src = ObjRef {

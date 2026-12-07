@@ -208,6 +208,9 @@ pub struct Facts<'a> {
     /// The seat facts records (`gx_state::facts`): the recorded starting life
     /// total (`START_LIFE`) a condition over it reads (CR 103.4, 119.1).
     pub seat_facts: &'a [SeatFacts],
+    /// The seats' this-turn tally rows (`history`, ids `gx_state::event::tally`)
+    /// a static's turn-history condition reads (CR 500.4, 611.3a).
+    pub history: &'a [[u16; gx_state::event::tally::COUNT]],
     /// Commander damage `[victim][2 x owner + index]`, flattened by victim (13).
     pub cmd_damage: &'a [u8],
     /// The header's left mask (13-seat-header: seats that have left the game).
@@ -243,7 +246,10 @@ pub struct Facts<'a> {
     pub delayed: &'a [gx_state::store::d08_triggers::Delayed],
     /// The delayed free mask (set = free).
     pub delayed_free: &'a [u32],
-    /// The linked-ability records (05): `repl_index` reads unearth marks here.
+    /// The facts word of each slot (`gx_state::facts`, D-ARCH1): `repl_index`
+    /// reads the unearth fact here.
+    pub slot_facts: &'a [u64],
+    /// The linked-ability records (05): `chars` and `ce` read chosen and riot marks here.
     pub links: &'a [LinkedAbilityRecord],
     /// The linked-ability free mask (set = free).
     pub links_free: &'a [u32],

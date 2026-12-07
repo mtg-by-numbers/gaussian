@@ -65,6 +65,8 @@ where
     };
     let mut rank = [0u8; MAX_ROWS];
     let (mut sorted, mut last) = (true, 0u8);
+    // CR 613.7m: moves onto the battlefield rank by the seat they enter under.
+    let mut stamped = 0usize;
     for i in 0..rows.n {
         let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
         let prev = rows.ev.get(..i).unwrap_or(&[]);
@@ -74,6 +76,9 @@ where
             .flatten()
         {
             cr
+        } else if let Some(seat) = crate::act::entering::stamps::enters_seat(g, &ev) {
+            stamped += 1;
+            u8::try_from(crate::act::entering::stamps::rank_of(g, seat)).unwrap_or(u8::MAX)
         } else {
             let seat = usize::from(super::decider_in(g, &ch, &ev, rows.rows()));
             u8::try_from((seat + seats - active) % seats).unwrap_or(u8::MAX)
@@ -102,7 +107,7 @@ where
                 ))
             })
     };
-    if sorted || !hears(g, rows) {
+    if sorted || (stamped < 2 && !hears(g, rows)) {
         return Ok(());
     }
     // Stable in-place insertion sort of `0..rows.n` by `rank`, moving `ev`

@@ -51,6 +51,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let batch = !t.batched && x.body.iter().any(makes_or_moves);
     if batch {
         t.lines.push("BATCH_OPEN".into());
+        t.after_batch.clear();
     }
     let s = t.reg()?;
     let head = t.pc();
@@ -66,11 +67,22 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         .try_for_each(|e| effect(&bind(e, x.binding, s), c, t));
     t.batched = outer;
     t.bound.pop();
-    done?;
+    if let Err(err) = done {
+        if batch {
+            t.after_batch.clear();
+        }
+        return Err(err);
+    }
+    if batch && !t.after_batch.is_empty() && x.body.iter().any(super::dest::reads_or_moves_library)
+    {
+        t.after_batch.clear();
+        return Err("engine:library read after a batched shuffle".into());
+    }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if batch {
         t.lines.push("BATCH_CLOSE".into());
+        super::dest::flush_after_batch(t)?;
     }
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");
@@ -108,6 +120,7 @@ fn set(p: &PlayerSet, k: u8, r: u8) -> PlayerSet {
     match p {
         PlayerSet::One(x) => PlayerSet::One(player(x, k, r)),
         PlayerSet::Opponents(x) => PlayerSet::Opponents(player(x, k, r)),
+        PlayerSet::OpponentsExcept(x) => PlayerSet::OpponentsExcept(player(x, k, r)),
         PlayerSet::All => PlayerSet::All,
     }
 }

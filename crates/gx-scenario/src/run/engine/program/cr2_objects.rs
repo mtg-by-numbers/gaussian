@@ -44,10 +44,52 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "cycle",
         on: |_| (On::Discard, seat::YOU),
     },
+    // "Whenever a player loses the game" (CR 603.9, 603.10f).
+    TriggerWord {
+        name: "player-loses",
+        on: |_| (On::PlayerLoses, seat::ANY),
+    },
+    // "When you lose the game" (CR 603.9, 603.10f).
+    TriggerWord {
+        name: "you-lose",
+        on: |_| (On::PlayerLoses, seat::YOU),
+    },
+    // "Whenever a prevention effect prevents damage from a source" (CR 615.13).
+    TriggerWord {
+        name: "damage-prevented",
+        on: |_| (On::DamagePrevented, seat::ANY),
+    },
+    // "Whenever a permanent phases out" (CR 603.10b); `this`/filter select the object.
+    TriggerWord {
+        name: "phases-out",
+        on: |_| (On::PhasesOut, seat::ANY),
+    },
     // "Whenever a spell you cast is countered" (CR 701.6a, 603.10e).
     TriggerWord {
         name: "countered",
         on: |_| (On::Countered, seat::YOU),
+    },
+    // "Whenever you sacrifice a permanent" (CR 701.21a, 603.10a).
+    TriggerWord {
+        name: "you-sacrifice",
+        on: |_| (On::Sacrifice, seat::YOU),
+    },
+    // "Whenever an opponent sacrifices a permanent" (CR 701.21a, 603.10a).
+    TriggerWord {
+        name: "opponent-sacrifices",
+        on: |_| (On::Sacrifice, seat::OPPONENT),
+    },
+    // "Whenever a permanent becomes the target of a spell or ability an
+    // opponent controls" (CR 603.2, 115.1): the row's seat is the targeting
+    // spell or ability's controller.
+    TriggerWord {
+        name: "targeted-by-opponent",
+        on: |_| (On::BecomesTarget, seat::OPPONENT),
+    },
+    // "... a spell or ability you control" (CR 603.2, 115.1).
+    TriggerWord {
+        name: "targeted-by-you",
+        on: |_| (On::BecomesTarget, seat::YOU),
     },
 ];
 

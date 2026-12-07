@@ -117,6 +117,7 @@ impl Book {
     fn ab(&self, i: u8) -> Option<Ability<'_>> {
         Some(match i {
             0 => Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: false,
                 mana: false,
@@ -132,6 +133,7 @@ impl Book {
                 zone: 0,
             },
             1 => Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: false,
                 mana: false,

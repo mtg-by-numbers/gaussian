@@ -3,15 +3,18 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Effect::AddCombatAfterThis` | `ADD_COMBAT #130, ctx.controller` | 500.8, 506.1 |
+//! | `Effect::PutAttacking { from }` | `CHOOSE_HAND r0, #f, ctx.controller`; `FOR_EACH_IN r0, s0, #end`; `PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1`; `GET r1, ctx.self, #ATTACKED`; `ENTER_ATTACKING r0, r1`; `RESELECT r0`; `NEXT` | 508.4, 506.3, 508.7 |
 //!
 //! `#130` is the combat phase (`PHASE | 2`); the op adds it right after the
 //! phase the turn is in when it runs (`gx-core::exec::m1p_combat`). Every
 //! other IR shape of the lane refuses `engine:m1p combat not built`.
 
 use crate::filter::Refusal;
-use crate::routine::{Text, player};
+use crate::routine::sacrifice::free_set;
+use crate::routine::{Compiled, Text, filter_ref_regs, player};
 use gx_ir::effect::Effect;
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{Filter, PlayerRef};
+use gx_prog::filter::prop;
 
 /// The combat phase as a turn-plan entry id (`PHASE | phase::COMBAT`).
 const COMBAT_PHASE: u8 = 0x80 | 2;
@@ -22,8 +25,13 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
 }
 
 /// Compiles one of the lane's effects: "after this phase, there is an
-/// additional combat phase" (CR 500.8), added to the controller's turn.
-pub(crate) fn line(e: &Effect, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// additional combat phase" (CR 500.8), added to the controller's turn, or a
+/// card put from the controller's hand onto the battlefield tapped and
+/// attacking (CR 508.4).
+pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Effect::PutAttacking { from } = e {
+        return put_attacking(from, c, t);
+    }
     let Effect::AddCombatAfterThis = e else {
         return not_built();
     };
@@ -33,5 +41,45 @@ pub(crate) fn line(e: &Effect, t: &mut Text<'_>) -> Result<(), Refusal> {
     }
     let you = player(&PlayerRef::You, t)?;
     t.lines.push(format!("ADD_COMBAT #{COMBAT_PHASE}, {you}"));
+    Ok(())
+}
+
+/// "Put a card from your hand onto the battlefield tapped and attacking"
+/// (CR 508.4): the choice of `PutFromHand`, then per card the put (tapped,
+/// not batched: the register then names the new object, CR 400.7),
+/// `ENTER_ATTACKING` against what the source attacks and `RESELECT`, which
+/// lets the controller choose the player or planeswalker it attacks. The
+/// creature is never declared, so no attack trigger fires.
+///
+/// Run outside a combat the source attacks nothing: `GET` leaves the target
+/// register dead, `ENTER_ATTACKING` skips it, and the card only enters.
+fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:put attacking in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:put attacking in a batch".into());
+    }
+    let set_reg = free_set(t, "put attacking")?;
+    let f = filter_ref_regs(c, from, t)?;
+    let seat = player(&PlayerRef::You, t)?;
+    t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, {seat}"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    let (r, d) = (t.reg()?, t.reg()?);
+    t.lines
+        .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #1"));
+    // Scoped wrong compile (CR 508.4): the card enters and never attacks.
+    if !crate::toggle::on("put-attacking-not-attacking") {
+        t.lines
+            .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
+        t.lines.push(format!("ENTER_ATTACKING r{r}, r{d}"));
+        t.lines.push(format!("RESELECT r{r}"));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s{set_reg}, #{end}");
+    }
     Ok(())
 }

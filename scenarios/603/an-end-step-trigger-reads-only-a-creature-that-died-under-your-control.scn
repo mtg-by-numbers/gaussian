@@ -1,0 +1,66 @@
+# "At the beginning of your end step, if a creature died under your control this
+# turn, draw a card" (Oracle id dd757328, with its enters trigger not in play),
+# an intervening "if" tested when the step begins (CR 603.4). A creature dies
+# under the control of the seat that controlled it on the battlefield (CR
+# 700.4), so a creature another seat controlled dying in the first seat's own
+# turn is no such death: no trigger. In its next turn one of its own creatures
+# is destroyed: the trigger is put on the stack, resolves with its condition
+# still true, and draws.
+scenario an-end-step-trigger-reads-only-a-creature-that-died-under-your-control
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger history multiplayer oracle
+def "Dusk Warden" oracle dd757328-0593-4fc7-a099-e82f5c0677ff
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dusk Warden" as @warden sick
+card p1 battlefield "Filler Bear" as @fodder sick
+card p2 battlefield "Filler Bear" as @theirs sick
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @theirs
+p1 pass-to p1 end
+
+# Another seat's creature died: no death under this seat's control.
+[expect]
+zone @theirs graveyard
+events TriggerPend 0
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 op DESTROY @fodder
+p1 pass-to p1 end
+
+# Its own creature died this turn: the trigger is put on the stack.
+[expect]
+zone @fodder graveyard
+events TriggerPend 1
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2

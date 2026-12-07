@@ -10,17 +10,7 @@ several applicable ones is the CR 616 procedure of
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  IR[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> EN["enters replacement:<br/>amplify, sunburst, bloodthirst, devour"]
-  CO --> PV["prevention:<br/>absorb"]
-  CO --> DS["destroy replacement:<br/>umbra armor"]
-  EN --> RI["repl_index: ZoneMove to battlefield"]
-  PV --> RJ["repl_index: DamageWouldBeDealt"]
-  DS --> RK["repl_index: Destroy"]
-  RI & RJ & RK --> O["CR 616 order; Choose when several apply"]
-```
+![Flow for CR 702 from keyword in IR to CR 616 order; Choose when several apply: 9 boxes, coloured steps, decisions and stores.](img/702-a-replacement-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|

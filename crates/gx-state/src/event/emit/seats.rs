@@ -100,6 +100,7 @@ impl<B: MarkOps> Regions<'_, B> {
             ObjRef::NONE,
             Touched {
                 seats: 1 << s,
+                marks: id == designation::CMDR_RETURN,
                 ..Touched::default()
             },
         ))

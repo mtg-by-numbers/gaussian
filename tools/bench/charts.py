@@ -214,9 +214,10 @@ def engine_bars(title, unit, rows, log=None, note=None, best="low", ratios=True)
     return "".join(out)
 
 
-def grouped_bars(title, unit, groups, engines, log=None, note=None):
+def grouped_bars(title, unit, groups, engines, log=None, note=None, palette=None):
     """Several engines per category (stages of a path, benches, seat counts).
-    `groups` is [(category, {engine: value})]; `engines` fixes the order and the legend."""
+    `groups` is [(category, {engine: value})]; `engines` fixes the order and the legend; `palette`
+    ({name: colour}) colours series that are not engines (the policies of docs/policy-cost.md)."""
     values = [g[1].get(e) for g in groups for e in engines]
     log = use_log(values, log)
     left, plot_w, right, bar_h, inner, gap = 190, 380, 130, 11, 3, 14
@@ -227,7 +228,7 @@ def grouped_bars(title, unit, groups, engines, log=None, note=None):
     x = left
     extra = []
     for e in engines:
-        out.append(f'<rect x="{x}" y="{top - 14}" width="10" height="10" rx="2" fill="{colour(e, extra)}"/>')
+        out.append(f'<rect x="{x}" y="{top - 14}" width="10" height="10" rx="2" fill="{(palette or {}).get(e) or colour(e, extra)}"/>')
         out.append(f'<text class="gxn" x="{x + 15}" y="{top - 5}">{html.escape(e)}</text>')
         x += 15 + 7.2 * len(e) + 18
     top += 22
@@ -243,7 +244,7 @@ def grouped_bars(title, unit, groups, engines, log=None, note=None):
                 out.append(f'<text class="gxm" x="{left + 6}" y="{y + bar_h - 2}">none</text>')
                 continue
             w = to_x(v)
-            out.append(_bar(left, y, w, bar_h, colour(e, extra), f"{cat}, {e}: {num(v)} {unit}"))
+            out.append(_bar(left, y, w, bar_h, (palette or {}).get(e) or colour(e, extra), f"{cat}, {e}: {num(v)} {unit}"))
             out.append(f'<text class="gxv" x="{left + max(w, 2) + 6:.1f}" y="{y + bar_h - 1}">{num(v)}</text>')
     if note:
         out.append(f'<text class="gxm" x="0" y="{top + rows_h + 34}">{html.escape(note)}</text>')

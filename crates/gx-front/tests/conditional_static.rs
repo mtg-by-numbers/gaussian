@@ -10,6 +10,7 @@ use gx_front::json;
 use gx_front::lower::{self, ability, statics};
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
+use gx_ir::arith::History;
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
 use gx_ir::keyword::Keyword;
@@ -585,4 +586,37 @@ fn another_players_graveyard_or_a_hand_is_no_yard_condition() {
         refused(&yard_compare(YOU, "Hand", r#"{"kind":"Any"}"#, 7)),
         "shape:static count"
     );
+}
+
+/// "Nonland permanents entered the battlefield under your control this turn",
+/// at least `n` (celebration), in the `Compare` shape; `measure` and `window`
+/// are the history's.
+fn entered_compare(measure: &str, window: &str, who: &str, n: i32) -> String {
+    let s = r#"{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{"event":{"ZoneChange":{"from":null,"to":"Battlefield","objects":{"kind":"AllOf","args":[{"kind":"Not","args":{"kind":"CardType","args":"Land"}},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"@WHO@"}}}]}}},"measure":"@MEASURE@","window":"@WINDOW@"}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":@N@}}}}}"#;
+    let s = fill(&fill(s, "@MEASURE@", measure), "@WINDOW@", window);
+    fill(&fill(&s, "@WHO@", who), "@N@", &n.to_string())
+}
+
+/// CR 611.3a, 500.4, 110.1: "as long as two or more nonland permanents
+/// entered the battlefield under your control this turn" is the controller's
+/// own nonland-entered tally, at least two.
+#[test]
+fn a_count_of_this_turns_nonland_entries_is_a_turn_history_condition() {
+    let c = entered_compare("Occurrences", "ThisTurn", "AbilityController", 2);
+    assert_eq!(
+        lower_cond(&c),
+        Ok(StaticCond::TurnHistory(History::NonlandEntered, 2))
+    );
+}
+
+/// Another measure, window or player refuses by name, never read as the
+/// controller's own count (CR 611.3a).
+#[test]
+fn another_measure_window_or_player_is_no_turn_history_condition() {
+    let c = entered_compare("TotalAmount", "ThisTurn", "AbilityController", 2);
+    assert_eq!(refused(&c), "shape:history measure");
+    let c = entered_compare("Occurrences", "ThisGame", "AbilityController", 2);
+    assert_eq!(refused(&c), "shape:history window");
+    let c = entered_compare("Occurrences", "ThisTurn", "TargetPlayer", 2);
+    assert_eq!(refused(&c), "shape:history zone change");
 }

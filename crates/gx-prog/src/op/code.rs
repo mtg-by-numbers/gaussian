@@ -466,6 +466,9 @@ ops! {
     PayCost = 0x7B "PAY_COST" Amount [Dst Index Filter] reads [POOL TAPPED LIFE ZONE COUNTERS] chars []
         emits [SpendMana Tap Untap LoseLife ZoneMove RemoveCounters ChoiceMade];
     PoolCount = 0x7C "POOL_COUNT" Amount [Dst Obj Val] reads [POOL] chars [] emits [];
+    DealDamageUnpreventable = 0x7D "DEAL_DAMAGE_UNPREVENTABLE" Amount [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
+        chars [CHARS_TYPES CHARS_ABILITIES]
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
 
     AddEffect = 0x80 "ADD_EFFECT" Effect [Effect Obj Index] reads [TIMESTAMP CE] chars [] emits [CeAdd ControlChange];
     Delay = 0x81 "DELAY" Effect [Routine Filter Key] reads [DELAYED] chars [] emits [DelayedAdd];

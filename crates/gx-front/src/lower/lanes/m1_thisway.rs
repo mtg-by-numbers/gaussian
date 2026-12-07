@@ -4,7 +4,7 @@
 //!
 //! | Parser kind | IR | CR |
 //! |---|---|---|
-//! | `Transition { phase: Before, result: r }` over a sacrifice or a destroy | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j |
+//! | `Transition { phase: Before, result: r }` over a sacrifice, a destroy or a `Move` to any zone but the battlefield | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j, 608.2h |
 //! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` | `ObjSet::Moved(i)` | 610.3a |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
@@ -19,8 +19,8 @@
 //! index (the lowering of an instruction may be zero or several effects), and
 //! hands the shared lowering a copy of the ability whose nodes carry that
 //! index in an `effect` member. The `set` hook then reads the member; a node
-//! without one (no such instruction, a mover that is not a sacrifice or a
-//! destroy, a reference inside a nested body, or the "after" phase of any
+//! without one (no such instruction, a mover that is not a sacrifice, a
+//! destroy or a move that stays off the battlefield, a reference inside a nested body other than an `Optional`'s, or the "after" phase of any
 //! move but an exile a `ReturnAfter` reads) refuses
 //! `shape:this way source`. A `Matching` the mover's filter does not imply
 //! refuses `shape:matching this way`. A devotion count over any other objects
@@ -49,6 +49,7 @@ pub const KINDS: &[&str] = &[
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
+    triggered: Some(triggered),
     number: Some(number),
     set: Some(set),
     ..Hooks::NONE
@@ -68,8 +69,73 @@ fn ability(a: &Value) -> Answer<Ability> {
     }
     match body_map(a, rewrite) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(None) => match modal_map(a, rewrite) {
+            Ok(Some(copy)) => Some(lower_ability(&copy)),
+            Ok(None) => None,
+            Err(e) => Some(Err(e)),
+        },
+        Err(e) => Some(Err(e)),
+    }
+}
+
+/// A triggered ability (including each half an `AnyOf` trigger splits into,
+/// `anyof::abilities`) whose own body names an earlier instruction's result.
+fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
+    if !refers(x)
+        || !null(x.get("intervening_if"))
+        || !null(x.get("announcement").and_then(|n| n.get("modes")))
+        || crate::lower::flow::filtered(ev).is_some()
+    {
+        return None;
+    }
+    let body = x.get("body").unwrap_or(&Value::Null);
+    let ins = body.get("instructions").and_then(Value::arr)?;
+    match rewrite(ins) {
+        Ok(Some(new)) => {
+            let body = with(body, "instructions", Value::Arr(new));
+            let copy = with(x, "body", body);
+            Some(crate::lower::ability::triggered(&copy, ev))
+        }
         Ok(None) => None,
         Err(e) => Some(Err(e)),
+    }
+}
+
+/// A modal spell's options, each mapped by `f` over its own `body.instructions`
+/// (each mode is an independent body starting at effect index 0, CR 700.2).
+fn modal_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
+    let x = args(a);
+    match kind(a) {
+        Some("WithPresentation") => {
+            let inner = x.get("ability").unwrap_or(&Value::Null);
+            Ok(modal_map(inner, f)?.map(|v| with(a, "args", with(x, "ability", v))))
+        }
+        Some("Spell") => {
+            let ann = x.get("announcement").unwrap_or(&Value::Null);
+            let modes = ann.get("modes").unwrap_or(&Value::Null);
+            let Some(opts) = modes.get("options").and_then(Value::arr) else {
+                return Ok(None);
+            };
+            let mut out = opts.to_vec();
+            let mut changed = false;
+            for opt in &mut out {
+                let body = opt.get("body").unwrap_or(&Value::Null);
+                let Some(ins) = body.get("instructions").and_then(Value::arr) else {
+                    continue;
+                };
+                if let Some(new) = f(ins)? {
+                    let body = with(body, "instructions", Value::Arr(new));
+                    *opt = with(opt, "body", body);
+                    changed = true;
+                }
+            }
+            Ok(changed.then(|| {
+                let modes = with(modes, "options", Value::Arr(out));
+                let ann = with(ann, "modes", modes);
+                with(a, "args", with(x, "announcement", ann))
+            }))
+        }
+        _ => Ok(None),
     }
 }
 
@@ -224,27 +290,93 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
     let mut changed = false;
     for (j, inst) in ins.iter().enumerate() {
         let a = args(inst);
-        // An `If`'s condition reads the body's earlier instructions (its
-        // `then` and `otherwise` are bodies of their own).
+        // An `If`'s condition and arms read the body's earlier instructions.
         if kind(inst) == Some("If") {
+            let mut a = a.clone();
+            let mut hit = false;
             let cond = a.get("condition").unwrap_or(&Value::Null);
             if let Some(new) = map_node(cond, &mut |n| resolve(ins, j, n))? {
-                out[j] = with(inst, "args", with(a, "condition", new));
+                a = with(&a, "condition", new);
+                hit = true;
+            }
+            for arm in ["then", "otherwise"] {
+                if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null))? {
+                    a = with(&a, arm, new);
+                    hit = true;
+                }
+            }
+            if hit {
+                out[j] = with(inst, "args", a);
                 changed = true;
             }
             continue;
         }
-        if kind(inst) != Some("Effect") {
+        if kind(inst) == Some("Optional") {
+            if let Some(new) = optional(ins, j, inst)? {
+                out[j] = new;
+                changed = true;
+            }
             continue;
         }
-        let op = a.get("operation").unwrap_or(&Value::Null);
-        let mut at = |n: &Value| resolve(ins, j, n);
-        if let Some(new) = map_node(op, &mut at)? {
-            out[j] = with(inst, "args", with(a, "operation", new));
+        if let Some(new) = effect_at(ins, j, inst)? {
+            out[j] = new;
             changed = true;
         }
     }
     Ok(changed.then_some(out))
+}
+
+/// Effect instruction `inst`, read at position `j` of `ins`, with its
+/// operation's references marked.
+fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
+    if kind(inst) != Some("Effect") {
+        return Ok(None);
+    }
+    let a = args(inst);
+    let op = a.get("operation").unwrap_or(&Value::Null);
+    let new = map_node(op, &mut |n| resolve(ins, j, n))?;
+    Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
+}
+
+/// A nested body (`then` or `otherwise` of an `If`) at position `j` of `ins`,
+/// its effects' references to earlier outer instructions marked.
+fn body_arm(ins: &[Value], j: usize, body: &Value) -> Swap<Value> {
+    let Some(nested) = body.get("instructions").and_then(Value::arr) else {
+        return Ok(None);
+    };
+    let mut out = nested.to_vec();
+    let mut changed = false;
+    for x in &mut out {
+        if let Some(new) = effect_at(ins, j, x)? {
+            *x = new;
+            changed = true;
+        }
+    }
+    Ok(changed.then(|| with(body, "instructions", Value::Arr(out))))
+}
+
+/// An `Optional` ("you may ...") at position `j` of `ins`, its body's
+/// effects' references marked: the body reads what the instructions before
+/// the `Optional` did (CR 608.2c). The reference's effect index is the
+/// mover's own, so the nested body needs no id map of its own.
+fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
+    let a = args(inst);
+    let body = a.get("body").unwrap_or(&Value::Null);
+    let Some(nested) = body.get("instructions").and_then(Value::arr) else {
+        return Ok(None);
+    };
+    let mut out = nested.to_vec();
+    let mut changed = false;
+    for x in &mut out {
+        if let Some(new) = effect_at(ins, j, x)? {
+            *x = new;
+            changed = true;
+        }
+    }
+    Ok(changed.then(|| {
+        let body = with(body, "instructions", Value::Arr(out));
+        with(inst, "args", with(a, "body", body))
+    }))
 }
 
 /// `v` with `f`'s replacement of each node it answers for (the first node on a
@@ -341,14 +473,15 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     Ok(Some(with(t, EFFECT, Value::Int(idx))))
 }
 
-/// `n` when it is a `Matching` over a `Transition` of the "after" phase naming
-/// an earlier `Mill`: the same node with the mill's effect index marked, its
-/// filter kept (the mill has no filter of its own to imply it, CR 701.17a).
+/// `n` when it is a `Transition` (or `Matching` over one) of the "after" phase
+/// naming an earlier `Mill`: the same node with the mill's effect index marked
+/// (a `Matching` keeps its filter since a mill has none to imply it, CR 701.17a).
 fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
-    if kind(n) != Some("Matching") {
-        return Ok(None);
-    }
-    let t = args(n).get("objects").unwrap_or(&Value::Null);
+    let (wrapped, t) = match kind(n) {
+        Some("Matching") => (true, args(n).get("objects").unwrap_or(&Value::Null)),
+        Some("Transition") => (false, n),
+        _ => return Ok(None),
+    };
     let after = args(t).get("phase").and_then(Value::str) == Some("After");
     if kind(t) != Some("Transition") || !after || t.get(EFFECT).is_some() {
         return Ok(None);
@@ -360,11 +493,26 @@ fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         return Ok(None);
     };
     let marked = with(t, EFFECT, Value::Int(idx));
-    Ok(Some(with(n, "args", with(args(n), "objects", marked))))
+    if wrapped {
+        Ok(Some(with(n, "args", with(args(n), "objects", marked))))
+    } else {
+        Ok(Some(marked))
+    }
 }
 
 /// The operations whose moved objects a `Transition` names.
-const MOVERS: &[&str] = &["Sacrifice", "Destroy"];
+const MOVERS: &[&str] = &["Sacrifice", "Destroy", "Move"];
+
+/// Whether a mover's arguments are no move this lane reads "before": a `Move`
+/// to the battlefield, or one of chosen, looked-at or observed cards (the
+/// choose and look lanes pair those with their own reads).
+fn enters(op_args: &Value) -> bool {
+    let Some(d) = op_args.get("destination") else {
+        return false;
+    };
+    let objects = op_args.get("objects").unwrap_or(&Value::Null);
+    d.get("Battlefield").is_some() || !matches!(kind(objects), Some("One" | "Zone"))
+}
 
 /// The operation whose moved objects a `ReturnAfter` names.
 const EXILERS: &[&str] = &["Move"];
@@ -400,6 +548,10 @@ fn mover<'a>(
     };
     let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
     if !kind(op).is_some_and(|k| kinds.contains(&k)) {
+        return Ok(None);
+    }
+    // Checked before the prefix lowers: a refusal there is not this read's.
+    if kinds == MOVERS && enters(args(op)) {
         return Ok(None);
     }
     let before = instructions(&ins[..i])?.len();

@@ -27,6 +27,7 @@ fn gain_life_body() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        divided: None,
     }
 }
 
@@ -48,9 +49,11 @@ fn once_each_turn_ability_compiles_with_leg() {
         abilities: vec![Ability::Activated {
             cost: generic_one_cost(),
             limits: Limits {
+                any_player: false,
                 sorcery: false,
                 once_each_turn: true,
                 cond: None,
+                ..Limits::default()
             },
             body: gain_life_body(),
         }],
@@ -73,9 +76,11 @@ fn once_each_turn_sorcery_ability_keeps_sorcery() {
         abilities: vec![Ability::Activated {
             cost: generic_one_cost(),
             limits: Limits {
+                any_player: false,
                 sorcery: true,
                 once_each_turn: true,
                 cond: None,
+                ..Limits::default()
             },
             body: gain_life_body(),
         }],
@@ -99,13 +104,16 @@ fn once_each_turn_mana_ability_gets_leg() {
                 parts: vec![CostPart::Tap],
             },
             limits: Limits {
+                any_player: false,
                 sorcery: false,
                 once_each_turn: true,
                 cond: None,
+                ..Limits::default()
             },
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::AddMana(vec![(Mana::G, 1)])],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -129,9 +137,11 @@ fn once_each_turn_appends_after_cost_legs() {
                 parts: vec![CostPart::PayLife(Value::Fixed(2))],
             },
             limits: Limits {
+                any_player: false,
                 sorcery: false,
                 once_each_turn: true,
                 cond: None,
+                ..Limits::default()
             },
             body: gain_life_body(),
         }],

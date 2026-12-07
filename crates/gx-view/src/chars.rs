@@ -88,7 +88,7 @@ pub mod sig;
 
 pub mod adopt;
 mod attacked;
-mod base;
+pub(crate) mod base;
 mod cda;
 pub mod chosen;
 mod cmdr;
@@ -143,7 +143,9 @@ pub use keyword::{
 use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
-pub use subtype::{candidate, fill_counters, filter_subtypes, has_subtype, of as subtypes};
+pub use subtype::{
+    candidate, fill_counters, fill_printed, filter_subtypes, has_subtype, of as subtypes,
+};
 pub use trace::{L6Step, has_layer6, layer6_trace};
 
 // ---------------------------------------------------------------- read
@@ -348,6 +350,12 @@ impl Walk<'_, '_> {
         // once per entry so a member loop over any other entry pays one test.
         // None is a removal (113.10b); the recording stays out of `apply`, so
         // the trial apply (`chars::dep`) never acts on it.
+        // CR 607.2a, 613.4b, 613.1d: a linked part reads the last card exiled
+        // with its source; with no creature card there it changes nothing.
+        let Some(p) = ce::linked::part_of(self.f, self.prog, e.src, &p) else {
+            derive::put(self.started, e.effect as usize, true);
+            return Ok(());
+        };
         let grants = match p.op {
             Op::GrantTrigger | Op::GrantActivated => Some(Some(p.arg as u16)),
             Op::RemoveAll => Some(None),

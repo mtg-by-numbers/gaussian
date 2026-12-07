@@ -103,6 +103,7 @@ fn compile_cond_five() -> Row {
                 identity: false,
             }],
         }],
+        divided: None,
     };
     let card = Card {
         types: vec![CardType::Creature],
@@ -153,6 +154,7 @@ fn compile_single_ability(effects: Vec<Effect>, sacrifice_self: bool) -> Row {
             body: Body {
                 targets: Vec::new(),
                 effects,
+                divided: None,
             },
         }],
     };
@@ -313,6 +315,7 @@ impl Book {
     fn ability_of(&self, card: u16, i: u8) -> Option<Ability<'_>> {
         if card == EARLY_RET && i == 0 {
             return Some(Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: true,
                 mana: gx_prog::spell::mana_bit(false, true, false, false),
@@ -340,6 +343,7 @@ impl Book {
         let a = row.abilities.get(usize::from(i))?;
         let c = consts.get(usize::from(i))?;
         Some(Ability {
+            any_player: false,
             cost: a.cost,
             tap: a.tap,
             mana: a.mana,

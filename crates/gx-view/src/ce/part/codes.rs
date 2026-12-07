@@ -155,6 +155,16 @@ pub mod static_cond {
     /// the source again, and decided by `chars::Walk::cond_holds` over the
     /// graveyard segment.
     pub const YARD_AT_LEAST: u8 = 14;
+    /// Applies only while some card exiled with the static's source under link
+    /// `n` (`Program::static_cond_arg` `(0, n)`) is a creature card by its
+    /// printed types in exile (CR 607.2a, 611.3a): kept with `FULL_WALK` and
+    /// decided by `chars::Walk::cond_holds` through `ce::linked::holds`.
+    pub const LINKED_CREATURE_CARD: u8 = 15;
+    /// Applies only while the source's controller's this-turn tally
+    /// (`Program::static_cond_arg` `(id, n)`, the seat's `history` row) is at
+    /// least `n` (CR 611.3a, 500.4): kept with `FULL_WALK` and decided by
+    /// `chars::Walk::cond_holds`; a seat's tally facets moving walk it again.
+    pub const TURN_HISTORY: u8 = 16;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
     /// it but is not dynamic: its result never changes during a layer build.
@@ -170,6 +180,22 @@ pub mod static_cond {
             CITYS_BLESSING => controller_blessed,
             _ => true,
         }
+    }
+}
+
+/// Linked part codes (CR 607.2a, 613.4b, 613.1d): the low byte of the `arg` of
+/// a layer-7b `SetPt` or layer-4 `AddChosenType` part, the link in bits 8..16.
+/// The walk resolves it against the last card exiled with its source
+/// (`ce::linked::part_of`); a plain part of either op has `arg` 0.
+pub mod linked {
+    /// Base size becomes the last linked card's printed one (CR 613.4b).
+    pub const SET_PT: u64 = 1;
+    /// The last linked card's creature types are added (CR 613.1d, 205.3m).
+    pub const ADD_TYPES: u64 = 2;
+
+    /// The `arg` of a linked part of kind `kind` under link `link`.
+    pub const fn arg(kind: u64, link: u8) -> u64 {
+        kind | ((link as u64) << 8)
     }
 }
 

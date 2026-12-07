@@ -40,6 +40,9 @@ pub const COUNTERS: u16 = 1 << 13;
 /// An [`atom::EVENT_PLAYER`](super::atom::EVENT_PLAYER) atom: the context
 /// carries the seat the triggering event names (CR 603.2).
 pub const EVENT_PLAYER: u16 = 1 << 14;
+/// An [`atom::PRINTED`](super::atom::PRINTED) atom: the candidate carries its
+/// printed ability kinds (CR 702.29b).
+pub const PRINTED: u16 = 1 << 15;
 
 /// The needs of one atom kind; the operands an atom's comparison code
 /// selects are added by the filter ([`Filter::with_reads`](super::Filter::with_reads)).
@@ -60,6 +63,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::DEFENDING_PLAYER => DEFENDING,
         atom::COUNTERS => COUNTERS,
         atom::EVENT_PLAYER => EVENT_PLAYER,
+        atom::PRINTED => PRINTED,
         _ => 0,
     }
 }

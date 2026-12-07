@@ -1,0 +1,35 @@
+# "When this creature deals combat damage to a player, if it isn't renowned,
+# put N +1/+1 counters on it and it becomes renowned" (CR 702.112a). The
+# stand-in has renown 2: it deals 2 combat damage to a player, the trigger
+# puts two counters on it and designates it renowned, and the designation
+# stays on the object while it remains on the battlefield (CR 702.112b).
+scenario a-creature-with-renown-gets-counters-and-becomes-renowned
+cites 702.112a 702.112b
+source cr-rule 702.112a
+seats 2
+format duel
+tag combat keyword trigger designation
+def "Oath Squire" creature 2/2 triggered combat-damage this "ADD_COUNTERS ctx.self, #1, #2; DESIGNATE ctx.self, #16, #0; RET" intervening renowned eq 0
+
+[setup]
+card p1 battlefield "Oath Squire" as @squire
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[expect]
+not-renowned @squire
+power @squire 2
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @squire p2
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+renowned @squire
+power @squire 4

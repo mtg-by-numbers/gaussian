@@ -1,0 +1,37 @@
+# Four seats. A real permanent (Oracle id 2d4976d4-649c-4d42-ac5a-ada4b46a480c):
+# "if a source you control would deal damage to a permanent or player, it deals
+# double that damage to that permanent or player instead" (CR 614.1a). A source
+# its controller controls deals 4 instead of 2 to an opponent's creature, to an
+# opponent, and to its own controller; an opponent's source is not doubled.
+scenario a-real-your-source-doubler-multiplies-damage-to-any-recipient
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace damage oracle
+def "Hearth Ember" oracle 2d4976d4-649c-4d42-ac5a-ada4b46a480c
+def "Deep Titan" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p1 battlefield "Hearth Ember" as @doubler
+card p1 battlefield "Rune Brace" as @rod1
+card p2 battlefield "Rune Brace" as @rod2
+card p2 battlefield "Deep Titan" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @rod1 @guard 2
+p1 op DEAL_DAMAGE @rod1 p2 2
+p1 op DEAL_DAMAGE @rod1 p1 2
+p2 op DEAL_DAMAGE @rod2 p1 2
+
+[expect]
+damage @guard 4
+life p2 36
+life p1 34

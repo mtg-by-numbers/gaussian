@@ -1,16 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="d23a" viewBox="0 0 720 222" width="720" height="222" role="img" aria-label="Instructions per decision on the two-seat R/G mirror: 20,473 at the start of the series, 16,937 after round 1, 14,884 after round 2, 11,500 to 12,600 estimated with the open options, and a target of about 10,600."><title>Instructions per decision on the R/G mirror, start to target</title><style>.d23a text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.d23a .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.d23a .b{font-weight:600}.d23a .h{font-size:13px;font-weight:600}.d23a .v{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}.d23a .ax{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;fill:var(--svg-muted,#5d6570)}.d23a .g{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23a .base{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 30%,var(--svg-bg,#ffffff))}.d23a .done{fill:var(--svg-accent,#0b6e69)}.d23a .pend{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.d23a .est{fill:color-mix(in srgb,#b07d00 20%,var(--svg-bg,#ffffff))}.d23a .estb{fill:#b07d00;fill-opacity:.6}.d23a .tg{stroke:var(--svg-fg,#1c2128);stroke-width:1.5;stroke-dasharray:6 3}@media (prefers-color-scheme: dark){.d23a text{fill:#dde2e7}.d23a .mu,.d23a .ax{fill:#9aa3ad}.d23a .g{stroke:#2a3036}.d23a .base{fill:#59626b}.d23a .done{fill:#5ec4bc}.d23a .tg{stroke:#dde2e7}.d23a .est{fill:#3a2f12}}</style>
-<text class="h" x="0" y="16">Instructions per decision, two-seat R/G mirror</text>
-<text class="mu" x="720" y="16" text-anchor="end">user-mode instructions, perf stat</text>
-<line class="g" x1="210" y1="32" x2="210" y2="176"/><line class="g" x1="319.1" y1="32" x2="319.1" y2="176"/><line class="g" x1="428.2" y1="32" x2="428.2" y2="176"/><line class="g" x1="537.3" y1="32" x2="537.3" y2="176"/><line class="g" x1="646.4" y1="32" x2="646.4" y2="176"/>
-<text class="ax" x="210" y="190" text-anchor="middle">0</text><text class="ax" x="319.1" y="190" text-anchor="middle">5k</text><text class="ax" x="428.2" y="190" text-anchor="middle">10k</text><text class="ax" x="537.3" y="190" text-anchor="middle">15k</text><text class="ax" x="646.4" y="190" text-anchor="middle">20k</text>
-<text class="b" x="198" y="47" text-anchor="end">Start of the series</text><text class="mu" x="198" y="61" text-anchor="end">main 2cb590aaa</text>
-<rect class="base" x="210" y="42" width="446.7" height="16" rx="3"/><text class="v" x="663" y="55">20,473</text>
-<text class="b" x="198" y="83" text-anchor="end">After round 1</text><text class="mu" x="198" y="97" text-anchor="end">977914509</text>
-<rect class="done" x="210" y="78" width="369.5" height="16" rx="3"/><text class="v" x="586" y="91">16,937</text>
-<text class="b" x="198" y="119" text-anchor="end">After round 2</text><text class="mu" x="198" y="133" text-anchor="end">main a0b96366d</text>
-<rect class="done" x="210" y="114" width="324.8" height="16" rx="3"/><text class="v" x="542" y="127">14,884</text>
-<text class="b" x="198" y="155" text-anchor="end">With the open options</text><text class="mu" x="198" y="169" text-anchor="end">estimate, not measured</text>
-<rect class="est" x="210" y="150" width="274.9" height="16" rx="3"/><rect class="estb" x="460.9" y="150" width="24" height="16"/><text class="v" x="492" y="163">11,500 to 12,600</text>
-<line class="tg" x1="441.3" y1="30" x2="441.3" y2="178"/>
-<text class="b" x="441.3" y="210" text-anchor="middle">target: about 10,600 (#2184)</text>
+<svg xmlns="http://www.w3.org/2000/svg" class="d23a" viewBox="0 0 720 300" width="720" height="300" role="img" aria-label="Instructions per decision on the two-seat R/G mirror: 20,473 at the start of the series (main 2cb590aaa), 16,937 after round 1, 14,884 after round 2 (main a0b96366d), an estimated 11,500 to 12,600 with the open options built and 9,400 to 10,300 with a profile-guided build on top; the target is about 10,600."><title>Instructions per decision on the R/G mirror, start to target</title><style>.d23a text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.d23a .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.d23a .b{font-weight:600;font-size:13px}.d23a .s{font-weight:600}.d23a .wt{fill:#fff;font-size:12px;font-weight:700}.d23a .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.d23a .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.d23a .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.d23a .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.d23a .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.d23a .ah{fill:var(--svg-muted,#5d6570)}.d23a .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.d23a .ar{fill:#c9432c}.d23a .tr{fill:#c9432c;font-size:11px}.d23a .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.d23a .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23a .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.d23a .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.d23a .c1{fill:#2f6fd6}.d23a .c2{fill:#1f8a4c}.d23a .c3{fill:#b07d00}.d23a .c4{fill:#c9432c}.d23a .c5{fill:var(--svg-fg,#1c2128)}.d23a .g{fill:var(--svg-muted,#5d6570)}.d23a .a{fill:var(--svg-accent,#0b6e69)}.d23a .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.d23a .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.d23a .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.d23a .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.d23a .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.d23a .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.d23a .k3{stroke:#b07d00;stroke-width:2;fill:none}.d23a .k4{stroke:#c9432c;stroke-width:2;fill:none}.d23a .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.d23a .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.d23a .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.d23a .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.d23a .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.d23a .h1{stroke:#2f6fd6}.d23a .h2{stroke:#1f8a4c}.d23a .h3{stroke:#b07d00}.d23a .h4{stroke:#c9432c}.d23a .sm{font-size:10px}.d23a .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.d23a text{fill:#dde2e7}.d23a .mu{fill:#9aa3ad}.d23a .st{fill:#1c2126;stroke:#353c43}.d23a .ok{fill:#15302e;stroke:#5ec4bc}.d23a .lv{fill:#33280f}.d23a .q{fill:#33280f}.d23a .ln{stroke:#9aa3ad}.d23a .ah{fill:#9aa3ad}.d23a .axis{stroke:#353c43}.d23a .sep{stroke:#353c43}.d23a .null{stroke:#9aa3ad}.d23a .ci{stroke:#dde2e7}.d23a .c5{fill:#dde2e7}.d23a .g{fill:#9aa3ad}.d23a .a{fill:#5ec4bc}.d23a .gl{fill:#3a424a}.d23a .wt{fill:#fff}.d23a .pl{stroke:#9aa3ad}.d23a .ch{fill:#14181c;stroke:#353c43}.d23a .dl{stroke:#5ec4bc}.d23a .hol{fill:#14181c}.d23a .t1{fill:#1a2a45}.d23a .t2{fill:#16301f}.d23a .t3{fill:#33280f}.d23a .t4{fill:#3a1d17}.d23a .cl{fill:#9aa3ad}}</style>
+<defs><marker id="d23a-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="d23a-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="18">Instructions per decision, two-seat R/G mirror</text>
+<text class="mu" x="720" y="18" text-anchor="end">user-mode instructions, perf stat</text>
+<line class="sep" x1="220.0" y1="34" x2="220.0" y2="228"/>
+<text class="mu" x="220" y="246" text-anchor="middle">0</text>
+<line class="sep" x1="315.5" y1="34" x2="315.5" y2="228"/>
+<text class="mu" x="315.455" y="246" text-anchor="middle">5k</text>
+<line class="sep" x1="410.9" y1="34" x2="410.9" y2="228"/>
+<text class="mu" x="410.909" y="246" text-anchor="middle">10k</text>
+<line class="sep" x1="506.4" y1="34" x2="506.4" y2="228"/>
+<text class="mu" x="506.364" y="246" text-anchor="middle">15k</text>
+<line class="sep" x1="601.8" y1="34" x2="601.8" y2="228"/>
+<text class="mu" x="601.818" y="246" text-anchor="middle">20k</text>
+<text class="s" x="210" y="56" text-anchor="end">Start of the series</text>
+<text class="mu" x="210" y="70" text-anchor="end">main 2cb590aaa</text>
+<rect class="gl" x="220.0" y="48" width="390.8" height="22" rx="2"/>
+<text class="s" x="616.848" y="64">20,473</text>
+<text class="s" x="210" y="94" text-anchor="end">After round 1</text>
+<text class="mu" x="210" y="108" text-anchor="end">measured at 977914509</text>
+<rect class="gl" x="220.0" y="86" width="323.3" height="22" rx="2"/>
+<rect class="t1 h1" x="543.3" y="86" width="67.5" height="22" rx="2" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text class="s" x="616.848" y="102">16,937</text>
+<text class="s" x="210" y="132" text-anchor="end">After rounds 1 and 2</text>
+<text class="mu" x="210" y="146" text-anchor="end">main a0b96366d</text>
+<rect class="gl" x="220.0" y="124" width="284.1" height="22" rx="2"/>
+<rect class="t2 h2" x="504.1" y="124" width="39.2" height="22" rx="2" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect class="t1 h1" x="543.3" y="124" width="67.5" height="22" rx="2" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text class="s" x="616.848" y="140">14,884</text>
+<text class="s" x="210" y="170" text-anchor="end">Open options built</text>
+<text class="mu" x="210" y="184" text-anchor="end">estimate, not measured</text>
+<rect class="pl" x="220.0" y="162" width="219.5" height="22" rx="2"/>
+<rect class="t3 h3" x="439.5" y="162" width="21.0" height="22" rx="2" stroke-width="1.2"/>
+<text class="s" x="466.545" y="178">11,500 to 12,600</text>
+<text class="s" x="210" y="208" text-anchor="end">... plus a profile-guided build</text>
+<text class="mu" x="210" y="222" text-anchor="end">estimate, not measured</text>
+<rect class="pl" x="220.0" y="200" width="179.5" height="22" rx="2"/>
+<rect class="t3 h3" x="399.5" y="200" width="17.2" height="22" rx="2" stroke-width="1.2"/>
+<text class="s" x="428.364" y="216">9,400 to 10,300</text>
+<line class="lr" x1="422.4" y1="34" x2="422.4" y2="228" stroke-dasharray="5 3"/>
+<text class="tr" x="422.364" y="262" text-anchor="middle">target: about 10,600, half the start (issue #2184)</text>
+<rect class="t1 h1" x="60" y="278" width="16" height="12" rx="3"/>
+<text class="mu" x="80" y="288">cut in round 1</text>
+<rect class="t2 h2" x="184.39999999999998" y="278" width="16" height="12" rx="3"/>
+<text class="mu" x="204.4" y="288">cut in round 2</text>
+<rect class="t3 h3" x="308.79999999999995" y="278" width="16" height="12" rx="3"/>
+<text class="mu" x="328.8" y="288">estimated range</text>
 </svg>

@@ -6,7 +6,7 @@
 //! Design: [08 "LKI"](../../../../docs/hld/08-triggers.md) and
 //! [04 "Data"](../../../../docs/hld/04-control-stack.md).
 
-use gx_state::event::emit::{NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, SUBJECT_SEAT, frame};
+use gx_state::event::emit::{NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, frame};
 use gx_state::event::{EmitStore, push_ability, stack_word};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
@@ -327,6 +327,11 @@ pub(crate) fn source_card_for_resolving<G: EmitStore + ?Sized>(g: &mut G, source
         if gx_state::mutant::on("aura-new-object-lost") {
             return 0;
         }
+        // CR 400.7f broken: an Aura that left in the same event as its host
+        // (its row still names the host) finds no new object.
+        if l.attached != 0 && gx_state::mutant::on("aura-lost-with-host") {
+            return 0;
+        }
         return public_new_ref(g, &l);
     }
     live_public_obj(g, source)
@@ -343,7 +348,7 @@ fn top_subject_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki
     let top = resolving_stack_slot(g)?;
     let r = g.regions();
     let s = r.slots.get(top)?;
-    if s.stack_source == 0 || s.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0 {
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
         return None;
     }
     let row = usize::from(s.cast_x.checked_sub(1)?);
@@ -431,4 +436,25 @@ pub(crate) fn held_lki_facts<G: EmitStore + ?Sized>(
         .or_else(|| target::held_target_lki(g, obj))?;
     let r = g.regions();
     gx_state::event::emit::lki_row_facts(&l, r.lki_spill)
+}
+
+/// The count of counters of kind `id` a departed ability source, delayed named
+/// subject, or event-group member had as it left (CR 122.2, 608.2h), in the
+/// order [`held_lki`] reads the rows: the cells of its spill-pool entries of
+/// kind `lki_spill_kind::COUNTERS` (`layouts/06-lki-spill.toml`). `None` when
+/// no row is held for `obj`; `Some(0)` when the row holds no such counter.
+pub(crate) fn held_lki_counters<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+    id: u8,
+) -> Option<u32> {
+    if obj == 0 {
+        return None;
+    }
+    let l = top_source_lki_row(g, obj)
+        .or_else(|| top_subject_lki_row(g, obj))
+        .or_else(|| group.and_then(|at| group_lki_row(g, at, obj)))?;
+    let r = g.regions();
+    Some(gx_state::event::emit::lki_row_counter(&l, r.lki_spill, id))
 }

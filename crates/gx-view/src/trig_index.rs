@@ -123,6 +123,10 @@ pub mod condition {
     pub const NO_CREATURES: u16 = 2;
     /// "The stack is empty" (a state, CR 603.8): the stack, and no `ZONE`.
     pub const STACK_EMPTY: u16 = 3;
+    /// A program state trigger's own condition (CR 603.8): the row's
+    /// `Program::trigger_cond`, read by `gx-core::trigger::check_state`. It
+    /// declares no read-set, so it is never gated by the state stamp.
+    pub const PROGRAM: u16 = 4;
 
     /// The facets condition `c` reads (08 "Algorithms"), for the state
     /// check's stamp ([`super::state_seen`]); `None` for a code with no
@@ -184,7 +188,9 @@ fn zone_classes(on: On) -> u16 {
     match on {
         On::Enter => b(ZoneClass::Enter),
         On::Die => b(ZoneClass::Die),
-        On::Leave | On::Unattached => {
+        // CR 701.21a: a sacrifice leaves the battlefield for any zone; `gx-core`'s
+        // subject test keeps only the moves whose cause is a sacrifice.
+        On::Leave | On::Unattached | On::Sacrifice => {
             b(ZoneClass::Die)
                 | b(ZoneClass::LeaveExile)
                 | b(ZoneClass::LeaveHand)
@@ -234,11 +240,45 @@ pub mod counters {
     pub const ONCE: u8 = 0x40;
 }
 
+/// The event kind a "damage is prevented" row hears (CR 615.13): `ShieldUse`.
+/// Engine point: it hears every damage dealt instead.
+fn prevented_kind() -> EventKind {
+    if gx_state::mutant::on("prevented-hears-damage") {
+        EventKind::DamageDealt
+    } else {
+        EventKind::ShieldUse
+    }
+}
+
 /// The entry of program trigger `t` of a source at `source`, and its
 /// zone-move classes: the bucket key of its event (03), [`flags::LOOK_BACK`]
 /// for an event out of the battlefield (CR 603.10a) and [`filter::PROGRAM`]
 /// so the observe step tests the subject with the program's row.
 pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
+    if t.on == On::State {
+        return (state_entry(t, source), 0);
+    }
+    event_entry(t, source)
+}
+
+/// The entry of state trigger `t` (CR 603.8): it hears no event, so it is
+/// live and in no bucket, and `check_state` tests its row's own condition.
+fn state_entry(t: &Trigger<'_>, source: u32) -> TrigEntry {
+    TrigEntry {
+        source,
+        ability: t.effect.routine,
+        subject_filter: filter::PROGRAM,
+        condition: condition::PROGRAM,
+        kind: NO_KIND,
+        qualifier: 0,
+        zones: 0,
+        flags: flags::STATE,
+        row: NIL,
+    }
+}
+
+/// The entry of an event trigger `t`, and its zone-move classes.
+fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
     // runs at once, with the mana type it needs produced as its qualifier.
@@ -263,6 +303,7 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::LeaveToHand
             | On::ToGraveyard
             | On::Countered
+            | On::Sacrifice
             | On::Unattached => (EventKind::ZoneMove, 0),
             On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
             On::Attacks => (EventKind::DeclareAttacker, 0),
@@ -287,9 +328,22 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
                 (EventKind::SetFace, 0)
             }
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
-            On::ManifestDread | On::RingTempts | On::Unblocked | On::BlockersDeclared => {
-                (EventKind::Act, 0)
+            // CR 603.9, 603.10b, 603.10f: a seat leaves; a permanent phases out.
+            On::PlayerLoses => (EventKind::SeatLeaves, 0),
+            // Engine point (CR 603.10b): the row hears a permanent phasing in.
+            On::PhasesOut if gx_state::mutant::on("phases-out-hears-phase-in") => {
+                (EventKind::PhaseIn, 0)
             }
+            On::PhasesOut => (EventKind::PhaseOut, 0),
+            // CR 615.13: a prevention effect applied to one source's damage.
+            On::DamagePrevented => (prevented_kind(), 0),
+            // Returned above: a state trigger has no event.
+            On::State
+            | On::ManifestDread
+            | On::RingTempts
+            | On::Unblocked
+            | On::BlockersDeclared
+            | On::BecomesTarget => (EventKind::Act, 0),
         }
     };
     let mut f = if t.on.looks_back() {
@@ -297,6 +351,10 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     } else {
         0
     };
+    // Engine point (CR 603.10b): the row matches the state after the event.
+    if t.on == On::PhasesOut && gx_state::mutant::on("phases-out-no-look-back") {
+        f &= !flags::LOOK_BACK;
+    }
     if counters {
         if t.this & counters::ONCE != 0 {
             f |= flags::ONCE_EACH_TURN;
@@ -331,7 +389,8 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
 /// a program row's when the program has any ([`Program::has_triggers`], a
 /// flag, so a program with none pays one call and no row lookup).
 fn has_defs(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
-    !stub::defs(card).is_empty() || (prog.has_triggers() && prog.trigger(card, face, 0).is_some())
+    !stub::defs(card).is_empty()
+        || (prog.features().triggers && prog.trigger(card, face, 0).is_some())
 }
 
 /// Byte offsets of the parts of a region of E = S/2 entries (08 "Data";

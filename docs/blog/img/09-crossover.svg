@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a09b" viewBox="0 0 720 302" width="720" height="302" role="img" aria-label="Instructions per search sim at rollout depths 0, 8 and 32. Under Callgrind, gaussian by mark costs 65,549, 191,469 and 756,816; by fork 118,561, 212,974 and 604,546: mark is cheaper up to about D = 11, fork beyond. On the hardware counter, mark 65,200, 188,747 and 734,849; fork 51,433, 143,417 and 521,087: fork is cheaper at every measured depth. dirac by fork: 25,259, 108,267 and 403,154 (Callgrind); 20,915, 98,760 and 368,760 (hardware)."><title>Undo mark against fork, by rollout depth, on both counters</title><style>.a09b text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a09b .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a09b .b{font-weight:600;font-size:13px}.a09b .s{font-weight:600}.a09b .wt{fill:#fff;font-size:12px;font-weight:700}.a09b .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a09b .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a09b .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a09b .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a09b .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a09b .ah{fill:var(--svg-muted,#5d6570)}.a09b .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a09b .ar{fill:#c9432c}.a09b .tr{fill:#c9432c;font-size:11px}.a09b .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a09b .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a09b .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a09b .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a09b .c1{fill:#2f6fd6}.a09b .c2{fill:#1f8a4c}.a09b .c3{fill:#b07d00}.a09b .c4{fill:#c9432c}.a09b .c5{fill:var(--svg-fg,#1c2128)}.a09b .g{fill:var(--svg-muted,#5d6570)}.a09b .a{fill:var(--svg-accent,#0b6e69)}.a09b .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a09b .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a09b .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a09b .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a09b .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a09b .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a09b .k3{stroke:#b07d00;stroke-width:2;fill:none}.a09b .k4{stroke:#c9432c;stroke-width:2;fill:none}.a09b .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a09b .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a09b .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a09b .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a09b .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a09b .h1{stroke:#2f6fd6}.a09b .h2{stroke:#1f8a4c}.a09b .h3{stroke:#b07d00}.a09b .h4{stroke:#c9432c}.a09b .sm{font-size:10px}.a09b .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a09b text{fill:#dde2e7}.a09b .mu{fill:#9aa3ad}.a09b .st{fill:#1c2126;stroke:#353c43}.a09b .ok{fill:#15302e;stroke:#5ec4bc}.a09b .lv{fill:#33280f}.a09b .q{fill:#33280f}.a09b .ln{stroke:#9aa3ad}.a09b .ah{fill:#9aa3ad}.a09b .axis{stroke:#353c43}.a09b .sep{stroke:#353c43}.a09b .null{stroke:#9aa3ad}.a09b .ci{stroke:#dde2e7}.a09b .c5{fill:#dde2e7}.a09b .g{fill:#9aa3ad}.a09b .a{fill:#5ec4bc}.a09b .gl{fill:#3a424a}.a09b .wt{fill:#fff}.a09b .pl{stroke:#9aa3ad}.a09b .ch{fill:#14181c;stroke:#353c43}.a09b .dl{stroke:#5ec4bc}.a09b .hol{fill:#14181c}.a09b .t1{fill:#1a2a45}.a09b .t2{fill:#16301f}.a09b .t3{fill:#33280f}.a09b .t4{fill:#3a1d17}.a09b .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a09b-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a09b-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">Instructions per search sim, by rollout depth D (21 roots, 336 sims at each depth)</text>
+<text class="s" x="40" y="36">Callgrind (counts every word of a copy)</text>
+<path class="sep" d="M40 250.0H280"/>
+<text class="mu" x="34" y="254" text-anchor="end">0</text>
+<path class="sep" d="M40 200.0H280"/>
+<text class="mu" x="34" y="204" text-anchor="end">200k</text>
+<path class="sep" d="M40 150.0H280"/>
+<text class="mu" x="34" y="154" text-anchor="end">400k</text>
+<path class="sep" d="M40 100.0H280"/>
+<text class="mu" x="34" y="104" text-anchor="end">600k</text>
+<path class="sep" d="M40 50.0H280"/>
+<text class="mu" x="34" y="54" text-anchor="end">800k</text>
+<path class="axis" d="M40 250H280"/>
+<text class="mu" x="40" y="266" text-anchor="middle">D = 0</text>
+<text class="mu" x="100" y="266" text-anchor="middle">D = 8</text>
+<text class="mu" x="280" y="266" text-anchor="middle">D = 32</text>
+<path class="ln" style="stroke-dasharray:5 3" d="M40.0 243.7 L100.0 222.9 L280.0 149.2"/>
+<circle class="g" cx="40.0" cy="243.7" r="4"/>
+<circle class="g" cx="100.0" cy="222.9" r="4"/>
+<circle class="g" cx="280.0" cy="149.2" r="4"/>
+<path class="k2" d="M40.0 220.4 L100.0 196.8 L280.0 98.9"/>
+<circle class="c2" cx="40.0" cy="220.4" r="4"/>
+<circle class="c2" cx="100.0" cy="196.8" r="4"/>
+<circle class="c2" cx="280.0" cy="98.9" r="4"/>
+<path class="k1" d="M40.0 233.6 L100.0 202.1 L280.0 60.8"/>
+<circle class="c1" cx="40.0" cy="233.6" r="4"/>
+<circle class="c1" cx="100.0" cy="202.1" r="4"/>
+<circle class="c1" cx="280.0" cy="60.8" r="4"/>
+<text class="mu" x="288" y="64.796">mark 757k</text>
+<text class="mu" x="288" y="102.863">fork 605k</text>
+<text class="mu" x="288" y="153.212">dirac 403k</text>
+<path class="null" d="M122.3 50V250"/>
+<circle class="hol h4" cx="122.3" cy="184.6" r="6"/>
+<text class="tr" x="128.275" y="60">D about 11</text>
+<text class="s" x="44" y="80">mark wins</text>
+<text class="mu" x="44" y="94">to the left</text>
+<text class="s" x="167.5" y="214">fork wins</text>
+<text class="mu" x="167.5" y="228">to the right</text>
+<text class="s" x="410" y="36">Hardware counter (a copy about once)</text>
+<path class="sep" d="M410 250.0H650"/>
+<text class="mu" x="404" y="254" text-anchor="end">0</text>
+<path class="sep" d="M410 200.0H650"/>
+<text class="mu" x="404" y="204" text-anchor="end">200k</text>
+<path class="sep" d="M410 150.0H650"/>
+<text class="mu" x="404" y="154" text-anchor="end">400k</text>
+<path class="sep" d="M410 100.0H650"/>
+<text class="mu" x="404" y="104" text-anchor="end">600k</text>
+<path class="sep" d="M410 50.0H650"/>
+<text class="mu" x="404" y="54" text-anchor="end">800k</text>
+<path class="axis" d="M410 250H650"/>
+<text class="mu" x="410" y="266" text-anchor="middle">D = 0</text>
+<text class="mu" x="470" y="266" text-anchor="middle">D = 8</text>
+<text class="mu" x="650" y="266" text-anchor="middle">D = 32</text>
+<path class="ln" style="stroke-dasharray:5 3" d="M410.0 244.8 L470.0 225.3 L650.0 157.8"/>
+<circle class="g" cx="410.0" cy="244.8" r="4"/>
+<circle class="g" cx="470.0" cy="225.3" r="4"/>
+<circle class="g" cx="650.0" cy="157.8" r="4"/>
+<path class="k2" d="M410.0 237.1 L470.0 214.1 L650.0 119.7"/>
+<circle class="c2" cx="410.0" cy="237.1" r="4"/>
+<circle class="c2" cx="470.0" cy="214.1" r="4"/>
+<circle class="c2" cx="650.0" cy="119.7" r="4"/>
+<path class="k1" d="M410.0 233.7 L470.0 202.8 L650.0 66.3"/>
+<circle class="c1" cx="410.0" cy="233.7" r="4"/>
+<circle class="c1" cx="470.0" cy="202.8" r="4"/>
+<circle class="c1" cx="650.0" cy="66.3" r="4"/>
+<text class="mu" x="658" y="70.2877">mark 735k</text>
+<text class="mu" x="658" y="123.728">fork 521k</text>
+<text class="mu" x="658" y="161.81">dirac 369k</text>
+<text class="s" x="414" y="80">fork cheaper</text>
+<text class="mu" x="414" y="94">at every measured depth,</text>
+<text class="mu" x="414" y="108">D = 0 included</text>
+<rect class="c1" x="0" y="284" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="294">gaussian, child by undo mark</text>
+<rect class="c2" x="194.8" y="284" width="12" height="12" rx="2"/>
+<text class="mu" x="214.8" y="294">gaussian, child by fork</text>
+<rect class="g" x="361.6" y="284" width="12" height="12" rx="2"/>
+<text class="mu" x="381.6" y="294">dirac, child by fork (reference)</text>
+</svg>

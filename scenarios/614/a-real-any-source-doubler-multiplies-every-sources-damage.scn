@@ -1,0 +1,52 @@
+# Four seats. A real enchantment (Oracle id 68715465-6cf9-4006-87e9-31f227fe9ed3):
+# "if a source would deal damage to a permanent or player, it deals double that
+# damage to that permanent or player instead" (CR 614.1a). Two copies on the
+# battlefield each apply once for x4; with one left, a source of its controller
+# and an opponent's source both deal double damage to a creature or a player.
+scenario a-real-any-source-doubler-multiplies-every-sources-damage
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace damage oracle
+def "Brazier Twins" oracle 68715465-6cf9-4006-87e9-31f227fe9ed3
+def "Spark Jab" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Deep Titan" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p1 battlefield "Brazier Twins" as @one
+card p1 battlefield "Brazier Twins" as @two
+card p1 hand "Spark Jab" as @jab
+card p1 battlefield "Rune Brace" as @rod1
+card p2 battlefield "Rune Brace" as @rod2
+card p2 battlefield "Deep Titan" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jab target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 choose @one
+
+[expect]
+life p3 32
+
+[actions]
+p1 op DESTROY @two
+p1 op DEAL_DAMAGE @rod1 @guard 2
+p1 op DEAL_DAMAGE @rod1 p2 2
+p2 op DEAL_DAMAGE @rod2 p1 2
+
+[expect]
+damage @guard 4
+life p2 36
+life p1 36

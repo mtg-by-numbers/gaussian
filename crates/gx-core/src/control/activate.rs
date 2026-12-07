@@ -68,6 +68,7 @@ mod hand;
 mod identity;
 mod listing;
 mod mana_trigger;
+mod others;
 mod pay;
 mod plain;
 mod potential;
@@ -80,12 +81,12 @@ use afford::Afford;
 pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
-pub use costs::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
+pub use costs::{OBJECT_MARKS, clear_turn_marks};
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list};
 pub use potential::proved::proved_yield;
 pub(crate) use potential::{
-    SlotMana, buckets, one_unit, potential_cells_only, slot_mana, try_potential,
+    SlotMana, buckets, counted_yield, one_unit, potential_cells_only, slot_mana, try_potential,
     try_potential_into, try_potential_into_bar, try_potential_into_without, unmerge_unit, yield_of,
 };
 pub use potential::{
@@ -216,7 +217,7 @@ pub(crate) fn try_activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     // `try_may_activate` pulls `chars` first, which `ability_of` reads.
-    if !try_may_activate(cx, seat, slot)? {
+    if !others::may_activate(cx, seat, (slot, i))? {
         return Ok(false);
     }
     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
@@ -397,7 +398,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Ready, StepError> {
     let prog = cx.env.derive.prog;
     cx.pull(ViewId::Chars)?;
-    if !try_may_activate(cx, seat, slot)? {
+    if !others::may_activate(cx, seat, (slot, i))? {
         return Err(StepError::OutOfRange);
     }
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(StepError::OutOfRange)?;

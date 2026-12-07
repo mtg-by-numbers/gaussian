@@ -123,6 +123,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                         c.defender = defender;
                         // CR 122.1: the count of counters on the card.
                         chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
+                        // CR 702.29b: a card in a library "has cycling".
+                        chars::fill_printed(&mut c, f, prog, Some(sl));
                         pf::test(f, &c, fcx)
                     })
             })

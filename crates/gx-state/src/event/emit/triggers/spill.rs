@@ -18,6 +18,7 @@
 
 use super::*;
 use crate::facts::{self as reg, WORDS, lki_spill_kind};
+use crate::store::d01_store_identity_zones::{CounterCell, Slot};
 use crate::store::d06_layers::{ChEntry, LkiSpill, LkiSpillPool};
 use crate::zone::END;
 
@@ -28,6 +29,14 @@ pub(in crate::event::emit) const MAX_SPILL: usize = 2 + stack_word::MAX_RUN;
 /// Byte offset of the copied `chars` entry's `spill` field, which names the
 /// row's chain in the store's pool (never a derived id).
 const SPILL: usize = core::mem::offset_of!(ChEntry, spill);
+
+/// Most counter cells one departure keeps: two `COUNTERS` entries
+/// (`lki_spill_kind::COUNTERS`, three cells each). An object with more kinds
+/// than that is a pool capacity stall, never a truncated count.
+pub(in crate::event::emit) const MAX_CELLS: usize = 6;
+
+/// Cells one `COUNTERS` entry holds, in the slot's own `kind 8 | n 24` form.
+const CELLS_PER_ENTRY: usize = 3;
 
 /// The spill entries one fold takes, in take order, from the pool's free list
 /// as the fold found it: planned and journalled by [`Regions::spill_reserve`],
@@ -44,6 +53,12 @@ pub(in crate::event::emit) struct Spills {
     started: bool,
     /// Whether the header's prior bytes are journalled.
     header: bool,
+    /// The departing object whose counter cells (`kind 8 | n 24`) a fresh row
+    /// keeps, set by [`Regions::spills_counters`]; read again when the row is
+    /// written, the fold having changed nothing of its slot.
+    obj: u32,
+    /// Cells it has.
+    pub(super) ncells: u8,
 }
 
 impl Spills {
@@ -54,6 +69,8 @@ impl Spills {
         tail: END,
         started: false,
         header: false,
+        obj: 0,
+        ncells: 0,
     };
 }
 
@@ -134,8 +151,112 @@ pub fn lki_row_facts(l: &Lki, spill: &[LkiSpill]) -> Option<u64> {
     reg::from_words(&e.items)
 }
 
+/// Counters of kind `id` that LKI row `l` holds in the store's `spill` pool:
+/// the cells of its `COUNTERS` entries (CR 608.2h), 0 when it holds none.
+pub fn lki_row_counter(l: &Lki, spill: &[LkiSpill], id: u8) -> u32 {
+    let mut at = chain_head(l);
+    let mut steps = 0usize;
+    // Kind 0 is the operand "of every kind" (CR 122.1): the cells' total.
+    let all = id == 0;
+    let mut total = 0u32;
+    while let Some(e) = spill.get(usize::from(at)).filter(|_| steps <= spill.len()) {
+        if e.kind == lki_spill_kind::COUNTERS {
+            for pair in e.items.as_chunks::<2>().0.iter().take(usize::from(e.count)) {
+                let cell = u32::from(pair[0]) | u32::from(pair[1]) << 16;
+                if cell != 0 && (all || cell & 0xff == u32::from(id)) {
+                    if !all {
+                        return cell >> 8;
+                    }
+                    total = total.saturating_add(cell >> 8);
+                }
+            }
+        }
+        at = e.next;
+        steps += 1;
+    }
+    total
+}
+
+/// Spill entries a fresh row needs for facts word `facts` and `ncells`
+/// counter cells.
+#[inline(always)]
+pub(super) fn entries_for(facts: Option<u64>, ncells: u8) -> usize {
+    usize::from(facts.is_some_and(|w| w != 0)) + usize::from(ncells).div_ceil(CELLS_PER_ENTRY)
+}
+
+/// The nonzero counter cells of slot `s`: its inline cells, then its chain in
+/// the counter spill pool `pool`. `None` when they do not fit `MAX_CELLS`.
+fn slot_cells(s: &Slot, pool: &[CounterCell]) -> Option<([u32; MAX_CELLS], usize)> {
+    let mut out = [0u32; MAX_CELLS];
+    let mut n = 0usize;
+    let mut put = |c: u32| -> Option<()> {
+        if c != 0 {
+            *out.get_mut(n)? = c;
+            n += 1;
+        }
+        Some(())
+    };
+    for c in [s.counters_0, s.counters_1, s.counters_2] {
+        put(c)?;
+    }
+    let (mut at, mut steps) = (s.spill, 0usize);
+    while at != END && steps < pool.len() {
+        let c = pool.get(usize::from(at))?;
+        put(c.cell)?;
+        at = c.next;
+        steps += 1;
+    }
+    Some((out, n))
+}
+
 impl<B: MarkOps> Regions<'_, B> {
-    /// Plans `need` more spill entries for the fold's [`Spills`], journaling
+    /// Records the counter cells object `obj` has now, for the fresh row the
+    /// fold is about to hold (CR 608.2h, 122.2): the fold runs before the
+    /// departing batch's `ZoneMove`, so the slot still has them. An ability
+    /// or an object that is gone has none; more than [`MAX_CELLS`] is a pool
+    /// capacity stall.
+    #[inline]
+    pub(in crate::event::emit) fn spills_counters(
+        &mut self,
+        s: &mut Spills,
+        obj: u32,
+    ) -> Result<(), EmitError> {
+        // Mutant: the departing source's counters are not kept.
+        if crate::mutant::on("lki-counters-dropped") {
+            return Ok(());
+        }
+        let Some(slot) = crate::store::resolve(self.slots, ObjRef::from_u32(obj))
+            .and_then(|si| self.slots.get(usize::from(si)))
+            .filter(|x| x.stack_source == 0)
+        else {
+            return Ok(());
+        };
+        // The common departure has no counter: one test, no walk.
+        if slot.counters_0 | slot.counters_1 | slot.counters_2 == 0 && slot.spill == END {
+            return Ok(());
+        }
+        self.spills_counters_some(s, obj)
+    }
+
+    /// [`Self::spills_counters`] for an object that has counters.
+    #[cold]
+    #[inline(never)]
+    fn spills_counters_some(&mut self, s: &mut Spills, obj: u32) -> Result<(), EmitError> {
+        let (_, n) = self.cells_of(obj).ok_or_else(pool_full)?;
+        s.obj = obj;
+        s.ncells = n as u8;
+        Ok(())
+    }
+
+    /// The counter cells of object `obj` and how many; `None` when they do
+    /// not fit [`MAX_CELLS`].
+    fn cells_of(&self, obj: u32) -> Option<([u32; MAX_CELLS], usize)> {
+        let slot = crate::store::resolve(self.slots, ObjRef::from_u32(obj))
+            .and_then(|si| self.slots.get(usize::from(si)))?;
+        slot_cells(slot, self.counter_spill)
+    }
+
+    /// Plans `need more spill entries for the fold's [`Spills`], journaling
     /// the pool header once and each planned entry.
     pub(in crate::event::emit) fn spill_reserve(
         &mut self,
@@ -204,6 +325,59 @@ impl<B: MarkOps> Regions<'_, B> {
     /// entry, advances the free list and raises `used` and `high`. Returns
     /// the entry's id, or `END` when the plan is used up.
     pub(in crate::event::emit) fn lki_spill_take(&mut self, s: &mut Spills, w: u64) -> u16 {
+        let id = self.spill_pop(s);
+        let w = reg::to_words(w);
+        if let Some(e) = self.lki_spill.get_mut(usize::from(id)) {
+            *e = LkiSpill {
+                next: END,
+                kind: lki_spill_kind::FACTS,
+                count: WORDS as u8,
+                items: [w[0], w[1], w[2], w[3], 0, 0],
+            };
+        }
+        id
+    }
+
+    /// Takes the fold's counter cells into `COUNTERS` entries chained after
+    /// `head` (the facts entry, or `END`); returns the chain's head. They
+    /// were planned beside the facts entry.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::event::emit) fn lki_spill_take_cells(
+        &mut self,
+        s: &mut Spills,
+        head: u16,
+    ) -> u16 {
+        let (mut first, mut prev) = (head, head);
+        s.ncells = 0;
+        let (cells, total) = self.cells_of(s.obj).unwrap_or(([0; MAX_CELLS], 0));
+        for chunk in cells.get(..total).unwrap_or(&[]).chunks(CELLS_PER_ENTRY) {
+            let id = self.spill_pop(s);
+            let mut items = [0u16; 6];
+            for (pair, c) in items.as_chunks_mut::<2>().0.iter_mut().zip(chunk) {
+                *pair = [*c as u16, (*c >> 16) as u16];
+            }
+            if let Some(e) = self.lki_spill.get_mut(usize::from(id)) {
+                *e = LkiSpill {
+                    next: END,
+                    kind: lki_spill_kind::COUNTERS,
+                    count: chunk.len() as u8,
+                    items,
+                };
+            }
+            if prev == END {
+                first = id;
+            } else if let Some(e) = self.lki_spill.get_mut(usize::from(prev)) {
+                e.next = id;
+            }
+            prev = id;
+        }
+        first
+    }
+
+    /// Pops the next planned entry off the free list (raising `used` and
+    /// `high`), or `END` when the plan is used up.
+    fn spill_pop(&mut self, s: &mut Spills) -> u16 {
         let Some(&id) = s.ids.get(s.at).filter(|_| s.at < s.n) else {
             return END;
         };
@@ -218,15 +392,6 @@ impl<B: MarkOps> Regions<'_, B> {
         h.used = h.used.saturating_add(1);
         if h.high < h.used {
             h.high = h.used;
-        }
-        let w = reg::to_words(w);
-        if let Some(e) = self.lki_spill.get_mut(usize::from(id)) {
-            *e = LkiSpill {
-                next: END,
-                kind: lki_spill_kind::FACTS,
-                count: WORDS as u8,
-                items: [w[0], w[1], w[2], w[3], 0, 0],
-            };
         }
         id
     }

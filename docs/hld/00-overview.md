@@ -12,53 +12,37 @@ decisions](00-decisions.md) win.
 
 ## The suite
 
-```mermaid
-flowchart LR
-  subgraph build[Build time]
-    front[gx-front] --> ir[gx-ir] --> compile[gx-compile] --> prog[("gx-prog<br/>program")]:::store
-  end
-  subgraph core["Core: no_std, no alloc"]
-    state["gx-state<br/>store, events, journal"]:::key --> view["gx-view<br/>derive, views"]:::key
-    view --> corec["gx-core<br/>exec, frames, act"]:::key
-    state --> corec
-  end
-  prog --> view & corec
-```
+![Build-time crates feed gx-prog; the core crates gx-state, gx-view and gx-core consume it.](img/00-build-core-crates.svg)
 
 The edge crates build on the core; only they may allocate, and only under a signed-off scope.
 
-```mermaid
-flowchart LR
-  state["gx-state"]:::key
-  view["gx-view"]:::key
-  corec["gx-core"]:::key
-  subgraph edge[Edge: signed-off allocation only]
-    blob[gx-blob] --> oracle[gx-oracle]
-    enc[gx-encode] --> policy[gx-policy]
-    log[gx-log]
-    scen[gx-scenario] --> oracle
-    bench[gx-bench]
-    infer[gx-infer] --> search[gx-search]
-    server[gx-server] --> client[gx-client]
-    server --> web[gx-web]
-    scen --> web
-    log --> server
-    policy --> server
-    policy --> bench
-    bench --> server
-    bench --> web
-  end
-  state --> blob
-  view --> enc
-  corec --> log & scen & bench & infer & search & server & policy
-  galloc[gx-alloc] -.-> edge
-```
+![The core crates feed the edge crates, which may allocate only under a signed-off scope; gx-alloc backs them.](img/00-edge-crates.svg)
 
 Arrows point from a crate to the crates that use it. The three core crates form
 no cycle ([D3](00-decisions.md)): `gx-state` holds the layouts, event kinds and
 `emit`; `gx-view` derives views from it; `gx-core` runs frames and calls both.
 Bazel builds everything; `Cargo.toml` lists dependencies for `crate_universe`
 and rust-analyzer.
+
+## Build time and run time
+
+Crates fall in three tiers: build time makes the program, a core that never
+allocates runs it, and edge crates use the core. Each tier uses only the tiers
+before it.
+
+<details>
+<summary>Full numbers: build time and run time, 6 rows</summary>
+
+| | Build time | Run time |
+|---|---|---|
+| Crates | `gx-front`, `gx-ir`, `gx-compile` | `gx-state`, `gx-view`, `gx-core` |
+| Input | Oracle text, through oracle-grammar | a linked program and a seat's action |
+| Output | a program: bytes | events, a decision and its legal list |
+| Allocation | signed-off scopes (`front.parse`, `compile.card`, ...) | none: `no_std`, no `alloc` |
+| Runs | once per Oracle update, once per card, once per game (link) | once per transition |
+| Changes when | a card's text or the IR changes | never: the program is read-only |
+
+</details>
 
 ## Module map
 
@@ -67,7 +51,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 107 rows</summary>
+<summary>Full numbers: module map, 109 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -132,6 +116,7 @@ not listed here does not exist.
 | | `control::replace` | `Replace`: CR 616.1 order and choices, and the entry stage that asks "as this enters, choose ..." (CR 614.1c, 614.12) | `frame`, `decision` |
 | | `control::combat` | `DeclareAttackers`, `DeclareBlockers`, `CombatDamage` (CR 506 to 511) | `frame` |
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |
+| | `control::combat::map` | proposed, not built: the attack and block maps with their facts, and the reason a pair or `DONE` is withheld ([27](27-decision-api.md)) | `check`, `decision` |
 | | `control::player_rules` | the player rules a seat has now (CR 402.2, 305.2, 601.3e, 702.11c): one battlefield walk per read, behind the program's flag | `check` |
 | | `control::subgame` | `Subgame`: a game inside a game (CR 728.6, 730, [15](15-everything-in.md)) | `frame` |
 | | `control::rad` | the rad counters' inherent triggered ability and the rows it stages (CR 122.1i, 729.1) | `event` |
@@ -161,13 +146,14 @@ not listed here does not exist.
 | `gx-scenario` | `dsl`, `run`, `ledger` | scenarios and the CR ledger | `check` |
 | `gx-search` | `fork`, `determinise`, `tree`, `playout`, `sim`, `clair` | search; `sim` is the honest loop a seat may use: a world per simulation from `determinise`, a base-policy walk to the next searched point and one leaf score, and `playout` is the flat clairvoyant planner it replaces, which measures plumbing and cost, never strength, seats no player, and hands its rollouts the caller's printed card facts (`CardFacts`, HB8); `clair` holds the clairvoyant research settings (hands known, full peek, a played-out leaf) a harness sets through `Searcher::clairvoyant`, outside the masked contract, ceilings to measure against, never a seat | `decision` |
 | | `seat` | built: the one read of the true store a search makes, cut down to what the searching seat may know (`root`; the tree and the flat search deal every world from it), and the one table of search keys (`keys`); proposed, not built: one search seat for every driver (pair arm, run file, hosted seat); the seat's five roles (`base`, `fallback`, `walk`, `settle`, `eval`); the layers that resolve the keys ([runs](../../runs/README.md#search-seat-roles-and-layers)) | `decision` |
-| | `eval` | the hand-built leaf evaluator a search seat names in its `eval` role: named measurements over the searching seat's view of a world, a model of the hidden cards, the combiner and normaliser to a value per seat, the option prior ([blog 25](../blog/25-belief-signals-mixing.md)); built so far: the played leaf's six signals read through the view, the fixed mixer and shares (`leaf = "mix"`); the rest proposed | `decision` |
+| | `eval` | the hand-built leaf evaluator a search seat names in its `eval` role: named measurements over the searching seat's view of a world, a model of the hidden cards, the combiner and normaliser to a value per seat, the option prior ([blog 25](../blog/25-belief-signals-mixing.md)); built so far: the played leaf's seven signals read through the view (the seventh, `mana`, counts mana sources as the played leaf's `leaf_mana` does), the fixed mixer and shares (`leaf = "mix"`); the rest proposed | `decision` |
 | `gx-infer` | `evaluator`, `net` | the `Evaluator` trait search calls; a net header's encoder resolve ([22](22-encoders.md)) | `decision`, `check` |
 | `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
 | | `canon`, `trace` | the canonical decision vocabulary and the parity trace ([26](26-policies.md)) | `check` |
 | | `harness` | the process protocol the four harnesses share | `check` |
 | `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); a native bot seat (`native-<baseline>`) answered in process from the seat view through `gx_policy::answer`; a hosted search seat (`search[k=v;...]`) whose tree walks with `hbot` and the program's card facts (D26) | `decision` |
 | | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |
+| | `form` | proposed, not built: the codec from a decision contract answer to core steps under one undo mark, with refusal reasons ([27](27-decision-api.md)) | `decision` |
 | | `view` | what one seat is sent: visibility, the seat view, events, options | `view` |
 | | `wire`, `json` | the message set, the JSON writer | `table` |
 | | `host`, `net` | games, seat tokens, TCP lines, bot seats | `decision` |
@@ -184,27 +170,7 @@ not listed here does not exist.
 
 ## One transition
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant Seat
-  participant Exec as gx-core exec
-  participant Act as gx-core act
-  participant Emit as gx-state emit
-  participant Derive as gx-view derive
-  Seat->>Exec: apply(action)
-  loop until a frame needs a decision
-    Exec->>Act: act(event)
-    Act->>Derive: probe repl_index
-    Derive-->>Act: fresh bucket
-    Act-->>Exec: push Replace, maybe suspend
-    Act->>Emit: final events
-    Act->>Derive: observe trig_index
-    Act->>Emit: TriggerPend per match
-  end
-  Exec->>Derive: read cast_cand
-  Exec-->>Seat: decision, legal list
-```
+![Sequence of one apply call from the seat through exec, act, emit and derive until a decision is posed.](img/00-apply-sequence.svg)
 
 `act` is the only caller of `emit` ([D4](00-decisions.md)). A `Replace` choice
 suspends the op, which restarts at its pc and reads the frame's result.
@@ -218,21 +184,7 @@ instruction counts per transition are measured and published on the
 
 ## The incremental loop
 
-```mermaid
-flowchart LR
-  subgraph write[emit: write side]
-    E[event kind] -->|static write-set| W[("store facets")]
-    E --> D[("dirty bits,<br/>generations")]
-  end
-  subgraph read[derive: pull side]
-    R[read view entry] --> Q{entry dirty?}
-    Q -- no --> K[cached entry]
-    Q -- yes --> U["refresh: ce,<br/>chars, indexes"]
-    U --> K
-  end
-  D -.-> Q
-  W --> U
-```
+![Write side: emit writes store facets and dirty bits. Read side: derive refreshes a dirty entry before returning the cached one.](img/00-emit-derive.svg)
 
 `emit` only marks; nothing is recomputed until something reads. A read of a
 dirty entry refreshes it in dependency order: `ce`, then `chars` and signatures,
@@ -241,14 +193,7 @@ recomputed from nothing and compared.
 
 ## The store
 
-```mermaid
-flowchart LR
-  P[("program<br/>immutable, shared")] --> G{{a game}}
-  S[("store<br/>canonical rules state<br/>blob, hash, undo")] --> G
-  D[("derived<br/>views, dirty bits, generations<br/>rebuilt by verify")] --> G
-  G -->|fork| F["two memcpys:<br/>store + derived"]
-  X[("Scratch<br/>per thread, never forked")] -.-> G
-```
+![A game is the program, the store and the derived views; forking copies store and derived, never Scratch.](img/00-game-parts.svg)
 
 A game is a shared program plus two flat, pointer-free `Copy` buffers. The
 store holds only rules state; `derived` holds everything computed from it.
@@ -261,22 +206,7 @@ record and the byte ledger, with every total, are in [store, identity and zones]
 
 ## Cross-engine replication
 
-```mermaid
-sequenceDiagram
-  participant R as reference engine
-  participant X as gx-oracle harness
-  participant B as gx-blob
-  participant G as gaussian
-  R->>X: game at decision k
-  X->>B: blob k
-  B->>G: import blob k
-  X->>R: actions k+1..k+m
-  X->>G: the same actions
-  R->>X: blob k+m
-  G->>B: blob k+m
-  X->>B: diff both blobs
-  B-->>X: differing facets
-```
+![Sequence of the reference-engine check: import a blob, replay the same actions in both engines, diff the two blobs.](img/00-oracle-diff.svg)
 
 The reference engines are gorge, Forge, XMage and phase.rs. A divergence at
 step 4,000 replays from the step-3,999 blob alone. The blob names objects by
@@ -285,14 +215,7 @@ canonical index, not by any engine's ids, and carries only rules state; see
 
 ## Allocation
 
-```mermaid
-flowchart LR
-  A[allocation request] --> C{"core crate?"}
-  C -- yes --> N[impossible]
-  C -- no --> S{"signed-off scope id?"}
-  S -- no --> F[allocator fails test]
-  S -- yes --> P[("memory pool<br/>over jemalloc")]
-```
+![Decision chart for an allocation request: impossible in a core crate, a test failure without a signed-off scope id, else the pool.](img/00-alloc-decision.svg)
 
 The core crates are `no_std` without `alloc`. Elsewhere every allocation sits
 in an `alloc_scope!` listed in `alloc/signoffs.toml`; memory pools are store

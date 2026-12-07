@@ -30,6 +30,11 @@ jobs:
       # The gate's pinned Python and Node (tools/toolchain.toml).
       - name: toolchain
         run: tools/toolchain.sh fetch
+      # The card-data tests skip without .cards/oracle-grammar/ (gitignored, so a clean checkout lacks it);
+      # the gate's step (#463). A failed fetch is an annotation and the report carries on with those tests skipped.
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::warning title=card data missing::tools/cards/fetch.sh failed: coverage is taken with the card-data tests skipped."
       - name: coverage
         run: |
           eval "$(tools/toolchain.sh env)"
@@ -49,12 +54,25 @@ jobs:
       # The gate's pinned Python and Node (tools/toolchain.toml).
       - name: toolchain
         run: tools/toolchain.sh fetch
+      # As in the coverage job: without the release the card-data tests skip and mutants survive unseen (#463).
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::warning title=card data missing::tools/cards/fetch.sh failed: mutants run with the card-data tests skipped."
       - name: mutants
         run: |
           eval "$(tools/toolchain.sh env)"
           BASE=$(git rev-list -1 --before='3 hours ago' HEAD)
           export BASE=${BASE:-HEAD~1}
           timeout --signal=TERM --kill-after=20 540 tools/static/report.sh mutants || { rc=$?; case $rc in 124|137|143) echo "report: mutants stopped at the 9-minute deadline (report-only)" ;; *) echo "report: mutants failed, exit $rc (report-only)" ;; esac; }
+      # The pins evidence job sums the day's summaries (#2940); a deadline stop still carries `status=`.
+      - name: upload the mutants summary
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutants-summary
+          path: target/static-report/mutants-summary.txt
+          if-no-files-found: ignore
+          retention-days: 3
       - name: remove mutation scratch copies
         if: always()
         run: rm -rf target/mutants-scratch

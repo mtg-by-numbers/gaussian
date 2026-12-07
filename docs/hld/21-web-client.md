@@ -10,16 +10,7 @@ intents (a deck id, a pasted list, an answer's index) and the server checks ever
 protocol is [17](17-wire-protocol.md), "Adapter to the reference web client"; the
 image is [20](20-container-image.md).
 
-```mermaid
-flowchart LR
-  L["Lobby /"]:::key -->|"GET /api/decks"| D[("deck store")]:::store
-  L -->|"POST /api/decks/check<br/>a pasted list"| S
-  L -->|"POST /api/games<br/>deck id or list, 4 seats"| S["gx-web:<br/>check, link, seat"]:::engine
-  S -->|"join link + seat token"| T["Table /t/id"]:::key
-  T -->|"GET view, POST intent"| S
-  T -->|"GET /api/cards/named"| C
-  D -. "card facts" .-> C[("card data set<br/>GX_CARDDB, read only")]:::store
-```
+![overview](img/21-overview.svg)
 
 | Measure | Value |
 |---|---|
@@ -105,15 +96,7 @@ answers 404 afterwards. A tab closed on a table therefore cannot lock the lobby;
 in play, or one started a moment ago, is never taken, so a server whose every table is
 fresh answers 429. A table also takes at most 20,000 answers, then halts. A table keeps its stream frames only from the oldest open stream's cursor on (none when no stream is open, since a stream starts from the board's primer, not from past frames); a stream whose cursor was dropped starts again from the primer.
 
-```mermaid
-stateDiagram-v2
-  [*] --> Live: POST /api/tables (room under the cap)
-  Live --> Live: intent, bots play to the next decision
-  Live --> Over: a seat wins, or the person concedes
-  Live --> Dropped: idle for 256 requests, a new table needs the room
-  Over --> Dropped: a new table needs the room
-  Dropped --> [*]: its link now answers 404 gone
-```
+![Tables](img/21-tables.svg)
 
 A table asks the toss winner who takes the first turn (CR 103.1) before any hand is dealt: when the winner is the person, the first decision is its own `starting_player` prompt, headed "You won the toss. Who goes first?", with one button per seat; a bot that wins answers by its own policy and the person is not asked.
 
@@ -140,18 +123,7 @@ import; a counted age, not a clock) instead of refusing. The owner token is kept
 file (`owner` line); a file from before owners has none, and nobody can delete that deck until
 it is evicted.
 
-```mermaid
-flowchart TB
-  N["names from the visitor"] --> R{"in the card data?"}
-  R -- no --> X["400: the unknown names"]
-  R -- yes --> O["Oracle ids"]:::key
-  O --> P{"every card seatable?"}
-  P -- no --> U["answered, not kept:<br/>unsupported cards listed"]
-  P -- yes --> K{"Commander deck check"}
-  K -- fails --> I["answered, not kept:<br/>the reason"]
-  K -- passes --> OK["playable"]:::engine
-  OK --> F[("kept: data dir decks/id.deck")]:::store
-```
+![Decks](img/21-decks.svg)
 
 Saved decks are files under `<data>/decks/<id>.deck` (`--data DIR` or `GX_DATA`): a
 `#gaussian deck v1` line, then `name`, `commander` and `card <oracle id> <count>`
@@ -183,15 +155,7 @@ cannot supply is said through `GET /api/capabilities`: no draft events, no paire
 bots, and an `offer` (formats, seats, mulligans, whether a pod takes the person's
 deck) that the lobby panel reads to show only those choices.
 
-```mermaid
-flowchart LR
-  P["lobby panel"]:::key -->|"capabilities.offer"| O["Commander, 4 seats,<br/>your deck or a list"]
-  O -->|"POST /api/games"| G{"offered?"}
-  G -- "no: 400, by name" --> P
-  G -- yes --> K{"list playable?"}
-  K -- "no: deck_refused + report" --> P
-  K -- yes --> T["table: id, token, join"]:::engine
-```
+![Reference client routes](img/21-reference-client-routes.svg)
 
 <details>
 <summary>Full numbers: the reference client's routes, 15 rows</summary>

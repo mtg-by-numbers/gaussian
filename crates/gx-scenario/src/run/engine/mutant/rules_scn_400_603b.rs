@@ -24,6 +24,10 @@ group! {
     /// An effect on a zone reaches a card outside the game: a copy of an
     /// exiled card joins the exile zone (CR 400.11c broken).
     EffectReachesSideboard,
+    /// A spell cast from exile by a granted permission drops its `cast_as`
+    /// marker on the new stack object, so the rest of that effect cannot
+    /// find it on the stack (CR 400.7g broken).
+    CastPermissionDroppedOnStack,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -55,6 +59,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["400.11c"],
         &["an-effect-on-a-zone-leaves-the-sideboard-alone"],
     ),
+    (
+        M::CastPermissionDroppedOnStack,
+        &["400.7g"],
+        &["a-granted-cast-permission-follows-the-card-to-the-stack"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -62,6 +71,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StaticWaitsForStack, "gx-view::chars::scope"),
     (M::CostChangeRepricesStack, "gx-core::cost"),
     (M::EffectReachesSideboard, "gx-core::exec"),
+    (M::CastPermissionDroppedOnStack, "gx-state::event::emit"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines: the
@@ -70,7 +80,9 @@ pub(super) const fn plan(m: M) -> super::HookPlan {
     super::HookPlan::ext(
         matches!(
             m,
-            M::CostChangeRepricesStack | M::EffectReachesSideboard
+            M::CostChangeRepricesStack
+                | M::EffectReachesSideboard
+                | M::CastPermissionDroppedOnStack
         ),
         false,
         false,
@@ -131,6 +143,29 @@ impl Hooks for M {
                     )
                     .with_b(u32::from(card) | u32::from(seat) << 24);
                     g.emit(ev)?;
+                }
+            }
+            M::CastPermissionDroppedOnStack => {
+                // `gx_core::control::cast::suspend::SUSPEND` (`pub(crate)`).
+                const SUSPEND_CAST_AS: u8 = 17;
+                let (exile, stack) = (zone::exile(n), zone::stack(n));
+                let reset: Vec<usize> = {
+                    let r = g.g.regions();
+                    b.slots
+                        .iter()
+                        .enumerate()
+                        .take(r.slots.len())
+                        .filter_map(|(si, old)| {
+                            let now = r.slots[si];
+                            (old.zone == exile
+                                && now.zone == stack
+                                && now.cast_as == SUSPEND_CAST_AS)
+                                .then_some(si)
+                        })
+                        .collect()
+                };
+                for si in reset {
+                    g.write_slot(si, |s| s.cast_as = 0);
                 }
             }
             M::StaticWaitsForStack => {}

@@ -36,6 +36,14 @@ const SPORE_MAGE: u16 = 2;
 /// Invented land "Moss Flat": `{T}: add {G}`.
 const MOSS_FLAT: u16 = 3;
 
+/// Invented creature "Grove Chorus": `{T}: add {G}` for each creature of its
+/// type you control (two, at the count the test fixes).
+const GROVE_CHORUS: u16 = 4;
+
+/// The green word with no units, and one unit in the amount byte.
+const GREEN_BASE: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 0);
+const KC: [u32; 2] = [GREEN_BASE, 1 << 16];
+
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const KG: [u32; 1] = [GREEN];
 
@@ -44,10 +52,13 @@ const DECK: [u16; 20] = [1; 20];
 const COST_G: Pips = [0, 0, 0, 0, 1, 0, 0, 0];
 /// `{1}{G}`.
 const COST_1G: Pips = [0, 0, 0, 0, 1, 0, 0, 1];
+/// `{4}{G}{G}{G}`.
+const COST_4GGG: Pips = [0, 0, 0, 0, 3, 0, 0, 4];
 
 struct Book {
     spell: [Op; 2],
     add: [Op; 3],
+    counted: [Op; 5],
     cost: Pips,
 }
 
@@ -57,7 +68,20 @@ impl Book {
         assemble("RET", &mut spell).unwrap();
         let mut add = [Op::ZERO; 3];
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
-        Self { spell, add, cost }
+        let mut counted = [Op::ZERO; 5];
+        // The amount is a register: the count (two, standing for "each
+        // creature of its type") times one unit, plus the unit-less word.
+        assemble(
+            "LOAD r0, #2\nMUL r1, r0, k1\nADD r1, r1, k0\nADD_MANA ctx.controller, r1\nRET",
+            &mut counted,
+        )
+        .unwrap();
+        Self {
+            spell,
+            add,
+            counted,
+            cost,
+        }
     }
 
     fn spell(&self) -> Spell<'_> {
@@ -75,15 +99,23 @@ impl Book {
         let routine = match (card, i) {
             (SPORE_MAGE, 0) => 20,
             (MOSS_FLAT, 0) => 22,
+            (GROVE_CHORUS, 0) => 24,
             _ => return None,
         };
+        let (ops, consts): (&[Op], &[u32]) = if card == GROVE_CHORUS {
+            (&self.counted, &KC)
+        } else {
+            (&self.add, &KG)
+        };
         Some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),
             effect: Spell {
-                ops: &self.add,
-                consts: &KG,
+                ops,
+                consts,
+                regs: 2,
                 routine,
                 ..Spell::EMPTY
             },
@@ -97,7 +129,7 @@ impl Book {
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let card_types = match card {
-            SPORE_MAGE => types::CREATURE,
+            SPORE_MAGE | GROVE_CHORUS => types::CREATURE,
             MOSS_FLAT => types::LAND,
             1 => types::INSTANT,
             _ => 0,
@@ -130,7 +162,7 @@ impl Program for Book {
         self.ability_of(card, i)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [SPORE_MAGE, MOSS_FLAT]
+        [SPORE_MAGE, MOSS_FLAT, GROVE_CHORUS]
             .iter()
             .filter_map(|&c| self.ability_of(c, 0))
             .find(|a| a.effect.routine == r)
@@ -169,7 +201,7 @@ impl World {
                 let o = w.with(|cx| {
                     let b = cx.batch().unwrap();
                     let to = pack_dest(zone::battlefield(4), Pos::Bottom);
-                    let at = 300 + 4 * s + k as u32;
+                    let at = 300 + 16 * s + k as u32;
                     let ev = Event::zone_move(b, at, to, Cause::Create).with_b(u32::from(card));
                     cx.emit_with(&ev, &[]).unwrap()
                 });
@@ -247,7 +279,7 @@ fn decision(o: Outcome) -> Decision {
 }
 
 fn src(seat: u8, k: u32) -> u32 {
-    300 + 4 * u32::from(seat) + k
+    300 + 16 * u32::from(seat) + k
 }
 
 fn mana_code(slot: u32, i: u8) -> u32 {
@@ -382,5 +414,33 @@ fn repeated_next_is_stable_across_openings() {
     assert_eq!(step3, Auto::Pay, "third opening pays from pool");
     assert!(!w.tapped(src(seat, 0)), "Spore Mage stays untapped");
     assert!(w.tapped(src(seat, 1)) && w.tapped(src(seat, 2)));
+    assert_eq!(allocs, 0);
+}
+
+/// Case (e) (CR 106.4, 605.3b, 601.2g; D-XPAR1, #3008): a source whose amount
+/// is counted from the board adds what it counts now. Six Moss Flats, Spore
+/// Mage (one mana) and Grove Chorus (two mana) pay `{4}{G}{G}{G}`: the fewest
+/// creature sources are one, and the fewest sources with one creature are the
+/// Chorus and five lands (six sources) rather than Spore Mage and six lands
+/// (seven), which is what sizing the Chorus as adding nothing chose.
+#[test]
+fn counted_source_is_sized_by_its_count() {
+    let mut cards = [MOSS_FLAT; 8];
+    cards[6] = SPORE_MAGE;
+    cards[7] = GROVE_CHORUS;
+    let mut w = World::new(COST_4GGG, true, &cards);
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let seat = d.seat;
+    let cast = w.find(&d, class::CAST).unwrap();
+    let p = decision(w.apply(&d, cast));
+    let allocs = armed.disarm();
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat));
+    assert!(w.tapped(src(seat, 7)), "the counted creature is tapped");
+    assert!(!w.tapped(src(seat, 6)), "Spore Mage stays untapped");
+    let lands = (0..6).filter(|&k| w.tapped(src(seat, k))).count();
+    assert_eq!(lands, 5, "five lands pay beside the Chorus");
+    assert_eq!(w.pool_units(seat as usize), 0);
+    assert_eq!(w.g.history[seat as usize][3], 1, "cast committed");
     assert_eq!(allocs, 0);
 }

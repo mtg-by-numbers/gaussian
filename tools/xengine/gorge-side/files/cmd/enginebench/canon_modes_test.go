@@ -46,6 +46,29 @@ func TestModeOrdinalWithoutResumeKeepsIndex(t *testing.T) {
 	}
 }
 
+// A filtered mode ask maps its dense option index back to the printed ordinal
+// (CR 700.2, 700.2a), whether it is a "modes" ask or a cast's "cast_modes"
+// ask (an escalate spell's, CR 702.120a).
+func TestModeOrdinalMapsFilteredAsks(t *testing.T) {
+	sa := &cards.SA{Params: map[string]string{"Choices": "DBA,DBB,DBC"}}
+	for _, tc := range []struct {
+		kind  string
+		index int
+		want  int
+	}{
+		{"modes", 1, 2},
+		{"cast_modes", 1, 2},
+		{"cast_modes", 0, 0},
+		{"unless_pay", 1, 1},
+	} {
+		d := &decision.Decision{Kind: decision.KModes, ResumeKind: tc.kind, ResumeSA: sa, ResumeModes: []string{"DBA", "DBC"}}
+		o := &decision.Option{Index: tc.index, Kind: "mode"}
+		if got := modeOrdinal(d, o); got != tc.want {
+			t.Errorf("%s index %d: modeOrdinal = %d, want %d", tc.kind, tc.index, got, tc.want)
+		}
+	}
+}
+
 func TestAltAddPayTotal(t *testing.T) {
 	for _, tc := range []struct {
 		label string

@@ -176,11 +176,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 impl super::hooks::Hooks for M {
-    fn row(self, d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
         match self {
             M::FaceSizeDropped => (face.power, face.toughness) = (0, 0),
-            M::NoSizeIsOne if d.pt.is_none() => (face.power, face.toughness) = (1, 1),
-            M::NoncreatureKeepsSize if d.pt.is_some() => face.types |= 1 << 3,
+            M::NoSizeIsOne if !ctx.has_pt => (face.power, face.toughness) = (1, 1),
+            M::NoncreatureKeepsSize if ctx.has_pt => face.types |= 1 << 3,
             M::FaceColoursDropped => face.colours = 0,
             M::ColourlessIsWhite if face.colours == 0 => face.colours = 1,
             _ => {}

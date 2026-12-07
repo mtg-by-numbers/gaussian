@@ -63,6 +63,12 @@ pub(super) fn bits(
     // CR 704.5p: a battle or creature attached to anything, or an object
     // that is no attachment, becomes unattached.
     let creature_aura = kind == attach::AURA && gx_state::mutant::on("aura-creature-enchants");
+    if kind == attach::EQUIPMENT
+        && types & ty::CREATURE != 0
+        && gx_state::mutant::on("equipment-creature-stays")
+    {
+        return 0;
+    }
     if (types & (ty::CREATURE | BATTLE) != 0 && !creature_aura) || kind == attach::NONE {
         return 1 << obj::UNATTACHABLE;
     }
@@ -137,8 +143,16 @@ fn host_fits_face(
                 f.enchant
             } != 0
                 && host_controller_fits(prog, e, he)
+                && host_filter_fits(prog, e, he)
         }
-        attach::EQUIPMENT => ht & ty::CREATURE != 0,
+        // CR 301.5c: an Equipment that is also a creature can't equip a
+        // creature unless it has reconfigure (702.151, not built: when it is,
+        // this adds `|| reconfigure`).
+        attach::EQUIPMENT => {
+            ht & ty::CREATURE != 0
+                && (chars::types(e) & ty::CREATURE == 0
+                    || gx_state::mutant::on("equipment-creature-equips"))
+        }
         attach::FORTIFICATION => ht & LAND != 0,
         _ => false,
     };
@@ -165,6 +179,32 @@ fn host_controller_fits(
         enchant::OPPONENT => he.controller() != e.controller(),
         _ => true,
     }
+}
+
+/// Whether the Aura with entry `e` may enchant the permanent with entry `he`
+/// by the compiled filter its enchant ability names (CR 702.5a, 303.4a: "enchant
+/// tapped creature"), the one the Aura spell's target reads: tested again now,
+/// since the host may stop matching (704.5m). True for an Aura with none.
+fn host_filter_fits(
+    prog: &dyn Program,
+    e: &gx_state::store::d06_layers::ChEntry,
+    he: &gx_state::store::d06_layers::ChEntry,
+) -> bool {
+    use crate::ce::part::copy_val;
+    if copy_val::face(e.copy) & copy_val::PROFILE != 0 {
+        return true;
+    }
+    let Some(f) = prog.enchant_filter(copy_val::card(e.copy), copy_val::face(e.copy)) else {
+        return true;
+    };
+    if gx_state::mutant::on("enchant-filter-ignored") {
+        return true;
+    }
+    let cx = gx_prog::filter::FilterCx {
+        controller: e.controller(),
+        ..Default::default()
+    };
+    gx_prog::filter::test(f, &chars::candidate(prog, he, 0, f, None), &cx)
 }
 
 /// Whether the attachment with `chars` entry `e` (its face is the one its

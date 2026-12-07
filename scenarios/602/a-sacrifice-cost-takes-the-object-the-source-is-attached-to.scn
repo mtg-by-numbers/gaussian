@@ -1,0 +1,34 @@
+# A cost that sacrifices the object the source is attached to: only the
+# activator's own host pays. A host an opponent controls cannot be sacrificed,
+# so that ability is not offered.
+scenario a-sacrifice-cost-takes-the-object-the-source-is-attached-to
+cites 602.2b 701.21a
+source cr-rule 701.21a
+seats 2
+format duel
+tag activate cost
+def "Field Hound" creature cost {0} 2/2
+def "Severing Halo" enchantment aura cost {0} target creature activated {0} "GAIN_LIFE ctx.controller, #2; RET" cost sacrifice 1 "creature attached"
+
+[setup]
+card p1 battlefield "Field Hound" as @mine
+card p1 battlefield "Field Hound" as @bystander
+card p2 battlefield "Field Hound" as @theirs
+card p1 battlefield "Severing Halo" attached @mine as @halo
+card p1 battlefield "Severing Halo" attached @theirs as @cursed
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @halo
+not-offered activate @cursed
+
+[actions]
+p1 activate @halo sacrifice @mine
+
+[expect]
+zone @mine graveyard
+zone @bystander battlefield
+zone @theirs battlefield

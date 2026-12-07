@@ -14,7 +14,9 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
-use gx_ir::effect::{Body, Effect};
+use gx_ir::change::{Amount, Change};
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Relation, Zone};
 use gx_ir::library::Library;
 use gx_ir::shield::CreatedShield;
@@ -25,6 +27,7 @@ fn refusal(effect: Effect) -> String {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
+        divided: None,
     };
     compile(&body, &Subtypes::default()).expect_err("the seam's stub refuses")
 }
@@ -44,6 +47,7 @@ fn may_cast_this_turn_compiles() {
     let body = Body {
         targets: Vec::new(),
         effects: vec![Effect::MayCastThisTurn(ObjRef::Target(0))],
+        divided: None,
     };
     let c = compile(&body, &Subtypes::default()).expect("MayCastThisTurn compiles");
     assert!(
@@ -64,6 +68,7 @@ fn create_shield_compiles() {
             sources: Filter::Any,
             combat_only: true,
         }))],
+        divided: None,
     };
     compile(&body, &Subtypes::default()).expect("the shield compiles");
 }
@@ -74,6 +79,7 @@ fn play_hidden_compiles() {
     let body = Body {
         targets: Vec::new(),
         effects: vec![Effect::PlayHidden { link: 0 }],
+        divided: None,
     };
     let c = compile(&body, &Subtypes::default()).expect("PlayHidden compiles");
     assert!(
@@ -116,6 +122,7 @@ fn reflexive_after_a_payment_compiles_to_a_guarded_reflex() {
                 body: Box::new(Body::default()),
             },
         ])],
+        divided: None,
     };
     let c = compile(&body, &Subtypes::default()).expect("the reflexive trigger compiles");
     let ops: Vec<Opcode> = c
@@ -166,6 +173,7 @@ fn an_attacking_player_filter_compiles() {
         effects: vec![Effect::Destroy(battlefield(Filter::AttackingPlayer(
             Relation::You,
         )))],
+        divided: None,
     };
     compile(&body, &Subtypes::default()).expect("the filter compiles");
 }
@@ -189,6 +197,7 @@ fn the_last_known_attachment_is_an_operand() {
     let body = Body {
         targets: Vec::new(),
         effects: vec![Effect::Untap(ObjSet::One(ObjRef::AttachedToSourceLki))],
+        divided: None,
     };
     assert!(compile(&body, &Subtypes::default()).is_ok());
 }
@@ -202,6 +211,7 @@ fn a_relation_to_a_target_player_compiles_at_a_routine_site() {
         effects: vec![Effect::Destroy(battlefield(Filter::Controller(
             Relation::TargetPlayer(0),
         )))],
+        divided: None,
     };
     let c = compile(&body, &Subtypes::default()).expect("a routine site compiles");
     let ops: Vec<Opcode> = c
@@ -210,6 +220,39 @@ fn a_relation_to_a_target_player_compiles_at_a_routine_site() {
         .filter_map(|&w| Instr::decode(w).ok().map(|i| i.op))
         .collect();
     for want in [Opcode::ForEachObj, Opcode::Get, Opcode::Eq, Opcode::Destroy] {
+        assert!(ops.contains(&want), "{want:?} in {ops:?}");
+    }
+}
+
+/// A lasting effect on "creatures target player controls" loops the set with
+/// the same seat guard a destroy has (CR 115.1, 109.5, 611.2c), so a pump
+/// reaches only that player's objects.
+#[test]
+fn a_lasting_effect_on_a_target_players_objects_compiles() {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Continuous(Continuous {
+            duration: Duration::EndOfTurn,
+            changes: vec![Change::Pump {
+                power: Amount::Fixed(-2),
+                toughness: Amount::Fixed(-2),
+            }],
+            on: Recipient::Objects(battlefield(Filter::Controller(Relation::TargetPlayer(0)))),
+        })],
+        divided: None,
+    };
+    let c = compile(&body, &Subtypes::default()).expect("a lasting effect compiles");
+    let ops: Vec<Opcode> = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok().map(|i| i.op))
+        .collect();
+    for want in [
+        Opcode::ForEachObj,
+        Opcode::Get,
+        Opcode::Eq,
+        Opcode::AddEffect,
+    ] {
         assert!(ops.contains(&want), "{want:?} in {ops:?}");
     }
 }
@@ -235,6 +278,7 @@ fn hideaway_compiles() {
             n: 4,
             link: 0,
         }))],
+        divided: None,
     };
     let c = compile(&body, &Subtypes::default()).expect("Hideaway compiles");
     let ops: Vec<Opcode> = c

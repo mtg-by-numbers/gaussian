@@ -11,6 +11,7 @@
 //! | Refusal | Stops |
 //! |---|---|
 //! | `engine:scoped mana` | a mana ability from a hand or a graveyard (CR 605.1a) |
+//! | `engine:scoped static` | a graveyard static with no layer part, with a combat check, or Ascend |
 //!
 //! Any token or continuous-effect table produced by the wrapped activated
 //! ability is returned alongside its row so `layout::abilities` keeps
@@ -84,6 +85,36 @@ pub fn row(
     let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
     let eff = one.effects.abilities.into_iter().next().unwrap_or_default();
     Ok((tok, eff))
+}
+
+/// The static of a graveyard scope as the face's static row, flagged
+/// [`crate::statics::StaticRow::yard`]: its source functions from its owner's graveyard alone
+/// (CR 113.6b, 604.2), its condition the static's own (CR 611.3a). Only a
+/// graveyard scope reaches here ([`Scoped.cycling`] is false for a static).
+pub fn yard_static(
+    x: &Scoped,
+    st: &Subtypes,
+    row: &mut Row,
+    granted: &mut Vec<crate::layout::granted::Granted>,
+) -> Result<(), Refusal> {
+    let Ability::Static(s) = &x.ability else {
+        return Err("engine:scoped static".into());
+    };
+    if x.zone != ScopeZone::Graveyard || x.cycling {
+        return Err("engine:scoped static".into());
+    }
+    if row.statics.len() == crate::statics::MAX_STATICS {
+        return Err("engine:static count".into());
+    }
+    let (mut combat, held) = (Vec::new(), granted.len());
+    let mut r = crate::statics::row_with(s, st, &mut combat, granted)?;
+    // A combat check or a granted ability reads a battlefield source.
+    if r.parts.is_empty() || !combat.is_empty() || granted.len() != held || r.ascend {
+        return Err("engine:scoped static".into());
+    }
+    r.yard = !crate::toggle::on("yard-static-on-battlefield");
+    row.statics.push(r);
+    Ok(())
 }
 
 /// `c` with each graveyard-scoped triggered ability (CR 113.6b)
@@ -161,6 +192,14 @@ pub fn hand_mask(abilities: &[AbilityRow]) -> u8 {
         .enumerate()
         .filter(|(_, a)| a.zone != 0)
         .fold(0, |m, (i, _)| m | 1 << i)
+}
+
+/// The printed ability kinds of a card's rows (`Program::printed_abilities`,
+/// `gx_prog::filter::atom::printed` bits): cycling when a row has the cycling
+/// bit, a card in any zone (CR 702.29b).
+pub fn printed_mask(abilities: &[AbilityRow]) -> u8 {
+    let cycles = abilities.iter().any(|a| a.zone & CYCLING != 0);
+    u8::from(cycles) * gx_prog::filter::atom::printed::CYCLING
 }
 
 /// Whether some row of `abilities` works from a graveyard

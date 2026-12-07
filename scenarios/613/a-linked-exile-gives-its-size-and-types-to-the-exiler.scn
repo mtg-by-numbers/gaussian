@@ -1,0 +1,68 @@
+# A static of "the card exiled with this" (CR 607.2a) applies while a creature
+# card is exiled with its source (CR 611.3a): the source's base size is that
+# card's (CR 613.4b, before a +1/+1 static) and it adds the card's creature
+# type (CR 613.1d). An artifact card changes nothing; a card that left exile
+# no longer counts.
+scenario a-linked-exile-gives-its-size-and-types-to-the-exiler
+cites 613.4b 613.1d 607.2a 611.3a
+source cr-rule 613.4b
+seats 2
+format duel
+tag linked exile static layers
+def "Vault Keeper" creature 1/1 subtype Rogue cost {0} activated {0} "EXILE r0; LINK r0, #0; RET" target permanent where opponent-controls static pump +1/+1 this static set-pt-linked 0 this while-linked-creature-card 0 static add-types-linked 0 this while-linked-creature-card 0
+def "Ember Hound" creature 3/4 subtype Dog
+def "Chalk Idol" artifact
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Vault Keeper" as @keeper
+card p2 battlefield "Ember Hound" as @hound
+card p2 battlefield "Chalk Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @keeper 2
+toughness @keeper 2
+not-subtype @keeper Dog
+
+# An artifact card exiled with it: no creature card, no change.
+[actions]
+p1 activate @keeper
+p1 choose target @idol
+p1 pass
+p2 pass
+
+[expect]
+zone @idol exile
+power @keeper 2
+toughness @keeper 2
+not-subtype @keeper Dog
+
+# A creature card exiled with it: its size, and its type besides Rogue.
+[actions]
+p1 activate @keeper
+p1 choose target @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @hound exile
+power @keeper 4
+toughness @keeper 5
+subtype @keeper Dog
+subtype @keeper Rogue
+
+# The card leaves exile: no longer exiled with it, back to its own values.
+[actions]
+p1 op MOVE @hound graveyard
+
+[expect]
+zone @hound graveyard
+power @keeper 2
+toughness @keeper 2
+not-subtype @keeper Dog
+subtype @keeper Rogue

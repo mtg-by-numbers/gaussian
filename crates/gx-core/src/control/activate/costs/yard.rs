@@ -16,8 +16,8 @@ use gx_state::zone;
 /// The zone class of leg kind `k`: 0 the battlefield, 1 the hand, 2 the graveyard.
 pub(super) const fn class(k: u8) -> u8 {
     match k {
-        leg::DISCARD => 1,
-        spell_legs::EXILE_FROM_GRAVEYARD => 2,
+        leg::DISCARD | spell_legs::EXILE_FROM_HAND => 1,
+        spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::RETURN_FROM_GRAVEYARD => 2,
         spell_legs::BEHOLD => 3,
         _ => 0,
     }

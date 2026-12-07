@@ -1,0 +1,40 @@
+# Two permanents gain the world supertype from two effects made at different
+# times: the one that gained it first has had it longer and goes to its
+# owner's graveyard, though it entered after the other one did.
+scenario a-later-grant-outranks-an-earlier-grant
+cites 704.5k 205.4f
+source cr-rule 704.5k
+seats 2
+format duel
+tag sba layer
+def "Plain Banner" enchantment
+def "Gift of Standing" instant cost {R} target permanent add-supertype world target eot
+
+[setup]
+card p1 battlefield "Plain Banner" as @first_in
+card p1 battlefield "Plain Banner" as @second_in
+card p1 hand "Gift of Standing" as @gift_a
+card p1 hand "Gift of Standing" as @gift_b
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift_a target @second_in
+p1 pass
+p2 pass
+
+[expect]
+zone @first_in battlefield
+zone @second_in battlefield
+
+[actions]
+p1 cast @gift_b target @first_in
+p1 pass
+p2 pass
+
+[expect]
+zone @second_in graveyard
+zone @first_in battlefield

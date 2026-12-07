@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a30r" viewBox="0 0 720 300" width="720" height="300" role="img" aria-label="A schematic of the refresh while an effect that removes all abilities is live. Before #2620, every slot below the high-water mark in every zone was walked on every refresh while the effect lasted. With #2620 the refresh walks the battlefield, each continuous effect's source in any zone, the object it is attached to, and each locked set's members and named object; every other slot is skipped, because no static reaches it."><title>What a refresh walks while abilities are removed</title><style>.a30r text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a30r .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a30r .b{font-weight:600;font-size:13px}.a30r .s{font-weight:600}.a30r .wt{fill:#fff;font-size:12px;font-weight:700}.a30r .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a30r .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a30r .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a30r .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a30r .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a30r .ah{fill:var(--svg-muted,#5d6570)}.a30r .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a30r .ar{fill:#c9432c}.a30r .tr{fill:#c9432c;font-size:11px}.a30r .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a30r .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a30r .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a30r .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a30r .c1{fill:#2f6fd6}.a30r .c2{fill:#1f8a4c}.a30r .c3{fill:#b07d00}.a30r .c4{fill:#c9432c}.a30r .c5{fill:var(--svg-fg,#1c2128)}.a30r .g{fill:var(--svg-muted,#5d6570)}.a30r .a{fill:var(--svg-accent,#0b6e69)}.a30r .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a30r .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a30r .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a30r .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a30r .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a30r .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a30r .k3{stroke:#b07d00;stroke-width:2;fill:none}.a30r .k4{stroke:#c9432c;stroke-width:2;fill:none}.a30r .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a30r .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a30r .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a30r .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a30r .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a30r .h1{stroke:#2f6fd6}.a30r .h2{stroke:#1f8a4c}.a30r .h3{stroke:#b07d00}.a30r .h4{stroke:#c9432c}.a30r .sm{font-size:10px}.a30r .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a30r text{fill:#dde2e7}.a30r .mu{fill:#9aa3ad}.a30r .st{fill:#1c2126;stroke:#353c43}.a30r .ok{fill:#15302e;stroke:#5ec4bc}.a30r .lv{fill:#33280f}.a30r .q{fill:#33280f}.a30r .ln{stroke:#9aa3ad}.a30r .ah{fill:#9aa3ad}.a30r .axis{stroke:#353c43}.a30r .sep{stroke:#353c43}.a30r .null{stroke:#9aa3ad}.a30r .ci{stroke:#dde2e7}.a30r .c5{fill:#dde2e7}.a30r .g{fill:#9aa3ad}.a30r .a{fill:#5ec4bc}.a30r .gl{fill:#3a424a}.a30r .wt{fill:#fff}.a30r .pl{stroke:#9aa3ad}.a30r .ch{fill:#14181c;stroke:#353c43}.a30r .dl{stroke:#5ec4bc}.a30r .hol{fill:#14181c}.a30r .t1{fill:#1a2a45}.a30r .t2{fill:#16301f}.a30r .t3{fill:#33280f}.a30r .t4{fill:#3a1d17}.a30r .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a30r-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a30r-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">While an effect that removes all abilities is live, which slots does a refresh walk?</text>
+<text class="mu" x="0" y="32">A schematic board, not a measured one: one square per slot, grouped by zone</text>
+<text class="s" x="108" y="58">Before #2620: every slot, on every refresh</text>
+<text class="s" x="420" y="58">With #2620: only what can be reached</text>
+<text x="0" y="81">battlefield</text>
+<rect class="c4" x="108" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="124" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="140" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="156" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="172" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="188" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="204" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="220" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="236" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="252" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="268" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="284" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="300" y="70" width="13" height="13" rx="2"/>
+<rect class="c4" x="316" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="420" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="436" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="452" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="468" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="484" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="500" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="516" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="532" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="548" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="564" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="580" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="596" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="612" y="70" width="13" height="13" rx="2"/>
+<rect class="c2" x="628" y="70" width="13" height="13" rx="2"/>
+<text x="0" y="121">graveyards</text>
+<rect class="c4" x="108" y="110" width="13" height="13" rx="2"/>
+<rect class="c4" x="124" y="110" width="13" height="13" rx="2"/>
+<rect class="c4" x="140" y="110" width="13" height="13" rx="2"/>
+<rect class="c4" x="156" y="110" width="13" height="13" rx="2"/>
+<rect class="c4" x="172" y="110" width="13" height="13" rx="2"/>
+<rect class="c4" x="188" y="110" width="13" height="13" rx="2"/>
+<rect class="c4" x="204" y="110" width="13" height="13" rx="2"/>
+<rect class="ch" x="420" y="110" width="13" height="13" rx="2"/>
+<rect class="ch" x="436" y="110" width="13" height="13" rx="2"/>
+<rect class="c3" x="452" y="110" width="13" height="13" rx="2"/>
+<rect class="ch" x="468" y="110" width="13" height="13" rx="2"/>
+<rect class="ch" x="484" y="110" width="13" height="13" rx="2"/>
+<rect class="c3" x="500" y="110" width="13" height="13" rx="2"/>
+<rect class="ch" x="516" y="110" width="13" height="13" rx="2"/>
+<text x="0" y="161">hands</text>
+<rect class="c4" x="108" y="150" width="13" height="13" rx="2"/>
+<rect class="c4" x="124" y="150" width="13" height="13" rx="2"/>
+<rect class="c4" x="140" y="150" width="13" height="13" rx="2"/>
+<rect class="c4" x="156" y="150" width="13" height="13" rx="2"/>
+<rect class="c4" x="172" y="150" width="13" height="13" rx="2"/>
+<rect class="c4" x="188" y="150" width="13" height="13" rx="2"/>
+<rect class="c4" x="204" y="150" width="13" height="13" rx="2"/>
+<rect class="c4" x="220" y="150" width="13" height="13" rx="2"/>
+<rect class="c4" x="236" y="150" width="13" height="13" rx="2"/>
+<rect class="ch" x="420" y="150" width="13" height="13" rx="2"/>
+<rect class="ch" x="436" y="150" width="13" height="13" rx="2"/>
+<rect class="ch" x="452" y="150" width="13" height="13" rx="2"/>
+<rect class="ch" x="468" y="150" width="13" height="13" rx="2"/>
+<rect class="ch" x="484" y="150" width="13" height="13" rx="2"/>
+<rect class="c3" x="500" y="150" width="13" height="13" rx="2"/>
+<rect class="ch" x="516" y="150" width="13" height="13" rx="2"/>
+<rect class="ch" x="532" y="150" width="13" height="13" rx="2"/>
+<rect class="ch" x="548" y="150" width="13" height="13" rx="2"/>
+<text x="0" y="201">libraries</text>
+<rect class="c4" x="108" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="124" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="140" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="156" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="172" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="188" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="204" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="220" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="236" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="252" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="268" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="284" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="300" y="190" width="13" height="13" rx="2"/>
+<rect class="c4" x="316" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="420" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="436" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="452" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="468" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="484" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="500" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="516" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="532" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="548" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="564" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="580" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="596" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="612" y="190" width="13" height="13" rx="2"/>
+<rect class="ch" x="628" y="190" width="13" height="13" rx="2"/>
+<text class="mu" x="108" y="236">Every slot below the high-water mark is walked,</text>
+<text class="mu" x="108" y="250">as long as the effect lasts.</text>
+<text class="mu" x="420" y="236">Walked: the battlefield; each effect's source, in</text>
+<text class="mu" x="420" y="250">any zone; the object it is attached to; each locked</text>
+<text class="mu" x="420" y="264">set's members and the object it names. Not the rest.</text>
+<rect class="c4" x="0" y="282" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="292">walked, always</text>
+<rect class="c2" x="112.4" y="282" width="12" height="12" rx="2"/>
+<text class="mu" x="132.4" y="292">walked: the battlefield</text>
+<rect class="c3" x="275.2" y="282" width="12" height="12" rx="2"/>
+<text class="mu" x="295.2" y="292">walked: a source, locked or named object</text>
+<rect class="ch" x="533.2" y="282" width="16" height="12" rx="3"/>
+<text class="mu" x="553.2" y="292">skipped</text>
+</svg>

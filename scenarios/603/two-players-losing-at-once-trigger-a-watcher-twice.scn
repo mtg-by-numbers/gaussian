@@ -1,0 +1,46 @@
+# Two players who lose the game together each trigger a "whenever a player
+# loses the game" watcher (CR 603.9): p2 and p3 both fall below 0 life and
+# lose at the same state-based check, so p1's watcher puts two triggers on the
+# stack, and each gains 1 life.
+scenario two-players-losing-at-once-trigger-a-watcher-twice
+cites 603.9
+source cr-rule 603.9
+seats 4
+format duel
+tag trigger multiplayer sba
+def "Grave Chime" enchantment triggered player-loses "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Grave Chime"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 25
+p1 op LOSE_LIFE p3 25
+
+[expect]
+decision p1 trigger-order
+events TriggerPend 2
+
+[actions]
+p1 order 0
+
+[expect]
+lost p2
+lost p3
+count p1 stack 2
+
+[actions]
+p1 pass
+p4 pass
+p1 pass
+p4 pass
+
+[expect]
+life p1 22
+count p1 stack 0

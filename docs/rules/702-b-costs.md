@@ -11,22 +11,7 @@ the cost plan or a linked-ability record. Design: [casting and resolving](../hld
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  KW[keyword in IR] --> CO[gx-compile::keyword]
-  CO --> ALT[alternative cost row]
-  CO --> ADD[additional cost row]
-  CO --> PAY[payment rule]
-  CO --> TAIL[triggers and replacements]
-  ALT --> GATE{cast_cand gate}
-  GATE --> CAST["Cast frame 601.2b"]
-  ADD --> CAST
-  CAST --> TOT["cost total 601.2f"]
-  PAY --> MP[mana_potential]
-  TOT --> MP
-  CAST --> LINK[("LINK: linked-ability record")]
-  LINK --> TAIL
-```
+![Flow for CR 702 from keyword in IR to LINK: linked-ability record: 11 boxes, coloured steps, decisions and stores.](img/702-b-costs-1.svg)
 
 Alternative cost rows: dash, awaken, surge, emerge, spectacle, cleave, blitz,
 freerunning, impending, web-slinging, sneak. Additional cost rows: escalate,
@@ -35,15 +20,7 @@ rules: improvise, assist, undaunted. The gate reads `TALLY`, `CAST_TALLY` and
 the `Step` frame; the total applies increases and reductions (118.7); the
 linked-ability record keeps what resolution reads (bargained, promised, count).
 
-```mermaid
-flowchart LR
-  S[cast option blitz] --> G{listed by cast_cand}
-  G -- yes --> P["plan.alt = Blitz"]
-  P --> T[total with reductions]
-  T --> L[pips locked]
-  L --> H["pay in 601.2h order"]
-  H --> R[resolution reads plan.alt]
-```
+![Flow for CR 702 from cast option blitz to resolution reads plan.alt: 7 boxes, coloured steps, decisions and stores.](img/702-b-costs-2.svg)
 
 Blitz has no listing gate, so `cast_cand` lists it whenever the card can be
 cast. The total is the blitz cost plus additional costs minus reductions. At
@@ -181,17 +158,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Costs group: keywords (of 24) each engine names"
-  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
-  y-axis "keywords" 0 --> 24
-  bar [22, 23, 24, 23]
-```
+![Costs group: keywords (of 24) each engine names: gorge all ids follow 22, Forge Keyword 23, XMage class 24, phase.rs Keyword 23.](img/702-b-costs-3.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`altCastModes`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/altcast_modes.go), [`assistAsk`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/assist.go), [`offspringRawParam`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/offspring.go) | follows 73 of 78 ids, partial 5 | Assist offers every other seat in APNAP order instead of the one player the caster chooses (702.132, beyond two seats); offspring reads only the first instance (702.175b). |
+| gorge | [`altCastModes`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/altcast_modes.go), [`assistAsk`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/assist.go), [`offspringRawParam`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/offspring.go) | follows 73 of 78 ids, partial 5, unknown 3 | Assist offers every other seat in APNAP order instead of the one player the caster chooses (702.132, beyond two seats); offspring reads only the first instance (702.175b). |
 | Forge | [`AlternativeCost` enum](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/AlternativeCost.java#L3), [`SpellAbilityRestriction` gates](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/SpellAbilityRestriction.java#L388), [`Player.hasSurge`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/player/Player.java#L2112) | surge and spectacle correct | Each alternative cost is a copied spell ability tagged with an enum value; one restriction method gates them, surge on any spell cast this turn by the caster's team, spectacle on opponents' life lost this turn. Not limited to the hand, as 702.117a requires. |
 | XMage | [`SurgeAbility.canActivate`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/SurgeAbility.java#L48) | surge correct | A separate `SpellAbility` per alternative cost; surge scans every player in range who is not an opponent through a spells-cast watcher. Teammates are found by "not an opponent", which matches 810 teams. |
 | phase.rs | [surge candidate](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/casting.rs#L9338), [`AlternativeCastKeyword`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/types/game_state.rs#L12375) | surge partial | Surge is offered only when the card is in the hand (`obj.zone == Zone::Hand`); 702.117a sets no zone, so a surge card cast from another zone by a permission loses the option. The teammate scan reads a per-player spells-cast list. |

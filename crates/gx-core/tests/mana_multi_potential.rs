@@ -164,6 +164,7 @@ impl Book {
         costs: &'static [Leg],
     ) -> Option<Ability<'_>> {
         Some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),
@@ -181,6 +182,7 @@ impl Book {
 
     fn mana_two_ops(&self, routine: u16, consts: &'static [u32]) -> Option<Ability<'_>> {
         Some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: true,
             mana: mana_bit(false, true, false, false),

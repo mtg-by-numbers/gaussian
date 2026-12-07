@@ -13,7 +13,9 @@ mod act_mode;
 mod legs;
 mod xtarget;
 pub(super) use legs::{announced, check_announced, check_untap, untap_leg};
-pub(crate) use legs::{is_half_life, leg, move_leg, yard_leg};
+pub(crate) use legs::{
+    is_half_life, leg, move_leg, move_set_reason, part_reason, self_leaving_last, yard_leg,
+};
 pub(super) use xtarget::{ability_targets, announces_x, modal_check, trigger_targets};
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
@@ -81,10 +83,12 @@ pub(super) fn targets(
 ) -> Result<Vec<spell::Target>, Refusal> {
     let mut out = Vec::with_capacity(ts.len());
     let (mut gift, mut kicked) = (false, false);
+    let moved = filter::move_forward_exclusions(ts);
+    let ts = moved.as_deref().unwrap_or(ts);
     for (k, t) in ts.iter().enumerate() {
         // CR 601.2c: "another target" names an earlier one.
         if filter::forward_ref(&t.filter, k) {
-            return Err("engine:filter same object".into());
+            return Err("engine:filter same object forward target".into());
         }
         let x = target(t, site, st)?;
         if x.kicked_only && site != Site::SpellTarget {
@@ -127,13 +131,22 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: u16::from(*n),
             filter: filter::compile(f, Site::Other, st)?,
         }),
+        // CR 602.5b: the engine tests the ability's own source against the
+        // filter when the ability is offered (`n` is the mode bit alone).
+        ActCond::SourceMatches(f) => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_CONTROL,
+            n: spell::leg::SOURCE_MATCHES,
+            filter: filter::compile(f, Site::Other, st)?,
+        }),
         ActCond::LifeAtLeastAboveStart(n) => Ok(spell::Leg {
             kind: spell::leg::REQUIRES_CONTROL,
             n: spell::leg::LIFE_ABOVE_START | u16::from(*n),
             filter: gx_prog::filter::Filter::ANY,
         }),
         // CR 602.5b, 102.1, 404.1, 402.1: the turn and card-count modes.
-        c @ (ActCond::YourTurn | ActCond::CardsIn { .. }) => act_mode::leg(c),
+        c @ (ActCond::YourTurn | ActCond::CardsIn { .. } | ActCond::TurnHistory { .. }) => {
+            act_mode::leg(c)
+        }
     }
 }
 
@@ -386,6 +399,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         return Err("engine:event group outside batch trigger".into());
     }
     check_gift_targets(b)?;
+    row.tally = r.tally;
     row.ops = r.ops;
     row.adds = r.adds;
     row.words = r.words;

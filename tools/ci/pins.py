@@ -48,15 +48,23 @@ PINNED = CENSUS + (
     "docs/hld/spec/strength.json",
     "docs/hld/spec/coverage.json",
     "docs/hld/spec/evidence.json",
+    # the standing lockstep run's counts-only summary (tools/xengine/parity/summary.py), read by evidence.py
+    "docs/hld/spec/parity-latest.json",
 )
 # Files regenerated from the pinned ones, which the workflow's pull request also carries.
 GENERATED = (
     "docs/hld/spec/bench-manifest.json",
     "docs/bench/*",
     "docs/blog/*",
+    # tools/bench/article_charts.py writes the wire-protocol page's answer block and figure
+    "docs/hld/17-wire-protocol.md",
+    "docs/hld/img/17-answer.svg",
     # the analytics snapshot writes the page, its charts and the roadmap's figures after the row
     "docs/analytics.md",
+    "docs/analytics/*.md",
     "docs/img/analytics-*.svg",
+    # the scenarios page's ledger figure draws the newest analytics row (tools/site/ledger_figure.py)
+    "docs/hld/img/16-ledger.svg",
     "docs/roadmap.md",
     "docs/img/roadmap.svg",
     # the proving page and its charts are derived from strength.json
@@ -65,8 +73,12 @@ GENERATED = (
     # the coverage page and its charts are derived from coverage.json
     "docs/coverage.md",
     "docs/img/coverage-*.svg",
-    # the evidence report is derived from evidence.json (tools/analytics/evidence.py)
-    "docs/evidence.md",
+    # the evidence report is a generated section of the compliance page, from evidence.json (tools/analytics/evidence.py)
+    "docs/compliance.md",
+    # prose that quotes the newest analytics row through <!--num ...--> markers (tools/site/bound_numbers.py)
+    "README.md",
+    "docs/hld/16-scenarios.md",
+    "docs/hld/19-analytics.md",
 )
 
 

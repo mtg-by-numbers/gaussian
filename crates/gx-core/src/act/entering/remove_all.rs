@@ -255,6 +255,7 @@ fn part_filter_ok<B: ?Sized>(
         // CR 122.1: a site that compiles no counters atom (`filter::compile`
         // refuses `engine:counter filter site`) reads no count.
         counters: 0,
+        printed: 0,
     };
     let attached = src_slot
         .filter(|_| f.reads_attached())

@@ -10,19 +10,7 @@ cost), or a value in `chars` that damage reads. Design:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  KW[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> CE["ce entry<br/>devoid layer 5, living metal layer 4,<br/>riot haste layer 6"]
-  CO --> RP["entry replacement<br/>unleash, tribute, riot, ravenous"]
-  CO --> CK["combat checks<br/>menace min 2, skulk, unleash, decayed"]
-  CO --> AC["attack cost<br/>enlist"]
-  CO --> CH["chars value<br/>total toxic"]
-  CE --> CHARS[chars view]
-  RP --> RI[repl_index]
-  CK & AC --> SOL[combat solver]
-  CH --> DD["DEAL_DAMAGE results stage"]
-```
+![Flow for CR 702 from keyword in IR to DEAL_DAMAGE results stage: 11 boxes, coloured steps, decisions and stores.](img/702-b-statics-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|
@@ -95,13 +83,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Statics group: keywords (of 11) each engine names"
-  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
-  y-axis "keywords" 0 --> 11
-  bar [10, 11, 11, 11]
-```
+![Statics group: keywords (of 11) each engine names: gorge all ids follow 10, Forge Keyword 11, XMage class 11, phase.rs Keyword 11.](img/702-b-statics-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|

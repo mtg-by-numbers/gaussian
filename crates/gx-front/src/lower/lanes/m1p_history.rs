@@ -21,7 +21,9 @@
 //! turn" (morbid; from the battlefield to a graveyard, any creature, CR
 //! 700.4) to every player's `CreaturesDied`, and "nonland permanents entered
 //! the battlefield under your control this turn" (celebration, CR 110.1) to
-//! the controller's `NonlandEntered`. Any other zone change, object filter,
+//! the controller's `NonlandEntered`; "a creature died under your control this
+//! turn" (CR 700.4, a creature you control put into a graveyard from the
+//! battlefield) to the controller's `CreatureDiedControlled`. Any other zone change, object filter,
 //! measure or window refuses by shape; another event keeps today's refusal.
 
 use super::{Answer, Hooks};
@@ -197,6 +199,68 @@ pub fn occurred(left: &Value, t: &Value) -> Answer<Cond> {
     Some(cond)
 }
 
+/// "Activate only if a creature died this turn" and its kin (CR 602.5b,
+/// 500.4): an `EventHistory` `left` compared by `cmp` with the constant `v`,
+/// as the tally the engine keeps, with the players it covers: the
+/// controller's own life gained or lost (points, or "at least once"), every
+/// player's creatures dying, the controller's nonland entries. `None` for any
+/// other left side (another event, such as a spell cast, keeps the caller's
+/// refusal); any other measure, window, object filter or constant refuses.
+pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
+    if kind(left) != Some("EventHistory") {
+        return None;
+    }
+    let h = args(left);
+    let tally = if let Some(p) = at(h, "event").get("Player") {
+        let life = own_life(p)?;
+        let measure = is(h, "window", "ThisTurn", "history window").and_then(|()| {
+            match (at(h, "measure").str(), cmp, v) {
+                (Some("TotalAmount"), _, _) => Ok(cmp),
+                // No gain or loss is of 0 life (CR 119.10): once is a point.
+                (Some("Occurrences"), Cmp::Ge, 1) | (Some("Occurrences"), Cmp::Gt, 0) => {
+                    Ok(Cmp::Ge)
+                }
+                _ => Err(shape("history count")),
+            }
+        });
+        measure.map(|op| {
+            (
+                PlayerSet::One(PlayerRef::You),
+                life,
+                op,
+                if op == cmp { v } else { 1 },
+            )
+        })
+    } else {
+        let z = at(h, "event").get("ZoneChange")?;
+        zone_change(h, z).and_then(|e| match e {
+            Expr::TurnHistory(p, hist) => Ok((p, hist, cmp, v)),
+            _ => Err(shape("history zone change")),
+        })
+    };
+    Some(tally.and_then(|(who, history, cmp, v)| {
+        let n = u8::try_from(v).map_err(|_| shape("history count"))?;
+        Ok(ActHistory {
+            who,
+            history,
+            cmp,
+            n,
+        })
+    }))
+}
+
+/// The tally an activation condition reads ([`activation`]).
+pub struct ActHistory {
+    /// Whose tally.
+    pub who: PlayerSet,
+    /// Which tally.
+    pub history: History,
+    /// How it compares with `n`.
+    pub cmp: Cmp,
+    /// The constant.
+    pub n: u8,
+}
+
 /// `v` is `CardType` of `t`.
 fn card_type(v: &Value, t: &str) -> bool {
     kind(v) == Some("CardType") && args(v).str() == Some(t)
@@ -215,9 +279,25 @@ fn nonland_yours(v: &Value) -> bool {
         && matches!(parts, [a, b] if (nonland(a) && yours(b)) || (yours(a) && nonland(b)))
 }
 
+/// `v` is `ControlledBy(One(AbilityController))`.
+fn yours(v: &Value) -> bool {
+    kind(v) == Some("ControlledBy")
+        && kind(args(v)) == Some("One")
+        && kind(args(args(v))) == Some("AbilityController")
+}
+
+/// `v` is "a creature, controlled by you", in either order.
+fn creature_yours(v: &Value) -> bool {
+    let parts = args(v).arr().unwrap_or(&[]);
+    kind(v) == Some("AllOf")
+        && matches!(parts, [a, b] if (card_type(a, "Creature") && yours(b))
+            || (yours(a) && card_type(b, "Creature")))
+}
+
 /// This turn's count of the zone change `z` (CR 500.4): creatures put into a
-/// graveyard from the battlefield (CR 700.4), or nonland permanents entering
-/// under the controller's control (CR 110.1).
+/// graveyard from the battlefield (CR 700.4), those that did so under the
+/// controller's control, or nonland permanents entering under the
+/// controller's control (CR 110.1).
 fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
     is(h, "measure", "Occurrences", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
@@ -225,6 +305,20 @@ fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
     match (from, to) {
         (Some("Battlefield"), Some("Graveyard")) if card_type(o, "Creature") => {
             Ok(Expr::TurnHistory(PlayerSet::All, History::CreaturesDied))
+        }
+        (Some("Battlefield"), Some("Graveyard")) if creature_yours(o) => {
+            // Wrong compile (CR 700.4): the owner's tally, not the controller's.
+            let h = if crate::toggle::on("creature-died-under-any-control") {
+                History::CreaturesDied
+            } else {
+                History::CreatureDiedControlled
+            };
+            let who = if h == History::CreaturesDied {
+                PlayerSet::All
+            } else {
+                PlayerSet::One(PlayerRef::You)
+            };
+            Ok(Expr::TurnHistory(who, h))
         }
         (None, Some("Battlefield")) if at(z, "from").is_null() && nonland_yours(o) => Ok(
             Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::NonlandEntered),

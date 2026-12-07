@@ -75,7 +75,7 @@ pub(super) fn def_subtype(d: &crate::dsl::Def, subs: &[String]) -> Option<u8> {
 
 /// A `spend-only-subtype "S"` def's ability (CR 106.6, 205.3): `{T}`: add
 /// `{W}`, one unit of the class of subtype `k` in the program's subtype list.
-fn subtype_row(k: u8, mutation: Mutation) -> Result<AbilityRow, String> {
+fn subtype_row(k: u8, word: &str, mutation: Mutation) -> Result<AbilityRow, String> {
     let text = "ADD_MANA ctx.controller, k0; RET";
     let ops = routine(Some(text))?;
     // Under `SubtypeManaPaysAnything` the unit carries no restriction, so it
@@ -87,7 +87,7 @@ fn subtype_row(k: u8, mutation: Mutation) -> Result<AbilityRow, String> {
     Ok(AbilityRow {
         tap: true,
         mana: mana_ability(&ops, false, mutation),
-        consts: vec![mana_word_with("{W}", class)?],
+        consts: vec![mana_word_with(word, class)?],
         regs: 1,
         ops,
         ..AbilityRow::default()
@@ -131,7 +131,15 @@ pub(super) fn abilities(
         out.push(chosen_row(m)?);
     }
     if let Some(k) = subtype {
-        out.push(subtype_row(k, m)?);
+        // One ability per colour for "any colour" (CR 106.1), else `{W}`.
+        let colours: &[&str] = if w.subtype_any {
+            &["{W}", "{U}", "{B}", "{R}", "{G}"]
+        } else {
+            &["{W}"]
+        };
+        for c in colours {
+            out.push(subtype_row(k, c, m)?);
+        }
     }
     Ok(())
 }

@@ -64,14 +64,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 720.3b | Solved is a designation | `gx-state::store` `DESIGNATION` solved (`scenarios/720/a-case-with-an-empty-hand-solves-at-the-end-step-and-its-solved-ability-works.scn`, mutant `SolvedDesignationDropped`) | `table` | follows |
 | 720.3c | Solved abilities work only while solved | `gx-compile::case` gates (`CaseRows`) read by the engine's solved gates (`scenarios/720/an-unsolved-case-does-not-use-its-solved-ability.scn`, mutant `SolvedGateIgnoresDesignation`) | `compile` — proven by `gx-compile` `tests/case_rows.rs` and `gx-bench` `tests/real_case.rs` | follows |
 | 721 | Group title | none | `definition` | none |
-| 721.1, 721.2 | Omen frame; the inset gives alternative spell characteristics | `gx-compile::layout` inset row (Omen) | `compile` | follows |
+| 721.1, 721.2 | Omen frame; the inset gives alternative spell characteristics | `gx-front::lower::faces` (`Layout::Omen`), `gx-compile::layout` inset row (Omen) | `compile` | follows |
 | 721.2a | "Has an Omen" | `gx-compile::filter` layout bit | `filter` | follows |
 | 721.2b | The inset is copiable | `gx-view::chars` `CopyVal` | `view` | follows |
 | 721.2c | One card | `gx-compile::layout` one object | `compile` | follows |
 | 721.3 | Choose normal or Omen as you cast | `gx-core::control::cast` | `frame` | follows |
 | 721.3a, 721.3b | Only the inset is checked and exists on the stack | `gx-view::chars` layer 0 by `cast_as` | `view` | follows |
 | 721.3c | A copy of an Omen spell is an Omen | `gx-core::exec` copy keeps `cast_as` | `op` | follows |
-| 721.3d | Resolves by shuffling into the library | `gx-core::control::resolve` | `frame` | follows: shuffle only on resolution |
+| 721.3d | Resolves by shuffling into the library | `gx-core::control::resolve` (`destination`, `finish`) | `frame` | follows: shuffle only on resolution; a countered or fizzled Omen goes to the graveyard |
 | 721.4 | Elsewhere: normal characteristics | `gx-state::zone` face reset | `event` | follows |
 | 721.5 | Choosing the Omen's name | `gx-core::control::choose` | `decision` | follows |
 | 722 | Group title | none | `definition` | none |
@@ -94,14 +94,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge: follows of traced rows, CR 715 to 723"
-  x-axis ["715", "716", "717", "718", "719", "720", "721", "722", "723"]
-  y-axis "rows" 0 --> 13
-  bar [13, 12, 8, 9, 10, 6, 12, 7, 12]
-  bar [12, 12, 7, 0, 10, 4, 11, 4, 9]
-```
+![gorge: follows of traced rows, CR 715 to 723: 715 13 and 12; 716 12 and 12; 717 8 and 7; 718 9 and 0; 719 10 and 10; 720 6 and 4; 721 12 and 12; 722 7 and 4; 723 12 and 10 (traced rows, gorge follows).](img/715-723-card-frames-1.svg)
 
 Taller bar: rows; shorter: follows.
 

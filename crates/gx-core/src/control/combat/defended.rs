@@ -43,7 +43,7 @@ pub(super) fn first_scan(pairs: &[BlockPair], b: usize) -> Option<u16> {
 /// The seat a blocker of combatant row `attacker` defends: the seat it
 /// attacks, the controller of the permanent it attacks, or a battle's
 /// protector (CR 509.1a, 310.9). `None` when its target is gone.
-pub(super) fn defended_of<G: EmitStore>(
+pub(super) fn defended_of<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     attacker: u16,
@@ -60,7 +60,7 @@ pub(super) fn defended_of<G: EmitStore>(
 /// planeswalker it attacks or the protector of the battle it attacks, or
 /// [`gx_prog::filter::NO_DEFENDING`] when it is not an attacker of the
 /// current combat. One pass over the combat table's live rows.
-pub(crate) fn defending_of_source<G: EmitStore>(
+pub(crate) fn defending_of_source<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     source: u32,
@@ -80,6 +80,19 @@ pub(crate) fn defending_of_source<G: EmitStore>(
         .ok()
         .and_then(|row| defended_of(g, v, row))
         .unwrap_or(gx_prog::filter::NO_DEFENDING)
+}
+
+/// The `GET` of `prop::DEFENDING` for the object `source` (CR 506.2): the
+/// defending player's seat, nothing for a non-attacker.
+pub(crate) fn get<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    source: u32,
+) -> Option<u32> {
+    match defending_of_source(g, v, source) {
+        gx_prog::filter::NO_DEFENDING => None,
+        s => Some(u32::from(s)),
+    }
 }
 
 /// The seat a live attacker in slot `si` attacks (CR 508.1b), or `None` when
@@ -117,7 +130,7 @@ pub(crate) fn defender_code<B: ?Sized>(r: &Regions<'_, B>, si: usize, you: u8) -
 
 /// The seat the permanent `t` defends: its controller, or a battle's
 /// protector (CR 310.9).
-fn defended_permanent<G: EmitStore>(
+fn defended_permanent<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     t: u32,

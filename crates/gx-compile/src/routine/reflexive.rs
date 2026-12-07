@@ -21,11 +21,21 @@
 //! | your choice sacrifice (`Sacrifice { players: One(You), set: Zone, one: true }`) | `COUNT_SET rD, sN, #0` over the set its `MOVE_SET` moved; the guard on `rD`; `REFLEX` | 701.21a |
 //! | "sacrifice this" (`Sacrifice { players: One(You), set: One(Source), one: false }`) | the source goes into a set that `MOVE_SET` moves ([`sacrifice::source_counted`]); `COUNT_SET rD, sN, #0`; the guard; `REFLEX` | 701.21a, 614.1a |
 //! | `Move(set, Exile \| Hand \| Graveyard \| LibraryTop \| LibraryBottom)` | the set's members into `sN`; `MOVE_SET sN`; `COUNT_SET rD, sN, #0` (a member a replacement sent elsewhere is dropped); the guard; `REFLEX` | 400.3, 614.1a |
+//! | `Mill(One(p), n)` | `TAKE_TOP sN, seat, n`; `MOVE_SET sN`, the graveyard in library order, cause mill ([`mill_this_way::emit`]); `COUNT_SET rD, sN, #0` (a card a replacement sent elsewhere is dropped; an empty library leaves 0); the guard; `REFLEX` | 701.17a, 614.1a |
 //! | `Discard(Cards { players: One(You) })` | `COUNT` of the cards in every hand before and after the discard; `SUB`, `MAX rD, rD, #0` (the cards that left); the guard; `REFLEX` | 701.9a |
 //!
+//! | `Draw(One(p), n)` | `COUNT` of the cards in every hand before and after the draw; `SUB`, `MAX rD, rD, #0` (the cards that arrived); the guard; `REFLEX` | 121.1 |
+//! | `CreateTokens(k)` | `COLLECT_NEXT s0` ahead of the creation ops; `COUNT_SET rD, s0, #0` (the tokens that were made); the guard; `REFLEX` | 111.1 |
+//! | `Library(Surveil \| Scry(You, Fixed(n)))` | `COUNT` of your library before `SURVEIL`/`SCRY` (0 when `n <= 0` or library empty); the guard; `REFLEX` | 701.22b, 701.25b |
+//! | `Library(Shuffle(One(You)))` | `SHUFFLE ctx.controller`; `LOAD rD, #1`; the guard; `REFLEX` | 701.24a |
+//! | `AddMana` / `AddManaMore` / `AddManaCounted` | `POOL_COUNT` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 106.3 |
+//! | `Damage { to: Players(One(p)), .. }` | `GET LIFE` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 120.3a |
+//! | `RemoveCounters(One(o), k, n)` | `COUNT_COUNTERS` before and after; `SUB`; `MAX min_need, n, #1`; `LE`; the guard; `REFLEX` | 122.1, 608.2d |
+//! | `Tap(One(o))` | `TEST` untapped before, `TAP`, `TEST` tapped after, `MUL`; the guard; `REFLEX` | 701.26a |
+//!
 //! A step that a reflexive trigger follows compiles through [`step`], which
-//! leaves the register that says it was done in `Text::done`. Mill stays
-//! refused (`engine:reflexive after Mill`), as does every other kind.
+//! leaves the register that says it was done in `Text::done`. Every other kind
+//! stays refused (`engine:reflexive after <kind>`).
 //!
 //! The guard is `JUMP_IF rK, #reflex`, `JUMP #end`, so a dead register puts
 //! nothing. "Sacrifice this" is not read: its controller test still holds
@@ -38,15 +48,19 @@
 //! event or a value bound outside it (`compile:reflexive reads outer`: its
 //! own routine has neither).
 
+use super::mill_this_way;
 use super::sacrifice::{free_set, record_this_way, source_counted};
 use super::{Compiled, Text, targets};
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::library::Library;
+use gx_ir::value::Value;
 use gx_prog::delayed::PART;
+use gx_prog::filter::prop;
 
 /// Refuses `list` (and every list nested in it) when a reflexive trigger in
 /// it is not one this module compiles: it follows the instruction it names,
@@ -118,6 +132,26 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
             one: false,
         } => Ok(()),
         Effect::Move(_, d) if move_code(*d).is_some() => Ok(()),
+        Effect::Mill(PlayerSet::One(_), _) => Ok(()),
+        Effect::Draw(PlayerSet::One(_), _) => Ok(()),
+        Effect::CreateTokens(_) => Ok(()),
+        Effect::Library(x)
+            if matches!(
+                **x,
+                Library::Surveil(PlayerRef::You, Value::Fixed(_))
+                    | Library::Scry(PlayerRef::You, Value::Fixed(_))
+                    | Library::Shuffle(PlayerSet::One(PlayerRef::You))
+            ) =>
+        {
+            Ok(())
+        }
+        Effect::AddMana(_) | Effect::AddManaMore(_) | Effect::AddManaCounted { .. } => Ok(()),
+        Effect::Damage {
+            to: Recipient::Players(PlayerSet::One(_)),
+            ..
+        } => Ok(()),
+        Effect::RemoveCounters(ObjSet::One(ObjRef::Source | ObjRef::Target(_)), _, _) => Ok(()),
+        Effect::Tap(ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => Ok(()),
         Effect::Discard(x)
             if matches!(
                 **x,
@@ -213,7 +247,7 @@ const fn move_code(d: Destination) -> Option<(u16, u8)> {
     }
 }
 
-/// Compiles effect `i` of `list`: through [`moved`], [`discarded`] or
+/// Compiles effect `i` of `list`: through [`moved`], [`discarded`], [`mill_this_way::emit`] or
 /// `sacrifice::source_counted` when a reflexive trigger follows it and the
 /// kind says whether it was done, else as [`super::line`] does.
 pub(super) fn step(
@@ -232,6 +266,27 @@ pub(super) fn step(
     match e {
         Effect::Move(s, d) => moved(s, *d, c, t),
         Effect::Discard(_) => discarded(e, c, t),
+        Effect::Draw(..) => drawn(e, c, t),
+        Effect::CreateTokens(_) => made(e, c, t),
+        Effect::Library(x) => library_op(x, e, c, t),
+        Effect::AddMana(_) | Effect::AddManaMore(_) | Effect::AddManaCounted { .. } => {
+            added_mana(e, c, t)
+        }
+        Effect::Damage {
+            to: Recipient::Players(PlayerSet::One(who)),
+            ..
+        } => damaged(who, e, c, t),
+        Effect::RemoveCounters(ObjSet::One(o), k, count) => {
+            removed_counters(*o, *k, count, e, c, t)
+        }
+        Effect::Tap(ObjSet::One(o)) => tapped(*o, e, c, t),
+        Effect::Mill(p, n) => {
+            let reg = mill_this_way::emit(p, n, c, t)?;
+            let r = t.reg()?;
+            t.lines.push(format!("COUNT_SET r{r}, s{reg}, #0"));
+            t.done = Some(r);
+            Ok(())
+        }
         Effect::Sacrifice {
             players,
             set: ObjSet::One(ObjRef::Source),
@@ -281,6 +336,156 @@ fn discarded(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     t.lines.push(format!("COUNT r{after}, {f}"));
     t.lines.push(format!("SUB r{before}, r{before}, r{after}"));
     t.lines.push(format!("MAX r{before}, r{before}, #0"));
+    t.done = Some(before);
+    Ok(())
+}
+
+/// `Draw` before a reflexive trigger: the cards in every hand before and
+/// after, and the register `rD` holding how many arrived (CR 121.1). A draw
+/// from an empty library, or one a replacement took, leaves 0.
+fn drawn(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let hands = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: None,
+        filter: Filter::Any,
+    };
+    let f = super::filter_ref(c, &super::set_filter_owner(&hands)?.filter, t.st)?;
+    let (before, after) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("COUNT r{before}, {f}"));
+    super::line(e, c, t)?;
+    t.lines.push(format!("COUNT r{after}, {f}"));
+    t.lines.push(format!("SUB r{after}, r{after}, r{before}"));
+    t.lines.push(format!("MAX r{after}, r{after}, #0"));
+    t.done = Some(after);
+    Ok(())
+}
+
+/// `CreateTokens` before a reflexive trigger: `s0` collects the creation
+/// batch (as for a fight, `routine::fight`) and `COUNT_SET` counts it, so a
+/// creation a replacement removed does not count (CR 111.1, 608.2c).
+fn made(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // `s0` is the one collected set of a routine: another reader keeps it.
+    if t.lines.iter().any(|l| l == "COLLECT_NEXT s0") || t.batched {
+        return Err("engine:reflexive after CreateTokens".into());
+    }
+    t.lines.push("COLLECT_NEXT s0".into());
+    super::line(e, c, t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{r}, s0, #0"));
+    t.done = Some(r);
+    Ok(())
+}
+
+/// `Library` (`Surveil`, `Scry`, `Shuffle`) before a reflexive trigger:
+/// surveil/scry of 0 or an empty library does nothing (CR 701.22b, 701.25b);
+/// shuffling your own library is always performed (CR 701.24a).
+fn library_op(x: &Library, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match x {
+        Library::Surveil(PlayerRef::You, Value::Fixed(k))
+        | Library::Scry(PlayerRef::You, Value::Fixed(k)) => {
+            let r = t.reg()?;
+            if *k <= 0 {
+                super::line(e, c, t)?;
+                t.lines.push(format!("LOAD r{r}, #0"));
+            } else {
+                let lib = ObjSet::Zone {
+                    zone: Zone::Library,
+                    players: Some(PlayerSet::One(PlayerRef::You)),
+                    filter: Filter::Any,
+                };
+                let f = super::filter_ref(c, &super::set_filter_owner(&lib)?.filter, t.st)?;
+                t.lines.push(format!("COUNT r{r}, {f}"));
+                super::line(e, c, t)?;
+            }
+            t.done = Some(r);
+            Ok(())
+        }
+        Library::Shuffle(PlayerSet::One(PlayerRef::You)) => {
+            super::line(e, c, t)?;
+            let r = t.reg()?;
+            t.lines.push(format!("LOAD r{r}, #1"));
+            t.done = Some(r);
+            Ok(())
+        }
+        _ => Err("engine:reflexive after Library".into()),
+    }
+}
+
+/// `AddMana` before a reflexive trigger: the controller's mana pool before and
+/// after, and the register holding how many units were added (CR 106.3, 603.12).
+fn added_mana(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (before, after) = (t.reg()?, t.reg()?);
+    // 6 = every mana type (`gx-core::exec::mana::ALL_TYPES`).
+    t.lines
+        .push(format!("POOL_COUNT r{before}, ctx.controller, #6"));
+    super::line(e, c, t)?;
+    t.lines
+        .push(format!("POOL_COUNT r{after}, ctx.controller, #6"));
+    t.lines.push(format!("SUB r{after}, r{after}, r{before}"));
+    t.lines.push(format!("MAX r{after}, r{after}, #0"));
+    t.done = Some(after);
+    Ok(())
+}
+
+/// `Damage` to one player before a reflexive trigger: the player's life total
+/// before and after, and the register holding the life lost (CR 120.3a, 603.12).
+fn damaged(who: &PlayerRef, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let seat = super::player(who, t)?;
+    let (before, after) = (t.reg()?, t.reg()?);
+    t.lines
+        .push(format!("GET r{before}, {seat}, #{}", prop::LIFE));
+    super::line(e, c, t)?;
+    t.lines
+        .push(format!("GET r{after}, {seat}, #{}", prop::LIFE));
+    t.lines.push(format!("SUB r{before}, r{before}, r{after}"));
+    t.lines.push(format!("MAX r{before}, r{before}, #0"));
+    t.done = Some(before);
+    Ok(())
+}
+
+/// `RemoveCounters` on one object before a reflexive trigger: counters before
+/// and after, requiring all `max(need, 1)` to be removed (CR 122.1, 608.2d).
+fn removed_counters(
+    o: ObjRef,
+    k: Counter,
+    count: &Value,
+    e: &Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let id = super::counter::of(k)?;
+    let obj = super::resolve_obj(o, t)?;
+    let need = super::amount(count, c, t)?;
+    let (before, after, min_need) = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines
+        .push(format!("COUNT_COUNTERS r{before}, {obj}, #{id}"));
+    super::line(e, c, t)?;
+    t.lines
+        .push(format!("COUNT_COUNTERS r{after}, {obj}, #{id}"));
+    t.lines.push(format!("SUB r{before}, r{before}, r{after}"));
+    t.lines.push(format!("MAX r{min_need}, {need}, #1"));
+    t.lines
+        .push(format!("LE r{before}, r{min_need}, r{before}"));
+    t.done = Some(before);
+    Ok(())
+}
+
+/// `Tap` on one object before a reflexive trigger: untapped on the battlefield
+/// before and tapped on the battlefield after (CR 701.26a, 603.12).
+fn tapped(o: ObjRef, e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let obj = super::resolve_obj(o, t)?;
+    let untapped = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::Not(Box::new(Filter::Tapped)),
+    ]);
+    let tapped_f = Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), Filter::Tapped]);
+    let fu = super::filter_ref(c, &untapped, t.st)?;
+    let ft = super::filter_ref(c, &tapped_f, t.st)?;
+    let (before, after) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("TEST r{before}, {fu}, {obj}"));
+    super::line(e, c, t)?;
+    t.lines.push(format!("TEST r{after}, {ft}, {obj}"));
+    t.lines.push(format!("MUL r{before}, r{before}, r{after}"));
     t.done = Some(before);
     Ok(())
 }

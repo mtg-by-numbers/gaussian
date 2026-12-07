@@ -6,17 +6,19 @@ gx_alloc::install!();
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE};
 use gx_core::act;
-use gx_core::control::activate::{self, ECHO_LINK, UNEARTHED_LINK, clear_turn_marks};
+use gx_core::control::activate::{self, clear_turn_marks};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::exec::{Context, Exec, ExecError, Routine, Work as ExecWork};
 use gx_core::legal::{self, class, code};
+use gx_core::marks::link::MODES_GAME;
 use gx_core::replace;
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, Spell, Timing, leg};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
+use gx_state::facts;
 use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -55,6 +57,7 @@ impl Book {
 
     fn by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         (routine == R_ONCE).then_some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,
@@ -321,6 +324,15 @@ impl World {
         out
     }
 
+    /// Whether `obj`'s facts word holds the unearthed fact (D-ARCH1).
+    fn unearthed(&mut self, obj: ObjRef) -> bool {
+        self.g
+            .regions()
+            .facts
+            .get(usize::from(obj.slot))
+            .is_some_and(|&w| facts::get(w, facts::UNEARTHED) != 0)
+    }
+
     fn live_delayed_count(&mut self) -> usize {
         let r = self.g.regions();
         (0..r.delayed.len())
@@ -470,7 +482,7 @@ fn phased_out_unearthed_survives_end_step_and_stays_marked() {
 
     // Advance to seat 0's next main1: the permanent phased back in during
     // seat 0's untap step and is STILL marked unearthed (its ObjRef stayed live
-    // across turns, so the turn sweep kept UNEARTHED_LINK).
+    // across turns, so nothing cleared the unearthed fact).
     let _dec = w.pass_next_turn(dec, 0, gx_core::control::step::id::MAIN1);
     assert_eq!(w.g.slots[usize::from(obj.slot)].zone, bf);
     assert_eq!(
@@ -495,9 +507,10 @@ fn phased_out_unearthed_survives_end_step_and_stays_marked() {
     drop(guard);
 }
 
-/// Turn sweep reclaims dead `UNEARTHED_LINK` and `ECHO_LINK` rows (whose owner
-/// `ObjRef` no longer resolves, CR 400.7) while keeping live `UNEARTHED_LINK`
-/// rows and a live once-each-turn activation mark from the current turn.
+/// Turn sweep reclaims a dead object-lifetime link row (whose owner `ObjRef`
+/// no longer resolves, CR 400.7) while keeping a live once-each-turn
+/// activation mark from the current turn; the unearthed fact (facts word, no
+/// row) stays with its live object.
 #[test]
 fn turn_sweep_reclaims_dead_object_marks_and_keeps_live_once_mark() {
     let mut w = World::new();
@@ -512,17 +525,17 @@ fn turn_sweep_reclaims_dead_object_marks_and_keeps_live_once_mark() {
     let mut dec = w.step();
     dec = w.pass_to(dec, 0, gx_core::control::step::id::MAIN1);
 
-    // Unearth `doomed` and `survivor`; mark `echo_dead` with `ECHO_LINK`.
+    // Unearth `doomed` and `survivor`; mark `echo_dead` with an object link.
     w.unearth(0, doomed);
     w.unearth(0, survivor);
     let b = next_batch(&mut *w.g).unwrap();
     let echo_ev = Event::new(K::LinkSet, b)
         .with_a(echo_dead.to_u32())
-        .with_b(u32::from(ECHO_LINK));
+        .with_b(u32::from(MODES_GAME));
     emit::<J, _, _>(&mut *w.g, &mut *w.d, &mut NoLog, &echo_ev, &[]).unwrap();
 
     // Exile `doomed` (redirected from destroy) and move `echo_dead` to graveyard.
-    // Their marks remain in `links` until the next sweep.
+    // The dead object's link row remains in `links` until the next sweep.
     {
         let guard = gx_alloc::check::arm();
         let batch = [
@@ -540,7 +553,8 @@ fn turn_sweep_reclaims_dead_object_marks_and_keeps_live_once_mark() {
         assert_eq!(w.g.slots[usize::from(echo_dead.slot)].zone, gy0);
         drop(guard);
     }
-    assert_eq!(w.live_links().len(), 3, "dead rows stay until sweep");
+    assert_eq!(w.live_links().len(), 1, "dead row stays until sweep");
+    assert!(w.unearthed(survivor));
 
     // Activate `relic`'s once-each-turn ability on turn 1 so a live current-turn
     // activation mark (`ACT_LIMIT_BIT | R_ONCE`, value = turn_no) exists.
@@ -550,24 +564,19 @@ fn turn_sweep_reclaims_dead_object_marks_and_keeps_live_once_mark() {
     );
     dec = w.apply_code(&dec, code(class::PASS, 0));
     dec = w.apply_code(&dec, code(class::PASS, 0));
-    assert_eq!(w.live_links().len(), 4);
+    assert_eq!(w.live_links().len(), 2);
 
-    // Run the turn sweep while still on turn 1: dead `UNEARTHED_LINK` and
-    // `ECHO_LINK` rows are freed, while `survivor`'s live `UNEARTHED_LINK` and
-    // `relic`'s live once-each-turn mark from this turn stay untouched.
+    // Run the turn sweep while still on turn 1: the dead object's row is
+    // freed, while `relic`'s live once-each-turn mark from this turn stays
+    // untouched.
     {
         let guard = gx_alloc::check::arm();
         w.with(clear_turn_marks).unwrap();
         drop(guard);
     }
     let after_same_turn = w.live_links();
-    assert_eq!(after_same_turn.len(), 2);
-    assert!(
-        after_same_turn
-            .iter()
-            .any(|&(o, l, _)| o == survivor.to_u32() && l == UNEARTHED_LINK),
-        "live unearthed mark kept"
-    );
+    assert_eq!(after_same_turn.len(), 1);
+    assert!(w.unearthed(survivor), "live unearthed fact kept");
     assert!(
         after_same_turn
             .iter()
@@ -577,7 +586,7 @@ fn turn_sweep_reclaims_dead_object_marks_and_keeps_live_once_mark() {
 
     // Phase `survivor` out so the end-step trigger does not exile it, then
     // advance to turn 2: turn 2's sweep frees turn 1's once-each-turn mark
-    // while keeping `survivor`'s live `UNEARTHED_LINK`.
+    // while `survivor` keeps its unearthed fact.
     let mut phase_ops = [Op::ZERO; 3];
     assemble("PHASE_OUT r0\nRET", &mut phase_ops).unwrap();
     let mut regs = [0u32; 8];
@@ -586,8 +595,8 @@ fn turn_sweep_reclaims_dead_object_marks_and_keeps_live_once_mark() {
 
     let _dec = w.pass_next_turn(dec, 1, gx_core::control::step::id::MAIN1);
     let after_next_turn = w.live_links();
-    assert_eq!(after_next_turn.len(), 1);
-    assert_eq!(after_next_turn[0], (survivor.to_u32(), UNEARTHED_LINK, 0));
+    assert!(after_next_turn.is_empty());
+    assert!(w.unearthed(survivor));
 }
 
 /// `UNEARTH` ignores a dead register, a stale ObjRef, or a non-battlefield
@@ -638,7 +647,11 @@ fn unearth_ignores_dead_and_non_battlefield_and_follows_move_register() {
     };
     assert_ne!(returned.incarnation, in_gy.incarnation);
     assert_eq!(w.g.slots[usize::from(returned.slot)].zone, bf);
-    assert_eq!(w.live_links(), vec![(returned.to_u32(), UNEARTHED_LINK, 0)]);
+    assert!(w.unearthed(returned));
+    assert!(
+        w.live_links().is_empty(),
+        "the mark is a fact, not a link row"
+    );
     assert_eq!(w.live_delayed_count(), 1);
 
     // Destroying the returned permanent exiles it instead.

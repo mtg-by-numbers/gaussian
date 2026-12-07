@@ -39,6 +39,7 @@ fn draw_one() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        divided: None,
     }
 }
 
@@ -66,9 +67,11 @@ fn the_identity_life_cost_is_one_leg() {
         abilities: vec![Ability::Activated {
             cost: identity_life_cost(),
             limits: Limits {
+                any_player: false,
                 sorcery: false,
                 once_each_turn: false,
                 cond: None,
+                ..Limits::default()
             },
             body: draw_one(),
         }],
@@ -93,6 +96,7 @@ fn identity_colours_anywhere_else_is_refused() {
                 PlayerSet::One(PlayerRef::You),
                 identity_colours(),
             )],
+            divided: None,
         })],
         ..Card::default()
     };

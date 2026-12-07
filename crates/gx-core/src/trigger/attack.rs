@@ -90,14 +90,14 @@ pub(super) fn defender_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 /// controls. "Whenever you attack" ([`seat::FIRST`] with [`seat::YOU`], CR
 /// 508.3d) and "whenever you're attacked" ([`seat::DEFENDER`], CR 508.3b)
 /// count once a combat; "whenever you attack a player" ([`seat::EACH_PLAYER`],
-/// CR 508.3e) once for each defending player. Every declared attacker is its
-/// own event batch, so the first one is the one with no other declared
-/// attacker before it in the combat table.
+/// CR 508.3e) once for each defending player. In the closing batch every
+/// declared attacker is already in the combat table in declaration order, so
+/// the scan stops at `ev.a` and checks only earlier rows.
 ///
-/// Cost: one pass over the live combatant rows, none for a row without
-/// [`seat::FIRST`] (the caller tests the bit first); each row that is not a
-/// declared attacker pays two flag tests and a slot resolve, and a row whose
-/// own target is an object reads its characteristics once.
+/// Cost: one pass over the live combatant rows up to `ev.a`, none for a row
+/// without [`seat::FIRST`] (the caller tests the bit first); each row that is
+/// not a declared attacker pays two flag tests and a slot resolve, and a row
+/// whose own target is an object reads its characteristics once.
 pub(super) fn first<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -121,6 +121,9 @@ pub(super) fn first<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         if !is(g, &c, combat_role::ATTACKER) {
             continue;
         }
+        if c.obj == ev.a {
+            break;
+        }
         let (seat, walker) = target_of(g, d, &c);
         let r = Earlier {
             obj: c.obj,
@@ -134,6 +137,62 @@ pub(super) fn first<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
     }
     true
+}
+
+/// Observes `rows` (already folded into the store) as one closing after-write
+/// batch (CR 508.1k, 508.1m, 508.2a): refreshes `trig_index` (and `chars`),
+/// collects all phase-4 matches over `rows`, and emits their `TriggerPend`
+/// records and any inherent combat triggers under one batch id and undo guard.
+/// Takes no batch id when nothing triggers.
+pub fn observe_batch<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: EmitStore + Source + ?Sized,
+>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    rows: &[Event],
+) -> Result<(), super::TrigError>
+where
+    G::Derived: Buffer,
+{
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let inherent = super::inherent::ring_active(g) && super::inherent::has_combat_damage(g, rows);
+    let batch = g.regions().header.batch_next;
+    if pcx.prog.has_ascend() {
+        crate::control::ascend::grant_before_triggers::<J, L, G>(g, d, log, pcx, batch)?;
+    }
+    let mut matches = super::Matches::new();
+    pcx.pull(&*g, &mut *d, gx_view::derive::ViewId::TrigIndex)
+        .map_err(super::TrigError::Derive)?;
+    super::collect(g, &*d, pcx.prog, rows, batch, false, &mut matches)?;
+    if matches.as_slice().is_empty() && !inherent {
+        return Ok(());
+    }
+    let m =
+        gx_state::event::guard::<J, L, G>(g, log).map_err(|e| super::TrigError::Emit(e.into()))?;
+    let res = (|| -> Result<(), super::TrigError> {
+        if g.regions().header.batch_next == batch {
+            gx_state::event::next_batch(g)?;
+        }
+        if !matches.as_slice().is_empty() {
+            super::pend::<J, L, G>(g, d, log, (rows, &[]), batch, &matches)?;
+        }
+        if inherent {
+            super::inherent::combat_damage::<J, L, G>(g, d, log, pcx.prog, rows, batch)?;
+        }
+        Ok(())
+    })();
+    if let Err(err) = res {
+        gx_state::event::undo_guard::<J, L, G>(g, d, log, m)?;
+        return Err(err);
+    }
+    gx_state::event::commit_guard::<J, L, G>(g, log, m)
+        .map_err(|e| super::TrigError::Emit(gx_state::event::EmitError::Mark(e)))
 }
 
 /// One combat row as [`earlier`] reads it: the attacker it names, what that

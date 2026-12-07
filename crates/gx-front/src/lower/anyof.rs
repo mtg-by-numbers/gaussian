@@ -169,7 +169,8 @@ fn class(e: &TriggerEvent) -> Class {
             to: Zone::Battlefield,
             ..
         } => Class::Enter,
-        T::ZoneChange { .. } | T::Leaves(_) => Class::Moves,
+        // CR 701.21a: a sacrifice is a move off the battlefield.
+        T::ZoneChange { .. } | T::Leaves(_) | T::Sacrifices { .. } => Class::Moves,
         T::Step { step, .. } => Class::Step(*step as u8),
         T::Attacks(_) => Class::Other(0),
         // The same engine event as a plain attack, so an alternative pair of
@@ -211,6 +212,11 @@ fn class(e: &TriggerEvent) -> Class {
         T::Countered { .. } => Class::Other(17),
         // CR 708.8: turning face up is its own occurrence.
         T::TurnedFaceUp(_) => Class::Other(19),
+        // CR 603.9, 603.10b: each its own occurrence.
+        T::PlayerLoses(_) => Class::Other(20),
+        T::PhasesOut(_) => Class::Other(21),
+        // CR 603.2: a permanent becoming a target is its own occurrence.
+        T::BecomesTarget { .. } => Class::Other(22),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),
@@ -227,7 +233,8 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Blocks(f)
         | T::BecomesTapped(f)
         | T::BecomesBlocked(f)
-        | T::TurnedFaceUp(f) => Some(f),
+        | T::TurnedFaceUp(f)
+        | T::PhasesOut(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
         T::CountersPut { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),

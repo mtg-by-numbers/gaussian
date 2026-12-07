@@ -12,22 +12,7 @@ keying by the pair makes those cases separate by construction. Mechanism:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  subgraph prog[program]
-    D[card definition]
-  end
-  subgraph store
-    LR[(linked-ability records)]
-    ES[(exile sets)]
-  end
-  D -.-> W & R
-  W[LinkSet event] --> LR
-  X[tagged ZoneMove] --> ES
-  R[reading ability] --> LR
-  LR -- exile set --> ES
-  Z[incarnation bump] -. stale key .-> LR
-```
+![Flow for CR 607 from card definition to incarnation bump: 7 boxes, coloured steps, decisions and stores.](img/607-linked-abilities-1.svg)
 
 In the card definition, ability 2 writes linked-ability id 7 and ability 3 reads
 it. A record holds the owner ObjRef, the instance and a value; a value may name an
@@ -56,13 +41,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 607 | Group title | none | `definition` | none |
-| 607.1 | Two printed abilities where one acts and the other refers to it | `gx-compile::layout` linked-ability ids; `gx-state::store` linked-ability records | `compile` | partial: links per object, not per pair |
+| 607.1 | Two printed abilities where one acts and the other refers to it | `gx-compile::layout` linked-ability ids; `gx-state::store` linked-ability records | `compile` | partial: links per object, not per pair; `gx-compile::routine::linked` compiles a set read of the exiled-with cards (`LINKED_SET`) and the `LINK` after an exile on a face that reads one, from hand-built IR; no front kind yet (CORE-2 left, #1940) |
 | 607.1a | A granted ability printed inside the granting ability counts as printed | `gx-compile::layout` linked-ability id spans the granted ability | `compile` | unknown: not audited; gx n/a: definition of what counts as printed for linking |
 | 607.1b | Both faces of a nonmodal double-faced object count | `gx-compile::layout` linked-ability id shared across faces | `compile` | unknown: not audited; gx n/a: definition covering both faces of a double-faced object |
 | 607.1c | An ability can be linked to itself | `gx-compile::layout` same ability writes and reads | `compile` | unknown: not audited; gx n/a: definition allowing an ability to link to itself |
 | 607.1d | Linked across a permanent and the token or emblem it made | `gx-state::store` linked-ability record keyed on the creator, read by the made object | `table` | unknown: not audited; gx n/a: definition of links across a permanent and its token or emblem |
 | 607.2 | Kinds of linked abilities | `gx-core::chosen` marks; `gx-prog::filter` atoms `CHOSEN_TYPE` and `CHOSEN_COLOUR`; `gx-view::chars::chosen` (layer 4); lowered by `gx-front::lower::enter` (the entry choice, `Entry::choose`, and the `Chosen` filter leaf), `gx-front::lower::cda` (`ChosenType`) and `gx-front::lower::mana` (`Chosen` mana), compiled by `gx-compile::enter`, `filter`, `cda` (tests `chosen_value`; a grant over the chosen type refuses `engine:entry grant chosen`); a creature type chosen as a spell or ability resolves (608.2d; `Effect::ChooseCreatureType`, lowered by `gx-front::lower::lanes::sb_ctype`, compiled by `gx-compile::routine::choose_type` to `CHOOSE_VALUE rD, #CHOICE_TYPE`) is kept on the resolving object as its chosen type by `gx-core::control::choose::chosen`, which the routine's later filters read before the source's own (`gx-core::chosen::fill_resolving`; scenarios `a-real-spell-destroys-the-creature-type-chosen-as-it-resolves`, `a-real-ability-reads-the-creature-type-chosen-after-its-source-left`) | `table` | n/a |
-| 607.2a | Exile cards, then refer to "the exiled cards" | exile set in a linked-ability record, read into a set register by the `LINKED_SET` op (`gx-core::exec::linked`) | `table` | follows |
+| 607.2a | Exile cards, then refer to "the exiled cards" | exile set in a linked-ability record, read into a set register by the `LINKED_SET` op (`gx-core::exec::linked`); a static reads the last card exiled with its source through `gx-view::ce::linked` (`a-linked-exile-gives-its-size-and-types-to-the-exiler`, `the-last-card-exiled-with-it-wins`) | `table` | follows |
 | 607.2b | A replacement exiles cards, another ability refers to them | none built: no replacement writes a linked exile set; `LINK` records only cards a resolving instruction exiled, and the madness mark `replace::rider` stages is internal | `table` | unknown: not audited; gx unbuilt: a replacement's exiled cards are not linked to an "exiled with" ability (rules sub-orch run 38) |
 | 607.2c | Put objects onto the battlefield, then refer to them | none built: `gx-core::exec::linked` `LINKED_SET` returns only linked cards still in exile; no reader for linked objects on the battlefield | `table` | unknown: not audited; gx unbuilt: no battlefield link reader |
 | 607.2d | "Choose a value" and the ability that refers to it | `gx-core::chosen` mark read by the `CHOSEN_TYPE` and `CHOSEN_COLOUR` atoms and the chosen mana; lowered by `gx-front::lower::enter` (`Entry::choose`, the `Chosen` filter leaf) and `gx-front::lower::mana`; scenarios a-lord-pumps-only-the-chosen-type and mana-of-the-chosen-colour, wrong engines `ChosenAtomIgnoresMark` and `ChosenManaColourless` | `table` | partial: one value per object |
@@ -77,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 607.2n | Cards exiled before the game, referred to later | exile set written by `control::game` at start | `table` | unknown: not audited; gx not-impl: no link to cards exiled before the game |
 | 607.2p | A choice for a characteristic-defining ability | linked-ability record value read by `gx-view::chars` | `view` | partial: one value per object |
 | 607.2q | Cards exiled while paying a cast cost, referred to later | exile set written at `Cast` stage 7 | `table` | unknown: not audited; gx not-impl: no link from cards exiled while paying a cast cost |
-| 607.3 | "The exiled card" with several exiled | `gx-core::exec::linked` `LINKED_SET` reads every card the source exiled under the link into the set, and the action runs on each member (scenario `a-reader-of-the-exiled-card-acts-on-each-card-exiled`, scoped engine point `LinkedFirstOnly`) | `op` | unknown: not traced; gx partial: proven with a scenario routine only; the real reader `gx-compile::routine::linked::exiled_with` is a stub (follow-up CORE-2, #1940), and the summed answer for a variable is not observed |
+| 607.3 | "The exiled card" with several exiled | `gx-core::exec::linked` `LINKED_SET` reads every card the source exiled under the link into the set, and the action runs on each member (scenario `a-reader-of-the-exiled-card-acts-on-each-card-exiled`, scoped engine point `LinkedFirstOnly`) | `op` | unknown: not traced; gx partial: proven with a scenario routine only; the compile of the set read is `gx-compile::routine::linked` (hand-built IR only; the front kind is left, #1940), `exiled_with` as a per-object test still refuses, and the summed answer for a variable is not observed |
 | 607.4 | One ability in several pairs | `gx-compile::layout` an ability may carry several linked-ability ids; `gx-core::control::cast::costmods` reads the source's choice for a cost modification beside the static pump that reads it (scenario `one-choice-is-read-by-two-linked-abilities`, scoped engine point `SecondLinkedReaderUnread`) | `compile` | unknown; gx partial: one choice read by a pump and a cost reduction of one permanent, proven through scenario words only; no real card with two linked readers is checked (no queued follow-up) |
 | 607.5 | Pairs acquired together stay linked to each other | linked-ability instance id = the granting effect's id | `table` | partial: acquired pairs share printed slots |
 | 607.5a | A gained ability whose partner was not gained refers to nothing | no record for that instance: reads undefined | `table` | deviates: a copy keeps its earlier chosen colour |

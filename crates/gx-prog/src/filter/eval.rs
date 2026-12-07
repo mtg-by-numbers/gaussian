@@ -58,6 +58,8 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
         // CR 122.1: the count of the kind the atom names, against its
         // threshold (the value's high byte).
         atom::COUNTERS => (c.counters, a.value >> 8),
+        // CR 702.29b, 702.77b: a printed ability of a kind in the mask.
+        atom::PRINTED => (i16::from(c.printed & a.value as u8 != 0), 1),
         // CR 607.2: the source's choice, read through `cx`; no choice matches
         // nothing (`EQ` false, `NE` true).
         atom::CHOSEN_TYPE => (

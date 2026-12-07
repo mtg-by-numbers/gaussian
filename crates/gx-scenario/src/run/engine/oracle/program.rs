@@ -1,0 +1,272 @@
+//! `gx-scenario::run::engine::oracle::program`: [`Program`] for [`OracleBook`],
+//! forwarding to `RealBook` while applying shared face-and-timing mutations
+//! (`program::face::mutate`) so face mutants reach real-card scenarios too.
+
+use super::OracleBook;
+use crate::run::engine::mutant::{self, FaceCtx, Mutation};
+use crate::run::engine::program;
+use gx_prog::casting::Casting;
+use gx_prog::cda::Cda;
+use gx_prog::combat::Check as CombatCheck;
+use gx_prog::costmod::CostMod;
+use gx_prog::enter::{Entry, Grant};
+use gx_prog::filter::{Filter, Subtypes};
+use gx_prog::player_rule::PlayerRule;
+use gx_prog::spell::{
+    Ability, Cond, FlexPip, ModePick, Pips, Spell, Timing, Trigger, tally::Clamp,
+};
+use gx_view::ce::part::features::Features;
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::repl_index::ReplDef;
+
+macro_rules! fwd {
+    ($(fn $name:ident(&self $(, $arg:ident : $ty:ty)*) -> $ret:ty;)*) => {
+        $(
+            fn $name(&self $(, $arg: $ty)*) -> $ret {
+                self.book.$name($($arg),*)
+            }
+        )*
+    };
+}
+
+impl OracleBook {
+    fn face_ctx(&self, card: u16, face: u8, f: &Face, cost: Option<&Pips>) -> FaceCtx<'_> {
+        let idx = usize::from(card).checked_sub(1);
+        let name = if face == 0 {
+            idx.and_then(|i| self.def_names.get(i))
+                .map_or("", String::as_str)
+        } else {
+            ""
+        };
+        let has_pt = idx
+            .and_then(|i| self.face_has_pt.get(i))
+            .and_then(|fs| fs.get(usize::from(face)))
+            .copied()
+            .unwrap_or(
+                f.types & gx_compile::layout::types::CREATURE != 0
+                    || f.power != 0
+                    || f.toughness != 0,
+            );
+        let is_vehicle = self
+            .vehicle_subtype
+            .is_some_and(|v| self.book.subtypes(card, face).contains(&v));
+        let cost_colours = cost.map_or(0, program::face::pips_colours);
+        FaceCtx {
+            name,
+            has_pt,
+            is_vehicle,
+            cost_colours,
+            unmasked_colours: f.colours | cost_colours,
+        }
+    }
+
+    fn mutate_spell<'a>(&self, card: u16, face: u8, mut s: Spell<'a>) -> Spell<'a> {
+        if self.mutation == Mutation::None {
+            return s;
+        }
+        let mut f = self.book.face(card, face);
+        let ctx = self.face_ctx(card, face, &f, Some(&s.cost));
+        program::face::mutate(self.mutation, &ctx, &mut f, &mut s.timing);
+        if matches!(
+            self.mutation,
+            Mutation::ManaCostFree | Mutation::SpellCostDropped
+        ) {
+            s.cost = [0; 8];
+        }
+        if self.mutation == Mutation::SpellTargetsDropped {
+            s.targets = &[];
+        }
+        s
+    }
+}
+
+impl Program for OracleBook {
+    fn face(&self, card: u16, face: u8) -> Face {
+        let mut f = self.book.face(card, face);
+        if self.mutation != Mutation::None {
+            let spell = self.book.spell(card, face);
+            let cost = spell.as_ref().map(|s| &s.cost);
+            let mut timing = spell.as_ref().map_or(Timing::Sorcery, |s| s.timing);
+            let ctx = self.face_ctx(card, face, &f, cost);
+            program::face::mutate(self.mutation, &ctx, &mut f, &mut timing);
+        }
+        f
+    }
+
+    fn face_down(&self, profile: u8) -> Face {
+        if self.mutation == Mutation::CloakNoWard {
+            Face::FACE_DOWN
+        } else {
+            self.book.face_down(profile)
+        }
+    }
+
+    fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
+        self.book
+            .spell(card, face)
+            .map(|s| self.mutate_spell(card, face, s))
+    }
+
+    fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
+        self.book
+            .spell_by_routine(routine)
+            .map(|s| self.mutate_spell(routine, 0, s))
+    }
+
+    fn trigger_cond(&self, routine: u16) -> Cond {
+        let c = self.book.trigger_cond(routine);
+        // CR 603.8 (`StateTriggersIgnored`): a state row's condition never holds.
+        let state = self
+            .book
+            .trigger_by_routine(routine)
+            .is_some_and(|t| t.on == gx_prog::spell::On::State);
+        if state && self.mutation == Mutation::StateTriggersIgnored {
+            return Cond { kind: u8::MAX, ..c };
+        }
+        c
+    }
+
+    fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
+        if self.mutation == Mutation::Pb13b(mutant::pb13b::M::EntryCountersByOwner) {
+            owner
+        } else {
+            self.book.entry_counter_seat(ctl, owner)
+        }
+    }
+
+    fn ward_life(&self, card: u16, face: u8) -> u8 {
+        if matches!(self.mutation, Mutation::WardLifeFree | Mutation::LifeFree) {
+            0
+        } else {
+            self.book.ward_life(card, face)
+        }
+    }
+
+    fwd! {
+        fn subtypes(&self, card: u16, face: u8) -> Subtypes;
+        fn subtype_types(&self, id: u16) -> u16;
+        fn subtype_id_end(&self) -> u16;
+        fn subtype_name(&self, id: u16) -> Option<&str>;
+        fn statics(&self, card: u16, face: u8) -> &[Static];
+        fn has_statics(&self) -> bool;
+        fn layout(&self, card: u16) -> u8;
+        fn split_flags(&self, card: u16) -> u8;
+        fn has_aftermath(&self) -> bool;
+        fn tally_clamp(&self) -> &Clamp;
+        fn has_faces(&self) -> bool;
+        fn part(&self, routine: u16, part: u8) -> Option<Part>;
+        fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
+        fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
+        fn has_triggers(&self) -> bool;
+        fn has_flex_mana(&self) -> bool;
+        fn features(&self) -> Features;
+        fn has_mana_trigger(&self) -> bool;
+        fn has_landwalk(&self) -> bool;
+        fn basic_land_subtypes(&self) -> [u16; 5];
+        fn siege_subtype(&self) -> u16;
+        fn role_subtype(&self) -> u16;
+        fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>>;
+        fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>>;
+        fn has_entries(&self) -> bool;
+        fn entry(&self, card: u16, face: u8) -> Entry;
+        fn printed_loyalty(&self, card: u16, face: u8) -> i16;
+        fn printed_defense(&self, card: u16, face: u8) -> i16;
+        fn has_entry_grants(&self) -> bool;
+        fn entry_grants(&self, card: u16, face: u8) -> &[Grant];
+        fn identity(&self, card: u16) -> u8;
+        fn has_flex_pips(&self) -> bool;
+        fn flex_pips(&self, card: u16, face: u8) -> &[FlexPip];
+        fn has_cost_mods(&self) -> bool;
+        fn cost_mods(&self, card: u16, face: u8) -> &[CostMod];
+        fn has_part_filters(&self) -> bool;
+        fn part_filter(&self, routine: u16, part: u8) -> Option<&Filter>;
+        fn has_count_status(&self) -> bool;
+        fn mode_targets(&self, routine: u16) -> &[u8];
+        fn up_to_targets(&self, routine: u16) -> u16;
+        fn mode_pick(&self, routine: u16) -> ModePick;
+        fn mode_history(&self, routine: u16) -> u8;
+        fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];
+        fn has_hand_abilities(&self) -> bool;
+        fn has_any_player_abilities(&self) -> bool;
+        fn hand_abilities(&self, card: u16, face: u8) -> u8;
+        fn has_graveyard_abilities(&self) -> bool;
+        fn has_graveyard_triggers(&self) -> bool;
+        fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8;
+        fn has_cda(&self) -> bool;
+        fn cda(&self, card: u16, face: u8) -> &[Cda];
+        fn cost_ability(&self, routine: u16) -> Option<Ability<'_>>;
+        fn has_casting(&self) -> bool;
+        fn has_suspend(&self) -> bool;
+        fn suspend(&self, card: u16) -> Option<(u8, Pips)>;
+        fn has_foretell(&self) -> bool;
+        fn foretell_cost(&self, card: u16) -> Option<Pips>;
+        fn has_plot(&self) -> bool;
+        fn plot_cost(&self, card: u16) -> Option<Pips>;
+        fn has_face_down_cast(&self, card: u16) -> bool;
+        fn morph_cost(&self, card: u16) -> Option<Pips>;
+        fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg];
+        fn has_madness(&self) -> bool;
+        fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
+        fn has_rebound(&self) -> bool;
+        fn rebound(&self, card: u16, face: u8) -> bool;
+        fn has_alt_riders(&self) -> bool;
+        fn alt_rider(&self, card: u16, face: u8) -> u8;
+        fn casting(&self, card: u16, face: u8) -> &[Casting];
+        fn has_restricted_mana(&self) -> bool;
+        fn mana_subtypes(&self) -> &[u16];
+        fn has_rules(&self) -> bool;
+        fn has_unless_rules(&self) -> bool;
+        fn has_combat_checks(&self) -> bool;
+        fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck];
+        fn has_player_rules(&self) -> bool;
+        fn has_play_permits(&self) -> bool;
+        fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule];
+        fn cant_be_countered(&self, card: u16, face: u8) -> bool;
+        fn has_class_levels(&self) -> bool;
+        fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8;
+        fn trigger_min_level(&self, card: u16, face: u8, i: u8) -> u8;
+        fn ability_level_req(&self, routine: u16) -> (u8, u8);
+        fn has_cases(&self) -> bool;
+        fn static_requires_solved(&self, card: u16, face: u8, i: u8) -> bool;
+        fn ability_requires_solved(&self, routine: u16) -> bool;
+        fn trigger_case_gate(&self, card: u16, face: u8, i: u8) -> u8;
+        fn trigger_solves_by_routine(&self, routine: u16) -> bool;
+        fn record_min_level(&self, card: u16, face: u8, source: u8, i: u8) -> u8;
+        fn is_creature_subtype(&self, id: u16) -> bool;
+        fn ward_costs(&self) -> &[Pips];
+        fn ward_cost(&self, card: u16, face: u8) -> Pips;
+        fn enchant_controller(&self, card: u16, face: u8) -> u8;
+        fn has_enchant_filters(&self) -> bool;
+        fn enchant_filter(&self, card: u16, face: u8) -> Option<&Filter>;
+        fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16);
+        fn protection_filters(&self, card: u16, face: u8) -> &[Filter];
+        fn trigger_batch(&self, routine: u16) -> bool;
+        fn has_static_conds(&self) -> bool;
+        fn static_cond(&self, card: u16, face: u8, i: u8) -> u8;
+        fn has_dynamic_static_conds(&self) -> bool;
+        fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8);
+        fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&Filter>;
+        fn has_ascend(&self) -> bool;
+        fn choosable_names(&self) -> &[u32];
+        fn name_count(&self) -> u32;
+        fn has_repl_defs(&self) -> bool;
+        fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef];
+        fn repl_token(&self, card: u16, rider: u16) -> u16;
+        fn has_repl_routines(&self) -> bool;
+        fn repl_routine(&self, routine: u16) -> Option<ReplDef>;
+        fn has_sagas(&self) -> bool;
+        fn saga_subtype(&self) -> u16;
+        fn final_chapter(&self, card: u16, face: u8) -> u8;
+        fn trigger_chapter(&self, card: u16, face: u8, i: u8) -> u8;
+        fn read_ahead(&self, card: u16, face: u8) -> bool;
+        fn has_rooms(&self) -> bool;
+        fn trigger_door(&self, card: u16, face: u8, i: u8) -> u8;
+        fn has_bands(&self) -> bool;
+        fn trigger_band(&self, card: u16, face: u8, i: u8) -> u32;
+        fn ability_band(&self, routine: u16) -> u32;
+        fn has_prepare(&self) -> bool;
+        fn enters_prepared(&self, card: u16, face: u8) -> bool;
+        fn has_mutate(&self) -> bool;
+        fn mutate_target(&self, card: u16) -> Option<&Filter>;
+    }
+}

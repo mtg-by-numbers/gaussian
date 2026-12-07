@@ -1,0 +1,46 @@
+# A permanent may be chosen as a source of damage (CR 609.7a): the effect
+# applies to the damage that permanent deals and to no other source's. The
+# choice is one pick of the permanents, whoever controls them. p1 casts a
+# ward and picks p3's creature; damage it deals to p2 is prevented, damage
+# from p4's creature is dealt in full.
+scenario a-permanent-chosen-as-a-source-of-damage-is-the-only-one-prevented
+cites 609.7a
+source cr-rule 609.7a
+seats 4
+format commander
+tag choose source damage
+def "Stand-in Ward" instant cost {0} filter "in-any-zone" does "ADD r1, ctx.controller, #65024; CHOOSE_OBJS r0, #0, r1; BATCH_OPEN; FOR_EACH_IN r2, s0, #6; SHIELD r2, #65535; NEXT #3; BATCH_CLOSE; RET" replacement-routine damage prevent all affected=any from-recorded
+def "Stand-in Bear" creature 2/2
+def "Stand-in Cub" creature 1/1
+
+[setup]
+card p1 hand "Stand-in Ward" as @ward
+card p3 battlefield "Stand-in Bear" as @bear
+card p4 battlefield "Stand-in Cub" as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+offered choose @cub
+
+[actions]
+p1 choose @bear
+p1 op DEAL_DAMAGE @bear p2 2
+p1 op DEAL_DAMAGE @cub p2 1
+
+[expect]
+life p2 39
+events ShieldUse 1

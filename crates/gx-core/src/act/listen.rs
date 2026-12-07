@@ -8,8 +8,9 @@ use gx_view::derive::{Buffer, Source, ViewId};
 
 /// Whether no replacement entry can hear `rows`, known without a refresh:
 /// no row writes a facet a listener or combatant reads ([`Event::may_write`]
-/// is empty, so a batch of casts qualifies, and one that moves permanents,
-/// damages or changes a step does not, and pays one test), and
+/// is empty or `SEAT_MARKS`, which only `sba_cand` reads, so a batch of casts
+/// or of the state-based pass's bookkeeping qualifies, and one that moves
+/// permanents, damages or changes a step does not, and pays one test), and
 /// [`gx_view::repl_index::may_hear`] holds none of their kinds. `false`
 /// means only "ask the index".
 pub(super) fn unlistened<G: Source + ?Sized, D: Buffer + ?Sized>(
@@ -18,7 +19,10 @@ pub(super) fn unlistened<G: Source + ?Sized, D: Buffer + ?Sized>(
     prog: &dyn gx_view::derive::Program,
     rows: &[Event],
 ) -> bool {
-    if rows.iter().any(|e| e.may_write() != 0) {
+    if rows
+        .iter()
+        .any(|e| e.may_write() & !gx_state::event::facet::SEAT_MARKS != 0)
+    {
         return false;
     }
     gx_view::repl_index::may_hear(g, d, prog).is_some_and(|k| {

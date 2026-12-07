@@ -85,7 +85,7 @@ pub use marks::{
     open_mark_logged, rollback, undo_guard,
 };
 pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, NO_REGEN, SOURCELESS, enter_face};
-pub use objects::DEALT_COMBAT;
+pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
 pub use sets::{
     CHOOSE_KIND, COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, choose_pick,
     tail as set_tail,
@@ -96,26 +96,15 @@ pub use shields::{
 pub use triggers::target::{LKI, LKI_FREE, LKI_REFS};
 pub use triggers::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, LKI_WORDS as TRIG_LKI_WORDS, MAX_TAG_WORDS, MODE_TAG,
-    NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, SUBJECT_SEAT, TAG_BITS, ability_group,
-    ability_group_word_offset, ability_tag_word, bytes_to_words, chain_head, decode_group,
-    delayed_from_bytes, delayed_to_bytes, encode_group, group_lki_cause, lki_from_bytes,
+    NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, TAG_BITS, ability_group, ability_group_word_offset,
+    ability_tag_word, bytes_to_words, chain_head, decode_group, delayed_from_bytes,
+    delayed_to_bytes, encode_group, group_lki_cause, lki_from_bytes, lki_row_counter,
     lki_row_facts, lki_to_bytes, pend, pending_from_bytes, pending_lki, pending_to_bytes, pflag,
     put as trig_put, source_lki_cause,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).
-pub mod act_kind {
-    /// A player manifested dread (CR 701.62b).
-    pub const MANIFEST_DREAD: u8 = 1;
-    /// The Ring tempted a player (CR 701.54d).
-    pub const RING_TEMPTS: u8 = 2;
-    /// Every blocker is declared (CR 509.1, 509.3e, 509.3g): one `Act` per
-    /// live attacking row, `a` the attacker's `ObjRef`, `c` the number of
-    /// creatures blocking it, `seat` the active seat, and `flags` bit 0 set
-    /// when the row is marked blocked (CR 509.1h), so 508.3f's "isn't
-    /// blocked" reads `c` 0 with that bit clear.
-    pub const BLOCKERS_DECLARED: u8 = 3;
-}
+pub mod act_kind;
 
 /// [`EventKind::from_u8`] for each byte, built from it at compile time.
 const KIND_OF: [Option<K>; 256] = {
@@ -312,6 +301,10 @@ struct Touched {
     combat: bool,
     /// `TriggerPend` allocated an event-group run in `targets` (`facet::STACK`).
     group: bool,
+    /// A move or draw changed a seat's `SEAT_MARKS` bytes (the commander's
+    /// pending-return bit, the drew-from-empty flag), or a designation set or
+    /// cleared that bit alone (`Event::marks_only`).
+    marks: bool,
     /// A zone move re-keyed effect records (CR 400.7a): a record write.
     rekeyed: bool,
 }
@@ -631,7 +624,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             return Err(e);
         }
     };
-    let (w, stale) = derived::narrow(kind, w, t.swept, t.combat, t.group);
+    let (w, stale) = derived::narrow(kind, w, t.swept, t.combat, t.group, t.marks);
     let mut dr = d.regions();
     dr.bump_stale(w, stale);
     // The record folds are the only forward writers of the `ce` records and

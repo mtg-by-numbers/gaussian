@@ -33,31 +33,7 @@ Damage leaves the frame as one event batch per damage step ([CR
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph prog["program"]
-    CK[("combat checks")]
-  end
-  subgraph core["gx-core"]
-    S["control::step"] --> DA["DeclareAttackers frame"]
-    S --> DB["DeclareBlockers frame"]
-    S --> CD["CombatDamage frame"]
-    DA & DB --> SOL["combat::solver"]
-    DA & DB & CD --> CH["control::choose"]
-    DA & DB & CD --> ACT["act"]
-  end
-  subgraph store["gx-state: store"]
-    CT[("combatant table")]
-  end
-  subgraph view["gx-view: derived"]
-    CHARS[("chars")]
-  end
-  SCR[("Scratch")] -.-> SOL
-  CK --> SOL
-  CHARS --> SOL
-  ACT --> CT
-  CT --> SOL
-```
+![How the combat frames use the solver, choose, act and the combatant table](img/10-combat-context.svg)
 
 Combat owns no view. Its canonical state is the combatant table in the store;
 its inputs are read at fixed points (the start of a declaration and the start
@@ -66,23 +42,7 @@ once. The solver's graph is working memory in the caller's `Scratch`.
 
 ### Flow
 
-```mermaid
-flowchart TB
-  S["push DeclareAttackers"] --> MK["open batch, mark"]
-  MK --> M["solver: compute M"]
-  M --> N["next candidate"]
-  N --> O["extendable options"]
-  O --> CH["Choose decision"]
-  CH --> F{"finish chosen?"}
-  F -->|no| DA["act: DeclareAttacker"]
-  DA --> CT[("combatant table")]
-  DA --> N
-  F -->|yes| TAP["tap attackers"]
-  TAP --> COST["pay attack costs"]
-  COST --> CL["close batch"]
-  CL --> OB["observe triggers"]
-  OB --> PR["Priority frame"]
-```
+![The DeclareAttackers frame from push to the Priority frame](img/10-combat-attackers-flow.svg)
 
 The frame opens an event batch and an undo mark at CR 508.1a
 ([D6](00-decisions.md)), so a cost that cannot be paid rolls the whole
@@ -229,16 +189,7 @@ its subtype ids (`Program::basic_land_subtypes`). Not built: landwalk granted
 by an effect (it waits for keyword grants with a parameter), nonbasic and
 supertype landwalk (702.14b, refused `engine:landwalk variant`).
 
-```mermaid
-flowchart LR
-  A["attacker has the landwalk bit"] --> P{"program has a landwalk face?"}
-  P -- no --> OK["evasion checks only"]
-  P -- yes --> F{"lost all abilities?"}
-  F -- yes --> OK
-  F -- no --> L{"defender controls a land of a walked type?"}
-  L -- yes --> X["no blocker offered"]
-  L -- no --> OK
-```
+![The landwalk check in blocker legality](img/10-combat-landwalk.svg)
 
 A check kind outside this table makes `gx-compile` refuse the card by name.
 These are the kinds behind the named checks of the keyword expansion
@@ -256,17 +207,7 @@ Targeting, damage prevention and attachment call the same helper.
 
 **Requirement maximum (CR 508.1d, 509.1c).**
 
-```mermaid
-flowchart TB
-  A[("pair graph")] --> B{"requirements active?"}
-  B -->|no| Z["M = 0"]
-  B -->|yes| C["reward arcs"]
-  C --> D{"min-blocker attackers?"}
-  D -->|"k = 0"| F["min-cost flow"]
-  D -->|"k > 0"| E["2^k cases"]
-  E --> F
-  F --> G["M from best cost"]
-```
+![How the solver computes M from requirements: reward arcs, min-cost flow, 2^k cases](img/10-combat-requirements.svg)
 
 The graph runs from a source to each blocker (capacity n), from blocker to
 attacker for each legal pair, and from each attacker to the sink (capacity max).
@@ -321,6 +262,16 @@ combatant's `PhaseOut` gets one directly; its `ZoneMove` or `ControlChange`
 needs none, since that event's fold clears its combatant row and status bits.
 Outside combat the check costs one compare.
 
+The check runs after the batch's replacement, look-back and after-write phases,
+so inside one batch a permanent that just stopped being a creature still reads
+as attacking. No card in the pool observes the window: at the census pin, no
+lowered ability pairs a card-type change (`SetCardTypes`, `ReplaceCardTypes`,
+`AddCardType`, `CopyOf`) with a filter that reads `Attacking`,
+`AttackingPlayer` or `SourceAttacking` in that batch (the one hit, a copy of a
+target attacker, reads attacking only to choose its target). The window is
+safe; rerun the census (`gx-census --release DIR --out .spike/census`) and
+search `lowered.jsonl` for that pairing when the pool or a type change grows.
+
 `act` commits a batch, then, while the
 combatant table is not empty and some row of the batch may write `CE`,
 `CONTROLLER` or `CHARS_BASE`, pulls `chars` and emits a `RemoveFromCombat`
@@ -334,19 +285,7 @@ before damage stays as a second line.
 
 **Damage assignment (CR 510.1).**
 
-```mermaid
-flowchart TB
-  S["CombatDamage begins"] --> P{"first step?"}
-  P -->|yes| Q["fs_snap rows"]
-  P -->|no| R["others, double strike"]
-  Q & R --> L["attackers, slot order"]
-  L --> M{"split needed?"}
-  M -->|no| N["assign to one"]
-  M -->|yes| O["Choose per recipient"]
-  N & O --> U["blockers, APNAP"]
-  U --> V["act: damage batch"]
-  V --> W["pop to Step"]
-```
+![The CombatDamage frame from first-strike snapshot to the damage batch](img/10-combat-damage-flow.svg)
 
 The first step takes rows with `fs_snap` set; the regular step takes rows
 without it, plus rows with double strike now (510.4). A blocked attacker's
@@ -397,14 +336,7 @@ only which seat answers the `Choose`.
 
 **Banding in declare blockers (CR 702.22h, 702.22i).**
 
-```mermaid
-flowchart LR
-  BL["blocker"] -->|"declared on"| AM[("member node<br/>own bounds")]
-  AM --> FIN{"declaration<br/>finished?"}
-  FIN -->|no| BL
-  FIN -->|yes| SP["spread pairs<br/>to bandmates"]
-  SP --> BF["blocked flag<br/>on the band"]
-```
+![Banding: a blocker declared on a member node spreads to bandmates](img/10-combat-banding.svg)
 
 Each member of an attacking band stays its own attacker node in the pair graph,
 with its own evasion and its own blocker bounds: a blocker has an arc to a
@@ -436,13 +368,7 @@ sets one bit of the object's `chars` flags, so the declare frames read a bit,
 not a static list. A program with no such part (`Program::has_rules` false)
 reads nothing.
 
-```mermaid
-flowchart LR
-  P["static or until-end-of-turn effect: a rules part"] --> W["layer walk: last sweep over rules entries"]
-  W --> B["chars flags: CANT_ATTACK, CANT_BLOCK, CANT_BE_BLOCKED"]
-  B --> A["attack candidate: may_attack"]
-  B --> K["block candidate: may_block, blockable"]
-```
+![How restriction effects reach the attack and block candidates](img/10-combat-restrictions.svg)
 
 Attack requirements (`MUST_ATTACK` rule bit and goad, 508.1d), block
 requirements (`BlockRequire`, `BeBlockedRequire`, `LureRequire` through
@@ -479,21 +405,7 @@ combat (511.3).
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Candidate
-  Candidate --> Attacking: DeclareAttacker
-  Candidate --> Attacking: enters attacking
-  Attacking --> Blocked: DeclareBlocker
-  Attacking --> Unblocked: no blocker
-  Blocked --> Blocked: blockers leave
-  Attacking --> Removed: RemoveFromCombat
-  Blocked --> Removed: RemoveFromCombat
-  Unblocked --> Removed: RemoveFromCombat
-  Blocked --> [*]: end of combat
-  Unblocked --> [*]: end of combat
-  Removed --> [*]
-```
+![Life of a combatant: candidate, attacking, blocked, unblocked, removed](img/10-combat-life.svg)
 
 A creature put onto the battlefield attacking enters attacking (508.4) and is
 unblocked when it entered late (508.4d); a blocked attacker stays blocked
@@ -558,33 +470,13 @@ arcs; a larger pair set uses the same arrays in passes over attacker blocks).
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge: share of CR 506 to 511 ids that follow (%)"
-  x-axis ["506", "507", "508", "509", "510", "511"]
-  y-axis "percent" 0 --> 100
-  bar [70, 33, 64, 71, 64, 50]
-```
+![gorge status by combat rule group, bar length the size of the group.](img/10-gorge-cr506-511.svg)
 
 The groups hold 30, 3, 39, 24, 11 and 4 ids; 21, 1, 25, 17, 7 and 2 follow.
 
 How each engine finds a legal block declaration:
 
-```mermaid
-flowchart LR
-  subgraph GO["gorge"]
-    g1["pair options"] --> g2["branch and bound"] --> g3["reject below quota"]
-  end
-  subgraph FO["Forge"]
-    f1["player picks"] --> f2["per-blocker tests"] --> f3["ask again"]
-  end
-  subgraph XM["XMage"]
-    x1["player picks"] --> x2["per-creature tests"] --> x3["warn or auto-fix"]
-  end
-  subgraph PH["phase.rs"]
-    p1["proposal"] --> p2["exact memo search"] --> p3["replace by witness"]
-  end
-```
+![How four engines check a block declaration against requirements](img/10-combat-engines.svg)
 
 gorge's `blockRequiredSearch` stops at a node budget; Forge's
 `validateBlocks` and XMage's `checkBlockRequirementsAfter` test each creature

@@ -115,8 +115,6 @@ pub(crate) struct BeforeRow {
     /// The facts word, low then high.
     lo: u32,
     hi: u32,
-    /// A `Draw` row that names no card: the library was empty (CR 121.4).
-    pub(crate) no_card: bool,
 }
 
 impl BeforeRow {
@@ -124,7 +122,6 @@ impl BeforeRow {
         meta: 0,
         lo: 0,
         hi: 0,
-        no_card: false,
     };
 
     const fn of(zone: u8, owner: u8, kicks: u16, facts: u64) -> Self {
@@ -132,8 +129,23 @@ impl BeforeRow {
             meta: (zone ^ zone::NONE) as u32 | (owner as u32) << 8 | (kicks as u32) << 16,
             lo: facts as u32,
             hi: (facts >> 32) as u32,
-            no_card: false,
         }
+    }
+
+    /// Bit of `meta` that marks a `Draw` row naming no card (CR 121.4). Only
+    /// `ZoneMove` rows carry an owner byte (`find` reads those alone), so a
+    /// `Draw` row's owner byte is free and its zone, kick and facts reads stay
+    /// zero.
+    const NO_CARD: u32 = 1 << 8;
+
+    /// This row, marked as a `Draw` that names no card: the library was empty.
+    pub(crate) const fn with_no_card(mut self) -> Self {
+        self.meta |= Self::NO_CARD;
+        self
+    }
+    /// Whether the row is a `Draw` that names no card (CR 121.4).
+    pub(crate) const fn no_card(self) -> bool {
+        self.meta & Self::NO_CARD != 0
     }
 
     /// The zone before the batch.

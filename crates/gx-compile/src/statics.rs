@@ -26,7 +26,7 @@
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::op::spec::chars_field as cf;
@@ -162,6 +162,11 @@ pub enum Op {
     /// Layer 6: gains the activated ability in `Row::abilities` at this index
     /// (CR 113.10, 113.10a, 613.1f), rebased as [`Op::GrantTrigger`] is.
     GrantActivated(u8),
+    /// Layer 7b: base size becomes the last linked creature card's under this
+    /// link (CR 607.2a, 613.4b).
+    SetPtLinked(u8),
+    /// Layer 4: adds that card's creature types (CR 607.2a, 613.1d).
+    AddTypesLinked(u8),
 }
 
 /// One layer part of a static.
@@ -233,6 +238,12 @@ pub mod cond {
     /// mask (`0`: any card) in their own graveyard ([`StaticRow::arg`],
     /// CR 611.3a, 404.1).
     pub const YARD_AT_LEAST: u8 = 14;
+    /// Applies only while some card exiled with the source under link `n`
+    /// ([`StaticRow::arg`] `(0, n)`) is a creature card (CR 607.2a, 611.3a).
+    pub const LINKED_CREATURE_CARD: u8 = 15;
+    /// Applies only while its controller's this-turn tally ([`StaticRow::arg`]
+    /// `(id, n)`) is at least `n` (CR 611.3a, 500.4).
+    pub const TURN_HISTORY: u8 = 16;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -259,6 +270,9 @@ pub struct StaticRow {
     /// The filter a `CONTROLS_AT_LEAST` count tests past its type mask: "as
     /// long as you control a [filter]" (CR 611.3a, 109.4; [`gate`]).
     pub cond_filter: Option<gx_prog::filter::Filter>,
+    /// Whether this static works from its owner's graveyard instead of the
+    /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
+    pub yard: bool,
 }
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
@@ -359,8 +373,6 @@ fn no_part(c: &Change) -> Refusal {
     match c {
         Change::ProhibitGameEnd { .. } => "engine:prohibit game end scope",
         Change::CopyOf(_) => "engine:copy of not built",
-        Change::SetPtFromLinked(_) => "engine:set pt from linked not built",
-        Change::AddTypesFromLinked(_) => "engine:add types from linked not built",
         _ => "engine:player rule scope",
     }
     .to_owned()
@@ -552,16 +564,20 @@ fn cond_arg(
         // CR 726.2, 611.3a: read by the view from the host's controller.
         Some(StaticCond::HostControllerIsMonarch) => (cond::HOST_CONTROLLER_MONARCH, (0, 0)),
         Some(StaticCond::HostControllerNotMonarch) => (cond::HOST_CONTROLLER_NOT_MONARCH, (0, 0)),
-        // CR 607.2a, 611.3a (seam M1Z-3): built by M1Z-5.
-        Some(StaticCond::LinkedCreatureCard(_)) => {
-            return Err("engine:linked creature card not built".into());
-        }
+        // CR 607.2a, 611.3a: the link number rides in the argument.
+        Some(&StaticCond::LinkedCreatureCard(n)) => (cond::LINKED_CREATURE_CARD, (0, n)),
         // CR 611.3a, 109.4: a count over any type, its filter beside the
         // row (`gate`).
         Some(&StaticCond::ControlsWhere { n, .. }) => (cond::CONTROLS_AT_LEAST, (0, n)),
         // CR 611.3a, 404.1: cards of a type mask in the controller's graveyard.
         Some(StaticCond::YardAtLeast { filter, n }) => {
             (cond::YARD_AT_LEAST, (gate::yard_mask(filter)?, *n))
+        }
+        // CR 611.3a, 500.4: the controller's tally id rides in the mask.
+        Some(&StaticCond::TurnHistory(h, n)) => {
+            let own = PlayerSet::One(PlayerRef::You);
+            let id = crate::routine::m1p::history::activation_tally(&own, h)?;
+            (cond::TURN_HISTORY, (id, n))
         }
     })
 }
@@ -652,13 +668,16 @@ pub fn row_with(
             // copy (CR 707.2, 613.1a) keeps refusing as a static: a walk part
             // has no `COPY_VALUE` to read; `crate::layout::copy` builds the
             // copy a resolving effect makes.
-            Change::FlashFor(_)
-            | Change::ProhibitGameEnd { .. }
-            | Change::CopyOf(_)
-            | Change::SetPtFromLinked(_)
-            | Change::AddTypesFromLinked(_) => {
+            Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::CopyOf(_) => {
                 return Err(no_part(c));
             }
+            // CR 607.2a, 613.4b, 613.1d: the source's own size and types, from
+            // the last card exiled with it; no other scope reads a link.
+            Change::SetPtFromLinked(_) | Change::AddTypesFromLinked(_) if !sc.self_only => {
+                return Err("engine:linked part scope".to_owned());
+            }
+            Change::SetPtFromLinked(n) => Op::SetPtLinked(n),
+            Change::AddTypesFromLinked(n) => Op::AddTypesLinked(n),
             // A tax on declaring attackers or blockers: a combat check.
             Change::Rule(ref x) if crate::combat::is_tax(x) => {
                 combat.push(crate::combat::check(x, &sc, tax_flags)?);
@@ -702,16 +721,16 @@ pub fn row_with(
         return Err(crate::filter::COUNTER_SITE.into());
     }
     let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags)?;
-    let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
     let cond_filter = match &s.cond {
         Some(StaticCond::ControlsWhere { filter, .. }) => Some(gate::filter(filter, &parts, st)?),
         _ => None,
     };
     Ok(StaticRow {
+        ascend: cond == cond::TEN_PERMANENTS && parts.is_empty(),
         parts,
         cond,
         arg,
-        ascend,
         cond_filter,
+        yard: false,
     })
 }

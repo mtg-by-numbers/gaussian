@@ -23,6 +23,10 @@ func (c *canonGame) handle(d *decision.Decision) {
 	if c.trigAnswer(d) || c.shapePick(d) {
 		return
 	}
+	if resolutionMay(d) {
+		c.mayYesNo(d)
+		return
+	}
 	switch d.Kind {
 	case decision.KPriority:
 		if c.shapeStep(d) {
@@ -142,7 +146,9 @@ func (c *canonGame) choosing(d *decision.Decision) {
 		c.division(d)
 	case "divide":
 		c.divide(d)
-	case "color", "type", "dungeon", "room":
+	case "type":
+		c.chooseType(d)
+	case "color", "dungeon", "room":
 		// An enumerated value: the ordinal of the option, as a mode.
 		c.pickList(d, func(i int) (uint64, bool) {
 			o := &d.Options[i]

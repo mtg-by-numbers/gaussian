@@ -11,19 +11,7 @@ leg kind, shared. Design: [casting and resolving](../hld/05-cast-resolve.md)
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  KW[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> AB["activated ability template<br/>outlast, crew, reconfigure, craft,<br/>saddle, station"]
-  CO --> RS["restriction on the next ability<br/>boast, exhaust"]
-  CO --> RD["reduction on the next ability<br/>power-up"]
-  AB --> LEG["object legs<br/>power-sum tap (crew, saddle),<br/>one creature (station), exile (craft)"]
-  RS --> LG["gx-core::legal"]
-  RD --> CT["gx-core::cost"]
-  LEG --> ACT[Activate frame]
-  LG --> ACT
-  CT --> ACT
-```
+![Flow for CR 702 from keyword in IR to Activate frame: 9 boxes, coloured steps, decisions and stores.](img/702-b-activated-1.svg)
 
 **Power-sum leg.** The leg asks for untapped creatures you control other
 than the source with total power at least N. The activator picks the subset
@@ -113,13 +101,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Activated group: keywords (of 9) each engine names"
-  x-axis ["gorge all ids follow", "Forge Keyword", "XMage class", "phase.rs Keyword"]
-  y-axis "keywords" 0 --> 9
-  bar [6, 6, 9, 6]
-```
+![Activated group: keywords (of 9) each engine names: gorge all ids follow 6, Forge Keyword 6, XMage class 9, phase.rs Keyword 6.](img/702-b-activated-2.svg)
 
 Forge's `Keyword` enum and phase.rs's lack boast, exhaust and power-up;
 phase.rs carries them as ability tags matched by its activation trigger

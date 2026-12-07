@@ -12,24 +12,28 @@
 //! one thing to the engine's `leg::REQUIRES_CONTROL`: the activator controls
 //! at least `n` phased-in permanents that pass a filter it counts with the
 //! controller and the zone already added, and tests only a card type, a
-//! subtype and a fixed power. "Activate only during your turn"
+//! subtype, a colour and a fixed power. "Activate only during your turn"
 //! (`PlayerIsActive` of the controller) is [`ActCond::YourTurn`]; a count of
 //! every card in the activator's own graveyard or hand, at least or exactly a
 //! constant, is [`ActCond::CardsIn`]. Anything else refuses `shape:activation
-//! limits`.
+//! limits`. "Activate only if this is a creature" (`ObjectMatches` of the
+//! source) is [`ActCond::SourceMatches`] over the same testable leaves. A
+//! this-turn tally against a constant ("only if a creature died this turn",
+//! "only if you gained life this turn") is [`ActCond::TurnHistory`], for the
+//! tallies the engine keeps; an event it keeps none for (a spell cast) refuses.
 //!
 //! The release writes the reduction in `limits.modifiers`: one
 //! `ActivationRule` with a `Cost` whose `condition` is null and whose `Reduce`
 //! has one reduction, no colour and `spill_into_generic`, counting a
 //! shared-battlefield zone of permanents. The counted filter must name the
 //! ability controller (the engine leg adds exactly that controller), and after
-//! dropping that leaf it may hold only a card type, a subtype or a fixed power
-//! test (an `AnyOf` union of them, with colours, is allowed in a count
-//! condition too). The per-object amount is 1: the `Multiply` shape never appears in a
-//! release reduction, so it refuses. A conditional reduction, two reductions,
+//! dropping that leaf it may hold only a card type, a subtype, a colour or a
+//! fixed power test (an `AnyOf` union of them is allowed too). The per-object amount is 1: the `Multiply` shape never appears in a
+//! release reduction, so it refuses. A conditional reduction is
+//! [`super::m1_t3`]'s ("if an opponent controls K or more"); two reductions,
 //! a coloured reduction or any other modifier refuses by name.
 //!
-//! Every other limit (`activators`, `keyword`, `once`) keeps the shared
+//! Every other limit (`keyword`; `once` and `activators` are `lower::activators`) keeps the shared
 //! lowering's refusal: this lane answers only a limits node that carries a
 //! condition or a modifier.
 
@@ -37,7 +41,7 @@ use super::super::ability::{announcement, body, cost};
 use super::super::filter::{comparison, filter, number, scope};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{Refusal, args, empty, is_false, kind, null, shape};
+use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::{Ability, ActCond, Limits};
 use gx_ir::cost::CostPart;
 use gx_ir::filter::{Filter, ObjRef, Prop, Relation, Zone};
@@ -117,13 +121,25 @@ fn limits(l: &Value) -> Answer<Limits> {
 /// lane does not lower.
 fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
     let l = l.unwrap_or(&Value::Null);
-    if !(null(l.get("activators")) && null(l.get("keyword")) && is_false(l.get("once"))) {
+    let any_player = crate::lower::activators::any_player(l)?;
+    let once = crate::lower::activators::once(l)?;
+    if !null(l.get("keyword")) {
         return Err(shape("activation limits"));
     }
     let cond = match l.get("condition") {
         Some(c) if !c.is_null() => Some(cond(c)?),
         _ => None,
     };
+    // The leg tests the source as its controller's permanent; another
+    // player's activation (CR 602.2) would read the wrong controller.
+    if any_player
+        && matches!(
+            cond,
+            Some(ActCond::SourceMatches(_) | ActCond::TurnHistory { .. })
+        )
+    {
+        return Err(shape("activation limits"));
+    }
     // Wrong lowering (the rule-wide scenario mutant `RestrictionDropped`, CR
     // 602.1b, 602.5): the condition is dropped, so the ability is offered
     // whenever its cost can be paid.
@@ -135,6 +151,8 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
         sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
         cond,
+        any_player,
+        once,
     })
 }
 
@@ -158,8 +176,23 @@ fn cond(c: &Value) -> Result<ActCond, Refusal> {
         Some("Compare") => count_cond(a),
         // "Activate only during your turn" (CR 602.5b, 102.1).
         Some("PlayerIsActive") if kind(a) == Some("AbilityController") => Ok(ActCond::YourTurn),
+        // "Activate only if this is a creature" (CR 602.5b).
+        Some("ObjectMatches") => source_matches(a),
         _ => Err(shape("activation limits")),
     }
+}
+
+/// An `ObjectMatches` of the ability's own source (CR 602.5b): the filter the
+/// leg tests, only a card type, a subtype or a fixed power test. Another
+/// object (`AttachedTo`) or a leaf the leg cannot test refuses.
+fn source_matches(a: &Value) -> Result<ActCond, Refusal> {
+    let me = field(a, "object");
+    if kind(me) != Some("Source") || me.get("args").is_some_and(|x| !x.is_null()) {
+        return Err(shape("activation limits"));
+    }
+    Ok(ActCond::SourceMatches(counted(filter(field(
+        a, "filter",
+    ))?)?))
 }
 
 /// The `Compare` shape: `CountObjects(Zone{.., Permanent, Shared Battlefield})
@@ -177,6 +210,15 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
     // "N or more cards in your graveyard", "no cards in hand" (CR 602.5b).
     if let Some(r) = cards_in(field(a, "left"), cmp, v) {
         return r;
+    }
+    // "Activate only if a creature died this turn" (CR 602.5b, 500.4).
+    if let Some(r) = super::m1p_history::activation(field(a, "left"), cmp, v) {
+        return r.map(|h| ActCond::TurnHistory {
+            who: h.who,
+            history: h.history,
+            cmp: h.cmp,
+            n: h.n,
+        });
     }
     if cmp != Cmp::Ge {
         return Err(shape("activation limits"));
@@ -242,8 +284,9 @@ fn cards_in(left: &Value, cmp: Cmp, v: i32) -> Option<Result<ActCond, Refusal>> 
 
 /// The filter the leg counts with: the controller and "permanent" leaves are
 /// the leg's own (it counts the activator's phased-in permanents), and the
-/// rest is only a card type, a subtype or a fixed power test, joined by
-/// `AllOf` (anything else the leg could not test).
+/// rest is only a card type, a subtype, a colour, a supertype (or its
+/// negation, "nonbasic") or a fixed power test, joined
+/// by `AllOf` or `AnyOf` (anything else the leg could not test).
 pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
     let f = match f {
         Filter::AllOf(v) => {
@@ -262,7 +305,7 @@ pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
     Ok(f)
 }
 
-/// Whether `f` holds only the leaves the `REQUIRES_CONTROL` leg tests.
+/// Whether `f` holds only the leaves the `REQUIRES_CONTROL` and `REDUCE_IF` legs test.
 fn only_testable(f: &Filter) -> Result<(), Refusal> {
     /// The leaves the leg tests; "another" is the source-exclusion atom
     /// (CR 109.2), which the leg's filter carries.
@@ -270,25 +313,20 @@ fn only_testable(f: &Filter) -> Result<(), Refusal> {
         match x {
             Filter::Type(_)
             | Filter::Subtype(_)
+            | Filter::Colour(_)
+            | Filter::Supertype(_)
             | Filter::Compare(Prop::Power, Cmp::Ge, Num::Fixed(_)) => true,
-            Filter::Not(inner) => matches!(**inner, Filter::SameObject(ObjRef::Source)),
+            // "Nonbasic" is a negated supertype (CR 205.4, 109.2).
+            Filter::Not(inner) => {
+                matches!(**inner, Filter::SameObject(ObjRef::Source) | Filter::Supertype(_))
+            }
             _ => false,
         }
     }
     match f {
-        Filter::AllOf(v) if !v.is_empty() => {
+        Filter::AllOf(v) | Filter::AnyOf(v) if !v.is_empty() => {
             for x in v {
                 if !leaf(x) {
-                    only_testable(x)?;
-                }
-            }
-            Ok(())
-        }
-        // "a Forest or an Island": a union of leaves (CR 109.5), which may
-        // also name a colour (CR 105.2).
-        Filter::AnyOf(v) if !v.is_empty() => {
-            for x in v {
-                if !matches!(x, Filter::Colour(_)) && !leaf(x) {
                     only_testable(x)?;
                 }
             }
@@ -316,8 +354,9 @@ fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
         return Err(shape("activation cost modifier"));
     }
     let cost = field(args(m), "Cost");
+    // "...if an opponent controls K or more" is M1T-3's.
     if !null(cost.get("condition")) {
-        return Err(shape("conditional activation reduction"));
+        return super::m1_t3::reduce_if(cost).map(Some);
     }
     let ra = field(cost, "modifier").get("Reduce").ok_or_else(refused)?;
     if ra.get("spill_into_generic") != Some(&Value::Bool(true)) {

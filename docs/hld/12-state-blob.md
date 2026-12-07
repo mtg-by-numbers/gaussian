@@ -40,33 +40,7 @@ be able to export and import.
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph core[gx-state and gx-view]
-    ST[(store)] --> SV[seat_view view]
-    RNG["rng<br/>ChanceSource"]
-  end
-  subgraph blob[gx-blob]
-    CAN[canon<br/>canonical order] --> COD[codec<br/>sections, bytes]
-    COD --> DIF[diff<br/>facet names]
-    RED[redact<br/>to seat blob]
-  end
-  subgraph oracle[gx-oracle]
-    HG[gorge harness Go]
-    HF[forge harness JVM]
-    HX[xmage harness JVM]
-    HP[phase harness Rust]
-    DR[differ<br/>lockstep, certify]
-  end
-  ST -->|export| CAN
-  COD -->|import| ST
-  HG & HF & HX & HP -->|blob bytes| COD
-  DR --> HG & HF & HX & HP
-  DR --> DIF
-  RNG -. random results .-> DR
-  SV -. must equal .-> RED
-  SCEN[gx-scenario ledger] --> DR
-```
+![How the blob codec, canonical order, redaction and the harnesses fit together](img/12-blob-context.svg)
 
 `gx-blob` knows nothing of any engine: it holds the schema, the canonical
 ordering, the codec, the diff and the redaction to a seat. `gx-oracle` holds
@@ -75,20 +49,7 @@ line protocol, plus the differ that drives them in lockstep.
 
 ### Flow
 
-```mermaid
-flowchart LR
-  B0[("blob 0")] --> LD["load in<br/>every engine"]
-  LD --> AP["apply actions,<br/>random results"]
-  subgraph each["each sync point k"]
-    AP --> HS["blob hash<br/>per engine"]
-    HS --> AG{"hashes agree<br/>on coverage?"}
-  end
-  AG -->|yes| AP
-  AG -->|"no, first time"| EX[("full blobs<br/>k-1 and k")]
-  EX --> DF["gx-blob diff"]
-  DF --> RR["re-run from<br/>k-1"]
-  RR --> EVS[("events k-1 to k")]
-```
+![The lockstep loop: sync-point hashes, diff of full blobs, re-run](img/12-blob-lockstep.svg)
 
 The `gx-oracle` differ drives gaussian and the three non-family harnesses in
 lockstep and compares only hashes at each sync point. Full blobs are exported
@@ -125,30 +86,7 @@ and random results, which costs time but not determinism (D17).
 
 ### Data
 
-```mermaid
-classDiagram
-  class Blob
-  class CardTable
-  class Turn
-  class Seat
-  class ObjectRec
-  class StackRec
-  class PendingRec
-  class EffectRec
-  class Combat
-  class Knowledge
-  class ControlStack
-  Blob *-- CardTable
-  Blob *-- Turn
-  Blob "1" *-- "2..8" Seat
-  Blob "1" *-- "0..S" ObjectRec
-  Blob "1" *-- "0..64" StackRec
-  Blob *-- PendingRec
-  Blob *-- EffectRec
-  Blob *-- Combat
-  Blob *-- Knowledge
-  Blob "1" *-- "0..1" ControlStack : L1 only
-```
+![The sections of a blob and their counts](img/12-blob-records.svg)
 
 ![Blob header, 32 bytes](img/12-blob-header.svg)
 
@@ -239,15 +177,7 @@ them alike, and both export the same blob. Where the order was a decision
 (613.7m), the blob carries the chosen order ([D15](00-decisions.md)) as
 distinct timestamps.
 
-```mermaid
-flowchart LR
-  P["step 1<br/>position in library,<br/>graveyard, stack"] --> K0["step 2<br/>key0: the record alone,<br/>plus a mark per pool row"]
-  K0 --> R1["round 1"] --> R2["round 2"] --> R3["round 3"] --> R4["round 4"]
-  E[("edges: attached, stack source,<br/>snapshot host, targets, triggers,<br/>shields, effects, attacks, LKI")]:::data -. "both directions" .-> R1 & R2 & R3 & R4
-  R4 --> RK["step 4<br/>ranks by (timestamp, key)"]
-  RK --> SO["step 5<br/>sort by (free, zone,<br/>position, key, rank)"]
-  SO --> RW["step 6<br/>rewrite references,<br/>timestamps to ranks"]:::key
-```
+![The canonical order steps: position, key0, four rounds, ranks, sort, rewrite](img/12-blob-canonical.svg)
 
 Built (#94): `gx-blob::canon::n4::canon(src, work, out)` (and `n8`) copies
 the store into the caller's `out`, rewrites every reference there to CIx and
@@ -275,20 +205,7 @@ values are opaque (a stack ability's departed source is an `Lki` row, whose
 
 **Intents between sync points (D22).**
 
-```mermaid
-flowchart LR
-  T[("intent tape")] --> GA["gaussian<br/>adapter"]
-  T --> FA["Forge harness"]
-  T --> XA["XMage harness"]
-  T --> PA["phase.rs harness"]
-  subgraph own["each engine's decisions"]
-    GA --> GD["Choose frames"]
-    FA --> FD["controller calls"]
-    XA --> XD["player prompts"]
-    PA --> PD["WaitingFor answers"]
-  end
-  GD & FD & XD & PD --> SP[("L0 blob hash<br/>at next sync")]
-```
+![How one intent tape drives each engine's own decision mechanism](img/12-blob-intent-tape.svg)
 
 An intent states what a seat does between two sync points, in CIx and Oracle
 ordinals only. Each harness answers its engine's questions from the intent,
@@ -427,18 +344,7 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Lockstep: blob 0 loaded
-  Lockstep --> Lockstep: hashes agree
-  Lockstep --> Divergent: hashes differ
-  Divergent --> Narrow: diff full blobs
-  Narrow --> Rerun: import blob k-1
-  Rerun --> Diagnosed: first event named
-  Diagnosed --> [*]: scenario written
-  Lockstep --> Certified: game end
-  Certified --> [*]
-```
+![Life of a lockstep run from blob 0 to certified or diagnosed](img/12-blob-diff-life.svg)
 
 Engines that import re-run from blob k-1 too; the diagnosed scenario is blob
 k-1 plus the actions of k. The blob is not maintained incrementally: canonical order depends on every
@@ -514,13 +420,7 @@ and order, status and counters and damage, attachments, stack, pending
 triggers, effects from resolved abilities, turn and step and priority, mana
 pools, hidden information, history, combat, commander bookkeeping.
 
-```mermaid
-xychart-beta
-  title "Facet categories (of 12) the engine's existing export carries"
-  x-axis ["gorge view record", "Forge GameState text", "Forge GameSnapshot", "XMage GameState", "phase.rs JSON"]
-  y-axis "categories" 0 --> 12
-  bar [9, 6, 10, 12, 12]
-```
+![Facet categories each engine already exports or copies, out of twelve.](img/12-facet-categories.svg)
 
 A bar counts the cells marked yes in the table below; partial, no and not
 established count zero. Forge's `GameSnapshot` and XMage's `GameState` are

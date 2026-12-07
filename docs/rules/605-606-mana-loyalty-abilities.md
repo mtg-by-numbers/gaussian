@@ -17,20 +17,7 @@ activating and resolving](../hld/05-cast-resolve.md). Terms:
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  IR[ability in the IR] --> MB{mana-ability bit?}
-  MB -- yes --> W{where activated?}
-  MB -- no --> S[Activate, uses stack]
-  S --> P[priority only]
-  W --> A[Activate, no stack]
-  A --> C[pay cost parts]
-  C --> R[run routine]
-  R --> B[caller frame resumes]
-  T[Tap event] --> TI{triggered mana ability?}
-  TI -- yes --> R2[run at once]
-  TI -- no --> Q[normal pending trigger]
-```
+![Flow for CR 605 from ability in the IR to normal pending trigger: 13 boxes, coloured steps, decisions and stores.](img/605-606-mana-loyalty-abilities-1.svg)
 
 A mana ability is activated with priority, in `Cast` stage 6, or by `PAY_COST`
 during `Resolve`; its routine (`AddMana` and the rest) runs with no stack, and the
@@ -46,17 +33,7 @@ a triggered mana ability in `trig_index` (605.1b) runs it at once, with no stack
 
 Compile sets the bit once per ability, with four tests over the IR:
 
-```mermaid
-flowchart LR
-  T{targets?} -- no --> M{could add mana?}
-  M -- yes --> L{loyalty cost?}
-  L -- no --> Y{own cost or effect<br/>moves library card?}
-  Y -- no --> B[bit set]
-  T -- yes --> N[bit clear]
-  M -- no --> N
-  L -- yes --> N
-  Y -- yes --> N
-```
+![Flow for CR 605 from targets? to bit clear: 6 boxes, coloured steps, decisions and stores.](img/605-606-mana-loyalty-abilities-2.svg)
 
 The library test walks the cost parts and the routine's ops for a `ZoneMove`
 whose source or destination is a library (draw, mill, search, put on top or

@@ -48,6 +48,11 @@ pub enum History {
     /// this turn", "for each creature that left the battlefield under your
     /// control this turn").
     CreatureLeftBattlefield,
+    // m1p-5c zone-change slice
+    /// Creatures that died under the player's control this turn, one each:
+    /// put into a graveyard from the battlefield while the player controlled
+    /// them (CR 700.4: "a creature died under your control this turn").
+    CreatureDiedControlled,
 }
 
 /// A number computed from other numbers (CR 107.1).

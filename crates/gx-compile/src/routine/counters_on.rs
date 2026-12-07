@@ -7,11 +7,16 @@
 //! | `CountersOn(Some(k), Target(i))`, the body's lone target, read before any op that can move an object | `COUNT_COUNTERS d, ri, #k` | 122.1, 608.2b |
 //! | `CountersOn(Some(PlusOne), Source)` in a trigger | `ctx.event_n`, as `SubjectCountersLki(PlusOne)`: only the source's own leaves-the-battlefield row compiles it (`routine::counters_lki`) | 603.10a, 608.2h |
 //!
-//! `COUNT_COUNTERS` reads only a live object, and last-known information keeps
-//! no count (CR 608.2h), so every other read (the source, which may leave
-//! before its ability resolves; a target after a move) refuses
-//! `engine:counters as it last existed`, and a count of every kind refuses
-//! `engine:count of every counter kind`: never a wrong number.
+//! `CountersOn(Some(k), Source)` is `COUNT_COUNTERS d, ctx.self, #k`: the live
+//! count while the source is there and, once it left, the count its ability's
+//! last-known row keeps (a `COUNTERS` entry of the LKI spill pool, CR 608.2h,
+//! 122.2). A trigger row may read it only when its event cannot be the
+//! source's own departure ([`super::source_counters`]); the departure's row
+//! is written before the move, so a pending trigger already formed by that
+//! move has none. Every other read (a target after a move) refuses
+//! `engine:counters as it last existed`: never a wrong number. A count of every
+//! kind (`CountersOn(None, o)`) is the same read with kind 0, which sums the
+//! cells (CR 122.1), for the source and the lone target alike.
 
 use super::{Compiled, Refusal, Text, counter, counter_test, each_obj, guards};
 use gx_ir::arith::Expr;
@@ -74,6 +79,28 @@ fn add_counters(
     })
 }
 
+/// `CountersOn(None, o)`: the counters of every kind on `o` (CR 122.1) as one
+/// `COUNT_COUNTERS` of kind 0. The source reads live, or from its ability's
+/// last-known row once it left (CR 608.2h, 122.2); the body's lone target
+/// reads before any op that can move it (CR 608.2b); any other read refuses.
+fn all_kinds(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let from = match o {
+        ObjRef::Target(i)
+            if t.targets.len() == 1 && !t.lines.iter().any(|l| counter_test::moves(l)) =>
+        {
+            format!("r{i}")
+        }
+        ObjRef::Source => {
+            c.reads_source_counters = true;
+            "ctx.self".to_string()
+        }
+        _ => return Err(LKI.into()),
+    };
+    let d = t.reg()?;
+    t.lines.push(format!("COUNT_COUNTERS r{d}, {from}, #0"));
+    Ok(format!("r{d}"))
+}
+
 /// `Expr::CountersOn(k, o)` as an operand.
 pub(super) fn read(
     k: Option<Counter>,
@@ -81,8 +108,12 @@ pub(super) fn read(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    // CR 122.1: no kind is every kind, `COUNT_COUNTERS` with kind 0: the
+    // total of the cells the object holds. Only the source (live, or the
+    // last-known row its ability holds) and the lone target before a move
+    // read it; any other object refuses as the one-kind read does.
     let Some(k) = k else {
-        return Err("engine:count of every counter kind".into());
+        return all_kinds(o, c, t);
     };
     match o {
         // CR 608.2b: a lone target that is illegal stops the whole body, so
@@ -107,6 +138,17 @@ pub(super) fn read(
         ObjRef::Source if k == Counter::PlusOne && t.trigger => {
             c.reads_counters_lki = true;
             Ok("ctx.event_n".into())
+        }
+        // CR 608.2h, 122.2: the source's count of kind `k`, live while it is
+        // on the battlefield and, once it left, the count its ability's
+        // last-known row holds (`COUNT_COUNTERS` reads either).
+        ObjRef::Source => {
+            let id = counter::of(k)?;
+            let d = t.reg()?;
+            t.lines
+                .push(format!("COUNT_COUNTERS r{d}, ctx.self, #{id}"));
+            c.reads_source_counters = true;
+            Ok(format!("r{d}"))
         }
         _ => Err(LKI.into()),
     }

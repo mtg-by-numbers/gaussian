@@ -4,7 +4,7 @@
 //!
 //! Expectations: `phased-out @h`, `phased-in @h`, `monarch SEAT`,
 //! `designated SEAT NAME`, `not-designated SEAT NAME`, `monstrous @h`,
-//! `not-monstrous @h`. Setup: `monarch SEAT`, `designate SEAT NAME`. NAME is
+//! `not-monstrous @h`, `renowned @h`, `not-renowned @h`. Setup: `monarch SEAT`, `designate SEAT NAME`. NAME is
 //! `monarch`, `initiative` or `citys-blessing`.
 
 use super::ExtWord;
@@ -85,6 +85,16 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "not-monstrous",
         parse: handle,
         help: "not-monstrous @h: the permanent does not have the monstrous designation (CR 701.37a)",
+    },
+    ExtWord {
+        name: "renowned",
+        parse: handle,
+        help: "renowned @h: the permanent has the renowned designation (CR 702.112b)",
+    },
+    ExtWord {
+        name: "not-renowned",
+        parse: handle,
+        help: "not-renowned @h: the permanent is not renowned (CR 702.112a, 702.112b)",
     },
     ExtWord {
         name: "ring-bearer",

@@ -1,6 +1,6 @@
 //! The gaussian adapter against the canonical decision conformance fixtures
 //! (`tools/xengine/parity/golden/decisions.tsv`, design
-//! `docs/hld/27-canon-contract.md`): each row with a gaussian listing is fed to
+//! `docs/hld/26-policies.md#canonical-decisions`): each row with a gaussian listing is fed to
 //! the encoder it names, whose sorted candidates must be the row's options,
 //! each answering its own native listing position. Rows needing a live store
 //! carry `-`; the session tests beside this file cover them.

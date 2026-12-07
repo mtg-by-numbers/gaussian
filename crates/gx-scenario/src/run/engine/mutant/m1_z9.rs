@@ -38,12 +38,16 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 
 impl Hooks for M {
     /// A routine's assembly text as the wrong engine reads it: under
-    /// [`M::TapCountOffByOne`] the count of a "tap any number" loop (a
-    /// `CHOOSE_MAY`, a `TAP`, then the `ADD` of 1) adds 2.
+    /// [`M::TapCountOffByOne`] the count of a "tap any number" pick (a
+    /// `CHOOSE_OBJS`, a `COUNT_SET` into `r0`, a `TAP`) is one too many: the
+    /// batch brackets become an `ADD` of 1 and a no-op, so no op moves.
     fn text(self, t: &str) -> Option<String> {
-        if self != M::TapCountOffByOne || !t.contains("CHOOSE_MAY") || !t.contains("TAP r") {
+        if self != M::TapCountOffByOne || !t.contains("CHOOSE_OBJS") || !t.contains("TAP r") {
             return None;
         }
-        Some(t.replace("ADD r0, r0, #1", "ADD r0, r0, #2"))
+        Some(
+            t.replace("BATCH_OPEN", "ADD r0, r0, #1")
+                .replace("BATCH_CLOSE", "ADD r7, r7, #0"),
+        )
     }
 }

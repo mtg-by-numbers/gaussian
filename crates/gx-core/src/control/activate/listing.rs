@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 
 use super::afford::Afford;
 use super::bar::Bar;
-use super::{hand, operand, pay, plain, try_ready_in, walk};
+use super::{hand, operand, others, pay, plain, try_ready_in, walk};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, code};
 use gx_view::act_sets;
@@ -37,29 +37,40 @@ pub(crate) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cls: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    // Abilities worked from a hand (CR 702.29): merged with the
-    // battlefield's by slot, so the list stays in canonical order.
-    if cls == crate::legal::class::ACTIVATE && cx.env.derive.prog.has_hand_abilities() {
-        return try_list_with_hand(cx, seat, cls, sink);
+    // Abilities worked from a hand (CR 702.29) and abilities any player may
+    // activate (CR 602.2): merged with the battlefield's by slot, so the list
+    // stays in canonical order.
+    if cls == crate::legal::class::ACTIVATE
+        && (cx.env.any_player || cx.env.derive.prog.has_hand_abilities())
+    {
+        return try_list_with_held(cx, seat, cls, sink);
     }
     list_except(cx, seat, (cls, false), Bar::NONE, None, sink)
 }
 
 #[cold]
 #[inline(never)]
-fn try_list_with_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn try_list_with_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     cls: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let mut held = crate::legal::Held::new();
-    if hand::try_collect(cx, seat, &mut held)? {
+    let hand = cx.env.derive.prog.has_hand_abilities();
+    let mut fit = !hand || hand::try_collect(cx, seat, &mut held)?;
+    if fit && cx.env.any_player {
+        fit = others::try_collect(cx, seat, &mut held)?;
+    }
+    if fit {
         list_except(cx, seat, (cls, false), Bar::NONE, Some(&mut held), sink)?;
         held.flush(u32::MAX, sink);
     } else {
         list_except(cx, seat, (cls, false), Bar::NONE, None, sink)?;
         hand::try_list(cx, seat, sink)?;
+        if cx.env.any_player {
+            others::try_list(cx, seat, sink)?;
+        }
     }
     Ok(())
 }

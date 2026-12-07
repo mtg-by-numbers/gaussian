@@ -91,17 +91,7 @@ impl Target {
     }
 }
 
-/// Who must control what an Aura enchants (CR 702.5a, 303.4a: "enchant
-/// creature you control", "enchant artifact an opponent controls"), relative
-/// to the Aura's controller (`Program::enchant_controller`).
-pub mod enchant {
-    /// Anyone.
-    pub const ANY: u8 = 0;
-    /// The Aura's controller.
-    pub const YOU: u8 = 1;
-    /// An opponent of the Aura's controller.
-    pub const OPPONENT: u8 = 2;
-}
+pub mod enchant;
 
 /// `live` without seat `by`, out of line: only "target opponent" pays for it.
 #[cold]
@@ -203,17 +193,7 @@ impl Default for ModePick {
     }
 }
 
-/// How long a modal trigger remembers the modes chosen for its source, a mode
-/// so remembered not being offered again: "choose one that hasn't been chosen
-/// [this turn]" (CR 700.2b, 603.3c; `Program::mode_history`).
-pub mod mode_history {
-    /// Every mode is offered: no memory.
-    pub const NONE: u8 = 0;
-    /// The modes chosen this turn are not offered.
-    pub const THIS_TURN: u8 = 1;
-    /// The modes chosen this game (for this object, CR 400.7) are not offered.
-    pub const THIS_GAME: u8 = 2;
-}
+pub mod mode_history;
 
 /// Whether an activated ability is a mana ability (CR 605.1a): it has no
 /// target, it could add mana, it is not a loyalty ability, and neither its
@@ -292,6 +272,26 @@ pub enum On {
     /// of a spell off the stack, whatever zone it goes to; it looks back
     /// (CR 603.10e). Appended.
     Countered,
+    /// A player loses the game, or leaves it (CR 603.9, 104.3): a `SeatLeaves`
+    /// row; it looks back (CR 603.10f). Appended.
+    PlayerLoses,
+    /// A permanent phases out (CR 702.26): a `PhaseOut` row; it looks back
+    /// (CR 603.10b). Appended.
+    PhasesOut,
+    /// A prevention effect prevents damage from one source (CR 615.13): a
+    /// `ShieldUse` row with an amount over 0, one trigger per row. Appended.
+    DamagePrevented,
+    /// A permanent is sacrificed (CR 701.21a): a `ZoneMove` off the battlefield
+    /// whose cause is a sacrifice; it looks back (CR 603.10a). Appended.
+    Sacrifice,
+    /// A state trigger (CR 603.8): no event; its [`Cond`] is tested whenever
+    /// state-based actions are checked. Appended.
+    State,
+    /// A permanent becomes the target of a spell or ability (CR 115.1,
+    /// 601.2c, 602.2b, 603.3d): an `Act` event of action `BECOMES_TARGET`, one
+    /// per targeted object, `a` the object and `seat` the controller of the
+    /// targeting spell or ability. Appended.
+    BecomesTarget,
 }
 
 impl On {
@@ -308,12 +308,15 @@ impl On {
                 | Self::ToGraveyard
                 | Self::Unattached
                 | Self::Countered
+                | Self::PlayerLoses
+                | Self::PhasesOut
+                | Self::Sacrifice
         )
     }
 
     /// A look-back whose event is a zone move of its subject (CR 603.10a).
     pub const fn moves_subject(self) -> bool {
-        self.looks_back() && !matches!(self, Self::Unattached)
+        self.looks_back() && !matches!(self, Self::Unattached | Self::PlayerLoses | Self::PhasesOut)
     }
 }
 
@@ -321,49 +324,7 @@ pub mod seat;
 
 /// Which object a trigger's event must name, relative to its source
 /// (CR 109.2, 603.6a).
-pub mod this {
-    /// Any object the filter accepts.
-    pub const ANY: u8 = 0;
-    /// The source itself ("when this creature enters").
-    pub const SOURCE: u8 = 1;
-    /// Any object but the source ("another").
-    pub const OTHER: u8 = 2;
-    /// Mask of the object relation (`ANY`, `SOURCE`, `OTHER`).
-    pub const RELATION_MASK: u8 = 0x07;
-    /// "This ability triggers only once each turn" (CR 603.2h) on a row that
-    /// is not a counters-put row (that row carries its own mark): once it
-    /// has triggered in a turn, its later events that turn are spent, and
-    /// several events of one batch trigger it once.
-    pub const ONCE_EACH_TURN: u8 = 0x08;
-    /// A damage row (`On::Damage`) triggers once per recipient of a batch,
-    /// for every source that passes its test (CR 603.2, 510.2, 120.3), not
-    /// once per source and recipient; its event amount is the sum.
-    pub const PER_RECIPIENT: u8 = 0x20;
-    /// A "tapped for mana" row (CR 106.12a) carried on `On::Tapped`: the
-    /// trigger hears a mana ability with `{T}` in its cost being activated
-    /// (605.1b) and resolves at once, with no stack (605.4a), so
-    /// `gx-core::control::activate::mana_trigger` runs it and the ordinary
-    /// tap-trigger path never matches it. `gx-view::trig_index` keys it in
-    /// the `Tap` bucket with the mana type it needs produced (a trigger's
-    /// qualifier), which only `{C}` lowers today.
-    ///
-    /// It reuses [`PER_RECIPIENT`], the damage row's bit, on a `Tap` row —
-    /// which no damage row is — as `gx-compile::layout::counters` reuses it
-    /// for a `-1/-1` counters row: every test of this bit also tests
-    /// `On::Tapped`.
-    pub const FOR_MANA: u8 = PER_RECIPIENT;
-    /// A discard row (`On::Discard`) that hears only a card discarded to pay
-    /// a cycling cost, "when you cycle this card" (CR 702.29c). Without it
-    /// the row is "cycles or discards", which a cycled card triggers once
-    /// (CR 702.29d). It shares a bit with a counters-put row's mark, which no
-    /// discard row is.
-    pub const CYCLE: u8 = 0x10;
-    /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
-    pub const BATCH: u8 = 0x40;
-    /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):
-    /// collect matching members in the batch and carry the group to `Resolve`.
-    pub const GROUP: u8 = 0x80;
-}
+pub mod this;
 
 /// An intervening "if" a trigger tests when its event occurs (CR 603.4).
 /// Not a field of [`Trigger`] (it holds a whole [`Filter`], and every
@@ -451,8 +412,7 @@ pub mod tally;
 pub mod cond {
     /// No condition.
     pub const NONE: u8 = 0;
-    /// The number of battlefield objects passing the filter, compared with
-    /// the value.
+    /// The number of battlefield objects passing the filter, compared with the value.
     pub const COUNT: u8 = 1;
     /// The source passes the filter.
     pub const SOURCE: u8 = 2;
@@ -467,6 +427,8 @@ pub mod cond {
     /// The source is a live object whose spell was kicked at least once (CR
     /// 702.33d); with a non-zero [`super::Cond::value`], kicked with a kicker
     /// cost whose kick bit (`casting::kick::bit`) is in that mask (CR 702.33f).
+    /// A non-zero [`super::Cond::cmp`] negates the test ("if it wasn't
+    /// kicked", CR 603.4).
     pub const KICKED: u8 = 6;
     /// The source's spell had its gift promised (CR 702.174b, 603.4).
     pub const GIFT_PROMISED: u8 = 7;
@@ -485,13 +447,11 @@ pub mod cond {
     /// by `cmp` with `value` (CR 603.4, 208.1): "creatures you control have
     /// total power 8 or greater".
     pub const SUM_POWER_AT_LEAST: u8 = 11;
-    /// The controller's this-turn tally whose id the filter slot carries equals
-    /// `value` after the event (first and nth each turn, CR 603.2); build it
-    /// with [`tally_nth`].
+    /// The controller's this-turn tally (the filter slot's id) equals `value`
+    /// after the event (first and nth each turn, CR 603.2); see [`tally_nth`].
     pub const TALLY_NTH: u8 = 12;
-    /// The object the event names had at least one counter as it last existed
-    /// (CR 603.10a, 603.4): tested when the event occurs, on a
-    /// look-back event ([`On::moves_subject`]).
+    /// The object the event names had a counter as it last existed (CR 603.10a,
+    /// 603.4): tested when the event occurs, on a look-back event ([`On::moves_subject`]).
     pub const SUBJECT_HAD_COUNTERS: u8 = 13;
     /// The number of counters of one kind on the object the event names, as
     /// it last existed, compares by `cmp` with a threshold (CR 603.10a,
@@ -540,9 +500,9 @@ pub mod cond {
     /// The routine tests it again on resolution with a `GET` of
     /// `filter::prop::ATTACKED_THIS_TURN`.
     pub const ATTACKED_THIS_TURN: u8 = 23;
-    /// The controller is the active player (`value` 1) or is not (`value` 0)
-    /// when the event occurs (CR 102.1, 603.4): "during your turn", "during an
-    /// opponent's turn".
+    /// Whose turn it is when the event occurs (CR 102.1, 603.4): `value` bit 0
+    /// is "is / is not"; bit 1 clear compares the controller (1 / 0), and bit 1
+    /// set compares the event's seat ("that player", CR 603.2: 3 / 2).
     pub const ACTIVE: u8 = 24;
     /// The stack object the event names (a cast spell, CR 601.2i) has at
     /// least one target object passing the filter (CR 115.9b, 603.2): "a
@@ -553,6 +513,24 @@ pub mod cond {
     /// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
     /// 702.74a, 603.4).
     pub const ALT_PAID: u8 = 27;
+    /// Some one of the two member conditions of the row holds (CR 603.4):
+    /// "if A or B". The members sit beside the row
+    /// (`gx_view::ce::part::Program::trigger_cond_members`); a member of kind
+    /// [`NONE`] is no member and never holds.
+    pub const ANY_OF: u8 = 28;
+    /// Both member conditions of the row hold (CR 603.4): "if A and B"; a
+    /// member of kind [`NONE`] is no member and holds.
+    pub const ALL_OF: u8 = 29;
+    /// The source's renowned designation (0 or 1) compares by `cmp` with
+    /// `value` (CR 702.112a, 603.4): "if it isn't renowned" is `EQ 0`.
+    pub const RENOWNED: u8 = 30;
+    /// The seat the event names ("that player") has `cmp` of the controller's
+    /// own count of objects passing the filter (CR 603.4, 603.2): "if that
+    /// player controls more creatures than you". The filter carries "you";
+    /// it is read once with the event's seat as "you" and once with the
+    /// controller, and the two counts compare (the event's count `cmp` the
+    /// controller's).
+    pub const COUNT_VS_EVENT: u8 = 31;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
@@ -606,6 +584,9 @@ pub struct Ability<'a> {
     /// The zone it is activated from; 0, the battlefield, for every ability
     /// but a scoped one such as cycling (CR 702.29), which a hand lists.
     pub zone: u8,
+    /// Any player may activate it, not only its controller; the activator
+    /// pays and controls it (CR 602.2, 602.2a, 113.8).
+    pub any_player: bool,
 }
 
 /// One cost part of an activated ability past mana and `{T}` (CR 118.3,
@@ -671,6 +652,10 @@ pub mod leg {
     pub const IN_HAND: u16 = 0x1000;
     /// With [`CARDS_IN`]: the count must equal `n & 0xFF`.
     pub const EXACT: u16 = 0x0800;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests the ability's
+    /// own source instead of counting permanents: activate only if the source
+    /// passes the leg's filter (CR 602.5b), as it is offered.
+    pub const SOURCE_MATCHES: u16 = 0x0400;
     /// Pay life equal to the number of colours in the activator's commanders'
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.
@@ -727,4 +712,9 @@ pub mod leg {
     /// Discard `n` cards at random (CR 701.9b): each a random pick over the
     /// activator's hand, no decision; unpayable with fewer cards in hand.
     pub const DISCARD_RANDOM: u8 = 23;
+    /// Not paid: reduces the mana cost's generic part by `n & 0xFF` while some
+    /// one opponent of the activator controls at least `n >> 8` permanents that
+    /// pass the filter, each opponent counted alone (CR 601.2f, 118.7); tested
+    /// when the total is locked (`gx-core::control::activate::costs::reduce`).
+    pub const REDUCE_IF: u8 = 39;
 }

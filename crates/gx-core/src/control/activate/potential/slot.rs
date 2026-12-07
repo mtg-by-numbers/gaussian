@@ -139,6 +139,24 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     Ok(first.map(|f| (f, first_idx, n, alt)))
 }
 
+/// Pushes one source whose one-unit abilities fall in `nb` restriction classes
+/// as one `Multi` source: it adds one unit under one of the classes `bk`, any
+/// of that class's types (CR 605.3a, 106.1, 106.6). `false`, nothing pushed,
+/// past [`ALTS`] classes or when `s.multi` has no room.
+fn multi_buckets(m: &mut mana::Multi, bk: &[(u16, u8); unit::TYPES], nb: usize) -> bool {
+    let (mut keys, mut masks, ones) = ([0u16; ALTS], [0u8; ALTS], [1u8; ALTS]);
+    let Some(used) = bk.get(..nb).filter(|u| u.len() <= ALTS) else {
+        return false;
+    };
+    for ((k, mk), &(key, mask)) in keys.iter_mut().zip(&mut masks).zip(used) {
+        (*k, *mk) = (key, mask);
+    }
+    match (keys.get(..nb), masks.get(..nb), ones.get(..nb)) {
+        (Some(k), Some(mk), Some(a)) => m.push_with(k, a, mk),
+        _ => false,
+    }
+}
+
 /// The `(key, mask)` flexible unit `slot` produces when it qualifies for
 /// `Flex`, or `Ok(None)` otherwise (shared with [`source_tracked`] so
 /// `SlotPot::without_slot` decrements the exact bucket `add_source` bumped).
@@ -203,11 +221,18 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
                 {
                     return Ok(SourceKind::Multi);
                 }
-            } else if nb > 1
-                && let Some(units) = bk.get(..nb)
-                && s.flex.push_buckets(units)
-            {
-                return Ok(SourceKind::Flex);
+            } else if nb > 1 {
+                // The abilities of one source share its one `{T}` (CR 605.3a):
+                // one unit under one class, never one per class (CR 106.6).
+                if gx_state::mutant::on("one-tap-counts-each-class") {
+                    if let Some(units) = bk.get(..nb)
+                        && s.flex.push_buckets(units)
+                    {
+                        return Ok(SourceKind::Flex);
+                    }
+                } else if multi_buckets(&mut s.multi, &bk, nb) {
+                    return Ok(SourceKind::Multi);
+                }
             }
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }

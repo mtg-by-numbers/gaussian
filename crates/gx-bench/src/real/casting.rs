@@ -22,6 +22,9 @@ pub struct Castings {
     foretell: (Vec<Option<Pips>>, bool),
     /// Each card's plot cost (CR 702.170a), and whether some card has one.
     plot: (Vec<Option<Pips>>, bool),
+    /// Each card's morph, megamorph or disguise turn-up cost (CR 702.37e, 702.168a).
+    /// and whether some card has one.
+    morph: (Vec<Option<Pips>>, bool),
     by_card: Vec<Vec<Casting>>,
     /// The required additional mana cost of each card (`Spell::additional`).
     additional: Vec<Pips>,
@@ -55,7 +58,9 @@ impl Castings {
         let suspend: Vec<_> = rows.iter().map(|r| r.mech.suspend).collect();
         let foretell: Vec<_> = rows.iter().map(|r| r.mech.foretell).collect();
         let plot: Vec<_> = rows.iter().map(|r| r.mech.plot).collect();
+        let morph: Vec<_> = rows.iter().map(|r| r.mech.morph.map(|(p, _)| p)).collect();
         Self {
+            morph: (morph.clone(), morph.iter().any(Option::is_some)),
             foretell: (foretell.clone(), foretell.iter().any(Option::is_some)),
             plot: (plot.clone(), plot.iter().any(Option::is_some)),
             suspend: (suspend.clone(), suspend.iter().any(Option::is_some)),
@@ -95,6 +100,20 @@ impl Castings {
         usize::from(card)
             .checked_sub(1)
             .and_then(|k| self.plot.0.get(k))
+            .copied()
+            .flatten()
+    }
+
+    /// Whether some card has a morph or disguise cost (`Program::has_faces`).
+    pub fn any_morph(&self) -> bool {
+        self.morph.1
+    }
+
+    /// The turn-up cost of card id `card`'s morph or disguise (`Program::morph_cost`).
+    pub fn morph(&self, card: u16) -> Option<Pips> {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.morph.0.get(k))
             .copied()
             .flatten()
     }

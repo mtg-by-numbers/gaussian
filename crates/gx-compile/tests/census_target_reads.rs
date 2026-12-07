@@ -142,7 +142,9 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
 
 fn player_set(p: &PlayerSet, seen: &mut Seen) {
     match p {
-        PlayerSet::One(x) | PlayerSet::Opponents(x) => player_ref(*x, seen),
+        PlayerSet::One(x) | PlayerSet::Opponents(x) | PlayerSet::OpponentsExcept(x) => {
+            player_ref(*x, seen);
+        }
         PlayerSet::All => {}
     }
 }
@@ -278,7 +280,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::Renowned => {}
     }
 }
 
@@ -498,7 +500,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
                 value(count, seen);
             }
             Discard::AnyNumber => {}
+            Discard::Objects(s) => obj_set(s, seen),
         },
+        Effect::Reveal(s) => obj_set(s, seen),
+        Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
         Effect::BecomeMonarch(p) => player_ref(*p, seen),
         Effect::Sacrifice { players, set, .. }
@@ -536,7 +541,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::PutAttacking { from } => filter(from, seen),
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
-        | Effect::SkipNextUntap(s) => obj_set(s, seen),
+        | Effect::SkipNextUntap(s)
+        | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
         Effect::CreateTokenCopies(k) => {
             obj_ref(k.of, seen);

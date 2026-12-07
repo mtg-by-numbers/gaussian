@@ -12,7 +12,6 @@ Rust engine (the third-party engine). One runner reports wall ns per game and pe
 | `gaussian/` | How to build the gaussian two-seat driver. The source is `crates/gx-bench/examples/xengine.rs`. |
 | `third-party/` | Scripts, the driver source and notes for the third-party engine. Nothing of its source is copied. |
 | `gorge-side/` | The gorge half: runner scripts, the gorge and dirac drivers, the docs page, as plain files under `files/`, plus `gorge-perf-compare.patch` (`git diff origin/main...HEAD` of the local gorge branch `perf-compare`) to re-apply with `git apply`. |
-| `results/` | The 12-01 results: `results.json`, `report.md`, `manifest.json`, `deck-check-report.json`. Box home paths were rewritten to `~`. |
 | `parity/` | The trace comparison: `parity.py` names each game's first difference and its class; `classes.py` is the uncapped class census and the roadmap M2 measure over a run directory, with the sub-classes a named finding already explains in `known-classes.tsv`. No run data is committed, so its tests build traces in a temp dir. |
 
 Quarantine-box flow: the third-party clone and build are untrusted code. Run the whole runbook on a
@@ -116,8 +115,12 @@ split build is needed. `standing-driver-test.sh` tests the verb without building
 
 ### The lockstep follower pin
 
-The gaussian-led lockstep follower is pinned to gorge commit `5fb36733d9` (owner decision
-D-GORGE-PIN, 12-06; local branch `xe/r8-defined-player-apnap`, not on gorge `origin/main`). It is
+The gaussian-led lockstep follower is pinned to gorge commit `41413d221d` (owner decision
+D-GORGE-PIN, 12-06; local branch `xe/r9-chance-decline`, not on gorge `origin/main`). It is
+`5fb36733d9` (local branch `xe/r8-defined-player-apnap`) plus one commit: a `rules.ChancePlanner`
+may return `rules.ChanceUnplanned` to decline a draw, which then stands as the engine's own value,
+so the overlay's planner answers only the draws of a bottom order the leader shared (#2985) and
+leaves every other draw as before (`engine/rules/chance.go`). `5fb36733d9` is
 `a7efd53d64` (local branch `xe/r7-division-cap`) plus four commits: `Defined$ Player` lists the
 players in APNAP order from the active player (CR 101.4, `engine/effects/context.go`), so an
 each-player choice such as a discard is asked active player first, not the ability's controller
@@ -145,3 +148,7 @@ PY
 A file of this tree that is older than the pin's breaks that build (`c.notePayMinFallback
 undefined` was the symptom when `paymin.go`, `decks.go` and `main.go` lagged it); refresh such a
 file from the pin rather than dropping it.
+
+## The parity summary
+
+`parity/summary.py` turns `parity.py compare` JSON into the counts-only `docs/hld/spec/parity-latest.json` (date, commit, engines, per-policy counts); the standing run (#2909) writes it through the pins patch path, and the evidence report reads it and states its date. Absent, the row says "not yet measured".

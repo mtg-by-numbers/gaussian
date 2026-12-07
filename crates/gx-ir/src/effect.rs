@@ -76,8 +76,8 @@ pub struct Target {
 }
 
 /// How many objects or players one target word announces (CR 115.1, 601.2c).
-/// Not yet read by [`Body`]: its `targets` field still holds one [`Target`]
-/// per target (M1S-11 moves it onto this form).
+/// [`Body::targets`] still holds one [`Target`] per target (M1S-11 moves it
+/// onto this form); only [`TargetForm::Divided`] is read from [`Body::divided`].
 ///
 /// Grown only by appending variants (additive IR).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -641,6 +641,18 @@ pub enum Effect {
         /// How many +1/+1 counters.
         n: Value,
     },
+    // #2947 (D-LABEL append)
+    /// Reveal the objects of `ObjSet` to every player (CR 701.20a).
+    Reveal(ObjSet),
+    // D-LABEL append (CR 615.12 real-card producer)
+    /// Damage that can't be prevented (CR 615.12): the inner effect is a
+    /// damage effect ([`Effect::Damage`]); it is dealt as an unpreventable
+    /// damage instruction.
+    Unpreventable(Box<Effect>),
+    // #2393 renown (D-LABEL append)
+    /// The permanents of the set become renowned (CR 702.112b): a designation
+    /// that stays while the permanent stays on the battlefield.
+    BecomeRenowned(ObjSet),
 }
 
 /// An ability's announced targets and its effects in order.
@@ -650,4 +662,10 @@ pub struct Body {
     pub targets: Vec<Target>,
     /// Effects, in order (CR 608.2c).
     pub effects: Vec<Effect>,
+    // M1T-5
+    /// The divided form of the target word that `targets` spreads one spec per
+    /// target (CR 601.2d): `Some` only a [`TargetForm::Divided`]; its `total`
+    /// is what the controller divides as the spell is put on the stack, and
+    /// `Value::Share(i)` reads target `i`'s share. `None` for no division.
+    pub divided: Option<TargetForm>,
 }

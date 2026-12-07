@@ -683,6 +683,29 @@ class OrderAndTailTests(unittest.TestCase):
         self.assertEqual((res["class"], res["field"]), ("projection", "battlefield.tapped,trailing"))
 
 
+class I16BoundExclusion(unittest.TestCase):
+    """#3015: a game whose power or toughness sits at the i16 bound is excluded, not a difference."""
+
+    HEAD = OrderAndTailTests.HEAD
+    D0 = OrderAndTailTests.D0
+
+    def _game(self, power, toughness, life):
+        u = _pack_view([(20, 0, 0, 0, 0, 0, 0, 0xFFFF)], [(power, toughness, 1, 0, 0, 0)])
+        text = (self.HEAD + f"B\t0\t0\t0000000000000001\nU\t0\t0\t{u.hex()}\n" + self.D0
+                + "S\t0\t1\t" + f"{life:016x}\n" + "E\t0\t0\t1\t2\t2\t0\n")
+        return parity.parse_trace("t.tsv", text)["games"][0]
+
+    def test_bound_is_excluded_and_ordinary_difference_is_not(self):
+        ok_a, ok_b = self._game(5, 5, 1), self._game(5, 5, 2)
+        res = parity.compare_game(ok_a, ok_b)
+        self.assertEqual(res["status"], "diverged")
+        for power, toughness in ((32767, 5), (5, 32767), (-32768, 5)):
+            res = parity.compare_game(self._game(power, toughness, 1), ok_b)
+            self.assertEqual((res["status"], res["reason"]), ("excluded", "i16-bound"))
+        res = parity.compare_game(self._game(32766, 5, 1), ok_b)
+        self.assertEqual(res["status"], "diverged")
+
+
 class FollowAndPayFixtures(unittest.TestCase):
     HEAD = "# engine=a commit=c policy=canon-fixed view=masked start=" + "0" * 64 + " seats=4\n"
     D0 = "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
@@ -726,7 +749,10 @@ class FollowAndPayFixtures(unittest.TestCase):
         self.assertEqual(empty["games"][0]["R"], [("R", 0, 2, 0, ())])
         refs = parity.parse_trace("a.tsv", self.HEAD + body + "R\t0\t2\t1\t3\t2,0,1\t30,31,29\n")
         self.assertEqual(refs["games"][0]["R"], [("R", 0, 2, 1, (2, 0, 1), (30, 31, 29))])
+        bottom = parity.parse_trace("a.tsv", self.HEAD + body + "R\t0\t2\t1\t3\t2,0,1\t30,31,29\tb\n")
+        self.assertEqual(bottom["games"][0]["R"], [("R", 0, 2, 1, (2, 0, 1), (30, 31, 29), "b")])
         for bad in ("R\t0\t1\t1\t3\t2,0,1\t30,31", "R\t0\t1\t1\t3\t2,0,1\t30,31,30",
+                    "R\t0\t1\t1\t3\t2,0,1\t30,31,29\tx",
                     "R\t0\t1\t1\t3\t2,0,0", "R\t0\t1\t1\t2\t0,1,2", "R\t0\t1\t1\t1\t1",
                     "R\t0\t1\t1\t3"):
             with self.assertRaises(parity.ParseError):

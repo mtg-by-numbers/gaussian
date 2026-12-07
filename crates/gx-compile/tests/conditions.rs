@@ -68,6 +68,7 @@ fn trigger_row(c: Cond) -> Result<Row, String> {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::Intervening(c), gain(Value::Fixed(1))],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -119,6 +120,7 @@ fn the_resolution_routines_compile() {
                 then: vec![gain(Value::Fixed(1))],
                 otherwise: Vec::new(),
             }],
+            divided: None,
         };
         let got = compile(&body, &Subtypes::default());
         assert!(got.is_ok(), "{c:?}: {:?}", got.err());
@@ -135,6 +137,7 @@ fn a_measure_with_no_owner_refuses() {
             then: vec![gain(Value::Fixed(1))],
             otherwise: Vec::new(),
         }],
+        divided: None,
     };
     assert_eq!(
         compile(&body, &Subtypes::default()).err(),
@@ -158,6 +161,7 @@ fn a_count_of_opponents_with_more_is_an_amount() {
         let body = Body {
             targets: Vec::new(),
             effects: vec![gain(Value::Expr(Box::new(Expr::OpponentsWithMore(m))))],
+            divided: None,
         };
         let got = compile(&body, &Subtypes::default());
         assert!(got.is_ok(), "{:?}", got.err());
@@ -174,13 +178,16 @@ fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {
                 parts: vec![CostPart::Tap],
             },
             limits: Limits {
+                any_player: false,
                 sorcery: true,
                 once_each_turn: false,
                 cond: Some(ActCond::LifeAtLeastAboveStart(7)),
+                ..Limits::default()
             },
             body: Body {
                 targets: Vec::new(),
                 effects: vec![gain(Value::Fixed(1))],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -190,6 +197,36 @@ fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {
     assert_eq!(legs.len(), 1, "{legs:?}");
     assert_eq!(legs[0].kind, leg::REQUIRES_CONTROL);
     assert_eq!(legs[0].n, leg::LIFE_ABOVE_START | 7);
+}
+
+/// CR 602.5b: "activate only if this is a creature" is a flagged requires
+/// leg whose filter is the source's own test.
+#[test]
+fn the_source_condition_is_a_flagged_requires_leg_with_a_filter() {
+    let card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::Tap],
+            },
+            limits: Limits {
+                cond: Some(ActCond::SourceMatches(Filter::Type(CardType::Creature))),
+                ..Limits::default()
+            },
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![gain(Value::Fixed(1))],
+                divided: None,
+            },
+        }],
+        ..Card::default()
+    };
+    let r = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    let legs = &r.abilities[0].legs;
+    assert_eq!(legs.len(), 1, "{legs:?}");
+    assert_eq!(legs[0].kind, leg::REQUIRES_CONTROL);
+    assert_eq!(legs[0].n, leg::SOURCE_MATCHES);
+    assert_ne!(legs[0].filter, gx_prog::filter::Filter::ANY);
 }
 
 /// CR 726.2, 726.3, 608.2c: the monarch test reads the controller's
@@ -207,6 +244,7 @@ fn the_monarch_test_reads_the_controllers_designation() {
                 then: vec![gain(Value::Fixed(4))],
                 otherwise: vec![gain(Value::Fixed(1))],
             }],
+            divided: None,
         };
         let got = compile(&body, &Subtypes::default()).unwrap_or_else(|e| panic!("{c:?}: {e}"));
         let ops: Vec<Instr> = got
@@ -241,6 +279,7 @@ fn a_bound_count_ladder_compiles() {
     let body = Body {
         targets: Vec::new(),
         effects,
+        divided: None,
     };
     let got = compile(&body, &Subtypes::default());
     assert!(got.is_ok(), "{:?}", got.err());
@@ -273,4 +312,51 @@ fn the_monarch_as_an_intervening_if_is_a_row_condition() {
 fn another_players_monarchy_as_an_intervening_if_refuses() {
     let why = trigger_row(Cond::Monarch(PlayerRef::EventSubject)).expect_err("refuses");
     assert_eq!(why, "engine:intervening if Monarch other");
+}
+
+/// CR 602.5b, 500.4: "activate only if a creature died this turn" is a
+/// flagged requires leg: the constant in `n`, the tally and comparison in the
+/// filter slot; a tally no lane reads refuses by name.
+#[test]
+fn the_turn_history_condition_is_a_flagged_requires_leg_with_a_tally() {
+    use gx_ir::arith::History;
+    use gx_ir::filter::PlayerSet;
+    use gx_ir::value::Cmp;
+    use gx_prog::spell::tally;
+    let card = |history| Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::Tap],
+            },
+            limits: Limits {
+                cond: Some(ActCond::TurnHistory {
+                    who: PlayerSet::All,
+                    history,
+                    cmp: Cmp::Ge,
+                    n: 2,
+                }),
+                ..Limits::default()
+            },
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![gain(Value::Fixed(1))],
+                divided: None,
+            },
+        }],
+        ..Card::default()
+    };
+    let r = layout::compile(&card(History::CreaturesDied), &Subtypes::default()).expect("compiles");
+    let legs = &r.abilities[0].legs;
+    assert_eq!(legs.len(), 1, "{legs:?}");
+    assert_eq!(legs[0].kind, leg::REQUIRES_CONTROL);
+    assert_eq!(legs[0].n, tally::ACT_HISTORY | 2);
+    assert_eq!(
+        tally::history_of(&legs[0].filter),
+        Some((
+            tally::CREATURES_DIED | tally::EVERY_SEAT,
+            gx_prog::filter::cmp::GE
+        ))
+    );
+    assert!(layout::compile(&card(History::Attacked), &Subtypes::default()).is_err());
 }

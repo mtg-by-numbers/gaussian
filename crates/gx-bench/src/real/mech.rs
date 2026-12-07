@@ -34,10 +34,15 @@ pub struct Facts {
     /// The card types of each subtype id (`Program::subtype_types`, CR
     /// 205.3g to 205.3q), by id.
     kinds: Vec<u16>,
+    /// The printed name of each subtype id (`Program::subtype_name`), by id;
+    /// empty for id 0.
+    names: Vec<String>,
     /// The ward table (`Program::ward_costs`, [`ward_table`]).
     ward: Vec<Pips>,
     /// Some row has rebound (`Program::has_rebound`, CR 702.88a).
     rebound: bool,
+    /// Some row has an enchant filter (`Program::has_enchant_filters`, CR 702.5a).
+    enchant_filters: bool,
 }
 
 /// The most entries a ward code can index (CR 702.21a; the ward code's
@@ -105,6 +110,15 @@ pub(super) fn enchant_controller(rows: &[Row], card: u16) -> u8 {
         .map_or(0, |r| r.mech.enchant_controller)
 }
 
+/// The compiled enchant filter of the Aura card id `card` (row `card - 1`),
+/// `Program::enchant_filter` (D-FILT-1, CR 702.5a, 303.4a).
+pub(super) fn enchant_filter(rows: &[Row], card: u16) -> Option<&gx_prog::filter::Filter> {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .and_then(|r| r.enchant_filter.as_ref())
+}
+
 /// Whether card id `card` (row `card - 1`) has rebound (`Program::rebound`,
 /// CR 702.88a).
 pub(super) fn rebound(rows: &[Row], card: u16) -> bool {
@@ -123,23 +137,41 @@ impl Facts {
         for (b, name) in basics.iter_mut().zip(BASICS) {
             *b = st.lookup(name);
         }
-        let mut kinds = Vec::new();
+        // CR 205.3m, 614.1c: a creature type is chosen from every creature type,
+        // not only the ones a card of the program names. The rest are numbered
+        // after every id a card or filter took, so no other id moves.
+        for name in gx_prog::subtype_kinds::names("creature") {
+            st.id(name)?;
+        }
+        let (mut kinds, mut names) = (Vec::new(), Vec::new());
         for (name, id) in st.names() {
             kinds.resize(kinds.len().max(usize::from(id) + 1), 0);
+            names.resize(kinds.len(), String::new());
             kinds[usize::from(id)] = gx_prog::subtype_kinds::kind_of(&name);
+            names[usize::from(id)] = name;
         }
         Ok(Self {
             landwalk: rows.iter().any(|r| r.mech.landwalk != 0),
             basics,
             kinds,
+            names,
             ward: ward_table(rows)?,
             rebound: rows.iter().any(|r| r.mech.rebound),
+            enchant_filters: rows.iter().any(|r| r.enchant_filter.is_some()),
         })
     }
 
     /// The card types subtype id `id` belongs to (CR 205.3g to 205.3q).
     pub fn subtype_types(&self, id: u16) -> u16 {
         self.kinds.get(usize::from(id)).copied().unwrap_or(0)
+    }
+
+    /// The printed name of subtype id `id`.
+    pub fn subtype_name(&self, id: u16) -> Option<&str> {
+        self.names
+            .get(usize::from(id))
+            .map(String::as_str)
+            .filter(|n| !n.is_empty())
     }
 
     /// One past the highest subtype id the program numbers, ids from 1
@@ -162,6 +194,11 @@ impl Facts {
     /// The ward table, built once ([`ward_table`]).
     pub fn ward_costs(&self) -> &[Pips] {
         &self.ward
+    }
+
+    /// Whether some row has an enchant filter (CR 702.5a).
+    pub fn enchant_filters(&self) -> bool {
+        self.enchant_filters
     }
 
     /// Whether some row has rebound (CR 702.88a).

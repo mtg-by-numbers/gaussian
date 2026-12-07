@@ -129,6 +129,7 @@ fn a_spell_target_refuses_the_event_player() {
                 players: Players::All,
             }],
             effects: vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))],
+            divided: None,
         })],
         ..Card::default()
     };

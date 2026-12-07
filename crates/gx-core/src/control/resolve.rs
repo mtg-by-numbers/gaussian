@@ -218,7 +218,6 @@ fn resolve_ctx<G: GameStore>(
     ability: bool,
     ctl: u8,
 ) -> (Context, u32, bool) {
-    use gx_state::event::emit::SUBJECT_SEAT;
     use gx_state::event::push_ability::ACTIVATED;
 
     let mut ctx = Context::seats(ctl, super::step::active(g));
@@ -240,7 +239,7 @@ fn resolve_ctx<G: GameStore>(
     }
     // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on a spell or
     // an activated ability; a triggered ability's `cast_x` holds its
-    // subject's LKI row (D17) or player seat (D-M5), never an X: 0.
+    // subject's LKI row (D17) never an X: 0.
     let triggered =
         ability && slot_info.is_none_or(|(src, _, fl, _)| src == 0 || fl & ACTIVATED == 0);
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
@@ -259,9 +258,7 @@ fn resolve_ctx<G: GameStore>(
             None
         };
         let ev_a = named.or_else(|| {
-            slot_info
-                .filter(|&(_, _, fl, _)| fl & SUBJECT_SEAT != 0)
-                .map(|(_, cx, _, _)| u32::from(cx))
+            si.and_then(|i| crate::trigger::player::ref_seat(g, i))
                 .or_else(|| crate::trigger::player::departed_seat(g, si))
         });
         if let Some(v) = ev_a
@@ -364,7 +361,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for (i, (spec, v)) in each.take(rg.end()).filter(|e| rg.has(e.0)) {
         let ok = target::legal_from(cx, spec, v, by, colours, o.to_u32())?;
         live += usize::from(ok);
-        chosen += usize::from(v != ObjRef::NONE.to_u32());
+        chosen += usize::from(v != crate::exec::UNCHOSEN);
         dead |= u8::from(!ok) << i;
         if ok {
             cx.set(at + reg_at(i), 4, u64::from(v))?;
@@ -608,6 +605,8 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         },
         _ => None,
     };
+    // Only an Omen's resolution (CR 721.3d) goes to a library.
+    let shuffled = dest == zone::library(owner as usize);
     // CR 608.2n: the way a spell was cast may send it elsewhere than its
     // owner's graveyard (the casting family's).
     if live && !ability && dest == zone::graveyard(owner as usize) {
@@ -629,7 +628,7 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .with_a(o.to_u32())
                 .with_cause(Cause::Resolve as u8)
         } else {
-            let pos = if dest == zone::graveyard(owner as usize) {
+            let pos = if dest == zone::graveyard(owner as usize) || shuffled {
                 Pos::Top
             } else {
                 Pos::Bottom
@@ -655,6 +654,12 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         if let Some(ev) = super::cast::origin::rider::entering(cx, (si, o), dest)? {
             super::step::stage(cx, staged, ev)?;
+            staged += 1;
+        }
+        if shuffled && !gx_state::mutant::on("omen-no-shuffle") {
+            // CR 721.3d: the library it joined is shuffled (the row after the move).
+            let marker = crate::act::shuffle::marker(0, owner, o.to_u32());
+            super::step::stage(cx, staged, marker)?;
             staged += 1;
         }
         if super::step::propose(cx, f.at, staged)? == super::step::Proposed::Suspended {
@@ -688,6 +693,13 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 716.3d: an Adventure resolves into exile, not the graveyard.
     let inset = cx.g.regions().slots.get(si).map(|s| s.cast_as);
     if inset == Some(gx_state::event::emit::cast_as::INSET) {
+        // CR 721.3d: an Omen resolves into its owner's library (shuffled by
+        // `finish`), never exile; only an Adventure goes there.
+        let card = cx.g.regions().slots.get(si).map_or(0, |s| s.card);
+        let omen = cx.env.derive.prog.layout(card) == gx_view::ce::part::layout::OMEN;
+        if omen && !gx_state::mutant::on("omen-to-exile") {
+            return Ok((zone::library(owner as usize), None, false));
+        }
         return Ok((zone::exile(cx.layout_seats()), None, false));
     }
     cx.pull(gx_view::derive::ViewId::Chars)?;

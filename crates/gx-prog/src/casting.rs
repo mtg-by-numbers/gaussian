@@ -231,6 +231,19 @@ impl Casting {
         self.flags & flag::AT_LEAST != 0
     }
 
+    /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost)
+    /// counts the battlefield objects that pass `alt.filter`, with the caster
+    /// as "you", instead of a type mask or a subtype (CR 601.2f, 118.7a):
+    /// both are 0 and the filter is set. The filter decides the controller.
+    pub fn filtered(&self) -> bool {
+        self.per_type()
+            && !self.alternative()
+            && !self.from_yard()
+            && self.per_types == 0
+            && self.subtype == 0
+            && !self.alt.filter.is_any()
+    }
+
     /// Whether this record is a single optional kicker cost (CR 702.33a, 702.33b).
     pub const fn kicker(&self) -> bool {
         self.flags & flag::KICK != 0

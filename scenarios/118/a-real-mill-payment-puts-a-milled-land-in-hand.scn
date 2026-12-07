@@ -1,0 +1,63 @@
+# Four seats. A real creature (Oracle id 8d1a367a-542e-4b94-b466-c922c5fb717b):
+# when it enters its controller mills three cards, then may put a land card
+# from among them into their hand; if they don't, it gets a +1/+1 counter.
+# The pick is the payment (CR 118.12, 608.2c): one pick list of the cards
+# milled this way, so the creature card milled with them and a land card
+# already in the graveyard are not offered (CR 701.17a, 608.2c). The land
+# picked goes to the hand, the other milled land stays, and the payment was
+# made, so there is no counter.
+scenario a-real-mill-payment-puts-a-milled-land-in-hand
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Mill Pay Stand-in" oracle 8d1a367a-542e-4b94-b466-c922c5fb717b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Mill Pay Stand-in" as @elem
+card p1 graveyard "Blue Shore" as @old
+card p1 library "Blue Shore" as @l1
+card p1 library "Ash Bear" as @c1
+card p1 library "Blue Shore" as @l2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @elem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 graveyard
+zone @c1 graveyard
+zone @l2 graveyard
+count p1 library 5
+decision p1 choose
+offered choose @l1
+offered choose @l2
+not-offered choose @c1
+not-offered choose @old
+
+[actions]
+p1 choose @l1
+
+[expect]
+zone @l1 hand
+zone @l2 graveyard
+zone @c1 graveyard
+zone @old graveyard
+power @elem 1

@@ -10,7 +10,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::{CreateTokens, TokenFace};
@@ -28,6 +28,7 @@ fn body(effects: Vec<Effect>) -> Body {
     Body {
         targets: Vec::new(),
         effects,
+        divided: None,
     }
 }
 
@@ -215,6 +216,100 @@ fn a_count_alone_takes_no_capture() {
         "{}",
         text(&got)
     );
+}
+
+/// "Exile target creature" / "return target creature to its owner's hand".
+fn move_target(d: Destination) -> Effect {
+    Effect::Move(ObjSet::One(ObjRef::Target(0)), d)
+}
+
+fn targeted(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
+    let targets = vec![Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Creature),
+        players: Players::All,
+    }];
+    routine::compile(
+        &Body {
+            targets,
+            effects,
+            divided: None,
+        },
+        &Subtypes::default(),
+    )
+}
+
+fn codes(c: &routine::Compiled) -> Vec<u16> {
+    c.ops.iter().map(|o| o.code()).collect()
+}
+
+/// CR 608.2c, 608.2h: "exile target creature; you gain life equal to its
+/// power" reads the power before the move and moves through `MOVE_SET`.
+#[test]
+fn a_move_that_is_read_goes_through_the_set_path() {
+    let got = targeted(vec![
+        move_target(Destination::Exile),
+        gain_equal(Prop::Power, 0),
+    ])
+    .expect("compiles");
+    let kinds = codes(&got);
+    let get = assemble_text("GET r1, r0, #1").expect("assembles")[0].code();
+    let mv = kinds.iter().position(|&k| k == 0x56).expect("a MOVE_SET");
+    let at = kinds.iter().position(|&k| k == get).expect("a GET");
+    assert!(at < mv, "the power is read before the move: {}", text(&got));
+    let want = assemble_text("MOVE_SET s0, #5, #3").expect("assembles");
+    assert_eq!(format!("{:?}", got.ops[mv]), format!("{:?}", want[0]));
+}
+
+/// A count of what a move made also reads its set; the move to hand and to
+/// the graveyard name their zones.
+#[test]
+fn a_moved_count_reads_the_set() {
+    for (d, line) in [
+        (Destination::Hand, "MOVE_SET s0, #1, #0"),
+        (Destination::Graveyard, "MOVE_SET s0, #3, #0"),
+        (Destination::LibraryBottom, "MOVE_SET s0, #256, #0"),
+    ] {
+        let got = targeted(vec![move_target(d), tokens(moved(0))]).expect("compiles");
+        let want = assemble_text(line).expect("assembles");
+        assert!(
+            got.ops
+                .iter()
+                .any(|o| format!("{o:?}") == format!("{:?}", want[0])),
+            "{}",
+            text(&got)
+        );
+        assert!(codes(&got).contains(&0x2E), "a COUNT_SET: {}", text(&got));
+    }
+}
+
+/// A move nothing reads keeps its per-object op; a read of a move to a place
+/// `MOVE_SET` cannot put refuses by name.
+#[test]
+fn an_unread_move_is_unchanged_and_a_shuffle_refuses() {
+    let got = targeted(vec![
+        move_target(Destination::Exile),
+        tokens(Value::Fixed(1)),
+    ])
+    .expect("compiles");
+    assert!(!codes(&got).contains(&0x56), "{}", text(&got));
+    for d in [Destination::LibraryFromTop(3), Destination::LibraryShuffled] {
+        let e = targeted(vec![move_target(d), tokens(moved(0))]);
+        assert_eq!(e.expect_err("refuses"), "compile:this way set");
+    }
+}
+
+/// Several moved objects make several members: a property of them refuses.
+#[test]
+fn a_property_of_a_moved_group_refuses() {
+    let e = compile(vec![
+        Effect::Move(
+            creatures(Filter::Type(CardType::Creature)),
+            Destination::Exile,
+        ),
+        gain_equal(Prop::Power, 0),
+    ]);
+    assert_eq!(e.expect_err("refuses"), "compile:this way set");
 }
 
 /// Several choosers make several members, which "that creature" does not

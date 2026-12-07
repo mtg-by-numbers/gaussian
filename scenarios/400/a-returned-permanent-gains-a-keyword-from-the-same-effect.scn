@@ -1,0 +1,40 @@
+# A spell that returns a target creature card from a graveyard to the
+# battlefield and gives it indestructible applies that continuous effect to
+# the new permanent the move made (CR 400.7j). Another creature already on
+# the battlefield did not move and does not gain indestructible.
+scenario a-returned-permanent-gains-a-keyword-from-the-same-effect
+cites 400.7j
+source cr-rule 400.7j
+seats 2
+format duel
+tag zone oracle continuous
+def "Bog Rat" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+def "Pale Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Crypt Recall" oracle 0eeab568-9186-4813-87e7-9c1e6a7c76e7
+
+[setup]
+card p1 graveyard "Bog Rat" as @returned
+card p1 battlefield "Bog Rat" as @other
+card p1 hand "Crypt Recall" as @spell
+card p1 library "Pale Flat" x 5
+card p2 library "Pale Flat" x 5
+mana p1 {4}{B}{B}{B}
+turn p2 main1
+priority p1
+
+[actions]
+p1 cast @spell target @returned
+p1 pass
+p2 pass
+
+[expect]
+zone @returned battlefield
+zone @other battlefield
+
+[actions]
+p1 op DESTROY @returned
+p1 op DESTROY @other
+
+[expect]
+zone @returned battlefield
+zone @other graveyard

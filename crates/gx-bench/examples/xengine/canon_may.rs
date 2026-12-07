@@ -22,12 +22,14 @@
 
 use std::mem::offset_of;
 
-use gx_core::control::{Decision, FrameKind, Topic, choose, frame_at};
+use gx_core::control::{Decision, FrameKind, FrameRef, Topic, activate, choose, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{act, pack};
 use gx_oracle::trace::ExceptionClass;
+use gx_prog::spell::leg;
 use gx_state::event::EmitStore;
 use gx_state::store::d04_control_stack::FrameChoose;
+use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
@@ -116,16 +118,41 @@ impl<P: Program> CanonSession<'_, P> {
         }
         let r = EmitStore::regions(self.g);
         let f = frame_at(r.frames, r.control.used, d.frame)?;
-        if f.kind != FrameKind::Choose {
-            return None;
-        }
-        let at = usize::from(f.at);
-        let min = *r.frames.get(at + offset_of!(FrameChoose, min))?;
-        let picked = *r.frames.get(at + offset_of!(FrameChoose, picked))?;
-        if usize::from(min.saturating_sub(picked)) < codes.len() {
+        let owed = match f.kind {
+            FrameKind::Choose => {
+                let at = usize::from(f.at);
+                let min = *r.frames.get(at + offset_of!(FrameChoose, min))?;
+                let picked = *r.frames.get(at + offset_of!(FrameChoose, picked))?;
+                usize::from(min.saturating_sub(picked))
+            }
+            FrameKind::Activate => self.tap_owed(f)?,
+            _ => return None,
+        };
+        if owed < codes.len() {
             return None;
         }
         self.elided += 1;
         Some(0)
+    }
+
+    /// The picks still owed by the `TAP_UNTAPPED` leg an `Activate` frame is
+    /// paying at its cost stage (CR 602.2b, 601.2h): the leg's `n` less the
+    /// picks counted in the high nibble of the frame's `part`, read as the
+    /// engine's `costs::run` does. `None` for any other frame state.
+    fn tap_owed(&mut self, f: FrameRef) -> Option<usize> {
+        if f.pc != activate::stage::COSTS || f.flags & activate::flag::COST_ONLY != 0 {
+            return None;
+        }
+        let r = EmitStore::regions(self.g);
+        let at = usize::from(f.at);
+        let routine = r
+            .frames
+            .get(at + offset_of!(CastFrame, ability)..)?
+            .get(..2)?;
+        let routine = u16::from_le_bytes([routine[0], routine[1]]);
+        let part = *r.frames.get(at + offset_of!(CastFrame, part))?;
+        let ab = self.book.ability_by_routine(routine)?;
+        let l = ab.costs.get(usize::from(part & 15))?;
+        (l.kind == leg::TAP_UNTAPPED).then(|| usize::from(l.n.saturating_sub(u16::from(part >> 4))))
     }
 }

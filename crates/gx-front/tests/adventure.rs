@@ -1,6 +1,6 @@
 //! Adventure cards lower as whole cards (CR 716.1): face 0 the creature or
-//! land, the inset in `Lowered::faces`; an Omen (CR 721.1) keeps its layout
-//! refusal.
+//! land, the inset in `Lowered::faces`; an Omen (CR 721.1) lowers the same
+//! way as `Layout::Omen`.
 
 gx_alloc::install!();
 
@@ -43,10 +43,12 @@ fn an_adventurer_lowers_with_its_inset() {
 }
 
 #[test]
-fn an_omen_refuses_its_layout() {
+fn an_omen_lowers_with_its_inset() {
     let Some(rel) = release() else { return };
-    let v = lower::verdicts(&rel).expect("verdicts");
-    assert_eq!(v[OMEN], vec!["Layout::omen".to_owned()]);
+    let l = lowered(&rel, OMEN);
+    assert_eq!(l.layout, Layout::Omen);
+    assert_eq!(l.faces.len(), 1);
+    assert!(l.faces[0].subtypes.iter().any(|s| s == "Omen"));
 }
 
 #[test]

@@ -31,27 +31,7 @@ frames, run once as a step begins or ends.
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph core["gx-core"]
-    PR["control::priority"] --> SB["Sba frame"]
-    SB -->|choices| CH["control::choose"]
-    SB -->|"one batch"| ACT["act"]
-    SB -->|idle| CT["control::trigger"]
-    ST["control::step"] -->|"turn-based ops"| ACT
-  end
-  subgraph view["gx-view: derived"]
-    SC[("sba_cand")]
-    CHS[("chars")]
-  end
-  subgraph state["gx-state"]
-    STO[("store")]
-  end
-  ACT --> STO
-  STO --> SC
-  CHS --> SC
-  SC --> SB
-```
+![How the Sba frame sits between priority, choose, act and trigger](img/09-sba-context.svg)
 
 `control::sba` owns the `Sba` frame; `gx-view` derives `sba_cand` from the
 store and `chars`. Every action goes through `act`, so regeneration, the
@@ -61,22 +41,7 @@ can't-lose effects and finality counters apply as replacements
 
 ### Flow
 
-```mermaid
-flowchart TB
-  P["Priority would start"] --> S["push Sba frame"]
-  S --> PL["pull sba_cand"]
-  PL --> Z{"summary zero?"}
-  Z -->|yes| T["control::trigger"]
-  T --> TP{"triggers placed?"}
-  TP -->|yes| PL
-  TP -->|no| POP["pop: priority"]
-  Z -->|no| G["gather all actions"]
-  G --> C{"choices needed?"}
-  C -->|yes| CH["Choose, APNAP"]
-  C -->|no| B
-  CH --> B["act: one batch,<br/>four phases"]
-  B --> PL
-```
+![The Sba frame loop: pull sba_cand, gather, choose, one batch, triggers](img/09-sba-flow.svg)
 
 Every SBA check reads the same state before any action is applied, which is
 CR 704.3's simultaneity. One pass is one event batch: replacements resolve
@@ -155,7 +120,7 @@ Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.5y (`PROTECTOR_ILLEGAL`, index 19), 704.5z (`ROLE`, index 20), 704.6d
 (commander in graveyard or exile, index 21), 704.6e and
 704.6f (scheme and phenomenon), and the deathtouch seen mark of 704.5h at
-index 23 (704.5k keeps index 7 reserved). Seat SBA checks: 704.5a, 704.5b, 704.5c,
+index 23 (704.5k has index 7). Seat SBA checks: 704.5a, 704.5b, 704.5c,
 704.6a, 704.6b, 704.6c.
 
 The `sba_cand` region has no layout TOML; the part table above is its layout,
@@ -166,7 +131,7 @@ unchanged pass cost two compares instead of the walk
 object SBA checks in the order listed (704.6e and 704.6f share bit 22), bits 23
 to 28 the seat SBA checks in the order listed, and bits 29 to 31 are spare.
 
-704.5b reads `SEAT_STATUS`, the seat's drew-from-empty flag that 03's `Draw`
+704.5b reads `SEAT_MARKS`, the seat's drew-from-empty flag that 03's `Draw`
 sets from an empty library, never `DRAW_TALLY`. Each SBA check that reads a set
 flag clears it in its event batch, whether or not the loss happens, so a seat
 that could not lose then does not lose later. The pass stages one `SeatLeaves`
@@ -257,8 +222,8 @@ before the moves of the same batch, so a destroy and the clear land together
 (704.3). The fold clears the bit and leaves the marked damage; damage dealt
 after the check sets it again. A creature that survives the check (indestructible,
 or its destroy replaced) is thus never destroyed later by a mark it already
-spent. The check has its own index, 23 (the 24th set); index 7 stays reserved
-for 704.5k, the world rule, which lands there with no change to the frame. The
+spent. The check has its own index, 23 (the 24th set); index 7 is
+704.5k's, the world rule, which lands there with no change to the frame. The
 rows are bookkeeping, so a pass with only them performs nothing.
 
 The propose stage never copies the frame: it walks each built check's set
@@ -328,26 +293,7 @@ game never needs it: a pass that performs an action changes the store.
 
 **Turn-based actions** (CR 703.4):
 
-```mermaid
-flowchart LR
-  subgraph U["untap step"]
-    U1["phasing"] --> U2["day or night"] --> U3["untap"]
-  end
-  subgraph D["draw step"]
-    D1["draw"]
-  end
-  subgraph M["precombat main"]
-    M1["scheme"] --> M2["lore counters"] --> M3["Attraction roll"]
-  end
-  subgraph C["combat steps"]
-    C1["choose defenders"] --> C2["declare attackers"] --> C3["declare blockers"] --> C4["assign damage"] --> C5["deal damage"]
-  end
-  subgraph K["cleanup step"]
-    K1["discard to hand size"] --> K2["remove damage"] --> K3["end effects"]
-  end
-  U --> D --> M --> C --> K
-  E["each step ends"] -.-> MP["empty mana pools"]
-```
+![Turn-based actions by step, and the mana pool emptying at each step end](img/09-sba-turn-based.svg)
 
 The untap step runs 703.4a, 703.4b and 703.4c in that order; the draw step
 703.4d; the precombat main phase 703.4e to 703.4g; combat 703.4h to 703.4m,
@@ -366,28 +312,20 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
 | 704.5a, 704.5c, 704.6c refresh | `LIFE`, `SEAT_COUNTERS`, `CMDR_DAMAGE`, and `SEAT_STATUS`, `GAME` (every built seat check reads `n_seats`, and 704.6c reads the format row's threshold; `GameSetup` dirties every seat in the game) | `sba_cand` (view) |
-| 704.5b | `SEAT_STATUS` (the drew-from-empty flag, written by 03's `Draw` from an empty library), `GAME` (`n_seats`) | `sba_cand` (view) |
+| 704.5b | `SEAT_MARKS` (the drew-from-empty flag, written by 03's `Draw` from an empty library), `GAME` (`n_seats`) | `sba_cand` (view) |
 | 704.5f, 704.5g, 704.5h refresh | `CHARS_PT`, `CHARS_TYPES`, `DAMAGE`, `DEATHTOUCHED` | `sba_cand` (view) |
 | 704.5i, 704.5q, 704.5r, 704.5s, 704.5v, 704.5w | `COUNTERS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `sba_cand` (view) |
 | 704.5j, 704.5k | `CHARS_TYPES`, `CHARS_NAME`, `CONTROLLER`, `ZONE`, `TIMESTAMP` | `sba_cand` (view) |
 | 704.5m, 704.5n, 704.5p, 704.5z | `ATTACH`, `TIMESTAMP`, `CONTROLLER`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_ABILITIES` (protection, enchant); 704.5z is gated by `Program::role_subtype() != 0` and re-tests sibling attachments on the same host | `sba_cand` (view) |
 | 704.5d, 704.5e | `ZONE`, token and copy status bits | `sba_cand` (view) |
-| 704.6d | `ZONE` of `cmdr`-marked slots, `DESIGNATION` of the owner seat (the pending-return bits) | `sba_cand` (view); a change of a seat's bits re-tests the cmdr-marked slots in its graveyard and in exile |
-| `Sba` frame | `sba_cand` (view), `TURN`, the store fields its actions' arguments read | `CONTROL` (the bitsets); the batch's events: `DESIGNATION` (`Undesignate`, the 704.6d bits it offered), `SEAT_STATUS` (`SbaChecked`, kind 81; `SeatLeaves`), `ZONE`, `COUNTERS`, `ATTACH`, `DEATHTOUCHED`; the departure batch also `CE`, `PENDING`, `DELAYED`, `SHIELDS` (`ShieldEnd`, kind 80), `GAME` |
+| 704.6d | `ZONE` of `cmdr`-marked slots, `SEAT_MARKS` of the owner seat (the pending-return bits) | `sba_cand` (view); a change of a seat's bits re-tests the cmdr-marked slots in its graveyard and in exile |
+| `Sba` frame | `sba_cand` (view), `TURN`, the store fields its actions' arguments read | `CONTROL` (the bitsets); the batch's events: `SEAT_MARKS` (`Undesignate` of the 704.6d bits it offered; `SbaChecked`, kind 81), `SEAT_STATUS` (`SeatLeaves`), `ZONE`, `COUNTERS`, `ATTACH`, `DEATHTOUCHED`; the departure batch also `CE`, `PENDING`, `DELAYED`, `SHIELDS` (`ShieldEnd`, kind 80), `GAME` |
 
 </details>
 
 ### Incremental behaviour
 
-```mermaid
-stateDiagram-v2
-  [*] --> Clear
-  Clear --> Candidate: condition true
-  Candidate --> Clear: condition false
-  Candidate --> Acted: pass acts
-  Acted --> Clear: object left
-  Acted --> Candidate: action replaced
-```
+![Life of a state-based candidate: clear, candidate, acted](img/09-sba-candidate-life.svg)
 
 Only slots whose dirty bits meet an SBA check's read-set are re-tested on
 pull. A continuous effect that changes the toughness of many creatures marks
@@ -462,13 +400,7 @@ one slot and rebuilds nothing else. An action that a replacement changed
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "gorge status of CR 703 and 704 ids (61 ids)"
-  x-axis ["follows", "partial", "not-impl", "n/a", "no row"]
-  y-axis "rule ids" 0 --> 50
-  bar [45, 5, 4, 5, 2]
-```
+![One square per gorge rule id over CR 703 and 704, coloured by status.](img/09-gorge-cr703-704.svg)
 
 | Engine | Where | Approach | Rescans every permanent each time? | Verdict | Evidence |
 |---|---|---|---|---|---|

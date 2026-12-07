@@ -1,0 +1,90 @@
+//! A chosen creature type for `CanonSession` (split out of
+//! `canon_decisions.rs`, which is at its line budget): `MODE` over the
+//! contract's creature-type list (`docs/hld/26-policies.md#canonical-decisions`, G1).
+
+use std::mem::offset_of;
+
+use gx_core::control::{Decision, FrameKind, choose, frame_at};
+use gx_core::legal::operand::{Action, OBJECT_BASE, decode};
+use gx_oracle::canon::{act, pack};
+use gx_oracle::trace::ExceptionClass;
+use gx_state::event::EmitStore;
+use gx_state::store::d04_control_stack::FrameChoose;
+use gx_view::ce::part::Program;
+
+use super::{Cand, CanonSession};
+
+impl<P: Program> CanonSession<'_, P> {
+    /// A chosen creature type (CR 205.3m, 614.1c) as `MODE` over its place in
+    /// the contract's creature-type list (`creature_types.tsv`: the names in
+    /// byte order), the printed name read off the program.
+    pub(super) fn encode_types(&mut self, codes: &[u32]) -> Option<()> {
+        self.cands.clear();
+        for (i, &c) in codes.iter().enumerate() {
+            let Action::Choose { n } = decode(c) else {
+                self.stop_with(ExceptionClass::Unencodable, "non-choose in creature type");
+                return None;
+            };
+            let rank = u16::try_from(n)
+                .ok()
+                .and_then(|id| self.book.subtype_name(id))
+                .and_then(creature_type_rank);
+            let Some(rank) = rank else {
+                self.stop_with(
+                    ExceptionClass::Unencodable,
+                    "creature type outside the list",
+                );
+                return None;
+            };
+            self.cands.push(Cand {
+                code: pack(act::MODE, 0, 0, rank, 0),
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        Some(())
+    }
+
+    /// A plain choose (CR 608.2d) by its kind: a damage or object count, an
+    /// object pick, a colour or a creature type.
+    pub(super) fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
+        let ckind = {
+            let r = EmitStore::regions(self.g);
+            let f = frame_at(r.frames, r.control.used, d.frame)?;
+            (f.kind == FrameKind::Choose)
+                .then(|| {
+                    r.frames
+                        .get(usize::from(f.at) + offset_of!(FrameChoose, ckind))
+                        .map(|&c| c & 0x0f)
+                })
+                .flatten()
+        };
+        match ckind {
+            Some(choose::kind::DAMAGE) => self.encode_numbers(codes, act::NUMBER),
+            Some(choose::kind::OBJECT) => self.encode_picks(codes, OBJECT_BASE),
+            // A colour, one of a resolving instruction's numbered options
+            // (CR 608.2d, 700.2) or a word (CR 614.1c): the follower's
+            // enumerated ask, its ordinal as a mode.
+            Some(choose::kind::COLOUR | choose::kind::OPTION | choose::kind::WORD) => {
+                self.encode_numbers(codes, act::MODE)
+            }
+            Some(choose::kind::TYPE) => self.encode_types(codes),
+            _ => {
+                self.stop_with(ExceptionClass::Unencodable, "unsupported plain choose");
+                None
+            }
+        }
+    }
+}
+
+/// The place of creature type `name` in the contract's list: the count of
+/// listed names that sort before it (the list is the program's creature names
+/// in byte order, so no table is built), or `None` for a name off the list.
+pub(super) fn creature_type_rank(name: &str) -> Option<u16> {
+    let (mut before, mut found) = (0u16, false);
+    for n in gx_prog::subtype_kinds::names("creature") {
+        found |= n == name;
+        before += u16::from(n < name);
+    }
+    found.then_some(before)
+}

@@ -1,5 +1,5 @@
-//! `gx-compile::routine::members`: a battlefield set that names its members
-//! one by one, as one simultaneous batch of single objects (CR 608.2c,
+//! `gx-compile::routine::members`: a battlefield or graveyard set that names
+//! its members one by one, as one simultaneous batch of single objects (CR 608.2c,
 //! 608.2f, 101.4).
 //!
 //! The release lowers "destroy target creature and target land" and "return
@@ -9,36 +9,50 @@
 //! objects, each acted on at once: the arms of a union batch
 //! (`routine::flow`), one single-object arm each. A target that is no longer
 //! legal is a dead register and its arm does nothing (CR 608.2b), as a
-//! permanent no longer on the battlefield is no member of the set.
+//! permanent no longer on the battlefield is no member of the set. The
+//! graveyard form is "return up to one target creature card and up to one
+//! target land card from your graveyard to your hand" (`AllOf([Card,
+//! AnyOf(..)])` over the graveyards): the cards that are one of the named
+//! objects, a target that left the graveyard being no member either.
 
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 
 use super::{Text, patch_skips, resolve_obj, skip_hole};
 use crate::filter::Refusal;
 
 /// The named members of `s`, when it is a battlefield set of exactly the
-/// permanents that are one of the source or a target.
+/// permanents, or a graveyard set of exactly the cards, that are one of the
+/// source or a target.
 fn members(s: &ObjSet) -> Option<Vec<ObjRef>> {
     let ObjSet::Zone {
-        zone: Zone::Battlefield,
-        players: None,
+        zone,
+        players,
         filter: Filter::AllOf(parts),
     } = s
     else {
         return None;
     };
+    let word = match (zone, players) {
+        (Zone::Battlefield, None) => Filter::Permanent,
+        (Zone::Graveyard, Some(PlayerSet::All)) => Filter::Card,
+        _ => return None,
+    };
     let mut out = None;
     for f in parts {
         match f {
-            Filter::Permanent => {}
+            w if *w == word => {}
             Filter::AnyOf(arms) if out.is_none() && arms.len() > 1 => {
                 let refs = arms.iter().map(|a| match a {
                     Filter::SameObject(o @ (ObjRef::Source | ObjRef::Target(_))) => Some(*o),
                     _ => None,
                 });
-                out = Some(refs.collect::<Option<Vec<_>>>()?);
+                let mut named = refs.collect::<Option<Vec<_>>>()?;
+                if *zone == Zone::Graveyard && crate::toggle::on("named-graveyard-first-only") {
+                    named.truncate(1);
+                }
+                out = Some(named);
             }
             _ => return None,
         }

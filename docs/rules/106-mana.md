@@ -10,14 +10,7 @@ it can spend never disagree. Mechanism:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  MA[mana ability] -->|AddMana| P[(ManaPool)]
-  P -->|set dirty| MP[mana_potential]
-  P -->|SpendMana| C[cost being paid]
-  ST[step ends] -->|EmptyPool| P
-  R[(repl_index)] -.->|keeps restriction| MA
-```
+![Flow for CR 106 from mana ability to repl_index: 6 boxes, coloured steps, decisions and stores.](img/106-mana-1.svg)
 
 `AddMana` carries each unit's type, restriction class and rider, and the pool counts
 units by type and class; `mana_potential` keeps a histogram of it. `SpendMana`

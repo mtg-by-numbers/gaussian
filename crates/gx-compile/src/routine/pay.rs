@@ -34,7 +34,10 @@
 //! Refused: a routine with more than two payments (`compile:pay count`), `{X}`
 //! (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
 //! resolving payment`), a move of a target (`engine:cost names a target`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
-//! a fixed number of one kind from the source (`engine:pay counters`); a leg the
+//! a fixed number of one kind from the source (`engine:pay counters`), a sacrifice of a target or of
+//! the event group (`engine:cost sacrifice target`, `engine:cost sacrifice event group`: the frame
+//! reads neither; a payment of one card milled this way is a pick instead,
+//! `pay_chosen`); a leg the
 //! activation cost refuses refuses as it.
 
 use super::{Compiled, Text};
@@ -46,6 +49,10 @@ use gx_prog::spell::{self, GENERIC, Pips};
 
 /// Payments a routine may make: the entry key's one spare bit (`j`).
 pub const MAX_PER_ROUTINE: usize = 2;
+/// The ask op's or bit in its `index` operand: set on the first option of a
+/// mandatory `OneOf` payment (CR 118.8, 118.12), which asks only when the
+/// second option is also payable and otherwise pays without asking.
+pub const PAY_OR: u16 = 4;
 /// The pay op's phase bit in its `index` operand: set for the paying op.
 pub const PAY_PHASE: u16 = 16;
 /// The ask op's must bit in its `index` operand: set for a payment that is
@@ -113,7 +120,10 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
                 filter: filter::compile(&rest, Site::Other, st)?,
             }
         }
-        CostPart::Sacrifice { .. } => return Err("engine:cost sacrifice".into()),
+        // CR 301.5, 303.4, 701.21a: the object the source is attached to, and
+        // the target and event group the payment's frame cannot read, refused
+        // by name, as the activation's sacrifice leg does.
+        CostPart::Sacrifice { .. } => crate::layout::parts::leg(part, st)?,
         CostPart::Discard {
             count,
             filter: f,
@@ -122,6 +132,18 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             kind: leg::DISCARD,
             n: u16::from(*count),
             filter: filter::compile(f, Site::Other, st)?,
+        },
+        // CR 701.9b, 118.3: any cards, picked at random by the engine as an
+        // activation's cost does (`gx-core` `activate::costs::random`); a
+        // random discard of only some cards is not built.
+        CostPart::Discard {
+            count,
+            filter: Filter::Any,
+            random: true,
+        } => spell::Leg {
+            kind: leg::DISCARD_RANDOM,
+            n: u16::from(*count),
+            filter: gx_prog::filter::Filter::ANY,
         },
         CostPart::Discard { .. } => return Err("engine:cost discard at random".into()),
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
@@ -132,7 +154,7 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::PayLife(v) if crate::layout::parts::is_half_life(v) => {
             crate::layout::parts::leg(part, st)?
         }
-        CostPart::PayLife(_) => return Err("engine:cost life".into()),
+        CostPart::PayLife(_) => return Err("engine:cost life payment".into()),
         // CR 118.3, 602.2b, 122.6: counters put on the payment's source, as an
         // activation cost does (`gx-core` `activate::costs::counters`).
         CostPart::PutCountersOnSource { .. } => crate::layout::parts::leg(part, st)?,
@@ -145,22 +167,22 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         } => return Err("engine:cost names a target".into()),
         CostPart::Move { set, count, to } => {
             match crate::layout::parts::yard_leg(set, *count, *to, st) {
-                Some(r) => r.map_err(|_| "engine:cost part".to_owned())?,
+                Some(r) => r?,
                 // CR 118.3, 602.2b, 400.3, 406.2: a permanent the payer
-                // controls returns to hand or is exiled, the payer choosing,
-                // as an activation's cost does (`gx-core`
-                // `activate::costs::moved`, run by the cost-only frame).
+                // controls, the source itself, or a card in the payer's hand
+                // returns to hand or is exiled, as an activation's cost does.
                 None if matches!(
                     set,
-                    ObjSet::Zone {
-                        zone: Zone::Battlefield,
-                        ..
-                    }
+                    ObjSet::One(ObjRef::Source)
+                        | ObjSet::Zone {
+                            zone: Zone::Battlefield | Zone::Hand,
+                            ..
+                        }
                 ) =>
                 {
                     crate::layout::parts::move_leg(set, *count, *to, st)?
                 }
-                None => return Err("engine:cost part".into()),
+                None => return Err(crate::layout::parts::move_set_reason(set, *to).into()),
             }
         }
         // CR 602.2b: tap untapped permanents the payer controls, as an
@@ -174,7 +196,7 @@ fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
             n: 1,
             filter: filter::compile(f, Site::Other, st)?,
         },
-        _ => return Err("engine:cost part".into()),
+        other => return Err(crate::layout::parts::part_reason(other).into()),
     })
 }
 
@@ -209,6 +231,7 @@ fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
             other => legs.push(leg(other, st)?),
         }
     }
+    crate::layout::parts::self_leaving_last(&mut legs);
     let word = |i: usize| {
         let b = |k: usize| u32::from(p.get(i + k).copied().unwrap_or(0));
         b(0) | b(1) << 8 | b(2) << 16 | b(3) << 24
@@ -241,6 +264,9 @@ fn ops(t: &Text<'_>) -> Vec<(u8, bool, u16)> {
 
 /// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(r) = super::pay_chosen::line(x, c, t) {
+        return r;
+    }
     pair(x, c, t, 0)
 }
 
@@ -290,9 +316,14 @@ pub(super) fn line_per(
 
 /// The pair of ops one payment is: the ask op whose `index` carries `bit`
 /// (0, or [`PAY_MUST`], with [`PAY_PAYER`] and its register for another
-/// payer), then the pay op (which repeats the payer bits).
+/// payer), then the pay op (which repeats the payer bits). A `[CostPart::OneOf]`
+/// of two options uses both payment slots (`j = 0` and `j = 1`) over one result
+/// register, jumping past the second option when the first is paid (CR 118.8).
 fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Refusal> {
     let j = ops(t).iter().filter(|o| !o.1).count();
+    if let [CostPart::OneOf(opts)] = x.cost.parts.as_slice() {
+        return pair_one_of(opts, c, t, bit, j);
+    }
     if j >= MAX_PER_ROUTINE {
         return Err("compile:pay count".into());
     }
@@ -312,25 +343,73 @@ fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Ref
     Ok(())
 }
 
-/// Marks payment `n`'s ask with [`PAY_UNLESS`] when `x` is its `Cond::Paid`
+/// Compiles `[CostPart::OneOf([a, b])]` into two `PAY_COST` pairs (`j = 0`,
+/// `j = 1`) over one result register (CR 118.8, 118.12).
+fn pair_one_of(
+    opts: &[gx_ir::cost::Cost],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    bit: u16,
+    j: usize,
+) -> Result<(), Refusal> {
+    let [a, b] = opts else {
+        return Err("engine:cost part one of arity".into());
+    };
+    if j != 0 {
+        return Err("compile:pay count".into());
+    }
+    let wa = entry(&Pay { cost: a.clone() }, t.st)?;
+    let wb = entry(&Pay { cost: b.clone() }, t.st)?;
+    let off_a = c.words.len();
+    c.words.extend(wa);
+    let off_b = c.words.len();
+    c.words.extend(wb);
+    let k = t.reg()?;
+    let payer = bit & (PAY_PAYER | 0xff00);
+    let must = bit & PAY_MUST != 0;
+    let ask_a = payer | if must { PAY_OR } else { 0 };
+    let ask_b = payer | if must { PAY_MUST } else { 0 } | 1;
+    t.lines.push(format!("PAY_COST r{k}, #{ask_a}, #@F{off_a}"));
+    t.lines
+        .push(format!("PAY_COST r{k}, #{}, #@F{off_a}", PAY_PHASE | payer));
+    let after = t.lines.len() + 3;
+    t.lines.push(format!("JUMP_IF r{k}, #{after}"));
+    t.lines.push(format!("PAY_COST r{k}, #{ask_b}, #@F{off_b}"));
+    t.lines.push(format!(
+        "PAY_COST r{k}, #{}, #@F{off_b}",
+        PAY_PHASE | payer | 1
+    ));
+    Ok(())
+}
+
+/// Marks payment `n`'s ask(s) with [`PAY_UNLESS`] when `x` is its `Cond::Paid`
 /// (the caller compiles a `Not` around it); a must payment poses no ask.
 pub(super) fn unless(x: &gx_ir::flow::Cond, t: &mut Text<'_>) {
     let gx_ir::flow::Cond::Paid(n) = x else {
         return;
     };
-    let Some(line) = t
-        .lines
-        .iter_mut()
-        .filter(|l| ops_ix(l).is_some_and(|ix| ix & PAY_PHASE == 0))
+    if t.chosen_pays.iter().any(|p| p.0 == usize::from(*n)) {
+        return;
+    }
+    let Some(reg) = ops(t)
+        .into_iter()
+        .filter(|o| !o.1)
         .nth(usize::from(*n))
+        .map(|o| o.0)
     else {
         return;
     };
-    let Some(ix) = ops_ix(line).filter(|ix| ix & PAY_MUST == 0) else {
-        return;
-    };
-    let from = format!(", #{ix}, ");
-    *line = line.replacen(&from, &format!(", #{}, ", ix | PAY_UNLESS), 1);
+    let prefix = format!("PAY_COST r{reg}, ");
+    for line in &mut t.lines {
+        if !line.starts_with(&prefix) {
+            continue;
+        }
+        let Some(ix) = ops_ix(line).filter(|ix| ix & (PAY_PHASE | PAY_MUST | PAY_OR) == 0) else {
+            continue;
+        };
+        let from = format!(", #{ix}, ");
+        *line = line.replacen(&from, &format!(", #{}, ", ix | PAY_UNLESS), 1);
+    }
 }
 
 /// The `index` immediate of a pay-family line.
@@ -343,6 +422,12 @@ fn ops_ix(l: &str) -> Option<u16> {
 /// 118.12, 608.2c), for `Cond::Paid`: a copy of the payment's own.
 pub(super) fn cond(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     let _ = c;
+    // A payment made by a pick (`pay_chosen`) is named by its effect index.
+    if let Some(&(_, k)) = t.chosen_pays.iter().find(|p| p.0 == usize::from(n)) {
+        let d = t.reg()?;
+        t.lines.push(format!("MAX r{d}, r{k}, r{k}"));
+        return Ok(format!("r{d}"));
+    }
     let asks: Vec<u8> = ops(t).iter().filter(|o| !o.1).map(|o| o.0).collect();
     let Some(&k) = asks.get(usize::from(n)) else {
         return Err("compile:payment number".into());

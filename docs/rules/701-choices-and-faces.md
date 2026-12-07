@@ -11,16 +11,7 @@ seat-level variant zones. Terms: [glossary](../glossary.md).
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  V[VOTE op] --> CF[Choose frame:<br/>each player in APNAP order 701.38a]
-  CF --> TALLY[ChoiceMade per vote, tally in frame registers]
-  TALLY --> BR[branch ops per result]
-  T[TRANSFORM op] --> G{guards: has a back face,<br/>not instant or sorcery face,<br/>not transformed since stacked}
-  G -- pass --> SF[SetFace event: face byte, same object]
-  G -- fail --> NO[nothing happens]
-  MF[MANIFEST op] --> FD[ZoneMove to battlefield face down:<br/>2/2 face-down chars]
-```
+![Flow for CR 701 from VOTE op to ZoneMove to battlefield face down: 2/2 face-down chars: 10 boxes, coloured steps, decisions and stores.](img/701-choices-and-faces-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|
@@ -37,7 +28,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 701.27-701.27j | Transform: flip a double-faced permanent; not a new object; guards for non-double-faced permanents, instant or sorcery faces and timing; "as this transforms" applies during the flip; entering transformed with an instant or sorcery back face goes to the graveyard (701.27c, 701.27i, 701.27j moved here from 712 at the 2026-11-06 pin) | `gx-state::event` `SetFace` with guards; real cards: `gx-front::lower::transform` lowers "transform this", "convert this", "whenever this transforms" and "transformed", `gx-compile::routine::transform` emits `SET_FACE`; `gx-core::replace` transform replacement for 701.27i; `gx-core::replace` enters-transformed replacement for 701.27j; 701.27b: scenario `a-turned-face-up-watcher-ignores-a-transform`, engine point `FaceUpHearsSetFace` (`gx-view::trig_index`) | `event` | follows 5, partial 1, unknown 2: any multi-face card can flip; 701.27g follows for a non-delayed ability (its stack timestamp against the permanent's face timestamp; a delayed ability's creation time is not read); 701.27f follows (`On::Transforms` on a `SetFace` of change transform or convert), 701.27j follows (`PUT_ONTO_BATTLEFIELD` with the transformed flag sends a spell with an instant or sorcery back face to the graveyard); no other guards; the moved rows follow (701.27c, 701.27i) and are not located (701.27j); gx follows (6 scn) |
+| 701.27-701.27g, 701.27j | Transform: flip a double-faced permanent; not a new object; guards for non-double-faced permanents, instant or sorcery faces and timing; entering transformed with an instant or sorcery back face goes to the graveyard (701.27c, 701.27j moved here from 712 at the 2026-11-06 pin) | `gx-state::event` `SetFace` with guards; real cards: `gx-front::lower::transform` lowers "transform this", "convert this", "whenever this transforms" and "transformed", `gx-compile::routine::transform` emits `SET_FACE`; `gx-core::replace` enters-transformed replacement for 701.27j; 701.27b: scenario `a-turned-face-up-watcher-ignores-a-transform`, engine point `FaceUpHearsSetFace` (`gx-view::trig_index`) | `event` | follows 5, partial 1, unknown 1: any multi-face card can flip; 701.27g follows for a non-delayed ability (its stack timestamp against the permanent's face timestamp; a delayed ability's creation time is not read); 701.27f follows (`On::Transforms` on a `SetFace` of change transform or convert), 701.27j follows (`PUT_ONTO_BATTLEFIELD` with the transformed flag sends a spell with an instant or sorcery back face to the graveyard); no other guards; the moved row follows (701.27c) and is not located (701.27j); gx follows (6 scn) |
+| 701.27h | A "transformed permanent" is a double-faced permanent with its back face up; one turned back to its front face is not one | `gx-state::event` `SetFace` toggles the `TRANSFORMED` status bit that `Filter::Transformed` reads; scenario `a-permanent-turned-back-to-its-front-face-is-not-transformed`, engine point `transformed-status-sticks`; the melded and merged sentence is not read (no meld or merge producer) | `event` | partial: the transform and convert flip is read; the melded and merged sentence is not |
+| 701.27i | "As this transforms" abilities apply while the permanent is transforming or converting | none: no replacement or ability reads a transform in progress | `event` | not-impl: needs a transform-time replacement point on `SetFace`; no scenario cites it (child issue filed) |
 | 701.28-701.28h | Convert: transform for convertible cards, with the same guards; a permanent that can't transform can't convert; entering converted with an instant or sorcery back face goes to the graveyard (701.28c, 701.28h new at the 2026-11-06 pin) | `SetFace` with the same guards; `gx-core::replace` enters-converted replacement for 701.28h; a convert is no turn face up or down, so a `turned-face-up` watcher ignores it (701.28b, `scenarios/701/a-turned-face-up-watcher-ignores-a-convert.scn`) | `event` | follows 4, partial 1, not-impl 1: 701.28f follows for a non-delayed ability; 701.28g follows (the "can't transform" stub drops a convert too), 701.28h follows (`PUT_ONTO_BATTLEFIELD` with the converted flag); gx follows (4 scn) |
 | 701.31-701.31d | Planeswalk: move to the next plane | `gx-core::control::game` planar record; single planar controller | `event` | deviates: planes kept per seat; gx unbuilt |
 | 701.32-701.32c | Set in motion: a scheme becomes ongoing or acts | `control::game` scheme zone, `ZoneMove` | `event` | n/a |

@@ -1,0 +1,58 @@
+# Attack triggers are observed once at the closing batch of attacker
+# declaration, after every declared attacker is attacking and characteristics
+# are derived (CR 508.1k, 508.1m, 508.2a). Here the first attacker's trigger
+# requires controlling a creature with power 4 or greater, and the second
+# attacker (base 3/3) only reaches power 4 once it is attacking under an
+# "attacking creatures you control get +1/+0" static. Declaring both in the
+# same combat fires the first attacker's trigger once the declaration closes.
+scenario attack-triggers-observe-the-whole-declaration
+cites 508.1k 508.1m 508.2a
+source cr-rule 508.1m
+seats 4
+format duel
+tag combat trigger multiplayer
+def "War Banner" artifact static pump +1/+0 yours where attacking
+def "Drum Rider" creature 2/2 triggered attacks this "GAIN_LIFE ctx.controller, #2; RET" intervening count "creature you-control power>=4" ge 1
+def "Field Hound" creature 3/3
+
+[setup]
+card p1 battlefield "War Banner"
+card p1 battlefield "Drum Rider" as @rider
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+
+# Mid-declaration: the first attacker is chosen, but the closing batch has not
+# run yet so no attack trigger has pended.
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 attack @hound p3
+
+# Both attackers are now attacking (hound is 4/3 under War Banner), and the
+# closing batch fires Drum Rider's attack trigger once.
+[expect]
+attacking @rider
+attacking @hound
+power @hound 4
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 22

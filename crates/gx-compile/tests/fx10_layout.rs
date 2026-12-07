@@ -47,6 +47,7 @@ fn five_colour() -> Ability {
                 amount: 1,
                 identity: false,
             }],
+            divided: None,
         },
     )
 }
@@ -68,6 +69,7 @@ fn token_maker() -> Ability {
                 who: PlayerRef::You,
                 face,
             }))],
+            divided: None,
         },
     )
 }
@@ -90,6 +92,7 @@ fn pumper() -> Ability {
                 }],
                 on: Recipient::Target(0),
             })],
+            divided: None,
         },
     )
 }
@@ -219,6 +222,7 @@ fn named_mana_symbol_keeps_its_colour() {
         Body {
             targets: Vec::new(),
             effects: vec![Effect::AddMana(vec![(Mana::G, 1)])],
+            divided: None,
         },
     );
     let c = artifact("", vec![a, five_colour()]);
@@ -244,7 +248,14 @@ fn mana_with(effects: Vec<Effect>, targeted: bool) -> Card {
     };
     artifact(
         "",
-        vec![activated(vec![CostPart::Tap], Body { targets, effects })],
+        vec![activated(
+            vec![CostPart::Tap],
+            Body {
+                targets,
+                effects,
+                divided: None,
+            },
+        )],
     )
 }
 

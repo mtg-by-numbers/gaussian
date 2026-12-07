@@ -1,0 +1,41 @@
+# An "as though" effect applies only to the stated effect (CR 609.4):
+# "You may cast creature spells as though they had flash" lets p1 cast a
+# creature spell in an opponent's end step, while a sorcery remains uncastable,
+# and once on the battlefield the creature does not have the flash keyword.
+scenario an-as-though-flash-effect-applies-only-to-casting
+cites 609.4
+source cr-rule 609.4
+seats 2
+format duel
+tag cast timing
+def "Verdant Leyline" enchantment player-rule flash-for "creature"
+def "Thornback Grazer" creature 2/2 colour G cost {1}{G}
+def "Shatterstone Rite" sorcery cost {1}{R} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 battlefield "Verdant Leyline" as @leyline
+card p1 hand "Thornback Grazer" as @grazer
+card p1 hand "Shatterstone Rite" as @rite
+mana p1 {1}{G}{1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+
+[expect]
+decision p1 priority end
+castable @grazer
+not-castable @rite
+
+[actions]
+p1 cast @grazer
+p1 pass
+p2 pass
+
+[expect]
+zone @grazer battlefield
+not-keyword @grazer flash
+zone @rite hand

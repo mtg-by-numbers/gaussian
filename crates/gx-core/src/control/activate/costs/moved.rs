@@ -59,3 +59,46 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     )
     .map(|_| ())
 }
+
+/// CR 701.21a: the object moves to its owner's graveyard, cause sacrifice.
+pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Result<bool, StepError> {
+    // Engine point (CR 118.10): a sacrificed object stays on the battlefield
+    // so the same payment can pay a second cost.
+    if gx_state::mutant::on("sacrifice-cost-leaves-object") {
+        return Ok(true);
+    }
+    let owner =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map_or(0, |s| s.owner());
+    let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
+    emit(
+        cx,
+        f,
+        &Event::zone_move(0, o.to_u32(), to, Cause::Sacrifice),
+    )
+}
+
+/// Pays a chosen move leg (`leg::MOVE`, `leg::MOVE_EXILE`,
+/// `spell_legs::EXILE_FROM_GRAVEYARD`, `spell_legs::EXILE_FROM_HAND`,
+/// `spell_legs::RETURN_FROM_GRAVEYARD`); returns `Ok(false)` for other legs.
+pub(super) fn pay_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    kind: u8,
+) -> Result<bool, StepError> {
+    let exile = match kind {
+        leg::MOVE => false,
+        leg::MOVE_EXILE | spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_FROM_HAND => true,
+        spell_legs::RETURN_FROM_GRAVEYARD => gx_state::mutant::on("yard-return-to-exile"),
+        _ => return Ok(false),
+    };
+    pay(cx, f, o, exile)?;
+    Ok(true)
+}

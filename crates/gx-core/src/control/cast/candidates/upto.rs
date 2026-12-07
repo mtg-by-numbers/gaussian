@@ -6,7 +6,8 @@
 //! target `i` may be left unchosen, bit `8 + i` when target `i` continues the
 //! word of target `i - 1`. At an optional target the decision also lists
 //! `DONE` ([`DONE`]): it leaves that target and the rest of its word unchosen
-//! (unwritten, so `NONE`, a dead register on resolution, CR 608.2b). A later
+//! (unwritten, so `stack_word::UNCHOSEN`, never seat 0: a dead register on
+//! resolution that counts as no target, CR 608.2b). A later
 //! target of a word never repeats an object an earlier one chose (CR 601.2c:
 //! one object is chosen once for one word "target"). An optional target with
 //! no candidate never makes the spell or ability unchoosable.

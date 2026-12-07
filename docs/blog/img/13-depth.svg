@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a13e" viewBox="0 0 720 266" width="720" height="266" role="img" aria-label="Toy tree of 400 simulations over four options per node: 4, 16, 53, 120, 156 and 51 nodes at depths 1 to 6; only depths 1 and 2 are full. Mean depth grows slowly with budget: from 3.2 to 4.4 to 6.1 levels at 100, 400 and 1,600 simulations with four options; 3.6 to 7.7 with three; 2.8 to 5.0 with six. gorge's measured mean leaf at four seats and 400 simulations is about 4 tree edges."><title>A budget of simulations buys only a few levels</title><style>.a13e text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a13e .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a13e .b{font-weight:600;font-size:13px}.a13e .s{font-weight:600}.a13e .wt{fill:#fff;font-size:12px;font-weight:700}.a13e .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a13e .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a13e .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a13e .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a13e .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a13e .ah{fill:var(--svg-muted,#5d6570)}.a13e .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a13e .ar{fill:#c9432c}.a13e .tr{fill:#c9432c;font-size:11px}.a13e .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a13e .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13e .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a13e .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a13e .c1{fill:#2f6fd6}.a13e .c2{fill:#1f8a4c}.a13e .c3{fill:#b07d00}.a13e .c4{fill:#c9432c}.a13e .c5{fill:var(--svg-fg,#1c2128)}.a13e .g{fill:var(--svg-muted,#5d6570)}.a13e .a{fill:var(--svg-accent,#0b6e69)}.a13e .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a13e .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a13e .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a13e .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a13e .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a13e .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a13e .k3{stroke:#b07d00;stroke-width:2;fill:none}.a13e .k4{stroke:#c9432c;stroke-width:2;fill:none}.a13e .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a13e .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a13e .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a13e .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a13e .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a13e .h1{stroke:#2f6fd6}.a13e .h2{stroke:#1f8a4c}.a13e .h3{stroke:#b07d00}.a13e .h4{stroke:#c9432c}.a13e .sm{font-size:10px}.a13e .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a13e text{fill:#dde2e7}.a13e .mu{fill:#9aa3ad}.a13e .st{fill:#1c2126;stroke:#353c43}.a13e .ok{fill:#15302e;stroke:#5ec4bc}.a13e .lv{fill:#33280f}.a13e .q{fill:#33280f}.a13e .ln{stroke:#9aa3ad}.a13e .ah{fill:#9aa3ad}.a13e .axis{stroke:#353c43}.a13e .sep{stroke:#353c43}.a13e .null{stroke:#9aa3ad}.a13e .ci{stroke:#dde2e7}.a13e .c5{fill:#dde2e7}.a13e .g{fill:#9aa3ad}.a13e .a{fill:#5ec4bc}.a13e .gl{fill:#3a424a}.a13e .wt{fill:#fff}.a13e .pl{stroke:#9aa3ad}.a13e .ch{fill:#14181c;stroke:#353c43}.a13e .dl{stroke:#5ec4bc}.a13e .hol{fill:#14181c}.a13e .t1{fill:#1a2a45}.a13e .t2{fill:#16301f}.a13e .t3{fill:#33280f}.a13e .t4{fill:#3a1d17}.a13e .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a13e-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a13e-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">Toy: 400 simulations, four options per node</text>
+<text class="b" x="400" y="16">Toy: mean depth by budget</text>
+<rect class="c2" x="218.7" y="34" width="6.6" height="24" rx="3"/>
+<text class="mu" x="0" y="50">depth 1</text>
+<text class="mu" x="231.282" y="50">4 of 4, full</text>
+<rect class="c2" x="208.9" y="64" width="26.3" height="24" rx="3"/>
+<text class="mu" x="0" y="80">depth 2</text>
+<text class="mu" x="241.128" y="80">16 of 16, full</text>
+<rect class="c1" x="178.5" y="94" width="87.0" height="24" rx="3"/>
+<text class="mu" x="0" y="110">depth 3</text>
+<text class="mu" x="271.487" y="110">53 of 64 possible</text>
+<rect class="c1" x="123.5" y="124" width="196.9" height="24" rx="3"/>
+<text class="mu" x="0" y="140">depth 4</text>
+<text class="wt" x="222" y="140" text-anchor="middle">120 of 256 possible</text>
+<rect class="c3" x="94.0" y="154" width="256.0" height="24" rx="3"/>
+<text class="mu" x="0" y="170">depth 5</text>
+<text class="wt" x="222" y="170" text-anchor="middle">156 of 1,024 possible</text>
+<rect class="c1" x="180.2" y="184" width="83.7" height="24" rx="3"/>
+<text class="mu" x="0" y="200">depth 6</text>
+<text class="mu" x="269.846" y="200">51 of 4,096 possible</text>
+<text class="mu" x="0" y="226">Most nodes sit at depths 4 and 5; the mean</text>
+<text class="mu" x="0" y="240">simulation stops 4.4 levels down.</text>
+<path class="axis" d="M440 40V214H650"/>
+<text class="mu" x="434" y="218" text-anchor="end">2</text>
+<path class="sep" d="M440 214.0H650" stroke-dasharray="2 4"/>
+<text class="mu" x="434" y="160" text-anchor="end">4</text>
+<path class="sep" d="M440 156.0H650" stroke-dasharray="2 4"/>
+<text class="mu" x="434" y="102" text-anchor="end">6</text>
+<path class="sep" d="M440 98.0H650" stroke-dasharray="2 4"/>
+<text class="mu" x="434" y="44" text-anchor="end">8</text>
+<path class="sep" d="M440 40.0H650" stroke-dasharray="2 4"/>
+<text class="mu" x="440" y="230" text-anchor="middle">100</text>
+<text class="mu" x="545" y="230" text-anchor="middle">400</text>
+<text class="mu" x="650" y="230" text-anchor="middle">1,600</text>
+<text class="mu" x="545" y="246" text-anchor="middle">simulations (log scale)</text>
+<text class="mu" x="410" y="127" text-anchor="middle" transform="rotate(-90 410 127)">levels</text>
+<path class="k2" d="M440.0 167.6L545.0 115.4L650.0 48.7"/>
+<circle class="c2" cx="440.0" cy="167.6" r="4"/>
+<circle class="c2" cx="545.0" cy="115.4" r="4"/>
+<circle class="c2" cx="650.0" cy="48.7" r="4"/>
+<text class="mu" x="658" y="52.7">3 options</text>
+<path class="k1" d="M440.0 179.2L545.0 144.4L650.0 95.1"/>
+<circle class="c1" cx="440.0" cy="179.2" r="4"/>
+<circle class="c1" cx="545.0" cy="144.4" r="4"/>
+<circle class="c1" cx="650.0" cy="95.1" r="4"/>
+<text class="mu" x="658" y="99.1">4 options</text>
+<path class="k3" d="M440.0 190.8L545.0 158.9L650.0 127.0"/>
+<circle class="c3" cx="440.0" cy="190.8" r="4"/>
+<circle class="c3" cx="545.0" cy="158.9" r="4"/>
+<circle class="c3" cx="650.0" cy="127.0" r="4"/>
+<text class="mu" x="658" y="131">6 options</text>
+<circle class="hol h4" cx="545.0" cy="156.0" r="6"/>
+<text class="tr" x="557" y="185">gorge, four seats: about 4</text>
+<text class="tr" x="557" y="198">(measured in the follow-on)</text>
+<rect class="c2" x="0" y="248" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="258">level full</text>
+<rect class="c1" x="94" y="248" width="12" height="12" rx="2"/>
+<text class="mu" x="114" y="258">level partly grown</text>
+<rect class="c3" x="232.8" y="248" width="12" height="12" rx="2"/>
+<text class="mu" x="252.8" y="258">the widest level</text>
+</svg>

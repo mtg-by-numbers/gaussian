@@ -254,22 +254,21 @@ fn pend_inherent_amount<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     Ok(())
 }
 
-/// O(1) pre-gate for Ring combat trigger checks: true when both the `ce` and
-/// `links` pools have at least one live record (a necessary condition for a
-/// Ring-bearer plus Ring emblem, CR 701.54c).
+/// O(1) pre-gate for Ring combat trigger checks: true when the `ce` pool has
+/// at least one live record (a necessary condition for a Ring-bearer, CR
+/// 701.54c).
 ///
-/// Cost: two free-mask word folds (`none_used`); never scans records. Callers
+/// Cost: one free-mask word fold (`none_used`); never scans records. Callers
 /// that need to confirm an actual Ring emblem follow up with
 /// [`any_ring_emblem`] (done lazily inside [`has_combat_damage`]).
 #[inline]
 pub fn ring_active<G: EmitStore + ?Sized>(g: &mut G) -> bool {
     let r = g.regions();
     !crate::control::step::none_used(r.ce_free, r.ce.len())
-        && !crate::control::step::none_used(r.links_free, r.links.len())
 }
 
-/// Cold path for [`has_combat_damage`]: confirms that both `ce` and `links`
-/// are non-empty and a live Ring emblem exists in the command zone.
+/// Cold path for [`has_combat_damage`]: confirms that `ce` is non-empty and a
+/// seat has a Ring level (its emblem exists).
 #[cold]
 #[inline(never)]
 fn ring_combat_active<G: EmitStore + ?Sized>(g: &mut G) -> bool {
@@ -284,7 +283,7 @@ fn ring_combat_active<G: EmitStore + ?Sized>(g: &mut G) -> bool {
 /// when a non-entered `DeclareAttacker`/`DeclareBlocker` or an undesignated
 /// combat `DamageDealt` needs the Ring check does it evaluate
 /// `ring_active(g) && any_ring_emblem(g)` (the O(1) free-mask check plus, if
-/// both pools are non-empty, one `links` scan), computed at most once per call
+/// `ce` is non-empty, a read of the seat facts), computed at most once per call
 /// and reused for the rest of `rows`.
 pub fn has_combat_damage<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     let mut ring: Option<bool> = None;

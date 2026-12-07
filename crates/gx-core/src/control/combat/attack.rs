@@ -55,6 +55,8 @@ pub mod pc {
     pub const MANA: u16 = 4;
     /// Pay locked attack costs or roll back to the 508.1a undo mark (CR 508.1j).
     pub const PAY: u16 = 5;
+    /// Observe all declared attackers in one closing batch (CR 508.1k, 508.1m, 508.2a).
+    pub const OBSERVE: u16 = 6;
 }
 
 /// Bits of `FrameAttackers.flags`.
@@ -141,7 +143,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let next = if marked || cx.env.derive.prog.has_combat_checks() {
                 pc::TOTAL
             } else {
-                pc::POP
+                pc::OBSERVE
             };
             cx.set_pc(f.at, next)?;
             tap(cx, f.at)?;
@@ -150,8 +152,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
         pc::PAY => {
             if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? {
-                cx.set_pc(f.at, pc::POP)?;
+                cx.set_pc(f.at, pc::OBSERVE)?;
             }
+        }
+        pc::OBSERVE => {
+            cx.set_pc(f.at, pc::POP)?;
+            observe(cx, f.at)?;
         }
         _ => cx.pop()?,
     }
@@ -169,7 +175,7 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let total = checks::declared_attack_cost(cx, &active);
     if checks::is_zero(&total) {
         super::pay::close_if_marked(cx, f, PAY_LAYOUT)?;
-        cx.set_pc(f.at, pc::POP)
+        cx.set_pc(f.at, pc::OBSERVE)
     } else {
         super::pay::store_plan(cx, f, PAY_LAYOUT, total)?;
         cx.set_pc(f.at, pc::MANA)
@@ -528,6 +534,13 @@ fn owes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     required(cx, &field, from, &scan, &mut unless).is_some()
 }
 
+/// Engine point (CR 508.1m, 508.2a): observe each attacker in its own batch
+/// instead of holding attack-trigger observation to the closing batch.
+#[inline]
+fn per_attacker_mutant() -> bool {
+    gx_state::mutant::on("attack-trigger-per-attacker")
+}
+
 fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -557,7 +570,13 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_b(target)
         .with_seat(seat)
         .with_c(u32::from(def) + 1);
-    propose_one(cx, f.at, ev)?;
+    if per_attacker_mutant() {
+        propose_one(cx, f.at, ev)?;
+    } else {
+        let b = cx.batch()?;
+        let ev = Event { batch: b, ..ev };
+        cx.emit_with(&ev, &[])?;
+    }
     Ok(())
 }
 
@@ -574,15 +593,12 @@ fn live_ref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// CR 508.1f: every declared attacker taps, in one batch through `act`,
-/// except one with vigilance (702.20b). When a single creature attacks alone
-/// (CR 506.5), pends exalted triggers (CR 702.83a).
+/// except one with vigilance (702.20b).
 fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
 ) -> Result<(), StepError> {
     let mut k = 0;
-    let mut declared_count = 0usize;
-    let mut lone_obj = 0u32;
     // One pull for the whole batch: nothing is emitted until `propose` (F39).
     super::pull(cx)?;
     for i in 0..super::n_rows(cx.g) {
@@ -593,8 +609,6 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !declared || !super::is(cx.g, &c, combat_role::ATTACKER) {
             continue;
         }
-        declared_count += 1;
-        lone_obj = c.obj;
         let slot = ObjRef::from_u32(c.obj).slot as usize;
         let Some(u) = super::unit(cx, slot) else {
             continue;
@@ -609,8 +623,53 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             k += 1;
         }
     }
-    if declared_count == 1 {
-        let seat = cx.read(at as usize + SEAT, 1) as u8;
+    propose(cx, at, k)?;
+    Ok(())
+}
+
+/// CR 508.1k, 508.1m, 508.2a: observes all declared attackers together in one
+/// closing batch after every attacker is in the attacking state and
+/// characteristics are derived. When a single creature attacks alone
+/// (CR 506.5), pends exalted triggers (CR 702.83a).
+fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<(), StepError> {
+    if cx.read(at as usize + DECLARED, 2) == 0 {
+        return Ok(());
+    }
+    super::pull(cx)?;
+    let seat = cx.read(at as usize + SEAT, 1) as u8;
+    let n = cx.seats();
+    let mut k = 0usize;
+    let mut lone_obj = 0u32;
+    for i in 0..super::n_rows(cx.g) {
+        let Some(c) = super::row(cx.g, i) else {
+            continue;
+        };
+        if c.flags & combat_flag::ENTERED != 0 || !super::is(cx.g, &c, combat_role::ATTACKER) {
+            continue;
+        }
+        let def = super::target_seat(cx, n, c.declared_target).map_or(0, |d| u32::from(d) + 1);
+        let ev = Event::new(K::DeclareAttacker, 0)
+            .with_a(c.obj)
+            .with_b(c.declared_target)
+            .with_seat(seat)
+            .with_c(def);
+        stage(cx, k, ev)?;
+        lone_obj = c.obj;
+        k += 1;
+    }
+    if k == 0 {
+        return Ok(());
+    }
+    if !per_attacker_mutant() {
+        let env = &mut *cx.env;
+        let rows = env.staged.get(..k).unwrap_or(&[]);
+        crate::trigger::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows)
+            .map_err(crate::trigger::step_error)?;
+    }
+    if k == 1 {
         crate::trigger::keyword::exalted_attacks_alone::<J, L, G>(
             cx.g,
             cx.d,
@@ -621,6 +680,5 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         )
         .map_err(crate::trigger::step_error)?;
     }
-    propose(cx, at, k)?;
     Ok(())
 }

@@ -7,6 +7,28 @@
 use super::{ABILITIES, RealBook, types};
 use gx_prog::spell::{Ability, Spell, Timing};
 
+/// Whether some row has an ability any player may activate
+/// (`Program::has_any_player_abilities`).
+pub(super) fn any_player(rows: &[gx_compile::layout::Row]) -> bool {
+    rows.iter()
+        .any(|r| r.abilities.iter().any(|a| a.any_player))
+}
+
+/// Basic land per colour: a basic land whose only mana is that colour (moved
+/// out of [`super::load`] unchanged, the file-length cap).
+pub(super) fn basics(rows: &[gx_compile::layout::Row]) -> [Option<u16>; 5] {
+    let mut basic = [None::<u16>; 5];
+    for (i, r) in rows.iter().enumerate() {
+        if r.types & types::LAND != 0 && r.supertypes & 1 != 0 && r.abilities.len() == 1 {
+            let c = usize::from(r.abilities[0].adds.first().map_or(u8::MAX, |a| a.0));
+            if c < 5 && basic[c].is_none() {
+                basic[c] = u16::try_from(i + 1).ok();
+            }
+        }
+    }
+    basic
+}
+
 impl RealBook {
     pub(super) fn spell_row(&self, card: u16) -> Option<Spell<'_>> {
         let r = self.row(card).filter(|r| r.types & types::LAND == 0)?;
@@ -32,6 +54,7 @@ impl RealBook {
         let a = self.rows.get(k)?.abilities.get(usize::from(i))?;
         let w = self.words.get(k)?.get(usize::from(i))?;
         Some(Ability {
+            any_player: a.any_player,
             cost: a.cost,
             tap: a.tap,
             mana: a.mana,

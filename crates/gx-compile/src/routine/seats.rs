@@ -21,7 +21,7 @@ fn names_player(i: u8, targets: &[Target]) -> bool {
 fn classify_player_set(p: &PlayerSet, multi: &mut usize, player_arms: &mut usize) {
     match p {
         PlayerSet::One(_) => *player_arms += 1,
-        PlayerSet::All | PlayerSet::Opponents(_) => {
+        PlayerSet::All | PlayerSet::Opponents(_) | PlayerSet::OpponentsExcept(_) => {
             *multi += 1;
             *player_arms += 1;
         }
@@ -56,7 +56,7 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
                 Discard::Cards { players, .. } => {
                     classify_player_set(players, multi, player_arms);
                 }
-                Discard::AnyNumber => {}
+                Discard::AnyNumber | Discard::Objects(_) => {}
             },
             Effect::ForEachPlayer(_) => {
                 *multi += 1;
@@ -178,6 +178,7 @@ pub(super) fn each_seat(
         PlayerSet::All => seats::ALL,
         PlayerSet::Opponents(PlayerRef::You) => seats::OPPONENTS,
         PlayerSet::Opponents(_) => return Err("engine:opponents of another player".into()),
+        PlayerSet::OpponentsExcept(x) => return except_seat(*x, alone, t, op),
     };
     let r = t.reg()?;
     if !alone {
@@ -190,6 +191,43 @@ pub(super) fn each_seat(
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_SEAT r{r}, #{code}, #{end}");
+    }
+    if !alone {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    Ok(())
+}
+
+/// Emits `op` for each opponent of the controller except the player `x`
+/// names (CR 102.3, 603.2): the opponents loop, its body skipped at the
+/// seat equal to `x`. `x` is read once, before the loop.
+fn except_seat(
+    x: PlayerRef,
+    alone: bool,
+    t: &mut Text<'_>,
+    op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
+    let skip = player(&x, t)?;
+    let r = t.reg()?;
+    let k = t.reg()?;
+    if !alone {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    let head = t.pc();
+    t.lines.push(String::new());
+    if crate::toggle::on("other-opponents-include-named") {
+        t.lines.push(format!("EQ r{k}, r{r}, #255"));
+    } else {
+        t.lines.push(format!("EQ r{k}, r{r}, {skip}"));
+    }
+    let hole = skip_hole(&mut t.lines, k, true);
+    t.lines.push(op(&format!("r{r}")));
+    let next = t.pc();
+    patch_skips(&mut t.lines, &[hole], next);
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_SEAT r{r}, #{}, #{end}", seats::OPPONENTS);
     }
     if !alone {
         t.lines.push("BATCH_CLOSE".into());

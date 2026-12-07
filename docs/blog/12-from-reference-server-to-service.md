@@ -1,6 +1,6 @@
 # From server to service
 
-The [reference server](11-anatomy-of-a-reference-server.md) plays one game for four
+The [reference server](../hld/17-wire-protocol.md#worked-example-the-life-of-one-answer) plays one game for four
 seats on one machine and forgets it when the process ends. A service has accounts, many
 tables, games that survive a crash, and a history people come back to. One idea carries
 most of the way there; the plan, with every decision and its alternatives, is design
@@ -65,20 +65,21 @@ and the game keeps its old pin.
 
 | Phase | Ships |
 |---|---|
-| 0 Reference (today) | one process, one game, printed tokens |
-| 1 Friends on a LAN | tables created over the wire, stored records, resume by replay |
+| 0 Reference | one process, one game, printed tokens |
+| 1 Friends on a LAN | tables created over the wire, stored records, resume by replay (`create`, `--records` and `resume` exist in `gx-server`) |
 | 2 Invited tables | accounts, a browser client over a WebSocket bridge, clocks |
 | 3 Public lobby | matchmaking, spectators, history, abuse limits |
 | 4 Public service | sharding, several builds side by side, more formats |
 
-Most of this is service work around the engine. Four things need the engine
-itself: the seat view and redaction in the core (for spectators), a program
-linked from deck lists at runtime (for creating games), sessions beyond four
-seats, and a way for a session to apply a concession. A WebSocket transport is
-blocked only by the dependency policy, which a bridge process sidesteps.
+Most of this is service work around the engine. Of the four things that needed the engine itself,
+two are built (the seat view and redaction in the core, and a session applying a concession) and one
+is partly built (game creation over the wire runs over the whole release's program; a program linked
+per game waits on `gx-compile::link`). Sessions beyond four seats are not built. A WebSocket transport
+is blocked only by the dependency policy, which a bridge process sidesteps (18, "Needs engine work",
+checked at 1f5d0c29c).
 
 ## References
 
 - [18: from reference server to production service](../hld/18-production-service.md): the plan, its decisions, estimates and roadmap.
-- [10: intents in, views out](10-wire-protocol-and-clients.md) and [11: anatomy of a reference server](11-anatomy-of-a-reference-server.md).
+- [10: intents in, views out](10-wire-protocol-and-clients.md) and [11: anatomy of a reference server](../hld/17-wire-protocol.md#worked-example-the-life-of-one-answer).
 - [17: sessions and the wire protocol](../hld/17-wire-protocol.md).

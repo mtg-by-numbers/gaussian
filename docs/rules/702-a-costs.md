@@ -11,19 +11,7 @@ or an enters trigger. No keyword here adds a frame: the 601.2b, 601.2f and
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  IR[keyword in IR] --> CO["gx-compile::keyword"]
-  CO --> ALT["alternative-cost cast option<br/>evoke, prowl, overload, morph"]
-  CO --> ADD["additional-cost cast option<br/>buyback, kicker, entwine, replicate,<br/>conspire, splice"]
-  CO --> RED["cost reduction<br/>affinity, offering"]
-  CO --> PAY["payment option<br/>convoke, delve"]
-  ALT & ADD --> B["Cast 601.2b: Choose options"]
-  RED --> F["Cast 601.2f: total cost"]
-  PAY --> H["Cast 601.2h: payment"]
-  ADD --> FL["stack object flags:<br/>kicked, replicate count, buyback"]
-  FL --> R[conditions and triggers read flags]
-```
+![Flow for CR 702 from keyword in IR to conditions and triggers read flags: 11 boxes, coloured steps, decisions and stores.](img/702-a-costs-1.svg)
 
 | Facet | Read | Written |
 |---|---|---|

@@ -1,9 +1,16 @@
-//! `gx-scenario::dsl::words::attach`: `aura`, `equipment`, `equip MANA`,
+//! `gx-scenario::dsl::words::attach`: `aura`, `equipment`, `equip MANA [legendary]`,
 //! `fortification`, `fortify MANA` and `control-enchanted` (CR 303.4, 301.5,
-//! 301.6, 702.6a, 702.67a, 613.1b).
+//! 301.6, 702.6a, 702.6c, 702.6d, 702.67a, 613.1b).
 
 use super::Word;
 use crate::dsl::{Cur, Def, Problem, err, is_mana};
+
+/// An optional target quality on an `equip` word (CR 702.6c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EquipQuality {
+    /// `equip MANA legendary`: targets only a legendary creature you control.
+    Legendary,
+}
 
 /// A def's attachment words.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -12,10 +19,10 @@ pub struct AttachWords {
     /// attachment kind (gx-view `ce::part::attach`, CR 303.4, 301.5, 301.6);
     /// 0 for none.
     pub kind: u8,
-    /// `equip MANA`: an equip ability for that cost (CR 702.6a).
-    pub equip: Option<String>,
-    /// `fortify MANA`: a fortify ability for that cost (CR 702.67a).
-    pub fortify: Option<String>,
+    /// `equip MANA [legendary]`, once per equip ability, in order (CR 702.6a, 702.6c, 702.6d).
+    pub equip: Vec<(String, Option<EquipQuality>)>,
+    /// `fortify MANA`, once per fortify ability, in order (CR 702.67a, 702.67c).
+    pub fortify: Vec<String>,
     /// `control-enchanted`: an Aura's static, "you control enchanted
     /// permanent" (layer 2, CR 613.1b, 303.4m).
     pub control: bool,
@@ -24,7 +31,7 @@ pub struct AttachWords {
 impl AttachWords {
     /// Number of keyword-expanded attachment abilities on this def.
     pub fn ability_count(&self) -> usize {
-        usize::from(self.equip.is_some()) + usize::from(self.fortify.is_some())
+        self.equip.len() + self.fortify.len()
     }
 }
 
@@ -54,7 +61,13 @@ fn equip(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if !is_mana(m) {
         return err(line, format!("bad equip cost {m:?}"));
     }
-    d.attach.equip = Some(m.to_string());
+    let quality = if c.peek_word() == Some("legendary") {
+        let _ = c.word("equip quality")?;
+        Some(EquipQuality::Legendary)
+    } else {
+        None
+    };
+    d.attach.equip.push((m.to_string(), quality));
     Ok(())
 }
 
@@ -64,7 +77,7 @@ fn fortify(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if !is_mana(m) {
         return err(line, format!("bad fortify cost {m:?}"));
     }
-    d.attach.fortify = Some(m.to_string());
+    d.attach.fortify.push(m.to_string());
     Ok(())
 }
 
@@ -77,16 +90,16 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     if a.kind == 1 && d.types & ENCHANTMENT == 0 {
         return err(line, "an aura is an enchantment");
     }
-    if (a.kind == 2 || a.equip.is_some()) && d.types & ARTIFACT == 0 {
+    if (a.kind == 2 || !a.equip.is_empty()) && d.types & ARTIFACT == 0 {
         return err(line, "equipment and equip belong to an artifact");
     }
-    if a.equip.is_some() && a.kind != 2 {
+    if !a.equip.is_empty() && a.kind != 2 {
         return err(line, "equip belongs to equipment");
     }
-    if (a.kind == 3 || a.fortify.is_some()) && d.types & ARTIFACT == 0 {
+    if (a.kind == 3 || !a.fortify.is_empty()) && d.types & ARTIFACT == 0 {
         return err(line, "fortification and fortify belong to an artifact");
     }
-    if a.fortify.is_some() && a.kind != 3 {
+    if !a.fortify.is_empty() && a.kind != 3 {
         return err(line, "fortify belongs to a fortification");
     }
     if a.control && a.kind != 1 {
@@ -115,7 +128,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "equip",
         parse: equip,
-        help: "equip MANA: an equip ability (CR 702.6a)",
+        help: "equip MANA [legendary]: an equip ability, repeatable (CR 702.6a, 702.6c, 702.6d)",
     },
     Word {
         name: "fortification",
@@ -125,6 +138,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "fortify",
         parse: fortify,
-        help: "fortify MANA: a fortify ability (CR 702.67a)",
+        help: "fortify MANA: a fortify ability, repeatable (CR 702.67a, 702.67c)",
     },
 ];

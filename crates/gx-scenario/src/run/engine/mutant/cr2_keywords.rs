@@ -154,7 +154,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AuraAttachesAnywhere, &["701.3b", "702.5", "702.5a"]),
     (M::LethalDamageSurvives, &["701.8b"]),
     (M::MilledCardLost, &["701.17c"]),
-    (M::ShuffleIgnored, &["701.24", "701.24a"]),
     (M::FightLeavesNoDamage, &["701.14", "701.14a", "701.14c"]),
     (M::FightZeroPowerDeals, &["701.14d"]),
     (M::FightDepartedDeals, &["701.14b"]),
@@ -189,6 +188,13 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hook intercepts only a scenario-level `op SHUFFLE`; a real card's
+    // batched shuffle is compiled (`cr_compile_b` `BatchedShuffleDropped`).
+    (
+        M::ShuffleIgnored,
+        &["701.24", "701.24a"],
+        &["shuffle-randomizes-the-library"],
+    ),
     // The hook rewrites only a hand-written explore routine; a real explore
     // card's routine is compiled (`cr_compile_r8` `ExploreLandCounted`).
     (
@@ -374,18 +380,11 @@ impl M {
         }
     }
 
-    /// Clears the "asked" bit of every live echo mark, as if putting the echo
-    /// trigger recorded nothing (CR 702.30a broken).
+    /// Clears the asked fact of every slot, as if putting the echo trigger
+    /// recorded nothing (CR 702.30a broken).
     fn unask_echo<G: Layout>(g: &mut Game<G>) {
-        let r = g.g.regions();
-        for k in 0..r.links.len() {
-            let is_free = r
-                .links_free
-                .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0);
-            if !is_free && r.links[k].link == gx_core::control::activate::ECHO_LINK {
-                r.links[k].value &= !gx_core::act::echo::ASKED;
-            }
+        for w in g.g.regions().facts.iter_mut() {
+            *w = gx_state::facts::put(*w, gx_state::facts::ECHO_ASKED, 0);
         }
     }
 
@@ -614,7 +613,7 @@ impl Hooks for M {
         Ok(())
     }
 
-    fn row(self, _d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
         if self == M::AuraAttachesAnywhere && face.attach == attach::AURA {
             face.enchant = 0;
         }

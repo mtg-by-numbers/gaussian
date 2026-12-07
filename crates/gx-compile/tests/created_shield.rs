@@ -38,6 +38,7 @@ fn spell(body: Vec<Effect>) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: body,
+            divided: None,
         })],
         ..Card::default()
     }
@@ -121,6 +122,7 @@ fn an_abilitys_shield_refuses() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![shield(true)],
+                divided: None,
             },
         }],
         ..Card::default()

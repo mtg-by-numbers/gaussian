@@ -213,6 +213,8 @@ include!("mutant/groups.rs");
 mod ext;
 mod hooks;
 
+pub(super) use hooks::FaceCtx;
+
 impl fmt::Debug for Mutation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, f)

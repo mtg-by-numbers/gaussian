@@ -34,33 +34,7 @@ Terms: [glossary](../glossary.md).
 
 ### Context
 
-```mermaid
-flowchart LR
-  subgraph prog[program]
-    CD[("card definitions")]
-    FI[("filters")]
-    RT[("layer parts")]
-  end
-  subgraph store[store: canonical]
-    OB[("objects")]
-    CR[("CeRecords")]
-    LS[("locked sets")]
-  end
-  subgraph derived[derived: gx-state layout]
-    GN[("generations, dirty bits")]
-    CE[("ce entries")]
-    CH[("chars, one per slot")]
-    SP[("spill pool")]
-  end
-  SC[("Scratch: walk work")]
-  EM["emit"] --> OB & CR & LS & GN
-  DV["gx-view::derive"]
-  CD & FI & RT --> DV
-  OB & CR & LS & GN --> DV
-  SC -.-> DV
-  DV --> CE & CH & SP
-  CH --> IX["indexes"]
-```
+![Where derive sits: program parts and the store feed gx-view::derive, which writes ce entries, chars and the spill pool](img/06-layers-context.svg)
 
 The store holds only canonical rules state: objects with their face state,
 timestamps and the store's `CONTROLLER`, `CeRecord`s and locked sets (D1).
@@ -77,22 +51,7 @@ order between two views.
 
 ### Flow
 
-```mermaid
-flowchart TB
-  RD["read chars"] --> DQ{"inputs dirty?"}
-  DQ -- no --> OUT[("chars entry")]
-  DQ -- yes --> ST{"status only?"}
-  ST -- yes --> SG["copy status bits"] --> OUT
-  ST -- no --> CEU["refresh ce"]
-  CEU --> SEED["seed R"]
-  SEED --> WALK["walk layers over R"]
-  WALK --> DIFF["diff against chars"]
-  DIFF --> GROW{"R grows?"}
-  GROW -- yes --> WALK
-  GROW -- no --> COMMIT["commit, bump generations"]
-  COMMIT --> OUT
-  OUT --> IXR["indexes refresh"]
-```
+![How one chars entry is read: dirty test, status-only shortcut, refresh ce, walk, diff, grow loop, commit](img/06-layers-chars-flow.svg)
 
 A read finds the slot's inputs dirty when `emit` set a layer-input facet since
 the last refresh. Status facets (tapped, attacking, token, phased out) only copy
@@ -127,14 +86,7 @@ events in one frame step share one walk because nothing refreshes until a read.
 
 ### Data
 
-```mermaid
-classDiagram
-  CeRecord "1" --> "1..*" CeEntry : one per layer part
-  CeRecord --> LockedSet : scope
-  CeEntry --> MemberSet : scope
-  CeEntry --> ChEntry : affects
-  ChEntry --> ChSpill : spill chain
-```
+![How the layer records relate: CeRecord, LockedSet, CeEntry, MemberSet, ChEntry, ChSpill](img/06-layers-records.svg)
 
 Store records (canonical, D1):
 
@@ -276,13 +228,7 @@ capacity stall: the game stops with a named error and the gate counts it.
 
 #### Records from a resolution
 
-```mermaid
-flowchart LR
-  R["routine fills s0<br/>FOR_EACH_OBJ, SET_ADD"] --> A["ADD_EFFECT part, obj or s0, eot"]
-  A --> C["one CeAdd: record + locked set copy"]
-  C --> W["layer walk reads the record's parts"]
-  C --> E["cleanup: ce::watch ends it (514.2)"]
-```
+![From a resolving routine to a CeAdd record, the layer walk and the cleanup that ends it](img/06-layers-resolution.svg)
 
 `ADD_EFFECT` (`gx-core::exec::effect`) stages one `CeAdd`. Its parts are the
 running routine's part list from the op's first part to the next gap
@@ -319,17 +265,7 @@ restrictions and the attack requirement; bit 0 of the signature's `spare`
 byte is "does not untap during its controller's untap step"
 (`gx_view::chars::cant_untap`, CR 502.3).
 
-```mermaid
-flowchart TB
-  S1a["1a copy"] --> S1b["1b face-down"]
-  S1b --> CV(["copiable values"])
-  CV --> S2["2 control"] --> S3["3 text"] --> S4["4 types"] --> S5["5 colours"]
-  S5 --> S6["6 abilities"]
-  S6 --> S7a["7a CDA P/T"] --> S7b["7b set P/T"] --> S7c["7c modify P/T"] --> S7d["7d switch"]
-  S7d --> SG["signature rebuild"]
-  S6 -.->|statics now exist| LV{{"live set"}}
-  LV -.-> S7a
-```
+![The layer order from sublayer 1a to the signature rebuild, with the live set loop](img/06-layers-sublayers.svg)
 
 Copy exceptions apply in 1a (707.9) and face-down profiles in 1b (708.2);
 their result is the copiable values (613.2c). Layer 6 applies grants, removals
@@ -433,21 +369,7 @@ phased-out object, which is the same object when it phases in.
 
 **Dependency candidates and the order of one layer (target design).**
 
-```mermaid
-flowchart TB
-  P["pair A, B"] --> C1{"same CDA class?"}
-  C1 -- no --> I["independent"]
-  C1 -- yes --> C2{"B writes A's reads?"}
-  C2 -- no --> I
-  C2 -- yes --> T["trial-apply B"]
-  T --> C3{"A changed?"}
-  C3 -- no --> I
-  C3 -- yes --> E["edge: A waits"]
-  E --> G[("layer graph")] --> SCC["Tarjan SCC"]
-  SCC --> K["pick earliest ready"]
-  K --> R2["re-trial candidates"]
-  R2 --> K
-```
+![How two CDA effects are ordered: same class test, trial-apply, edge, Tarjan SCC, earliest ready](img/06-layers-dependency.svg)
 
 This is the target CR 613.8 dependency-ordering design (built for layer 2's
 control effects, layer 4's type and subtype effects, layer 5's colour effects,
@@ -491,18 +413,7 @@ membership change (613.8a(b)). Clusters are empty on most boards.
 
 #### Static scopes
 
-```mermaid
-flowchart LR
-  O["slot o in R"] --> Z{"battlefield, not phased, not the source if other?"}
-  Z -- no --> OUT["not a member"]
-  Z -- yes --> T{"card type, controller relation"}
-  T -- no --> OUT
-  T -- yes --> Q{"part has a program filter?"}
-  Q -- no --> IN["member"]:::key
-  Q -- yes --> PF{"filter test over o's chars entry"}
-  PF -- no --> OUT
-  PF -- yes --> IN
-```
+![The membership test for one slot against a static scope](img/06-layers-membership.svg)
 
 A static's scope is the five tests of `Part::filter` (the source only, the
 attached object, one of some card types, the controller relation and "other").
@@ -559,16 +470,7 @@ entries or keyword counters in one layer, where order can change a result;
 otherwise the order is slot order, and the blob records it the same way. 613.7n
 puts an object's own statics before the resolving effect that set it.
 
-```mermaid
-stateDiagram-v2
-  [*] --> Pending: written or found live
-  Pending --> Active: first layer reached
-  Active --> Active: walk re-runs
-  Active --> Ended: CeEnd
-  Active --> Dormant: ability absent
-  Dormant --> Active: ability returns
-  Ended --> [*]
-```
+![Life of a layer record: pending, active, dormant, ended](img/06-layers-timestamps.svg)
 
 A `CeRecord` is pending once written (611.2), a static once found live (611.3);
 the first layer of the walk that reaches it makes it active and fixes a locked
@@ -737,6 +639,32 @@ with `n` over the starting life total the seat facts record (`START_LIFE`,
 `gx_state::facts`, CR 611.3a, 119.1, 103.4), so both carry `FULL_WALK` and both re-walk
 `chars` when the seat's `LIFE` facet moves.
 
+### Worked example: six effects on one creature
+
+An invented 1/1 flyer, worked by hand from CR 613 and 113.10 (not measured); the grant-then-loss half is
+exercised by `scenarios/113/a-real-granted-ability-and-a-later-loss-of-all-abilities.scn`. The walk runs
+layer by layer across the objects being refreshed, in the order of "Layers and sublayers" above.
+
+<details>
+<summary>Full table: the example, layer by layer, 8 rows</summary>
+
+| Layer | What applies | The object after it |
+|---|---|---|
+| 0 | the printed face | 1/1, flying |
+| 1a | copy effect (ts 1) | 3/3, vigilance, a trigger (flying is replaced) |
+| 6 | grant (ts 2): a trigger | 3/3, vigilance, own trigger, granted trigger |
+| 6 | loses all abilities (ts 3) | 3/3, no abilities (grant dropped, 113.10b) |
+| 6 | gains haste (ts 4) | 3/3, haste only (later than the loss, 113.10c) |
+| 7b | set base P/T 0/1 (ts 5) | 0/1, haste |
+| 7c | other creatures +1/+1 (ts 0) | 1/2, haste |
+| 7c | one +1/+1 counter | 2/3, haste |
+
+</details>
+
+The copy replaces the printed values, so the flying is gone. "Loses all abilities" removes everything before it,
+including the granted trigger; the haste granted later stays. A set-base effect in 7b runs before a bonus in 7c
+even though the bonus is older.
+
 ### Read-sets and write-sets
 
 <details>
@@ -759,17 +687,7 @@ with `n` over the starting life total the seat facts record (`START_LIFE`,
 
 ### Incremental behaviour
 
-```mermaid
-flowchart LR
-  E[("event write-set")] --> X{"meets inputs?"}
-  X -- no --> K["one AND"]
-  X -- yes --> S["seed R"]
-  S --> W["walk R"]
-  W --> D["diff fields"]
-  D --> Y{"new members?"}
-  Y -- yes --> S
-  Y -- no --> C["commit, bump generations"]
-```
+![The incremental refresh loop: input test, seed, walk, diff, new members](img/06-layers-incremental.svg)
 
 "Inputs" are the `ReadIndex` and `CHAR_INPUTS`; when the write-set meets
 neither, `chars` is untouched at the cost of one AND. After a commit, the views
@@ -917,13 +835,7 @@ statics, a CDA working in every zone, and plain and locked records.
 the new entry list beside the old one and compares them in walk order
 (`ce/delta.rs`). The header's flags then say how much `chars` must walk.
 
-```mermaid
-flowchart TD
-  N["new list beside the old"] --> D{"compare in walk order"}
-  D -->|same entries| K["no flag: chars walks nothing new"]
-  D -->|"only statics added or gone"| R["narrow: reach goes to the delta set"]
-  D -->|"a record added, a record, control or<br/>non-CDA full-walk entry gone, order unclear"| W["wide: chars walks every slot"]
-```
+![How a new ce list is compared with the old one to choose no flag, narrow or wide](img/06-layers-dirty-bits.svg)
 
 A **narrow** diff covers statics that were added, or removed statics (no record) that change
 no control, remove no abilities, copy nothing and carry no `full_walk`
@@ -1007,14 +919,7 @@ count in real decks is small and is measured.
 it so the folds that depend on control (summoning sickness and its clear at
 turn begin, removal from combat) see it.
 
-```mermaid
-flowchart LR
-  B[any batch] --> C{"sba::check:<br/>ce CONTROLS bit?"}
-  C -- clear --> S[state-based gather]
-  C -- set --> W["walk used slots:<br/>chars controller != store?"]
-  W --> E["one batch of ControlChange<br/>(fold: SICK, out of combat, ctl_base)"]
-  E --> S
-```
+![The control sweep before a state-based check](img/06-layers-control-sweep.svg)
 
 - Where: `gx-core::control::follow::sync`, at the top of `sba::check`, so it
   runs at every 117.5 hook and at the cleanup's 514.3a check: after every
@@ -1126,6 +1031,15 @@ within one store.
   loop; `chars/copy.rs`; `ce::part::layer::built` lists `L1A`). Sublayer 1b
   is not a part entry: face-down profiles are the store's own (11). Layer 3 and the
   player layer are not built (`ce::part::layer`).
+- **Power and toughness are `i16` (layer 7, CR 613.4, 122.1).** `chars` holds
+  both as `i16` (`ch-entry` layout), and the counter step clamps the sum to
+  `i16::MIN..=i16::MAX` (`gx-view/src/chars/members.rs`, `counter_pt`); the
+  counters themselves count on to `0xFF_FFFF`. A game that reaches the bound
+  (a creature near 32767 after repeated "put X +1/+1 counters on it, where X is
+  its power" activations) is past any real result, so the engine keeps the
+  type and the follower comparison excludes such a game as `i16-bound`
+  (`tools/xengine/parity/parity.py`, #3015) instead of counting it as a
+  difference.
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
   filters that depend on same-layer writes — layer-7 P/T compares (see
   [Static scopes](#static-scopes)) — remain refused at compile time until the
@@ -1133,13 +1047,7 @@ within one store.
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "Layers ordered by dependency, of 10"
-  x-axis ["gaussian", "phase.rs", "Forge", "XMage", "gorge"]
-  y-axis "layers" 0 --> 10
-  bar [10, 8, 7, 4, 2]
-```
+![Layers ordered by dependency in each engine, gaussian highlighted.](img/06-layers-ordered.svg)
 
 Layers and sublayers counted: 1a, 2, 3, 4, 5, 6, 7a, 7b, 7c, 7d (the ten that
 can hold two effects). phase.rs omits colour and switch
@@ -1148,13 +1056,7 @@ Forge omits colour, modify and switch
 ([`CONTINUOUS_LAYERS_WITH_DEPENDENCY`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/staticability/StaticAbilityLayer.java#L47));
 XMage orders layers 3 to 6; gorge orders layers 4 and 6.
 
-```mermaid
-xychart-beta
-  title "gorge coverage: rows that follow, percent"
-  x-axis ["604", "611", "612", "613"]
-  y-axis "percent" 0 --> 100
-  bar [75, 69, 45, 54]
-```
+![gorge rows by layer rule group, coloured by status.](img/06-gorge-layer-groups.svg)
 
 | Group | Rows | Follow |
 |---|---:|---:|

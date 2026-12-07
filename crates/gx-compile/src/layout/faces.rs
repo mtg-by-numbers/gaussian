@@ -3,6 +3,8 @@
 use gx_ir::card::{Card, Layout};
 
 use super::{Row, compile, fused, identity_of, types};
+use crate::case::CaseBar;
+use crate::class::ClassBar;
 use crate::filter::{Refusal, Subtypes};
 
 /// Compiles every face of one card with [`compile`], in face order; a face
@@ -11,7 +13,8 @@ use crate::filter::{Refusal, Subtypes};
 /// mana value (the engine reads the front's for a transformed permanent,
 /// CR 712.6d). One face gives `vec![compile(face, st)?]`.
 ///
-/// An Adventure's inset (face 1) is an instant or sorcery (CR 716.1). A split
+/// An Adventure's or an Omen's inset (face 1) is an instant or sorcery (CR
+/// 716.1, 721.1). A split
 /// card's faces are `[combined, left, right]` (CR 709.4): fuse and aftermath
 /// are face-0 facts, so they leave the halves before they compile and face 0's
 /// `split` byte carries them ([`fused`]); with fuse face 0 is the fused spell.
@@ -31,12 +34,19 @@ pub fn compile_card(faces: &[&Card], layout: Layout, st: &Subtypes) -> Result<Ve
         .iter()
         .map(|c| compile(c, st))
         .collect::<Result<Vec<_>, _>>()?;
-    if layout == Layout::Adventure
+    // CR 716.1, 721.1: an Adventure's or an Omen's inset is an instant or sorcery.
+    let inset = matches!(layout, Layout::Adventure | Layout::Omen);
+    if inset
         && rows
             .get(1)
             .is_some_and(|r| r.types & (types::INSTANT | types::SORCERY) == 0 || r.ops.is_empty())
     {
-        return Err("compile:adventure inset".into());
+        return Err(if layout == Layout::Omen {
+            "compile:omen inset"
+        } else {
+            "compile:adventure inset"
+        }
+        .into());
     }
     if layout == Layout::Adventure
         && rows.len() > 1
@@ -56,4 +66,27 @@ pub fn compile_card(faces: &[&Card], layout: Layout, st: &Subtypes) -> Result<Ve
         rows[0].split = byte;
     }
     Ok(rows)
+}
+
+/// Compiles a lowered card's faces with its Class level bars or Case marks
+/// (CR 717.2a, 720.3a, 720.3c).
+///
+/// Mirrors `gx-bench/src/real/rows.rs::compile_row` for single-face Case and
+/// Class cards, falling back to [`compile_card`] otherwise.
+pub fn compile_lowered(
+    faces: &[&Card],
+    layout: Layout,
+    levels: &[ClassBar],
+    case: Option<CaseBar>,
+    st: &Subtypes,
+) -> Result<Vec<Row>, Refusal> {
+    if let [face] = faces {
+        if let Some(m) = case {
+            return crate::case::compile_case(face, m, st).map(|(row, _)| vec![row]);
+        }
+        if !levels.is_empty() {
+            return crate::class::compile_class(face, levels, st).map(|row| vec![row]);
+        }
+    }
+    compile_card(faces, layout, st)
 }

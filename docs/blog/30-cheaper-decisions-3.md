@@ -1,20 +1,53 @@
 # Cheaper decisions, same games, part 3
 
-[Part 2](27-cheaper-decisions-2.md) ended with the search seat 5.68% and then 6.97% cheaper,
-measured at `81a3d865b` and `06ddde5af`, and two local prototypes that pointed further. Four
-more exact cuts have merged since: two on the search seat, two on a decision of the two-seat
-R/G mirror. Each leaves every game as it was. This page gives each cut, what it skips, why the
-games stay the same, its number and the conditions that number was taken under, and the one cut
-that was left out.
+*Building a bot · part 13 of 14 · Cheaper decisions, same games, part 3 of 3*
+
+A bot that searches plays the same game thousands of times in its head before it moves, so
+every instruction the engine spends on a decision is paid again and again. This series is
+about making those decisions cheaper without changing a single game. Since part 2, four more
+such cuts have merged: two make the search seat 7 to 8% cheaper each, and two make an
+ordinary decision about 2% and 6% cheaper (measured at `064db006a`, `fd337ac47`,
+`7bcc9a9b5` and `b91383edc`, each cut's own base). Not one game came out differently.
+
+> **The short version**
+>
+> - **Four exact cuts merged.** An exact cut skips work while every game stays move for move
+>   what it was, checked by hashing whole games before and after.
+> - **The biggest wins came from not asking questions with one answer** and from not
+>   re-reading parts of the board that nothing could have changed.
+> - **On the same two seeds, the two search-seat cuts together took 23.5% off** the search's
+>   instructions (measured at `064db006a` and `fd337ac47`).
+> - **The cuts are never added into one running total:** each is measured against its own
+>   base, and between bases other merges can change the games themselves.
+> - **One tempting cut was left out,** because nobody could show it keeps the games the same.
+
+*Previously in this series: [part 2](27-cheaper-decisions-2.md) ended with the search seat
+5.68% and then 6.97% cheaper (measured at `81a3d865b` and `06ddde5af`), and two local
+prototypes that pointed further.*
 
 ![Each exact cut on its own measure and base: the search seat 5.68% and 6.97% lower in part 2, then 8.44% with #2592 and 7.43% with #2620; a decision of the R/G mirror 1.78% lower with #2630 and 6.08% with #2643.](img/30-cuts.svg)
 
 Each bar is one cut, read on the measure it was taken with and against its own base. The bars
-are not added: the bases and seeds differ, and between bases the games can differ too ([section 5](#5-two-cuts-in-sequence-and-no-running-total)).
+are not added: the bases and seeds differ, and between bases the games can differ too
+([section 5](#5-two-cuts-in-sequence-and-no-running-total)).
 
 <div class="stats"><a class="stat" href="#2-play-permits-by-reference-and-one-code-points-2592"><span class="stat-q">The search seat, #2592</span><span class="stat-v">&minus;8.44%</span><span class="stat-u">89.130 G to 81.603 G instructions, seeds 331 and 332</span><span class="stat-c">Callgrind, measured at 064db006a</span></a><a class="stat" href="#3-a-removal-of-all-abilities-walks-what-it-reaches-2620"><span class="stat-q">The search seat, #2620</span><span class="stat-v">&minus;7.43%</span><span class="stat-u">183.796 G to 170.142 G instructions, seeds 331 to 334</span><span class="stat-c">Callgrind, measured at fd337ac47</span></a><a class="stat" href="#4-two-cuts-on-a-decision-of-the-rg-mirror-2630-2643"><span class="stat-q">A decision, R/G mirror, #2643</span><span class="stat-v">&minus;6.08%</span><span class="stat-u">15,030.5 to 14,116.3 instructions a decision</span><span class="stat-c">perf stat, 1,600 games, measured at b91383edc</span></a><a class="stat" href="#how-the-numbers-were-taken"><span class="stat-q">Games any cut changed</span><span class="stat-v">0</span><span class="stat-u">32 of 32 search games per cut, 1,600 of 1,600 mirror games</span><span class="stat-c">per-game hashes and row hashes equal</span></a></div>
 
 ### How the numbers were taken
+
+Two workloads carry every number on this page. The **search seat** is the tree-search bot
+playing four-seat games against three copies of a simple scripted bot, `hbot`; its cost is
+the instructions spent inside the search, counted exactly with Callgrind. **A decision** is
+part 1's measure: a two-seat mirror match of red-green decks with random play, counted with
+`perf stat` and divided by the number of decisions. "The same game" means what
+[part 1](23-cheaper-decisions.md) defined: every decision posed and answered, the winner and
+the final board all identical, which a hash over each game checks.
+
+Nothing was measured again for this page: every number comes from a pull request body or the
+search-seat notes, with its measure, workload and base commit.
+
+<details>
+<summary>Engineering notes: workloads, hashes and bases</summary>
 
 Every number is taken from a pull request body or from the logs and notes of the search-seat
 work, with its measure, workload and base commit. Nothing was measured again for this page.
@@ -37,7 +70,20 @@ work, with its measure, workload and base commit. Nothing was measured again for
 - **Same mirror games:** a hash over all 1,600 result rows, the `commit` field removed. Each row
   holds its game's own hash.
 
+</details>
+
 ## 1. What merged since part 2
+
+Four pull requests, in order: two on the search seat (#2592 and #2620) and two on an ordinary
+decision of the mirror match (#2630 and #2643). Each one leaves every game as it was.
+
+A fifth search change merged in the same days, resume inside held worlds (#2645). It is exact
+only against the same search with held worlds switched on, and holding worlds itself changes
+how the seat plays, so it does not make today's default any cheaper.
+[Held worlds](28-held-worlds.md) tells that story.
+
+<details>
+<summary>Engineering notes: the four pull requests, their merge commits and bases</summary>
 
 | Pull request | Merged as | What it skips | Measure | Change |
 |---|---|---|---|--:|
@@ -46,14 +92,45 @@ work, with its measure, workload and base commit. Nothing was measured again for
 | [#2630](https://github.com/mtg-by-numbers/gaussian/pull/2630) | `8452ea56d` | reading a sorcery-timed spell in a shut window | a mirror decision | &minus;1.78% |
 | [#2643](https://github.com/mtg-by-numbers/gaussian/pull/2643) | `df5db48c1` | walking every slot when an effect record comes or goes | a mirror decision | &minus;6.08% |
 
-The bases are `064db006a`, `fd337ac47`, `7bcc9a9b5` and `b91383edc`, in that order. One more
-search change merged in the same days, resume inside held worlds
-([#2645](https://github.com/mtg-by-numbers/gaussian/pull/2645)). It is exact against the same
-search with held worlds, but holding worlds itself changes play, so it does not make today's
-default cheaper. [Held worlds](28-held-worlds.md#4-what-it-costs) gives its cost and
+The bases are `064db006a`, `fd337ac47`, `7bcc9a9b5` and `b91383edc`, in that order. The fifth
+change is [#2645](https://github.com/mtg-by-numbers/gaussian/pull/2645). It is exact against
+the same search with held worlds, but holding worlds itself changes play, so it does not make
+today's default cheaper. [Held worlds](28-held-worlds.md#4-what-it-costs) gives its cost and
 [why it is exact](28-held-worlds.md#why-it-is-exact).
 
+</details>
+
 ## 2. Play permits by reference, and one-code points (#2592)
+
+Part 2 tried two ideas as local prototypes. #2592 brings both to main, and together they cut
+the search seat's instructions by 8.44% (seeds 331 and 332, Callgrind, measured at
+`064db006a`).
+
+**Stop copying a rule the program already holds.** Some decks have a *play permit*: a rule
+that lets a player play a card from somewhere other than their hand, say the top of their
+library. Each time the engine listed what a player could do, it zeroed and filled a whole
+array of filter rules for such a deck, and later copied rules out of it. Now it keeps a small
+note (which card, which face, which rule) and reads the rule from the card program, which never changes during a game.
+Same input, same answer, much less copying. This is about 3.7 points of the 8.44.
+
+**Don't ask a question with only one possible answer.** At each point in its tree, the search
+normally makes a scratch copy of the game and asks its rollout policy what to do there. But
+when the list of options holds just one real choice, besides mana abilities, the answer is
+already fixed. The new code skips the copy and the ask, and keeps the one side effect the ask
+used to have. This is about 4.7 points.
+
+<figure class="strip"><ol>
+<li><b>A point in the tree</b><span>not a declaration</span></li>
+<li class="hi"><b>One option left?</b><span>one code, setting aside mana abilities</span></li>
+<li class="off"><b>Copy and ask: skipped</b><span>no answer could change the choice</span></li>
+<li><b>Characteristics still read</b><span>the ask's one side effect is kept</span></li>
+</ol></figure>
+
+With #2592, the questions the search sent to its policy fell by more than half: from
+452,069 to 188,365 over the two runs (Callgrind call counts, measured at `064db006a`).
+
+<details>
+<summary>Engineering notes: #2592 in detail</summary>
 
 Part 2 measured both as local prototypes
 ([section 5](27-cheaper-decisions-2.md#5-how-far-exact-changes-go)). #2592 ports them to main.
@@ -82,13 +159,59 @@ Part 2 measured both as local prototypes
   from the program, and a one-code point asks nothing; the second fails with the change forced
   off (14 asks).
 
+</details>
+
+### The cut that was left out
+
+The same idea seems to apply one level up. Most searches, 2,759 of 3,753 (measured at
+`81a3d865b`), have only one option at the very top, the root. Yet each still deals a guessed
+world for the hidden cards and asks there, about 0.77% of the search seat's instructions
+(measured at `81a3d865b`).
+
+Skipping that would mean asking on the real board instead of a redealt one, and nobody showed
+the answer is always the same. A cut that cannot be shown exact does not go in.
+
+<details>
+<summary>Engineering notes: the one-candidate root</summary>
+
 **Left out: a one-candidate root without a world.** At `81a3d865b`, 2,759 of 3,753 searches had
 one candidate at the root, and together they cost about 0.77% of the search seat's instructions,
 measured at `81a3d865b`. Each still builds world 0 and asks there. Skipping the world means
 asking on the real board instead of a redealt one, and that was not shown to give the same
 answer, so it is not in #2592.
 
+</details>
+
 ## 3. A removal of all abilities walks what it reaches (#2620)
+
+Some effects strip every ability from a creature: think of an enchantment that turns a
+creature into a vanilla body. When such an effect is live, the engine must recompute
+characteristics carefully, because whether another static ability applies at all depends on
+whether its source still has abilities (CR 613.6).
+
+The engine's answer was blunt. While any such effect lasted, every refresh of the
+characteristics view, the engine's cached answer to "what is each object right now", walked
+every slot in the object table: every card in every hand, library and graveyard, on every
+refresh, not only when the effect came or went.
+
+![A schematic of the refresh while an effect that removes all abilities is live: before #2620 every slot in every zone is walked; with #2620 only the battlefield, each effect's source, attached objects and locked or named objects are.](img/30-reach.svg)
+
+Pull request #2620 gives the refresh a precise reach. It walks the battlefield, plus every object an active
+effect actually touches: each effect's source wherever it is, what that source is attached to,
+and the objects a resolved effect locked in or named. Everything else is skipped.
+
+**Why that is safe.** A static ability that filters what it affects only ever reaches objects
+on the battlefield (CR 611.3a), and the compiler refuses one that reaches any other zone. So a
+card in a library that no effect names cannot have changed, and what the view already holds
+for it is what a full walk would compute. A check of every card in the pinned card data backs
+it up: of the 37 compiled cards that remove all abilities, none reaches off the battlefield.
+
+**How big.** 7.43% off the search seat over seeds 331 to 334 (Callgrind, measured at
+`fd337ac47`), but the gain lands only where the games play such an effect: seed 331 dropped
+19.5% and seed 332 12.5%, while seeds 333 and 334 barely moved.
+
+<details>
+<summary>Engineering notes: #2620 in detail</summary>
 
 While any effect that removes all abilities was live, every `chars` refresh walked every slot
 below the high-water mark: the header bit for such a removal sat in the set that widens a
@@ -123,6 +246,10 @@ walked abilities (CR 613.6), and a source left unwalked would read its committed
   characteristic-defining ability that works in every zone and a self layer-4 static. After
   every step the incremental `chars` equals a rebuild from zero, and a library slot nothing
   reaches is never walked. Turning `Reached` off fails `ce_widen_sets`.
+- **The figure** is a schematic: slot counts per zone are drawn for illustration, not taken
+  from a game.
+
+</details>
 
 <details>
 <summary>Full numbers: #2620 by seed, 5 rows</summary>
@@ -145,10 +272,50 @@ The whole process, the three `hbot` seats and card loading included, fell from 4
 
 ## 4. Two cuts on a decision of the R/G mirror (#2630, #2643)
 
+The other two cuts target an ordinary decision rather than the search, measured on the
+two-seat red-green mirror. Both belong to the long-running effort to make a decision cheaper
+(issue #2184).
+
+### A shut window refuses a sorcery-speed spell first (#2630)
+
+Most of the time a player cannot cast a sorcery: it is someone else's turn, or the stack is
+not empty. The engine already knew that, but it found out late, after reading the spell and
+running several other checks. Now each card face carries one precomputed flag, "this is a
+sorcery-speed spell with no flash", and when the window is shut the face is turned away before
+any of that reading happens. A small extra saving: the real-game chooser now reuses one list
+buffer instead of zeroing a 2 KB array at every decision.
+
+The result is modest, 1.78% fewer instructions a decision (measured at `7bcc9a9b5`), and the
+synthetic benchmarks that have no such cards pay about 15 instructions a listing for the
+earlier check.
+
+### A narrow refresh for continuous-effect records (#2643)
+
+While measuring, #2630 also counted the mirror's refreshes and found a lopsided split.
+
+![Two bars: about 5% of refreshes are wide but they walk about 91% of all slots walked; a record that comes or goes makes a refresh wide.](img/30-wide.svg)
+
+A *wide* refresh walks every slot; a narrow one walks only what moved. Wide refreshes are
+rare, about one in twenty, but they do about nine tenths of the walking. And what makes one
+wide on this mirror is mundane: a continuous effect that starts or stops, like a creature
+pumped "until end of turn" and the pump wearing off at cleanup.
+
+Pull request #2643 is that lever. When an effect record is added or removed, the refresh now visits only
+the objects that record could reach: the members of a locked set, the one object it names, or
+whatever its static ability covers. Anything riskier still goes wide: a removed record with a
+locked set, or one that changes control, removes abilities, copies an object or counts things.
+
+The result: 6.08% fewer instructions a decision (measured at `b91383edc`), and 7.78% on the
+commander-game benchmark (measured at `dbf7fefe5`). The plain real-game benchmark did not
+move, as its game makes no such record. Every one of the 1,600 mirror games was unchanged.
+
+<details>
+<summary>Engineering notes: #2630 and #2643 in detail</summary>
+
 Both are part of issue [#2184](https://github.com/mtg-by-numbers/gaussian/issues/2184) and use
 part 1's measure.
 
-### A shut window refuses a sorcery-timed face first (#2630)
+**#2630, a shut window refuses a sorcery-timed face first.**
 
 - **What it cut.** A face now carries `sorcery_timed`: its spell has sorcery timing and the face
   has no printed flash (CR 307.5, 117.1a, 702.8a). The real-card book sets it once per row; every
@@ -166,11 +333,10 @@ part 1's measure.
   listing for the earlier face read, `legal@8` +0.75%.
 - **Same games.** The 1,600 rows hash the same, `539581e42e82e7e7`, before and after.
 
-### A narrow refresh for continuous-effect records (#2643)
-
-#2630's body counted the refreshes of the mirror: a refresh that goes wide is about 5% of
-refreshes and about 91% of the slots walked, and a record that comes or goes, an "until end of
-turn" effect and its end at cleanup, makes it wide. #2643 is that lever.
+**#2643, a narrow refresh for continuous-effect records.** #2630's body counted the refreshes
+of the mirror: a refresh that goes wide is about 5% of refreshes and about 91% of the slots
+walked, and a record that comes or goes, an "until end of turn" effect and its end at cleanup,
+makes it wide. #2643 is that lever.
 
 - **What it cut.** Each record entry carries a hash of its record, so a record changed in place
   shows as one entry gone and one come. An added or removed record now puts only its reach into
@@ -193,20 +359,64 @@ turn" effect and its end at cleanup, makes it wide. #2643 is that lever.
 
 No search-seat run was made for #2630 or #2643, so their effect on the search seat is not known.
 
+</details>
+
 ## 5. Two cuts in sequence, and no running total
+
+It is tempting to multiply all these percentages into one grand figure. We don't, because
+each cut's before and after share one base commit and one set of games, and between bases
+other merges can change how the games play. They did: seed 331's games at `81a3d865b` are not
+the same games as at `064db006a`.
+
+There is one place where two cuts can honestly be chained. The 16 games of seeds 331 to 334
+hash the same at #2592's base and at #2620's base, so nothing in between changed those games.
+On seeds 331 and 332, then, the two cuts read in sequence:
+
+![A waterfall on seeds 331 and 332: 89.130 G before #2592, minus 7.527 G for #2592, plus 0.189 G from other merges, minus 13.631 G for #2620, ending at 68.161 G: minus 23.5% over both cuts.](img/30-sequence.svg)
+
+From 89.130 G instructions before #2592 (measured at `064db006a`) to 68.161 G with #2620
+(measured at `fd337ac47`): 23.5% less. The other merges in between added a sliver, 0.189 G,
+and that sliver is already inside the 23.5%.
+
+<details>
+<summary>Engineering notes: reading the two cuts in sequence</summary>
 
 Each cut's two counts share one base and one set of games. Between bases, other merges can
 change play, and did: the per-game hashes of seed 331 at `81a3d865b` are not the ones at
 `064db006a`. So part 2's cuts and these are not multiplied into one figure.
 
-#2592 and #2620 can be read in sequence on seeds 331 and 332. The 16 games of seeds 331 to 334
+Pull request #2592 and #2620 can be read in sequence on seeds 331 and 332. The 16 games of seeds 331 to 334
 hash the same on `064db006a` and on `fd337ac47`, so the merges between those commits changed no
 game there. On those two seeds the search seat went from 89.130 G instructions before #2592,
 measured at `064db006a`, to 68.161 G with #2620, measured at `fd337ac47`: &minus;23.5%. The
 merges in between added 0.189 G (81.603 G with #2592 at `064db006a`, 81.792 G at `fd337ac47`),
 which is inside that figure.
 
-## 6. Where it lives
+The waterfall's steps are differences of these totals: #2592 takes 89.130 &minus; 81.603 =
+7.527 G, the merges add 81.792 &minus; 81.603 = 0.189 G, and #2620 takes 81.792 &minus; 68.161
+= 13.631 G. 81.792 G and 68.161 G are also the sums of seeds 331 and 332 in the #2620 table
+(48.461 + 33.331 and 39.003 + 29.158).
+
+</details>
+
+## What it means, and what's next
+
+Three lessons run through these four cuts.
+
+- **Skip what cannot change, and name every input.** Three of the four are the same move:
+  find work whose inputs did not move, list every input, and prove the list is complete. The
+  proofs lean on the rules themselves, like "a filtered static only reaches the battlefield".
+- **A fixed answer needs no question,** as long as the question's side effects are kept.
+- **Measure where the work goes before cutting.** #2643 exists because #2630 counted
+  refreshes and found one in twenty doing nine tenths of the walking.
+
+What is still open: neither mirror cut was run on the search seat, so their effect there is
+not known, and the one-option root stays unskipped until someone can show it is exact.
+
+## Engineering notes
+
+<details>
+<summary>Engineering notes: where it lives</summary>
 
 Paths at `65c4237bb`, under `crates/` unless said.
 
@@ -220,6 +430,8 @@ Paths at `65c4237bb`, under `crates/` unless said.
   refusal (#2630).
 - `gx-view/src/ce/delta.rs` and `gx-view/src/ce/sum.rs`: narrow record diffs and the checksum
   (#2643).
+
+</details>
 
 ## References
 

@@ -2,7 +2,7 @@
 //!
 //! | Operation | Lowers to |
 //! |---|---|
-//! | `Search` of one choice of up to or exactly N constant cards from your library, searched by you | `Library::Search` (`UpTo(n)`: `max n`, not exact; `Exactly(n)`: exact) |
+//! | `Search` of one choice of up to or exactly N constant cards from your library, searched by you | `Library::Search` (`UpTo(n)`: `max n`, not exact; `Exactly(n)`: exact; `AnyNumber`: `max 255`, not exact, CR 701.23a, 701.23b) |
 //! | `Shuffle` of players, excluding none | `Library::Shuffle` |
 //! | `Scry` or `Surveil` of a constant 0 to 6 for you | `Library::Scry`, `Library::Surveil` |
 //! | `Move` of `Selected(0)` onto the battlefield (tapped or not, under your control), or to your hand or graveyard | `Library::Put` |
@@ -26,9 +26,11 @@
 //! Refused by name: a search with more than one choice, `either`, `outside`,
 //! a `top` or `also` (`shape:search <field>`); a quality constraint
 //! (`shape:search constraint`); a count that is not a constant "up to" or
-//! "exactly"; a searcher who is not you (`shape:search searcher`); another
+//! "exactly" or "any number" (an "any number" elsewhere in the ability, a
+//! target's count, keeps `Count::AnyNumber`); a searcher who is not you (`shape:search searcher`); another
 //! player's library (`engine:search another library`); a shuffle that
-//! excludes cards (`shape:shuffle excluding`); an arrival with counters,
+//! excludes cards (`shape:shuffle excluding`); an arrival with counters (but the
+//! source returning with one +1/+1 or -1/-1 counter, `with_counter`),
 //! states or an unsupported controller (`shape:arrival`).
 //! "Reveal it" is its own operation (`Operation::Reveal`) and keeps its refusal.
 //!
@@ -60,10 +62,49 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/3";
+pub const VERSION: &str = "library/4";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
+}
+
+/// How many `"AnyNumber"` values the ability value `v` holds, and how many
+/// of them are a `Search` choice's count.
+fn any_number(v: &Value) -> (usize, usize) {
+    let (mut all, mut found) = (0, 0);
+    match v {
+        Value::Str(s) => all += usize::from(s == "AnyNumber"),
+        Value::Arr(items) => {
+            for x in items {
+                let (a, f) = any_number(x);
+                (all, found) = (all + a, found + f);
+            }
+        }
+        Value::Obj(entries) => {
+            for (_, x) in entries {
+                let (a, f) = any_number(x);
+                (all, found) = (all + a, found + f);
+            }
+            if kind(v) == Some("Search") {
+                let n = field(args(v), "choices").arr().unwrap_or(&[]);
+                found += n
+                    .iter()
+                    .filter(|c| field(c, "count").str() == Some("AnyNumber"))
+                    .count();
+            }
+        }
+        _ => {}
+    }
+    (all, found)
+}
+
+/// Whether the ability `a` holds a search for "any number of" cards and every
+/// `Count::AnyNumber` in it is such a search's count, the one position that
+/// count lowers here (CR 701.23a, 701.23b). A target's "any number of"
+/// (the target half) keeps the count's refusal.
+pub fn search_any_number(a: &Value) -> bool {
+    let (all, found) = any_number(a);
+    found > 0 && all == found
 }
 
 /// Whether `a`'s destination is the battlefield.
@@ -98,6 +139,11 @@ pub fn takes(kind: &str, a: &Value) -> bool {
 pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     if !takes(kind, a) {
         return None;
+    }
+    if kind == "Move"
+        && let Some(e) = with_counter(a)
+    {
+        return Some(Ok(e));
     }
     match kind {
         "Search" => Some(search(a)),
@@ -135,6 +181,11 @@ fn look(a: &Value) -> Option<i32> {
 /// quantity, so with no stated quality the searcher finds that many if the
 /// library has them (CR 701.23c, 701.23d): it is exact, as `Exactly` is.
 fn count(c: &Value) -> Result<(u8, bool), Refusal> {
+    // CR 701.23a, 701.23b: "any number of" may find none, up to every match
+    // (`SEARCH`'s count word 255).
+    if c.str() == Some("AnyNumber") {
+        return Ok((u8::MAX, false));
+    }
     let most = c.get("AsManyAsCan");
     let (n, exact) = match (c.get("UpTo"), c.get("Exactly"), most) {
         (Some(n), None, None) => (n, false),
@@ -202,6 +253,40 @@ fn shuffle(a: &Value) -> Result<Library, Refusal> {
 fn plain(a: &Value) -> bool {
     let arr = a.get("arrival").unwrap_or(a);
     empty(arr.get("counters")) && empty(arr.get("states"))
+}
+
+/// "Return this card from your graveyard to the battlefield with a +1/+1
+/// counter on it" (CR 400.6, 110.2a, 122.6): a `Move` of the ability's own
+/// source onto the battlefield under its controller's control, untapped, with
+/// no states and one counter of +1/+1 or -1/-1. Any other arrival with
+/// counters is not this shape (`None`) and keeps `shape:arrival`.
+fn with_counter(a: &Value) -> Option<Effect> {
+    let b = field(field(a, "destination"), "Battlefield");
+    let arr = field(b, "arrival");
+    let objects = field(a, "objects");
+    let src = kind(objects) == Some("One") && kind(args(objects)) == Some("Source");
+    let you = kind(field(field(b, "controller"), "Player")) == Some("AbilityController");
+    let [one] = arr.get("counters")?.arr()? else {
+        return None;
+    };
+    let [k, n] = one.arr()? else {
+        return None;
+    };
+    let counter = match k.get("PowerToughness")?.arr()? {
+        [p, t] if p.int() == Some(1) && t.int() == Some(1) => gx_ir::effect::Counter::PlusOne,
+        [p, t] if p.int() == Some(-1) && t.int() == Some(-1) => gx_ir::effect::Counter::MinusOne,
+        _ => return None,
+    };
+    let once = kind(n) == Some("Constant") && args(n).int() == Some(1);
+    let flat = null(arr.get("controller")) && empty(arr.get("states"));
+    let untapped = matches!(
+        arr.get("tapped"),
+        None | Some(Value::Null | Value::Bool(false))
+    );
+    (src && you && once && flat && untapped).then_some(Effect::PutWithCounter {
+        set: ObjSet::One(gx_ir::filter::ObjRef::Source),
+        counter,
+    })
 }
 
 /// Parses a plain `Battlefield` arrival's tapped flag (no counters, states, or

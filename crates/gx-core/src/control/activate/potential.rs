@@ -14,6 +14,7 @@ pub(crate) use cells::potential_cells_only;
 pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
 use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked};
 
+pub(crate) use branch::counted_yield;
 use branch::{
     has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, unmerge_branched,
     unmerge_units,
@@ -309,7 +310,7 @@ impl SlotPot {
         self.overflowed = cx.env.derive.prog.has_mana_trigger();
         let skip = bar.reserved();
         let lost = bar.lost.as_ref();
-        let has_flex = cx.env.derive.prog.has_flex_mana();
+        let has_flex = cx.env.derive.prog.features().flex_mana;
         each(cx, seat, true, |cx, slot| {
             if skip == Some(slot) {
                 return Ok(true);
@@ -601,6 +602,15 @@ impl SkipSlots for [Option<u16>; 2] {
     }
 }
 
+/// Up to four slots: the permanents an alternative cost taps together (CR
+/// 601.2h) leave the supply the mana window is paid from.
+impl SkipSlots for [Option<u16>; 4] {
+    #[inline]
+    fn skipped(&self, slot: u16) -> bool {
+        self.contains(&Some(slot))
+    }
+}
+
 impl SkipSlots for [u32; super::SLOT_WORDS] {
     #[inline]
     fn skipped(&self, slot: u16) -> bool {
@@ -626,7 +636,7 @@ pub(crate) fn try_potential_into_without<
     s.cells = mana::pool(cx.g, seat);
     s.flex.len = 0;
     s.multi.len = 0;
-    if !cx.env.derive.prog.has_flex_mana() {
+    if !cx.env.derive.prog.features().flex_mana {
         // `try_ready` refuses a slot `seat` does not control on the
         // battlefield, so only the mana sources are asked for their
         // abilities, in slot order.

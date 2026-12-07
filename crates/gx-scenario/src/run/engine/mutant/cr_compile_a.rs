@@ -147,6 +147,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-reflexive-trigger-follows-only-a-done-sacrifice-of-this",
             "a-real-reflexive-trigger-follows-only-a-done-discard",
             "a-real-reflexive-trigger-follows-only-a-done-exile",
+            "a-real-reflexive-trigger-follows-only-a-done-mill",
+            "a-real-reflexive-trigger-follows-only-a-done-surveil",
         ],
     ),
     (
@@ -158,6 +160,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-reflexive-trigger-follows-only-a-done-sacrifice-of-this",
             "a-real-reflexive-trigger-follows-only-a-done-discard",
             "a-real-reflexive-trigger-follows-only-a-done-exile",
+            "a-real-reflexive-trigger-follows-a-done-token",
+            "a-real-reflexive-trigger-follows-only-a-done-mill",
+            "a-real-reflexive-trigger-follows-only-a-done-surveil",
         ],
     ),
     (

@@ -1,0 +1,22 @@
+# One world permanent alone is not subject to the world rule's removal.
+scenario a-lone-world-permanent-stays
+cites 704.5k
+source cr-rule 704.5k
+seats 2
+format duel
+tag sba
+def "Tide Standard" world enchantment
+
+[setup]
+card p1 battlefield "Tide Standard" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @a battlefield
+decision p2 priority main1

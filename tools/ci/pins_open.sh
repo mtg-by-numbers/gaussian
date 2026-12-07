@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The pins workflow's `open` step (.github/workflows/pins.yml): commits the derived-pin patches the
-# run measured and force-pushes them to `bot/pins` as one pull request on auto-merge.
+# run measured and force-pushes them to `bot/pins` as one pull request, which the sweeper merges when green.
 #
 # The commit is made on main's CURRENT tip, never on the commit the run measured: a run that started
 # on an older main and pushed after a newer pins pull request merged left the bot's pull request
@@ -84,19 +84,28 @@ main() {
 		pending=$(git rev-parse FETCH_HEAD)
 		base=$(git merge-base "$tip" "$pending" || true)
 		carry pins.patch "the census floors" crates/gx-compile/tests/census.counts crates/gx-compile/tests/census.ids \
-			docs/hld/spec/strength.json docs/proving.md 'docs/img/proving-*.svg'
+			crates/gx-bench/tests/m1/m1.floors docs/hld/spec/strength.json docs/proving.md 'docs/img/proving-*.svg'
 		carry bench.patch "the bench baseline and pages" docs/hld/spec/bench-baseline.json docs/hld/spec/bench-manifest.json \
-			docs/bench docs/blog
+			docs/bench docs/blog docs/hld/17-wire-protocol.md docs/hld/img/17-answer.svg
 		carry coverage.patch "the coverage row" docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
 		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md 'docs/img/analytics-*.svg' \
-			docs/roadmap.md docs/img/roadmap.svg
-		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/evidence.md
+			'docs/analytics/*.md' docs/hld/img/16-ledger.svg docs/roadmap.md docs/img/roadmap.svg \
+			README.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
+		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md
+		carry parity.patch "the parity summary" docs/hld/spec/parity-latest.json
 	fi
-	for f in pins.patch bench.patch coverage.patch analytics.patch evidence.patch; do
+	for f in pins.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch; do
 		[ -f "$f" ] || continue
+		# A patch that does not apply is undone and skipped: it must not drop the patches after it (12-06: a
+		# conflicting coverage.patch dropped a fresh bench re-pin). The tree is snapshotted before each apply
+		# because a failed three-way apply leaves conflict markers and index stages behind.
+		git add -A -- crates docs
+		snap=$(git write-tree)
 		if ! git apply --3way "$f"; then
-			echo "::notice title=pins not pushed::$f does not apply to main's tip ${tip::10}; the run of a newer commit measures again"
-			exit 0
+			git read-tree --reset -u "$snap"
+			echo "::notice title=pins part skipped::$f does not apply to main's tip ${tip::10}; its part is left out and the run of a newer commit measures it again"
+			rm "$f"
+			continue
 		fi
 		rm "$f"
 		case "$f" in
@@ -144,7 +153,8 @@ main() {
 			exit 0
 		fi
 	fi
-	gh pr merge "$pr" -R "$REPO" --auto
+	# Native auto-merge is off (owner 12-04: no merge queue); the sweeper merges a green #$pr.
+	echo "pins: #$pr is open and up to date; the sweeper merges it once its checks are green"
 	exit 0
 }
 

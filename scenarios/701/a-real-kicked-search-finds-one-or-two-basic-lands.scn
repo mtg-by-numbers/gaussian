@@ -1,0 +1,119 @@
+# Four seats. A real sorcery with kicker (Oracle id
+# 645ab3c7-ee1d-4dd0-811f-2dc7f7c7e792): "Search your library for a basic land
+# card, put it onto the battlefield, then shuffle. If this spell was kicked,
+# instead search your library for two basic land cards, put them onto the
+# battlefield, then shuffle." Unkicked (p1) it searches for one basic land
+# (looking at every card of the library while offering only basic lands, CR
+# 701.23a); kicked (p2) it searches for two basic lands instead.
+scenario a-real-kicked-search-finds-one-or-two-basic-lands
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Growth" oracle 645ab3c7-ee1d-4dd0-811f-2dc7f7c7e792
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 4 3 2 1
+tape shuffle p2 3 2 1
+card p1 hand "Stand-in Growth" as @once
+card p2 hand "Stand-in Growth" as @kicked
+card p2 battlefield "Green Wood" as @m1
+card p2 battlefield "Green Wood" as @m2
+card p2 battlefield "Green Wood" as @m3
+card p2 battlefield "Green Wood" as @m4
+card p2 battlefield "Green Wood" as @m5
+card p1 library "Green Wood" as @land1
+card p1 library "Plain Cub" as @cub1
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card"
+card p2 library "Blue Isle" as @land2
+card p2 library "White Meadow" as @land3
+card p2 library "Plain Cub" as @cub2
+card p2 library "Filler Card" x 2
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{G}
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @once kick 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @land1
+not-offered choose @cub1
+known @land1 p1
+known @cub1 p1
+not-known @cub1 p2
+
+[actions]
+p1 choose @land1
+
+[expect]
+decision p1 priority main2
+zone @land1 battlefield
+zone @once graveyard
+count p1 battlefield 1
+count p1 library 4
+
+[actions]
+# Advance from p1 main2 through end step, p2 upkeep and p2 draw to p2 main1.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @m1
+p2 activate @m2
+p2 activate @m3
+p2 activate @m4
+p2 activate @m5
+p2 cast @kicked kick 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @land2
+offered choose @land3
+not-offered choose @cub2
+known @land2 p2
+known @cub2 p2
+not-known @cub2 p1
+
+[actions]
+p2 choose @land2
+p2 choose @land3
+
+[expect]
+decision p2 priority main1
+zone @land1 battlefield
+zone @land2 battlefield
+zone @land3 battlefield
+zone @kicked graveyard
+count p1 battlefield 1
+count p2 battlefield 7
+count p2 library 3

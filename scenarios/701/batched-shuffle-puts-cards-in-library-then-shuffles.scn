@@ -1,0 +1,41 @@
+# Four seats. A real artifact (Oracle id 204b71fc-4d5f-40dd-903d-56c733171d84):
+# "{2}, {T}: You gain 5 life. Shuffle this artifact and your graveyard into
+# their owner's library." Both the artifact and the graveyard card move into
+# p1's library in one simultaneous batch, then p1's library is shuffled once
+# after the batch closes, randomizing its order (CR 701.24a).
+scenario batched-shuffle-puts-cards-in-library-then-shuffles
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag zone library oracle
+def "Life Vessel" oracle 204b71fc-4d5f-40dd-903d-56c733171d84
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+tape shuffle p1 7 6 5 4 3 2 1
+card p1 battlefield "Life Vessel" as @vessel
+card p1 graveyard "Rune Brace" as @yard
+mana p1 {2}
+card p1 library "Filler Card" x 4
+card p1 library "Rune Brace" as @bottom
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @vessel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+zone @vessel library
+zone @yard library
+count p1 library 7
+library p1 @bottom
+events Shuffle 1

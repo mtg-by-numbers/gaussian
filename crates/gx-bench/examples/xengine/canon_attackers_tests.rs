@@ -41,6 +41,17 @@ const CARD_REQ_TAPPER: u16 = 27;
 /// Invented card id of a 2/2 that can't attack (CR 508.1a) with `{T}: Add {G}`:
 /// an untapped mana creature that stays available to pay a cost.
 const CARD_MANA_WALL: u16 = 28;
+/// Invented card id of a creature taxing attackers {2} each to attack you only
+/// while it is untapped (CR 611.3a).
+const CARD_WARDEN: u16 = 29;
+const WARDEN_CHECK: [Check; 1] = [Check {
+    kind: CombatCheckKind::AttackCost,
+    scope: CombatScope::AttackingYou,
+    flags: gx_prog::combat::flags::SOURCE_UNTAPPED,
+    pips: [0, 0, 0, 0, 0, 0, 0, 2],
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
+}];
 const REQ_ROUTINE: u16 = 0x5A00;
 const REQ_STATIC: [Static; 1] = [Static {
     routine: REQ_ROUTINE,
@@ -94,7 +105,7 @@ impl ModeTaxBook {
 impl Program for ModeTaxBook {
     fn face(&self, card: u16, face: u8) -> Face {
         match card {
-            CARD_TAPPER | CARD_REQ_TAPPER | CARD_MANA_WALL => Face {
+            CARD_TAPPER | CARD_REQ_TAPPER | CARD_MANA_WALL | CARD_WARDEN => Face {
                 types: types::CREATURE,
                 power: 2,
                 toughness: 2,
@@ -168,7 +179,11 @@ impl Program for ModeTaxBook {
     }
 
     fn combat_checks(&self, card: u16, _face: u8) -> &[Check] {
-        if card == CARD_TOLL { &TOLL_CHECK } else { &[] }
+        match card {
+            CARD_TOLL => &TOLL_CHECK,
+            CARD_WARDEN => &WARDEN_CHECK,
+            _ => &[],
+        }
     }
 
     fn mode_pick(&self, routine: u16) -> ModePick {
@@ -387,6 +402,17 @@ fn run_taxed_attack_then<R>(
     attacker_board: &[u16],
     tail: impl FnOnce(&mut CanonSession<'_, ModeTaxBook>, Outcome) -> R,
 ) -> TaxedRun<R> {
+    run_taxed_attack_by(CARD_TOLL, false, attacker_board, tail)
+}
+
+/// `run_taxed_attack_then` with the taxing permanent `taxer`, tapped when
+/// `tap_taxer`.
+fn run_taxed_attack_by<R>(
+    taxer: u16,
+    tap_taxer: bool,
+    attacker_board: &[u16],
+    tail: impl FnOnce(&mut CanonSession<'_, ModeTaxBook>, Outcome) -> R,
+) -> TaxedRun<R> {
     let book = ModeTaxBook::new();
     let blank_main = vec![CARD_PLAIN; 20];
     let empty_cmd: Vec<u16> = Vec::new();
@@ -440,7 +466,10 @@ fn run_taxed_attack_then<R>(
     let first = EmitStore::regions(sess.g).header.seat_fields[1];
     let taxed_def = if first == 0 { 1 } else { 0 };
     let mut at = 300u32;
-    create_permanent(&mut sess, CARD_TOLL, taxed_def, at);
+    let taxer_slot = create_permanent(&mut sess, taxer, taxed_def, at);
+    if tap_taxer {
+        EmitStore::regions(sess.g).slots[usize::from(taxer_slot)].status |= status::TAPPED;
+    }
     at += 1;
     for &card in attacker_board {
         create_permanent(&mut sess, card, first, at);
@@ -490,6 +519,27 @@ fn attack_tax_cumulative_filters_second_attacker() {
         "second attacker must not be offered taxed defender once mana is committed, opts={:016x?}",
         opts[1]
     );
+}
+
+/// `#3121` (CR 508.1d, 611.3a): "as long as this is untapped" taxes attackers
+/// only while the taxing creature is untapped, so with it tapped the defender
+/// is offered to an attacker that has no mana; with it untapped it is not.
+#[test]
+fn attack_tax_while_untapped_is_not_priced_when_the_taxer_is_tapped() {
+    for (tapped, offered) in [(true, true), (false, false)] {
+        let (taxed_def, posed, opts, stopped, trace, ()) =
+            run_taxed_attack_by(CARD_WARDEN, tapped, &[CARD_PLAIN], |_, _| ());
+        assert!(!stopped, "must not stop, trace:\n{trace}");
+        assert_eq!(posed.len(), 1, "one posed attacker, trace:\n{trace}");
+        let has = opts[0]
+            .iter()
+            .any(|&c| unpack(c).act == act::ATTACK && unpack(c).b == seat_ref(taxed_def));
+        assert_eq!(
+            has, offered,
+            "taxer tapped={tapped}: taxed defender offered={offered}, opts={:016x?}",
+            opts[0]
+        );
+    }
 }
 
 /// `#1401` item 35 (b): committing an untapped non-vigilance mana creature to

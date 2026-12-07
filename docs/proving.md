@@ -5,19 +5,7 @@ a deliberately wrong engine breaks that scenario on an `[expect]` fact. That har
 scenario is wired to the rule, not that it tested the production change. This page sets out the proof
 model and tracks how strong new proofs are, from red-first checks, claim-scoped mutants and production sweeps.
 
-```mermaid
-flowchart LR
-  CH["engine change"] --> SC[("new scenarios")]
-  SC --> RF{"red on base?"}
-  RF -->|expect fail| RED["red"]
-  RF -->|cannot run| ABS["absent"]
-  RF -->|passes| VAC["vacuous"]
-  SC --> HM{"harness mutant<br/>kills it?"}
-  HM -->|rule-wide or scoped| LED["ledger: follows"]:::key
-  HM -->|no| NP["not proven"]
-  CH -.-> PM["production mutant sweep"]:::engine
-  PM -.-> SV[("survivors report")]
-```
+![How a new proof is checked: new scenarios are run red-first on the base (red, absent or vacuous), then a harness mutant must kill them for the ledger to say follows; a production mutant sweep runs beside it and reports its survivors](img/proving-how-strength-is-checked.svg)
 
 Red-first history (`docs/hld/spec/strength.json`): no data yet. The pins bot appends rows as merges
 land, and the Pages publish job regenerates this page and its chart.

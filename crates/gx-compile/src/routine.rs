@@ -60,7 +60,7 @@ mod each_obj;
 mod fight;
 mod flow;
 mod follow;
-pub use follow::{became_in, counters_lki};
+pub use follow::{became_in, counters_lki, source_counters};
 mod hidden;
 mod library;
 pub(crate) mod linked;
@@ -76,11 +76,13 @@ mod m1z_8;
 mod m1z_9;
 mod modal;
 pub mod pay;
+mod pay_chosen;
 pub(in crate::routine) mod players;
 mod proliferate;
 mod put_counter;
 mod put_from_hand;
 pub(crate) mod reflexive;
+pub mod renowned;
 mod sacrifice;
 mod sacrifice_any;
 mod seam;
@@ -94,7 +96,7 @@ mod value;
 use each_obj::each_obj;
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, host_lki, owner_needs_live_guard, patch_guards,
-    patch_skips, resolve_obj, set_filter, set_filter_owner, skip_hole,
+    patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;
 pub(crate) use operand::filter_ref_regs;
@@ -132,6 +134,14 @@ pub struct Compiled {
     /// It reads the counters the source had as it left the battlefield
     /// (`Expr::SubjectCountersLki`, CR 603.10a): `ctx.event_n`.
     pub reads_counters_lki: bool,
+    /// It counts counters on the source (`CountersOn(_, Source)`), live or as
+    /// the source last existed (CR 608.2h): `follow::source_counters` limits
+    /// the trigger rows that may.
+    pub reads_source_counters: bool,
+    /// The tallies its conditions compare with a constant, and the largest
+    /// constant of each ([`gx_prog::spell::tally::Clamp`]; the loop
+    /// fingerprint's cap, CR 104.4b, 733.4).
+    pub tally: gx_prog::spell::tally::Clamp,
 }
 
 /// Routine text under construction: lines (one op each, so a line's index
@@ -167,6 +177,10 @@ pub(crate) struct Text<'s> {
     batch_zone_skip: Vec<ObjRef>,
     /// Single-seat arms already emitted in the current union batch.
     batch_seats: Vec<PlayerRef>,
+    /// Deferred `SHUFFLE` seat operands collected during a simultaneous batch
+    /// (`batched == true`), emitted right after the enclosing `BATCH_CLOSE`
+    /// (CR 701.24a, 701.24c).
+    pub(super) after_batch: Vec<String>,
     /// The register holding target `i`'s original reference, taken before the
     /// first effect so a read after it moves uses the stale reference the
     /// `Resolve` frame holds (CR 608.2h); [`NO_COPY`] for a target the body
@@ -189,6 +203,12 @@ pub(crate) struct Text<'s> {
     /// performed, left for the reflexive trigger that follows it
     /// (`reflexive::step`, `reflexive::line`).
     pub(super) done: Option<u8>,
+    /// True while a `Library::Search`'s found set in `s0` has not yet been
+    /// consumed by a put (CR 701.23a).
+    pub(super) found_live: bool,
+    /// Each payment made by a pick among the cards a mill took
+    /// (`pay_chosen`): (effect index, register that says it was made).
+    pub(super) chosen_pays: Vec<(usize, u8)>,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -260,6 +280,9 @@ fn add_mana(list: &[(Mana, u8)], c: &mut Compiled, t: &mut Text<'_>) {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.batched && !t.after_batch.is_empty() && dest::reads_or_moves_library(e) {
+        return Err("engine:library read after a batched shuffle".into());
+    }
     // CR 608.2f: a set of named objects is the union batch of those objects.
     if let Some(b) = members::as_batch(e) {
         return flow::line(&b, c, t);
@@ -269,6 +292,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Damage { .. } | Effect::DamageFrom { .. } | Effect::DamageExcess { .. } => {
             damage::line(e, c, t)?
         }
+        // CR 615.12: the same damage ops, each flagged as unpreventable.
+        Effect::Unpreventable(inner) => damage::unpreventable(inner, c, t)?,
         Effect::Destroy(s) if t.this_way.read() => sacrifice::destroy_this_way(s, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::DestroyNoRegen(s) => each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)?,
@@ -327,6 +352,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             count,
         } => mana::counted(*m, *per, count, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
+        Effect::Reveal(s) => reveal_line(s, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
@@ -350,15 +376,16 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Explore(_)
         | Effect::Amass { .. } => seam::line(e, c, t)?,
         // M1P-0b (seam M1P): each lane builds its own; refused by name until it does.
-        Effect::AddCombatAfterThis | Effect::PutAttacking { .. } => m1p::combat::line(e, t)?,
+        Effect::AddCombatAfterThis | Effect::PutAttacking { .. } => m1p::combat::line(e, c, t)?,
         Effect::Fight { .. } | Effect::LoseGame(_) | Effect::ModesUnchosen { .. } => {
             m1p::fight::line(e, t)?
         }
         Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
         Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::line(e, c, t)?,
-        Effect::ReturnAtNextEndStep { .. } => m1p::delayed::not_built()?,
+        Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
+        Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } => attach::later(e, c, t)?,
     }
     Ok(())
@@ -374,6 +401,11 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Effect::LoseLife(p, n) => ("LOSE_LIFE", p, n, alone),
         _ => return Err("compile:not a seat line".into()),
     };
+    if let Effect::Draw(p, n) = e
+        && t.this_way.read()
+    {
+        return drawn_line(p, n, c, t);
+    }
     if let Effect::Mill(p, n) = e
         && t.this_way.read()
     {
@@ -384,6 +416,47 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
     let n = amount(n, c, t)?;
     each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
+}
+
+/// `DRAW seat, #1; DRAWN rN` for a single-card draw whose drawn card a later
+/// instruction reads (CR 121.6c, 614.11b).
+fn drawn_line(
+    p: &gx_ir::filter::PlayerSet,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let gx_ir::filter::PlayerSet::One(who) = p else {
+        return Err(sacrifice::THIS_WAY.into());
+    };
+    if *n != Value::Fixed(1) || t.batched {
+        return Err(sacrifice::THIS_WAY.into());
+    }
+    c.library = true;
+    let seat = player(who, t)?;
+    t.lines.push(format!("DRAW {seat}, #1"));
+    let reg = t.reg()?;
+    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
+    // omits `DRAWN`, so the follow-up action never sees the drawn card.
+    if crate::toggle::on("drawn-op-omitted") {
+        t.lines.push(format!("LOAD r{reg}, #0"));
+    } else {
+        t.lines.push(format!("DRAWN r{reg}"));
+    }
+    sacrifice::record_drawn(t, reg);
+    Ok(())
+}
+
+/// `REVEAL rN, #255` for a drawn card (CR 701.20a, 121.6c).
+fn reveal_line(s: &ObjSet, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let ObjSet::Moved(k) = s else {
+        return Err("compile:reveal set".into());
+    };
+    let Some(reg) = sacrifice::drawn_reg(*k, t) else {
+        return Err("compile:reveal set".into());
+    };
+    t.lines.push(format!("REVEAL r{reg}, #255"));
+    Ok(())
 }
 
 /// The intervening "if" a triggered ability's body tests when its event
@@ -404,10 +477,30 @@ pub(crate) fn trigger_cond_on(
     flow::cond(b, Some(on), st)
 }
 
+/// The two members of the compound intervening "if" `cond` of body `b`
+/// (`cond::ANY_OF`, `cond::ALL_OF`; CR 603.4), for its trigger row: both
+/// [`gx_prog::spell::Cond::NONE`] for any other row condition.
+pub(crate) fn trigger_members(
+    b: &Body,
+    on: On,
+    cond: gx_prog::spell::Cond,
+    st: &Subtypes,
+) -> Result<[gx_prog::spell::Cond; 2], Refusal> {
+    use gx_prog::spell::cond::{ALL_OF, ANY_OF};
+    if cond.kind != ANY_OF && cond.kind != ALL_OF {
+        return Ok([gx_prog::spell::Cond::NONE; 2]);
+    }
+    flow::members(b, Some(on), st)
+}
+
 /// Whether a trigger on `on` carries an event group of objects, from a batch or
 /// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
 /// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,
-/// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows.
+/// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows, the
+/// declaration-of-blockers `Act` (it names the attacker, CR 509.3c), and, for a
+/// damage row, the source or the recipient object its entry tests
+/// (`gx-core::trigger::dmgtrig::subject`; [`crate::dmgtrig::groups`] says which damage
+/// rows qualify).
 /// Limitation, not a rule: a trigger that reads the group on any other event is
 /// refused, `engine:event group without a batch of objects`.
 pub fn carries_group(on: &On) -> bool {
@@ -426,17 +519,23 @@ pub fn carries_group(on: &On) -> bool {
         | On::Transforms
         | On::TurnedFaceUp
         | On::Countered
+        | On::PhasesOut
+        | On::Sacrifice
+        | On::Damage
+        | On::BlockersDeclared
         | On::Unattached => true,
         On::Step(_)
         | On::Draw
         | On::GainLife
         | On::LoseLife
-        | On::Damage
         | On::ManifestDread
         | On::RingTempts
         | On::Unblocked
-        | On::BlockersDeclared
+        | On::BecomesTarget
         | On::ClassLevel
+        | On::PlayerLoses
+        | On::DamagePrevented
+        | On::State
         | On::Chapter => false,
     }
 }
@@ -483,6 +582,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
         batch_seats: Vec::new(),
+        after_batch: Vec::new(),
         copies: [NO_COPY; 8],
         prologue: 0,
         token_dest: None,
@@ -490,6 +590,8 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         this_way: sacrifice::ThisWay::new(b),
         performed: arith::Performed::new(b),
         done: None,
+        found_live: false,
+        chosen_pays: Vec::new(),
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the

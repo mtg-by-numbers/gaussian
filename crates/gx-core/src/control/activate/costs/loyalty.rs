@@ -25,26 +25,18 @@ use gx_view::sba_cand::{counter, counters_in};
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PART, Paid};
+use crate::marks::link::ACT_ONCE;
 
 /// Bit 15 of `LinkedAbilityRecord.link`: marks a per-turn activation record,
 /// disjoint from card `LINK` ops (`0..=255`); from the engine mark registry
 /// ([`crate::marks::link::ACT_LIMIT_BIT`]).
 pub use crate::marks::link::ACT_LIMIT_BIT;
 
-/// Link id on an unearthed permanent (CR 702.84a): exiled instead of leaving
-/// the battlefield to any other zone. Below [`ACT_LIMIT_BIT`] so the per-turn
-/// sweep keeps it while the object is live, and above 255 so card `LINK` ops
-/// and `DELAY`'s finder never see it.
-pub use crate::marks::link::UNEARTHED as UNEARTHED_LINK;
-
-/// Link id on a permanent with an echo payment mark (CR 702.30a; CEN-5a).
-pub use crate::marks::link::ECHO as ECHO_LINK;
-
 /// Object-lifetime link marks cleared by the turn sweep once their owner
 /// `ObjRef` no longer resolves to a live object (CR 400.7). The
 /// chosen-type and chosen-colour marks (`crate::chosen::is_mark_record`) go
 /// with their object the same way (CR 400.7, 614.1c).
-pub const OBJECT_MARKS: [u16; 3] = [UNEARTHED_LINK, ECHO_LINK, crate::marks::link::MODES_GAME];
+pub const OBJECT_MARKS: [u16; 2] = [crate::marks::link::MODES_GAME, crate::marks::link::ACT_ONCE];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
 /// the engine mark registry.
@@ -116,12 +108,13 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     src: ObjRef,
     link: u16,
+    value: Option<u16>,
 ) -> Result<(), StepError> {
-    let turn = cx.g.regions().turn_plan.turn_no as u16;
+    let value = value.unwrap_or(cx.g.regions().turn_plan.turn_no as u16);
     let b = cx.batch()?;
     let ev = Event::new(K::LinkSet, b)
         .with_a(src.to_u32())
-        .with_b(u32::from(link) | (u32::from(turn) << 16));
+        .with_b(u32::from(link) | (u32::from(value) << 16));
     cx.emit_with(&ev, &[])?;
     Ok(())
 }
@@ -144,7 +137,7 @@ pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
-    mark(cx, src, LOYALTY_LINK)?;
+    mark(cx, src, LOYALTY_LINK, None)?;
     if n > 0 {
         let kind = if add {
             K::AddCounters
@@ -172,7 +165,47 @@ pub(super) fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
-    mark(cx, src, link)?;
+    mark(cx, src, link, None)?;
+    Ok(Paid::On(Flow::Continue))
+}
+
+/// Whether `slot`'s object has activated the ability `routine` once already,
+/// "activate only once" (CR 602.5b): a live [`ACT_ONCE`] row on that object
+/// (its `ObjRef` names the incarnation, so a new object has none, CR 400.7).
+pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> bool {
+    let r = g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return false;
+    };
+    let owner = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    // Wrong engine (CR 602.5b): the mark is never found, so the limit is void.
+    if gx_state::mutant::on("once-ever-mark-ignored") {
+        return false;
+    }
+    crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|rec| rec.owner == owner && rec.link == ACT_ONCE && rec.value == routine)
+}
+
+/// Pays an "activate only once" restriction leg on `src` (CR 602.5b): writes
+/// the object-lifetime mark for the ability `routine`.
+pub(super) fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    routine: u16,
+    next: u8,
+) -> Result<Paid, StepError> {
+    let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
+    if !live || spent(cx.g, src.slot, routine) {
+        return Ok(Paid::Fail);
+    }
+    cx.set(f.at as usize + PART, 1, u64::from(next))?;
+    mark(cx, src, ACT_ONCE, Some(routine))?;
     Ok(Paid::On(Flow::Continue))
 }
 

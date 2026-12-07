@@ -1,0 +1,58 @@
+# CR 702.100c: If a creature with evolve stops being a creature, or if a
+# noncreature permanent enters the battlefield, neither has a greater power or
+# toughness than the other, so evolve does not trigger. A 2/1 creature with an
+# evolve-style enters trigger first sees a noncreature artifact enter (no
+# trigger), then becomes a noncreature artifact itself and sees a 3/3 creature
+# enter (still no trigger, since a noncreature has no power or toughness to
+# exceed).
+scenario a-noncreature-cannot-evolve-or-trigger-evolve
+cites 702.100c
+source cr-rule 702.100c
+seats 2
+format duel
+tag keyword trigger counter type
+def "Evolve Beast" creature 2/1 triggered enters from "creature you-control power>source" "ADD_COUNTERS ctx.self, #1, #1; RET"
+def "Still Relic" artifact cost {0}
+def "Blank Rune" instant cost {0} target permanent set-type artifact target eot
+def "Stout Guard" creature 3/3 cost {0}
+
+[setup]
+card p1 battlefield "Evolve Beast" as @evolver
+card p1 hand "Still Relic" as @relic
+card p1 hand "Blank Rune" as @blank
+card p1 hand "Stout Guard" as @stout
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @relic
+p1 pass
+p2 pass
+
+[expect]
+zone @relic battlefield
+events TriggerPend 0
+count p1 stack 0
+counter @evolver +1/+1 0
+
+[actions]
+p1 cast @blank target @evolver
+p1 pass
+p2 pass
+
+[expect]
+not-type @evolver creature
+has-type @evolver artifact
+
+[actions]
+p1 cast @stout
+p1 pass
+p2 pass
+
+[expect]
+zone @stout battlefield
+events TriggerPend 0
+count p1 stack 0
+counter @evolver +1/+1 0

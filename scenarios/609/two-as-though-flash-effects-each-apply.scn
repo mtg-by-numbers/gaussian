@@ -1,0 +1,48 @@
+# Two "as though" effects for the same thing each apply (CR 609.4a):
+# one permanent lets p1 cast blue creature spells as though they had flash,
+# and another lets p1 cast green creature spells as though they had flash.
+# In an opponent's end step both a blue creature and a green creature are
+# castable, while a red creature is not, and the green creature covered by
+# the second effect resolves onto the battlefield.
+scenario two-as-though-flash-effects-each-apply
+cites 609.4a
+source cr-rule 609.4a
+seats 2
+format duel
+tag cast timing
+def "Tideglass Leyline" enchantment player-rule flash-for "creature U"
+def "Verdant Leyline" enchantment player-rule flash-for "creature G"
+def "Tideglass Wisp" creature 1/1 colour U cost {1}{U}
+def "Thornback Grazer" creature 2/2 colour G cost {1}{G}
+def "Ember Runner" creature 2/1 colour R cost {1}{R}
+
+[setup]
+card p1 battlefield "Tideglass Leyline" as @blue_leyline
+card p1 battlefield "Verdant Leyline" as @green_leyline
+card p1 hand "Tideglass Wisp" as @wisp
+card p1 hand "Thornback Grazer" as @grazer
+card p1 hand "Ember Runner" as @runner
+mana p1 {1}{U}{1}{G}{1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+
+[expect]
+decision p1 priority end
+castable @wisp
+castable @grazer
+not-castable @runner
+
+[actions]
+p1 cast @grazer
+p1 pass
+p2 pass
+
+[expect]
+zone @grazer battlefield
+zone @wisp hand
+zone @runner hand

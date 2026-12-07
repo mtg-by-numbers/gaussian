@@ -478,6 +478,7 @@ const UNREACHED: &[(K, &[&str])] = &[
             "COMBAT",
             "CE",
             "PENDING",
+            "SEAT_MARKS",
         ],
     ),
     (
@@ -501,8 +502,12 @@ const UNREACHED: &[(K, &[&str])] = &[
             "COMBAT",
             "CE",
             "SEAT_STATUS",
+            "SEAT_MARKS",
         ],
     ),
+    // The seat's pending-return bit (`CMDR_RETURN`) is covered by gx-view's `sba_marks_fresh`.
+    (K::SeatLeaves, &["SEAT_MARKS"]),
+    (K::Undesignate, &["SEAT_MARKS"]),
     (K::Shuffle, &["ORDER", "KNOWN", "DESIGNATION"]),
     // The order only: a reorder changes no card's `known` mask.
     (K::LibraryOrder, &["KNOWN"]),
@@ -522,6 +527,7 @@ const UNREACHED: &[(K, &[&str])] = &[
             "COMBAT",
             "CE",
             "PENDING",
+            "SEAT_MARKS",
         ],
     ),
     (K::PushAbility, &["ACT_LOG"]),

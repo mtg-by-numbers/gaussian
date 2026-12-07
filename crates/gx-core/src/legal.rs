@@ -527,6 +527,25 @@ impl Held {
         self.n <= self.buf.len()
     }
 
+    /// Holds `code` in its sorted place; false when the hold is full.
+    pub fn insert(&mut self, code: u32) -> bool {
+        let at = self
+            .buf
+            .iter()
+            .take(self.n)
+            .take_while(|&&c| c < code)
+            .count();
+        let Some(tail) = self.buf.get_mut(at..=self.n) else {
+            return false;
+        };
+        tail.rotate_right(1);
+        if let Some(first) = tail.first_mut() {
+            *first = code;
+        }
+        self.n += 1;
+        true
+    }
+
     /// Pushes every held code below `limit` to `sink`; false when it stops.
     pub fn flush(&mut self, limit: u32, sink: &mut Sink) -> bool {
         while let Some(&c) = self

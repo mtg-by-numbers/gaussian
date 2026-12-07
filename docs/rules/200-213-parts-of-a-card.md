@@ -12,20 +12,7 @@ flavour and reminder text, collector information) never reaches the program:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  subgraph printed["Printed card"]
-    N[name] --- MC[mana cost] --- CI[colour indicator] --- TL[type line]
-    TX[text box] --- PT["P/T, loyalty, defense"] --- X["art and print details"]
-  end
-  N --> NT[("name table")]
-  MC & CI --> F[("face: cost, colours")]
-  TL --> F2[("face: types")]
-  TX --> OG["gx-front::ogram"]
-  PT --> F3[("face: P/T")]
-  X --> OUT["not in program"]
-  NT & F & F2 & F3 & OG --> CH["gx-view::chars"]
-```
+![Flow for CR 200 from name to gx-view::chars: 14 boxes, coloured steps, decisions and stores.](img/200-213-parts-of-a-card-1.svg)
 
 The printed parts are those of CR 200.1. The name table gives each name a u32 id
 with aliases for 201.3; a face holds the mana cost, mana value and colours, the
@@ -121,7 +108,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.4c | Basic land | `gx-compile::filter` atom basic and land | `filter` | follows |
 | 205.4d | Legendary permanents and the legend rule | `gx-core::control::sba` (704.5j) | `check` | follows |
 | 205.4e | Legendary instants and sorceries need a legendary creature or planeswalker | `gx-core::control::cast::castable` `castable_card`, `cast::resolving::begin_resolving_face`, `stage::CHECK`; `gx-core::exec::sets` `cast` | `check` | follows |
-| 205.4f | World permanents and the world rule | `gx-core::control::sba` (704.5k) | `check` | follows; gx not-impl: no world rule check (`sba_cand` index 7 is reserved for 704.5k, D23) |
+| 205.4f | World permanents and the world rule | `gx-view::sba_cand::world` (704.5k) | `check` | follows; gx partial: see 704.5k (simultaneous entry) |
 | 205.4g | Snow permanents | `gx-compile::filter` supertype atom | `filter` | follows |
 | 205.4h | Ongoing schemes are exempt from the scheme SBA | `gx-core::control::sba` (704.6e) | `check` | n/a |
 | 206 | Group title | none | `definition` | none |
@@ -165,17 +152,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 200 to 213: gorge statuses (134 ids)"
-  x-axis ["follows", "partial", "not-impl", "unknown", "n/a or no row"]
-  y-axis "rule ids" 0 --> 134
-  bar [63, 7, 4, 5, 55]
-```
+![CR 200 to 213: gorge statuses (134 ids): follows 71, partial 3, not-impl 4, unknown 5, n/a or no row 51.](img/200-213-parts-of-a-card-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`face.go#cmcFromManaCost`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/face.go), [`types.go#applyTypeEffect`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/chars/types.go), [`universe.go#Universe.Names`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/universe.go) | follows 63, partial 7, not-impl 4 | Interchangeable names (201.3, 201.3a, 201.4g) and 205.3d not implemented; 201.5a to c unsettled; mana value per layout follows. |
+| gorge | [`face.go#cmcFromManaCost`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/face.go), [`types.go#applyTypeEffect`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/chars/types.go), [`universe.go#Universe.Names`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/universe.go) | follows 71 of 120, partial 3, not-impl 4, unknown 5, n/a 37 | Interchangeable names (201.3, 201.3a, 201.4g) and 205.3d not implemented; 201.5a to c unsettled; mana value per layout follows. |
 | Forge | [`Card.java:5884`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/Card.java#L5884) | not established | Mana value is one `getCMC` per card; per-layout rules live in the card type classes outside `forge-game` and were not read. |
 | XMage | [`SubType.canGain`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/constants/SubType.java#L727), [`MageObject` subtype add](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/MageObject.java#L440) | 205.3d correct; others not established | A subtype is added only when its subtype set matches one of the object's current card types (creature types also for kindred). |
 | phase.rs | [`layers.rs` subtype correlation](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/layers.rs#L317), [`search.rs` split mana value](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/database/search.rs#L137) | 205.1a and 205.3d correct; 202.3d not established | Removing a card type keeps a subtype only if it still correlates to a remaining type, shared by the layer and token-copy paths. Subtypes are strings; any unknown subtype is treated as a creature type. |

@@ -390,11 +390,10 @@ pub use group::{
     ability_group_word_offset, ability_tag_word, decode_group, encode_group,
 };
 pub use group_lki::group_lki_cause;
-pub use lki::SUBJECT_SEAT;
 pub(super) use restore::restore;
 pub use source_lki::source_lki_cause;
 pub(in crate::event::emit) use spill::Spills;
-pub use spill::{chain_head, lki_row_facts};
+pub use spill::{chain_head, lki_row_counter, lki_row_facts};
 pub(super) use sweep::Sweep;
 
 // ---------------------------------------------------------------- folds

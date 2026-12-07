@@ -79,6 +79,10 @@ group! {
     /// A spell's hybrid or Phyrexian symbol is announced with every option,
     /// payable or not (CR 107.4e, 601.2b, 601.2h).
     CastFlexOptionUnfiltered,
+    /// A source whose abilities add mana under two restriction classes counts
+    /// one unit per class, though its one `{T}` makes only one (CR 605.3a,
+    /// 106.6).
+    OneTapCountsEachClass,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -102,6 +106,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CantBeCounteredIgnored, "cant-be-countered-ignored"),
     (M::RealFlexPipsUnread, "real-flex-pips-unread"),
     (M::CastFlexOptionUnfiltered, "cast-flex-option-unfiltered"),
+    (M::OneTapCountsEachClass, "one-tap-counts-each-class"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -214,6 +219,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.4e"],
         &["a-hybrid-option-the-pool-cannot-pay-is-not-announced-for-a-spell"],
     ),
+    (
+        M::OneTapCountsEachClass,
+        &["605.3a", "601.2g"],
+        &["a-land-taps-once-for-one-of-its-two-mana-abilities"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -237,4 +247,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CantBeCounteredIgnored, "gx-core::exec::zone_ops"),
     (M::RealFlexPipsUnread, "gx-core::control::env"),
     (M::CastFlexOptionUnfiltered, "gx-core::control::cast::flex"),
+    (M::OneTapCountsEachClass, "gx-core::control::activate::potential"),
 ];

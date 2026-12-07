@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="h22" viewBox="0 0 720 340" width="720" height="340" role="img" aria-label="Where each this-turn fact family lives: seat history row 128 bytes per seat, combat header attacked-seats mask, per-turn link rows 8 bytes, once-each-turn link rows, seat record lands played, facts word 8 bytes per slot for object-lifetime facts. Each with its clear time.">
+<title>Fact family to storage home, with bytes and clear time</title>
+<style>
+.h22 text{font:12px system-ui,sans-serif;fill:var(--svg-fg,#1c2128)}
+.h22 .m{fill:var(--svg-muted,#57606a)}
+.h22 .b{font-weight:600}
+.h22 .hd{font-size:13px;font-weight:600}
+.h22 .c1{fill:var(--svg-bg,#fff);stroke:var(--svg-muted,#57606a)}
+.h22 .home{fill:var(--svg-bg,#fff);stroke:#2f6fdb;stroke-width:1.5}
+.h22 .new{fill:var(--svg-bg,#fff);stroke:#b5651d;stroke-width:1.5;stroke-dasharray:5 3}
+.h22 .ln{stroke:var(--svg-muted,#57606a);fill:none}
+</style>
+<text class="hd" x="10" y="20">Fact family</text><text class="hd" x="250" y="20">Where it lives</text><text class="hd" x="470" y="20">Bytes</text><text class="hd" x="560" y="20">Cleared</text>
+<rect class="c1" x="10" y="32" width="220" height="40" rx="6"/><text x="20" y="49" class="b">Life gained or lost, draws, casts</text><text x="20" y="64" class="m">this-turn counts, per seat</text>
+<rect class="home" x="250" y="32" width="200" height="40" rx="6"/><text x="260" y="49" class="b">seat history row</text><text x="260" y="64" class="m">ids 0-9 written today</text>
+<text x="470" y="56">128 per seat</text><text x="560" y="49">turn begin,</text><text x="560" y="64" class="m">except commander casts</text>
+<rect class="c1" x="10" y="82" width="220" height="40" rx="6"/><text x="20" y="99" class="b">Attacked a seat this turn</text><text x="20" y="114" class="m">seats each seat attacked</text>
+<rect class="home" x="250" y="82" width="200" height="40" rx="6"/><text x="260" y="99" class="b">combat header mask</text><text x="260" y="114" class="m">one byte per attacker seat</text>
+<text x="470" y="106">N (4 at 4 seats)</text><text x="560" y="99">turn begin</text>
+<rect class="c1" x="10" y="132" width="220" height="40" rx="6"/><text x="20" y="149" class="b">Source dealt combat damage</text><text x="20" y="164" class="m">to which seats, per source</text>
+<rect class="home" x="250" y="132" width="200" height="40" rx="6"/><text x="260" y="149" class="b">links pool, per-turn id</text><text x="260" y="164" class="m">0x7E02, value = seat mask</text>
+<text x="470" y="156">8 per row</text><text x="560" y="149">turn sweep</text><text x="560" y="164" class="m">frees every 0x7E00 row</text>
+<rect class="c1" x="10" y="182" width="220" height="40" rx="6"/><text x="20" y="199" class="b">Once each turn; may cast this turn</text><text x="20" y="214" class="m">per object, per ability</text>
+<rect class="home" x="250" y="182" width="200" height="40" rx="6"/><text x="260" y="199" class="b">links pool, key rows</text><text x="260" y="214" class="m">0x8000+routine; 0x7E03</text>
+<text x="470" y="206">8 per row</text><text x="560" y="199">turn sweep</text><text x="560" y="214" class="m">stale turn number</text>
+<rect class="c1" x="10" y="232" width="220" height="40" rx="6"/><text x="20" y="249" class="b">Lands played</text><text x="20" y="264" class="m">one count per seat</text>
+<rect class="home" x="250" y="232" width="200" height="40" rx="6"/><text x="260" y="249" class="b">seat record field</text><text x="260" y="264" class="m">lands_played</text>
+<text x="470" y="256">1 per seat</text><text x="560" y="249">turn begin</text>
+<rect class="c1" x="10" y="282" width="220" height="40" rx="6"/><text x="20" y="299" class="b">Saddled, crewed, "attacked", "died"</text><text x="20" y="314" class="m">per-object this-turn bits</text>
+<rect class="new" x="250" y="282" width="200" height="40" rx="6"/><text x="260" y="299" class="b">designed: per-turn link ids</text><text x="260" y="314" class="m">not written on main</text>
+<text x="470" y="306">8 per row</text><text x="560" y="299">turn sweep</text>
+</svg>

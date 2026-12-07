@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a35c" viewBox="0 0 720 278" width="720" height="278" role="img" aria-label="Single-core self-play CPU profile and measured single-core CPU-seconds before and after five optimisations. In the profile, AVX-512 VNNI matrix multiplies are only 2.1% of self-play CPU, while board-to-tensor conversion is 26.3% (Mlp::run front end 15.95% plus SeatView and Rows2 10.37%), playout rules in gx-core and gx-view are 21.3%, and per-simulation determinisation in Redeal is 9.4%. After five single-core cuts (commit 6501df4d1), steady-state single-core CPU for 8 Commander games drops from 13.89 to 10.62 CPU-seconds (-23.5%, 1.31x per core) with bit-identical JSON output."><title>Where single-core self-play CPU goes, and what five cuts saved</title><style>.a35c text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a35c .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a35c .b{font-weight:600;font-size:13px}.a35c .s{font-weight:600}.a35c .wt{fill:#fff;font-size:11px;font-weight:600}.a35c .c1{fill:#2f6fd6}.a35c .c2{fill:#1f8a4c}.a35c .c3{fill:#b07d00}.a35c .c4{fill:#c9432c}.a35c .a{fill:var(--svg-accent,#0b6e69)}.a35c .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 35%,var(--svg-bg,#ffffff))}.a35c .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}@media (prefers-color-scheme: dark){.a35c text{fill:#dde2e7}.a35c .mu{fill:#9aa3ad}.a35c .a{fill:#5ec4bc}.a35c .gl{fill:#3a424a}.a35c .axis{stroke:#353c43}}</style>
+<text class="b" x="0" y="16">Where single-core self-play CPU goes (perf at --jobs 1, before front-end cuts)</text>
+<rect class="c3" x="0" y="30" width="189.4" height="30" rx="2"/>
+<text class="wt" x="94.7" y="49" text-anchor="middle">Board→tensor 26.3%</text>
+<rect class="c1" x="190.4" y="30" width="153.2" height="30" rx="2"/>
+<text class="wt" x="267.0" y="49" text-anchor="middle">Rules 21.3%</text>
+<rect class="c4" x="344.6" y="30" width="67.4" height="30" rx="2"/>
+<text class="wt" x="378.3" y="49" text-anchor="middle">9.4%</text>
+<rect class="c2" x="413.0" y="30" width="15.1" height="30" rx="2"/>
+<rect class="gl" x="429.1" y="30" width="290.9" height="30" rx="2"/>
+<text x="574.5" y="49" text-anchor="middle">Tree, search, other 40.9%</text>
+<rect class="c3" x="0" y="72" width="10" height="10" rx="2"/>
+<text class="mu" x="15" y="81">Board→tensor: Mlp front 15.95% + SeatView/Rows2 10.37%</text>
+<rect class="c1" x="355" y="72" width="10" height="10" rx="2"/>
+<text class="mu" x="370" y="81">Playout rules: gx-core 11.61% + gx-view 9.66%</text>
+<rect class="c4" x="0" y="92" width="10" height="10" rx="2"/>
+<text class="mu" x="15" y="101">Determinisation: Redeal mark_derived 6.21% + write_units 3.15%</text>
+<rect class="c2" x="355" y="92" width="10" height="10" rx="2"/>
+<text class="mu" x="370" y="101">AVX-512 VNNI matmuls: 2.1%</text>
+<path class="axis" d="M0 120H720"/>
+<text class="b" x="0" y="144">Single-core steady-state CPU (--jobs 1, 8 Commander games with v2.gxn, bit-exact JSON)</text>
+<text x="210" y="176" text-anchor="end">Before (7fd24dee3, post write_object)</text>
+<rect class="gl" x="222" y="160" width="347.3" height="24" rx="3"/>
+<text class="s" x="577" y="176">13.89 CPU-s  (1.74 s/game)</text>
+<text x="210" y="212" text-anchor="end">After (6501df4d1, five single-core cuts)</text>
+<rect class="a" x="222" y="196" width="265.5" height="24" rx="3"/>
+<text class="s" x="495" y="212">10.62 CPU-s  (1.33 s/game, −23.5%)</text>
+<path class="axis" d="M222 232H622"/>
+<text class="mu" x="222" y="247" text-anchor="middle">0 s</text>
+<text class="mu" x="322" y="247" text-anchor="middle">4 s</text>
+<text class="mu" x="422" y="247" text-anchor="middle">8 s</text>
+<text class="mu" x="522" y="247" text-anchor="middle">12 s</text>
+<text class="mu" x="622" y="247" text-anchor="middle">16 s</text>
+<text class="mu" x="0" y="268">Steady-state USER time after subtracting 2.54 s one-time program link (total USER: 16.43 s → 13.16 s). Ryzen 9 9950X, AVX-512 VNNI.</text>
+</svg>

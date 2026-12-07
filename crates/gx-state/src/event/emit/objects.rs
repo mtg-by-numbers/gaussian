@@ -228,3 +228,7 @@ impl<B: MarkOps> Regions<'_, B> {
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2), the only damage
 /// that counts as commander damage (903.10a).
 pub const DEALT_COMBAT: u8 = 1;
+
+/// `DamageDealt` `flags` bit 1: the damage can't be prevented (CR 615.12), so
+/// an applicable prevention effect applies but prevents none of it.
+pub const DEALT_UNPREVENTABLE: u8 = 2;

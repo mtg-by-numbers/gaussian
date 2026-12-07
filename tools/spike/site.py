@@ -84,9 +84,28 @@ def title_of(text, rel):
 
 def inline_svg(path):
     """A byte-layout SVG for inlining: its own dark-mode block dropped, so the page's tokens theme it."""
-    svg = open(path).read()
-    svg = re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", svg, flags=re.S)
-    return cap_width(svg)
+    return cap_width(drop_dark(open(path).read()))
+
+
+DARK_MEDIA = "@media (prefers-color-scheme: dark){"
+
+
+def drop_dark(svg):
+    """`svg` without its `@media (prefers-color-scheme: dark){...}` blocks, each cut at its own
+    matching brace. Every rule outside them stays, before the block or after it: a figure whose
+    classes are defined after its dark block keeps them (a cut to `</style>` dropped them, and
+    their boxes drew black on the site)."""
+    out, i = [], 0
+    while True:
+        j = svg.find(DARK_MEDIA, i)
+        if j < 0:
+            return "".join(out) + svg[i:]
+        k, depth = j + len(DARK_MEDIA), 1
+        while k < len(svg) and depth:
+            depth += {"{": 1, "}": -1}.get(svg[k], 0)
+            k += 1
+        out.append(svg[i:j])
+        i = k
 
 
 def cap_width(svg):

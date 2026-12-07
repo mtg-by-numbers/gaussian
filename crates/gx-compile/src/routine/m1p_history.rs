@@ -39,6 +39,7 @@ fn id(h: History) -> Result<u16, Refusal> {
         History::Draws => Ok(tally::DRAWS),
         History::LeftBattlefield => Ok(tally::LEFT_BATTLEFIELD),
         History::CreatureLeftBattlefield => Ok(tally::CREATURE_LEFT_BATTLEFIELD),
+        History::CreatureDiedControlled => Ok(tally::CREATURE_DIED_CONTROLLED),
         History::Attacked => super::raid::not_built(),
     }
 }
@@ -55,7 +56,19 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
             Err("engine:creatures died by one player".into())
         }
         PlayerSet::One(r) => Ok((tally, Some(*r))),
-        PlayerSet::Opponents(_) => Err("engine:turn history over opponents".into()),
+        PlayerSet::Opponents(_) | PlayerSet::OpponentsExcept(_) => {
+            Err("engine:turn history over opponents".into())
+        }
+    }
+}
+
+/// The tally id an activation condition reads (CR 602.5b, 500.4): the
+/// controller's own tally, or every seat's sum (with `EVERY_SEAT`) for the
+/// players `p`. A tally no lane reads refuses by name, as in [`turn`].
+pub(crate) fn activation_tally(p: &PlayerSet, h: History) -> Result<u16, Refusal> {
+    match read(p, h)? {
+        (id, None | Some(PlayerRef::You)) => Ok(id),
+        _ => Err("engine:activation turn history".into()),
     }
 }
 
@@ -81,8 +94,9 @@ pub(in crate::routine) fn turn(
 /// creature died this turn", "if an opponent lost life this turn". Any other
 /// condition refuses.
 pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
-    // CR 102.1, 603.4: "during your turn" (1) or "during an opponent's
-    // turn" (0, every other seat being an opponent, CR 102.3).
+    // CR 102.1, 603.2, 603.4: "during your turn" (1), "during an opponent's
+    // turn" (0, every other seat being an opponent, CR 102.3), "during their
+    // turn" (3) or "if it's not their turn" (2) for the event's player.
     let active = |value| spell::Cond {
         kind: spell::cond::ACTIVE,
         value,
@@ -91,6 +105,10 @@ pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     match k {
         Cond::ActivePlayerIs(PlayerRef::You) => return Ok(active(1)),
         Cond::Not(x) if **x == Cond::ActivePlayerIs(PlayerRef::You) => return Ok(active(0)),
+        Cond::ActivePlayerIs(PlayerRef::EventSubject) => return Ok(active(3)),
+        Cond::Not(x) if **x == Cond::ActivePlayerIs(PlayerRef::EventSubject) => {
+            return Ok(active(2));
+        }
         Cond::ActivePlayerIs(_) | Cond::Not(_) => {
             return Err("engine:intervening if active player".into());
         }
@@ -119,6 +137,37 @@ pub(in crate::routine) fn row(k: &Cond) -> Result<spell::Cond, Refusal> {
     Ok(spell::turn_history(tally, code(*op), n))
 }
 
+/// A routine's condition compares `l` with `r`: notes in `clamp` the tally a
+/// side reads (the loop fingerprint's cap, CR 104.4b, 733.4). A tally against
+/// a constant caps at that constant plus one; against anything else it is
+/// kept whole, and so is every tally a side computes with (a sum, a product)
+/// without being one itself.
+pub(in crate::routine) fn compares(l: &Value, r: &Value, clamp: &mut gx_prog::spell::tally::Clamp) {
+    let direct = |v: &Value| match v {
+        Value::Expr(e) => match &**e {
+            Expr::TurnHistory(p, h) => Some(read(p, *h).map(|(id, _)| id).ok()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let sides = [(l, r), (r, l)];
+    let mut seen = false;
+    for (v, other) in sides {
+        let Some(id) = direct(v) else { continue };
+        seen = true;
+        match (id, other) {
+            (Some(id), Value::Fixed(n)) => clamp.compares(id, *n),
+            (Some(id), _) => clamp.unbounded(id),
+            (None, _) => clamp.unbounded_all(),
+        }
+    }
+    // Some other expression holds a tally read: which one is not known.
+    let holds = |v: &Value| format!("{v:?}").contains("TurnHistory");
+    if !seen && (holds(l) || holds(r)) {
+        clamp.unbounded_all();
+    }
+}
+
 /// The register holding 1 when the player `p` names is the active player,
 /// else 0 (CR 102.1).
 pub(in crate::routine) fn active(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
@@ -129,7 +178,7 @@ pub(in crate::routine) fn active(p: &PlayerRef, t: &mut Text<'_>) -> Result<Stri
 }
 
 /// The `gx_prog::filter::cmp` code of `op`.
-fn code(op: Cmp) -> u8 {
+pub(crate) fn code(op: Cmp) -> u8 {
     match op {
         Cmp::Eq => cmp::EQ,
         Cmp::Ne => cmp::NE,
@@ -155,6 +204,10 @@ pub(in crate::routine) fn opponent(
     let strict = crate::toggle::on("opponent-history-strict") && op == Cmp::Ge;
     let every = crate::toggle::on("opponent-history-every");
     let op = if strict { Cmp::Gt } else { op };
+    match n {
+        Value::Fixed(k) => c.tally.compares(tally, *k),
+        _ => c.tally.unbounded(tally),
+    }
     let bound = amount(n, c, t)?;
     // Only the result stays taken (a routine has eight registers).
     let acc = t.reg()?;

@@ -695,3 +695,24 @@ mod encoding;
 
 #[path = "canon_sync_tests.rs"]
 mod sync_tests;
+
+/// The contract's creature-type list (`creature_types.tsv`, gap G1): the
+/// program's creature names in byte order, tab-separated on one line, and the rank the
+/// adapter writes is the position. The follower's copy is checked against
+/// the same file (`canon_types_test.go`).
+#[test]
+fn creature_type_list_is_the_contract_file_and_ranks_are_its_lines() {
+    const LIST: &str = include_str!("../../../../tools/xengine/parity/golden/creature_types.tsv");
+    let mut names: Vec<&str> = gx_prog::subtype_kinds::names("creature").collect();
+    names.sort_unstable_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
+    let listed: Vec<&str> = LIST.trim_end().split('\t').collect();
+    assert_eq!(listed, names);
+    for (i, n) in listed.iter().enumerate() {
+        assert_eq!(
+            super::types::creature_type_rank(n),
+            u16::try_from(i).ok(),
+            "{n}"
+        );
+    }
+    assert_eq!(super::types::creature_type_rank("Not A Type"), None);
+}

@@ -70,6 +70,8 @@ impl Mutation {
     pub(in crate::run::engine) fn cr61_on(self, on: On) -> On {
         match (self, on) {
             (Self::TriggersNeverMatch | Self::NothingTriggers, _) => On::Step(0xFF),
+            // CR 603.8: a compiled state row never triggers.
+            (Self::StateTriggersIgnored, On::State) => On::Step(0xFF),
             (Self::UpkeepReadAsDraw, On::Step(1)) => On::Step(2),
             (Self::EnterReadAsDie, On::Enter) => On::Die,
             (Self::DiesReadAsLeave, On::Die) => On::Leave,
@@ -77,6 +79,10 @@ impl Mutation {
             // words and death-watch stubs `rules::TriggerEventMisread` reads.
             (Self::TriggerEventMisread, On::Enter) => On::Die,
             (Self::TriggerEventMisread, On::Die) => On::Enter,
+            // CR 701.21a: a sacrifice row reads as a death row.
+            (Self::TriggerEventMisread, On::Sacrifice) => On::Die,
+            // CR 603.2: a becomes-a-target row reads as an attack row.
+            (Self::TriggerEventMisread, On::BecomesTarget) => On::Attacks,
             // CR 508.3a, 603.2: an attack row reads as a blocks row, as the
             // per-recipient damage words already do.
             (Self::TriggerEventMisread, On::Attacks) => On::Blocks,

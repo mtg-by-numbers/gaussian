@@ -179,4 +179,10 @@ pub const CONTRACT: &[Contract] = &[
         bit: kw::FLANKING,
         proof: Some("flanking-weakens-non-flanking-blocker.scn"),
     },
+    Contract {
+        kind: "Phasing",
+        cr: "702.26",
+        bit: kw::PHASING,
+        proof: Some("a-real-card-with-phasing-phases-out-at-its-controllers-untap-step.scn"),
+    },
 ];

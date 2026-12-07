@@ -1,21 +1,13 @@
 ---
 name: docs-pages
-description: Write or generate a gaussian docs page the owner will accept - something to look at first, long tables in closed "Full numbers" folds, themed Mermaid, numbers from the optimised build, the lints, the site build and a headless screenshot looked at before landing. Use for any change under docs/ and for any generator that writes a page.
+description: Write or generate a gaussian docs page the owner will accept - something to look at first, long tables in closed "Full numbers" folds, themed Mermaid or a hand-drawn SVG, numbers from the optimised build, the lints, the site build and a headless screenshot looked at before landing. Use for any change under docs/ and for any generator that writes a page.
 ---
 
 # Docs pages
 
 The owner's rule: every page leads with something to look at, and no wall of text. The full rules are `docs/README.md` ("Rules for every doc", "Folds", "Diagram vocabulary"); this page is the checklist.
 
-```mermaid
-flowchart LR
-  W["write or generate"] --> L{{"check.py,<br/>walls.py"}}
-  L --> S["build the site"]
-  S --> SH["headless screenshot"]
-  SH --> LK{"looks right?"}:::key
-  LK -->|no| W
-  LK -->|yes| LD["land"]
-```
+![The docs-page loop: write or generate, run the page checks, build the site, take a screenshot in light and dark, and only land when it looks right.](../../img/skill-docs-pages.svg)
 
 ## Checklist
 
@@ -27,8 +19,8 @@ flowchart LR
 |---|---|
 | a picture leads | a chart, a diagram or a few headline numbers within the first screen; the opening says what the page is for in at most three sentences |
 | long tables fold | over the limit in `docs/README.md` rule 2: a closed `<details>` whose summary starts "Full numbers:" and states its row count; one main table per page may stay open, marked `<!-- main-table -->` |
-| diagrams use the theme | node shapes and classes (`:::key`, `:::data`, `:::store`, `:::engine`, `:::decision`) from "Diagram vocabulary"; labels of a few words; no `classDef` of your own; quote labels holding parentheses, colons or semicolons |
-| comparisons are charts | `xychart-beta`, or a table when the values are of different kinds; never a comparison in prose |
+| diagrams use the theme | a design doc's Mermaid uses node shapes and classes (`:::key`, `:::data`, `:::store`, `:::engine`, `:::decision`) from "Diagram vocabulary"; labels of a few words; no `classDef` of your own; quote labels holding parentheses, colons or semicolons. Any other page draws its figure as a coloured SVG under `img/` (teal the point, blue data, amber a check, red a failure) |
+| comparisons are charts | a hand-drawn SVG (dot-and-interval, dumbbell, small multiples, a stacked share) or a table when the values are of different kinds; never a single-colour bar, an `xychart-beta` or a comparison in prose |
 | numbers name their source | optimised release build, the commit, the command; generated pages change only through their generator |
 | words | glossary terms only; rule ids, never rule or card text; nothing outside the engine suite |
 

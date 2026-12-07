@@ -60,6 +60,10 @@ pub enum SubOp {
     /// (`add-chosen-type`, no name; CR 613.1d, 607.2).
     AddChosenType,
     SetPt(i16, i16),
+    /// Layer 7b: base size of the last card exiled with it (`set-pt-linked N`).
+    SetPtLinked(u8),
+    /// Layer 4: that card's creature types (`add-types-linked N`).
+    AddTypesLinked(u8),
     Pump(i16, i16),
     /// Layer-7c dynamic pump `(p, t)` per object the packed count `arg` names
     /// (`pump-per`; CR 613.4c, 107.1a).
@@ -288,10 +292,17 @@ fn keyword_op(
     Ok((op(bit), k.to_string()))
 }
 
+/// The link number a `set-pt-linked` or `add-types-linked` word names.
+fn link(c: &mut Cur<'_>) -> Result<u8, Problem> {
+    let line = c.line;
+    let n = c.uint("a link number (0..=255)")?;
+    u8::try_from(n).or_else(|_| err(line, format!("link {n}: at most 255")))
+}
+
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
     let first = c.word(
-        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per, grant, lose-keyword, grants-toxic, cant-untap, cant-lose or cant-win-opponents",
+        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, set-pt-linked, add-types-linked, pump, pump-per, grant, lose-keyword, grants-toxic, cant-untap, cant-lose or cant-win-opponents",
     )?;
     if let Some(op) = player_op(first) {
         return Ok(SubStatic {
@@ -307,6 +318,8 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
         "remove-subtype" => (SubOp::Remove, c.word("a subtype name")?.to_string()),
         "set-subtype" => (SubOp::Set, c.word("a subtype name")?.to_string()),
         "set-pt" => (set_pt(line, c.word("P/T")?)?, String::new()),
+        "set-pt-linked" => (SubOp::SetPtLinked(link(c)?), String::new()),
+        "add-types-linked" => (SubOp::AddTypesLinked(link(c)?), String::new()),
         "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
         // CR 613.4c, 107.1a: "this gets +1/+1 for each ..." of a count.
         "pump-per" => {

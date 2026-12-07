@@ -32,7 +32,7 @@ mod operand_read;
 mod operand_reg;
 mod operand_x;
 mod relation;
-pub(crate) use relation::forward_ref;
+pub(crate) use relation::{forward_ref, move_forward_exclusions};
 mod subtypes;
 use clause::{clause, simplify};
 mod word;
@@ -117,6 +117,8 @@ pub mod fills {
     pub const TRIGGER: u16 = operand_read::AT_TRIGGER;
     /// A static's program scope, as the layer walk tests a member (CR 611.3a).
     pub const SCOPE: u16 = counters::AT_SCOPE;
+    /// A state trigger's condition on its own source (CR 603.8).
+    pub const STATE: u16 = counters::AT_STATE;
 }
 
 /// The refusal of "that player controls" (the triggering event's player, CR
@@ -158,7 +160,7 @@ pub const fn zone_code(z: Zone) -> u32 {
     z as u32
 }
 
-fn invert(c: Cmp) -> Cmp {
+pub(crate) fn invert(c: Cmp) -> Cmp {
     match c {
         Cmp::Eq => Cmp::Ne,
         Cmp::Ne => Cmp::Eq,
@@ -330,7 +332,7 @@ fn literal(
             Lit::Atom(atom::SOURCE_CARD, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
         Filter::SameObject(ObjRef::Target(i)) => relation::compile(*i, neg, site)?,
-        Filter::SameObject(_) => return Err("engine:filter same object".into()),
+        Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }
@@ -586,7 +588,7 @@ pub(crate) fn compile_in(
         return Err(counters::KINDS.into());
     }
     if missing & needs::TARGETS != 0 {
-        return Err("engine:filter same object".into());
+        return Err("engine:filter same object site".into());
     }
     // CR 506.2: only a target spec's engine fills the defending player.
     if missing & needs::DEFENDING != 0 {

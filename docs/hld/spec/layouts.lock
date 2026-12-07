@@ -1014,3 +1014,4 @@ F 05-seat-supply multi_alt_amt off=2384 bits=256 kind=index
 F 05-seat-supply multi_alt_mask off=2640 bits=256 kind=index
 F 05-seat-supply reserve off=2896 bits=48 kind=reserve
 E event_kind ReselectAttack 94
+E facet_bit SEAT_MARKS 46

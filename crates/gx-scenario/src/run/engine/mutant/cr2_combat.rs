@@ -216,7 +216,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[(M::AbilitySourceLkiDropped, "gx-state::store")];
 
 impl super::hooks::Hooks for M {
-    fn row(self, _d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
         match self {
             M::TrampleOverPwIsPlain => face.trample_over_planeswalkers = false,
             M::PlainTrampleOverflows if face.keywords & kw::TRAMPLE != 0 => {

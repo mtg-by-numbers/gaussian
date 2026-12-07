@@ -1,14 +1,16 @@
-//! A reflexive trigger after a move, a discard or a sacrifice of this
-//! (CR 603.12, 608.2c): the instruction writes the register the trigger's
-//! guard reads, and the kinds that do not (a mill) refuse by name.
+//! A reflexive trigger after a move, a discard, a mill, a draw, a token or a
+//! sacrifice of this (CR 603.12, 608.2c): the instruction writes the register
+//! the trigger's guard reads, and the kinds that do not refuse by name.
 
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::library::Library;
+use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
 
@@ -23,6 +25,7 @@ fn after(step: Effect) -> Body {
                 body: Box::new(Body::default()),
             },
         ])],
+        divided: None,
     }
 }
 
@@ -86,13 +89,133 @@ fn sacrificing_this_is_counted_before_the_guard() {
 }
 
 #[test]
-fn a_mill_and_other_shapes_refuse_by_name() {
-    // A mill writes no result the trigger can read yet: it stays refused.
-    let mill = after(Effect::Mill(
+fn a_mill_is_counted_before_the_guard() {
+    // CR 701.17a, 603.12: the cards that reached the graveyard say it was done.
+    let body = after(Effect::Mill(
         PlayerSet::One(PlayerRef::You),
         Value::Fixed(2),
     ));
-    assert_eq!(ops(&mill).unwrap_err(), "engine:reflexive after Mill");
+    let ops = ops(&body).expect("a mill before a reflexive trigger compiles");
+    let want = [Opcode::TakeTop, Opcode::MoveSet, Opcode::CountSet];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn a_draw_is_measured_before_the_guard() {
+    // CR 121.1, 603.12: the cards that reached the hand say it was done.
+    let body = after(Effect::Draw(
+        PlayerSet::One(PlayerRef::You),
+        Value::Fixed(1),
+    ));
+    let ops = ops(&body).expect("a draw before a reflexive trigger compiles");
+    let want = [Opcode::Count, Opcode::Draw, Opcode::Count, Opcode::Sub];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn a_token_is_counted_before_the_guard() {
+    // CR 111.1, 608.2c, 603.12: the tokens that were made say it was done.
+    let body = after(Effect::CreateTokens(Box::new(CreateTokens {
+        count: Value::Fixed(1),
+        who: PlayerRef::You,
+        face: TokenFace::default(),
+    })));
+    let ops = ops(&body).expect("a token before a reflexive trigger compiles");
+    let want = [Opcode::CollectNext, Opcode::CreateToken, Opcode::CountSet];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn a_surveil_is_counted_before_the_guard() {
+    // CR 701.25a, 603.12: a non-empty library says surveil was done.
+    let body = after(Effect::Library(Box::new(Library::Surveil(
+        PlayerRef::You,
+        Value::Fixed(2),
+    ))));
+    let ops = ops(&body).expect("a surveil before a reflexive trigger compiles");
+    let want = [Opcode::Count, Opcode::Surveil];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn a_shuffle_sets_done_before_the_guard() {
+    // CR 701.24a, 603.12: shuffling your library performs the shuffle.
+    let body = after(Effect::Library(Box::new(Library::Shuffle(PlayerSet::One(
+        PlayerRef::You,
+    )))));
+    let ops = ops(&body).expect("a shuffle before a reflexive trigger compiles");
+    let want = [Opcode::Shuffle, Opcode::Load];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn added_mana_is_measured_before_the_guard() {
+    // CR 106.3, 603.12: the pool before and after says mana was added.
+    let body = after(Effect::AddMana(vec![(Mana::R, 1)]));
+    let ops = ops(&body).expect("adding mana before a reflexive trigger compiles");
+    let want = [
+        Opcode::PoolCount,
+        Opcode::AddMana,
+        Opcode::PoolCount,
+        Opcode::Sub,
+    ];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn player_damage_is_measured_before_the_guard() {
+    // CR 120.3a, 603.12: life before and after says damage was dealt.
+    let body = after(Effect::Damage {
+        to: Recipient::Players(PlayerSet::One(PlayerRef::You)),
+        amount: Value::Fixed(2),
+    });
+    let ops = ops(&body).expect("damage before a reflexive trigger compiles");
+    let want = [Opcode::Get, Opcode::DealDamage, Opcode::Get, Opcode::Sub];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn removed_counters_are_measured_before_the_guard() {
+    // CR 122.1, 603.12: counters before and after say all N were removed.
+    let body = after(Effect::RemoveCounters(
+        ObjSet::One(ObjRef::Source),
+        Counter::PlusOne,
+        Value::Fixed(2),
+    ));
+    let ops = ops(&body).expect("removing counters before a reflexive trigger compiles");
+    let want = [
+        Opcode::CountCounters,
+        Opcode::RemoveCounters,
+        Opcode::CountCounters,
+        Opcode::Sub,
+        Opcode::Le,
+    ];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn a_tap_is_tested_before_and_after_the_guard() {
+    // CR 701.26a, 603.12: untapped before and tapped after says it was tapped.
+    let body = after(Effect::Tap(ObjSet::One(ObjRef::Source)));
+    let ops = ops(&body).expect("a tap before a reflexive trigger compiles");
+    let want = [Opcode::Test, Opcode::Tap, Opcode::Test, Opcode::Mul];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn other_shapes_refuse_by_name() {
+    // A mill of every player has no one set to count.
+    let all = after(Effect::Mill(PlayerSet::All, Value::Fixed(2)));
+    assert_eq!(ops(&all).unwrap_err(), "engine:reflexive after Mill");
     // A random discard, another player's discard, a move that shuffles in.
     let random = after(Effect::Discard(Box::new(Discard::Cards {
         players: PlayerSet::One(PlayerRef::You),
@@ -106,6 +229,9 @@ fn a_mill_and_other_shapes_refuse_by_name() {
         random: false,
     })));
     assert_eq!(ops(&other).unwrap_err(), "engine:reflexive after Discard");
+    // A draw by every player has no one hand to read.
+    let every = after(Effect::Draw(PlayerSet::All, Value::Fixed(1)));
+    assert_eq!(ops(&every).unwrap_err(), "engine:reflexive after Draw");
     let shuffled = after(Effect::Move(
         ObjSet::One(ObjRef::Source),
         Destination::LibraryShuffled,

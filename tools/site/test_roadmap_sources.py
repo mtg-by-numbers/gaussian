@@ -148,5 +148,31 @@ class Problems(unittest.TestCase):
         self.assertIn("3 of 9 (counted by hand: a hand run)", roadmap.table(d))
 
 
+class TypedRatchet(unittest.TestCase):
+    def test_issue_rule_commit_and_day_numbers_are_not_counts(self):
+        text = "in (#2249, CR 702.19c, 707.4) at 605f78fbd on Dec 04: 31 mutant rows, 1,133 cards"
+        self.assertEqual(roadmap.typed_numbers(text), ["1,133", "31"])
+
+    def test_a_new_typed_number_fails_and_a_baselined_one_passes(self):
+        d = data(row("A", measure="31 rows"), row("B", measure="7 rows and 9 decks"))
+        self.assertEqual(roadmap.typed_problems(d, {"A": ["31"], "B": ["7", "9"]}), [])
+        bad = "\n".join(roadmap.typed_problems(d, {"A": ["31"], "B": ["7"]}))
+        self.assertIn("row B: the number '9' is typed", bad)
+
+    def test_a_stale_baseline_line_fails(self):
+        d = data(row("A", measure="no counts"), row("D", state="done", measure="5 of 9"))
+        bad = "\n".join(roadmap.typed_problems(d, {"A": ["31"], "GONE": ["1"]}))
+        self.assertIn("row A: baseline number '31' is no longer typed; stale", bad)
+        self.assertIn("baseline row GONE: no such row", bad)
+        self.assertNotIn("row D", bad)
+
+    def test_a_declared_source_or_a_template_needs_no_baseline(self):
+        d = data(row("A", measure="3 of 9", measure_source="a hand run"), row("T", **{"from": "{m1.compiled} of {m1.cards}"}))
+        self.assertEqual(roadmap.typed_problems(d, {}), [])
+
+    def test_the_committed_roadmap_holds_no_unbaselined_number(self):
+        self.assertEqual(roadmap.typed_problems(json.load(open(roadmap.DATA))), [])
+
+
 if __name__ == "__main__":
     unittest.main()

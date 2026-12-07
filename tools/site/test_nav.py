@@ -66,32 +66,43 @@ class NavTitles(unittest.TestCase):
         self.assertEqual(design.groups[-1].heading, "Measurements")
         self.assertEqual(design.groups[-1].items[0].rel, "reports/README.md")
 
-    def test_coverage_pages_placed_in_roadmap_and_proof(self):
+    def test_coverage_pages_placed_in_compliance_and_proof(self):
         _, sections = repo()
+        compliance = next(s for s in sections if s.key == "compliance")
+        rels = [i.rel for i in compliance.groups[0].items]
+        self.assertEqual(rels[:3], ["compliance.md", "proving.md", "coverage.md"])
         roadmap = next(s for s in sections if s.key == "roadmap")
-        rels = [i.rel for i in roadmap.items()]
-        self.assertIn("coverage.md", rels)
-        self.assertEqual(rels.index("coverage.md"), rels.index("analytics.md") + 1)
+        self.assertNotIn("coverage.md", [i.rel for i in roadmap.items()])
         design = next(s for s in sections if s.key == "design")
         proof = next(g for g in design.groups if g.heading == "Proof and speed")
         self.assertIn("hld/25-coverage.md", proof.rels())
 
-    def test_policies_hub_and_companion_pages_placed_in_roadmap_and_design(self):
+    def test_the_analytics_pages_sit_under_analytics_in_the_roadmap(self):
+        _, sections = repo()
+        roadmap = next(s for s in sections if s.key == "roadmap")
+        self.assertEqual(roadmap.groups[0].rels(), ["roadmap.md", "analytics.md"])
+        group = next(g for g in roadmap.groups if g.heading == "Analytics")
+        self.assertEqual(group.rels(), ["analytics/rule-ledger.md", "analytics/card-reach.md",
+                                        "analytics/bench-reviews.md"])
+
+    def test_bots_and_policies_group_in_design(self):
         _, sections = repo()
         roadmap = next(s for s in sections if s.key == "roadmap")
         rels = [i.rel for i in roadmap.items()]
-        items = {i.rel: i.label() for i in roadmap.items()}
-        hub = rels.index("policies.md")
-        self.assertEqual(rels[hub:hub + 4], ["policies.md", "seeding.md", "state-encoding.md", "policy-cost.md"])
-        self.assertEqual(items["policies.md"], "Bots and policies")
-        self.assertEqual(items["seeding.md"], "Seeding")
-        self.assertEqual(items["state-encoding.md"], "State encoding")
-        self.assertEqual(items["policy-cost.md"], "Policy cost")
+        for r in ["policies.md", "seeding.md", "policy-cost.md", "bot-howto.md"]:
+            self.assertNotIn(r, rels)
         design = next(s for s in sections if s.key == "design")
+        bots = next(g for g in design.groups if g.heading == "Bots and policies")
+        self.assertEqual(bots.rels(), ["hld/26-policies.md", "policies.md",
+                                       "bot-howto.md", "policy-cost.md", "seeding.md"])
+        items = {i.rel: i.label() for i in bots.items}
+        self.assertEqual(items["bot-howto.md"], "Writing a bot")
+        self.assertEqual(items["seeding.md"], "Seeding")
+        self.assertEqual(items["policy-cost.md"], "Policy cost")
         serving = next(g for g in design.groups if g.heading == "Serving")
-        self.assertIn("hld/26-policies.md", serving.rels())
-        serving_items = {i.rel: i.label() for i in serving.items}
-        self.assertEqual(serving_items["hld/26-policies.md"], "Policies")
+        rs = serving.rels()
+        self.assertIn("hld/22-encoders.md", rs)
+        self.assertNotIn("state-encoding.md", rs)
 
     def test_rule_numbers_and_report_titles(self):
         self.assertEqual(nav.rule_num("rules/614-616-replacement-prevention.md"), "614–616")

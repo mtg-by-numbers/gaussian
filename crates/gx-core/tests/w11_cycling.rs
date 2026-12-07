@@ -102,6 +102,7 @@ impl Book {
     fn ability_of(&self, card: u16, i: u8) -> Option<Ability<'_>> {
         match (card, i) {
             (FIELD, 0) => Some(Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: true,
                 mana: mana_bit(false, true, false, false),
@@ -116,6 +117,7 @@ impl Book {
                 zone: 0,
             }),
             (DRIFTER, 0) => Some(Ability {
+                any_player: false,
                 cost: generic(2),
                 tap: false,
                 mana: false,
@@ -131,6 +133,7 @@ impl Book {
                 zone: HAND_CYCLING,
             }),
             (PING, 0) => Some(Ability {
+                any_player: false,
                 cost: [0; 8],
                 tap: false,
                 mana: false,

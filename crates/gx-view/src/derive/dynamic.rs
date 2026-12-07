@@ -81,6 +81,9 @@ pub(super) const fn reads(codes: u16) -> Reads {
     if codes & dyn_code::YARD_AT_LEAST != 0 {
         r.slot |= facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::CONTROLLER;
     }
+    if codes & dyn_code::LINKED_CREATURE_CARD != 0 {
+        r.slot |= facet::ZONE | facet::INCARNATION | facet::CHARS_BASE;
+    }
     if codes & dyn_code::LIFE_AT_LEAST != 0 {
         r.seat |= facet::LIFE;
     }
@@ -90,8 +93,16 @@ pub(super) const fn reads(codes: u16) -> Reads {
     if codes & dyn_code::DURING_YOUR_TURN != 0 {
         r.seat |= facet::TURN;
     }
+    if codes & dyn_code::TURN_HISTORY != 0 {
+        r.seat |= TALLIES;
+    }
     r
 }
+
+/// The seat facets the tally ids of a seat's `history` row belong to
+/// (`gx_state::event::tally::facet_of`).
+const TALLIES: FacetSet =
+    facet::TALLY | facet::LIFE_TALLY | facet::DRAW_TALLY | facet::CAST_TALLY | facet::HISTORY;
 
 /// Whether any facet read by a dynamic static condition recorded in the last
 /// `ce` build is currently dirty in `dr` (CR 611.3a). `source` says whether a
@@ -131,10 +142,13 @@ fn life_dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool
     let codes = crate::ce::dyn_codes(ce_orders);
     let life = codes & (dyn_code::LIFE_AT_LEAST | dyn_code::LIFE_OVER_START) != 0;
     let turn = codes & dyn_code::DURING_YOUR_TURN != 0;
-    (life || turn)
+    let tally = codes & dyn_code::TURN_HISTORY != 0;
+    (life || turn || tally)
         && (0..n_seats).any(|s| {
             let d = dr.dirty_seat(s);
-            (life && d & facet::LIFE != 0) || (turn && d & facet::TURN != 0)
+            (life && d & facet::LIFE != 0)
+                || (turn && d & facet::TURN != 0)
+                || (tally && d & TALLIES != 0)
         })
 }
 

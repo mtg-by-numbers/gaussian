@@ -6,11 +6,15 @@
 //! that creature had a counter" would read 0. The test compiles only for the
 //! lone target of a body (an illegal lone target means the body does not
 //! resolve, CR 608.2b) when no earlier op can have moved it, and for the
-//! object the source is attached to; every other object refuses
+//! object the source is attached to, and for the ability's own source, which
+//! reads its count by `COUNT_COUNTERS` (the live cells, or once it left the
+//! counts its ability's last-known row holds, CR 608.2h, 122.2); every other
+//! object refuses
 //! `engine:counter test of a gone object`, never a wrong answer.
 
-use super::Refusal;
+use super::{Compiled, Refusal, Text};
 use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Opcode, spec::EventKind as K};
 
 /// The refusal.
@@ -51,4 +55,53 @@ pub(super) fn guard(
         _ => false,
     };
     if live { Ok(()) } else { Err(GONE.into()) }
+}
+
+/// The one counters atom of `f` and whether it is negated, when `f` is that
+/// atom under any number of `Not`s and nothing else.
+fn lone(f: &Filter, neg: bool) -> Option<(u8, Cmp, i16, bool)> {
+    match f {
+        Filter::Counters {
+            kind,
+            cmp,
+            value: Value::Fixed(n),
+        } => Some((*kind, *cmp, i16::try_from(*n).ok()?, neg)),
+        Filter::Not(x) => lone(x, !neg),
+        _ => None,
+    }
+}
+
+/// `TEST` of "has `cmp` N counters of a kind" on the ability's source
+/// (CR 122.1, 608.2h): `COUNT_COUNTERS` then the comparison, so a source that
+/// left is counted from its held row rather than tested as 0 (a gone object
+/// fails every `TEST`, which would flip "has no counters"). `None` when `f`
+/// is not that lone atom or the kind is every kind.
+pub(super) fn source_read(
+    o: ObjRef,
+    f: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    let (ObjRef::Source, Some((kind, cmp, n, neg))) = (o, lone(f, false)) else {
+        return Ok(None);
+    };
+    if kind == gx_prog::filter::atom::ANY_COUNTER {
+        return Ok(None);
+    }
+    let cmp = if neg { crate::filter::invert(cmp) } else { cmp };
+    let (d, k) = (t.reg()?, t.reg()?);
+    t.lines
+        .push(format!("COUNT_COUNTERS r{d}, ctx.self, #{kind}"));
+    t.lines.push(format!("LOAD r{k}, #{n}"));
+    let (name, x, y) = match cmp {
+        Cmp::Lt => ("LT", d, k),
+        Cmp::Le => ("LE", d, k),
+        Cmp::Gt => ("LT", k, d),
+        Cmp::Ge => ("LE", k, d),
+        Cmp::Eq => ("EQ", d, k),
+        Cmp::Ne => ("NE", d, k),
+    };
+    t.lines.push(format!("{name} r{d}, r{x}, r{y}"));
+    c.reads_source_counters = true;
+    Ok(Some(format!("r{d}")))
 }

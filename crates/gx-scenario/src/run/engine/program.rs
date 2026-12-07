@@ -26,7 +26,7 @@ mod cr2_tokens;
 mod cr2_turns;
 mod effects;
 mod either;
-mod face;
+pub(super) mod face;
 mod faces;
 mod facts;
 mod flow;
@@ -179,6 +179,7 @@ pub struct ScenarioProgram {
     repl_defs: bool,                       // `program::repl`
     routine_repls: BTreeMap<u16, ReplDef>, // `program::repl`
     sagas: bool,                           // `program::saga`
+    tally: gx_prog::spell::tally::Clamp,   // `Program::tally_clamp`
 }
 
 impl ScenarioProgram {
@@ -260,6 +261,7 @@ impl ScenarioProgram {
         p.facts();
         // After `facts`, which rebuilds the set. CR 106.12a.
         p.has.mana_trigger = manatrig::flag(defs, mutation);
+        p.tally = ability::tally_of(&p.conds);
         Ok(p)
     }
 
@@ -281,14 +283,8 @@ impl ScenarioProgram {
             no_cost: d.cost.is_none(),
             ..Face::default()
         };
-        face::build(&mut face, &d.face, &cost, mutation);
-        match mutation {
-            Mutation::NoLegendRule => face.supertypes &= !LEGENDARY,
-            Mutation::NoLoyaltyCheck => face.types &= !PLANESWALKER,
-            Mutation::ToughnessFloor => face.toughness = face.toughness.max(1),
-            Mutation::NoncreaturesAttack => face.types |= CREATURE,
-            _ => {}
-        }
+        let cost_colours = face::pips_colours(&cost);
+        face::build(&mut face, &d.face, &cost);
         if matches!(
             mutation,
             Mutation::ManaCostFree | Mutation::SpellCostDropped
@@ -311,25 +307,20 @@ impl ScenarioProgram {
         let targets: Vec<Target> = (0..d.targets.len())
             .map(|i| words::filtered(d, i, ids, mutation))
             .collect::<Result<_, _>>()?;
-        attach::face(&mut face, &d.attach, &targets, mutation);
-        mutant::cr_2_3::face(&mut face, mutation);
-        let mut timing = mutant::cr_2_3::timing(
-            if d.types & INSTANT != 0
-                || matches!(
-                    mutation,
-                    Mutation::SorceryAnyTime
-                        | Mutation::NonInstantAnyTime
-                        | Mutation::CastRestrictionDropped
-                )
-            {
-                Timing::Instant
-            } else {
-                Timing::Sorcery
-            },
-            d.types,
-            mutation,
-        );
-        mutation.ext_row(d, &mut face, &mut timing);
+        attach::face(&mut face, &d.attach, &targets);
+        let mut timing = if d.types & INSTANT != 0 {
+            Timing::Instant
+        } else {
+            Timing::Sorcery
+        };
+        let ctx = mutant::FaceCtx {
+            name: &d.name,
+            has_pt: d.pt.is_some(),
+            is_vehicle: d.statics.subtypes.iter().any(|s| s == "Vehicle"),
+            cost_colours,
+            unmasked_colours: d.face.colours | cost_colours,
+        };
+        face::mutate(mutation, &ctx, &mut face, &mut timing);
         Ok(Row {
             statics: attach::statics(&d.attach, i)?,
             triggers: ability::triggered(&d.triggered, ids, mutation)?,
@@ -351,6 +342,7 @@ impl ScenarioProgram {
             x: d.x,
             modes: d.modes,
             divide: d.divide,
+            up_to: d.up_to,
             abilities,
             regs: regs_of(d.does.as_deref()),
             layout: faces::layout(&d.faces, mutation),
@@ -396,6 +388,9 @@ impl Program for ScenarioProgram {
     }
     fn has_aftermath(&self) -> bool {
         self.aftermath
+    }
+    fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
+        &self.tally
     }
     /// CR 122.6, 122.6a: the entry's counter rows name the controller it
     /// enters under. The wrong engine names the card's owner instead.
@@ -452,6 +447,9 @@ impl Program for ScenarioProgram {
     }
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         self.spell_row(usize::from(routine).checked_sub(1)?)
+    }
+    fn up_to_targets(&self, routine: u16) -> u16 {
+        self.up_to_of(routine)
     }
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
         self.ability_row(self.face_row(card, face)?, usize::from(i))
@@ -527,6 +525,13 @@ impl Program for ScenarioProgram {
         let r = self.face_row(card, face).and_then(|r| self.rows.get(r));
         attach::enchant_controller(r.and_then(|r| r.targets.first()), self.mutation)
     }
+    fn has_enchant_filters(&self) -> bool {
+        true
+    }
+    fn enchant_filter(&self, card: u16, face: u8) -> Option<&gx_prog::filter::Filter> {
+        let r = self.face_row(card, face).and_then(|r| self.rows.get(r));
+        attach::enchant_filter(r.and_then(|r| r.targets.first()), self.mutation)
+    }
     fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
         self.face_row(card, face)
             .and_then(|r| self.rows.get(r))
@@ -549,18 +554,7 @@ impl Program for ScenarioProgram {
             .map_or(0, |t| if serve::from_yard(t) { 2 } else { 0 })
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
-        let k = usize::from(routine.checked_sub(TRIGGER_ROUTINES)?);
-        (routine < STATIC_ROUTINES)
-            .then(|| {
-                let (row, i) = (k / ABILITIES, k % ABILITIES);
-                let own = self.rows.get(row)?.triggers.len();
-                if i < own {
-                    self.trigger_row(row, i)
-                } else {
-                    self.granted_row(row, i)
-                }
-            })
-            .flatten()
+        self.trigger_of(routine)
     }
     fn trigger_batch(&self, routine: u16) -> bool {
         let Some(k) = routine.checked_sub(TRIGGER_ROUTINES).map(usize::from) else {
@@ -629,6 +623,9 @@ impl Program for ScenarioProgram {
     fn morph_cost(&self, card: u16) -> Option<Pips> {
         self.at(card).and_then(|r| r.morph_cost)
     }
+    fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
+        self.at(card).map_or(&[], |r| &r.morph_legs)
+    }
     fn casting(&self, card: u16, face: u8) -> &[Casting] {
         self.face_at(card, face)
             .map_or(&[], |r| r.casting.as_slice())
@@ -636,21 +633,24 @@ impl Program for ScenarioProgram {
     fn has_entries(&self) -> bool {
         self.has.entries
     }
-    /// The `loyalty N` a planeswalker def prints (CR 306.5b), or 0 under
-    /// `PrintedLoyaltyZero` (CR 306.5a broken).
+    /// Printed `loyalty N` (CR 306.5b); 0 under `PrintedLoyaltyZero` (CR 306.5a broken).
     fn printed_loyalty(&self, card: u16, face: u8) -> i16 {
         if self.mutation == Mutation::Pb12(mutant::pb12::M::PrintedLoyaltyZero) {
-            return 0;
+            0
+        } else {
+            printed::loyalty(self, card, face)
         }
-        printed::loyalty(self, card, face)
     }
-    /// The `defense N` a battle def prints (CR 310.4b), or 0 under
-    /// `PrintedDefenseZero` (CR 310.4a broken).
+    /// Printed `defense N` (CR 310.4b); 0 under `PrintedDefenseZero` (CR 310.4a broken).
     fn printed_defense(&self, card: u16, face: u8) -> i16 {
         if self.mutation == Mutation::Pb12(mutant::pb12::M::PrintedDefenseZero) {
-            return 0;
+            0
+        } else {
+            printed::defense(self, card, face)
         }
-        printed::defense(self, card, face)
+    }
+    fn printed_abilities(&self, card: u16, face: u8) -> u8 {
+        printed::kinds(self, card, face)
     }
     fn entry(&self, card: u16, face: u8) -> Entry {
         self.face_at(card, face).map_or(Entry::NONE, |r| r.entry)
@@ -694,6 +694,9 @@ impl Program for ScenarioProgram {
     }
     fn has_ascend(&self) -> bool {
         self.has.ascend
+    }
+    fn has_any_player_abilities(&self) -> bool {
+        self.has.any_player
     }
     fn has_hand_abilities(&self) -> bool {
         self.has.hand_abilities

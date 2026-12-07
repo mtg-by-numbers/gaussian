@@ -1,0 +1,116 @@
+# A real card (by Oracle id; the name here is invented): "when this enters,
+# sacrifice any number of other permanents, then draw that many cards". The
+# controller makes one choice of a set, posed as one list of their other
+# permanents and a done, never a yes or no per permanent with no object named
+# (CR 608.2d). The source and an opponent's permanent are not offered
+# (CR 701.21a: a player sacrifices only a permanent they control). Three of
+# four are picked, sacrificed together, and the draw counts those three
+# (CR 608.2c). A second copy then resolves and its controller picks done at
+# once: none is sacrificed and none is drawn.
+scenario a-real-sacrifice-of-any-number-is-one-pick-list
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format duel
+tag trigger multiplayer decision oracle
+def "Returning Colossus" oracle 183891b0-b5ec-47f4-8d09-b9d3cfc4e7f1
+def "Bramble Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Returning Colossus" as @colossus
+card p1 hand "Returning Colossus" as @second
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 battlefield "Bramble Cub" as @a1
+card p1 battlefield "Bramble Cub" as @a2
+card p1 battlefield "Bramble Cub" as @a3
+card p1 battlefield "Bramble Cub" as @a4
+card p2 battlefield "Bramble Cub" as @b1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @colossus
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @colossus battlefield
+decision p1 choose
+offered choose @a1
+offered choose @a2
+offered choose @a3
+offered choose @a4
+not-offered choose @colossus
+not-offered choose @b1
+events Draw 0
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p1 choose
+offered choose @a3
+
+[actions]
+p1 choose @a3
+p1 choose @a4
+p1 choose done
+
+[expect]
+zone @a1 graveyard
+zone @a2 battlefield
+zone @a3 graveyard
+zone @a4 graveyard
+zone @b1 battlefield
+zone @colossus battlefield
+count p1 hand 4
+events Draw 3
+
+# The first copy dies, so the second is no second legendary permanent of its
+# name (CR 704.5j); its controller declines to put the first into the library.
+[actions]
+p1 op DESTROY @colossus
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @colossus graveyard
+
+[actions]
+p1 choose no
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a2
+not-offered choose @second
+
+[actions]
+p1 choose done
+
+[expect]
+zone @second battlefield
+zone @a2 battlefield
+zone @colossus graveyard
+count p1 hand 3

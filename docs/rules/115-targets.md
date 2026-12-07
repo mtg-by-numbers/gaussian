@@ -11,15 +11,7 @@ incarnation moved. Mechanisms:
 
 ## Mechanism
 
-```mermaid
-flowchart TB
-  IR["IR target phrase"] --> TS["target slot"]
-  TS --> CH["Choose per slot"]
-  CH --> L{"target legal?"}
-  L -- yes --> ST[("STACK targets")]
-  ST --> RS["Resolve re-tests"]
-  ST --> RT["new targets chosen"]
-```
+![Flow for CR 115 from IR target phrase to new targets chosen: 7 boxes, coloured steps, decisions and stores.](img/115-targets-1.svg)
 
 A target slot holds a filter id, min, max, group and flags, and the `Cast` or
 `Activate` frame asks one `Choose` per slot. `gx-core::target` tests the filter plus
@@ -51,10 +43,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 115.1d | Targeted triggered abilities | `gx-core::control::trigger` chooses targets as it puts the trigger on the stack | `frame` | follows |
 | 115.1e | Keywords that are targeted abilities or targeted casts | `gx-compile::keyword` contract rows (equip, modular, mutate) | `compile` | follows |
 | 115.2 | Only permanents are legal targets unless stated | `gx-compile::filter` default zone atom = battlefield | `filter` | follows |
-| 115.3 | No repeated target for one instance of the word; several words may share. "Another target" excludes an earlier one | `gx-core::target` uniqueness group per slot; a divided spell's targets are one instance, so `control::cast::candidates::feasible::joint::listed` leaves an earlier target out of a later list, `answer_repeats` makes `cast::resume` refuse a repeat the list never offered, and `joint::distinct` (through `modes::feasible`) makes a divided spell with fewer distinct legal targets than targets not castable; `gx-compile::filter::relation` emits `TARGET_REF` for `Not(SameObject(Target(i)))` in a later target's filter (an earlier target of the first four only), read from the stack object by `gx-core::filter_cx::targets`, judged in castability by `control::cast::candidates::feasible::joint` | `check` | partial: spell, ability and trigger targets follow (a real producer: the lowering of "another target" in a later target's filter compiles for those cards); a routine's filter that names a target still refuses `engine:filter same object` (one card; no registers are read back into the filter yet), and a modal spell's castability is the plain scan (follow-up FILT-8b) |
+| 115.3 | No repeated target for one instance of the word; several words may share. "Another target" excludes an earlier one | `gx-core::target` uniqueness group per slot; a divided spell's targets are one instance, so `control::cast::candidates::feasible::joint::listed` leaves an earlier target out of a later list, `answer_repeats` makes `cast::resume` refuse a repeat the list never offered, and `joint::distinct` (through `modes::feasible`) makes a divided spell with fewer distinct legal targets than targets not castable; `gx-compile::filter::relation` emits `TARGET_REF` for `Not(SameObject(Target(i)))` in a later target's filter (an earlier target of the first four only), read from the stack object by `gx-core::filter_cx::targets`, judged in castability by `control::cast::candidates::feasible::joint` | `check` | partial: spell, ability and trigger targets follow (a real producer: the lowering of "another target" in a later target's filter compiles for those cards); a routine's filter that names a target still refuses `engine:filter same object site` (one card; no registers are read back into the filter yet), and a modal spell's castability is the plain scan (follow-up FILT-8b) |
 | 115.4 | "Any target" and similar | `gx-ir::filter` any-target union (creature, player, planeswalker, battle) | `front` | follows |
 | 115.5 | A spell or ability is not its own target | `gx-core::target` self check | `check` | partial: no mutant reaches the engine's self check |
-| 115.6 | Zero targets allowed still means the spell targets | `gx-compile::routine` slot min 0; the targets-required flag stays | `compile` | follows |
+| 115.6 | Zero targets allowed still means the spell targets | `gx-compile::routine` slot min 0; the targets-required flag stays; `gx-core::control::cast::candidates` allows an optional target with no candidate (scenario `a-spell-allowing-zero-targets-is-targeted-only-when-one-is-chosen`, engine point `ZeroTargetsNotAllowed`, `rules_scn_107_115b`) | `compile` | follows |
 | 115.7 | Changing targets or choosing new targets | `gx-core::control::choose` retarget decision | `decision` | partial: "a single target" counts the whole chain; a redirect changes the root |
 | 115.7a | "Change the targets": each only to another legal target | `gx-core::control::choose` with `gx-core::target` | `decision` | partial: as 115.7 |
 | 115.7b | "Change a target": one of them | `gx-core::control::choose` | `decision` | partial: as 115.7 |
@@ -62,7 +54,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 115.7d | "Choose new targets": may keep any, then legality as a whole | `gx-core::control::choose` | `decision` | partial: as 115.7 |
 | 115.7e | Only the final set of targets is checked | `gx-core::target` legality over the final set | `check` | partial: as 115.7 |
 | 115.7f | Divided or distributed effects keep their division when retargeted | `gx-core::control::choose` keeps the division array | `decision` | partial: as 115.7 |
-| 115.8 | Modal spells: each mode's targets; retargeting keeps the mode | `gx-core::control::choose` over the chosen modes' slots | `decision` | unknown: not reached; gx partial: a copy's new targets keep its copied modes (`gx-core::control::cast::resolving`, 707.10c); no change-the-target effect is lowered |
+| 115.8 | Modal spells: each mode's targets; retargeting keeps the mode | `gx-core::control::choose` over the chosen modes' slots; `gx-core::control::cast::resolving` keeps a modal copy's mode when choosing new targets (scenario `a-modal-spell-targets-only-its-chosen-mode-and-retargeting-keeps-it`, engine point `NewTargetsAsksMode`, `rules_scn_107_115b`) | `decision` | unknown: not reached; gx partial: a copy's new targets keep its copied modes (`gx-core::control::cast::resolving`, 707.10c); no change-the-target effect is lowered |
 | 115.9 | Objects that check what another spell targets | `gx-compile::filter` residual atoms over `STACK` targets | `filter` | follows: the query op runs (`exec/query.rs`) |
 | 115.9a | "With N targets" counts every choice | residual atom `TARGET_COUNT` | `filter` | follows: the query op runs (`exec/query.rs`) |
 | 115.9b | "That targets X" checks the targets' current state | residual atom `TARGETS_ANY` with a filter on resolved ObjRefs; a cast trigger's "a spell that targets this creature" (heroic) is the cast row's trigger-time `cond::SPELL_TARGETS` over the spell's chosen targets (`gx-core::trigger::cond::targets`), producer `gx-front::lower::lanes::sb_trig` and `gx-compile::layout::targeting` (`scenarios/601/a-real-heroic-creature-hears-only-spells-that-target-it.scn`) | `filter` | follows: the query op runs (`exec/query.rs`) |
@@ -73,17 +65,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 115: gorge coverage statuses (27 ids)"
-  x-axis ["follows", "partial", "unknown", "no row"]
-  y-axis "rule ids" 0 --> 27
-  bar [12, 9, 5, 1]
-```
+![CR 115: gorge coverage statuses (27 ids): follows 15, partial 10, unknown 1, no row 1.](img/115-targets-2.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`target_legal.go#Engine.stackKindAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/target_legal.go), [`choose_control.go#effChangeTargets`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/choose_control.go) | follows 12, partial 9, unknown 5 | 115.1 partial: targets of sub-abilities two or more deep are asked at resolution, not at casting. 115.5 partial: no mutant reaches the engine's self check. 115.7 to 115.7f partial: "a single target" counts the whole chain. 115.8 and 115.9 not reached. |
+| gorge | [`target_legal.go#Engine.stackKindAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/target_legal.go), [`choose_control.go#effChangeTargets`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/choose_control.go) | follows 15 of 26, partial 10, unknown 1 | 115.1 partial: targets of sub-abilities two or more deep are asked at resolution, not at casting. 115.5 partial: no mutant reaches the engine's self check. 115.7 to 115.7f partial: "a single target" counts the whole chain. 115.8 and 115.9 not reached. |
 | Forge | [`SpellAbility.isTargeting`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/SpellAbility.java#L2125), [`SpellAbility` unique targets](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/SpellAbility.java#L1413) | 115.9b partial; 115.3 partial; others not established | "Targets X" walks the whole sub-ability chain, so all targets of a spell count, as 115.9b needs. Uniqueness across words is a script flag (`TargetUnique`), so 115.3 holds only where a script sets it. |
 | XMage | [`TargetImpl.addTarget`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/target/TargetImpl.java#L353), [`TargetImpl.isLegal`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/target/TargetImpl.java#L541) | 115.3 correct; resolution recheck correct | Each `Target` keeps a map keyed by id, so one word cannot pick the same object twice; separate `Target` objects may. At resolution a target that phased out or whose zone-change counter moved is illegal, the same idea as our incarnation check. |
 | phase.rs | [`retarget_completion.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/retarget_completion.rs#L1), [`targeting.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/targeting.rs#L21) | 115.7d and 115.7e correct by design; others not established | "Choose new targets" searches for a legal final target vector and checks distinctness within a run, which is 115.7e's "only the final set". The search itself was not stress-read. |

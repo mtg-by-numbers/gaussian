@@ -32,6 +32,7 @@ fn body(k: Counter) -> Body {
             counter: Counter::PlusOne,
             count: Value::Expr(Box::new(Expr::SubjectCountersLki(k))),
         }])],
+        divided: None,
     }
 }
 

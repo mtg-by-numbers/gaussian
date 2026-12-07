@@ -1,10 +1,41 @@
 # Copy, undo or play it out
 
-A search repeats one small loop thousands of times per move: leave a position, play
-a line, read where it ends, come back. How the engine comes back (copy the state,
-undo the line, or replay it) sets the price of every pass through the loop, and so
-how fast an engine can learn by self-play. The three are compared here on measured
-numbers from gaussian and from two public reference engines, gorge and dirac.
+*Building a bot · part 2 of 14*
+
+
+A search bot thinks by trying lines of play in its head, thousands of them for every move it
+makes. Each try leaves the real position, plays a short line, scores where it ends and comes
+back. How the engine comes back (copy the position, undo the line, or replay it from a saved
+point) sets the price of every try, and so how fast a bot can learn by playing itself.
+
+> **The short version**
+>
+> - A search's inner loop is "leave, play, score, come back". The coming back is the part the rules engine controls.
+> - There are three ways back: **copy** the position first, **undo** what the line wrote, or **replay** from a checkpoint. Each one pays for something different.
+> - In gaussian, undo is cheaper for short lines and copying wins for long ones, crossing at about eleven decisions of rollout under one counter; on the processor's own counter copying wins everywhere. The two counters disagree because a copy is one big block move.
+> - For self-play, the search is nearly the whole cost of a game, so the price of one try decides how many games a core plays per hour. gaussian manages between half and two-thirds of the rate of dirac, a lean reference engine.
+> - Undo has a hard limit: a fixed-size buffer. Short searches fit easily; playing a game to its end does not.
+
+*Previously in this series: [How a search looks ahead](13-search-primer.md), a primer on tree search for a four-seat pod.*
+
+<div class="stats cols3"><a class="stat" href="#6-what-gaussian-chose-what-it-costs-what-is-open"><span class="stat-q">Trying one move by undo</span><span class="stat-v">16,637</span><span class="stat-u">instructions, against 804,365 for dirac (every decision posed) and 1,849,108 for gorge to copy, apply and drop</span><span class="stat-c">measured at 8a6fad5b92</span></a><a class="stat" href="#which-wins"><span class="stat-q">Where undo stops winning</span><span class="stat-v">D = 11</span><span class="stat-u">rollout decisions, under Callgrind; fork wins at every depth on the hardware counter</span><span class="stat-c">measured at 8a6fad5b92</span></a><a class="stat" href="#5-why-this-decides-learning-speed"><span class="stat-q">The search's share of a self-play game</span><span class="stat-v">99.5%</span><span class="stat-u">100 sims per move at depth 8; the game itself is the rest</span><span class="stat-c">estimate, measured at 8a6fad5b92</span></a></div>
+
+## How to read the numbers
+
+Every number here is a count of machine instructions, taken two ways. Callgrind, a
+simulator, counts every instruction exactly and gives the same answer on every run. The
+processor's hardware counter counts what the chip really retired. They agree closely, except
+on one thing that matters a lot on this page: copying a block of memory. Callgrind counts a
+block copy word by word, while the processor does it in about one instruction, so copies look
+far dearer under Callgrind. Where that changes the answer, both are given.
+
+Instructions are not time, but a rough rule turns them into time: a modern core does one to
+three instructions per clock tick at about three billion ticks a second. The comparisons are
+against two public reference engines: dirac, a compact engine with one small flat state, and
+gorge, an earlier engine built around a graph of objects.
+
+<details>
+<summary>Engineering notes: sources, kinds of number, counters</summary>
 
 Sources: the bench pages ([method](../bench/methods.md#how-a-number-is-taken), [results](../bench/methods.md#bench-results),
 [comparison](../bench/methods.md#reference-engines), [search sim](../bench/methods.md#search-sim)); the design topics
@@ -14,8 +45,6 @@ Sources: the bench pages ([method](../bench/methods.md#how-a-number-is-taken), [
 <!-- gen:sources -->
 Numbers from: gaussian commit `8a6fad5b92` (release profile (fat link-time optimisation, 1 codegen unit); [`bench-baseline.json`](../hld/spec/bench-baseline.json) and [`bench-search-sim.json`](../hld/spec/bench-search-sim.json)); gorge and dirac at gorge commit `28d54c578e` (go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 (read from the binary with `go version -m`); [`bench-reference.json`](../hld/spec/bench-reference.json)). Every number below is generated from those files by `tools/bench/article_charts.py`; Callgrind `Ir` per unit at four seats unless a column says otherwise. Every gorge and dirac number is not reproducible from this repository: their drivers are untracked copies.
 <!-- /gen:sources -->
-
-## How to read the numbers
 
 | Kind | Meaning |
 |---|---|
@@ -28,7 +57,26 @@ Instructions are the measurement and time is a rule of thumb: a modern core reti
 Callgrind counts every word of a block copy, the hardware counter about once, so copies
 are given under both ([copies count differently](../bench/methods.md#copies-count-differently)).
 
+</details>
+
 ## 1. What a search needs from a rules engine
+
+A search repeats one small loop. It starts at the **root**, the real position. It makes a
+**child**, a copy-like position it is allowed to change. It applies the one action it is
+trying, then plays a **rollout**: a few more decisions, chosen by a cheap rule, to see where
+the action leads. The position it ends on is the **leaf**; the search scores it and goes back
+to the root for the next try. One pass round this loop is a **search sim**.
+
+![One search sim leaves the root, plays a line, scores the leaf and comes back; the three ways to come back each pay for something different.](img/09-loop.svg)
+
+To run that loop, the engine owes the search four things. It must list the legal actions at
+each decision. It must apply one and step forward to the next decision. It must get back to
+the root. And it must hide what the searching seat is not allowed to see, such as the other
+players' hands. The first two are the ordinary work of playing a game; this page is mostly
+about the third, and section 3 covers the fourth.
+
+<details>
+<summary>Engineering notes: the loop, the terms and the price of each need</summary>
 
 <figure class="strip"><ol>
 <li><b>Root</b><span>the position the search starts from</span></li>
@@ -53,7 +101,15 @@ The engine owes the search four things, and each has a price:
 | hide what the seat cannot see | known masks and a redeal | to be measured |
 <!-- /gen:needs -->
 
+</details>
+
 ## 2. Three ways to come back to the root
+
+There are three honest ways home, and each one bills you for something different.
+
+- **Copy.** Before the line, copy the whole position; afterwards, throw the copy away. The bill is the size of the position, paid once, however long the line is. In gaussian a copy is a **fork**.
+- **Undo.** Play the line on the real position, but before every write, save the bytes about to be overwritten. Afterwards, put them all back. The bill grows with what the line changed, plus a fixed fee to roll back. In gaussian the saved point is an **undo mark**.
+- **Replay.** Keep a checkpoint and the list of actions since it. To get anywhere, start from the checkpoint and play the actions again. The bill grows with the number of decisions since the checkpoint.
 
 <details>
 <summary>Full table: three ways to come back to the root, 7 rows</summary>
@@ -72,6 +128,19 @@ The engine owes the search four things, and each has a price:
 
 ### Copy
 
+Copying is simple and its cost is easy to predict: it follows the size of the position. That
+is where gaussian is at a disadvantage. Its position (the store, which holds the game, plus
+`derived`, the precomputed views of it) is about five and a half times the size of dirac's
+single flat state, and a copy costs about eleven times as much under Callgrind, seven times
+on the hardware counter. gaussian copies only the bytes in use, never allocates, and never
+copies its per-thread scratch space, but bytes are bytes.
+
+gorge sits at the far end: its position is a web of objects linked by pointers, so a copy has
+to walk the web and allocate fresh memory for each piece, dozens of allocations per copy.
+
+<details>
+<summary>Engineering notes: the fork, measured against dirac and gorge</summary>
+
 <!-- gen:copy -->
 gaussian's fork copies two buffers: the store (129,728 B at four seats) and `derived`, the views (105,016 B); `Scratch` is per thread and never copied ([01](../hld/01-store-identity-zones.md)). The live-bytes fork skips the mark buffer past its head, the control stack above its used mark and views not built yet ([14](../hld/14-speed-alloc.md#live-fork)). dirac copies one flat state; gorge walks a pointer graph and allocates.
 
@@ -86,7 +155,29 @@ gaussian's fork copies two buffers: the store (129,728 B at four seats) and `der
 Copy cost follows state size: gaussian's state is 5.5 times dirac's and its copy costs 11 times as many Callgrind instructions, 7 times on the hardware counter ([comparison](../bench/methods.md#reference-engines)).
 <!-- /gen:copy -->
 
+</details>
+
 ### Undo
+
+Undo turns the problem around. Instead of copying everything in case it changes, it records
+only what does change. Each write under an undo mark first saves the bytes it is about to
+overwrite; rolling back copies those saved bytes back and marks the affected views as stale,
+so they are refreshed on demand. A short line that touches a handful of things costs very
+little to take back.
+
+The catch is the buffer that holds those saved bytes. It has a fixed size, chosen for one
+worst case: every seat shuffling its hand and graveyard into its library and drawing seven.
+A line that writes more than that stops with an error; there is no silent fallback to a copy.
+A short search fits with room to spare. A full game does not come close.
+
+![The undo buffer: a mass reshuffle just fits, a redeal takes about a quarter, a deep search sim a sixth; a rollout fills it at about 206 decisions; a game played to its end needs nearly five times the room.](img/09-buffer.svg)
+
+There are also only four marks to go round, and the engine uses them for its own work too:
+casting a spell holds one open from the moment it is announced until it is committed, so
+a line that casts a spell inside a search uses a second mark on top of the search's own.
+
+<details>
+<summary>Engineering notes: undo records, the buffer, the mark stack</summary>
 
 An undo mark records where the mark buffer stood; every write under it journals the
 bytes it overwrites (an `UndoRec`: 8-byte header plus prior bytes); rollback copies them
@@ -130,7 +221,22 @@ engine's own use: a cast holds a mark from announcement to commitment
 | a runout to the end of a game (984 common decisions) | no | it needs about 217,000 B at the measured rate (estimate) |
 <!-- /gen:fits -->
 
+The figure's "nearly five times" is 217,000 / 45,496 (both from the table above); its D = 32
+search sim bar is the measured upper end of the 240 to 7,263 B per sim range in the undo table.
+
+</details>
+
 ### Play it out and replay
+
+The third way never restores anything. It saves a checkpoint (in gaussian, the **state blob**,
+a compact serialised copy of the whole game) and the actions and random results that follow,
+and rebuilds any position by playing them again. That is slow as a search tool: saving and
+loading one blob costs as much as replaying about two hundred decisions. But it is exactly the
+right tool for checking work. Because the engine is deterministic, a worker can send just the
+actions it chose, and the receiver re-runs them and compares a hash of the result.
+
+<details>
+<summary>Engineering notes: replay, measured</summary>
 
 No restore at all: re-derive the position from a checkpoint by replaying the decisions
 since it. gaussian's checkpoint is the state blob, and a position sent over a wire is
@@ -147,7 +253,31 @@ since it. gaussian's checkpoint is the state blob, and a position sent over a wi
 Replay is the slow way to search and the right way to check: identical replays let a worker
 send only the actions it chose, and the receiver re-runs them and compares hashes.
 
+</details>
+
 ### Which wins
+
+Undo pays a little on every write and a fixed fee to roll back; copy pays the whole position
+once. So undo should win for short lines and copy for long ones. We measured it rather than
+modelling it: 21 positions from a real-card game, the same simulations at three rollout
+depths, on both counters.
+
+![Under Callgrind, an undo mark is cheaper up to about eleven decisions of rollout and a fork beyond; on the hardware counter the fork is cheaper at every depth.](img/09-crossover.svg)
+
+Under Callgrind the story is the expected one: undo is cheaper up to a rollout of about
+eleven decisions, copying beyond. The hardware counter says copying is cheaper at every
+depth, even with no rollout at all. The two disagree because a fork is mostly one block copy,
+which Callgrind counts word by word and the processor does almost at once. Neither counter is
+wall-clock time, so the honest summary is: for long rollouts, copy; for short ones, it is
+close, and only a timed run will settle it.
+
+What the measurement does settle is the slope. Every extra rollout decision costs more under
+an undo mark than on a fork, because the mark keeps paying its tax on every write while the
+fork paid once up front. Playing a game to the end, the job of a runout, is clearly a job for
+a copy with no mark open.
+
+<details>
+<summary>Engineering notes: the search sim by depth</summary>
 
 Undo pays a journal tax on every write of the line and a fixed price to roll back and re-pose;
 copy pays the state's bytes once. Which is cheaper is measured, not modelled:
@@ -165,6 +295,11 @@ By Callgrind, mark is cheaper up to about D = 11, fork beyond (linear between th
 <!-- /gen:crossover -->
 
 ![Under Callgrind, an undo mark is cheaper for short rollouts and a fork for long ones.](img/09-depth.svg)
+
+The crossover in the figure is the linear interpolation the block above states, between the
+measured D = 8 and D = 32 points of the Callgrind columns.
+
+</details>
 
 <!-- gen:wins -->
 <details>
@@ -184,9 +319,25 @@ By Callgrind, mark is cheaper up to about D = 11, fork beyond (linear between th
 
 ## 3. Hidden information: redeal
 
-Magic hides hands and libraries. A search for a seat may not read them, so before it plays a
-line it samples a world consistent with what that seat knows, searches it, and repeats over
-many samples.
+Magic hides things: hands, libraries, face-down cards. A bot searching for one seat must not
+peek, so before it plays a line it invents a **world**: one full guess at every card that seat
+cannot see, consistent with everything it does know. It searches that world, then invents
+another, and so on. Making one such guess is a **redeal**.
+
+What the seat knows matters. If an opponent earlier revealed a card from their hand, say a
+two-mana instant that counters a spell, a redeal must leave that card where it is and shuffle
+only the rest. gaussian tracks this per card: each card carries a **known mask**, the set of
+seats that know what it is. A redeal shuffles only the cards whose mask lacks the searching
+seat, and nothing else in the position changes. gorge's equivalent shuffles hidden zones but,
+by its own documentation, cannot tell a revealed card from an unrevealed one.
+
+A redeal is a big write, so where it happens matters. Under an undo mark it eats about a
+quarter of the buffer before the line even starts. On a fork it costs no journal at all. The
+cheap pattern is to redeal once per world on a fork, then run that world's short searches by
+undo inside it.
+
+<details>
+<summary>Engineering notes: known masks, the redeal's cost, which mark holds what</summary>
 
 Each slot carries a known mask, the seats that know its card in a hidden zone or face down
 ([01](../hld/01-store-identity-zones.md)). A redeal for seat d collects the hidden slots whose
@@ -217,7 +368,30 @@ A redeal can dominate. With many samples and few sims per sample, its price is p
 | 3 | a cast in progress inside the line |
 | 4 | spare |
 
+</details>
+
 ## 4. Runouts
+
+A **runout** is the other kind of look-ahead: play the whole game to its end with a cheap,
+fast policy and see who wins. One copy at the start is spread over hundreds of decisions, so
+what matters is the plain cost of a decision with real cards.
+
+To compare fairly, we played one game three times: the same four decks, the same deal and the
+same policy on gaussian, dirac and gorge. The three engines played the same lands, cast the same
+spells, attacked with the same creatures and dealt the same damage, turn by turn.
+
+![One game of real cards: gorge costs an order of magnitude more than gaussian and dirac.](img/09-game.svg)
+
+dirac is the cheapest, gaussian costs about a third more, and gorge nearly nine times as
+much as gaussian, much of it in memory allocation: gorge allocates several times per decision,
+gaussian never. Counting "decisions" across engines takes care, because each engine draws
+the line in a different place. One engine asks a separate question for each land tapped for
+mana; another pays mana automatically. dirac also skips any decision with only one option
+(**decision elision**), which barely changes its cost per game but removes most of the points
+where a search would have to stop and think.
+
+<details>
+<summary>Engineering notes: the runout, measured; what a decision is per engine</summary>
 
 A runout plays to the end of the game with a cheap policy. One restore is spread over
 hundreds of decisions, so what dominates is the plain per-decision cost with real cards,
@@ -225,8 +399,6 @@ legal list included. The measured case is one game: the same four decks, the sam
 the same policy on three engines, with identical lands, casts, attackers and combat damage
 turn by turn. Whole-game totals compare across engines; per-decision figures divide by every
 decision, posed or elided.
-
-![One game of real cards: gorge costs an order of magnitude more than gaussian and dirac.](img/09-game.svg)
 
 <!-- gen:runout -->
 | Engine | Posed decisions | Elided | Per game, Callgrind | Per decision (posed + elided) | Allocations per decision |
@@ -254,7 +426,32 @@ A "decision" also means different things per engine:
 gaussian's 1,053 by kind: priority 917, mana 65, attackers 48, blockers 17, target 2, mulligan 4; with automatic payment the 65 mana-window decisions go and 988 remain. Per game gaussian is 1.3 times dirac and 0.11 times gorge (Callgrind, whole games).
 <!-- /gen:kinds -->
 
+</details>
+
 ## 5. Why this decides learning speed
+
+A bot that learns by self-play makes its training data by playing games against itself, with
+a search at every move. The cost of a game is roughly: moves searched, times sims per move,
+times the cost of one sim, plus the game itself. Take a modest search, 100 sims per move with
+rollouts of eight decisions, over the 170 moves in our measured game that have a real choice.
+
+![The search is nearly all of a self-play game's cost, so the cost of one sim sets how many games a core plays per hour.](img/09-selfplay.svg)
+
+The search is almost the entire bill: the game itself is a rounding error. So games per
+core-hour come straight from the cost of one sim. At this budget gaussian plays roughly three to
+thirteen thousand games per core-hour, depending on how many instructions the processor
+manages per tick; dirac, with its smaller state and cheaper decisions, plays one and a half to
+nearly two times as many. The gap is mostly the cost of a real-card decision, not the choice of copy or undo, which
+moves the total by less than a quarter either way.
+
+That points at the levers worth pulling: a smaller state to copy, cheaper decisions (legal
+lists kept up to date rather than rebuilt, views refreshed only where something changed),
+fewer decisions posed at all (automatic mana payment, skipping one-option decisions), and
+keeping allocation at zero. Some have already been pulled: gaussian's cost per unit has fallen
+steadily since its first baselines.
+
+<details>
+<summary>Engineering notes: the worked budget and its inputs</summary>
 
 A self-play learner makes its training positions by playing games with a search at each
 move. To first order:
@@ -293,6 +490,11 @@ The cost per sim is measured (the search sim at D = 8); the rest are stated choi
 Estimates over measured inputs: cost per sim is the search-sim bench at D = 8; the game itself is `real_game` times posed decisions on gaussian and the measured whole game on dirac; gorge has no search-sim run and is left out. Every engine is charged the same searched moves, counted in the same common decisions.
 <!-- /gen:budget -->
 
+</details>
+
+<details>
+<summary>Engineering notes: the generated budget chart, the levers, the history</summary>
+
 ![Estimated: the search is nearly all of a self-play game's cost, so the cost of one sim sets games per core-hour.](img/09-budget.svg)
 
 <!-- gen:budget_text -->
@@ -320,7 +522,26 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 
 ![gaussian's cost per unit has fallen since its first baselines (Callgrind, log scale).](img/09-history.svg)
 
+</details>
+
 ## 6. What gaussian chose, what it costs, what is open
+
+**Where gaussian is ahead.** Trying a single move by undo is cheap: about fifty times cheaper than
+copying, applying and dropping in dirac, and over a hundred times cheaper than in gorge. Nothing allocates memory anywhere in
+play or search. And a redeal respects what each seat has actually seen.
+
+**Where it is behind.** Its position is several times dirac's size, so copying costs much more,
+and a real-card search sim costs nearly twice dirac's. The measured decks are also limited to
+cards the compiler can already handle.
+
+**What is open.** For short rollouts, which way back is cheaper depends on which counter you
+believe. A timed run, a redeal benchmark, a search-sim driver for gorge, and an end-to-end
+count of self-play games per core-hour are still to come.
+
+The lesson for the rest of the series: the way back to the root is a real design choice, but
+it is not where most of the cost lives. The cost lives in each decision a search plays through,
+and in how many decisions it stops at. The [next article](14-search-lessons-and-direction.md)
+takes the search primer's open questions and answers them with measurements from gorge's search.
 
 <!-- gen:stands -->
 <details>
@@ -349,11 +570,24 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 | gaussian's count of one-option decisions in the measured game | a count in `real_game` |
 | self-play games per core-hour, measured end to end | a search driver |
 
+*Next in this series: [What gorge's search taught us, and where gx-search goes](14-search-lessons-and-direction.md).*
+
 ## References
+
+<details>
+<summary>Engineering notes: references and how the numbers are made</summary>
 
 - Bench method, results and comparison: [README](../bench/methods.md#how-a-number-is-taken), [results](../bench/methods.md#bench-results), [comparison](../bench/methods.md#reference-engines).
 - Every number and figure is generated by `tools/bench/article_charts.py` from the bench JSON
   (`--check` fails when the article disagrees; `tools/bench/page.py --check` runs it).
+- The hand-drawn figures (`09-loop`, `09-crossover`, `09-buffer`, `09-selfplay`) redraw numbers
+  from this page's generated blocks; they are not regenerated by `article_charts.py`, so a
+  baseline refresh that moves those numbers must redraw them too.
+- Rounded ratios in the body, from this page's blocks: gorge's game "nearly nine times" gaussian's
+  is 137.73M / 15.73M; trying a move by undo "about fifty" and "over a hundred" times cheaper is
+  804,365 / 16,637 and 1,849,108 / 16,637; "between half and two-thirds" of dirac's games per
+  core-hour is the ratio of the low ends of the budget table's ranges, row by row (gaussian against
+  dirac, same counter).
 - Design: [01](../hld/01-store-identity-zones.md) (store, fork, known masks, determinise, worst
   cases), [03](../hld/03-events-journal.md) (undo marks, mark buffer, chance sources),
   [04](../hld/04-control-stack.md) (decisions and the legal list), [05](../hld/05-cast-resolve.md)
@@ -361,8 +595,10 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
   [14](../hld/14-speed-alloc.md) (live-bytes fork, allocation).
 - Where the instructions go: the [search sim](../bench/methods.md#the-path-each-engine-takes-d--8) stage tables;
   the dated [performance review at 1b83484](../history/reports/audit-performance-1b83484.md).
-- Earlier in this series: [One door](05-one-door.md) for the store and undo marks,
-  [Frames, not call stacks](06-frames.md) for decisions, [What gorge and dirac taught us](01-gorge-lessons.md).
+- Earlier articles: [the store's one door](../hld/03-events-journal.md#worked-example-one-door-one-cast) for the store and undo marks,
+  [Worked example: a cast across a decision](../hld/04-control-stack.md#worked-example-a-cast-across-a-decision) for decisions, [What gorge and dirac taught us](01-gorge-lessons.md).
+
+</details>
 
 <!-- gen:provenance -->
 

@@ -1,10 +1,10 @@
-//! A sacrificed object's toughness or mana value, or the power of one the
-//! source itself may be, becomes the ability's X (CR 400.7j, 608.2h): "sacrifice
-//! a creature: you gain life equal to the sacrificed creature's toughness"
-//! marks `spell_legs::SACRIFICE_TOUGHNESS`, a power read
-//! `spell_legs::SACRIFICE_POWER` and a mana value read
-//! `spell_legs::SACRIFICE_MANA_VALUE`, each of which may take the source. Two different numbers of the one object, or the mana value of
-//! "another", keep the refusal `compile:paid object`.
+//! A sacrificed object's power, toughness or mana value becomes the ability's X
+//! (CR 400.7j, 608.2h): "sacrifice a creature: you gain life equal to the
+//! sacrificed creature's toughness" marks `spell_legs::SACRIFICE_TOUGHNESS`, a
+//! power read `spell_legs::SACRIFICE_POWER`, a mana value read
+//! `spell_legs::SACRIFICE_MANA_VALUE`, and "another" mana value
+//! `spell_legs::SACRIFICE_OTHER_MANA_VALUE`. Two different numbers of the one
+//! object refuse `compile:paid object two reads`.
 //!
 //! The cards are invented IR: no card text.
 
@@ -15,10 +15,11 @@ use gx_compile::layout::compile;
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
-use gx_ir::cost::{Cost, CostPart};
+use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
-use gx_ir::value::Value;
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::library::Library;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::leg;
 
 /// "Sacrifice a creature" (`another`: "another creature") at part 0.
@@ -53,13 +54,16 @@ fn card(cost: Cost, a: Value, b: Option<Value>) -> Card {
         abilities: vec![Ability::Activated {
             cost,
             limits: Limits {
+                any_player: false,
                 sorcery: false,
                 once_each_turn: false,
                 cond: None,
+                ..Limits::default()
             },
             body: Body {
                 targets: Vec::new(),
                 effects,
+                divided: None,
             },
         }],
         ..Card::default()
@@ -90,6 +94,11 @@ fn each_number_marks_its_leg() {
             false,
             gx_prog::spell_legs::SACRIFICE_MANA_VALUE,
         ),
+        (
+            Prop::ManaValue,
+            true,
+            gx_prog::spell_legs::SACRIFICE_OTHER_MANA_VALUE,
+        ),
     ] {
         assert_eq!(
             leg_of(&card(sacrifice(another), of(p), None)),
@@ -100,10 +109,109 @@ fn each_number_marks_its_leg() {
 }
 
 #[test]
-fn two_numbers_or_another_mana_value_refuse() {
-    let refused = Err("compile:paid object".to_owned());
+fn two_numbers_refuse() {
     let both = card(sacrifice(false), of(Prop::Power), Some(of(Prop::Toughness)));
-    assert_eq!(leg_of(&both), refused);
-    let mv = card(sacrifice(true), of(Prop::ManaValue), None);
-    assert_eq!(leg_of(&mv), refused);
+    assert_eq!(
+        leg_of(&both),
+        Err("compile:paid object two reads".to_owned())
+    );
+}
+
+/// CR 400.7j, 109.2: "{2}, {T}, sacrifice another artifact: search your library
+/// for an artifact card with mana value equal to 1 plus the sacrificed
+/// artifact's mana value, put it onto the battlefield".
+#[test]
+fn search_for_one_plus_another_sacrificed_artifacts_mana_value_compiles() {
+    let cost = Cost {
+        parts: vec![
+            CostPart::Mana(ManaCost {
+                generic: 2,
+                ..ManaCost::default()
+            }),
+            CostPart::Tap,
+            CostPart::Sacrifice {
+                set: ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter: Filter::AllOf(vec![
+                        Filter::Permanent,
+                        Filter::Type(CardType::Artifact),
+                        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+                    ]),
+                },
+                count: 1,
+            },
+        ],
+    };
+    let one_plus_mv = Value::Expr(Box::new(Expr::Add(
+        Value::Fixed(1),
+        Value::Expr(Box::new(Expr::Of(Prop::ManaValue, ObjRef::Paid(2)))),
+    )));
+    let c = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Activated {
+            cost,
+            limits: Limits::default(),
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::Library(Box::new(Library::Search {
+                    searcher: PlayerRef::You,
+                    owner: PlayerRef::You,
+                    filter: Filter::AllOf(vec![
+                        Filter::Type(CardType::Artifact),
+                        Filter::Compare(Prop::ManaValue, Cmp::Eq, one_plus_mv),
+                    ]),
+                    max: 1,
+                    exact: false,
+                    into: 0,
+                }))],
+                divided: None,
+            },
+        }],
+        ..Card::default()
+    };
+    let row = compile(&c, &Subtypes::default()).expect("search with another mana value compiles");
+    assert_eq!(
+        row.abilities[0].legs[0].kind,
+        gx_prog::spell_legs::SACRIFICE_OTHER_MANA_VALUE
+    );
+}
+
+/// CR 107.4f, 400.7j: a Phyrexian pip pushes a `FLEX_PIP` leg before the
+/// sacrifice leg; `paid::mark` must still locate and mark the sacrifice leg.
+#[test]
+fn flex_pip_before_sacrifice_marks_mana_value_leg() {
+    let mut m = ManaCost {
+        generic: 1,
+        ..ManaCost::default()
+    };
+    m.flex.push(FlexPip::Phyrexian(Colour::G));
+    let cost = Cost {
+        parts: vec![
+            CostPart::Mana(m),
+            CostPart::Tap,
+            CostPart::Sacrifice {
+                set: ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter: Filter::AllOf(vec![
+                        Filter::Permanent,
+                        Filter::Type(CardType::Creature),
+                    ]),
+                },
+                count: 1,
+            },
+        ],
+    };
+    let c = card(
+        cost,
+        Value::Expr(Box::new(Expr::Of(Prop::ManaValue, ObjRef::Paid(2)))),
+        None,
+    );
+    let row = compile(&c, &Subtypes::default()).expect("flex pip + sacrifice compiles");
+    assert_eq!(row.abilities[0].legs[0].kind, leg::FLEX_PIP);
+    assert_eq!(
+        row.abilities[0].legs[1].kind,
+        gx_prog::spell_legs::SACRIFICE_MANA_VALUE
+    );
 }

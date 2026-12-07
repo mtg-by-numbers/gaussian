@@ -20,7 +20,9 @@ use gx_view::trig_index::{filter, flags};
 /// no player: it fires once for the whole batch (CR 603.2c), so it writes `0`.
 #[inline]
 pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match, obj_ctl: u8) -> u16 {
-    if e.flags & flags::BATCH != 0 || x.ctl & group::BATCH_CONT != 0 {
+    if (e.flags & flags::BATCH != 0 && ev.kind != K::DeclareAttacker as u8)
+        || x.ctl & group::BATCH_CONT != 0
+    {
         return 0;
     }
     // The common row: a `ZoneMove` whose subject no compiled body names (the
@@ -74,14 +76,13 @@ fn object_controller<D: Buffer + ?Sized>(d: &D, ev: &Event) -> u8 {
 /// The seat of the player a departed subject's event named (CR 603.10a,
 /// 608.2h): the trigger's subject LKI row (`cast_x`, D17) carries the
 /// controller the object had when it left. `None` for a live or absent
-/// subject, whose seat rides in `cast_x` itself, or a spell or activated
+/// subject, whose seat rides in `REF_SEAT`, or a spell or activated
 /// ability, whose `cast_x` is an X.
 pub(crate) fn departed_seat<G: EmitStore + ?Sized>(g: &mut G, si: Option<usize>) -> Option<u32> {
-    use gx_state::event::emit::SUBJECT_SEAT;
     use gx_state::event::push_ability::ACTIVATED;
 
     let s = g.regions().slots.get(si?)?;
-    if s.stack_source == 0 || s.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0 {
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
         return None;
     }
     let row = usize::from(s.cast_x.checked_sub(1)?);
@@ -92,13 +93,20 @@ pub(crate) fn departed_seat<G: EmitStore + ?Sized>(g: &mut G, si: Option<usize>)
     r.lki.get(row).map(|l| u32::from(l.controller()))
 }
 
+/// The seat the stack object at slot `si` refers to (`REF_SEAT`, D-ARCH1): the
+/// player its triggering event named, `None` when the facts word holds none.
+pub(crate) fn ref_seat<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<u32> {
+    let w = *g.regions().facts.get(si)?;
+    let v = gx_state::facts::get(w, gx_state::facts::REF_SEAT) as u32;
+    v.checked_sub(1)
+}
+
 /// The player the triggering event of stack object `q` names (CR 603.2,
 /// 603.2: "that player"), as its target filters read it before it resolves:
-/// the seat its `cast_x` holds (`SUBJECT_SEAT`, D-M5), or the controller its
+/// the seat its facts word's `REF_SEAT` holds (D-M5), or the controller its
 /// departed subject had ([`departed_seat`]); [`gx_prog::filter::NO_EVENT_PLAYER`]
 /// for no triggered ability or no such player.
 pub(crate) fn event_seat<G: EmitStore + ?Sized>(g: &mut G, q: u32) -> u8 {
-    use gx_state::event::emit::SUBJECT_SEAT;
     use gx_state::event::push_ability::ACTIVATED;
 
     const NONE: u8 = gx_prog::filter::NO_EVENT_PLAYER;
@@ -117,11 +125,8 @@ pub(crate) fn event_seat<G: EmitStore + ?Sized>(g: &mut G, q: u32) -> u8 {
     if gx_state::mutant::on("event-player-is-controller") {
         return s.controller();
     }
-    if s.cast_flags & SUBJECT_SEAT != 0 {
-        return u8::try_from(s.cast_x)
-            .ok()
-            .filter(|&p| p < 8)
-            .unwrap_or(NONE);
+    if let Some(seat) = ref_seat(g, si) {
+        return u8::try_from(seat).ok().filter(|&p| p < 8).unwrap_or(NONE);
     }
     departed_seat(g, Some(si))
         .and_then(|p| u8::try_from(p).ok())

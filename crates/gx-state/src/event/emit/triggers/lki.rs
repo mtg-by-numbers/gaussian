@@ -7,11 +7,6 @@ use crate::event::push_ability::{ACTIVATED, LKI_MASK};
 use crate::store::d06_layers::ChEntry;
 use crate::zone::END;
 
-/// Bit 13 of a triggered ability stack object's `cast_flags`: `cast_x` holds
-/// the seat of the player the triggering event was about, not an LKI row
-/// (D-M5, `slot.toml`, `08-triggers.md`).
-pub const SUBJECT_SEAT: u16 = 1 << 13;
-
 /// An ability object's LKI field for row `r`: `r + 1`, 0 for none.
 #[inline]
 pub(super) fn lki_ref(r: u16) -> u16 {
@@ -61,8 +56,9 @@ impl<B: MarkOps> Regions<'_, B> {
         facts: Option<u64>,
         ev: u16,
     ) -> Result<(), EmitError> {
-        if plan.is_some_and(|(_, fresh)| fresh) && facts.is_some_and(|w| w != 0) {
-            self.spill_reserve(s, 1, ev)?;
+        if plan.is_some_and(|(_, fresh)| fresh) && (s.ncells != 0 || facts.is_some_and(|w| w != 0))
+        {
+            self.spill_reserve(s, super::spill::entries_for(facts, s.ncells), ev)?;
         }
         Ok(())
     }
@@ -94,6 +90,11 @@ impl<B: MarkOps> Regions<'_, B> {
         let id = facts
             .filter(|&w| w != 0)
             .map_or(END, |w| self.lki_spill_take(s, w));
+        let id = if s.ncells == 0 {
+            id
+        } else {
+            self.lki_spill_take_cells(s, id)
+        };
         let head = if id == END { 0 } else { id + 1 };
         if let Some(dst) = rec.chars_copy.get_mut(at..at + 2) {
             dst.copy_from_slice(&head.to_le_bytes());
@@ -139,14 +140,14 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// The LKI rows an ability object at `si` holds (D17): its source's
     /// (`cast_flags` low bits, [`NO_LKI`] when none) and, on a triggered
-    /// ability, its subject's (`cast_x`, unless [`SUBJECT_SEAT`] is set,
-    /// D-M5). An activated ability's `cast_x` is its X (CR 107.3), never a
+    /// ability, its subject's (`cast_x`; a player subject rides in the facts
+    /// word's `REF_SEAT`, D-ARCH1, and leaves `cast_x` 0). An activated ability's `cast_x` is its X (CR 107.3), never a
     /// row; a spell holds none.
     #[inline]
     pub(in crate::event::emit) fn ability_lki(&self, si: usize) -> [u16; 2] {
         match self.slots.get(si) {
             Some(s) if s.stack_source != 0 => {
-                let sub = if s.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0 {
+                let sub = if s.cast_flags & ACTIVATED != 0 {
                     NO_LKI
                 } else {
                     lki_row(s.cast_x)
@@ -236,6 +237,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let (lki_row, fresh) = self.lki_find(&img, None).ok_or(full(1))?;
         // Journal everything first (all or nothing).
         let mut spills = Spills::EMPTY;
+        if fresh {
+            self.spills_counters(&mut spills, lki_from_bytes(&img).old)?;
+        }
         self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
         self.lki_save(lki_row, fresh, ev.batch)?;
         self.save_row::<{ region::PENDING }>(

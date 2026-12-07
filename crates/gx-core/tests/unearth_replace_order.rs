@@ -5,7 +5,6 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types::CREATURE;
-use gx_core::control::activate::UNEARTHED_LINK;
 use gx_core::replace::{self, Chosen, Phase1, Rows, result};
 use gx_state::event::{Event, EventKind as K, designation, emit};
 use gx_state::journal::NoJournal;
@@ -157,9 +156,10 @@ impl World {
     }
 
     fn mark_unearthed(&mut self, obj: ObjRef) {
-        let ev = Event::new(K::LinkSet, 0)
+        let ev = Event::new(K::Designate, 0)
             .with_a(obj.to_u32())
-            .with_b(u32::from(UNEARTHED_LINK));
+            .with_seat(gx_state::event::SEAT_NONE)
+            .with_c(u32::from(gx_state::facts::id::UNEARTHED));
         self.em(ev);
     }
 

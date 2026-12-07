@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a14b" viewBox="0 0 720 350" width="720" height="350" role="img" aria-label="Engine steps per simulation, split into replayed and new, and time per searched decision against a 2-second cap, for seven four-seat runs on gorge. Opponents in the tree: 34.3, 27.9 and 39.8 steps at 64, 100 and 400 simulations, 66 to 74 percent replayed. Base policy playing the opponents: 101.1 and 144.1 steps, 61 and 73 percent replayed. Paranoid 52.0 and max-n with open lists 46.1 at 400. At 400 simulations with opponents in the tree the p95 decision takes 3.0 seconds, past the cap; at 64 and 100 it stays under 0.4 seconds."><title>What a simulation costs at four seats</title><style>.a14b text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a14b .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a14b .b{font-weight:600;font-size:13px}.a14b .s{font-weight:600}.a14b .wt{fill:#fff;font-size:12px;font-weight:700}.a14b .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a14b .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a14b .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a14b .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a14b .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a14b .ah{fill:var(--svg-muted,#5d6570)}.a14b .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a14b .ar{fill:#c9432c}.a14b .tr{fill:#c9432c;font-size:11px}.a14b .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a14b .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a14b .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a14b .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a14b .c1{fill:#2f6fd6}.a14b .c2{fill:#1f8a4c}.a14b .c3{fill:#b07d00}.a14b .c4{fill:#c9432c}.a14b .c5{fill:var(--svg-fg,#1c2128)}.a14b .g{fill:var(--svg-muted,#5d6570)}.a14b .a{fill:var(--svg-accent,#0b6e69)}.a14b .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a14b .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a14b .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a14b .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a14b .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a14b .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a14b .k3{stroke:#b07d00;stroke-width:2;fill:none}.a14b .k4{stroke:#c9432c;stroke-width:2;fill:none}.a14b .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a14b .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a14b .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a14b .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a14b .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a14b .h1{stroke:#2f6fd6}.a14b .h2{stroke:#1f8a4c}.a14b .h3{stroke:#b07d00}.a14b .h4{stroke:#c9432c}.a14b .sm{font-size:10px}.a14b .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a14b text{fill:#dde2e7}.a14b .mu{fill:#9aa3ad}.a14b .st{fill:#1c2126;stroke:#353c43}.a14b .ok{fill:#15302e;stroke:#5ec4bc}.a14b .lv{fill:#33280f}.a14b .q{fill:#33280f}.a14b .ln{stroke:#9aa3ad}.a14b .ah{fill:#9aa3ad}.a14b .axis{stroke:#353c43}.a14b .sep{stroke:#353c43}.a14b .null{stroke:#9aa3ad}.a14b .ci{stroke:#dde2e7}.a14b .c5{fill:#dde2e7}.a14b .g{fill:#9aa3ad}.a14b .a{fill:#5ec4bc}.a14b .gl{fill:#3a424a}.a14b .wt{fill:#fff}.a14b .pl{stroke:#9aa3ad}.a14b .ch{fill:#14181c;stroke:#353c43}.a14b .dl{stroke:#5ec4bc}.a14b .hol{fill:#14181c}.a14b .t1{fill:#1a2a45}.a14b .t2{fill:#16301f}.a14b .t3{fill:#33280f}.a14b .t4{fill:#3a1d17}.a14b .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a14b-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a14b-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="200" y="16">Engine steps per simulation</text>
+<text class="b" x="450" y="16">Time per searched decision</text>
+<text class="mu" x="200" y="32">replayed (solid), new (tint)</text>
+<text class="mu" x="450" y="32">mean dot, p95 ring; loaded machine</text>
+<text class="s" x="0" y="62">Opponents in the tree</text>
+<text x="190" y="83" text-anchor="end">64 sims</text>
+<rect class="c2" x="200" y="72" width="33.2024" height="14" rx="2"/>
+<rect class="t2" x="233.202" y="72" width="17.1043" height="14" rx="2"/>
+<text class="mu" x="255.307" y="83">34.3 · 66%</text>
+<path class="ln" d="M454.3 79H458.1"/>
+<circle class="c2" cx="454.3" cy="79.0" r="4.5"/>
+<circle class="hol h2" cx="458.1" cy="79" r="4.5"/>
+<text x="190" y="105" text-anchor="end">100 sims</text>
+<rect class="c2" x="200" y="94" width="27.8256" height="14" rx="2"/>
+<rect class="t2" x="227.826" y="94" width="13.0944" height="14" rx="2"/>
+<text class="mu" x="245.92" y="105">27.9 · 68%</text>
+<path class="ln" d="M455.8 101H459.9"/>
+<circle class="c2" cx="455.8" cy="101.0" r="4.5"/>
+<circle class="hol h2" cx="459.9" cy="101" r="4.5"/>
+<text x="190" y="127" text-anchor="end">400 sims</text>
+<rect class="c2" x="200" y="116" width="43.1963" height="14" rx="2"/>
+<rect class="t2" x="243.196" y="116" width="15.1771" height="14" rx="2"/>
+<text class="mu" x="263.373" y="127">39.8 · 74%</text>
+<path class="ln" d="M486.4 123H525.1"/>
+<circle class="c2" cx="486.4" cy="123.0" r="4.5"/>
+<circle class="hol h2" cx="525.1" cy="123" r="4.5"/>
+<text class="s" x="0" y="154">Base policy plays opponents</text>
+<text x="190" y="175" text-anchor="end">100 sims</text>
+<rect class="c1" x="200" y="164" width="90.4508" height="14" rx="2"/>
+<rect class="t1" x="290.451" y="164" width="57.8292" height="14" rx="2"/>
+<text class="mu" x="353.28" y="175">101.1 · 61%</text>
+<path class="ln" d="M467.8 171H488.1"/>
+<circle class="c1" cx="467.8" cy="171.0" r="4.5"/>
+<circle class="hol h1" cx="488.1" cy="171" r="4.5"/>
+<text x="190" y="197" text-anchor="end">400 sims</text>
+<rect class="c1" x="200" y="186" width="154.283" height="14" rx="2"/>
+<rect class="t1" x="354.283" y="186" width="57.0636" height="14" rx="2"/>
+<text class="mu" x="416.347" y="197">144.1 · 73%</text>
+<path class="ln" d="M548.8 193H687.3"/>
+<circle class="c1" cx="548.8" cy="193.0" r="4.5"/>
+<circle class="hol h1" cx="687.3" cy="193" r="4.5"/>
+<text class="s" x="0" y="224">Other opponent models, 400 sims</text>
+<text x="190" y="245" text-anchor="end">paranoid</text>
+<rect class="c3" x="200" y="234" width="56.4373" height="14" rx="2"/>
+<rect class="t3" x="256.437" y="234" width="19.8293" height="14" rx="2"/>
+<text class="mu" x="281.267" y="245">52.0 · 74%</text>
+<path class="ln" d="M477.1 241H504.4"/>
+<circle class="c3" cx="477.1" cy="241.0" r="4.5"/>
+<circle class="hol h3" cx="504.4" cy="241" r="4.5"/>
+<text x="190" y="267" text-anchor="end">max-n, open lists</text>
+<rect class="c3" x="200" y="256" width="50.71" height="14" rx="2"/>
+<rect class="t3" x="250.71" y="256" width="16.9033" height="14" rx="2"/>
+<text class="mu" x="272.613" y="267">46.1 · 75%</text>
+<path class="ln" d="M473.1 263H490.7"/>
+<circle class="c3" cx="473.1" cy="263.0" r="4.5"/>
+<circle class="hol h3" cx="490.7" cy="263" r="4.5"/>
+<path class="lr" style="stroke-dasharray:5 3" d="M500.0 50V282"/>
+<text class="tr" x="504" y="58">2 s cap</text>
+<path class="axis" d="M200 282H420"/>
+<text class="mu" x="200" y="297" text-anchor="middle">0</text>
+<text class="mu" x="273.333" y="297" text-anchor="middle">50</text>
+<text class="mu" x="346.667" y="297" text-anchor="middle">100</text>
+<text class="mu" x="420" y="297" text-anchor="middle">150</text>
+<path class="axis" d="M450 282H700"/>
+<text class="mu" x="450" y="297" text-anchor="middle">0 s</text>
+<text class="mu" x="500" y="297" text-anchor="middle">2 s</text>
+<text class="mu" x="550" y="297" text-anchor="middle">4 s</text>
+<text class="mu" x="600" y="297" text-anchor="middle">6 s</text>
+<text class="mu" x="650" y="297" text-anchor="middle">8 s</text>
+<text class="mu" x="700" y="297" text-anchor="middle">10 s</text>
+<rect class="c2" x="0" y="310" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="320">opponents as tree nodes</text>
+<rect class="c1" x="166.8" y="310" width="12" height="12" rx="2"/>
+<text class="mu" x="186.8" y="320">base policy plays them</text>
+<rect class="c3" x="328" y="310" width="12" height="12" rx="2"/>
+<text class="mu" x="348" y="320">other models</text>
+<text class="mu" x="0" y="342">Labels: steps per simulation · share replayed. Times only show direction (load 53 to 85 on 32 cores).</text>
+</svg>

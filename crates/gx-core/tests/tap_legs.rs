@@ -122,6 +122,7 @@ impl Book {
 
     fn by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let mk = |costs| Ability {
+            any_player: false,
             cost: [0; 8],
             tap: routine == R_TAP_THREE_AND_SELF,
             mana: false,

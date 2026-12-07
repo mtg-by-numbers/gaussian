@@ -4,7 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `PutFromHand { filter, upto: 1, tapped }` | `CHOOSE_HAND r0, #f, ctx.controller`; `BATCH_OPEN`; `FOR_EACH_IN r1, s0, #end`; `PUT_ONTO_BATTLEFIELD r1, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 608.2d, 400.6, 614.1d |
-//! | `ChooseCards { player, set: hand or graveyard, n, upto, to: Some(zone) }` ([`cards`]) | `ADD rK, seat, #word`; `CHOOSE_HAND r0, #f, rK`; `MOVE_SET s0, #zone, #cause` | 608.2d, 400.3, 609.3 |
+//! | `ChooseCards { player, set: hand or graveyard, n, upto, to: Some(zone) }` ([`cards`]) | `ADD rK, seat, #word`; `CHOOSE_HAND r0, #f, rK`; `MOVE_SET s0, #zone, #cause`; for `n > 1` into a library (`LibraryTop` / `LibraryBottom`), an ordering loop over `s1` (`SEARCH` with `0x8000`, `SET_OP s1, s0, #3`, `MOVE_SET s0`, then `MOVE_SET s1` for the last card) | 608.2d, 400.3, 609.3, 401.4 |
 //! | the same, `to: None` (the battlefield) | `ADD rK, seat, #word`; `CHOOSE_HAND r0, #f, rK`, then the put loop above | 608.2d, 110.2a, 614.1d |
 //!
 //! `CHOOSE_HAND` poses an `OBJECT` choice at the chooser's own hand (the
@@ -24,8 +24,11 @@
 //! graveyard" in bit 14; a word of 0 is the one optional card of a hand. The
 //! chosen cards move as one batch (`MOVE_SET`), exiled cards with the exile
 //! cause (CR 406.7). Several cards put into a library together are ordered by
-//! their owner (CR 401.4), a choice the engine does not pose, so `n` above 1
-//! into a library refuses `engine:order of chosen cards in a library`.
+//! their owner (CR 401.4): after the initial `MOVE_SET` puts them into the
+//! library, a loop over `s1` poses `SEARCH` with the look-choice bit (`0x8000`)
+//! to pick one card at a time (without revealing the order) and moves each pick
+//! to the top or bottom, then moves the last remaining card. For 0 or 1 moved
+//! cards no order choice is posed.
 //!
 //! Refusals: `engine:put from hand in a mana ability`, `engine:put from hand
 //! in a batch` (a suspension would split the batch, D4), `engine:put from
@@ -35,7 +38,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, filter_ref_regs, player, sacrifice};
+use super::{Compiled, Text, filter_ref, filter_ref_regs, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseCards, Destination};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Zone};
@@ -47,6 +50,12 @@ const CHOOSE_N_MAX: u8 = 31;
 const UPTO: u32 = 1 << 13;
 /// The seat word's zone bit: the chooser's graveyard, not their hand.
 const GRAVEYARD: u32 = 1 << 14;
+/// The seat word's set bit: only the cards a set register holds (gx-core
+/// `exec::choice`), in the chooser's graveyard.
+const AMONG_SET: u32 = 1 << 15;
+/// `SEARCH`'s counts word for picking exactly one card from `s1`: `max = 1`
+/// (bits 0-7), `min = 1` (bits 8-14), `SEARCH_LOOK` (bit 15).
+const PICK_ONE_FROM_LOOK: u32 = 1 | (1 << 8) | 0x8000;
 
 /// `CHOOSE_HAND`'s count word for `n` cards, `upto`, from the graveyard when
 /// `grave`.
@@ -54,30 +63,66 @@ const fn choose_word(n: u8, upto: bool, grave: bool) -> u32 {
     (n as u32) << 8 | if upto { UPTO } else { 0 } | if grave { GRAVEYARD } else { 0 }
 }
 
-/// The `MOVE_SET` zone and cause operands of `d` (gx-core `exec::codes`).
-fn set_move(d: Destination, n: u8, c: &mut Compiled) -> Result<(u16, u8), Refusal> {
-    if n > 1
-        && matches!(
-            d,
-            Destination::LibraryTop | Destination::LibraryBottom | Destination::LibraryFromTop(_)
-        )
-    {
-        return Err("engine:order of chosen cards in a library".into());
-    }
+/// The `MOVE_SET` zone and cause operands of `d` (gx-core `exec::codes`), and
+/// whether `n > 1` requires the owner's library-order loop (CR 401.4).
+fn set_move(d: Destination, n: u8, c: &mut Compiled) -> Result<(u16, u8, bool), Refusal> {
     Ok(match d {
-        Destination::Hand => (1, 0),
-        Destination::Graveyard => (3, 0),
-        Destination::Exile => (5, 3),
+        Destination::Hand => (1, 0, false),
+        Destination::Graveyard => (3, 0, false),
+        Destination::Exile => (5, 3, false),
         Destination::LibraryTop => {
             c.library = true;
-            (0, 0)
+            (0, 0, n > 1)
         }
         Destination::LibraryBottom => {
             c.library = true;
-            (256, 0)
+            (256, 0, n > 1)
         }
         _ => return Err("engine:choose cards destination".into()),
     })
+}
+
+/// Poses the owner's order choice (CR 401.4) over the chosen cards already
+/// moved into their library in `s0`: `SEARCH` with `SEARCH_LOOK` (`0x8000`)
+/// picks one card at a time from `s1` into `s0` without revealing the order,
+/// removes it from `s1`, and moves it to `zone` (top or bottom) until one card
+/// remains, then moves that last card. For 0 or 1 moved cards no choice is
+/// posed and no extra move runs.
+fn order_in_library(
+    zone: u16,
+    cause: u8,
+    seat: &str,
+    k: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let count = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{count}, s0, #0"));
+    t.lines.push(format!("LE r{count}, r{count}, #1"));
+    let to_end = t.pc();
+    t.lines.push(String::new());
+    t.lines.push("SET_OP s1, s0, #1".into());
+    t.lines.push(format!("LOAD r{k}, #{PICK_ONE_FROM_LOOK}"));
+    let loop_head = t.pc();
+    t.lines.push(format!("SEARCH r{k}, {any}, {seat}"));
+    t.lines.push("SET_OP s1, s0, #3".into());
+    t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
+    t.lines.push(format!("COUNT_SET r{count}, s1, #0"));
+    t.lines.push(format!("LE r{count}, r{count}, #1"));
+    let to_last = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("JUMP #{loop_head}"));
+    let last = t.pc();
+    t.lines.push(format!("MOVE_SET s1, #{zone}, #{cause}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(to_end) {
+        *l = format!("JUMP_IF r{count}, #{end}");
+    }
+    if let Some(l) = t.lines.get_mut(to_last) {
+        *l = format!("JUMP_IF r{count}, #{last}");
+    }
+    Ok(())
 }
 
 /// Compiles `x`: its player picks cards of their own hand or graveyard and
@@ -90,8 +135,19 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     if t.batched {
         return Err("engine:choose cards in a batch".into());
     }
-    let ObjSet::Zone { zone, filter, .. } = &x.set else {
-        return Err("engine:choose cards set".into());
+    // CR 608.2c: "a creature card from among the cards milled this way".
+    let (zone, filter, milled) = match &x.set {
+        ObjSet::Zone { zone, filter, .. } => (*zone, filter, None),
+        ObjSet::MovedWhere(k, f) if x.player == PlayerRef::You && t.this_way.yours(*k) => {
+            (Zone::Graveyard, &**f, Some(sacrifice::moved_reg(*k, t)?))
+        }
+        ObjSet::Moved(k) if x.player == PlayerRef::You && t.this_way.yours(*k) => (
+            Zone::Graveyard,
+            &Filter::Any,
+            Some(sacrifice::moved_reg(*k, t)?),
+        ),
+        ObjSet::MovedWhere(..) => return Err(sacrifice::THIS_WAY.into()),
+        _ => return Err("engine:choose cards set".into()),
     };
     let grave = match zone {
         Zone::Hand => false,
@@ -108,7 +164,21 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         return Err("engine:each player chooses cards".into());
     }
     let to = x.to.map(|d| set_move(d, x.n, c)).transpose()?;
-    let set_reg = sacrifice::free_set(t, "choose cards")?;
+    let set_reg = match milled {
+        // Copy into a fresh set register so `CHOOSE_HAND` does not overwrite
+        // the mill's set register when a later instruction reads it too
+        // (unless multi-card library ordering requires `s0`).
+        Some(reg) if !matches!(to, Some((_, _, true))) => {
+            let pick = sacrifice::free_set(t, "choose cards")?;
+            t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
+            pick
+        }
+        Some(reg) => reg,
+        None => sacrifice::free_set(t, "choose cards")?,
+    };
+    if matches!(to, Some((_, _, true))) && (set_reg != 0 || sacrifice::names_set(t, 1)) {
+        return Err("engine:order of chosen cards beside a set register".into());
+    }
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
@@ -120,13 +190,23 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     } else {
         x.n
     };
-    let word = choose_word(n, x.upto, grave);
+    let word = choose_word(n, x.upto, grave)
+        | if milled.is_some() && !crate::toggle::on("milled-choice-any-card") {
+            AMONG_SET
+        } else {
+            0
+        };
     t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     match to {
-        Some((zone, cause)) => {
+        Some((zone, cause, order)) => {
             t.lines
                 .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
+            // Test-only wrong compile (CR 401.4): skip the owner's order
+            // choice and leave the cards in slot order.
+            if order && !crate::toggle::on("chosen-library-no-order") {
+                order_in_library(zone, cause, &seat, k, c, t)?;
+            }
             Ok(())
         }
         None => put_loop(set_reg, &seat, x.tapped, t),

@@ -1,0 +1,40 @@
+# An effect gives a permanent the world supertype until end of turn. It is
+# the only world permanent, so nothing goes; in the cleanup step the effect
+# ends, so a printed world permanent that enters afterwards finds no other
+# world permanent and both stay.
+scenario an-ended-grant-leaves-no-world-permanent
+cites 704.5k 205.4f
+source cr-rule 704.5k
+seats 2
+format duel
+tag sba layer turn
+def "Plain Banner" enchantment
+def "Ember Standard" world enchantment
+def "Gift of Standing" instant cost {R} target permanent add-supertype world target eot
+
+[setup]
+card p1 battlefield "Plain Banner" as @banner
+card p1 hand "Gift of Standing" as @gift
+card p2 hand "Ember Standard" as @printed
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 cast @gift target @banner
+p1 pass
+p2 pass
+
+[expect]
+zone @banner battlefield
+
+[actions]
+p1 pass
+p2 pass
+p1 op MOVE @printed battlefield
+
+[expect]
+zone @banner battlefield
+zone @printed battlefield

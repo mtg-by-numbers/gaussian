@@ -101,8 +101,8 @@ pub(in crate::control::cast) fn alt_castable<
 }
 
 /// Whether the alternative cost's leg `l` can be paid beside `spell`'s
-/// total (CR 601.2b, 601.2h, 118.3): `n` candidates, and for a tap leg `n`
-/// that each leave the total payable once tapped.
+/// total (CR 601.2b, 601.2h, 118.3): `n` candidates, and for a tap leg some
+/// `n` of them that leave the total payable once tapped together.
 fn leg_payable<
     J: Journal,
     L: FullLog + ?Sized,
@@ -128,22 +128,54 @@ fn leg_payable<
         walk.insert(c.slot);
         true
     })?;
+    // The permanents are tapped together, so for a tap leg the test is of the
+    // set (CR 601.2g, 601.2h): some `n` of them leave the total payable. The
+    // wrong engine (scoped point `AltListingTapIgnoresMana`) counts the
+    // candidates that leave it payable one at a time; so does a leg that taps
+    // more than the search follows, or lists more than it holds.
+    let n = usize::from(l.n);
+    let mut cands = [0u16; costs::GUARD_MAX];
+    let mut m = 0usize;
+    let mut over = false;
+    while let Some(c) = walk.pop() {
+        match cands.get_mut(m) {
+            Some(x) => *x = c,
+            None => over = true,
+        }
+        m += 1;
+    }
+    if m < n {
+        return Ok(false);
+    }
+    let ignore = gx_state::mutant::on("alt-listing-tap-ignores-mana");
+    let set = l.kind == leg::TAP_UNTAPPED && !over && n <= costs::TAP_SET_MAX && !ignore;
+    if set {
+        let all = cands.get(..m).unwrap_or(&[]);
+        return costs::some_set(all, None, n, &mut |skip| {
+            keeps_mana::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, face), spell, skip)
+        });
+    }
     let mut have = 0u16;
-    while have < l.n
-        && let Some(c) = walk.pop()
-    {
-        // The wrong engine (scoped point `AltListingTapIgnoresMana`) counts a
-        // tap that leaves the total unpayable.
+    for &c in cands.iter().take(m) {
+        if have >= l.n {
+            break;
+        }
         let keeps = l.kind != leg::TAP_UNTAPPED
-            || gx_state::mutant::on("alt-listing-tap-ignores-mana")
-            || keeps_mana::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, face), spell, c)?;
+            || ignore
+            || keeps_mana::<_, _, _, _, MODS, FLEX>(
+                cx,
+                seat,
+                (slot, card, face),
+                spell,
+                [Some(c), None, None, None],
+            )?;
         have += u16::from(keeps);
     }
     Ok(have >= l.n)
 }
 
 /// Whether `spell`'s total stays payable from `seat`'s potential without the
-/// permanent in `tapped` (CR 601.2g, 601.2h), under the same tests as the
+/// permanents in `skip` (CR 601.2g, 601.2h), under the same tests as the
 /// listing ([`printed_testable`]) over a listing memo of its own.
 fn keeps_mana<
     J: Journal,
@@ -157,18 +189,13 @@ fn keeps_mana<
     seat: u8,
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
-    tapped: u16,
+    skip: [Option<u16>; 4],
 ) -> Result<bool, StepError> {
     let mut m = Listing::<MODS, FLEX>::new();
     let s = m
         .full
         .insert(crate::mana::Supply::of([0; gx_state::event::mana::CELLS]));
-    crate::control::activate::try_potential_into_without(
-        cx,
-        seat,
-        ([Some(tapped), None], None),
-        s,
-    )?;
+    crate::control::activate::try_potential_into_without(cx, seat, (skip, None), s)?;
     if MODS {
         let a = m.active.insert(costmods::Active::NONE);
         costmods::Active::collect(cx, seat, a)?;

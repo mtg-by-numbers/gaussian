@@ -175,7 +175,8 @@ fn has_dynamic(d: &Def) -> bool {
         && w.commander_statics.is_empty()
         && w.life_statics.is_empty()
         && w.start_life_statics.is_empty()
-        && w.host_monarch_statics.is_empty())
+        && w.host_monarch_statics.is_empty()
+        && w.linked_statics.is_empty())
 }
 
 fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
@@ -262,7 +263,12 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
         };
         (idx, (code, (0, 0)))
     });
-    for (idx, (code, a)) in all.chain(lives).chain(starts).chain(hosts) {
+    // CR 607.2a: the link number is the condition's argument.
+    let linked = w
+        .linked_statics
+        .iter()
+        .map(|&(idx, n)| (idx, (static_cond::LINKED_CREATURE_CARD, (0, n))));
+    for (idx, (code, a)) in all.chain(lives).chain(starts).chain(hosts).chain(linked) {
         if let (Some(cell), Some(arg)) = (
             row.static_conds.get_mut(off + idx),
             row.static_args.get_mut(off + idx),

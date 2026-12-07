@@ -35,32 +35,7 @@ cast, resumes with no Rust call stack to rebuild. Terms:
 
 ### Context
 
-```mermaid
-flowchart LR
-  seat([seat]) -->|"apply(i)"| ctl
-  subgraph core[gx-core]
-    ctl["control:<br/>frame dispatch"] --> ex["exec:<br/>routines"]
-    ctl --> lg["legal:<br/>enumerate actions"]
-  end
-  subgraph state[gx-state]
-    em["emit"]
-    jr[("journal<br/>undo mark")]
-    st[("store:<br/>control area")]
-  end
-  subgraph view[gx-view]
-    cc[("cast_cand")]
-    mp[("mana_potential")]
-    sb[("sba_cand")]
-  end
-  sc[("Scratch:<br/>legal list")]
-  ctl -->|frame events| em
-  ex -->|"act, then emit"| em
-  em --> st & jr
-  lg --> cc & mp
-  ctl --> sb
-  lg --> sc
-  ctl -->|decision| seat
-```
+![How apply reaches control, exec, legal, emit, the journal, the store and the views.](img/04-control-map.svg)
 
 `control` writes frames only through `emit` with 03's frame events; no
 replacement applies to them, so it skips `act` ([D4](00-decisions.md)).
@@ -69,35 +44,7 @@ caller's `Scratch` ([D2](00-decisions.md)).
 
 ### The frame state machine
 
-```mermaid
-stateDiagram-v2
-  [*] --> Game
-  Game --> Turn: mulligans done
-  Turn --> Step: next plan entry
-  Step --> Step: no-priority step
-  Step --> PreP: begin actions done
-  state PreP {
-    [*] --> Sba
-    Sba --> TriggerOrder: nothing left
-    TriggerOrder --> Sba: trigger put
-    TriggerOrder --> [*]: none pending
-  }
-  PreP --> Priority
-  Priority --> Cast: cast
-  Priority --> Activate: activate
-  Priority --> Priority: special action
-  Cast --> PreP: committed
-  Activate --> PreP: committed
-  Cast --> Priority: rolled back
-  Priority --> Resolve: all passed, stack
-  Resolve --> Cast: CAST op
-  Cast --> Resolve: committed or rolled back
-  Resolve --> PreP: resolved
-  Priority --> Step: all passed, empty
-  Step --> Turn: last step
-  Turn --> Turn: next turn
-  Turn --> Game: game over
-```
+![Frame state machine from Game through Turn, Step, PreP, Priority, Cast, Activate and Resolve.](img/04-frame-states.svg)
 
 A game starts with mulligans (CR 103) and walks the turn plan (500.1); untap
 and most cleanup steps have no priority (500.3, 502.4, 514.3). CR 117.5's
@@ -112,21 +59,7 @@ decisions; the others run to completion or push one of these.
 
 ### Flow
 
-```mermaid
-flowchart TB
-  A(["apply(i)"]) --> T{"Scratch list<br/>tag matches?"}
-  T -->|yes| L[("Scratch:<br/>legal list")]
-  T -->|no| N["legal::nth<br/>re-enumerate"]
-  L --> R["resume<br/>posing frame"]
-  N --> R
-  R --> D["dispatch<br/>top frame"]
-  D --> EV[("events<br/>via emit")]
-  D --> Q{"needs a<br/>decision?"}
-  Q -->|no| D
-  Q -->|yes| E["enumerate legal<br/>into Scratch"]
-  E --> SD["emit<br/>SetDecision"]
-  SD --> O(["return to seat"])
-```
+![apply(i): reuse or re-enumerate the legal list, resume the posing frame, dispatch until a decision is needed.](img/04-apply-flow.svg)
 
 `step()` is the loop from `dispatch` to `return`. At each decision `legal`
 enumerates once, because the decision's count is needed anyway, and keeps the
@@ -214,30 +147,14 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 suspends at the next op, and a `LIBRARY` `Choose` frame above it asks the searcher; the picks land in `s0`,
 where the put and the shuffle that follow read them.
 
-```mermaid
-flowchart TB
-  R["Resolve frame<br/>runs the routine"] --> S["SEARCH: counts in rK,<br/>filter, searcher"]
-  S -->|"ExecError::Choose<br/>kind LIBRARY"| P["suspend at the next op,<br/>push Choose frame"]
-  P --> C[("Choose frame:<br/>picks and candidates")]
-  C --> D{"searcher answers:<br/>CHOOSE slot or DONE"}
-  D -->|"picks, whole"| T[("Resolve s0<br/>put_set")]:::key
-  T --> F["FOR_EACH_IN s0:<br/>PUT_ONTO_BATTLEFIELD<br/>tapped, one batch"]
-  F --> H["SHUFFLE:<br/>always, even with nothing found"]:::key
-```
+![SEARCH suspends into a Choose frame, puts the picks into a set, puts them onto the battlefield and always shuffles.](img/04-search-flow.svg)
 
 **A scry inside a resolution** (CR 701.22a, 701.25a): `SCRY` or `SURVEIL` looks at the top cards
 (`LookAt`, for the scrying seat only), then asks again and again through the same `LIBRARY` kind, restarting
 at itself each time with its state in the frame's `aux` word, until every end is ordered; one batch then
 writes the order, and for a surveil moves the picked cards to the graveyard.
 
-```mermaid
-flowchart TB
-  O["SCRY n or SURVEIL n"] --> L["LookAt the top n:<br/>one row a card,<br/>this seat only"]
-  L --> Q1{"any number of the n:<br/>to the bottom or<br/>the graveyard"}
-  Q1 -->|"picks in s0"| Q2{"an end of two or more:<br/>one pick a position"}
-  Q2 -->|"each pick in s0,<br/>kept in aux"| Q2
-  Q2 -->|"every end ordered"| B["one batch:<br/>LibraryOrder a end,<br/>ZoneMove a surveilled card"]:::key
-```
+![SCRY or SURVEIL: look at the top n, choose which go to an end, order each end, one batch.](img/04-scry-flow.svg)
 
 **A card name choice inside a resolution** (`Choose` frame `NAME` kind, `ckind = 9`; CR 201.4, 101.3, 608.2d, 800.4a):
 `CHOOSE_VALUE dst, #0, seat` zeroes `dst`, suspends the `Resolve` frame at the next op, and pushes a `NAME` `Choose`
@@ -518,19 +435,7 @@ one borrow of the frame bytes, and the handler goes on from those values.
   durations ended.
 - **Cast during resolution (CR 608.2g), planned.**
 
-```mermaid
-flowchart TB
-  R["Resolve at<br/>CAST op"] --> M{"may, or several<br/>candidates?"}
-  M -->|yes| CH["push Choose:<br/>card or DONE"]
-  M -->|no| C
-  CH -->|card| C["push Cast,<br/>flags from op"]
-  CH -->|DONE| N["next op"]
-  C --> S["stages 601.2a to i,<br/>own undo mark"]
-  S --> K{"committed?"}
-  K -->|yes| P["pop to Resolve,<br/>no priority"]
-  K -->|no| B["rollback to mark,<br/>card stays"]
-  P & B --> R
-```
+![Resolve at a CAST op: optionally choose a card, push Cast, then pop on commit or roll back and continue.](img/04-cast-op-flow.svg)
 
 The `Cast` frame sees a `Resolve` frame as its `below` and then skips the 601.3
 timing test and, on `CastCommitted`, pops to that frame without `PriorityTo`
@@ -563,16 +468,7 @@ close.
 
 **Loop detection (CR 733.4, 104.4b).**
 
-```mermaid
-flowchart TB
-  P["priority grant<br/>after a resolve"] --> A{"armed?"}
-  A -->|no| X(["no work"])
-  A -->|yes| F["fingerprint of the<br/>canonical state"]
-  F --> RG[("Game frame:<br/>ring of 8")]
-  RG --> Q{"same period<br/>seen twice?"}
-  Q -->|yes| D["GameOver: draw"]
-  Q -->|no| X
-```
+![At a priority grant, an armed fingerprint ring detects a repeated period and draws the game.](img/04-repetition-draw.svg)
 
 `Game.forced` counts `Resolve` pops since the last answer other than a pass or
 a one-option answer, and only once turns have begun (during the mulligans the
@@ -588,13 +484,14 @@ with no winner ends the game as a draw (CR 104.4a, 104.4b, 733.4). A game
 already over is not checked.
 
 <details>
-<summary>Full numbers: loop fingerprint, 7 rows</summary>
+<summary>Full numbers: loop fingerprint, 8 rows</summary>
 
 | Store bytes | In the fingerprint | Why |
 |---|---|---|
 | incarnation in slots and in every stored ObjRef | masked; a reference is hashed as the zone and the place it holds in that zone's order | bumps on every zone change (CR 400.7), so a bounce loop never repeats raw |
 | slot timestamps, header's next timestamp | masked; `ce` records are walked with their rank among the live ones | grow every cycle; only their order matters (CR 613.7) |
-| this-turn history tallies, event batch counter | masked | grow or churn every cycle |
+| this-turn history tallies | each value clamped at the program's largest threshold for that tally plus one (`Program::tally_clamp`, built from the rows and routines that compare a tally with a constant); a tally no card compares is masked (clamp 0); one compared with anything but a constant is kept whole | a card that asks "N or more this turn" acts differently once the tally reaches N, so the cycles on both sides of N are not a repeat (CR 104.4b, 733.4); a tally past every threshold repeats, so a loop that only grows one is still found; an amount read ("equal to the number") needs no clamp, its amount changes other kept bytes |
+| event batch counter | masked | churns every cycle |
 | LKI records and the LKI spill pool, mark buffer, the `Game` frame's own `forced` and ring bytes | masked | follow the objects ([D17](00-decisions.md)); no mark is open at a grant; the ring is the record |
 | zones in order (card, face, owner, controller, status, damage, counters and their spill chain, facts word, attachment, stack ability and cast words, targets as zone positions, choice words), seat records and facts, turn plan, seat bytes of the header, RNG state | kept | a real loop repeats them exactly; a shuffle draws new results, so no repeat |
 | shields, links, delayed and trigger records, frame kinds and pcs, the combat header | kept | the rest of the rules state a cycle can change |
@@ -609,21 +506,14 @@ draw needs a 64-bit collision repeated at one period, which is accepted.
 CR 733.6 ("[A] unless [B]") is not built: no such effect is lowered today, so
 no loop can reach it; when one is, its declined [B] must count as forced (not
 disarm), so the lane that lowers it adds that. A this-turn tally that changes
-behaviour inside a masked loop is #618.
+behaviour inside the loop is settled in the table above (#618): the clamp is a
+table of 64 `u16` on the program, one `min` per hashed tally while armed, no
+store bytes; a program with no tally read has the all-zero table, as masked as
+before.
 
 **Ending the turn (CR 725.1).**
 
-```mermaid
-flowchart TB
-  E["EndTurn op"] --> P[("pending area<br/>cleared")]
-  P --> S["stack objects<br/>exiled"]
-  S --> B["Sba, no priority"]
-  B --> U["pop frames<br/>above Turn"]
-  U --> C["cursor to Cleanup,<br/>RemoveFromCombat"]
-  C --> Q{"triggers or<br/>SBAs?"}
-  Q -->|yes| PR["priority, then<br/>new cleanup"]
-  Q -->|no| N(["next turn"])
-```
+![EndTurn clears pending triggers, exiles stack objects, runs SBAs, pops frames and checks for another cleanup.](img/04-cleanup-flow.svg)
 
 Pending triggers are dropped (725.1a), every stack object moves by `ZoneMove`
 cause Exile (725.1b), SBAs run with no priority (725.1c), and creatures leave
@@ -705,6 +595,39 @@ and new holders, and no `chars`, `ce` or index entry moves.
 
 </details>
 
+## Worked example: a cast across a decision
+
+A rules engine spends most of its life waiting for a player. When it asks
+"which target?" halfway through a cast, something must remember where the cast
+was. Forge and XMage keep that on the host call stack, which cannot be forked,
+saved or shipped to another process; gorge keeps it in `Engine` fields outside
+the saved state. A frame is bytes: a fork is a `memcpy`, a blob carries it, and
+undo truncates it.
+
+![A decision pushes Cast and Choose frames, hands the seat a legal list, then pops Choose and resumes Cast at its pc.](img/04-decision.svg)
+
+The seat applies; `control` pushes `Cast`, then `Choose`, builds the legal list
+in `Scratch` and answers with a decision. On the next `apply` the chosen index
+reads the list, `Choose` pops and `Cast` resumes at its pc.
+
+<details>
+<summary>Full numbers: what must survive a decision, 6 rows</summary>
+
+| What must survive a decision | Where it lives |
+|---|---|
+| which procedure, and where in it | frame kind and pc |
+| a routine's registers | the `Resolve` frame, 8 registers |
+| a staged event batch waiting on a replacement choice | the `Replace` frame, 16 B per event |
+| an SBA action list waiting on the legend rule | the `Sba` frame's bitsets |
+| the open undo mark | the store's mark buffer |
+| the legal list | nowhere: `Scratch` is rebuilt, the tag detects a miss |
+
+</details>
+
+Nothing in `Scratch` survives a decision ([D2](00-decisions.md)); everything
+that must is store bytes, so the control stack's capacity is fixed at build (see
+[Data](#data)).
+
 ## How the reference engines do it
 
 gorge's statuses for this topic's turn and priority groups (`refs.py --stats`):
@@ -727,19 +650,7 @@ gorge's statuses for this topic's turn and priority groups (`refs.py --stats`):
 
 </details>
 
-```mermaid
-flowchart LR
-  subgraph g[gaussian, phase.rs]
-    g1[("saved state")] --> g2["stored frame<br/>or WaitingFor"] --> g3["apply answer"]
-  end
-  subgraph j[Forge, XMage]
-    j1["game thread"] --> j2["calls controller"] --> j3["blocks for answer"]
-  end
-  subgraph o[gorge]
-    o1[("state.Game")] -.-> o3["Submit"]
-    o2[("Engine fields")] --> o3
-  end
-```
+![Gaussian resumes from saved state; Forge and XMage block a game thread; gorge reads engine fields and submits.](img/04-other-engines.svg)
 
 gorge keeps the pending decision, pending triggers and resume hooks in
 `Engine` fields beside `state.Game`, so the saved state alone cannot resume.

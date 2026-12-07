@@ -9,19 +9,7 @@ event that causes it. Design: [combat](../hld/10-combat.md); step frames:
 
 ## Mechanism
 
-```mermaid
-flowchart LR
-  ZM[ZoneMove] --> R
-  CC[ControlChange] --> R
-  PO[PhaseOut] --> R
-  RG[regenerate] --> R
-  FX[remove-from-combat effect] --> R
-  TL[derive: type lost] --> R
-  R[RemoveFromCombat] --> A[clear combatant row]
-  A --> B{was it attacked?}
-  B -- yes --> C[attackers lose target]
-  R --> D[blocked flags unchanged]
-```
+![Flow for CR 506 from ZoneMove to blocked flags unchanged: 11 boxes, coloured steps, decisions and stores.](img/506-combat-phase-1.svg)
 
 A type loss is an attacked planeswalker or battle that lost its type, or a
 combatant that stopped being a creature; a protector change also removes a battle.

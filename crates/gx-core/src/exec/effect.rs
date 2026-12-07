@@ -158,12 +158,21 @@ impl Exec<'_> {
     }
 
     /// The running routine's id: a fused spell's running half's, else the
-    /// stack object that is `ctx.source` itself (a spell) or whose source it
-    /// is (an ability), topmost first.
+    /// resolving stack object's (`self.stack_obj`), else the stack object
+    /// that is `ctx.source` itself (a spell) or whose source it is (an
+    /// ability), topmost first.
     pub(super) fn routine_id<G: EmitStore + ?Sized>(&self, g: &mut G) -> u16 {
         // CR 702.102d: a fused spell's half runs its own routine.
         if let Some(r) = self.half_routine {
             return r;
+        }
+        if self.stack_obj != 0 {
+            let o = ObjRef::from_u32(self.stack_obj);
+            if let Some(s) = g.regions().slots.get(usize::from(o.slot))
+                && s.incarnation == o.incarnation
+            {
+                return s.stack_ability;
+            }
         }
         let src = self
             .ctx

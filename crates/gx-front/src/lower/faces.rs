@@ -5,9 +5,10 @@
 //! the back face is its own set of characteristics, so each face lowers as a
 //! normal face and the card carries the back face in [`Lowered::faces`].
 //! The `transform`, `modal_dfc`, `adventure` (CR 716.1) and `split` (CR 709,
-//! [`super::split`]) layouts with exactly two faces lower; an Omen (CR 721.1),
-//! a Room (CR 709.5) and every other multi-face layout keep their one
-//! `Layout::<layout>` refusal.
+//! [`super::split`]) layouts with exactly two faces lower, an `adventure` whose
+//! inset carries the Omen subtype as [`Layout::Omen`] (CR 721.1); a Room (CR
+//! 709.5) and every other multi-face layout keep their one `Layout::<layout>`
+//! refusal.
 //! CR 204.2: a colour indicator sets its face's colour; it lowers to
 //! [`Ability::ColourIndicator`] as a WUBRG bit set.
 //!
@@ -33,16 +34,16 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
         ("transform", 1) => Layout::Transforming,
         ("modal_dfc", 1) => Layout::Modal,
         ("adventure", 1) => {
-            // CR 721.1: an Omen's inset carries the Omen subtype; it keeps its refusal.
             let inset = subtypes(&rest[0].card);
+            // CR 721.1: an Omen's inset carries the Omen subtype.
             if inset.contains(&"Omen") {
-                return Err(vec!["Layout::omen".into()]);
-            }
-            // CR 716.1: an Adventurer's inset is an Adventure.
-            if !inset.contains(&"Adventure") {
+                Layout::Omen
+            } else if inset.contains(&"Adventure") {
+                // CR 716.1: an Adventurer's inset is an Adventure.
+                Layout::Adventure
+            } else {
                 return Err(vec![shape("adventure inset")]);
             }
-            Layout::Adventure
         }
         ("adventure", _) => return Err(vec![shape("adventure faces")]),
         ("split", 1) => Layout::Split,

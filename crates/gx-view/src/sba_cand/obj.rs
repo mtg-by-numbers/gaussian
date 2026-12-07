@@ -21,9 +21,12 @@ pub const LEGEND: usize = 6;
 /// CR 704.5h, 702.2b: a creature whose status holds the deathtouch mark,
 /// indestructible or not and whether or not [`DEATHTOUCH`] is also set. The
 /// check consumes the mark (`DeathtouchSeen`), so a later check destroys only
-/// on damage dealt since. It has its own index, the 24th set; index 7 stays
-/// reserved for CR 704.5k (the world rule, D23).
+/// on damage dealt since. It has its own index, the 24th set.
 pub const DEATHTOUCH_SEEN: usize = 23;
+/// CR 704.5k, 205.4f: a world permanent other than the newest (all of them
+/// on a tie for the newest). A group check like [`LEGEND`], rebuilt by the
+/// `world` module.
+pub const WORLD: usize = 7;
 /// CR 704.5m: an Aura attached illegally or to nothing.
 pub const AURA: usize = 8;
 /// CR 704.5n: an Equipment or Fortification attached illegally.

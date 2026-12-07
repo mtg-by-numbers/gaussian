@@ -108,9 +108,24 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
         ("Object", Some("Transforms")) => TriggerEvent::Transforms(objects()?),
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
+        // CR 603.10b: "when this phases out"; looks back at the permanent.
+        ("Object", Some("PhasesOut")) => TriggerEvent::PhasesOut(objects()?),
         ("Spell", Some("Cast")) => TriggerEvent::Cast {
             players: players()?,
             spells: filter(field(a, "spells"))?,
+        },
+        // CR 603.9, 603.10f: "whenever a player loses the game".
+        ("Player", Some("LosesGame")) => {
+            if !null(a.get("objects")) {
+                return Err(shape("player event objects"));
+            }
+            TriggerEvent::PlayerLoses(players()?)
+        }
+        // CR 701.21a: "whenever you sacrifice a permanent"; its objects are
+        // what the sacrificed permanent must be.
+        ("Player", Some("Sacrifices")) => TriggerEvent::Sacrifices {
+            players: players()?,
+            objects: objects()?,
         },
         ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws"))) => {
             if !null(a.get("objects")) {

@@ -1,0 +1,55 @@
+# A spell that requires targets may allow zero targets to be chosen; it is
+# targeted only if one or more targets were chosen for it (CR 115.6). With no
+# creatures on the battlefield, an "up to one target creature" spell is still
+# castable with zero targets, and a probe counts 0 targets on it. Cast again
+# with a creature chosen, the probe counts 1 target.
+scenario a-spell-allowing-zero-targets-is-targeted-only-when-one-is-chosen
+cites 115.6
+source cr-rule 115.6
+seats 2
+format duel
+tag cast target query
+def "Optional Bolt" instant cost {R} target creature up-to does "DESTROY r0; RET"
+def "Count Probe" instant cost {U} target spell does "TARGET_COUNT r1, r0; GAIN_LIFE ctx.controller, r1; RET"
+def "Moss Cub" creature 2/2 cost {0}
+
+[setup]
+card p1 hand "Optional Bolt" as @bolt0
+card p1 hand "Optional Bolt" as @bolt1
+card p1 hand "Count Probe" as @probe0
+card p1 hand "Count Probe" as @probe1
+card p1 hand "Moss Cub" as @cub
+mana p1 {R}{R}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @bolt0
+
+[actions]
+p1 cast @bolt0
+p1 choose done
+p1 cast @probe0 target @bolt0
+p1 pass
+p2 pass
+
+[expect]
+zone @probe0 graveyard
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @cub
+p1 pass
+p2 pass
+p1 cast @bolt1 target @cub
+p1 cast @probe1 target @bolt1
+p1 pass
+p2 pass
+
+[expect]
+zone @probe1 graveyard
+life p1 21

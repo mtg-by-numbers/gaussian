@@ -74,6 +74,34 @@ fn face_zero_identity_includes_a_colour_only_the_inset_has() {
 }
 
 #[test]
+fn an_omen_inset_that_is_not_an_instant_or_sorcery_refuses() {
+    let st = Subtypes::default();
+    let face = Card {
+        types: vec![CardType::Creature],
+        pt: Some((1, 1)),
+        ..Card::default()
+    };
+    assert_eq!(
+        compile_card(&[&face, &face], Layout::Omen, &st).err(),
+        Some("compile:omen inset".into())
+    );
+}
+
+#[test]
+fn an_omen_is_two_rows_with_the_inset_timing() {
+    let cards = pool();
+    let mut n = 0;
+    for l in cards.iter().filter(|l| l.layout == Layout::Omen) {
+        let Ok(rows) = try_rows(l) else { continue };
+        n += 1;
+        assert_eq!(rows.len(), 2);
+        assert!(rows[1].types & (types::INSTANT | types::SORCERY) != 0);
+        assert!(!rows[1].ops.is_empty());
+    }
+    assert!(n > 0, "no Omen card compiles");
+}
+
+#[test]
 fn an_inset_that_is_not_an_instant_or_sorcery_refuses() {
     let st = Subtypes::default();
     let face = Card {

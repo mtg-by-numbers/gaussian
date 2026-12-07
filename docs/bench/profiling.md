@@ -2,18 +2,7 @@
 
 Which profiler answers which question on gaussian, the exact commands, what each tool cannot see, and when a run needs a quiet machine. Build profilers' binaries with `cargo build --profile profiling` (fat link-time optimisation, one codegen unit, `debug = "line-tables-only"`): it produces the same machine code as `release` while keeping DWARF line tables so symbols and inlined frames resolve. Published numbers never come from `profiling`.
 
-```mermaid
-flowchart LR
-  Q{"What question?"} -->|where Ir goes| CG["Callgrind"]
-  Q -->|cycles or IPC| PS["perf stat"]
-  Q -->|hot stacks, time| PR["perf record"]
-  Q -->|heap or churn| DH["DHAT / Massif"]
-  Q -->|sim cache misses| CC["Callgrind cache"]
-  Q -->|record layout| SZ["Struct sizes"]
-  Q -->|code bloat| BL["llvm-lines / bloat"]
-  Q -->|suite or sweep| GX["gaussian tools"]
-  Q -->|whole Commander games| CM["Commander games"]
-```
+![Which profiler answers which question: Callgrind for where Ir goes, perf stat for cycles or IPC, perf record for hot stacks, DHAT and Massif for heap, Callgrind cache for sim cache misses, struct sizes for record layout, llvm-lines for code bloat, gaussian tools for a suite or sweep, Commander games for whole games](img/flow-profiling-chooser.svg)
 
 The whole table: [Commander game profiles](commander-games.md) measures one four-seat M1 table phase by phase, symbol by symbol.
 

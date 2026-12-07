@@ -34,8 +34,8 @@ use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use crate::layout::granted_bits;
 use crate::routine::{
-    Compiled, Text, amount as routine_amount, emit_skips, event_group_filter_ref, filter_ref_regs,
-    patch_skips, set_filter,
+    Compiled, Text, amount as routine_amount, emit_guards, emit_skips, eval_guards,
+    event_group_filter_ref, filter_ref_regs, patch_skips, set_filter, set_filter_seats,
 };
 use crate::statics::Op;
 use gx_ir::ability::Ability;
@@ -126,12 +126,17 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::SourceCard => return Err("engine:effect source card".into()),
         // CR 400.7j: a paid object is read only as the power its leg wrote
         // to X, never as a change's object.
-        ObjRef::Paid(_) => return Err("compile:paid object".into()),
+        ObjRef::Paid(_) => return Err("compile:paid object as an object (effect)".into()),
         // CR 608.2h, 303.4: the host now, or the one the source last had.
         ObjRef::AttachedToSourceLki => crate::routine::host_lki(t)?,
-        // M1L-19 (seam M1-IR2): built by that lane.
-        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
-            return Err("engine:object after a move not built".into());
+        // CR 400.7, 400.7j, 611.2c: the register the move of target `i` left
+        // holds the object it made (`exec::moved`).
+        ObjRef::TargetBecame(_) if crate::toggle::on("target-became-effect-uses-source") => {
+            "ctx.self".to_owned()
+        }
+        ObjRef::TargetBecame(i) => format!("r{i}"),
+        ObjRef::SourceBecame | ObjRef::EventDestination => {
+            return Err("engine:object after a move not built: effect object".into());
         }
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => return Err("engine:event subject".into()),
@@ -658,20 +663,27 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
         Recipient::Objects(s) => {
-            let (f, excluded) = if matches!(s, ObjSet::EventGroup) {
-                (event_group_filter_ref(c), Vec::new())
+            let (f, excluded, seats) = if matches!(s, ObjSet::EventGroup) {
+                (event_group_filter_ref(c), Vec::new(), Vec::new())
             } else {
-                let (fl, ex) = set_filter(s)?;
-                (filter_ref_regs(c, &fl, t)?, ex)
+                // CR 115.1, 109.5: "controlled by target player" is a guard
+                // the loop tests per object against the target's seat.
+                let (fl, ex, seats) = set_filter_seats(s)?;
+                (filter_ref_regs(c, &fl, t)?, ex, seats)
             };
+            let seats = eval_guards(&seats, c, t)?;
             let r = t.reg()?;
+            if doubles && !seats.is_empty() {
+                return Err("engine:effect double target player".into());
+            }
             if doubles {
                 return double_each(x, c, t, (r, &f, &excluded), (part, dur));
             }
             t.lines.push("SET_OP s0, s0, #0".into());
             let head = t.lines.len();
             t.lines.push(String::new());
-            let skips = emit_skips(&mut t.lines, &mut t.next, r, &excluded)?;
+            let mut skips = emit_skips(&mut t.lines, &mut t.next, r, &excluded)?;
+            skips.extend(emit_guards(r, &[], None, &seats, t)?);
             t.lines.push(format!("SET_ADD s0, r{r}, #0"));
             let nx = t.lines.len();
             t.lines.push(format!("NEXT #{head}"));

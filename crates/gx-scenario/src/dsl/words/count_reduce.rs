@@ -10,9 +10,17 @@
 //! (`battlefield`), N or more permanents of any of the types; a single word
 //! that is no card type names a subtype instead.
 //!
+//! `reduce-if-count-filter "FILTER" N "{1}"`: this spell costs that much less
+//! while the battlefield holds N or more permanents passing the filter, its
+//! caster being "you" (a multi-clause count; `where` words such as
+//! `opponent-controls` read as that seat): a filtered `AT_LEAST` record.
+//!
 //! `reduce-if-target "FILTER" "{1}"`: this spell costs that much less to cast
 //! if its first target passes the filter, "costs {3} less to cast if it targets
 //! a tapped creature" (CR 601.2c, 601.2f): a `TARGETS_MATCH` record.
+//!
+//! `reduce-if "FILTER" K N`: the last activated ability costs N generic less
+//! while one opponent controls K or more permanents passing the filter.
 //!
 //! Parsing is tooling: it allocates.
 
@@ -37,6 +45,8 @@ pub struct CountReduce {
     pub mana: String,
     /// With `reduce-if-target`, the filter the first target must pass.
     pub target: Option<super::ability::FilterWords>,
+    /// With `reduce-if-count-filter`, the filter the counted permanents pass.
+    pub counted: Option<super::ability::FilterWords>,
 }
 
 /// `"TYPES"`: card types, or one subtype name.
@@ -104,7 +114,28 @@ fn reduce_if_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         flags: whose | flag::AT_LEAST,
         at_least,
         mana,
-        target: None,
+        ..CountReduce::default()
+    });
+    Ok(())
+}
+
+fn reduce_if_count_filter(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let counted = super::ability::filter_words(line, &c.string("a filter")?)?;
+    let n = c.uint("a least count")?;
+    let Ok(at_least @ 1..) = u8::try_from(n) else {
+        return err(line, "reduce-if-count-filter: a least count of 1 to 255");
+    };
+    let mana = c.string("a mana reduction")?;
+    if !is_mana(&mana) {
+        return err(line, format!("reduce-if-count-filter: bad mana {mana:?}"));
+    }
+    d.cr2_costs.reduce_by_count.push(CountReduce {
+        flags: flag::ANY_CONTROLLER | flag::AT_LEAST,
+        at_least,
+        mana,
+        counted: Some(counted),
+        ..CountReduce::default()
     });
     Ok(())
 }
@@ -124,12 +155,47 @@ fn reduce_if_target(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `reduce-if "FILTER" K N` after an activated ability: its mana cost costs N
+/// generic less while one opponent controls K or more permanents passing the
+/// filter (CR 601.2f, 118.7): a `LegWord::ReduceIf` leg, never paid.
+fn reduce_if(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let f = super::ability::filter_words(line, &c.string("a filter")?)?;
+    let mut amount = |what: &str| {
+        u8::try_from(c.uint(what)?)
+            .ok()
+            .filter(|&n| (1..=super::ability::MAX_COST as u8).contains(&n))
+            .ok_or_else(|| Problem {
+                line,
+                msg: format!("reduce-if: {what} of 1 to 15"),
+            })
+    };
+    let (k, n) = (amount("a count")?, amount("an amount")?);
+    let super::ability::Owner::Activated(i) = d.last else {
+        return err(line, "reduce-if follows an activated ability");
+    };
+    if let Some(a) = d.activated.get_mut(i) {
+        a.costs.push(super::ability::LegWord::ReduceIf(n, k, f));
+    }
+    Ok(())
+}
+
 /// This group's words (`reduce-by-count` is the `cr2_costs` group's).
 pub const WORDS: &[Word] = &[
+    Word {
+        name: "reduce-if",
+        parse: reduce_if,
+        help: "reduce-if \"FILTER\" K N: the last activated ability costs N generic less while one opponent controls K permanents passing FILTER (CR 601.2f, 118.7)",
+    },
     Word {
         name: "reduce-if-count",
         parse: reduce_if_count,
         help: "reduce-if-count yours|battlefield \"TYPES\" N \"{1}\": this spell costs that much less while you control (or the battlefield holds) N or more such permanents (CR 601.2f, 118.7)",
+    },
+    Word {
+        name: "reduce-if-count-filter",
+        parse: reduce_if_count_filter,
+        help: "reduce-if-count-filter \"FILTER\" N \"{1}\": this spell costs that much less while the battlefield holds N or more permanents passing FILTER, you being its caster (CR 601.2f, 118.7)",
     },
     Word {
         name: "reduce-if-target",

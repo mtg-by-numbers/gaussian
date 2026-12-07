@@ -8,10 +8,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::arith::History;
 use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
 use crate::filter::{Filter, PlayerSet, Zone};
 use crate::keyword::Keyword;
+use crate::value::Cmp;
 
 /// A step or main phase whose beginning a trigger waits for (CR 500.1,
 /// 503.1, 513.1).
@@ -209,6 +211,37 @@ pub enum TriggerEvent {
     /// A permanent passing the filter is turned face up (CR 708.8, 701.40g,
     /// 702.37e): "when this creature is turned face up".
     TurnedFaceUp(Filter),
+    // #2991 (D-LABEL, appended)
+    /// A player of `players` loses the game (CR 104.3, 603.9): "whenever a
+    /// player loses the game", "when you lose the game". It looks back
+    /// (CR 603.10f): a permanent the loser owned still hears it.
+    PlayerLoses(PlayerSet),
+    /// A permanent passing the filter phases out (CR 702.26, 603.10b): "when
+    /// this creature phases out". It looks back (CR 603.10b).
+    PhasesOut(Filter),
+    // #2416 (D-LABEL, appended)
+    /// A player of `players` sacrifices a permanent passing `objects` (CR
+    /// 701.21a, 603.2): "whenever you sacrifice a creature". The sacrificed
+    /// object is gone, so it is tested as it last existed (CR 603.10a).
+    Sacrifices {
+        /// Who sacrifices, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the sacrificed permanent must be.
+        objects: Filter,
+    },
+    // #2368 (D-LABEL, appended)
+    /// A permanent passing `objects` becomes the target of a spell or
+    /// ability a player of `by` controls (CR 603.2, 115.1, 601.2c): "whenever
+    /// a Dragon you control becomes the target of a spell or ability an
+    /// opponent controls". One trigger per targeted object (CR 603.2c); the
+    /// controller of the targeting spell or ability is the event's player.
+    BecomesTarget {
+        /// What the targeted permanent must be.
+        objects: Filter,
+        /// Who controls the targeting spell or ability, relative to the
+        /// trigger's controller.
+        by: PlayerSet,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
@@ -255,6 +288,25 @@ pub enum ActCond {
         /// The count must equal `n`, not reach it.
         exact: bool,
     },
+    /// The ability's own source passes `filter` as the ability is begun:
+    /// "activate only if this is a creature", "only if this creature's power
+    /// is 4 or greater" (CR 602.5b). `filter` names neither a controller nor
+    /// a zone.
+    SourceMatches(Filter),
+    /// A this-turn tally compared with a constant when the ability is begun:
+    /// "activate only if a creature died this turn", "only if you gained life
+    /// this turn" (CR 602.5b, 500.4). `who` is the controller's own tally or
+    /// every player's sum.
+    TurnHistory {
+        /// Whose tally is read.
+        who: PlayerSet,
+        /// Which tally.
+        history: History,
+        /// How the tally compares with `n`.
+        cmp: Cmp,
+        /// The constant.
+        n: u8,
+    },
 }
 
 /// Timing limits of an activated ability (CR 602.5).
@@ -266,6 +318,12 @@ pub struct Limits {
     pub once_each_turn: bool,
     /// Only while the condition holds (CR 602.5b; M1T-2, D-M4).
     pub cond: Option<ActCond>,
+    /// Any player may activate it, not only its controller; the activator
+    /// pays the cost and controls the ability on the stack (CR 602.2, 602.2a,
+    /// 113.8).
+    pub any_player: bool,
+    /// Only once, for the object's life (CR 602.5b, 400.7).
+    pub once: bool,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a

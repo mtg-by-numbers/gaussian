@@ -1,0 +1,46 @@
+# A sorcery in its owner's graveyard has flashback {1}{R} and "costs {1} less
+# to cast if it targets a tapped creature". The caster holds {R}: the flashback
+# cost (CR 702.34a, 118.9) is payable only with the reduction a tapped target
+# adds, so the target decision (CR 601.2c, 601.2f) offers only the tapped
+# creatures.
+scenario a-target-stage-keeps-cost-route-targets-for-a-flashback-cast
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast cost target flashback
+def "Field Hound" creature 2/2 subtype Hound
+def "Ember Rite" sorcery cost {5}{R} alt-cost "{1}{R}" reduce-if-target "creature tapped" "{1}" target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 graveyard "Ember Rite" as @rite
+mana p1 {R}
+card p2 battlefield "Field Hound" as @awake
+card p2 battlefield "Field Hound" as @resting tapped
+card p2 battlefield "Field Hound" as @spent tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite as flashback
+
+[expect]
+decision p1 choose
+offered target @resting
+offered target @spent
+not-offered target @awake
+
+[actions]
+p1 choose target @spent
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spent graveyard
+zone @rite exile

@@ -236,6 +236,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-restricted-mana-ability-pays-while-its-condition-holds",
             "an-ability-activated-only-if-you-control-a-big-creature",
             "an-ability-activated-only-if-you-control-a-gate-or-a-big-creature",
+            "an-ability-activated-only-if-you-control-a-red-or-green-creature",
             "an-ability-activated-only-if-you-control-five-gates",
         ],
     ),
@@ -466,12 +467,17 @@ impl super::Mutation {
             (Self::SacrificeRecordsPower, gx_prog::spell_legs::SACRIFICE_TOUGHNESS | gx_prog::spell_legs::SACRIFICE_MANA_VALUE) => {
                 gx_prog::spell_legs::SACRIFICE_POWER
             }
-            (Self::SacrificeRecordsPower, gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS) => {
-                leg::SACRIFICE_OTHER_POWER
-            }
+            (
+                Self::SacrificeRecordsPower,
+                gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS
+                | gx_prog::spell_legs::SACRIFICE_OTHER_MANA_VALUE,
+            ) => leg::SACRIFICE_OTHER_POWER,
             (Self::SacrificeAsXNeverSelf, gx_prog::spell_legs::SACRIFICE_POWER) => leg::SACRIFICE_OTHER_POWER,
             (Self::SacrificeAsXNeverSelf, gx_prog::spell_legs::SACRIFICE_TOUGHNESS) => {
                 gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS
+            }
+            (Self::SacrificeAsXNeverSelf, gx_prog::spell_legs::SACRIFICE_MANA_VALUE) => {
+                gx_prog::spell_legs::SACRIFICE_OTHER_MANA_VALUE
             }
             _ => k,
         }

@@ -9,6 +9,7 @@
 //! a fifth or later target, and a routine's filter, whose registers the engine
 //! does not yet read back into the context.
 
+use gx_ir::effect::Target;
 use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::filter::{MAX_TARGET_REFS, atom, cmp, needs};
 
@@ -25,7 +26,7 @@ pub(super) const AT_ROUTINE: u16 = 0;
 /// "The same object as target `i`" (`neg`: "another"): the `TARGET_REF` atom.
 pub(super) fn compile(i: u8, neg: bool, _site: Site) -> Result<Lit, Refusal> {
     if usize::from(i) >= MAX_TARGET_REFS {
-        return Err("engine:filter same object".into());
+        return Err("engine:filter same object relation".into());
     }
     let op = if neg { cmp::NE } else { cmp::EQ };
     Ok(Lit::Atom(atom::TARGET_REF, op, i16::from(i)))
@@ -39,6 +40,80 @@ pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| forward_ref(x, k)),
         Filter::Not(x) => forward_ref(x, k),
         _ => false,
+    }
+}
+
+/// The target list with every forward exclusion moved to the later target, or
+/// `None` when no filter holds one.
+///
+/// The release may write "another target" on the earlier word too: target `k`'s
+/// filter holds `Not(SameObject(Target(j)))` with `j > k` (as a whole filter or
+/// a conjunct of its top-level `AllOf`). Distinctness is symmetric (CR 115.3: one
+/// object is not chosen for two instances of "target" when the text says
+/// "other") and targets are chosen in order (CR 601.2c), so testing it once, at
+/// the later choice, is the same rule: the conjunct leaves target `k` and
+/// target `j` gains `Not(SameObject(Target(k)))` unless it holds it. Any other
+/// forward reference stays for [`forward_ref`] to refuse.
+pub(crate) fn move_forward_exclusions(ts: &[Target]) -> Option<Vec<Target>> {
+    let mut out: Vec<Target> = ts.to_vec();
+    let mut changed = false;
+    for k in 0..out.len() {
+        let mut parts = conjuncts(&out[k].filter);
+        let mut moved = Vec::new();
+        parts.retain(|p| match exclusion(p) {
+            Some(j) if usize::from(j) > k && usize::from(j) < ts.len() => {
+                moved.push(j);
+                false
+            }
+            _ => true,
+        });
+        if moved.is_empty() {
+            continue;
+        }
+        changed = true;
+        out[k].filter = rejoin(parts);
+        for j in moved {
+            let later = &mut out[usize::from(j)];
+            let mut held = conjuncts(&later.filter);
+            let back = another(u8::try_from(k).ok()?);
+            if !held.contains(&back) {
+                held.push(back);
+            }
+            later.filter = rejoin(held);
+        }
+    }
+    changed.then_some(out)
+}
+
+/// `Not(SameObject(Target(j)))`: "another than target `j`".
+fn exclusion(f: &Filter) -> Option<u8> {
+    match f {
+        Filter::Not(x) => match &**x {
+            Filter::SameObject(ObjRef::Target(j)) => Some(*j),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn another(j: u8) -> Filter {
+    Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(j))))
+}
+
+/// The top-level conjuncts of `f` (the filter itself when it is no `AllOf`).
+fn conjuncts(f: &Filter) -> Vec<Filter> {
+    match f {
+        Filter::AllOf(v) => v.clone(),
+        other => vec![other.clone()],
+    }
+}
+
+/// The conjunction of `parts`: `Any` for none, the filter itself for one.
+fn rejoin(mut parts: Vec<Filter>) -> Filter {
+    match parts.len() {
+        0 => Filter::Any,
+        1 => parts.swap_remove(0),
+        _ => Filter::AllOf(parts),
     }
 }
 

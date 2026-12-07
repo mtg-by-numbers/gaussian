@@ -81,6 +81,7 @@ impl Book {
             _ => return None,
         };
         Some(Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,

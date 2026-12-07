@@ -1,5 +1,5 @@
 // The gorge adapter against gaussian's canonical decision conformance fixtures
-// (tools/xengine/parity/golden/decisions.tsv, design docs/hld/27-canon-contract.md):
+// (tools/xengine/parity/golden/decisions.tsv, design docs/hld/26-policies.md#canonical-decisions):
 // each row with a gorge decision is posed through canonGame.handle, and the first
 // canonical decision written must have the row's kind and options. The fixture
 // is read through GX_GOLDEN_DIR like internal/xcanon's golden tests.
@@ -98,6 +98,10 @@ func conformanceDecision(t *testing.T, id, col string) *decision.Decision {
 		opt := decision.Option{Index: i, Kind: of[0]}
 		for _, kv := range of[1:] {
 			k, v, _ := strings.Cut(kv, "=")
+			if k == "label" { // a word, '_' for a space
+				opt.Label = strings.ReplaceAll(v, "_", " ")
+				continue
+			}
 			n := conformanceInt(t, id, v)
 			switch k {
 			case "idx":

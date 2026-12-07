@@ -24,7 +24,7 @@
 
 pub(crate) mod chapter;
 
-use super::{Seen, event_seat, slot_of};
+use super::{Seen, condition_holds, dmgtrig, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{cond, seat, this};
 use gx_state::event::emit::{act_kind, face_change};
@@ -33,6 +33,7 @@ use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, Cause, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source};
+use gx_view::trig_index::condition;
 
 /// The `entered` flag of `DeclareAttacker` (flags bit 0; CR 508.4) and
 /// `DeclareBlocker` (flags bit 1; CR 509.4): neither matches an "attacks"
@@ -48,11 +49,45 @@ const BLOCKED_MARK: u8 = 1;
 /// 509.3e, 509.3g). "Attacks and isn't blocked" wants a row nothing blocked
 /// (`c` 0) and no blocked mark (509.1h: a blocked attacker whose blockers all
 /// left is not unblocked); the count word takes every attacking row.
-fn declared_ok(t: &gx_prog::spell::Trigger<'_>, at: &Seen<'_>) -> bool {
-    match t.on {
-        gx_prog::spell::On::Unblocked => at.ev.c() == 0 && at.ev.flags() & BLOCKED_MARK == 0,
-        gx_prog::spell::On::BlockersDeclared => true,
+fn declared_ok<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    t: &gx_prog::spell::Trigger<'_>,
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    use gx_prog::spell::On;
+    match (t.on, at.ev.cause) {
+        (On::Unblocked, act_kind::BLOCKERS_DECLARED) => {
+            at.ev.c() == 0 && at.ev.flags() & BLOCKED_MARK == 0
+        }
+        (On::BlockersDeclared, act_kind::BLOCKERS_DECLARED) => true,
+        // CR 603.2, 115.1: a becomes-a-target row's seat is the player who
+        // controls the targeting spell or ability; the object path then tests
+        // the targeted permanent alone ([`object_seat`]).
+        (On::BecomesTarget, act_kind::BECOMES_TARGET) => {
+            seat_ok(t.seat, event_seat(g, at.ev), ctl)
+                || gx_state::mutant::on("becomes-target-seat-ignored")
+        }
         _ => false,
+    }
+}
+
+/// Whether an `Act` of `cause` names an object a row's subject test reads.
+fn declared_cause(cause: u8) -> bool {
+    matches!(
+        cause,
+        act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET
+    )
+}
+
+/// The seat relation the object path tests the row's subject against: the
+/// row's own, except a becomes-a-target row's, which is the targeting
+/// player's ([`declared_ok`]).
+fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
+    if t.on == gx_prog::spell::On::BecomesTarget {
+        seat::ANY
+    } else {
+        t.seat & seat::RELATION
     }
 }
 
@@ -157,8 +192,47 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // the counter sends it to.
     match t.on {
         gx_prog::spell::On::Countered => countered(g, at),
+        // CR 701.21a: only a move whose cause is a sacrifice; a destroy or an
+        // exile off the battlefield is none.
+        gx_prog::spell::On::Sacrifice => {
+            at.ev.event_kind() == Some(K::ZoneMove)
+                && (at.ev.cause == Cause::Sacrifice as u8
+                    || gx_state::mutant::on("sacrifice-hears-any-leave"))
+        }
         _ => true,
     }
+}
+
+/// Whether a `SeatLeaves` row names a seat that row `t` hears (CR 603.9), the
+/// source's own owner leaving included: its objects leave with the player, and
+/// the ability looks back at them (CR 603.10f). The row names one seat in
+/// `b`'s mask; a mask with several is folded to its lowest.
+#[cold]
+#[inline(never)]
+fn seat_left_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    t: &gx_prog::spell::Trigger<'_>,
+    (e, ev): (&TrigEntry, &gx_state::event::Event),
+    ctl: u8,
+) -> bool {
+    // Engine point (CR 603.9): a loss (not a concession) triggers nothing.
+    if ev.cause == 0 && gx_state::mutant::on("loss-does-not-trigger") {
+        return false;
+    }
+    let who = ev.b.trailing_zeros() as u8;
+    // Engine point (CR 603.10f): a source owned by the leaving seat hears nothing.
+    if gx_state::mutant::on("loses-ignores-leaving-objects")
+        && slot_of(g, e.source)
+            .and_then(|si| g.regions().slots.get(si))
+            .is_some_and(|s| s.owner() == who)
+    {
+        return false;
+    }
+    // Engine point (CR 603.9): the row's seat relation is not tested.
+    if gx_state::mutant::on("left-seat-relation-ignored") {
+        return ev.b != 0;
+    }
+    ev.b != 0 && seat_ok(t.seat, who, ctl)
 }
 
 /// Whether the `ZoneMove` at `at` is a discard row `t` hears (CR 701.9a): its
@@ -258,7 +332,26 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     // CR 603.4, 603.2: the trigger-time condition, when the row has one.
     let c = prog.trigger_cond(e.ability);
-    c.kind == cond::NONE || super::cond::holds(g, d, prog, &c, ctl, e.source, Some(at.ev))
+    if c.kind != cond::ANY_OF && c.kind != cond::ALL_OF {
+        return c.kind == cond::NONE
+            || super::cond::holds(g, d, prog, &c, ctl, e.source, Some((at.ev, at.later)));
+    }
+    // CR 603.4: a compound row holds when both members do ("and"), or when
+    // either does ("or"); a missing member holds under "and" and fails under
+    // "or". Engine point: "or" asks for both.
+    let members = prog.trigger_cond_members(e.ability);
+    let mut test = |x: &gx_prog::spell::Cond| {
+        x.kind == cond::NONE
+            || super::cond::holds(g, d, prog, x, ctl, e.source, Some((at.ev, at.later)))
+    };
+    let [a, b] = &members;
+    if c.kind == cond::ALL_OF && gx_state::mutant::on("compound-and-needs-either") {
+        test(a) || test(b)
+    } else if c.kind == cond::ALL_OF || gx_state::mutant::on("compound-or-needs-both") {
+        test(a) && test(b)
+    } else {
+        (a.kind != cond::NONE && test(a)) || (b.kind != cond::NONE && test(b))
+    }
 }
 
 /// The event and subject tests of row `t` (everything before its
@@ -281,6 +374,9 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin) => {
             return seat_ok(t.seat, event_seat(g, ev), ctl);
         }
+        // CR 603.9: a seat leaves the game, by loss or concession (one seat
+        // per row); its relation to the source's controller is the row's seat test.
+        Some(K::SeatLeaves) => return seat_left_ok(g, t, (e, ev), ctl),
         Some(K::DeclareAttacker) if ev.flags() & ENTERED_ATTACKER != 0 => return false,
         // CR 508.3a: an attack row that names a defender rejects an attack
         // on anyone else, then falls through to the attacker's own test; a
@@ -309,8 +405,9 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 508.3f, 509.3e, 509.3g: the declaration of blockers names each
         // attacker it counts, so these rows fall through to the object path
         // (subject, `this` relation, filter).
-        Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED => {
-            if !declared_ok(t, at) {
+        // CR 603.2, 115.1: a permanent becomes a target, the same way.
+        Some(K::Act) if declared_cause(ev.cause) => {
+            if !declared_ok(g, t, at, ctl) {
                 return false;
             }
         }
@@ -324,8 +421,8 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             };
             return ev.cause == want && seat_ok(t.seat, event_seat(g, ev), ctl);
         }
-        // CR 603.2, 120.1: damage dealt is the dmgtrig family's.
-        Some(K::DamageDealt) => return super::dmgtrig::matches(g, d, prog, t, e, at, ctl),
+        // CR 603.2, 120.1, 615.13: damage dealt, or prevented, is the dmgtrig family's.
+        Some(K::DamageDealt | K::ShieldUse) => return dmgtrig::matches(g, d, prog, t, e, at, ctl),
         _ => {}
     }
     if !pre_object_ok(g, d, t, at, ctl) {
@@ -367,7 +464,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
         _ => ch.controller(),
     };
-    if !seat_ok(t.seat & seat::RELATION, who, ctl) {
+    if !seat_ok(object_seat(t), who, ctl) {
         return false;
     }
     t.filter.is_any() || {
@@ -434,4 +531,34 @@ fn class_level_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             .is_some_and(|r| r.effect.routine == t.effect.routine)
             && u32::from(prog.trigger_min_level(card, face, k)) == at.ev.c()
     })
+}
+
+/// Whether state entry `e` holds for controller `ctl` (CR 603.8): a program
+/// row's own condition (no event, so none of its read), else the built-in
+/// code's.
+pub(super) fn state_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    ctl: u8,
+) -> bool {
+    if e.condition != condition::PROGRAM {
+        return condition_holds(g, d, e.condition, ctl);
+    }
+    let c = prog.trigger_cond(e.ability);
+    c.kind != cond::NONE && super::cond::holds(g, d, prog, &c, ctl, e.source, None)
+}
+
+/// Whether state entry `e` waits for its ability to leave the stack (CR 603.8).
+/// Engine point: a second copy may join one already on the stack.
+pub(super) fn state_held<G: EmitStore + Source + ?Sized>(g: &mut G, e: &TrigEntry) -> bool {
+    if !super::on_stack(g, e.source, e.ability) {
+        return false;
+    }
+    if !gx_state::mutant::on("state-trigger-repends") {
+        return true;
+    }
+    let f = g.facts();
+    zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).len() >= 2
 }

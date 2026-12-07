@@ -7,18 +7,7 @@ description: The contracts of each kind of worker job - build, fix from review, 
 
 Every job is a contract: what the worker is given, what it hands back, and what it may not do. The orchestrator checks the output against the contract before it lands or routes anything.
 
-```mermaid
-flowchart LR
-  RV[("review")] --> TR["triage"]
-  TR --> FX["fix"]
-  BL[("backlog")] --> BW["brief writing"]
-  BW --> BD["build"]
-  BD & FX --> LD{"lands cleanly?"}
-  LD -->|no, logic| MH["merge hand-back"]:::key
-  MH --> LD
-  LD -->|yes| AU["audit at wave end"]
-  AU --> RV
-```
+![Seven worker jobs: review feeds triage and fix, backlog feeds brief writing and build; a branch that does not land cleanly because of logic goes to its author for a merge hand-back, and a clean landing is audited at the wave's end.](../../img/skill-worker-workflows.svg)
 
 <!-- main-table -->
 <details>

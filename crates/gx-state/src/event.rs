@@ -141,6 +141,9 @@ pub mod push_ability {
     pub const LKI_MASK: u16 = 0x1FFF;
 }
 
+/// An `AddCounters` row also carries the source object that puts them in `b`
+/// (0 if none) and, on an object, the putting seat in `seat` (CR 122.6).
+///
 /// Seat counter ids: `AddCounters` and `RemoveCounters` on a seat (`seat` set,
 /// `SEAT_COUNTERS`; glossary: poison, rad, energy). Object counter ids are the
 /// program's counter kinds, 1 to 255; 0 is an empty cell.
@@ -229,7 +232,6 @@ pub mod bucket {
         | K::DelayedEnd.mask()
         | K::CeAdd.mask()
         | K::CeEnd.mask()
-        | K::ShieldUse.mask()
         | K::ShieldEnd.mask()
         | K::SbaChecked.mask();
 
@@ -240,7 +242,7 @@ pub mod bucket {
         while i < 128 {
             let bit = 1u128 << i;
             if super::USED & bit != 0 && super::DEFERRED & bit == 0 && UNNAMED & bit == 0 {
-                t[i] = next as u8;
+                crate::zone::put(&mut t, i, next as u8);
                 next += if i == K::ZoneMove as usize {
                     ZoneClass::COUNT
                 } else {
@@ -261,7 +263,7 @@ pub mod bucket {
 
     /// The bucket of key (kind, class); `class` is read for `ZoneMove` only.
     pub const fn id(kind: K, class: ZoneClass) -> u8 {
-        let b = BASE[kind as usize];
+        let b = crate::zone::pick(&BASE, kind as usize, NONE);
         if b == NONE {
             NONE
         } else if matches!(kind, K::ZoneMove) {
@@ -310,7 +312,7 @@ pub const fn check_catalogue(
     let mut i = 0;
     while i < 128 {
         let bit = 1u128 << i;
-        let w = writes[i];
+        let w = crate::zone::pick(writes, i, 0);
         let high =
             i >= EventKind::ORDINARY_HIGH.0 as usize && i <= EventKind::ORDINARY_HIGH.1 as usize;
         if i >= EventKind::RESERVED_FROM as usize && !high && used & bit != 0 && deferred & bit == 0
@@ -338,7 +340,7 @@ pub const fn check_catalogue(
     // write-set; none at a free internal ordinal.
     while i < 256 {
         let used = internal & (1u128 << (i - 128)) != 0;
-        let w = writes[i];
+        let w = crate::zone::pick(writes, i, 0);
         if used && w == 0 {
             return Err(CatalogueError::EmptyWriteSet(i as u8));
         }
@@ -433,7 +435,17 @@ impl Event {
 
     /// The static write-set of this row's kind (0 for an undefined byte).
     pub const fn write_set(&self) -> facet::FacetSet {
-        WRITES[self.kind as usize]
+        crate::zone::pick(&WRITES, self.kind as usize, 0)
+    }
+
+    /// Whether this row sets or clears a seat's commander pending-return bit
+    /// (`Designate` or `Undesignate` of [`designation::CMDR_RETURN`] on a seat,
+    /// CR 903.9a, 704.6d): it writes only `SEAT_MARKS`, which `emit` bumps
+    /// alone, so no view but `sba_cand` goes stale.
+    pub const fn marks_only(&self) -> bool {
+        (self.kind == EventKind::Designate as u8 || self.kind == EventKind::Undesignate as u8)
+            && self.seat() != SEAT_NONE
+            && (self.c() & 0xff) as u8 == designation::CMDR_RETURN
     }
 
     /// The facets this row can write that a listener, a source or a
@@ -448,7 +460,9 @@ impl Event {
     /// `act`'s no-listener and combat tests read it.
     pub const fn may_write(&self) -> facet::FacetSet {
         let w = self.write_set();
-        if self.kind == EventKind::StepBegin as u8 && self.c() != emit::combat_begin_step() {
+        if self.marks_only() {
+            facet::SEAT_MARKS
+        } else if self.kind == EventKind::StepBegin as u8 && self.c() != emit::combat_begin_step() {
             w & !facet::COMBAT
         } else if self.kind == EventKind::PushSpell as u8 {
             0

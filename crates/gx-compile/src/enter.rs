@@ -436,11 +436,22 @@ fn tests(c: &C, st: &Subtypes) -> Result<[Cond; 2], Refusal> {
         let b = Body {
             targets: Vec::new(),
             effects: vec![Effect::Intervening(c.clone())],
+            divided: None,
         };
-        trigger_cond(&b, st).map_err(|r| match r.strip_prefix("engine:intervening if ") {
-            Some(kind) => format!("engine:enter condition {kind}"),
-            None => r,
-        })
+        trigger_cond(&b, st)
+            .and_then(|row| {
+                // A compound row keeps its members beside the row, which an
+                // enter test has no place for (CR 603.4).
+                match row.kind {
+                    cond::ANY_OF => Err("engine:intervening if Any".to_string()),
+                    cond::ALL_OF => Err("engine:intervening if All".to_string()),
+                    _ => Ok(row),
+                }
+            })
+            .map_err(|r| match r.strip_prefix("engine:intervening if ") {
+                Some(kind) => format!("engine:enter condition {kind}"),
+                None => r,
+            })
     };
     if let C::Not(x) = c
         && let C::Any(v) = &**x

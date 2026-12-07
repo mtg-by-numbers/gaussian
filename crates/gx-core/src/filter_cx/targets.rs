@@ -30,7 +30,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let chosen = cast::targets_of(cx.g, ObjRef::from_u32(q), fx.targets.len());
     for (to, v) in fx.targets.iter_mut().zip(chosen) {
-        if v >= SEAT_LIMIT {
+        if v >= SEAT_LIMIT && v != crate::exec::UNCHOSEN {
             *to = v;
         }
     }

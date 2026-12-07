@@ -64,6 +64,47 @@ fn compare(n: i32, c: u8, value: i16) -> bool {
     }
 }
 
+/// Whether `n cmp m` holds for two counts.
+fn compare_counts(n: i32, c: u8, m: i32) -> bool {
+    match c {
+        cmp::EQ => n == m,
+        cmp::NE => n != m,
+        cmp::LT => n < m,
+        cmp::LE => n <= m,
+        cmp::GT => n > m,
+        cmp::GE => n >= m,
+        _ => false,
+    }
+}
+
+/// Whether [`cond::COUNT_VS_EVENT`] holds (CR 603.4, 603.2): the one filter
+/// counted with the event's seat as "you" against the same with the
+/// controller (`cx`'s). Engine point: the event's seat is the controller.
+fn count_vs_event<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    cx: &FilterCx,
+    ev: Option<&Event>,
+) -> bool {
+    let Some(s) = event_seat(g, v, ev) else {
+        return false;
+    };
+    let seat = if gx_state::mutant::on("count-vs-reads-controller") {
+        cx.controller
+    } else {
+        s
+    };
+    let theirs = FilterCx {
+        controller: seat,
+        ..*cx
+    };
+    let n = tally(g, v, prog, &c.filter, &theirs, false);
+    let m = tally(g, v, prog, &c.filter, cx, false);
+    compare_counts(n, c.cmp, m)
+}
+
 /// Whether the gift was promised for the source (CR 702.174b, 603.4): a fact
 /// of the source, live or kept when it departed (D-ARCH1).
 fn gift_promised<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
@@ -145,6 +186,25 @@ fn ring_bearer<G: EmitStore + ?Sized>(
     ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
 }
 
+/// CR 702.112a, 603.4: the source's renowned designation against the row.
+/// Engine point: the designation reads as unset.
+fn renowned_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
+    let w = crate::facts::of(g, None, source);
+    let on = gx_state::facts::get(w, gx_state::facts::RENOWNED) != 0;
+    compare(
+        i32::from(on && !gx_state::mutant::on("renown-cond-ignored")),
+        c.cmp,
+        c.value,
+    )
+}
+
+/// CR 603.4: the kick test of a row, negated by a non-zero `cmp` ("if it
+/// wasn't kicked"). Engine point: the negation is dropped.
+fn kicked_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
+    let not = c.cmp != 0 && !gx_state::mutant::on("not-kicked-tests-kicked");
+    kicked(g, source, c.value) != not
+}
+
 /// Whether the source's spell was kicked, or kicked with a named kicker cost
 /// (CR 702.33d-f): `value` is a kick mask, 0 for any kick.
 fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
@@ -207,25 +267,67 @@ fn opponents<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> i32 {
         .count() as i32
 }
 
-/// The seat the event names ("that player"; a step names the active seat),
-/// `None` with no event.
-fn event_seat<G: EmitStore + ?Sized>(g: &mut G, ev: Option<&Event>) -> Option<u8> {
+/// The seat the event names ("that player"; a step names the active seat; an
+/// object event names its subject's controller, CR 603.2, 603.10a), `None`
+/// with no event or when the object has no `chars` entry.
+fn event_seat<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    ev: Option<&Event>,
+) -> Option<u8> {
     let e = ev?;
-    Some(if e.seat() == 15 {
-        g.regions().turn_plan.active
-    } else {
-        e.seat()
-    })
+    if e.seat() != gx_state::event::SEAT_NONE {
+        return Some(e.seat());
+    }
+    match e.event_kind() {
+        Some(gx_state::event::EventKind::StepBegin) => Some(g.regions().turn_plan.active),
+        Some(gx_state::event::EventKind::DamageDealt) if e.b < crate::exec::SEAT_LIMIT => {
+            u8::try_from(e.b).ok()
+        }
+        _ => {
+            let obj = super::event_object(e);
+            if obj == 0 {
+                return None;
+            }
+            chars::controller_at(v, usize::from(ObjRef::from_u32(obj).slot))
+        }
+    }
+}
+
+/// Whether [`cond::ACTIVE`] holds (CR 102.1, 603.4): `value` bit 0 is
+/// "is / is not"; bit 1 set compares the event's seat ("that player",
+/// CR 603.2) instead of the controller. Engine point: the test always holds.
+fn active_holds<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    c: &Cond,
+    ctl: u8,
+    ev: Option<&Event>,
+) -> bool {
+    gx_state::mutant::on("active-cond-ignored") || {
+        let seat = if c.value & 2 != 0 {
+            event_seat(g, v, ev)
+        } else {
+            Some(ctl)
+        };
+        seat.is_some_and(|s| (g.regions().turn_plan.active == s) == (c.value & 1 != 0))
+    }
 }
 
 /// Whether a life condition holds (CR 119.1, 603.4): the controller's life
 /// total for [`cond::LIFE`], or for [`cond::EVENT_LIFE`] that of the seat the
 /// event names ("that player"; a step names the active seat), compared with
 /// the row's number. No event, no seat: it does not hold.
-fn life<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, ev: Option<&Event>) -> bool {
+fn life<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    c: &Cond,
+    ctl: u8,
+    ev: Option<&Event>,
+) -> bool {
     let seat = match c.kind {
         cond::LIFE => ctl,
-        _ => match event_seat(g, ev) {
+        _ => match event_seat(g, v, ev) {
             Some(s) => s,
             None => return false,
         },
@@ -240,7 +342,14 @@ fn life<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, ev: Option<&Event>)
 /// 603.2): a draw is one card (121.2), and life gained is the event's points
 /// (119.9), so a first gain (n = 1) holds when the tally is this gain's own
 /// amount.
-fn tally_nth<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, c: &Cond, ev: Option<&Event>) -> bool {
+fn tally_nth<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ctl: u8,
+    c: &Cond,
+    seen: Option<(&Event, &[Event])>,
+) -> bool {
+    let ev = seen.map(|(e, _)| e);
+    let later = seen.map_or(&[][..], |(_, l)| l);
     let Some(raw) = c.tally_id() else {
         return false;
     };
@@ -264,10 +373,17 @@ fn tally_nth<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, c: &Cond, ev: Option<&Ev
         tally::DRAWS => i32::from(counted) == i32::from(c.value),
         tally::LIFE_GAINED => ev.is_some_and(|e| {
             // CR 119.9: a gain of 0 is no gain event, so it is never "the
-            // first time" either.
+            // first time" either. CR 603.2, 120.3f: gains of one batch (two
+            // sources with lifelink dealing damage together) are all folded
+            // before any is observed, so the gains after this one are not
+            // part of what came before it.
+            let after: u32 = later
+                .iter()
+                .filter(|l| l.event_kind() == Some(K::GainLife) && l.seat() == e.seat())
+                .fold(0, |n, l| n.saturating_add(l.b));
             e.event_kind() == Some(K::GainLife)
                 && e.b != 0
-                && i32::from(counted) == e.b.min(i32::MAX as u32) as i32
+                && i64::from(counted) - i64::from(after) == i64::from(e.b.min(i32::MAX as u32))
         }),
         _ => false,
     }
@@ -308,10 +424,11 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
 
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
-/// a count or source test as the module says, an unknown kind never. `ev` is
-/// the event that raised the trigger, `None` where a condition is tested with
-/// no event (an enters condition): a [`cond::TALLY_NTH`] on a life gain reads
-/// that gain's amount.
+/// a count or source test as the module says, an unknown kind never. `seen` is
+/// the event that raised the trigger with the events of its batch after it,
+/// `None` where a condition is tested with no event (an enters condition): a [`cond::TALLY_NTH`] on a life gain reads
+/// that gain's amount, less the gains of its seat that `later` events of the
+/// same batch folded after it.
 pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -319,8 +436,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     c: &Cond,
     ctl: u8,
     source: u32,
-    ev: Option<&Event>,
+    seen: Option<(&Event, &[Event])>,
 ) -> bool {
+    let ev = seen.map(|(e, _)| e);
     let mut cx = FilterCx {
         controller: ctl,
         source,
@@ -346,13 +464,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
             si.and_then(|si| chars::get(&v, usize::from(si)))
                 .is_some_and(|e| {
-                    let k = chars::candidate(
-                        prog,
-                        &e,
-                        source,
-                        &c.filter,
-                        si.and_then(|si| g.regions().slots.get(usize::from(si))),
-                    );
+                    let r = g.regions();
+                    let slot = si.and_then(|si| r.slots.get(usize::from(si)));
+                    let mut k = chars::candidate(prog, &e, source, &c.filter, slot);
+                    // CR 122.1: a count of counters reads the store's cells.
+                    chars::fill_counters(&mut k, &c.filter, r.counter_spill, slot);
                     pf::test(&c.filter, &k, &cx)
                 })
         }
@@ -376,15 +492,19 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::SUM_POWER_AT_LEAST => {
             compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)
         }
-        cond::LIFE | cond::EVENT_LIFE => life(g, c, ctl, ev),
+        cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
         // CR 603.4: "that player" is the filter's "you".
-        cond::EVENT_COUNT => event_seat(g, ev).is_some_and(|s| {
+        cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
             let cx = FilterCx {
                 controller: s,
                 ..cx
             };
             compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value)
         }),
+        // CR 603.4, 603.2: "that player" against the controller, the one
+        // filter read with each as "you". Engine point: the event's seat is
+        // counted as the controller.
+        cond::COUNT_VS_EVENT => count_vs_event(g, &v, prog, c, &cx, ev),
         cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
         // CR 607.2m, 614.12b: an ability anchored to a word functions only
         // while its object's word choice is that word (CR 607.2f). The mark
@@ -414,7 +534,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
-        cond::KICKED => kicked(g, source, c.value),
+        cond::KICKED => kicked_row(g, source, c),
+        // CR 702.112a, 603.4: the source's own designation when the event occurs.
+        cond::RENOWNED => renowned_row(g, source, c),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         // CR 603.4: the controller against the other seats.
@@ -426,7 +548,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // gained is the event's points (119.9), so a first gain (n = 1) holds
         // when nothing was gained before it, i.e. when the tally is this
         // gain's own amount.
-        cond::TALLY_NTH => tally_nth(g, ctl, c, ev),
+        cond::TALLY_NTH => tally_nth(g, ctl, c, seen),
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
         // is the step the event occurred in (an event is tested as it occurs).
         cond::STEP => i16::from(g.regions().turn_plan.cursor) == c.value,
@@ -447,12 +569,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 508.1, 508.4, 603.4: "if you attacked this turn" (value 1) or
         // "if you didn't" (value 0), when the event occurs.
         cond::ATTACKED_THIS_TURN => attacked_this_turn(g, ctl) == (c.value != 0),
-        // CR 102.1, 603.4: whose turn it is when the event occurs.
-        // Engine point: the test always holds.
-        cond::ACTIVE => {
-            gx_state::mutant::on("active-cond-ignored")
-                || (g.regions().turn_plan.active == ctl) == (c.value != 0)
-        }
+        cond::ACTIVE => active_holds(g, &v, c, ctl, ev),
         // CR 115.9b, 603.2: "a spell that targets ...", when the event occurs.
         cond::SPELL_TARGETS => ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e)),
         _ => false,

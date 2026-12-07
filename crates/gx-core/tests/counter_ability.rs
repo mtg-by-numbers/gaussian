@@ -122,6 +122,7 @@ impl Program for Book {
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         (card == ACTIVATOR && i == 0).then(|| Ability {
+            any_player: false,
             cost: [0; 8],
             tap: false,
             mana: false,

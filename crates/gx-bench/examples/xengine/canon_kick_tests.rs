@@ -8,6 +8,8 @@ use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{FLAG_KICKED, act, kind, unpack};
 use gx_oracle::trace::{Record, parse_line, parse_options_into};
 use gx_prog::casting::{Casting, flag};
+use gx_state::event::EmitStore;
+use gx_state::zone;
 
 use super::advance_to;
 use super::unless_tests::{DivBook, with_session};
@@ -162,4 +164,36 @@ fn with_the_listing_off_no_kicked_cast_is_listed() {
     let sets = priority_options(&trace);
     assert!(sets.iter().flatten().any(|&c| unpack(c).act == act::CAST));
     assert!(!sets.iter().flatten().any(|&c| kicked(c)), "{trace}");
+}
+
+#[test]
+fn a_cast_from_exile_has_no_kicked_twin() {
+    let book = kicker_book();
+    with_session(&book, |sess, o| {
+        sess.kick.on = true;
+        let d = advance_to(sess, o, |s, d| {
+            if d.kind != DecisionKind::Priority {
+                return false;
+            }
+            let mut buf = [0u32; 1024];
+            let n = s.list_codes(d, &mut buf);
+            (0..n).any(|i| {
+                matches!(decode(buf[i]), Action::Cast { slot, face, .. }
+                    if s.single_kicker(slot, face))
+                    && s.kick_offered(d, i as u16)
+            })
+        });
+        let mut buf = [0u32; 1024];
+        let n = sess.list_codes(&d, &mut buf);
+        let slot = (0..n)
+            .find_map(|i| match decode(buf[i]) {
+                Action::Cast { slot, face, .. } if sess.single_kicker(slot, face) => Some(slot),
+                _ => None,
+            })
+            .expect("a kicker card");
+        assert!(sess.cast_from_hand(slot), "a card in hand");
+        let n_seats = EmitStore::regions(sess.g).n;
+        EmitStore::regions(sess.g).slots[usize::from(slot)].zone = zone::exile(n_seats);
+        assert!(!sess.cast_from_hand(slot), "the same card in exile");
+    });
 }

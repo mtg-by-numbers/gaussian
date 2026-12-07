@@ -35,4 +35,8 @@ pub enum Discard {
     /// or all. A later `ObjSet::Moved` of this instruction's index reads the
     /// cards discarded ("then draw that many", CR 608.2c).
     AnyNumber,
+    // #2947 (D-LABEL append)
+    /// Discard the specific cards of the set from their owners' hands
+    /// (CR 701.9a).
+    Objects(crate::filter::ObjSet),
 }

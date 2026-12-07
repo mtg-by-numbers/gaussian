@@ -103,6 +103,7 @@ impl Book {
         let red = u8::from(card == LENS || card == SIEVE);
         let green = matches!(card, SIEVE | FONT);
         Some(Ability {
+            any_player: false,
             cost: [0, 0, 0, red, 0, 0, 0, 0],
             tap: !green,
             mana: mana_bit(false, true, false, library),

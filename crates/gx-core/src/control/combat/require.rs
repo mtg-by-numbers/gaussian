@@ -53,14 +53,13 @@ pub const OBJ_EXERT: u8 = 14;
 /// `DESIGNATE` or `UNDESIGNATE` object id that marks or unmarks a permanent
 /// monstrous (CR 701.37b).
 pub const OBJ_MONSTROUS: u8 = 15;
+/// `DESIGNATE` or `UNDESIGNATE` object id that marks or unmarks a permanent
+/// renowned (CR 702.112b).
+pub const OBJ_RENOWNED: u8 = 16;
 /// `LinkSet` link id on an exerted permanent holding the bitmask of seats
 /// whose next untap step skips untapping it (CR 701.43a), from the engine mark
 /// registry.
 pub use crate::marks::link::EXERT as EXERT_LINK;
-/// `LinkSet` link id on a seat's Ring emblem holding its tempt count (CR 701.54c),
-/// from the engine mark registry.
-pub use crate::marks::link::RING_LEVEL as RING_LEVEL_LINK;
-
 /// Whether `p` is part of a suspect designation (CR 701.60).
 #[inline]
 pub const fn is_suspect(p: &gx_view::ce::part::Part) -> bool {
@@ -73,62 +72,21 @@ pub const fn is_ring_bearer(p: &gx_view::ce::part::Part) -> bool {
     p.p == RING_BEARER && matches!(p.op, Op::AddTypes | Op::Rule)
 }
 
-/// Whether link row `i` is a live `RING_LEVEL_LINK` record owned by a
-/// command-zone object (optionally restricted to `seat`, CR 701.54c).
-#[inline]
-fn is_ring_emblem_row<B: ?Sized>(
-    r: &gx_state::event::Regions<'_, B>,
-    cmd: u8,
-    i: usize,
-    rec: &gx_state::store::d05_cast_resolve::LinkedAbilityRecord,
-    seat: Option<u8>,
-) -> bool {
-    let free = r
-        .links_free
-        .get(i / 32)
-        .is_some_and(|w| w & (1 << (i % 32)) != 0);
-    if free || rec.link != RING_LEVEL_LINK {
-        return false;
-    }
-    gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(rec.owner))
-        .and_then(|si| r.slots.get(usize::from(si)))
-        .is_some_and(|s| s.zone == cmd && seat.is_none_or(|who| s.owner() == who))
-}
-
-/// How many times the Ring has tempted `seat` (CR 701.54c), read from its
-/// Ring emblem's link record. Returns 0 in O(1) when no link records are live.
+/// How many times the Ring has tempted `seat` (CR 701.54c): the seat's
+/// `ring_level` fact (D-ARCH1), 0 for a seat it never tempted.
 #[inline]
 pub fn ring_level<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8) -> u16 {
-    let r = g.regions();
-    if crate::control::step::none_used(r.links_free, r.links.len()) {
-        return 0;
-    }
-    let cmd = gx_state::zone::command(r.n);
-    for i in crate::marks::used_rows(r.links_free, r.links.len()) {
-        if let Some(rec) = r.links.get(i)
-            && is_ring_emblem_row(&r, cmd, i, rec, Some(seat))
-        {
-            return rec.value;
-        }
-    }
-    0
+    g.regions()
+        .seat_facts
+        .get(usize::from(seat))
+        .map_or(0, |f| u16::from(f.ring_level))
 }
 
-/// Whether any seat has a live Ring emblem in the command zone (CR 701.54c):
-/// a live `RING_LEVEL_LINK` record whose owner is in the command zone.
-/// Returns `false` in O(1) when no link records are live.
+/// Whether any seat has a Ring emblem (CR 701.54c): some seat's `ring_level`
+/// is above 0, the emblem being created with its first tempt.
 #[inline(never)]
 pub fn any_ring_emblem<G: gx_state::event::EmitStore + ?Sized>(g: &mut G) -> bool {
-    let r = g.regions();
-    if crate::control::step::none_used(r.links_free, r.links.len()) {
-        return false;
-    }
-    let cmd = gx_state::zone::command(r.n);
-    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
-        r.links
-            .get(i)
-            .is_some_and(|rec| is_ring_emblem_row(&r, cmd, i, rec, None))
-    })
+    g.regions().seat_facts.iter().any(|f| f.ring_level > 0)
 }
 
 /// Seats a goad or Ring-bearer set can name.
@@ -186,9 +144,7 @@ pub fn ring_bearers<G: gx_state::event::EmitStore + ?Sized>(
     prog: &dyn gx_view::derive::Program,
 ) -> RingBearers {
     let r = g.regions();
-    if crate::control::step::none_used(r.ce_free, r.ce.len())
-        || crate::control::step::none_used(r.links_free, r.links.len())
-    {
+    if crate::control::step::none_used(r.ce_free, r.ce.len()) {
         return RingBearers::EMPTY;
     }
     ring_bearers_slow(g, prog)

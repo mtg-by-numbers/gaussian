@@ -135,6 +135,9 @@ pub enum Where {
     Tapped,
     /// Is untapped (CR 110.5, 611.3a): the signature's tapped status bit, clear.
     Untapped,
+    /// Is a transformed permanent (CR 701.27h): the signature's transformed
+    /// status bit, set only while a double-faced permanent has its back face up.
+    Transformed,
     /// Has power at most the spell's announced X (CR 107.3a): the `POWER`
     /// atom, `LE`, flagged [`cmp::X`](gx_prog::filter::cmp::X).
     PowerAtMostX,
@@ -147,6 +150,9 @@ pub enum Where {
     PowerRead(u8, Read),
     /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
     HasKeyword(u64),
+    /// Has cycling, in any zone (CR 702.29b): the `PRINTED` atom, `EQ`, read
+    /// from `Program::printed_abilities`.
+    HasCycling,
     /// Is controlled by the player who protects the filter's source
     /// (CR 310.9e): the `PROTECTOR` atom, `EQ`, which reads the source
     /// battle's stored protector (CR 310.9).
@@ -191,6 +197,9 @@ pub struct Def {
     pub modes: u8,
     /// The amount the spell divides among its targets at 601.2d; 0: none.
     pub divide: u16,
+    /// The spell's up-to target mask (`Program::up_to_targets`): bit `i`
+    /// when target `i` may be left unchosen (CR 601.2c); 0: every target.
+    pub up_to: u16,
     // Abilities (`words::ability`).
     /// Its activated abilities in printed order (CR 602.1).
     pub activated: Vec<Activated>,

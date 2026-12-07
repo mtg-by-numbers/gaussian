@@ -1,0 +1,33 @@
+# A land with two {T} mana abilities, "{T}: add {C}" and "{T}: add one mana of
+# any colour, spend it only to cast a Dragon spell", taps once: the abilities
+# share that one {T} cost, so the land makes one mana, never two (CR 605.3a,
+# 106.1). Alone on the battlefield it cannot pay a two-mana Dragon: the {C}
+# pays the generic part but the restricted mana is a second unit only the other
+# ability could make (CR 601.2g-601.2h). It pays one-mana spells through
+# either ability: a {1} Hound through the {C}, a {W} Dragon through the
+# restricted ability (CR 106.6).
+scenario a-land-taps-once-for-one-of-its-two-mana-abilities
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Twin Vent" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} spend-only-subtype-any "Dragon"
+def "Pair Dragon" creature 2/2 cost {1}{W} subtype Dragon
+def "Solo Dragon" creature 1/1 cost {W} subtype Dragon
+def "Solo Hound" creature 1/1 cost {1} subtype Hound
+
+[setup]
+card p1 battlefield "Twin Vent" as @vent
+card p1 hand "Pair Dragon" as @pair
+card p1 hand "Solo Dragon" as @solo
+card p1 hand "Solo Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @pair
+castable @solo
+castable @hound

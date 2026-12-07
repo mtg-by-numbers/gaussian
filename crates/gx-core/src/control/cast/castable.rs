@@ -171,7 +171,13 @@ fn printed<
         return Ok(false);
     }
     let spell = own.as_ref().unwrap_or(spell);
-    if !MODS && !FLEX && !command && list_help::cells_first(cx, memo, seat, spell.x) {
+    // A program with hybrid or Phyrexian pips still pays first for a card
+    // with none: its answer is the plain one (#3031).
+    if !MODS
+        && !command
+        && (!FLEX || cx.env.derive.prog.flex_pips(card, face).is_empty())
+        && list_help::cells_first(cx, memo, seat, spell.x)
+    {
         return list_help::pay_first(cx, memo, seat, (slot, card, face), spell);
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still

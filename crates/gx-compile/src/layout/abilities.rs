@@ -35,8 +35,17 @@ pub(super) fn ability_row(
             filter: gx_prog::filter::Filter::ANY,
         });
     }
+    if limits.once {
+        legs.push(spell::Leg {
+            kind: gx_prog::spell_legs::ONCE_EVER,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs)?;
+    // CR 601.2h: pay what needs the source before the leg that removes it.
+    parts::self_leaving_last(&mut legs);
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
@@ -56,6 +65,12 @@ pub(super) fn ability_row(
     }
     let library = c.library || crate::toggle::on("mana-ability-on-stack");
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), false, library);
+    // CR 602.2, 605.3b: the listing offers other seats only a stack ability
+    // (class `ACTIVATE`), so a mana ability that any player may activate is
+    // refused by name, never offered to the controller alone.
+    if mana && limits.any_player {
+        return Err("engine:any-player mana ability".into());
+    }
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
     if mana
@@ -77,6 +92,16 @@ pub(super) fn ability_row(
     if mana && c.regs >> 4 != 0 {
         return Err("engine:set in a mana ability".into());
     }
+    // CR 602.5b, 500.4: an activation condition that compares a this-turn
+    // tally with a constant reads it like a row does (CR 104.4b, 733.4).
+    let mut tally = c.tally;
+    for l in &legs {
+        if l.n & gx_prog::spell::tally::ACT_HISTORY != 0
+            && let Some((id, _)) = gx_prog::spell::tally::history_of(&l.filter)
+        {
+            tally.compares(id, i32::from(l.n & 0xFF));
+        }
+    }
     Ok(AbilityRow {
         cost: p,
         tap,
@@ -87,9 +112,11 @@ pub(super) fn ability_row(
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         sorcery: limits.sorcery,
+        any_player: limits.any_player,
         legs,
         identity,
         up_to: upto::mask(&body.targets),
+        tally: Box::new(tally),
         ..AbilityRow::default()
     })
 }
@@ -174,6 +201,10 @@ pub(super) fn abilities<'a>(
             Ability::Anchored { word, ability } => crate::anchor::row(*word, ability, st, row)?,
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
             Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
+            // CR 113.6b, 604.2: a static that works from its owner's graveyard.
+            Ability::Scoped(x) if matches!(x.ability, Ability::Static(_)) => {
+                crate::cycling::yard_static(x, st, row, granted)?;
+            }
             Ability::Scoped(x) => {
                 let (t, e) = crate::cycling::row(x, st, row)?;
                 ta.push(t);

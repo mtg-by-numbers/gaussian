@@ -54,17 +54,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## How the reference engines do it
 
-```mermaid
-xychart-beta
-  title "CR 700: rule ids (of 36) each engine's source names"
-  x-axis ["gorge rows", "phase.rs cites", "XMage cites", "Forge cites"]
-  y-axis "rule ids" 0 --> 36
-  bar [35, 24, 4, 1]
-```
+![CR 700: rule ids (of 36) each engine's source names: gorge rows 36, phase.rs cites 24, XMage cites 4, Forge cites 1.](img/700-general-1.svg)
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`crcoverage/700-additional-rules.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/700-additional-rules.md) | follows 28, partial 4, deviates 1, not-impl 1, n/a 1 | 700.2e deviates: the caster picks a mode another player should choose; 700.10 fails closed. |
+| gorge | [`crcoverage/700-additional-rules.md`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/crcoverage/700-additional-rules.md) | follows 28 of 36, partial 4, deviates 1, not-impl 1, unknown 1, n/a 1 | 700.2e deviates: the caster picks a mode another player should choose; 700.10 fails closed. |
 | Forge | one citation only | not established | No code read for this group. |
 | XMage | four citations only | not established | No code read for this group. |
 | phase.rs | 24 of 36 ids cited | not established | Citation density only; no behaviour read for this doc. |
