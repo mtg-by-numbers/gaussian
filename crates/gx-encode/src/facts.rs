@@ -26,12 +26,16 @@
 
 use gx_core::control::activate::MAX_ABILITIES;
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_prog::spell::{Ability, FlexPip, Spell, Timing, leg};
+use gx_prog::spell::{Ability, FlexPip, On, Spell, Timing, leg};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::mana;
-use gx_view::ce::part::{Program, layout};
+use gx_view::ce::part::{Program, layout, zone_bit};
 use gx_view::chars::kw;
+use gx_view::sba_cand::counter;
 use gx_view::sba_cand::ty::BASIC;
+
+/// Maximum triggered abilities scanned per face in [`CardFacts::build`].
+const MAX_TRIGGERS: u8 = 16;
 
 /// Activated abilities one [`FaceFacts`] holds (the program caps a face's
 /// abilities at [`MAX_ABILITIES`]).
@@ -63,6 +67,86 @@ pub mod kind {
     pub const REMOVAL: u8 = 1 << 6;
     /// The printed face is a land (its card-type bit, CR 205.2a).
     pub const LAND: u8 = 1 << 7;
+}
+
+/// Compiled-IR functional effect bits on a card face (`rows/3`).
+///
+/// Bits 0..7 mirror [`kind`]; bits 8..23 classify compiled IR opcodes,
+/// triggers, statics, and printed keywords without text heuristics.
+pub mod effect {
+    /// Mirrors [`super::kind::CREATURE`] (bit 0).
+    pub const CREATURE: u32 = 1 << 0;
+    /// Mirrors [`super::kind::INSTANT`] (bit 1).
+    pub const INSTANT: u32 = 1 << 1;
+    /// Mirrors [`super::kind::FLASH`] (bit 2).
+    pub const FLASH: u32 = 1 << 2;
+    /// Mirrors [`super::kind::BASIC`] (bit 3).
+    pub const BASIC: u32 = 1 << 3;
+    /// Mirrors [`super::kind::COUNTER`] (bit 4).
+    pub const COUNTER: u32 = 1 << 4;
+    /// Mirrors [`super::kind::TRICK`] (bit 5).
+    pub const TRICK: u32 = 1 << 5;
+    /// Mirrors [`super::kind::REMOVAL`] (bit 6).
+    pub const REMOVAL: u32 = 1 << 6;
+    /// Mirrors [`super::kind::LAND`] (bit 7).
+    pub const LAND: u32 = 1 << 7;
+    /// `Opcode::Draw` in spell, activated ability, or trigger (bit 8).
+    pub const DRAW: u32 = 1 << 8;
+    /// Non-land mana producer (`AddMana` / mana ability) or land ramp
+    /// (`Search` + `PutOntoBattlefield`) (bit 9).
+    pub const RAMP: u32 = 1 << 9;
+    /// Board wipe: `ForEachObj` combined with `Destroy` / `DestroyNoRegen` /
+    /// `Exile` / `DealDamage` / `Sacrifice` (bit 10).
+    pub const WIPE: u32 = 1 << 10;
+    /// `Opcode::Search` (bit 11).
+    pub const TUTOR: u32 = 1 << 11;
+    /// `Opcode::CreateToken` or `Opcode::CreateTokenCopy` (bit 12).
+    pub const TOKEN: u32 = 1 << 12;
+    /// `Opcode::GainLife` (bit 13).
+    pub const LIFE_GAIN: u32 = 1 << 13;
+    /// `Opcode::LoseLife`, or damage targeting players / `ForEachSeat` (bit 14).
+    pub const LIFE_DRAIN: u32 = 1 << 14;
+    /// `+1/+1` counters (`AddCounters`) or creature-buffing `AddEffect` (bit 15).
+    pub const BUFF_PUMP: u32 = 1 << 15;
+    /// `Opcode::Discard` or `Opcode::Mill` (bit 16).
+    pub const DISCARD_MILL: u32 = 1 << 16;
+    /// Graveyard recursion (`Move` / `PutOntoBattlefield` / `Cast` with a
+    /// graveyard target) (bit 17).
+    pub const RECURSION: u32 = 1 << 17;
+    /// `Opcode::AddTurn` or `Opcode::AddStep` (bit 18).
+    pub const EXTRA_TURN_COMBAT: u32 = 1 << 18;
+    /// At least one triggered ability (`Program::trigger(card, face, 0).is_some()`) (bit 19).
+    pub const HAS_TRIGGER: u32 = 1 << 19;
+    /// At least one ETB trigger (`On::Enter`) (bit 20).
+    pub const HAS_ETB: u32 = 1 << 20;
+    /// At least one non-mana activated ability (bit 21).
+    pub const HAS_ACTIVATED: u32 = 1 << 21;
+    /// At least one static ability (`!Program::statics(card, face).is_empty()`) (bit 22).
+    pub const HAS_STATIC: u32 = 1 << 22;
+    /// Printed hexproof, shroud, ward, or indestructible (bit 23).
+    pub const PROTECTION_HEX: u32 = 1 << 23;
+}
+
+/// Functional effect and cost bits for one activated ability (`rows/3`).
+pub mod ability_effect {
+    /// Effect draws cards (`Opcode::Draw`).
+    pub const DRAW: u16 = 1 << 0;
+    /// Mana ability or `Opcode::AddMana` / land ramp.
+    pub const RAMP: u16 = 1 << 1;
+    /// Effect destroys, exiles, or deals damage.
+    pub const REMOVAL: u16 = 1 << 2;
+    /// Effect creates a token.
+    pub const TOKEN: u16 = 1 << 3;
+    /// Effect adds `+1/+1` counters or grants an effect (`AddEffect`).
+    pub const BUFF: u16 = 1 << 4;
+    /// Effect recurs from graveyard.
+    pub const RECURSION: u16 = 1 << 5;
+    /// Cost includes `{T}` or tapping permanents.
+    pub const TAP_COST: u16 = 1 << 6;
+    /// Cost includes sacrificing the source or permanents.
+    pub const SAC_COST: u16 = 1 << 7;
+    /// Cost includes paying life.
+    pub const LIFE_COST: u16 = 1 << 8;
 }
 
 /// What a mana ability's `ADD_MANA` words add, one bit per type: W, U, B, R,
@@ -101,6 +185,8 @@ pub struct AbilityFacts {
     /// Its effect routine holds an `ADD_EFFECT` op (CR 611.2): the ability
     /// grants a pump, a keyword or a control change.
     pub grant: bool,
+    /// [`ability_effect`] bits describing the ability's compiled IR effects and costs.
+    pub effects: u16,
 }
 
 impl AbilityFacts {
@@ -111,7 +197,13 @@ impl AbilityFacts {
         loyalty: 0,
         attach: false,
         grant: false,
+        effects: 0,
     };
+
+    /// Whether every bit of `mask` is set in [`Self::effects`].
+    pub const fn has_effect(&self, mask: u16) -> bool {
+        self.effects & mask == mask
+    }
 }
 
 /// What one card face prints, as a policy reads it.
@@ -127,6 +219,9 @@ pub struct FaceFacts {
     pub x: u8,
     /// [`kind`] bits.
     pub kind: u8,
+    /// [`effect`] bits (bits 0..7 mirror [`Self::kind`]; bits 8..23 are the
+    /// 16 compiled-IR functional effect tags for `rows/3`).
+    pub effects: u32,
     /// The printed power (CR 208.1), 0 for a face with no P/T box.
     pub power: i16,
     /// The printed toughness (CR 208.1), 0 for a face with no P/T box.
@@ -157,6 +252,7 @@ impl FaceFacts {
         pips: [0; 5],
         x: 0,
         kind: 0,
+        effects: 0,
         power: 0,
         toughness: 0,
         produces: 0,
@@ -170,6 +266,11 @@ impl FaceFacts {
     /// Whether every bit of `k` is set.
     pub const fn has(&self, k: u8) -> bool {
         self.kind & k == k
+    }
+
+    /// Whether every bit of `e` is set in [`Self::effects`].
+    pub const fn has_effect(&self, e: u32) -> bool {
+        self.effects & e == e
     }
 }
 
@@ -270,12 +371,22 @@ fn face_facts(p: &dyn Program, card: u16, face: u8) -> FaceFacts {
     if f.keywords & kw::FLASH != 0 {
         out.kind |= kind::FLASH;
     }
+    if f.keywords & (kw::HEXPROOF | kw::SHROUD | kw::WARD | kw::INDESTRUCTIBLE) != 0 {
+        out.effects |= effect::PROTECTION_HEX;
+    }
+    let is_land = f.types & ty::LAND != 0;
     if let Some(s) = spell {
         out.pips = pips(&s, p.flex_pips(card, face));
         out.x = u8::from(s.x);
         spell_classes(&s, &mut out);
+        out.effects |= scan_routine(&s, is_land);
     }
-    abilities(p, card, face, &mut out);
+    abilities(p, card, face, is_land, &mut out);
+    triggers(p, card, face, is_land, &mut out);
+    if !p.statics(card, face).is_empty() {
+        out.effects |= effect::HAS_STATIC;
+    }
+    out.effects |= u32::from(out.kind);
     out
 }
 
@@ -339,36 +450,181 @@ fn constant(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Opti
     }
 }
 
+/// Scans a compiled routine's opcodes and targets for [`effect`] bits.
+fn scan_routine(s: &Spell<'_>, is_land: bool) -> u32 {
+    let mut bits = 0u32;
+    let mut has_for_each_obj = false;
+    let mut has_for_each_seat = false;
+    let mut has_wipe_op = false;
+    let mut has_search = false;
+    let mut has_put_bf = false;
+    let mut has_move_or_cast = false;
+    let mut has_damage = false;
+
+    let targets_player = s.targets.iter().any(|t| t.players);
+    let targets_creature = s.targets.iter().any(|t| t.types & ty::CREATURE != 0);
+    let targets_gy = s.targets.iter().any(|t| t.zones & zone_bit::GRAVEYARD != 0);
+
+    for &op in s.ops {
+        if op.is(Opcode::Draw) {
+            bits |= effect::DRAW;
+        }
+        if op.is(Opcode::AddMana) && !is_land {
+            bits |= effect::RAMP;
+        }
+        if op.is(Opcode::ForEachObj) {
+            has_for_each_obj = true;
+        }
+        if op.is(Opcode::ForEachSeat) {
+            has_for_each_seat = true;
+        }
+        if op.is(Opcode::Destroy)
+            || op.is(Opcode::DestroyNoRegen)
+            || op.is(Opcode::Exile)
+            || op.is(Opcode::Sacrifice)
+        {
+            has_wipe_op = true;
+        }
+        if op.is(Opcode::DealDamage)
+            || op.is(Opcode::DealDamageUnpreventable)
+            || op.is(Opcode::DealDamageExcess)
+        {
+            has_wipe_op = true;
+            has_damage = true;
+        }
+        if op.is(Opcode::Search) {
+            bits |= effect::TUTOR;
+            has_search = true;
+        }
+        if op.is(Opcode::PutOntoBattlefield) {
+            has_put_bf = true;
+            has_move_or_cast = true;
+        }
+        if op.is(Opcode::Move) || op.is(Opcode::Cast) || op.is(Opcode::MayCast) {
+            has_move_or_cast = true;
+        }
+        if op.is(Opcode::CreateToken) || op.is(Opcode::CreateTokenCopy) {
+            bits |= effect::TOKEN;
+        }
+        if op.is(Opcode::GainLife) {
+            bits |= effect::LIFE_GAIN;
+        }
+        if op.is(Opcode::LoseLife) {
+            bits |= effect::LIFE_DRAIN;
+        }
+        if op.is(Opcode::AddCounters) && is_plus_one_counter(op) {
+            bits |= effect::BUFF_PUMP;
+        }
+        if op.is(Opcode::AddEffect) && (targets_creature || s.targets.is_empty()) {
+            bits |= effect::BUFF_PUMP;
+        }
+        if op.is(Opcode::Discard) || op.is(Opcode::Mill) {
+            bits |= effect::DISCARD_MILL;
+        }
+        if op.is(Opcode::AddTurn) || op.is(Opcode::AddStep) {
+            bits |= effect::EXTRA_TURN_COMBAT;
+        }
+    }
+
+    if has_for_each_obj && has_wipe_op {
+        bits |= effect::WIPE;
+    }
+    if has_search && has_put_bf {
+        bits |= effect::RAMP;
+    }
+    if has_damage && (targets_player || has_for_each_seat) {
+        bits |= effect::LIFE_DRAIN;
+    }
+    if has_move_or_cast && targets_gy {
+        bits |= effect::RECURSION;
+    }
+    bits
+}
+
+/// Whether an `ADD_COUNTERS` op adds `+1/+1` counters (operand 1 == `counter::PLUS_ONE`).
+fn is_plus_one_counter(op: gx_prog::op::d02_ir_program_filters::Op) -> bool {
+    matches!(
+        Instr::decode(op).ok().and_then(|i| i.args.get(1).copied()),
+        Some(Arg::Imm(v)) if v == u16::from(counter::PLUS_ONE)
+    )
+}
+
 /// Reads the face's activated abilities into `out`, and what the mana ones
 /// produce.
-fn abilities(p: &dyn Program, card: u16, face: u8, out: &mut FaceFacts) {
+fn abilities(p: &dyn Program, card: u16, face: u8, is_land: bool, out: &mut FaceFacts) {
     for i in 0..MAX_ABILITIES {
         let Some(ab) = p.ability(card, face, i) else {
             break;
         };
-        if let Some(cell) = out.abilities.get_mut(usize::from(i)) {
-            *cell = one_ability(&ab);
-            out.n_abilities = i + 1;
-        }
+        let eff = scan_routine(&ab.effect, is_land);
+        out.effects |= eff;
         if ab.mana {
             mana_words(&ab, out);
+            if !is_land {
+                out.effects |= effect::RAMP;
+            }
+        } else {
+            out.effects |= effect::HAS_ACTIVATED;
+        }
+        if let Some(cell) = out.abilities.get_mut(usize::from(i)) {
+            *cell = one_ability(&ab, eff);
+            out.n_abilities = i + 1;
         }
     }
     out.more = p.ability(card, face, MAX_ABILITIES).is_some();
 }
 
+/// Scans the face's triggered abilities for `HAS_TRIGGER`, `HAS_ETB`, and
+/// compiled-IR effect bits.
+fn triggers(p: &dyn Program, card: u16, face: u8, is_land: bool, out: &mut FaceFacts) {
+    for i in 0..MAX_TRIGGERS {
+        let Some(tr) = p.trigger(card, face, i) else {
+            break;
+        };
+        out.effects |= effect::HAS_TRIGGER;
+        if matches!(tr.on, On::Enter) {
+            out.effects |= effect::HAS_ETB;
+        }
+        out.effects |= scan_routine(&tr.effect, is_land);
+    }
+}
+
 /// One activated ability's facts (CR 602.1, 606.2, 118.3).
-fn one_ability(ab: &Ability<'_>) -> AbilityFacts {
+fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
     let mut out = AbilityFacts {
         cost: ab.cost.iter().fold(0u8, |n, &p| n.saturating_add(p)),
         mana: ab.mana,
         ..AbilityFacts::NONE
     };
+    if ab.tap {
+        out.effects |= ability_effect::TAP_COST;
+    }
+    if ab.mana || (routine_eff & effect::RAMP != 0) {
+        out.effects |= ability_effect::RAMP;
+    }
+    if routine_eff & effect::DRAW != 0 {
+        out.effects |= ability_effect::DRAW;
+    }
+    if routine_eff & effect::TOKEN != 0 {
+        out.effects |= ability_effect::TOKEN;
+    }
+    if routine_eff & effect::BUFF_PUMP != 0 {
+        out.effects |= ability_effect::BUFF;
+    }
+    if routine_eff & effect::RECURSION != 0 {
+        out.effects |= ability_effect::RECURSION;
+    }
     for leg in ab.costs {
         let n = i8::try_from(leg.n).unwrap_or(i8::MAX);
         match leg.kind {
             leg::LOYALTY_ADD => out.loyalty = out.loyalty.saturating_add(n),
             leg::LOYALTY_REMOVE => out.loyalty = out.loyalty.saturating_sub(n),
+            leg::TAP_UNTAPPED | leg::TAP_POWER => out.effects |= ability_effect::TAP_COST,
+            leg::SACRIFICE_SELF
+            | leg::SACRIFICE
+            | leg::SACRIFICE_OTHER
+            | leg::SACRIFICE_OTHER_POWER => out.effects |= ability_effect::SAC_COST,
+            leg::LIFE | leg::LIFE_IDENTITY => out.effects |= ability_effect::LIFE_COST,
             _ => {}
         }
     }
@@ -378,6 +634,16 @@ fn one_ability(ab: &Ability<'_>) -> AbilityFacts {
         }
         if op.is(Opcode::AddEffect) {
             out.grant = true;
+            out.effects |= ability_effect::BUFF;
+        }
+        if op.is(Opcode::Destroy)
+            || op.is(Opcode::DestroyNoRegen)
+            || op.is(Opcode::Exile)
+            || op.is(Opcode::DealDamage)
+            || op.is(Opcode::DealDamageUnpreventable)
+            || op.is(Opcode::DealDamageExcess)
+        {
+            out.effects |= ability_effect::REMOVAL;
         }
     }
     out
