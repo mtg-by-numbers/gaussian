@@ -492,6 +492,10 @@ pub trait Program {
     fn has_play_permits(&self) -> bool {
         false
     }
+    /// Whether any face has a retained-mana rule (CR 500.5). False by default.
+    fn has_retain_mana(&self) -> bool {
+        false
+    }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,
     /// 601.3e, 702.11c). Empty by default.
     fn player_rules(&self, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {

@@ -208,6 +208,7 @@ impl Program for OracleBook {
         fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck];
         fn has_player_rules(&self) -> bool;
         fn has_play_permits(&self) -> bool;
+        fn has_retain_mana(&self) -> bool;
         fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule];
         fn cant_be_countered(&self, card: u16, face: u8) -> bool;
         fn has_class_levels(&self) -> bool;

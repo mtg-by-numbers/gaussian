@@ -175,11 +175,13 @@ fn play_from_graveyard_per_type_refuses() {
     assert_eq!(got, want("engine:player rule scope"));
 }
 
-/// `Change::RetainMana` (CR 500.4).
+/// `Change::RetainMana` (CR 500.5): a seat's rule, built in
+/// `retain_mana.rs`; under an object scope it has no home, and as a resolving
+/// effect's change it stays the mana lane's.
 #[test]
 fn retain_mana_refuses() {
     let got = face(static_of(Change::RetainMana(Colour::G)));
-    assert_eq!(got, want("engine:m1p mana not built"));
+    assert_eq!(got, want("engine:player rule scope"));
 }
 
 /// `Change::NoLifeGain` (CR 119.7).
