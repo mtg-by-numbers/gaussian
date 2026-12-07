@@ -724,12 +724,10 @@ fn the_kit_permutes_hidden_objects_in_listed_zones() {
     );
 }
 
-/// Seed 54 loses a seat on turn 45; its `seats` row stays, and `rows/1` passes the kit after.
-#[test]
-fn rows_1_passes_the_kit_after_a_seat_has_left() {
-    let Ok(c) = real_cmdr::load() else { return };
+/// Runs the kit at up to eight positions of `seed`'s game after a seat has left; returns how many.
+fn kit_samples_after_departure(c: &RealCmdr, seed: u64) -> u32 {
     let (reg, mut kc) = (Registry::builtin(), KitChars::new());
-    let ((mut w, d), mut n, mut samples) = (Game::start(&c, 54), 0u64, 0);
+    let ((mut w, d), mut n, mut samples) = (Game::start(c, seed), 0u64, 0);
     let mut o = Outcome::Decision(d);
     while let (Outcome::Decision(d), true) = (o, samples < 8 && w.turn() <= TURNS) {
         let v = SeatView::new(Board::new(&mut *w.g, None), 0);
@@ -737,13 +735,27 @@ fn rows_1_passes_the_kit_after_a_seat_has_left() {
         let codes = w.codes(&d);
         if left && n.is_multiple_of(7) {
             let p = Pending::of(&d, &codes).with_names(c.book.choosable_names());
-            let p = p.with_name_count(c.book.name_count());
-            let r = kc.check(&mut w, &reg.list()[0], &p, n);
-            assert!(r.is_ok(), "decision {n}: {r:?}");
+            let r = kc.check(
+                &mut w,
+                &reg.list()[0],
+                &p.with_name_count(c.book.name_count()),
+                n,
+            );
+            assert!(r.is_ok(), "seed {seed} decision {n}: {r:?}");
             samples += 1;
         }
         let i = w.choose(&d, &codes);
         (o, n) = (w.apply(&d, i), n + 1);
     }
-    assert_eq!(samples, 8, "positions after a departure by turn {TURNS}");
+    samples
+}
+
+/// Some seed in a window loses a seat by turn `TURNS` (not one seed: card changes move games).
+#[test]
+fn rows_1_passes_the_kit_after_a_seat_has_left() {
+    let Ok(c) = real_cmdr::load() else { return };
+    let best = (54..74)
+        .map(|s| kit_samples_after_departure(&c, s))
+        .find(|&k| k == 8);
+    assert_eq!(best, Some(8), "positions after a departure by turn {TURNS}");
 }
