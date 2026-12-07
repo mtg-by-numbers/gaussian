@@ -139,6 +139,7 @@ fn prowess() -> Ability {
                 }],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],
+            divided: None,
         },
     }
 }
@@ -377,6 +378,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                     counter: Counter::PlusOne,
                     count: Num::Fixed(1),
                 }],
+                divided: None,
             },
         }),
         "Fortify" => Ok(Ability::Keyword(Keyword::Fortify(c()?))),
@@ -418,6 +420,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                         ObjSet::One(ObjRef::Target(0)),
                         Destination::Hand,
                     )])],
+                    divided: None,
                 },
             })
         }
@@ -506,6 +509,7 @@ fn hideaway(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal
         body: Body {
             targets: Vec::new(),
             effects: vec![Effect::Library(Box::new(Library::Hideaway { n, link: 0 }))],
+            divided: None,
         },
     })
 }
@@ -625,6 +629,7 @@ fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Re
                 who: PlayerRef::You,
                 face,
             })],
+            divided: None,
         },
     })
 }
@@ -662,6 +667,7 @@ fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusa
                 who: PlayerRef::You,
                 face,
             }))],
+            divided: None,
         },
     })
 }
@@ -709,6 +715,7 @@ fn reinforce(
                     counter: Counter::PlusOne,
                     count: Num::Fixed(n),
                 }],
+                divided: None,
             },
         },
     })))

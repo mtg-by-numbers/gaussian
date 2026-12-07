@@ -55,6 +55,7 @@ fn returns(counter: Counter, wrong: &'static str) -> Ability {
         body: Body {
             targets: Vec::new(),
             effects,
+            divided: None,
         },
     }
 }

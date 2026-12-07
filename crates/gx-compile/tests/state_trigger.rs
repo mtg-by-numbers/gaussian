@@ -32,6 +32,7 @@ fn state_card(f: Filter) -> Card {
                     PlayerSet::One(PlayerRef::You),
                     Value::Fixed(4),
                 )],
+                divided: None,
             },
         }],
         ..Card::default()

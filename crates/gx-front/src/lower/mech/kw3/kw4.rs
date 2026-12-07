@@ -116,6 +116,7 @@ fn evolve() -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![effect],
+            divided: None,
         },
     }
 }

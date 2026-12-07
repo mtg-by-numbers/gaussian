@@ -32,6 +32,7 @@ fn card(cond: ActCond) -> Card {
                     PlayerSet::One(PlayerRef::You),
                     Value::Fixed(1),
                 )],
+                divided: None,
             },
         }],
         ..Card::default()
