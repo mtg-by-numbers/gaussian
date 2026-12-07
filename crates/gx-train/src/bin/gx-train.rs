@@ -124,11 +124,17 @@ fn parse(args: &[String]) -> Result<Args, String> {
 
 fn run(a: &Args) -> Result<(), String> {
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
-    let c = corpus::load(&a.files, a.cache.as_deref()).map_err(|e| e.to_string())?;
     let s = &a.s;
-    let (key, cached, total, seats, digests) =
-        (c.key, c.cached, c.records.len(), c.seats, c.digests.clone());
-    let d = Data::from_corpus(c, s).map_err(|e| format!("a record: {e}"))?;
+    let (key, cached, total, seats, digests, d) = if let Some(cache) = a.cache.as_deref() {
+        let c = corpus::load(&a.files, Some(cache)).map_err(|e| e.to_string())?;
+        let (key, cached, total, seats, digests) =
+            (c.key, c.cached, c.records.len(), c.seats, c.digests.clone());
+        let d = Data::from_corpus(c, s).map_err(|e| format!("a record: {e}"))?;
+        (key, cached, total, seats, digests, d)
+    } else {
+        let (meta, d) = Data::load_stream(&a.files, s)?;
+        (meta.key, false, meta.records, meta.seats, meta.digests, d)
+    };
     println!(
         "gx-train fit: {} files, corpus key {:#018x} ({}), {} samples: train {}, held out {}; seats {}",
         a.files.len(),

@@ -531,3 +531,27 @@ fn eval_losses_uniform_baseline_and_cosine_clip_fit_are_deterministic() {
     let p3 = fit::fit(Level::SCALAR, &s3, &d, &mut |e| e3.push(*e)).expect("fit 3");
     assert_eq!((p3.digest(), e3), (p1.digest(), e1));
 }
+
+#[test]
+fn streaming_load_matches_corpus_load_to_the_bit() {
+    let dir = scratch("stream");
+    let (paths, _) = corpus_files(&dir);
+    let s = small();
+    let c = corpus::load(&paths, None).expect("cold");
+    let (meta, ds) = Data::load_stream(&paths, &s).expect("stream");
+    assert_eq!(meta.seats, c.seats);
+    assert_eq!(meta.one, c.one);
+    assert_eq!(meta.digests, c.digests);
+    assert_eq!(meta.key, c.key);
+    assert_eq!(meta.records, c.records.len());
+    let dc = Data::from_corpus(c, &s).expect("from_corpus");
+    assert_eq!(ds.inputs, dc.inputs);
+    assert_eq!(ds.value, dc.value);
+    assert_eq!(ds.policy, dc.policy);
+    assert_eq!(ds.train, dc.train);
+    assert_eq!(ds.held, dc.held);
+    let p = fit::fit(Level::SCALAR, &s, &ds, &mut |_| {}).expect("fit");
+    assert_eq!(p.digest(), FIT);
+    let r = fit::report_data(Level::detect(), &s, &ds, &p, "stream").expect("report");
+    assert_eq!(r.integer.observations as usize, ds.held.len());
+}

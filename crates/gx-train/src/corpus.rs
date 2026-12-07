@@ -104,6 +104,18 @@ impl Record {
     /// layout, every cell past a count 0.
     pub fn obs(&self) -> Owned {
         let mut cells = vec![0; ROWS_2.cells()];
+        self.write_cells(&mut cells);
+        Owned {
+            cells,
+            rows: self.rows.clone(),
+            options: self.options.clone(),
+            n: self.n,
+        }
+    }
+
+    /// Writes this record's state cells into a reusable `ROWS_2.cells()` buffer.
+    pub fn write_cells(&self, cells: &mut [i32]) {
+        cells.fill(0);
         let mut at = 0;
         for (i, (b, &r)) in ROWS_2.blocks.iter().zip(&self.rows).enumerate() {
             let n = b.width() * usize::from(r);
@@ -113,13 +125,77 @@ impl Record {
             }
             at += n;
         }
-        Owned {
-            cells,
-            rows: self.rows.clone(),
-            options: self.options.clone(),
-            n: self.n,
+    }
+}
+
+/// Metadata of a streamed corpus (everything in [`Corpus`] except `records`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CorpusMeta {
+    /// Seats a game: the value head's length.
+    pub seats: u8,
+    /// The pot: the unit of shares, visits' priors and values.
+    pub one: u64,
+    /// Each file's digest (FNV-1a 64 over its bytes), in order.
+    pub digests: Vec<u64>,
+    /// The cache key ([`key`]).
+    pub key: u64,
+    /// Total records streamed.
+    pub records: usize,
+}
+
+/// Streams `paths` one file at a time, calling `on_record(seats, record)` for
+/// each sample without materialising the whole corpus in memory.
+pub fn stream<E>(
+    paths: &[PathBuf],
+    mut on_record: impl FnMut(u8, Record) -> Result<(), E>,
+) -> Result<CorpusMeta, Result<Refusal, E>> {
+    let mut seats = 0u8;
+    let mut one = 0u64;
+    let mut digests = Vec::with_capacity(paths.len());
+    let mut records = 0usize;
+    for (i, p) in paths.iter().enumerate() {
+        let bytes = std::fs::read(p).map_err(|e| {
+            Ok(Refusal {
+                path: p.clone(),
+                why: Why::Io(e.to_string()),
+            })
+        })?;
+        digests.push(fnv64(&bytes));
+        let refuse = |why: Why| {
+            Ok(Refusal {
+                path: p.clone(),
+                why,
+            })
+        };
+        let r = train::read(&bytes).map_err(|e| refuse(Why::Record(e)))?;
+        r.header
+            .check(ENCODER, ROWS_2.hash(), &widths())
+            .map_err(|e| refuse(Why::Record(e)))?;
+        if r.torn > 0 {
+            return Err(refuse(Why::Torn(r.torn)));
+        }
+        if i == 0 {
+            (seats, one) = (r.header.seats, r.header.one);
+        } else if r.header.seats != seats {
+            return Err(refuse(Why::Mixed("seats")));
+        } else if r.header.one != one {
+            return Err(refuse(Why::Mixed("pot")));
+        }
+        for g in &r.games {
+            for s in &g.samples {
+                on_record(seats, Record::new(s, &g.result)).map_err(Err)?;
+                records += 1;
+            }
         }
     }
+    let key = key(&digests);
+    Ok(CorpusMeta {
+        seats,
+        one,
+        digests,
+        key,
+        records,
+    })
 }
 
 /// A corpus read: its identity and every record, in file, game and sample

@@ -26,7 +26,7 @@
 //! 1); a target labelled by a deeper search a fixed horizon on is later work.
 
 use crate::batch::{self, BatchWork, Sample};
-use crate::corpus::{Corpus, Record};
+use crate::corpus::{self, Corpus, CorpusMeta, Record};
 use crate::export::{self, Agreement};
 use crate::input::Input;
 use crate::net::{self, Config, Target, Work};
@@ -34,9 +34,12 @@ use crate::optim::{self, Adam, Optim};
 use crate::param::Params;
 use crate::quant::Quant;
 use crate::{Error, finite};
+use gx_encode::rows::ROWS_2;
 use gx_infer::kit::Owned;
+use gx_infer::model::Obs;
 use gx_infer::{Out, Scratch};
 use gx_simd::Level;
+use std::path::PathBuf;
 
 /// What the value head is trained toward.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -320,6 +323,60 @@ impl Data {
             }
         }
         Ok(d)
+    }
+
+    /// Streams `paths` one `.gxtrain` file at a time into compact `u7`
+    /// [`Input`]s, reusing a single observation scratch buffer so raw `i32`
+    /// records are never held in memory all at once.
+    pub fn load_stream(paths: &[PathBuf], s: &Settings) -> Result<(CorpusMeta, Data), String> {
+        let mut d = Data {
+            seats: 0,
+            inputs: Vec::new(),
+            value: Vec::new(),
+            policy: Vec::new(),
+            train: Vec::new(),
+            held: Vec::new(),
+            agree_obs: Vec::with_capacity(s.agree),
+        };
+        let mut cells = vec![0i32; ROWS_2.cells()];
+        let meta = corpus::stream(paths, |seats, r| -> Result<(), Error> {
+            d.seats = seats;
+            let i = d.inputs.len();
+            r.write_cells(&mut cells);
+            let obs = Obs {
+                cells: &cells,
+                rows: &r.rows,
+                options: &r.options,
+                n: r.n,
+            };
+            let x = Input::new(&obs, usize::from(seats))?;
+            let (v, p) = targets(&r, &x, usize::from(seats), s.value);
+            d.inputs.push(x);
+            d.value.push(v);
+            d.policy.push(p);
+            if held_out(r.seed, r.rotation, s.holdout) {
+                if d.agree_obs.len() < s.agree {
+                    d.agree_obs.push((
+                        Owned {
+                            cells: cells.clone(),
+                            rows: r.rows,
+                            options: r.options,
+                            n: r.n,
+                        },
+                        r.visits,
+                    ));
+                }
+                d.held.push(i);
+            } else {
+                d.train.push(i);
+            }
+            Ok(())
+        })
+        .map_err(|e| match e {
+            Ok(refusal) => refusal.to_string(),
+            Err(err) => format!("a record: {err}"),
+        })?;
+        Ok((meta, d))
     }
 
     fn sample(&self, i: usize) -> Sample<'_> {
