@@ -5,7 +5,7 @@ use gx_state::store::ObjRef;
 
 /// The targets of stack object `o` (the targets pool run `targets_at`
 /// names); `count` entries, each [`stack_word::UNCHOSEN`] when unwritten.
-pub fn targets_of<G: EmitStore>(g: &mut G, o: ObjRef, count: usize) -> [u32; 8] {
+pub fn targets_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, count: usize) -> [u32; 8] {
     let mut out = [stack_word::UNCHOSEN; 8];
     let r = g.regions();
     let run = r

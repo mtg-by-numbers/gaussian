@@ -55,8 +55,13 @@ impl Answer {
     }
 }
 
+/// `target done` in a cast: `DONE` at a target stage, leaving the rest of an
+/// "up to" word unchosen (601.2c).
+const TARGET_DONE: u32 = u32::MAX;
+
 /// The parsed pairs of one `cast` or `activate` action.
 #[derive(Default)]
+
 struct Pairs {
     /// The face cast (bits 0 to 3) and its cast-as mode (4 to 7; 11
     /// "Choosing a face").
@@ -151,6 +156,8 @@ impl<G: Layout> Game<G> {
                     let v = match it.next() {
                         Some(Arg::Seat(s)) => u32::from(s.0),
                         Some(Arg::Handle(h)) => self.slot_of(h)? + 16,
+                        // An "up to" word's other targets left unchosen (601.2c).
+                        Some(Arg::Word(w)) if w == "done" => TARGET_DONE,
                         other => return Err(refused(format!("target {other:?}"))),
                     };
                     p.targets.push(v);
@@ -195,7 +202,10 @@ impl<G: Layout> Game<G> {
         out.extend(p.gifts.iter().map(|&v| choose(Kind::Announce, v)));
         out.extend(p.modes.iter().map(|&c| Answer::of(Kind::Announce, c)));
         out.extend(p.x.map(|v| choose(Kind::Announce, v)));
-        out.extend(p.targets.iter().map(|&v| choose(Kind::Target, v)));
+        out.extend(p.targets.iter().map(|&v| match v {
+            TARGET_DONE => Answer::done(),
+            v => choose(Kind::Target, v),
+        }));
         out.extend(p.shares.iter().map(|&v| choose(Kind::Share, v)));
         out.extend(
             p.pays

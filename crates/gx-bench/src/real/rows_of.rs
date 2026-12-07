@@ -44,7 +44,7 @@ impl RealBook {
             routine: card,
             modes: r.modes,
             x: r.x,
-            divide: 0,
+            divide: r.divide,
             gift: r.gift,
         })
     }

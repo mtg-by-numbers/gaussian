@@ -1,0 +1,43 @@
+# Four seats. A real sorcery (Oracle id bc32c24f-2f2a-4125-917c-60d425166640):
+# "3 damage divided as you choose among one, two or three targets". The word
+# announces its targets one by one (CR 601.2c), then the caster divides the 3
+# among them as the spell is put on the stack, at least 1 to each (CR 601.2d).
+# p1 picks p2 and p3, gives p2 the 2 and p3 the 1 left, and on resolution each
+# is dealt its own share (CR 120.2).
+scenario a-real-divided-damage-gives-each-target-its-share
+cites 601.2d
+source cr-rule 601.2d
+seats 4
+format commander
+tag target divide oracle
+def "Splitting Spark" oracle bc32c24f-2f2a-4125-917c-60d425166640
+
+[setup]
+card p1 hand "Splitting Spark" as @spark
+mana p1 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spark target p2 target p3 target done divide 2 1
+
+[expect]
+share @spark 0 2
+share @spark 1 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 38
+life p3 39
+life p4 40
