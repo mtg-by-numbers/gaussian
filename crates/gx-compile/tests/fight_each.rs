@@ -40,7 +40,7 @@ fn ops(effects: Vec<Effect>) -> Result<Vec<Opcode>, String> {
     let body = Body {
         targets: vec![],
         effects,
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default())?;
     Ok(c.ops

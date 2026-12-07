@@ -50,7 +50,7 @@ fn five_type_object_target_compiles_via_target_types_bitmask() {
                 filter: Filter::AllOf(vec![five_types, Filter::Controller(Relation::Opponent)]),
             }],
             effects: vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     };

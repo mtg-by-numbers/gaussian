@@ -26,7 +26,7 @@ fn that_player_loses_one() -> Body {
             PlayerSet::One(PlayerRef::EventSubject),
             Value::Fixed(1),
         )],
-        divided: None,
+        ..Default::default()
     }
 }
 

@@ -117,6 +117,13 @@ pub const GRAVE_TYPE: u8 = 15;
 /// when it leaves the stack (CR 702.35c).
 pub const MADNESS: u8 = 16;
 
+/// The cast-as mode of a spell cast from the top of its caster's library by a
+/// permission that also grants the permanent it becomes a keyword until end of
+/// turn (CR 611.2c, [`top_permit`]): the operand's mode is [`TOP`] with the
+/// face nibble [`top_permit::GRANT_FACE`], and only the `Cast` frame writes
+/// this one, past the nibble like [`MADNESS`].
+pub const TOP_GRANT: u8 = 20;
+
 mod aftermath;
 pub(super) mod alt_cast;
 pub(crate) mod exile_permit;

@@ -27,7 +27,7 @@ fn spell(duration: Duration) -> Card {
                 changes: vec![Change::Double],
                 on: Recipient::Target(0),
             })],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }

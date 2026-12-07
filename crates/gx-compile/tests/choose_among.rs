@@ -21,7 +21,7 @@ fn sorcery_with(effect: Effect) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: vec![effect],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }

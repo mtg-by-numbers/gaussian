@@ -5,7 +5,7 @@
 //! With `T` five-colour self-sacrificing sources on the battlefield, listing
 //! the payment window or picking the next automatic sacrifice must scan the
 //! supply in `O(T)` ability reads rather than rescanning the entire board per
-//! candidate (`O(T^2)`). Covers both `has_flex_mana` branches, `fixed_sac`
+//! candidate (`O(T^2)`). Covers both `flex_mana` branches, `fixed_sac`
 //! overflow, `unmerge_all` fallbacks, `mana_approx` flex overflow, exact
 //! offered `(slot, ability)` codes, and exact automatic-payment source picks.
 //! Every run is armed: zero allocations.
@@ -13,6 +13,7 @@
 gx_alloc::install!();
 
 use core::sync::atomic::{AtomicUsize, Ordering};
+use gx_view::ce::part::features::Features;
 
 use gx_core::control::activate::operand;
 use gx_core::control::cast::autopay::{self, Auto};
@@ -181,8 +182,11 @@ impl Program for Book {
         let k = r.checked_sub(ROUTINES)?;
         self.ability_of(k / 8, (k % 8) as u8)
     }
-    fn has_flex_mana(&self) -> bool {
-        self.has_flex
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: self.has_flex,
+            ..Features::NONE
+        }
     }
 }
 
@@ -430,7 +434,7 @@ fn mixed_fixed_and_flex_sacrificing_sources_keep_exact_offers() {
     );
 }
 
-/// Non-flex branch (`Program::has_flex_mana() == false`): `SlotPot::build`
+/// Non-flex branch (`Program::features().flex_mana == false`): `SlotPot::build`
 /// takes the `!has_flex` path (merging non-sacrificing sources directly and
 /// delegating sacrificing sources to `add_source`), preserving both exact
 /// `(slot, colour)` offers and `O(T)` scaling.
