@@ -15,26 +15,31 @@ use super::Refusal;
 #[derive(Debug, Default)]
 pub struct Subtypes {
     ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
-    mana: std::cell::RefCell<Vec<(String, bool)>>,
+    mana: std::cell::RefCell<Vec<(String, bool, bool)>>,
 }
 
 impl Subtypes {
     /// The restriction class of a spell subtype `name` (CR 106.6, 205.3),
     /// of a creature spell of it when `creature`: `64 + k` for `k` its place
     /// in the program's restricted-mana subtypes, one new place per distinct
-    /// pair in compile order. More than 64 distinct pairs refuse
+    /// triple in compile order. `ability` marks a class that also pays the
+    /// abilities of sources of the subtype (CR 106.6,
+    /// `gx_prog::spell::MANA_SUB_ABILITY`). More than 64 distinct triples refuse
     /// `compile:mana subtypes` (the class byte holds 0 to 255 and the payment
     /// mask `u128` holds classes 0 to 127).
-    pub fn mana_class(&self, name: &str, creature: bool) -> Result<u8, Refusal> {
+    pub fn mana_class(&self, name: &str, creature: bool, ability: bool) -> Result<u8, Refusal> {
         let mut list = self.mana.borrow_mut();
-        let k = match list.iter().position(|(n, c)| n == name && *c == creature) {
+        let k = match list
+            .iter()
+            .position(|(n, c, a)| n == name && *c == creature && *a == ability)
+        {
             Some(k) => k,
             None => {
                 let k = list.len();
                 if k >= 64 {
                     return Err("compile:mana subtypes".to_owned());
                 }
-                list.push((name.to_owned(), creature));
+                list.push((name.to_owned(), creature, ability));
                 k
             }
         };
@@ -45,14 +50,19 @@ impl Subtypes {
     /// `64 + k` is `mana_subtypes()[k]`), the ids the same table numbers for
     /// faces (`Program::mana_subtypes`), each with
     /// `gx_prog::spell::MANA_SUB_CREATURE` when its class pays only a
-    /// creature spell of the subtype.
+    /// creature spell of the subtype, `MANA_SUB_ABILITY` when it also pays
+    /// abilities of its sources.
     pub fn mana_subtypes(&self) -> Result<Vec<u16>, Refusal> {
         let names = self.mana.borrow().clone();
         names
             .iter()
-            .map(|(n, c)| {
+            .map(|(n, c, a)| {
                 let flag = if *c {
                     gx_prog::spell::MANA_SUB_CREATURE
+                } else {
+                    0
+                } | if *a {
+                    gx_prog::spell::MANA_SUB_ABILITY
                 } else {
                     0
                 };
@@ -67,10 +77,11 @@ impl Subtypes {
         if let Some(&i) = ids.get(name) {
             return Ok(i);
         }
-        // Atom values are i16: ids stay below 2^15.
+        // Atom values are i16 and two flag bits ride a `mana_subtypes`
+        // entry: ids stay below 2^14.
         let i = u16::try_from(ids.len() + 1)
             .ok()
-            .filter(|&i| i < 0x8000)
+            .filter(|&i| i < 0x4000)
             .ok_or_else(|| "compile:subtype ids".to_owned())?;
         ids.insert(name.to_owned(), i);
         Ok(i)

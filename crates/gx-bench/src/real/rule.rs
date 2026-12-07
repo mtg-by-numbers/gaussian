@@ -78,6 +78,7 @@ impl Combat {
 pub struct Players {
     any: bool,
     permits: bool,
+    retains: bool,
 }
 
 impl Players {
@@ -85,6 +86,11 @@ impl Players {
     pub fn of(rows: &[Row]) -> Self {
         Self {
             any: rows.iter().any(|r| !r.player_rules.is_empty()),
+            retains: rows.iter().any(|r| {
+                r.player_rules
+                    .iter()
+                    .any(|p| p.kind == gx_prog::player_rule::kind::RETAIN_MANA)
+            }),
             permits: rows.iter().any(|r| {
                 r.player_rules
                     .iter()
@@ -97,6 +103,12 @@ impl Players {
     /// CR 601.3).
     pub fn permits(&self) -> bool {
         self.permits
+    }
+
+    /// Whether some card has a retained-mana rule (`Program::has_retain_mana`,
+    /// CR 500.5).
+    pub fn retains(&self) -> bool {
+        self.retains
     }
 
     /// Whether some card has one (`Program::has_player_rules`).

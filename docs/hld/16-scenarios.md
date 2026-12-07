@@ -101,7 +101,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "aura" | "equipment" | "equip" MANA
            | "colour" COLOUR+ | "protection" COLOUR+ | "mana-choice" COLOUR+
            | "chooses-colour"
-           | "spend-only-subtype" STR
+           | "spend-only-subtype" STR | "spend-only-subtype-ability" STR
            | "landwalk" BASIC
            | "subtype" NAME | "static" SUBOP NAME SCOPE
            | "static" ("pump" "+P/+T" | "grant" KEYWORD) SCOPE
@@ -343,7 +343,8 @@ so the player chooses the colour by choosing the ability (106.1, 605.1a; 05
 its unit carries the subtype's class, `64 + k` for the subtype's place among
 the scenario's `spend-only-subtype` names, which the engine reads through
 `Program::mana_subtypes`, so it pays a spell of that subtype and never an
-ability. The setup
+ability; `spend-only-subtype-ability "S"` is the same with the entry flagged
+`MANA_SUB_ABILITY`, so it also pays an ability whose source has subtype `S`. The setup
 flag `attached @h` attaches the card to a permanent bound on an earlier line
 through an `Attach` event (701.3a); `attached @a @h` holds when the card `@a` is
 now attached to `@h`'s live object, `unattached @a` when it is attached to

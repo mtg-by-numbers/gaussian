@@ -73,11 +73,12 @@ pub(crate) mod yard;
 pub(crate) mod zonerepl;
 
 /// The refusal of an M1P seam static change (M1P-0b): the permit, mana and
-/// small lanes build these; until then each refuses by its lane's name.
+/// small lanes build these; until then each refuses by its lane's name. A
+/// retained-mana change under an object scope has no home (a seat's rule,
+/// `player_rule`).
 pub(crate) fn change<T>(c: &gx_ir::change::Change) -> Result<T, crate::filter::Refusal> {
     use gx_ir::change::Change;
     match c {
-        Change::RetainMana(_) => mana::not_built(),
         Change::NoLifeGain => small::not_built(),
         _ => permit::object_scope(),
     }

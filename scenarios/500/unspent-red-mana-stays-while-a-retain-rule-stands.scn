@@ -1,0 +1,49 @@
+# "You don't lose unspent red mana as steps and phases end" (CR 500.5, 106.4):
+# red mana floated in the first main phase is still in the pool when the
+# beginning of combat step has begun, green mana is gone, and when the
+# permanent that grants the rule leaves the battlefield the red mana empties at
+# the next step's end like any other.
+scenario unspent-red-mana-stays-while-a-retain-rule-stands
+cites 500.5 106.4
+source cr-rule 500.5
+seats 2
+format duel
+tag turn mana
+def "Ember Vault" artifact player-rule retain-mana red activated {0} "RET" cost sacrifice this
+
+[setup]
+card p1 battlefield "Ember Vault" as @vault
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {R}{R}{G}
+turn p1 main1
+priority p1
+
+[expect]
+pool p1 3
+
+# The first main phase ends: the two red units stay, the green unit empties.
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+decision p1 priority begin-combat
+pool p1 2
+events EmptyPool 1
+
+# The source leaves: the next step end empties the red mana too.
+[actions]
+p1 activate @vault
+p1 pass
+p2 pass
+
+[expect]
+zone @vault graveyard
+pool p1 2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+pool p1 0

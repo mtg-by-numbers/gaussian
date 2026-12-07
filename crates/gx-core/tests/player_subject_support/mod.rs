@@ -7,6 +7,7 @@ use gx_prog::filter::{Filter, sig};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{On, Spell, Trigger, seat, this};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program, Static};
 
 /// `dmgtrig::bits::COMBAT`: combat damage to any player.
@@ -142,8 +143,11 @@ impl Program for Book {
         &[]
     }
 
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
 
     fn trigger(&self, card: u16, _face: u8, i: u8) -> Option<Trigger<'_>> {

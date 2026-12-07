@@ -248,6 +248,9 @@ struct PayCx<'a> {
     inc: &'a Pips,
     red: &'a Pips,
     admit: u128,
+    /// A rule lets mana of any type pay this spell (CR 609.4b): the symbols a
+    /// choice adds are paid with any mana, so each is generic in the total.
+    any: bool,
 }
 
 impl PayCx<'_> {
@@ -263,6 +266,9 @@ impl PayCx<'_> {
             }
             let n = 1 + self.more.len().min(3);
             let mut t = cost::total(base, adds.get(..n).unwrap_or(&adds), self.inc, red);
+            if self.any {
+                t = super::origin::top_permit::generic(t);
+            }
             if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
                 *g = g.saturating_sub(self.gen_only);
             }
@@ -300,6 +306,7 @@ struct Judge<'p> {
     rest: &'p [FlexPip],
     pip: FlexPip,
     on: bool,
+    any: bool,
 }
 
 impl<'p> Judge<'p> {
@@ -347,6 +354,16 @@ impl<'p> Judge<'p> {
         let more = super::modes::surcharge(cx.g, prog, spell, o).unwrap_or([0; 8]);
         let have = seat_life(cx.g, seat);
         let life = spare_life(cx, seat, have) - i32::from(paid);
+        let any = match cx
+            .g
+            .regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map(|s| s.card)
+        {
+            Some(card) => super::origin::top_permit::spends_any(cx, seat, card)?,
+            None => false,
+        };
         Ok(Self {
             cells,
             gen_only,
@@ -359,6 +376,7 @@ impl<'p> Judge<'p> {
             rest,
             pip,
             on,
+            any,
         })
     }
 
@@ -377,6 +395,7 @@ impl<'p> Judge<'p> {
             red: &self.red,
             admit: self.admit,
             more: &self.more,
+            any: self.any,
         };
         pay.search(&next, self.rest, self.life - i32::from(paid))
     }
@@ -437,6 +456,7 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     } else {
         (cells, 0)
     };
+    let any = super::origin::top_permit::spends_any(cx, seat, card).unwrap_or(false);
     let pay = PayCx {
         cells: supply,
         gen_only,
@@ -445,6 +465,7 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         inc,
         red,
         admit,
+        any,
     };
     let cap = flex.len().min(MAX_FLEX);
     Some(pay.search(&base, flex.get(..cap).unwrap_or(flex), life))
