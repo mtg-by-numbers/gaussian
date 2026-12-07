@@ -45,14 +45,17 @@
 
 pub mod arm;
 pub mod clair_arm;
+mod cli;
 pub mod game;
 mod json;
+pub mod record;
 pub mod search_arm;
 mod seats;
 mod seq;
 pub mod stats;
 #[cfg(test)]
 mod tests;
+pub mod train;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -65,44 +68,7 @@ use stats::Estimate;
 /// Four rotations of a seed: one candidate seat each.
 const ROTATIONS: usize = N;
 
-const USAGE: &str = "\
-usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
-       pair --seats W,X,Y,Z --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
-       pair --self-check NAME --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR]
-       each form also takes [--defaults K=V;...] [--report qgap]
-
-  --candidate NAME  the arm the scores are about
-  --field NAME      the arm in the other three seats
-  --seats W,X,Y,Z   four arms, every one at every seat of each seed's deal (four
-                    rotations), each scored as a candidate; one name four times
-                    checks the pairing as --self-check does
-  --seeds A..B      the seed range, both ends included
-  --commit SHA      the commit measured; the harness runs no git
-  --cap N           decisions after which a game counts as capped (20000)
-  --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json,
-                    with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
-  --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
-  --standins true   with --lists: stand in for cards that do not compile
-  --self-check NAME run NAME against itself and check the pairing
-  --defaults K=V;.. keys every search arm reads before its own [K=V;...] block
-                    (runs/README.md, \"Search seat roles and layers\")
-  --report qgap     after the cost row, each tree arm's root Q-gap (best minus
-                    chosen), chosen visit share and Q span (report only)
-
-SETTINGS of the sequential read (report only; with --seats each arm's, the run
-stopping once every arm has a verdict), each as its flag or as its key in the
-[rule] table of --rule FILE, never both (docs/eval/README.md, \"The rule table\"):
-  --rule FILE             read the keys of FILE's [rule] table
-  --rule-read NAME        and [rule.NAME]'s over them
-";
-
-/// The usage text: the flags, then every setting's.
-fn usage() -> String {
-    format!("{USAGE}{}", seq::rule::usage())
-}
+use cli::parse;
 
 /// The parsed arguments.
 struct Args {
@@ -126,6 +92,14 @@ struct Args {
     seats: Option<[String; N]>,
     /// `--report qgap`: print each tree arm's root Q-gap histograms.
     qgap: bool,
+    /// `--record DIR`: where the run's game record goes.
+    record: Option<PathBuf>,
+    /// `--train-record DIR`: where the run's training record goes.
+    train: Option<PathBuf>,
+    /// `--train-encoder NAME`: its encoder.
+    encoder: String,
+    /// `--train-all-seats`: record searched decisions from every seat.
+    train_all_seats: bool,
 }
 
 impl Args {
@@ -144,10 +118,7 @@ impl Args {
                 self.candidate, self.field, self.seeds.0, self.seeds.1
             )),
         };
-        if !path
-            .components()
-            .any(|c| c.as_os_str() == std::ffi::OsStr::new("target"))
-        {
+        if !under_target(&path) {
             return Err(format!(
                 "--out {}: a result file lives under target/ (a result is never committed)",
                 path.display()
@@ -155,137 +126,54 @@ impl Args {
         }
         Ok(path)
     }
-}
 
-/// `A..B` or `A..=B`, both ends included.
-fn parse_seeds(text: &str) -> Result<(u64, u64), String> {
-    let (a, b) = text
-        .split_once("..")
-        .ok_or_else(|| format!("--seeds {text}: expected A..B"))?;
-    let b = b.strip_prefix('=').unwrap_or(b);
-    let a: u64 = a
-        .trim()
-        .parse()
-        .map_err(|_| format!("--seeds {text}: {a:?} is not a seed"))?;
-    let b: u64 = b
-        .trim()
-        .parse()
-        .map_err(|_| format!("--seeds {text}: {b:?} is not a seed"))?;
-    if b < a {
-        return Err(format!("--seeds {text}: B is before A"));
-    }
-    Ok((a, b))
-}
-
-/// `W,X,Y,Z`: four arm names, one per seat, none empty.
-fn parse_seats(text: &str) -> Result<[String; N], String> {
-    let names: Vec<String> = text.split(',').map(|n| n.trim().to_owned()).collect();
-    if names.iter().any(String::is_empty) {
-        return Err(format!("--seats {text}: an empty arm name"));
-    }
-    names
-        .try_into()
-        .map_err(|_| format!("--seats {text}: four arm names, one per seat"))
-}
-
-fn parse(args: &[String]) -> Result<Args, String> {
-    let mut candidate = None;
-    let mut field = None;
-    let mut seeds = None;
-    let mut cap = 20_000u64;
-    let mut out = None;
-    let mut commit = None;
-    let mut lists = None;
-    let mut self_check = None;
-    let mut standins = false;
-    let mut seats = None;
-    let mut defaults = None;
-    let mut qgap = false;
-    let mut settings = seq::rule::Given::default();
-    let mut i = 0;
-    while i < args.len() {
-        let flag = args[i].as_str();
-        let value = args
-            .get(i + 1)
-            .ok_or_else(|| format!("{flag}: a value follows"))?;
-        match flag {
-            "--candidate" => candidate = Some(value.clone()),
-            "--field" => field = Some(value.clone()),
-            "--seeds" => seeds = Some(parse_seeds(value)?),
-            "--commit" => commit = Some(value.clone()),
-            "--cap" => {
-                cap = value
-                    .parse()
-                    .map_err(|_| format!("--cap {value}: not a count"))?
-            }
-            "--out" => out = Some(PathBuf::from(value)),
-            "--defaults" => defaults = Some(value.clone()),
-            "--lists" => lists = Some(PathBuf::from(value)),
-            "--self-check" => self_check = Some(value.clone()),
-            "--seats" => seats = Some(parse_seats(value)?),
-            "--report" => match value.as_str() {
-                "qgap" => qgap = true,
-                _ => return Err(format!("--report {value}: qgap is the one report")),
-            },
-            "--standins" => {
-                standins = match value.as_str() {
-                    "true" => true,
-                    "false" => false,
-                    _ => return Err(format!("--standins {value}: true or false")),
-                }
-            }
-            other if settings.take(other, value)? => {}
-            other => return Err(format!("{other}: not an option\n{}", usage())),
+    /// `--record DIR`'s and `--train-record DIR`'s writers over `t`, `arms`
+    /// the listed arms' labels (the first is the one a training record
+    /// samples); each `None` without its flag. A file is the result file's
+    /// stem in its DIR.
+    fn recorder(&self, t: &game::Tables, arms: [String; N]) -> Result<record::Sinks, String> {
+        if self.record.is_none() && self.train.is_none() {
+            return Ok(record::Sinks::default());
         }
-        i += 2;
+        let out = self.out_path()?;
+        let stem = out.file_stem().unwrap_or_default().to_string_lossy();
+        let place = |flag: &str, dir: &Path, ext: &str| {
+            let path = dir.join(format!("{stem}.{ext}"));
+            if !under_target(&path) {
+                return Err(format!(
+                    "{flag} {}: a record lives under target/ (a record is never committed)",
+                    dir.display()
+                ));
+            }
+            Ok(path)
+        };
+        let label = arms[0].clone();
+        let h = record::header(t, &self.commit, arms, self.cap);
+        let mut sinks = record::Sinks::default();
+        if let Some(dir) = &self.record {
+            let path = place("--record", dir, "gxgame")?;
+            sinks.game = Some(record::Writer::create(&path, &h)?);
+        }
+        if let Some(dir) = &self.train {
+            let path = place("--train-record", dir, "gxtrain")?;
+            let digest = if self.record.is_some() {
+                gx_log::train::record_digest(&h)
+            } else {
+                0
+            };
+            sinks.train = Some(
+                train::Trainer::create(&path, &self.encoder, &self.commit, &label, digest)?
+                    .with_all_seats(self.train_all_seats),
+            );
+        }
+        Ok(sinks)
     }
-    let commit = commit.ok_or_else(|| format!("--commit SHA is required\n{}", usage()))?;
-    let seeds = seeds.ok_or_else(|| format!("--seeds A..B is required\n{}", usage()))?;
-    let read = settings.read(seeds.1 - seeds.0 + 1)?;
-    let keyed = |n: String| arm::keyed(&n, defaults.as_deref());
-    let (candidate, field) = (candidate.map(keyed), field.map(keyed));
-    let (self_check, seats) = (
-        self_check.map(keyed),
-        seats.map(|s: [String; N]| s.map(keyed)),
-    );
-    if seats.is_some() && (candidate.is_some() || field.is_some() || self_check.is_some()) {
-        return Err("--seats names every seat; no --candidate, --field or --self-check".to_owned());
-    }
-    if self_check.is_some() && (candidate.is_some() || field.is_some()) {
-        return Err(
-            "--self-check seats its arm in every seat; no --candidate or --field".to_owned(),
-        );
-    }
-    let (candidate, field) = match (&self_check, &seats) {
-        (Some(name), _) => (name.clone(), name.clone()),
-        (None, Some(_)) => (String::new(), String::new()),
-        (None, None) => (
-            candidate.ok_or_else(|| format!("--candidate NAME is required\n{}", usage()))?,
-            field.ok_or_else(|| format!("--field NAME is required\n{}", usage()))?,
-        ),
-    };
-    // `--self-check` reads no sequence: the null is its only verdict.
-    let checking = self_check.is_some();
-    Ok(Args {
-        candidate,
-        field,
-        seeds,
-        cap,
-        out,
-        commit,
-        lists,
-        self_check,
-        standins,
-        seq: if checking { None } else { read.delta },
-        bounds: if checking {
-            seq::Bounds::today(1)
-        } else {
-            read.bounds
-        },
-        rule: read.source,
-        seats,
-        qgap,
-    })
+}
+
+/// `path` has a `target` component.
+fn under_target(path: &Path) -> bool {
+    path.components()
+        .any(|c| c.as_os_str() == std::ffi::OsStr::new("target"))
 }
 
 /// One game of the schedule, and what it scored.
@@ -301,7 +189,12 @@ struct Row {
 }
 
 /// Every game of the schedule.
-fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>, String> {
+fn schedule(
+    policies: &Policies,
+    a: &Args,
+    t: &game::Tables,
+    w: &mut record::Sinks,
+) -> Result<Vec<Row>, String> {
     let mut rows = Vec::with_capacity(((a.seeds.1 - a.seeds.0 + 1) as usize) * ROTATIONS);
     for seed in a.seeds.0..=a.seeds.1 {
         for rotation in 0..ROTATIONS {
@@ -316,7 +209,7 @@ fn schedule(policies: &Policies, a: &Args, t: &game::Tables) -> Result<Vec<Row>,
                     &t.facts,
                 )?,
             };
-            match game::play(t, seed, &mut arms, a.cap) {
+            match record::play(t, seed, rotation, &mut arms, a.cap, w) {
                 Ok(played) => {
                     let share = stats::shares(&played)[rotation];
                     let place = stats::places(&played)[rotation];
@@ -415,7 +308,8 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     let field = arm::arm(policies, &a.field, &t.book, &t.facts)?
         .name()
         .to_owned();
-    let rows = schedule(policies, a, &t)?;
+    let mut w = a.recorder(&t, [&candidate, &field, &field, &field].map(String::clone))?;
+    let rows = schedule(policies, a, &t, &mut w)?;
     let (win_seeds, place_seeds) = (series(&rows, a, |r| r.share), series(&rows, a, |r| r.place));
     let (win_blocks, place_blocks) = (stats::flat(&win_seeds), stats::flat(&place_seeds));
     let win_share = stats::estimate(&win_blocks, 0.25);
@@ -489,6 +383,9 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
     }
     if a.qgap {
         println!("{}", search_arm::qgap::report());
+    }
+    for line in w.finish()? {
+        println!("{line}");
     }
     if a.self_check.is_some() {
         self_check(&rows, a, win_share, place)?;

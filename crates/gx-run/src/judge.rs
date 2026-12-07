@@ -36,6 +36,7 @@ use gx_core::legal::{class, class_of};
 use gx_policy::seed::{self, decision_seed};
 use gx_policy::{Hbot, WithFacts};
 use gx_search::determinise::Redeal;
+use gx_search::eval::Spec;
 use gx_search::sim::{Config, Never, Root, SearchCtx, flat};
 use gx_search::tree;
 
@@ -222,7 +223,7 @@ pub fn playouts(p: &Playouts<'_>, t: &Tables, seed: u64, live: &mut Live, cands:
                 let i = game.ask(t, seed, &mut *pols[s], &codes);
                 ok = game.apply(t, i).is_ok();
             }
-            row.push(ok.then(|| stats::shares(&game.played())[seat]));
+            row.push((ok && game.over).then(|| stats::shares(&game.played())[seat]));
         }
         out.worlds.push((r, row));
     }
@@ -236,17 +237,20 @@ pub struct Search {
     pub kind: Kind,
     pub cfg: Config,
     pub walk: Walk,
+    /// The evaluator its block writes (`[seat.eval]`), else the default.
+    pub eval: Spec,
 }
 
 impl Search {
     /// A `search-` arm name as `pair` reads it; anything else is refused.
     pub fn of(text: &str) -> Result<Search, String> {
-        match search_arm::spec(text) {
-            Some(Ok((kind, cfg, walk))) => Ok(Search {
-                name: text.to_owned(),
-                kind,
-                cfg,
-                walk,
+        match search_arm::named(text) {
+            Some(Ok(n)) => Ok(Search {
+                name: n.label,
+                kind: n.kind,
+                cfg: n.cfg,
+                walk: n.walk,
+                eval: n.eval,
             }),
             Some(Err(e)) => Err(e),
             None => Err(format!("a search arm ({})", search_arm::FORMS)),
@@ -272,9 +276,11 @@ impl<'p> Searcher<'p> {
     /// `spec`'s searcher over `t`'s program, its walk's facts attached.
     pub fn new(spec: &Search, t: &'p Tables) -> Self {
         let engine = match (spec.kind, spec.walk) {
-            (Kind::Flat, _) => Engine::Flat(flat::Searcher::new(&t.book)),
+            (Kind::Flat, _) => {
+                Engine::Flat(flat::Searcher::new(&t.book).with_eval(spec.eval.resolve()))
+            }
             (Kind::Tree, Walk::Heuristic) => {
-                let mut s = tree::Searcher::new(&t.book);
+                let mut s = tree::Searcher::new(&t.book).with_eval(spec.eval.resolve());
                 if spec.cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }
@@ -282,7 +288,8 @@ impl<'p> Searcher<'p> {
             }
             (Kind::Tree, Walk::Hbot) => {
                 let pol = WithFacts::new(Hbot::new(), &t.facts);
-                let mut s = tree::Searcher::with_policy(&t.book, pol);
+                let mut s =
+                    tree::Searcher::with_policy(&t.book, pol).with_eval(spec.eval.resolve());
                 if spec.cfg.tt {
                     s.tt_reserve(TT_ENTRIES);
                 }

@@ -73,6 +73,12 @@ pub trait Arm {
     fn reset(&mut self, seed: u64, seat: u8);
     /// The index in `codes` of the action to take for `dec`.
     fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16;
+    /// The tree search the last [`Arm::answer`] ran, taken (`pair
+    /// --train-record`); `None` when it ran none, and for any arm that never
+    /// searches a tree.
+    fn take_root(&mut self) -> Option<gx_search::tree::Outcome> {
+        None
+    }
 }
 
 /// Any registered policy, as an [`Arm`].
@@ -130,6 +136,10 @@ impl Arm for Twin<'_> {
             ..*cx
         };
         self.inner.answer(pos, dec, codes, &salted)
+    }
+
+    fn take_root(&mut self) -> Option<gx_search::tree::Outcome> {
+        self.inner.take_root()
     }
 }
 

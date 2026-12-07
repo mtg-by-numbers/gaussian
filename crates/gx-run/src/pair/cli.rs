@@ -1,0 +1,268 @@
+//! CLI argument parsing for `pair`.
+
+use std::path::PathBuf;
+
+use super::game::N;
+use super::{Args, arm, seq, train};
+
+const USAGE: &str = "\
+usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
+            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
+       pair --seats W,X,Y,Z --seeds A..B --commit SHA
+            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
+       pair --self-check NAME --seeds A..B --commit SHA
+            [--cap N] [--out PATH] [--lists DIR]
+       each form also takes [--defaults K=V;...] [--report qgap]
+
+  --candidate NAME  the arm the scores are about
+  --field NAME      the arm in the other three seats
+  --seats W,X,Y,Z   four arms, every one at every seat of each seed's deal (four
+                    rotations), each scored as a candidate; one name four times
+                    checks the pairing as --self-check does
+  --seeds A..B      the seed range, both ends included
+  --commit SHA      the commit measured; the harness runs no git
+  --cap N           decisions after which a game counts as capped (20000)
+  --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json,
+                    with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
+  --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
+  --standins true   with --lists: stand in for cards that do not compile
+  --self-check NAME run NAME against itself and check the pairing
+  --defaults K=V;.. keys every search arm reads before its own [K=V;...] block
+                    (runs/README.md, \"Search seat roles and layers\")
+  --report qgap     after the cost row, each tree arm's root Q-gap (best minus
+                    chosen), chosen visit share and Q span (report only)
+  --record DIR      every game as a gxgame/1 frame in DIR/<result stem>.gxgame
+                    (a path under target/; off by default)
+  --train-record DIR the first-listed arm's searched decisions as a gxtrain/1
+                    file in DIR/<result stem>.gxtrain (under target/; off by default)
+  --train-encoder NAME  the seat encoder those samples read (rows/2)
+
+SETTINGS of the sequential read (report only; with --seats each arm's, the run
+stopping once every arm has a verdict), each as its flag or as its key in the
+[rule] table of --rule FILE, never both (docs/eval/README.md, \"The rule table\"):
+  --rule FILE             read the keys of FILE's [rule] table
+  --rule-read NAME        and [rule.NAME]'s over them
+";
+
+/// The usage text: the flags, then every setting's.
+pub(super) fn usage() -> String {
+    format!("{USAGE}{}", seq::rule::usage())
+}
+
+/// `A..B` or `A..=B`, both ends included.
+pub(super) fn parse_seeds(text: &str) -> Result<(u64, u64), String> {
+    let (a, b) = text
+        .split_once("..")
+        .ok_or_else(|| format!("--seeds {text}: expected A..B"))?;
+    let b = b.strip_prefix('=').unwrap_or(b);
+    let a: u64 = a
+        .trim()
+        .parse()
+        .map_err(|_| format!("--seeds {text}: {a:?} is not a seed"))?;
+    let b: u64 = b
+        .trim()
+        .parse()
+        .map_err(|_| format!("--seeds {text}: {b:?} is not a seed"))?;
+    if b < a {
+        return Err(format!("--seeds {text}: B is before A"));
+    }
+    Ok((a, b))
+}
+
+/// `W,X,Y,Z`: four arm names, one per seat, none empty. Commas inside `[...]`
+/// arm options (e.g. `signals=life,hand,...`) do not split arms.
+pub(super) fn parse_seats(text: &str) -> Result<[String; N], String> {
+    let mut names = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (i, ch) in text.char_indices() {
+        match ch {
+            '[' => depth += 1,
+            ']' => {
+                depth = depth
+                    .checked_sub(1)
+                    .ok_or_else(|| format!("--seats {text}: unmatched `]`"))?;
+            }
+            ',' if depth == 0 => {
+                names.push(text[start..i].trim().to_owned());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err(format!("--seats {text}: unclosed `[`"));
+    }
+    names.push(text[start..].trim().to_owned());
+    if names.iter().any(String::is_empty) {
+        return Err(format!("--seats {text}: an empty arm name"));
+    }
+    names
+        .try_into()
+        .map_err(|_| format!("--seats {text}: four arm names, one per seat"))
+}
+
+type ResolvedArms = (String, String, Option<String>, Option<[String; N]>);
+
+fn resolve_arms(
+    candidate: Option<String>,
+    field: Option<String>,
+    self_check: Option<String>,
+    seats: Option<[String; N]>,
+    defaults: Option<&str>,
+) -> Result<ResolvedArms, String> {
+    let keyed = |n: String| arm::keyed(&n, defaults);
+    let (candidate, field) = (candidate.map(keyed), field.map(keyed));
+    let (self_check, seats) = (self_check.map(keyed), seats.map(|s| s.map(keyed)));
+    if seats.is_some() && (candidate.is_some() || field.is_some() || self_check.is_some()) {
+        return Err("--seats names every seat; no --candidate, --field or --self-check".to_owned());
+    }
+    if self_check.is_some() && (candidate.is_some() || field.is_some()) {
+        return Err(
+            "--self-check seats its arm in every seat; no --candidate or --field".to_owned(),
+        );
+    }
+    let (candidate, field) = match (&self_check, &seats) {
+        (Some(name), _) => (name.clone(), name.clone()),
+        (None, Some(_)) => (String::new(), String::new()),
+        (None, None) => (
+            candidate.ok_or_else(|| format!("--candidate NAME is required\n{}", usage()))?,
+            field.ok_or_else(|| format!("--field NAME is required\n{}", usage()))?,
+        ),
+    };
+    Ok((candidate, field, self_check, seats))
+}
+
+struct RawFlags {
+    candidate: Option<String>,
+    field: Option<String>,
+    seeds: Option<(u64, u64)>,
+    cap: u64,
+    out: Option<PathBuf>,
+    commit: Option<String>,
+    lists: Option<PathBuf>,
+    self_check: Option<String>,
+    standins: bool,
+    seats: Option<[String; N]>,
+    defaults: Option<String>,
+    qgap: bool,
+    record: Option<PathBuf>,
+    train: Option<PathBuf>,
+    encoder: Option<String>,
+    settings: seq::rule::Given,
+}
+
+impl Default for RawFlags {
+    fn default() -> Self {
+        Self {
+            candidate: None,
+            field: None,
+            seeds: None,
+            cap: 20_000,
+            out: None,
+            commit: None,
+            lists: None,
+            self_check: None,
+            standins: false,
+            seats: None,
+            defaults: None,
+            qgap: false,
+            record: None,
+            train: None,
+            encoder: None,
+            settings: seq::rule::Given::default(),
+        }
+    }
+}
+
+fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<(), String> {
+    match flag {
+        "--candidate" => raw.candidate = Some(value.clone()),
+        "--field" => raw.field = Some(value.clone()),
+        "--seeds" => raw.seeds = Some(parse_seeds(value)?),
+        "--commit" => raw.commit = Some(value.clone()),
+        "--cap" => {
+            raw.cap = value
+                .parse()
+                .map_err(|_| format!("--cap {value}: not a count"))?
+        }
+        "--out" => raw.out = Some(PathBuf::from(value)),
+        "--defaults" => raw.defaults = Some(value.clone()),
+        "--lists" => raw.lists = Some(PathBuf::from(value)),
+        "--record" => raw.record = Some(PathBuf::from(value)),
+        "--train-record" => raw.train = Some(PathBuf::from(value)),
+        "--train-encoder" => raw.encoder = Some(value.clone()),
+        "--self-check" => raw.self_check = Some(value.clone()),
+        "--seats" => raw.seats = Some(parse_seats(value)?),
+        "--report" => match value.as_str() {
+            "qgap" => raw.qgap = true,
+            _ => return Err(format!("--report {value}: qgap is the one report")),
+        },
+        "--standins" => {
+            raw.standins = match value.as_str() {
+                "true" => true,
+                "false" => false,
+                _ => return Err(format!("--standins {value}: true or false")),
+            }
+        }
+        other if raw.settings.take(other, value)? => {}
+        other => return Err(format!("{other}: not an option\n{}", usage())),
+    }
+    Ok(())
+}
+
+pub(super) fn parse(args: &[String]) -> Result<Args, String> {
+    let mut raw = RawFlags::default();
+    let mut i = 0;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        let value = args
+            .get(i + 1)
+            .ok_or_else(|| format!("{flag}: a value follows"))?;
+        parse_flag_value(flag, value, &mut raw)?;
+        i += 2;
+    }
+    let commit = raw
+        .commit
+        .ok_or_else(|| format!("--commit SHA is required\n{}", usage()))?;
+    let seeds = raw
+        .seeds
+        .ok_or_else(|| format!("--seeds A..B is required\n{}", usage()))?;
+    let read = raw.settings.read(seeds.1 - seeds.0 + 1)?;
+    let (candidate, field, self_check, seats) = resolve_arms(
+        raw.candidate,
+        raw.field,
+        raw.self_check,
+        raw.seats,
+        raw.defaults.as_deref(),
+    )?;
+    if raw.encoder.is_some() && raw.train.is_none() {
+        return Err("--train-encoder names the encoder of --train-record DIR".to_owned());
+    }
+    // `--self-check` reads no sequence: the null is its only verdict.
+    let checking = self_check.is_some();
+    Ok(Args {
+        candidate,
+        field,
+        seeds,
+        cap: raw.cap,
+        out: raw.out,
+        commit,
+        lists: raw.lists,
+        self_check,
+        standins: raw.standins,
+        seq: if checking { None } else { read.delta },
+        bounds: if checking {
+            seq::Bounds::today(1)
+        } else {
+            read.bounds
+        },
+        rule: read.source,
+        seats,
+        qgap: raw.qgap,
+        record: raw.record,
+        train: raw.train,
+        encoder: raw.encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
+        train_all_seats: false,
+    })
+}

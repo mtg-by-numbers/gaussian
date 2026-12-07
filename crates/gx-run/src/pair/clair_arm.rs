@@ -26,6 +26,7 @@ use gx_encode::{Pending, SeatView};
 use gx_policy::obs::Note;
 use gx_policy::{Ctx as PolCtx, Hbot, Heuristic, Info, Policies, Policy, WithFacts};
 use gx_search::clair::{Clair, Oracle, Sight};
+use gx_search::eval::Spec;
 use gx_search::sim::Config;
 use gx_search::tree;
 use gx_view::ce::part::Program;
@@ -116,8 +117,16 @@ pub fn spec(name: &str) -> Option<Result<ClairSpec, String>> {
         return Some(Err(bad()));
     }
     let base = format!("search-{}", toks[..end].join("-"));
-    Some(match search_arm::spec(&base) {
-        Some(Ok((Kind::Tree, cfg, Walk::Hbot))) => Ok(ClairSpec { cfg, clair, model }),
+    Some(match search_arm::named(&base) {
+        Some(Ok(n)) if n.eval != Spec::DEFAULT => Err(format!(
+            "{name:?}: a clairvoyant arm reads no `[seat.eval]` key but `leaf`"
+        )),
+        Some(Ok(search_arm::Named {
+            kind: Kind::Tree,
+            cfg,
+            walk: Walk::Hbot,
+            ..
+        })) => Ok(ClairSpec { cfg, clair, model }),
         Some(Ok(_)) => Err(format!(
             "{name:?}: a clairvoyant arm is a tree with the hbot walk"
         )),
