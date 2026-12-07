@@ -10,9 +10,12 @@
 //! | `PlayPermission` with terms, `CastSpell` of cards in the hand, `origins` `Hand`, terms `cost` `Free` | `Change::CastFromHandFree(filter)` | 118.9, 601.3 |
 //! | `PlayPermission` with terms, `Either` of cards in the graveyard, `origins` `Graveyard`, terms `during` the controller's turns and `limit` `OnePerCardType` `Permanent` | `Change::PlayFromGraveyardPerType` | 305.2, 601.3, 205.2a |
 //!
-//! Refused by shape (never dropped): a rider in the terms' `effects`
-//! (`shape:play permission rider`: no IR node carries a granted effect on the
-//! cast spell), any other term (`shape:play permission terms`), a spend-as
+//! The first row's terms may also carry the one rider "gains a keyword until
+//! end of turn" (`SpellEffect` `AddAbilityUntil` of a plain keyword and
+//! `EndOfTurn`, CR 611.2c), which lowers to `Change::PlayFromTopGrant`.
+//!
+//! Refused by shape (never dropped): any other rider in the terms' `effects`
+//! (`shape:play permission rider`), any other term (`shape:play permission terms`), a spend-as
 //! over other spells than the permission's (`shape:spend mana as`), a
 //! `Visibility` that is not the top card of the library to its controller
 //! (`shape:library visibility`), a permission with cast effects or a counter
@@ -30,6 +33,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): each
@@ -53,8 +57,25 @@ pub const KINDS: &[&str] = &[
 /// This lane's hooks: a static of play permissions.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
+    exempt: Some(exempt),
     ..Hooks::NONE
 };
+
+/// Whether this lane lowers the rider's operand kinds inside ability `a`
+/// (CR 611.2c): only when the whole static lowers to a granting permission.
+fn exempt(a: &Value, k: &str) -> bool {
+    matches!(
+        k,
+        "Operand::List"
+            | "Operand::Ability"
+            | "Operand::Duration"
+            | "Operand::Term[SpellEffect/AddAbilityUntil]"
+    ) && matches!(
+        ability(a),
+        Some(Ok(Ability::Static(StaticAbility { changes, .. })))
+            if matches!(changes.as_slice(), [Change::PlayFromTopGrant { .. }])
+    )
+}
 
 /// The one-entry object's key and value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -193,11 +214,13 @@ fn top(parts: &[(&str, &Value)]) -> Result<Change, Refusal> {
         return Err(shape("library visibility"));
     };
     let (node, terms) = permission(p);
+    let mut grant = None;
     if let Some(t) = terms {
-        plain_terms(t, &["cost"])?;
+        plain_terms(t, &["cost", "effects"])?;
         if t.get("cost").and_then(Value::str) != Some("Normal") {
             return Err(shape("play permission terms"));
         }
+        grant = granted(t.get("effects"))?;
     }
     if node.get("action").and_then(Value::str) != Some("CastSpell")
         || origin(node) != Some("Library")
@@ -222,11 +245,54 @@ fn top(parts: &[(&str, &Value)]) -> Result<Change, Refusal> {
             true
         }
     };
-    Ok(Change::PlayFromTop {
-        filter: Box::new(spell_filter),
-        look,
-        any_mana_type,
+    let filter = Box::new(spell_filter);
+    Ok(match grant {
+        None => Change::PlayFromTop {
+            filter,
+            look,
+            any_mana_type,
+        },
+        Some(grant) => Change::PlayFromTopGrant {
+            filter,
+            look,
+            any_mana_type,
+            grant,
+        },
     })
+}
+
+/// The keyword a permission's `effects` grant the cast spell until end of turn
+/// (CR 611.2c): exactly one `SpellEffect` `AddAbilityUntil` term whose operands
+/// are a plain keyword and the `EndOfTurn` duration. Any other effect or
+/// operand refuses by name (`shape:play permission rider`), never dropped.
+fn granted(effects: Option<&Value>) -> Result<Option<Keyword>, Refusal> {
+    let Some(list) = effects.filter(|e| !e.is_null()) else {
+        return Ok(None);
+    };
+    let bad = || shape("play permission rider");
+    let [one] = list.arr().ok_or_else(bad)? else {
+        return Err(bad());
+    };
+    let (Some("List"), [term]) = (kind(one), args(one).arr().unwrap_or(&[])) else {
+        return Err(bad());
+    };
+    let t = args(term);
+    let [what, how] = t.get("operands").and_then(Value::arr).ok_or_else(bad)? else {
+        return Err(bad());
+    };
+    let named = kind(term) == Some("Term")
+        && t.get("family").and_then(Value::str) == Some("SpellEffect")
+        && t.get("form").and_then(Value::str) == Some("AddAbilityUntil")
+        && kind(how) == Some("Duration")
+        && args(how).str() == Some("EndOfTurn")
+        && kind(what) == Some("Ability");
+    let word = args(what);
+    let keyword = kind(word) == Some("Keyword");
+    let name = kind(args(word)).and_then(Keyword::of);
+    match (named && keyword, name) {
+        (true, Some(k)) => Ok(Some(k)),
+        _ => Err(bad()),
+    }
 }
 
 /// `CastFromHandFree` or `PlayFromGraveyardPerType` from a lone permission

@@ -70,6 +70,32 @@ fn play_from_top_compiles_to_one_rule() {
     }
 }
 
+/// CR 611.2c: the granting permission is the top rule with the haste bit; any
+/// other granted keyword refuses by name.
+#[test]
+fn a_granting_top_permission_compiles_with_the_haste_bit() {
+    use gx_front::ir::keyword::Keyword;
+    let grant = |k| Change::PlayFromTopGrant {
+        filter: Box::new(creature()),
+        look: true,
+        any_mana_type: false,
+        grant: k,
+    };
+    let row = compile(you(), grant(Keyword::Haste)).expect("compiles");
+    assert_eq!(
+        row.player_rules,
+        vec![PlayerRule {
+            kind: kind::PLAY_FROM_TOP,
+            n: permit::GRANT_HASTE | permit::LOOK,
+            filter: prog(&creature()),
+        }]
+    );
+    assert_eq!(
+        compile(you(), grant(Keyword::Flying)).err(),
+        Some("engine:play permission grants keyword".to_owned())
+    );
+}
+
 /// CR 118.9, 601.3: the free cast keeps the spells it covers.
 #[test]
 fn cast_from_hand_free_compiles_to_one_rule() {

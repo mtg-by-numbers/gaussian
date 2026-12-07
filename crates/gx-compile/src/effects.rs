@@ -271,6 +271,7 @@ fn parts(
                 },
                 // M1P-0b (seam M1P): the permit, mana and small lanes build these.
                 Change::PlayFromTop { .. }
+                | Change::PlayFromTopGrant { .. }
                 | Change::CastFromHandFree(_)
                 | Change::PlayFromGraveyardPerType => {
                     return crate::routine::m1p::permit::not_built();
