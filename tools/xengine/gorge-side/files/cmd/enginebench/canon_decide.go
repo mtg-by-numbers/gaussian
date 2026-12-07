@@ -756,9 +756,23 @@ func (c *canonGame) blockers(d *decision.Decision) {
 			}
 			duty = duty || (must && any)
 		}
+		// An attacker holding fewer blockers than its floor takes the seat's
+		// next block and the seat cannot finish before it (CR 702.111b): the
+		// engine lists only that attacker's pairs then (gaussian's
+		// combat::block owed_menace), so the other pairs leave the list.
 		short := false
 		for atk, n := range assigned {
 			short = short || n < minB[atk]
+		}
+		if short {
+			kept := cands[:0]
+			for _, cd := range cands {
+				atk := d.Options[cd.idx].Attacker
+				if cd.idx >= 0 && assigned[atk] > 0 && assigned[atk] < minB[atk] {
+					kept = append(kept, cd)
+				}
+			}
+			cands = kept
 		}
 		if !duty && !short {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), idx: -1})

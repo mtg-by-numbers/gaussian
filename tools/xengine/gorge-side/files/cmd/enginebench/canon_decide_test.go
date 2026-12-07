@@ -497,6 +497,34 @@ func TestBlockersArePosedAsOnePickList(t *testing.T) {
 	}
 }
 
+// TestBlockersAfterAPickListOnlyTheOwedAttacker is the two-step walk: after the
+// first blocker takes the Menace attacker the seat owes its second blocker
+// (CR 702.111b), so the engine's next list holds that attacker's pairs only. The
+// other attacker's pairs must not stay in the list (the FDN spot run listed one
+// pair more than gaussian after a pick).
+func TestBlockersAfterAPickListOnlyTheOwedAttacker(t *testing.T) {
+	c, buf := newTestCanonGame(4)
+	c.pol[0] = &blockThenDecline{}
+	d := &decision.Decision{
+		Player: 0, Kind: decision.KBlockers,
+		Options: []decision.Option{
+			{Index: 0, Kind: "block", Obj: state.ObjID(1), Attacker: state.ObjID(3), MinBlockers: 2},
+			{Index: 1, Kind: "block", Obj: state.ObjID(2), Attacker: state.ObjID(3), MinBlockers: 2},
+			{Index: 2, Kind: "block", Obj: state.ObjID(2), Attacker: state.ObjID(4)},
+			{Index: 3, Kind: "block", Obj: state.ObjID(1), Attacker: state.ObjID(4)},
+		},
+	}
+	c.blockers(d)
+	_ = c.sink.w.Flush()
+	decs := parseCanonDecisionsWithOpts(t, buf.String())
+	if len(decs) != 1 {
+		t.Fatalf("posed %d decisions, want 1 (the owed second blocker is the only pair left, elided):\n%s", len(decs), buf.String())
+	}
+	if c.elided < 1 {
+		t.Fatalf("elided = %d, want the owed second blocker's single-pair list elided", c.elided)
+	}
+}
+
 // TestTriggerOrderOccurrencesAreConsecutive feeds three simultaneous triggers
 // of one source and places the middle one first. The canonical ORDER's x is the
 // occurrence of that source among the options the decision offers (canon grain
