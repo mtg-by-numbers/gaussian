@@ -22,6 +22,7 @@
 //! [`POT`] over its cells. An exact model ([`ModelInfo::exact`]) gives the
 //! same bits on every machine. `gx_infer::kit::check` proves all of it.
 
+use gx_encode::rows::v3::OBJ3_DIM;
 use gx_encode::view::Pending;
 use gx_encode::{Rows, Schema, SeatView};
 
@@ -249,21 +250,149 @@ pub struct Out<'a> {
     pub cells: &'a mut [i32],
 }
 
+/// Direct-mapped entity cache capacity (power of two).
+pub(crate) const OBJ_CACHE_CAP: usize = 1024;
+/// Object row width cached by [`ObjCache`] (`rows/3` object features).
+pub(crate) const OBJ_CACHE_KEY_LEN: usize = OBJ3_DIM;
+/// Model width (`d_model`) accelerated by [`ObjCache`].
+pub(crate) const OBJ_CACHE_DIM: usize = 32;
+
+/// One direct-mapped Stage 1 entity cache entry (`obj_in + k_proj + v_proj`).
+///
+/// Stores the full 72-byte input row (`key`) for 100% collision-free bit-exactness.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ObjCacheEntry {
+    /// `0` means empty; otherwise `hash | 1`.
+    pub tag: u64,
+    pub key: [u8; OBJ_CACHE_KEY_LEN],
+    pub emb: [u8; OBJ_CACHE_DIM],
+    pub k: [u8; OBJ_CACHE_DIM],
+    pub v: [u8; OBJ_CACHE_DIM],
+}
+
+impl ObjCacheEntry {
+    const EMPTY: ObjCacheEntry = ObjCacheEntry {
+        tag: 0,
+        key: [0; OBJ_CACHE_KEY_LEN],
+        emb: [0; OBJ_CACHE_DIM],
+        k: [0; OBJ_CACHE_DIM],
+        v: [0; OBJ_CACHE_DIM],
+    };
+}
+
+/// Direct-mapped cache of `attn/1` Stage 1 object projections (`d_model == 32`).
+#[derive(Clone, Debug)]
+pub(crate) struct ObjCache {
+    pub digest: Option<u64>,
+    pub hits: u64,
+    pub misses: u64,
+    pub entries: Box<[ObjCacheEntry]>,
+}
+
+impl ObjCache {
+    fn new() -> ObjCache {
+        ObjCache {
+            digest: None,
+            hits: 0,
+            misses: 0,
+            entries: vec![ObjCacheEntry::EMPTY; OBJ_CACHE_CAP].into_boxed_slice(),
+        }
+    }
+
+    pub(crate) fn ensure_digest(&mut self, digest: u64) {
+        if self.digest != Some(digest) {
+            self.clear(Some(digest));
+        }
+    }
+
+    /// Probes the cache for `row`. On hit, copies `(emb, k, v)` into the
+    /// destination slices and returns `None`; on miss, returns `Some((slot, tag))`.
+    #[inline]
+    pub(crate) fn probe(
+        &mut self,
+        row: &[u8],
+        dst_emb: &mut [u8],
+        dst_k: &mut [u8],
+        dst_v: &mut [u8],
+    ) -> Option<(u16, u64)> {
+        let h = hash_obj_row(row);
+        let tag = h | 1;
+        let slot = (h as usize) & (OBJ_CACHE_CAP - 1);
+        let entry = &self.entries[slot];
+        if entry.tag == tag && entry.key == row {
+            dst_emb.copy_from_slice(&entry.emb);
+            dst_k.copy_from_slice(&entry.k);
+            dst_v.copy_from_slice(&entry.v);
+            self.hits += 1;
+            None
+        } else {
+            self.misses += 1;
+            Some((slot as u16, tag))
+        }
+    }
+
+    #[inline]
+    pub(crate) fn store(
+        &mut self,
+        slot: u16,
+        tag: u64,
+        row: &[u8],
+        emb: &[u8],
+        k: &[u8],
+        v: &[u8],
+    ) {
+        let entry = &mut self.entries[usize::from(slot)];
+        entry.tag = tag;
+        entry.key.copy_from_slice(row);
+        entry.emb.copy_from_slice(emb);
+        entry.k.copy_from_slice(k);
+        entry.v.copy_from_slice(v);
+    }
+
+    pub(crate) fn clear(&mut self, digest: Option<u64>) {
+        for e in self.entries.iter_mut() {
+            e.tag = 0;
+        }
+        self.digest = digest;
+    }
+}
+
+/// Deterministic 64-bit hash of a 72-byte `rows/3` object row.
+#[inline]
+pub(crate) fn hash_obj_row(row: &[u8]) -> u64 {
+    debug_assert_eq!(row.len(), OBJ_CACHE_KEY_LEN);
+    let (chunks, _) = row.as_chunks::<8>();
+    let mut h: u64 = 0x517c_c1b7_2722_0a95;
+    for c in chunks {
+        let w = u64::from_le_bytes(*c);
+        h = (h ^ w).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        h ^= h >> 30;
+    }
+    h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    h ^= h >> 27;
+    h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
+    h ^ (h >> 31)
+}
+
 /// Caller-owned working memory, sized once from [`ModelInfo::scratch`]:
 /// that many `i32` cells and four times as many bytes (a net's `u8`
-/// activations).
+/// activations), plus an optional Stage 1 entity embedding cache for `attn/1`.
 #[derive(Clone, Debug, Default)]
 pub struct Scratch {
     cells: Vec<i32>,
     bytes: Vec<u8>,
+    obj_cache: Option<Box<ObjCache>>,
 }
 
 impl Scratch {
     /// Scratch for `info`'s model.
     pub fn new(info: &ModelInfo) -> Scratch {
+        let obj_cache = (info.arch == crate::attn::NAME).then(|| Box::new(ObjCache::new()));
         Scratch {
             cells: vec![0; info.scratch as usize],
             bytes: vec![0; 4 * info.scratch as usize],
+            obj_cache,
         }
     }
 
@@ -275,6 +404,39 @@ impl Scratch {
     /// Its cells and its bytes.
     pub fn parts(&mut self) -> (&mut [i32], &mut [u8]) {
         (&mut self.cells, &mut self.bytes)
+    }
+
+    /// Its cells, bytes, and optional Stage 1 entity cache.
+    pub(crate) fn parts_with_cache(&mut self) -> (&mut [i32], &mut [u8], Option<&mut ObjCache>) {
+        (
+            &mut self.cells,
+            &mut self.bytes,
+            self.obj_cache.as_deref_mut(),
+        )
+    }
+
+    /// Cumulative `(hits, misses)` of the Stage 1 entity cache (`(0, 0)` if unused).
+    pub fn cache_stats(&self) -> (u64, u64) {
+        self.obj_cache
+            .as_deref()
+            .map_or((0, 0), |c| (c.hits, c.misses))
+    }
+
+    /// Resets the Stage 1 entity cache hit/miss counters without clearing cached entries.
+    pub fn reset_cache_stats(&mut self) {
+        if let Some(c) = self.obj_cache.as_deref_mut() {
+            c.hits = 0;
+            c.misses = 0;
+        }
+    }
+
+    /// Clears all entries and counters in the Stage 1 entity cache.
+    pub fn clear_cache(&mut self) {
+        if let Some(c) = self.obj_cache.as_deref_mut() {
+            c.clear(None);
+            c.hits = 0;
+            c.misses = 0;
+        }
     }
 }
 
