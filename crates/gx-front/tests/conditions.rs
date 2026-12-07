@@ -312,3 +312,42 @@ fn investigating_once_for_each_lowers_to_a_bound_count_and_separate_creations() 
         assert!(matches!(&then[..], [Effect::CreateTokens(_)]), "{then:?}");
     }
 }
+
+/// The `Matching` inside `HAND_COUNT`, its comparison `cmp`.
+fn matching_of_hand_count(cmp: &str) -> String {
+    let prefix = r#"{"args":{"args":[{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"#;
+    let suffix = r#"],"kind":"Intersection"},"kind":"CountPlayers"}"#;
+    HAND_COUNT
+        .replace("Greater", cmp)
+        .strip_prefix(prefix)
+        .and_then(|s| s.strip_suffix(suffix))
+        .expect("the sample's shape")
+        .to_owned()
+}
+
+/// CR 603.4: "for each player who controls fewer ... than you" is a `Matching`
+/// of all players with `Less`; every such player is an opponent, so it reads
+/// as the number of opponents with fewer.
+#[test]
+fn a_count_of_players_with_fewer_lowers_to_an_expression() {
+    let fewer = format!(
+        r#"{{"args":{},"kind":"CountPlayers"}}"#,
+        matching_of_hand_count("Less")
+    );
+    let card = creature(&trigger(UPKEEP, "null", &gain(&fewer)));
+    let Some(Effect::GainLife(_, Num::Expr(e))) = leading(&card) else {
+        panic!("not an expression amount");
+    };
+    assert!(
+        matches!(*e, Expr::OpponentsWithFewer(Measure::Count(_))),
+        "{e:?}"
+    );
+    // "More" over all players is another shape: it keeps its refusal.
+    let more = format!(
+        r#"{{"args":{},"kind":"CountPlayers"}}"#,
+        matching_of_hand_count("Greater")
+    );
+    if let Some(r) = judge(&creature(&trigger(UPKEEP, "null", &gain(&more)))) {
+        assert!(r.is_err());
+    }
+}

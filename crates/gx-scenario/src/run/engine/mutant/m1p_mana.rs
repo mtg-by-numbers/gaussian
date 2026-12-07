@@ -31,6 +31,14 @@ group! {
     /// mana empties with the rest (wrong, CR 500.5, 106.4). Engine point
     /// `retain-mana-ignored` in `gx-core::control::step::pool`.
     RetainManaIgnored,
+    /// A payment of any amount offers no number: the most the payer can pay
+    /// reads as 0 (wrong, CR 107.1c). Engine point
+    /// `pay-any-offers-none` in `gx-core::exec::pay`.
+    PayAnyOffersNone,
+    /// A payment of any amount of 0 counts as paid, so its reflexive trigger
+    /// is put (wrong, CR 107.1c). Toggle `pay-any-zero-triggers` in
+    /// `gx-compile::routine::pay_any`.
+    PayAnyZeroTriggers,
     /// A real card's coloured, restricted mana carries no restriction, so a
     /// {R} for creature spells pays an instant (wrong, CR 106.6). Toggle
     /// `mana-restriction-ignored` in `gx-compile::routine::mana`.
@@ -46,6 +54,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SubtypeManaPaysNoAbility, "mana-ability-subtype-ignored"),
     (M::PotentialCountsOne, "potential-counted-adds-one"),
     (M::RetainManaIgnored, "retain-mana-ignored"),
+    (M::PayAnyOffersNone, "pay-any-offers-none"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -81,6 +90,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["unspent-red-mana-stays-while-a-retain-rule-stands"],
     ),
     (
+        M::PayAnyOffersNone,
+        &["107.1c"],
+        &["a-real-payment-of-any-amount-feeds-its-reflexive-trigger"],
+    ),
+    (
+        M::PayAnyZeroTriggers,
+        &["107.1c"],
+        &["a-real-payment-of-any-amount-feeds-its-reflexive-trigger"],
+    ),
+    (
         M::ColouredManaPaysAnySpell,
         &["106.6"],
         &["a-real-red-mana-pays-only-a-creature-spell"],
@@ -100,6 +119,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::branch",
     ),
     (M::RetainManaIgnored, "gx-core::control::step::pool"),
+    (M::PayAnyOffersNone, "gx-core::exec::pay"),
+    (M::PayAnyZeroTriggers, "gx-compile::routine::pay_any"),
     (M::ColouredManaPaysAnySpell, "gx-compile::routine::mana"),
 ];
 
@@ -109,8 +130,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::DragonManaPaysAnyDragonSpell | M::SubtypeManaPaysNoAbility => None,
         M::AnyColourManaWhiteOnly => Some("mana-any-colour-first-only"),
+        M::PayAnyZeroTriggers => Some("pay-any-zero-triggers"),
         M::ColouredManaPaysAnySpell => Some("mana-restriction-ignored"),
-        M::PotentialCountsOne | M::RetainManaIgnored => None,
+        M::PotentialCountsOne | M::RetainManaIgnored | M::PayAnyOffersNone => None,
     }
 }
 

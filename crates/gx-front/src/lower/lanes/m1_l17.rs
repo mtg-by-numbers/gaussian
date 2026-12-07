@@ -11,7 +11,9 @@
 //!   controller (a life total, or the count of a set).
 //! - "for each opponent who has more cards in hand than you": the
 //!   `CountPlayers` of the opponents intersected with the same match lowers to
-//!   [`Expr::OpponentsWithMore`].
+//!   [`Expr::OpponentsWithMore`]; "for each player who controls fewer
+//!   creatures than you" (a `Matching` of all players, `Less`) lowers to
+//!   [`Expr::OpponentsWithFewer`].
 //! - "if you control the artifact with the highest mana value or tied": a
 //!   controls reading (`flow::controls`) of at least one `Extreme` of a set lowers to
 //!   [`Cond::HighestAmong`] (the highest only, never the lowest).
@@ -96,6 +98,12 @@ fn counted(s: &ObjSet) -> Result<Filter, Refusal> {
 /// bound player `binding`'s measure and whose right side is the controller's
 /// (CR 603.4).
 fn measure(binding: &Value, cond: &Value) -> Result<Measure, Refusal> {
+    measure_by(binding, cond, Cmp::Gt)
+}
+
+/// [`measure`] for the comparison `want`: `Gt` is "has more", `Lt` "has
+/// fewer" (the bound player's side compared with the controller's).
+fn measure_by(binding: &Value, cond: &Value, want: Cmp) -> Result<Measure, Refusal> {
     let b = binding
         .int()
         .ok_or_else(|| shape("exists player binding"))?;
@@ -105,7 +113,7 @@ fn measure(binding: &Value, cond: &Value) -> Result<Measure, Refusal> {
         return Err(shape("exists player condition"));
     }
     let ta = args(t);
-    if comparison(field(ta, "comparison"))? != Cmp::Gt {
+    if comparison(field(ta, "comparison"))? != want {
         return Err(shape("exists player comparison"));
     }
     let (left, right) = (field(a, "left"), field(ta, "value"));
@@ -216,10 +224,20 @@ pub(crate) fn controls_extreme(
 /// `Matching` of "has more than you" (CR 603.4), else `None`.
 fn opponents_with_more(v: &Value) -> Answer<Num> {
     let ps = args(v);
-    let (true, Some([o, m])) = (
-        kind(v) == Some("CountPlayers") && kind(ps) == Some("Intersection"),
-        args(ps).arr(),
-    ) else {
+    if kind(v) != Some("CountPlayers") {
+        return None;
+    }
+    // "for each player who controls fewer ... than you": every player
+    // matching `Less` is an opponent, the controller never has fewer than
+    // the controller (CR 603.4).
+    if kind(ps) == Some("Matching") {
+        let a = args(ps);
+        return Some(
+            measure_by(field(a, "binding"), field(a, "condition"), Cmp::Lt)
+                .map(|m| Num::Expr(Box::new(Expr::OpponentsWithFewer(m)))),
+        );
+    }
+    let (true, Some([o, m])) = (kind(ps) == Some("Intersection"), args(ps).arr()) else {
         return None;
     };
     if !opponents(o) || kind(m) != Some("Matching") {

@@ -404,7 +404,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             format!("r{d}")
         }
         // CR 603.4: the controller against the other seats.
-        C::OpponentHasMore(m) => super::players::opponent_more(m, false, c, t)?,
+        C::OpponentHasMore(m) => super::players::opponent_more(m, false, false, c, t)?,
         C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
         // CR 726.2, 726.3, 608.2c: the seat's monarch designation, read when
         // the branch is reached; 0 for every seat with no monarch.

@@ -62,6 +62,12 @@ use gx_ir::value::Value;
 use gx_prog::delayed::PART;
 use gx_prog::filter::prop;
 
+/// The `Expr::Performed` index a reflexive trigger's body reads for what the
+/// instruction it follows performed ("that much"); `gx-front`
+/// `lower::lanes::m1_t12` writes it. No effect list is that long, so it never
+/// names an effect of the body itself.
+pub const CARRIED: u8 = u8::MAX;
+
 /// Refuses `list` (and every list nested in it) when a reflexive trigger in
 /// it is not one this module compiles: it follows the instruction it names,
 /// that instruction says whether it was performed, and its body is its own.
@@ -88,6 +94,14 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                     .filter(|_| usize::from(*after) + 1 == j)
                     .ok_or("compile:reflexive index")?;
                 performed(before)?;
+                // CR 107.1c, 603.12: "that much" is the amount the payment of
+                // any amount the trigger follows paid ([`CARRIED`]); no other
+                // instruction hands its amount over.
+                let any =
+                    matches!(before, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x));
+                if targets::reads_carried(body) && !any {
+                    return Err("compile:reflexive reads outer".into());
+                }
                 if targets::reads_outer(body) {
                     return Err("compile:reflexive reads outer".into());
                 }
@@ -226,7 +240,11 @@ pub(super) fn line(
     // Test-only wrong compile: no trigger is put.
     if !crate::toggle::on("reflexive-dropped") {
         let part = u16::try_from(part).map_err(|_| "engine:effect count")?;
-        t.lines.push(format!("REFLEX #{}", PART | part));
+        // CR 107.1b: the amount a payment of any amount paid rides in the row.
+        let carried = t.carry.take().map_or(0, |a| {
+            gx_prog::delayed::AMOUNT | u16::from(a) << gx_prog::delayed::AMOUNT_SHIFT
+        });
+        t.lines.push(format!("REFLEX #{}", PART | carried | part));
     }
     if guard {
         t.lines[at + 1] = format!("JUMP #{}", t.lines.len());
@@ -264,6 +282,14 @@ pub(super) fn step(
         return super::line(e, c, t);
     }
     match e {
+        Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x) => {
+            t.pay_any = None;
+            super::line(e, c, t)?;
+            let (k, a) = t.pay_any.take().ok_or("compile:reflexive index")?;
+            t.done = Some(k);
+            t.carry = Some(a);
+            Ok(())
+        }
         Effect::Move(s, d) => moved(s, *d, c, t),
         Effect::Discard(_) => discarded(e, c, t),
         Effect::Draw(..) => drawn(e, c, t),

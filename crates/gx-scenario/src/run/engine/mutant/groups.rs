@@ -86,7 +86,7 @@ groups! {
     m1_t2::M1T2 + HOMES + SCOPED + PLAN,
     m1_t3::M1T3 + HOMES + SCOPED + PLAN + POINTS,
     m1_t4::M1T4 + HOMES + SCOPED + PLAN + POINTS,
-    m1_t5::M1T5 + HOMES + SCOPED + PLAN,
+    m1_t5::M1T5 + HOMES + SCOPED + PLAN + POINTS,
     m1_t7::M1T7 + HOMES + SCOPED + PLAN,
     m1_t8::M1T8 + HOMES + SCOPED + PLAN,
     m1_t10::M1T10 + HOMES + SCOPED + PLAN,

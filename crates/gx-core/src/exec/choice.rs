@@ -304,6 +304,12 @@ impl Exec<'_> {
         if op == Opcode::Mode {
             crate::control::cast::mode_of(g, o)
         } else {
+            // Mutant `divided-shares-swapped`: the neighbour target's share.
+            let i = if gx_state::mutant::on("divided-shares-swapped") {
+                i ^ 1
+            } else {
+                i
+            };
             u32::from(crate::control::cast::share_of(g, o, i))
         }
     }
