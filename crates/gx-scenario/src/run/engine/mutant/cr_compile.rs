@@ -147,6 +147,16 @@ impl super::Mutation {
             // The rule-wide "until" mutants (CR 610.3, 610.3b) break a real
             // card's "exile ... until this leaves the battlefield" the same
             // way (`gx-compile::routine::until`): no return, or no guard.
+            // The rule-wide delayed mutants (CR 603.7) break a real card's
+            // "return it at the beginning of the next end step" the same way
+            // (`gx-compile::routine::m1p_delayed`): no record, or the return
+            // at once.
+            Self::Cr2Delayed(super::cr2_delayed::M::DelayedNeverMade) => {
+                Some("next-end-return-dropped")
+            }
+            Self::Cr2Delayed(super::cr2_delayed::M::DelayedRunsAtOnce) => {
+                Some("next-end-returns-at-once")
+            }
             Self::Cr2Delayed(super::cr2_delayed::M::UntilNamedMissing) => {
                 Some("until-return-dropped")
             }

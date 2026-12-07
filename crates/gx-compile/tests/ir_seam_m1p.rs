@@ -271,11 +271,13 @@ fn die_exile_this_turn_compiles() {
 /// `Effect::ReturnAtNextEndStep` (CR 603.7, 610.3).
 #[test]
 fn return_at_next_end_step_refuses() {
+    // M1P-17a: built; a return of the source (no exile before it) refuses by
+    // its own name (`tests/delayed_return.rs` holds the proof).
     let got = refusal(Effect::ReturnAtNextEndStep {
         set: this(),
         under_owner: true,
     });
-    assert_eq!(got, want("engine:m1p delayed not built"));
+    assert_eq!(got, want("compile:return at next end step"));
 }
 
 /// `Effect::PreventToObject` and its `shield::PreventToObject` (CR 615.1a):
