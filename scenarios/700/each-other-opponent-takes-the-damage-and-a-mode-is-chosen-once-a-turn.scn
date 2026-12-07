@@ -1,0 +1,113 @@
+# Four seats. A real flying Dragon (Oracle id 722e23d5-4f2a-43cd-bbd5-baf56b76e68d):
+# it triggers when Dragons its controller controls deal combat damage to an
+# opponent, offers modes not yet chosen this turn, and one mode deals 4 damage
+# to each other opponent. p1's two Dragons hit p2 and p3: one trigger fires for
+# each damaged opponent. The first trigger chooses the damage mode: the two
+# opponents other than the one it names take 4 (CR 102.3) and that one takes
+# nothing more. The second trigger cannot choose that mode again this turn
+# (CR 700.2b) and chooses another; on p1's next turn it is offered again.
+scenario each-other-opponent-takes-the-damage-and-a-mode-is-chosen-once-a-turn
+cites 700.2b 102.3
+source cr-rule 700.2b
+seats 4
+format commander
+tag modes trigger combat oracle multiplayer
+def "Brood Drake" oracle 722e23d5-4f2a-43cd-bbd5-baf56b76e68d
+def "Plain Wyrm" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+
+[setup]
+card p1 battlefield "Brood Drake" as @drake
+card p1 battlefield "Plain Wyrm" as @wyrm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @drake p2
+p1 attack @wyrm p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 35
+life p4 40
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 choose
+not-offered mode 0
+offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+not-offered mode 0
+not-offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 35
+life p4 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 31
+life p4 36
+
+# The memory is for this turn only: at p1's next combat the damage mode is
+# offered again.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @drake p4
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered mode 0
+offered mode 1
+offered mode 2
