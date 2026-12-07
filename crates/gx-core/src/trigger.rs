@@ -376,6 +376,10 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         // Engine point (CR 509.3c, 603.2): the declaration of blockers
                         // names no attacker for its group.
                         (false, 0)
+                    } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
+                        // CR 303.4, 603.2: a step row about the controller of the
+                        // enchanted object reads that object as "that creature".
+                        (false, subject::step_host(g, &e))
                     } else {
                         (false, at.subject)
                     };

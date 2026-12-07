@@ -37,7 +37,7 @@ fn card(lead: Effect) -> Card {
                     lead,
                     Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
                 ],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()

@@ -113,7 +113,7 @@ fn granted_exalted_and_flanking_compile_in_static_and_effect() {
                     changes: vec![Change::GrantKeyword(kw.clone())],
                     on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
                 })],
-                divided: None,
+                ..Default::default()
             })],
             ..Card::default()
         };

@@ -24,6 +24,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op as CeOp, Part, Program, Rel, Static, layer, layout};
 use gx_view::chars::kw;
 use gx_view::derive::PullCx;
@@ -182,8 +183,11 @@ impl Program for Book {
         }
     }
 
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            faces: true,
+            ..Features::NONE
+        }
     }
 
     fn subtypes(&self, card: u16, _face: u8) -> Subtypes {

@@ -12,6 +12,7 @@
 gx_alloc::install!();
 
 use core::sync::atomic::{AtomicUsize, Ordering};
+use gx_view::ce::part::features::Features;
 
 use gx_core::control::activate::{operand, potential};
 use gx_core::control::game::{self, Options, Setup};
@@ -257,8 +258,11 @@ impl Program for Book {
         let k = r.checked_sub(ROUTINES)?;
         self.ability_of(k / 8, (k % 8) as u8)
     }
-    fn has_flex_mana(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: true,
+            ..Features::NONE
+        }
     }
 }
 

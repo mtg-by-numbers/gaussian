@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use core::marker::PhantomData;
+use gx_view::ce::part::features::Features;
 
 use gx_compile::layout::types as ty;
 use gx_core::control::combat::operand;
@@ -351,8 +352,11 @@ impl Program for Book {
         true
     }
 
-    fn has_flex_mana(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: true,
+            ..Features::NONE
+        }
     }
 
     fn has_combat_checks(&self) -> bool {
