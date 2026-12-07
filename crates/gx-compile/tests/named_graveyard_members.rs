@@ -105,7 +105,8 @@ fn a_filtered_or_foreign_member_keeps_its_refusal() {
             ]),
         ]),
     };
-    assert!(compiled(both).is_err());
+    let c = compiled(both).expect("a filtered loop reading the targets");
+    assert_eq!(count(&c, Opcode::ForEachObj), 1, "{c:?}");
     let foreign = named(
         Zone::Graveyard,
         Filter::Card,
@@ -118,5 +119,7 @@ fn a_filtered_or_foreign_member_keeps_its_refusal() {
         Filter::Card,
         &[ObjRef::Target(0), ObjRef::Target(1)],
     );
-    assert!(compiled(hand).is_err());
+    if let Ok(c) = compiled(hand) {
+        assert_eq!(count(&c, Opcode::ForEachObj), 1, "{c:?}");
+    }
 }

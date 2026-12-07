@@ -239,4 +239,5 @@ groups! {
     eng_renown::EngRenown + HOMES + SCOPED + POINTS,
     eng_lki_host::EngLkiHost + HOMES + SCOPED + POINTS,
     eng_source_pick::EngSourcePick + HOMES + SCOPED + POINTS,
+    eng_resolving_targets::EngResolvingTargets + HOMES + SCOPED + POINTS,
 }

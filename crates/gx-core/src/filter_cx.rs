@@ -21,7 +21,7 @@ use crate::control::{Ctx, GameStore, StepError};
 
 mod read;
 pub(crate) mod regs;
-mod targets;
+pub(crate) mod targets;
 
 /// The filter context for testing `f` for a spell or ability controlled by
 /// seat `by`, whose source is `source` (an `ObjRef`, 0 for none) and whose

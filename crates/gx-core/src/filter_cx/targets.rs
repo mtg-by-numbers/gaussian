@@ -36,3 +36,26 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     Ok(())
 }
+
+/// [`fill`] for a routine's filter, as the effect applies (CR 608.2b, 608.2h):
+/// the targets of the resolving stack object `q`, read only by a filter that
+/// names one ("each other permanent than target 0", CR 115.3).
+pub(crate) fn fill_resolving<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    f: &Filter,
+    fx: &mut FilterCx,
+    q: u32,
+) {
+    if f.needs & gx_prog::filter::needs::TARGETS == 0
+        || q == 0
+        || gx_state::mutant::on("resolving-targets-unread")
+    {
+        return;
+    }
+    let chosen = cast::targets_of(g, ObjRef::from_u32(q), fx.targets.len());
+    for (to, v) in fx.targets.iter_mut().zip(chosen) {
+        if v >= SEAT_LIMIT && v != crate::exec::UNCHOSEN {
+            *to = v;
+        }
+    }
+}
