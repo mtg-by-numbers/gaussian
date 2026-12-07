@@ -51,13 +51,14 @@ pub(super) const SUBTYPE_CLASS: u8 = 64;
 
 /// The scenario's `spend-only-subtype` names, in `def` order, each once
 /// (`Program::mana_subtypes` numbers them `64 + k`).
-pub(super) fn def_subtypes(defs: &[&crate::dsl::Def]) -> Result<Vec<String>, String> {
-    let mut out: Vec<String> = Vec::new();
+pub(super) fn def_subtypes(defs: &[&crate::dsl::Def]) -> Result<Vec<(String, bool)>, String> {
+    let mut out: Vec<(String, bool)> = Vec::new();
     for d in defs {
-        if let Some(n) = &d.mana.subtype
-            && !out.iter().any(|x| x == n)
-        {
-            out.push(n.clone());
+        if let Some(n) = &d.mana.subtype {
+            let e = (n.clone(), d.mana.subtype_ability);
+            if !out.contains(&e) {
+                out.push(e);
+            }
         }
     }
     if out.len() > 64 {
@@ -67,9 +68,11 @@ pub(super) fn def_subtypes(defs: &[&crate::dsl::Def]) -> Result<Vec<String>, Str
 }
 
 /// This def's place in `def_subtypes`, when it names one.
-pub(super) fn def_subtype(d: &crate::dsl::Def, subs: &[String]) -> Option<u8> {
+pub(super) fn def_subtype(d: &crate::dsl::Def, subs: &[(String, bool)]) -> Option<u8> {
     let n = d.mana.subtype.as_ref()?;
-    let k = subs.iter().position(|x| x == n)?;
+    let k = subs
+        .iter()
+        .position(|(x, a)| x == n && *a == d.mana.subtype_ability)?;
     u8::try_from(k).ok()
 }
 

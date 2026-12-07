@@ -55,7 +55,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Ready, StepError> {
     let (slot, face, cast_as) = faces::split(arg);
     // CR 118.9, 205.2a: a static play permission's mode makes its own frame flags.
-    let (face, burn, flags) = super::origin::top_permit::begin(face, cast_as);
+    let (face, burn, flags, cast_as) = super::origin::top_permit::begin(face, cast_as);
     // CR 702.170d: a plotted card's cast (face nibble 2 under the impulse
     // mode), without paying its mana cost.
     let (face, cast_as, free) = super::origin::plot::begin(face, cast_as);

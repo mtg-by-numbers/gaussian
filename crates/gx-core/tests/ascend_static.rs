@@ -17,6 +17,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{
     Face, Filter, Op, Part, Program, Rel, Static, layer, static_cond, zone_bit,
 };
@@ -202,8 +203,11 @@ impl Program for Book {
         self.spell(routine, 0)
     }
 
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
 
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {

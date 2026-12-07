@@ -35,6 +35,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, copy_val, layer};
 
 type St = n4::Store;
@@ -144,8 +145,11 @@ impl Program for Book {
             _ => layout::NORMAL,
         }
     }
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            faces: true,
+            ..Features::NONE
+        }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
         (routine == COPY && i == 0).then_some(Part {

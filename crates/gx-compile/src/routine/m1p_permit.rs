@@ -9,6 +9,7 @@
 //! | Change | Rule | CR | State |
 //! |---|---|---|---|
 //! | `PlayFromTop { filter, look, any_mana_type }` | [`kind::PLAY_FROM_TOP`], bits [`permit::LOOK`] and [`permit::ANY_MANA`] in `n`, the filter in `filter` | 601.3, 401.5, 609.4b | built |
+//! | `PlayFromTopGrant { grant: Haste, .. }` | the same rule with bit [`permit::GRANT_HASTE`]; another keyword is `engine:play permission grants keyword` | 611.2c, 400.7 | built |
 //! | `CastFromHandFree(filter)` | [`kind::CAST_FROM_HAND_FREE`], the filter in `filter` | 118.9, 601.3 | built |
 //! | `PlayFromGraveyardPerType` | [`kind::PLAY_FROM_GRAVE_PER_TYPE`] | 305.2, 601.3, 205.2a | built |
 //!
@@ -18,6 +19,7 @@
 
 use crate::filter::{Refusal, Site, Subtypes};
 use gx_ir::change::Change;
+use gx_ir::keyword::Keyword;
 use gx_prog::player_rule::{PlayerRule, kind, permit};
 
 /// The M1P-4 lane's resolving-effect compile path: not built.
@@ -35,7 +37,10 @@ pub(crate) fn object_scope<T>() -> Result<T, Refusal> {
 pub(crate) const fn is_permit(c: &Change) -> bool {
     matches!(
         c,
-        Change::PlayFromTop { .. } | Change::CastFromHandFree(_) | Change::PlayFromGraveyardPerType
+        Change::PlayFromTop { .. }
+            | Change::PlayFromTopGrant { .. }
+            | Change::CastFromHandFree(_)
+            | Change::PlayFromGraveyardPerType
     )
 }
 
@@ -53,6 +58,25 @@ pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
                 | if *any_mana_type { permit::ANY_MANA } else { 0 },
             filter: crate::filter::compile(filter, Site::Other, st)?,
         },
+        // CR 611.2c: the haste a spell cast this way gains until end of turn.
+        // The engine builds one grant: haste (`permit::GRANT_HASTE`).
+        Change::PlayFromTopGrant {
+            filter,
+            look,
+            any_mana_type,
+            grant,
+        } => {
+            if *grant != Keyword::Haste {
+                return Err("engine:play permission grants keyword".into());
+            }
+            PlayerRule {
+                kind: kind::PLAY_FROM_TOP,
+                n: permit::GRANT_HASTE
+                    | if *look { permit::LOOK } else { 0 }
+                    | if *any_mana_type { permit::ANY_MANA } else { 0 },
+                filter: crate::filter::compile(filter, Site::Other, st)?,
+            }
+        }
         Change::CastFromHandFree(filter) => PlayerRule {
             kind: kind::CAST_FROM_HAND_FREE,
             n: 0,
