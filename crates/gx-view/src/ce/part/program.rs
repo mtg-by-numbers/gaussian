@@ -9,7 +9,11 @@
 //! keeps a default body (only `face` is required) and a line in `forward_program!`
 //! (`part/forward.rs`); `tests/program_forward.rs` reads these files to check both.
 
+pub(in crate::ce::part) mod casting;
 pub(in crate::ce::part) mod counters;
 pub(in crate::ce::part) mod levels;
+pub(in crate::ce::part) mod mana;
+pub(in crate::ce::part) mod modes;
 pub(in crate::ce::part) mod protection;
 pub(in crate::ce::part) mod repl;
+pub(in crate::ce::part) mod zones;

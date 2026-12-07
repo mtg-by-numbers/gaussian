@@ -25,6 +25,10 @@ gx_tests(
         "src/ce/part/program/protection.rs",
         "src/ce/part/program/repl.rs",
         "src/ce/part/program/counters.rs",
+        "src/ce/part/program/casting.rs",
+        "src/ce/part/program/mana.rs",
+        "src/ce/part/program/zones.rs",
+        "src/ce/part/program/modes.rs",
     ],
     # tests/incremental_oracle/keyword_dep.rs shares the layer-6 board.
     extra_srcs = {"incremental_oracle": ["tests/chars_layer6_dependency/board.rs"]},

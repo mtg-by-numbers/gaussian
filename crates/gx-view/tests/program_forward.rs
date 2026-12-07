@@ -30,6 +30,10 @@ const GROUPS: &[(&str, &str)] = &[
         "counters",
         include_str!("../src/ce/part/program/counters.rs"),
     ),
+    ("casting", include_str!("../src/ce/part/program/casting.rs")),
+    ("mana", include_str!("../src/ce/part/program/mana.rs")),
+    ("zones", include_str!("../src/ce/part/program/zones.rs")),
+    ("modes", include_str!("../src/ce/part/program/modes.rs")),
 ];
 
 /// The only `Program` methods allowed to omit a default body. Every other
