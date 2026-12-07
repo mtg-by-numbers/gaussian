@@ -45,6 +45,7 @@
 
 pub mod arm;
 pub mod clair_arm;
+mod cli;
 pub mod game;
 mod json;
 pub mod search_arm;
@@ -65,44 +66,7 @@ use stats::Estimate;
 /// Four rotations of a seed: one candidate seat each.
 const ROTATIONS: usize = N;
 
-const USAGE: &str = "\
-usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
-       pair --seats W,X,Y,Z --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
-       pair --self-check NAME --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR]
-       each form also takes [--defaults K=V;...] [--report qgap]
-
-  --candidate NAME  the arm the scores are about
-  --field NAME      the arm in the other three seats
-  --seats W,X,Y,Z   four arms, every one at every seat of each seed's deal (four
-                    rotations), each scored as a candidate; one name four times
-                    checks the pairing as --self-check does
-  --seeds A..B      the seed range, both ends included
-  --commit SHA      the commit measured; the harness runs no git
-  --cap N           decisions after which a game counts as capped (20000)
-  --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json,
-                    with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
-  --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
-  --standins true   with --lists: stand in for cards that do not compile
-  --self-check NAME run NAME against itself and check the pairing
-  --defaults K=V;.. keys every search arm reads before its own [K=V;...] block
-                    (runs/README.md, \"Search seat roles and layers\")
-  --report qgap     after the cost row, each tree arm's root Q-gap (best minus
-                    chosen), chosen visit share and Q span (report only)
-
-SETTINGS of the sequential read (report only; with --seats each arm's, the run
-stopping once every arm has a verdict), each as its flag or as its key in the
-[rule] table of --rule FILE, never both (docs/eval/README.md, \"The rule table\"):
-  --rule FILE             read the keys of FILE's [rule] table
-  --rule-read NAME        and [rule.NAME]'s over them
-";
-
-/// The usage text: the flags, then every setting's.
-fn usage() -> String {
-    format!("{USAGE}{}", seq::rule::usage())
-}
+use cli::parse;
 
 /// The parsed arguments.
 struct Args {
@@ -155,137 +119,6 @@ impl Args {
         }
         Ok(path)
     }
-}
-
-/// `A..B` or `A..=B`, both ends included.
-fn parse_seeds(text: &str) -> Result<(u64, u64), String> {
-    let (a, b) = text
-        .split_once("..")
-        .ok_or_else(|| format!("--seeds {text}: expected A..B"))?;
-    let b = b.strip_prefix('=').unwrap_or(b);
-    let a: u64 = a
-        .trim()
-        .parse()
-        .map_err(|_| format!("--seeds {text}: {a:?} is not a seed"))?;
-    let b: u64 = b
-        .trim()
-        .parse()
-        .map_err(|_| format!("--seeds {text}: {b:?} is not a seed"))?;
-    if b < a {
-        return Err(format!("--seeds {text}: B is before A"));
-    }
-    Ok((a, b))
-}
-
-/// `W,X,Y,Z`: four arm names, one per seat, none empty.
-fn parse_seats(text: &str) -> Result<[String; N], String> {
-    let names: Vec<String> = text.split(',').map(|n| n.trim().to_owned()).collect();
-    if names.iter().any(String::is_empty) {
-        return Err(format!("--seats {text}: an empty arm name"));
-    }
-    names
-        .try_into()
-        .map_err(|_| format!("--seats {text}: four arm names, one per seat"))
-}
-
-fn parse(args: &[String]) -> Result<Args, String> {
-    let mut candidate = None;
-    let mut field = None;
-    let mut seeds = None;
-    let mut cap = 20_000u64;
-    let mut out = None;
-    let mut commit = None;
-    let mut lists = None;
-    let mut self_check = None;
-    let mut standins = false;
-    let mut seats = None;
-    let mut defaults = None;
-    let mut qgap = false;
-    let mut settings = seq::rule::Given::default();
-    let mut i = 0;
-    while i < args.len() {
-        let flag = args[i].as_str();
-        let value = args
-            .get(i + 1)
-            .ok_or_else(|| format!("{flag}: a value follows"))?;
-        match flag {
-            "--candidate" => candidate = Some(value.clone()),
-            "--field" => field = Some(value.clone()),
-            "--seeds" => seeds = Some(parse_seeds(value)?),
-            "--commit" => commit = Some(value.clone()),
-            "--cap" => {
-                cap = value
-                    .parse()
-                    .map_err(|_| format!("--cap {value}: not a count"))?
-            }
-            "--out" => out = Some(PathBuf::from(value)),
-            "--defaults" => defaults = Some(value.clone()),
-            "--lists" => lists = Some(PathBuf::from(value)),
-            "--self-check" => self_check = Some(value.clone()),
-            "--seats" => seats = Some(parse_seats(value)?),
-            "--report" => match value.as_str() {
-                "qgap" => qgap = true,
-                _ => return Err(format!("--report {value}: qgap is the one report")),
-            },
-            "--standins" => {
-                standins = match value.as_str() {
-                    "true" => true,
-                    "false" => false,
-                    _ => return Err(format!("--standins {value}: true or false")),
-                }
-            }
-            other if settings.take(other, value)? => {}
-            other => return Err(format!("{other}: not an option\n{}", usage())),
-        }
-        i += 2;
-    }
-    let commit = commit.ok_or_else(|| format!("--commit SHA is required\n{}", usage()))?;
-    let seeds = seeds.ok_or_else(|| format!("--seeds A..B is required\n{}", usage()))?;
-    let read = settings.read(seeds.1 - seeds.0 + 1)?;
-    let keyed = |n: String| arm::keyed(&n, defaults.as_deref());
-    let (candidate, field) = (candidate.map(keyed), field.map(keyed));
-    let (self_check, seats) = (
-        self_check.map(keyed),
-        seats.map(|s: [String; N]| s.map(keyed)),
-    );
-    if seats.is_some() && (candidate.is_some() || field.is_some() || self_check.is_some()) {
-        return Err("--seats names every seat; no --candidate, --field or --self-check".to_owned());
-    }
-    if self_check.is_some() && (candidate.is_some() || field.is_some()) {
-        return Err(
-            "--self-check seats its arm in every seat; no --candidate or --field".to_owned(),
-        );
-    }
-    let (candidate, field) = match (&self_check, &seats) {
-        (Some(name), _) => (name.clone(), name.clone()),
-        (None, Some(_)) => (String::new(), String::new()),
-        (None, None) => (
-            candidate.ok_or_else(|| format!("--candidate NAME is required\n{}", usage()))?,
-            field.ok_or_else(|| format!("--field NAME is required\n{}", usage()))?,
-        ),
-    };
-    // `--self-check` reads no sequence: the null is its only verdict.
-    let checking = self_check.is_some();
-    Ok(Args {
-        candidate,
-        field,
-        seeds,
-        cap,
-        out,
-        commit,
-        lists,
-        self_check,
-        standins,
-        seq: if checking { None } else { read.delta },
-        bounds: if checking {
-            seq::Bounds::today(1)
-        } else {
-            read.bounds
-        },
-        rule: read.source,
-        seats,
-        qgap,
-    })
 }
 
 /// One game of the schedule, and what it scored.
