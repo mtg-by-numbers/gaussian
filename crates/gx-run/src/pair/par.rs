@@ -1,0 +1,129 @@
+//! Parallel seed execution for `pair --jobs N`.
+//!
+//! Seeds are dynamically scheduled across worker threads sharing read-only
+//! `&Policies` and `&Tables`, while results and `--train-record` buffers are
+//! merged back in exact seed order so output JSON and `.gxtrain` files are
+//! bit-for-bit identical to `--jobs 1`.
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use gx_policy::Policies;
+
+use super::game::{self, Played};
+use super::train::Trainer;
+use super::{Args, ROTATIONS, arm, record, stats};
+
+/// One game of the two-arm schedule, and what it scored.
+pub(super) struct Row {
+    pub seed: u64,
+    pub rotation: usize,
+    /// `None` when the game stalled; the reason then.
+    pub played: Option<Played>,
+    pub stalled: Option<String>,
+    /// The candidate's win share and place, 0 when it stalled.
+    pub share: f64,
+    pub place: f64,
+}
+
+/// One seed's four rotations for two-arm mode.
+pub(super) fn seed_rows(
+    policies: &Policies,
+    a: &Args,
+    t: &game::Tables,
+    seed: u64,
+    w: &mut record::Sinks,
+) -> Result<Vec<Row>, String> {
+    let mut rows = Vec::with_capacity(ROTATIONS);
+    for rotation in 0..ROTATIONS {
+        let mut arms = match &a.self_check {
+            Some(name) => arm::table(policies, name, name, rotation, &t.book, &t.facts)?,
+            None => arm::table(
+                policies,
+                &a.candidate,
+                &a.field,
+                rotation,
+                &t.book,
+                &t.facts,
+            )?,
+        };
+        match record::play(t, seed, rotation, &mut arms, a.cap, w) {
+            Ok(played) => {
+                let share = stats::shares(&played)[rotation];
+                let place = stats::places(&played)[rotation];
+                rows.push(Row {
+                    seed,
+                    rotation,
+                    played: Some(played),
+                    stalled: None,
+                    share,
+                    place,
+                });
+            }
+            Err(why) => {
+                eprintln!("pair: seed {seed} rotation {rotation}: excluded, {why}");
+                rows.push(Row {
+                    seed,
+                    rotation,
+                    played: None,
+                    stalled: Some(why),
+                    share: 0.0,
+                    place: 0.0,
+                });
+            }
+        }
+    }
+    Ok(rows)
+}
+
+type SeedOut<T> = Result<(T, Option<Trainer>), String>;
+
+/// Runs `f(seed, &mut local_sinks)` for every `seed` in `seeds.0..=seeds.1`
+/// across up to `jobs` worker threads, returning each seed's output and
+/// optional buffered [`Trainer`] in ascending seed order.
+pub(super) fn run_seeds<T: Send>(
+    seeds: (u64, u64),
+    jobs: usize,
+    train: Option<&Trainer>,
+    f: impl Fn(u64, &mut record::Sinks) -> Result<T, String> + Sync,
+) -> Result<(Vec<T>, Vec<Option<Trainer>>), String> {
+    let count = (seeds.1 - seeds.0 + 1) as usize;
+    let workers = jobs.clamp(1, count.max(1));
+    let next = AtomicUsize::new(0);
+    let slots: Vec<Mutex<Option<SeedOut<T>>>> = (0..count).map(|_| Mutex::new(None)).collect();
+
+    std::thread::scope(|sc| {
+        for _ in 0..workers {
+            let next = &next;
+            let slots = &slots;
+            let f = &f;
+            sc.spawn(move || {
+                loop {
+                    let idx = next.fetch_add(1, Ordering::Relaxed);
+                    if idx >= count {
+                        break;
+                    }
+                    let seed = seeds.0 + idx as u64;
+                    let mut local = record::Sinks {
+                        game: None,
+                        train: train.map(Trainer::buffered_like),
+                    };
+                    let res = f(seed, &mut local).map(|v| (v, local.train));
+                    *slots[idx].lock().unwrap_or_else(|e| e.into_inner()) = Some(res);
+                }
+            });
+        }
+    });
+
+    let mut outs = Vec::with_capacity(count);
+    let mut trainers = Vec::with_capacity(count);
+    for slot in slots {
+        let Some(res) = slot.into_inner().unwrap_or_else(|e| e.into_inner()) else {
+            return Err("pair --jobs: missing seed result".to_owned());
+        };
+        let (v, tr) = res?;
+        outs.push(v);
+        trainers.push(tr);
+    }
+    Ok((outs, trainers))
+}
