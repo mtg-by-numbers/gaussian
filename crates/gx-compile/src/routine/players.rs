@@ -256,12 +256,24 @@ pub(in crate::routine) fn close(head: usize, line: impl FnOnce(usize) -> String,
     }
 }
 
+/// `LT` of "theirs is more than mine" into `k`, or with `fewer` "theirs is
+/// less than mine".
+fn lt(fewer: bool, k: u8, mine: u8, theirs: u8) -> String {
+    if fewer {
+        format!("LT r{k}, r{theirs}, r{mine}")
+    } else {
+        format!("LT r{k}, r{mine}, r{theirs}")
+    }
+}
+
 /// The register holding how many opponents of the controller still in the
 /// game have more of the measure `m` than the controller (CR 603.4, 119.1),
-/// summed when `sum`, else 1 when some does and 0 when none does.
+/// summed when `sum`, else 1 when some does and 0 when none does. With
+/// `fewer` it is the opponents with less than the controller instead.
 pub(super) fn opponent_more(
     m: &Measure,
     sum: bool,
+    fewer: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
@@ -277,7 +289,7 @@ pub(super) fn opponent_more(
                 .push(format!("GET r{mine}, ctx.controller, #{}", prop::LIFE));
             let head = open(t);
             t.lines.push(format!("GET r{k}, r{s}, #{}", prop::LIFE));
-            t.lines.push(format!("LT r{k}, r{mine}, r{k}"));
+            t.lines.push(lt(fewer, k, mine, k));
             head
         }
         Measure::Count(f) => {
@@ -295,7 +307,7 @@ pub(super) fn opponent_more(
             t.lines.push(format!("EQ r{k}, r{k}, r{s}"));
             t.lines.push(format!("ADD r{n}, r{n}, r{k}"));
             close(inner, |e| format!("FOR_EACH_OBJ r{o}, {theirs}, #{e}"), t);
-            t.lines.push(format!("LT r{k}, r{mine}, r{n}"));
+            t.lines.push(lt(fewer, k, mine, n));
             head
         }
     };
