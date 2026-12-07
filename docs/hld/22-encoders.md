@@ -11,8 +11,8 @@ carries, and resolved by that name and hash before a net reads a single row.
 | schema | `gx-encode::schema` | name, version, output blocks, hidden flag; `hash()` |
 | contract | `gx-encode::encoder`, `view` | `SeatEncoder` over a `SeatView`; `HiddenEncoder` over the whole `Board` |
 | registry | `gx-encode::registry` | a value the edge builds; `register`, `lookup`, `list`, `resolve` |
-| reference | `gx-encode::rows` | `rows/1`, a plain baseline |
-| checks | `gx-encode::kit`, `gx-infer::net` | the conformance kit; the net header and its resolve |
+| reference | `gx-encode::rows` | `rows/1`, a plain baseline; `rows/2`, `rows/1` then keywords, colours and relations |
+| checks | `gx-encode::kit`, `gx-infer::net`, `gx-infer::file`, `gx-infer::kit` | the conformance kit; the net header and its resolve; `gx_infer::load`, the one net loader; the model kit |
 
 ## Rules designed here
 
@@ -44,6 +44,14 @@ old one (an unknown count, past the bound, reads as the bound), so the cost is t
 shrink alone. An option encode writes exactly the rows it returns; a reader reads that
 many.
 
+**No hashed inputs.** A seat encoder writes facts the view gives, each as a number, a bit
+set, an id or a row reference: never a hash or digest of the state, of an action or of any
+part of either. A hash is an input no reader can take apart, a net leans on it the most
+because it separates positions best, and it can carry what the seat may not know (a digest
+over a hidden card's identity distinguishes cards the redaction made equal). The kit's
+permutation catches a hash over hidden cards only when the permuted cards change it; the
+rule bans the whole kind.
+
 **A seat encodes only its own decision.** `SeatView::options(pending)` refuses a
 decision another seat answers (`NotAnswerer`, no row written): its legal list is that
 seat's, and says how many of its hidden cards are castable. It is the only way an
@@ -67,7 +75,17 @@ A slot number is a store address. A hidden card's address can say which card it 
 so objects are named only by their position in the seat's list. Seats are relative:
 0 is the viewer, then turn order.
 
-A block option also names the attacker it blocks, as a list position in the view's `Act::attacker` field only; the encoded option rows do not carry it.
+A seat view also reads, through `attacks`, `blocks`, `stack_targets` and `stack_index`, each
+attacker and what it attacks (a seat, a planeswalker or battle, or nothing once that left
+combat, CR 506.4c, 508.1b), each block (509.1a), each stack object's targets in order
+(601.2c) and an object's stack index (0 the top, 405.2).
+
+A block option also names the attacker it blocks, as a list position in `Act::attacker`;
+`rows/1`'s option row does not carry it, `rows/2`'s does (`attacker`). The relations are public
+(declared or announced to every seat) and read the store through the view's naming only;
+`tests/relations.rs` checks them against the store on real games and under the kit's
+permutation. One store fact they cannot split: the targets pool holds a target of seat 0 and
+an optional target left unchosen as the same word (`ObjRef::NONE`), so both read as seat 0.
 
 A `CHOOSE` operand means what the frame that posed the decision lists, so the view reads
 that frame's kind once per decision (`Pending::frame`) and decodes every action by it.
@@ -94,15 +112,25 @@ resolved through `gx_core::legal::operand::object_base`, shared with `gx-server`
 A schema is a name, a version, a list of blocks and one option block. A block is a
 name, a list of columns (each a name and an element kind: `Num`, `Bits`, `Id` or
 `Row`; the column count is the row width) and a row bound (`Fixed(n)` or `Max(n)`),
-so an encoder of any layout is describable. `hash()` is FNV-1a 64 over these bytes,
-integers little-endian, strings as a `u32` length then UTF-8:
+so an encoder of any layout is describable. A `Row` column carries a row reference
+(`RowRef`) naming the state block its cells index, so blocks are node types and row
+references their edges:
+
+| Row reference | A cell is | `check()` refuses |
+|---|---|---|
+| `To(block)` | -1 or a counted row of `block` | a block that is not a state block |
+| `By { by, arms }` | when the `Id` column `by` of the same row holds an arm's value, -1 or a counted row of that arm's block; any other value of `by`, no row | a `by` that is not an `Id` column of the block; no arms; a value twice |
+| `None` | not a row (every kind but `Row`) | a `Row` column with `None`; a reference on any other kind |
+
+`hash()` is FNV-1a 64 over these bytes, integers little-endian, strings as a `u32`
+length then UTF-8:
 
 <details>
-<summary>Full numbers: hashed bytes in order, 10 rows</summary>
+<summary>Full numbers: hashed bytes in order, 11 rows</summary>
 
 | # | Field | Bytes |
 |---|---|---|
-| 1 | format tag `gxenc/2\0` | 8 |
+| 1 | format tag `gxenc/3\0` | 8 |
 | 2 | `name` | 4 + len |
 | 3 | `version` | u32 |
 | 4 | `hidden` | u8, 0 or 1 |
@@ -110,16 +138,25 @@ integers little-endian, strings as a `u32` length then UTF-8:
 | 6 | per block: `name` | 4 + len |
 | 7 | per block: column count | u16 |
 | 8 | per column: `name`, `elem` | 4 + len, u8 (Num 0, Bits 1, Id 2, Row 3) |
-| 9 | per block: row mode, rows | u8 (0 fixed, 1 max), u16 |
-| 10 | the option block, as 6 to 9 | |
+| 9 | per column: row reference | u8 tag; 0 none; 1 `To`: block name; 2 `By`: `by` name, u16 arm count, per arm i32 value and block name |
+| 10 | per block: row mode, rows | u8 (0 fixed, 1 max), u16 |
+| 11 | the option block, as 6 to 10 | |
 
 </details>
 
 Test vector (`tests/schema.rs`): name `t`, version 1, one block `a` (columns `x` Num,
 `y` Bits; fixed 1), options `o` (column `c` Id; max 4), not hidden:
-`0xe34c75f96729b585`. `rows/1` at version 3 is `0x36c6c0e08873293c`. There is no
-pinned-hash escape: a changed layout, column name, column kind or column order is a
-new version and a new hash.
+`0x4bfc49487f05cb54`. `rows/1` at version 4 is `0x8f2595e0fb2ef216`; `rows/2` at version 1 is
+`0x583ee65cf6c69437`. There is no
+pinned-hash escape: a changed layout, column name, column kind, row reference or column
+order is a new version and a new hash. The one move without a version: `gxenc/3`
+added the row reference (under `gxenc/2`, `rows/1` was `0x36c6c0e08873293c` and the
+vector `0xe34c75f96729b585`), so every encoder hash moved once, before any net was
+trained, with no output cell changed; a net written against a `gxenc/2` hash is
+refused (`HashMismatch`). Version 4 then typed `rows/1`'s relative seats as row
+references, a column kind change and so a new version under the same `gxenc/3` bytes
+(version 3 was `0x9567b81ca9dcaef7`; a net written against it is refused the same way).
+`tests/row_refs.rs` hand-writes the bytes of both reference forms.
 
 ### Registry and resolve
 
@@ -128,7 +165,7 @@ new version and a new hash.
 A `Registry` is a value, never a global: the edge that owns it (a server, a search
 driver, a test) builds it and hands it on. `register_seat` and `register_hidden` refuse
 an empty name, a duplicate, a malformed schema or a hidden flag that disagrees with the
-trait, each as an error. `list` is sorted by name. `Registry::builtin()` holds `rows/1`.
+trait, each as an error. `list` is sorted by name. `Registry::builtin()` holds `rows/1` and `rows/2`.
 A downstream crate implements a trait and registers into the registry it is handed;
 `tests/conformance.rs` does exactly that with `plugin/counts`. [Writing a bot](../bot-howto.md)
 walks an outside author through it.
@@ -140,7 +177,16 @@ per fact. No card names or text; a card is its program card id. Version 2 adds t
 `face` and `mode` columns to each option row (a land's or spell's face, a cast's
 cast-as mode; 0 when the action has none), so two actions that differ only in face or
 mode are two different rows. Version 3 names every column and assigns each its own
-element kind under `gxenc/2`.
+element kind under `gxenc/2`. Under `gxenc/3` its three `Row` columns name their
+blocks: `attached` is `To(objects)`; the option `subject` and `target` are `By` their
+kind column, `seats` for kind 1 (a relative seat) and `objects` for kind 2 (a listed
+object); kinds 4 (a library card and its copy number) and 5 (a name range) are no
+row. Version 4 types every relative seat as `To(seats)`, no cell changed: `active` and
+`priority` in `game`, `seat` in `seats` (its own row), `zone_seat` (-1 for a shared
+zone), `owner` and `controller` in `objects`. A relative seat is always a `seats` row:
+the view reduces a seat mod the game's seat count (at most 8, the widest layout) and
+`seats` writes one row per seat, a seat that has left the game included (its `left`
+cell set), so no sentinel reaches these columns.
 
 <details>
 <summary>Full numbers: rows/1 blocks, 4 rows</summary>
@@ -154,6 +200,42 @@ element kind under `gxenc/2`.
 
 </details>
 
+`rows/2` (`rows::v2`, version 1, `0x583ee65cf6c69437`) is `rows/1`'s columns, each block's in its
+order and with its bound, then what `rows/1` leaves out: an object's colours and keywords,
+which decide combat, and the public relations, each written both ways. As a row reference, so
+a graph or attention model can follow it; and as a count on the row it points at, so a pooled
+model, which sums rows and cannot follow a reference, still sees it. `rows/1` stays registered,
+unchanged. Keywords are two `Bits` columns over the 02-signature keyword list (48 bits, bit
+order of `gx_view::chars::kw::NAMES`); `tests/rows2.rs` pins a digest of those names, so a
+changed list fails there and becomes a new version. Stack targets are an edge block, not a
+fixed number of target columns: a stack object has any number of targets (a run holds up to
+32), and a seat is as often a target as an object, so one row per (object, target) with a
+`By` reference holds every case and costs nothing when the stack is empty; its bound is the
+widest layout's whole targets pool (640), so it never overflows. Left out on purpose: "can
+block this attacker" counts (evasion is a rules question, not a view read), turn-local
+history, and card identity beyond `card`.
+
+<details>
+<summary>Full numbers: what rows/2 adds, 5 rows</summary>
+
+| Block | Rows | Width | Added columns |
+|---|---|---|---|
+| `seats` | max 8 | 21 | `attackers` (creatures attacking this seat itself), `targeted` (stack-target entries naming it) |
+| `objects` | max 512 | 30 | `colours` (bits W U B R G, colourless, multicoloured), `keywords` and `keywords_hi` (keyword bits 0 to 31 and 32 to 47), `attack_kind` (0 not attacking, 1 a seat, 2 a listed permanent, 3 what it attacked left combat) and `attacks` (`By` it), `blocking` (`To(objects)`: the first attacker it blocks in block order, -1 none), `blockers` (creatures blocking it), `stack_index` (0 the top, -1 off the stack), `targeted` (stack-target entries naming it) |
+| `targets` (new) | max 640 | 4 | `source` (`To(objects)`: the stack object), `index` (its target order), `kind` and `target` (`By` kind: 1 a seat, 2 a listed object, 3 an object that left or that the seat does not list) |
+| `options` | max 1,024 | 12 | `attacker` (`To(objects)`: the creature a block option blocks; -1 for every other action) |
+
+</details>
+
+The option audit, for options that name more than their row carries: a block names its
+blocker and its attacker (now both); an attack its attacker and target; a convoke or improvise
+payment its permanent and pip; an order its trigger's source. Two decisions carry their second
+object in the decision, not in any one option, and neither row writes it: a combat damage
+amount (the blocker the amount goes to, in the `CombatDamage` frame) and a target choice (the
+spell or ability choosing, on the stack). Both are a future column of the decision, not of an
+option. A choice of several objects is posed one pick at a time (a `Choose` frame's `picked`);
+the picks so far reach a row only in an open APNAP round (`status` bit 15).
+
 ### Conformance kit
 
 ![Conformance kit](img/22-conformance-kit.svg)
@@ -162,7 +244,8 @@ element kind under `gxenc/2`.
 the checking allocator (one allocation must be counted). Then, for every seat of a
 position: one whole buffer whatever it held (a fresh encode, two into garbage, one into
 a buffer carried from the previous seat), bounds (counts within each block's bound,
-every cell past a count 0, nothing past the schema), the too-small errors, the refusal
+every cell past a count 0, nothing past the schema, row references in their blocks),
+the too-small errors, the refusal
 for every seat that does not answer, one option row per legal action, the decode (each
 object an action names resolves back, through the kit's own walk of the listed zones,
 to the slot its code names; an object choice names a listed object), no allocation
@@ -177,11 +260,14 @@ shows too. A seat encoder's state and option bytes must not change. A hidden enc
 the negative control: the same permutations must change its output.
 
 `tests/conformance.rs` runs the kit at 24 sampled decisions per four-seat Commander
-game of real cards (`gx-bench::real_cmdr`'s decks), every seat, over `rows/1`, the
+game of real cards (`gx-bench::real_cmdr`'s decks), every seat, over `rows/1`, `rows/2`, the
 plug-in and the test hidden encoder. It plays seeds from 11, in order, until every
 required kind of position has been seen (the four topics `Plain`, `Target`, `Announce`
 and `StateBased`, a stack, an activation, a non-priority decision, a board of eight
 permanents), and fails naming every kind still unseen if sixteen games do not show them.
+A second test plays one game past its first departure (seed 54 loses a seat on turn 45)
+and runs the kit over `rows/1` at eight positions after it; `tests/rows2.rs` does the same for
+`rows/2` and checks every cell `rows/2` adds against the view on real games.
 
 <details>
 <summary>Full numbers: one conformance run of one game, 3 rows</summary>
@@ -204,7 +290,59 @@ to its owner: a view that shows that card's id, or reads its `chars`, fails ther
 
 `gx-infer::net::NetHeader { format, encoder, encoder_hash }` is the header contract,
 types only. `resolve(&registry, for_seat)` refuses another header format and the three
-registry refusals; `resolve_seat` returns the `SeatEncoder` a seated net encodes with.
+registry refusals; `resolve_seat` returns the `SeatEncoder` a seated net encodes with. `NET_FORMAT` is 2: the
+`gxnet/2` file (`gx-infer::file`) carries the header in its `ENC ` section, and
+`gx_infer::load(bytes, &registry, &archs)` resolves it for a seat; the hash is never optional.
+
+### Model kit
+
+`gx_infer::kit::check(&model, &schema, &more)` is to a model what the conformance kit is
+to an encoder: public test support a downstream crate runs over its own model or net
+file. It evaluates the kit's two fixed observations (`kit::fixed`) and the caller's
+(real games' rows), asking for every head, and fails with a named `kit::Check`.
+
+<details>
+<summary>The kit's checks: 7 rows</summary>
+
+| Check | What the kit does | Fails as |
+|---|---|---|
+| schema | the model's encoder name and hash equal the schema's; each observation passes `Obs::check` (one count per block, within its bound or equal to a fixed one; state cells every block at its maximum; `n` within the option bound; whole option rows, at least `n`) | `Schema`, `Obs` |
+| no allocation, clock or panic | the checking allocator is installed; every `eval` and `eval_batch` runs armed with unwinding caught; a valid observation is never refused; a clock shows as two calls that differ | `Allocator`, `Alloc`, `Panic`, `Refused` |
+| nothing past a row count | each observation again with every cell past a block's count, every option row past `n`, the output and the scratch holding garbage (two patterns): the heads' own cells (a per-seat or fixed head's all, an option head's first `n`) unchanged | `PastRows` |
+| shares sum to the pot | each `Shares` head's own cells sum to 65,536 | `Pot` |
+| seats rotate | cell `r` of a per-seat head belongs to row `r` of the `seats` block (`rows/1`: relative seat `r`, the viewer first, then turn order); for each `k` in `1..m` (`m` the block's count, at most the head's length) row `r` takes row `(r + k) mod m` whole, the `seat` column included and no other block changed, and cell `r` must equal the original's cell `(r + k) mod m`, within 1 for a `Shares` head (its remainder goes by row) | `Rotation` |
+| batch invariance | `eval_batch` of the garbage observations, in order and reversed: each row equals its observation alone | `Batch` |
+| golden digests | a net whose `GOLD` section is present: the fixed observations' outputs (every head's own cells, FNV-1a 64 over their little-endian bytes) have its two digests; `Report::gold` says whether one was checked | `Gold` |
+
+</details>
+
+The fixed observations are a format, so another language reproduces them: a fixed block
+holds its count, a bounded one `bound.div_ceil(2)` rows for observation 0 and
+`bound.div_ceil(4)` for 1 (options likewise); cells, block by block then the option rows,
+come from the LCG `x = x * 6364136223846793005 + 1442695040888963407` (wrapping, seeded
+`0x9E3779B97F4A7C15 * (k + 1)`, stepped before each cell) as `((x >> 33) % 17) - 1`, and
+cells past a count are 0. `GOLD` is an optional `gxnet/2` section (count `u16` 2, then two
+`u64`), read into `ModelInfo::gold` and checked by the kit, never at load; a file without
+it still loads, and `kit::gold(&model, &schema)` computes the digests a writer stores. The
+kit passes `Uniform` and a model registered from a test crate (`tests/kit.rs`), and fails
+planted faults by name: a read past the row counts, a batch row unlike its observation
+alone, shares one short of the pot, and a share moved to the viewer's row.
+
+### Net tools
+
+Two commands read the net track's formats for a person or a trainer outside the tree, each
+refusal printed by its Rust name. `cargo run -p gx-infer --example gxnet --` (`gx_infer::tool`):
+`inspect FILE` prints the fixed part, the section table, the header, the heads, the layers and
+`GOLD`, then whether `load` builds it (`Format(..)`, `Digest`, `Encoder(..)`, `Arch`, `Head`,
+`Shape`); `kit FILE` runs the model kit and prints each fixed observation's row counts and the
+FNV-1a 64 digests of its state cells, option cells and outputs (a failure as `kit: failed
+<Check>`), the numbers another language's reader reproduces; `uniform SEATS FILE [ENCODER]`
+writes a `Uniform` net with its `GOLD` section. `tool::run` takes the encoder and
+architecture registries, so a crate with its own wraps the same command.
+`cargo run -p gx-log --example gxgame -- inspect FILE` (`gx_log::game::inspect`) prints a
+`gxgame/1` record's identity (commit, cards, source, cap, each seat's arm and deck digest), its
+games by end, decisions, turn hashes, bytes a game and a torn tail (`Format`, `Major`,
+`Header`, `Frame(n)`).
 
 ## LLD
 
@@ -212,7 +350,7 @@ registry refusals; `resolve_seat` returns the `SeatEncoder` a seated net encodes
 |---|---|
 | read-set | slots, zone order and headers, seat records, the seat header, turn plan, commander damage; `chars` when pulled |
 | write-set | the caller's buffers only; nothing in the store |
-| cost, `rows/1` state and options | 11,292 instructions per unit, 33 objects, turn 16 (one-off, Callgrind, release; 11,619 before the zone offset table) |
+| cost, state and options | `rows/1`: 11,292 instructions per unit, 33 objects, turn 16 (one-off, Callgrind, release; 11,619 before the zone offset table). `rows/2`: 21,922 per unit at 40 objects and 5 options, turn 16 of seed 11, the view built each unit (one-off, Callgrind, release, 200 units less none), where `rows/1` is 18,901 (+16%; measured at `f450dd3dc`, the rows/2 chunk before its rebase onto `side/nets`) |
 | cost, the proposed `encode_rows` row | 13,402 before these fixes; re-measured when the row lands |
 | allocations | none: armed in the kit and the bench |
 
@@ -473,7 +611,8 @@ byte order and test vector), `tests/registry.rs` (refusals, order, resolve),
 `tests/view_fixes.rs` (a reused buffer, another seat's decision, operands by frame, on
 hand-built stores), `tests/choose_name.rs` (`Choose` kind `NAME`, one option row per
 name with its name id as `value`), `tests/conformance.rs` (the kit on real games, the plug-in path,
-a hidden object in a listed zone) and `gx-infer`
+a hidden object in a listed zone), `tests/relations.rs` (the view's relations against the
+store and under the permutation), `tests/rows2.rs` (`rows/2`'s pins and cells) and `gx-infer`
 `tests/net_header.rs` (each header refusal).
 
 ## References
