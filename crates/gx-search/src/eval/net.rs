@@ -367,6 +367,28 @@ impl Read {
         want: Heads,
     ) -> Result<usize, PriorError> {
         let inner = self.net.0;
+        if let Some(p) = p {
+            let most = self.policy.map_or(0, |(_, _, m)| m);
+            let codes = p.codes.len();
+            if codes > most {
+                return Err(PriorError::Options { n: codes, most });
+            }
+        }
+        {
+            let mut o = Out {
+                cells: &mut self.out,
+            };
+            if let Some(res) = inner.model.eval_view(v, p, want, &mut self.scratch, &mut o) {
+                let rows = res.map_err(|_| PriorError::Eval)?;
+                if let Some(p) = p {
+                    let codes = p.codes.len();
+                    if rows != codes {
+                        return Err(PriorError::Rows { rows, codes });
+                    }
+                }
+                return Ok(rows);
+            }
+        }
         let Some(Entry::Seat(enc)) = inner.reg.lookup(&inner.model.info().encoder) else {
             return Err(PriorError::Encode);
         };
@@ -377,11 +399,7 @@ impl Read {
         enc.encode(v, &mut e).map_err(|_| PriorError::Encode)?;
         let mut n = 0;
         if let Some(p) = p {
-            let most = self.policy.map_or(0, |(_, _, m)| m);
             let codes = p.codes.len();
-            if codes > most {
-                return Err(PriorError::Options { n: codes, most });
-            }
             let rows = enc
                 .encode_options(v, p, &mut self.opts)
                 .map_err(|_| PriorError::Encode)?;

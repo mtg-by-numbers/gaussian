@@ -25,6 +25,7 @@
 pub mod front;
 pub mod model;
 pub mod net;
+mod view;
 
 pub use model::Mlp;
 pub use net::{MlpArch, test_net};
@@ -181,6 +182,12 @@ pub fn seat_inputs(
     for pool in w.pools.as_chunks::<{ PLACES * EMB }>().0 {
         w.total.iter_mut().zip(pool).for_each(|(t, p)| *t += p);
     }
+    let mut game_u7 = [0u8; front::GAME.len()];
+    front::game(&at, x, &mut game_u7);
+    let mut board_u7 = [0u8; PLACES * EMB];
+    if m > 0 {
+        narrow(l, w.total, shift, &mut board_u7)?;
+    }
     for (r, row) in w
         .seat_in
         .as_chunks_mut::<SEAT_IN>()
@@ -195,8 +202,8 @@ pub fn seat_inputs(
             let own = &w.pools[id * width..(id + 1) * width];
             narrow(l, own, shift, &mut row[OWN..GAME_AT])?;
         }
-        front::game(&at, x, &mut row[GAME_AT..BOARD]);
-        narrow(l, w.total, shift, &mut row[BOARD..])?;
+        row[GAME_AT..BOARD].copy_from_slice(&game_u7);
+        row[BOARD..].copy_from_slice(&board_u7);
     }
     Ok(())
 }

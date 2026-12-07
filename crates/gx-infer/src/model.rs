@@ -22,7 +22,8 @@
 //! [`POT`] over its cells. An exact model ([`ModelInfo::exact`]) gives the
 //! same bits on every machine. `gx_infer::kit::check` proves all of it.
 
-use gx_encode::{Rows, Schema};
+use gx_encode::view::Pending;
+use gx_encode::{Rows, Schema, SeatView};
 
 /// The pot a value head shares out: the search leaf's unit
 /// (`gx_search::sim::leaf::POT`).
@@ -360,6 +361,23 @@ pub trait Model {
         xs.iter()
             .zip(outs.iter_mut())
             .try_for_each(|(x, o)| self.eval(x, want, s, o))
+    }
+
+    /// Optional fused direct evaluation from a [`SeatView`] (and optional
+    /// [`Pending`] options), bypassing intermediate `i32` [`Obs`]
+    /// materialisation. Returns `None` when the model does not support it;
+    /// when `Some(Ok(n))`, `n` is the number of option rows evaluated and
+    /// every written head in `out` is bit for bit identical to encoding with
+    /// the model's pinned encoder and calling [`Model::eval`].
+    fn eval_view(
+        &self,
+        _v: &SeatView<'_>,
+        _p: Option<&Pending<'_>>,
+        _want: Heads,
+        _s: &mut Scratch,
+        _out: &mut Out<'_>,
+    ) -> Option<Result<usize, EvalError>> {
+        None
     }
 }
 

@@ -32,9 +32,9 @@ pub const OPT_IN: usize = front::OPTION.len() + 3 * EMB + 2 * HID;
 /// Observations whose seat rows share one `gemm` a layer.
 pub const STACK: usize = 8;
 
-const SEATS: usize = front::SEATS;
-const OBJECTS: usize = ROWS_2.blocks[2].rows.max();
-const OPTIONS: usize = ROWS_2.options.rows.max();
+pub(super) const SEATS: usize = front::SEATS;
+pub(super) const OBJECTS: usize = ROWS_2.blocks[2].rows.max();
+pub(super) const OPTIONS: usize = ROWS_2.options.rows.max();
 
 /// `[bytes, cells]` of each scratch part, in order.
 const BYTES: [usize; 9] = [
@@ -94,11 +94,11 @@ pub struct Layers {
 
 /// An `mlp/1` model.
 pub struct Mlp {
-    info: ModelInfo,
-    level: Level,
-    l: Layers,
-    value: usize,
-    policy: Option<usize>,
+    pub(super) info: ModelInfo,
+    pub(super) level: Level,
+    pub(super) l: Layers,
+    pub(super) value: usize,
+    pub(super) policy: Option<usize>,
 }
 
 /// Splits `n` items off the front of `rest`.
@@ -109,32 +109,32 @@ fn take<'a, T>(rest: &mut &'a mut [T], n: usize) -> &'a mut [T] {
 }
 
 /// Ends with `Obs`: a kernel refused a shape the architecture checked.
-fn k<T>(r: Result<T, gx_simd::ShapeError>) -> Result<T, EvalError> {
+pub(super) fn k<T>(r: Result<T, gx_simd::ShapeError>) -> Result<T, EvalError> {
     r.map_err(|_| EvalError::Obs)
 }
 
 /// One call's working memory, carved from the scratch.
-struct Work<'s> {
-    feats: &'s mut [u8],
-    groups: &'s mut [u8],
-    emb: &'s mut [u8],
-    seat_in: &'s mut [u8],
-    h: &'s mut [u8],
-    trunk_in: &'s mut [u8],
-    t: &'s mut [u8],
-    opt_in: &'s mut [u8],
-    opt_h: &'s mut [u8],
-    acc: &'s mut [i32],
-    pools: &'s mut [i32],
-    total: &'s mut [i32],
-    ctx: &'s mut [i32],
-    logits: &'s mut [i32],
+pub(super) struct Work<'s> {
+    pub(super) feats: &'s mut [u8],
+    pub(super) groups: &'s mut [u8],
+    pub(super) emb: &'s mut [u8],
+    pub(super) seat_in: &'s mut [u8],
+    pub(super) h: &'s mut [u8],
+    pub(super) trunk_in: &'s mut [u8],
+    pub(super) t: &'s mut [u8],
+    pub(super) opt_in: &'s mut [u8],
+    pub(super) opt_h: &'s mut [u8],
+    pub(super) acc: &'s mut [i32],
+    pub(super) pools: &'s mut [i32],
+    pub(super) total: &'s mut [i32],
+    pub(super) ctx: &'s mut [i32],
+    pub(super) logits: &'s mut [i32],
     /// Observation `i`'s seat rows are `start[i]..start[i + 1]`.
-    start: [usize; STACK + 1],
+    pub(super) start: [usize; STACK + 1],
 }
 
 impl<'s> Work<'s> {
-    fn new(s: &'s mut Scratch) -> Work<'s> {
+    pub(super) fn new(s: &'s mut Scratch) -> Work<'s> {
         let (mut c, mut b) = s.parts();
         let [feats, groups, emb, seat_in, h, trunk_in, t, opt_in, opt_h] =
             BYTES.map(|n| take(&mut b, n));
@@ -356,7 +356,7 @@ impl Mlp {
     }
 
     /// The value head's cells: the seat rows it answers.
-    fn seats(&self) -> usize {
+    pub(super) fn seats(&self) -> usize {
         usize::from(self.info.heads[self.value].len)
     }
 }
@@ -395,5 +395,16 @@ impl Model for Mlp {
             self.run(x, want, s, o)?;
         }
         Ok(())
+    }
+
+    fn eval_view(
+        &self,
+        v: &gx_encode::SeatView<'_>,
+        p: Option<&gx_encode::view::Pending<'_>>,
+        want: Heads,
+        s: &mut Scratch,
+        out: &mut Out<'_>,
+    ) -> Option<Result<usize, EvalError>> {
+        Some(self.eval_view_impl(v, p, want, s, out))
     }
 }
