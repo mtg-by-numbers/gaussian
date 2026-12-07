@@ -48,6 +48,18 @@ pub(crate) fn fill_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     f: &Filter,
     dest: u16,
 ) {
+    if f.needs & needs::TARGETS != 0 {
+        // CR 608.2b, 115.3: the targets of the stack object the routine
+        // resolves, for a set that excludes one.
+        if let Some(d) = cx.frame(dest).filter(|d| d.kind == FrameKind::Resolve) {
+            let at = usize::from(d.at);
+            let q = cx.read(
+                at + core::mem::offset_of!(gx_state::store::d04_control_stack::FrameResolve, obj),
+                4,
+            ) as u32;
+            super::targets::fill_resolving(cx.g, f, fx, q);
+        }
+    }
     if f.needs & needs::OPERANDS == 0 || gx_state::mutant::on("fill-frame-skips-registers") {
         return;
     }

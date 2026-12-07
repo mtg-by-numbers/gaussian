@@ -6,8 +6,8 @@
 //! filter can only name an earlier one, and the context holds four
 //! ([`MAX_TARGET_REFS`]). Every other reference refuses
 //! `engine:filter same object`: a later or the same target ([`forward_ref`]),
-//! a fifth or later target, and a routine's filter, whose registers the engine
-//! does not yet read back into the context.
+//! and a fifth or later target. A routine's filter reads the targets of the
+//! resolving object (CR 608.2b), so "a land other than target 0" compiles there.
 
 use gx_ir::effect::Target;
 use gx_ir::filter::{Filter, ObjRef};
@@ -19,9 +19,9 @@ use super::{Lit, Refusal, Site};
 /// the earlier targets from the stack object at choice, at castability and on
 /// resolution (CR 601.2c, 608.2b).
 pub(super) const AT_TARGET: u16 = needs::TARGETS;
-/// The [`needs`] bits a routine site fills for this relation: none, so a
-/// routine's filter naming a target refuses.
-pub(super) const AT_ROUTINE: u16 = 0;
+/// The [`needs`] bits a routine site fills for this relation: the engine reads
+/// the resolving object's targets into the context (CR 608.2b, 115.3).
+pub(super) const AT_ROUTINE: u16 = needs::TARGETS;
 
 /// "The same object as target `i`" (`neg`: "another"): the `TARGET_REF` atom.
 pub(super) fn compile(i: u8, neg: bool, _site: Site) -> Result<Lit, Refusal> {
