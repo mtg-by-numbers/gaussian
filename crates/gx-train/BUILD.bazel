@@ -11,6 +11,8 @@ rust_library(
     # tests run gradient checks and short fits over whole nets.
     rustc_flags = ["-Copt-level=3"],
     deps = [
+        "//crates/gx-encode:gx_encode",
+        "//crates/gx-infer:gx_infer",
         "//crates/gx-simd:gx_simd",
     ],
     visibility = ["//visibility:public"],
@@ -20,6 +22,8 @@ rust_library(
 gx_tests(
     lib = ":gx_train",
     deps = [
+        "//crates/gx-encode:gx_encode",
+        "//crates/gx-infer:gx_infer",
         "//crates/gx-simd:gx_simd",
     ],
 )

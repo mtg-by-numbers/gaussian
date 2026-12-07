@@ -253,6 +253,8 @@ name = "gx-train"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+ "gx-encode",
+ "gx-infer",
  "gx-simd",
 ]
 
