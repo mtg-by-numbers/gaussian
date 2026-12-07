@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" width="860" height="360" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <rect width="860" height="360" fill="#0f172a" rx="10"/>
+  <text x="28" y="34" fill="#f8fafc" font-size="16" font-weight="700">768-Game Scaling Unlock vs. Live 100-Game Arena Reality</text>
+  <text x="28" y="54" fill="#94a3b8" font-size="12">Offline scaling unlocked S2 (0.5626 Brier) and M2-rich (0.160 pp regret), while live play exposed two sharp mechanisms</text>
+
+  <!-- Left panel: Offline OOS scaling -->
+  <rect x="24" y="72" width="398" height="264" fill="#1e293b" rx="8" stroke="#334155"/>
+  <text x="40" y="96" fill="#e2e8f0" font-size="13" font-weight="700">1. Offline OOS Policy Q-Regret (lower is better)</text>
+  <text x="40" y="114" fill="#94a3b8" font-size="11">Holdout: 64 unique iter4 games (124,848 samples)</text>
+
+  <!-- S0-cf-reg -->
+  <text x="40" y="144" fill="#cbd5e1" font-size="11">S0-cf-reg (256 uniq)</text>
+  <rect x="178" y="132" width="184" height="18" fill="#64748b" rx="3"/>
+  <text x="368" y="145" fill="#e2e8f0" font-size="11">0.174 pp</text>
+
+  <!-- S0-iter5-V0 -->
+  <text x="40" y="172" fill="#cbd5e1" font-size="11">S0-iter5-V0 (768 uniq)</text>
+  <rect x="178" y="160" width="176" height="18" fill="#38bdf8" rx="3"/>
+  <text x="360" y="173" fill="#38bdf8" font-size="11">0.172 pp</text>
+
+  <!-- S2-iter5-V0 -->
+  <text x="40" y="200" fill="#cbd5e1" font-size="11">S2-iter5-V0 (61k, V0)</text>
+  <rect x="178" y="188" width="172" height="18" fill="#818cf8" rx="3"/>
+  <text x="356" y="201" fill="#818cf8" font-size="11">0.171 pp</text>
+
+  <!-- S0-iter5-V1 -->
+  <text x="40" y="228" fill="#cbd5e1" font-size="11">S0-iter5-V1 (37k, V1)</text>
+  <rect x="178" y="216" width="152" height="18" fill="#34d399" rx="3"/>
+  <text x="336" y="229" fill="#34d399" font-size="11">0.166 pp</text>
+
+  <!-- M2-rich -->
+  <text x="40" y="256" fill="#f8fafc" font-size="11" font-weight="700">M2-rich-V7a (48k ISAB)</text>
+  <rect x="178" y="244" width="128" height="18" fill="#10b981" rx="3"/>
+  <text x="312" y="257" fill="#10b981" font-size="11" font-weight="700">0.160 pp</text>
+
+  <!-- Note box -->
+  <rect x="38" y="276" width="370" height="46" fill="#0f172a" rx="6" stroke="#334155"/>
+  <text x="48" y="294" fill="#38bdf8" font-size="11" font-weight="700">Value Brier (all / T1-12):</text>
+  <text x="48" y="311" fill="#cbd5e1" font-size="10.5">S0-cf-reg 0.5678 / 0.7285  -&gt;  S2-iter5-V0 0.5626 / 0.7218</text>
+
+  <!-- Right panel: Live 100-game max_n vs 3x base@20 -->
+  <rect x="438" y="72" width="398" height="264" fill="#1e293b" rx="8" stroke="#334155"/>
+  <text x="454" y="96" fill="#e2e8f0" font-size="13" font-weight="700">2. Live 100-Game Win Share vs 3x base@20</text>
+  <text x="454" y="114" fill="#94a3b8" font-size="11">seeds 1001..1025, 4 rotations, sims=200, worlds=4</text>
+
+  <!-- Null line 25% -->
+  <line x1="658" y1="126" x2="658" y2="270" stroke="#64748b" stroke-dasharray="4,3"/>
+  <text x="646" y="282" fill="#94a3b8" font-size="10">25% null</text>
+
+  <!-- S0-cf-reg 42% -->
+  <text x="454" y="144" fill="#cbd5e1" font-size="11">S0-cf-reg (champ)</text>
+  <rect x="572" y="132" width="144" height="18" fill="#64748b" rx="3"/>
+  <text x="722" y="145" fill="#e2e8f0" font-size="11" font-weight="600">42.0%</text>
+
+  <!-- S0-iter5-V0 38% -->
+  <text x="454" y="172" fill="#cbd5e1" font-size="11">S0-iter5-V0</text>
+  <rect x="572" y="160" width="130" height="18" fill="#38bdf8" rx="3"/>
+  <text x="708" y="173" fill="#38bdf8" font-size="11" font-weight="600">38.0%</text>
+
+  <!-- S0-iter5-V1 37% -->
+  <text x="454" y="200" fill="#cbd5e1" font-size="11">S0-iter5-V1</text>
+  <rect x="572" y="188" width="127" height="18" fill="#34d399" rx="3"/>
+  <text x="705" y="201" fill="#34d399" font-size="11" font-weight="600">37.0% (2.19 pl)</text>
+
+  <!-- S0-iter5-V7a 34% -->
+  <text x="454" y="228" fill="#cbd5e1" font-size="11">S0-iter5-V7a (crush)</text>
+  <rect x="572" y="216" width="117" height="18" fill="#f59e0b" rx="3"/>
+  <text x="695" y="229" fill="#f59e0b" font-size="11" font-weight="600">34.0% (-4 pp)</text>
+
+  <!-- S2-iter5-V7a 26% -->
+  <text x="454" y="256" fill="#cbd5e1" font-size="11">S2-iter5-V7a (crush)</text>
+  <rect x="572" y="244" width="89" height="18" fill="#ef4444" rx="3"/>
+  <text x="667" y="257" fill="#ef4444" font-size="11" font-weight="600">26.0% (-8 pp)</text>
+
+  <!-- H2H summary box -->
+  <rect x="452" y="290" width="370" height="34" fill="#0f172a" rx="6" stroke="#334155"/>
+  <text x="462" y="311" fill="#cbd5e1" font-size="10.5">H2H vs 3x S0-cf-reg: S0-iter5-V0 21.0% (2.53 pl) · V1 21.0% (2.49 pl)</text>
+</svg>
