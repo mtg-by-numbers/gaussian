@@ -45,7 +45,7 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
   target for it ran only when a diff reached `//tools/build`, so #2016 merged without
   the listing and main went red),
   `static-fixtures` (each hard and ratchet check fails its fixture),
-  `bench-regress` (the `bench` group, in the queue only: `tools/bench/regress.py` counts the gated bench rows under
+  `bench-regress` (the `bench` group, in full-mode runs only, that is the 2-hourly run on main: `tools/bench/regress.py` counts the gated bench rows under
   Callgrind and fails a row over its tolerance against
   `docs/hld/spec/bench-baseline.json`; one-sided, so a faster PR edits nothing; the
   baseline is owner-review only, `--refresh` writes a new one; `gate.mode = "report"`
@@ -56,7 +56,7 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
   Baselines in `tools/static/baseline/` are keyed by crate, file and item. Fix new
   violations in the code; never add a baseline line. A line the code no longer has
   prints `stale, remove me`: delete it in any PR.
-- **hard on the pull request check, report in the merge group**: `test-times`
+- **hard on the pull request check, report in a full-mode run**: `test-times`
   (`tools/static/test_times.py`: timed-out tests, then tests over half their Bazel timeout,
   from this run's build events). A test this run executed that took over 60% of its Bazel
   timeout fails the pull request check: split it or speed it up, and a slowdown from the pull
@@ -91,32 +91,32 @@ step that runs a tool script does the same (`eval "$(tools/toolchain.sh env)"`).
 step builds and tests the reference client on that Node; a pass is remembered in the tools cache, so
 it reruns only when the pin, the overlay or Node change.
 
-The statuses are in [`CONTRIBUTING.md` section 5](CONTRIBUTING.md#5-pull-request). The batch's check, `gate`, runs every gated bench row (instruction
-counts only, dealt over the `bench` shards; a batch that touches no benchmarked path skips them with
-the reason printed). A diff of the gate's own machinery runs every test on the `pr` check. A last job,
-`tools/ci/verdict.py`, joins the jobs into the one status: `success` only when every group ran and
-passed; a skipped group is never green.
-A push to main runs nothing, since main's head is the commit the queue just gated. Every 2 hours (and by hand, `gh workflow run gate --ref main`)
-`gate.yml` runs full mode on main's head: all four groups, every crate's tests and every gated
-bench row, with no commit status; the run's conclusion is the result (`gh run list --workflow gate
---event schedule --branch main --limit 1`), and a red one is the orchestrator's first priority. The `report` workflow (four jobs: coverage, mutants, advisories, bench; each
-capped at 10 minutes) runs every three hours on the pool `GX_REPORT_RUNS_ON` names, over the
-last three hours' changes, never cancelled; the docs site and the demo image build on
-GitHub-hosted runners. The design is
-`docs/hld/23-merge-queue.md`.
+The statuses are in [`CONTRIBUTING.md` section 5](CONTRIBUTING.md#5-pull-request).
 
-```mermaid
-flowchart LR
-  subgraph pr["pull request: status pr"]
-    direction LR
-    P1["static"] & P2["lint"] & P3["test: changed crates"] --> PV{{"verdict"}}
-  end
-  subgraph q["merge queue: status gate"]
-    direction LR
-    Q1["static"] & Q2["lint"] & Q3["test 1..K"] & Q4["bench 1..B"] --> QV{{"verdict"}}
-  end
-  pr --> q --> M["push to main: nothing"]
-```
+**How a change lands.** There is no merge queue (off by owner decision; do not propose it).
+A landing is gated twice, on different commits:
+
+1. The pull request check, status `pr`, on a non-draft pull request to main from this repository:
+   `static`, `lint` and the tests of the crates the diff touches. A diff of the gate's own
+   machinery runs every test. A last job, `tools/ci/verdict.py`, joins the jobs into the one
+   status: `success` only when every group ran and passed; a skipped group is never green.
+2. The backstop on main: every 2 hours (and by hand, `gh workflow run gate --ref main`)
+   `gate.yml` runs full mode on main's head, all four groups, every crate's tests and every
+   gated bench row (instruction counts only, dealt over the `bench` shards), with no commit
+   status; the run's conclusion is the result (`gh run list --workflow gate --event schedule
+   --branch main --limit 1`), and a red one is the orchestrator's first priority.
+
+A sweeper (operator tooling, outside this repository) merges every non-draft pull request that
+is green on its own `pr` check, every 60 seconds, and updates a pull request's branch only when
+it is `CONFLICTING`. A `pr` check that is red because of main gets `gh pr update-branch`, never
+a re-run. Open pull requests are capped at 15. A push to main runs nothing. The design and the
+unused queue machinery are in `docs/hld/23-merge-queue.md`. The `report` workflow (four jobs:
+coverage, mutants, advisories, bench; each capped at 10 minutes) runs every three hours on the
+pool `GX_REPORT_RUNS_ON` names, over the last three hours' changes, never cancelled; the docs
+site and the demo image build on GitHub-hosted runners.
+
+In short: pull request, then `pr` (static, lint, tests of the changed crates), then the sweeper
+merges it, then the full gate checks main every 2 hours.
 
 Every job has `timeout-minutes: 10`, and runs its group under `timeout --signal=TERM --kill-after=20 540`:
 on that inner deadline `gate.sh` stops its step and ends `gate: TIMEOUT <group> deadline (in step <name>)`.
@@ -125,43 +125,33 @@ repository variable, never a pull request:
 
 | Variable | Holds | Unset means |
 |---|---|---|
-| `GX_BATCH_RUNS_ON` | label list for full-mode jobs (merge group, scheduled and manual runs on main), as JSON | `["self-hosted","gaussian"]` |
+| `GX_BATCH_RUNS_ON` | label list for full-mode jobs (scheduled and manual runs on main; a merge group, unused), as JSON | `["self-hosted","gaussian"]` |
 | `GX_PR_RUNS_ON` | label list for `pr` jobs, as JSON | `["self-hosted","gaussian"]` |
 | `GX_TEST_SHARDS` | number of `test` jobs in full mode (1 to 8) | 1 |
 | `GX_PR_TEST_SHARDS` | number of `test` jobs on a pull request (1 to 8) | 1 |
 | `GX_BENCH_SHARDS` | number of `bench` jobs (1 to 8) | 1 |
 | `GX_REPORT_RUNS_ON` | label list for the `report`, `pages`, `pins` and `eval` jobs, as JSON | `GX_PR_RUNS_ON`, else `["self-hosted","gaussian"]` |
-| `QUEUE_ENGINE` | `batch` makes `verdict.py` post `gate` only on a batch commit; read by `gate.yml`'s verdict step | native (a pull request run also posts `gate`) |
-| `GX_SOLO_WAIT` | seconds a mixed merge group waits per attempt (0 to 210) | 180 |
+| `QUEUE_ENGINE` | `batch` makes `verdict.py` post `gate` only on a batch commit; read by `gate.yml`'s verdict step; unused, no queue runs | native (a pull request run also posts `gate`) |
+| `GX_SOLO_WAIT` | seconds a mixed merge group waits per attempt (0 to 210); unused, no merge group runs | 180 |
 | `GX_COVERAGE_RATCHET` | `report` or `fail` for `coverage.py ratchet` (`pins.yml`) | `report` |
 
 A runner states its core budget in `GX_JOBS`; the Bazel and Cargo steps obey it.
 GX_JOBS is the job budget for every build; scripts read it, then CARGO_BUILD_JOBS, then the default in tools/lib/jobs.sh.
 
-A pipeline change lands alone. A commit that touches `.github/**`, `tools/ci/**` or `tools/gate.sh`
-never shares a merge group with another pull request: the `plan` job of a merge-group run
-(`tools/ci/solo.py`) reads the group's commits that main does not hold yet, and when a pipeline
-change sits beside another commit it waits for the ones ahead to merge (`GX_SOLO_WAIT` seconds,
-then one re-run by `retry.yml`). A group still mixed after that fails with `gate: FAIL solo ...`:
-the queue removes the entry and rebuilds the ones behind. A pipeline pull request on its own
-passes at once; queue it when the queue is short.
+The merge-group machinery is kept but unused: `gate.yml` still has a `merge_group` trigger (with
+`tools/ci/solo.py`, which made a pipeline change that touches `.github/**`, `tools/ci/**` or
+`tools/gate.sh` wait to land alone), and `culprit.yml` (`tools/ci/culprit.py`) still reports a
+failed merge-group run. The ruleset `main: merge queue` is disabled, so no merge group is
+created and none of it runs; see the "kept, unused" table in `docs/hld/23-merge-queue.md`.
 
 A timeout is not a red test: when every failed step or test only timed out (exit 124,
 137 or 143, or Bazel's `TIMEOUT`), the group goes on and ends `gate: TIMEOUT <what>`, listed
 in the job summary and at the top of the `test-times` report; any other failure still ends
 it `gate: FAIL`. `retry.yml` re-runs a gate run's failed jobs once when no failed job's log
 holds `gate: FAIL`: a job that ended `gate: TIMEOUT` or with no verdict at all (killed, its
-runner lost), in a merge-queue run too (the `gate` status stays pending meanwhile; a second
-timeout fails it). Never a `gate: FAIL`, a second attempt or a run a newer push replaced
+runner lost), in the backstop run and the `pr` check alike (a second timeout fails it). Never a `gate: FAIL`, a second attempt or a run a newer push replaced
 (`tools/ci/retry_decide.py` decides and writes its reason to the job summary). Drain a runner
 before restarting it.
-
-A failed merge-group run reports itself (`.github/workflows/culprit.yml`, `tools/ci/culprit.py`):
-the failing tests from the job logs, one `ready` issue per distinct test (found again by a marker,
-so a repeat is a comment), and a comment on the pull request the group was built for. The queue's
-groups are cumulative, so the first group that fails with every group ahead green names its own
-pull request; the report says `culprit`, `behind` (a group ahead failed first) or `suspect` (a
-group ahead has no result). It only reads runs and writes issues: the queue removes the entry.
 
 ## Run
 
@@ -226,7 +216,7 @@ naming each protected file it refuses, and the pins bot's `bot/pins` may change 
 A pull request that touches a path the gated bench rows read (the crates `gx-bench` builds, the generator's
 inputs and the layout and spec TOMLs; `python3 tools/ci/benched.py --list`) needs the label `benched=true`: the
 pull request set skips the bench, so `tools/ci/benched.py` fails the `benched` step of the `pr` check without
-it (`bot/pins` is exempt; the merge group and main run the bench itself). Run `tools/gate.sh --group bench` on
+it (`bot/pins` is exempt; the 2-hourly run on main runs the bench itself). Run `tools/gate.sh --group bench` on
 the head, paste the rows over +0.1% (or "all <= +0.1%") into the pull request body, add the label and re-run
 the failed job; labels are read live.
 

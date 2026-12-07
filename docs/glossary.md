@@ -487,7 +487,7 @@ Terms of the bot policy, deterministic seeding, view mode and cross-engine parit
 
 ## Landing
 
-Terms of the merge queue docs: how a change reaches main.
+Terms of the landing docs: how a change reaches main (the `pr` check, the sweeper, the 2-hourly gate on main; the merge queue is not in use).
 
 <details>
 <summary>Landing terms: 9 rows</summary>
@@ -497,10 +497,10 @@ Terms of the merge queue docs: how a change reaches main.
 | **gate** | The checks a change passes before it reaches main, run by `tools/gate.sh`. | CI, the build | [23](hld/23-merge-queue.md) |
 | **gate group** | One part of the gate that runs as one job: `static`, `lint`, `test`, `bench`. | stage, tier | [23](hld/23-merge-queue.md) |
 | **shard (of a gate group)** | One of the K jobs a gate group is split into; the shards are disjoint and cover the group. | slice, part | [23](hld/23-merge-queue.md) |
-| **queue batch** | The pull requests the merge queue tests together on one branch and merges together. | batch (alone, where an event batch could be meant), train | [23](hld/23-merge-queue.md) |
+| **queue batch** | Earlier design, not in use: the pull requests the merge queue would test together on one branch and merge together. | batch (alone, where an event batch could be meant), train | [23](hld/23-merge-queue.md) |
 | **pr check** | A pull request's own short run of the gate: `static`, `lint` and the tests of the crates it touches. | precheck, fast gate | [23](hld/23-merge-queue.md) |
-| **verdict** | The one status a gate run posts from all its groups: `pr` on a pull request, `gate` on a queue batch. | result, summary check | [23](hld/23-merge-queue.md) |
-| **culprit** | The pull request a split finds to have made a queue batch red. | offender, bad unit | [23](hld/23-merge-queue.md) |
+| **verdict** | The one status a gate run posts from all its groups: `pr` on a pull request (the 2-hourly run on main posts none; its conclusion is the result). | result, summary check | [23](hld/23-merge-queue.md) |
+| **culprit** | Earlier design, not in use: the pull request a split finds to have made a queue batch red. | offender, bad unit | [23](hld/23-merge-queue.md) |
 | **intersection (of pull requests)** | Two pull requests intersect when landing one can change the other's result; graded textual, shared file or shared crate. | conflict (alone: that is the textual grade only) | [23](hld/23-merge-queue.md) |
 | **runner pool** | The runners one kind of job may use, named by a repository variable. | fleet, runner group | [23](hld/23-merge-queue.md) |
 
