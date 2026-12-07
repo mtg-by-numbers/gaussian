@@ -1,0 +1,43 @@
+# The same real card (by Oracle id; the name here is invented): the fourth page
+# counter makes the state trigger pend (CR 603.8). In response the source is
+# exiled by another effect, so the trigger's own "exile it" moves nothing, and
+# "if you do" is false: no life is gained.
+scenario a-state-trigger-whose-source-left-in-response-gains-nothing
+cites 400.7
+source cr-rule 400.7
+seats 4
+format duel
+tag trigger state oracle
+def "Paper Archive" oracle 800fb917-8898-4eba-9f94-aec6e9d75236
+
+[setup]
+card p1 battlefield "Paper Archive" counter page 3 as @archive
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @archive page 1
+p1 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 op EXILE @archive
+
+[expect]
+zone @archive exile
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 20

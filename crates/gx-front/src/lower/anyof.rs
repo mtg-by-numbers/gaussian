@@ -215,6 +215,8 @@ fn class(e: &TriggerEvent) -> Class {
         // CR 603.9, 603.10b: each its own occurrence.
         T::PlayerLoses(_) => Class::Other(20),
         T::PhasesOut(_) => Class::Other(21),
+        // CR 603.2: a permanent becoming a target is its own occurrence.
+        T::BecomesTarget { .. } => Class::Other(22),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),

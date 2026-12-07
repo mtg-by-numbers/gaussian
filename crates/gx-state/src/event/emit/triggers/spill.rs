@@ -156,19 +156,25 @@ pub fn lki_row_facts(l: &Lki, spill: &[LkiSpill]) -> Option<u64> {
 pub fn lki_row_counter(l: &Lki, spill: &[LkiSpill], id: u8) -> u32 {
     let mut at = chain_head(l);
     let mut steps = 0usize;
+    // Kind 0 is the operand "of every kind" (CR 122.1): the cells' total.
+    let all = id == 0;
+    let mut total = 0u32;
     while let Some(e) = spill.get(usize::from(at)).filter(|_| steps <= spill.len()) {
         if e.kind == lki_spill_kind::COUNTERS {
             for pair in e.items.as_chunks::<2>().0.iter().take(usize::from(e.count)) {
                 let cell = u32::from(pair[0]) | u32::from(pair[1]) << 16;
-                if cell != 0 && cell & 0xff == u32::from(id) {
-                    return cell >> 8;
+                if cell != 0 && (all || cell & 0xff == u32::from(id)) {
+                    if !all {
+                        return cell >> 8;
+                    }
+                    total = total.saturating_add(cell >> 8);
                 }
             }
         }
         at = e.next;
         steps += 1;
     }
-    0
+    total
 }
 
 /// Spill entries a fresh row needs for facts word `facts` and `ncells`

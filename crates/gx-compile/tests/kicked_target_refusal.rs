@@ -33,7 +33,11 @@ fn spell(targets: Vec<Target>, effects: Vec<Effect>) -> Card {
     Card {
         types: vec![CardType::Sorcery],
         cost: cost(),
-        abilities: vec![Ability::Spell(Body { targets, effects })],
+        abilities: vec![Ability::Spell(Body {
+            targets,
+            effects,
+            divided: None,
+        })],
         ..Card::default()
     }
 }

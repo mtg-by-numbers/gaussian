@@ -129,8 +129,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PutCounterDropped,
-        &["702.93", "702.93a", "702.79", "702.79a"],
-        &["a-real-undying-creature-returns-once-with-a-counter", "a-real-persist-creature-returns-once-with-a-counter"],
+        &["702.93", "702.93a", "702.79", "702.79a", "122.6"],
+        &[
+            "a-real-undying-creature-returns-once-with-a-counter",
+            "a-real-persist-creature-returns-once-with-a-counter",
+            "a-graveyard-ability-costs-less-if-an-opponent-controls-four-nonbasic-lands",
+        ],
     ),
     (
         M::OwnCastStackRowUnlisted,

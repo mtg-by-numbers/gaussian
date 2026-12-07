@@ -123,6 +123,10 @@ pub mod condition {
     pub const NO_CREATURES: u16 = 2;
     /// "The stack is empty" (a state, CR 603.8): the stack, and no `ZONE`.
     pub const STACK_EMPTY: u16 = 3;
+    /// A program state trigger's own condition (CR 603.8): the row's
+    /// `Program::trigger_cond`, read by `gx-core::trigger::check_state`. It
+    /// declares no read-set, so it is never gated by the state stamp.
+    pub const PROGRAM: u16 = 4;
 
     /// The facets condition `c` reads (08 "Algorithms"), for the state
     /// check's stamp ([`super::state_seen`]); `None` for a code with no
@@ -251,6 +255,30 @@ fn prevented_kind() -> EventKind {
 /// for an event out of the battlefield (CR 603.10a) and [`filter::PROGRAM`]
 /// so the observe step tests the subject with the program's row.
 pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
+    if t.on == On::State {
+        return (state_entry(t, source), 0);
+    }
+    event_entry(t, source)
+}
+
+/// The entry of state trigger `t` (CR 603.8): it hears no event, so it is
+/// live and in no bucket, and `check_state` tests its row's own condition.
+fn state_entry(t: &Trigger<'_>, source: u32) -> TrigEntry {
+    TrigEntry {
+        source,
+        ability: t.effect.routine,
+        subject_filter: filter::PROGRAM,
+        condition: condition::PROGRAM,
+        kind: NO_KIND,
+        qualifier: 0,
+        zones: 0,
+        flags: flags::STATE,
+        row: NIL,
+    }
+}
+
+/// The entry of an event trigger `t`, and its zone-move classes.
+fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
     // runs at once, with the mana type it needs produced as its qualifier.
@@ -309,9 +337,13 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::PhasesOut => (EventKind::PhaseOut, 0),
             // CR 615.13: a prevention effect applied to one source's damage.
             On::DamagePrevented => (prevented_kind(), 0),
-            On::ManifestDread | On::RingTempts | On::Unblocked | On::BlockersDeclared => {
-                (EventKind::Act, 0)
-            }
+            // Returned above: a state trigger has no event.
+            On::State
+            | On::ManifestDread
+            | On::RingTempts
+            | On::Unblocked
+            | On::BlockersDeclared
+            | On::BecomesTarget => (EventKind::Act, 0),
         }
     };
     let mut f = if t.on.looks_back() {

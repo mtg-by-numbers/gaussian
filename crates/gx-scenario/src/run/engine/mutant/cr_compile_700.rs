@@ -28,6 +28,9 @@ group! {
     /// "A creature you controlled left the battlefield this turn" reads any
     /// permanent's departure (wrong, CR 400.7).
     CreatureLeftAnyPermanent,
+    /// "A creature died under your control this turn" reads every seat's
+    /// creature deaths (wrong, CR 700.4).
+    CreatureDiedAnyControl,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -63,6 +66,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-puts-a-flying-counter-on-its-target"],
     ),
     (M::CreatureLeftAnyPermanent, &["701.8a"], &["a-real-lesson-counts-only-a-creature-you-controlled-leaving"]),
+    (
+        M::CreatureDiedAnyControl,
+        &["603.4"],
+        &["an-end-step-trigger-reads-only-a-creature-that-died-under-your-control"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -73,6 +81,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlainCountersShareOneId, "gx-compile::routine::counter"),
     (M::KeywordCountersPlain, "gx-compile::routine::counter"),
     (M::CreatureLeftAnyPermanent, "gx-front::lower::lanes::sb_draws"),
+    (M::CreatureDiedAnyControl, "gx-front::lower::lanes::m1p_history"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -84,5 +93,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PlainCountersShareOneId => "plain-counters-share-one-id",
         M::KeywordCountersPlain => "keyword-counters-plain",
         M::CreatureLeftAnyPermanent => "creature-left-any-permanent",
+        M::CreatureDiedAnyControl => "creature-died-under-any-control",
     }
 }

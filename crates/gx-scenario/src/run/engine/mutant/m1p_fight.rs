@@ -10,6 +10,9 @@ group! {
     /// "Choose one that hasn't been chosen" compiles with no mode memory:
     /// a mode chosen before is offered again (wrong, CR 700.2b).
     UnchosenModesForgotten,
+    /// "Each opponent other than that player" compiles with no skip of the
+    /// named seat: the damaged player takes the damage too (wrong, CR 102.3).
+    OtherOpponentsIncludeNamed,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -18,22 +21,33 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::UnchosenModesForgotten,
-    &["700.2b"],
-    &["a-mode-chosen-before-is-not-offered-again"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::UnchosenModesForgotten,
+        &["700.2b"],
+        &["a-mode-chosen-before-is-not-offered-again"],
+    ),
+    (
+        M::OtherOpponentsIncludeNamed,
+        &["102.3"],
+        &["each-other-opponent-takes-the-damage-and-a-mode-is-chosen-once-a-turn"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::UnchosenModesForgotten,
-    "gx-compile::routine::m1p_fight",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (
+        M::UnchosenModesForgotten,
+        "gx-compile::routine::m1p_fight",
+    ),
+    (M::OtherOpponentsIncludeNamed, "gx-compile::routine::seats"),
+];
 
 /// The wrong-compile toggle each turns on in `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::UnchosenModesForgotten => "unchosen-modes-forgotten",
+        M::OtherOpponentsIncludeNamed => "other-opponents-include-named",
     }
 }
 

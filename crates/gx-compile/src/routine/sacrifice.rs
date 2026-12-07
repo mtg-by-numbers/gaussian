@@ -136,7 +136,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 };
                 each_obj(set, t.batched, true, t, c, |o| format!("MOVE {o}, #3, #2"))
             }
-            PlayerSet::One(_) | PlayerSet::Opponents(_) => Err("engine:sacrifice players".into()),
+            _ => Err("engine:sacrifice players".into()),
         };
     }
     if t.batched {
@@ -189,7 +189,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 seat
             }
         }
-        PlayerSet::Opponents(_) => return Err("engine:sacrifice players".into()),
+        _ => return Err("engine:sacrifice players".into()),
     };
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     let one = count == 1 && matches!(players, PlayerSet::One(_));

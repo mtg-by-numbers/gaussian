@@ -57,6 +57,10 @@ group! {
     /// ability, so it is offered from the hand and not from the graveyard
     /// (wrong, CR 113.6b).
     YardAbilityFromHand,
+    /// A static that works from its owner's graveyard is compiled as an
+    /// ordinary one, so it works from the battlefield alone and a card in the
+    /// graveyard grants nothing (wrong, CR 113.6b, 604.2).
+    YardStaticOnBattlefield,
     /// Cards a player chooses from their own graveyard are chosen from their
     /// hand instead (wrong, CR 608.2d, 400.3).
     ChosenCardsFromHand,
@@ -178,6 +182,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["a-real-graveyard-ability-works-only-from-its-owners-graveyard"],
 ),
 (
+    M::YardStaticOnBattlefield,
+    &["113.6b"],
+    &["a-real-graveyard-static-works-only-from-its-owners-graveyard"],
+),
+(
     M::ChosenCardsFromHand,
     &["601.2c"],
     &["a-real-target-player-exiles-a-card-of-their-own-graveyard"],
@@ -242,6 +251,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::ChosenColourIsWhite, "gx-compile::routine::choose_among"),
     (M::GrantedProtectionColourless, "gx-compile::layout::keyword"),
     (M::YardAbilityFromHand, "gx-compile::cycling"),
+    (M::YardStaticOnBattlefield, "gx-compile::cycling"),
     (M::ChosenCardsFromHand, "gx-compile::routine::put_from_hand"),
     (M::ChosenCardsCountOne, "gx-compile::routine::put_from_hand"),
     (M::CreatedTokenAttachDropped, "gx-front::lower::lanes::m1_t15"),
@@ -274,6 +284,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenColourIsWhite => "chosen-colour-is-white",
         M::GrantedProtectionColourless => "granted-protection-colourless",
         M::YardAbilityFromHand => "yard-ability-from-hand",
+        M::YardStaticOnBattlefield => "yard-static-on-battlefield",
         M::ChosenCardsFromHand => "chosen-cards-from-hand",
         M::ChosenCardsCountOne => "chosen-cards-count-one",
         M::CreatedTokenAttachDropped => "created-token-attach-dropped",

@@ -1,0 +1,130 @@
+# "Whenever a Dragon you control becomes the target of a spell or ability an
+# opponent controls, this deals 3 damage to that player" (CR 603.2, 115.1,
+# 601.2c): an opponent's spell or ability that targets the Dragon triggers it
+# once the spell is cast or the ability activated, and the player dealt the
+# damage is the controller of that spell or ability. The Dragon's own
+# controller targeting it triggers nothing, and a spell with two Dragons among
+# its targets triggers once for each.
+scenario a-permanent-that-becomes-a-target-triggers-its-watcher
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger target
+def "Stand-in Wyrm" creature 3/3 triggered targeted-by-opponent from "creature you-control" "LOSE_LIFE ctx.event_a, #3; RET"
+def "Field Hound" creature 2/2
+def "Swell Drain" instant cost {0} target creature does "GAIN_LIFE ctx.controller, #1; RET"
+def "Twin Drain" instant cost {0} target creature target creature where another-target-0 does "GAIN_LIFE ctx.controller, #1; RET"
+def "Spark Adept" creature 1/4 activated {1} "GAIN_LIFE ctx.controller, #1; RET" target creature
+
+[setup]
+card p1 battlefield "Stand-in Wyrm" as @wyrm
+card p1 battlefield "Field Hound" as @wyrm2
+card p1 hand "Swell Drain" as @mine
+card p2 hand "Swell Drain" as @theirs
+card p2 hand "Twin Drain" as @twin
+card p2 hand "Swell Drain" as @late
+card p2 battlefield "Spark Adept" as @adept
+mana p2 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The controller's own spell on a Dragon triggers nothing.
+[actions]
+p1 cast @mine target @wyrm
+
+[expect]
+count p1 stack 1
+life p1 20
+life p2 20
+
+# An opponent's spell on a Dragon triggers it: the trigger is on the stack
+# above the spell, and its damage goes to the spell's controller.
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @mine graveyard
+
+[actions]
+p1 pass
+
+[expect]
+castable @theirs
+
+[actions]
+p2 cast @theirs target @wyrm
+p2 pass
+p1 pass
+
+[expect]
+life p2 17
+life p1 21
+zone @theirs stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @theirs graveyard
+life p2 18
+
+# An opponent's activated ability on a Dragon triggers it too.
+[actions]
+p1 pass
+p2 activate @adept target @wyrm
+p2 pass
+p1 pass
+
+[expect]
+life p2 15
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+
+# One spell that targets both permanents triggers once for each.
+[actions]
+p1 pass
+p2 cast @twin target @wyrm target @wyrm2
+
+[expect]
+decision p1 trigger-order
+events TriggerPend 4
+
+[actions]
+p1 order 0
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 11
+
+# The spell is countered before the trigger resolves: the damage still goes to
+# its controller (CR 603.2, 608.2h).
+[actions]
+p1 pass
+p2 cast @late target @wyrm
+p2 pass
+p1 op COUNTER @late
+
+[expect]
+zone @late graveyard
+
+[actions]
+p1 pass
+
+[expect]
+life p2 8
+

@@ -26,6 +26,7 @@ fn body(e: Effect) -> Body {
     Body {
         targets: Vec::new(),
         effects: vec![e],
+        divided: None,
     }
 }
 

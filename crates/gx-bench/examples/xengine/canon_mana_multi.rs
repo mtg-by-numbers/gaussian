@@ -76,6 +76,11 @@ impl SlotYield {
         self.n += 1;
     }
 
+    /// Whether every noted ability proved one yield.
+    pub(super) const fn all_proved(&self) -> bool {
+        self.all && self.n > 0
+    }
+
     /// Whether the plan reads this source from its proved yields, not as the
     /// one unit each ability guarantees.
     pub(super) const fn proved(&self) -> bool {
