@@ -8,6 +8,7 @@
 //! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` | `ObjSet::Moved(i)` | 610.3a |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
+//! | `Transition { phase: Before or After, result: r }` over a `Discard`, bare or in a `Matching { filter, .. }` | `ObjSet::Moved(i)`, or `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.9a |
 //! | `Performed(r)` of a life loss, a life gain or a draw | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
 //! | `CountManaSymbols { colors, permanents you control }` | `Expr::Devotion(mask)`, bits W U B R G | 700.5 |
 //!
@@ -209,7 +210,7 @@ fn yours(objects: &Value) -> bool {
 fn milled(v: &Value) -> Result<ObjSet, Refusal> {
     let a = args(v);
     let t = a.get("objects").unwrap_or(&Value::Null);
-    if t.get(EFFECT).is_none() || args(t).get("phase").and_then(Value::str) != Some("After") {
+    if t.get(EFFECT).is_none() {
         return Err(shape("this way source"));
     }
     let f = crate::lower::filter::filter(a.get("filter").unwrap_or(&Value::Null))?;
@@ -473,23 +474,27 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     Ok(Some(with(t, EFFECT, Value::Int(idx))))
 }
 
-/// `n` when it is a `Transition` (or `Matching` over one) of the "after" phase
-/// naming an earlier `Mill`: the same node with the mill's effect index marked
-/// (a `Matching` keeps its filter since a mill has none to imply it, CR 701.17a).
+/// `n` when it is a `Transition` (or `Matching` over one) naming an earlier
+/// `Mill` (the "after" phase) or `Discard` (either phase): the same node with
+/// the mover's effect index marked (a `Matching` keeps its filter since a mill
+/// or a discard has none to imply it, CR 701.17a, 701.9a).
 fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let (wrapped, t) = match kind(n) {
         Some("Matching") => (true, args(n).get("objects").unwrap_or(&Value::Null)),
         Some("Transition") => (false, n),
         _ => return Ok(None),
     };
+    // A mill is read after it (CR 701.17a); a discard in either phase, the
+    // release writes both (CR 701.9a, 400.7j).
     let after = args(t).get("phase").and_then(Value::str) == Some("After");
-    if kind(t) != Some("Transition") || !after || t.get(EFFECT).is_some() {
+    if kind(t) != Some("Transition") || t.get(EFFECT).is_some() {
         return Ok(None);
     }
     let Some(r) = args(t).get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some((idx, _)) = mover(ins, j, r, &["Mill"])? else {
+    let kinds: &[&str] = if after { &["Mill", "Discard"] } else { &["Discard"] };
+    let Some((idx, _)) = mover(ins, j, r, kinds)? else {
         return Ok(None);
     };
     let marked = with(t, EFFECT, Value::Int(idx));

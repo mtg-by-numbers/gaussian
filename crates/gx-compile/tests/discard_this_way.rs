@@ -1,0 +1,121 @@
+//! Compiling a discard whose cards a later instruction reads (CR 701.9a,
+//! 608.2c, 400.7j): the discarding player's pick goes to a set register, and
+//! one `MOVE_SET` of cause discard puts it into the graveyard, so `Moved(i)`
+//! and `MovedWhere(i, f)` read what was discarded. The same events as a plain
+//! `DISCARD`: one move of cause discard for each card.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::{self, assemble_text};
+use gx_ir::discard::Discard;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::value::Value;
+
+fn discard(players: PlayerSet, count: Value) -> Effect {
+    Effect::Discard(Box::new(Discard::Cards {
+        players,
+        count,
+        random: false,
+    }))
+}
+
+fn body(effects: Vec<Effect>) -> Body {
+    Body {
+        effects,
+        ..Default::default()
+    }
+}
+
+fn you() -> PlayerSet {
+    PlayerSet::One(PlayerRef::You)
+}
+
+fn draw(count: Value) -> Effect {
+    Effect::Draw(you(), count)
+}
+
+fn assert_ops(b: &Body, expect: &str) {
+    let want = assemble_text(&format!("{expect}\nRET")).expect("expected text assembles");
+    let c = routine::compile(b, &Subtypes::default()).expect("compiles");
+    assert_eq!(format!("{:?}", c.ops), format!("{want:?}"), "{expect}");
+}
+
+fn refusal(b: &Body) -> String {
+    routine::compile(b, &Subtypes::default()).expect_err("refuses")
+}
+
+fn count(s: ObjSet) -> Value {
+    Value::Count(Box::new(s))
+}
+
+/// "Discard two cards, then draw as many cards as you discarded this way".
+#[test]
+fn a_discard_that_a_count_reads_leaves_its_cards_in_a_set() {
+    let b = body(vec![
+        discard(you(), Value::Fixed(2)),
+        draw(count(ObjSet::Moved(0))),
+    ]);
+    assert_ops(
+        &b,
+        "ADD r0, ctx.controller, #512\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #3, #4\nCOUNT_SET r1, s0, #0\nDRAW ctx.controller, r1",
+    );
+}
+
+/// The same discard with no later read stays the plain op (no cost change).
+#[test]
+fn a_discard_nobody_reads_is_the_plain_op() {
+    let b = body(vec![discard(you(), Value::Fixed(2)), draw(Value::Fixed(2))]);
+    assert_ops(
+        &b,
+        "DISCARD ctx.controller, #2, #0\nDRAW ctx.controller, #2",
+    );
+}
+
+/// "For each land card discarded this way": the count tests the filter over the set.
+#[test]
+fn a_filtered_count_reads_the_set() {
+    let lands = Filter::Type(CardType::Land);
+    let b = body(vec![
+        discard(you(), Value::Fixed(1)),
+        draw(count(ObjSet::MovedWhere(0, Box::new(lands)))),
+    ]);
+    assert_ops(
+        &b,
+        "ADD r0, ctx.controller, #256\nCHOOSE_HAND r0, #0, r0\nMOVE_SET s0, #3, #4\nLOAD r1, #0\nFOR_EACH_IN r2, s0, #8\nTEST r3, #1, r2\nADD r1, r1, r3\nNEXT #4\nDRAW ctx.controller, r1",
+    );
+}
+
+/// "Discard your hand": every card, no choice, collected as the set.
+#[test]
+fn discarding_the_hand_collects_the_hand() {
+    let hand = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(you()),
+        filter: Filter::Any,
+    };
+    let b = body(vec![
+        discard(you(), count(hand)),
+        draw(count(ObjSet::Moved(0))),
+    ]);
+    assert_ops(
+        &b,
+        "SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nMOVE_SET s0, #3, #4\nCOUNT_SET r1, s0, #0\nDRAW ctx.controller, r1",
+    );
+}
+
+/// Each player discarding, a count that is not a constant or the hand: refused by name.
+#[test]
+fn several_players_and_a_computed_count_refuse() {
+    let b = body(vec![
+        discard(PlayerSet::All, Value::Fixed(1)),
+        draw(count(ObjSet::Moved(0))),
+    ]);
+    assert_eq!(refusal(&b), "engine:discard this way players");
+    let b = body(vec![
+        discard(you(), Value::X),
+        draw(count(ObjSet::Moved(0))),
+    ]);
+    assert_eq!(refusal(&b), "engine:discard this way count");
+}
