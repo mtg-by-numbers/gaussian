@@ -55,6 +55,7 @@ mod seq;
 pub mod stats;
 #[cfg(test)]
 mod tests;
+pub mod train;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -93,6 +94,12 @@ struct Args {
     qgap: bool,
     /// `--record DIR`: where the run's game record goes.
     record: Option<PathBuf>,
+    /// `--train-record DIR`: where the run's training record goes.
+    train: Option<PathBuf>,
+    /// `--train-encoder NAME`: its encoder.
+    encoder: String,
+    /// `--train-all-seats`: record searched decisions from every seat.
+    train_all_seats: bool,
 }
 
 impl Args {
@@ -120,23 +127,46 @@ impl Args {
         Ok(path)
     }
 
-    /// `--record DIR`'s writer over `t`, `arms` the listed arms' labels;
-    /// `None` without the flag. A file is the result file's stem in its DIR.
+    /// `--record DIR`'s and `--train-record DIR`'s writers over `t`, `arms`
+    /// the listed arms' labels (the first is the one a training record
+    /// samples); each `None` without its flag. A file is the result file's
+    /// stem in its DIR.
     fn recorder(&self, t: &game::Tables, arms: [String; N]) -> Result<record::Sinks, String> {
-        let Some(dir) = &self.record else {
+        if self.record.is_none() && self.train.is_none() {
             return Ok(record::Sinks::default());
-        };
+        }
         let out = self.out_path()?;
         let stem = out.file_stem().unwrap_or_default().to_string_lossy();
-        let path = dir.join(format!("{stem}.gxgame"));
-        if !under_target(&path) {
-            return Err(format!(
-                "--record {}: a record lives under target/ (a record is never committed)",
-                dir.display()
-            ));
-        }
+        let place = |flag: &str, dir: &Path, ext: &str| {
+            let path = dir.join(format!("{stem}.{ext}"));
+            if !under_target(&path) {
+                return Err(format!(
+                    "{flag} {}: a record lives under target/ (a record is never committed)",
+                    dir.display()
+                ));
+            }
+            Ok(path)
+        };
+        let label = arms[0].clone();
         let h = record::header(t, &self.commit, arms, self.cap);
-        Ok(record::Sinks::game(record::Writer::create(&path, &h)?))
+        let mut sinks = record::Sinks::default();
+        if let Some(dir) = &self.record {
+            let path = place("--record", dir, "gxgame")?;
+            sinks.game = Some(record::Writer::create(&path, &h)?);
+        }
+        if let Some(dir) = &self.train {
+            let path = place("--train-record", dir, "gxtrain")?;
+            let digest = if self.record.is_some() {
+                gx_log::train::record_digest(&h)
+            } else {
+                0
+            };
+            sinks.train = Some(
+                train::Trainer::create(&path, &self.encoder, &self.commit, &label, digest)?
+                    .with_all_seats(self.train_all_seats),
+            );
+        }
+        Ok(sinks)
     }
 }
 

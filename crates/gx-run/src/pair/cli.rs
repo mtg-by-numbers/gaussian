@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use super::game::N;
-use super::{Args, arm, seq};
+use super::{Args, arm, seq, train};
 
 const USAGE: &str = "\
 usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
@@ -33,6 +33,9 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     chosen), chosen visit share and Q span (report only)
   --record DIR      every game as a gxgame/1 frame in DIR/<result stem>.gxgame
                     (a path under target/; off by default)
+  --train-record DIR the first-listed arm's searched decisions as a gxtrain/1
+                    file in DIR/<result stem>.gxtrain (under target/; off by default)
+  --train-encoder NAME  the seat encoder those samples read (rows/2)
 
 SETTINGS of the sequential read (report only; with --seats each arm's, the run
 stopping once every arm has a verdict), each as its flag or as its key in the
@@ -144,6 +147,8 @@ struct RawFlags {
     defaults: Option<String>,
     qgap: bool,
     record: Option<PathBuf>,
+    train: Option<PathBuf>,
+    encoder: Option<String>,
     settings: seq::rule::Given,
 }
 
@@ -163,6 +168,8 @@ impl Default for RawFlags {
             defaults: None,
             qgap: false,
             record: None,
+            train: None,
+            encoder: None,
             settings: seq::rule::Given::default(),
         }
     }
@@ -183,6 +190,8 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
         "--defaults" => raw.defaults = Some(value.clone()),
         "--lists" => raw.lists = Some(PathBuf::from(value)),
         "--record" => raw.record = Some(PathBuf::from(value)),
+        "--train-record" => raw.train = Some(PathBuf::from(value)),
+        "--train-encoder" => raw.encoder = Some(value.clone()),
         "--self-check" => raw.self_check = Some(value.clone()),
         "--seats" => raw.seats = Some(parse_seats(value)?),
         "--report" => match value.as_str() {
@@ -227,6 +236,9 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         raw.seats,
         raw.defaults.as_deref(),
     )?;
+    if raw.encoder.is_some() && raw.train.is_none() {
+        return Err("--train-encoder names the encoder of --train-record DIR".to_owned());
+    }
     // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
     Ok(Args {
@@ -249,5 +261,8 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         seats,
         qgap: raw.qgap,
         record: raw.record,
+        train: raw.train,
+        encoder: raw.encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
+        train_all_seats: false,
     })
 }
