@@ -1,4 +1,4 @@
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
@@ -28,4 +28,19 @@ gx_tests(
         "//crates/gx-log:gx_log",
         "//crates/gx-simd:gx_simd",
     ],
+)
+
+# `gx-train fit`: a corpus to an exported net (src/bin/gx-train.rs).
+rust_binary(
+    name = "gx-train",
+    srcs = ["src/bin/gx-train.rs"],
+    rustc_flags = ["-Copt-level=3"],
+    deps = [
+        ":gx_train",
+        "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-encode:gx_encode",
+        "//crates/gx-infer:gx_infer",
+        "//crates/gx-simd:gx_simd",
+    ],
+    visibility = ["//visibility:public"],
 )
