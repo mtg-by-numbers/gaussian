@@ -60,6 +60,9 @@ pub mod permit {
     /// The seat may spend mana of any type to cast the spells the filter
     /// passes (CR 609.4b).
     pub const ANY_MANA: u8 = 2;
+    /// A creature spell cast from the top by this rule gains haste until end
+    /// of turn as the permanent it becomes (CR 611.2c, 400.7).
+    pub const GRANT_HASTE: u8 = 4;
 }
 
 /// One player rule of a face (CR 402.2, 305.2, 601.3e, 702.11c).

@@ -12,7 +12,7 @@ use crate::dsl::{Cur, err};
 pub enum RuleWord {
     /// `no-max-hand`: its controller has no maximum hand size (CR 402.2).
     NoMaxHand,
-    /// `player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof|play-from-top \"FILTER\" [look] [any-mana]|cast-from-hand-free \"FILTER\"|play-from-grave-per-type: a rule of its controller (CR 402.2, 305.2, 601.3, 601.3e, 702.11c)`: its controller may play N more lands each turn
+    /// `player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof|play-from-top \"FILTER\" [look] [any-mana] [grant-haste]|cast-from-hand-free \"FILTER\"|play-from-grave-per-type: a rule of its controller (CR 402.2, 305.2, 601.3, 601.3e, 702.11c)`: its controller may play N more lands each turn
     /// (CR 305.2).
     ExtraLands(u8),
     /// `flash-for "FILTER"`: its controller may cast the spells the filter
@@ -30,6 +30,9 @@ pub enum RuleWord {
         look: bool,
         /// Mana of any type may be spent.
         any_mana: bool,
+        /// A creature spell cast this way gains haste until end of turn
+        /// (CR 611.2c).
+        grant_haste: bool,
     },
     /// `cast-from-hand-free "FILTER"`: its controller may cast the spells the
     /// filter passes from its hand without paying their mana costs (CR 118.9).
@@ -70,19 +73,21 @@ fn player_rule(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         "hexproof" => RuleWord::Hexproof,
         "play-from-top" => {
             let filter = filter_words(line, &c.string("a spell filter")?)?;
-            let (mut look, mut any_mana) = (false, false);
+            let (mut look, mut any_mana, mut grant_haste) = (false, false, false);
             while let Some(w) = c.peek_word() {
                 match w {
                     "look" => look = true,
                     "any-mana" => any_mana = true,
+                    "grant-haste" => grant_haste = true,
                     _ => break,
                 }
-                c.word("look or any-mana")?;
+                c.word("look, any-mana or grant-haste")?;
             }
             RuleWord::PlayFromTop {
                 filter,
                 look,
                 any_mana,
+                grant_haste,
             }
         }
         "cast-from-hand-free" => {

@@ -62,10 +62,12 @@ pub(super) fn row(
                 filter,
                 look,
                 any_mana,
+                grant_haste,
             } => PlayerRule {
                 kind: kind::PLAY_FROM_TOP,
                 n: if *look { permit::LOOK } else { 0 }
-                    | if *any_mana { permit::ANY_MANA } else { 0 },
+                    | if *any_mana { permit::ANY_MANA } else { 0 }
+                    | if *grant_haste { permit::GRANT_HASTE } else { 0 },
                 filter: words::words_filter(filter, zone_bit::STACK, ids, mutation)?,
             },
             RuleWord::CastFromHandFree(f) => PlayerRule {

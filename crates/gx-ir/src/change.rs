@@ -88,4 +88,18 @@ pub enum Change {
     /// creatures with flying", "can't block Warriors", CR 509.1b): the mirror
     /// of [`Change::BlockedBy`], whose subject is the blocker.
     CantBlock(Box<crate::filter::Filter>),
+    /// [`Change::PlayFromTop`] whose cast spell also gains `grant` until end
+    /// of turn as it becomes a permanent ("if you cast a creature spell this
+    /// way, it gains haste until end of turn", CR 611.2c, 400.7). Appended
+    /// under D-LABEL: `PlayFromTop`'s own fields stay as they are.
+    PlayFromTopGrant {
+        /// What a playable card must be.
+        filter: Box<crate::filter::Filter>,
+        /// The top card of the library is revealed to its owner.
+        look: bool,
+        /// Mana of any type may be spent to cast it.
+        any_mana_type: bool,
+        /// The keyword the permanent the spell becomes has until end of turn.
+        grant: Keyword,
+    },
 }
