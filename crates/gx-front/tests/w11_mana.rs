@@ -187,6 +187,26 @@ fn a_restriction_of_the_set_lowers() {
     );
 }
 
+/// CR 106.6, 903.4: "{T}: add {R}. Spend this mana only to cast a creature
+/// spell" lowers: a fixed colour with a card-type restriction (the colour
+/// identity reads the production, `gx-compile` `layout::produced`).
+#[test]
+fn a_fixed_colour_with_a_card_type_restriction_lowers() {
+    assert_eq!(
+        lower(&amount("Red", 1), &cast(CREATURE)),
+        Ok(more(&[(Mana::R, 1)], Use::Creature, Use::None))
+    );
+    let either = format!(
+        r#"{{"Either":[{},{}]}}"#,
+        cast(ARTIFACT),
+        activate(r#"{"kind":"Any"}"#)
+    );
+    assert_eq!(
+        lower(&amount("Blue", 1), &either),
+        Ok(more(&[(Mana::U, 1)], Use::Artifact, Use::Any))
+    );
+}
+
 /// CR 106.6, 205.3: "spend this mana only to cast an Angel spell" is any
 /// spell of that subtype, whichever card types it has; the subtype travels to
 /// the compile, which numbers its class. A fixed colour is allowed with it
@@ -245,12 +265,8 @@ fn a_restriction_outside_the_set_refuses_by_name() {
         lower(&two, r#"{"Persists":"EndOfTurn"}"#),
         Err("shape:mana persists".into())
     );
-    // A colour is a printed symbol the colour identity reads; a choice of
-    // other than the five colours has no ability per type to carry the class.
-    assert_eq!(
-        lower(&amount("Red", 2), &cast(CREATURE)),
-        Err("shape:mana restricted colour".into())
-    );
+    // A choice of other than the five colours has no ability per type to
+    // carry the class.
     let two_colours = format!(
         r#"{{"ChooseOne":[{},{}]}}"#,
         amount("White", 1),
