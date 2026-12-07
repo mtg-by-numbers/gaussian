@@ -1,4 +1,107 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="a36e" viewBox="0 0 720 514" width="720" height="514" role="img" aria-label="Win share at 200 simulations with 95% intervals and user CPU-seconds for the match. Search type with the prior on: max-n 0.40, leader focus 0.35, paranoid 0.34. Under max-n: no prior 0.45 at 718 CPU-seconds, prior on 0.40 at 835. Worlds: 1 world 0.36, 4 worlds 0.40, 8 worlds 0.40 at 961. Leaf settling off: 0.33 at 589. Against three heur@200 seats over 60 games under leader focus: no prior 0.30, prior on 0.35."><title>The search-type matrix at 200 simulations</title><style>.a36e text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a36e .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a36e .b{font-weight:600;font-size:13px}.a36e .s{font-weight:600}.a36e .wt{fill:#fff;font-size:12px;font-weight:700}.a36e .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a36e .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a36e .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a36e .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a36e .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a36e .ah{fill:var(--svg-muted,#5d6570)}.a36e .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a36e .ar{fill:#c9432c}.a36e .tr{fill:#c9432c;font-size:11px}.a36e .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a36e .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a36e .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a36e .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a36e .c1{fill:#2f6fd6}.a36e .c2{fill:#1f8a4c}.a36e .c3{fill:#b07d00}.a36e .c4{fill:#c9432c}.a36e .c5{fill:var(--svg-fg,#1c2128)}.a36e .g{fill:var(--svg-muted,#5d6570)}.a36e .a{fill:var(--svg-accent,#0b6e69)}.a36e .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a36e .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a36e .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a36e .k3{stroke:#b07d00;stroke-width:2;fill:none}.a36e .k4{stroke:#c9432c;stroke-width:2;fill:none}.a36e .ka{stroke:var(--svg-accent,#0b6e69);stroke-width:2;fill:none}.a36e .kg{stroke:var(--svg-muted,#5d6570);stroke-width:1.6;fill:none}.a36e .h1{fill:var(--svg-bg,#ffffff);stroke:#2f6fd6;stroke-width:2}.a36e .h2{fill:var(--svg-bg,#ffffff);stroke:#1f8a4c;stroke-width:2}.a36e .h4{fill:var(--svg-bg,#ffffff);stroke:#c9432c;stroke-width:2}.a36e .hg{fill:var(--svg-bg,#ffffff);stroke:var(--svg-muted,#5d6570);stroke-width:2}.a36e .win{fill:none;stroke:var(--svg-accent,#0b6e69);stroke-width:2.2}.a36e .ta{fill:var(--svg-accent,#0b6e69);font-weight:600}.a36e .band{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 18%,var(--svg-bg,#ffffff))}.a36e .tbl{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 4%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.4}@media (prefers-color-scheme: dark){.a36e text{fill:#dde2e7}.a36e .mu{fill:#9aa3ad}.a36e .st{fill:#1c2126;stroke:#353c43}.a36e .ok{fill:#15302e;stroke:#5ec4bc}.a36e .lv{fill:#33280f}.a36e .q{fill:#33280f}.a36e .ln{stroke:#9aa3ad}.a36e .ah{fill:#9aa3ad}.a36e .axis{stroke:#353c43}.a36e .sep{stroke:#353c43}.a36e .null{stroke:#9aa3ad}.a36e .ci{stroke:#dde2e7}.a36e .c5{fill:#dde2e7}.a36e .g{fill:#9aa3ad}.a36e .a{fill:#5ec4bc}.a36e .gl{fill:#3a424a}.a36e .wt{fill:#fff}.a36e .ka{stroke:#5ec4bc}.a36e .kg{stroke:#9aa3ad}.a36e .h1{fill:#15191d}.a36e .h2{fill:#15191d}.a36e .h4{fill:#15191d}.a36e .hg{fill:#15191d;stroke:#9aa3ad}.a36e .win{stroke:#5ec4bc}.a36e .ta{fill:#5ec4bc}.a36e .band{fill:#15302e}.a36e .tbl{fill:#1c2126;stroke:#353c43}}</style>
 <defs><marker id="a36e-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a36e-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
-<text class="b" x="0" y="18">One v5 seat at 200 simulations against three base@20 seats, 100 games</text><text class="mu" x="566" y="36">user CPU-s, match</text><text class="mu" x="536" y="36" text-anchor="end">win share, 95% interval</text><text class="s" x="0" y="58">Search type: prior on, 4 worlds</text><line class="sep" x1="244" y1="54" x2="536" y2="54"/><text x="236" y="80" text-anchor="end">max-n (e2b)</text><path class="ci" d="M369.2 79 H489.8"/><path class="ci" d="M369.2 74 v10 M489.8 74 v10"/><circle class="c1" cx="429.5" cy="79" r="5.5"/><text class="mu" x="497.8" y="83">0.40</text><rect class="c1" x="566" y="73" width="64.4" height="12" rx="2"/><text class="mu" x="636.4" y="83">835</text><text x="236" y="106" text-anchor="end">leader focus (e2a)</text><path class="ci" d="M333.7 105 H454.3"/><path class="ci" d="M333.7 100 v10 M454.3 100 v10"/><circle class="c3" cx="394.0" cy="105" r="5.5"/><text class="mu" x="462.3" y="109">0.35</text><rect class="c3" x="566" y="99" width="59.8" height="12" rx="2"/><text class="mu" x="631.8" y="109">776</text><text x="236" y="132" text-anchor="end">paranoid (e2c)</text><path class="ci" d="M342.5 131 H431.3"/><path class="ci" d="M342.5 126 v10 M431.3 126 v10"/><circle class="c4" cx="386.9" cy="131" r="5.5"/><text class="mu" x="439.3" y="135">0.34</text><rect class="c4" x="566" y="125" width="64.7" height="12" rx="2"/><text class="mu" x="636.7" y="135">839</text><text class="s" x="0" y="162">Prior: max-n, 4 worlds</text><line class="sep" x1="244" y1="158" x2="536" y2="158"/><text x="236" y="184" text-anchor="end">no prior (e1c)</text><path class="ci" d="M408.2 183 H521.8"/><path class="ci" d="M408.2 178 v10 M521.8 178 v10"/><circle class="a" cx="465.0" cy="183" r="5.5"/><text class="mu" x="529.8" y="187">0.45</text><rect class="a" x="566" y="177" width="55.4" height="12" rx="2"/><text class="mu" x="627.4" y="187">718</text><text x="236" y="210" text-anchor="end">prior on (e2b)</text><path class="ci" d="M369.2 209 H489.8"/><path class="ci" d="M369.2 204 v10 M489.8 204 v10"/><circle class="c1" cx="429.5" cy="209" r="5.5"/><text class="mu" x="497.8" y="213">0.40</text><rect class="c1" x="566" y="203" width="64.4" height="12" rx="2"/><text class="mu" x="636.4" y="213">835</text><text class="s" x="0" y="240">Worlds: max-n, prior on</text><line class="sep" x1="244" y1="236" x2="536" y2="236"/><text x="236" y="262" text-anchor="end">1 world (e3a)</text><path class="ci" d="M351.5 261 H450.7"/><path class="ci" d="M351.5 256 v10 M450.7 256 v10"/><circle class="gl" cx="401.1" cy="261" r="5.5"/><text class="mu" x="458.7" y="265">0.36</text><rect class="gl" x="566" y="255" width="52.7" height="12" rx="2"/><text class="mu" x="624.7" y="265">684</text><text x="236" y="288" text-anchor="end">4 worlds (e2b)</text><path class="ci" d="M369.2 287 H489.8"/><path class="ci" d="M369.2 282 v10 M489.8 282 v10"/><circle class="c1" cx="429.5" cy="287" r="5.5"/><text class="mu" x="497.8" y="291">0.40</text><rect class="c1" x="566" y="281" width="64.4" height="12" rx="2"/><text class="mu" x="636.4" y="291">835</text><text x="236" y="314" text-anchor="end">8 worlds (e3b)</text><path class="ci" d="M376.4 313 H482.6"/><path class="ci" d="M376.4 308 v10 M482.6 308 v10"/><circle class="c1" cx="429.5" cy="313" r="5.5"/><text class="mu" x="490.6" y="317">0.40</text><rect class="c1" x="566" y="307" width="74.1" height="12" rx="2"/><text class="mu" x="646.1" y="317">961</text><text class="s" x="0" y="344">Leaf settle: max-n, prior on, 4 worlds</text><line class="sep" x1="272" y1="340" x2="536" y2="340"/><text x="236" y="366" text-anchor="end">settle the stack (e2b)</text><path class="ci" d="M369.2 365 H489.8"/><path class="ci" d="M369.2 360 v10 M489.8 360 v10"/><circle class="c1" cx="429.5" cy="365" r="5.5"/><text class="mu" x="497.8" y="369">0.40</text><rect class="c1" x="566" y="359" width="64.4" height="12" rx="2"/><text class="mu" x="636.4" y="369">835</text><text x="236" y="392" text-anchor="end">no settle (e3c)</text><path class="ci" d="M336.1 391 H423.5"/><path class="ci" d="M336.1 386 v10 M423.5 386 v10"/><circle class="c4" cx="379.8" cy="391" r="5.5"/><text class="mu" x="431.5" y="395">0.33</text><rect class="c4" x="566" y="385" width="45.4" height="12" rx="2"/><text class="mu" x="617.4" y="395">589</text><text class="s" x="0" y="422">Against 3 heur@200, leader focus, 60 games</text><line class="sep" x1="300" y1="418" x2="536" y2="418"/><text x="236" y="444" text-anchor="end">no prior (e1a)</text><path class="ci" d="M288.9 443 H428.1"/><path class="ci" d="M288.9 438 v10 M428.1 438 v10"/><circle class="a" cx="358.5" cy="443" r="5.5"/><text class="mu" x="436.1" y="447">0.30</text><rect class="a" x="566" y="437" width="110.0" height="12" rx="2"/><text class="mu" x="682" y="447">1,427</text><text x="236" y="470" text-anchor="end">prior on (e1b)</text><path class="ci" d="M319.6 469 H468.4"/><path class="ci" d="M319.6 464 v10 M468.4 464 v10"/><circle class="c1" cx="394.0" cy="469" r="5.5"/><text class="mu" x="476.4" y="473">0.35</text><rect class="c1" x="566" y="463" width="108.3" height="12" rx="2"/><text class="mu" x="680.3" y="473">1,404</text><path class="null" d="M323.0 46 V488"/><path class="axis" d="M244 488 H536"/><text class="mu" x="287.5" y="504" text-anchor="middle">0.20</text><text class="mu" x="358.5" y="504" text-anchor="middle">0.30</text><text class="mu" x="429.5" y="504" text-anchor="middle">0.40</text><text class="mu" x="500.5" y="504" text-anchor="middle">0.50</text><text class="mu" x="323" y="43" text-anchor="middle">even, 0.25</text>
+<text class="b" x="0" y="18">One v5 seat at 200 simulations against three base@20 seats, 100 games</text>
+<text class="mu" x="566" y="36">user CPU-s, match</text>
+<text class="mu" x="536" y="36" text-anchor="end">win share, 95% interval</text>
+<text class="s" x="0" y="58">Search type: prior on, 4 worlds</text>
+<line class="sep" x1="244" y1="54" x2="536" y2="54"/>
+<text x="236" y="80" text-anchor="end">max-n (e2b)</text>
+<path class="ci" d="M369.2 79 H489.8"/>
+<path class="ci" d="M369.2 74 v10 M489.8 74 v10"/>
+<circle class="c1" cx="429.5" cy="79" r="5.5"/>
+<text class="mu" x="497.8" y="83">0.40</text>
+<rect class="c1" x="566" y="73" width="64.4" height="12" rx="2"/>
+<text class="mu" x="636.4" y="83">835</text>
+<text x="236" y="106" text-anchor="end">leader focus (e2a)</text>
+<path class="ci" d="M333.7 105 H454.3"/>
+<path class="ci" d="M333.7 100 v10 M454.3 100 v10"/>
+<circle class="c3" cx="394.0" cy="105" r="5.5"/>
+<text class="mu" x="462.3" y="109">0.35</text>
+<rect class="c3" x="566" y="99" width="59.8" height="12" rx="2"/>
+<text class="mu" x="631.8" y="109">776</text>
+<text x="236" y="132" text-anchor="end">paranoid (e2c)</text>
+<path class="ci" d="M342.5 131 H431.3"/>
+<path class="ci" d="M342.5 126 v10 M431.3 126 v10"/>
+<circle class="c4" cx="386.9" cy="131" r="5.5"/>
+<text class="mu" x="439.3" y="135">0.34</text>
+<rect class="c4" x="566" y="125" width="64.7" height="12" rx="2"/>
+<text class="mu" x="636.7" y="135">839</text>
+<text class="s" x="0" y="162">Prior: max-n, 4 worlds</text>
+<line class="sep" x1="244" y1="158" x2="536" y2="158"/>
+<text x="236" y="184" text-anchor="end">no prior (e1c)</text>
+<path class="ci" d="M408.2 183 H521.8"/>
+<path class="ci" d="M408.2 178 v10 M521.8 178 v10"/>
+<circle class="a" cx="465.0" cy="183" r="5.5"/>
+<text class="mu" x="529.8" y="187">0.45</text>
+<rect class="a" x="566" y="177" width="55.4" height="12" rx="2"/>
+<text class="mu" x="627.4" y="187">718</text>
+<text x="236" y="210" text-anchor="end">prior on (e2b)</text>
+<path class="ci" d="M369.2 209 H489.8"/>
+<path class="ci" d="M369.2 204 v10 M489.8 204 v10"/>
+<circle class="c1" cx="429.5" cy="209" r="5.5"/>
+<text class="mu" x="497.8" y="213">0.40</text>
+<rect class="c1" x="566" y="203" width="64.4" height="12" rx="2"/>
+<text class="mu" x="636.4" y="213">835</text>
+<text class="s" x="0" y="240">Worlds: max-n, prior on</text>
+<line class="sep" x1="244" y1="236" x2="536" y2="236"/>
+<text x="236" y="262" text-anchor="end">1 world (e3a)</text>
+<path class="ci" d="M351.5 261 H450.7"/>
+<path class="ci" d="M351.5 256 v10 M450.7 256 v10"/>
+<circle class="gl" cx="401.1" cy="261" r="5.5"/>
+<text class="mu" x="458.7" y="265">0.36</text>
+<rect class="gl" x="566" y="255" width="52.7" height="12" rx="2"/>
+<text class="mu" x="624.7" y="265">684</text>
+<text x="236" y="288" text-anchor="end">4 worlds (e2b)</text>
+<path class="ci" d="M369.2 287 H489.8"/>
+<path class="ci" d="M369.2 282 v10 M489.8 282 v10"/>
+<circle class="c1" cx="429.5" cy="287" r="5.5"/>
+<text class="mu" x="497.8" y="291">0.40</text>
+<rect class="c1" x="566" y="281" width="64.4" height="12" rx="2"/>
+<text class="mu" x="636.4" y="291">835</text>
+<text x="236" y="314" text-anchor="end">8 worlds (e3b)</text>
+<path class="ci" d="M376.4 313 H482.6"/>
+<path class="ci" d="M376.4 308 v10 M482.6 308 v10"/>
+<circle class="c1" cx="429.5" cy="313" r="5.5"/>
+<text class="mu" x="490.6" y="317">0.40</text>
+<rect class="c1" x="566" y="307" width="74.1" height="12" rx="2"/>
+<text class="mu" x="646.1" y="317">961</text>
+<text class="s" x="0" y="344">Leaf settle: max-n, prior on, 4 worlds</text>
+<line class="sep" x1="272" y1="340" x2="536" y2="340"/>
+<text x="236" y="366" text-anchor="end">settle the stack (e2b)</text>
+<path class="ci" d="M369.2 365 H489.8"/>
+<path class="ci" d="M369.2 360 v10 M489.8 360 v10"/>
+<circle class="c1" cx="429.5" cy="365" r="5.5"/>
+<text class="mu" x="497.8" y="369">0.40</text>
+<rect class="c1" x="566" y="359" width="64.4" height="12" rx="2"/>
+<text class="mu" x="636.4" y="369">835</text>
+<text x="236" y="392" text-anchor="end">no settle (e3c)</text>
+<path class="ci" d="M336.1 391 H423.5"/>
+<path class="ci" d="M336.1 386 v10 M423.5 386 v10"/>
+<circle class="c4" cx="379.8" cy="391" r="5.5"/>
+<text class="mu" x="431.5" y="395">0.33</text>
+<rect class="c4" x="566" y="385" width="45.4" height="12" rx="2"/>
+<text class="mu" x="617.4" y="395">589</text>
+<text class="s" x="0" y="422">Against 3 heur@200, leader focus, 60 games</text>
+<line class="sep" x1="300" y1="418" x2="536" y2="418"/>
+<text x="236" y="444" text-anchor="end">no prior (e1a)</text>
+<path class="ci" d="M288.9 443 H428.1"/>
+<path class="ci" d="M288.9 438 v10 M428.1 438 v10"/>
+<circle class="a" cx="358.5" cy="443" r="5.5"/>
+<text class="mu" x="436.1" y="447">0.30</text>
+<rect class="a" x="566" y="437" width="110.0" height="12" rx="2"/>
+<text class="mu" x="682" y="447">1,427</text>
+<text x="236" y="470" text-anchor="end">prior on (e1b)</text>
+<path class="ci" d="M319.6 469 H468.4"/>
+<path class="ci" d="M319.6 464 v10 M468.4 464 v10"/>
+<circle class="c1" cx="394.0" cy="469" r="5.5"/>
+<text class="mu" x="476.4" y="473">0.35</text>
+<rect class="c1" x="566" y="463" width="108.3" height="12" rx="2"/>
+<text class="mu" x="680.3" y="473">1,404</text>
+<path class="null" d="M323.0 46 V488"/>
+<path class="axis" d="M244 488 H536"/>
+<text class="mu" x="287.5" y="504" text-anchor="middle">0.20</text>
+<text class="mu" x="358.5" y="504" text-anchor="middle">0.30</text>
+<text class="mu" x="429.5" y="504" text-anchor="middle">0.40</text>
+<text class="mu" x="500.5" y="504" text-anchor="middle">0.50</text>
+<text class="mu" x="323" y="43" text-anchor="middle">even, 0.25</text>
 </svg>
