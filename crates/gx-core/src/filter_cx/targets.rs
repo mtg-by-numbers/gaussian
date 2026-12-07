@@ -46,7 +46,10 @@ pub(crate) fn fill_resolving<G: gx_state::event::EmitStore + ?Sized>(
     fx: &mut FilterCx,
     q: u32,
 ) {
-    if f.needs & gx_prog::filter::needs::TARGETS == 0 || q == 0 {
+    if f.needs & gx_prog::filter::needs::TARGETS == 0
+        || q == 0
+        || gx_state::mutant::on("resolving-targets-unread")
+    {
         return;
     }
     let chosen = cast::targets_of(g, ObjRef::from_u32(q), fx.targets.len());
