@@ -5,6 +5,7 @@ use super::super::set_filter;
 use super::cmps::{code, early, negate, refuse, swap};
 use super::count::{count_set, versus};
 use crate::filter::{self, Refusal, Site, Subtypes};
+use crate::routine::Text;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
@@ -58,6 +59,16 @@ pub(super) enum Fold {
     HadCounters,
     /// The source's renowned designation is set (`true`) or not (CR 702.112b).
     Renowned(bool),
+}
+
+/// The resolution re-test of a source-state condition: echo due (CR 702.30a),
+/// the alternative cost paid (702.74a) or renowned (702.112b); 1 when it holds.
+pub(in crate::routine) fn source_test(k: &C, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match k {
+        C::EchoDue => echo::test(t),
+        C::AltCostPaid => alt::test(t),
+        _ => renowned::test(t),
+    }
 }
 
 /// A number the trigger row can read when its event occurs, compared with a

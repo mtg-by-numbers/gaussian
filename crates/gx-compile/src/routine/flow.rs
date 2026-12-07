@@ -419,9 +419,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::ActivePlayerIs(p) => super::m1p::history::active(p, t)?,
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
-        C::EchoDue => row::echo::test(t)?,
-        C::AltCostPaid => row::alt::test(t)?,
-        C::Renowned => row::renowned::test(t)?,
+        C::EchoDue | C::AltCostPaid | C::Renowned => row::source_test(k, t)?,
     })
 }
 
