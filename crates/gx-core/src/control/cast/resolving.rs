@@ -263,6 +263,6 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     close_mark_logged::<J, L, G>(cx.g, cx.log, h)
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
-    crate::trigger::keyword::ward_on_targets(cx, o, seat)?;
+    crate::trigger::becomes_target::targeted(cx, o, seat)?;
     Ok(Flow::Continue)
 }

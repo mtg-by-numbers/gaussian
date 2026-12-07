@@ -58,6 +58,7 @@ fn bushido(n: i16) -> Vec<Ability> {
             }],
             on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
         })],
+        divided: None,
     };
     let mut out = vec![Ability::Triggered {
         event: TriggerEvent::Blocks(me()),

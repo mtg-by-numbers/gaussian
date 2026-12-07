@@ -44,6 +44,7 @@ fn book() -> RealBook {
                 body: Body {
                     targets: Vec::new(),
                     effects: vec![Effect::AddMana(vec![(Mana::B, 1)])],
+                    divided: None,
                 },
             }],
             ..Card::default()
@@ -67,6 +68,7 @@ fn book() -> RealBook {
                     to: Recipient::Target(0),
                     amount: Num::Fixed(1),
                 }],
+                divided: None,
             })],
             ..Card::default()
         },

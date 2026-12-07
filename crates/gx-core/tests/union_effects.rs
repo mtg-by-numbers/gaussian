@@ -206,6 +206,7 @@ fn apnap_draw_order_active_seat_draws_before_caster() {
             Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
             Effect::Draw(PlayerSet::One(PlayerRef::Target(0)), Value::Fixed(1)),
         ])],
+        divided: None,
     };
 
     // Controller = seat 1, Active = seat 0, target r0 = seat 0.
@@ -247,6 +248,7 @@ fn dynamic_count_draw_evaluates_once_before_mutation() {
             Effect::Draw(PlayerSet::One(PlayerRef::You), hand_count.clone()),
             Effect::Draw(PlayerSet::One(PlayerRef::Target(0)), hand_count),
         ])],
+        divided: None,
     };
 
     // Controller = seat 0, Active = seat 0, target r0 = seat 1.
@@ -292,6 +294,7 @@ fn dynamic_count_mill_evaluates_once_before_mutation() {
             Effect::Mill(PlayerSet::One(PlayerRef::You), gy_count.clone()),
             Effect::Mill(PlayerSet::One(PlayerRef::Target(0)), gy_count),
         ])],
+        divided: None,
     };
 
     // Controller = seat 0, Active = seat 0, target r0 = seat 1.
@@ -347,6 +350,7 @@ fn damage_union_you_and_target_player_targeting_self_hits_once() {
                 amount: Value::Fixed(3),
             },
         ])],
+        divided: None,
     };
 
     // Controller = seat 0, Active = seat 0, target r0 = seat 0 (self).
@@ -380,6 +384,7 @@ fn draw_union_edge_cases_self_dead_departed_and_zero() {
             Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(2)),
             Effect::Draw(PlayerSet::One(PlayerRef::Target(0)), Value::Fixed(2)),
         ])],
+        divided: None,
     };
     w.run_body(&self_body, 0, 0, None, &[0], 0);
     assert_eq!(w.count_zone(zone::hand(0)), 2);
@@ -400,6 +405,7 @@ fn draw_union_edge_cases_self_dead_departed_and_zero() {
             Effect::Draw(PlayerSet::One(PlayerRef::Target(0)), Value::Fixed(1)),
             Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
         ])],
+        divided: None,
     };
     // Seat 1 is controller, seat 0 active, r0 is dead (bit 0 set).
     w.run_body(&target_first, 1, 0, None, &[0], 1 << 0);
@@ -440,6 +446,7 @@ fn draw_union_edge_cases_self_dead_departed_and_zero() {
             Effect::Draw(PlayerSet::One(PlayerRef::You), zero_count.clone()),
             Effect::Draw(PlayerSet::One(PlayerRef::Target(0)), zero_count),
         ])],
+        divided: None,
     };
     w.run_body(&zero_body, 0, 0, None, &[1], 0);
     assert_eq!(w.log.ndraws, 0);
@@ -468,6 +475,7 @@ fn a_union_targeting_you_and_naming_you_deals_damage_once() {
                 amount: Value::Fixed(3),
             },
         ])],
+        divided: None,
     };
 
     // Target player = seat 0 (the controller): life drops by 3 once.

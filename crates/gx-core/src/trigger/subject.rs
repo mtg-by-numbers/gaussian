@@ -69,7 +69,10 @@ fn names_object(ev: &Event) -> bool {
     // CR 508.3f, 509.3g: the declaration of blockers names the attacker it
     // counts `a`; the other `Act` actions are seat-only (CR 701.54d, 701.62b).
     if kind_of(ev.kind) == Some(K::Act) {
-        return ev.cause == act_kind::BLOCKERS_DECLARED && ev.a != 0;
+        return matches!(
+            ev.cause,
+            act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET
+        ) && ev.a != 0;
     }
     matches!(
         kind_of(ev.kind),

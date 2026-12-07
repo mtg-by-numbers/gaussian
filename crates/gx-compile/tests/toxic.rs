@@ -60,6 +60,7 @@ fn granted_toxic_refuses_in_effect_and_static() {
                 changes: vec![Change::GrantKeyword(Keyword::Toxic(1))],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],
+            divided: None,
         })],
         ..Card::default()
     };
