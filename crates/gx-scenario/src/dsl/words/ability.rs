@@ -77,17 +77,17 @@ pub enum LegWord {
     /// the ability's X (CR 602.2b, 400.7j, 608.2h).
     SacrificeAnotherAsX(FilterWords),
     /// `cost sacrifice-as-x power|toughness|mana-value|another-toughness
-    /// "FILTER"`: sacrifice exactly one permanent, the source among them
-    /// unless "another", and that number of it is X: the recording leg kind
-    /// (`gx_prog::spell::leg`, CR 400.7j).
+    /// "FILTER"`: one permanent (the source too unless "another"), whose number
+    /// is X: the recording leg kind (`gx_prog::spell::leg`, CR 400.7j).
     SacrificeAsX(u8, FilterWords),
+    /// `cost record-paid LEG PROP`: X is that paid object's number (CR 400.7j).
+    RecordPaid(u8, u8),
     /// `cost discard N ["FILTER"]` (CR 701.9a).
     Discard(u16, FilterWords),
     /// `cost discard-random N`: N cards at random (CR 701.9b).
     DiscardRandom(u16),
     /// `cost tap N "FILTER"`: tap N untapped permanents its controller
-    /// controls that pass the filter, the source counting itself when it
-    /// passes (CR 602.2b).
+    /// controls that pass the filter, the source too if it does (CR 602.2b).
     Tap(u16, FilterWords),
     /// `cost tap-power N "FILTER"`: tap any number of untapped creatures
     /// other than the source whose total power is at least N (CR 702.122a).
@@ -99,8 +99,8 @@ pub enum LegWord {
     /// `cost move-to-exile N "FILTER"`: exile N such permanents (CR 118.3,
     /// 602.2b, 406.2).
     MoveToExile(u16, FilterWords),
-    /// `cost exile-from-graveyard N "FILTER"`: exile N cards of its controller's
-    /// graveyard that pass the filter (CR 118.3, 602.2b, 406.2).
+    /// `cost exile-from-graveyard N "FILTER"`: exile N such cards of its
+    /// controller's graveyard (CR 118.3, 602.2b, 406.2).
     ExileFromGraveyard(u16, FilterWords),
     /// `cost return-from-graveyard N "FILTER"`: return N cards of its
     /// controller's graveyard to their owner's hand (CR 118.3, 602.2b, 400.3).

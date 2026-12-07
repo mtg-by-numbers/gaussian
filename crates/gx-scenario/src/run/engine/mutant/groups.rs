@@ -227,6 +227,7 @@ groups! {
     eng_once_ever::EngOnceEver + HOMES + SCOPED + POINTS,
     eng_dmg_group::EngDmgGroup + HOMES + SCOPED + POINTS,
     eng_paid_mv::EngPaidMv + HOMES + SCOPED + POINTS,
+    eng_paid_record::EngPaidRecord + HOMES + SCOPED + POINTS,
     rules_scn_107_115b::RulesScn107b + HOMES + SCOPED + POINTS,
     eng_attack_batch::EngAttackBatch + HOMES + SCOPED + POINTS,
     eng_sacrifice::EngSacrifice + HOMES + SCOPED + POINTS,

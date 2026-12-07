@@ -48,6 +48,8 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             };
             LegWord::SacrificeAsX(k, filter_words(line, &c.string("a filter")?)?)
         }
+        // CR 400.7j: the number of the object the named leg pays, as X.
+        "record-paid" => record_paid(c)?,
         "sacrifice" => {
             let n = count(c, "a sacrifice count")?;
             LegWord::Sacrifice(n, filter_words(line, &c.string("a filter")?)?)
@@ -128,4 +130,23 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             );
         }
     })
+}
+
+/// `record-paid discard|discard-random|tap|exile-from-graveyard power|mana-value`.
+fn record_paid(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
+    use gx_prog::{filter::prop, spell::leg, spell_legs};
+    let line = c.line;
+    let k = match c.word("discard, discard-random, tap or exile-from-graveyard")? {
+        "discard" => leg::DISCARD,
+        "discard-random" => leg::DISCARD_RANDOM,
+        "tap" => leg::TAP_UNTAPPED,
+        "exile-from-graveyard" => spell_legs::EXILE_FROM_GRAVEYARD,
+        w => return err(line, format!("record-paid {w:?}")),
+    };
+    let p = match c.word("power or mana-value")? {
+        "power" => prop::POWER,
+        "mana-value" => prop::MANA_VALUE,
+        w => return err(line, format!("record-paid {w:?}")),
+    };
+    Ok(LegWord::RecordPaid(k, p))
 }

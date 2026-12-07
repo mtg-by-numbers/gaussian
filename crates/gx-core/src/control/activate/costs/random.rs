@@ -12,7 +12,7 @@
 //!
 //! Cost: only an ability with the leg reaches this module.
 
-use gx_prog::spell::{Leg, leg};
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::event::{Event, Purpose, SourceFlag};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
@@ -76,7 +76,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
-    l: &Leg,
+    (ab, l): (&Ability<'_>, &Leg),
     nx: u8,
 ) -> Result<Paid, StepError> {
     let at = f.at as usize;
@@ -108,6 +108,8 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         slot,
         incarnation: inc,
     };
+    // CR 400.7j: the card's number as it was in hand, read before it moves.
+    super::power_x::record_paid(cx, f, ab, l, usize::from(slot))?;
     let moved = part.checked_add(16).ok_or(StepError::OutOfRange)?;
     cx.set(at + PART, 1, u64::from(moved))?;
     let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
