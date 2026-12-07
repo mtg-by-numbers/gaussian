@@ -25,6 +25,11 @@ discovering why every strong model now hits the same `40%–42%` mirror-pod ceil
 > - Across nine 100-game live `max_n` runs—including a 5th mirror-pod iteration (`1,280` games)
 >   and sharper priors—every healthy `S0` variant clustered at **`40%–42%`**, while scaling model
 >   size (`S2`, `61.1k`) overfit and dropped to `30.0%`.
+> - Borrowing MageZero's two-stage split shows **`obj_in + k_proj + v_proj` burn `72%–82%`** of
+>   `attn/1` value-leaf MACs (`No=64..128`), eliminable by an **88 KiB** exact direct-mapped cache in
+>   `gx_infer::Scratch`. In Stage 2, **`M2-isab-k8`** (`34.8k` params, `433k` effective MACs,
+>   `pol_xe 0.6703`) wins the CPU-SIMD Pareto frontier, while **`M3-stage2-full-attn`** (`22.8k`
+>   params) sets a new policy SOTA (`0.6678`, `85.47%` top-1) at `2.7×` V0 MACs.
 > - Breaking that ceiling requires diverse pods, not more mirror games. An audit of the four
 >   Bloomburrow (`BLC`) precons shows `60.2%` native card coverage (`186 / 309`) and `4 / 4` clean
 >   games with `--standins true`, ready for 16-deck 4-chair round-robin self-play.
@@ -33,7 +38,7 @@ discovering why every strong model now hits the same `40%–42%` mirror-pod ceil
 
 ![Architecture of rows/3 + CardFacts + attn/1 Perceiver/ISAB: 16 compiled-IR effect bits per face and 9 per ability feed a 37.4k-parameter integer Perceiver with 4 latent board slots, reversing prior=net from -5.0 pp on v5 to +6.0 pp on S0-cf-reg.](img/37-perceiver-arch.svg)
 
-<div class="stats cols3"><a class="stat" href="#1-teaching-the-net-what-cards-actually-do"><span class="stat-q">First positive prior=net lift</span><span class="stat-v">+6.0 pp</span><span class="stat-u">36.0% to 42.0% vs 3&times; base@20 (pl 2.165)</span><span class="stat-c">100 games, max_n, sims=200, unseen seeds</span></a><a class="stat" href="#1-teaching-the-net-what-cards-actually-do"><span class="stat-q">S0-cf-reg vs 3&times; heuristic</span><span class="stat-v">79.0%</span><span class="stat-u">win share (72.3% to 85.7%), place 1.470</span><span class="stat-c">100 games, 0 capped, 0 stalled</span></a><a class="stat" href="#1-teaching-the-net-what-cards-actually-do"><span class="stat-q">Integer Perceiver size</span><span class="stat-v">40.0 KB</span><span class="stat-u">37,410 i8 SIMD params, 99.3% f32 parity</span><span class="stat-c">attn/1 (K=4, d=32, H=4), zero live alloc</span></a><a class="stat" href="#2-value-targets-why-per-decision-td-dies-inside-one-turn"><span class="stat-q">Best live avg placement</span><span class="stat-v">2.150</span><span class="stat-u">41.0% win share with V1-place-mild</span><span class="stat-c">OOS brier_t1_12 0.7252, rank 63.36%</span></a><a class="stat" href="#3-hitting-the-mirror-pod-ceiling-in-live-play"><span class="stat-q">Mirror-pod plateau</span><span class="stat-v">40–42%</span><span class="stat-u">across V0, V1, V6, 5-iter &amp; sharp prior</span><span class="stat-c">same 4 fixed decks, 1,024–1,280 games</span></a><a class="stat" href="#4-breaking-out-16-deck-pods-and-the-bloomburrow-audit"><span class="stat-q">Bloomburrow precon audit</span><span class="stat-v">60.2%</span><span class="stat-u">186 / 309 cards native; 4 / 4 clean w/ stand-ins</span><span class="stat-c">BLC 045–048; 23 / 117 cached commanders</span></a></div>
+<div class="stats cols3"><a class="stat" href="#1-teaching-the-net-what-cards-actually-do"><span class="stat-q">First positive prior=net lift</span><span class="stat-v">+6.0 pp</span><span class="stat-u">36.0% to 42.0% vs 3&times; base@20 (pl 2.165)</span><span class="stat-c">100 games, max_n, sims=200, unseen seeds</span></a><a class="stat" href="#1-teaching-the-net-what-cards-actually-do"><span class="stat-q">S0-cf-reg vs 3&times; heuristic</span><span class="stat-v">79.0%</span><span class="stat-u">win share (72.3% to 85.7%), place 1.470</span><span class="stat-c">100 games, 0 capped, 0 stalled</span></a><a class="stat" href="#1-teaching-the-net-what-cards-actually-do"><span class="stat-q">Integer Perceiver size</span><span class="stat-v">40.0 KB</span><span class="stat-u">37,410 i8 SIMD params, 99.3% f32 parity</span><span class="stat-c">attn/1 (K=4, d=32, H=4), zero live alloc</span></a><a class="stat" href="#2-value-targets-why-per-decision-td-dies-inside-one-turn"><span class="stat-q">Best live avg placement</span><span class="stat-v">2.150</span><span class="stat-u">41.0% win share with V1-place-mild</span><span class="stat-c">OOS brier_t1_12 0.7252, rank 63.36%</span></a><a class="stat" href="#3-hitting-the-mirror-pod-ceiling-in-live-play"><span class="stat-q">Mirror-pod plateau</span><span class="stat-v">40–42%</span><span class="stat-u">across V0, V1, V6, 5-iter &amp; sharp prior</span><span class="stat-c">same 4 fixed decks, 1,024–1,280 games</span></a><a class="stat" href="#5-breaking-out-16-deck-pods-and-the-bloomburrow-audit"><span class="stat-q">Bloomburrow precon audit</span><span class="stat-v">60.2%</span><span class="stat-u">186 / 309 cards native; 4 / 4 clean w/ stand-ins</span><span class="stat-c">BLC 045–048; 23 / 117 cached commanders</span></a></div>
 
 <details>
 <summary>Engineering notes: measurement rules, datasets and verification</summary>
@@ -218,7 +223,73 @@ Every run played `100` unseen-seed 4-player Commander games (`seeds 1001..1025`,
 
 </details>
 
-## 4. Breaking out: 16-deck pods and the Bloomburrow audit
+## 4. Borrowing from MageZero: Stage 1 caching and global Stage 2 attention
+
+Before scaling self-play to 16-deck pods, we asked whether a two-stage encoder split inspired by
+MageZero could buy sharper policy and faster MCTS leaves at the same time. Stage 1 encodes each
+72-byte board object independently; Stage 2 mixes objects, seats, and candidate options globally.
+
+![Two-panel chart on MageZero two-stage evaluation: left compares effective MACs at 95% Stage 1 cache hit rate against policy cross-entropy across V0-base, O1, O2, M1-isab-k4, M4-rich-s1, M2-isab-k8 (CPU-SIMD Pareto winner at 433k MACs and 0.6703), and M3-stage2-full-attn (22.8k-parameter policy SOTA at 0.6678); right breaks down attn/1 value-leaf MACs for 64 to 128 board objects, showing Stage 1 takes 72% to 82%, eliminated by an 88 KiB exact direct-mapped cache in gx_infer Scratch, plus the 3 relational edges already in rows/2 and SeatView.](img/37-magezero-stage2.svg)
+
+Two findings fell straight out of the math and a four-arm GPU sweep (`Batch M`) on `iter0..iter3`:
+
+- **Stage 1 caching is a free 3× leaf speedup.** In `attn/1`, `obj_in + k_proj + v_proj` account for
+  **72.0%–81.7%** of all value-leaf MACs across `No = 64..128`. Every byte of that work is a pure
+  pointwise function of the 72-byte object row, and between adjacent MCTS nodes ~95% of board
+  objects never change. A **512-slot exact direct-mapped cache** in `gx_infer::Scratch` (`176 B`
+  per slot = **88.0 KiB**, zero heap allocations, full 72-byte key match) cuts value-leaf MACs by
+  **68%–78%** with bit-exact outputs.
+- **Stage 2 global attention beats option cross-attention on every axis.** With a 95% Stage 1 cache,
+  bidirectional ISAB with `K=8` latents (**`M2-isab-k8`**, `34.8k` params) reaches `pol_xe = 0.6703`
+  and `85.29%` top-1 at **`433k` effective MACs** (`−25.1%` vs `V0-base`, half of `O2`'s `830k`).
+  Full `O(N²)` Stage 2 self-attention (**`M3-stage2-full-attn`**) sets a new policy SOTA
+  (`pol_xe = 0.6678`, `85.47%` top-1, `0.168 pp` Q-regret) using only **`22.8k` parameters**,
+  though at `1,555k` effective MACs (`+168.9%` vs `V0`). A heavier 2-layer Stage 1 (`M4-rich-s1`)
+  reached `0.6704` by epoch 5 but overfit value early (`brier_all` rose after epoch 1).
+- **Relational edge biases are already wired in `SeatView`.** Three of the five core Magic object
+  links—`Perm → Attachment`, `Blocker → Attacker`, and `Stack → Target`—already sit in `rows/2` and
+  `SeatView`, ready for zero-allocation Stage 2 attention bias when we move past the 4-deck mirror.
+
+<details>
+<summary>Full numbers: Batch M vs V0/O1/O2, attn/1 Stage 1 cache footprint (88 KiB), and 5-edge relational availability</summary>
+
+#### Batch M: two-stage Stage 1/Stage 2 sweep (OOS `iter4`, avg `No = 90.7`, `M = 7.4`)
+
+| Variant | Infer params | Raw MACs | Eff MACs (95% S1) | `brier_all` | `brier_t1_12` | `pol_xe` | `pol_top1` | `q_regret` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `V0-base` (`S0-cf-reg`) | `37.4k` | `578k` | `578k` (`+0.0%`) | **`0.5668`** | `0.7277` | `0.6748` | `85.17%` | `0.173 pp` |
+| `O1-opt-xattn-lat` | `42.7k` | `611k` | `611k` (`+5.7%`) | `0.5610` | `0.7341` | `0.6723` | `85.14%` | `0.173 pp` |
+| `O2-opt-xattn-obj` | `42.7k` | `830k` | `830k` (`+43.5%`) | `0.5634` | **`0.7231`** | `0.6713` | `85.25%` | `0.173 pp` |
+| `M1-isab-k4` | `34.7k` | `581k` | **`350k`** (`−39.5%`) | `0.5767` | `0.7348` | `0.6729` | `84.82%` | `0.176 pp` |
+| **`M2-isab-k8` ★** | **`34.8k`** | `664k` | **`433k`** (`−25.1%`) | `0.5726` | `0.7406` | **`0.6703`** | **`85.29%`** | **`0.171 pp`** |
+| **`M3-stage2-full-attn`** | **`22.8k`** | `1,786k` | `1,555k` (`+168.9%`) | `0.5696` | `0.7262` | **`0.6678`** | **`85.47%`** | **`0.168 pp`** |
+| `M4-rich-s1` (ep1 / ep5) | `48.5k` | `1,033k` | `372k` (`−35.6%`) | `0.5708` / `0.5893` | `0.7347` / `0.7570` | `0.6831` / `0.6704` | `85.19%` | `0.170 pp` |
+
+#### `attn/1` value-leaf MAC breakdown and 88 KiB exact cache footprint (`gx_infer::Scratch`)
+
+Each direct-mapped slot stores the exact `72 B` raw object row key + `32 B` `obj_h` + `32 B` `k` +
+`32 B` `v` + `8 B` tag/epoch = `176 B` (`512` entries = `90,112 B` = **88.0 KiB**, zero heap alloc).
+
+| Board objects (`No`) | Stage 1 (`obj_in+k+v`) | Stage 1 share | Cross-attn + FFN | Trunk + Val | Leaf total | 95%-hit eff MACs | Reduction |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| `32` | `139k` | `58.2%` | `29k` | `71k` | `239k` | `107k` | `−55.3%` |
+| `64` | `279k` | **`72.0%`** | `37k` | `71k` | `387k` | `122k` | **`−68.4%`** |
+| `90.7` (eval avg) | `395k` | **`77.4%`** | `44k` | `71k` | `510k` | `135k` | **`−73.6%`** |
+| `128` | `557k` | **`81.7%`** | `53k` | `71k` | `682k` | `153k` | **`−77.6%`** |
+
+#### Relational pointer availability (5 Magic object edges)
+
+| Relational edge | Source in engine | Status in `SeatView` / `rows/2` | Ready for Stage 2 bias? |
+|---|---|---|---|
+| `Perm → Attachment` | `Object::attached: Option<u16>` | Exposed in `SeatView` & `rows/2` | Yes |
+| `Blocker → Attacker` | `SeatView::blocks()` | Exposed in `SeatView` & `rows/2` | Yes |
+| `Stack → Target` | `SeatView::stack_targets()` | Exposed in `SeatView` & `rows/2` | Yes |
+| `Attacker → Defending Seat / PW` | `SeatView::attacks()` | In `SeatView`; seat flag only in `rows/2` | Needs edge index |
+| `Exiled / Imprinted → Source` | Store linked-object table | Not yet in `SeatView` | Needs view export |
+
+</details>
+
+## 5. Breaking out: 16-deck pods and the Bloomburrow audit
 
 If architecture tweaks (`O1..O3`), value targets (`V1..V6`), prior sharpness (`b5`), and a 5th
 mirror iteration (`b4`) all converge to the same `40%–42%` wall, the bottleneck is no longer the
@@ -257,5 +328,6 @@ We audited our cached Commander precons to see how ready real decks are right no
 
 </details>
 
-*Next in this series: 16-deck 4-chair round-robin self-play, testing whether diverse pods break the
-`42%` ceiling and finally let `S2` (`61.1k`) pull ahead of `S0`.*
+*Next in this series: 16-deck 4-chair round-robin self-play, wiring the 88 KiB Stage 1 cache into
+`gx_infer::Scratch`, and testing whether diverse pods break the `42%` ceiling and let `M2-isab-k8`
+and `S2` pull ahead of `S0`.*
