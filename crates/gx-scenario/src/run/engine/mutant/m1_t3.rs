@@ -32,12 +32,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReduceIfIgnored,
         &["601.2f"],
-        &["an-activation-costs-less-if-one-opponent-controls-two-artifacts"],
+        &[
+            "an-activation-costs-less-if-one-opponent-controls-two-artifacts",
+            "a-graveyard-ability-costs-less-if-an-opponent-controls-four-nonbasic-lands",
+        ],
     ),
     (
         M::ReduceIfPooled,
         &["601.2f"],
-        &["an-activation-costs-less-if-one-opponent-controls-two-artifacts"],
+        &[
+            "an-activation-costs-less-if-one-opponent-controls-two-artifacts",
+            "a-graveyard-ability-costs-less-if-an-opponent-controls-four-nonbasic-lands",
+        ],
     ),
 ];
 
