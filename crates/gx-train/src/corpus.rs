@@ -1,0 +1,480 @@
+//! The corpus: `gxtrain/1` files read into training records, and the dense
+//! cache that skips the reading the next time.
+//!
+//! Design: the nets plan's trainer section ("a dense cache keyed by the
+//! corpus digest and the encoder hash"); the record format is `gx-log`'s
+//! `train` module; module map row `gx-train` in
+//! [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! **Refused by name, never trimmed.** A file that is not `gxtrain/1`,
+//! fails a frame's check, was written by another encoder (name, schema
+//! hash or a block's width; `Header::check`), ends in a torn frame, or
+//! disagrees with the first file on seats or the pot is refused with the
+//! file's path and the reason. A run still writing its file is read again
+//! when it has finished.
+//!
+//! **The cache is a copy, keyed.** [`key`] is FNV-1a 64 over the cache's
+//! format version, the encoder's name and schema hash, and each file's
+//! digest in the order given (FNV-1a 64 over the file's bytes). The cache
+//! file `<dir>/<key>.gxtc` holds every [`Record`] dense: fixed-width
+//! little-endian fields, cells as `i32`, and an FNV-1a 64 trailer. A cache
+//! file that is missing, short, of another version or key, or fails its
+//! trailer is not an error: the corpus is read cold and the cache written
+//! again (to a temporary name, then renamed). Cold or cached, the records
+//! are equal, so a fit's weights are the same bits either way.
+
+use gx_encode::rows::ROWS_2;
+use gx_infer::kit::Owned;
+use gx_infer::mlp::ENCODER;
+use gx_log::game::fnv64;
+use gx_log::train::{self, Refused, Sample};
+use std::path::{Path, PathBuf};
+
+/// Every `*.gxtrain` file in `dir`, sorted by name: one run's records, so a
+/// replay window over the last N iterations is their directories in order.
+/// A directory with none is an error, never an empty corpus.
+pub fn files_in(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "gxtrain"))
+        .collect();
+    v.sort();
+    if v.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "no .gxtrain file",
+        ));
+    }
+    Ok(v)
+}
+
+/// The cache format's version: a change of [`Record`] or its layout.
+pub const CACHE_VERSION: u16 = 1;
+
+/// The cache file's first bytes.
+const MAGIC: &[u8; 8] = b"gxtcache";
+
+/// One searched decision and what it is trained toward, as dense data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    /// The game's seed.
+    pub seed: u64,
+    /// The game's rotation.
+    pub rotation: u8,
+    /// The deciding seat: the view's seat, relative seat 0.
+    pub seat: u8,
+    /// Rows per state block.
+    pub rows: Vec<u16>,
+    /// Each block's counted rows, packed in block order.
+    pub cells: Vec<i32>,
+    /// Option rows.
+    pub n: u16,
+    /// Their cells.
+    pub options: Vec<i32>,
+    /// Each option row's root visits, summed over the candidates that play it.
+    pub visits: Vec<u32>,
+    /// The search's root value per seat, absolute seats, in pot units.
+    pub root: Vec<i64>,
+    /// Each seat's share at the game's end, absolute seats, in pot units.
+    pub shares: Vec<u64>,
+}
+
+impl Record {
+    fn new(s: &Sample, g: &train::Ending) -> Record {
+        let mut visits = vec![0u32; usize::from(s.n)];
+        for c in &s.cands {
+            let v = &mut visits[usize::from(c.option)];
+            *v = v.saturating_add(c.visits);
+        }
+        Record {
+            seed: g.seed,
+            rotation: g.rotation,
+            seat: s.seat,
+            rows: s.rows.clone(),
+            cells: s.cells.clone(),
+            n: s.n,
+            options: s.options.clone(),
+            visits,
+            root: s.value.clone(),
+            shares: g.shares.clone(),
+        }
+    }
+
+    /// The observation: each block's rows at its place in `rows/2`'s
+    /// layout, every cell past a count 0.
+    pub fn obs(&self) -> Owned {
+        let mut cells = vec![0; ROWS_2.cells()];
+        self.write_cells(&mut cells);
+        Owned {
+            cells,
+            rows: self.rows.clone(),
+            options: self.options.clone(),
+            n: self.n,
+        }
+    }
+
+    /// Writes this record's state cells into a reusable `ROWS_2.cells()` buffer.
+    pub fn write_cells(&self, cells: &mut [i32]) {
+        cells.fill(0);
+        let mut at = 0;
+        for (i, (b, &r)) in ROWS_2.blocks.iter().zip(&self.rows).enumerate() {
+            let n = b.width() * usize::from(r);
+            let src = self.cells.get(at..at + n).unwrap_or(&[]);
+            if let Some(dst) = cells.get_mut(ROWS_2.offset(i)..ROWS_2.offset(i) + src.len()) {
+                dst.copy_from_slice(src);
+            }
+            at += n;
+        }
+    }
+}
+
+/// Metadata of a streamed corpus (everything in [`Corpus`] except `records`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CorpusMeta {
+    /// Seats a game: the value head's length.
+    pub seats: u8,
+    /// The pot: the unit of shares, visits' priors and values.
+    pub one: u64,
+    /// Each file's digest (FNV-1a 64 over its bytes), in order.
+    pub digests: Vec<u64>,
+    /// The cache key ([`key`]).
+    pub key: u64,
+    /// Total records streamed.
+    pub records: usize,
+}
+
+/// Streams `paths` one file at a time, calling `on_record(seats, record)` for
+/// each sample without materialising the whole corpus in memory.
+pub fn stream<E>(
+    paths: &[PathBuf],
+    mut on_record: impl FnMut(u8, Record) -> Result<(), E>,
+) -> Result<CorpusMeta, Result<Refusal, E>> {
+    let mut seats = 0u8;
+    let mut one = 0u64;
+    let mut digests = Vec::with_capacity(paths.len());
+    let mut records = 0usize;
+    for (i, p) in paths.iter().enumerate() {
+        let bytes = std::fs::read(p).map_err(|e| {
+            Ok(Refusal {
+                path: p.clone(),
+                why: Why::Io(e.to_string()),
+            })
+        })?;
+        digests.push(fnv64(&bytes));
+        let refuse = |why: Why| {
+            Ok(Refusal {
+                path: p.clone(),
+                why,
+            })
+        };
+        enum StreamErr<E> {
+            Why(Why),
+            User(E),
+        }
+        let (_, torn, _) = train::stream_games(
+            &bytes,
+            |h| {
+                h.check(ENCODER, ROWS_2.hash(), &widths())
+                    .map_err(|e| StreamErr::Why(Why::Record(e)))?;
+                if i == 0 {
+                    (seats, one) = (h.seats, h.one);
+                } else if h.seats != seats {
+                    return Err(StreamErr::Why(Why::Mixed("seats")));
+                } else if h.one != one {
+                    return Err(StreamErr::Why(Why::Mixed("pot")));
+                }
+                Ok(())
+            },
+            |h, g| {
+                for s in &g.samples {
+                    on_record(h.seats, Record::new(s, &g.result)).map_err(StreamErr::User)?;
+                    records += 1;
+                }
+                Ok(())
+            },
+        )
+        .map_err(|e| match e {
+            Ok(r) => refuse(Why::Record(r)),
+            Err(StreamErr::Why(why)) => refuse(why),
+            Err(StreamErr::User(u)) => Err(u),
+        })?;
+        if torn > 0 {
+            return Err(refuse(Why::Torn(torn)));
+        }
+    }
+    let key = key(&digests);
+    Ok(CorpusMeta {
+        seats,
+        one,
+        digests,
+        key,
+        records,
+    })
+}
+
+/// A corpus read: its identity and every record, in file, game and sample
+/// order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Corpus {
+    /// Seats a game: the value head's length.
+    pub seats: u8,
+    /// The pot: the unit of shares, visits' priors and values.
+    pub one: u64,
+    /// Each file's digest (FNV-1a 64 over its bytes), in order.
+    pub digests: Vec<u64>,
+    /// The cache key ([`key`]).
+    pub key: u64,
+    /// Whether the records came from the cache.
+    pub cached: bool,
+    /// The records.
+    pub records: Vec<Record>,
+}
+
+/// Why a corpus is refused, with the file it is about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    /// The file.
+    pub path: PathBuf,
+    /// Why.
+    pub why: Why,
+}
+
+/// Why a file is refused, by name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// It cannot be read.
+    Io(String),
+    /// `gx-log` refused it.
+    Record(Refused),
+    /// It ends in a frame cut short, this many bytes.
+    Torn(usize),
+    /// Its seats or pot differ from the first file's.
+    Mixed(&'static str),
+}
+
+impl core::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "corpus {}: ", self.path.display())?;
+        match &self.why {
+            Why::Io(e) => write!(f, "{e}"),
+            Why::Record(Refused::Encoder { record, ours }) => {
+                write!(f, "recorded with encoder {record}, the net reads {ours}")
+            }
+            Why::Record(Refused::Hash { record, ours }) => write!(
+                f,
+                "encoder schema hash {record:#018x}, the net's is {ours:#018x}"
+            ),
+            Why::Record(r) => write!(f, "refused: {r:?}"),
+            Why::Torn(n) => write!(f, "torn tail of {n} bytes (a run still writing?)"),
+            Why::Mixed(what) => write!(f, "its {what} differs from the first file's"),
+        }
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+/// The cache key of files with `digests`, read through `rows/2`.
+pub fn key(digests: &[u64]) -> u64 {
+    let mut b = MAGIC.to_vec();
+    b.extend_from_slice(&CACHE_VERSION.to_le_bytes());
+    b.extend_from_slice(ENCODER.as_bytes());
+    b.extend_from_slice(&ROWS_2.hash().to_le_bytes());
+    digests
+        .iter()
+        .for_each(|d| b.extend_from_slice(&d.to_le_bytes()));
+    fnv64(&b)
+}
+
+/// The widths `Header::check` holds a file to: each state block's, then
+/// the option block's.
+fn widths() -> Vec<u16> {
+    let b = ROWS_2.blocks.iter().chain([&ROWS_2.options]);
+    b.map(|b| b.width() as u16).collect()
+}
+
+/// Reads one file's bytes into `c` (the first file sets its seats and
+/// pot), or refuses it.
+fn cold(bytes: &[u8], first: bool, c: &mut Corpus) -> Result<(), Why> {
+    let r = train::read(bytes).map_err(Why::Record)?;
+    r.header
+        .check(ENCODER, ROWS_2.hash(), &widths())
+        .map_err(Why::Record)?;
+    if r.torn > 0 {
+        return Err(Why::Torn(r.torn));
+    }
+    if first {
+        (c.seats, c.one) = (r.header.seats, r.header.one);
+    } else if r.header.seats != c.seats {
+        return Err(Why::Mixed("seats"));
+    } else if r.header.one != c.one {
+        return Err(Why::Mixed("pot"));
+    }
+    for g in &r.games {
+        c.records
+            .extend(g.samples.iter().map(|s| Record::new(s, &g.result)));
+    }
+    Ok(())
+}
+
+/// Reads `paths` in order: from `cache` (a directory) when it holds this
+/// corpus, else cold, then writes the cache there. `None` reads cold and
+/// writes nothing.
+pub fn load(paths: &[PathBuf], cache: Option<&Path>) -> Result<Corpus, Refusal> {
+    let mut files = Vec::with_capacity(paths.len());
+    for p in paths {
+        let refuse = |e: std::io::Error| Refusal {
+            path: p.clone(),
+            why: Why::Io(e.to_string()),
+        };
+        files.push(std::fs::read(p).map_err(refuse)?);
+    }
+    let digests: Vec<u64> = files.iter().map(|b| fnv64(b)).collect();
+    let key = key(&digests);
+    let at = cache.map(|d| d.join(format!("{key:016x}.gxtc")));
+    let hit = at.as_deref().and_then(|p| std::fs::read(p).ok());
+    if let Some(c) = hit.and_then(|b| decode(&b, key, &digests)) {
+        return Ok(c);
+    }
+    let mut c = Corpus {
+        seats: 0,
+        one: 0,
+        digests: Vec::new(),
+        key,
+        cached: false,
+        records: Vec::new(),
+    };
+    for (i, (p, b)) in paths.iter().zip(&files).enumerate() {
+        cold(b, i == 0, &mut c).map_err(|why| Refusal {
+            path: p.clone(),
+            why,
+        })?;
+    }
+    c.digests = digests;
+    if let Some(p) = at {
+        // A cache that cannot be written costs the next run its reading,
+        // nothing else.
+        let tmp = p.with_extension("gxtc.tmp");
+        let wrote = p
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&tmp, encode(&c)))
+            .and_then(|()| std::fs::rename(&tmp, &p));
+        if let Err(e) = wrote {
+            eprintln!("gx-train: cache {} not written: {e}", p.display());
+        }
+    }
+    Ok(c)
+}
+
+fn put_u16s(b: &mut Vec<u8>, x: &[u16]) {
+    b.extend_from_slice(&(x.len() as u32).to_le_bytes());
+    x.iter().for_each(|v| b.extend_from_slice(&v.to_le_bytes()));
+}
+
+fn put_i32s(b: &mut Vec<u8>, x: &[i32]) {
+    b.extend_from_slice(&(x.len() as u32).to_le_bytes());
+    x.iter().for_each(|v| b.extend_from_slice(&v.to_le_bytes()));
+}
+
+fn put_u32s(b: &mut Vec<u8>, x: &[u32]) {
+    b.extend_from_slice(&(x.len() as u32).to_le_bytes());
+    x.iter().for_each(|v| b.extend_from_slice(&v.to_le_bytes()));
+}
+
+fn put_64s(b: &mut Vec<u8>, x: impl ExactSizeIterator<Item = [u8; 8]>) {
+    b.extend_from_slice(&(x.len() as u32).to_le_bytes());
+    x.for_each(|v| b.extend_from_slice(&v));
+}
+
+/// The cache file's bytes of `c` (module doc).
+pub fn encode(c: &Corpus) -> Vec<u8> {
+    let mut b = MAGIC.to_vec();
+    b.extend_from_slice(&CACHE_VERSION.to_le_bytes());
+    b.extend_from_slice(&c.key.to_le_bytes());
+    b.push(c.seats);
+    b.extend_from_slice(&c.one.to_le_bytes());
+    put_64s(&mut b, c.digests.iter().map(|d| d.to_le_bytes()));
+    b.extend_from_slice(&(c.records.len() as u32).to_le_bytes());
+    for r in &c.records {
+        b.extend_from_slice(&r.seed.to_le_bytes());
+        b.extend_from_slice(&[r.rotation, r.seat]);
+        put_u16s(&mut b, &r.rows);
+        put_i32s(&mut b, &r.cells);
+        b.extend_from_slice(&r.n.to_le_bytes());
+        put_i32s(&mut b, &r.options);
+        put_u32s(&mut b, &r.visits);
+        put_64s(&mut b, r.root.iter().map(|v| v.to_le_bytes()));
+        put_64s(&mut b, r.shares.iter().map(|v| v.to_le_bytes()));
+    }
+    let check = fnv64(&b);
+    b.extend_from_slice(&check.to_le_bytes());
+    b
+}
+
+/// A cursor over the cache's fixed-width fields.
+struct Cur<'a>(&'a [u8]);
+
+impl Cur<'_> {
+    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (a, rest) = self.0.split_first_chunk::<N>()?;
+        self.0 = rest;
+        Some(*a)
+    }
+
+    fn len(&mut self, each: usize) -> Option<usize> {
+        let n = u32::from_le_bytes(self.take()?) as usize;
+        (n.checked_mul(each)? <= self.0.len()).then_some(n)
+    }
+
+    fn list<const N: usize, T>(&mut self, f: fn([u8; N]) -> T) -> Option<Vec<T>> {
+        let n = self.len(N)?;
+        (0..n).map(|_| self.take().map(f)).collect()
+    }
+}
+
+/// The corpus a cache file holds, when it is whole and of `key` and
+/// `digests`.
+pub fn decode(b: &[u8], key: u64, digests: &[u64]) -> Option<Corpus> {
+    let (body, check) = b.split_last_chunk::<8>()?;
+    if fnv64(body) != u64::from_le_bytes(*check) {
+        return None;
+    }
+    let mut c = Cur(body);
+    let ok = c.take::<8>()? == *MAGIC
+        && u16::from_le_bytes(c.take()?) == CACHE_VERSION
+        && u64::from_le_bytes(c.take()?) == key;
+    if !ok {
+        return None;
+    }
+    let seats = c.take::<1>()?[0];
+    let one = u64::from_le_bytes(c.take()?);
+    if c.list(u64::from_le_bytes)? != digests {
+        return None;
+    }
+    let n = c.len(1)?;
+    let mut records = Vec::with_capacity(n);
+    for _ in 0..n {
+        let seed = u64::from_le_bytes(c.take()?);
+        let [rotation, seat] = c.take()?;
+        records.push(Record {
+            seed,
+            rotation,
+            seat,
+            rows: c.list(u16::from_le_bytes)?,
+            cells: c.list(i32::from_le_bytes)?,
+            n: u16::from_le_bytes(c.take()?),
+            options: c.list(i32::from_le_bytes)?,
+            visits: c.list(u32::from_le_bytes)?,
+            root: c.list(i64::from_le_bytes)?,
+            shares: c.list(u64::from_le_bytes)?,
+        });
+    }
+    c.0.is_empty().then(|| Corpus {
+        seats,
+        one,
+        digests: digests.to_vec(),
+        key,
+        cached: true,
+        records,
+    })
+}
