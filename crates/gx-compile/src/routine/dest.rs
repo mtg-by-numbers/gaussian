@@ -277,7 +277,7 @@ pub(super) fn shuffled(
                     PlayerSet::Opponents(p) if is_loop_bound(p, t) => {
                         return Err("engine:shuffle of a loop-bound library inside a batch".into());
                     }
-                    PlayerSet::Opponents(_) => {
+                    PlayerSet::Opponents(_) | PlayerSet::OpponentsExcept(_) => {
                         return Err("engine:opponents of another player".into());
                     }
                 };

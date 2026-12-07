@@ -55,7 +55,9 @@ fn read(p: &PlayerSet, h: History) -> Result<(u16, Option<PlayerRef>), Refusal> 
             Err("engine:creatures died by one player".into())
         }
         PlayerSet::One(r) => Ok((tally, Some(*r))),
-        PlayerSet::Opponents(_) => Err("engine:turn history over opponents".into()),
+        PlayerSet::Opponents(_) | PlayerSet::OpponentsExcept(_) => {
+            Err("engine:turn history over opponents".into())
+        }
     }
 }
 

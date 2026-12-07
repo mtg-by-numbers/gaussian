@@ -320,6 +320,7 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
             .and_then(|s| u8::try_from(s).ok())
             .map(|s| PlayerSet::One(PlayerRef::Target(s)))
             .ok_or_else(|| shape("player targets")),
+        Some("Intersection") => opponents_except(args(v)),
         Some("Union") => {
             let mut sets = Vec::new();
             player_set_list(v, &mut sets)?;
@@ -329,6 +330,28 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
             }
         }
         _ => refuse("PlayerSet", v),
+    }
+}
+
+/// "Each opponent other than <player>" (CR 102.3, 603.2): the intersection
+/// of `OthersThan(X)` and `OpponentsOf(AbilityController)`, in either order.
+/// Any other intersection refuses `shape:player set Intersection`.
+fn opponents_except(members: &Value) -> Result<PlayerSet, Refusal> {
+    let you = |p: &Value| kind(p) == Some("AbilityController");
+    let [a, b] = members.arr().unwrap_or(&[]) else {
+        return Err(shape("player set Intersection"));
+    };
+    let (other, mine) = match (kind(a), kind(b)) {
+        (Some("OthersThan"), Some("OpponentsOf")) => (a, b),
+        (Some("OpponentsOf"), Some("OthersThan")) => (b, a),
+        _ => return Err(shape("player set Intersection")),
+    };
+    if !you(args(mine)) {
+        return Err(shape("player set Intersection"));
+    }
+    match player_ref(args(other))? {
+        PlayerRef::You => Ok(PlayerSet::Opponents(PlayerRef::You)),
+        x => Ok(PlayerSet::OpponentsExcept(x)),
     }
 }
 
