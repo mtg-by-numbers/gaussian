@@ -291,7 +291,7 @@ fn extra_block(out: &mut Vec<HeuristicCase>) {
 
     let blk_20 = sorted(vec![
         pack(act::BLOCK, 20, 150, 0, owner_flag(Some(0))),
-        pack(act::NO_BLOCK, 20, 0, 0, owner_flag(Some(0))),
+        pack(act::DONE, 0, 0, 0, 0),
     ]);
 
     // Blocker 1/4 with DEATHTOUCH survives 3/3 and kills it -> BLOCK.
@@ -320,7 +320,7 @@ fn extra_block(out: &mut Vec<HeuristicCase>) {
         blk_dt,
     ));
 
-    // Attacker 1/1 with DEATHTOUCH kills 5/5 blocker -> NO_BLOCK.
+    // Attacker 1/1 with DEATHTOUCH kills 5/5 blocker -> DONE.
     let mut atk_dt = blk_base();
     atk_dt.add_cre(20, 0, 5, 5);
     atk_dt.add_row(
@@ -341,7 +341,7 @@ fn extra_block(out: &mut Vec<HeuristicCase>) {
         atk_dt,
     ));
 
-    // Blocker 3/3 with 1 damage (rt 2) does not survive 2/2 -> NO_BLOCK.
+    // Blocker 3/3 with 1 damage (rt 2) does not survive 2/2 -> DONE.
     let mut blk_dmg = blk_base();
     blk_dmg.add_row(bf_row(20, 0, 0, 1), cre_perm(3, 3));
     blk_dmg.add_row(
@@ -361,7 +361,7 @@ fn extra_block(out: &mut Vec<HeuristicCase>) {
         blk_dmg,
     ));
 
-    // Incoming excludes attackers already in declared -> 3 < life 5 -> NO_BLOCK.
+    // Incoming excludes attackers already in declared -> 3 < life 5 -> DONE.
     let mut blk_dec = blk_base();
     blk_dec.proj.seats[0].life = 5;
     blk_dec.add_cre(20, 0, 1, 1);
@@ -391,7 +391,7 @@ fn extra_block(out: &mut Vec<HeuristicCase>) {
         sorted(vec![
             pack(act::BLOCK, 21, 150, 0, owner_flag(Some(0))),
             pack(act::BLOCK, 21, 151, 0, owner_flag(Some(0))),
-            pack(act::NO_BLOCK, 21, 0, 0, owner_flag(Some(0))),
+            pack(act::DONE, 0, 0, 0, 0),
         ]),
         blk_dec,
     ));
@@ -432,7 +432,7 @@ fn extra_block(out: &mut Vec<HeuristicCase>) {
         sorted(vec![
             pack(act::BLOCK, b1, a1, 0, owner_flag(Some(1))),
             pack(act::BLOCK, b1, a2, 0, owner_flag(Some(1))),
-            pack(act::NO_BLOCK, b1, 0, 0, owner_flag(Some(1))),
+            pack(act::DONE, 0, 0, 0, 0),
         ]),
         blk_s1,
     ));

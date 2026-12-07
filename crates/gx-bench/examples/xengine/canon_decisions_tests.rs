@@ -58,7 +58,6 @@ pub(super) fn test_session<'a, P: Program>(
         atk_rows: Vec::new(),
         atk_chosen: Vec::new(),
         blk_rows: Vec::new(),
-        asked: Vec::new(),
         divide_plan: Vec::new(),
         combat_plans: Vec::new(),
         src_occ: Vec::new(),

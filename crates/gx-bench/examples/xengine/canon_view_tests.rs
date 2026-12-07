@@ -115,7 +115,7 @@ fn golden_h8_h11_h13_hashes_and_picks() {
     let h11_opts = [
         0x8000_1400_9600_0001,
         0x8000_1400_9700_0001,
-        0x8100_1400_0000_0001,
+        0xF000_0000_0000_0000,
     ];
     let (pick11, hash11) = h11.pick_and_hash(&h11_opts, kind::BLOCK, 0, 0x2a, true);
     assert_eq!(hash11, 0xc863_9448_df40_6dec, "H11 view hash mismatch");
@@ -144,7 +144,7 @@ fn golden_h8_h11_h13_hashes_and_picks() {
         creature: 20,
         other: 150,
     }];
-    let h13_opts = [0x8000_1500_9600_0001, 0x8100_1500_0000_0001];
+    let h13_opts = [0x8000_1500_9600_0001, 0xF000_0000_0000_0000];
     let (pick13, hash13) = h13.pick_and_hash(&h13_opts, kind::BLOCK, 0, 0x2a, true);
     assert_eq!(hash13, 0xfaa6_b1eb_9397_0ee0, "H13 view hash mismatch");
     assert_eq!(pick13, 1, "H13 chosen index mismatch");
