@@ -219,6 +219,8 @@ pub struct Row {
     pub x: bool,
     /// Gift: the spell may promise a gift at 601.2b (CR 702.174a).
     pub gift: bool,
+    /// The amount divided among the targets at 601.2d (CR 601.2d); 0 for none.
+    pub divide: u16,
     /// Instant or sorcery speed.
     pub timing: Timing,
     /// Target specifications.

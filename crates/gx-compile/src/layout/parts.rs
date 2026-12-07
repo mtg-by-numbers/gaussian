@@ -388,6 +388,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.targets = xtarget::spell_targets(&b.targets, st)?;
     row.up_to = super::upto::mask(&b.targets);
     super::kicked::check(b)?;
+    row.divide = super::upto::divide(b)?;
     let r = routine::compile(b, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());

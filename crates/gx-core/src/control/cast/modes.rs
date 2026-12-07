@@ -64,6 +64,22 @@ pub(crate) fn range<G: EmitStore + ?Sized>(
     super::announce::restrict_kicked(g, spell, o, p)
 }
 
+/// [`range`] at stage 3 (CR 601.2d): only the targets chosen. An "up to"
+/// target left unchosen (`UNCHOSEN`, CR 601.2c) is given no share.
+pub(crate) fn divided<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    o: ObjRef,
+) -> Picked {
+    let p = range(g, prog, spell, o);
+    let t = super::targets_of(g, o, spell.targets.len().min(8));
+    let gone = t.iter().enumerate().fold(0u8, |m, (i, &w)| {
+        m | u8::from(w == gx_state::event::stack_word::UNCHOSEN) << i
+    });
+    p.without(gone)
+}
+
 /// [`range`] of a modal spell, kept out of line so a spell that is not
 /// modal pays one test.
 #[inline(never)]
@@ -327,7 +343,7 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let Some(next) = rg.next_from(i) else {
         // 601.2d follows the targets when the spell divides and has chosen targets.
         if spell.divide > 0
-            && let Some(first) = rg.next_from(0)
+            && let Some(first) = divided(cx.g, prog, spell, o).next_from(0)
         {
             cx.set(at + CURSOR, 1, first as u64)?;
             cx.set_pc(f.at, stage::DIVIDE)?;

@@ -152,6 +152,7 @@ gx_tests(
         "engine_core": LEDGER_DATA,
         "fuse_mutants": LEDGER_DATA,
         "ledger": LEDGER_DATA,
+        "m1_t5_mutants": LEDGER_DATA,
         "m1_t8_mutants": LEDGER_DATA,
         "m1_z11_mutants": LEDGER_DATA,
         "m1_z8_mutants": LEDGER_DATA,
