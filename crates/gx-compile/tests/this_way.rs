@@ -28,7 +28,7 @@ fn body(effects: Vec<Effect>) -> Body {
     Body {
         targets: Vec::new(),
         effects,
-        divided: None,
+        ..Default::default()
     }
 }
 
@@ -233,7 +233,7 @@ fn targeted(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
         &Body {
             targets,
             effects,
-            divided: None,
+            ..Default::default()
         },
         &Subtypes::default(),
     )

@@ -66,7 +66,7 @@ fn sacrifice_n(players: PlayerSet, count: u8, targets: Vec<Target>) -> Body {
             set: creatures(),
             count,
         }],
-        divided: None,
+        ..Default::default()
     }
 }
 
@@ -124,7 +124,7 @@ fn you_sacrifice_all_you_control_is_the_batch_loop() {
             set: my_creatures(),
             one: false,
         }],
-        divided: None,
+        ..Default::default()
     };
     assert_ops(
         &body,
@@ -142,7 +142,7 @@ fn a_sacrifice_all_without_the_controller_atom_still_refuses() {
             set: creatures(),
             one: false,
         }],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(refusal(&loose).as_deref(), Some("engine:sacrifice players"));
     let other = Body {
@@ -152,7 +152,7 @@ fn a_sacrifice_all_without_the_controller_atom_still_refuses() {
             set: my_creatures(),
             one: false,
         }],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(refusal(&other).as_deref(), Some("engine:sacrifice players"));
     // "Controller(You)" under AnyOf does not bind every member.
@@ -166,7 +166,7 @@ fn a_sacrifice_all_without_the_controller_atom_still_refuses() {
             ])),
             one: false,
         }],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(refusal(&any).as_deref(), Some("engine:sacrifice players"));
 }

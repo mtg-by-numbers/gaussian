@@ -74,7 +74,7 @@ fn gain_life_and_shuffle_graveyard_in_batch() {
                 Destination::LibraryShuffled,
             ),
         ])],
-        divided: None,
+        ..Default::default()
     };
     let ops = opcodes(&body);
     let open = ops
@@ -121,7 +121,7 @@ fn shuffle_source_and_target_in_batch() {
             },
             Destination::LibraryShuffled,
         )],
-        divided: None,
+        ..Default::default()
     };
     let ops = opcodes(&body);
     let open = ops
@@ -180,7 +180,7 @@ fn same_seat_shuffled_twice_in_batch_dedupes() {
                 Destination::LibraryShuffled,
             ),
         ])],
-        divided: None,
+        ..Default::default()
     };
     let ops = opcodes(&body);
     assert_eq!(
@@ -201,7 +201,7 @@ fn four_own_graveyard_targets_fit_and_dedupe() {
                 .map(|i| Effect::Move(ObjSet::One(ObjRef::Target(i)), Destination::LibraryShuffled))
                 .collect(),
         )],
-        divided: None,
+        ..Default::default()
     };
     let ops = opcodes(&body);
     let close = ops
@@ -235,7 +235,7 @@ fn loop_bound_shuffle_in_batch_refuses() {
                 Destination::LibraryShuffled,
             )],
         }))],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         compile(&body, &Subtypes::default()).err().as_deref(),
@@ -260,7 +260,7 @@ fn library_read_after_batched_shuffle_refuses() {
             ),
             Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
         ])],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         compile(&draw_after, &Subtypes::default()).err().as_deref(),
@@ -280,7 +280,7 @@ fn library_read_after_batched_shuffle_refuses() {
             ),
             Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::LibraryTop),
         ])],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         compile(&top_after, &Subtypes::default()).err().as_deref(),
@@ -304,7 +304,7 @@ fn library_read_after_batched_shuffle_refuses() {
                 ),
             ],
         }))],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         compile(&loop_draw_before, &Subtypes::default())
