@@ -1235,6 +1235,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ADD_MANA` | 0x7A | `obj` seat | `val` mana word | - | `POOL` | `AddMana` | [106](../rules/106-mana.md) | [106](../rules/106-mana.md) |
 | `PAY_COST` | 0x7B | `dst` paid (1) or not (0) | `index` payment number (bit 0) and phase (bit 4: 0 asks, 1 pays) | `filter` offset of the cost entry's words | `POOL`, `TAPPED`, `LIFE`, `ZONE`, `COUNTERS` | `SpendMana`, `Tap`, `Untap`, `LoseLife`, `ZoneMove`, `RemoveCounters`, `ChoiceMade` | [118](../rules/118-costs.md) | [glossary](../glossary.md) |
 | `POOL_COUNT` | 0x7C | `dst` | `obj` seat | `val` mana type 0 to 5 (W, U, B, R, G, C), or 6 for every type | `POOL` | - | [106](../rules/106-mana.md) | new |
+| `DEAL_DAMAGE_UNPREVENTABLE` | 0x7D | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [120](../rules/120-damage.md) | new |
 | `ADD_EFFECT` | 0x80 | `effect` | `obj` affected | `index` duration | `TIMESTAMP`, `CE` | `CeAdd`, `ControlChange` | [611](../rules/611-612-continuous-and-text.md) | new |
 | `DELAY` | 0x81 | `routine` | `filter` | `key` | `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
 | `REFLEX` | 0x82 | `routine` | - | - | `PENDING` | `TriggerPend` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
@@ -1286,10 +1287,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 26
-  bar [13, 16, 15, 10, 25, 12, 13, 16, 13, 14]
+  bar [13, 16, 15, 10, 25, 12, 14, 16, 13, 14]
 ```
 
-147 ops, against the 120 target of the vocabulary chart below. Every op that
+148 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

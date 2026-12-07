@@ -1,0 +1,43 @@
+# Damage that can't be prevented: an applicable prevention effect still
+# applies but prevents none of it, and an existing shield is not reduced
+# (CR 615.12). p1's spell makes a shield for damage to p1 that prevents the
+# next 3; a stand-in source's unpreventable 5 is dealt in full, the shield is
+# used (a use of 0, so nothing is prevented and no watcher triggers) and still
+# holds 3, so the 4 that follow lose exactly 3 to it.
+scenario unpreventable-damage-leaves-a-shield-whole
+cites 615.12
+source cr-rule 615.12
+seats 2
+format duel
+tag replace damage
+def "Ash Fog" instant cost {0} does "SHIELD #0, #3; RET" replacement-routine damage prevent 3 affected=controller
+def "Ash Urn" artifact
+
+[setup]
+card p1 hand "Ash Fog" as @fog
+card p2 battlefield "Ash Urn" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fog
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 op DEAL_DAMAGE_UNPREVENTABLE @urn p1 5
+
+[expect]
+life p1 15
+events ShieldUse 1
+
+[actions]
+p1 op DEAL_DAMAGE @urn p1 4
+
+[expect]
+life p1 14

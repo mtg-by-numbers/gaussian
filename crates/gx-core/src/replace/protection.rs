@@ -6,7 +6,7 @@
 //! from one of the source's colours is prevented before any index entry
 //! is probed. It prevents all of it, so its order among the other
 //! prevention and replacement effects (616.1) cannot change the result,
-//! except against "can't be prevented" (614.17), which is not built.
+//! except against "can't be prevented" (CR 615.12), which it leaves whole.
 //!
 //! Cost: one `chars` read of the damaged permanent per `DamageDealt` row
 //! probe (a byte compare: zero protection costs nothing more); the
@@ -32,6 +32,10 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
     ev: &Event,
 ) -> bool {
     if ev.event_kind() != Some(K::DamageDealt) || ev.b < crate::exec::SEAT_LIMIT {
+        return false;
+    }
+    // CR 615.12: damage that can't be prevented is not prevented by protection.
+    if super::shield::unpreventable(Some(ev)) {
         return false;
     }
     let (to, src_slot) = {

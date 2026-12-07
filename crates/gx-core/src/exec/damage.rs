@@ -44,7 +44,7 @@ impl Exec<'_> {
             };
         }
         match op {
-            Opcode::DealDamage => {
+            Opcode::DealDamage | Opcode::DealDamageUnpreventable => {
                 let (mut src, to) = (get!(a), get!(b));
                 if gx_state::mutant::on("damage-from-trigger-source") {
                     src = self.ctx_of(Ctx::Source);
@@ -53,7 +53,7 @@ impl Exec<'_> {
                 if n == 0 {
                     return Ok(None); // CR 120.8: 0 damage is not dealt
                 }
-                self.deal_damage(g, [src, to, n], pc)?;
+                self.deal_damage(g, [src, to, n], op == Opcode::DealDamageUnpreventable, pc)?;
             }
             Opcode::DealDamageExcess => {
                 let [src, to, n] = [get!(a), get!(b), amount(get!(c)).min(0xFF_FFFF)];
@@ -156,6 +156,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         [src, to, n]: [u32; 3],
+        unpreventable: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
         // CR 120.1, 120.2: only an object can be the source of damage, never a player.
@@ -170,6 +171,11 @@ impl Exec<'_> {
         } else if live(g, to).is_none() {
             return Ok(());
         }
-        self.stage(super::damage(src, to, n, false), pc)
+        let row = if unpreventable {
+            super::damage_unpreventable(src, to, n)
+        } else {
+            super::damage(src, to, n, false)
+        };
+        self.stage(row, pc)
     }
 }

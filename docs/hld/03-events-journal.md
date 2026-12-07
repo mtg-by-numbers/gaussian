@@ -193,7 +193,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 22 | life | `LoseLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | lose life, pay life (119.4) |
 | 23 | damage | `MarkDamage` | a obj, b source, c n, flags deathtouch 1 | `DAMAGE`, `DEATHTOUCHED` | damage to a creature or battle (120.3) |
 | 24 | damage | `ClearDamage` | a obj, b n (0 removes all) | `DAMAGE`, `DEATHTOUCHED` | cleanup (514.2), regeneration (701.19), remove damage (02 `REMOVE_DAMAGE`) |
-| 25 | damage | `DamageDealt` | a source, b recipient, c n, flags combat | `CMDR_DAMAGE`, `TALLY` | the occurrence triggers read (120.9, 120.10); commander damage (903.10a) |
+| 25 | damage | `DamageDealt` | a source, b recipient, c n, flags combat 1, can't be prevented 2 (615.12) | `CMDR_DAMAGE`, `TALLY` | the occurrence triggers read (120.9, 120.10); commander damage (903.10a) |
 | 26 | mana | `AddMana` | seat, c mana word | `POOL` | add mana (106) |
 | 27 | mana | `SpendMana` | seat, c mana word | `POOL` | pay mana (601.2h) |
 | 28 | mana | `EmptyPool` | seat | `POOL` | 500.4 |
