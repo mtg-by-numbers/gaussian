@@ -12,6 +12,7 @@
 //! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | built (zero refuses `engine:extra lands`) |
 //! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
 //! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | built |
+//! | `Change::RetainMana(c)` | [`kind::RETAIN_MANA`], `n` the colour's mana type | 500.5, 106.4 | built |
 //! | `PlayFromTop`, `CastFromHandFree`, `PlayFromGraveyardPerType` | the play permissions of [`crate::routine::m1p::permit`] | 601.3, 118.9 | built |
 //!
 //! The subject must be the source's controller ("you"): the reader walks the
@@ -75,6 +76,12 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
             kind: kind::FLASH_FOR,
             n: 0,
             filter: crate::filter::compile(f, Site::Other, st)?,
+        },
+        // CR 500.5, 106.4: the mana type is the colour's pip order (W U B R G).
+        Change::RetainMana(c) => PlayerRule {
+            kind: kind::RETAIN_MANA,
+            n: *c as u8,
+            ..PlayerRule::NONE
         },
         // CR 601.3: the three play permissions (M1P-4).
         c if crate::routine::m1p::permit::is_permit(c) => crate::routine::m1p::permit::rule(c, st)?,

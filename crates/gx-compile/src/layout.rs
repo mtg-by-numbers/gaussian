@@ -392,7 +392,10 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::Damage(x) => !batch && crate::dmgtrig::groups(x),
         _ => true,
     };
-    if c.reads_group && !(routine::carries_group(&on) && damage_groups) {
+    // CR 303.4, 603.2: a step row about the enchanted object's controller names
+    // that object, "that creature" (`gx-core::trigger::subject::step_host`).
+    let host_step = seat == seat::HOST_CONTROLLER && !batch;
+    if c.reads_group && !((routine::carries_group(&on) && damage_groups) || host_step) {
         return Err("engine:event group without a batch of objects".into());
     }
     // Every event kind a trigger row listens for names a player (its seat, or

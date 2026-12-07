@@ -24,7 +24,10 @@ mod cond;
 pub(crate) use cond::{own_status_reads, status_source};
 mod delta;
 pub(crate) mod head;
-pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
+pub use builtin::{
+    BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE,
+    BUILTIN_RIOT_HASTE_ROUTINE, part_of,
+};
 mod hone;
 pub(crate) mod linked;
 pub mod part;

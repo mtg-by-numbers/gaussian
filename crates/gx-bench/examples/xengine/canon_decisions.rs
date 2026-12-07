@@ -19,7 +19,7 @@ use gx_core::control::{
 };
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, object_base, target};
 use gx_core::replace::DECLINE;
-use gx_oracle::canon::{Pick, act, kind, owner_flag, pack, seat_ref, unpack};
+use gx_oracle::canon::{Pick, REF_NONE, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
@@ -271,10 +271,19 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "trigger row out of range");
                 return Ok(Outcome::Decision(d));
             };
-            // The owner rides with the ref: a source that has left (a token
-            // ceased by 704.5d) answers from the ref table, not its reused
-            // slot (canon grain rule 10).
-            let Some((src_ref, owner)) = self.refs.ref_and_owner_of_objref(self.g, src_obj) else {
+            // An inherent trigger of a designation (CR 726.2, 727.2) has no
+            // source object (CR 113.8): `REF_NONE` stands for it with no owner
+            // flag, the way the other engine's option for it reads (its option
+            // has no object), so it orders beside the permanents' triggers.
+            // The owner of a permanent's trigger rides with the ref: a source
+            // that has left (a token ceased by 704.5d) answers from the ref
+            // table, not its reused slot (canon grain rule 10).
+            let found = if src_obj == ObjRef::NONE {
+                Some((REF_NONE, None))
+            } else {
+                self.refs.ref_and_owner_of_objref(self.g, src_obj)
+            };
+            let Some((src_ref, owner)) = found else {
                 self.stop_with(ExceptionClass::Unencodable, "trigger source has no ref");
                 return Ok(Outcome::Decision(d));
             };
