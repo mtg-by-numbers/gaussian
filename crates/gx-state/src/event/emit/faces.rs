@@ -175,7 +175,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let s = self.slot_mut(si, ev)?;
         s.face = face;
         s.timestamp = ts;
-        if bit == status::FLIPPED {
+        if bit == status::FLIPPED || crate::mutant::on("transformed-status-sticks") {
             s.status |= bit;
         } else {
             s.status ^= bit;

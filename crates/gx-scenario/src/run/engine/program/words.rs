@@ -212,6 +212,12 @@ fn apply_where(
         Where::PowerAtLeast(n) => push_atom(f, atom::POWER, cmp::GE, *n)?,
         // CR 110.5, 611.3a: the signature's tapped status bit.
         Where::Tapped | Where::Untapped => tapped(w, c),
+        // CR 701.27h: the signature's transformed status bit.
+        Where::Transformed => {
+            let bit = 1u128 << (sig::STATUS + gx_prog::filter::status::TRANSFORMED);
+            c.mask |= bit;
+            c.want |= bit;
+        }
         Where::Another => push_atom(f, atom::SOURCE, cmp::NE, 1)?,
         Where::Attached | Where::NotAttached => {
             let kind = if m == Mutation::AttachedFilterIgnored {

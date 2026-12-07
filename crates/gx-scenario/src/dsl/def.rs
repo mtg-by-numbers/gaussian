@@ -135,6 +135,9 @@ pub enum Where {
     Tapped,
     /// Is untapped (CR 110.5, 611.3a): the signature's tapped status bit, clear.
     Untapped,
+    /// Is a transformed permanent (CR 701.27h): the signature's transformed
+    /// status bit, set only while a double-faced permanent has its back face up.
+    Transformed,
     /// Has power at most the spell's announced X (CR 107.3a): the `POWER`
     /// atom, `LE`, flagged [`cmp::X`](gx_prog::filter::cmp::X).
     PowerAtMostX,
