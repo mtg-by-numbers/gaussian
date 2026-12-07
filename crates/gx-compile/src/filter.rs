@@ -158,7 +158,7 @@ pub const fn zone_code(z: Zone) -> u32 {
     z as u32
 }
 
-fn invert(c: Cmp) -> Cmp {
+pub(crate) fn invert(c: Cmp) -> Cmp {
     match c {
         Cmp::Eq => Cmp::Ne,
         Cmp::Ne => Cmp::Eq,
