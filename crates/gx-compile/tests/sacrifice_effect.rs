@@ -200,7 +200,8 @@ fn refused_sacrifice_shapes_report_named_reasons() {
 
 /// CR 608.2c, 701.21a: two sacrifices in one routine ("each player
 /// sacrifices a creature, then each player sacrifices a land") each take
-/// their own set register, so the second never reads the first's picks.
+/// their own set register, so the second never reads the first's picks (the
+/// seat operand's scratch register is free again after the first choice).
 #[test]
 fn a_second_sacrifice_takes_the_next_set_register() {
     let lands = ObjSet::Zone {
@@ -227,7 +228,7 @@ fn a_second_sacrifice_takes_the_next_set_register() {
     assert_ops(
         &body,
         "LOAD r0, #255\nCHOOSE_OBJ r0, #0, r0\nMOVE_SET s0, #3, #2\n\
-         LOAD r1, #255\nCHOOSE_OBJ r1, #10, r1\nMOVE_SET s1, #3, #2",
+         LOAD r0, #255\nCHOOSE_OBJ r1, #10, r0\nMOVE_SET s1, #3, #2",
         2,
     );
 }

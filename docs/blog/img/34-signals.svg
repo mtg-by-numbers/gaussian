@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a34b" viewBox="0 0 720 440" width="720" height="440" role="img" aria-label="The signals the leaf evaluator reads, what each counts and its weight. life, weight 1; hand, 2; permanents, 3; stats, 1; commander damage, -2; spell cards on the stack, 0: the played leaf's row, the default. mana, sources tapped or not at most 10, weight 3, the default since #3045 (0 before). net:value, the net's value head (N1), is read at weight 0 unless written."><title>The signals a leaf is mixed from</title><style>.a34b text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a34b .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a34b .b{font-weight:600;font-size:13px}.a34b .s{font-weight:600}.a34b .wt{fill:#fff;font-size:12px;font-weight:700}.a34b .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a34b .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a34b .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a34b .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a34b .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a34b .ah{fill:var(--svg-muted,#5d6570)}.a34b .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a34b .ar{fill:#c9432c}.a34b .tr{fill:#c9432c;font-size:11px}.a34b .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a34b .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a34b .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a34b .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a34b .c1{fill:#2f6fd6}.a34b .c2{fill:#1f8a4c}.a34b .c3{fill:#b07d00}.a34b .c4{fill:#c9432c}.a34b .c5{fill:var(--svg-fg,#1c2128)}.a34b .g{fill:var(--svg-muted,#5d6570)}.a34b .a{fill:var(--svg-accent,#0b6e69)}.a34b .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a34b .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a34b .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a34b .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a34b .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a34b .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a34b .k3{stroke:#b07d00;stroke-width:2;fill:none}.a34b .k4{stroke:#c9432c;stroke-width:2;fill:none}.a34b .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a34b .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a34b .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a34b .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a34b .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a34b .h1{stroke:#2f6fd6}.a34b .h2{stroke:#1f8a4c}.a34b .h3{stroke:#b07d00}.a34b .h4{stroke:#c9432c}.a34b .sm{font-size:10px}.a34b .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a34b text{fill:#dde2e7}.a34b .mu{fill:#9aa3ad}.a34b .st{fill:#1c2126;stroke:#353c43}.a34b .ok{fill:#15302e;stroke:#5ec4bc}.a34b .lv{fill:#33280f}.a34b .q{fill:#33280f}.a34b .ln{stroke:#9aa3ad}.a34b .ah{fill:#9aa3ad}.a34b .axis{stroke:#353c43}.a34b .sep{stroke:#353c43}.a34b .null{stroke:#9aa3ad}.a34b .ci{stroke:#dde2e7}.a34b .c5{fill:#dde2e7}.a34b .g{fill:#9aa3ad}.a34b .a{fill:#5ec4bc}.a34b .gl{fill:#3a424a}.a34b .wt{fill:#fff}.a34b .pl{stroke:#9aa3ad}.a34b .ch{fill:#14181c;stroke:#353c43}.a34b .dl{stroke:#5ec4bc}.a34b .hol{fill:#14181c}.a34b .t1{fill:#1a2a45}.a34b .t2{fill:#16301f}.a34b .t3{fill:#33280f}.a34b .t4{fill:#3a1d17}.a34b .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a34b-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a34b-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="18">Signal</text>
+<text class="b" x="250" y="18">Reads</text>
+<text class="b" x="550" y="18" text-anchor="middle">Weight in the default row</text>
+<line class="sep" x1="0" x2="720" y1="26" y2="26"/>
+<rect class="ch" x="0" y="34" width="236" height="30" rx="5"/>
+<rect class="c1" x="4" y="40" width="4" height="18" rx="2"/>
+<text class="s" x="14" y="53">life</text>
+<text class="mu" x="250" y="53">the seat's life, never below 0</text>
+<path class="axis" d="M490 49H610"/>
+<circle class="c1" cx="562.0" cy="49.0" r="5.5"/>
+<text class="sm" x="562" y="41" text-anchor="middle">1</text>
+<rect class="ch" x="0" y="70" width="236" height="30" rx="5"/>
+<rect class="c1" x="4" y="76" width="4" height="18" rx="2"/>
+<text class="s" x="14" y="89">hand</text>
+<text class="mu" x="250" y="89">cards in its hand, a count</text>
+<path class="axis" d="M490 85H610"/>
+<circle class="c1" cx="586.0" cy="85.0" r="5.5"/>
+<text class="sm" x="586" y="77" text-anchor="middle">2</text>
+<rect class="ch" x="0" y="106" width="236" height="30" rx="5"/>
+<rect class="c2" x="4" y="112" width="4" height="18" rx="2"/>
+<text class="s" x="14" y="125">permanents</text>
+<text class="mu" x="250" y="125">battlefield objects it controls</text>
+<path class="axis" d="M490 121H610"/>
+<circle class="c2" cx="610.0" cy="121.0" r="5.5"/>
+<text class="sm" x="610" y="113" text-anchor="middle">3</text>
+<rect class="ch" x="0" y="142" width="236" height="30" rx="5"/>
+<rect class="c2" x="4" y="148" width="4" height="18" rx="2"/>
+<text class="s" x="14" y="161">stats</text>
+<text class="mu" x="250" y="161">max(P, 0) + max(T, 0) over them</text>
+<path class="axis" d="M490 157H610"/>
+<circle class="c2" cx="562.0" cy="157.0" r="5.5"/>
+<text class="sm" x="562" y="149" text-anchor="middle">1</text>
+<rect class="ch" x="0" y="178" width="236" height="30" rx="5"/>
+<rect class="c1" x="4" y="184" width="4" height="18" rx="2"/>
+<text class="s" x="14" y="197">commander</text>
+<text class="mu" x="250" y="197">most damage from any one commander</text>
+<path class="axis" d="M490 193H610"/>
+<circle class="c1" cx="490.0" cy="193.0" r="5.5"/>
+<text class="sm" x="490" y="185" text-anchor="middle">-2</text>
+<rect class="ch" x="0" y="214" width="236" height="30" rx="5"/>
+<rect class="c2" x="4" y="220" width="4" height="18" rx="2"/>
+<text class="s" x="14" y="233">stack</text>
+<text class="mu" x="250" y="233">its spell cards on the stack</text>
+<path class="axis" d="M490 229H610"/>
+<circle class="c2" cx="538.0" cy="229.0" r="5.5"/>
+<text class="sm" x="538" y="221" text-anchor="middle">0</text>
+<rect class="ch" x="0" y="250" width="236" height="30" rx="5"/>
+<rect class="c3" x="4" y="256" width="4" height="18" rx="2"/>
+<text class="s" x="14" y="269">mana</text>
+<text class="mu" x="250" y="269">mana sources, tapped or not, up to 10</text>
+<text class="cl" x="250" y="281">leaf_mana = 3, the default since #3045</text>
+<path class="axis" d="M490 265H610"/>
+<circle class="hol h3" cx="538.0" cy="265.0" r="5"/>
+<circle class="c3" cx="610.0" cy="265.0" r="5.5"/>
+<path class="ln" d="M544.0 265H602.0" marker-end="url(#a34b-a)"/>
+<text class="mu" x="620" y="269">3, the default</text>
+<rect class="ch" x="0" y="286" width="236" height="30" rx="5"/>
+<rect class="c4" x="4" y="292" width="4" height="18" rx="2"/>
+<text class="s" x="14" y="305">net:value</text>
+<text class="mu" x="250" y="305">the net's value head, in shares of 65,536</text>
+<path class="axis" d="M490 301H610"/>
+<circle class="hol h4" cx="538.0" cy="301.0" r="5"/>
+<text class="mu" x="548" y="305">0 unless written</text>
+<text class="mu" x="490" y="330" text-anchor="middle">-2</text>
+<text class="mu" x="514" y="330" text-anchor="middle">-1</text>
+<text class="mu" x="538" y="330" text-anchor="middle">0</text>
+<text class="mu" x="562" y="330" text-anchor="middle">1</text>
+<text class="mu" x="586" y="330" text-anchor="middle">2</text>
+<text class="mu" x="610" y="330" text-anchor="middle">3</text>
+<path class="null" d="M538.0 30V318"/>
+<rect class="c1" x="0" y="342" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="352">Read::Seat: one seat's public numbers</text>
+<rect class="c2" x="253.2" y="342" width="12" height="12" rx="2"/>
+<text class="mu" x="273.2" y="352">Read::Board: battlefield and stack objects, by controller</text>
+<rect class="c3" x="0" y="362" width="12" height="12" rx="2"/>
+<text class="mu" x="20" y="372">Read::Printed: the board and printed card data</text>
+<rect class="c4" x="303.6" y="362" width="12" height="12" rx="2"/>
+<text class="mu" x="323.6" y="372">a net head, read through its own encoder (N1)</text>
+<circle class="hol h3" cx="6.0" cy="388.0" r="4.5"/>
+<text class="mu" x="20" y="392">the default reads it at 0, or not at all</text>
+<text class="mu" x="0" y="418">Every signal is one number per seat, read through the answering seat's view, by seat relative to it:</text>
+<text class="mu" x="0" y="433">0 is the answering seat, then turn order. No signal reads the store, so none sees a dealt guess at a hidden card.</text>
+</svg>

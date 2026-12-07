@@ -1,6 +1,6 @@
 # First trained nets: calibrating the tree, a two-round loop, and where the CPU went
 
-*Building a bot · part 14 of 14*
+*Building a bot · part 14 of 15*
 
 [Article 34 on `side/nets`](https://github.com/mtg-by-numbers/gaussian/blob/6852ad2ec/docs/blog/34-nets-plug-in.md)
 left every piece of the net track wired up and zero trained nets measured in play. This article
@@ -262,5 +262,5 @@ Four large single-core and playing-strength opportunities remain open:
    scaling self-play beyond two 128-game rounds—is what will tell us how far a learned net can
    pull ahead of the hand-written leaf.
 
-*Next in this series: not yet written; it will report the fused front end, batched training, and
-whether a card-aware encoder breaks past `rows/2`.*
+*Next in this series: [Commander nets: a results log](36-commander-nets-results.md), five
+generations, deep search, a matrix of search types, and a card-aware encoder tried offline.*

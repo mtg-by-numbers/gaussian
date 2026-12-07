@@ -254,6 +254,8 @@ apart.
 | `COUNT` | the objects passing its filter (on `chars`, phased-out left out) compare with its value |
 | `EVENT_COUNT` | as `COUNT`, with the seat the event names (a step names the active seat) as the filter's "you": "if that player has two or fewer cards in hand" (CR 603.4, 108.3) |
 | `COUNT_VS_EVENT` | the filter (with "you") counted for the event's seat and for the controller; `cmp` compares the first with the second: "if that player controls more creatures than you" (CR 603.4, 603.2) |
+| `COUNT_VS_DEFENDING` | as `COUNT_VS_EVENT` with the source's defending player (CR 506.2) in the event seat's place: "if defending player controls more lands than you"; fails while the source is no attacker |
+| `COUNT_VS_COUNTERS` | the objects passing the filter compare by `cmp` with the number of counters of the kind `value` on the source (CR 122.1): "if the number of attacking creatures is greater than the number of quest counters on it" |
 | `SOURCE` | the source passes its filter |
 | `RING_BEARER` | the source is on the battlefield under the ability's controller and is the Ring-bearer (CR 701.54e) |
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |

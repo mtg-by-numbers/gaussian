@@ -1,14 +1,15 @@
-//! `XE-B1`: the canonical blocker walk offers `BLOCK` on a menace attacker
-//! with no blocker yet only while a creature not yet asked can be its second
-//! blocker (CR 509.1b, 702.111b). A `NO_BLOCK` pick is final, so a first
-//! blocker whose partner already declined leads to no legal declaration.
+//! `XE-B1` (issue #3117): the block declaration is one pick list of
+//! `BLOCK` (blocker, attacker) pairs plus `DONE`, as the engine lists it
+//! (CR 509.1), never a per-blocker ask with a `NO_BLOCK` decline. A menace
+//! attacker's pairs are listed like any other (CR 702.111b): the engine, not
+//! the adapter, decides whether the declaration can close.
 //!
 //! The board is the stand-in book of `self_check.rs` plus one invented
 //! 2/2 menace creature.
 
 use gx_bench::transition::n4::{Dv, St};
 use gx_core::control::{DecisionKind, Outcome};
-use gx_oracle::canon::kind;
+use gx_oracle::canon::{act, kind, unpack};
 use gx_prog::format::FormatId;
 use gx_prog::spell::Spell;
 use gx_state::event::EmitStore;
@@ -19,7 +20,7 @@ use gx_view::chars::kw;
 
 use super::super::super::super::{CanonKind, CanonRunCfg, start_engine};
 use super::super::test_session;
-use super::{advance_to, create_permanent, decisions_of};
+use super::{advance_to, create_permanent, decisions_of, options_of};
 use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
 use crate::self_check::{StandInBook, standin_decks};
 
@@ -66,13 +67,11 @@ impl Program for MenaceBook {
 }
 
 /// One menace attacker against defenders that each have exactly two plain
-/// creatures (the attacker's seat has none). The fixed policy declines every
-/// block it is offered. The first creature asked can still block (the
-/// second is unasked); once it declines, the second has no partner left, so
-/// its only option is `NO_BLOCK` and the pick is elided (grain rule 3):
-/// exactly one `BLOCK` decision is posed.
+/// creatures (the attacker's seat has none). The fixed policy closes the
+/// declaration at once: exactly one `BLOCK` decision is posed, whose options
+/// are the pairs of several blockers and then `DONE`, with no `NO_BLOCK`.
 #[test]
-fn a_menace_attacker_is_not_offered_to_the_last_creature_after_a_decline() {
+fn the_block_declaration_is_one_pick_list_of_pairs_and_done() {
     let book = MenaceBook(StandInBook::new());
     let (cmd, main, expanded) = standin_decks();
     let names = ["s0.txt", "s1.txt", "s2.txt", "s3.txt"];
@@ -96,7 +95,7 @@ fn a_menace_attacker_is_not_offered_to_the_last_creature_after_a_decline() {
         pay_follow: None,
         ls: None,
         lslog: false,
-        verbose: false,
+        verbose: true,
         max_turns: 2,
         max_decisions: 10_000,
         seats: &seats,
@@ -122,6 +121,7 @@ fn a_menace_attacker_is_not_offered_to_the_last_creature_after_a_decline() {
         sg,
         refs,
     );
+    sess.out.verbose = true;
     let o = sess.keep_all_mulligans(o).expect("mulligans");
     let first = EmitStore::regions(sess.g).header.seat_fields[1];
 
@@ -151,9 +151,34 @@ fn a_menace_attacker_is_not_offered_to_the_last_creature_after_a_decline() {
         !matches!(out, Outcome::Decision(nd) if nd.kind == DecisionKind::DeclareBlockers),
         "the declaration must end"
     );
-    let posed = decisions_of(&sess.out.trace, kind::BLOCK).len() - before;
+    let all = decisions_of(&sess.out.trace, kind::BLOCK);
+    let posed = &all[before..];
+    assert_eq!(posed.len(), 1, "one pick list, closed by DONE: {posed:?}");
+    let opts = options_of(&sess.out.trace, posed[0].0);
+    let mut blockers = Vec::new();
+    for &o in &opts[..opts.len() - 1] {
+        let u = unpack(o);
+        assert_eq!(
+            u.act,
+            act::BLOCK,
+            "a pair, not a per-blocker decline: {o:016x}"
+        );
+        if !blockers.contains(&u.a) {
+            blockers.push(u.a);
+        }
+    }
+    assert!(
+        blockers.len() >= 2,
+        "pairs of several blockers share the list"
+    );
     assert_eq!(
-        posed, 1,
-        "the last creature must not be offered BLOCK on a menace attacker whose partner declined"
+        unpack(opts[opts.len() - 1]).act,
+        act::DONE,
+        "the list ends with DONE"
+    );
+    assert_eq!(
+        unpack(posed[0].1).act,
+        act::DONE,
+        "the fixed policy closes the list"
     );
 }

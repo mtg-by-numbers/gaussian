@@ -24,11 +24,16 @@ fn json(s: &str) -> Value {
 /// The exile instruction: the top `n` cards of the controller's library,
 /// face up, result 0.
 fn exile(n: u32) -> String {
+    exile_counting(&format!(r#"{{"args": {n}, "kind": "Constant"}}"#))
+}
+
+/// [`exile`] of the count node `count`.
+fn exile_counting(count: &str) -> String {
     format!(
         r#"{{"kind": "Effect", "args": {{"result": 0, "operation": {{"kind": "Move", "args": {{
             "destination": {{"Exile": {{"arrival": {{"counters": [], "states": []}}, "visibility": "FaceUp"}}}},
             "objects": {{"kind": "Take", "args": {{
-                "count": {{"args": {n}, "kind": "Constant"}},
+                "count": {count},
                 "from": "Top",
                 "objects": {{"kind": "Zone", "args": {{
                     "filter": {{"kind": "Any"}},
@@ -60,6 +65,10 @@ fn permit(action: &str, cards: &str, origin: &str, duration: &str) -> String {
 }
 
 const ONE: &str = r#"{"args": {"args": {"index": 0, "phase": "After", "result": 0}, "kind": "Result"}, "kind": "One"}"#;
+/// The cards of exile that are in the exile's result: a `Zone` of cards.
+const IN_SET: &str = r#"{"args": {"filter": {"args": {"args": {"phase": "After", "result": 0}, "kind": "Transition"}, "kind": "InSet"}, "kind": "Card", "scope": {"Shared": "Exile"}}, "kind": "Zone"}"#;
+/// "the number of creatures you control with power 4 or greater".
+const POWER_FOUR: &str = r#"{"args": {"args": {"filter": {"args": [{"args": "Creature", "kind": "CardType"}, {"args": {"args": {"kind": "AbilityController"}, "kind": "One"}, "kind": "ControlledBy"}, {"args": {"property": "Power", "test": {"args": {"comparison": "GreaterOrEqual", "value": {"args": 4, "kind": "Constant"}}, "kind": "Compare"}}, "kind": "Property"}], "kind": "AllOf"}, "kind": "Permanent", "scope": {"Shared": "Battlefield"}}, "kind": "Zone"}, "kind": "CountObjects"}"#;
 const MANY: &str = r#"{"args": {"phase": "After", "result": 0}, "kind": "Transition"}"#;
 const THIS_TURN: &str = r#""EndOfTurn""#;
 const NEXT_TURN: &str = r#"{"UntilEndOfNextTurn": {"kind": "AbilityController"}}"#;
@@ -173,4 +182,47 @@ fn a_later_read_of_the_result_refuses() {
         permit("Either", ONE, "Exile", THIS_TURN),
     ]);
     assert_eq!(got.err().as_deref(), Some("shape:impulse result"));
+}
+
+/// CR 406.1, 611.2a: the cards of exile that the move made are the same cards
+/// as its `Transition`.
+#[test]
+fn the_cards_of_exile_in_the_result_set() {
+    let got = effects(&[exile(2), permit("Either", IN_SET, "Exile", END_STEP)]);
+    assert_eq!(got, Ok(impulse(2, PlayUntil::YourNextEndStep)));
+}
+
+/// The in-set spelling of another result is not this move's cards.
+#[test]
+fn the_in_set_of_another_result_refuses() {
+    let other = IN_SET.replace(r#""result": 0"#, r#""result": 7"#);
+    let got = effects(&[exile(2), permit("Either", &other, "Exile", END_STEP)]);
+    assert_eq!(got.err().as_deref(), Some("ObjectSet::Take"));
+}
+
+/// The in-set spelling over another zone's cards is not the exile.
+#[test]
+fn the_in_set_over_another_zone_refuses() {
+    let other = IN_SET.replace("Shared\": \"Exile", "Shared\": \"Graveyard");
+    let got = effects(&[exile(2), permit("Either", &other, "Exile", END_STEP)]);
+    assert_eq!(got.err().as_deref(), Some("ObjectSet::Take"));
+}
+
+/// "Exile the top X cards, where X is the number of ...": the count is read
+/// as the instruction runs (CR 107.1b), not folded into a constant.
+#[test]
+fn a_counted_exile() {
+    let got = effects(&[
+        exile_counting(POWER_FOUR),
+        permit("Either", IN_SET, "Exile", END_STEP),
+    ])
+    .expect("lowers");
+    let [Effect::Library(l)] = &got[..] else {
+        panic!("one library effect: {got:?}");
+    };
+    let Library::ExilePlayable { n, until, .. } = &**l else {
+        panic!("an impulse exile");
+    };
+    assert!(matches!(n, Num::Count(_)), "{n:?}");
+    assert_eq!(*until, PlayUntil::YourNextEndStep);
 }

@@ -156,6 +156,9 @@ pub struct SeatRoot {
     seat: u8,
     lists: Lists,
     dealable: bool,
+    /// Monotonic counter bumped on every `of` / `of_root` rebuild so
+    /// [`Redeal::world_of`] can cache per-root pinned sets and sorted units.
+    stamp: u64,
 }
 
 impl Default for SeatRoot {
@@ -174,7 +177,13 @@ impl SeatRoot {
             seat: 0,
             lists: Lists::Exact,
             dealable: false,
+            stamp: 0,
         }
+    }
+
+    /// Monotonic stamp of the current seat root (0 before first build).
+    pub(crate) fn stamp(&self) -> u64 {
+        self.stamp
     }
 
     /// The store, as the seat may know it (after a successful [`Self::of`]).
@@ -220,6 +229,7 @@ impl SeatRoot {
             self.seat = root.answerer();
             self.lists = Lists::Exact;
             self.dealable = true;
+            self.stamp = self.stamp.wrapping_add(1).max(1);
             return Ok(Fenced::default());
         }
         self.of((g, d), root.answerer(), Lists::Exact, &root.program, x)
@@ -269,6 +279,7 @@ impl SeatRoot {
             return Err(Unmade::Refused(why));
         }
         self.dealable = true;
+        self.stamp = self.stamp.wrapping_add(1).max(1);
         Ok(Fenced {
             hidden,
             moved,

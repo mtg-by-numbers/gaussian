@@ -1,0 +1,220 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a34h" viewBox="0 0 720 457" width="720" height="457" role="img" aria-label="The leaf at one real decision, seed 4, rotation 1, turn 5, mixed by hand. Each candidate's signals per seat, the default weights 1, 2, 3, 1, -2, 0 and mana 0 or 3, the scores and the shares of 65,536. With the default row the cast scores 68 for seat 1 and the land 66: shares 19,941 against 18,760. With mana at 3 the land scores 72 against the cast's 71: 20,547 against 19,941."><title>Mixing and normalising one real leaf</title><style>.a34h text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a34h .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.a34h .b{font-weight:600;font-size:13px}.a34h .s{font-weight:600}.a34h .wt{fill:#fff;font-size:12px;font-weight:700}.a34h .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a34h .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 12%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a34h .lv{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:5 3}.a34h .q{fill:color-mix(in srgb,#b07d00 10%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.a34h .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a34h .ah{fill:var(--svg-muted,#5d6570)}.a34h .lr{stroke:#c9432c;stroke-width:1.6;fill:none}.a34h .ar{fill:#c9432c}.a34h .tr{fill:#c9432c;font-size:11px}.a34h .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a34h .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a34h .null{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:4 3}.a34h .ci{stroke:var(--svg-fg,#1c2128);stroke-width:2;fill:none}.a34h .c1{fill:#2f6fd6}.a34h .c2{fill:#1f8a4c}.a34h .c3{fill:#b07d00}.a34h .c4{fill:#c9432c}.a34h .c5{fill:var(--svg-fg,#1c2128)}.a34h .g{fill:var(--svg-muted,#5d6570)}.a34h .a{fill:var(--svg-accent,#0b6e69)}.a34h .gl{fill:color-mix(in srgb,var(--svg-muted,#5d6570) 38%,var(--svg-bg,#ffffff))}.a34h .pl{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.2;stroke-dasharray:5 3}.a34h .ch{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a34h .dl{stroke:var(--svg-accent,#0b6e69);stroke-width:1.2;fill:none;stroke-dasharray:4 3}.a34h .k1{stroke:#2f6fd6;stroke-width:2;fill:none}.a34h .k2{stroke:#1f8a4c;stroke-width:2;fill:none}.a34h .k3{stroke:#b07d00;stroke-width:2;fill:none}.a34h .k4{stroke:#c9432c;stroke-width:2;fill:none}.a34h .t1{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff))}.a34h .t2{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff))}.a34h .t3{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff))}.a34h .t4{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff))}.a34h .hol{fill:var(--svg-bg,#ffffff);stroke-width:2}.a34h .h1{stroke:#2f6fd6}.a34h .h2{stroke:#1f8a4c}.a34h .h3{stroke:#b07d00}.a34h .h4{stroke:#c9432c}.a34h .sm{font-size:10px}.a34h .cl{fill:var(--svg-muted,#5d6570);font-size:9.5px}@media (prefers-color-scheme: dark){.a34h text{fill:#dde2e7}.a34h .mu{fill:#9aa3ad}.a34h .st{fill:#1c2126;stroke:#353c43}.a34h .ok{fill:#15302e;stroke:#5ec4bc}.a34h .lv{fill:#33280f}.a34h .q{fill:#33280f}.a34h .ln{stroke:#9aa3ad}.a34h .ah{fill:#9aa3ad}.a34h .axis{stroke:#353c43}.a34h .sep{stroke:#353c43}.a34h .null{stroke:#9aa3ad}.a34h .ci{stroke:#dde2e7}.a34h .c5{fill:#dde2e7}.a34h .g{fill:#9aa3ad}.a34h .a{fill:#5ec4bc}.a34h .gl{fill:#3a424a}.a34h .wt{fill:#fff}.a34h .pl{stroke:#9aa3ad}.a34h .ch{fill:#14181c;stroke:#353c43}.a34h .dl{stroke:#5ec4bc}.a34h .hol{fill:#14181c}.a34h .t1{fill:#1a2a45}.a34h .t2{fill:#16301f}.a34h .t3{fill:#33280f}.a34h .t4{fill:#3a1d17}.a34h .cl{fill:#9aa3ad}}</style>
+<defs><marker id="a34h-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker><marker id="a34h-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text class="b" x="0" y="16">One leaf from a recorded game, mixed by hand: seed 4, rotation 1, turn 5, seat 1's first main phase</text>
+<text class="mu" x="0" y="32">Each candidate is applied, the default bot answers until the stack is empty, and every signal is read per seat</text>
+<text class="s" x="0" y="64">signal</text>
+<text class="s" x="128" y="64" text-anchor="middle">weight</text>
+<text class="s" x="172" y="64" text-anchor="middle">+mana</text>
+<text class="b" x="326" y="48" text-anchor="middle">Cast a creature (candidate 4)</text>
+<circle class="c1" cx="234.0" cy="60.0" r="5"/>
+<text class="sm" x="244" y="64">0</text>
+<circle class="c2" cx="294.0" cy="60.0" r="5"/>
+<text class="sm" x="304" y="64">1</text>
+<circle class="c3" cx="354.0" cy="60.0" r="5"/>
+<text class="sm" x="364" y="64">2</text>
+<circle class="c4" cx="414.0" cy="60.0" r="5"/>
+<text class="sm" x="424" y="64">3</text>
+<text class="b" x="586" y="48" text-anchor="middle">Play a land (candidate 1)</text>
+<circle class="c1" cx="494.0" cy="60.0" r="5"/>
+<text class="sm" x="504" y="64">0</text>
+<circle class="c2" cx="554.0" cy="60.0" r="5"/>
+<text class="sm" x="564" y="64">1</text>
+<circle class="c3" cx="614.0" cy="60.0" r="5"/>
+<text class="sm" x="624" y="64">2</text>
+<circle class="c4" cx="674.0" cy="60.0" r="5"/>
+<text class="sm" x="684" y="64">3</text>
+<text class="cl" x="318" y="78" text-anchor="middle">answering seat</text>
+<text class="cl" x="578" y="78" text-anchor="middle">answering seat</text>
+<text x="0" y="97">life</text>
+<text x="128" y="97" text-anchor="middle">1</text>
+<text class="mu" x="172" y="97" text-anchor="middle">1</text>
+<rect class="ch" x="214" y="84" width="52" height="18" rx="3"/>
+<text x="240" y="97" text-anchor="middle">40</text>
+<rect class="ch" x="274" y="84" width="52" height="18" rx="3"/>
+<text x="300" y="97" text-anchor="middle">40</text>
+<rect class="ch" x="334" y="84" width="52" height="18" rx="3"/>
+<text x="360" y="97" text-anchor="middle">40</text>
+<rect class="ch" x="394" y="84" width="52" height="18" rx="3"/>
+<text x="420" y="97" text-anchor="middle">40</text>
+<rect class="ch" x="474" y="84" width="52" height="18" rx="3"/>
+<text x="500" y="97" text-anchor="middle">40</text>
+<rect class="ch" x="534" y="84" width="52" height="18" rx="3"/>
+<text x="560" y="97" text-anchor="middle">40</text>
+<rect class="ch" x="594" y="84" width="52" height="18" rx="3"/>
+<text x="620" y="97" text-anchor="middle">40</text>
+<rect class="ch" x="654" y="84" width="52" height="18" rx="3"/>
+<text x="680" y="97" text-anchor="middle">40</text>
+<text x="0" y="118">hand</text>
+<text x="128" y="118" text-anchor="middle">2</text>
+<text class="mu" x="172" y="118" text-anchor="middle">2</text>
+<rect class="ch" x="214" y="105" width="52" height="18" rx="3"/>
+<text x="240" y="118" text-anchor="middle">6</text>
+<rect class="ch" x="274" y="105" width="52" height="18" rx="3"/>
+<text x="300" y="118" text-anchor="middle">7</text>
+<rect class="ch" x="334" y="105" width="52" height="18" rx="3"/>
+<text x="360" y="118" text-anchor="middle">6</text>
+<rect class="ch" x="394" y="105" width="52" height="18" rx="3"/>
+<text x="420" y="118" text-anchor="middle">6</text>
+<rect class="ch" x="474" y="105" width="52" height="18" rx="3"/>
+<text x="500" y="118" text-anchor="middle">6</text>
+<rect class="ch" x="534" y="105" width="52" height="18" rx="3"/>
+<text x="560" y="118" text-anchor="middle">7</text>
+<rect class="ch" x="594" y="105" width="52" height="18" rx="3"/>
+<text x="620" y="118" text-anchor="middle">6</text>
+<rect class="ch" x="654" y="105" width="52" height="18" rx="3"/>
+<text x="680" y="118" text-anchor="middle">6</text>
+<text x="0" y="139">permanents</text>
+<text x="128" y="139" text-anchor="middle">3</text>
+<text class="mu" x="172" y="139" text-anchor="middle">3</text>
+<rect class="ch" x="214" y="126" width="52" height="18" rx="3"/>
+<text x="240" y="139" text-anchor="middle">2</text>
+<rect class="ch" x="274" y="126" width="52" height="18" rx="3"/>
+<text x="300" y="139" text-anchor="middle">3</text>
+<rect class="ch" x="334" y="126" width="52" height="18" rx="3"/>
+<text x="360" y="139" text-anchor="middle">3</text>
+<rect class="ch" x="394" y="126" width="52" height="18" rx="3"/>
+<text x="420" y="139" text-anchor="middle">2</text>
+<rect class="ch" x="474" y="126" width="52" height="18" rx="3"/>
+<text x="500" y="139" text-anchor="middle">2</text>
+<rect class="ch" x="534" y="126" width="52" height="18" rx="3"/>
+<text x="560" y="139" text-anchor="middle">3</text>
+<rect class="ch" x="594" y="126" width="52" height="18" rx="3"/>
+<text x="620" y="139" text-anchor="middle">3</text>
+<rect class="ch" x="654" y="126" width="52" height="18" rx="3"/>
+<text x="680" y="139" text-anchor="middle">2</text>
+<text x="0" y="160">stats</text>
+<text x="128" y="160" text-anchor="middle">1</text>
+<text class="mu" x="172" y="160" text-anchor="middle">1</text>
+<rect class="ch" x="214" y="147" width="52" height="18" rx="3"/>
+<text x="240" y="160" text-anchor="middle">3</text>
+<rect class="t3" x="274" y="147" width="52" height="18" rx="3"/>
+<text class="s" x="300" y="160" text-anchor="middle">5</text>
+<rect class="ch" x="334" y="147" width="52" height="18" rx="3"/>
+<text x="360" y="160" text-anchor="middle">3</text>
+<rect class="ch" x="394" y="147" width="52" height="18" rx="3"/>
+<text x="420" y="160" text-anchor="middle">2</text>
+<rect class="ch" x="474" y="147" width="52" height="18" rx="3"/>
+<text x="500" y="160" text-anchor="middle">3</text>
+<rect class="t3" x="534" y="147" width="52" height="18" rx="3"/>
+<text class="s" x="560" y="160" text-anchor="middle">3</text>
+<rect class="ch" x="594" y="147" width="52" height="18" rx="3"/>
+<text x="620" y="160" text-anchor="middle">3</text>
+<rect class="ch" x="654" y="147" width="52" height="18" rx="3"/>
+<text x="680" y="160" text-anchor="middle">2</text>
+<text x="0" y="181">commander</text>
+<text x="128" y="181" text-anchor="middle">-2</text>
+<text class="mu" x="172" y="181" text-anchor="middle">-2</text>
+<rect class="ch" x="214" y="168" width="52" height="18" rx="3"/>
+<text x="240" y="181" text-anchor="middle">0</text>
+<rect class="ch" x="274" y="168" width="52" height="18" rx="3"/>
+<text x="300" y="181" text-anchor="middle">0</text>
+<rect class="ch" x="334" y="168" width="52" height="18" rx="3"/>
+<text x="360" y="181" text-anchor="middle">0</text>
+<rect class="ch" x="394" y="168" width="52" height="18" rx="3"/>
+<text x="420" y="181" text-anchor="middle">0</text>
+<rect class="ch" x="474" y="168" width="52" height="18" rx="3"/>
+<text x="500" y="181" text-anchor="middle">0</text>
+<rect class="ch" x="534" y="168" width="52" height="18" rx="3"/>
+<text x="560" y="181" text-anchor="middle">0</text>
+<rect class="ch" x="594" y="168" width="52" height="18" rx="3"/>
+<text x="620" y="181" text-anchor="middle">0</text>
+<rect class="ch" x="654" y="168" width="52" height="18" rx="3"/>
+<text x="680" y="181" text-anchor="middle">0</text>
+<text x="0" y="202">stack</text>
+<text x="128" y="202" text-anchor="middle">0</text>
+<text class="mu" x="172" y="202" text-anchor="middle">0</text>
+<rect class="ch" x="214" y="189" width="52" height="18" rx="3"/>
+<text x="240" y="202" text-anchor="middle">0</text>
+<rect class="ch" x="274" y="189" width="52" height="18" rx="3"/>
+<text x="300" y="202" text-anchor="middle">0</text>
+<rect class="ch" x="334" y="189" width="52" height="18" rx="3"/>
+<text x="360" y="202" text-anchor="middle">0</text>
+<rect class="ch" x="394" y="189" width="52" height="18" rx="3"/>
+<text x="420" y="202" text-anchor="middle">0</text>
+<rect class="ch" x="474" y="189" width="52" height="18" rx="3"/>
+<text x="500" y="202" text-anchor="middle">0</text>
+<rect class="ch" x="534" y="189" width="52" height="18" rx="3"/>
+<text x="560" y="202" text-anchor="middle">0</text>
+<rect class="ch" x="594" y="189" width="52" height="18" rx="3"/>
+<text x="620" y="202" text-anchor="middle">0</text>
+<rect class="ch" x="654" y="189" width="52" height="18" rx="3"/>
+<text x="680" y="202" text-anchor="middle">0</text>
+<text x="0" y="223">mana</text>
+<text x="128" y="223" text-anchor="middle">0</text>
+<text class="s" x="172" y="223" text-anchor="middle">3</text>
+<rect class="ch" x="214" y="210" width="52" height="18" rx="3"/>
+<text x="240" y="223" text-anchor="middle">1</text>
+<rect class="t3" x="274" y="210" width="52" height="18" rx="3"/>
+<text class="s" x="300" y="223" text-anchor="middle">1</text>
+<rect class="ch" x="334" y="210" width="52" height="18" rx="3"/>
+<text x="360" y="223" text-anchor="middle">1</text>
+<rect class="ch" x="394" y="210" width="52" height="18" rx="3"/>
+<text x="420" y="223" text-anchor="middle">1</text>
+<rect class="ch" x="474" y="210" width="52" height="18" rx="3"/>
+<text x="500" y="223" text-anchor="middle">1</text>
+<rect class="t3" x="534" y="210" width="52" height="18" rx="3"/>
+<text class="s" x="560" y="223" text-anchor="middle">2</text>
+<rect class="ch" x="594" y="210" width="52" height="18" rx="3"/>
+<text x="620" y="223" text-anchor="middle">1</text>
+<rect class="ch" x="654" y="210" width="52" height="18" rx="3"/>
+<text x="680" y="223" text-anchor="middle">1</text>
+<line class="sep" x1="0" x2="720" y1="232" y2="232"/>
+<text class="s" x="0" y="249">score, default</text>
+<text class="s" x="240" y="249" text-anchor="middle">61</text>
+<text class="s" x="300" y="249" text-anchor="middle">68</text>
+<text class="s" x="360" y="249" text-anchor="middle">64</text>
+<text class="s" x="420" y="249" text-anchor="middle">60</text>
+<text class="s" x="500" y="249" text-anchor="middle">61</text>
+<text class="s" x="560" y="249" text-anchor="middle">66</text>
+<text class="s" x="620" y="249" text-anchor="middle">64</text>
+<text class="s" x="680" y="249" text-anchor="middle">60</text>
+<line class="sep" x1="0" x2="720" y1="257" y2="257"/>
+<text class="s" x="0" y="274">score, +mana x3</text>
+<text class="s" x="240" y="274" text-anchor="middle">64</text>
+<text class="s" x="300" y="274" text-anchor="middle">71</text>
+<text class="s" x="360" y="274" text-anchor="middle">67</text>
+<text class="s" x="420" y="274" text-anchor="middle">63</text>
+<text class="s" x="500" y="274" text-anchor="middle">64</text>
+<text class="s" x="560" y="274" text-anchor="middle">72</text>
+<text class="s" x="620" y="274" text-anchor="middle">67</text>
+<text class="s" x="680" y="274" text-anchor="middle">63</text>
+<text class="s" x="0" y="307">Shares of 65,536: base-2 softmax at temperature 16 over the seats still in (sim::leaf::shares)</text>
+<rect class="c1" x="120.0" y="321" width="124.8" height="20"/>
+<text class="wt" x="182.912" y="335" text-anchor="middle">14,725</text>
+<rect class="c2" x="245.8" y="321" width="169.4" height="20"/>
+<text class="wt" x="331.021" y="335" text-anchor="middle">19,941</text>
+<rect class="c3" x="416.2" y="321" width="142.3" height="20"/>
+<text class="wt" x="487.859" y="335" text-anchor="middle">16,768</text>
+<rect class="c4" x="559.5" y="321" width="119.5" height="20"/>
+<text class="wt" x="619.741" y="335" text-anchor="middle">14,100</text>
+<text class="mu" x="0" y="335">cast, default</text>
+<rect class="c1" x="120.0" y="347" width="124.8" height="20"/>
+<text class="wt" x="182.912" y="361" text-anchor="middle">14,725</text>
+<rect class="c2" x="245.8" y="347" width="169.4" height="20"/>
+<text class="wt" x="331.021" y="361" text-anchor="middle">19,941</text>
+<rect class="c3" x="416.2" y="347" width="142.3" height="20"/>
+<text class="wt" x="487.859" y="361" text-anchor="middle">16,768</text>
+<rect class="c4" x="559.5" y="347" width="119.5" height="20"/>
+<text class="wt" x="619.741" y="361" text-anchor="middle">14,100</text>
+<text class="mu" x="0" y="361">cast, +mana x3</text>
+<rect class="c1" x="120.0" y="373" width="128.1" height="20"/>
+<text class="wt" x="184.54" y="387" text-anchor="middle">15,106</text>
+<rect class="c2" x="249.1" y="373" width="159.3" height="20"/>
+<text class="wt" x="329.231" y="387" text-anchor="middle">18,760</text>
+<rect class="c3" x="409.4" y="373" width="146.0" height="20"/>
+<text class="wt" x="482.881" y="387" text-anchor="middle">17,203</text>
+<rect class="c4" x="556.4" y="373" width="122.6" height="20"/>
+<text class="wt" x="618.186" y="387" text-anchor="middle">14,466</text>
+<text class="mu" x="0" y="387">land, default</text>
+<rect class="c1" x="120.0" y="399" width="123.1" height="20"/>
+<text class="wt" x="182.075" y="413" text-anchor="middle">14,529</text>
+<rect class="c2" x="244.1" y="399" width="174.6" height="20"/>
+<text class="wt" x="331.935" y="413" text-anchor="middle">20,547</text>
+<rect class="c3" x="419.7" y="399" width="140.4" height="20"/>
+<text class="wt" x="490.41" y="413" text-anchor="middle">16,545</text>
+<rect class="c4" x="561.1" y="399" width="117.9" height="20"/>
+<text class="wt" x="620.54" y="413" text-anchor="middle">13,913</text>
+<text class="mu" x="0" y="413">land, +mana x3</text>
+<text class="mu" x="0" y="435">Default: the cast leads for seat 1, 19,941 against 18,760. With mana at 3 the land leads, 20,547 against 19,941.</text>
+<text class="mu" x="0" y="450">Every seat holds one source, so mana adds 3 to each score and moves no share, except where the land makes it 2.</text>
+</svg>
