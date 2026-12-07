@@ -115,6 +115,15 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertNotIn("HEAD^1 HEAD", run)
         self.assertIn("fetch-depth: 0", job)
 
+    def test_report_jobs_that_run_tests_fetch_the_card_data_first(self):
+        """#463: a clean checkout has no .cards/oracle-grammar, so every data test skips unless fetched."""
+        text = (WORKFLOWS / "report.yml").read_text(encoding="utf-8")
+        for name, step in (("coverage", "coverage"), ("mutants", "mutants")):
+            job = job_block(text, name)
+            fetch = job.find("tools/cards/fetch.sh")
+            self.assertGreaterEqual(fetch, 0, f"report.yml {name} has no card data step")
+            self.assertLess(fetch, job.index(f"- name: {step}\n"), f"{name}: fetch comes before the run")
+
     def test_pages_job_skips_a_cancelled_run(self):
         job = job_block(PAGES_YML.read_text(encoding="utf-8"), "pages")
         lines = job.splitlines()

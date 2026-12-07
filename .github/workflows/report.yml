@@ -30,6 +30,11 @@ jobs:
       # The gate's pinned Python and Node (tools/toolchain.toml).
       - name: toolchain
         run: tools/toolchain.sh fetch
+      # The card-data tests skip without .cards/oracle-grammar/ (gitignored, so a clean checkout lacks it);
+      # the gate's step (#463). A failed fetch is an annotation and the report carries on with those tests skipped.
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::warning title=card data missing::tools/cards/fetch.sh failed: coverage is taken with the card-data tests skipped."
       - name: coverage
         run: |
           eval "$(tools/toolchain.sh env)"
@@ -49,6 +54,10 @@ jobs:
       # The gate's pinned Python and Node (tools/toolchain.toml).
       - name: toolchain
         run: tools/toolchain.sh fetch
+      # As in the coverage job: without the release the card-data tests skip and mutants survive unseen (#463).
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::warning title=card data missing::tools/cards/fetch.sh failed: mutants run with the card-data tests skipped."
       - name: mutants
         run: |
           eval "$(tools/toolchain.sh env)"
