@@ -79,6 +79,9 @@ macro_rules! forward_program {
         fn has_flex_mana(&$s) -> bool {
             $inner.has_flex_mana()
         }
+        fn features(&$s) -> $crate::ce::part::features::Features {
+            $inner.features()
+        }
         fn has_mana_trigger(&$s) -> bool {
             $inner.has_mana_trigger()
         }

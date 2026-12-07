@@ -15,6 +15,7 @@ use gx_prog::player_rule::PlayerRule;
 use gx_prog::spell::{
     Ability, Cond, FlexPip, ModePick, Pips, Spell, Timing, Trigger, tally::Clamp,
 };
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::ReplDef;
 
@@ -145,6 +146,7 @@ impl Program for OracleBook {
         fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_triggers(&self) -> bool;
         fn has_flex_mana(&self) -> bool;
+        fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
         fn has_landwalk(&self) -> bool;
         fn basic_land_subtypes(&self) -> [u16; 5];

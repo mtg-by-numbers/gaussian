@@ -601,7 +601,7 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     // A program with no flexible source never builds the supply.
     let mut taken = [0u32; SLOT_WORDS];
-    if cx.env.derive.prog.has_flex_mana() {
+    if cx.env.derive.prog.features().flex_mana {
         let (a, flex) = flex_step(cx, seat, pips, cells, reserved, admit)?;
         if let Some(a) = a {
             return Ok(a);

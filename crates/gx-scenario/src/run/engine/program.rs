@@ -58,6 +58,7 @@ use gx_prog::costmod::CostMod;
 use gx_prog::enter::{Entry, Grant};
 use gx_prog::player_rule::PlayerRule;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::ReplDef;
 use row::{Row, TriggerWord, row_ops};
@@ -468,6 +469,13 @@ impl Program for ScenarioProgram {
     }
     fn has_flex_mana(&self) -> bool {
         self.flex
+    }
+    fn features(&self) -> Features {
+        Features {
+            faces: self.faced,
+            triggers: self.triggers,
+            flex_mana: self.flex,
+        }
     }
     fn has_flex_pips(&self) -> bool {
         self.has.flex_pips

@@ -195,7 +195,9 @@ fn land_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 || s.zone == zone::hand(usize::from(seat))
                 || (face == action::PLAY_LAND && on_adventure(s, seat, n))
         })
-        .is_some_and(|s| face < 2 && land_faces(prog, prog.has_faces(), s.card) & (1 << face) != 0)
+        .is_some_and(|s| {
+            face < 2 && land_faces(prog, prog.features().faces, s.card) & (1 << face) != 0
+        })
 }
 
 /// Pushes `slot`'s play-land codes into `sink`; returns false when `sink` stops.
@@ -236,7 +238,7 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if !may_play_empty(cx, seat)? {
         return Ok(());
     }
-    let faced = cx.env.derive.prog.has_faces();
+    let faced = cx.env.derive.prog.features().faces;
     let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
     // CR 716.3d: a land on an adventure in exile may be played too.
     super::cast::faces::adventures(cx.g, seat, &mut walk);

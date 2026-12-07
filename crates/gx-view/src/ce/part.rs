@@ -12,6 +12,7 @@ pub use codes::{attach, case_gate, layout, linked, split, static_cond, zone_bit}
 
 mod face;
 pub use face::{Face, copy_val, face_down};
+pub mod features;
 mod forward;
 mod no_program;
 pub use no_program::NoProgram;
@@ -111,9 +112,8 @@ pub trait Program {
         let _ = routine;
         None
     }
-    /// Whether any card of the program has a triggered ability: a flag the
-    /// program keeps, so a game with none never asks [`trigger`](Self::trigger)
-    /// per slot (`trig_index`'s rebuild and quiet test). False by default.
+    /// Whether any card has a triggered ability: a game with none never asks
+    /// [`trigger`](Self::trigger) per slot (`trig_index`'s rebuild). False by default.
     fn has_triggers(&self) -> bool {
         false
     }
@@ -128,6 +128,10 @@ pub trait Program {
     /// so false counts only each source's first ability; 05 "Mana potential").
     fn has_flex_mana(&self) -> bool {
         false
+    }
+    /// The program-wide facts as one value, read by the engine; the old flags by default.
+    fn features(&self) -> features::Features {
+        features::Features::of(self)
     }
     /// Whether any card has a "tapped for mana" trigger (CR 106.12a,
     /// precomputed): false costs the tap-for-mana hook one flag test.
@@ -184,10 +188,9 @@ pub trait Program {
         let _ = (card, face);
         gx_prog::enter::Entry::NONE
     }
-    /// The loyalty number printed on face `face` of card `card` (CR 209.1,
-    /// 306.5b): the loyalty counters the face enters with, from the same
-    /// [`entry`](Self::entry) rows the entering path reads. 0 by default, and
-    /// for a face that enters with none.
+    /// The loyalty printed on face `face` of card `card` (CR 209.1, 306.5b): the
+    /// counters it enters with, from the same [`entry`](Self::entry) rows the
+    /// entering path reads. 0 by default, and for a face that enters with none.
     fn printed_loyalty(&self, card: u16, face: u8) -> i16 {
         printed_counter(self, card, face, crate::sba_cand::counter::LOYALTY)
     }
@@ -196,9 +199,9 @@ pub trait Program {
     fn printed_defense(&self, card: u16, face: u8) -> i16 {
         printed_counter(self, card, face, crate::sba_cand::counter::DEFENSE)
     }
-    /// The seat that puts the counters an entering object receives as it
-    /// enters (CR 122.6, 122.6a): the controller it enters under, named on the
-    /// counter row the entry stages, so "whenever you put counters" hears that player.
+    /// The seat that puts the counters an entering object receives (CR 122.6,
+    /// 122.6a): the controller it enters under, named on the counter row the
+    /// entry stages, so "whenever you put counters" hears that player.
     fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
         let _ = owner;
         ctl
@@ -235,9 +238,8 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// Whether some face changes what spells cost
-    /// ([`cost_mods`](Self::cost_mods)): a fact of the program, so casting
-    /// reads no modifier when false (the w10-costred brief fills it; CR 601.2f). False by default.
+    /// Whether some face changes what spells cost ([`cost_mods`](Self::cost_mods)):
+    /// casting reads no modifier when false (CR 601.2f). False by default.
     fn has_cost_mods(&self) -> bool {
         false
     }
@@ -247,9 +249,8 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// Whether any static's scope carries a program filter (computed when the
-    /// program is built). False keeps the layer walk on its five tests alone
-    /// (the w7-filters brief fills it).
+    /// Whether any static's scope carries a program filter (computed at build).
+    /// False keeps the layer walk on its five tests alone.
     fn has_part_filters(&self) -> bool {
         false
     }
