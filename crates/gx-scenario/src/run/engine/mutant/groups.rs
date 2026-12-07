@@ -234,4 +234,5 @@ groups! {
     eng_sacrifice::EngSacrifice + HOMES + SCOPED + POINTS,
     eng_omen::EngOmen + HOMES + SCOPED + POINTS,
     eng_renown::EngRenown + HOMES + SCOPED + POINTS,
+    eng_lki_host::EngLkiHost + HOMES + SCOPED + POINTS,
 }

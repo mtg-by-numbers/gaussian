@@ -327,6 +327,11 @@ pub(crate) fn source_card_for_resolving<G: EmitStore + ?Sized>(g: &mut G, source
         if gx_state::mutant::on("aura-new-object-lost") {
             return 0;
         }
+        // CR 400.7f broken: an Aura that left in the same event as its host
+        // (its row still names the host) finds no new object.
+        if l.attached != 0 && gx_state::mutant::on("aura-lost-with-host") {
+            return 0;
+        }
         return public_new_ref(g, &l);
     }
     live_public_obj(g, source)
