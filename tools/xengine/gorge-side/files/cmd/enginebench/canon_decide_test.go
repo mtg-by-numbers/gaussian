@@ -535,6 +535,35 @@ func TestTriggerOrderOccurrencesAreConsecutive(t *testing.T) {
 	}
 }
 
+// A trigger removed as it is put (no legal target, CR 603.3d) is not on the
+// stack, so the view shows (and mints a created ref for) only the placements
+// that stay: gaussian puts each trigger as it is ordered and drops that one.
+func TestPlacedStackSkipsRemovedTriggers(t *testing.T) {
+	c, _ := newTestCanonGame(1)
+	p := c.trigPlanBegin()
+	p.alive = []bool{false, false, true}
+	next := c.deal.created.next
+	for _, tc := range []struct {
+		placed int
+		want   []uint16
+	}{
+		{0, nil},
+		{2, nil},
+		{3, []uint16{xcanon.CreatedRef(next)}},
+	} {
+		c.orderPlaced = tc.placed
+		got := c.placedStack(nil)
+		if len(got) != len(tc.want) {
+			t.Fatalf("placed %d: stack %v, want %v", tc.placed, got, tc.want)
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Fatalf("placed %d: stack %v, want %v", tc.placed, got, tc.want)
+			}
+		}
+	}
+}
+
 // A 15-power attacker over 3 blockers has C(17,2) = 136 splits, over gorge's
 // default cap of 128: the follower sets Config.MaxDivisionOptions, so the
 // count is exact and the division is a canonical decision (CR 510.1c).
