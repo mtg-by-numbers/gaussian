@@ -72,7 +72,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-06 | `4801a20` | 1,500 of 3,329 (45.1%) | not yet measured | not yet measured | 15,036 compiled | -6.89% worst, 2 of 15 over 2%, measured at `8a6fad5` | 1,600 of 1,600 no stall (100.0%); 0 capped |
+| 2026-12-06 | `cd433f0` | 1,529 of 3,329 (45.9%) | 18 of 21 (85.7%) | not yet measured | 15,176 compiled | -6.89% worst, 2 of 15 over 2%, measured at `8a6fad5` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 
 ### Bench drift by gated row
 

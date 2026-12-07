@@ -43,10 +43,10 @@
    },
    "census": {
     "cards": 31593,
-    "compiled": 15036
+    "compiled": 15176
    },
-   "commit": "4801a205101174398dbac92d2b31b332a0126403",
-   "date": "2026-12-06T09:44:54-07:00",
+   "commit": "cd433f0d227836abe652d6c146af691c74c9637b",
+   "date": "2026-12-06T20:45:55-07:00",
    "four_seat": {
     "deccap": 0,
     "games": 1600,
@@ -54,9 +54,12 @@
    },
    "ledger": {
     "ids": 3329,
-    "proven": 1500
+    "proven": 1529
    },
-   "mutants": null,
+   "mutants": {
+    "killed": 18,
+    "tried": 21
+   },
    "parity": null
   }
  ],
