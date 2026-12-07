@@ -600,12 +600,10 @@ fn every_encoder_passes_the_kit_on_real_commander_games() {
     assert!(seen.max_permanents >= 8, "a real board: {seen:?}");
     assert!(
         seen.with_stack > 0,
-        "some sample with a spell or ability on the stack"
+        "a sample with a spell or ability on the stack"
     );
-    assert!(
-        seen.option_kinds[1..].iter().sum::<u32>() > 0,
-        "some sample at a decision other than priority"
-    );
+    let other: u32 = seen.option_kinds[1..].iter().sum();
+    assert!(other > 0, "some sample at a decision other than priority");
     for r in &reports {
         assert_eq!(r.views, want * N as u32, "four seat views per position");
         assert_eq!(
@@ -632,9 +630,7 @@ fn every_encoder_passes_the_kit_on_real_commander_games() {
             assert!(r.topics[t as usize] > 0, "no {t:?} list sampled: {r:?}");
         }
     }
-    // The policy activates abilities; these decks pose no activation cost
-    // choice in these games, so `tests/view_fixes.rs` runs the kit over one
-    // on a hand-built frame.
+    // No activation cost choice here: `tests/view_fixes.rs` runs the kit over one.
     assert!(seen.activations > 0, "no ability activated: {seen:?}");
     // Seat encoders never changed (the kit failed otherwise); the hidden
     // encoder changed under the same permutations: they reach hidden cards.
@@ -724,38 +720,31 @@ fn the_kit_permutes_hidden_objects_in_listed_zones() {
     );
 }
 
-/// Runs the kit at up to eight positions of `seed`'s game after a seat has left; returns how many.
-fn kit_samples_after_departure(c: &RealCmdr, seed: u64) -> u32 {
-    let (reg, mut kc) = (Registry::builtin(), KitChars::new());
-    let ((mut w, d), mut n, mut samples) = (Game::start(c, seed), 0u64, 0);
-    let mut o = Outcome::Decision(d);
-    while let (Outcome::Decision(d), true) = (o, samples < 8 && w.turn() <= TURNS) {
-        let v = SeatView::new(Board::new(&mut *w.g, None), 0);
-        let left = (0..v.seats() as u8).any(|r| v.seat_facts(r).left);
-        let codes = w.codes(&d);
-        if left && n.is_multiple_of(7) {
-            let p = Pending::of(&d, &codes).with_names(c.book.choosable_names());
-            let r = kc.check(
-                &mut w,
-                &reg.list()[0],
-                &p.with_name_count(c.book.name_count()),
-                n,
-            );
-            assert!(r.is_ok(), "seed {seed} decision {n}: {r:?}");
-            samples += 1;
-        }
-        let i = w.choose(&d, &codes);
-        (o, n) = (w.apply(&d, i), n + 1);
-    }
-    samples
-}
-
-/// Some seed in a window loses a seat by turn `TURNS` (not one seed: card changes move games).
+/// Some seed in a window loses a seat by turn `TURNS`; `rows/1` passes the kit after (card changes move games).
 #[test]
 fn rows_1_passes_the_kit_after_a_seat_has_left() {
     let Ok(c) = real_cmdr::load() else { return };
-    let best = (54..74)
-        .map(|s| kit_samples_after_departure(&c, s))
-        .find(|&k| k == 8);
-    assert_eq!(best, Some(8), "positions after a departure by turn {TURNS}");
+    let (reg, mut kc) = (Registry::builtin(), KitChars::new());
+    for seed in 54..74 {
+        let ((mut w, d), mut n, mut samples) = (Game::start(&c, seed), 0u64, 0);
+        let mut o = Outcome::Decision(d);
+        while let (Outcome::Decision(d), true) = (o, samples < 8 && w.turn() <= TURNS) {
+            let v = SeatView::new(Board::new(&mut *w.g, None), 0);
+            let left = (0..v.seats() as u8).any(|r| v.seat_facts(r).left);
+            let codes = w.codes(&d);
+            if left && n.is_multiple_of(7) {
+                let p = Pending::of(&d, &codes).with_names(c.book.choosable_names());
+                let p = p.with_name_count(c.book.name_count());
+                let r = kc.check(&mut w, &reg.list()[0], &p, n);
+                assert!(r.is_ok(), "seed {seed} decision {n}: {r:?}");
+                samples += 1;
+            }
+            let i = w.choose(&d, &codes);
+            (o, n) = (w.apply(&d, i), n + 1);
+        }
+        if samples == 8 {
+            return;
+        }
+    }
+    panic!("no seed in 54..74 reached a departure by turn {TURNS}");
 }
