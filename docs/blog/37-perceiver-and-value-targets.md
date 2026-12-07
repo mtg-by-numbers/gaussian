@@ -328,6 +328,36 @@ We audited our cached Commander precons to see how ready real decks are right no
 
 </details>
 
-*Next in this series: 16-deck 4-chair round-robin self-play, wiring the 88 KiB Stage 1 cache into
-`gx_infer::Scratch`, and testing whether diverse pods break the `42%` ceiling and let `M2-isab-k8`
-and `S2` pull ahead of `S0`.*
+## 6. Live Stage 1 cache bench (98.40% hit rate) and the 4× corpus catch
+
+Before starting `iter5+`, we wired the exact Stage 1 cache into `gx_infer::Scratch` (`1,024 × 176 B`
+= 176 KiB, caching `obj_in + k_proj + v_proj` with full 72-byte key checks) and ran a 40-game A/B
+bench on `S0-cf-reg.gxn` (`seeds 1001..1010`, `sims=200` vs `3× base@20`):
+
+- **Bit-exact, 98.40% hit rate:** Every game matched bit-for-bit (`133,675` decisions, `2,440,780`
+  leaves, `0.4000` win share), hitting **`98.40%`** (`28.20M / 28.65M` probes)—above MageZero's 95%.
+- **Why `−1.65%` today is huge tomorrow:** Our tiny 1-layer `d=32` encoder is only ~2% of `pair` CPU,
+  so end-to-end USER CPU fell `−1.65%` (`95.64 → 94.06 µs/leaf`). At **98.40% hits**, a 10×–20×
+  richer Stage 1 encoder (`M4` MLP or 1-hop GNN edges) pays only **1.6%** of its compute live.
+- **The `run5` 4× duplication catch:** Auditing `run5` revealed that mirror pods (`--candidate X
+  --field X`) played **all four rotations of each seed bit-for-bit identically** (`256 / 256` quads).
+  `iter0..iter3` was **256 unique games duplicated 4×**, and `iter4` was **64 unique games**—directly
+  explaining why `S2` and `M4` overfit value. Mixed 16-deck round-robin pods (plus `--rotations 1`
+  for mirrors and root noise) remove the 4× waste.
+
+<details>
+<summary>Full numbers: 40-game Stage 1 cache bench and run5 duplication audit</summary>
+
+| Metric | `pair_uncached` | `pair_cached` | Delta |
+|---|---:|---:|---:|
+| Decisions / Leaves / Win% | `133,675` / `2,440,780` / `40.0%` | `133,675` / `2,440,780` / `40.0%` | **bit-exact** |
+| Real-game Stage 1 hit rate | — | **`98.40%`** (`28.20M / 28.65M`) | `97.39%`–`98.65%` |
+| Wall / USER CPU-s (`µs/leaf`) | `71.27 s` / `233.43 s` (`95.64 µs`) | `70.66 s` / `229.59 s` (`94.06 µs`) | `−0.86%` / **`−1.65%`** |
+
+`run5` unique games: `iter0..iter3` = `256` unique (`1,024` logged, `256/256` identical quads);
+`iter4` = `64` unique (`256` logged, `64/64` identical quads).
+
+</details>
+
+*Next: 16-deck 4-chair round-robin self-play with deduplicated seeds and root noise, testing whether
+diverse pods break the `42%` ceiling and let cached Stage 1 (`M4`) and `M2-isab-k8` pull ahead.*
