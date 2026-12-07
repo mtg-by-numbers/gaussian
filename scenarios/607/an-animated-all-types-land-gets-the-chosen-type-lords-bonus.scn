@@ -1,0 +1,43 @@
+# A land that becomes a creature with every creature type (CR 205.3m, 613.1d)
+# is of the type a lord chose (CR 607.2), so the lord's +1/+1 in layer 7c
+# reaches it on top of the 3/3 that layer 7b set (CR 613.1f, 613.4).
+scenario an-animated-all-types-land-gets-the-chosen-type-lords-bonus
+cites 607.2
+source cr-rule 607.2
+seats 2
+format duel
+tag layer subtype oracle
+def "Adaptive Automaton" oracle 53c730c6-2f8c-4af8-b400-b9d573a71e60
+def "Soulstone Sanctuary" oracle 3c0f99b8-0222-4fac-932a-eb5d77826564
+
+[setup]
+card p1 hand "Adaptive Automaton" as @auto
+card p1 battlefield "Soulstone Sanctuary" as @land
+mana p1 {C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @auto
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Construct
+
+[expect]
+zone @auto battlefield
+
+[actions]
+p1 activate @land ability 1
+p1 pass
+p2 pass
+
+[expect]
+subtype @land Construct
+stats @land 4 4

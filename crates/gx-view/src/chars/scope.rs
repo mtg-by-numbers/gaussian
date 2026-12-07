@@ -181,6 +181,17 @@ impl Cx<'_, '_> {
             };
             cx.chosen_type = m.ty;
             cx.chosen_colour = m.col.unwrap_or(pf::NO_CHOSEN_COLOUR);
+            // CR 205.3m, 613.1d: an object with every creature type is of the
+            // chosen type too; the candidate's cells name only the filter's
+            // own subtype atoms, so the choice joins them here.
+            if w.flags & super::ch_flag::ALL_CREATURE_TYPES != 0
+                && cx.chosen_type != 0
+                && !c.subtypes.contains(&cx.chosen_type)
+                && self.prog.is_creature_subtype(cx.chosen_type)
+                && let Some(cell) = c.subtypes.iter_mut().find(|s| **s == 0)
+            {
+                *cell = cx.chosen_type;
+            }
         }
         pf::test(f, &c, &cx)
     }
