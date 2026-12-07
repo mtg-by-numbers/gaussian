@@ -167,25 +167,39 @@ pub fn stream<E>(
                 why,
             })
         };
-        let r = train::read(&bytes).map_err(|e| refuse(Why::Record(e)))?;
-        r.header
-            .check(ENCODER, ROWS_2.hash(), &widths())
-            .map_err(|e| refuse(Why::Record(e)))?;
-        if r.torn > 0 {
-            return Err(refuse(Why::Torn(r.torn)));
+        enum StreamErr<E> {
+            Why(Why),
+            User(E),
         }
-        if i == 0 {
-            (seats, one) = (r.header.seats, r.header.one);
-        } else if r.header.seats != seats {
-            return Err(refuse(Why::Mixed("seats")));
-        } else if r.header.one != one {
-            return Err(refuse(Why::Mixed("pot")));
-        }
-        for g in &r.games {
-            for s in &g.samples {
-                on_record(seats, Record::new(s, &g.result)).map_err(Err)?;
-                records += 1;
-            }
+        let (_, torn, _) = train::stream_games(
+            &bytes,
+            |h| {
+                h.check(ENCODER, ROWS_2.hash(), &widths())
+                    .map_err(|e| StreamErr::Why(Why::Record(e)))?;
+                if i == 0 {
+                    (seats, one) = (h.seats, h.one);
+                } else if h.seats != seats {
+                    return Err(StreamErr::Why(Why::Mixed("seats")));
+                } else if h.one != one {
+                    return Err(StreamErr::Why(Why::Mixed("pot")));
+                }
+                Ok(())
+            },
+            |h, g| {
+                for s in &g.samples {
+                    on_record(h.seats, Record::new(s, &g.result)).map_err(StreamErr::User)?;
+                    records += 1;
+                }
+                Ok(())
+            },
+        )
+        .map_err(|e| match e {
+            Ok(r) => refuse(Why::Record(r)),
+            Err(StreamErr::Why(why)) => refuse(why),
+            Err(StreamErr::User(u)) => Err(u),
+        })?;
+        if torn > 0 {
+            return Err(refuse(Why::Torn(torn)));
         }
     }
     let key = key(&digests);

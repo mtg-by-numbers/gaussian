@@ -500,47 +500,71 @@ fn parse_game(b: &[u8], h: &Header, minor: u16) -> Option<Game> {
     (c.done() || minor > MINOR).then_some(Game { result, samples })
 }
 
-/// Reads a whole file. A frame the file ends inside is a torn tail, not a
-/// refusal; a complete frame that fails its check or does not parse is.
-pub fn read(bytes: &[u8]) -> Result<Read, Refused> {
+/// Reads a whole file, invoking `on_header` once and `on_game` for each
+/// complete game frame in order without retaining all games in memory.
+pub fn stream_games<E>(
+    bytes: &[u8],
+    mut on_header: impl FnMut(&Header) -> Result<(), E>,
+    mut on_game: impl FnMut(&Header, Game) -> Result<(), E>,
+) -> Result<(Header, usize, u64), Result<Refused, E>> {
     let mut c = Cur { b: bytes, at: 0 };
     if c.take(MAGIC.len()) != Some(&MAGIC[..]) {
-        return Err(Refused::Format);
+        return Err(Ok(Refused::Format));
     }
     let mut version = || c.take(2).map(|s| u16::from_le_bytes([s[0], s[1]]));
     let (major, minor) = (version(), version());
     match major {
         Some(MAJOR) => {}
-        Some(m) => return Err(Refused::Major(m)),
-        None => return Err(Refused::Format),
+        Some(m) => return Err(Ok(Refused::Major(m))),
+        None => return Err(Ok(Refused::Format)),
     }
-    let minor = minor.ok_or(Refused::Format)?;
-    let hn: usize = c.small().ok_or(Refused::Header)?;
+    let minor = minor.ok_or(Ok(Refused::Format))?;
+    let hn: usize = c.small().ok_or(Ok(Refused::Header))?;
     let header = c
         .take(hn)
         .and_then(|b| parse_header(b, minor))
-        .ok_or(Refused::Header)?;
-    let mut games = Vec::new();
+        .ok_or(Ok(Refused::Header))?;
+    on_header(&header).map_err(Err)?;
+    let mut n = 0usize;
     let mut end = bytes.len();
     while !c.done() {
         let start = c.at;
-        let body = c.small().and_then(|n: usize| c.take(n));
+        let body = c.small().and_then(|len: usize| c.take(len));
         let (Some(body), Some(check)) = (body, c.u64()) else {
             end = start;
             break;
         };
-        let n = games.len();
         if fnv64(body) != check {
-            return Err(Refused::Digest(n));
+            return Err(Ok(Refused::Digest(n)));
         }
-        games.push(parse_game(body, &header, minor).ok_or(Refused::Frame(n))?);
+        let g = parse_game(body, &header, minor).ok_or(Ok(Refused::Frame(n)))?;
+        on_game(&header, g).map_err(Err)?;
+        n += 1;
     }
-    Ok(Read {
-        header,
-        games,
-        torn: bytes.len() - end,
-        digest: fnv64(&bytes[..end]),
-    })
+    Ok((header, bytes.len() - end, fnv64(&bytes[..end])))
+}
+
+/// Reads a whole file. A frame the file ends inside is a torn tail, not a
+/// refusal; a complete frame that fails its check or does not parse is.
+pub fn read(bytes: &[u8]) -> Result<Read, Refused> {
+    let mut games = Vec::new();
+    match stream_games(
+        bytes,
+        |_| Ok::<(), core::convert::Infallible>(()),
+        |_, g| {
+            games.push(g);
+            Ok(())
+        },
+    ) {
+        Ok((header, torn, digest)) => Ok(Read {
+            header,
+            games,
+            torn,
+            digest,
+        }),
+        Err(Ok(r)) => Err(r),
+        Err(Err(never)) => match never {},
+    }
 }
 
 impl Sample {
