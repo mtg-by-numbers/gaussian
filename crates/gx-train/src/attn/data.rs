@@ -201,15 +201,40 @@ fn ingest_game<R: Borrow<Record>>(
     mode: SplitMode,
     work: &mut IngestWork,
 ) -> Result<(), Error> {
-    let seats = usize::from(data.seats);
     let stride = s.stride;
     if stride == 0 {
         return Err(Error::Input("stride must be positive"));
     }
     work.meta.clear();
     work.meta.reserve(records.len());
+    game_meta(data, records, work)?;
 
-    // Pass 1: encode each record into reusable scratch to validate & compute +4T lead scores.
+    let one_f = (one.max(1)) as f64;
+
+    // Pass 2: store kept samples compactly (stride filters training samples per game).
+    for (pos, r) in records.iter().enumerate() {
+        let r = r.borrow();
+        let is_held = match mode {
+            SplitMode::Holdout(frac) => held_out(r.seed, frac),
+            SplitMode::Train => false,
+            SplitMode::Eval => true,
+        };
+        if !is_held && pos % stride != 0 {
+            continue;
+        }
+        ingest_sample(data, (records, pos), one_f, s, is_held, &work.meta)?;
+    }
+    Ok(())
+}
+
+/// Pass 1: encodes each record into `work`'s scratch, to validate it and to
+/// keep its seat ids, option count and `+4T` lead scores in `work.meta`.
+fn game_meta<R: Borrow<Record>>(
+    data: &AttnData,
+    records: &[R],
+    work: &mut IngestWork,
+) -> Result<(), Error> {
+    let seats = usize::from(data.seats);
     for r in records {
         let r = r.borrow();
         r.write_cells(&mut work.sc.cells);
@@ -238,164 +263,218 @@ fn ingest_game<R: Borrow<Record>>(
             lead_now,
         });
     }
+    Ok(())
+}
 
-    let one_f = (one.max(1)) as f64;
-    let val_mix = s.cfg.val_mix;
-
-    // Pass 2: store kept samples compactly (stride filters training samples per game).
-    for (pos, r) in records.iter().enumerate() {
-        let r = r.borrow();
-        let is_held = match mode {
-            SplitMode::Holdout(frac) => held_out(r.seed, frac),
-            SplitMode::Train => false,
-            SplitMode::Eval => true,
+/// Pass 2 for the record at `pos`: its targets into the arenas and inline
+/// arrays, its observation into `data.obs`, its index into the held or train
+/// list.
+fn ingest_sample<R: Borrow<Record>>(
+    data: &mut AttnData,
+    (records, pos): (&[R], usize),
+    one_f: f64,
+    s: &AttnSettings,
+    is_held: bool,
+    meta: &[GameMeta],
+) -> Result<(), Error> {
+    let r = records[pos].borrow();
+    let seats = usize::from(data.seats);
+    let gm = meta[pos];
+    let m = usize::from(gm.n_seats);
+    let n_opts = usize::from(gm.n_opts);
+    let abs_at = |row: usize| {
+        let rel = if gm.seat_ids[row] == u8::MAX {
+            row
+        } else {
+            usize::from(gm.seat_ids[row])
         };
-        if !is_held && pos % stride != 0 {
-            continue;
+        (usize::from(r.seat) + rel) % seats.max(1)
+    };
+
+    let (outcome_opt, value_opt) = value_targets(r, m, s.cfg.val_mix, &abs_at);
+    let (policy_off, policy_len) = push_policy(data, r)?;
+    let (place2, place2_len) = place2_target(r, (m, seats), &abs_at);
+    let (surv, surv_len) = surv_target(r, (m, seats), &abs_at);
+    let (lead4, lead4_len) = lead4_target((records, pos), meta, m, &abs_at);
+    let (opt_q_off, opt_q_len) = push_opt_q(data, r, n_opts, one_f)?;
+
+    data.obs.push(r)?;
+    let idx = data.targets.len();
+    data.targets.push(SampleTargets {
+        value: value_opt.unwrap_or([0.0; MAX_SEATS]),
+        value_len: if value_opt.is_some() { m as u8 } else { 0 },
+        outcome: outcome_opt.unwrap_or([0.0; MAX_SEATS]),
+        outcome_len: if outcome_opt.is_some() { m as u8 } else { 0 },
+        place2,
+        place2_len,
+        surv,
+        surv_len,
+        lead4,
+        lead4_len,
+        policy_off,
+        policy_len,
+        opt_q_off,
+        opt_q_len,
+        turn: r.turn,
+    });
+
+    if is_held {
+        if data.agree_obs.len() < s.agree {
+            data.agree_obs.push(r.obs());
         }
-        let gm = work.meta[pos];
-        let m = usize::from(gm.n_seats);
-        let n_opts = usize::from(gm.n_opts);
-        let abs_at = |row: usize| {
-            let rel = if gm.seat_ids[row] == u8::MAX {
-                row
-            } else {
-                usize::from(gm.seat_ids[row])
-            };
-            (usize::from(r.seat) + rel) % seats.max(1)
-        };
-
-        let mut raw_out = [0.0f64; MAX_SEATS];
-        let mut raw_root = [0.0f64; MAX_SEATS];
-        for row in 0..m {
-            let a = abs_at(row);
-            raw_out[row] = r.shares.get(a).map_or(0.0, |&v| v as f64);
-            raw_root[row] = r.root.get(a).map_or(0.0, |&v| v.max(0) as f64);
-        }
-        let outcome_opt = norm8(&raw_out, m);
-        let root_opt = norm8(&raw_root, m);
-        let value_opt = match (outcome_opt, root_opt) {
-            (Some(o), Some(q)) if val_mix > 0.0 => {
-                let w_root = f64::from(val_mix.clamp(0.0, 1.0));
-                let w_out = 1.0 - w_root;
-                let mut blended = [0.0f64; MAX_SEATS];
-                for row in 0..m {
-                    blended[row] = f64::from(o[row]) * w_out + f64::from(q[row]) * w_root;
-                }
-                norm8(&blended, m)
-            }
-            (Some(o), _) => Some(o),
-            (None, Some(q)) => Some(q),
-            (None, None) => None,
-        };
-
-        // Policy arena slice.
-        let policy_off = u32::try_from(data.policy_arena.len())
-            .map_err(|_| Error::Input("policy_arena offset overflow"))?;
-        let visit_sum: f64 = r.visits.iter().map(|&v| f64::from(v)).sum();
-        let policy_len = if visit_sum > 0.0 {
-            for &v in &r.visits {
-                data.policy_arena.push((f64::from(v) / visit_sum) as f32);
-            }
-            u16::try_from(r.visits.len()).map_err(|_| Error::Input("policy length exceeds u16"))?
-        } else {
-            0
-        };
-
-        // aux_place2 inline.
-        let (place2, place2_len) = if r.place2.len() >= seats && r.place2.iter().any(|&p| p > 0) {
-            let max_p = (2 * seats) as f64;
-            let mut raw = [0.0f64; MAX_SEATS];
-            for (row, slot) in raw.iter_mut().enumerate().take(m) {
-                let p2 = r.place2.get(abs_at(row)).copied().unwrap_or(0);
-                *slot = if p2 == 0 {
-                    0.0
-                } else {
-                    (max_p - f64::from(p2)).max(0.0)
-                };
-            }
-            match norm8(&raw, m) {
-                Some(arr) => (arr, m as u8),
-                None => ([0.0; MAX_SEATS], 0),
-            }
-        } else {
-            ([0.0; MAX_SEATS], 0)
-        };
-
-        // aux_surv inline.
-        let (surv, surv_len) = if r.end_turn > r.turn && r.left.len() >= seats {
-            let span = (r.end_turn - r.turn) as f32;
-            let mut arr = [0.0f32; MAX_SEATS];
-            for (row, slot) in arr.iter_mut().enumerate().take(m) {
-                let lt = r.left.get(abs_at(row)).copied().unwrap_or(0);
-                let end_s = if lt == 0 { r.end_turn } else { lt };
-                *slot = (end_s.saturating_sub(r.turn) as f32 / span).clamp(0.0, 1.0);
-            }
-            (arr, m as u8)
-        } else {
-            ([0.0; MAX_SEATS], 0)
-        };
-
-        // aux_lead4 inline (+4T lead delta within this game).
-        let (lead4, lead4_len) = if let Some(j) =
-            (pos + 1..records.len()).find(|&k| records[k].borrow().turn >= r.turn.saturating_add(4))
-        {
-            let mut arr = [0.0f32; MAX_SEATS];
-            let now = work.meta[pos].lead_now;
-            let fut = work.meta[j].lead_now;
-            for (row, slot) in arr.iter_mut().enumerate().take(m) {
-                let a = abs_at(row);
-                *slot = (fut[a] - now[a]).clamp(-2.0, 2.0);
-            }
-            (arr, m as u8)
-        } else {
-            ([0.0; MAX_SEATS], 0)
-        };
-
-        // aux_opt_q arena slice.
-        let opt_q_off = u32::try_from(data.opt_q_arena.len())
-            .map_err(|_| Error::Input("opt_q_arena offset overflow"))?;
-        let opt_q_len = if r.opt_q.len() == n_opts && r.visits.len() == n_opts && n_opts > 0 {
-            for (&q, &v) in r.opt_q.iter().zip(&r.visits) {
-                data.opt_q_arena
-                    .push((q as f64 / one_f).clamp(-1.0, 1.0) as f32);
-                data.opt_q_mask_arena.push(v > 0);
-            }
-            u16::try_from(n_opts).map_err(|_| Error::Input("opt_q length exceeds u16"))?
-        } else {
-            0
-        };
-
-        data.obs.push(r)?;
-        let idx = data.targets.len();
-        data.targets.push(SampleTargets {
-            value: value_opt.unwrap_or([0.0; MAX_SEATS]),
-            value_len: if value_opt.is_some() { m as u8 } else { 0 },
-            outcome: outcome_opt.unwrap_or([0.0; MAX_SEATS]),
-            outcome_len: if outcome_opt.is_some() { m as u8 } else { 0 },
-            place2,
-            place2_len,
-            surv,
-            surv_len,
-            lead4,
-            lead4_len,
-            policy_off,
-            policy_len,
-            opt_q_off,
-            opt_q_len,
-            turn: r.turn,
-        });
-
-        if is_held {
-            if data.agree_obs.len() < s.agree {
-                data.agree_obs.push(r.obs());
-            }
-            data.held.push(idx);
-        } else {
-            data.train.push(idx);
-        }
+        data.held.push(idx);
+    } else {
+        data.train.push(idx);
     }
     Ok(())
+}
+
+/// The outcome shares and the value target (outcome blended with the root
+/// values by `val_mix`) of `m` seat rows, each normalised, when present.
+fn value_targets(
+    r: &Record,
+    m: usize,
+    val_mix: f32,
+    abs_at: &impl Fn(usize) -> usize,
+) -> (Option<[f32; MAX_SEATS]>, Option<[f32; MAX_SEATS]>) {
+    let mut raw_out = [0.0f64; MAX_SEATS];
+    let mut raw_root = [0.0f64; MAX_SEATS];
+    for row in 0..m {
+        let a = abs_at(row);
+        raw_out[row] = r.shares.get(a).map_or(0.0, |&v| v as f64);
+        raw_root[row] = r.root.get(a).map_or(0.0, |&v| v.max(0) as f64);
+    }
+    let outcome_opt = norm8(&raw_out, m);
+    let root_opt = norm8(&raw_root, m);
+    let value_opt = match (outcome_opt, root_opt) {
+        (Some(o), Some(q)) if val_mix > 0.0 => {
+            let w_root = f64::from(val_mix.clamp(0.0, 1.0));
+            let w_out = 1.0 - w_root;
+            let mut blended = [0.0f64; MAX_SEATS];
+            for row in 0..m {
+                blended[row] = f64::from(o[row]) * w_out + f64::from(q[row]) * w_root;
+            }
+            norm8(&blended, m)
+        }
+        (Some(o), _) => Some(o),
+        (None, Some(q)) => Some(q),
+        (None, None) => None,
+    };
+    (outcome_opt, value_opt)
+}
+
+/// Pushes the record's visit distribution onto the policy arena; its
+/// offset and length (`0` without visits).
+fn push_policy(data: &mut AttnData, r: &Record) -> Result<(u32, u16), Error> {
+    let policy_off = u32::try_from(data.policy_arena.len())
+        .map_err(|_| Error::Input("policy_arena offset overflow"))?;
+    let visit_sum: f64 = r.visits.iter().map(|&v| f64::from(v)).sum();
+    let policy_len = if visit_sum > 0.0 {
+        for &v in &r.visits {
+            data.policy_arena.push((f64::from(v) / visit_sum) as f32);
+        }
+        u16::try_from(r.visits.len()).map_err(|_| Error::Input("policy length exceeds u16"))?
+    } else {
+        0
+    };
+    Ok((policy_off, policy_len))
+}
+
+/// The `aux_place2` soft distribution over `m` seat rows, when the record
+/// has placings.
+fn place2_target(
+    r: &Record,
+    (m, seats): (usize, usize),
+    abs_at: &impl Fn(usize) -> usize,
+) -> ([f32; MAX_SEATS], u8) {
+    if r.place2.len() >= seats && r.place2.iter().any(|&p| p > 0) {
+        let max_p = (2 * seats) as f64;
+        let mut raw = [0.0f64; MAX_SEATS];
+        for (row, slot) in raw.iter_mut().enumerate().take(m) {
+            let p2 = r.place2.get(abs_at(row)).copied().unwrap_or(0);
+            *slot = if p2 == 0 {
+                0.0
+            } else {
+                (max_p - f64::from(p2)).max(0.0)
+            };
+        }
+        match norm8(&raw, m) {
+            Some(arr) => (arr, m as u8),
+            None => ([0.0; MAX_SEATS], 0),
+        }
+    } else {
+        ([0.0; MAX_SEATS], 0)
+    }
+}
+
+/// The `aux_surv` survival fraction of `m` seat rows, when the game ends
+/// after this turn and the record has leaving turns.
+fn surv_target(
+    r: &Record,
+    (m, seats): (usize, usize),
+    abs_at: &impl Fn(usize) -> usize,
+) -> ([f32; MAX_SEATS], u8) {
+    if r.end_turn > r.turn && r.left.len() >= seats {
+        let span = (r.end_turn - r.turn) as f32;
+        let mut arr = [0.0f32; MAX_SEATS];
+        for (row, slot) in arr.iter_mut().enumerate().take(m) {
+            let lt = r.left.get(abs_at(row)).copied().unwrap_or(0);
+            let end_s = if lt == 0 { r.end_turn } else { lt };
+            *slot = (end_s.saturating_sub(r.turn) as f32 / span).clamp(0.0, 1.0);
+        }
+        (arr, m as u8)
+    } else {
+        ([0.0; MAX_SEATS], 0)
+    }
+}
+
+/// The `aux_lead4` target of `m` seat rows: the `+4T` lead delta against the
+/// game's first record at least four turns later, when there is one.
+fn lead4_target<R: Borrow<Record>>(
+    (records, pos): (&[R], usize),
+    meta: &[GameMeta],
+    m: usize,
+    abs_at: &impl Fn(usize) -> usize,
+) -> ([f32; MAX_SEATS], u8) {
+    let r = records[pos].borrow();
+    if let Some(j) =
+        (pos + 1..records.len()).find(|&k| records[k].borrow().turn >= r.turn.saturating_add(4))
+    {
+        let mut arr = [0.0f32; MAX_SEATS];
+        let now = meta[pos].lead_now;
+        let fut = meta[j].lead_now;
+        for (row, slot) in arr.iter_mut().enumerate().take(m) {
+            let a = abs_at(row);
+            *slot = (fut[a] - now[a]).clamp(-2.0, 2.0);
+        }
+        (arr, m as u8)
+    } else {
+        ([0.0; MAX_SEATS], 0)
+    }
+}
+
+/// Pushes the record's option values (scaled by `one_f`) and their visited
+/// mask onto the `opt_q` arenas; the offset and length (`0` unless every
+/// option has a value and a visit count).
+fn push_opt_q(
+    data: &mut AttnData,
+    r: &Record,
+    n_opts: usize,
+    one_f: f64,
+) -> Result<(u32, u16), Error> {
+    let opt_q_off = u32::try_from(data.opt_q_arena.len())
+        .map_err(|_| Error::Input("opt_q_arena offset overflow"))?;
+    let opt_q_len = if r.opt_q.len() == n_opts && r.visits.len() == n_opts && n_opts > 0 {
+        for (&q, &v) in r.opt_q.iter().zip(&r.visits) {
+            data.opt_q_arena
+                .push((q as f64 / one_f).clamp(-1.0, 1.0) as f32);
+            data.opt_q_mask_arena.push(v > 0);
+        }
+        u16::try_from(n_opts).map_err(|_| Error::Input("opt_q length exceeds u16"))?
+    } else {
+        0
+    };
+    Ok((opt_q_off, opt_q_len))
 }
 
 fn ingest_slice(

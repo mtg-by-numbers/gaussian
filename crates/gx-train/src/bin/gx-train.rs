@@ -127,110 +127,136 @@ fn parse(args: &[String]) -> Result<Args, String> {
             a.files.push(PathBuf::from(f));
             continue;
         }
-        if f == "--no-cache" {
-            a.cache = None;
-            continue;
-        }
-        if f == "--aux" {
-            a.attn_cfg.aux = true;
-            continue;
-        }
-        if f == "--no-aux" {
-            a.attn_cfg.aux = false;
-            continue;
-        }
-        if f == "--best-epoch" {
-            a.best_epoch = true;
-            continue;
-        }
-        if f == "--no-best-epoch" {
-            a.best_epoch = false;
+        if switch(&mut a, f) {
             continue;
         }
         let v = it.next().ok_or_else(|| format!("{f}: needs a value"))?;
-        let s = &mut a.s;
-        match f.as_str() {
-            "--arch" => {
-                a.arch = match v.as_str() {
-                    "mlp" => Arch::Mlp,
-                    "attn" => Arch::Attn,
-                    _ => return Err(format!("--arch: expected mlp or attn, got {v}")),
-                };
-            }
-            "--out" => a.out = PathBuf::from(v),
-            "--name" => a.name = Some(v.clone()),
-            "--cache" => a.cache = Some(PathBuf::from(v)),
-            "--corpus" => a
-                .files
-                .extend(corpus::files_in(Path::new(v)).map_err(|e| format!("--corpus {v}: {e}"))?),
-            "--eval-corpus" => a.eval_files.extend(
-                corpus::files_in(Path::new(v)).map_err(|e| format!("--eval-corpus {v}: {e}"))?,
-            ),
-            "--eval" => a.eval_files.push(PathBuf::from(v)),
-            "--cards" => {
-                if v == "fixed" {
-                    a.cards_fixed = true;
-                } else {
-                    return Err(format!("--cards: expected fixed, got {v}"));
-                }
-            }
-            "--init" => a.init = Some(PathBuf::from(v)),
-            "--seed" => s.seed = num(f, v)?,
-            "--epochs" => {
-                s.epochs = num(f, v)?;
-                a.epochs_set = true;
-            }
-            "--float-epochs" => s.float_epochs = num(f, v)?,
-            "--batch" => s.batch = num(f, v)?,
-            "--lr" => s.lr = num(f, v)?,
-            "--lr-decay" => {
-                s.lr_decay = LrDecay::parse(v).ok_or_else(|| format!("--lr-decay: {v}"))?;
-                a.lr_decay_set = true;
-            }
-            "--value-weight" => {
-                let w = num(f, v)?;
-                s.net.value = w;
-                a.attn_cfg.val_w = w;
-                a.val_w_set = true;
-            }
-            "--policy-weight" => {
-                let w = num(f, v)?;
-                s.net.policy = w;
-                a.attn_cfg.pol_w = w;
-            }
-            "--grad-clip" => {
-                s.grad_clip = num(f, v)?;
-                a.grad_clip_set = true;
-            }
-            "--weight-decay" => {
-                s.weight_decay = num(f, v)?;
-                a.wd_set = true;
-            }
-            "--holdout" => s.holdout = num(f, v)?,
-            "--stride" => {
-                let n: usize = num(f, v)?;
-                if n == 0 {
-                    return Err("--stride: must be >= 1".to_owned());
-                }
-                a.stride = n;
-            }
-            "--agree" => s.agree = num(f, v)?,
-            "--threads" => s.threads = num(f, v)?,
-            "--value" => s.value = Value::parse(v).ok_or(format!("--value: {v}"))?,
-            "--val-drop" => a.attn_cfg.val_drop = num(f, v)?,
-            "--val-smooth" => a.attn_cfg.val_smooth = num(f, v)?,
-            "--val-mix" => a.attn_cfg.val_mix = num(f, v)?,
-            "--aux-place2" => a.attn_cfg.aux_place2_w = num(f, v)?,
-            "--aux-surv" => a.attn_cfg.aux_surv_w = num(f, v)?,
-            "--aux-lead4" => a.attn_cfg.aux_lead4_w = num(f, v)?,
-            "--aux-opt-q" => a.attn_cfg.aux_opt_q_w = num(f, v)?,
-            _ => return Err(format!("unknown flag {f}")),
+        if !(set_path_flag(&mut a, f, v)?
+            || set_train_flag(&mut a, f, v)?
+            || set_attn_flag(&mut a.attn_cfg, f, v)?)
+        {
+            return Err(format!("unknown flag {f}"));
         }
     }
     if a.out.as_os_str().is_empty() || a.files.is_empty() {
         return Err("--out NET and at least one corpus file".to_owned());
     }
     Ok(a)
+}
+
+/// Applies a flag that takes no value; `false` when `f` is not one.
+fn switch(a: &mut Args, f: &str) -> bool {
+    match f {
+        "--no-cache" => a.cache = None,
+        "--aux" => a.attn_cfg.aux = true,
+        "--no-aux" => a.attn_cfg.aux = false,
+        "--best-epoch" => a.best_epoch = true,
+        "--no-best-epoch" => a.best_epoch = false,
+        _ => return false,
+    }
+    true
+}
+
+/// Applies an architecture, output, corpus, cards or init flag; `false`
+/// when `f` is not one.
+fn set_path_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
+    match f {
+        "--arch" => {
+            a.arch = match v {
+                "mlp" => Arch::Mlp,
+                "attn" => Arch::Attn,
+                _ => return Err(format!("--arch: expected mlp or attn, got {v}")),
+            };
+        }
+        "--out" => a.out = PathBuf::from(v),
+        "--name" => a.name = Some(v.to_owned()),
+        "--cache" => a.cache = Some(PathBuf::from(v)),
+        "--corpus" => a
+            .files
+            .extend(corpus::files_in(Path::new(v)).map_err(|e| format!("--corpus {v}: {e}"))?),
+        "--eval-corpus" => a
+            .eval_files
+            .extend(corpus::files_in(Path::new(v)).map_err(|e| format!("--eval-corpus {v}: {e}"))?),
+        "--eval" => a.eval_files.push(PathBuf::from(v)),
+        "--cards" => {
+            if v == "fixed" {
+                a.cards_fixed = true;
+            } else {
+                return Err(format!("--cards: expected fixed, got {v}"));
+            }
+        }
+        "--init" => a.init = Some(PathBuf::from(v)),
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Applies a training-run flag (seed, schedule, weights, split, threads,
+/// value target); `false` when `f` is not one.
+fn set_train_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
+    let s = &mut a.s;
+    match f {
+        "--seed" => s.seed = num(f, v)?,
+        "--epochs" => {
+            s.epochs = num(f, v)?;
+            a.epochs_set = true;
+        }
+        "--float-epochs" => s.float_epochs = num(f, v)?,
+        "--batch" => s.batch = num(f, v)?,
+        "--lr" => s.lr = num(f, v)?,
+        "--lr-decay" => {
+            s.lr_decay = LrDecay::parse(v).ok_or_else(|| format!("--lr-decay: {v}"))?;
+            a.lr_decay_set = true;
+        }
+        "--value-weight" => {
+            let w = num(f, v)?;
+            s.net.value = w;
+            a.attn_cfg.val_w = w;
+            a.val_w_set = true;
+        }
+        "--policy-weight" => {
+            let w = num(f, v)?;
+            s.net.policy = w;
+            a.attn_cfg.pol_w = w;
+        }
+        "--grad-clip" => {
+            s.grad_clip = num(f, v)?;
+            a.grad_clip_set = true;
+        }
+        "--weight-decay" => {
+            s.weight_decay = num(f, v)?;
+            a.wd_set = true;
+        }
+        "--holdout" => s.holdout = num(f, v)?,
+        "--stride" => {
+            let n: usize = num(f, v)?;
+            if n == 0 {
+                return Err("--stride: must be >= 1".to_owned());
+            }
+            a.stride = n;
+        }
+        "--agree" => s.agree = num(f, v)?,
+        "--threads" => s.threads = num(f, v)?,
+        "--value" => s.value = Value::parse(v).ok_or(format!("--value: {v}"))?,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Applies an `attn/1` value-regularisation or aux-weight flag; `false`
+/// when `f` is not one.
+fn set_attn_flag(c: &mut AttnTrainCfg, f: &str, v: &str) -> Result<bool, String> {
+    match f {
+        "--val-drop" => c.val_drop = num(f, v)?,
+        "--val-smooth" => c.val_smooth = num(f, v)?,
+        "--val-mix" => c.val_mix = num(f, v)?,
+        "--aux-place2" => c.aux_place2_w = num(f, v)?,
+        "--aux-surv" => c.aux_surv_w = num(f, v)?,
+        "--aux-lead4" => c.aux_lead4_w = num(f, v)?,
+        "--aux-opt-q" => c.aux_opt_q_w = num(f, v)?,
+        _ => return Ok(false),
+    }
+    Ok(true)
 }
 
 fn print_layer_scales(p: &Params) -> Result<(), String> {

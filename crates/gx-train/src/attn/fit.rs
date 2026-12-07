@@ -371,18 +371,148 @@ fn shard_slice(batch: &[usize], s: usize) -> &[usize] {
     &batch[s * n / SHARDS..(s + 1) * n / SHARDS]
 }
 
-#[allow(clippy::too_many_arguments)]
-fn step_batch(
+/// The read-only inputs of a training step: the level, the config, the
+/// parameters and the dataset.
+#[derive(Clone, Copy)]
+struct StepCtx<'a> {
     lv: Level,
-    c: &AttnTrainCfg,
-    p: &AttnParams,
-    d: &AttnData,
+    c: &'a AttnTrainCfg,
+    p: &'a AttnParams,
+    d: &'a AttnData,
+}
+
+/// A step's per-shard gradients and per-thread work and input scratch.
+struct StepBufs<'a> {
+    shards: &'a mut [AttnParams],
+    works: &'a mut [AttnWork],
+    scratches: &'a mut [InputScratch],
+}
+
+/// Shard `s`'s samples (`slice`): zeroes `g`, then accumulates each sample's
+/// gradient into it and its loss into `acc`, in sample order.
+fn run_shard(
+    x: StepCtx<'_>,
+    (s, slice): (usize, &[usize]),
+    step_seed: u64,
+    (g, w, sc): (&mut AttnParams, &mut AttnWork, &mut InputScratch),
+    acc: &mut AttnLoss,
+) -> Result<(), Error> {
+    g.data.fill(0.0);
+    for (k_off, &idx) in slice.iter().enumerate() {
+        let dseed = step_seed
+            .wrapping_add((s as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+            .wrapping_add(k_off as u64);
+        x.d.encode_sample(idx, sc)?;
+        let l = model::loss_grad(
+            x.lv,
+            x.c,
+            x.p,
+            &sc.input,
+            &x.d.target_ref(idx, Some(dseed)),
+            w,
+            g,
+        )?;
+        acc.add_assign(l);
+    }
+    Ok(())
+}
+
+/// One thread: every shard in turn through the first shard buffer, each
+/// shard's gradient added into `grad` and each sample's loss into `total`.
+fn step_serial(
+    x: StepCtx<'_>,
+    batch: &[usize],
+    step_seed: u64,
+    b: StepBufs<'_>,
+    grad: &mut AttnParams,
+    total: &mut AttnLoss,
+) -> Result<(), Error> {
+    let (g0, w0, sc0) = (&mut b.shards[0], &mut b.works[0], &mut b.scratches[0]);
+    for s in 0..SHARDS {
+        let slice = shard_slice(batch, s);
+        if slice.is_empty() {
+            continue;
+        }
+        run_shard(
+            x,
+            (s, slice),
+            step_seed,
+            (&mut *g0, &mut *w0, &mut *sc0),
+            total,
+        )?;
+        k::axpy(x.lv, 1.0, &g0.data, &mut grad.data)?;
+    }
+    Ok(())
+}
+
+/// Several threads, each over a contiguous chunk of shards; the shards'
+/// gradients and losses are then summed in shard order, and the first
+/// shard's error in shard order is returned.
+fn step_parallel(
+    x: StepCtx<'_>,
     batch: &[usize],
     step_seed: u64,
     threads: usize,
-    shards: &mut [AttnParams],
-    works: &mut [AttnWork],
-    scratches: &mut [InputScratch],
+    b: StepBufs<'_>,
+    grad: &mut AttnParams,
+    total: &mut AttnLoss,
+) -> Result<(), Error> {
+    let per = SHARDS.div_ceil(threads);
+    let mut losses = vec![AttnLoss::default(); SHARDS];
+    let mut errs: Vec<Option<Error>> = vec![None; SHARDS];
+    std::thread::scope(|scope| {
+        for (chunk_idx, ((((gs, ls), es), w), sc)) in b.shards[..SHARDS]
+            .chunks_mut(per)
+            .zip(losses.chunks_mut(per))
+            .zip(errs.chunks_mut(per))
+            .zip(b.works.iter_mut())
+            .zip(b.scratches.iter_mut())
+            .enumerate()
+        {
+            let base = chunk_idx * per;
+            scope.spawn(move || {
+                for ((off, g), (l_out, e_out)) in gs
+                    .iter_mut()
+                    .enumerate()
+                    .zip(ls.iter_mut().zip(es.iter_mut()))
+                {
+                    let s = base + off;
+                    let slice = shard_slice(batch, s);
+                    if slice.is_empty() {
+                        continue;
+                    }
+                    let mut loc = AttnLoss::default();
+                    if let Err(err) =
+                        run_shard(x, (s, slice), step_seed, (g, &mut *w, &mut *sc), &mut loc)
+                    {
+                        *e_out = Some(err);
+                    }
+                    *l_out = loc;
+                }
+            });
+        }
+    });
+    for s in 0..SHARDS {
+        if let Some(e) = errs[s] {
+            return Err(e);
+        }
+        if shard_slice(batch, s).is_empty() {
+            continue;
+        }
+        total.add_assign(losses[s]);
+        k::axpy(x.lv, 1.0, &b.shards[s].data, &mut grad.data)?;
+    }
+    Ok(())
+}
+
+/// One training step over `batch`: the mean gradient into `grad` and the
+/// summed losses returned.
+fn step_batch(
+    x: StepCtx<'_>,
+    batch: &[usize],
+    step_seed: u64,
+    threads: usize,
+    b: StepBufs<'_>,
     grad: &mut AttnParams,
 ) -> Result<AttnLoss, Error> {
     let threads = threads.clamp(1, SHARDS);
@@ -394,101 +524,13 @@ fn step_batch(
     let mut total = AttnLoss::default();
 
     if threads <= 1 {
-        let (g0, w0, sc0) = (&mut shards[0], &mut works[0], &mut scratches[0]);
-        for s in 0..SHARDS {
-            let slice = shard_slice(batch, s);
-            if slice.is_empty() {
-                continue;
-            }
-            g0.data.fill(0.0);
-            for (k_off, &idx) in slice.iter().enumerate() {
-                let dseed = step_seed
-                    .wrapping_add((s as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
-                    .wrapping_add(k_off as u64);
-                d.encode_sample(idx, sc0)?;
-                let l = model::loss_grad(
-                    lv,
-                    c,
-                    p,
-                    &sc0.input,
-                    &d.target_ref(idx, Some(dseed)),
-                    w0,
-                    g0,
-                )?;
-                total.add_assign(l);
-            }
-            k::axpy(lv, 1.0, &g0.data, &mut grad.data)?;
-        }
+        step_serial(x, batch, step_seed, b, grad, &mut total)?;
     } else {
-        let per = SHARDS.div_ceil(threads);
-        let mut losses = vec![AttnLoss::default(); SHARDS];
-        let mut errs: Vec<Option<Error>> = vec![None; SHARDS];
-        std::thread::scope(|scope| {
-            for (chunk_idx, ((((gs, ls), es), w), sc)) in shards[..SHARDS]
-                .chunks_mut(per)
-                .zip(losses.chunks_mut(per))
-                .zip(errs.chunks_mut(per))
-                .zip(works.iter_mut())
-                .zip(scratches.iter_mut())
-                .enumerate()
-            {
-                let base = chunk_idx * per;
-                scope.spawn(move || {
-                    for ((off, g), (l_out, e_out)) in gs
-                        .iter_mut()
-                        .enumerate()
-                        .zip(ls.iter_mut().zip(es.iter_mut()))
-                    {
-                        let s = base + off;
-                        let slice = shard_slice(batch, s);
-                        if slice.is_empty() {
-                            continue;
-                        }
-                        g.data.fill(0.0);
-                        let mut loc = AttnLoss::default();
-                        for (k_off, &idx) in slice.iter().enumerate() {
-                            let dseed = step_seed
-                                .wrapping_add((s as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
-                                .wrapping_add(k_off as u64);
-                            if let Err(err) = d.encode_sample(idx, sc) {
-                                *e_out = Some(err);
-                                break;
-                            }
-                            match model::loss_grad(
-                                lv,
-                                c,
-                                p,
-                                &sc.input,
-                                &d.target_ref(idx, Some(dseed)),
-                                w,
-                                g,
-                            ) {
-                                Ok(v) => loc.add_assign(v),
-                                Err(err) => {
-                                    *e_out = Some(err);
-                                    break;
-                                }
-                            }
-                        }
-                        *l_out = loc;
-                    }
-                });
-            }
-        });
-        for s in 0..SHARDS {
-            if let Some(e) = errs[s] {
-                return Err(e);
-            }
-            if shard_slice(batch, s).is_empty() {
-                continue;
-            }
-            total.add_assign(losses[s]);
-            k::axpy(lv, 1.0, &shards[s].data, &mut grad.data)?;
-        }
+        step_parallel(x, batch, step_seed, threads, b, grad, &mut total)?;
     }
 
     let inv = 1.0 / n as f32;
-    k::scale(lv, inv, &mut grad.data);
+    k::scale(x.lv, inv, &mut grad.data);
     Ok(total)
 }
 
@@ -535,19 +577,18 @@ pub fn fit(
             let step_seed = s
                 .seed
                 .wrapping_add(step_idx.wrapping_mul(0xbf58_476d_1ce4_e5b9));
-            let bl = step_batch(
+            let x = StepCtx {
                 lv,
-                &s.cfg,
-                &p,
+                c: &s.cfg,
+                p: &p,
                 d,
-                chunk,
-                step_seed,
-                threads,
-                &mut shards,
-                &mut works,
-                &mut scratches,
-                &mut grad,
-            )?;
+            };
+            let b = StepBufs {
+                shards: &mut shards,
+                works: &mut works,
+                scratches: &mut scratches,
+            };
+            let bl = step_batch(x, chunk, step_seed, threads, b, &mut grad)?;
             clip_grad_slice(&mut grad.data, s.grad_clip)?;
             opt.step(&mut p.data, &grad.data)?;
             p.clamp_latents();
