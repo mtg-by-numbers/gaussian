@@ -68,7 +68,7 @@ fn group_row_of(players: PlayerSet) -> Result<(u8, u8), String> {
                     counter: Counter::MinusOne,
                     count: Value::Fixed(1),
                 }],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()
