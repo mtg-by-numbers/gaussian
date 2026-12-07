@@ -1,0 +1,49 @@
+# Four seats. The same real creature as in
+# a-real-attack-trigger-puts-a-creature-from-hand-onto-the-attack (Oracle id
+# b6801429-3995-4571-92f9-ef211675c5d5): p1 attacks p2 with it and puts a
+# second copy from hand tapped and attacking. Its controller may choose the
+# player the source attacks (CR 508.4): both attack p2 and p3 and p4 are
+# untouched. The put creature is not an attacker the declaration named, so the
+# trigger of its own does not fire.
+scenario a-real-attack-trigger-put-creature-may-attack-the-same-player
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Captain" oracle b6801429-3995-4571-92f9-ef211675c5d5
+
+[setup]
+card p1 battlefield "Stand-in Captain" as @captain
+card p1 hand "Stand-in Captain" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @captain p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @second
+
+[expect]
+decision p1 choose
+attacking @second
+
+[actions]
+p1 choose 0
+p1 pass-to p1 main2
+
+[expect]
+life p2 36
+life p3 40
+life p4 40

@@ -105,6 +105,52 @@ fn a_may_put_of_a_hand_card_onto_the_battlefield_lowers() {
     }
 }
 
+/// A `Battlefield` arrival in the one state `Attacking`, with `tapped`,
+/// `or_planeswalker` and the named `player` (JSON) as given.
+fn attacking_arrival(tapped: bool, or_planeswalker: bool, player: &str) -> String {
+    format!(
+        r#"{{"Battlefield":{{"arrival":{{"controller":null,"counters":[],"states":[{{"Attacking":{{"or_planeswalker":{or_planeswalker},"player":{player}}}}}],"tapped":{tapped}}},"controller":{{"Player":{{"kind":"AbilityController"}}}}}}}}"#
+    )
+}
+
+/// CR 508.4: "put a creature card from your hand onto the battlefield tapped
+/// and attacking" is one `PutAttacking` over the hand's filter.
+#[test]
+fn a_put_tapped_and_attacking_from_hand_lowers() {
+    let dest = attacking_arrival(true, false, "null");
+    let got = body(&[choose(YOU, &hand(CREATURE), ONE, 0), mv(0, &dest)]);
+    let Ok(effects) = got else {
+        panic!("the pair lowers: {got:?}");
+    };
+    let [Effect::PutAttacking { from }] = effects.as_slice() else {
+        panic!("one PutAttacking, got {effects:?}");
+    };
+    assert_eq!(
+        *from,
+        Filter::AllOf(vec![Filter::Card, Filter::Type(CardType::Creature)])
+    );
+}
+
+/// Every other attacking arrival keeps its refusal, by name of the pair
+/// (CR 508.4): untapped, a planeswalker as a choice, a named player, and the
+/// same put from a graveyard or a library.
+#[test]
+fn every_other_attacking_arrival_keeps_its_refusal() {
+    let named = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    for (label, dest) in [
+        ("untapped", attacking_arrival(false, false, "null")),
+        ("or a planeswalker", attacking_arrival(true, true, "null")),
+        ("a named player", attacking_arrival(true, false, named)),
+    ] {
+        let got = body(&[choose(YOU, &hand(CREATURE), ONE, 0), mv(0, &dest)]);
+        assert!(got.is_err(), "{label}: {got:?}");
+    }
+    let yard = r#"{"kind":"Zone","args":{"kind":"Card","filter":{"kind":"CardType","args":"Creature"},"scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}}}}"#;
+    let dest = attacking_arrival(true, false, "null");
+    let got = body(&[choose(YOU, yard, ONE, 0), mv(0, &dest)]);
+    assert!(got.is_err(), "from a graveyard: {got:?}");
+}
+
 /// Every shape the pair does not take keeps its refusal: a chooser who is
 /// not you, another player's hand, another controller as it enters, a state
 /// as it arrives, no move, and a move of another result. (A count past one
@@ -114,7 +160,7 @@ fn every_other_shape_keeps_its_refusal() {
     let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
     let opponents_hand = r#"{"kind":"Zone","args":{"kind":"Card","filter":{"kind":"CardType","args":"Land"},"scope":{"Players":{"players":{"kind":"Players","args":{"kind":"Opponent","args":{"kind":"AbilityController"}}},"zone":"Hand"}}}}"#;
     let owner_controls = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"OwnerOf","args":{"kind":"AbilityController"}}}}}"#;
-    let attacking = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[{"Attacking":{"or_planeswalker":false,"player":null}}],"tapped":true},"controller":{"Player":{"kind":"AbilityController"}}}}"#;
+    let attacking = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[{"Attacking":{"or_planeswalker":true,"player":null}}],"tapped":true},"controller":{"Player":{"kind":"AbilityController"}}}}"#;
     let plain = battlefield(false);
     let land_hand = hand(LAND);
     let pair = |player: &str, objects: &str, count: &str, dest: &str| {

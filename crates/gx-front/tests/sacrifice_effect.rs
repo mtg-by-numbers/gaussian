@@ -191,7 +191,8 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         | Effect::SacrificeN { .. }
         | Effect::ChooseMove { .. }
         | Effect::ChooseCards(_)
-        | Effect::PutFromHand { upto: 1, .. } => true,
+        | Effect::PutFromHand { upto: 1, .. }
+        | Effect::PutAttacking { .. } => true,
         // "Create a token, then attach this to it": the one token created.
         Effect::CreateTokenAndAttach(_) => true,
         // "Search your library for a card": an exact search (CR 701.23d).
@@ -250,7 +251,8 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 /// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain
 /// `Count::AsManyAsCan` must hold an `Effect::Sacrifice { one: true, .. }` (or
 /// `Effect::ChooseMove`, `Effect::ChooseCards`, `Effect::CreateTokenAndAttach`,
-/// `Effect::PutFromHand { upto: 1, .. }`, an exact `Library::Search`, or a
+/// `Effect::PutFromHand { upto: 1, .. }`, `Effect::PutAttacking`, an exact
+/// `Library::Search`, or a
 /// `Library::SplitFound`) in its IR,
 /// so the kind is never silently accepted under another parent.
 #[test]
