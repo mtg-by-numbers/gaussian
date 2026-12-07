@@ -95,6 +95,16 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
     })
 }
 
+/// The count of `s` against the source's counters of one kind, `e` the
+/// counters' expression: [`Fold::CountVsCounters`] (CR 603.4, 122.1), else `k`
+/// refuses.
+fn counters_vs(s: &ObjSet, op: Cmp, e: &Expr, k: &C) -> Result<Fold, Refusal> {
+    match e {
+        Expr::CountersOn(Some(c), ObjRef::Source) => Ok(Fold::CountVsCounters(s.clone(), op, *c)),
+        _ => refuse(k),
+    }
+}
+
 /// `k` folded into one row test: a count of objects or of the controller's
 /// opponents compared with a fixed number (either side), a source test, and
 /// `Not`, `All`, `Any` of source tests or `Not` of a count; anything else
@@ -108,18 +118,8 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::Compare(Value::Count(a), op, Value::Count(b)) => {
             Fold::CountVs((**a).clone(), *op, (**b).clone())
         }
-        C::Compare(Value::Count(s), op, Value::Expr(e)) => match &**e {
-            Expr::CountersOn(Some(c), ObjRef::Source) => {
-                Fold::CountVsCounters((**s).clone(), *op, *c)
-            }
-            _ => return refuse(k),
-        },
-        C::Compare(Value::Expr(e), op, Value::Count(s)) => match &**e {
-            Expr::CountersOn(Some(c), ObjRef::Source) => {
-                Fold::CountVsCounters((**s).clone(), swap(*op), *c)
-            }
-            _ => return refuse(k),
-        },
+        C::Compare(Value::Count(s), op, Value::Expr(e)) => counters_vs(s, *op, e, k)?,
+        C::Compare(Value::Expr(e), op, Value::Count(s)) => counters_vs(s, swap(*op), e, k)?,
         C::Compare(v, op, Value::Fixed(n)) if !matches!(v, Value::Fixed(_)) => {
             return measure(v, *op, *n).map_or_else(|| refuse(k), Ok);
         }
