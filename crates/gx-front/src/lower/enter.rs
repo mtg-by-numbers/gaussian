@@ -48,6 +48,8 @@ use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
 use gx_ir::enter::{Choose, Entry, Grant};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -69,10 +71,12 @@ pub const KINDS: &[&str] = &[
     "ObjectFilter::Chosen",
     // "Choose a colour": the option of any colour.
     "Operand::Term[ChoosableColor/AnyColor]",
+    // The reveal-land payment (CR 701.20a, 118.12).
+    "CostPart::Reveal",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/5";
+pub const VERSION: &str = "enter/6";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -247,6 +251,9 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
     {
         return conditional(args(i));
     }
+    if let Some(r) = reveal_land(ins) {
+        return r;
+    }
     let mut e = Entry::default();
     body(ins, &mut e)?;
     Ok(e)
@@ -292,6 +299,87 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
         }
         _ => Err(shape("enter condition")),
     }
+}
+
+/// "As this enters, you may reveal a <type> card from your hand. If you don't,
+/// it enters tapped" (CR 614.1c, 614.12, 701.20a, 118.12): an optional
+/// payment by the controller of one `Reveal` part of exactly one card, then
+/// `If(Not(PaymentChosen))` setting it tapped. It lowers to `tapped_if`
+/// `Not(hand holds a matching card)`: the reveal is made whenever a card of
+/// the hand can be revealed, and the only thing it changes is that the
+/// permanent enters untapped. A player who could reveal and would rather not
+/// (to keep the hand hidden, or the permanent tapped) cannot; that decision
+/// is the one the lowering does not keep (the issue for the engine's entry
+/// choice holds it).
+fn reveal_land(ins: &[Value]) -> Option<Result<Entry, Refusal>> {
+    let [pay, test] = ins else { return None };
+    if kind(pay) != Some("Effect") {
+        return None;
+    }
+    let p = args(pay)
+        .get("operation")
+        .filter(|o| kind(o) == Some("PayCost"))?;
+    let p = args(p);
+    let part = p
+        .get("cost")?
+        .get("parts")?
+        .arr()?
+        .first()?
+        .get("Reveal")?
+        .clone();
+    Some(reveal_entry(p, &part, test))
+}
+
+/// [`reveal_land`]'s shape check and lowering, once the payment is found.
+fn reveal_entry(p: &Value, part: &Value, test: &Value) -> Result<Entry, Refusal> {
+    let one = p
+        .get("cost")
+        .and_then(|c| c.get("parts"))
+        .and_then(Value::arr)
+        .is_some_and(|a| a.len() == 1);
+    let by_you = p
+        .get("player")
+        .is_some_and(|x| kind(x) == Some("AbilityController"));
+    let count_one = part
+        .get("count")
+        .and_then(|c| c.get("Exactly"))
+        .is_some_and(|c| kind(c) == Some("Constant") && args(c).int() == Some(1));
+    let random = matches!(part.get("random"), Some(Value::Bool(true)));
+    if !(one && by_you && count_one && !random)
+        || !matches!(p.get("optional"), Some(Value::Bool(true)))
+    {
+        return Err(shape("enter payment"));
+    }
+    // The second instruction: tapped when the payment was not chosen.
+    let a = args(test);
+    let none_then = |k: &str| {
+        a.get(k)
+            .and_then(|b| b.get("instructions"))
+            .and_then(Value::arr)
+            .unwrap_or(&[])
+    };
+    let c = a.get("condition").unwrap_or(&Value::Null);
+    let not_paid = kind(c) == Some("Not") && kind(args(c)) == Some("PaymentChosen");
+    let mut then = Entry::default();
+    body(none_then("then"), &mut then)?;
+    if kind(test) != Some("If")
+        || !none_then("otherwise").is_empty()
+        || !not_paid
+        || !then.tapped
+        || !then.counters.is_empty()
+    {
+        return Err(shape("enter payment"));
+    }
+    let cards = Num::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: filter::filter(part.get("filter").unwrap_or(&Value::Null))?,
+    }));
+    let any = Cond::Compare(cards, Cmp::Ge, Num::Fixed(1));
+    Ok(Entry {
+        tapped_if: Some(Cond::Not(Box::new(any))),
+        ..Entry::default()
+    })
 }
 
 /// `v` with every `ControllerOf(EventSubject)` read as `AbilityController`:

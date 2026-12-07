@@ -46,6 +46,10 @@ const ISLE: u16 = 332;
 const PLAIN: u16 = 333;
 /// "Stub Wood Scrap": a land with the Forest subtype.
 const WOOD: u16 = 334;
+/// "Stub Reveal Port": a land that enters tapped unless its controller
+/// reveals an Island card from their hand (the front lowers it to "no Island
+/// card in the hand"; CR 614.1c, 614.12, 701.20a).
+const PORT: u16 = 335;
 const ISLAND_ID: i16 = 1;
 const PLAINS_ID: i16 = 2;
 const FOREST_ID: i16 = 3;
@@ -91,7 +95,7 @@ struct Book;
 impl Program for Book {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (types, pt) = match card {
-            FORD | VALE | ISLE | PLAIN | WOOD => (LAND, 0),
+            FORD | VALE | PORT | ISLE | PLAIN | WOOD => (LAND, 0),
             _ => (CREATURE, 2),
         };
         Face {
@@ -132,9 +136,35 @@ impl Program for Book {
                 conds: [fewer(lands(0), 2), Cond::NONE],
                 ..Entry::NONE
             },
+            PORT => *PORT_ENTRY,
             _ => Entry::NONE,
         }
     }
+}
+
+/// The entry the compiler makes of the reveal land's lowering (built before any armed call).
+static PORT_ENTRY: LazyLock<Entry> = LazyLock::new(port_entry);
+
+fn port_entry() -> Entry {
+    use gx_compile::enter::{Rows, row};
+    use gx_ir::filter::{Filter as F, ObjSet, PlayerRef, PlayerSet, Zone};
+    use gx_ir::flow::Cond as C;
+    use gx_ir::value::{Cmp, Value};
+    let st = gx_compile::filter::Subtypes::default();
+    assert_eq!(st.id("Island"), Ok(ISLAND_ID as u16));
+    let set = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: F::Subtype("Island".into()),
+    };
+    let any = C::Compare(Value::Count(Box::new(set)), Cmp::Ge, Value::Fixed(1));
+    let e = gx_ir::enter::Entry {
+        tapped_if: Some(C::Not(Box::new(any))),
+        ..Default::default()
+    };
+    let mut r = Rows::default();
+    row(&e, &st, &mut r).unwrap();
+    r.entry()
 }
 
 static BOOK: LazyLock<Book> = LazyLock::new(|| Book);
@@ -331,10 +361,20 @@ fn main_phase(w: &mut W, d: Decision) -> Decision {
 /// (card, seat offset from the active seat) are on the battlefield, and
 /// returns whether the land is tapped on the battlefield afterwards.
 fn play(seed: u64, others: &[(u16, u8)], card: u16) -> bool {
+    play_with_hand(seed, others, &[], card)
+}
+
+/// [`play`] with `hand` (card, seat offset from the active seat) put into the
+/// owners' hands first.
+fn play_with_hand(seed: u64, others: &[(u16, u8)], hand: &[(u16, u8)], card: u16) -> bool {
     let (mut w, d0) = W::new(seed);
     let me = active(&mut w);
     for &(c, off) in others {
         w.put(c, (me + off) % 4, zone::battlefield(n4::N));
+    }
+    for &(c, off) in hand {
+        let owner = (me + off) % 4;
+        w.put(c, owner, zone::hand(usize::from(owner)));
     }
     let land = w.put(card, me, zone::hand(usize::from(me)));
     let d = main_phase(&mut w, d0);
@@ -393,4 +433,22 @@ fn a_slow_land_counts_before_the_move() {
 #[test]
 fn a_land_with_no_entry_enters_untapped() {
     assert!(!play(14, &[], WOOD));
+}
+
+/// CR 614.1c, 614.12, 701.20a: "Stub Reveal Port" enters untapped when its
+/// controller holds an Island card to reveal, tapped with none: an empty hand,
+/// a Forest, a card on the battlefield, or an opponent's Island.
+#[test]
+fn a_reveal_land_reads_the_controllers_hand() {
+    LazyLock::force(&PORT_ENTRY);
+    let tapped = |others: &[(u16, u8)], hand: &[(u16, u8)]| play_with_hand(21, others, hand, PORT);
+    assert!(!tapped(&[], &[(ISLE, 0)]), "an Island in hand");
+    assert!(
+        !tapped(&[], &[(WOOD, 0), (ISLE, 0)]),
+        "an Island among others"
+    );
+    assert!(tapped(&[], &[]), "no card");
+    assert!(tapped(&[], &[(WOOD, 0)]), "a Forest");
+    assert!(tapped(&[(ISLE, 0)], &[]), "an Island on the battlefield");
+    assert!(tapped(&[], &[(ISLE, 1), (ISLE, 2)]), "opponents' hands");
 }
