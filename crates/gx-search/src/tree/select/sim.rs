@@ -19,7 +19,7 @@ use crate::tree::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE};
 use crate::tree::pay::{self, Ask, Buf, Plan, Plans};
 
 use super::resume::{NO_SNAP, ROOT};
-use super::{ALL_SEATS, PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
+use super::{PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
 
 /// A searched point reached in the world: its legal list, candidates and the
 /// payment plans its lead cast's edges stand for.
@@ -96,12 +96,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let mut live = !resumes;
         loop {
             let mut avail = [0u32; MAX_CANDIDATES];
-            let n_cand = usize::from(pt.cands.n);
-            let pass = self.offered(node, n_cand, sim, out);
+            let (keys, pass) = self.offered(node, &pt.cands, sim, out);
             let cap = sim.cap_for(self.tree.node(node).seat);
             let (a, cut) = self
                 .tree
-                .visit(node, pt.cands.keys().take(pass), cap, &mut avail);
+                .visit(node, keys[..pass].iter().copied(), cap, &mut avail);
             out.cut += cut;
             let Some(e) = self.tree.select(node, &avail[..a]) else {
                 return false;
@@ -152,7 +151,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             {
                 cur = self.save_point((cur, e), d, &pt, sim, out);
             }
-            match self.descend(node, e, at, &mut trail, sim, out) {
+            let here = (&pt.codes[..pt.n], &pt.cands);
+            match self.descend((node, e), at, here, &mut trail, sim, out) {
                 Next::Descend(c, d) => (node, dec) = (c, d),
                 Next::Ended => return true,
                 Next::Stalled => return false,
@@ -243,9 +243,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// or the simulation's end with its leaf credited.
     fn descend(
         &mut self,
-        node: u32,
-        e: u32,
+        (node, e): (u32, u32),
         at: At,
+        here: (&[u32], &Cands),
         trail: &mut Trail,
         sim: &mut Sim,
         out: &mut Outcome,
@@ -278,9 +278,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             }
         }
         if child == NONE {
-            let v = self.leaf_at(at, sim, out);
+            let (v, prior) = self.leaf_prior(at, here, sim, out);
             match self.tree.add(rs, rk, node, e) {
                 Some(c) => {
+                    self.seed(c, prior.as_ref(), out);
                     out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
                     if let Some(k) = key
                         && let Some(tt) = self.tt.as_mut()
@@ -304,7 +305,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             ((cn.seat, cn.kind) == (rs, rk)).then_some(child)
         };
         let Some(c) = hit else {
-            self.diverged(at, (rs, rk), (node, e), trail, sim, out);
+            self.diverged((at, (rs, rk)), here, (node, e), trail, sim, out);
             return Next::Ended;
         };
         if self.tree.node(c).leaf() {
@@ -338,11 +339,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         pt: &mut Point,
     ) -> Option<At> {
         loop {
-            let stop_at = if sim.cfg.opponent_nodes {
-                ALL_SEATS
-            } else {
-                1 << sim.searching
-            };
+            let stop_at = sim.stop_at;
             let wcfg = WalkCfg {
                 stop_at,
                 cap: sim.cfg.walk_cap.saturating_sub(sim.spent),
@@ -389,6 +386,13 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                     // The base passes in a window this arm does not search:
                     // play it as a single-candidate point, not a node.
                     out.skipped += 1;
+                    let c = pt.cands.c[0];
+                    o = self.play(&d, &pt.codes[..pt.n], c, None, sim, out)?.0;
+                }
+                _ if sim.cfg.land_first && walk::land_first(&d, &pt.codes[..pt.n], base) => {
+                    // The base plays a land: played as a single-candidate
+                    // point, as at the root (`land_first`).
+                    out.lands_first += 1;
                     let c = pt.cands.c[0];
                     o = self.play(&d, &pt.codes[..pt.n], c, None, sim, out)?.0;
                 }

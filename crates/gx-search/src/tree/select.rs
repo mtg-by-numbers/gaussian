@@ -27,7 +27,7 @@ use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_inde
 use super::Outcome;
 use super::key::Cands;
 use super::macros::{Variant, declaration, macro_candidates};
-use super::node::{NONE, Tree};
+use super::node::{NONE, Priors, Tree};
 use super::pay::{self, Ask, Buf, Plans};
 use super::tt::Tt;
 
@@ -36,6 +36,7 @@ use resume::{MAX_SNAPS, Snaps};
 
 mod depth;
 mod leaf;
+mod prior;
 pub(super) mod resume;
 mod sim;
 mod widen;
@@ -90,6 +91,8 @@ struct Sim {
     cfg: Config,
     /// The searching seat.
     searching: u8,
+    /// Bitmask of seats whose decisions receive tree nodes.
+    stop_at: u8,
     /// Candidates per point, clamped.
     cap: usize,
     /// The index the policy seed is drawn under: the simulation's, or with
@@ -126,6 +129,8 @@ impl Sim {
 struct RootPoint {
     cands: Cands,
     plans: Plans,
+    /// The net prior over `cands`, read in world 0 (`prior = "net"`).
+    prior: Option<Priors>,
 }
 
 /// The tree searcher: the seat root, the world buffers, the world maker, one
@@ -210,6 +215,41 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// ring grow (inside `alloc_scope!(search.node)` and
     /// `alloc_scope!(search.fork)`); reads no clock. The exact gap stop
     /// (`cfg.stop_early`) may end it before the budget, in which case
+    /// Seat bitmask for `OpponentFocus::Leader`: `seat` plus the highest-valued
+    /// live opponent according to `cfg.leaf`.
+    fn leader_stop_mask(&mut self, cfg: &Config, seat: u8) -> u8 {
+        let vals = if cfg.leaf == crate::sim::Leaf::Mix {
+            self.eval.value(
+                &mut self.world.g,
+                &mut self.world.d,
+                self.program,
+                &mut self.world.x,
+                seat,
+            )
+        } else {
+            crate::sim::leaf::value_with(
+                &self.world.g,
+                &mut self.world.d,
+                self.program,
+                &mut self.world.x,
+                cfg.leaf,
+            )
+        };
+        let live = crate::sim::leaf::live(&self.world.g);
+        let mut best: Option<(u8, i64)> = None;
+        for off in 1..SEATS {
+            let opp = (usize::from(seat) + off) % SEATS;
+            if live & (1 << opp) == 0 {
+                continue;
+            }
+            let v = vals[opp];
+            if best.is_none_or(|(_, bv)| v > bv) {
+                best = Some((opp as u8, v));
+            }
+        }
+        (1u8 << seat) | best.map_or(0, |(l, _)| 1u8 << l)
+    }
+
     /// `stopped_early` says so and the choice is the tree's.
     pub fn run(
         &mut self,
@@ -234,6 +274,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         // Each world this search plays is dealt once and copied after.
         self.world.hold(cfg.worlds);
         self.tree.set_cpuct(cfg.cpuct);
+        self.tree.set_priors(self.eval.prior_on());
+        self.tree.set_paranoid((!cfg.max_n).then_some(seat));
         self.tree.reserve(cfg.sims);
         // One generation a run, and the root is the first position in it.
         let mut root_key = None;
@@ -252,12 +294,23 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let Some(r0) = self.tree.add(seat, root.dec.kind as u8, NONE, NONE) else {
             return out;
         };
+        if let Some(p) = &rp.prior {
+            self.tree.seed(r0, p);
+            out.root_prior[..usize::from(p.n)].copy_from_slice(&p.p[..usize::from(p.n)]);
+        }
         if let Some(k) = root_key
             && let Some(tt) = self.tt.as_mut()
             && !tt.insert(k, r0)
         {
             out.tt_full += 1;
         }
+        let mut stop_at: Option<u8> = if !cfg.opponent_nodes {
+            Some(1 << seat)
+        } else if cfg.opponent_focus == crate::sim::OpponentFocus::All {
+            Some(ALL_SEATS)
+        } else {
+            None
+        };
         for j in 0..cfg.sims {
             if cfg.stop_early && j > 0 && self.gap_holds(r0, cfg, j) {
                 out.stopped_early = true;
@@ -285,10 +338,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                     continue;
                 }
             }
+            let mask = *stop_at.get_or_insert_with(|| self.leader_stop_mask(cfg, seat));
             let mut sim = Sim {
                 cx: *cx,
                 cfg: *cfg,
                 searching: seat,
+                stop_at: mask,
                 cap: usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8)),
                 j: sj,
                 seed: sim_seed,
@@ -385,6 +440,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             &pcx,
         );
         out.choice = out.base;
+        if cfg.land_first && walk::land_first(&root.dec, root.codes, out.base) {
+            // The base plays a land: played, not searched (`land_first`).
+            out.lands_first += 1;
+            return None;
+        }
         // A declaration's later decision is played by the macro a driver
         // chose at its first one, never searched again.
         if declaration(&root.dec) && !walk::searched(&root.dec, root.prev) {
@@ -411,15 +471,24 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         out.raw_keyed += u32::from(rc.raw);
         out.cut += u32::from(rc.cut);
         out.root_n = rc.n;
-        for (k, c) in out.root_keys.iter_mut().zip(rc.as_slice()) {
-            *k = c.key;
+        let slots = out.root_keys.iter_mut().zip(out.root_codes.iter_mut());
+        for ((k, code), c) in slots.zip(rc.as_slice()) {
+            (*k, *code) = (c.key, c.code);
         }
         out.variant = rc.c[0].variant;
         out.root_plans = rc
             .as_slice()
             .iter()
             .fold(0, |n, c| n + u8::from(c.variant == Some(Variant::Plan)));
-        (rc.n >= 2).then_some(RootPoint { cands: rc, plans })
+        if rc.n < 2 {
+            return None;
+        }
+        let prior = self.prior_here(&root.dec, root.codes, &rc, out);
+        Some(RootPoint {
+            cands: rc,
+            plans,
+            prior,
+        })
     }
 
     /// The root edge with the most visits, ties to candidate order; the base
@@ -499,21 +568,26 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// a sibling child under the edge, so its value reaches the edge's Q.
     fn diverged(
         &mut self,
-        at: At,
-        rs: (u8, u8),
+        (at, rs): (At, (u8, u8)),
+        here: (&[u32], &Cands),
         (node, e): (u32, u32),
         trail: &mut Trail,
         sim: &mut Sim,
         out: &mut Outcome,
     ) {
         out.diverged += 1;
-        let v = self.leaf_at(at, sim, out);
+        let (v, prior) = if sim.cfg.diverge_siblings {
+            self.leaf_prior(at, here, sim, out)
+        } else {
+            (self.leaf_at(at, sim, out), None)
+        };
         let leaf = sim
             .cfg
             .diverge_siblings
             .then(|| self.tree.add(rs.0, rs.1, node, e))
             .flatten();
         if let Some(c) = leaf {
+            self.seed(c, prior.as_ref(), out);
             out.siblings += 1;
             out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
         }
