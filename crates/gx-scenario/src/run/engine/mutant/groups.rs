@@ -228,6 +228,7 @@ groups! {
     eng_search_any::EngSearchAny + HOMES + SCOPED + POINTS,
     eng_once_ever::EngOnceEver + HOMES + SCOPED + POINTS,
     eng_dmg_group::EngDmgGroup + HOMES + SCOPED + POINTS,
+    eng_step_host::EngStepHost + HOMES + SCOPED + POINTS,
     eng_paid_mv::EngPaidMv + HOMES + SCOPED + POINTS,
     eng_paid_record::EngPaidRecord + HOMES + SCOPED + POINTS,
     rules_scn_107_115b::RulesScn107b + HOMES + SCOPED + POINTS,
