@@ -11,6 +11,7 @@ pub mod fixed;
 pub mod kit;
 pub mod model;
 pub mod net;
+pub mod tool;
 
 pub use file::{Arch, Archs, LoadError, Loaded, load};
 pub use model::{EvalError, Heads, Model, ModelInfo, Obs, ObsError, Out, POT, Scratch, Uniform};
