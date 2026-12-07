@@ -25,6 +25,10 @@ group! {
     /// Mana of any type pays only the types of the cost (CR 609.4b). Engine
     /// point `permit-any-mana-ignored`.
     AnyManaIgnored,
+    /// A cast from the top under an any-type permission is listed without its
+    /// hybrid and Phyrexian symbols (CR 609.4b, 107.4e). Engine point
+    /// `permit-top-skips-flex`.
+    TopSkipsFlex,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FreeKeepsCost, "permit-free-keeps-cost"),
     (M::GraveTypeUnspent, "permit-grave-type-unspent"),
     (M::AnyManaIgnored, "permit-any-mana-ignored"),
+    (M::TopSkipsFlex, "permit-top-skips-flex"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -68,6 +73,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["609.4b"],
         &["spend-mana-of-any-type-on-spells-cast-from-the-top"],
     ),
+    (
+        M::TopSkipsFlex,
+        &["609.4b"],
+        &["a-hybrid-symbol-is-still-paid-with-mana-of-any-type-from-the-top"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -77,6 +87,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FreeKeepsCost, "gx-core::control::cast::origin"),
     (M::GraveTypeUnspent, "gx-core::control::cast::origin"),
     (M::AnyManaIgnored, "gx-core::control::cast::origin"),
+    (M::TopSkipsFlex, "gx-core::control::cast::origin"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

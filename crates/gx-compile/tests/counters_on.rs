@@ -97,6 +97,7 @@ fn a_count_of_every_kind_is_one_kind_zero_count() {
                 gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
                 count(None, o),
             )],
+            divided: None,
         };
         let r = compile(&b, &st).expect("compiles");
         let zero = r.ops.iter().any(|&op| {
@@ -111,6 +112,7 @@ fn a_count_of_every_kind_is_one_kind_zero_count() {
             gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
             count(None, ObjRef::Target(1)),
         )],
+        divided: None,
     };
     assert_eq!(
         compile(&b, &st).err().unwrap_or_default(),

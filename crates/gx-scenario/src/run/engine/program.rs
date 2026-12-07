@@ -255,7 +255,17 @@ impl ScenarioProgram {
         p.init_name_universe();
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
-        p.mana_subtypes = mana_subs.iter().map(|n| ids.id(n)).collect();
+        p.mana_subtypes = mana_subs
+            .iter()
+            .map(|(n, a)| {
+                ids.id(n)
+                    | if *a {
+                        gx_prog::spell::MANA_SUB_ABILITY
+                    } else {
+                        0
+                    }
+            })
+            .collect();
         p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;
         p.facts();
@@ -269,7 +279,7 @@ impl ScenarioProgram {
         d: &Def,
         i: usize,
         ids: &mut Ids,
-        mana_subs: &[String],
+        mana_subs: &[(String, bool)],
         mutation: Mutation,
     ) -> Result<Row, String> {
         let (power, toughness) = d.pt.unwrap_or((0, 0));

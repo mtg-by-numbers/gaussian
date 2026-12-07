@@ -55,6 +55,7 @@ fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
         spell,
         ability,
         spell_subtype: None,
+        ability_subtype: None,
     }))
 }
 
@@ -66,6 +67,7 @@ fn more_sub(mana: &[(Mana, u8)], subtype: &str) -> Effect {
         spell: Use::Any,
         ability: Use::None,
         spell_subtype: Some(subtype.to_owned()),
+        ability_subtype: None,
     }))
 }
 
@@ -273,6 +275,7 @@ fn any_colour_for_a_creature_spell_of_one_subtype_lowers() {
         spell: Use::Creature,
         ability: Use::None,
         spell_subtype: Some("Dragon".to_owned()),
+        ability_subtype: None,
     }));
     assert_eq!(lower(&any_colour(), &cast(&creature_dragon)), Ok(want));
     // The order of the two conditions is not read.
@@ -396,4 +399,30 @@ fn a_repeated_choice_of_zero_mana_refuses() {
     );
     let overflow = repeat("Once", &constant(200), &overflow_choice);
     assert_eq!(lower(&overflow, "null"), Err("shape:mana amount".into()));
+}
+
+/// CR 106.6, 205.3: "cast an Angel spell or activate an ability of an Angel"
+/// names one subtype twice and lowers to both halves of it; two different
+/// subtypes, a lone ability subtype and a subtype beside a card-type use refuse.
+#[test]
+fn a_spell_subtype_or_its_sources_ability_lowers_both_halves() {
+    let angel = r#"{"kind":"Subtype","args":"Angel"}"#;
+    let soldier = r#"{"kind":"Subtype","args":"Soldier"}"#;
+    let two = amount("Colorless", 2);
+    let either = |a: &str, b: &str| format!(r#"{{"Either":[{},{}]}}"#, cast(a), activate(b));
+    let mut want = more_sub(&[(Mana::C, 2)], "Angel");
+    if let Effect::AddManaMore(m) = &mut want {
+        m.ability_subtype = Some("Angel".to_owned());
+    }
+    assert_eq!(lower(&two, &either(angel, angel)), Ok(want));
+    assert_eq!(
+        lower(&two, &either(angel, soldier)),
+        Err("shape:mana restriction".into())
+    );
+    assert_eq!(
+        lower(&two, &activate(angel)),
+        Err("shape:mana restriction".into())
+    );
+    let both = format!(r#"{{"Either":[{},{}]}}"#, cast(angel), activate(CREATURE));
+    assert_eq!(lower(&two, &both), Err("shape:mana restriction".into()));
 }
