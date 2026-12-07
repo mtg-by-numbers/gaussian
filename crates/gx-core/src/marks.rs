@@ -88,6 +88,12 @@ pub mod link {
     /// operand's type index is the bit. Per-turn: it lasts the turn it was
     /// written (`control::cast::origin::top_permit`). M1P-4's.
     pub const PERMIT_TYPES: u16 = 0x7E05;
+    /// Id on a permanent its creature spell, cast from the top of the library
+    /// by a permission that grants haste, became (CR 611.2c, 400.7): value 1,
+    /// its haste until end of turn. Per-turn: the turn sweep frees it when a
+    /// turn begins (CR 514.2). Staged with the entering move
+    /// (`control::cast::origin::top_permit::grant`).
+    pub const TOP_HASTE: u16 = 0x7E07;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -154,6 +160,7 @@ pub mod link {
         (READ_AHEAD, "READ_AHEAD"),
         (EXILE_PERMIT, "EXILE_PERMIT"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
+        (TOP_HASTE, "TOP_HASTE"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (RIOT, "RIOT"),

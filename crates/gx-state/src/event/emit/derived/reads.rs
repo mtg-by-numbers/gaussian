@@ -20,7 +20,8 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::PHASING
         | facet::FACE_DOWN
         | facet::DESIGNATION
-        | facet::COUNTERS,
+        | facet::COUNTERS
+        | facet::LINK,
     // chars (06)
     facet::ZONE
         | facet::INCARNATION

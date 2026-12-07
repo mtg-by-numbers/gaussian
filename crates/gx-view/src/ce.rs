@@ -56,7 +56,9 @@ pub const ID: ViewId = ViewId::Ce;
 /// (CR 702.26b), `FACE_DOWN`: a face-down permanent has no printed abilities
 /// (CR 708.2a), `DESIGNATION`: designation-gated statics refresh when
 /// designations move (CR 726.5), and `COUNTERS`: the CR 122.1j hone counter's
-/// built-in layer-7c effect ([`hone`]) is carried by a counter.
+/// built-in layer-7c effect ([`hone`]) is carried by a counter, and `LINK`: a
+/// haste mark's link row ([`riot`]) ends with the turn that wrote it (CR 514.2),
+/// which only its quiet test ([`quiet`]) reads.
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CE
     | facet::CHARS_BASE
@@ -66,7 +68,8 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::PHASING
     | facet::FACE_DOWN
     | facet::DESIGNATION
-    | facet::COUNTERS;
+    | facet::COUNTERS
+    | facet::LINK;
 
 /// Layer parts one `CeRecord` expands to at most (06 "Data": one record, one
 /// or more entries).

@@ -457,4 +457,6 @@ fn a_departed_sources_atom_matches_nothing() {
     // CR 702.136a: riot's mark and its haste answer, read by `gx_view::ce::riot`.
     assert_eq!(gx_view::ce::riot::RIOT_LINK, chosen::RIOT_LINK);
     assert_eq!(gx_view::ce::riot::RIOT_HASTE, chosen::RIOT_HASTE);
+    // CR 611.2c: the top cast's per-turn haste mark.
+    assert_eq!(gx_view::ce::riot::TOP_LINK, gx_core::marks::link::TOP_HASTE);
 }

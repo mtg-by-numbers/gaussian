@@ -53,7 +53,7 @@ use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program, View, ViewId};
 
 use super::super::{Listing, SlotWalk, header_byte, operand};
-use super::{FREE_HAND, GRAVE_TYPE, TOP, printed_testable};
+use super::{FREE_HAND, GRAVE_TYPE, TOP, TOP_GRANT, printed_testable};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 use crate::marks::{link::PERMIT_TYPES as TYPES, used_rows};
@@ -365,21 +365,25 @@ pub(super) fn push<
             .of_kind(kind::PLAY_FROM_TOP)
             .filter(|s| passes(prog, seat, card, s.rule(prog)));
         let mut any = false;
-        let mut hit = false;
+        let (mut hit, mut grants) = (false, false);
         for s in rules {
-            hit = true;
+            hit |= s.n & permit::GRANT_HASTE == 0;
+            grants |= s.n & permit::GRANT_HASTE != 0;
             any |= s.n & permit::ANY_MANA != 0;
         }
         // The wrong engine offers the card whatever the filter says.
         let hit = hit || gx_state::mutant::on("permit-top-ignores-filter");
-        if !hit || prog.face(card, 0).no_cost {
+        if !(hit || grants) || prog.face(card, 0).no_cost {
             return true;
         }
         if any {
             spell.cost = generic(spell.cost);
         }
         let ok = castable(cx, seat, (slot, card), &spell, memo, !any);
-        return !ok || sink.push(code(class::CAST, operand(slot, 0, TOP)));
+        // CR 611.2c: a rule that grants a keyword is cast in its own mode.
+        return !ok
+            || (!hit || sink.push(code(class::CAST, operand(slot, 0, TOP))))
+                && (!grants || sink.push(code(class::CAST, operand(slot, grant::FACE, TOP))));
     }
     if z == Some(zone::hand(n)) {
         let Some(mut spell) = prog.spell(card, 0) else {
@@ -453,11 +457,14 @@ fn castable<
 /// [`TYPES_OF`], 0 for none) and the frame's first flags (CR 118.9: a free
 /// cast pays no mana cost). A mode that is no play permission's keeps the
 /// operand's face and flags nothing.
-pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8, u8) {
+pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8, u8, u8) {
     match cast_as {
-        GRAVE_TYPE => (0, face.saturating_add(1), 0),
-        FREE_HAND => (face, 0, super::super::flag::FREE),
-        _ => (face, 0, 0),
+        GRAVE_TYPE => (0, face.saturating_add(1), 0, cast_as),
+        FREE_HAND => (face, 0, super::super::flag::FREE, cast_as),
+        // CR 611.2c: the top cast of a permission that grants a keyword is
+        // cast as the printed face, in its own mode.
+        TOP if face == grant::FACE => (0, 0, 0, TOP_GRANT),
+        _ => (face, 0, 0, cast_as),
     }
 }
 
@@ -693,6 +700,9 @@ pub(in crate::control) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     }
     Ok(())
 }
+
+mod grant;
+pub(in crate::control) use grant::entering_row;
 
 #[cfg(test)]
 mod tests;

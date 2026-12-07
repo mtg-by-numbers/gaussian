@@ -2,6 +2,7 @@
 //! would write the entries and header `ce` already holds, so the refresh
 //! keeps them.
 
+use super::builtin::BUILTIN_RIOT_HASTE_ROUTINE;
 use super::{
     BUILTIN_HONE_ROUTINE, CeEntry, NO_RECORD, SLOT_INPUTS, cond, count_raw, entry_from_bytes, head,
     part, records, special, zone_bit_of,
@@ -157,7 +158,7 @@ fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
         return true;
     }
     let dr = &r.parts.dr;
-    if derive::any_dirty(dr, SLOT_INPUTS & !facet::COUNTERS, |_| true) {
+    if derive::any_dirty(dr, SLOT_INPUTS & !facet::COUNTERS & !facet::LINK, |_| true) {
         return true;
     }
     let own = cond::own_status_reads(codes);
@@ -198,7 +199,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     let reached = sp & (head::special::CONTROL_REACHED | head::special::ABILITY_REACHED) != 0;
     // `COUNTERS` is no general input: only a hone counter (CR 122.1j) is read
     // from one, decided apart below.
-    let inputs = SLOT_INPUTS & !facet::COUNTERS;
+    let inputs = SLOT_INPUTS & !facet::COUNTERS & !facet::LINK;
     let base = inputs & !facet::ATTACH;
     let mut locked = false;
     for i in 0..count_raw(r.parts.ce_orders) {
@@ -214,7 +215,10 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
             dirty &= !facet::TIMESTAMP;
         }
         // The last build's hone entry comes and goes with its source's counters.
+        // A mark that gives haste (riot's, suspend's, a top cast's) comes and goes with
+        // its link row: the turn sweep frees a per-turn one (CR 514.2).
         if (e.routine == BUILTIN_HONE_ROUTINE && dirty & facet::COUNTERS != 0)
+            || (e.routine == BUILTIN_RIOT_HASTE_ROUTINE && dirty & facet::LINK != 0)
             || (e.record == NO_RECORD && dirty & base != 0)
             || ((entry && e.layer == part::layer::L2 || remove_all && e.layer == part::layer::L6)
                 && dirty & facet::ATTACH != 0)

@@ -21,6 +21,10 @@
 //! [`ALT_LINK`] from its entering move, for as long as it exists; a control
 //! change does not end it.
 //!
+//! A creature spell cast from the top of the library by a permission that
+//! grants haste (CR 611.2c) rides it as well, with the per-turn mark
+//! [`TOP_LINK`]: the turn sweep frees the row, so the haste ends with the turn.
+//!
 //! Cost: one bitmap test when no link row is live or the program has no
 //! entry; else one pass over the live link rows per full build, and one per
 //! dirty slot in the quiet test.
@@ -53,12 +57,16 @@ pub const SUSPEND_HASTE: u16 = 1;
 /// `gx_core::marks::link::ALT_HASTE`.
 pub const ALT_LINK: u16 = 0x7F5D;
 
-/// Whether a riot, suspend, dash or blitz mark can be live: the program has
-/// an entry or a card with suspend or an alternative-cost rider, and some
-/// link row is live (two loads).
+/// `LinkSet` link id of the top-cast mark (per-turn); must equal
+/// `gx_core::marks::link::TOP_HASTE`.
+pub const TOP_LINK: u16 = 0x7E07;
+
+/// Whether a riot, suspend, dash, blitz or top-cast mark can be live: the
+/// program has an entry or a card with suspend, an alternative-cost rider or a
+/// play permission, and some link row is live (two loads).
 #[inline]
 pub fn possible(facts: &Facts<'_>, prog: &dyn Program) -> bool {
-    (prog.has_entries() || prog.has_suspend() || prog.has_alt_riders())
+    (prog.has_entries() || prog.has_suspend() || prog.has_alt_riders() || prog.has_play_permits())
         && has_live_links(facts.links_free, facts.links.len())
 }
 
@@ -68,6 +76,8 @@ pub fn possible(facts: &Facts<'_>, prog: &dyn Program) -> bool {
 fn hasty(link: u16, value: u16) -> bool {
     (link == RIOT_LINK && value == RIOT_HASTE)
         || (link == ALT_LINK && value != 0 && !gx_state::mutant::on("alt-haste-ignored"))
+        // CR 611.2c: haste until end of turn from a granting top permission.
+        || (link == TOP_LINK && value != 0 && !gx_state::mutant::on("top-haste-ignored"))
         || (link == SUSPEND_LINK
             && value == SUSPEND_HASTE
             && !gx_state::mutant::on("suspend-haste-ignored"))

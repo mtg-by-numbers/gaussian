@@ -61,6 +61,10 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if let Some(ev) = super::super::suspend::haste_row(cx, (si, o), dest) {
         return Ok(Some(ev));
     }
+    // CR 611.2c: a creature spell cast from the top by a granting permission.
+    if let Some(ev) = super::top_permit::entering_row(cx, (si, o), dest) {
+        return Ok(Some(ev));
+    }
     let prog: &dyn Program = cx.env.derive.prog;
     if !prog.has_alt_riders() {
         return Ok(None);
