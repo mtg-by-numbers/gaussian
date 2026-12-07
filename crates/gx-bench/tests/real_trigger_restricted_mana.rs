@@ -69,6 +69,7 @@ fn book() -> RealBook {
                         ability: Use::None,
                         spell_subtype: Some("Construct".into()),
                     }))],
+                    divided: None,
                 },
             }],
             ..Card::default()

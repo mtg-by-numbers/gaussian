@@ -40,6 +40,7 @@ fn cond_body(then_colours: Vec<Mana>, else_colours: Vec<Mana>) -> Body {
                 identity: false,
             }],
         }],
+        divided: None,
     }
 }
 
@@ -93,6 +94,7 @@ fn mismatched_or_sequential_two_mana_choices_still_refuse() {
                 identity: false,
             },
         ],
+        divided: None,
     };
     assert_eq!(
         routine::mana_choices(&sequential).err().as_deref(),

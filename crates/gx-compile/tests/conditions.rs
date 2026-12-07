@@ -68,6 +68,7 @@ fn trigger_row(c: Cond) -> Result<Row, String> {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::Intervening(c), gain(Value::Fixed(1))],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -119,6 +120,7 @@ fn the_resolution_routines_compile() {
                 then: vec![gain(Value::Fixed(1))],
                 otherwise: Vec::new(),
             }],
+            divided: None,
         };
         let got = compile(&body, &Subtypes::default());
         assert!(got.is_ok(), "{c:?}: {:?}", got.err());
@@ -135,6 +137,7 @@ fn a_measure_with_no_owner_refuses() {
             then: vec![gain(Value::Fixed(1))],
             otherwise: Vec::new(),
         }],
+        divided: None,
     };
     assert_eq!(
         compile(&body, &Subtypes::default()).err(),
@@ -158,6 +161,7 @@ fn a_count_of_opponents_with_more_is_an_amount() {
         let body = Body {
             targets: Vec::new(),
             effects: vec![gain(Value::Expr(Box::new(Expr::OpponentsWithMore(m))))],
+            divided: None,
         };
         let got = compile(&body, &Subtypes::default());
         assert!(got.is_ok(), "{:?}", got.err());
@@ -183,6 +187,7 @@ fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![gain(Value::Fixed(1))],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -211,6 +216,7 @@ fn the_source_condition_is_a_flagged_requires_leg_with_a_filter() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![gain(Value::Fixed(1))],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -238,6 +244,7 @@ fn the_monarch_test_reads_the_controllers_designation() {
                 then: vec![gain(Value::Fixed(4))],
                 otherwise: vec![gain(Value::Fixed(1))],
             }],
+            divided: None,
         };
         let got = compile(&body, &Subtypes::default()).unwrap_or_else(|e| panic!("{c:?}: {e}"));
         let ops: Vec<Instr> = got
@@ -272,6 +279,7 @@ fn a_bound_count_ladder_compiles() {
     let body = Body {
         targets: Vec::new(),
         effects,
+        divided: None,
     };
     let got = compile(&body, &Subtypes::default());
     assert!(got.is_ok(), "{:?}", got.err());
@@ -333,6 +341,7 @@ fn the_turn_history_condition_is_a_flagged_requires_leg_with_a_tally() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![gain(Value::Fixed(1))],
+                divided: None,
             },
         }],
         ..Card::default()

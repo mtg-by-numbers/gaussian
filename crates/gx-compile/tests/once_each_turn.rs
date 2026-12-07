@@ -27,6 +27,7 @@ fn gain_life_body() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        divided: None,
     }
 }
 
@@ -112,6 +113,7 @@ fn once_each_turn_mana_ability_gets_leg() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::AddMana(vec![(Mana::G, 1)])],
+                divided: None,
             },
         }],
         ..Card::default()

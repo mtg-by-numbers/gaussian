@@ -63,6 +63,7 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
                     otherwise: unpromised,
                 },
             ],
+            divided: None,
         }));
     } else {
         // A permanent's Gift carries no spell branches (CR 702.174b).
@@ -81,6 +82,7 @@ fn lower(a: &Value, one_shot: bool) -> Result<Vec<Ability>, Refusal> {
             body: Body {
                 targets: Vec::new(),
                 effects,
+                divided: None,
             },
         });
     }

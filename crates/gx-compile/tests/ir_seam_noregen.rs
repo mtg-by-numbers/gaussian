@@ -29,6 +29,7 @@ fn body() -> Body {
             players: Players::All,
         }],
         effects: vec![Effect::DestroyNoRegen(ObjSet::One(ObjRef::Target(0)))],
+        divided: None,
     }
 }
 

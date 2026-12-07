@@ -216,6 +216,7 @@ fn a_crew_ability_is_an_ordinary_activated_ability() {
                 changes: vec![add(CardType::Artifact), add(CardType::Creature)],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],
+            divided: None,
         }
     );
 }

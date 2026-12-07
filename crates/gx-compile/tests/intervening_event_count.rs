@@ -42,6 +42,7 @@ fn card(event: TriggerEvent, n: i32) -> Card {
                     )),
                     Effect::LoseLife(PlayerSet::One(PlayerRef::EventSubject), Value::Fixed(2)),
                 ],
+                divided: None,
             },
         }],
         ..Card::default()
