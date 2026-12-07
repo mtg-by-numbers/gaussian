@@ -350,5 +350,9 @@ pub fn place(cands: &[u16], choices: &[u16]) -> (Vec<usize>, Vec<u16>) {
     (at, extra)
 }
 
+pub mod doc;
+pub mod signals;
+pub mod walk;
+
 #[cfg(test)]
 mod tests;
