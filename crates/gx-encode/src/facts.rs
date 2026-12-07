@@ -25,6 +25,7 @@
 //! believes a wrong "removal" is worse than a bot that does not know.
 
 use gx_core::control::activate::MAX_ABILITIES;
+use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::{Ability, FlexPip, On, Spell, Timing, leg};
 use gx_prog::subtype_kinds::ty;
@@ -452,97 +453,100 @@ fn constant(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Opti
 
 /// Scans a compiled routine's opcodes and targets for [`effect`] bits.
 fn scan_routine(s: &Spell<'_>, is_land: bool) -> u32 {
-    let mut bits = 0u32;
-    let mut has_for_each_obj = false;
-    let mut has_for_each_seat = false;
-    let mut has_wipe_op = false;
-    let mut has_search = false;
-    let mut has_put_bf = false;
-    let mut has_move_or_cast = false;
-    let mut has_damage = false;
-
     let targets_player = s.targets.iter().any(|t| t.players);
     let targets_creature = s.targets.iter().any(|t| t.types & ty::CREATURE != 0);
     let targets_gy = s.targets.iter().any(|t| t.zones & zone_bit::GRAVEYARD != 0);
+    let pump_ok = targets_creature || s.targets.is_empty();
 
+    let mut bits = 0u32;
+    let mut seen = Seen::default();
     for &op in s.ops {
-        if op.is(Opcode::Draw) {
-            bits |= effect::DRAW;
-        }
-        if op.is(Opcode::AddMana) && !is_land {
-            bits |= effect::RAMP;
-        }
-        if op.is(Opcode::ForEachObj) {
-            has_for_each_obj = true;
-        }
-        if op.is(Opcode::ForEachSeat) {
-            has_for_each_seat = true;
-        }
-        if op.is(Opcode::Destroy)
-            || op.is(Opcode::DestroyNoRegen)
-            || op.is(Opcode::Exile)
-            || op.is(Opcode::Sacrifice)
-        {
-            has_wipe_op = true;
-        }
-        if op.is(Opcode::DealDamage)
-            || op.is(Opcode::DealDamageUnpreventable)
-            || op.is(Opcode::DealDamageExcess)
-        {
-            has_wipe_op = true;
-            has_damage = true;
-        }
-        if op.is(Opcode::Search) {
-            bits |= effect::TUTOR;
-            has_search = true;
-        }
-        if op.is(Opcode::PutOntoBattlefield) {
-            has_put_bf = true;
-            has_move_or_cast = true;
-        }
-        if op.is(Opcode::Move) || op.is(Opcode::Cast) || op.is(Opcode::MayCast) {
-            has_move_or_cast = true;
-        }
-        if op.is(Opcode::CreateToken) || op.is(Opcode::CreateTokenCopy) {
-            bits |= effect::TOKEN;
-        }
-        if op.is(Opcode::GainLife) {
-            bits |= effect::LIFE_GAIN;
-        }
-        if op.is(Opcode::LoseLife) {
-            bits |= effect::LIFE_DRAIN;
-        }
-        if op.is(Opcode::AddCounters) && is_plus_one_counter(op) {
-            bits |= effect::BUFF_PUMP;
-        }
-        if op.is(Opcode::AddEffect) && (targets_creature || s.targets.is_empty()) {
-            bits |= effect::BUFF_PUMP;
-        }
-        if op.is(Opcode::Discard) || op.is(Opcode::Mill) {
-            bits |= effect::DISCARD_MILL;
-        }
-        if op.is(Opcode::AddTurn) || op.is(Opcode::AddStep) {
-            bits |= effect::EXTRA_TURN_COMBAT;
-        }
+        bits |= op_bits(op, is_land, pump_ok);
+        seen.note(op);
     }
 
-    if has_for_each_obj && has_wipe_op {
+    if seen.for_each_obj && seen.wipe_op {
         bits |= effect::WIPE;
     }
-    if has_search && has_put_bf {
+    if seen.search && seen.put_bf {
         bits |= effect::RAMP;
     }
-    if has_damage && (targets_player || has_for_each_seat) {
+    if seen.damage && (targets_player || seen.for_each_seat) {
         bits |= effect::LIFE_DRAIN;
     }
-    if has_move_or_cast && targets_gy {
+    if seen.move_or_cast && targets_gy {
         bits |= effect::RECURSION;
     }
     bits
 }
 
+/// The op kinds `scan_routine` combines across a routine's ops.
+#[derive(Default)]
+struct Seen {
+    for_each_obj: bool,
+    for_each_seat: bool,
+    wipe_op: bool,
+    search: bool,
+    put_bf: bool,
+    move_or_cast: bool,
+    damage: bool,
+}
+
+impl Seen {
+    fn note(&mut self, op: Op) {
+        let damage = op.is(Opcode::DealDamage)
+            || op.is(Opcode::DealDamageUnpreventable)
+            || op.is(Opcode::DealDamageExcess);
+        let removal = op.is(Opcode::Destroy)
+            || op.is(Opcode::DestroyNoRegen)
+            || op.is(Opcode::Exile)
+            || op.is(Opcode::Sacrifice);
+        let put_bf = op.is(Opcode::PutOntoBattlefield);
+        self.for_each_obj |= op.is(Opcode::ForEachObj);
+        self.for_each_seat |= op.is(Opcode::ForEachSeat);
+        self.wipe_op |= removal || damage;
+        self.damage |= damage;
+        self.search |= op.is(Opcode::Search);
+        self.put_bf |= put_bf;
+        self.move_or_cast |=
+            put_bf || op.is(Opcode::Move) || op.is(Opcode::Cast) || op.is(Opcode::MayCast);
+    }
+}
+
+/// The effect bits one op sets on its own.
+fn op_bits(op: Op, is_land: bool, pump_ok: bool) -> u32 {
+    let table: [(bool, u32); 10] = [
+        (op.is(Opcode::Draw), effect::DRAW),
+        (op.is(Opcode::AddMana) && !is_land, effect::RAMP),
+        (op.is(Opcode::Search), effect::TUTOR),
+        (
+            op.is(Opcode::CreateToken) || op.is(Opcode::CreateTokenCopy),
+            effect::TOKEN,
+        ),
+        (op.is(Opcode::GainLife), effect::LIFE_GAIN),
+        (op.is(Opcode::LoseLife), effect::LIFE_DRAIN),
+        (
+            op.is(Opcode::AddCounters) && is_plus_one_counter(op),
+            effect::BUFF_PUMP,
+        ),
+        (op.is(Opcode::AddEffect) && pump_ok, effect::BUFF_PUMP),
+        (
+            op.is(Opcode::Discard) || op.is(Opcode::Mill),
+            effect::DISCARD_MILL,
+        ),
+        (
+            op.is(Opcode::AddTurn) || op.is(Opcode::AddStep),
+            effect::EXTRA_TURN_COMBAT,
+        ),
+    ];
+    table
+        .iter()
+        .filter(|(hit, _)| *hit)
+        .fold(0, |acc, (_, bit)| acc | bit)
+}
+
 /// Whether an `ADD_COUNTERS` op adds `+1/+1` counters (operand 1 == `counter::PLUS_ONE`).
-fn is_plus_one_counter(op: gx_prog::op::d02_ir_program_filters::Op) -> bool {
+fn is_plus_one_counter(op: Op) -> bool {
     matches!(
         Instr::decode(op).ok().and_then(|i| i.args.get(1).copied()),
         Some(Arg::Imm(v)) if v == u16::from(counter::PLUS_ONE)
