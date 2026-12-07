@@ -17,7 +17,7 @@ use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, Flow, FrameKind, Outcome, StoreRng, apply, land, step,
 };
-use gx_core::exec::{Context, Exec, Routine, Work};
+use gx_core::exec::{Context, Exec, ExecError, Routine, Work};
 use gx_core::legal::{self, Sink, class, code};
 use gx_core::marks::link;
 use gx_prog::filter::{SUBTYPE_CELLS, Subtypes};
@@ -189,6 +189,12 @@ impl World {
 
     /// Runs `IMPULSE_EXILE ctx.controller, #n, #window` for `seat`.
     fn impulse(&mut self, seat: u8, n: u16, window: u16) {
+        self.try_impulse(seat, n, window)
+            .expect("IMPULSE_EXILE runs");
+    }
+
+    /// [`World::impulse`], giving the run's result.
+    fn try_impulse(&mut self, seat: u8, n: u16, window: u16) -> Result<(), ExecError> {
         let mut ops = [Op::ZERO; 8];
         let len = assemble(
             &format!("IMPULSE_EXILE ctx.controller, #{n}, #{window}\nRET"),
@@ -217,7 +223,7 @@ impl World {
             &routine,
             1000,
         )
-        .expect("IMPULSE_EXILE runs");
+        .map(|_| ())
     }
 
     fn rows(&self) -> usize {
@@ -585,4 +591,33 @@ fn only_the_player_is_offered_the_card() {
         assert!(!w.live(other), "seat {other} has no permission");
     }
     assert!(w.live(seat));
+}
+
+/// CR 406.1, 107.1b: a count past any fixed bound exiles that many cards.
+#[test]
+fn a_count_of_twenty_exiles_twenty() {
+    let mut w = World::new();
+    let cards: Vec<ObjRef> = (0..20).map(|_| w.on_top(1, BEAR)).collect();
+    let lib = |w: &World| w.g.zones[usize::from(zone::library(1))].len;
+    let before = lib(&w);
+    w.impulse(1, 20, THIS_TURN);
+    assert_eq!(lib(&w), before - 20);
+    assert_eq!(w.rows(), 20, "one mark each");
+    for o in cards {
+        assert_eq!(w.zone_of(w.now(o)), zone::exile(4), "exiled");
+    }
+}
+
+/// A count the batch cannot stage (two rows a card, 64 rows here) fails by
+/// name, and exiles nothing: never fewer cards than counted.
+#[test]
+fn a_count_past_the_batch_fails_by_name() {
+    let mut w = World::new();
+    for _ in 0..40 {
+        w.on_top(1, BEAR);
+    }
+    let before = w.g.zones[usize::from(zone::library(1))].len;
+    let r = w.try_impulse(1, 40, THIS_TURN);
+    assert!(matches!(r, Err(ExecError::Staging(_))), "{r:?}");
+    assert_eq!(w.g.zones[usize::from(zone::library(1))].len, before);
 }

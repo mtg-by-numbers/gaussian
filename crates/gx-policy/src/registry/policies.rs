@@ -17,7 +17,7 @@ use super::{baseline, info, names};
 use crate::{Info, Policy};
 
 /// A factory for one policy, fresh at each call.
-type Make = fn() -> Box<dyn Policy + Send>;
+type Make = Box<dyn Fn() -> Box<dyn Policy + Send> + Send + Sync>;
 
 /// Why a registration was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,8 +73,9 @@ impl Default for Policies {
 /// The factory of the baseline called `$name`.
 macro_rules! baseline_make {
     ($name:literal) => {
-        (|| -> Box<dyn Policy + Send> { Box::new(baseline($name).expect("a registered baseline")) })
-            as Make
+        Box::new(|| -> Box<dyn Policy + Send> {
+            Box::new(baseline($name).expect("a registered baseline"))
+        }) as Make
     };
 }
 
@@ -111,14 +112,20 @@ impl Policies {
     }
 
     /// Registers `make` under the name its policy reports.
-    pub fn register(&mut self, make: Make) -> Result<(), RegisterError> {
+    pub fn register<F>(&mut self, make: F) -> Result<(), RegisterError>
+    where
+        F: Fn() -> Box<dyn Policy + Send> + Send + Sync + 'static,
+    {
         let name = make().info().name;
         self.register_as(name, make)
     }
 
     /// Registers `make` under `name`, which must be the name its policy
     /// reports.
-    pub fn register_as(&mut self, name: &'static str, make: Make) -> Result<(), RegisterError> {
+    pub fn register_as<F>(&mut self, name: &'static str, make: F) -> Result<(), RegisterError>
+    where
+        F: Fn() -> Box<dyn Policy + Send> + Send + Sync + 'static,
+    {
         if name.is_empty() {
             return Err(RegisterError::EmptyName);
         }
@@ -132,7 +139,10 @@ impl Policies {
                 made: made.name,
             });
         }
-        self.entries.push(Entry { info: made, make });
+        self.entries.push(Entry {
+            info: made,
+            make: Box::new(make),
+        });
         Ok(())
     }
 

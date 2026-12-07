@@ -12,8 +12,9 @@
 //!    unknown), and one into a buffer carried from seat to seat (so a
 //!    smaller view follows a larger one) write the same whole buffer.
 //! 2. **Inside its schema**: every block's count is within its bound (equal
-//!    for a fixed block), every cell past a count is 0, and nothing past the
-//!    schema's size is written.
+//!    for a fixed block), every cell past a count is 0, nothing past the
+//!    schema's size is written, and every row reference, state or option, is -1
+//!    or a counted row of the block its column names ([`check_row_refs`]).
 //! 3. **Typed refusal**: a cell, row-count or option buffer one short is
 //!    [`EncodeError::CellsTooSmall`] or [`EncodeError::RowsTooSmall`]; a
 //!    seat that does not answer the decision gets
@@ -53,8 +54,10 @@ use crate::view::{Board, Pending, SeatView};
 
 mod decode;
 mod permute;
+mod row_refs;
 
 pub use self::permute::{Undo, permute, restore};
+pub use self::row_refs::check_row_refs;
 
 /// Distinct permutations tried per viewing seat.
 pub const PERMUTATIONS: u64 = 3;
@@ -321,6 +324,7 @@ fn encode_into<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         }
         snap.options = b.opts.get(..used).unwrap_or_default().to_vec();
     }
+    check_row_refs(cx.s, &snap.rows, &snap.cells, &snap.options).map_err(|w| cx.fail(w))?;
     Ok(snap)
 }
 

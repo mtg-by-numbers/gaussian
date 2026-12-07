@@ -3,7 +3,7 @@
 //! `cond::LIFE` for "if you have 10 or less life", `cond::EVENT_LIFE` for
 //! "if that player has 5 or less life", and `cond::SUM_POWER_AT_LEAST` for
 //! "if creatures you control have total power 8 or greater", each with its
-//! comparison and number. Another measure (a characteristic of the source)
+//! comparison and number. Another measure (the event amount)
 //! still refuses `engine:intervening if Compare`.
 //!
 //! The cards are invented IR: no card text.
@@ -16,7 +16,7 @@ use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::cmp;
@@ -106,11 +106,11 @@ fn a_total_power_is_a_power_sum_condition() {
 }
 
 #[test]
-fn the_sources_power_still_refuses() {
+fn the_events_amount_still_refuses() {
     assert_eq!(
         row_of(
             PlayerSet::One(PlayerRef::You),
-            Expr::Of(Prop::Power, ObjRef::Source),
+            Expr::EventAmount,
             Cmp::Ge,
             3,
         )

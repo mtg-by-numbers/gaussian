@@ -4,7 +4,10 @@
 
 use crate::{Block, Dims, Level, MAX_ACT, MAX_PRODUCT, ShapeError, TILE};
 
+#[cfg(not(target_arch = "x86_64"))]
 use crate::scalar::portable as arch;
+#[cfg(target_arch = "x86_64")]
+use crate::x86 as arch;
 
 /// The number of [`Block`]s `pack` writes for `n` outputs of `k` inputs:
 /// `ceil(n / 16)` tiles of `k / 4` blocks.

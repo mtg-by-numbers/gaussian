@@ -159,6 +159,7 @@ pub mod copy_val {
     }
     /// The `regs` of a copy effect's `CeRecord` holding `v` (06-ce-record).
     pub const fn to_regs(v: u32) -> [i16; 3] {
+        // Fits: the u32 `v` split into two 16-bit halves, each stored bit for bit.
         [v as u16 as i16, (v >> 16) as u16 as i16, 0]
     }
     /// The `CopyVal` a copy effect's `regs` hold.

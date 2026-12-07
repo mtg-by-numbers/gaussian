@@ -222,7 +222,7 @@ impl Exec<'_> {
             // CR 510.2: the source's damage seats, read only for the history atom.
             mark: crate::target::mark_of(g, f, source),
             // CR 107.3a: the X the spell or ability announced.
-            x: self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0) as i16,
+            x: gx_prog::filter::x_i16(self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0)),
             ..FilterCx::default()
         };
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's

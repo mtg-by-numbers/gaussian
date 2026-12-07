@@ -29,9 +29,6 @@ use super::At;
 use crate::control::cast::origin::exile_permit;
 use crate::marks::link::EXILE_PERMIT;
 
-/// The most cards one op exiles (the compiler's own bound).
-const MOST: usize = 15;
-
 impl Exec<'_> {
     /// `IMPULSE_EXILE seat, n, #window`.
     pub(super) fn m1p_impulse_step<G: EmitStore + Source>(
@@ -49,37 +46,34 @@ impl Exec<'_> {
         ) else {
             return Ok(());
         };
+        let n = n as usize;
         let seat = Self::seat(g, who, pc, op)?;
         let window = Self::imm(c);
         let until = (window >> 1) as u8;
-        if window & 1 != 0 || until > 2 || n as usize > MOST {
+        if window & 1 != 0 || until > 2 {
             return Err(bad);
         }
         self.need_flush(pc)?;
-        let mut top = [ObjRef::NONE; MOST];
-        let mut k = 0;
-        let (turn, active, cursor, exile) = {
-            let r = g.regions();
-            let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
-            for (&si, to) in lib.iter().zip(top.iter_mut()).take(n as usize) {
-                let Some(s) = r.slots.get(usize::from(si)) else {
-                    continue;
-                };
-                *to = ObjRef {
-                    slot: si,
-                    incarnation: s.incarnation,
-                };
-                k += 1;
-            }
-            (
-                r.turn_plan.turn_no,
-                r.turn_plan.active,
-                r.turn_plan.cursor,
-                zone::exile(r.n),
-            )
-        };
+        // One walk of the library's top `n` cards stages their moves and marks
+        // as it goes; the batch's staging holds two rows a card, and an amount
+        // past that fails by name (`ExecError::Staging`), never exiling fewer.
+        let r = g.regions();
+        let (turn, active, cursor, exile) = (
+            r.turn_plan.turn_no,
+            r.turn_plan.active,
+            r.turn_plan.cursor,
+            zone::exile(r.n),
+        );
         let value = exile_permit::window(until, seat, turn, active, cursor);
-        for o in top.iter().take(k) {
+        let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
+        for &si in lib.iter().take(n) {
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            let o = ObjRef {
+                slot: si,
+                incarnation: s.incarnation,
+            };
             let after = ObjRef {
                 slot: o.slot,
                 incarnation: zone::next_incarnation(o.incarnation),

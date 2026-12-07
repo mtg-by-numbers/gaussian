@@ -258,7 +258,7 @@ fn worked_attack_and_block(out: &mut Vec<HeuristicCase>) {
         SEED,
         kind::BLOCK,
         0,
-        parse_opts("8000140096000001,8000140097000001,8100140000000001"),
+        parse_opts("8000140096000001,8000140097000001,f000000000000000"),
         h11,
     ));
 
@@ -282,7 +282,7 @@ fn worked_attack_and_block(out: &mut Vec<HeuristicCase>) {
         SEED,
         kind::BLOCK,
         0,
-        parse_opts("8000140096000001,8100140000000001"),
+        parse_opts("8000140096000001,f000000000000000"),
         h12,
     ));
 
@@ -307,7 +307,7 @@ fn worked_attack_and_block(out: &mut Vec<HeuristicCase>) {
         SEED,
         kind::BLOCK,
         0,
-        parse_opts("8000150096000001,8100150000000001"),
+        parse_opts("8000150096000001,f000000000000000"),
         h13,
     ));
 
@@ -331,7 +331,7 @@ fn worked_attack_and_block(out: &mut Vec<HeuristicCase>) {
         SEED,
         kind::BLOCK,
         0,
-        parse_opts("8000140096000001,8100140000000001"),
+        parse_opts("8000140096000001,f000000000000000"),
         h14,
     ));
 }
