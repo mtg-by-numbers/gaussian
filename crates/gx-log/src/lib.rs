@@ -6,7 +6,11 @@
 //! one fixed ring of rows, allocated only inside `alloc_scope!(log.ring)`, with the
 //! 64-bit chain hash folded over each row and the `Full` journal mark that
 //! rollback restores. [`replay`] re-applies a recorded log to its starting
-//! store and checks the chain hash and the final store.
+//! store and checks the chain hash and the final store. [`game`] is the
+//! `gxgame/1` decision record: a run's games as seeds and choice indices, with
+//! a state hash at each turn boundary. [`train`] is the `gxtrain/1`
+//! training record beside it: each searched decision's encoder rows, root
+//! candidates and values, and each game's result.
 //!
 //! # Chain hash: `gxchain64` version 1
 //!
@@ -59,5 +63,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod game;
 pub mod log;
 pub mod replay;
+pub mod train;
