@@ -1,0 +1,50 @@
+# A face-down permanent turns up by paying its morph cost (CR 702.37e). When
+# that cost has hybrid symbols, its controller announces how each is paid and
+# only those mana are paid (CR 107.4e): here each {R/W} is red or white, so one
+# red and one white take two of p1's three mana and leave the green. Seat two
+# holds only red mana, so no assignment of two symbols pays and the turn-up is
+# not offered.
+scenario a-hybrid-symbol-in-a-morph-cost-is-announced-and-paid
+cites 107.4e 702.37e
+source cr-rule 107.4e
+seats 4
+format commander
+tag faces special multiplayer
+def "Twin Brute" creature 6/6 cost {4}{G}{G} morph {R/W}{R/W}
+
+[setup]
+card p1 battlefield "Twin Brute" as @a face-down
+card p2 battlefield "Twin Brute" as @b face-down
+mana p1 {R}{W}{G}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @a up
+not-playable @b up
+face-down @a
+
+[actions]
+p1 play @a up
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 choose 1
+
+[expect]
+face-up @a
+stats @a 6 6
+pool p1 1
+events TurnFaceUp 1
+face-down @b

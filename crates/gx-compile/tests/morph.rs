@@ -132,22 +132,31 @@ fn noncreature_with_morph_or_disguise_refuses_morph_variant() {
     );
 }
 
-/// CR 702.168a: a flex pip in a morph/disguise cost refuses instead of being
-/// dropped from `Pips`, and two face-down keywords on one face refuse
+/// CR 107.4e, 107.4f, 702.168a: a hybrid or Phyrexian symbol in a disguise or
+/// morph cost compiles into `FLEX_PIP` legs in printed order (the fixed pips
+/// stay in `mech.morph`), and two face-down keywords on one face refuse
 /// `engine:morph variant`.
 #[test]
-fn morph_flex_pip_and_duplicate_refuse() {
+fn morph_flex_pip_compiles_to_legs_and_duplicate_refuses() {
     let st = Subtypes::default();
-    let mut hybrid = ManaCost::default();
+    let mut hybrid = mana([0; 6], 1);
     assert!(hybrid.flex.push(FlexPip::Hybrid(Colour::R, Colour::W)));
-    let c_flex = creature(
-        mana([0; 6], 2),
-        vec![Ability::Keyword(Keyword::Disguise(hybrid))],
-    );
-    assert_eq!(
-        compile(&c_flex, &st).unwrap_err(),
-        "engine:flex pip in ability cost"
-    );
+    assert!(hybrid.flex.push(FlexPip::Phyrexian(Colour::B)));
+    let row = compile(
+        &creature(
+            mana([0; 6], 2),
+            vec![Ability::Keyword(Keyword::Disguise(hybrid))],
+        ),
+        &st,
+    )
+    .expect("a hybrid disguise cost compiles");
+    assert_eq!(row.mech.morph, Some(([0, 0, 0, 0, 0, 0, 0, 1], true)));
+    let packed: Vec<_> = row.morph_legs.iter().map(|l| (l.kind, l.n)).collect();
+    use gx_prog::spell::{FlexPip as Pip, leg};
+    let want = [Pip::hybrid(3, 0), Pip::phyrexian(2)].map(|f| (leg::FLEX_PIP, f.pack()));
+    assert_eq!(packed, want);
+    let plain = compile(&creature(mana([0; 6], 2), vec![]), &st).expect("plain compiles");
+    assert!(plain.morph_legs.is_empty(), "no symbols, no legs");
 
     let c_both = creature(
         mana([0; 6], 2),

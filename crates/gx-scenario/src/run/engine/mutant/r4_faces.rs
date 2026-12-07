@@ -15,6 +15,9 @@ group! {
     /// A face-down morph permanent turns up for its mana cost, not its morph
     /// cost (CR 702.37e).
     MorphTurnsUpForManaCost,
+    /// A morph cost's hybrid symbols are never announced or paid: the turn-up
+    /// costs only its fixed symbols (CR 107.4e).
+    MorphFlexDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +25,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ImpossibleDiscardNothing, "impossible-discard-does-nothing"),
     (M::CloakedNoSpecialTurnUp, "cloaked-not-special-turn-up"),
     (M::MorphTurnsUpForManaCost, "morph-turns-up-for-mana-cost"),
+    (M::MorphFlexDropped, "morph-flex-dropped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -45,6 +49,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.37e"],
         &["a-face-down-morph-turns-up-by-paying-its-morph-cost"],
     ),
+    (
+        M::MorphFlexDropped,
+        &["107.4e"],
+        &["a-hybrid-symbol-in-a-morph-cost-is-announced-and-paid"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -52,4 +61,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ImpossibleDiscardNothing, "gx-core::exec::discard"),
     (M::CloakedNoSpecialTurnUp, "gx-core::control::special::turn_up_cost"),
     (M::MorphTurnsUpForManaCost, "gx-core::control::special::turn_up_cost"),
+    (M::MorphFlexDropped, "gx-core::control::special::turn_up_cost"),
 ];

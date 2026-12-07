@@ -103,6 +103,11 @@ const CLASSES: &[Class] = &[
         },
     },
     Class {
+        name: "morph_flex",
+        has: |row| !row.morph_legs.is_empty(),
+        served: |book, id, row| book.morph_flex(id) == row.morph_legs.as_slice(),
+    },
+    Class {
         name: "class_levels",
         has: |row| row.class.is_some(),
         served: |book, id, row| {

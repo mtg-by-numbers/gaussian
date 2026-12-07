@@ -190,6 +190,7 @@ impl Program for OracleBook {
         fn plot_cost(&self, card: u16) -> Option<Pips>;
         fn has_face_down_cast(&self, card: u16) -> bool;
         fn morph_cost(&self, card: u16) -> Option<Pips>;
+        fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg];
         fn has_madness(&self) -> bool;
         fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
         fn has_rebound(&self) -> bool;

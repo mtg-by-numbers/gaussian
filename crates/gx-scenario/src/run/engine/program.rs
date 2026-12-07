@@ -616,6 +616,9 @@ impl Program for ScenarioProgram {
     fn morph_cost(&self, card: u16) -> Option<Pips> {
         self.at(card).and_then(|r| r.morph_cost)
     }
+    fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
+        self.at(card).map_or(&[], |r| &r.morph_legs)
+    }
     fn casting(&self, card: u16, face: u8) -> &[Casting] {
         self.face_at(card, face)
             .map_or(&[], |r| r.casting.as_slice())

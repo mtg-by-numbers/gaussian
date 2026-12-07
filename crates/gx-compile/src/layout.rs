@@ -211,6 +211,9 @@ pub struct Row {
     pub no_cost: bool,
     /// Optional hybrid and Phyrexian pip side-list (CR 107.4e, 107.4f; empty for ordinary cards).
     pub flex: Vec<spell::FlexPip>,
+    /// The morph or disguise cost's hybrid and Phyrexian symbols as `FLEX_PIP`
+    /// legs, printed order (CR 107.4e, 602.2b; `Program::morph_flex`).
+    pub morph_legs: Vec<spell::Leg>,
     /// Its cost has `{X}` (CR 107.3).
     pub x: bool,
     /// Gift: the spell may promise a gift at 601.2b (CR 702.174a).
