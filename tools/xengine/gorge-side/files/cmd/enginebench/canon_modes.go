@@ -12,11 +12,12 @@ import (
 // filtered ask densely (a "choose one that hasn't been chosen" restriction,
 // CR 700.2, and a mode with no legal target, CR 700.2a, drop out of
 // Decision.ResumeModes), so option Index is a position in the eligible list,
-// not the printed one. The ask's ResumeModes and ResumeSA map it back; an ask
+// not the printed one. A cast's own mode ask (ResumeKind "cast_modes", an
+// escalate spell's, CR 702.120a) is filtered the same way. The ask's ResumeModes and ResumeSA map it back; an ask
 // without them (or a name not found) keeps Index, which is then the printed
 // ordinal already.
 func modeOrdinal(d *decision.Decision, o *decision.Option) int {
-	if d.ResumeKind != "modes" || d.ResumeSA == nil || o.Index < 0 || o.Index >= len(d.ResumeModes) {
+	if (d.ResumeKind != "modes" && d.ResumeKind != "cast_modes") || d.ResumeSA == nil || o.Index < 0 || o.Index >= len(d.ResumeModes) {
 		return o.Index
 	}
 	name := d.ResumeModes[o.Index]
