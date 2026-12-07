@@ -27,7 +27,7 @@ fn counter_on_that() -> Body {
             counter: Counter::PlusOne,
             count: Value::Fixed(1),
         }],
-        divided: None,
+        ..Default::default()
     }
 }
 

@@ -23,7 +23,7 @@ fn body() -> Body {
             gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
             Value::Fixed(1),
         )],
-        divided: None,
+        ..Default::default()
     }
 }
 

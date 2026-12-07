@@ -19,6 +19,7 @@ use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::{PullCx, Work};
 
@@ -73,8 +74,11 @@ impl Program for Prog {
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
     }
-    fn has_triggers(&self) -> bool {
-        self.trig.is_some()
+    fn features(&self) -> Features {
+        Features {
+            triggers: self.trig.is_some(),
+            ..Features::NONE
+        }
     }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         (card == CARD_WATCHER && i == 0).then_some(self.trig?)
