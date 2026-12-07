@@ -34,7 +34,7 @@ fn compiled(e: Effect) -> Result<String, String> {
     let b = Body {
         targets: Vec::new(),
         effects: vec![e],
-        divided: None,
+        ..Default::default()
     };
     routine::compile(&b, &Subtypes::default()).map(|r| format!("{:?}", r.ops))
 }
@@ -72,7 +72,7 @@ fn a_target_exiles_two_cards_of_their_hand() {
             false,
             Some(Destination::Exile),
         )],
-        divided: None,
+        ..Default::default()
     };
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let ops: Vec<(u16, u16, u16, u16)> =

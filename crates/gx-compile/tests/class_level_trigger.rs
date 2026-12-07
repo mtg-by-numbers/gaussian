@@ -26,7 +26,7 @@ fn level_trigger(level: u8) -> Ability {
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(1),
             )],
-            divided: None,
+            ..Default::default()
         },
     }
 }
@@ -61,7 +61,7 @@ fn upkeep() -> Ability {
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(1),
             )],
-            divided: None,
+            ..Default::default()
         },
     }
 }

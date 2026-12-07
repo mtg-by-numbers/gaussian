@@ -25,7 +25,7 @@ fn after(step: Effect) -> Body {
                 body: Box::new(Body::default()),
             },
         ])],
-        divided: None,
+        ..Default::default()
     }
 }
 

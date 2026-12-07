@@ -47,7 +47,7 @@ fn compile(effects: Vec<Effect>) -> Result<Compiled, String> {
         &Body {
             targets: Vec::new(),
             effects,
-            divided: None,
+            ..Default::default()
         },
         &Subtypes::default(),
     )

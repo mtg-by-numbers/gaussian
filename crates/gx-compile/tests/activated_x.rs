@@ -31,7 +31,7 @@ fn with_x(x: u8, effects: Vec<Effect>) -> Card {
             body: Body {
                 targets: Vec::new(),
                 effects,
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()
