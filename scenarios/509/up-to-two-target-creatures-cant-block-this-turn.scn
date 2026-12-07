@@ -1,0 +1,50 @@
+# Four seats. A real sorcery (Oracle id d12b875c-0056-4a57-a7ff-09c73d00f8cc):
+# "Up to two target creatures can't block this turn." Cast at two of the
+# defender's three creatures: the effect is on the creatures it was cast at
+# (CR 611.2c), so those two are not offered as blockers (CR 509.1b) and the
+# third creature, which it was not cast at, is.
+scenario up-to-two-target-creatures-cant-block-this-turn
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Gust" oracle d12b875c-0056-4a57-a7ff-09c73d00f8cc
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Gust" as @gust
+card p1 battlefield "Field Hound" as @raider
+card p2 battlefield "Field Hound" as @left
+card p2 battlefield "Field Hound" as @right
+card p2 battlefield "Field Hound" as @free
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{R}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @gust target @left target @right
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @left @raider
+not-offered block @right @raider
+offered block @free @raider

@@ -70,6 +70,10 @@ group! {
     /// its own result for the object it visits, so the result is an object
     /// number and the choice offers no creature (wrong, CR 701.21a, 608.2h).
     FoldResultRegisterReused,
+    /// "Up to two target creatures can't block this turn" puts its effect on
+    /// the spell's source, not on the creatures it was cast at, so they may
+    /// still block (wrong, CR 611.2c, 509.1b).
+    TargetsEffectOnSource,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -186,6 +190,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.21a"],
         &["a-promised-gift-returns-a-creature-after-the-greatest-power-sacrifice"],
     ),
+    (
+        M::TargetsEffectOnSource,
+        &["509.1b"],
+        &["up-to-two-target-creatures-cant-block-this-turn"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -212,6 +221,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DrawnOpOmitted, "gx-compile::routine"),
     (M::PutAttackingNotAttacking, "gx-compile::routine::m1p_combat"),
     (M::FoldResultRegisterReused, "gx-compile::routine::arith"),
+    (M::TargetsEffectOnSource, "gx-front::lower::effects"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -237,5 +247,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DrawnOpOmitted => "drawn-op-omitted",
         M::PutAttackingNotAttacking => "put-attacking-not-attacking",
         M::FoldResultRegisterReused => "fold-result-register-reused",
+        M::TargetsEffectOnSource => "targets-effect-on-source",
     }
 }
