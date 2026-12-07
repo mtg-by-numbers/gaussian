@@ -19,7 +19,7 @@ use gx_core::control::{
 };
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, object_base, target};
 use gx_core::replace::DECLINE;
-use gx_oracle::canon::{Pick, act, kind, owner_flag, pack, seat_ref, unpack};
+use gx_oracle::canon::{Pick, REF_NONE, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
@@ -28,7 +28,6 @@ use gx_state::store::d09_sba::SbaFrame;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 use gx_view::ce::part::Program;
-use gx_view::derive::Buffer;
 use gx_view::repl_index;
 use gx_view::sba_cand::obj as sba_obj;
 
@@ -57,38 +56,34 @@ impl<P: Program> CanonSession<'_, P> {
 
     fn handle_blockers_inner(&mut self, d: Decision) -> Result<Outcome, StepError> {
         let mut rows = std::mem::take(&mut self.blk_rows);
-        let mut asked = std::mem::take(&mut self.asked);
-        asked.clear();
-        let res = self.blockers_loop(d, &mut rows, &mut asked);
+        let res = self.blockers_loop(d, &mut rows);
         self.blk_rows = rows;
-        self.asked = asked;
         res
     }
 
-    /// Poses one blocker at a time, in the listing's order, until the
-    /// engine's own `DONE`. `rows` and `asked` are the session's scratch
-    /// lists.
+    /// Poses the block declaration as one pick list: a `BLOCK` (blocker,
+    /// attacker) option for every pair the engine lists now, and `DONE` while
+    /// the engine offers it. A pick is applied and the list is posed again
+    /// from the engine's next listing, until `DONE` ends the declaration (as
+    /// `combat::block` poses it, CR 509.1). `rows` is the session's scratch
+    /// list.
     ///
-    /// A creature may decline only while the engine offers `DONE`: with
-    /// `DONE` withheld the seat still owes a block (CR 509.1b, 509.1c), and
-    /// the engine lists only the blocks that keep that requirement reachable,
-    /// so each one it offers is a block the seat must name. When a pass over
-    /// the listing ends with `DONE` still withheld (a duty the earlier picks
-    /// left owed, such as a menace attacker's second blocker), the walk asks
-    /// the blockers the engine still offers again rather than abandoning the
-    /// declaration.
+    /// `DONE` is withheld while the seat still owes a block (CR 509.1b,
+    /// 509.1c): the list then holds only blocks, and a list that cannot close
+    /// (a menace attacker's lone blocker, CR 702.111b) is the engine's own
+    /// answer, so the walk stops with the listing rather than guess.
     fn blockers_loop(
         &mut self,
         mut d: Decision,
         rows: &mut Vec<BlockerRow>,
-        asked: &mut Vec<u16>,
     ) -> Result<Outcome, StepError> {
         let seat = d.answerer;
         let mut buf = [0u32; 1024];
-        let mut passes = 0usize;
         loop {
             let n = self.list_codes(&d, &mut buf);
-            let has_done = buf[..n].iter().any(|&c| matches!(decode(c), Action::Done));
+            let done_idx = buf[..n]
+                .iter()
+                .position(|&c| matches!(decode(c), Action::Done));
             rows.clear();
             for (i, &c) in buf[..n].iter().enumerate() {
                 if let Action::Block { slot, attacker_row } = decode(c) {
@@ -99,97 +94,52 @@ impl<P: Program> CanonSession<'_, P> {
                     rows.push((r, slot, i as u16, c, attacker_row));
                 }
             }
-            rows.sort_unstable_by_key(|&(r, slot, ..)| (r, slot));
-            // The first group whose creature has not been asked in this pass.
-            let mut i = 0;
-            while i < rows.len() && asked.contains(&rows[i].0) {
-                i += 1;
+            if rows.is_empty() && done_idx.is_none() {
+                let mut msg = [0u8; 160];
+                let detail = no_done_detail(&buf[..n], &mut msg);
+                self.stop_with(ExceptionClass::Unencodable, detail);
+                return Ok(Outcome::Decision(d));
             }
-            if i == rows.len() {
-                if let Some(done_idx) = buf[..n]
-                    .iter()
-                    .position(|&c| matches!(decode(c), Action::Done))
-                {
-                    return self.apply_native(&d, done_idx as u16);
-                }
-                // The engine offers no `DONE` and no block: no declaration can
-                // end here (an engine defect). Each pass that cleared `asked`
-                // applied at least one block, so a bounded number of passes
-                // covers every blocker the seat has (CR 509.1a).
-                if rows.is_empty() || passes >= rows.len() {
-                    let mut msg = [0u8; 160];
-                    let detail = no_done_detail(&buf[..n], &mut msg);
-                    self.stop_with(ExceptionClass::Unencodable, detail);
-                    return Ok(Outcome::Decision(d));
-                }
-                passes += 1;
-                asked.clear();
-                continue;
-            }
-            let (cr_ref, slot) = (rows[i].0, rows[i].1);
-            let mut j = i + 1;
-            while j < rows.len() && rows[j].0 == cr_ref && rows[j].1 == slot {
-                j += 1;
-            }
-            // Whether this is the last group this pass has not asked yet.
-            let mut unasked_groups = 0u16;
-            let mut prev: Option<u16> = None;
-            for &(r, ..) in &rows[i..] {
-                if prev != Some(r) {
-                    if !asked.contains(&r) {
-                        unasked_groups += 1;
-                    }
-                    prev = Some(r);
-                }
-            }
-            let last_unasked = unasked_groups == 1;
             if self
-                .blocker_cands(cr_ref, slot, (&rows[i..j], &rows[j..], asked), has_done)
+                .block_cands(rows, done_idx.map(|i| (i as u16, buf[i])))
                 .is_none()
             {
                 return Ok(Outcome::Decision(d));
             }
-            asked.push(cr_ref);
             let Some(ch) = self.pose_canon(seat, kind::BLOCK, 0) else {
                 return Ok(Outcome::Decision(d));
             };
             let u = unpack(ch.code);
-            if u.act == act::BLOCK {
-                self.views.push_declared(Pick {
-                    creature: u.a,
-                    other: u.b,
-                });
+            if u.act == act::DONE {
+                return self.apply_native(&d, ch.native_idx);
             }
-            if ch.native_idx != u16::MAX {
-                if self.policy == CanonKind::Heuristic && !last_unasked && !self.views.decl_cached {
-                    if let Err(err) = self.capture_base_view(seat, &[]) {
-                        self.stop_view_err(err);
-                        return Ok(Outcome::Decision(d));
-                    }
-                    self.views.decl_cached = true;
+            self.views.push_declared(Pick {
+                creature: u.a,
+                other: u.b,
+            });
+            if self.policy == CanonKind::Heuristic && !self.views.decl_cached {
+                if let Err(err) = self.capture_base_view(seat, &[]) {
+                    self.stop_view_err(err);
+                    return Ok(Outcome::Decision(d));
                 }
-                match self.apply_native(&d, ch.native_idx)? {
-                    Outcome::Decision(nd)
-                        if nd.kind == DecisionKind::DeclareBlockers && nd.answerer == seat =>
-                    {
-                        d = nd;
-                    }
-                    other => return Ok(other),
+                self.views.decl_cached = true;
+            }
+            match self.apply_native(&d, ch.native_idx)? {
+                Outcome::Decision(nd)
+                    if nd.kind == DecisionKind::DeclareBlockers && nd.answerer == seat =>
+                {
+                    d = nd;
                 }
+                other => return Ok(other),
             }
         }
     }
 
-    fn blocker_cands(
-        &mut self,
-        cr_ref: u16,
-        slot: u16,
-        (rows, later, asked): (&[BlockerRow], &[BlockerRow], &[u16]),
-        allow_none: bool,
-    ) -> Option<()> {
-        let flags = owner_flag(self.owner_of(slot));
+    /// Fills the candidate scratch: one `BLOCK` per listed pair, then `DONE`
+    /// when the engine lists it (`done` is its native index and code).
+    fn block_cands(&mut self, rows: &[BlockerRow], done: Option<(u16, u32)>) -> Option<()> {
         self.cands.clear();
-        for &(_, _, ni, nc, arow) in rows {
+        for &(cr_ref, slot, ni, nc, arow) in rows {
             let Some(atk_slot) = self.attacker_slot_of_row(arow) else {
                 self.stop_with(ExceptionClass::Unencodable, "attacker row unresolved");
                 return None;
@@ -198,50 +148,21 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "attacker has no ref");
                 return None;
             };
-            // A NO_BLOCK pick is final, so a block on a menace attacker with
-            // no blocker yet is offered only while a creature not yet asked
-            // can be its second blocker (CR 509.1b, 702.111b).
-            let partner = later.iter().any(|l| l.4 == arow && !asked.contains(&l.0));
-            if !partner && self.menace_unblocked(atk_slot, atk_ref) {
-                continue;
-            }
+            let flags = owner_flag(self.owner_of(slot));
             self.cands.push(Cand {
                 code: pack(act::BLOCK, cr_ref, atk_ref, 0, flags),
                 native_idx: ni,
                 native_code: nc,
             });
         }
-        if self.cands.is_empty() && !allow_none {
-            // The engine withholds DONE for a duty only this block could meet
-            // (a menace attacker's second blocker): no re-ask can serve it.
-            self.stop_with(
-                ExceptionClass::Unencodable,
-                "menace second blocker unreachable with DONE withheld",
-            );
-            return None;
-        }
-        if allow_none {
+        if let Some((ni, nc)) = done {
             self.cands.push(Cand {
-                code: pack(act::NO_BLOCK, cr_ref, 0, 0, flags),
-                native_idx: u16::MAX,
-                native_code: 0,
+                code: pack(act::DONE, 0, 0, 0, 0),
+                native_idx: ni,
+                native_code: nc,
             });
         }
         Some(())
-    }
-
-    /// Whether the attacker in `atk_slot` has menace (702.111b) and no
-    /// blocker declared yet in this walk.
-    fn menace_unblocked(&mut self, atk_slot: u16, atk_ref: u16) -> bool {
-        if self.views.declared.iter().any(|p| p.other == atk_ref) {
-            return false;
-        }
-        if gx_view::chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).is_err() {
-            return false;
-        }
-        let v = self.d.view();
-        gx_view::chars::get(&v, usize::from(atk_slot))
-            .is_some_and(|e| gx_view::chars::keywords(&e) & gx_view::chars::kw::MENACE != 0)
     }
 
     pub(super) fn handle_trigger_order(&mut self, d: Decision) -> Result<Outcome, StepError> {
@@ -271,10 +192,19 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "trigger row out of range");
                 return Ok(Outcome::Decision(d));
             };
-            // The owner rides with the ref: a source that has left (a token
-            // ceased by 704.5d) answers from the ref table, not its reused
-            // slot (canon grain rule 10).
-            let Some((src_ref, owner)) = self.refs.ref_and_owner_of_objref(self.g, src_obj) else {
+            // An inherent trigger of a designation (CR 726.2, 727.2) has no
+            // source object (CR 113.8): `REF_NONE` stands for it with no owner
+            // flag, the way the other engine's option for it reads (its option
+            // has no object), so it orders beside the permanents' triggers.
+            // The owner of a permanent's trigger rides with the ref: a source
+            // that has left (a token ceased by 704.5d) answers from the ref
+            // table, not its reused slot (canon grain rule 10).
+            let found = if src_obj == ObjRef::NONE {
+                Some((REF_NONE, None))
+            } else {
+                self.refs.ref_and_owner_of_objref(self.g, src_obj)
+            };
+            let Some((src_ref, owner)) = found else {
                 self.stop_with(ExceptionClass::Unencodable, "trigger source has no ref");
                 return Ok(Outcome::Decision(d));
             };
@@ -589,20 +519,28 @@ impl<P: Program> CanonSession<'_, P> {
         if f.pc == cast::stage::DIVIDE {
             return self.encode_numbers(codes, act::NUMBER);
         }
-        let (card, face, part) = {
+        let (card, face, part, flags) = {
             let r = EmitStore::regions(self.g);
             let at = usize::from(f.at);
             let off = at + offset_of!(CastFrame, obj);
             let ob = r.frames.get(off..off + 4)?;
             let o = ObjRef::from_u32(u32::from_le_bytes([ob[0], ob[1], ob[2], ob[3]]));
             let part = *r.frames.get(at + offset_of!(CastFrame, part))?;
+            let flags = *r.frames.get(at + offset_of!(CastFrame, flags))?;
             let sl = r.slots.get(usize::from(o.slot))?;
-            (sl.card, sl.face, part)
+            (sl.card, sl.face, part, flags)
         };
-        if part == 0
+        let kicker = part == 0
             && self.book.has_casting()
-            && self.book.casting(card, face).iter().any(|c| c.is_kick())
+            && self.book.casting(card, face).iter().any(|c| c.is_kick());
+        // The gift promise (CR 601.2b, 702.174a) is asked once, after the kicker.
+        if !kicker
+            && flags & cast::flag::GIFT_ASKED == 0
+            && self.book.spell(card, face).is_some_and(|s| s.gift)
         {
+            return self.encode_gift(codes);
+        }
+        if kicker {
             if codes.len() <= 2
                 && codes
                     .iter()

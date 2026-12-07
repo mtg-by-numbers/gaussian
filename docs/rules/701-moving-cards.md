@@ -91,6 +91,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Sacrifice any number of other permanents you control, then draw that many: three of four chosen draws three (`scenarios/701/a-real-sacrifice-of-any-number-is-one-pick-list.scn`) | 701.21a |
 | Each player sacrifices two creatures: one with one creature loses it, one with three keeps one, one with none is not asked (`scenarios/701/each-player-sacrifices-two-creatures.scn`) | 701.21a, 101.4 |
 | A real card sacrifices itself at the beginning of the end step; the other creature stays (`scenarios/701/a-real-card-sacrifices-itself-at-the-end-step.scn`) | 701.21a |
+| A real instant makes the target opponent sacrifice a creature with the greatest power among theirs: three tied, they choose (`scenarios/701/a-tied-greatest-power-is-the-sacrificers-choice.scn`); the one greatest goes, with the promised gift's return and draw (`scenarios/701/a-promised-gift-returns-a-creature-after-the-greatest-power-sacrifice.scn`); mutant `FoldResultRegisterReused` | 701.21a |
 | Counter an ability: removed from the stack, no graveyard move | 701.6 |
 | Mill five with a "whenever a card is put into a graveyard" trigger: five triggers from one event batch | 701.17 |
 

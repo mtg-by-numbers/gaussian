@@ -453,11 +453,13 @@ fn attacker_state(
     }
     if was_fresh {
         if active_menace & (1u64 << j) != 0 {
+            // Fits: `att_rew` is capped at MAX_WEIGHT (16) in `push_attacker`.
             let rew = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
             return (2, true, rew);
         }
         return (0, false, 0);
     }
+    // Fits: `att_rew` is capped at MAX_WEIGHT (16) in `push_attacker`.
     let rew = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
     (0, true, rew)
 }
@@ -552,6 +554,7 @@ fn add_pair_arcs(
     skip_b: Option<usize>,
 ) -> bool {
     let bit = 1u64 << j;
+    // Fits: `lure_rew` is capped at MAX_WEIGHT (16) in `push_attacker`.
     let lr = prob.lure_rew.get(j).copied().unwrap_or(0) as i16;
     for i in 0..prob.nb {
         if skip_b == Some(i) {
@@ -559,6 +562,7 @@ fn add_pair_arcs(
         }
         if prob.free.get(i).copied().unwrap_or(0) & bit != 0 {
             let b_node = (2 + i) as u16;
+            // Fits: `blk_req` is capped at MAX_WEIGHT (16) in `push_blocker`.
             let br = prob.blk_req.get(i).copied().unwrap_or(0) as i16;
             if !g.add_edge(b_node, a_node, 1, -(br + lr)) {
                 return false;

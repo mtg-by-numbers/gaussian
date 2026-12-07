@@ -49,7 +49,9 @@ unencodable, error or panic sits at or before the divergence (or anywhere in an 
 on either side, when an `error` X detail starts with `refused` (class `refused`: a refused deck),
 or when one engine has no trace for it (class `missing`). A diverged game is also excluded, class
 `i16-bound`, when a bot view at or before the divergence, on either side, holds a permanent whose
-power or toughness sits at the `i16` bound (#3015: gaussian clamps there, the follower does not). `panic` is a recovered driver panic,
+power or toughness sits at the `i16` bound (#3015: gaussian clamps there, the follower does not),
+or when the same seat's life is at or under -32,000 on both sides by then (the damage such a power
+deals; owner decision A31 a keeps the clamp and excludes these games). `panic` is a recovered driver panic,
 counted on its own so a crashed game is never read as an engine that cannot encode a decision.
 """
 import json
@@ -70,6 +72,9 @@ EXCLUDE = ("chance", "stall", "unencodable", "refused", "error", "panic", "missi
 # Power and toughness are i16 in gaussian (clamped, docs/hld/06-layers.md); a game that reaches
 # the bound is past any real result (#3015).
 I16_BOUND = (32767, -32768)
+# A life total both engines took past this came from such a power (gaussian stops near -32768,
+# the follower goes on): the same game, excluded as `i16-bound` (owner A31 a, 12-06).
+LIFE_BOUND = -32000
 CLASSES = ("start", "sequence", "options", "policy", "projection", "botview", "payment", "follow",
            "terminal")
 X_CLASSES = ("chance", "stall", "unencodable", "error", "panic", "follow")
@@ -524,7 +529,27 @@ def _at_i16_bound(games, i):
                 continue
             if any(p[0] in I16_BOUND or p[1] in I16_BOUND for p in perms):
                 return True
-    return False
+    return _life_past_bound(games, i)
+
+
+def _life_past_bound(games, i):
+    """True when, on both sides, the same seat's life is at or under LIFE_BOUND in a projection
+    or bot view at stream index <= i: damage from a power at the i16 bound (#3015, owner A31 a)."""
+    seats = []
+    for g in games:
+        low = set()
+        for key, decode in (("P_at", lambda b: _decode_projection(b)[0]),
+                            ("U_at", lambda b: _decode_view(b)["projection"])):
+            for at, payload in (g.get(key) or {}).items():
+                if at > i:
+                    continue
+                try:
+                    fields = decode(payload)
+                except Exception:
+                    continue
+                low.update(k for k, v in fields.items() if k.endswith(".life") and v <= LIFE_BOUND)
+        seats.append(low)
+    return len(seats) == 2 and bool(seats[0] & seats[1])
 
 
 def _follow(streams, limit):

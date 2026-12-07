@@ -35,7 +35,7 @@ fn a_search_for_any_number_loads_count_255() {
             }),
             lib(Library::Shuffle(PlayerSet::One(PlayerRef::You))),
         ],
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("the body compiles");
     let want = assemble_text(

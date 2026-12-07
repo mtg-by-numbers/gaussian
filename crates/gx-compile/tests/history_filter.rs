@@ -75,7 +75,7 @@ fn a_destroy_over_the_filter_compiles() {
             players: None,
             filter: Filter::DealtDamageToControllerBySource,
         })],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(routine(&body, &Subtypes::default()).err(), None);
 }

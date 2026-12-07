@@ -55,6 +55,7 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
         c,
         t,
         PAY_SCALE | PAY_ANY | u16::from(n) << PAYER_SHIFT,
+        None,
         |t, k| {
             // Test-only wrong compile (`M1pMana::PayAnyZeroTriggers`): a pick of
             // 0 counts as paid.

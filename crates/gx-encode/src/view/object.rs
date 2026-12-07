@@ -3,7 +3,6 @@
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::{ObjRef, resolve};
-use gx_view::chars;
 use gx_view::seat_view;
 
 use super::{LISTED, Object, Pending, Place, SeatView};
@@ -48,15 +47,24 @@ impl SeatView<'_> {
     /// Whether `slot` is one an open APNAP round has picked (CR 101.4b): its
     /// bit in the top `Choose` frame's pick set. The set is located once per
     /// view; each object then costs one byte test.
+    #[inline(always)]
     fn picked_in_round(&self, slot: usize) -> bool {
+        let Some(top) = self.b.top else {
+            return false;
+        };
         let r = self.picks.get_or_init(|| {
-            let at = usize::from(self.b.top?);
+            let at = usize::from(top);
             let set =
                 seat_view::round_pick_set(self.b.frames.get(..usize::from(self.b.used))?, at)?;
             let start = at + FrameChoose::SIZE;
             Some((start, start + set.len()))
         });
-        r.and_then(|(a, z)| self.b.frames.get(a..z))
+        let Some((a, z)) = *r else {
+            return false;
+        };
+        self.b
+            .frames
+            .get(a..z)
             .and_then(|set| set.get(slot / 8))
             .is_some_and(|b| b & (1 << (slot % 8)) != 0)
     }
@@ -74,23 +82,29 @@ impl SeatView<'_> {
     ) -> Object {
         let n = self.b.n;
         let si = usize::from(slot);
-        let s = self.b.slots.get(si).copied().unwrap_or(Slot::ZERO);
-        let known = reveal || seat_view::sees(&s, self.seat, n);
+        let s = self.b.slots.get(si).unwrap_or(&Slot::ZERO);
+        let known = reveal || seat_view::sees(s, self.seat, n);
         let mut counters = [(0u8, 0u32); 3];
-        for (o, c) in counters
-            .iter_mut()
-            .zip([s.counters_0, s.counters_1, s.counters_2])
-        {
-            if c >> 8 != 0 {
-                *o = ((c & 0xff) as u8, c >> 8);
+        if (s.counters_0 | s.counters_1 | s.counters_2) >> 8 != 0 {
+            if s.counters_0 >> 8 != 0 {
+                counters[0] = ((s.counters_0 & 0xff) as u8, s.counters_0 >> 8);
+            }
+            if s.counters_1 >> 8 != 0 {
+                counters[1] = ((s.counters_1 & 0xff) as u8, s.counters_1 >> 8);
+            }
+            if s.counters_2 >> 8 != 0 {
+                counters[2] = ((s.counters_2 & 0xff) as u8, s.counters_2 >> 8);
             }
         }
-        let attached =
-            resolve(self.b.slots, ObjRef::from_u32(s.attached)).and_then(|h| self.position(h));
+        let attached = if s.attached != 0 {
+            resolve(self.b.slots, ObjRef::from_u32(s.attached)).and_then(|h| self.position(h))
+        } else {
+            None
+        };
         // A face-down permanent or spell shows its face-down characteristics
         // to every seat (CR 708.2, 708.4); only its identity is hidden (708.5).
-        let ch = if known || seat_view::public_chars(&s, n) {
-            self.b.chars(si)
+        let ch = if known || seat_view::public_chars(s, n) {
+            self.b.view_fields(si)
         } else {
             None
         };
@@ -118,9 +132,9 @@ impl SeatView<'_> {
             more_counters: s.spill != gx_state::zone::END,
             attached,
             commander: known && s.cmdr & 3 != 0,
-            types: ch.map_or(0, |e| chars::types(&e)),
-            keywords: ch.map_or(0, |e| chars::keywords(&e)),
-            colours: ch.map_or(0, |e| chars::colours(&e)),
+            types: ch.map_or(0, |e| e.types),
+            keywords: ch.map_or(0, |e| e.keywords),
+            colours: ch.map_or(0, |e| e.colours),
             power: ch.filter(|_| on_bf).map_or(0, |e| e.power),
             toughness: ch.filter(|_| on_bf).map_or(0, |e| e.toughness),
             mana_value: ch.map_or(0, |e| e.mana_value),

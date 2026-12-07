@@ -209,6 +209,15 @@ fn fold(
         .owner
         .as_ref()
         .is_some_and(|(who, _)| owner_needs_live_guard(who));
+    // The result register comes first: the loop's own registers (the member,
+    // its property, the guards' scratch) are dead once the loop ends, so the
+    // next allocation reuses them and only the result stays taken.
+    let acc = t.reg()?;
+    let mark = t.next;
+    // Scenario mutant: the loop's registers start at the result's own.
+    if crate::toggle::on("fold-result-register-reused") {
+        t.next = acc;
+    }
     let owner = match zs.owner {
         Some((who, want_eq)) => Some((player(&who, t)?, want_eq)),
         None => None,
@@ -225,7 +234,7 @@ fn fold(
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
     };
-    let (acc, o, v) = (t.reg()?, t.reg()?, t.reg()?);
+    let (o, v) = (t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
         t.lines.push(format!("LOAD r{o}, #0"));
@@ -253,6 +262,7 @@ fn fold(
         *l = format!("JUMP_IF_NOT r{o}, #{end}");
     }
     patch_guards(&skips, next, t);
+    t.next = mark;
     Ok(format!("r{acc}"))
 }
 

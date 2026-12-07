@@ -1,6 +1,6 @@
 # One interface for many nets
 
-*Building a bot · part 7 of 14*
+*Building a bot · part 7 of 15*
 
 Could a neural net trained somewhere else, or one nobody has published, play on gaussian
 without the engine learning anything about it? We read three learned players from two other

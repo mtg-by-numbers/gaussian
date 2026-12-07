@@ -8,12 +8,14 @@ use std::mem::offset_of;
 
 use gx_core::control::{Decision, FrameKind, FrameRef, Topic, cast};
 use gx_core::legal::operand::{Action, decode};
+use gx_oracle::canon::{act, pack, seat_ref};
+use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::ce::part::Program;
 
-use super::CanonSession;
+use super::{Cand, CanonSession};
 
 impl<P: Program> CanonSession<'_, P> {
     /// The pending hybrid or Phyrexian pip of a cast (CR 601.2b, 107.4e,
@@ -101,6 +103,32 @@ impl<P: Program> CanonSession<'_, P> {
             .iter()
             .position(|&c| matches!(decode(c), Action::Choose { n } if n == u32::from(opt)))?;
         Some(Ok(i as u16))
+    }
+
+    /// The gift promise of a cast (CR 601.2b, 702.174a): `CHOOSE 0` promises
+    /// nothing and `CHOOSE seat + 1` promises that opponent. The reference
+    /// engine poses the same list as a decline and one option per opponent, so
+    /// both sides encode it as DECLINE and one TARGET of the opponent's seat.
+    pub(super) fn encode_gift(&mut self, codes: &[u32]) -> Option<()> {
+        self.cands.clear();
+        for (i, &c) in codes.iter().enumerate() {
+            let code = match decode(c) {
+                Action::Choose { n: 0 } => pack(act::DECLINE, 0, 0, 0, 0),
+                Action::Choose { n } if (1..=8).contains(&n) => {
+                    pack(act::TARGET, 0, seat_ref(n as u8 - 1), 0, 0)
+                }
+                _ => {
+                    self.stop_with(ExceptionClass::Unencodable, "non-seat in the gift ask");
+                    return None;
+                }
+            };
+            self.cands.push(Cand {
+                code,
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        Some(())
     }
 
     /// The card, face and printed cost of the cast frame `f` (CR 601.2a).

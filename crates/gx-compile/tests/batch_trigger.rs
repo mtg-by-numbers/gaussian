@@ -61,7 +61,7 @@ fn batch_trigger_compiles_with_batch_flag_and_event_group_filter() {
                     Value::Expr(Box::new(Expr::Sum(Prop::Power, ObjSet::EventGroup))),
                 ),
             ],
-            divided: None,
+            ..Default::default()
         },
     }]);
     let row = layout::compile(&c, &Subtypes::default()).expect("batch trigger compiles");
@@ -82,7 +82,7 @@ fn batch_trigger_compiles_with_batch_flag_and_event_group_filter() {
         body: Body {
             targets: Vec::new(),
             effects: vec![Effect::GainLife(you(), Value::Fixed(1))],
-            divided: None,
+            ..Default::default()
         },
     }]);
     let plain_row = layout::compile(&plain, &Subtypes::default()).expect("plain batch compiles");
@@ -112,7 +112,7 @@ fn batch_trigger_compiles_counters_and_continuous_over_event_group() {
                     }],
                 }),
             ],
-            divided: None,
+            ..Default::default()
         },
     }]);
     let row = layout::compile(&c, &Subtypes::default()).expect("enters batch compiles");
@@ -138,7 +138,7 @@ fn refuses_event_group_outside_a_trigger() {
             you(),
             Value::Count(Box::new(ObjSet::EventGroup)),
         )],
-        divided: None,
+        ..Default::default()
     })]);
     assert!(layout::compile(&spell, &st).is_err());
 
@@ -152,7 +152,7 @@ fn refuses_event_group_outside_a_trigger() {
                 you(),
                 Value::Count(Box::new(ObjSet::EventGroup)),
             )],
-            divided: None,
+            ..Default::default()
         },
     }]);
     assert!(layout::compile(&activated, &st).is_err());
@@ -183,7 +183,7 @@ fn refuses_event_group_on_batch_damage_and_draw() {
             you(),
             Value::Count(Box::new(ObjSet::EventGroup)),
         )],
-        divided: None,
+        ..Default::default()
     };
     let damage_ev = TriggerEvent::Damage(Box::new(DamageEvent {
         sources: Filter::Type(CardType::Creature),
@@ -219,7 +219,7 @@ fn refuses_event_group_on_batch_damage_and_draw() {
         body: Body {
             targets: Vec::new(),
             effects: vec![Effect::GainLife(you(), Value::Fixed(1))],
-            divided: None,
+            ..Default::default()
         },
     }]);
     let row =

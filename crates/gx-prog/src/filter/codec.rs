@@ -101,6 +101,7 @@ impl Filter {
         for a in f.atoms.iter_mut().take(an) {
             let w = it.next()?;
             (a.kind, a.cmp, a.clauses) = (w as u8, (w >> 8) as u8, (w >> 16) as u8);
+            // Fits: the i16 the encoder wrote as a u16 word, read back bit for bit.
             a.value = it.next()? as u16 as i16;
         }
         for (k, pair) in f.subs.chunks_mut(2).take(sn.div_ceil(2)).enumerate() {

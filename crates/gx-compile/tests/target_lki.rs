@@ -54,7 +54,7 @@ fn modal_move_then_read_uses_the_copy() {
                 ],
             )],
         }))],
-        divided: None,
+        ..Default::default()
     };
     assert_ops(
         &b,
@@ -79,7 +79,7 @@ fn may_move_then_read_uses_the_copy() {
             )]),
             Effect::GainLife(PlayerSet::One(PlayerRef::You), power_of(0)),
         ],
-        divided: None,
+        ..Default::default()
     };
     assert_ops(
         &b,
@@ -108,7 +108,7 @@ fn if_move_then_read_uses_the_copy() {
             },
             Effect::GainLife(PlayerSet::One(PlayerRef::You), power_of(0)),
         ],
-        divided: None,
+        ..Default::default()
     };
     assert_ops(
         &b,
@@ -134,7 +134,7 @@ fn destroy_then_read_controller_and_power_uses_the_copy() {
                 power_of(0),
             ),
         ],
-        divided: None,
+        ..Default::default()
     };
     assert_ops(
         &b,
@@ -159,7 +159,7 @@ fn move_to_hand_then_owner_uses_the_copy() {
                 Value::Fixed(2),
             ),
         ],
-        divided: None,
+        ..Default::default()
     };
     assert_ops(
         &b,
@@ -180,7 +180,7 @@ fn body_without_info_read_emits_no_copy() {
             Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
             Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(3)),
         ],
-        divided: None,
+        ..Default::default()
     };
     assert_ops(&b, "EXILE r0\nGAIN_LIFE ctx.controller, #3");
 }
@@ -195,7 +195,7 @@ fn intervening_read_uses_the_copy_and_stays_first() {
             Effect::Intervening(Cond::Compare(power_of(0), Cmp::Gt, Value::Fixed(0))),
             Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
         ],
-        divided: None,
+        ..Default::default()
     };
     assert_ops(
         &b,
@@ -223,7 +223,7 @@ fn exile_and_return_then_read_power_refuses() {
             })),
             Effect::GainLife(PlayerSet::One(PlayerRef::You), power_of(0)),
         ],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         compile(&b, &Subtypes::default()).err().as_deref(),
@@ -247,7 +247,7 @@ fn plain_flicker_with_owner_of_still_compiles() {
                 controller: PlayerRef::OwnerOf(ObjRef::Target(0)),
             })),
         ],
-        divided: None,
+        ..Default::default()
     };
     assert!(compile(&b, &Subtypes::default()).is_ok());
 }
@@ -270,7 +270,7 @@ fn cond_is_after_destroy_reads_saved_target_copy() {
                 otherwise: Vec::new(),
             },
         ],
-        divided: None,
+        ..Default::default()
     };
     assert_ops(
         &b,
@@ -309,7 +309,7 @@ fn modal_arms_do_not_share_a_return() {
                 ),
             ],
         }))],
-        divided: None,
+        ..Default::default()
     };
     assert!(compile(&b, &Subtypes::default()).is_ok());
 }

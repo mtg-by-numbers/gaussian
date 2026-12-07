@@ -304,7 +304,7 @@ fn fixed_combat(out: &mut Vec<PolicyRow>) {
     let blkr = dealt_ref(2, 3);
     let b0 = pack(act::BLOCK, blkr, dealt_ref(1, 5), 0, owner_flag(Some(2)));
     let b1 = pack(act::BLOCK, blkr, dealt_ref(1, 8), 0, owner_flag(Some(2)));
-    let no_blk = pack(act::NO_BLOCK, blkr, 0, 0, owner_flag(Some(2)));
+    let no_blk = pack(act::DONE, 0, 0, 0, 0);
     out.push(p_row(
         "fixed",
         true,
@@ -560,7 +560,7 @@ pub fn format_options_tsv() -> String {
                 0,
                 owner_flag(Some(3)),
             ),
-            pack(act::NO_BLOCK, dealt_ref(3, 5), 0, 0, owner_flag(Some(3))),
+            pack(act::DONE, 0, 0, 0, 0),
         ]),
         sorted(vec![
             pack(act::TARGET, 0, seat_ref(0), 0, 0),

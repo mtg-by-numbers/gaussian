@@ -113,7 +113,7 @@ fn card_of(event: TriggerEvent) -> Card {
                     PlayerSet::One(PlayerRef::You),
                     Value::Fixed(1),
                 )],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -216,7 +216,7 @@ fn a_token_whose_ability_makes_tokens_keeps_its_refusal() {
                 who: PlayerRef::You,
                 face: inner,
             }))],
-            divided: None,
+            ..Default::default()
         },
     }]);
     assert_eq!(

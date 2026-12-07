@@ -1,0 +1,27 @@
+# name	FNV-1a 64 of the output (f32 little-endian; a mask as 0 or 1 bytes, rotated and xored in)
+dot_1	9ff9f75f9b67386f
+dot_15	fb74e218e65afa4a
+dot_17	b235514e85082025
+dot_100	a3d563b668e6d559
+dot_4099	1518431540d27b4b
+gemm_33x21x32	40025301044a0003
+gemm_nn_33x32x21	521074fe21267a0f
+gemm_tn_32x33x21	b521b148934a889a
+gemm_64x512x128	b2140bd06cf15a16
+gemm_nn_64x128x512	f2c24f5504e9bf36
+gemm_tn_128x64x512	741b32c2de494aff
+gemm_1x128x4	307a30e13e57869c
+gemm_nn_1x4x128	ea740c7014e61936
+gemm_tn_4x1x128	4dfc59d03efbe3db
+gemm_5x7x3	5e3e070c2b4ea54b
+gemm_nn_5x3x7	ab7a1d0bf248ac05
+gemm_tn_3x5x7	d993f8b92a0ff154
+gemm_3x1000x19	2f0363592416d864
+gemm_nn_3x19x1000	59fa93f7ef4f908f
+gemm_tn_19x3x1000	a924df30ea5b5a46
+axpy_scale_1000	2bb96f3db0761e06
+sum_rows_33x30	46f4c7bd2a22b910
+clamp_1000	7a1adf5ce55b5c9f
+relu_gate_1000	1d381cfbc3dc2b27
+exp_grid	c9079fca0df7fe93
+ln_grid	0dd7f3a6dfbe83c5

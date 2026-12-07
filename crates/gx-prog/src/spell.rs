@@ -537,6 +537,15 @@ pub mod cond {
     /// controller, and the two counts compare (the event's count `cmp` the
     /// controller's).
     pub const COUNT_VS_EVENT: u8 = 31;
+    /// As [`COUNT_VS_EVENT`] with the source's defending player (CR 506.2) in
+    /// the event's place: "if defending player controls more lands than you".
+    /// It holds only while the source attacks a player's side.
+    pub const COUNT_VS_DEFENDING: u8 = 32;
+    /// The objects passing the filter (counted as for [`COUNT`]) compare by
+    /// `cmp` with the number of counters of kind `value` (a counter id) on
+    /// the source (CR 603.4, 122.1): "if the number of attacking creatures is
+    /// greater than the number of quest counters on it".
+    pub const COUNT_VS_COUNTERS: u8 = 33;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

@@ -174,3 +174,45 @@ fn two_made_policies_share_nothing() {
     assert_eq!(ask(&mut b), 0, "the second policy is still fresh");
     assert_eq!(ask(&mut a), 2);
 }
+
+#[test]
+fn closure_captured_policy_registers_and_makes() {
+    use std::sync::Arc;
+    static CAPTURED_INFO: Info = Info {
+        name: "test-captured",
+        ..FIRST_INFO
+    };
+    struct Captured(Arc<u16>);
+    impl Policy for Captured {
+        fn info(&self) -> &'static Info {
+            &CAPTURED_INFO
+        }
+        fn reset(&mut self, _seed: u64, _seat: u8) {}
+        fn choose(&mut self, _v: &SeatView<'_>, _p: &Pending<'_>, _cx: &Ctx) -> u16 {
+            *self.0
+        }
+    }
+    let shared = Arc::new(2u16);
+    let mut p = Policies::new();
+    p.register(move || Box::new(Captured(Arc::clone(&shared))))
+        .expect("closure registers");
+    let mut pol = p.make("test-captured").expect("made");
+    let mut g = Box::new(n4::Store::EMPTY);
+    let cx = Ctx {
+        seed: 1,
+        seat: 0,
+        ordinal: 0,
+        turn: 1,
+    };
+    let d = Decision {
+        seat: 0,
+        answerer: 0,
+        kind: DecisionKind::Priority,
+        topic: Topic::Plain,
+        frame: 0,
+        count: 3,
+        tag: 1,
+    };
+    let codes: Vec<u32> = (0..3).map(|i| code(class::CHOOSE, i)).collect();
+    assert_eq!(answer(&mut *pol, &mut *g, None, &d, &codes, &cx), 2);
+}

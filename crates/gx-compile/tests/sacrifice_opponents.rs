@@ -29,7 +29,7 @@ fn each_opponent_sacrifices_one_compiles_with_opponent_controller_filter() {
             },
             one: true,
         }],
-        divided: None,
+        ..Default::default()
     };
     let compiled = routine::compile(&body, &st).expect("opponents sacrifice compiles");
     let want_ops = assemble_text("LOAD r0, #255\nCHOOSE_OBJ r0, #0, r0\nMOVE_SET s0, #3, #2\nRET")
@@ -104,7 +104,7 @@ fn each_opponent_sacrifices_one_flattens_all_of_filter() {
             },
             one: true,
         }],
-        divided: None,
+        ..Default::default()
     };
     let compiled = routine::compile(&body, &st).expect("AllOf opponents sacrifice compiles");
     let got = pf::Filter::decode(&compiled.words)
@@ -144,7 +144,7 @@ fn opponents_of_other_player_and_all_opponents_stay_refused() {
             },
             one: true,
         }],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         routine::compile(&target_opponents, &st).err().as_deref(),
@@ -162,7 +162,7 @@ fn opponents_of_other_player_and_all_opponents_stay_refused() {
             },
             one: false,
         }],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         routine::compile(&all_opponents, &st).err().as_deref(),

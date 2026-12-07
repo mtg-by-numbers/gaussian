@@ -1,0 +1,25 @@
+# name	FNV-1a 64 of the output (i32 little-endian; u8 as is; argmax: the index)
+gemm_33x24x32	228730e2a39dfe49
+gemm_1x512x128	fa1f3c337c7dfbe4
+gemm_1x128x128	dc95e66223a1a4c3
+gemm_1x128x4	16598f25bf62ae9b
+gemm_6x96x64	84f9b461cca1ca75
+gemm_8x512x128	e987a5ea87f2f195
+gemm_1x4x1	28ea3877e1703c53
+gemm_5x68x17	4757e27ec51f0145
+gemm_64x256x256	587ada0ca74c8fa7
+gemm_3x1020x47	1be4b516553224e8
+gemm_4x64x16	efce0501bdf6c57e
+gemm_13x12x31	c24986a942be759f
+gemm_2x2052x80	a3d64634ac7dae32
+gemm_17x128x129	86b627c8cf950c56
+dot_64	04f1ba74eb3688fd
+dot_100	cf0033321a479afd
+dot_4096	476e991290b60fe3
+dot_131071	3b07ed39f5f8c308
+requant_300	07178798d557f294
+narrow_300	c315bc2ee2df6a91
+pool_sum_33x32	6e3f3ad697c1c96d
+pool_max_33x32	ccc14eecc3f0e467
+argmax_ties	0000000000000006
+argmax_wide	0000000000009687

@@ -177,6 +177,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> i16 {
+    // Fits: the i16 total `tap_one` stored as a u16 (clamped there), read back bit for bit.
     cx.read(f.at as usize + TOTAL_AT, 2) as u16 as i16
 }
 

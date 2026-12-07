@@ -19,7 +19,7 @@ fn compile(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
         &Body {
             targets: Vec::new(),
             effects,
-            divided: None,
+            ..Default::default()
         },
         &Subtypes::default(),
     )
