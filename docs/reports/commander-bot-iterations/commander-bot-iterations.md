@@ -171,7 +171,7 @@ We ran 16-game unseen-seed matches (`seeds 1001..1004`) comparing `v5` value-onl
 2. **Naive deep search burns 62.7% of its CPU replaying history.** In `a1-s1600-plain-16`, out of `3,537.9` walked decisions per search, **`2,220.0` (62.7%)** were pure deterministic replay from the root just to reach the frontier node—plus **`4.40` settle decisions per leaf**.
 3. **Snapshot-resume fixes the replay tax and reaches deeper.** Enabling `node_cache=256`, `tt=true`, and `worlds=4` in `a2-s1600-resume-16` saved `59.9` state snapshots and performed `219.3` restores per search, resuming **`1,264.4` edges directly** instead of replaying from root. That slashed replayed decisions by **52.8%** (`2,220.0 → 1,047.3`), cut single-core CPU by **33.8%** (`1,858.3 → 1,231.1 CPU-s`, a **1.51×** speedup), caught **7.3%** transposition-table hits, and actually pushed search deeper (`10 med / 19 p90`, **13.6%** reaching next turn).
 
-Now running (`a3-s1600-trim-stack-16` and `a4-s1600-trim-nosettle-16`) is the full **node-trimming stack** combining snapshot-resume with **1-opponent paranoid TP-MCTS** (`opponent_focus=leader; max_n=false`), `opponent_limit=2`, progressive widening (`prior_top_k=3; widen_visits=16`), and testing `leaf_settle=none` vs `stack` to trim those `4.40` extra settle decisions per leaf.
+The follow-up node-trimming runs (`a3-s1600-trim-stack-16` and `a4-s1600-trim-nosettle-16`) and the 100-game scaling ladder (`b1`–`b5`) have since completed and are documented in full in [MCTS Matrix & Deep-Search Scaling](./mcts-matrix.md): the full trimming stack cut `sims=1600` single-core CPU by **2.58×** (`1,858.3 → 720.1 CPU-s`), `v5` scaled monotonically from **37.0% (`sims=100`) → 39.0% (`400`) → 43.0% (`1600`)** vs `3× base@20` (**62.0%** vs `3× hbot`, **31.0%** at equal `sims=1600` vs `3× heur@1600`), and switching to true 4-player **`max_n=true` + `prior=uniform`** at just `sims=200` reached **45.0%** (`2.120` avg place) at **5.3× less CPU** than `leader@1600`.
 
 ---
 
@@ -195,3 +195,14 @@ Do **not** blindly run 50–100 generations of self-play on `rows/2`. Our `v1 �
    Breaks the "weak opponent" ceiling cleanly, giving training targets generated against a table leader that actually models multi-turn responses.
 3. **Scaling network capacity + seed-disjoint multi-round windows:**
    Once `rows/3` supplies real card-level signal for the net to exploit, scaling beyond `41 KB` `mlp/1` over 4-round replay windows (`1.91M` samples) is now effortless on a single box (`11.06 GB` peak RSS via `u7` streaming) without changing the hardware budget.
+
+---
+
+## 8. Follow-up Results & Companion Reports
+
+Subsequent ablations and offline architecture benchmarks validated each pillar of the roadmap above:
+
+- **[MCTS Matrix & Deep-Search Scaling (`a1`–`a4`, `b1`–`b5`, `e1a`–`e3c`)](./mcts-matrix.md)** — Completed `sims=1600` node-trimming (**2.58×** CPU speedup) and 100-game scaling ladder (**43.0%** vs `base@20`, **62.0%** vs `hbot`, **31.0%** vs `heur@1600`), plus the `sims=200` `<TYPE>-MCTS` matrix proving true 4-player **`max_n=true` + `prior=uniform`** hits **45.0%** (`[37.0%, 53.0%]`) at **5.3× less CPU** than `leader@1600`, `leaf_settle=stack` is mandatory (`−7.0 pp` without it), and `worlds=4` is the CPU/strength sweet spot.
+- **[Offline Net & Architecture Benchmarks (`M0`–`M4`, 18 Models)](./offline-net-architectures.md)** — Strictly seed-disjoint (`iter0..iter3` train → `iter4` OOS eval) benchmark of `rows/2` vs `rows/3`, `mlp/1`, `mlp/2`, `Perceiver/ISAB`, and zero-self-play auxiliary heads + regularization. Diagnosed the 1,024-game value-memorization bottleneck and promoted two `~42k–49k`-param winners: **`M4e` (`mlp/1` + `rows/3` + aux + mix, `~9 µs` `i8`)** (`Brier ALL 0.5401`, `T1–12 0.7335`, `Winner Top-1 57.0%`) and **`M4b` (`Perceiver K=4, d=32` + `rows/3` + aux + mix, `~15 µs` `i8`)** (best early-game **`T1–12` Brier `0.7122`** and zero value drift across epochs).
+- **[Architecture & `rows/3` Design](./arch-and-rows3-design.md)** — Line-by-line audit of `rows/2` bottlenecks, compiled-IR `CardFacts` effect-bit specification (`16` functional tags), `rows/3` feature deltas, `mlp/2` / `attn/1B` (`Perceiver/ISAB`) `i8` SIMD designs, and the four zero-self-play auxiliary heads (`place2`, `surv`, `+4T` lead, `opt_q`).
+- **[Literature & Citations](./literature-and-citations.md)** — Synthesis of multiplayer MCTS (`Gumbel MuZero`, `BRS+`, `TP-MCTS`, `SO-ISMCTS`), CCG entity representations (`Cardsformer`, `Set Transformer / ISAB`, `AlphaStar`), and training signals (`KataGo` PCR/aux heads, `Suphx`, `PerfectDou`, `HL-Gauss`), mapped to hypotheses `H1`–`H5`.
