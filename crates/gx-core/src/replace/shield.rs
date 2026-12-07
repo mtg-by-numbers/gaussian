@@ -7,9 +7,19 @@ use super::{
     amount, flags, probe, repl_index, result, source, with_amount,
 };
 use gx_state::event::EmitStore;
-use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
+use gx_state::event::emit::{DEALT_UNPREVENTABLE, SHIELD_WORDS, shield_flag, shield_to_words};
 use gx_state::store::d07_replacement::Shield;
 use gx_view::derive::Source;
+
+/// Whether `ev` is damage that can't be prevented (CR 615.12): a
+/// `DamageDealt` row carrying [`DEALT_UNPREVENTABLE`].
+pub(super) fn unpreventable(ev: Option<&Event>) -> bool {
+    ev.is_some_and(|r| {
+        r.event_kind() == Some(K::DamageDealt)
+            && r.flags() & DEALT_UNPREVENTABLE != 0
+            && !gx_state::mutant::on("unpreventable-prevented")
+    })
+}
 
 /// The amount `ShieldUse` rows already staged in `rows` take from shield
 /// row `k` (CR 615.7: one shield spread over a batch).
@@ -88,7 +98,11 @@ pub(super) fn use_shield<G: Source + ?Sized>(
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let left = shield_left(g, e, rows.rows()).unwrap_or(0);
     let n = amount(&ev);
-    let used = if chosen_amount != 0 {
+    // CR 615.12: unpreventable damage uses none of the shield, but the
+    // shield's use is still staged once, so what rides on it still happens.
+    let used = if unpreventable(Some(&ev)) {
+        0
+    } else if chosen_amount != 0 {
         u32::from(chosen_amount).min(n).min(u32::from(left))
     } else if left == SHIELD_ALL {
         n
@@ -161,11 +175,17 @@ pub(crate) fn shield_choice<G: EmitStore + Source + ?Sized>(
         return None;
     }
     let ev = rows.rows().get(at)?;
+    if unpreventable(Some(ev)) {
+        return None;
+    }
     let (src, here) = (source(ev), amount(ev));
     let mut other_source = false;
     let mut later_total = 0u32;
     for (j, r) in rows.rows().iter().enumerate().skip(at + 1) {
-        if r.event_kind() != Some(K::DamageDealt) || (once && source(r) == src) {
+        if r.event_kind() != Some(K::DamageDealt)
+            || (once && source(r) == src)
+            || unpreventable(Some(r))
+        {
             continue;
         }
         let c = probe(

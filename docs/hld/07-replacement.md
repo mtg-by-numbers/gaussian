@@ -384,8 +384,12 @@ amount lives in bits 16 to 23 of the 24-bit `CHOOSE` operand (8 bits, 0 meaning
 greedy apply for every non-split candidate), a contested finite shield with
 `m > 255` lists no amount codes and falls back to plain greedy apply or decline
 (counted 8-bit limit). Damage that
-can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
-`remaining` untouched.
+can't be prevented (CR 615.12) is a `DamageDealt` row whose `flags` bit 1
+(`DEALT_UNPREVENTABLE`) is set, staged by `DEAL_DAMAGE_UNPREVENTABLE`: each
+applicable prevention still applies once (the applied set, CR 615.12a), a
+shield stages a `ShieldUse` with `b = 0` and leaves `remaining` untouched, a
+static prevention changes nothing, and the row is dealt in full. A use that
+prevented nothing triggers no "damage is prevented" watcher (CR 615.13).
 
 **Body shield rows** (D-M1S-3; CR 614.1, 615.1): a replacement or prevention
 effect created by a resolving spell or ability is staged by the `SHIELD` op
@@ -521,8 +525,8 @@ prevention effect that is always on, so it is not an index entry. Phase 1
 checks a `DamageDealt` row before its probe: a live damaged permanent whose
 `chars` protection byte names one of its live source's colours loses the row
 (result `PREVENTED`). It prevents all of the damage, so its place among the
-other effects (616.1) cannot change the outcome; "can't be prevented"
-(614.17) is not built. Cost: one `chars` byte per damage row probe, and the
+other effects (616.1) cannot change the outcome; damage that can't
+be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
 source's colours only when that byte is set. A departed source's last known
 colours are not read.
 
