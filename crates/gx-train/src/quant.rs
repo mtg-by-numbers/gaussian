@@ -214,19 +214,17 @@ impl Quant {
         mask: &mut [bool],
     ) -> Result<(), Error> {
         let mut sc = QScratch::default();
-        self.act_with(lv, l, x, m, y, mask, &mut sc)
+        self.act_with(lv, l, x, m, (y, mask), &mut sc)
     }
 
     /// Like [`Quant::act`], reusing `sc` across calls.
-    #[allow(clippy::too_many_arguments)]
     pub fn act_with(
         &self,
         lv: Level,
         l: Layer,
         x: &[f32],
         m: usize,
-        y: &mut [f32],
-        mask: &mut [bool],
+        (y, mask): (&mut [f32], &mut [bool]),
         sc: &mut QScratch,
     ) -> Result<(), Error> {
         if logit(l as usize) {

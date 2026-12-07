@@ -163,7 +163,178 @@ fn write_option_view(a: &Act, p: &Pending<'_>, out: &mut [u8]) {
     out[15] = clamp7(i64::from(p.kind as i32) * 16);
 }
 
+#[inline]
+fn encode_objects(v: &SeatView<'_>, n_obj: usize, feats: &mut [u8], groups: &mut [u8]) {
+    let mut att_buf = [0u16; 64];
+    let mut att_n = 0usize;
+    let mut att_overflow = false;
+    for ((obj, f), gr) in v
+        .objects()
+        .zip(feats.as_chunks_mut::<OBJ>().0.iter_mut())
+        .zip(groups.iter_mut())
+    {
+        *gr = write_object_view(v, &obj, f);
+        if let Some(a) = obj.attached
+            && usize::from(a) < n_obj
+        {
+            if att_n < att_buf.len() {
+                att_buf[att_n] = a;
+                att_n += 1;
+            } else {
+                att_overflow = true;
+            }
+        }
+    }
+    if !att_overflow {
+        for &a in &att_buf[..att_n] {
+            let c = &mut feats[usize::from(a) * OBJ + ATTACHMENTS];
+            *c = c.saturating_add(32).min(127);
+        }
+    } else {
+        for obj in v.objects() {
+            if let Some(a) = obj.attached
+                && usize::from(a) < n_obj
+            {
+                let c = &mut feats[usize::from(a) * OBJ + ATTACHMENTS];
+                *c = c.saturating_add(32).min(127);
+            }
+        }
+    }
+}
+
+#[inline]
+fn encode_combat_and_targets(
+    v: &SeatView<'_>,
+    seats: usize,
+    n_obj: usize,
+    feats: &mut [u8],
+) -> Result<([u16; SEATS], [u16; SEATS]), EvalError> {
+    let mut seat_att = [0u16; SEATS];
+    let mut seat_tgt = [0u16; SEATS];
+    for a in v.attacks() {
+        if let Named::Seat(r) = a.target
+            && usize::from(r) < seats
+        {
+            seat_att[usize::from(r)] = seat_att[usize::from(r)].saturating_add(1);
+        }
+    }
+    for b in v.blocks() {
+        let a = usize::from(b.attacker);
+        if a < n_obj {
+            let c = &mut feats[a * OBJ + 44];
+            *c = c.saturating_add(32).min(127);
+        }
+    }
+    let mut tgt_n = 0usize;
+    for t in v.stack_targets() {
+        tgt_n += 1;
+        if tgt_n > usize::from(MAX_TARGETS) {
+            return Err(EvalError::Obs);
+        }
+        match t.target {
+            Named::Object(i) if usize::from(i) < n_obj => {
+                let c = &mut feats[usize::from(i) * OBJ + 45];
+                *c = c.saturating_add(32).min(127);
+            }
+            Named::Seat(r) if usize::from(r) < seats => {
+                seat_tgt[usize::from(r)] = seat_tgt[usize::from(r)].saturating_add(1);
+            }
+            _ => {}
+        }
+    }
+    Ok((seat_att, seat_tgt))
+}
+
+#[inline]
+fn rescale_policy_logits(out_pol: &mut [i32], shift: u8) {
+    if shift == 0 || shift == LOGIT_SHIFT {
+        return;
+    }
+    if shift < LOGIT_SHIFT {
+        let up = LOGIT_SHIFT - shift;
+        for z in out_pol.iter_mut() {
+            *z = (i64::from(*z) << up).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        }
+    } else {
+        let down = shift - LOGIT_SHIFT;
+        for z in out_pol.iter_mut() {
+            *z >>= down;
+        }
+    }
+}
+
 impl Mlp {
+    #[inline]
+    fn eval_policy_view(
+        &self,
+        v: &SeatView<'_>,
+        p: &Pending<'_>,
+        (n_obj, m): (usize, usize),
+        w: &mut Work<'_>,
+        want: Heads,
+        out: &mut Out<'_>,
+    ) -> Result<usize, EvalError> {
+        let opts = v.options(p).map_err(|_| EvalError::Obs)?;
+        let n_opts = opts.len();
+        if n_opts > OPTIONS || n_opts > ROWS_2.options.rows.max() {
+            return Err(EvalError::Obs);
+        }
+        let Some(pol) = self.policy.filter(|&pol| want.has(pol)) else {
+            return Ok(n_opts);
+        };
+        let at = self.info.offset(pol);
+        let out_pol = &mut out.cells[at..at + n_opts];
+        for (a, row) in opts
+            .iter()
+            .zip(w.opt_in.as_chunks_mut::<OPT_IN>().0.iter_mut())
+        {
+            row.fill(0);
+            let (f, rest) = row.split_at_mut(front::OPTION.len());
+            write_option_view(&a, p, f);
+            let (embs, seat_out) = rest.split_at_mut(3 * EMB);
+            let obj_ref = |nm: Named| match nm {
+                Named::Object(i) if usize::from(i) < n_obj => Some(usize::from(i)),
+                _ => None,
+            };
+            let parts = [obj_ref(a.subject), obj_ref(a.target), obj_ref(a.attacker)];
+            for (dst, r) in embs.as_chunks_mut::<EMB>().0.iter_mut().zip(parts) {
+                if let Some(r) = r {
+                    dst.copy_from_slice(&w.emb[r * EMB..][..EMB]);
+                }
+            }
+            let seat_ref = match a.subject {
+                Named::Seat(sr) => Some(usize::from(sr)),
+                _ => match a.target {
+                    Named::Seat(sr) => Some(usize::from(sr)),
+                    _ => None,
+                },
+            };
+            for (dst, id) in seat_out
+                .as_chunks_mut::<HID>()
+                .0
+                .iter_mut()
+                .zip([seat_ref, Some(0)])
+            {
+                if let Some(r) = id.filter(|&r| r < m) {
+                    dst.copy_from_slice(&w.t[r * HID..][..HID]);
+                }
+            }
+        }
+        k(self.l.option.act(
+            self.level,
+            &w.opt_in[..n_opts * OPT_IN],
+            n_opts,
+            &mut w.acc[..n_opts * HID],
+            &mut w.opt_h[..n_opts * HID],
+        ))?;
+        k(self
+            .l
+            .policy
+            .acc(self.level, &w.opt_h[..n_opts * HID], n_opts, out_pol))?;
+        rescale_policy_logits(out_pol, self.l.policy.shift);
+        Ok(n_opts)
+    }
+
     /// Fused direct evaluation from `v` (and optional `p`), matching
     /// `Rows2::encode` + `Mlp::eval` bit for bit.
     pub(super) fn eval_view_impl(
@@ -182,86 +353,10 @@ impl Mlp {
         let seats = v.seats().min(SEATS);
         let m = seats.min(self.seats());
 
-        let w = Work::new(s);
+        let mut w = Work::new(s);
         let (feats, groups) = (&mut w.feats[..n_obj * OBJ], &mut w.groups[..n_obj]);
-
-        let mut att_buf = [0u16; 64];
-        let mut att_n = 0usize;
-        let mut att_overflow = false;
-        for ((obj, f), gr) in v
-            .objects()
-            .zip(feats.as_chunks_mut::<OBJ>().0.iter_mut())
-            .zip(groups.iter_mut())
-        {
-            *gr = write_object_view(v, &obj, f);
-            if let Some(a) = obj.attached
-                && usize::from(a) < n_obj
-            {
-                if att_n < att_buf.len() {
-                    att_buf[att_n] = a;
-                    att_n += 1;
-                } else {
-                    att_overflow = true;
-                }
-            }
-        }
-        if !att_overflow {
-            for &a in &att_buf[..att_n] {
-                let c = &mut feats[usize::from(a) * OBJ + ATTACHMENTS];
-                *c = c.saturating_add(32).min(127);
-            }
-        } else {
-            for obj in v.objects() {
-                if let Some(a) = obj.attached {
-                    let a = usize::from(a);
-                    if a < n_obj {
-                        let c = &mut feats[a * OBJ + ATTACHMENTS];
-                        *c = c.saturating_add(32).min(127);
-                    }
-                }
-            }
-        }
-
-        let mut seat_att = [0u16; SEATS];
-        let mut seat_tgt = [0u16; SEATS];
-        for a in v.attacks() {
-            if let Named::Seat(r) = a.target {
-                let r = usize::from(r);
-                if r < seats {
-                    seat_att[r] = seat_att[r].saturating_add(1);
-                }
-            }
-        }
-        for b in v.blocks() {
-            let a = usize::from(b.attacker);
-            if a < n_obj {
-                let c = &mut feats[a * OBJ + 44];
-                *c = c.saturating_add(32).min(127);
-            }
-        }
-        let mut tgt_n = 0usize;
-        for t in v.stack_targets() {
-            tgt_n += 1;
-            if tgt_n > usize::from(MAX_TARGETS) {
-                return Err(EvalError::Obs);
-            }
-            match t.target {
-                Named::Object(i) => {
-                    let i = usize::from(i);
-                    if i < n_obj {
-                        let c = &mut feats[i * OBJ + 45];
-                        *c = c.saturating_add(32).min(127);
-                    }
-                }
-                Named::Seat(r) => {
-                    let r = usize::from(r);
-                    if r < seats {
-                        seat_tgt[r] = seat_tgt[r].saturating_add(1);
-                    }
-                }
-                _ => {}
-            }
-        }
+        encode_objects(v, n_obj, feats, groups);
+        let (seat_att, seat_tgt) = encode_combat_and_targets(v, seats, n_obj, feats)?;
 
         let (lv, l) = (self.level, &self.l);
         let emb = &mut w.emb[..n_obj * EMB];
@@ -345,78 +440,9 @@ impl Mlp {
             }
         }
 
-        let mut n_opts = 0usize;
-        if let Some(p) = p {
-            let opts = v.options(p).map_err(|_| EvalError::Obs)?;
-            n_opts = opts.len();
-            if n_opts > OPTIONS || n_opts > ROWS_2.options.rows.max() {
-                return Err(EvalError::Obs);
-            }
-            if let Some(pol) = self.policy.filter(|&pol| want.has(pol)) {
-                let at = self.info.offset(pol);
-                let out_pol = &mut out.cells[at..at + n_opts];
-                for (a, row) in opts
-                    .iter()
-                    .zip(w.opt_in.as_chunks_mut::<OPT_IN>().0.iter_mut())
-                {
-                    row.fill(0);
-                    let (f, rest) = row.split_at_mut(front::OPTION.len());
-                    write_option_view(&a, p, f);
-                    let (embs, seat_out) = rest.split_at_mut(3 * EMB);
-                    let obj_ref = |nm: Named| match nm {
-                        Named::Object(i) if usize::from(i) < n_obj => Some(usize::from(i)),
-                        _ => None,
-                    };
-                    let parts = [obj_ref(a.subject), obj_ref(a.target), obj_ref(a.attacker)];
-                    for (dst, r) in embs.as_chunks_mut::<EMB>().0.iter_mut().zip(parts) {
-                        if let Some(r) = r {
-                            dst.copy_from_slice(&w.emb[r * EMB..][..EMB]);
-                        }
-                    }
-                    let seat_ref = match a.subject {
-                        Named::Seat(sr) => Some(usize::from(sr)),
-                        _ => match a.target {
-                            Named::Seat(sr) => Some(usize::from(sr)),
-                            _ => None,
-                        },
-                    };
-                    for (dst, id) in seat_out
-                        .as_chunks_mut::<HID>()
-                        .0
-                        .iter_mut()
-                        .zip([seat_ref, Some(0)])
-                    {
-                        if let Some(r) = id.filter(|&r| r < m) {
-                            dst.copy_from_slice(&w.t[r * HID..][..HID]);
-                        }
-                    }
-                }
-                k(l.option.act(
-                    lv,
-                    &w.opt_in[..n_opts * OPT_IN],
-                    n_opts,
-                    &mut w.acc[..n_opts * HID],
-                    &mut w.opt_h[..n_opts * HID],
-                ))?;
-                k(l.policy.acc(lv, &w.opt_h[..n_opts * HID], n_opts, out_pol))?;
-                let shift = l.policy.shift;
-                if shift != 0 && shift != LOGIT_SHIFT {
-                    if shift < LOGIT_SHIFT {
-                        let up = LOGIT_SHIFT - shift;
-                        for z in out_pol.iter_mut() {
-                            *z = (i64::from(*z) << up)
-                                .clamp(i64::from(i32::MIN), i64::from(i32::MAX))
-                                as i32;
-                        }
-                    } else {
-                        let down = shift - LOGIT_SHIFT;
-                        for z in out_pol.iter_mut() {
-                            *z >>= down;
-                        }
-                    }
-                }
-            }
+        match p {
+            Some(p) => self.eval_policy_view(v, p, (n_obj, m), &mut w, want, out),
+            None => Ok(0),
         }
-        Ok(n_opts)
     }
 }

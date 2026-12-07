@@ -122,6 +122,75 @@ fn parse(args: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
+fn print_layer_scales(p: &Params) -> Result<(), String> {
+    let q = Quant::new(p).map_err(|e| e.to_string())?;
+    println!("layer scales (float amax -> quant mult/shift):");
+    for (lname, l) in [
+        ("obj", Layer::Obj),
+        ("seat", Layer::Seat),
+        ("trunk", Layer::Trunk),
+        ("value", Layer::Value),
+        ("option", Layer::Option),
+        ("policy", Layer::Policy),
+    ] {
+        let (lw, _) = p.layer(l);
+        let amax = lw.iter().fold(0.0f32, |acc, &v| acc.max(v.abs()));
+        let ql = q.layer(l);
+        println!(
+            "  {lname:<6} amax {amax:.5} -> mult {:>5} shift {:>2} (scale {:.3e})",
+            ql.mult, ql.shift, ql.scale
+        );
+    }
+    Ok(())
+}
+
+fn load_init(
+    path: Option<&PathBuf>,
+    seats: u8,
+    s: &Settings,
+) -> Result<(Params, Option<String>), String> {
+    let Some(path) = path else {
+        return Ok((Params::init(s.seed), None));
+    };
+    let b = std::fs::read(path).map_err(|e| format!("--init {}: {e}", path.display()))?;
+    let p = init::load(&b, seats, &s.net).map_err(|e| format!("--init {}: {e}", path.display()))?;
+    let msg = format!(
+        "  warm start {} {:#018x}: weights {:#018x}",
+        path.display(),
+        gx_infer::file::fnv(&b),
+        p.digest()
+    );
+    Ok((p, Some(msg)))
+}
+
+fn print_epoch(e: &fit::Epoch) {
+    let pct = if e.held_top1.1 > 0 {
+        100.0 * f64::from(e.held_top1.0) / f64::from(e.held_top1.1)
+    } else {
+        0.0
+    };
+    let sat = CLAMPED_NAMES
+        .iter()
+        .zip(&e.sat)
+        .map(|(n, st)| format!("{n} {:.1}%/{:.1}%", st.zero_pct(), st.top_pct()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    println!(
+        "epoch {:>3} {} lr {:.2e}: train value {:.4} policy {:.4} | held value {:.4} policy {:.4} top1 {}/{} ({:.1}%) | sat 0/top: {}",
+        e.epoch,
+        if e.quant { "quant" } else { "float" },
+        e.lr,
+        e.train.value,
+        e.train.policy,
+        e.held.value,
+        e.held.policy,
+        e.held_top1.0,
+        e.held_top1.1,
+        pct,
+        sat
+    );
+}
+
 fn run(a: &Args) -> Result<(), String> {
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
     let s = &a.s;
@@ -148,21 +217,7 @@ fn run(a: &Args) -> Result<(), String> {
     for (p, dg) in a.files.iter().zip(&digests) {
         println!("  corpus {} {dg:#018x}", p.display());
     }
-    let (p0, warm_msg) = match &a.init {
-        None => (Params::init(s.seed), None),
-        Some(path) => {
-            let b = std::fs::read(path).map_err(|e| format!("--init {}: {e}", path.display()))?;
-            let p = init::load(&b, seats, &s.net)
-                .map_err(|e| format!("--init {}: {e}", path.display()))?;
-            let msg = format!(
-                "  warm start {} {:#018x}: weights {:#018x}",
-                path.display(),
-                gx_infer::file::fnv(&b),
-                p.digest()
-            );
-            (p, Some(msg))
-        }
-    };
+    let (p0, warm_msg) = load_init(a.init.as_ref(), seats, s)?;
     println!(
         "  seed {}, epochs {} ({} float), batch {}, lr {} ({}), wd {}, weights v={} p={}, grad-clip {}, holdout {}, value {}, agree {}; level {}, threads {}; init {:#018x}",
         s.seed,
@@ -190,33 +245,7 @@ fn run(a: &Args) -> Result<(), String> {
         "  held out uniform baseline: value {:.4} policy {:.4}",
         base.value, base.policy
     );
-    let mut each = |e: &fit::Epoch| {
-        let pct = if e.held_top1.1 > 0 {
-            100.0 * f64::from(e.held_top1.0) / f64::from(e.held_top1.1)
-        } else {
-            0.0
-        };
-        let sat = CLAMPED_NAMES
-            .iter()
-            .zip(&e.sat)
-            .map(|(n, st)| format!("{n} {:.1}%/{:.1}%", st.zero_pct(), st.top_pct()))
-            .collect::<Vec<_>>()
-            .join(" ");
-        println!(
-            "epoch {:>3} {} lr {:.2e}: train value {:.4} policy {:.4} | held value {:.4} policy {:.4} top1 {}/{} ({:.1}%) | sat 0/top: {}",
-            e.epoch,
-            if e.quant { "quant" } else { "float" },
-            e.lr,
-            e.train.value,
-            e.train.policy,
-            e.held.value,
-            e.held.policy,
-            e.held_top1.0,
-            e.held_top1.1,
-            pct,
-            sat
-        );
-    };
+    let mut each = print_epoch;
     let p = fit::fit_from(lv, s, &d, p0, &mut each).map_err(|e| e.to_string())?;
     let name = a.name.clone().unwrap_or_else(|| {
         let stem = a.out.file_stem().map(|s| s.to_string_lossy());
@@ -236,24 +265,7 @@ fn run(a: &Args) -> Result<(), String> {
         ck.display(),
         gx_infer::file::fnv(&w)
     );
-    let q = Quant::new(&p).map_err(|e| e.to_string())?;
-    println!("layer scales (float amax -> quant mult/shift):");
-    for (lname, l) in [
-        ("obj", Layer::Obj),
-        ("seat", Layer::Seat),
-        ("trunk", Layer::Trunk),
-        ("value", Layer::Value),
-        ("option", Layer::Option),
-        ("policy", Layer::Policy),
-    ] {
-        let (lw, _) = p.layer(l);
-        let amax = lw.iter().fold(0.0f32, |acc, &v| acc.max(v.abs()));
-        let ql = q.layer(l);
-        println!(
-            "  {lname:<6} amax {amax:.5} -> mult {:>5} shift {:>2} (scale {:.3e})",
-            ql.mult, ql.shift, ql.scale
-        );
-    }
+    print_layer_scales(&p)?;
     println!(
         "held out uniform baseline: value {:.4} policy {:.4}",
         base.value, base.policy

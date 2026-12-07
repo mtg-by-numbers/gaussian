@@ -215,6 +215,41 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// ring grow (inside `alloc_scope!(search.node)` and
     /// `alloc_scope!(search.fork)`); reads no clock. The exact gap stop
     /// (`cfg.stop_early`) may end it before the budget, in which case
+    /// Seat bitmask for `OpponentFocus::Leader`: `seat` plus the highest-valued
+    /// live opponent according to `cfg.leaf`.
+    fn leader_stop_mask(&mut self, cfg: &Config, seat: u8) -> u8 {
+        let vals = if cfg.leaf == crate::sim::Leaf::Mix {
+            self.eval.value(
+                &mut self.world.g,
+                &mut self.world.d,
+                self.program,
+                &mut self.world.x,
+                seat,
+            )
+        } else {
+            crate::sim::leaf::value_with(
+                &self.world.g,
+                &mut self.world.d,
+                self.program,
+                &mut self.world.x,
+                cfg.leaf,
+            )
+        };
+        let live = crate::sim::leaf::live(&self.world.g);
+        let mut best: Option<(u8, i64)> = None;
+        for off in 1..SEATS {
+            let opp = (usize::from(seat) + off) % SEATS;
+            if live & (1 << opp) == 0 {
+                continue;
+            }
+            let v = vals[opp];
+            if best.is_none_or(|(_, bv)| v > bv) {
+                best = Some((opp as u8, v));
+            }
+        }
+        (1u8 << seat) | best.map_or(0, |(l, _)| 1u8 << l)
+    }
+
     /// `stopped_early` says so and the choice is the tree's.
     pub fn run(
         &mut self,
@@ -303,43 +338,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                     continue;
                 }
             }
-            let mask = match stop_at {
-                Some(m) => m,
-                None => {
-                    let vals = if cfg.leaf == crate::sim::Leaf::Mix {
-                        self.eval.value(
-                            &mut self.world.g,
-                            &mut self.world.d,
-                            self.program,
-                            &mut self.world.x,
-                            seat,
-                        )
-                    } else {
-                        crate::sim::leaf::value_with(
-                            &self.world.g,
-                            &mut self.world.d,
-                            self.program,
-                            &mut self.world.x,
-                            cfg.leaf,
-                        )
-                    };
-                    let live = crate::sim::leaf::live(&self.world.g);
-                    let mut best: Option<(u8, i64)> = None;
-                    for off in 1..SEATS {
-                        let opp = (usize::from(seat) + off) % SEATS;
-                        if live & (1 << opp) == 0 {
-                            continue;
-                        }
-                        let v = vals[opp];
-                        if best.is_none_or(|(_, bv)| v > bv) {
-                            best = Some((opp as u8, v));
-                        }
-                    }
-                    let m = (1u8 << seat) | best.map_or(0, |(l, _)| 1u8 << l);
-                    stop_at = Some(m);
-                    m
-                }
-            };
+            let mask = *stop_at.get_or_insert_with(|| self.leader_stop_mask(cfg, seat));
             let mut sim = Sim {
                 cx: *cx,
                 cfg: *cfg,

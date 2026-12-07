@@ -221,23 +221,11 @@ pub fn adopt_row<D: Buffer + ?Sized>(root: &View<'_>, d: &mut D, src: usize, dst
 /// Inline 7-word equality over 56-byte `ChEntry` encodings (avoids libc `bcmp`).
 #[inline(always)]
 fn eq56(a: &[u8; 56], b: &[u8; 56]) -> bool {
-    let w = |x: &[u8; 56], i: usize| {
-        u64::from_le_bytes([
-            x[i],
-            x[i + 1],
-            x[i + 2],
-            x[i + 3],
-            x[i + 4],
-            x[i + 5],
-            x[i + 6],
-            x[i + 7],
-        ])
-    };
+    let (ac, _) = a.as_chunks::<8>();
+    let (bc, _) = b.as_chunks::<8>();
     let mut d = 0u64;
-    let mut i = 0;
-    while i < 56 {
-        d |= w(a, i) ^ w(b, i);
-        i += 8;
+    for (&x, &y) in ac.iter().zip(bc) {
+        d |= u64::from_le_bytes(x) ^ u64::from_le_bytes(y);
     }
     d == 0
 }

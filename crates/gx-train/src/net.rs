@@ -139,19 +139,17 @@ fn put(dst: &mut [f32], w: usize, r: usize, at: usize, src: &[f32]) {
 
 /// Dense layer `l` then its clamp to `0..=1`: in `f32`, or the integer
 /// net's own (`q`).
-#[allow(clippy::too_many_arguments)]
 fn act(
     lv: Level,
     (p, q): (&Params, Option<&Quant>),
     l: Layer,
     x: &[f32],
     s: Shape,
-    pre: &mut Vec<f32>,
-    qsc: &mut QScratch,
+    (pre, qsc): (&mut Vec<f32>, &mut QScratch),
     (y, mask): (&mut [f32], &mut [bool]),
 ) -> Result<(), Error> {
     if let Some(q) = q {
-        return q.act_with(lv, l, x, s.m, y, mask, qsc);
+        return q.act_with(lv, l, x, s.m, (y, mask), qsc);
     }
     let (w, b) = p.layer(l);
     layer::dense(lv, w, b, x, s, zero(pre, s.m * s.n))?;
@@ -228,8 +226,7 @@ fn board(
         Layer::Obj,
         &w.feats_f32,
         s,
-        &mut w.pre,
-        &mut w.qsc,
+        (&mut w.pre, &mut w.qsc),
         (emb, emb_m),
     )?;
     let src = summed(q, &w.emb, &mut w.pre);
@@ -278,8 +275,7 @@ fn trunk(
         Layer::Seat,
         &w.seat_in,
         s,
-        &mut w.pre,
-        &mut w.qsc,
+        (&mut w.pre, &mut w.qsc),
         (h, h_m),
     )?;
     let src = summed(q, &w.h, &mut w.pre);
@@ -303,8 +299,7 @@ fn trunk(
         Layer::Trunk,
         &w.trunk_in,
         s,
-        &mut w.pre,
-        &mut w.qsc,
+        (&mut w.pre, &mut w.qsc),
         (t, t_m),
     )?;
     logits(lv, (p, q), Layer::Value, &w.t, m, &mut w.qsc, &mut w.logits)
@@ -361,8 +356,7 @@ fn options(
         Layer::Option,
         &w.opt_in,
         s,
-        &mut w.pre,
-        &mut w.qsc,
+        (&mut w.pre, &mut w.qsc),
         (oh, oh_m),
     )?;
     logits(
