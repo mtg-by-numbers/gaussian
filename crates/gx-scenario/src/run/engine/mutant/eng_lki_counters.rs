@@ -24,7 +24,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::LkiCountersDropped,
     &["608.2h"],
-    &["a-sacrificed-source-keeps-the-counters-it-last-had"],
+    &[
+        "a-sacrificed-source-keeps-the-counters-it-last-had",
+        "a-sacrificed-source-passes-a-counter-test-it-last-met",
+    ],
 )];
 
 /// The module each engine point breaks.
