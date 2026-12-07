@@ -332,7 +332,7 @@ impl Mech {
     /// One unit per distinct restriction key (class and attributes), masked to
     /// the types it adds (05 "Mana potential", CR 106.6): a source whose
     /// abilities share one key is one unit with every type in its mask, one
-    /// admitted under two classes is one unit per class. Writes the buckets
+    /// admitted under two classes has a bucket per class. Writes the buckets
     /// into `out` and returns how many.
     fn buckets(&self, out: &mut [(u16, u8); unit::TYPES]) -> usize {
         if self.units && self.mask.count_ones() >= 2 {
@@ -399,9 +399,10 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The flexible step of the rule (05 "Automatic payment"), run only when
 /// the program has flexible sources: the pool, every other mechanical
-/// source's first ability as fixed units and every flexible source as one
-/// unit per restriction class it adds units under go into one exact
-/// matching. When the seat controls no flexible
+/// source's first ability as fixed units and every flexible source of one
+/// restriction class as one unit go into one exact matching (a source that
+/// adds units under several classes taps once, CR 605.3a, so it counts by its
+/// first ability). When the seat controls no flexible
 /// source, returns `(None, flex)` so the greedy step runs unchanged. When
 /// the matching pays and assigns a flexible unit, activate the lowest-slot
 /// such source with the ability adding the type it was assigned: the tapped
@@ -433,7 +434,10 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut bk = [(0u16, 0u8); unit::TYPES];
         let mut was = [0u8; unit::TYPES];
         let n = m.buckets(&mut bk);
-        let pushed = n != 0
+        // A source admitted under several classes taps once for one unit
+        // (CR 605.3a), which the matching cannot name: it is read by its
+        // first ability, as a source with no single unit is.
+        let pushed = n == 1
             && bk
                 .get(..n)
                 .is_some_and(|b| s.flex.push_buckets_at(b, &mut was));
