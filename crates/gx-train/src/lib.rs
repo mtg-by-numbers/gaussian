@@ -23,6 +23,8 @@
 //! `gx_simd::f32::finite` before a step changes any weight.
 
 pub mod batch;
+pub mod export;
+pub mod init;
 pub mod input;
 pub mod layer;
 pub mod net;
