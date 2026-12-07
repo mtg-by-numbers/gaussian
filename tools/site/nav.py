@@ -77,6 +77,7 @@ TITLES = {
     "hld/23-merge-queue.md": "Merge queue",
     "hld/25-coverage.md": "Coverage",
     "hld/26-policies.md": "Policies",
+    "hld/27-decision-api.md": "Decision API",
     "blog/README.md": "All articles",
     "blog/01-gorge-lessons.md": "Lessons from gorge",
     "blog/04-effects-are-routines.md": "Effects are routines",
@@ -114,7 +115,7 @@ HLD_GROUPS = [
     ("Engine core", ["01", "02", "03", "04", "05"]),
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
     ("Proof and speed", ["12", "14", "16", "19", "25"]),
-    ("Serving", ["17", "18", "20", "21", "22"]),
+    ("Serving", ["17", "18", "20", "21", "22", "27"]),
     ("Bots and policies", ["26", "policies", "bot-howto", "policy-cost", "seeding"]),
     ("Landing", ["23", "24"]),
 ]
