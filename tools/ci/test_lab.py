@@ -405,6 +405,12 @@ class Teardown(Lab):
         self.assertEqual(self.heads(), ["feature/unrelated", "main"])
 
 
+def default_signals():
+    """Give the child the default action for the signals the test sends."""
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_DFL)
+
+
 class Closes(Lab):
     """The lab closes the pull requests it opened when a case fails or a run ends (#799)."""
 
@@ -485,8 +491,10 @@ class Closes(Lab):
         for sig, code in ((signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)):
             self.setUp()
             self.env.update(QUEUE_MODE="hang")
+            # A runner or a backgrounded gate can start this test with SIGINT or SIGHUP ignored, and bash
+            # cannot trap a signal that was ignored on entry, so the run would never end (#3225).
             p = subprocess.Popen([LAB, "run", "docs", "--apply"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                 text=True, env=self.env)
+                                 text=True, env=self.env, preexec_fn=default_signals)
             for _ in range(200):
                 if any(c.startswith("queue add") for c in self.calls()):
                     break
