@@ -179,3 +179,10 @@
 733.5 no shortcut exists to be broken; each loop iteration is its own decision
 507.1 choosing a defending player applies only when the opponents do not all defend; in free-for-all every opponent may be attacked
 508.7d option-less multiplayer: free-for-all pods attack several players, so no single defender is chosen
+
+# Combat damage in APNAP order (owner decision 12-07 on #2391, option A): only the
+# attacking seat ever has a damage choice, since one blocker blocks one attacker
+# (gx-core control/combat/assign.rs), so no defending seat divides damage and no
+# order between seats can be seen. Remove these when "blocks an additional creature" lands.
+703.4k only the attacking seat divides combat damage (one blocker blocks one attacker), so no APNAP order between seats can be seen
+802.5 only the attacking seat divides combat damage (one blocker blocks one attacker), so no APNAP order between seats can be seen
