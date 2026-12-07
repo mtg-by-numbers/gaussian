@@ -39,6 +39,9 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --train-encoder NAME  the seat encoder those samples read (rows/2)
   --train-all-seats     with --train-record: record searched decisions from every
                         seat, not only the first-listed arm
+  --train-pol-min-sims N with --train-record: gate root policy targets (cands)
+                        on searches with at least N simulations (default 0: off);
+                        faster searches still record state and value targets
 
 SETTINGS of the sequential read (report only; with --seats each arm's, the run
 stopping once every arm has a verdict), each as its flag or as its key in the
@@ -153,6 +156,7 @@ struct RawFlags {
     train: Option<PathBuf>,
     encoder: Option<String>,
     train_all_seats: bool,
+    train_pol_min_sims: Option<u32>,
     jobs: usize,
     rotations: usize,
     settings: seq::rule::Given,
@@ -177,6 +181,7 @@ impl Default for RawFlags {
             train: None,
             encoder: None,
             train_all_seats: false,
+            train_pol_min_sims: None,
             jobs: 1,
             rotations: super::ROTATIONS,
             settings: seq::rule::Given::default(),
@@ -220,6 +225,13 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
         "--record" => raw.record = Some(PathBuf::from(value)),
         "--train-record" => raw.train = Some(PathBuf::from(value)),
         "--train-encoder" => raw.encoder = Some(value.clone()),
+        "--train-pol-min-sims" => {
+            raw.train_pol_min_sims = Some(
+                value
+                    .parse::<u32>()
+                    .map_err(|_| format!("--train-pol-min-sims {value}: integer >= 0 expected"))?,
+            );
+        }
         "--self-check" => raw.self_check = Some(value.clone()),
         "--seats" => raw.seats = Some(parse_seats(value)?),
         "--report" => match value.as_str() {
@@ -275,6 +287,9 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
     if raw.train_all_seats && raw.train.is_none() {
         return Err("--train-all-seats requires --train-record DIR".to_owned());
     }
+    if raw.train_pol_min_sims.is_some() && raw.train.is_none() {
+        return Err("--train-pol-min-sims requires --train-record DIR".to_owned());
+    }
     if self_check.is_some() && raw.rotations != super::ROTATIONS {
         return Err(format!(
             "--self-check requires all {} rotations (cannot combine with --rotations {})",
@@ -307,6 +322,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         train: raw.train,
         encoder: raw.encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
         train_all_seats: raw.train_all_seats,
+        train_pol_min_sims: raw.train_pol_min_sims.unwrap_or(0),
         jobs: raw.jobs,
         rotations: raw.rotations,
     })

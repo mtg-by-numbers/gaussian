@@ -103,6 +103,9 @@ struct Args {
     encoder: String,
     /// `--train-all-seats`: record searched decisions from every seat.
     train_all_seats: bool,
+    /// `--train-pol-min-sims N`: gate root policy targets (`cands`) on searches
+    /// with at least `N` simulations (`0` = record policy on all searches).
+    train_pol_min_sims: u32,
     /// `--jobs N`: parallel worker threads across seeds (1 = serial).
     jobs: usize,
     /// `--rotations N`: rotations per seed (`1..=4`, default `4`).
@@ -170,7 +173,8 @@ impl Args {
             };
             sinks.train = Some(
                 train::Trainer::create(&path, &self.encoder, &self.commit, &label, digest)?
-                    .with_all_seats(self.train_all_seats),
+                    .with_all_seats(self.train_all_seats)
+                    .with_pol_min_sims(self.train_pol_min_sims),
             );
         }
         Ok(sinks)

@@ -132,6 +132,10 @@ pub struct Trainer {
     seat: u8,
     /// Record searched decisions from every seat, not only `seat`.
     all_seats: bool,
+    /// Minimum simulations (`Outcome::sims`) required to record root policy
+    /// targets (`cands`). Faster searches still record state and value targets
+    /// with an empty candidate list (KataGo playout-cap policy gating).
+    pol_min_sims: u32,
     /// The turn each seat was seen gone at; 0 while in.
     left: [u32; N],
     cells: Vec<i32>,
@@ -143,6 +147,8 @@ pub struct Trainer {
     samples: u64,
     /// Searched decisions not written: refused by the encoder or the writer.
     unfit: u64,
+    /// Recorded samples whose policy targets were gated (`o.sims < pol_min_sims`).
+    pol_gated: u64,
     /// Root decisions skipped because `land_first` played a land unsearched.
     lands_first_skipped: u64,
     bytes: u64,
@@ -179,6 +185,7 @@ impl Trainer {
             path: path.to_owned(),
             seat: 0,
             all_seats: false,
+            pol_min_sims: 0,
             left: [0; N],
             cells: vec![0; s.cells()],
             rows: vec![0; s.blocks.len()],
@@ -188,6 +195,7 @@ impl Trainer {
             games: 0,
             samples: 0,
             unfit: 0,
+            pol_gated: 0,
             lands_first_skipped: 0,
             bytes: b.len() as u64,
             err: None,
@@ -198,6 +206,14 @@ impl Trainer {
     /// Records searched decisions from every seat when `all` is true.
     pub fn with_all_seats(mut self, all: bool) -> Self {
         self.all_seats = all;
+        self
+    }
+
+    /// Gates root policy targets (`cands`) on searches with `o.sims >= min_sims`.
+    /// Decisions with fewer simulations still record state, options, and root
+    /// value targets, with an empty `cands` list (`0` = no gating).
+    pub fn with_pol_min_sims(mut self, min_sims: u32) -> Self {
+        self.pol_min_sims = min_sims;
         self
     }
 
@@ -216,6 +232,7 @@ impl Trainer {
             path: self.path.clone(),
             seat: 0,
             all_seats: self.all_seats,
+            pol_min_sims: self.pol_min_sims,
             left: [0; N],
             cells: vec![0; s.cells()],
             rows: vec![0; s.blocks.len()],
@@ -225,6 +242,7 @@ impl Trainer {
             games: 0,
             samples: 0,
             unfit: 0,
+            pol_gated: 0,
             lands_first_skipped: 0,
             bytes: 0,
             err: None,
@@ -248,6 +266,7 @@ impl Trainer {
         self.games += other.games;
         self.samples += other.samples;
         self.unfit += other.unfit;
+        self.pol_gated += other.pol_gated;
         self.lands_first_skipped += other.lands_first_skipped;
         self.bytes += other.bytes;
     }
@@ -332,21 +351,27 @@ impl Trainer {
             return Err(());
         }
         let n = usize::from(o.root_n);
-        let uniform = (POT / n.max(1) as i64) as u32;
-        let cands: Vec<Cand> = (0..n)
-            .map(|i| Cand {
-                option: o.root_codes[i],
-                visits: o.root_visits[i],
-                prior: if o.root_prior[i] != 0 {
-                    o.root_prior[i]
-                } else {
-                    uniform
-                },
-                q: o.root_q[i],
-            })
-            .collect();
-        let visits: i64 = cands.iter().map(|c| i64::from(c.visits)).sum();
+        let visits: i64 = (0..n).map(|i| i64::from(o.root_visits[i])).sum();
         let value: Vec<i64> = o.root_value.iter().map(|v| v / visits.max(1)).collect();
+        let record_pol = o.sims >= self.pol_min_sims;
+        let cands: Vec<Cand> = if record_pol {
+            let uniform = (POT / n.max(1) as i64) as u32;
+            (0..n)
+                .map(|i| Cand {
+                    option: o.root_codes[i],
+                    visits: o.root_visits[i],
+                    prior: if o.root_prior[i] != 0 {
+                        o.root_prior[i]
+                    } else {
+                        uniform
+                    },
+                    q: o.root_q[i],
+                })
+                .collect()
+        } else {
+            self.pol_gated += 1;
+            Vec::new()
+        };
         let d = rec::Decision {
             at,
             turn,
@@ -417,12 +442,18 @@ impl Trainer {
         } else {
             String::new()
         };
+        let gated = if self.pol_gated > 0 {
+            format!(", {} policy-gated", self.pol_gated)
+        } else {
+            String::new()
+        };
         Ok(format!(
-            "pair: train-recorded {} games, {} samples ({} searched decisions not written), \
+            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}), \
              {} bytes ({} a sample) with {} -> {}{}",
             self.games,
             self.samples,
             self.unfit,
+            gated,
             self.bytes,
             self.bytes.checked_div(self.samples).unwrap_or(0),
             self.name,
