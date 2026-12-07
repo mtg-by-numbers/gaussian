@@ -18,7 +18,8 @@ use gx_ir::keyword::Keyword;
 /// Whether `a` is a triggered ability scoped to its owner's graveyard (CR
 /// 113.6b): it compiles to a trigger row, not an ability row.
 fn yard_trigger(a: &Ability) -> bool {
-    matches!(a, Ability::Scoped(x) if matches!(x.ability, Ability::Triggered { .. }))
+    // A graveyard trigger or static is no ability row (CR 113.6b).
+    matches!(a, Ability::Scoped(x) if matches!(x.ability, Ability::Triggered { .. } | Ability::Static(_)))
 }
 
 /// How many ability rows `a` compiles to, and whether it is a keyword that

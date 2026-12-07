@@ -52,7 +52,9 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let flag = match players {
         PlayerSet::All => 1,
         PlayerSet::Opponents(PlayerRef::You) => 2,
-        PlayerSet::Opponents(_) => return Err("engine:opponents of another player".into()),
+        PlayerSet::Opponents(_) | PlayerSet::OpponentsExcept(_) => {
+            return Err("engine:opponents of another player".into());
+        }
         PlayerSet::One(_) => {
             return each_seat(players, true, t, |s| format!("DISCARD {s}, {n}, #0"));
         }

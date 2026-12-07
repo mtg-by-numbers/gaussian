@@ -73,6 +73,14 @@ pub struct ManaMore {
     /// `64 + k` in the program's `Program::mana_subtypes` list, as
     /// `gx-compile` `routine::mana` writes it.
     pub spell_subtype: Option<String>,
+    /// The one subtype whose sources' abilities it may also pay for (CR 205.3,
+    /// 106.6): "spend this mana only to cast an Angel spell or activate an
+    /// ability of an Angel". Set only with `spell_subtype` naming the same
+    /// subtype (two different ones are refused at lowering) and `ability`
+    /// [`Use::None`]. The compile marks the subtype's entry in the program's
+    /// `Program::mana_subtypes` list (`gx_prog::spell::MANA_SUB_ABILITY`), so
+    /// the class is still `64 + k`.
+    pub ability_subtype: Option<String>,
 }
 
 impl ManaMore {
@@ -99,6 +107,7 @@ mod tests {
             spell,
             ability,
             spell_subtype: None,
+            ability_subtype: None,
         };
         assert_eq!(m(Use::Creature, Use::None).class(), 0b010_000);
         assert_eq!(m(Use::Artifact, Use::Artifact).class(), 0b011_011);

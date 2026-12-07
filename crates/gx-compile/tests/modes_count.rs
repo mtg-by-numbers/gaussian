@@ -70,6 +70,7 @@ fn choose_two_pick_compiles_with_mode_pick_and_mask_tests() {
                 max: 2,
                 surcharge: ManaCost::default(),
             }))],
+            divided: None,
         })],
         ..Card::default()
     };
@@ -121,6 +122,7 @@ fn escalate_surcharge_compiles_into_mode_pick_and_identity() {
                 max: 3,
                 surcharge: green,
             }))],
+            divided: None,
         })],
         ..Card::default()
     };
@@ -163,6 +165,7 @@ fn modal_trigger_carries_modes_and_compiles_mode_ops() {
             body: Body {
                 targets: vec![artifact_target()],
                 effects: vec![Effect::Modal(Box::new(modal))],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -198,6 +201,7 @@ fn modal_pick_outside_spell_body_refuses() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![pick()],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -218,6 +222,7 @@ fn modal_pick_outside_spell_body_refuses() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![pick()],
+                divided: None,
             },
         }],
         ..Card::default()
@@ -237,6 +242,7 @@ fn modal_pick_outside_spell_body_refuses() {
                 then: vec![pick()],
                 otherwise: Vec::new(),
             }],
+            divided: None,
         })],
         ..Card::default()
     };
@@ -260,6 +266,7 @@ fn modal_pick_fewer_than_two_modes_refuses() {
                     max: 1,
                     surcharge: ManaCost::default(),
                 }))],
+                divided: None,
             })],
             ..Card::default()
         };
@@ -295,6 +302,7 @@ fn modal_pick_surcharge_on_non_escalate_bounds_refuses() {
                     max,
                     surcharge,
                 }))],
+                divided: None,
             })],
             ..Card::default()
         };

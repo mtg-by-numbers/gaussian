@@ -8,6 +8,7 @@
 
 gx_alloc::install!();
 
+use gx_view::ce::part::features::Features;
 use std::sync::LazyLock;
 
 use gx_core::act::{self, Acted};
@@ -74,8 +75,11 @@ impl Program for Book {
             _ => Entry::NONE,
         }
     }
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         (card == SIEGE && i == 0).then_some(Trigger {

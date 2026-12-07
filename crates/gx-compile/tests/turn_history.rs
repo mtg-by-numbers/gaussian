@@ -30,6 +30,7 @@ fn body(h: History) -> Body {
             )],
             otherwise: Vec::new(),
         }],
+        divided: None,
     }
 }
 
@@ -67,6 +68,7 @@ fn branch(cond: Cond) -> Body {
             )],
             otherwise: Vec::new(),
         }],
+        divided: None,
     }
 }
 
@@ -78,6 +80,7 @@ fn intervening(cond: Cond) -> Body {
             Effect::Intervening(cond),
             Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
         ],
+        divided: None,
     }
 }
 
@@ -105,6 +108,23 @@ fn a_death_this_turn_reads_every_seats_tally() {
     // CR 700.4: the died tally counts by owner, so one player's read is not built.
     let one = compile(&branch(died(PlayerSet::One(PlayerRef::You))), &st).err();
     assert_eq!(one.as_deref(), Some("engine:creatures died by one player"));
+}
+
+/// CR 700.4: "a creature died under your control this turn" reads the
+/// controller's own controlled-death tally, as a branch and as a row.
+#[test]
+fn a_death_under_your_control_reads_the_controllers_tally() {
+    let st = Subtypes::default();
+    let e = Expr::TurnHistory(
+        PlayerSet::One(PlayerRef::You),
+        History::CreatureDiedControlled,
+    );
+    let k = Cond::Compare(Value::Expr(Box::new(e)), Cmp::Ge, Value::Fixed(1));
+    let id = tally::CREATURE_DIED_CONTROLLED;
+    let c = compile(&branch(k.clone()), &st).expect("compiles");
+    assert!(reads(&c, id), "{:?}", c.ops);
+    let row = trigger_cond(&intervening(k), &st).expect("row");
+    assert_eq!(row, spell::turn_history(id, gxcmp::GE, 1));
 }
 
 /// CR 119.3, 102.2, 800.4a: "an opponent lost life this turn" as an

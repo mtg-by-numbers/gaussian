@@ -51,6 +51,7 @@ use gx_ir::value::Value as Num;
 use std::cell::RefCell;
 
 mod gate;
+pub(super) mod yard;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
 /// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and

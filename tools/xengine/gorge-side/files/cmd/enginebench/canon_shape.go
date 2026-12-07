@@ -173,6 +173,10 @@ func (c *canonGame) shapeBegin(d *decision.Decision, pa *decision.PaymentAction)
 		return false
 	}
 	shapeActs.Delete(c)
+	// Under a spend-as-any-type static the leader ranks the sources by ref
+	// alone, whatever colour the walk priced a hybrid symbol at (CR 609.4b,
+	// 107.4e), as the announced window's plan does (payMinWindow).
+	cost = c.anyTypeCost(d.Player, pa.Cast.Object, cost)
 	cands := c.floatSources(d)
 	var pool [6]int64
 	for i := 0; i < 6; i++ {

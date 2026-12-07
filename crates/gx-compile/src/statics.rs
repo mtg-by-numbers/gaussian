@@ -270,6 +270,9 @@ pub struct StaticRow {
     /// The filter a `CONTROLS_AT_LEAST` count tests past its type mask: "as
     /// long as you control a [filter]" (CR 611.3a, 109.4; [`gate`]).
     pub cond_filter: Option<gx_prog::filter::Filter>,
+    /// Whether this static works from its owner's graveyard instead of the
+    /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
+    pub yard: bool,
 }
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
@@ -598,6 +601,15 @@ pub fn row(
     }
 }
 
+/// CR 614.12: an entering permanent is tested against a "loses all abilities"
+/// scope before it has counters, so that scope may not count them.
+fn counter_site(sc: &Scope, parts: &[PartRow]) -> Result<(), Refusal> {
+    if sc.prog.is_some_and(|f| f.reads_counters()) && parts.iter().any(|p| p.op == Op::RemoveAll) {
+        return Err(crate::filter::COUNTER_SITE.into());
+    }
+    Ok(())
+}
+
 /// [`row`] with the card's granted triggers: a static that grants a
 /// triggered ability (CR 113.10) compiles it onto `granted`.
 pub fn row_with(
@@ -700,6 +712,7 @@ pub fn row_with(
             }
             // M1P-0b (seam M1P): the permit, mana and small lanes build these.
             Change::PlayFromTop { .. }
+            | Change::PlayFromTopGrant { .. }
             | Change::CastFromHandFree(_)
             | Change::PlayFromGraveyardPerType
             | Change::RetainMana(_)
@@ -714,20 +727,18 @@ pub fn row_with(
     // CR 614.12: an entering permanent is tested against a "loses all
     // abilities" scope before it has counters (`gx-core`
     // `act::entering::remove_all`), so that scope may not count them.
-    if sc.prog.is_some_and(|f| f.reads_counters()) && parts.iter().any(|p| p.op == Op::RemoveAll) {
-        return Err(crate::filter::COUNTER_SITE.into());
-    }
+    counter_site(&sc, &parts)?;
     let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags)?;
-    let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
     let cond_filter = match &s.cond {
         Some(StaticCond::ControlsWhere { filter, .. }) => Some(gate::filter(filter, &parts, st)?),
         _ => None,
     };
     Ok(StaticRow {
+        ascend: cond == cond::TEN_PERMANENTS && parts.is_empty(),
         parts,
         cond,
         arg,
-        ascend,
         cond_filter,
+        yard: false,
     })
 }

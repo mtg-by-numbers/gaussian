@@ -26,6 +26,7 @@ fn card(event: DamageEvent, effects: Vec<Effect>) -> Card {
             body: Body {
                 targets: Vec::new(),
                 effects,
+                divided: None,
             },
         }],
         ..Card::default()

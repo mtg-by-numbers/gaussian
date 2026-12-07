@@ -382,6 +382,7 @@ fn an_effect_with_a_rule_change_gives_the_program_the_rule_fact() {
                     changes: vec![Change::Rule(Box::new(Rule::CantBeBlocked))],
                     on: Recipient::Target(0),
                 })],
+                divided: None,
             },
         }],
         ..Card::default()

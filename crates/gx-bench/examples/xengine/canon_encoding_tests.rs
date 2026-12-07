@@ -81,7 +81,11 @@ struct EncBook {
     discard_ops: Vec<Op>,
     bounce_ops: Vec<Op>,
     pay_ops: Vec<Op>,
+    option_ops: Vec<Op>,
 }
+
+/// A sorcery whose resolution offers three numbered options (CR 608.2d, 700.2).
+const CARD_OPTION: u16 = 21;
 
 fn asm(src: &str) -> Vec<Op> {
     let mut ops = vec![Op::ZERO; 8];
@@ -97,6 +101,7 @@ impl EncBook {
             discard_ops: asm("DISCARD ctx.controller, #1, #0\nRET"),
             bounce_ops: asm("MOVE r0, #1, #0\nRET"),
             pay_ops: asm("PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nRET"),
+            option_ops: asm("CHOOSE_VALUE r0, #259, ctx.controller\nRET"),
         }
     }
 }
@@ -105,7 +110,7 @@ impl Program for EncBook {
     fn face(&self, card: u16, _face: u8) -> Face {
         let name = u32::from(card);
         match card {
-            CARD_RUMMAGE => Face {
+            CARD_RUMMAGE | CARD_OPTION => Face {
                 types: types::SORCERY,
                 name,
                 ..Face::default()
@@ -136,6 +141,13 @@ impl Program for EncBook {
                 timing: Timing::Sorcery,
                 ops: &self.discard_ops,
                 routine: CARD_RUMMAGE,
+                ..Spell::EMPTY
+            }),
+            CARD_OPTION => Some(Spell {
+                timing: Timing::Sorcery,
+                ops: &self.option_ops,
+                regs: 1,
+                routine: CARD_OPTION,
                 ..Spell::EMPTY
             }),
             CARD_BOUNCE => Some(Spell {
@@ -781,3 +793,6 @@ fn non_commander_replacement_still_stops_unencodable() {
 
 #[path = "canon_may_tests.rs"]
 mod may_tests;
+
+#[path = "canon_option_tests.rs"]
+mod option_tests;

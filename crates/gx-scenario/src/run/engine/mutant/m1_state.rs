@@ -7,7 +7,19 @@ use super::hooks::Hooks;
 
 group! {
     M1State;
+    /// A state trigger pends again while its ability is still on the stack
+    /// (wrong, CR 603.8).
+    StateRepends,
+    /// A payment that moves its own source is made although the source left
+    /// the battlefield (wrong, CR 400.7).
+    MovesGoneSource,
 }
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::StateRepends, "state-trigger-repends"),
+    (M::MovesGoneSource, "pay-moves-gone-source"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -15,10 +27,24 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::StateRepends,
+        &["603.8"],
+        &["a-state-trigger-on-counters-pends-once-and-exiles-its-source"],
+    ),
+    (
+        M::MovesGoneSource,
+        &["400.7"],
+        &["a-state-trigger-whose-source-left-in-response-gains-nothing"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[
+    (M::StateRepends, "gx-core::trigger::check_state"),
+    (M::MovesGoneSource, "gx-core::exec::pay::pay_resolve"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane

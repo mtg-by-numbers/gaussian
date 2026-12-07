@@ -27,6 +27,7 @@ use gx_state::store::{
     n4,
 };
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::PullCx;
 
@@ -177,8 +178,11 @@ impl Program for Book {
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
     }
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         (i == 0).then(|| self.trig_of(card)).flatten()

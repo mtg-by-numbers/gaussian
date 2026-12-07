@@ -32,6 +32,7 @@ use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
 mod attack;
+pub(crate) mod becomes_target;
 pub use attack::observe_batch;
 mod carry;
 mod subject;
@@ -375,6 +376,10 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         // Engine point (CR 509.3c, 603.2): the declaration of blockers
                         // names no attacker for its group.
                         (false, 0)
+                    } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
+                        // CR 303.4, 603.2: a step row about the controller of the
+                        // enchanted object reads that object as "that creature".
+                        (false, subject::step_host(g, &e))
                     } else {
                         (false, at.subject)
                     };
@@ -713,11 +718,11 @@ where
     {
         for i in bits(&idx.live()) {
             let e = idx.entry(i);
-            if e.flags & flags::STATE == 0 || on_stack(g, e.source, e.ability) {
+            if e.flags & flags::STATE == 0 || program::state_held(g, &e) {
                 continue;
             }
             let ctl = controller_of(g, &*d, &e);
-            if condition_holds(g, &*d, e.condition, ctl) {
+            if program::state_holds(g, &*d, pcx.prog, &e, ctl) {
                 m.push(Match {
                     entry: i as u16,
                     row: 0,

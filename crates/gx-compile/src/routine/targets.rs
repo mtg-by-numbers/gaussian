@@ -251,7 +251,9 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
 
 fn player_set(p: &PlayerSet, seen: &mut Seen) {
     match p {
-        PlayerSet::One(x) | PlayerSet::Opponents(x) => player_ref(*x, seen),
+        PlayerSet::One(x) | PlayerSet::Opponents(x) | PlayerSet::OpponentsExcept(x) => {
+            player_ref(*x, seen)
+        }
         PlayerSet::All => {}
     }
 }
@@ -424,7 +426,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::Renowned => {}
     }
 }
 
@@ -555,6 +557,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::PreventToObject(_)
             | Effect::CreateTokenCopies(_)
             | Effect::SkipNextUntap(_)
+            | Effect::BecomeRenowned(_)
             | Effect::Attach { .. } => m1p_effect(e, seen),
             Effect::SacrificeAny { .. }
             | Effect::PutFromHand { .. }
