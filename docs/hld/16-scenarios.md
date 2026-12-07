@@ -189,7 +189,7 @@ one event batch (`BATCH_OPEN` to `BATCH_CLOSE`, [03](03-events-journal.md)).
 `cast @h` answers the priority decision with that cast, then each decision the
 cast poses, in the order the Cast frame poses them whatever the order of the
 pairs: each `mode N` (a several-mode spell takes one per mode, and `mode done`
-ends its choice before its most) and `x N` (601.2b), each `target SEAT|@h` (601.2c), `divide A B
+ends its choice before its most) and `x N` (601.2b), each `target SEAT|@h` (601.2c; `target done` leaves the rest of an "up to" word unchosen), `divide A B
 ...` (one share per target, the last included, 601.2d), and `pay @h [N]` for
 each mana ability, ability N of `@h` (default 0), activated in the mana window
 (601.2g, 605.3a). When the window still offers `DONE` after the last `pay`, the

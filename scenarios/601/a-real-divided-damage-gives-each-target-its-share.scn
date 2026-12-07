@@ -23,12 +23,7 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 cast @spark
-p1 choose target p2
-p1 choose target p3
-p1 choose done
-p1 choose 2
-p1 choose 1
+p1 cast @spark target p2 target p3 target done divide 2 1
 
 [expect]
 share @spark 0 2

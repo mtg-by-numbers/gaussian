@@ -25,4 +25,15 @@ fn the_divided_shares_mutant_fails_at_the_life_totals() {
         "{:?}",
         r.outcome
     );
+    // The rule-wide 601.2d mutant kills it too (the corpus mutation check).
+    let m = Mutation::all()
+        .map(|(m, _)| m)
+        .find(|m| format!("{m:?}") == "ShareShifted")
+        .expect("ShareShifted");
+    let r = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+    assert!(
+        matches!(r.outcome, run::Outcome::Fail(_)),
+        "ShareShifted: {:?}",
+        r.outcome
+    );
 }
