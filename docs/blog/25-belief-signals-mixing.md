@@ -1,6 +1,6 @@
 # What a position is worth: belief, signals and mixing
 
-*Building a bot · part 6 of 14*
+*Building a bot · part 6 of 15*
 
 
 A search that looks ahead has to stop somewhere and ask one question: how good is this
