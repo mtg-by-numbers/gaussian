@@ -72,6 +72,8 @@ fn measure(w: &CountWords, k: usize) -> Vec<String> {
         // CR 509.3e: the event's count rides in the trigger's amount
         // (`ctx.event_n`), so the resolution-time test reads the same number.
         cond::EVENT_N => vec![format!("LOAD {COUNT}, ctx.event_n")],
+        // CR 702.112a, 603.4: the source's designation, read again on resolution.
+        cond::RENOWNED => vec![format!("GET {COUNT}, ctx.self, #{}", prop::RENOWNED)],
         // The objects at `k` the event's seat owns: a loop from line 1 to
         // its `NEXT` at line 5 adding 1 for each (CR 108.3).
         cond::EVENT_COUNT => vec![

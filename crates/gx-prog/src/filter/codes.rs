@@ -51,6 +51,10 @@ pub mod prop {
     /// seat it attacks, the controller of the planeswalker it attacks or the
     /// protector of the battle it attacks; nothing for a non-attacker.
     pub const DEFENDING: u8 = 19;
+    /// 1 if the object has the renowned designation (the `facts` word's
+    /// `RENOWNED` is not 0), else 0 (CR 702.112b); a departed object reads
+    /// its held word.
+    pub const RENOWNED: u8 = 20;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

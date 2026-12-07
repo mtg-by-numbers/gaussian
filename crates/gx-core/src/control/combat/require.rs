@@ -53,6 +53,9 @@ pub const OBJ_EXERT: u8 = 14;
 /// `DESIGNATE` or `UNDESIGNATE` object id that marks or unmarks a permanent
 /// monstrous (CR 701.37b).
 pub const OBJ_MONSTROUS: u8 = 15;
+/// `DESIGNATE` or `UNDESIGNATE` object id that marks or unmarks a permanent
+/// renowned (CR 702.112b).
+pub const OBJ_RENOWNED: u8 = 16;
 /// `LinkSet` link id on an exerted permanent holding the bitmask of seats
 /// whose next untap step skips untapping it (CR 701.43a), from the engine mark
 /// registry.

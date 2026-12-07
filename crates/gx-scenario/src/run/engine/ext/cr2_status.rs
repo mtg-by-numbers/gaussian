@@ -89,13 +89,21 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         },
         // The monstrous bit of the object that is there now (CR 400.7), as
         // `tapped` reads its new one.
-        ("monstrous" | "not-monstrous", [Arg::Handle(h)]) => {
+        ("monstrous" | "not-monstrous" | "renowned" | "not-renowned", [Arg::Handle(h)]) => {
             match g.live_slot(h).or_else(|| g.follow(h)) {
                 None => Observed::Differs("no live object".into()),
                 Some(si) => {
                     let w = g.g.regions().facts.get(si).copied().unwrap_or(0);
-                    let has = facts::get(w, facts::MONSTROUS) != 0;
-                    check(has == (f.word == "monstrous"), format!("monstrous {has}"))
+                    let field = if f.word.ends_with("monstrous") {
+                        facts::MONSTROUS
+                    } else {
+                        facts::RENOWNED
+                    };
+                    let has = facts::get(w, field) != 0;
+                    check(
+                        has == !f.word.starts_with("not-"),
+                        format!("{} {has}", f.word.trim_start_matches("not-")),
+                    )
                 }
             }
         },

@@ -145,6 +145,18 @@ fn ring_bearer<G: EmitStore + ?Sized>(
     ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
 }
 
+/// CR 702.112a, 603.4: the source's renowned designation against the row.
+/// Engine point: the designation reads as unset.
+fn renowned_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
+    let w = crate::facts::of(g, None, source);
+    let on = gx_state::facts::get(w, gx_state::facts::RENOWNED) != 0;
+    compare(
+        i32::from(on && !gx_state::mutant::on("renown-cond-ignored")),
+        c.cmp,
+        c.value,
+    )
+}
+
 /// CR 603.4: the kick test of a row, negated by a non-zero `cmp` ("if it
 /// wasn't kicked"). Engine point: the negation is dropped.
 fn kicked_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
@@ -480,6 +492,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
         cond::KICKED => kicked_row(g, source, c),
+        // CR 702.112a, 603.4: the source's own designation when the event occurs.
+        cond::RENOWNED => renowned_row(g, source, c),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         // CR 603.4: the controller against the other seats.

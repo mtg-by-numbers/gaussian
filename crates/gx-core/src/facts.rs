@@ -26,3 +26,23 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32) -> u64
         .filter(|&w| w != 0)
         .unwrap_or(0)
 }
+
+/// `GET` of a gift, alternative-cost or renowned flag of a facts word (CR
+/// 702.174, 118.9, 702.112b).
+pub fn flag_prop(w: u64, p: u8) -> u32 {
+    use gx_prog::filter::prop;
+    match p {
+        prop::GIFT_PROMISED => u32::from(get(w, gx_state::facts::GIFT) != 0),
+        prop::ALT_PAID => u32::from(get(w, gx_state::facts::ALT) != 0),
+        _ => renowned(w),
+    }
+}
+
+/// `GET #RENOWNED` of a facts word (CR 702.112b): 1 when it carries the
+/// renowned designation. Engine point: the read is 0, so a re-test of "if it
+/// isn't renowned" on resolution always passes.
+pub fn renowned(w: u64) -> u32 {
+    u32::from(
+        get(w, gx_state::facts::RENOWNED) != 0 && !gx_state::mutant::on("renown-recheck-unseen"),
+    )
+}
