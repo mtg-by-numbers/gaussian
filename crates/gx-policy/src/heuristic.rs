@@ -53,6 +53,12 @@ struct Memory {
     mulled: bool,
     /// The turn a cast was abandoned in: nothing more is cast in it.
     no_cast: u32,
+    /// The turn an attack cost could not be paid in (CR 508.1h): nothing
+    /// attacks again in it, so the declaration is not made over and over.
+    no_attack: u32,
+    /// The last decision answered was an attacker declaration: a mana window
+    /// now is its attack cost, not a cast.
+    attacking: bool,
     /// The combat rows (first 64) this seat has blocked this combat.
     blocked: u64,
     /// The attacking slots (first 64) this seat has blocked this combat.
@@ -63,6 +69,8 @@ impl Memory {
     const NEW: Memory = Memory {
         mulled: false,
         no_cast: NEVER,
+        no_attack: NEVER,
+        attacking: false,
         blocked: 0,
         blocked_atk: 0,
     };
@@ -144,8 +152,14 @@ impl Heuristic {
             return Some(i);
         }
         let i = p.codes.iter().position(|&c| decode(c) == Action::Abandon)?;
-        // CR 601.2h: give the cast up, and cast nothing more this turn.
-        self.m.no_cast = turn;
+        if self.m.attacking {
+            // CR 508.1h: an attack cost that cannot be paid undoes the
+            // declaration; attack with nothing more this turn.
+            self.m.no_attack = turn;
+        } else {
+            // CR 601.2h: give the cast up, and cast nothing more this turn.
+            self.m.no_cast = turn;
+        }
         Some(i)
     }
 }
@@ -224,19 +238,26 @@ impl Policy for Heuristic {
                 i
             }
             DecisionKind::Priority => self.priority(v, p),
+            DecisionKind::DeclareAttackers if self.m.no_attack == v.turn() => first(p, class::DONE),
             DecisionKind::DeclareAttackers => combat::attack(v, p, cx),
             DecisionKind::DeclareBlockers => combat::block(&mut self.m, v, p, cx),
             DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
             DecisionKind::Choose if p.topic == Topic::Target => target::pick(v, p, cx),
             _ => None,
         };
+        match p.kind {
+            DecisionKind::DeclareAttackers => self.m.attacking = true,
+            DecisionKind::Priority | DecisionKind::DeclareBlockers => self.m.attacking = false,
+            _ => {}
+        }
         i.and_then(|i| u16::try_from(i).ok()).unwrap_or(0)
     }
 
     /// A priority decision with one legal action (the pass, CR 117.3d) is
     /// answered without a `choose`: there `choose` changes only the block
     /// rows, which it empties at any decision but a declare-blockers one
-    /// (CR 500.8); `priority` writes nothing. Every other kind asks.
+    /// (CR 500.8), and `attacking`, which a priority decision ends;
+    /// `priority` writes nothing. Every other kind asks.
     fn forced(&mut self, kind: DecisionKind) -> bool {
         if kind != DecisionKind::Priority {
             return false;
@@ -245,6 +266,7 @@ impl Policy for Heuristic {
             self.m.blocked = 0;
             self.m.blocked_atk = 0;
         }
+        self.m.attacking = false;
         true
     }
 }
