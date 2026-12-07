@@ -193,14 +193,23 @@ def plan(rec, where):
     return members
 
 
+def _bytes(ty):
+    return int(ty[1:]) // 8
+
+
 def le_get(field, n, ty):
-    return [f"            let mut v: {ty} = 0;", "            let mut i = 0;",
-            f"            while i < {n} {{ v |= (self.{field}[i] as {ty}) << (8 * i); i += 1; }}", "            v"]
+    if n == _bytes(ty):
+        return [f"            let v = {ty}::from_le_bytes(self.{field});", "            v"]
+    return [f"            let mut v: {ty} = 0;", "            let mut i = 0;", f"            let mut rest: &[u8] = &self.{field};",
+            "            while let Some((&b, tail)) = rest.split_first() { v |= (b as " + ty + ") << (8 * i); i += 1; rest = tail; }",
+            "            v"]
 
 
 def le_set(field, n, ty, val):
-    return ["            let mut i = 0;",
-            f"            while i < {n} {{ self.{field}[i] = ({val} >> (8 * i)) as u8; i += 1; }}"]
+    if n == _bytes(ty):
+        return [f"            self.{field} = {val}.to_le_bytes();"]
+    return ["            let mut i = 0;", f"            let mut rest: &mut [u8] = &mut self.{field};",
+            f"            while let Some((b, tail)) = rest.split_first_mut() {{ *b = ({val} >> (8 * i)) as u8; i += 1; rest = tail; }}"]
 
 
 def record_rs(path, rel, owner, crate):
