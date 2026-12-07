@@ -52,9 +52,11 @@ mod library;
 mod object;
 mod options;
 mod order;
+mod relations;
 pub use board::Board;
 pub use full::FullView;
 pub use options::Options;
+pub use relations::{Attack, Blocking, StackTarget};
 
 /// The most seats a view names (the eight-seat layout).
 pub const MAX_SEATS: usize = 8;

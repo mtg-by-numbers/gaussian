@@ -35,11 +35,13 @@ gx_tests(
         "conformance",
         "convoke_and_name_decode",
         "object_keywords",
+        "relations",
     ],
     census_data = [
         "card_facts",
         "conformance",
         "object_keywords",
+        "relations",
     ],
     oracle = ORACLE,
     # `tests/card_facts.rs` reads the four fixed policy decks (HB1b).
