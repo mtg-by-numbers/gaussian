@@ -501,7 +501,7 @@ fn generalized_player_set_unions_refuse() {
         let body = Body {
             targets,
             effects: vec![eff],
-            divided: None,
+            ..Default::default()
         };
         assert_eq!(
             compile(&body, &Subtypes::default()).unwrap_err(),

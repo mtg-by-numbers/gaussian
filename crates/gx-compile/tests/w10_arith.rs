@@ -56,7 +56,7 @@ fn gain(n: Value) -> Result<gx_compile::routine::Compiled, String> {
     let b = Body {
         targets: Vec::new(),
         effects: vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), n)],
-        divided: None,
+        ..Default::default()
     };
     compile(&b, &Subtypes::default())
 }
@@ -206,7 +206,7 @@ fn a_count_feeds_a_batched_effect() {
             PlayerSet::Opponents(PlayerRef::You),
             ex(Expr::Players(PlayerSet::Opponents(PlayerRef::You))),
         )],
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let want = assemble_text(
@@ -226,7 +226,7 @@ fn damage_of_twice_x_reads_the_product() {
             to: Recipient::Target(0),
             amount: ex(Expr::Mul(Value::Fixed(2), Value::X)),
         }],
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     assert!(c.x, "it reads X");

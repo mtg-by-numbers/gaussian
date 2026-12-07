@@ -35,7 +35,7 @@ fn body(filter: Filter, to: PlayerRef) -> Body {
             then: vec![Effect::Draw(PlayerSet::One(to), Value::Fixed(1))],
             otherwise: Vec::new(),
         }],
-        divided: None,
+        ..Default::default()
     }
 }
 

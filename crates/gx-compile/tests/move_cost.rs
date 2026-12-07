@@ -36,7 +36,7 @@ fn card_of(set: ObjSet, count: u8, to: Destination) -> Card {
                     PlayerSet::One(PlayerRef::You),
                     Value::Fixed(1),
                 )],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()

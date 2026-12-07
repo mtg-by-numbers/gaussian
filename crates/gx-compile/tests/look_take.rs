@@ -20,7 +20,7 @@ fn body(effects: Vec<Library>) -> Body {
             .into_iter()
             .map(|l| Effect::Library(Box::new(l)))
             .collect(),
-        divided: None,
+        ..Default::default()
     }
 }
 

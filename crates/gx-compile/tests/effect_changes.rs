@@ -29,7 +29,7 @@ fn spell(changes: Vec<CdaChange>) -> Card {
                 changes,
                 on: Recipient::Objects(gx_ir::filter::ObjSet::One(ObjRef::Source)),
             })],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }

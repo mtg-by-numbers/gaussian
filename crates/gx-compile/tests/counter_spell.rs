@@ -27,7 +27,7 @@ fn compile_counter(filter: Filter) -> Row {
                 players: Players::All,
             }],
             effects: vec![Effect::Counter(ObjSet::One(ObjRef::Target(0)))],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     };
