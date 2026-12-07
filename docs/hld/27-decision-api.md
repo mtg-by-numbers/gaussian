@@ -471,17 +471,18 @@ Each is one pull request under 750 changed lines, in order; none adds an event k
 
 ## Decided
 
+The owner approved every open question on 12-07; the first one changed to SpellBench's shapes.
+
 - Single "you may" on the wire (owner 12-07: "follow spellbench"): SpellBench's shapes, `choose_boolean`
   with its `source` and `purpose`, `optional_cost` and `optional_cast`; the gorge codec maps gorge's one-option
   pick to them.
-
-## Open questions
-
-- Keep the per-blocker "none" substep in the single-question view? Recommend yes: it names its object; only the compared per-creature record goes.
-- Damage division: follow SpellBench's host-divides? Recommend no in engine and contract; elide to the default only in a parity run against a SpellBench host.
-- Rollback: the frame's undo mark always, or the session's store copy? Recommend the mark (D6); keep the copy only for a failed record append.
-- Should the decision publish `M` (requirement units) so a client can see the bar? Recommend yes, as `required_units`; gorge has no field, so the gorge codec drops it.
-- Four seats in the single-question view: extend seat refs past `p1`? Recommend yes, as gaussian-side vocabulary.
+- The per-blocker "none" substep stays in the single-question view: it names its object; only the compared
+  per-creature record goes.
+- Damage division: the controller divides, in the engine and the contract; the default division is used only in a
+  parity run against a SpellBench host, which divides itself.
+- Rollback: the frame's undo mark (D6); the session's store copy stays only for a failed record append.
+- The decision publishes its requirement units as `required_units`; the gorge codec drops it.
+- The single-question view's seat refs extend past `p1` for four seats, as gaussian-side vocabulary.
 
 ## Proposed glossary rows
 
