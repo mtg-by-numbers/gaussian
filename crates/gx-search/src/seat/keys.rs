@@ -13,7 +13,7 @@
 
 use core::fmt;
 
-use crate::eval::{Signal, Spec};
+use crate::eval::{Net, Prior, Spec};
 use crate::sim::leaf::Weights;
 use crate::sim::{Config, Leaf, MAX_CANDIDATES, Settle};
 use crate::tree::node::ONE;
@@ -185,7 +185,10 @@ pub const KEYS: &[Key] = &[
     Key { name: "tt", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.tt = boolean(k, v)?; Ok(()) }, label: |s| flag("tt", s.config.tt, D.tt) },
     Key { name: "edge_state", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.edge_state = boolean(k, v)?; Ok(()) }, label: |s| flag("edge_state", s.config.edge_state, D.edge_state) },
     Key { name: "skip_pass", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.skip_pass = boolean(k, v)?; Ok(()) }, label: |s| flag("skip_pass", s.config.skip_pass, D.skip_pass) },
+    // landmiss (gx-b41e): a land the base plays is played, not searched.
+    Key { name: "land_first", section: Search, state: Built, default: "false", set: |s, k, v| { s.config.land_first = boolean(k, v)?; Ok(()) }, label: |s| flag("land_first", s.config.land_first, D.land_first) },
     Key { name: "opponent_nodes", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.opponent_nodes = boolean(k, v)?; Ok(()) }, label: |s| flag("opponent_nodes", s.config.opponent_nodes, D.opponent_nodes) },
+    Key { name: "opponent_focus", section: Search, state: Built, default: "\"all\"", set: |s, k, v| { s.config.opponent_focus = match word(k, v, &["all", "leader"])? { "leader" => crate::sim::OpponentFocus::Leader, _ => crate::sim::OpponentFocus::All }; Ok(()) }, label: |s| (s.config.opponent_focus == crate::sim::OpponentFocus::Leader).then(|| "opponent_focus=leader".to_owned()) },
     Key { name: "leaf_settle", section: Search, state: Built, default: "\"stack\"", set: |s, k, v| { s.config.leaf_settle = settle(k, v)?; Ok(()) }, label: settle_label },
     // C07, the turn horizon: decisions a `turns:N` settle answers a boundary.
     Key { name: "settle_cap", section: Search, state: Built, default: "160", set: |s, k, v| { s.config.settle_cap = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("settle_cap", s.config.settle_cap, D.settle_cap) },
@@ -195,14 +198,14 @@ pub const KEYS: &[Key] = &[
     Key { name: "fpu", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, decimal(k, v)?, 0.0), label: |_| None },
     Key { name: "rollout_random", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
     Key { name: "dedupe_rollouts", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
-    Key { name: "node_cache", section: Search, state: Reserved, default: "0", set: |_, k, v| reserved(k, int(k, v, 0, MAX)?, 0), label: |_| None },
+    Key { name: "node_cache", section: Search, state: Built, default: "0", set: |s, k, v| { s.config.node_cache = int(k, v, 0, u16::MAX as i64)? as u16; if s.config.node_cache > 0 { s.config.world_seeds = true; } Ok(()) }, label: |s| num("node_cache", s.config.node_cache.into(), D.node_cache.into()) },
     Key { name: "tt_entries", section: Search, state: Reserved, default: "4096", set: |_, k, v| reserved(k, int(k, v, 0, MAX)?, 4096), label: |_| None },
     Key { name: "name_keys", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
     Key { name: "noise", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
     Key { name: "temp", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, decimal(k, v)?, 0.0), label: |_| None },
     // `1` reads as "unset", as gorge's `Discount` does.
     Key { name: "discount", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, Some(decimal(k, v)?).filter(|&g| g != 1.0).unwrap_or(0.0), 0.0), label: |_| None },
-    Key { name: "max_n", section: Search, state: Reserved, default: "true", set: |_, k, v| reserved(k, boolean(k, v)?, true), label: |_| None },
+    Key { name: "max_n", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.max_n = boolean(k, v)?; Ok(()) }, label: |s| flag("max_n", s.config.max_n, D.max_n) },
     // The seat's roles, its preset and its list knowledge.
     Key { name: "base", section: Seat, state: Reserved, default: "\"engine\"", set: |_, k, v| reserved(k, text(k, v)?, "engine"), label: |_| None },
     Key { name: "fallback", section: Seat, state: Reserved, default: "\"walk\"", set: |_, k, v| reserved(k, text(k, v)?, "walk"), label: |_| None },
@@ -214,12 +217,19 @@ pub const KEYS: &[Key] = &[
     // The leaf evaluator (`gx_search::eval`): `leaf = "mix"` scores with the
     // spec the other keys write; its label part carries the spec's hash.
     Key { name: "leaf", section: Eval, state: Built, default: "\"played\"", set: set_leaf, label: leaf_label },
-    Key { name: "signals", section: Eval, state: Built, default: "the first six", set: |s, k, v| s.eval.set_signals(&names(k, v)?), label: |_| None },
-    Key { name: "weights", section: Eval, state: Built, default: "[1, 2, 3, 1, -2, 0]", set: |s, k, v| s.eval.set_weights(&eval_weights(k, v)?), label: |_| None },
+    Key { name: "signals", section: Eval, state: Built, default: "all seven", set: |s, k, v| s.eval.set_signal_names(&names(k, v)?), label: |_| None },
+    Key { name: "weights", section: Eval, state: Built, default: "[1, 2, 3, 1, -2, 0, 3]", set: |s, k, v| s.eval.set_weights(&eval_weights(k, v)?), label: |_| None },
     Key { name: "mixer", section: Eval, state: Built, default: "\"fixed\"", set: |_, k, v| reserved(k, text(k, v)?, "fixed"), label: |_| None },
     Key { name: "normalise", section: Eval, state: Built, default: "\"shares\"", set: |_, k, v| reserved(k, text(k, v)?, "shares"), label: |_| None },
     Key { name: "belief", section: Eval, state: Reserved, default: "\"even\"", set: |_, k, v| reserved(k, text(k, v)?, "even"), label: |_| None },
-    Key { name: "prior", section: Eval, state: Reserved, default: "\"uniform\"", set: |_, k, v| reserved(k, text(k, v)?, "uniform"), label: |_| None },
+    // N2: the tree's prior, PUCT's uniform one or the net's policy head; read
+    // under any leaf, so its label part is its own.
+    Key { name: "prior", section: Eval, state: Built, default: "\"uniform\"", set: set_prior, label: |s| (s.eval.prior() == Prior::Net).then(|| "prior=net".into()) },
+    Key { name: "prior_temp", section: Eval, state: Built, default: "1.0", set: set_prior_temp, label: |s| num("prior_temp_q16", s.eval.prior_temp(), ONE as u32) },
+    Key { name: "prior_mix", section: Eval, state: Built, default: "0.0", set: set_prior_mix, label: |s| num("prior_mix_q16", s.eval.prior_mix(), 0) },
+    // N1: the net `"net:<head>"` signals read, loaded once a seat; its label
+    // part is the file's digest, never the path.
+    Key { name: "net", section: Eval, state: Built, default: "\"none\"", set: set_net, label: |s| s.eval.net().map(|n| format!("net={:016x}", n.digest())) },
 ];
 
 /// The row of `name` in `section`.
@@ -242,7 +252,13 @@ pub fn set(s: &mut Settings, section: Section, name: &str, v: &Value) -> Result<
 /// blame.
 pub fn check(s: &Settings) -> Result<(), (&'static str, String)> {
     s.eval.check().map_err(|m| ("weights", m))?;
-    if s.config.leaf != Leaf::Mix && s.eval != Spec::DEFAULT {
+    s.eval.check_net().map_err(|m| ("signals", m))?;
+    s.eval.check_prior().map_err(|m| ("prior", m))?;
+    if s.eval.prior() == Prior::Net && s.strategy != Strategy::Tree {
+        let m = "`prior = \"net\"` is the tree's prior; the flat strategy has none";
+        return Err(("prior", m.into()));
+    }
+    if s.config.leaf != Leaf::Mix && s.eval.leafless() != s.eval {
         let m = "`[seat.eval]` `signals` and `weights` are read under `leaf = \"mix\"` only";
         return Err(("leaf", m.into()));
     }
@@ -259,6 +275,17 @@ pub fn label(policy: &str, s: &Settings) -> String {
     } else {
         format!("{policy}[{}]", parts.join(";"))
     }
+}
+
+/// The `[seat.eval]` parts of [`label`], in label order: `leaf=mix`, then
+/// `eval=<hash>` off the default spec, then `net=<digest>`; none under the
+/// played leaf. A driver that names a seat by its written keys puts these in
+/// place of the `[seat.eval]` keys, so a net is named by its digest.
+pub fn eval_label(s: &Settings) -> Vec<String> {
+    KEYS.iter()
+        .filter(|k| k.section == Eval)
+        .filter_map(|k| (k.label)(s))
+        .collect()
 }
 
 fn num(k: &str, v: u32, d: u32) -> Option<String> {
@@ -477,29 +504,66 @@ fn leaf_label(s: &Settings) -> Option<String> {
 }
 
 /// Signal names: a list of words, or one word of names joined by commas.
-fn names(k: &str, v: &Value) -> Result<Vec<Signal>, String> {
-    let list: Vec<&str> = match v {
-        Value::Words(w) => w.iter().map(String::as_str).collect(),
-        Value::Word(w) => w.split(',').collect(),
-        _ => return Err(format!("`{k}` is a list of signal names")),
-    };
-    list.iter()
-        .map(|n| {
-            Signal::of(n).ok_or_else(|| {
-                let all: Vec<&str> = Signal::ALL.iter().map(|s| s.name()).collect();
-                format!(
-                    "`{k}`: `{n}` is not a signal; the signals are {}",
-                    all.join(", ")
-                )
-            })
-        })
-        .collect()
+fn names<'v>(k: &str, v: &'v Value) -> Result<Vec<&'v str>, String> {
+    match v {
+        Value::Words(w) => Ok(w.iter().map(String::as_str).collect()),
+        Value::Word(w) => Ok(w.split(',').collect()),
+        _ => Err(format!("`{k}` is a list of signal names")),
+    }
 }
 
-/// `[seat.eval] weights`: integers in -999..=999, one per listed signal.
+/// `net`: `"none"`, or the path of a `gxnet/2` file, loaded here, once.
+fn set_net(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    let net = match text(k, v)? {
+        "none" => None,
+        path => Some(Net::load(path)?),
+    };
+    s.eval.set_net(net);
+    Ok(())
+}
+
+/// `prior`: `"uniform"` or `"net"` (the net's policy head; `net = PATH`
+/// names the net).
+fn set_prior(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    let p = Prior::of(text(k, v)?).ok_or_else(|| format!("`{k}` is \"uniform\" or \"net\""))?;
+    s.eval.set_prior(p);
+    Ok(())
+}
+
+/// `prior_temp`: policy softmax temperature in `0.1..=100.0`, stored in Q16.
+fn set_prior_temp(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    match decimal(k, v)? {
+        t if t.is_finite() && (0.1..=100.0).contains(&t) => {
+            s.eval
+                .set_prior_temp((t * ONE as f64).round().max(1.0) as u32);
+            Ok(())
+        }
+        _ => Err(format!("`{k}` is 0.1..=100.0")),
+    }
+}
+
+/// `prior_mix`: uniform-prior mixing fraction in `0.0..=1.0`, stored in Q16.
+fn set_prior_mix(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    match decimal(k, v)? {
+        m if m.is_finite() && (0.0..=1.0).contains(&m) => {
+            s.eval.set_prior_mix((m * ONE as f64).round() as u32);
+            Ok(())
+        }
+        _ => Err(format!("`{k}` is 0.0..=1.0")),
+    }
+}
+
+/// `[seat.eval] weights`: integers in -999..=999, one per listed signal
+/// (a lone integer is a row of one, as `search[weights=4]` writes it).
 fn eval_weights(k: &str, v: &Value) -> Result<Vec<i16>, String> {
-    let Value::Row(row) = v else {
-        return Err(format!("`{k}` is a list of integers"));
+    let one;
+    let row = match v {
+        Value::Row(row) => row,
+        Value::Int(n) => {
+            one = [*n];
+            &one[..]
+        }
+        _ => return Err(format!("`{k}` is a list of integers")),
     };
     if row.iter().any(|w| !(-999..=999).contains(w)) {
         return Err(format!("each `{k}` entry is -999..=999"));
@@ -529,214 +593,4 @@ fn weights_label(s: &Settings) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// No key is listed twice in one section, and every key at its default
-    /// leaves the settings and the label as they were.
-    #[test]
-    fn keys_are_unique_and_defaults_change_nothing() {
-        for (i, k) in KEYS.iter().enumerate() {
-            let first = KEYS
-                .iter()
-                .position(|f| (f.section, f.name) == (k.section, k.name));
-            assert_eq!(first, Some(i), "{} is listed twice", k.name);
-        }
-        let mut s = Settings::DEFAULT;
-        for (name, v) in [
-            ("sims", Value::Int(100)),
-            ("leaf_weights", Value::Row(vec![1, 2, 3, 1, -2])),
-            ("fpu", Value::Int(0)),
-            ("discount", Value::Decimal(1.0)),
-        ] {
-            set(&mut s, Search, name, &v).unwrap();
-        }
-        for (name, w) in [("base", "engine"), ("fallback", "walk"), ("lists", "exact")] {
-            set(&mut s, Seat, name, &Value::Word(w.into())).unwrap();
-        }
-        assert_eq!(label("search", &s), "search");
-        assert_eq!(s.config.leaf.weights(), Weights::PLAYED);
-        let e = set(&mut s, Seat, "lists", &Value::Word("inferred".into())).unwrap_err();
-        assert!(e.contains("not built yet"), "{e}");
-        set(&mut s, Seat, "preset", &Value::Word("fast".into())).unwrap();
-        assert_eq!(label("search", &s), "search[sims=25]");
-        assert!(set(&mut s, Seat, "preset", &Value::Word("slow".into())).is_err());
-    }
-
-    /// C07: `leaf_settle = "turns:N"` is the turn horizon under its own cap,
-    /// `settle_cap` (160 a boundary, ignored by the other modes), and the
-    /// earlier modes read and label as before.
-    #[test]
-    fn turn_horizon_keys() {
-        let w = |t: &str| Value::Word(t.into());
-        let mut s = Settings::DEFAULT;
-        for (t, mode, l) in [
-            ("none", Settle::None, "search[leaf_settle=none]"),
-            ("turn", Settle::Turn, "search[leaf_settle=turn]"),
-            ("stack", Settle::Stack, "search"),
-            ("turns:1", Settle::Turns(1), "search[leaf_settle=turns:1]"),
-            ("turns:8", Settle::Turns(8), "search[leaf_settle=turns:8]"),
-        ] {
-            set(&mut s, Search, "leaf_settle", &w(t)).unwrap();
-            assert_eq!(
-                (s.config.leaf_settle, label("search", &s).as_str()),
-                (mode, l)
-            );
-        }
-        for t in [
-            "turns:0", "turns:9", "turns:", "turns:02", "turns", "turnss",
-        ] {
-            assert!(set(&mut s, Search, "leaf_settle", &w(t)).is_err(), "{t}");
-        }
-        set(&mut s, Search, "leaf_settle", &w("turns:2")).unwrap();
-        set(&mut s, Search, "settle_cap", &Value::Int(160)).unwrap();
-        assert_eq!(
-            s.config,
-            Config {
-                leaf_settle: Settle::Turns(2),
-                ..D
-            }
-        );
-        assert_eq!(
-            s.config.settle_budget(250),
-            320,
-            "its own cap, not the walk's"
-        );
-        set(&mut s, Search, "settle_cap", &Value::Int(40)).unwrap();
-        assert_eq!(
-            label("search", &s),
-            "search[leaf_settle=turns:2;settle_cap=40]"
-        );
-        assert!(set(&mut s, Search, "settle_cap", &Value::Int(0)).is_err());
-        for mode in [Settle::None, Settle::Stack, Settle::Turn] {
-            let c = Config {
-                leaf_settle: mode,
-                settle_cap: 1,
-                ..D
-            };
-            assert_eq!(c.settle_budget(250), D.walk_cap - 250, "{mode:?}");
-            assert_eq!(c.settle_budget(300), 0, "{mode:?}");
-        }
-    }
-
-    fn word(w: &str) -> Value {
-        Value::Word(w.into())
-    }
-
-    /// C21: `[seat.eval]` at its defaults is today's seat; `leaf = "mix"`
-    /// with the default spec is labelled `leaf=mix` and resolves to the
-    /// default evaluator; a written spec adds its hash; the keys refuse
-    /// what the README refuses.
-    #[test]
-    fn eval_keys_resolve_and_refuse() {
-        let all = Signal::ALL.map(|g| g.name().to_owned()).to_vec();
-        let mut s = Settings::DEFAULT;
-        for (k, v) in [
-            ("leaf", word("played")),
-            ("mixer", word("fixed")),
-            ("normalise", word("shares")),
-            ("signals", Value::Words(all)),
-            ("weights", Value::Row(vec![1, 2, 3, 1, -2, 0, 3])),
-        ] {
-            set(&mut s, Eval, k, &v).unwrap();
-        }
-        check(&s).unwrap();
-        assert_eq!(s, Settings::DEFAULT);
-        assert_eq!(label("search", &s), "search");
-        set(&mut s, Eval, "leaf", &word("mix")).unwrap();
-        assert_eq!(s.config.leaf, Leaf::Mix);
-        assert_eq!(s.eval.resolve(), crate::eval::Evaluator::default());
-        assert_eq!(label("search", &s), "search[leaf=mix]");
-        set(&mut s, Eval, "signals", &word("life,hand")).unwrap();
-        assert_eq!(check(&s).unwrap_err().0, "weights");
-        set(&mut s, Eval, "weights", &Value::Row(vec![1, 2])).unwrap();
-        check(&s).unwrap();
-        let l = label("search", &s);
-        assert!(
-            l.starts_with("search[leaf=mix;eval=") && l.len() == 38,
-            "{l}"
-        );
-        assert!(set(&mut s, Eval, "signals", &word("life,clock")).is_err());
-        assert!(set(&mut s, Eval, "signals", &word("life,life")).is_err());
-        assert!(set(&mut s, Eval, "weights", &Value::Row(vec![1000])).is_err());
-        let e = set(&mut s, Eval, "mixer", &word("phase")).unwrap_err();
-        assert!(e.contains("not built yet"), "{e}");
-        // The spec is read under `mix` only.
-        set(&mut s, Eval, "leaf", &word("played")).unwrap();
-        assert_eq!(check(&s).unwrap_err().0, "leaf");
-        // `leaf_weights` is the played leaf's row: refused beside `mix`.
-        let mut s = Settings::DEFAULT;
-        set(
-            &mut s,
-            Search,
-            "leaf_weights",
-            &Value::Row(vec![1, 2, 1, 1, -2]),
-        )
-        .unwrap();
-        assert!(set(&mut s, Eval, "leaf", &word("mix")).is_err());
-        let mut s = Settings::DEFAULT;
-        set(&mut s, Eval, "leaf", &word("mix")).unwrap();
-        set(
-            &mut s,
-            Search,
-            "leaf_weights",
-            &Value::Row(vec![1, 2, 3, 1, -2]),
-        )
-        .unwrap();
-        assert!(
-            set(
-                &mut s,
-                Search,
-                "leaf_weights",
-                &Value::Row(vec![1, 2, 1, 1, -2])
-            )
-            .is_err()
-        );
-        assert_eq!(s.config.leaf, Leaf::Mix);
-    }
-
-    /// C38a and the leaf-mana flip: the default evaluator reads `mana` at 3
-    /// (a spec of the first six signals keeps the hash the default had
-    /// before), `leaf_mana` is the played row's mana weight (3 by default),
-    /// labelled through the row when it is not 3, kept by `leaf_weights` and,
-    /// beside `leaf = "mix"`, refused off its default, where `[seat.eval]`
-    /// weighs `mana` instead.
-    #[test]
-    fn mana_is_the_default_and_an_arm() {
-        assert_eq!(Spec::DEFAULT.resolve().hash(), 0xeff5_d0c0_f92a_a25d);
-        let mut six = Spec::DEFAULT;
-        six.set_signals(&Signal::ALL[..6]).unwrap();
-        assert_eq!(six.resolve().hash(), 0x0a4b_615a_fc66_d99f);
-        let mut two = Spec::DEFAULT;
-        two.set_signals(&[Signal::Life, Signal::Hand]).unwrap();
-        assert_eq!(two.resolve().hash(), 0x055f_d143_b4d1_c340);
-        assert_eq!(Weights::PLAYED.mana, 3);
-        let mut s = Settings::DEFAULT;
-        set(&mut s, Search, "leaf_mana", &Value::Int(3)).unwrap();
-        assert_eq!(
-            (s, label("search", &s).as_str()),
-            (Settings::DEFAULT, "search")
-        );
-        set(&mut s, Search, "leaf_mana", &Value::Int(0)).unwrap();
-        assert_eq!(s.config.leaf.weights().mana, 0);
-        assert_eq!(label("search", &s), "search[leaf_weights=1.2.3.1.-2.0.0]");
-        set(&mut s, Search, "leaf_mana", &Value::Int(2)).unwrap();
-        assert_eq!(label("search", &s), "search[leaf_weights=1.2.3.1.-2.0.2]");
-        let plain = Value::Row(vec![1, 2, 1, 1, -2]);
-        set(&mut s, Search, "leaf_weights", &plain).unwrap();
-        let w = s.config.leaf.weights();
-        assert!(w.mana == 2 && w.permanents == 1);
-        assert!(set(&mut s, Search, "leaf_mana", &Value::Int(100)).is_err());
-        assert!(set(&mut s, Eval, "leaf", &word("mix")).is_err());
-        let mut m = Settings::DEFAULT;
-        set(&mut m, Eval, "leaf", &word("mix")).unwrap();
-        set(&mut m, Search, "leaf_mana", &Value::Int(3)).unwrap();
-        assert!(set(&mut m, Search, "leaf_mana", &Value::Int(2)).is_err());
-        assert_eq!(m.eval.resolve().weights()[Signal::Mana as usize], 3);
-        assert_eq!(label("search", &m), "search[leaf=mix]");
-        let six = word("life,hand,permanents,stats,commander,stack");
-        set(&mut m, Eval, "signals", &six).unwrap();
-        let l = label("search", &m);
-        assert_eq!(l, "search[leaf=mix;eval=0a4b615afc66d99f]");
-    }
-}
+mod tests;

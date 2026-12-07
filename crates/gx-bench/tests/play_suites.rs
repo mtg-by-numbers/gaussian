@@ -533,16 +533,13 @@ fn search_edge_state_and_tt_are_real_keys() {
 
 #[test]
 fn reserved_keys_accept_exactly_the_default() {
-    // `max_n` is reserved at `true`: the default is a value, never a literal
-    // a moving `Config::DEFAULT` could invert.
-    let ok = search_file("\n[seat.search]\nmax_n = true\nopponent_nodes = true\nnoise = false\n");
+    // `noise` is reserved at `false`; `max_n` and `node_cache` are built keys
+    // now, so any value of theirs is read.
+    let ok = search_file(
+        "\n[seat.search]\nmax_n = false\nnode_cache = 1\nopponent_nodes = true\nnoise = false\n",
+    );
     assert!(RunFile::parse(Path::new("f.toml"), &ok, play::policies()).is_ok());
-    for t in [
-        "max_n = false",
-        "noise = true",
-        "temp = 1.0",
-        "node_cache = 1",
-    ] {
+    for t in ["noise = true", "temp = 1.0", "dedupe_rollouts = true"] {
         let bad = search_file(&format!("\n[seat.search]\n{t}\n"));
         assert!(
             RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err(),
@@ -556,9 +553,9 @@ fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
     let cases: [(&str, String, usize, &str); 8] = [
         (
             "reserved key off its default",
-            search_file("\n[seat.search]\nsims = 8\nnode_cache = 8\n"),
+            search_file("\n[seat.search]\nsims = 8\ntt_entries = 8\n"),
             12,
-            "`node_cache` = 8 is not built yet",
+            "`tt_entries` = 8 is not built yet",
         ),
         (
             "reserved bool",
@@ -567,10 +564,10 @@ fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
             "`dedupe_rollouts` = true is not built yet",
         ),
         (
-            "max-n is built only on",
-            search_file("\n[seat.search]\nmax_n = false\n"),
+            "reserved float off its default",
+            search_file("\n[seat.search]\ntemp = 1.0\n"),
             11,
-            "`max_n` = false is not built yet",
+            "`temp` = 1 is not built yet",
         ),
         (
             "unknown search key",
