@@ -1,0 +1,30 @@
+# A creature with renown and double strike deals combat damage to a player in
+# the first-strike step and again in the regular step. The first hit triggers
+# renown, which resolves before the second damage step; the second hit finds it
+# renowned, so the trigger's intervening "if it isn't renowned" is false as the
+# event occurs and nothing triggers again (CR 702.112a, 603.4, 702.4b).
+scenario a-double-striker-with-renown-is-renowned-after-the-first-hit
+cites 702.112a 603.4
+source cr-rule 702.112a
+seats 2
+format duel
+tag combat keyword trigger designation
+def "Swift Oath" creature 2/2 keywords double-strike triggered combat-damage this "ADD_COUNTERS ctx.self, #1, #1; DESIGNATE ctx.self, #16, #0; RET" intervening renowned eq 0
+
+[setup]
+card p1 battlefield "Swift Oath" as @swift
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @swift p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 15
+renowned @swift
+power @swift 3
+events TriggerPend 1

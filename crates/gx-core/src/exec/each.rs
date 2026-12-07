@@ -586,15 +586,16 @@ impl Exec<'_> {
         if p == PIPS {
             return self.pips_of(g, d, v, arg, pc);
         }
-        // CR 702.174a/b, 118.9: the facts word, held for a departed object.
-        if matches!(p, prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID) {
+        if matches!(
+            p,
+            prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID | prop::RENOWNED
+        ) {
             let group = self.group;
             let w = crate::facts::of(g, group, v);
             return Ok(Some(match p {
-                prop::GIFT_PROMISED => {
-                    u32::from(gx_state::facts::get(w, gx_state::facts::GIFT) != 0)
+                prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED => {
+                    crate::facts::flag_prop(w, p)
                 }
-                prop::ALT_PAID => u32::from(gx_state::facts::get(w, gx_state::facts::ALT) != 0),
                 _ => match gx_state::facts::get(w, gx_state::facts::REF_SEAT) {
                     0 => u32::from(gx_state::event::SEAT_NONE),
                     s => (s - 1) as u32,

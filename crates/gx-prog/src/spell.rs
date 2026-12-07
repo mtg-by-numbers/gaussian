@@ -466,8 +466,7 @@ pub mod tally;
 pub mod cond {
     /// No condition.
     pub const NONE: u8 = 0;
-    /// The number of battlefield objects passing the filter, compared with
-    /// the value.
+    /// The number of battlefield objects passing the filter, compared with the value.
     pub const COUNT: u8 = 1;
     /// The source passes the filter.
     pub const SOURCE: u8 = 2;
@@ -502,13 +501,11 @@ pub mod cond {
     /// by `cmp` with `value` (CR 603.4, 208.1): "creatures you control have
     /// total power 8 or greater".
     pub const SUM_POWER_AT_LEAST: u8 = 11;
-    /// The controller's this-turn tally whose id the filter slot carries equals
-    /// `value` after the event (first and nth each turn, CR 603.2); build it
-    /// with [`tally_nth`].
+    /// The controller's this-turn tally (the filter slot's id) equals `value`
+    /// after the event (first and nth each turn, CR 603.2); see [`tally_nth`].
     pub const TALLY_NTH: u8 = 12;
-    /// The object the event names had at least one counter as it last existed
-    /// (CR 603.10a, 603.4): tested when the event occurs, on a
-    /// look-back event ([`On::moves_subject`]).
+    /// The object the event names had a counter as it last existed (CR 603.10a,
+    /// 603.4): tested when the event occurs, on a look-back event ([`On::moves_subject`]).
     pub const SUBJECT_HAD_COUNTERS: u8 = 13;
     /// The number of counters of one kind on the object the event names, as
     /// it last existed, compares by `cmp` with a threshold (CR 603.10a,
@@ -578,6 +575,9 @@ pub mod cond {
     /// Both member conditions of the row hold (CR 603.4): "if A and B"; a
     /// member of kind [`NONE`] is no member and holds.
     pub const ALL_OF: u8 = 29;
+    /// The source's renowned designation (0 or 1) compares by `cmp` with
+    /// `value` (CR 702.112a, 603.4): "if it isn't renowned" is `EQ 0`.
+    pub const RENOWNED: u8 = 30;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
