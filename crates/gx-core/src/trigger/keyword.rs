@@ -43,7 +43,7 @@ mod combat;
 mod instances;
 pub(crate) use instances::flanking as flanking_instances;
 mod pt_mod;
-pub use combat::{exalted_attacks_alone, pend_flanking};
+pub use combat::{decayed_attacks, exalted_attacks_alone, pend_flanking};
 pub(crate) use pt_mod::resolve as resolve_pt_mod;
 mod l6_kw;
 mod part_filter;
@@ -58,6 +58,10 @@ pub use crate::marks::routine::EXALTED_PUMP;
 /// `stack_source` holds the blocking creature's `ObjRef`. From the engine mark
 /// registry.
 pub use crate::marks::routine::FLANKING_DEBUFF;
+
+/// Decayed trigger ability code (CR 702.147a): `stack_source` holds the
+/// attacking creature's `ObjRef`. From the engine mark registry.
+pub use crate::marks::routine::DECAYED_ATTACK;
 
 /// Base ability code for Ward triggers (`0x7E00..=0x7EFF`, CR 702.21a), in the
 /// reserved region: bit 7 of the low byte clear: bits 0..4 hold generic pips
@@ -101,7 +105,7 @@ pub const fn ward_life_n(ability: u16) -> u8 {
 /// Whether `ability` is one of this module's keyword triggered ability codes.
 #[inline]
 pub const fn is_keyword_trigger(ability: u16) -> bool {
-    matches!(ability, EXALTED_PUMP | FLANKING_DEBUFF) || is_ward(ability)
+    matches!(ability, EXALTED_PUMP | FLANKING_DEBUFF | DECAYED_ATTACK) || is_ward(ability)
 }
 
 /// Bit 7 of a ward code's low byte: the cost is an index into

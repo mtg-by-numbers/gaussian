@@ -9,7 +9,7 @@
 //! then `DONE`. Choosing one proposes one `DeclareBlocker` through `act`.
 //! `DONE` passes to the next defending seat; after the last the frame pops.
 //! A creature blocks at most one attacker (no "can block an additional
-//! creature" check records yet, 509.1a). The pinned rules have no damage
+//! creature" check records yet). The pinned rules have no damage
 //! assignment order (509 and 510 at the 2026-11-06 release), so blockers
 //! declare nothing more.
 
@@ -620,10 +620,11 @@ fn owed_menace<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
-/// CR 509.1a: an untapped creature `seat` controls, not in combat yet.
+/// CR 509.1a, 702.147a: an untapped, non-decayed creature `seat` controls.
 fn blocker(u: &Unit, seat: u8) -> bool {
     u.controller == seat
         && u.types & ty::CREATURE != 0
+        && (!u.any(kw::DECAYED) || gx_state::mutant::on("decayed-can-block"))
         && u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) == 0
 }
 

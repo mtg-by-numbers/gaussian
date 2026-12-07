@@ -26,6 +26,7 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         K::Shadow => kw::SHADOW,
         K::Horsemanship => kw::HORSEMANSHIP,
         K::Skulk => kw::SKULK,
+        K::Decayed => kw::DECAYED,
         K::Flash => kw::FLASH,
         K::Hexproof => kw::HEXPROOF,
         K::Shroud => kw::SHROUD,

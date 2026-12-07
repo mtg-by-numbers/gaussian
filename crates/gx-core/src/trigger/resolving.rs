@@ -86,14 +86,15 @@ where
         .map_err(|e| crate::act::ActError::Trigger(TrigError::Derive(e)))?;
     let holds = still_holds(&*g, &*d, si);
     if holds {
-        // CR 701.54c (level 3): schedule the once-only end-of-combat sacrifice
-        // delayed trigger for the blocking creature (`stack_source`).
+        // CR 701.54c (level 3), 702.147a: schedule the once-only end-of-combat
+        // sacrifice delayed trigger for the creature (`stack_source`).
         let special = g
             .regions()
             .slots
             .get(si)
             .map(|s| (s.stack_ability, s.stack_source, s.controller()));
-        if let Some((inherent::RING_BLOCKED_SAC, blocker, ctl)) = special {
+        if let Some((inherent::RING_BLOCKED_SAC | keyword::DECAYED_ATTACK, blocker, ctl)) = special
+        {
             let rec = Delayed {
                 source: blocker,
                 named: 0,

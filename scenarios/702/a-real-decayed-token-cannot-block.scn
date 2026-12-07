@@ -1,0 +1,50 @@
+# CR 702.147a: a creature with decayed can't block. A real 2/2 flying creature
+# (Oracle id 21eea63f-72b2-4155-bfad-f9937a8f8614), mana cost {2}{U}, makes a
+# 2/2 Zombie token with decayed when it enters. Once that creature is gone the
+# token is p2's only creature, and p1's attacker is not offered a block: the
+# attack goes through unblocked and deals its damage.
+scenario a-real-decayed-token-cannot-block
+cites 702.147 702.147a
+source cr-rule 702.147a
+seats 2
+format duel
+tag keyword combat oracle token
+def "Hollow Flyer" oracle 21eea63f-72b2-4155-bfad-f9937a8f8614
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Hollow Flyer" as @bird
+mana p2 {2}{U}
+card p1 battlefield "Field Hound" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bird
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+tokens p2 1 creature
+
+[actions]
+p2 op DESTROY @bird
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 18

@@ -1,5 +1,5 @@
-//! Combat keyword triggers: Exalted (CR 702.83, 702.83a, 702.83b) and
-//! Flanking (CR 702.25, 702.25a, 702.25b). The pending row and the ability
+//! Combat keyword triggers: Exalted (CR 702.83, 702.83a, 702.83b),
+//! Flanking (CR 702.25, 702.25a, 702.25b) and Decayed (CR 702.147a). The pending row and the ability
 //! codes are the parent's ([`super::pend`], [`super::EXALTED_PUMP`],
 //! [`super::FLANKING_DEBUFF`]), shared with Ward.
 //!
@@ -12,7 +12,7 @@ use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Source};
 
 use super::instances::instances;
-use super::{EXALTED_PUMP, FLANKING_DEBUFF, TrigError, WardRead, pend};
+use super::{DECAYED_ATTACK, EXALTED_PUMP, FLANKING_DEBUFF, TrigError, WardRead, pend};
 
 /// CR 702.83a, 702.83b, 506.5: when a single creature `attacker` controlled by
 /// `seat` attacks alone, pends one [`EXALTED_PUMP`] trigger per non-phased-out
@@ -83,4 +83,36 @@ pub fn pend_flanking<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 ) -> Result<(), TrigError> {
     let batch = next_batch(g)?;
     pend::<J, L, G>(g, d, log, attacker_ctl, blocker, FLANKING_DEBUFF, batch)
+}
+
+/// CR 702.147a: "When this creature attacks, sacrifice it at end of combat."
+/// Pends one [`DECAYED_ATTACK`] trigger controlled by `seat` for attacker
+/// `attacker` (its resolution makes the delayed sacrifice). One per attacker,
+/// whatever its number of instances: a second sacrifice finds nothing left
+/// (CR 113.2c). Assumes `d` holds fresh `chars`.
+pub fn decayed_attacks<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    seat: u8,
+    attacker: u32,
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    let decayed = gx_state::store::resolve(
+        g.regions().slots,
+        gx_state::store::ObjRef::from_u32(attacker),
+    )
+    .is_some_and(|si| {
+        chars::get(&d.view(), usize::from(si)).is_some_and(|e| chars::has(&e, kw::DECAYED))
+    });
+    // A mutant forgets the trigger: the attacker is never sacrificed.
+    if !decayed && !gx_state::mutant::on("decayed-any-attacker")
+        || gx_state::mutant::on("decayed-no-attack-trigger")
+    {
+        return Ok(());
+    }
+    let batch = next_batch(g)?;
+    pend::<J, L, G>(g, d, log, seat, attacker, DECAYED_ATTACK, batch)
 }

@@ -138,6 +138,12 @@ pub const CONTRACT: &[Contract] = &[
         proof: Some("skulk-is-an-evasion-ability.scn"),
     },
     Contract {
+        kind: "Decayed",
+        cr: "702.147",
+        bit: kw::DECAYED,
+        proof: Some("decayed-creature-cannot-block.scn"),
+    },
+    Contract {
         kind: "Flash",
         cr: "702.8",
         bit: kw::FLASH,

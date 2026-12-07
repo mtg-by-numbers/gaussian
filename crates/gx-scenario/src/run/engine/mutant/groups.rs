@@ -6,6 +6,7 @@
 groups! {
     eng_title_c::EngTitleC + HOMES + SCOPED + POINTS,
     cr_compile_d::CrCompileD + HOMES + SCOPED,
+    rules_scn_702_decayed::Rules702Decayed + HOMES + SCOPED + POINTS,
     eng_title_d::EngTitleD + HOMES + SCOPED + POINTS,
     rules_scn_702_trig_b::RulesScn702TrigB + HOMES + SCOPED + POINTS,
     rules_scn_615_unprev::Rules615Unprev + HOMES + SCOPED + POINTS,
