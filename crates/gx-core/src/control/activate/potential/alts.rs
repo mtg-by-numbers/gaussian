@@ -5,8 +5,9 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 //!
 //! One permanent can serve several restriction classes: a land with `{T}: add
-//! {C}` (class 0) and `{T}: add {W}` / `{T}: add {U}` (class 64) is two units,
-//! one per class, because one mana unit carries one class. Per type the first
+//! {C}` (class 0) and `{T}: add {W}` / `{T}: add {U}` (class 64) has two
+//! buckets, one per class, because one mana unit carries one class; the
+//! source makes one unit under one of them (it taps once, CR 605.3a). Per type the first
 //! ability adding it names the unit's key, so abilities that share a key stay
 //! one unit with every type in its mask.
 

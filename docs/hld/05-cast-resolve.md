@@ -360,7 +360,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   there, so no listed cast is unpayable, but a payable one may go unlisted).
   One-unit sources admitted under several restriction classes (CR 106.6) land
   in `mana::Multi` below when their distinct keys fit `mana::ALTS` (exact for
-  one tap), and otherwise fall back to one flexible bucket per restriction key.
+  one tap: the abilities of a permanent share its one `{T}`, CR 605.3a, so it
+  adds one unit under one class, never one per class), and otherwise count
+  their first ability only and add one to `env.mana_approx`.
 - **A branched ability yields the arm its predicate proves.** `if / else`
   inside a mana ability (CR 608.2c) is one routine with a `JUMP_IF` over the
   `else` arm and a `JUMP` past it, so an `ADD_MANA` in one arm is conditional
