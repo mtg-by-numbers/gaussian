@@ -91,6 +91,7 @@ fn draw() -> Ability {
                 Effect::Intervening(Cond::AltCostPaid),
                 Effect::Draw(PlayerSet::One(PlayerRef::You), Num::Fixed(1)),
             ],
+            ..Default::default()
         },
     }
 }

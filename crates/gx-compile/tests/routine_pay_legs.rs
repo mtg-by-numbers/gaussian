@@ -47,6 +47,7 @@ fn payment(p: CostPart) -> Body {
                 otherwise: Vec::new(),
             },
         ],
+        ..Default::default()
     }
 }
 

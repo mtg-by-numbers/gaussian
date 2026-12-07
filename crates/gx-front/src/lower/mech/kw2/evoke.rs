@@ -74,6 +74,7 @@ fn sacrificed() -> Ability {
         body: Body {
             targets: Vec::new(),
             effects,
+            ..Default::default()
         },
     }
 }

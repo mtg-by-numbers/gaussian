@@ -60,6 +60,7 @@ fn destroy_all_creatures_other_than_two_targets_compiles() {
                 ]),
             ]),
         })],
+        ..Default::default()
     });
     let row = layout::compile(&card, &Subtypes::default()).expect("same-object destroy compiles");
     let eqs = row.ops.iter().filter(|o| o.is(Opcode::Eq)).count();
@@ -100,6 +101,7 @@ fn continuous_effect_excluding_target_compiles() {
                 toughness: Amount::Fixed(1),
             }],
         })],
+        ..Default::default()
     });
     let row = layout::compile(&card, &Subtypes::default()).expect("same-object pump compiles");
     assert!(row.ops.iter().any(|o| o.is(Opcode::Eq)));
@@ -125,6 +127,7 @@ fn count_excluding_target_compiles() {
                 ]),
             })),
         )],
+        ..Default::default()
     });
     let row = layout::compile(&card, &Subtypes::default()).expect("same-object count compiles");
     assert!(row.ops.iter().any(|o| o.is(Opcode::Eq)));
@@ -150,6 +153,7 @@ fn target_filter_with_same_object_target_reads_the_earlier_target() {
             },
         ],
         effects: vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))],
+        ..Default::default()
     });
     // CR 115.3: a later target's filter naming an earlier one compiles to the
     // `TARGET_REF` atom (`tests/another_target.rs` has its shapes and refusals).

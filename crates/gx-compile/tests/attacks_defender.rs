@@ -20,6 +20,7 @@ fn row(event: &TriggerEvent, effects: Vec<Effect>) -> layout::TriggerRow {
     let body = Body {
         targets: Vec::new(),
         effects,
+        ..Default::default()
     };
     layout::trigger_row(event, &body, &Subtypes::default()).expect("the trigger compiles")
 }

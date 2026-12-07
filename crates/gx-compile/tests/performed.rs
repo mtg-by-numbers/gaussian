@@ -21,6 +21,7 @@ fn compile(effects: Vec<Effect>) -> Result<String, String> {
     let b = Body {
         targets: Vec::new(),
         effects,
+        ..Default::default()
     };
     let c = routine::compile(&b, &Subtypes::default())?;
     let mut out = String::new();

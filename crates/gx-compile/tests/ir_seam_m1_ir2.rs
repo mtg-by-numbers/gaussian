@@ -34,6 +34,7 @@ fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
+        ..Default::default()
     };
     compile(&body, &Subtypes::default()).err()
 }
@@ -70,6 +71,7 @@ fn triggered(event: TriggerEvent) -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![gain(Value::Fixed(1))],
+            ..Default::default()
         },
     }
 }

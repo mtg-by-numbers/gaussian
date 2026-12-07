@@ -56,6 +56,7 @@ fn hand_pump() -> Ability {
                     }],
                     on: Recipient::Target(0),
                 })],
+                ..Default::default()
             },
         },
     }))
@@ -83,6 +84,7 @@ fn hand_token() -> Ability {
                     who: PlayerRef::You,
                     face,
                 }))],
+                ..Default::default()
             },
         },
     }))
@@ -100,6 +102,7 @@ fn battlefield_draw() -> Ability {
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(1),
             )],
+            ..Default::default()
         },
     }
 }
@@ -188,6 +191,7 @@ fn yard_return() -> Ability {
                     tapped: true,
                     controller: PlayerRef::You,
                 }))],
+                ..Default::default()
             },
         },
     }))

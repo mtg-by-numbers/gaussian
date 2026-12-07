@@ -47,7 +47,11 @@ fn card(abilities: Vec<Ability>) -> Card {
 }
 
 fn spell(targets: Vec<Target>, effects: Vec<Effect>) -> Card {
-    card(vec![Ability::Spell(Body { targets, effects })])
+    card(vec![Ability::Spell(Body {
+        targets,
+        effects,
+        ..Default::default()
+    })])
 }
 
 fn damage(i: u8) -> Effect {
@@ -249,7 +253,11 @@ fn divided_spell_refuses() {
 }
 
 fn body(targets: Vec<Target>, effects: Vec<Effect>) -> Body {
-    Body { targets, effects }
+    Body {
+        targets,
+        effects,
+        ..Default::default()
+    }
 }
 
 #[test]

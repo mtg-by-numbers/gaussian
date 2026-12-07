@@ -27,6 +27,7 @@ fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
+        ..Default::default()
     };
     compile(&body, &Subtypes::default()).err()
 }
@@ -48,6 +49,7 @@ fn on(event: TriggerEvent) -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![gain()],
+            ..Default::default()
         },
     }
 }
@@ -77,6 +79,7 @@ fn counter_compiles(k: Counter, id: u8) {
             counter: k,
             count: Value::Fixed(1),
         }],
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("compiles");
     let w = assemble_text(&format!("ADD_COUNTERS ctx.self, #{id}, #1\nRET")).expect("ops");
@@ -230,6 +233,7 @@ fn unearth_compiles_and_kicked_only_targets_refuse_by_name() {
             to: Recipient::Target(0),
             amount: Value::Fixed(1),
         }],
+        ..Default::default()
     };
     let card = Card {
         types: vec![CardType::Instant],

@@ -49,6 +49,7 @@ fn sorcery(targets: Vec<Target>) -> Card {
                 Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
                 Effect::Destroy(ObjSet::One(ObjRef::Target(1))),
             ],
+            ..Default::default()
         })],
     }
 }

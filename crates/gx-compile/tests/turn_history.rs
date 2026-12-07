@@ -30,6 +30,7 @@ fn body(h: History) -> Body {
             )],
             otherwise: Vec::new(),
         }],
+        ..Default::default()
     }
 }
 
@@ -67,6 +68,7 @@ fn branch(cond: Cond) -> Body {
             )],
             otherwise: Vec::new(),
         }],
+        ..Default::default()
     }
 }
 
@@ -78,6 +80,7 @@ fn intervening(cond: Cond) -> Body {
             Effect::Intervening(cond),
             Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
         ],
+        ..Default::default()
     }
 }
 

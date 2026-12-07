@@ -25,6 +25,7 @@ fn after(step: Effect) -> Body {
                 body: Box::new(Body::default()),
             },
         ])],
+        ..Default::default()
     }
 }
 

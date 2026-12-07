@@ -40,6 +40,7 @@ fn one_counter_on_the_subject() -> Body {
             counter: Counter::PlusOne,
             count: Value::Fixed(1),
         }],
+        ..Default::default()
     }
 }
 

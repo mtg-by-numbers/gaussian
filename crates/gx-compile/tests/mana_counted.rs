@@ -81,6 +81,7 @@ fn a_counted_tap_ability_is_a_mana_ability_with_a_computed_word() {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![lowered(ELVES, "Green")],
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -100,6 +101,7 @@ fn a_counted_spell_adds_from_a_computed_word() {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: vec![lowered(TAPPED_LANDS, "Red")],
+            ..Default::default()
         })],
         ..Card::default()
     };

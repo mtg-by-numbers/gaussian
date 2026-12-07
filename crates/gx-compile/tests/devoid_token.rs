@@ -65,6 +65,7 @@ fn spell_grant(k: Keyword) -> Card {
                 changes: vec![Change::GrantKeyword(k)],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],
+            ..Default::default()
         })],
         ..Card::default()
     }

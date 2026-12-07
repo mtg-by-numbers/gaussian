@@ -41,6 +41,7 @@ fn gain_body(n: i32) -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(n),
         )],
+        ..Default::default()
     }
 }
 
@@ -86,6 +87,7 @@ fn to_solve() -> Ability {
                 Cmp::Ge,
                 Value::Fixed(1),
             ))],
+            ..Default::default()
         },
     }
 }

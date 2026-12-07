@@ -13,6 +13,7 @@ fn ops(o: ObjRef) -> Vec<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![Effect::ReselectAttack(o)],
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("compiles");
     let mut text = String::new();
@@ -42,6 +43,7 @@ fn an_unnameable_object_still_refuses() {
     let body = Body {
         targets: Vec::new(),
         effects: vec![Effect::ReselectAttack(ObjRef::SourceCard)],
+        ..Default::default()
     };
     assert_eq!(
         compile(&body, &Subtypes::default()).err().as_deref(),

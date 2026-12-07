@@ -35,6 +35,7 @@ fn creature_with_trigger(event: TriggerEvent, cond_ir: Cond) -> Card {
                     Effect::Intervening(cond_ir),
                     Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(2)),
                 ],
+                ..Default::default()
             },
         }],
         ..Card::default()

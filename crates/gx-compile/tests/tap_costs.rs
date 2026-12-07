@@ -38,6 +38,7 @@ fn gain_one() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        ..Default::default()
     }
 }
 
@@ -56,6 +57,7 @@ fn crew_body() -> Body {
             changes: vec![add(CardType::Artifact), add(CardType::Creature)],
             on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
         })],
+        ..Default::default()
     }
 }
 

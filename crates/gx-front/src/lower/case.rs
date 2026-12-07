@@ -101,6 +101,7 @@ pub(crate) fn flatten_face(
         body: Body {
             targets: Vec::new(),
             effects: vec![intervening],
+            ..Default::default()
         },
     });
     let solved_first =

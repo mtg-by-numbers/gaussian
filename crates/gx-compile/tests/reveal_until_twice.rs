@@ -50,6 +50,7 @@ fn a_reveal_until_in_a_seat_loop_clears_the_set_before_its_loop() {
             seats: Seats::All,
             body: vec![Effect::Library(Box::new(until()))],
         }))],
+        ..Default::default()
     };
     let text = "FOR_EACH_SEAT r0, #0, #15; SET_OP s1, s1, #0; LOAD r1, #256; \
         MUL r1, r1, #256; ADD r1, r1, #1; TAKE_TOP s0, ctx.controller, r1; \
@@ -66,6 +67,7 @@ fn a_lone_reveal_until_clears_the_set_once() {
     let b = Body {
         targets: Vec::new(),
         effects: vec![Effect::Library(Box::new(until()))],
+        ..Default::default()
     };
     let text = "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
         TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
@@ -84,6 +86,7 @@ fn a_second_reveal_until_in_one_routine_still_refuses() {
             Effect::Library(Box::new(until())),
             Effect::Library(Box::new(until())),
         ],
+        ..Default::default()
     };
     assert_eq!(
         compile(&b, &Subtypes::default()).expect_err("refuses"),

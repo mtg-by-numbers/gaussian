@@ -33,6 +33,7 @@ fn moved_target_reads_the_copy_after_exile() {
                 Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(0)))),
             ),
         ],
+        ..Default::default()
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let want = assemble_text(
@@ -53,6 +54,7 @@ fn unmoved_target_reads_in_place() {
             counter: Counter::PlusOne,
             count: Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(0)))),
         }],
+        ..Default::default()
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let want = assemble_text("GET r1, r0, #1\nADD_COUNTERS r0, #1, r1\nRET")
@@ -70,6 +72,7 @@ fn source_reads_ctx_self_and_attached_refuses() {
             PlayerSet::One(PlayerRef::You),
             Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source))),
         )],
+        ..Default::default()
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let want = assemble_text("GET r0, ctx.self, #1\nGAIN_LIFE ctx.controller, r0\nRET")
@@ -85,6 +88,7 @@ fn source_reads_ctx_self_and_attached_refuses() {
                 ObjRef::AttachedToSource,
             ))),
         )],
+        ..Default::default()
     };
     assert_eq!(
         compile(&bad, &Subtypes::default()).err().as_deref(),
@@ -102,6 +106,7 @@ fn body_without_info_read_is_unchanged() {
             Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
             Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(3)),
         ],
+        ..Default::default()
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let want = assemble_text("EXILE r0\nGAIN_LIFE ctx.controller, #3\nRET")

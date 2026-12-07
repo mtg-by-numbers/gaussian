@@ -100,6 +100,7 @@ fn lower(
                 then: paid,
                 otherwise: unpaid,
             }],
+            ..Default::default()
         }),
     ])
 }

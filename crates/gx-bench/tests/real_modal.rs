@@ -364,6 +364,7 @@ fn real_book_serves_mode_pick_and_trigger_modes() {
                         ..ManaCost::default()
                     },
                 }))],
+                ..Default::default()
             })],
             ..Card::default()
         },
@@ -385,6 +386,7 @@ fn real_book_serves_mode_pick_and_trigger_modes() {
                             (0, vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))]),
                         ],
                     }))],
+                    ..Default::default()
                 },
             }],
             ..Card::default()

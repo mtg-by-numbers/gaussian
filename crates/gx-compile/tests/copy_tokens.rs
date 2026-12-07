@@ -20,6 +20,7 @@ fn copies(count: i32) -> Body {
             who: PlayerRef::You,
             of: ObjRef::Source,
         }))],
+        ..Default::default()
     }
 }
 

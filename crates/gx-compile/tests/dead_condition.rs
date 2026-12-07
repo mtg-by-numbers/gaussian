@@ -71,6 +71,7 @@ fn an_if_jumps_over_its_then_arm_so_a_dead_condition_skips_it() {
             )],
             otherwise: Vec::new(),
         }],
+        ..Default::default()
     };
     let power = gx_prog::filter::prop::POWER;
     assert_ops(
@@ -103,6 +104,7 @@ fn a_dead_loop_guard_skips_the_body_instead_of_running_it() {
     let body = Body {
         targets: targets(),
         effects: vec![Effect::Destroy(set)],
+        ..Default::default()
     };
     let power = gx_prog::filter::prop::POWER;
     assert_ops(

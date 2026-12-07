@@ -86,6 +86,7 @@ fn chapter(n: u8) -> Ability {
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(1),
             )],
+            ..Default::default()
         },
     }
 }

@@ -143,6 +143,7 @@ fn a_spell_target_reading_x_compiles() {
         abilities: vec![Ability::Spell(Body {
             targets: vec![target_mv_x_or_less()],
             effects: destroy_target(),
+            ..Default::default()
         })],
         ..Card::default()
     };
@@ -159,6 +160,7 @@ fn activated(cost: Vec<CostPart>) -> Card {
             body: Body {
                 targets: vec![target_mv_x_or_less()],
                 effects: destroy_target(),
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -191,6 +193,7 @@ fn a_trigger_target_reading_x_refuses() {
             body: Body {
                 targets: vec![target_mv_x_or_less()],
                 effects: destroy_target(),
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -222,6 +225,7 @@ fn a_modal_spell_target_reading_x_refuses() {
                     ),
                 ],
             }))],
+            ..Default::default()
         })],
         ..Card::default()
     };

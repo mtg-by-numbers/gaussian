@@ -26,6 +26,7 @@ fn sorcery(n: Value) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), n)],
+            ..Default::default()
         })],
         ..Card::default()
     }

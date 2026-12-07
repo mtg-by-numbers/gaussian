@@ -120,6 +120,7 @@ fn compile(targets: Vec<IrTarget>, modes: Vec<(u8, Vec<Effect>)>) -> (Vec<Op>, u
     let body = Body {
         targets,
         effects: vec![Effect::Modal(Box::new(Modal { modes }))],
+        ..Default::default()
     };
     let c = routine::compile(&body, &Subtypes::default()).expect("the modal body compiles");
     (c.ops, c.regs)

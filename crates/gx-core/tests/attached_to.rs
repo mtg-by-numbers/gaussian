@@ -513,6 +513,7 @@ fn negated_attached_condition_fails_once_unattached() {
             )))),
             Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(3)),
         ],
+        ..Default::default()
     };
     let compiled = routine::compile(&body, &Subtypes::default()).expect("routine compiles");
     assert!(compiled.adds.is_empty());

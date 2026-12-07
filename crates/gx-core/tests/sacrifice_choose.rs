@@ -289,6 +289,7 @@ fn choose_obj_skips_dead_player_target_from_compiled_sacrifice() {
                 one: true,
             },
         ],
+        ..Default::default()
     };
     let compiled = routine::compile(&body, &Subtypes::default()).expect("compiles");
     let mut w = World::new(Book::from_compiled(compiled, 2));
@@ -444,6 +445,7 @@ fn choose_obj_owner_you_binds_to_spell_controller() {
             set: creature_set(Some(Filter::Owner(Relation::You))),
             one: true,
         }],
+        ..Default::default()
     };
     let compiled = routine::compile(&body, &Subtypes::default()).expect("compiles");
     let mut w = World::new(Book::from_compiled(compiled, 1));
@@ -490,6 +492,7 @@ fn choose_obj_controller_relations_bind_to_spell_controller() {
             set: creature_set(Some(Filter::Controller(Relation::Opponent))),
             one: true,
         }],
+        ..Default::default()
     };
     let compiled = routine::compile(&opp_body, &Subtypes::default()).expect("compiles");
     let mut w = World::new(Book::from_compiled(compiled, 1));
@@ -519,6 +522,7 @@ fn choose_obj_controller_relations_bind_to_spell_controller() {
             set: creature_set(Some(Filter::Controller(Relation::You))),
             one: true,
         }],
+        ..Default::default()
     };
     let compiled = routine::compile(&you_body, &Subtypes::default()).expect("compiles");
     let mut w = World::new(Book::from_compiled(compiled, 1));

@@ -35,6 +35,7 @@ fn a_target_source_compiles_with_the_two_target_registers() {
             to: ObjRef::Target(1),
             amount: Value::Fixed(6),
         }],
+        ..Default::default()
     };
     let compiled = compile(&body, &Subtypes::default()).expect("the body compiles");
     let ops: Vec<_> = compiled
@@ -60,6 +61,7 @@ fn a_source_source_compiles_against_ctx_self() {
             to: ObjRef::Target(1),
             amount: Value::Fixed(6),
         }],
+        ..Default::default()
     };
     let compiled = compile(&body, &Subtypes::default()).expect("the body compiles");
     let excess: Vec<_> = compiled
@@ -81,6 +83,7 @@ fn a_recipient_that_is_not_a_target_is_refused() {
             to: ObjRef::Source,
             amount: Value::Fixed(6),
         }],
+        ..Default::default()
     };
     assert_eq!(
         compile(&body, &Subtypes::default()).unwrap_err(),
@@ -99,6 +102,7 @@ fn a_player_target_source_is_refused() {
             to: ObjRef::Target(1),
             amount: Value::Fixed(6),
         }],
+        ..Default::default()
     };
     assert_eq!(
         compile(&body, &Subtypes::default()).unwrap_err(),

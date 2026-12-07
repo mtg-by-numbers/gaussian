@@ -30,6 +30,7 @@ fn body(of: ObjRef) -> Body {
             to: Recipient::AttackedBy(of),
             amount: Value::Fixed(3),
         }],
+        ..Default::default()
     }
 }
 

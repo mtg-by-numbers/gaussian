@@ -97,6 +97,7 @@ fn mana_card(cond: Option<Cond>) -> Row {
                 body: Body {
                     targets: Vec::new(),
                     effects,
+                    ..Default::default()
                 },
             }
         })

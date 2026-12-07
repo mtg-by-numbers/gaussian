@@ -36,6 +36,7 @@ fn paid(filter: Filter) -> Result<Vec<u32>, String> {
                 otherwise: Vec::new(),
             },
         ],
+        ..Default::default()
     };
     routine::compile(&body, &Subtypes::default()).map(|c| c.words)
 }

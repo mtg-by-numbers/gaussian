@@ -41,6 +41,7 @@ fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
+        ..Default::default()
     };
     compile(&body, &Subtypes::default()).err()
 }

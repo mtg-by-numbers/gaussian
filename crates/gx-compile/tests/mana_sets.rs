@@ -53,6 +53,7 @@ fn artifact_with(effects: Vec<Effect>) -> Card {
             body: Body {
                 targets: Vec::new(),
                 effects,
+                ..Default::default()
             },
         }],
         ..Card::default()

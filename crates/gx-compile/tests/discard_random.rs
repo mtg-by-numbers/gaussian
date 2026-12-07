@@ -32,6 +32,7 @@ fn with_discard(filter: Filter) -> Card {
                     PlayerSet::One(PlayerRef::You),
                     Value::Fixed(1),
                 )],
+                ..Default::default()
             },
         }],
         ..Card::default()

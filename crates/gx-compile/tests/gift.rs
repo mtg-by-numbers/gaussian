@@ -71,6 +71,7 @@ fn instant() -> Card {
                         )],
                     },
                 ],
+                ..Default::default()
             }),
         ],
         ..Card::default()
@@ -92,6 +93,7 @@ fn creature() -> Card {
                 body: Body {
                     targets: Vec::new(),
                     effects: vec![Effect::Intervening(Cond::GiftPromised), gift_draw()],
+                    ..Default::default()
                 },
             },
             Ability::Triggered {
@@ -102,6 +104,7 @@ fn creature() -> Card {
                         Effect::Intervening(Cond::GiftPromised),
                         Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(2)),
                     ],
+                    ..Default::default()
                 },
             },
         ],

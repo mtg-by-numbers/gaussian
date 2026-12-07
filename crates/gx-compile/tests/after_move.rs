@@ -43,6 +43,7 @@ fn body(effects: Vec<Effect>) -> Body {
     Body {
         targets: vec![graveyard_card()],
         effects,
+        ..Default::default()
     }
 }
 
@@ -138,6 +139,7 @@ fn the_source_became_is_found_in_the_graveyard() {
     let b = Body {
         targets: Vec::new(),
         effects: vec![Effect::Move(one(ObjRef::SourceBecame), Destination::Hand)],
+        ..Default::default()
     };
     let c = routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard)
         .expect("the move compiles");
@@ -193,6 +195,7 @@ fn self_left_to(to: Zone) -> Result<Compiled, String> {
             one(ObjRef::SourceBecame),
             Destination::LibraryTop,
         )],
+        ..Default::default()
     };
     routine::compile_trigger(&b, &Subtypes::default(), routine::became_in(&ev))
 }
@@ -207,6 +210,7 @@ fn source_card_in(zone: Zone) -> Compiled {
     let b = Body {
         targets: Vec::new(),
         effects: vec![Effect::Move(set, Destination::LibraryTop)],
+        ..Default::default()
     };
     routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard).expect("the loop compiles")
 }
@@ -257,6 +261,7 @@ fn from_top(n: u8) -> Result<Compiled, String> {
             one(ObjRef::SourceBecame),
             Destination::LibraryFromTop(n),
         )],
+        ..Default::default()
     };
     routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard)
 }
@@ -466,6 +471,7 @@ fn owner_of_source_became_compiles_for_dies_trigger() {
             tapped: false,
             controller: PlayerRef::OwnerOf(ObjRef::SourceBecame),
         }))],
+        ..Default::default()
     };
     let c = routine::compile_trigger(&ret, &Subtypes::default(), Zone::Graveyard)
         .expect("return under owner's control compiles");
@@ -482,6 +488,7 @@ fn owner_of_source_became_compiles_for_dies_trigger() {
             one(ObjRef::SourceBecame),
             Destination::LibraryShuffled,
         )],
+        ..Default::default()
     };
     let s = routine::compile_trigger(&shuf, &Subtypes::default(), Zone::Graveyard)
         .expect("shuffle into owner's library compiles");
@@ -500,6 +507,7 @@ fn owner_of_source_became_compiles_for_dies_trigger() {
             tapped: false,
             controller: PlayerRef::ControllerOf(ObjRef::SourceBecame),
         }))],
+        ..Default::default()
     };
     let why = routine::compile_trigger(&ctrl, &Subtypes::default(), Zone::Graveyard)
         .expect_err("ControllerOf(SourceBecame) stays refused");

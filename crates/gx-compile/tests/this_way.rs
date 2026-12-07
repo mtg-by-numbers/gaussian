@@ -28,6 +28,7 @@ fn body(effects: Vec<Effect>) -> Body {
     Body {
         targets: Vec::new(),
         effects,
+        ..Default::default()
     }
 }
 
@@ -228,7 +229,14 @@ fn targeted(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
         filter: Filter::Type(CardType::Creature),
         players: Players::All,
     }];
-    routine::compile(&Body { targets, effects }, &Subtypes::default())
+    routine::compile(
+        &Body {
+            targets,
+            effects,
+            ..Default::default()
+        },
+        &Subtypes::default(),
+    )
 }
 
 fn codes(c: &routine::Compiled) -> Vec<u16> {

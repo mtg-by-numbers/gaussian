@@ -15,6 +15,7 @@ fn compile(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
         &Body {
             targets: Vec::new(),
             effects,
+            ..Default::default()
         },
         &Subtypes::default(),
     )

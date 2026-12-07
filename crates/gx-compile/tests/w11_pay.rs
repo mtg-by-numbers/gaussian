@@ -50,6 +50,7 @@ fn body(effects: Vec<Effect>) -> Body {
     Body {
         targets: Vec::new(),
         effects,
+        ..Default::default()
     }
 }
 

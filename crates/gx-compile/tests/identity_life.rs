@@ -39,6 +39,7 @@ fn draw_one() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        ..Default::default()
     }
 }
 
@@ -95,6 +96,7 @@ fn identity_colours_anywhere_else_is_refused() {
                 PlayerSet::One(PlayerRef::You),
                 identity_colours(),
             )],
+            ..Default::default()
         })],
         ..Card::default()
     };

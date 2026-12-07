@@ -37,6 +37,7 @@ fn tap_ability(mana: bool) -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![effect],
+            ..Default::default()
         },
     }
 }
@@ -104,6 +105,7 @@ fn an_effect_grant_compiles_onto_the_ability_list() {
                 changes: vec![grant(tap_ability(false))],
                 on: Recipient::Target(0),
             })],
+            ..Default::default()
         })],
         ..Card::default()
     };
@@ -138,6 +140,7 @@ fn a_granted_choice_of_mana_types_is_one_row_per_type() {
                 amount: 1,
                 identity: false,
             }],
+            ..Default::default()
         },
     };
     let card = creature(vec![Ability::Static(creatures_have(any))]);

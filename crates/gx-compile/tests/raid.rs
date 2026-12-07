@@ -53,6 +53,7 @@ fn trigger_row(c: Cond) -> Result<Row, String> {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::Intervening(c), gain()],
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -104,6 +105,7 @@ fn raid_in_a_branch_reads_the_controllers_fact() {
             then: vec![gain()],
             otherwise: Vec::new(),
         }],
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("compiles");
     let get = c

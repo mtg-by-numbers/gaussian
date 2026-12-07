@@ -25,6 +25,7 @@ fn body(k: Counter) -> Body {
             PlayerSet::One(gx_ir::filter::PlayerRef::You),
             Value::Expr(Box::new(Expr::CountersOn(Some(k), ObjRef::Source))),
         )],
+        ..Default::default()
     }
 }
 

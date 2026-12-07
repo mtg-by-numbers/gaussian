@@ -45,6 +45,7 @@ fn make_tokens(count: Value) -> Body {
             who: PlayerRef::You,
             face: token_face(),
         }))],
+        ..Default::default()
     }
 }
 

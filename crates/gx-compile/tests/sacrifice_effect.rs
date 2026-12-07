@@ -42,6 +42,7 @@ fn each_player_sacrifices_one_compiles_to_all_seats_choose_and_move_set() {
             set: creatures_on_battlefield(),
             one: true,
         }],
+        ..Default::default()
     };
     assert_ops(
         &body,
@@ -64,6 +65,7 @@ fn one_player_sacrifices_one_compiles_to_seat_choose_and_move_set() {
             set: creatures_on_battlefield(),
             one: true,
         }],
+        ..Default::default()
     };
     assert_ops(
         &target_body,
@@ -78,6 +80,7 @@ fn one_player_sacrifices_one_compiles_to_seat_choose_and_move_set() {
             set: creatures_on_battlefield(),
             one: true,
         }],
+        ..Default::default()
     };
     assert_ops(
         &you_body,
@@ -96,6 +99,7 @@ fn each_player_sacrifices_all_compiles_to_batched_move_cause_sacrifice() {
             set: creatures_on_battlefield(),
             one: false,
         }],
+        ..Default::default()
     };
     assert_ops(
         &body,
@@ -116,6 +120,7 @@ fn refused_sacrifice_shapes_report_named_reasons() {
             set: creatures_on_battlefield(),
             one: false,
         }],
+        ..Default::default()
     };
     assert_eq!(
         compile_err(&all_one_player).as_deref(),
@@ -129,6 +134,7 @@ fn refused_sacrifice_shapes_report_named_reasons() {
             set: creatures_on_battlefield(),
             one: false,
         }],
+        ..Default::default()
     };
     assert_eq!(
         compile_err(&all_opponents).as_deref(),
@@ -146,6 +152,7 @@ fn refused_sacrifice_shapes_report_named_reasons() {
             set: creatures_on_battlefield(),
             one: true,
         }],
+        ..Default::default()
     };
     assert_eq!(
         compile_err(&one_opponents_target).as_deref(),
@@ -162,6 +169,7 @@ fn refused_sacrifice_shapes_report_named_reasons() {
                 one: true,
             },
         ],
+        ..Default::default()
     };
     assert_eq!(
         compile_err(&in_mana).as_deref(),
@@ -182,6 +190,7 @@ fn refused_sacrifice_shapes_report_named_reasons() {
             ],
             otherwise: Vec::new(),
         }],
+        ..Default::default()
     };
     assert_eq!(
         compile_err(&in_batch).as_deref(),
@@ -213,6 +222,7 @@ fn a_second_sacrifice_takes_the_next_set_register() {
                 one: true,
             },
         ],
+        ..Default::default()
     };
     assert_ops(
         &body,
@@ -242,6 +252,7 @@ fn a_sacrifice_after_a_search_takes_another_set_register() {
                 one: true,
             },
         ],
+        ..Default::default()
     };
     let c = routine::compile(&body, &Subtypes::default()).expect("compiles");
     assert_eq!(c.regs >> 4, 2, "s0 for the search, s1 for the picks");
@@ -259,6 +270,7 @@ fn sacrifice_this_moves_the_source_under_a_control_guard() {
             set: ObjSet::One(ObjRef::Source),
             one: false,
         }],
+        ..Default::default()
     };
     let ctl = gx_prog::filter::prop::CONTROLLER;
     assert_ops(

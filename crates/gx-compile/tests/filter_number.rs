@@ -34,6 +34,7 @@ fn destroy_creatures_with_power_at_most_x() {
     let body = Body {
         targets: Vec::new(),
         effects: vec![Effect::Destroy(set)],
+        ..Default::default()
     };
     let p = prop::POWER;
     let c = compile(&body, &Subtypes::default()).expect("compiles");
@@ -72,6 +73,7 @@ fn exile_creatures_with_mv_greater_than_land_count() {
     let body = Body {
         targets: Vec::new(),
         effects: vec![Effect::Move(set, Destination::Exile)],
+        ..Default::default()
     };
     let mv = prop::MANA_VALUE;
     assert_ops(
@@ -101,6 +103,7 @@ fn count_creatures_with_toughness_at_least_x() {
             PlayerSet::One(PlayerRef::You),
             Value::Count(Box::new(set)),
         )],
+        ..Default::default()
     };
     let t = prop::TOUGHNESS;
     assert_ops(
@@ -131,6 +134,7 @@ fn sum_power_of_other_creatures_with_mv_equal_to_x() {
             PlayerSet::One(PlayerRef::You),
             Value::Expr(Box::new(Expr::Sum(Prop::Power, set))),
         )],
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("compiles");
     assert!(c.x);

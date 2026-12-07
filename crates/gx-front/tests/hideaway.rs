@@ -236,6 +236,7 @@ fn hideaway_lowers_to_an_enters_trigger_over_the_library() {
                 n: 4,
                 link: 0
             }))],
+            ..Default::default()
         }
     );
 }

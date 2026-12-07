@@ -58,6 +58,7 @@ fn sorcery(effects: Vec<Effect>) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects,
+            ..Default::default()
         })],
         ..Card::default()
     }

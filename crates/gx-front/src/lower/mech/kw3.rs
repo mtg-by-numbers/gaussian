@@ -159,6 +159,7 @@ fn equip_token(
         body: Body {
             targets: Vec::new(),
             effects: vec![effect],
+            ..Default::default()
         },
     }
 }
@@ -200,6 +201,7 @@ fn fabricate(n: i32) -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![effect],
+            ..Default::default()
         },
     }
 }
@@ -221,6 +223,7 @@ fn mentor() -> Ability {
                 players: Players::All,
             }],
             effects: vec![counter(ObjRef::Target(0), 1)],
+            ..Default::default()
         },
     }
 }
@@ -253,6 +256,7 @@ fn battle_cry() -> Ability {
                     filter: Filter::AllOf(filter),
                 }),
             })],
+            ..Default::default()
         },
     }
 }

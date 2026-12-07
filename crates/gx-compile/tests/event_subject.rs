@@ -34,6 +34,7 @@ fn counts_the_group(event: TriggerEvent) -> Card {
                 PlayerSet::One(PlayerRef::You),
                 Value::Count(Box::new(ObjSet::EventGroup)),
             )],
+            ..Default::default()
         },
     }])
 }

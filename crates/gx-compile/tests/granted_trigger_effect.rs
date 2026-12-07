@@ -29,6 +29,7 @@ fn draw() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        ..Default::default()
     }
 }
 
@@ -56,6 +57,7 @@ fn gains(a: Ability) -> Ability {
             changes: vec![Change::GrantAbility(Box::new(a))],
             duration: Duration::EndOfTurn,
         })],
+        ..Default::default()
     })
 }
 

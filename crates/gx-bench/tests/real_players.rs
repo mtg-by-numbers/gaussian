@@ -289,6 +289,7 @@ fn instant(effects: Vec<Effect>) -> Lowered {
             abilities: vec![Ability::Spell(Body {
                 targets: vec![],
                 effects,
+                ..Default::default()
             })],
         },
         ..Default::default()

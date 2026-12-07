@@ -436,6 +436,7 @@ fn tests(c: &C, st: &Subtypes) -> Result<[Cond; 2], Refusal> {
         let b = Body {
             targets: Vec::new(),
             effects: vec![Effect::Intervening(c.clone())],
+            ..Default::default()
         };
         trigger_cond(&b, st)
             .and_then(|row| {

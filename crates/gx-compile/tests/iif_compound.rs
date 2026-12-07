@@ -26,6 +26,7 @@ fn row(k: C) -> Result<layout::TriggerRow, String> {
                 Value::Fixed(1),
             ),
         ],
+        ..Default::default()
     };
     let ev = TriggerEvent::ZoneChange {
         from: None,

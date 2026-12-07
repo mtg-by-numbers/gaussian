@@ -83,6 +83,7 @@ fn optional_one_of_emits_two_pay_pairs_on_one_register() {
                 otherwise: Vec::new(),
             },
         ],
+        ..Default::default()
     };
     let ops = pay_ops(&body);
     assert_eq!(ops.len(), 4, "{ops:?}");
@@ -110,6 +111,7 @@ fn mandatory_one_of_marks_pay_or_then_pay_must() {
             },
             must: true,
         }))],
+        ..Default::default()
     };
     let ops = pay_ops(&body);
     assert_eq!(ops.len(), 4, "{ops:?}");
@@ -144,6 +146,7 @@ fn unless_one_of_marks_both_asks() {
                 otherwise: Vec::new(),
             },
         ],
+        ..Default::default()
     };
     let ops = pay_ops(&body);
     assert_eq!(ops.len(), 4, "{ops:?}");
@@ -173,6 +176,7 @@ fn unsupported_one_of_shapes_refuse() {
                 ])],
             },
         }))],
+        ..Default::default()
     };
     assert_eq!(
         routine::compile(&three, &st).unwrap_err(),
@@ -191,6 +195,7 @@ fn unsupported_one_of_shapes_refuse() {
                 cost: one_of(sac_artifact(), discard_one()),
             })),
         ],
+        ..Default::default()
     };
     assert_eq!(
         routine::compile(&after_pay, &st).unwrap_err(),

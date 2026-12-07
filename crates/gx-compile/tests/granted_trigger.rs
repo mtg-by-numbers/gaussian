@@ -29,6 +29,7 @@ fn gain() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        ..Default::default()
     }
 }
 

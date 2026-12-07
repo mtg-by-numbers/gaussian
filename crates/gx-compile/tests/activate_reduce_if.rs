@@ -42,6 +42,7 @@ fn card(amount: u8, k: u8) -> Card {
                     PlayerSet::One(PlayerRef::You),
                     Value::Fixed(1),
                 )],
+                ..Default::default()
             },
         }],
         ..Card::default()

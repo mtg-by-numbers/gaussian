@@ -27,6 +27,7 @@ fn spell(duration: Duration) -> Card {
                 changes: vec![Change::Double],
                 on: Recipient::Target(0),
             })],
+            ..Default::default()
         })],
         ..Card::default()
     }

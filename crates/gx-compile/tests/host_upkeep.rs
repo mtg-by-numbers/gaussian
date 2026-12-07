@@ -33,6 +33,7 @@ fn row_of(players: PlayerSet) -> Result<(On, u8), String> {
                     PlayerSet::One(PlayerRef::EventSubject),
                     Value::Fixed(1),
                 )],
+                ..Default::default()
             },
         }],
         ..Card::default()

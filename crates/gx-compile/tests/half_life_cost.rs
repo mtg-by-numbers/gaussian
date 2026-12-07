@@ -38,6 +38,7 @@ fn draw_one() -> Body {
             PlayerSet::One(PlayerRef::You),
             Value::Fixed(1),
         )],
+        ..Default::default()
     }
 }
 
@@ -73,6 +74,7 @@ fn paid(part: CostPart) -> Result<Vec<u32>, String> {
                 otherwise: Vec::new(),
             },
         ],
+        ..Default::default()
     };
     routine::compile(&body, &Subtypes::default()).map(|c| c.words)
 }

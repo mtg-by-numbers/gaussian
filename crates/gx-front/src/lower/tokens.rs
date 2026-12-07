@@ -234,6 +234,7 @@ fn clue_face() -> TokenFace {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Num::Fixed(1))],
+                ..Default::default()
             },
         }],
     }

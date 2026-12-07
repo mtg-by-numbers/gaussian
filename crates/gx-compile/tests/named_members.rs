@@ -49,6 +49,7 @@ fn sorcery(targets: Vec<Target>, effect: Effect) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets,
             effects: vec![effect],
+            ..Default::default()
         })],
         ..Card::default()
     }
@@ -121,6 +122,7 @@ fn the_source_and_a_target_move_in_one_batch() {
                     named(&[ObjRef::Target(0), ObjRef::Source]),
                     Destination::Hand,
                 )],
+                ..Default::default()
             },
         }],
         ..Card::default()

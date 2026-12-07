@@ -47,6 +47,7 @@ fn row_of(
                     )),
                     Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
                 ],
+                ..Default::default()
             },
         }],
         ..Card::default()

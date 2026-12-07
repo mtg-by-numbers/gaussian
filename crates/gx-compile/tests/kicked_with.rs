@@ -43,6 +43,7 @@ fn sorcery(c: Cond) -> Card {
                     otherwise: Vec::new(),
                 },
             ],
+            ..Default::default()
         })],
         ..Card::default()
     }
@@ -66,6 +67,7 @@ fn creature(c: Cond) -> Card {
                     Effect::Intervening(c),
                     Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(2)),
                 ],
+                ..Default::default()
             },
         }],
         ..Card::default()

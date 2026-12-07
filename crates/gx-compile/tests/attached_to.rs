@@ -274,6 +274,7 @@ fn attached_to_filter_atom_damage_target_count_and_owner_loop_compile() {
             Effect::Intervening(IrCond::Is(ObjRef::AttachedToSource, Filter::Tapped)),
             Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
         ],
+        ..Default::default()
     };
     let trig = layout::trigger_row(
         &TriggerEvent::Attacks(Filter::SameObject(ObjRef::AttachedToSource)),
@@ -310,6 +311,7 @@ fn attached_to_filter_atom_damage_target_count_and_owner_loop_compile() {
                 Destination::Exile,
             ),
         ],
+        ..Default::default()
     };
     let compiled = routine::compile(&count_and_gy, &st).expect("routine compiles");
     assert!(!compiled.ops.is_empty());
@@ -340,6 +342,7 @@ fn negated_attached_condition_compiles_into_the_filter() {
             )))),
             Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(3)),
         ],
+        ..Default::default()
     };
 
     let trig = layout::trigger_row(

@@ -57,6 +57,7 @@ fn a_doubling_counts_then_adds() {
         let b = Body {
             targets: vec![creature()],
             effects: vec![add(o, count(Some(Counter::PlusOne), o))],
+            ..Default::default()
         };
         let ops = ops(&b);
         let at = |x| ops.iter().position(|&o| o == x);
@@ -78,6 +79,7 @@ fn the_lone_target_is_counted() {
             gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You),
             count(Some(Counter::PlusOne), ObjRef::Target(0)),
         )],
+        ..Default::default()
     };
     assert!(ops(&b).contains(&Opcode::CountCounters));
 }
@@ -91,6 +93,7 @@ fn other_reads_refuse() {
         let b = Body {
             targets: vec![creature()],
             effects: vec![add(ObjRef::Target(0), n)],
+            ..Default::default()
         };
         compile(&b, &st).err().unwrap_or_default()
     };
@@ -112,6 +115,7 @@ fn other_reads_refuse() {
             ObjRef::Target(1),
             count(Some(Counter::PlusOne), ObjRef::Target(0)),
         )],
+        ..Default::default()
     };
     assert_eq!(
         compile(&b, &st).err().unwrap_or_default(),
@@ -130,6 +134,7 @@ fn the_sources_own_leave_carries_its_counters() {
             ObjRef::Target(0),
             count(Some(Counter::PlusOne), ObjRef::Source),
         )],
+        ..Default::default()
     };
     let dies = |objects| TriggerEvent::ZoneChange {
         from: Some(Zone::Battlefield),

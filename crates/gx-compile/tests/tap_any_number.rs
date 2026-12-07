@@ -40,6 +40,7 @@ fn body(set: ObjSet) -> Body {
             Effect::TapAnyNumber { set, bind: 1 },
             Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Bound(1)),
         ],
+        ..Default::default()
     }
 }
 

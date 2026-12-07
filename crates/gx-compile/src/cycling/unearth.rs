@@ -81,6 +81,7 @@ pub fn table(st: &Subtypes) -> Result<effects::Table, Refusal> {
         &Body {
             targets: Vec::new(),
             effects: vec![Effect::Continuous(grant)],
+            ..Default::default()
         },
         st,
     )

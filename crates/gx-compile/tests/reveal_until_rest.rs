@@ -40,6 +40,7 @@ fn body(effects: Vec<Library>) -> Body {
             .into_iter()
             .map(|l| Effect::Library(Box::new(l)))
             .collect(),
+        ..Default::default()
     }
 }
 
@@ -80,6 +81,7 @@ fn each_opponent_reveals_until_a_land_all_to_the_graveyard() {
                 None,
             )))],
         }))],
+        ..Default::default()
     };
     let text = "FOR_EACH_SEAT r0, #1, #13; SET_OP s1, s1, #0; LOAD r1, #256; \
         MUL r1, r1, #256; ADD r1, r1, #1; TAKE_TOP s0, r0, r1; \
@@ -195,6 +197,7 @@ fn the_found_cards_mana_value_reads_the_kept_register() {
     let alone = Body {
         targets: Vec::new(),
         effects: vec![Effect::GainLife(you, found)],
+        ..Default::default()
     };
     assert_eq!(
         compile(&alone, &Subtypes::default()).expect_err("refuses"),
