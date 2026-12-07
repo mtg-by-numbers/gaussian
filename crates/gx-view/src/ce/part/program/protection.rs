@@ -1,0 +1,50 @@
+//! Ward, enchant restrictions, hexproof from and protection from (CR 702.21a, 702.5a, 702.11d, 702.16a; 06 "Algorithms").
+//!
+//! A group of `Program`'s methods, assembled into the one trait body by
+//! `part.rs` (`program.rs` explains the scheme). A lane adding a method in this
+//! area adds it here with a neutral default body, plus one forward line in
+//! `part/forward.rs`.
+
+macro_rules! items {
+    () => {
+        /// The program's ward table: costs a ward code holds by index when the
+        /// compact form cannot (CR 702.21a); at most 128 entries.
+        fn ward_costs(&self) -> &[gx_prog::spell::Pips] {
+            &[]
+        }
+        /// Printed ward mana cost of `(card, face)` (CR 702.21a); all zero if none.
+        fn ward_cost(&self, _card: u16, _face: u8) -> gx_prog::spell::Pips {
+            [0; 8]
+        }
+        /// Printed "ward - pay N life" of `(card, face)` (CR 702.21a, 119.4): `N`
+        /// (1 to 15), or `0` when the face has no life ward. The ward code's low
+        /// byte holds it (`WARD_LIFE_BASE`). `0` by default.
+        fn ward_life(&self, _card: u16, _face: u8) -> u8 {
+            0
+        }
+        /// Who must control what the Aura `(card, face)` enchants, relative to its
+        /// controller (`gx_prog::spell::enchant`, CR 702.5a, 303.4a). `ANY` by default.
+        fn enchant_controller(&self, _card: u16, _face: u8) -> u8 {
+            gx_prog::spell::enchant::ANY
+        }
+        /// Whether any Aura has an enchant filter (gates the host re-test).
+        fn has_enchant_filters(&self) -> bool {
+            false
+        }
+        /// The compiled filter the Aura `(card, face)` may enchant beyond types and
+        /// controller (CR 702.5a, 303.4a); `None` by default.
+        fn enchant_filter(&self, _card: u16, _face: u8) -> Option<&gx_prog::filter::Filter> {
+            None
+        }
+        /// Printed "hexproof from" `(colours, types)` masks of `(card, face)` (CR 702.11d).
+        fn hexproof_from(&self, _card: u16, _face: u8) -> (u8, u16) {
+            (0, 0)
+        }
+        /// Printed "protection from" filters of `(card, face)` (CR 702.16a).
+        fn protection_filters(&self, _card: u16, _face: u8) -> &[gx_prog::filter::Filter] {
+            &[]
+        }
+    };
+}
+
+pub(in crate::ce::part) use items;
