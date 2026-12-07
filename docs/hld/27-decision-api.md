@@ -220,8 +220,9 @@ and applied as the amount steps in one transaction; every assignment of the step
 ### Pick lists
 
 A choice over a set of objects is one pick list: the options name the candidates, the answer is the chosen
-set, `min` and `max` are numbers. One optional thing stays a yes or no that names its object (#3116, owner
-12-07). The same holds for modes (`min` to `max` modes, 601.2b), payments (the mana window's sources, then
+set, `min` and `max` are numbers. One optional thing follows SpellBench (owner 12-07): a yes or no that names
+its source object and its purpose (`choose_boolean`), with an optional cost as `optional_cost` and an offered
+cast as `optional_cast`, never a one-option pick list (#3116). The same holds for modes (`min` to `max` modes, 601.2b), payments (the mana window's sources, then
 `DONE` once the locked total is paid, 601.2g), trigger order (one permutation, 603.3b, D15) and "you may"
 over a set ("any number of", 608.2d, 701.21a).
 
@@ -468,9 +469,14 @@ Each is one pull request under 750 changed lines, in order; none adds an event k
 
 </details>
 
+## Decided
+
+- Single "you may" on the wire (owner 12-07: "follow spellbench"): SpellBench's shapes, `choose_boolean`
+  with its `source` and `purpose`, `optional_cost` and `optional_cast`; the gorge codec maps gorge's one-option
+  pick to them.
+
 ## Open questions
 
-- Single "you may" on the wire: yes or no naming its object, or gorge's one-option pick with `min` 0? Recommend yes or no (owner 12-07, #3116); the codec maps gorge's form.
 - Keep the per-blocker "none" substep in the single-question view? Recommend yes: it names its object; only the compared per-creature record goes.
 - Damage division: follow SpellBench's host-divides? Recommend no in engine and contract; elide to the default only in a parity run against a SpellBench host.
 - Rollback: the frame's undo mark always, or the session's store copy? Recommend the mark (D6); keep the copy only for a failed record append.
