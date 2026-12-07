@@ -516,6 +516,9 @@ impl Program for NonDefault {
     fn has_play_permits(&self) -> bool {
         true
     }
+    fn has_retain_mana(&self) -> bool {
+        true
+    }
     fn player_rules(&self, _: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
         &SAMPLE_PLAYER_RULES
     }
@@ -684,6 +687,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.combat_checks(1, 0), &SAMPLE_CHECKS);
     assert!(p.has_player_rules());
     assert!(p.has_play_permits());
+    assert!(p.has_retain_mana());
     assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
     assert!(p.cant_be_countered(1, 0));
     assert!(p.has_class_levels());

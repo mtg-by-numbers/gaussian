@@ -45,6 +45,9 @@ pub mod kind {
     /// The seat may spend mana as though it were mana of any type to cast the
     /// spells [`PlayerRule::filter`] passes, from any zone (CR 609.4b).
     pub const SPEND_ANY_TYPE: u8 = 8;
+    /// The seat's unspent mana of the type [`PlayerRule::n`] names (W U B R G
+    /// as 0 to 4) does not empty as a step or phase ends (CR 500.5, 106.4).
+    pub const RETAIN_MANA: u8 = 9;
 
     /// Whether `k` is one of the three play permissions (CR 601.3) or the
     /// spend-as-any-type rule, which the cast listing reads with them.
@@ -70,7 +73,8 @@ pub mod permit {
 pub struct PlayerRule {
     /// What it grants ([`kind`]).
     pub kind: u8,
-    /// Its count: lands for [`kind::EXTRA_LANDS`], 0 for every other kind.
+    /// Its count: lands for [`kind::EXTRA_LANDS`], the mana type for
+    /// [`kind::RETAIN_MANA`], 0 for every other kind.
     pub n: u8,
     /// The spells it covers ([`kind::FLASH_FOR`]), tested on their printed
     /// characteristics: [`Filter::ANY`] for every other kind.

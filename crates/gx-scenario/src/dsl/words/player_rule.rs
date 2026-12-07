@@ -44,6 +44,10 @@ pub enum RuleWord {
     /// `spend-any-type "FILTER"`: its controller may spend mana as though it
     /// were mana of any type to cast the spells the filter passes (CR 609.4b).
     SpendAnyType(super::ability::FilterWords),
+    /// `retain-mana COLOUR`: its controller's unspent mana of the colour does
+    /// not empty as steps and phases end (CR 500.5, 106.4); the payload is
+    /// the colour's mana type (W U B R G as 0 to 4).
+    RetainMana(u8),
 }
 
 /// What the `player-rule` group's words fill in a `def`.
@@ -97,6 +101,17 @@ fn player_rule(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         "spend-any-type" => {
             RuleWord::SpendAnyType(filter_words(line, &c.string("a spell filter")?)?)
         }
+        "retain-mana" => {
+            let w = c.word("white, blue, black, red or green")?;
+            let ty = ["white", "blue", "black", "red", "green"]
+                .iter()
+                .position(|n| *n == w)
+                .ok_or(Problem {
+                    line,
+                    msg: format!("player-rule retain-mana {w:?}: a colour"),
+                })?;
+            RuleWord::RetainMana(ty as u8)
+        }
         w => return err(line, format!("player-rule {w:?}")),
     };
     d.player_rule.rules.push(rule);
@@ -122,7 +137,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "player-rule",
         parse: player_rule,
-        help: "player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof: a rule of its controller (CR 402.2, 305.2, 601.3e, 702.11c)",
+        help: "player-rule no-max-hand|extra-lands N|flash-for \"FILTER\"|hexproof|retain-mana COLOUR: a rule of its controller (CR 402.2, 305.2, 601.3e, 702.11c)",
     },
     Word {
         name: "cant-be-countered",

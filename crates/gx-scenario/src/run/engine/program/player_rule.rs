@@ -80,6 +80,11 @@ pub(super) fn row(
                 n: 0,
                 filter: words::words_filter(f, zone_bit::STACK, ids, mutation)?,
             },
+            RuleWord::RetainMana(ty) => PlayerRule {
+                kind: kind::RETAIN_MANA,
+                n: *ty,
+                ..PlayerRule::NONE
+            },
             RuleWord::PlayFromGravePerType => PlayerRule {
                 kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
                 ..PlayerRule::NONE

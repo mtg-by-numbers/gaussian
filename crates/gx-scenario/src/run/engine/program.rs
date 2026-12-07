@@ -60,14 +60,13 @@ use gx_prog::player_rule::PlayerRule;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::ReplDef;
+pub use keyword_counters::keyword_counters;
+pub use pips::pips;
+use routine::{regs_of, routine};
 use row::{Row, TriggerWord, row_ops};
 use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
-
-pub use keyword_counters::keyword_counters;
-pub use pips::pips;
-use routine::{regs_of, routine};
 
 /// Ops per scenario spell routine, the terminator included.
 const OPS: usize = 32;
@@ -609,6 +608,9 @@ impl Program for ScenarioProgram {
     }
     fn has_play_permits(&self) -> bool {
         self.has.play_permits && self.has_player_rules()
+    }
+    fn has_retain_mana(&self) -> bool {
+        self.has.retain_mana && self.has_player_rules()
     }
     fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
         self.face_at(card, face)
