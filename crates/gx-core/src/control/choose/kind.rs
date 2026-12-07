@@ -30,6 +30,12 @@ pub const GRAVE_ZONE: u8 = 0x10;
 /// bit alone is the zone's own cards.
 pub const SET_ZONE: u8 = HAND_ZONE | GRAVE_ZONE;
 
+/// An `object::begin` zone word (never a frame's bit): the candidates are the
+/// permanents, the spells on the stack and the objects of the command zone, a
+/// source of damage (CR 120.7, 609.7a). `CHOOSE_OBJS` with the source count
+/// word poses it (`choose/mixed.rs`).
+pub const SOURCE_ZONES: u8 = 0x08;
+
 /// Permanents the chooser controls (CR 701.21).
 pub const PERMANENT: u8 = 1;
 /// Yes or no (an optional action, "you may").

@@ -64,15 +64,17 @@ impl Exec<'_> {
         };
         let seat = Self::seat(g, s & 0xFF, pc, op)?;
         // A count word: up to `n` permanents, `mixed::PLAIN` (module docs).
-        let (plain, max) = match (s >> 8) as u8 {
-            0 => (0, u8::MAX),
-            n => (mixed::PLAIN, n),
+        // A source of damage is exactly one pick (CR 609.7a).
+        let (plain, min, max) = match (s >> 8) as u8 {
+            0 => (0, 0, u8::MAX),
+            mixed::SOURCE_WORD => (mixed::SOURCE, 1, 1),
+            n => (mixed::PLAIN, 0, n),
         };
         Err(ExecError::Choose {
             pc: pc.wrapping_add(1),
             kind: kind::OBJECT | MIXED | plain,
             seat,
-            min: 0,
+            min,
             max,
             reg,
         })
@@ -101,14 +103,15 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     else {
         return Err(exec_error(e, last));
     };
-    let Some((filter, source, ctl, x)) = super::posed_filter(cx, f, last, Opcode::ChooseObjs)
+    let Some((filter, source_obj, ctl, x)) = super::posed_filter(cx, f, last, Opcode::ChooseObjs)
     else {
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let plain = kind & mixed::PLAIN != 0;
+    let source = kind & mixed::SOURCE != 0;
     let spec = Spec {
-        kind: kind & !mixed::PLAIN,
+        kind: kind & !(mixed::PLAIN | mixed::SOURCE),
         seat,
         min,
         max,
@@ -120,10 +123,12 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     crate::control::resolve::put_set(cx, f.at, mixed::SET_REG, None)?;
     // CR 608.2d: a plain choice offers every permanent that passes the
     // filter, whoever controls it, and no seat.
-    if plain {
-        crate::control::choose::object::begin(cx, frame, seat, &filter, (source, x), ctl, 0)?;
+    if source {
+        mixed::begin_source(cx, frame, seat, &filter, (source_obj, x), ctl)?;
+    } else if plain {
+        crate::control::choose::object::begin(cx, frame, seat, &filter, (source_obj, x), ctl, 0)?;
     } else {
-        mixed::begin(cx, frame, seat, &filter, (source, x), ctl)?;
+        mixed::begin(cx, frame, seat, &filter, (source_obj, x), ctl)?;
     }
     Ok(Flow::Continue)
 }

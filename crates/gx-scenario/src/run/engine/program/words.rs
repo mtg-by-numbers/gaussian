@@ -385,6 +385,8 @@ pub(super) fn words_filter(
     // A zone word of the filter overrides the routine's zone (CR 109.2a).
     let z = match fw.zone {
         0 if m == Mutation::UnzonedFilterAnyZone => 0,
+        // `in-any-zone`: no zone literal (a source of damage, CR 120.7).
+        u8::MAX => 0,
         w if w != 0 && m != Mutation::FilterZoneWordIgnored => w,
         _ => zone,
     };
