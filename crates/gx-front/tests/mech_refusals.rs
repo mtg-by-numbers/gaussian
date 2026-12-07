@@ -8,6 +8,7 @@
 gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
+use gx_front::ir::filter::Filter;
 use gx_front::ir::keyword::{Hosts, Keyword};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, mech};
@@ -178,5 +179,20 @@ fn enchant_any_permanent_and_non_empty_any_of_still_lower() {
             types,
             controller: None,
         })))) if types != 0
+    ));
+}
+
+/// CR 702.5a, 303.4a: a restriction the host types and controller cannot
+/// carry ("enchant tapped creature") lowers to the one filter the Aura's
+/// target and attachment test share (D-FILT-1).
+#[test]
+fn enchant_tapped_creature_lowers_to_the_enchant_filter() {
+    let tapped = json(
+        r#"{"kind":"Enchant","args":{"hosts":{"Permanents":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Tapped"}]}}}}"#,
+    );
+    assert!(matches!(
+        mech::ability(&tapped),
+        Some(Ok(Ability::Keyword(Keyword::EnchantWhere(f))))
+            if matches!(*f, Filter::AllOf(ref v) if v.contains(&Filter::Tapped))
     ));
 }

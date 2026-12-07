@@ -228,8 +228,7 @@ impl Program for RealBook {
             .or_else(|| effects::part(&self.rows, routine, part))
     }
     fn spell(&self, card: u16, f: u8) -> Option<Spell<'_>> {
-        let card = self.dfc.row_of(card, f);
-        self.spell_row(card)
+        self.spell_row(self.dfc.row_of(card, f))
     }
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         (routine < statics::BASE)
@@ -237,8 +236,7 @@ impl Program for RealBook {
             .flatten()
     }
     fn ability(&self, card: u16, f: u8, i: u8) -> Option<Ability<'_>> {
-        let card = self.dfc.row_of(card, f);
-        self.ability_printed(card, i)
+        self.ability_printed(self.dfc.row_of(card, f), i)
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let (card, i) = trig::printed_ability(routine)?;
@@ -267,12 +265,10 @@ impl Program for RealBook {
         self.class.any()
     }
     fn static_min_level(&self, card: u16, f: u8, i: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        self.class.static_min(card, i)
+        self.class.static_min(self.dfc.row_of(card, f), i)
     }
     fn trigger_min_level(&self, card: u16, f: u8, i: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        self.class.trigger_min(card, i)
+        self.class.trigger_min(self.dfc.row_of(card, f), i)
     }
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
         trig::printed_ability(routine).map_or((0, 0), |(c, i)| self.class.ability_req(c, i))
@@ -318,20 +314,22 @@ impl Program for RealBook {
         self.mech.ward_costs()
     }
     fn ward_cost(&self, card: u16, f: u8) -> gx_prog::spell::Pips {
-        let card = self.dfc.row_of(card, f);
-        mech::ward_cost(&self.rows, card)
+        mech::ward_cost(&self.rows, self.dfc.row_of(card, f))
     }
     fn ward_life(&self, card: u16, f: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        mech::ward_life(&self.rows, card)
+        mech::ward_life(&self.rows, self.dfc.row_of(card, f))
     }
     fn hexproof_from(&self, card: u16, f: u8) -> (u8, u16) {
-        let card = self.dfc.row_of(card, f);
-        mech::hexproof_from(&self.rows, card)
+        mech::hexproof_from(&self.rows, self.dfc.row_of(card, f))
     }
     fn enchant_controller(&self, card: u16, f: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        mech::enchant_controller(&self.rows, card)
+        mech::enchant_controller(&self.rows, self.dfc.row_of(card, f))
+    }
+    fn enchant_filter(&self, card: u16, f: u8) -> Option<&gx_prog::filter::Filter> {
+        mech::enchant_filter(&self.rows, self.dfc.row_of(card, f))
+    }
+    fn has_enchant_filters(&self) -> bool {
+        self.mech.enchant_filters()
     }
     fn has_rebound(&self) -> bool {
         self.mech.rebound()
@@ -340,8 +338,7 @@ impl Program for RealBook {
         mech::rebound(&self.rows, self.dfc.row_of(card, f))
     }
     fn protection_filters(&self, card: u16, f: u8) -> &[gx_prog::filter::Filter] {
-        let card = self.dfc.row_of(card, f);
-        protection::filters(&self.rows, card)
+        protection::filters(&self.rows, self.dfc.row_of(card, f))
     }
     fn trigger(&self, card: u16, f: u8, i: u8) -> Option<Trigger<'_>> {
         let card = self.dfc.row_of(card, f);

@@ -249,6 +249,9 @@ pub struct Row {
     /// (CR 702.16a), served by `Program::protection_filters`; at most
     /// [`crate::mech::MAX_PROTECTION_FILTERS`].
     pub protection_filters: Vec<gx_prog::filter::Filter>,
+    /// The compiled filter of an Aura's `Keyword::EnchantWhere` (CR 702.5a),
+    /// served by `Program::enchant_filter`: its spell's target and what it may enchant.
+    pub enchant_filter: Option<gx_prog::filter::Filter>,
     /// How it enters the battlefield (CR 614.1c; [`crate::enter`]).
     pub enter: crate::enter::Rows,
     /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).

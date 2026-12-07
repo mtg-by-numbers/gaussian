@@ -316,6 +316,12 @@ macro_rules! forward_program {
         fn enchant_controller(&$s, card: u16, face: u8) -> u8 {
             $inner.enchant_controller(card, face)
         }
+        fn has_enchant_filters(&$s) -> bool {
+            $inner.has_enchant_filters()
+        }
+        fn enchant_filter(&$s, card: u16, face: u8) -> Option<&gx_prog::filter::Filter> {
+            $inner.enchant_filter(card, face)
+        }
         fn hexproof_from(&$s, card: u16, face: u8) -> (u8, u16) {
             $inner.hexproof_from(card, face)
         }

@@ -221,6 +221,8 @@ impl Program for OracleBook {
         fn ward_costs(&self) -> &[Pips];
         fn ward_cost(&self, card: u16, face: u8) -> Pips;
         fn enchant_controller(&self, card: u16, face: u8) -> u8;
+        fn has_enchant_filters(&self) -> bool;
+        fn enchant_filter(&self, card: u16, face: u8) -> Option<&Filter>;
         fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16);
         fn protection_filters(&self, card: u16, face: u8) -> &[Filter];
         fn trigger_batch(&self, routine: u16) -> bool;

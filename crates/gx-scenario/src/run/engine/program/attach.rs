@@ -176,3 +176,21 @@ pub(super) fn enchant_controller(target: Option<&Target>, mutation: Mutation) ->
         _ => enchant::ANY,
     }
 }
+
+/// What an Aura may enchant beyond its card types, read off its spell
+/// target's filter (`Program::enchant_filter`, CR 702.5a, 303.4a: "enchant
+/// tapped creature"); none when the target adds nothing, and under
+/// `AuraHostControllerIgnored` (which drops the controller clause it reads).
+pub(super) fn enchant_filter(
+    target: Option<&Target>,
+    mutation: Mutation,
+) -> Option<&gx_prog::filter::Filter> {
+    if mutation
+        == Mutation::Attach(crate::run::engine::mutant::attach::M::AuraHostControllerIgnored)
+    {
+        return None;
+    }
+    target
+        .map(|t| &t.filter)
+        .filter(|f| **f != gx_prog::filter::Filter::ANY)
+}

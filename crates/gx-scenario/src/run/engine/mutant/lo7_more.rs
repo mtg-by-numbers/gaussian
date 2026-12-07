@@ -12,6 +12,8 @@ group! {
     EquipmentCreatureEquips,
     /// An Equipment that becomes a creature stays attached (CR 301.5c).
     EquipmentCreatureStays,
+    /// An Aura stays on a host its enchant filter no longer matches (CR 704.5m).
+    AuraEnchantFilterIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -19,6 +21,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AuraCreatureEnchants, "aura-creature-enchants"),
     (M::EquipmentCreatureEquips, "equipment-creature-equips"),
     (M::EquipmentCreatureStays, "equipment-creature-stays"),
+    (M::AuraEnchantFilterIgnored, "enchant-filter-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -42,6 +45,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["301.5c"],
         &["an-equipment-that-becomes-a-creature-falls-off"],
     ),
+    (
+        M::AuraEnchantFilterIgnored,
+        &["704.5m"],
+        &["an-aura-enchants-only-a-tapped-creature-and-falls-off-when-it-untaps"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -49,4 +57,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraCreatureEnchants, "gx-view::sba_cand::attach"),
     (M::EquipmentCreatureEquips, "gx-view::sba_cand::attach"),
     (M::EquipmentCreatureStays, "gx-view::sba_cand::attach"),
+    (M::AuraEnchantFilterIgnored, "gx-view::sba_cand::attach"),
 ];
