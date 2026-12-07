@@ -49,7 +49,7 @@ fn row_of(a: Value, op: Cmp, b: Value) -> Result<gx_prog::spell::Cond, String> {
                     Effect::Intervening(Cond::Compare(a, op, b)),
                     Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
                 ],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()

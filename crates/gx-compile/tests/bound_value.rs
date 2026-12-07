@@ -37,7 +37,7 @@ fn bound_value_computes_once_and_reuses_register() {
             },
             Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Bound(0)),
         ],
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let want = assemble_text(
@@ -56,7 +56,7 @@ fn bound_constant_loads_into_register_and_unbound_refuses() {
             Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Bound(1)),
             Effect::LoseLife(PlayerSet::One(PlayerRef::You), Value::Bound(1)),
         ],
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&ok, &Subtypes::default()).expect("compiles");
     let want =
@@ -70,7 +70,7 @@ fn bound_constant_loads_into_register_and_unbound_refuses() {
             PlayerSet::One(PlayerRef::You),
             Value::Bound(7),
         )],
-        divided: None,
+        ..Default::default()
     };
     assert_eq!(
         compile(&bad, &Subtypes::default()).err().as_deref(),

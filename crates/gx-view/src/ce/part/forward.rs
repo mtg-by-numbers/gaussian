@@ -271,6 +271,9 @@ macro_rules! forward_program {
         fn has_play_permits(&$s) -> bool {
             $inner.has_play_permits()
         }
+        fn has_retain_mana(&$s) -> bool {
+            $inner.has_retain_mana()
+        }
         fn player_rules(&$s, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {
             $inner.player_rules(card, face)
         }

@@ -54,7 +54,7 @@ fn activated(p: CostPart) -> Card {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![gain()],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()
@@ -74,7 +74,7 @@ fn payment(p: CostPart) -> Body {
                 otherwise: Vec::new(),
             },
         ],
-        divided: None,
+        ..Default::default()
     }
 }
 

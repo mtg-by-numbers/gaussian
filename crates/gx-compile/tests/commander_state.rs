@@ -39,7 +39,7 @@ fn target_row(filter: Filter) -> layout::Row {
                 filter,
             }],
             effects: vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     };

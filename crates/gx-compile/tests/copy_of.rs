@@ -32,7 +32,7 @@ fn spell(changes: Vec<Change>) -> Card {
                 changes,
                 on: Recipient::Target(0),
             })],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }

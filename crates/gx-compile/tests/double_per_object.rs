@@ -24,7 +24,7 @@ fn spell(on: Recipient) -> Card {
                 changes: vec![Change::Double],
                 on,
             })],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }

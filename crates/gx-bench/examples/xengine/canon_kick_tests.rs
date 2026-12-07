@@ -5,7 +5,7 @@
 
 use gx_core::control::{DecisionKind, Outcome, Topic};
 use gx_core::legal::operand::{Action, decode};
-use gx_oracle::canon::{FLAG_KICKED, act, kind, unpack};
+use gx_oracle::canon::{FLAG_KICKED, act, kind, pack, seat_ref, unpack};
 use gx_oracle::trace::{Record, parse_line, parse_options_into};
 use gx_prog::casting::{Casting, flag};
 use gx_state::event::EmitStore;
@@ -164,6 +164,78 @@ fn with_the_listing_off_no_kicked_cast_is_listed() {
     let sets = priority_options(&trace);
     assert!(sets.iter().flatten().any(|&c| unpack(c).act == act::CAST));
     assert!(!sets.iter().flatten().any(|&c| kicked(c)), "{trace}");
+}
+
+/// Whether native code `c` casts card 4 from a hand.
+fn cast_of_card4<P: gx_view::ce::part::Program>(
+    s: &mut crate::canon_adapter::CanonSession<'_, P>,
+    c: u32,
+) -> bool {
+    matches!(decode(c), Action::Cast { slot, .. }
+        if EmitStore::regions(s.g).slots[usize::from(slot)].card == 4)
+}
+
+/// `Part of #3180` (CR 601.2b, 702.174a): the gift promise asked as a spell is
+/// cast is one CHOOSE: DECLINE for "promise nothing" and one TARGET of the
+/// opponent's seat per opponent still in the game, the reference engine's
+/// decline plus one option per opponent. It is no unencodable cast announce.
+#[test]
+fn the_gift_promise_is_decline_and_one_target_per_opponent() {
+    let mut book = DivBook::build(0, false);
+    book.gift = true;
+    with_session(&book, |sess, o| {
+        let d = advance_to(sess, o, |s, d| {
+            if d.kind != DecisionKind::Priority {
+                return false;
+            }
+            let mut buf = [0u32; 1024];
+            let n = s.list_codes(d, &mut buf);
+            (0..n).any(|i| cast_of_card4(s, buf[i]))
+        });
+        let mut buf = [0u32; 1024];
+        let n = sess.list_codes(&d, &mut buf);
+        let i = (0..n)
+            .find(|&i| cast_of_card4(sess, buf[i]))
+            .expect("a cast of card 4") as u16;
+        let Outcome::Decision(ask) = sess.apply_native(&d, i).expect("begin the cast") else {
+            panic!("no gift ask")
+        };
+        assert_eq!(ask.topic, Topic::Announce);
+        let caster = ask.answerer;
+        sess.handle_choose(ask).expect("gift ask");
+        assert!(!sess.stopped, "no stop: {}", sess.out.trace);
+        let k = sess
+            .out
+            .trace
+            .lines()
+            .filter_map(|l| match parse_line(l) {
+                Ok(Record::Decision(r)) if r.kind == kind::CHOOSE => Some(r.k),
+                _ => None,
+            })
+            .next_back()
+            .expect("a CHOOSE is posed");
+        let mut buf = [0u64; 16];
+        let opts = sess
+            .out
+            .trace
+            .lines()
+            .find_map(|l| match parse_line(l) {
+                Ok(Record::OptionsRaw { k: rk, raw, .. }) if rk == k => {
+                    let n = parse_options_into(raw, &mut buf).expect("options");
+                    Some(buf[..n].to_vec())
+                }
+                _ => None,
+            })
+            .expect("the options of the gift ask");
+        let mut want = vec![pack(act::DECLINE, 0, 0, 0, 0)];
+        want.extend(
+            (0..4u8)
+                .filter(|&s| s != caster)
+                .map(|s| pack(act::TARGET, 0, seat_ref(s), 0, 0)),
+        );
+        want.sort_unstable();
+        assert_eq!(opts, want, "decline and one target per opponent");
+    });
 }
 
 #[test]

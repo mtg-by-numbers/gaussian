@@ -258,6 +258,7 @@ fn clause(
     spell: &mut Use,
     ability: &mut Use,
     subtype: &mut Option<String>,
+    ability_sub: &mut Option<String>,
 ) -> Result<(), Refusal> {
     let Some([(k, a)]) = c.obj() else {
         return Err(shape("mana restriction"));
@@ -277,6 +278,18 @@ fn clause(
             }
             None => (&mut *spell, filter_use(a)?),
         },
+        // "activate an ability of an Angel" (CR 205.3, 106.6): the source's
+        // subtype, valid only beside the same subtype's spells (`restriction`).
+        "ActivateAbility" if kind(field(a, "sources")) == Some("Subtype") => {
+            let Some(name) = args(field(a, "sources")).str() else {
+                return Err(shape("mana restriction filter"));
+            };
+            if ability_sub.is_some() {
+                return Err(shape("mana restriction"));
+            }
+            *ability_sub = Some(name.to_owned());
+            return Ok(());
+        }
         "ActivateAbility" => (&mut *ability, filter_use(field(a, "sources"))?),
         "Persists" => return Err(shape("mana persists")),
         "WhenSpent" | "SpentOn" | "SpentGives" => return Err(shape("mana when spent")),
@@ -323,19 +336,26 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         return None;
     }
     let (mut spell, mut ability) = (Use::None, Use::None);
-    let mut subtype = None;
+    let (mut subtype, mut ability_sub) = (None, None);
     let clauses = match r.get("Either").and_then(Value::arr) {
         Some(cs) => cs,
         None => std::slice::from_ref(r),
     };
     let lowered = clauses
         .iter()
-        .try_for_each(|c| clause(c, &mut spell, &mut ability, &mut subtype))
+        .try_for_each(|c| clause(c, &mut spell, &mut ability, &mut subtype, &mut ability_sub))
         .and_then(|()| mana_of(field(a, "mana"), subtype.is_some()))
         .and_then(|mana| {
             // A subtype class and an ability class are two restrictions: the
             // compiled unit's one class word cannot carry both (CR 106.6a).
             if subtype.is_some() && ability != Use::None {
+                return Err(shape("mana restriction"));
+            }
+            // An ability of a subtype's sources goes with the spells of that
+            // same subtype alone: any spell of it, no other use (CR 106.6).
+            if ability_sub.is_some()
+                && (ability_sub != subtype || spell != Use::Any || ability != Use::None)
+            {
                 return Err(shape("mana restriction"));
             }
             // Nothing allowed is mana no spell or ability could use.
@@ -347,6 +367,7 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
                 spell,
                 ability,
                 spell_subtype: subtype,
+                ability_subtype: ability_sub,
             })))
         });
     Some(lowered)
