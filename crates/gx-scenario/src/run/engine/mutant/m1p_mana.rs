@@ -39,6 +39,10 @@ group! {
     /// is put (wrong, CR 107.1c). Toggle `pay-any-zero-triggers` in
     /// `gx-compile::routine::pay_any`.
     PayAnyZeroTriggers,
+    /// A real card's coloured, restricted mana carries no restriction, so a
+    /// {R} for creature spells pays an instant (wrong, CR 106.6). Toggle
+    /// `mana-restriction-ignored` in `gx-compile::routine::mana`.
+    ColouredManaPaysAnySpell,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -95,6 +99,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.1c"],
         &["a-real-payment-of-any-amount-feeds-its-reflexive-trigger"],
     ),
+    (
+        M::ColouredManaPaysAnySpell,
+        &["106.6"],
+        &["a-real-red-mana-pays-only-a-creature-spell"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -112,6 +121,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RetainManaIgnored, "gx-core::control::step::pool"),
     (M::PayAnyOffersNone, "gx-core::exec::pay"),
     (M::PayAnyZeroTriggers, "gx-compile::routine::pay_any"),
+    (M::ColouredManaPaysAnySpell, "gx-compile::routine::mana"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -121,6 +131,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::DragonManaPaysAnyDragonSpell | M::SubtypeManaPaysNoAbility => None,
         M::AnyColourManaWhiteOnly => Some("mana-any-colour-first-only"),
         M::PayAnyZeroTriggers => Some("pay-any-zero-triggers"),
+        M::ColouredManaPaysAnySpell => Some("mana-restriction-ignored"),
         M::PotentialCountsOne | M::RetainManaIgnored | M::PayAnyOffersNone => None,
     }
 }
