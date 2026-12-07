@@ -1,0 +1,43 @@
+# Mana may be restricted to one subtype's spells and its sources' abilities:
+# "{T}: add {W}. Spend this mana only to cast an Angel spell or activate an
+# ability of an Angel" pays an Angel spell and an ability of a permanent that
+# is an Angel (CR 106.6, 205.3), and neither a spell nor a source without the
+# subtype: the {W} in the pool pays the Angel artifact's {1} ability, not
+# another artifact's.
+scenario mana-spent-on-a-subtype-spell-or-its-sources-ability
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag cast mana
+def "Halo Spring" artifact spend-only-subtype-ability "Angel"
+def "Dawn Herald" creature 1/1 cost {1} subtype Angel
+def "Moss Hound" creature 1/1 cost {1} subtype Hound
+def "Tin Canon" artifact activated {1} "GAIN_LIFE ctx.controller, #1; RET"
+def "Gilt Idol" artifact subtype Angel activated {1} "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Dawn Herald" as @angel
+card p1 hand "Moss Hound" as @hound
+card p1 battlefield "Halo Spring" as @spring
+card p1 battlefield "Tin Canon" as @canon
+card p1 battlefield "Gilt Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The spring's unit pays a spell of the subtype, not one without it.
+[expect]
+castable @angel
+not-castable @hound
+
+# The {W} in the pool pays the Angel source's ability and no other's.
+[actions]
+p1 activate @spring
+
+[expect]
+tapped @spring
+pool p1 1
+offered activate @idol 0
+not-offered activate @canon

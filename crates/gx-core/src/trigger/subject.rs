@@ -29,6 +29,23 @@ pub(super) fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: boo
     })
 }
 
+/// The object a step entry's pending record names for "that creature" (CR 303.4,
+/// 603.2): what its source is attached to, as the row about "the upkeep of
+/// enchanted creature's controller" reads it; `0` when the source is attached to
+/// nothing live. Only a [`gx_view::trig_index::flags::GROUP`] entry pays for it.
+#[cold]
+#[inline(never)]
+pub(super) fn step_host<G: EmitStore + ?Sized>(
+    g: &mut G,
+    e: &gx_state::store::d08_triggers::TrigEntry,
+) -> u32 {
+    // Engine point (CR 303.4, 603.2): the group names the Aura itself, not its host.
+    if gx_state::mutant::on("step-group-names-source") {
+        return e.source;
+    }
+    super::attached_of(g.regions().slots, e.source)
+}
+
 /// The object an event names, from the row alone (CR 603.2): the object that
 /// moved, was tapped, attacked, blocked, became cast, changed face, or
 /// attached/unattached; `DamageDealt`'s recipient when it is an object, not a

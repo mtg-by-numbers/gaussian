@@ -6,7 +6,8 @@
 //! (`class`, 1 to 63); a lone spell subtype (`ManaMore::spell_subtype`) is
 //! numbered by the program's subtype table (`Subtypes::mana_class`), class
 //! `64 + k` for its place in the program's `mana_subtypes` list (a creature
-//! spell of the subtype, `spell` `Use::Creature`, is its own place). The
+//! spell of the subtype, `spell` `Use::Creature`, is its own place; so is one
+//! that also pays the abilities of the subtype's sources, `ability_subtype`). The
 //! routine's constants are the `adds` pairs (type and amount, always class
 //! 0, as `gx-bench` `real.rs` words them) and then the raw `words`, whose
 //! first index is the final count of `adds`, known only when
@@ -36,12 +37,17 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     // express both (CR 106.6a), so refuse instead of silently dropping either;
     // `None`/`None` with no subtype cannot compile to unrestricted class 0.
     use gx_ir::mana::Use;
+    if x.ability_subtype.is_some() && x.ability_subtype != x.spell_subtype {
+        return Err("compile:mana ability subtype".into());
+    }
     if x.spell_subtype.is_some() {
         if x.ability != Use::None {
             return Err("compile:mana subtype with ability".into());
         }
         // Any spell of the subtype, or a creature spell of it (CR 205.3).
-        if !matches!(x.spell, Use::Any | Use::Creature) {
+        if !matches!(x.spell, Use::Any | Use::Creature)
+            || (x.ability_subtype.is_some() && x.spell != Use::Any)
+        {
             return Err("compile:mana subtype with spell type".into());
         }
     } else if x.spell == Use::None && x.ability == Use::None {
@@ -54,7 +60,9 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     }
     let class = match &x.spell_subtype {
         _ if crate::toggle::on("mana-restriction-ignored") => 0,
-        Some(name) => t.st.mana_class(name, x.spell == Use::Creature)?,
+        Some(name) => {
+            t.st.mana_class(name, x.spell == Use::Creature, x.ability_subtype.is_some())?
+        }
         None => x.class(),
     };
     for &(m, n) in &x.mana {

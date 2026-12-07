@@ -480,19 +480,18 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// Whether any face carries a player rule
-    /// ([`player_rules`](Self::player_rules)): a fact of the program, so the
-    /// readers (maximum hand size, the land limit, cast timing, player
-    /// hexproof) read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c). False by default.
+    /// Whether any face carries a player rule ([`player_rules`](Self::player_rules)):
+    /// the readers read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c). False by default.
     fn has_player_rules(&self) -> bool {
         false
     }
-    /// Whether any face carries a play permission, a player rule of kind
-    /// `PLAY_FROM_TOP`, `CAST_FROM_HAND_FREE` or `PLAY_FROM_GRAVE_PER_TYPE`
-    /// (CR 601.3): a fact of the program, so a program with none pays one
-    /// flag test in the cast listing and never walks the battlefield for
-    /// them. False by default.
+    /// Whether any face carries a play permission player rule (CR 601.3): a
+    /// program with none pays one flag test in the cast listing. False by default.
     fn has_play_permits(&self) -> bool {
+        false
+    }
+    /// Whether any face has a retained-mana rule (CR 500.5). False by default.
+    fn has_retain_mana(&self) -> bool {
         false
     }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,

@@ -18,6 +18,8 @@ pub(super) struct Has {
     pub(super) player_rules: bool,
     /// Any def's play permission (`Program::has_play_permits`, CR 601.3).
     pub(super) play_permits: bool,
+    /// Any def's retained-mana rule (`Program::has_retain_mana`, CR 500.5).
+    pub(super) retain_mana: bool,
     pub(super) cost_mods: bool,
     pub(super) casting: bool,
     pub(super) entries: bool,
@@ -58,6 +60,11 @@ impl ScenarioProgram {
                 r.player_rules
                     .iter()
                     .any(|p| gx_prog::player_rule::kind::is_permit(p.kind))
+            }),
+            retain_mana: any(|r| {
+                r.player_rules
+                    .iter()
+                    .any(|p| p.kind == gx_prog::player_rule::kind::RETAIN_MANA)
             }),
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),

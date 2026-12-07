@@ -25,6 +25,15 @@ group! {
     /// Mana of any type pays only the types of the cost (CR 609.4b). Engine
     /// point `permit-any-mana-ignored`.
     AnyManaIgnored,
+    /// A creature spell cast from the top gains the permission's haste whether
+    /// or not the permission that offered the cast grants it (CR 611.2c).
+    /// Engine point `top-grant-ignores-mode` in
+    /// `gx-core::control::cast::origin::top_permit::grant`.
+    TopGrantIgnoresMode,
+    /// The haste a top cast was granted is not read, so the permanent is
+    /// summoning sick (CR 611.2c). Engine point `top-haste-ignored` in
+    /// `gx-core::control::cast::origin::top_permit::grant`.
+    TopHasteIgnored,
     /// A cast from the top under an any-type permission is listed without its
     /// hybrid and Phyrexian symbols (CR 609.4b, 107.4e). Engine point
     /// `permit-top-skips-flex`.
@@ -38,6 +47,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FreeKeepsCost, "permit-free-keeps-cost"),
     (M::GraveTypeUnspent, "permit-grave-type-unspent"),
     (M::AnyManaIgnored, "permit-any-mana-ignored"),
+    (M::TopGrantIgnoresMode, "top-grant-ignores-mode"),
+    (M::TopHasteIgnored, "top-haste-ignored"),
     (M::TopSkipsFlex, "permit-top-skips-flex"),
 ];
 
@@ -74,6 +85,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["spend-mana-of-any-type-on-spells-cast-from-the-top"],
     ),
     (
+        M::TopGrantIgnoresMode,
+        &["400.7"],
+        &["a-spell-cast-from-the-top-gains-haste-until-end-of-turn"],
+    ),
+    (
+        M::TopHasteIgnored,
+        &["400.7"],
+        &["a-spell-cast-from-the-top-gains-haste-until-end-of-turn"],
+    ),
+    (
         M::TopSkipsFlex,
         &["609.4b"],
         &["a-hybrid-symbol-is-still-paid-with-mana-of-any-type-from-the-top"],
@@ -87,6 +108,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FreeKeepsCost, "gx-core::control::cast::origin"),
     (M::GraveTypeUnspent, "gx-core::control::cast::origin"),
     (M::AnyManaIgnored, "gx-core::control::cast::origin"),
+    (M::TopGrantIgnoresMode, "gx-core::control::cast::origin"),
+    (M::TopHasteIgnored, "gx-core::control::cast::origin"),
     (M::TopSkipsFlex, "gx-core::control::cast::origin"),
 ];
 

@@ -25,6 +25,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter as PartFilter, Op, Part, Program, Static, attach, layer};
 use gx_view::derive::PullCx;
 
@@ -130,8 +131,11 @@ impl Program for Book {
         None
     }
 
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
 }
 
