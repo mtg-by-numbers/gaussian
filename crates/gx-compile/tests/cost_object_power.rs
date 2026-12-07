@@ -68,6 +68,7 @@ fn token_body(o: ObjRef, p: Prop) -> Body {
             who: PlayerRef::You,
             face: TokenFace::default(),
         }))],
+        divided: None,
     }
 }
 
@@ -76,6 +77,7 @@ fn gain(n: Value) -> Body {
     Body {
         targets: Vec::new(),
         effects: vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), n)],
+        divided: None,
     }
 }
 

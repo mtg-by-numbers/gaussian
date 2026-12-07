@@ -19,6 +19,10 @@
 //! - [`CREATURE_LEFT_BATTLEFIELD`] (9): the same departure of a permanent
 //!   that was a creature there, by its pre-batch types (CR 400.7, 608.2h):
 //!   "a creature you controlled left the battlefield this turn".
+//! - [`CREATURE_DIED_CONTROLLED`] (10): a creature that dies (as for
+//!   `CREATURES_DIED`) counts once for the seat that controlled it on the
+//!   battlefield, not its owner (CR 700.4, 608.2h): "a creature died under your
+//!   control this turn".
 //!
 //! Cost: a batch with no `ZoneMove` pays one kind test per row; a batch whose
 //! moves neither die nor enter pays a slot lookup per move. `chars` is pulled
@@ -47,6 +51,12 @@ pub(crate) const CREATURE_LEFT_BATTLEFIELD: usize = tally::FIRST + 1;
 const _: () =
     assert!(CREATURE_LEFT_BATTLEFIELD == gx_prog::spell::tally::CREATURE_LEFT_BATTLEFIELD as usize);
 
+/// Creatures that died under a seat's control this turn: the row's third open
+/// id (`gx_prog::spell::tally::CREATURE_DIED_CONTROLLED`).
+pub(crate) const CREATURE_DIED_CONTROLLED: usize = tally::FIRST + 2;
+const _: () =
+    assert!(CREATURE_DIED_CONTROLLED == gx_prog::spell::tally::CREATURE_DIED_CONTROLLED as usize);
+
 /// Seats a tally row can name (the largest store layout's).
 const SEATS: usize = 8;
 /// Words of the entering-row bit set, one bit per batch row.
@@ -58,6 +68,7 @@ const WORDS: usize = MAX_ROWS.div_ceil(64);
 #[derive(Clone, Copy)]
 pub(super) struct Pre {
     died: [u16; SEATS],
+    died_ctl: [u16; SEATS],
     left: [u16; SEATS],
     creature_left: [u16; SEATS],
     enter: [u64; WORDS],
@@ -68,6 +79,7 @@ impl Pre {
     /// No tally to write.
     pub(super) const NONE: Self = Self {
         died: [0; SEATS],
+        died_ctl: [0; SEATS],
         left: [0; SEATS],
         creature_left: [0; SEATS],
         enter: [0; WORDS],
@@ -147,12 +159,20 @@ where
                     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
                     pulled = true;
                 }
-                let t = chars::get(&d.view(), usize::from(si)).map_or(0, |e| chars::types(&e));
-                if t & CREATURE != 0
-                    && let Some(c) = pre.died.get_mut(usize::from(owner))
-                {
-                    *c = c.saturating_add(1);
-                    pre.any = true;
+                let e = chars::get(&d.view(), usize::from(si));
+                if e.as_ref().is_some_and(|e| chars::types(e) & CREATURE != 0) {
+                    if let Some(c) = pre.died.get_mut(usize::from(owner)) {
+                        *c = c.saturating_add(1);
+                        pre.any = true;
+                    }
+                    // CR 700.4: it died under its controller's control there
+                    // (CR 608.2h: last known). Engine point: never tallied.
+                    let by = e.as_ref().map(|e| usize::from(e.controller()));
+                    if !gx_state::mutant::on("creature-died-controlled-untallied")
+                        && let Some(c) = by.and_then(|c| pre.died_ctl.get_mut(c))
+                    {
+                        *c = c.saturating_add(1);
+                    }
                 }
             }
             _ => {}
@@ -202,8 +222,10 @@ where
     let mut k = rows.len();
     for (s, ((&died, &came), &left)) in pre.died.iter().zip(&entered).zip(&pre.left).enumerate() {
         let creature_left = pre.creature_left.get(s).copied().unwrap_or(0);
+        let died_ctl = pre.died_ctl.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
+            (CREATURE_DIED_CONTROLLED, died_ctl),
             (tally::NONLAND_ENTERED, came),
             (LEFT_BATTLEFIELD, left),
             (CREATURE_LEFT_BATTLEFIELD, creature_left),

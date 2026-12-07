@@ -16,6 +16,22 @@ use gx_view::ce::part::{
 const PART: &str = include_str!("../src/ce/part.rs");
 const FORWARD: &str = include_str!("../src/ce/part/forward.rs");
 
+/// The per-area groups the trait body is assembled from: each is one file under
+/// `part/program/` holding a `macro_rules! items` the trait body invokes as
+/// `program::<name>::items!();`.
+const GROUPS: &[(&str, &str)] = &[
+    ("levels", include_str!("../src/ce/part/program/levels.rs")),
+    (
+        "protection",
+        include_str!("../src/ce/part/program/protection.rs"),
+    ),
+    ("repl", include_str!("../src/ce/part/program/repl.rs")),
+    (
+        "counters",
+        include_str!("../src/ce/part/program/counters.rs"),
+    ),
+];
+
 /// The only `Program` methods allowed to omit a default body. Every other
 /// method must have a neutral default so existing implementors need no edits.
 const REQUIRED_METHODS: &[&str] = &["face"];
@@ -135,9 +151,49 @@ fn block_methods<'a>(src: &'a str, head: &str) -> Vec<(String, Option<&'a str>)>
     out
 }
 
+/// Every method of the trait: part.rs's own block plus each group's `items` macro.
+fn trait_methods() -> Vec<(String, Option<&'static str>)> {
+    let mut all = block_methods(PART, "pub trait Program {");
+    for (name, src) in GROUPS {
+        let start = src
+            .find("macro_rules! items {")
+            .unwrap_or_else(|| panic!("group {name} has no `macro_rules! items`"));
+        all.extend(block_methods(&src[start..], "() => {"));
+    }
+    all
+}
+
+#[test]
+fn groups_are_invoked_once_each_and_names_are_unique() {
+    let start = PART.find("pub trait Program {").expect("the trait");
+    let invoked: Vec<&str> = PART[start..]
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix("program::")?
+                .strip_suffix("::items!();")
+        })
+        .collect();
+    for name in &invoked {
+        assert!(
+            GROUPS.iter().any(|(g, _)| g == name),
+            "`program::{name}::items!();` names a group missing from GROUPS"
+        );
+    }
+    for (name, _) in GROUPS {
+        let n = invoked.iter().filter(|i| *i == name).count();
+        assert_eq!(n, 1, "group {name} must be invoked exactly once, was {n}");
+    }
+    let mut names: Vec<String> = trait_methods().into_iter().map(|(n, _)| n).collect();
+    names.sort();
+    for w in names.windows(2) {
+        assert_ne!(w[0], w[1], "method {} is declared twice", w[0]);
+    }
+}
+
 #[test]
 fn every_program_method_is_forwarded() {
-    let trait_methods = block_methods(PART, "pub trait Program {");
+    let trait_methods = trait_methods();
     let macro_start = FORWARD
         .find("macro_rules! forward_program {")
         .expect("forward_program! is in part/forward.rs");
@@ -170,7 +226,7 @@ fn a_borrowed_program_forwards_through_the_macro() {
 
 #[test]
 fn only_listed_methods_are_required() {
-    let trait_methods = block_methods(PART, "pub trait Program {");
+    let trait_methods = trait_methods();
     let mut required: Vec<&str> = trait_methods
         .iter()
         .filter_map(|(name, body)| body.is_none().then_some(name.as_str()))

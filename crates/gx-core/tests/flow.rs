@@ -611,6 +611,7 @@ fn an_if_whose_condition_reads_a_gone_target_does_nothing() {
             )],
             otherwise: Vec::new(),
         }],
+        divided: None,
     };
     for gone in [false, true] {
         let book = Book::compiled(&body, &CREATURE_THEN_PLAYER);
@@ -657,6 +658,7 @@ fn a_loop_guard_whose_number_reads_a_gone_target_does_nothing() {
                 ),
             ]),
         })],
+        divided: None,
     };
     for gone in [false, true] {
         let book = Book::compiled(&body, &CREATURE_THEN_PLAYER);

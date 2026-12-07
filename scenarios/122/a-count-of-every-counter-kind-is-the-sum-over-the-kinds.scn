@@ -1,0 +1,48 @@
+# "The number of counters on" an object, with no kind named, counts every
+# counter it holds whatever its kind (CR 122.1). The real 4/4 trampler (Oracle
+# id 6074632b-4520-4ae8-bcdc-26b1eff71af9) puts a +1/+1 counter on itself at
+# the beginning of its controller's combat, then its controller draws and
+# loses life for each counter on it. It starts with two other kinds, one gold
+# and two soul counters, so the total is four and not the +1/+1 count alone
+# (one) or the first kind's; its controller already drew one card for the
+# turn. Four seats: only its controller draws or loses.
+scenario a-count-of-every-counter-kind-is-the-sum-over-the-kinds
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+def "Grim Deckmate" oracle 6074632b-4520-4ae8-bcdc-26b1eff71af9
+
+[setup]
+card p1 battlefield "Grim Deckmate" as @d counter gold 1 counter soul 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+counter @d gold 1
+counter @d soul 2
+count p1 hand 1
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @d gold 1
+counter @d soul 2
+counter @d +1/+1 1
+count p1 hand 5
+life p1 36
+count p2 hand 0
+life p2 40

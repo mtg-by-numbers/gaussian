@@ -283,7 +283,12 @@ impl World {
 /// The one continuous effect of a one-target instant or sorcery whose body
 /// is only that effect, with a creature target.
 fn effect_spell(l: &Lowered) -> Option<&Continuous> {
-    let [Ability::Spell(Body { targets, effects })] = l.card.abilities.as_slice() else {
+    let [
+        Ability::Spell(Body {
+            targets, effects, ..
+        }),
+    ] = l.card.abilities.as_slice()
+    else {
         return None;
     };
     let [Effect::Continuous(x)] = effects.as_slice() else {
@@ -507,7 +512,12 @@ fn control_until_end_of_turn_returns() {
     let Some(pool) = the_pool() else { return };
     let creature = pinned_creature(&pool);
     let spell = by_id(&pool, SPELL);
-    let [Ability::Spell(Body { targets, effects })] = spell.card.abilities.as_slice() else {
+    let [
+        Ability::Spell(Body {
+            targets, effects, ..
+        }),
+    ] = spell.card.abilities.as_slice()
+    else {
         panic!("pinned control spell shape");
     };
     let steals = effects.iter().any(|e| {
@@ -571,7 +581,12 @@ fn a_destroy_that_cant_be_regenerated_ignores_the_shield() {
     let Some(pool) = the_pool() else { return };
     let creature = pinned_creature(&pool);
     let spell = by_id(&pool, SPELL);
-    let [Ability::Spell(Body { targets, effects })] = spell.card.abilities.as_slice() else {
+    let [
+        Ability::Spell(Body {
+            targets, effects, ..
+        }),
+    ] = spell.card.abilities.as_slice()
+    else {
         panic!("pinned destroy spell shape");
     };
     assert!(

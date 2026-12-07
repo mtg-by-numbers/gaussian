@@ -226,6 +226,8 @@ fn ability_has_sacrifice_one(ab: &Ability) -> bool {
         | Ability::Activated { body: b, .. }
         | Ability::Triggered { body: b, .. } => effects_have_sacrifice_one(&b.effects),
         Ability::Scoped(s) => ability_has_sacrifice_one(&s.ability),
+        // A word-anchored ability (CR 607.2m) is the ability it anchors.
+        Ability::Anchored { ability, .. } => ability_has_sacrifice_one(ability),
         _ => false,
     }
 }

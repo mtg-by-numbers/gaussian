@@ -120,6 +120,7 @@ fn set(p: &PlayerSet, k: u8, r: u8) -> PlayerSet {
     match p {
         PlayerSet::One(x) => PlayerSet::One(player(x, k, r)),
         PlayerSet::Opponents(x) => PlayerSet::Opponents(player(x, k, r)),
+        PlayerSet::OpponentsExcept(x) => PlayerSet::OpponentsExcept(player(x, k, r)),
         PlayerSet::All => PlayerSet::All,
     }
 }

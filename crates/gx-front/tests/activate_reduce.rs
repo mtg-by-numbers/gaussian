@@ -9,7 +9,8 @@ gx_alloc::install!();
 use gx_front::census::Schema;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::cost::{CostPart, ManaCost};
-use gx_front::ir::filter::{CardType, Filter, ObjRef};
+use gx_front::ir::effect::{Counter, Effect};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, Supertype};
 use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
@@ -207,5 +208,121 @@ fn an_unsupported_conditional_reduction_refuses_by_name() {
             got.contains(&"shape:conditional activation reduction".to_owned()),
             "{got:?}"
         );
+    }
+}
+
+/// "An opponent controls four or more nonbasic lands": the counted filter
+/// holds a negated supertype, which the engine's leg tests like any other
+/// leaf of its filter signature.
+fn opponent_nonbasic_lands(n: i32) -> String {
+    r#"{"kind":"ExistsPlayer","args":{"binding":0,"players":OPPONENTS,
+        "condition":{"kind":"Compare","args":{
+          "left":{"kind":"CountObjects","args":{"kind":"Zone","args":{
+            "filter":{"kind":"AllOf","args":[
+                {"kind":"CardType","args":"Land"},
+                {"kind":"Not","args":{"kind":"Supertype","args":"Basic"}},
+                {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"Bound","args":0}}}
+            ]},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}},
+          "test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual",
+            "value":{"kind":"Constant","args":N}}}}}}}"#
+        .replace("OPPONENTS", OPPONENTS)
+        .replace("\"args\":N", &format!("\"args\":{n}"))
+}
+
+/// CR 601.2f, 118.7, 205.4: "costs {4} less to activate if an opponent
+/// controls four or more nonbasic lands" lowers to one `ReduceGenericIf`
+/// whose counted filter is a land that is not basic.
+#[test]
+fn a_nonbasic_land_count_lowers_to_a_reduce_generic_if_part() {
+    let cond = opponent_nonbasic_lands(4);
+    let Some(got) = judged(&modifiers(
+        r#"{"kind":"Constant","args":4}"#,
+        "null",
+        &cond,
+        false,
+    )) else {
+        return;
+    };
+    let got = got.expect("lowers");
+    assert_eq!(
+        got[2],
+        CostPart::ReduceGenericIf {
+            amount: 4,
+            opponent_controls: (
+                4,
+                Filter::AllOf(vec![
+                    Filter::Type(CardType::Land),
+                    Filter::Not(Box::new(Filter::Supertype(Supertype::Basic))),
+                ])
+            ),
+        }
+    );
+}
+
+/// A `Scoped` graveyard ability `{4}{B}{B}` whose body is a `Move` of its
+/// source onto the battlefield with `counters` (the release's arrival
+/// shape) and whose cost is reduced by {4} while an opponent controls four
+/// or more nonbasic lands.
+fn yard_face(counters: &str) -> FaceRec {
+    let mut f = face("[]");
+    let mods = modifiers(
+        r#"{"kind":"Constant","args":4}"#,
+        "null",
+        &opponent_nonbasic_lands(4),
+        false,
+    );
+    f.card = json(&format!(
+        r#"{{"characteristics":{{"card_types":["Artifact"],"color_indicator":[],"defense":null,"loyalty":null,
+            "mana_cost":[{{"Generic":2}}],"power_toughness":null,"subtypes":[],"supertypes":[]}},
+          "name":"Test","schema_version":235,
+          "abilities":[{{"kind":"Scoped","args":{{"condition":null,"zones":["Graveyard"],"ability":
+            {{"kind":"Activated","args":{{"origin":"Ordinary",
+              "announcement":{{"modes":null,"targets":[]}},
+              "cost":{{"parts":[{{"Mana":[{{"Generic":4}},{{"Color":"Black"}},{{"Color":"Black"}}]}}]}},
+              "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":{mods},"once":false,"once_each_turn":false,"sorcery":false}},
+              "body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"Move","args":{{
+                "objects":{{"kind":"One","args":{{"kind":"Source"}}}},"qualifiers":[],
+                "destination":{{"Battlefield":{{"arrival":{{"controller":null,"counters":{counters},"states":[],"tapped":false}},
+                  "controller":{{"Player":{{"kind":"AbilityController"}}}}}}}}}}}},"result":4294967295}}}}]}}}}}}}}}}]}}"#
+    ));
+    f
+}
+
+/// CR 400.6, 110.2a, 122.6, 113.6b: the graveyard ability returns its source
+/// with one +1/+1 counter (`PutWithCounter`), and its cost carries the
+/// conditional reduction; a counter of another kind or count still refuses
+/// `shape:arrival`.
+#[test]
+fn a_graveyard_return_with_a_counter_lowers() {
+    let Some(dir) = ogram::default_dir() else {
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let plus = r#"[[{"PowerToughness":[1,1]},{"kind":"Constant","args":1}]]"#;
+    let l = lower::judge(&schema, &yard_face(plus)).expect("lowers");
+    let [Ability::Scoped(x)] = &l.card.abilities[..] else {
+        panic!("one scoped ability");
+    };
+    let Ability::Activated { cost, body, .. } = &x.ability else {
+        panic!("activated");
+    };
+    assert!(matches!(
+        cost.parts[1],
+        CostPart::ReduceGenericIf { amount: 4, .. }
+    ));
+    assert_eq!(
+        body.effects,
+        [Effect::PutWithCounter {
+            set: ObjSet::One(ObjRef::Source),
+            counter: Counter::PlusOne,
+        }]
+    );
+    for bad in [
+        r#"[[{"PowerToughness":[1,1]},{"kind":"Constant","args":2}]]"#,
+        r#"[[{"PowerToughness":[2,2]},{"kind":"Constant","args":1}]]"#,
+    ] {
+        let got = lower::judge(&schema, &yard_face(bad)).expect_err("refuses");
+        assert!(got.contains(&"shape:arrival".to_owned()), "{got:?}");
     }
 }

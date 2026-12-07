@@ -149,6 +149,32 @@ fn a_spells_only_source_is_in_the_plan_for_a_spell() {
 }
 
 #[test]
+fn a_source_whose_abilities_differ_in_restriction_is_in_the_plan() {
+    // `{G}{G}` from one `{G}` land and one land with two one-unit abilities, an
+    // unrestricted one and a spells-only one: the abilities' restriction classes
+    // differ, which the plan must read as alternatives of the one source, not
+    // refuse the window (CR 106.6, 605.3a).
+    let res = run_edge(
+        CARD_GG,
+        &[(300, CARD_CAVERN), (301, CARD_GLADE)],
+        false,
+        true,
+        false,
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert!(
+        res.tapped[0] && res.tapped[1],
+        "expected both lands tapped, got {:?}",
+        res.tapped
+    );
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "the plan pays this window, so it notes no fallback:\n{}",
+        res.trace
+    );
+}
+
+#[test]
 fn tap_reserve_bar_excludes_source_from_mana_plan() {
     // CARD_RELIC has lower ref than CARD_GLADE and can tap for {G}, but its own
     // `{1}, {T}` activation reserves it via `Bar`, so CARD_GLADE pays `{1}` and
