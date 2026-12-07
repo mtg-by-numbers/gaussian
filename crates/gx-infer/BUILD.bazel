@@ -8,6 +8,7 @@ rust_library(
     deps = [
         "//crates/gx-encode:gx_encode",
         "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-simd:gx_simd",
     ],
     visibility = ["//visibility:public"],
 )

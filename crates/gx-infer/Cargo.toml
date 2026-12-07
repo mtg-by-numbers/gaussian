@@ -11,6 +11,8 @@ publish = false
 # The encoder registry a net header is resolved against.
 gx-encode = { path = "../gx-encode" }
 gx-alloc = { path = "../gx-alloc" }
+# The exact integer kernels mlp/1 runs (gemm, requant, narrow, pool_sum).
+gx-simd = { path = "../gx-simd" }
 
 [lints]
 workspace = true
