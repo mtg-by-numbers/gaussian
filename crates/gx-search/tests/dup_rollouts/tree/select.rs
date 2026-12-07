@@ -9,9 +9,8 @@
 //! [`Searcher::run_rec`], appended at the foot of the file, is `run`'s loop
 //! with a recorder at every scored simulation. The measurement compares its
 //! `Outcome` with the library searcher's on every root and walk cap
-//! (`crate::assert_tree_faithful`), so this copy cannot drift from the crate
-//! unseen: a loop that walked, selected or scored differently would not
-//! produce the same counts, sums and choice.
+//! (`crate::assert_tree_faithful`), so this copy cannot drift unseen: a loop
+//! that walked, selected or scored differently would not match.
 
 use gx_core::control::{Decision, Outcome as Step};
 use gx_policy::seed::{self, tag};
@@ -251,8 +250,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         out.raw_keyed += u32::from(rc.raw);
         out.cut += u32::from(rc.cut);
         out.root_n = rc.n;
-        for (k, c) in out.root_keys.iter_mut().zip(rc.as_slice()) {
-            *k = c.key;
+        let slots = out.root_keys.iter_mut().zip(out.root_codes.iter_mut());
+        for ((k, code), c) in slots.zip(rc.as_slice()) {
+            (*k, *code) = (c.key, c.code);
         }
         out.variant = rc.c[0].variant;
         (rc.n >= 2).then_some(rc)

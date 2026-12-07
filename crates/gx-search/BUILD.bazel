@@ -10,6 +10,8 @@ DEPS = [
     "//crates/gx-view:gx_view",
     "//crates/gx-policy:gx_policy",
     "//crates/gx-prog:gx_prog",
+    "//crates/gx-infer:gx_infer",
+    "//crates/gx-simd:gx_simd",
 ]
 
 rust_library(

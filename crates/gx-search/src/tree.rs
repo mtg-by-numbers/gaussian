@@ -61,6 +61,12 @@
 //! `parent`/`via` ([`node::Tree::backup_path`]). Off, the search is
 //! bit-identical to a tree with no table: the same simulation, the same sums.
 //!
+//! A net prior (`[seat.eval] prior = "net"`, N2, [`select`]'s `prior`
+//! module) replaces PUCT's uniform `P` with the net's policy over a node's
+//! candidates, read once where the world that creates the node stands
+//! ([`node::Priors`]); off by default, and off the search is the uniform one
+//! bit for bit.
+//!
 //! Progressive widening (`Config::prior_top_k`, off by default) offers a node
 //! only its first `k` candidates and admits each later one as the node's
 //! visits grow ([`crate::sim::width`]), so the candidate order is a prior that
@@ -73,7 +79,7 @@
 //! `alloc_scope!(search.node)`, grown only ([`node::Tree::reserve`]); the
 //! held-world ring grows inside `alloc_scope!(search.fork)`
 //! ([`World::hold`](crate::sim::world::World::hold)). Not built here, by the
-//! brief: tree reuse across decisions, a learned prior, paranoid backup,
+//! brief: tree reuse across decisions, paranoid backup,
 //! the choice by paired games. Opponent narrowing is `Config::opponent_nodes`
 //! (the base policy answers the opponents) and `opponent_limit` (an opponent's
 //! point keeps that many candidates; one is no node at all).
@@ -161,6 +167,9 @@ pub struct Outcome {
     /// Priority points `Config::skip_pass` played the base pass at instead of
     /// searching (two or more candidates, no node made).
     pub skipped: u32,
+    /// Priority points, the root included, `Config::land_first` played the
+    /// base's land at instead of searching.
+    pub lands_first: u32,
     /// Codes keyed by their raw operand.
     pub raw_keyed: u32,
     /// Nodes in the tree.
@@ -225,6 +234,10 @@ pub struct Outcome {
     pub root_n: u8,
     /// Their keys.
     pub root_keys: [EdgeKey; MAX_CANDIDATES],
+    /// The code index each one plays first (`key::Cand::code`): a plan or
+    /// macro variant shares its cast's or declaration's code. Report-only
+    /// (a training record's option index, nets G5b).
+    pub root_codes: [u16; MAX_CANDIDATES],
     /// Their visits.
     pub root_visits: [u32; MAX_CANDIDATES],
     /// Their values for the searching seat in Q16 of the pot, as
@@ -234,6 +247,17 @@ pub struct Outcome {
     pub root_q: [i64; MAX_CANDIDATES],
     /// The root's value sum.
     pub root_value: [i64; SEATS],
+    /// Nodes given the net's prior (`prior = "net"`, the root included).
+    pub priors: u32,
+    /// Nodes whose net prior was refused ([`crate::eval::PriorError`]): they
+    /// keep the uniform prior.
+    pub prior_refused: u32,
+    /// Leaves whose value and prior came from one net `eval`.
+    pub prior_shared: u32,
+    /// The root candidates' priors in shares of 65,536, in candidate order:
+    /// the net's, or 0 under the uniform prior. Report-only (a training
+    /// record's prior).
+    pub root_prior: [u32; MAX_CANDIDATES],
 }
 
 impl Default for Outcome {
@@ -260,6 +284,7 @@ impl Default for Outcome {
             plan_exact: 0,
             plan_merged: 0,
             skipped: 0,
+            lands_first: 0,
             raw_keyed: 0,
             nodes: 0,
             max_depth: 0,
@@ -286,9 +311,14 @@ impl Default for Outcome {
             next_turn: 0,
             root_n: 0,
             root_keys: [EdgeKey(0); MAX_CANDIDATES],
+            root_codes: [0; MAX_CANDIDATES],
             root_visits: [0; MAX_CANDIDATES],
             root_q: [0; MAX_CANDIDATES],
             root_value: [0; SEATS],
+            priors: 0,
+            prior_refused: 0,
+            prior_shared: 0,
+            root_prior: [0; MAX_CANDIDATES],
         }
     }
 }

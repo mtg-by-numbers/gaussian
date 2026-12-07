@@ -15,6 +15,10 @@ gx-view = { path = "../gx-view" }
 gx-policy = { path = "../gx-policy" }
 gx-prog = { path = "../gx-prog" }
 gx-alloc = { path = "../gx-alloc" }
+# A net's heads as evaluator signals (`eval::net`): the one loader, the
+# `Model` trait and `mlp/1`, and the kernels' dispatch level they run at.
+gx-infer = { path = "../gx-infer" }
+gx-simd = { path = "../gx-simd" }
 
 [dev-dependencies]
 gx-bench = { path = "../gx-bench" }

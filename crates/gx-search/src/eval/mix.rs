@@ -8,7 +8,7 @@
 //! Integer throughout. A mixer reads the signals and nothing else; a
 //! normaliser reads the scores and which seats are still in the game.
 
-use super::signals::{COUNT, PerSeat};
+use super::signals::PerSeat;
 use crate::sim::SEATS;
 use crate::sim::leaf;
 
@@ -39,8 +39,10 @@ impl Mixer {
     }
 
     /// Each relative seat's score from `signals` under weights `w` (one per
-    /// signal id; an unread signal is 0 and so adds nothing).
-    pub fn score(self, signals: &[PerSeat; COUNT], w: &[i16; COUNT]) -> PerSeat {
+    /// signal id; an unread signal is 0 and so adds nothing). The fixed
+    /// mixer's score of two blocks of signals is the sum of their scores, so
+    /// the evaluator adds the net slots' block to the registered one.
+    pub fn score<const N: usize>(self, signals: &[PerSeat; N], w: &[i16; N]) -> PerSeat {
         match self {
             Mixer::Fixed => core::array::from_fn(|r| {
                 signals
