@@ -1,9 +1,7 @@
 # The static ratchet's baseline (tools/static/ratchet.py): check, crate, file, item.
 # Remove a line when its violation goes; never add one (fix the code instead).
 allow:too_many_arguments	gx-core	crates/gx-core/src/exec.rs	Exec::step
-complexity:cognitive_complexity	gx-state	crates/gx-state/src/event/verify.rs	slot_facets
 complexity:too_many_lines	gx-core	crates/gx-core/src/exec.rs	Exec::step
-complexity:too_many_lines	gx-state	crates/gx-state/src/event/emit/counters.rs	Regions::fold_counters
 panic:indexing_slicing	gx-state	crates/gx-state/src/event.rs	Event::write_set
 panic:indexing_slicing	gx-state	crates/gx-state/src/event.rs	bucket::build
 panic:indexing_slicing	gx-state	crates/gx-state/src/event.rs	bucket::id
