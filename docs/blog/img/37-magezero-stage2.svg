@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a37m" viewBox="0 0 720 358" width="720" height="358" role="img" aria-label="Two-panel chart on MageZero two-stage evaluation. Left panel plots effective MACs at 95% Stage 1 cache hit rate against out-of-sample policy cross-entropy for V0-base (578k, 0.6748), O1 (611k, 0.6723), O2 (830k, 0.6713), M1-isab-k4 (350k, 0.6729), M4-rich-s1 (372k, 0.6704 at ep5), M2-isab-k8 (433k, 0.6703, CPU-SIMD Pareto winner), and M3-stage2-full-attn (1,555k, 0.6678, 22.8k-parameter policy SOTA). Right panel breaks down attn/1 value-leaf MACs for 64 to 128 board objects, showing that obj_in plus k_proj and v_proj account for 72% to 82% of leaf MACs, eliminated by an 88 KiB exact direct-mapped cache in gx_infer Scratch, alongside the 3 relational edges already exposed in rows/2 and SeatView."><title>MageZero 2-stage evaluation: Stage 1 caching, Stage 2 Pareto frontier, and leaf MAC breakdown</title><style>.a37m text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:11.5px;fill:var(--svg-fg,#1c2128)}.a37m .mu{fill:var(--svg-muted,#5d6570);font-size:10.5px}.a37m .b{font-weight:600;font-size:13px}.a37m .s{font-weight:600;font-size:11.5px}.a37m .sm{font-size:10px;fill:var(--svg-muted,#5d6570)}.a37m .axis{stroke:var(--svg-rule,#dedbd4);stroke-width:1.2;fill:none}.a37m .sep{stroke:var(--svg-rule,#dedbd4);stroke-width:1;stroke-dasharray:3 3}.a37m .box{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 4%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a37m .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 11%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.2}.a37m .tag{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}.a37m .pf{fill:none;stroke:#1f8a4c;stroke-width:1.5;stroke-dasharray:4 3}.a37m .c1{fill:#2f6fd6}.a37m .c2{fill:#1f8a4c}.a37m .c3{fill:#b07d00}.a37m .c4{fill:#c9432c}.a37m .ca{fill:var(--svg-accent,#0b6e69)}.a37m .g{fill:var(--svg-muted,#5d6570)}.a37m .t1{fill:#2f6fd6;font-weight:600;font-size:10.5px}.a37m .t2{fill:#1f8a4c;font-weight:600;font-size:10.5px}.a37m .w{fill:#ffffff;font-weight:600;font-size:10px}@media (prefers-color-scheme: dark){.a37m text{fill:#dde2e7}.a37m .mu,.a37m .sm{fill:#9aa3ad}.a37m .axis,.a37m .sep{stroke:#353c43}.a37m .box{fill:#1a1f24;stroke:#353c43}.a37m .ok{fill:#15302e;stroke:#5ec4bc}.a37m .tag{fill:#14181c;stroke:#353c43}.a37m .pf{stroke:#3fb96c}.a37m .ca{fill:#5ec4bc}.a37m .g{fill:#9aa3ad}.a37m .t1{fill:#5894f0}.a37m .t2{fill:#3fb96c}}</style>
+
+<text class="b" x="0" y="16">MageZero 2-stage evaluation: Stage 1 caching &amp; Stage 2 attention Pareto</text>
+<text class="mu" x="0" y="32">Batch M on iter0..iter3 (1,024 games) &#x2192; OOS iter4 (256 games, 499k decisions) · exact analytical MACs</text>
+
+<!-- LEFT PANEL: Effective MACs (95% Stage 1 cache) vs pol_xe -->
+<rect class="box" x="0" y="46" width="338" height="300" rx="7"/>
+<text class="s" x="14" y="66">Effective MACs (95% S1 cache) vs Policy XE</text>
+<text class="sm" x="14" y="81">Lower-left is better · log-scale MACs at avg board (No=91, M=7.4)</text>
+
+<!-- Gridlines: x=50..324 (log10 300k..1800k), y=98..250 (0.676..0.667) -->
+<path class="sep" d="M50 148.7H324M50 199.3H324"/>
+<path class="sep" d="M128.1 98V250M200.0 98V250M262.0 98V250M306.0 98V250"/>
+<path class="axis" d="M50 98V250H324"/>
+
+<!-- Y axis ticks -->
+<text class="sm" x="44" y="102" text-anchor="end">0.676</text>
+<text class="sm" x="44" y="152" text-anchor="end">0.673</text>
+<text class="sm" x="44" y="203" text-anchor="end">0.670</text>
+<text class="sm" x="44" y="253" text-anchor="end">0.667</text>
+
+<!-- X axis ticks -->
+<text class="sm" x="50" y="264" text-anchor="middle">300k</text>
+<text class="sm" x="128" y="264" text-anchor="middle">500k</text>
+<text class="sm" x="200" y="264" text-anchor="middle">800k</text>
+<text class="sm" x="262" y="264" text-anchor="middle">1.2M</text>
+<text class="sm" x="306" y="264" text-anchor="middle">1.6M</text>
+<text class="sm" x="187" y="279" text-anchor="middle">effective MACs / forward pass (95% Stage 1 cache)</text>
+
+<!-- Pareto frontier line: M1 -> M4 -> M2 -> M3 -->
+<path class="pf" d="M73.6 150.4 L82.9 192.6 L106.1 194.3 L301.6 236.5"/>
+
+<!-- Baseline points: V0, O1, O2 -->
+<circle class="g" cx="150.3" cy="118.3" r="4"/>
+<text class="sm" x="158" y="121">V0-base (578k, 0.6748)</text>
+
+<circle class="g" cx="158.8" cy="160.5" r="4"/>
+<text class="sm" x="166" y="163">O1 (611k, 0.6723)</text>
+
+<circle class="g" cx="205.6" cy="177.4" r="4"/>
+<text class="sm" x="213" y="180">O2 (830k, 0.6713)</text>
+
+<!-- Batch M points -->
+<circle class="c2" cx="73.6" cy="150.4" r="4"/>
+<text class="sm" x="78" y="143">M1-k4 (350k)</text>
+
+<circle class="c3" cx="82.9" cy="192.6" r="4"/>
+<text class="sm" x="54" y="183">M4 ep5 (372k)</text>
+
+<circle class="c2" cx="106.1" cy="194.3" r="5.5"/>
+<text class="t2" x="114" y="207">M2-isab-k8 &#x2605; (433k)</text>
+<text class="sm" x="114" y="219">0.6703 · CPU-SIMD Pareto</text>
+
+<circle class="c1" cx="301.6" cy="236.5" r="5.5"/>
+<text class="t1" x="292" y="232" text-anchor="end">M3-full-attn (1.55M)</text>
+<text class="sm" x="292" y="244" text-anchor="end">22.8k params · 0.6678 SOTA</text>
+
+<!-- Left footer summary -->
+<text class="mu" x="14" y="302">M2 beats O2 at half the effective MACs (&#x2212;25% vs V0).</text>
+<text class="mu" x="14" y="317">M3 sets policy SOTA (&#x2212;0.0069 nats) with 39% fewer</text>
+<text class="mu" x="14" y="332">params, but O(N&#x00b2;) Stage 2 costs 2.7&#x00d7; V0 MACs.</text>
+
+<!-- RIGHT PANEL: Where attn/1 leaf MACs go + 88 KiB cache + 3 edges -->
+<rect class="box" x="352" y="46" width="368" height="300" rx="7"/>
+<text class="s" x="366" y="66">Where attn/1 value-leaf MACs go (No = 64..128)</text>
+<text class="sm" x="366" y="81">obj_in + k_proj + v_proj = 72%&#x2013;82% of leaf compute (pure row fn)</text>
+
+<!-- Stacked bars: x=422..656 (width 234px = 100%) -->
+<!-- Row 1: No=64 (72.0% / 9.5% / 18.5%, total 387k) -->
+<text class="s" x="414" y="111" text-anchor="end">No = 64</text>
+<rect class="ca" x="422" y="98" width="168.5" height="18" rx="3"/>
+<text class="w" x="506" y="111" text-anchor="middle">72.0% Stage 1</text>
+<rect class="c1" x="591.5" y="98" width="21.2" height="18" rx="2"/>
+<rect class="c3" x="613.7" y="98" width="42.3" height="18" rx="3"/>
+<text class="sm" x="664" y="111">387k</text>
+
+<!-- Row 2: No=91 avg (77.4% / 8.6% / 14.0%, total 510k) -->
+<text class="s" x="414" y="139" text-anchor="end">No = 91</text>
+<rect class="ca" x="422" y="126" width="181.1" height="18" rx="3"/>
+<text class="w" x="512" y="139" text-anchor="middle">77.4% Stage 1</text>
+<rect class="c1" x="604.1" y="126" width="19.1" height="18" rx="2"/>
+<rect class="c3" x="624.2" y="126" width="31.8" height="18" rx="3"/>
+<text class="sm" x="664" y="139">510k</text>
+
+<!-- Row 3: No=128 (81.7% / 7.8% / 10.5%, total 682k) -->
+<text class="s" x="414" y="167" text-anchor="end">No = 128</text>
+<rect class="ca" x="422" y="154" width="191.2" height="18" rx="3"/>
+<text class="w" x="517" y="167" text-anchor="middle">81.7% Stage 1</text>
+<rect class="c1" x="614.2" y="154" width="17.3" height="18" rx="2"/>
+<rect class="c3" x="632.5" y="154" width="23.5" height="18" rx="3"/>
+<text class="sm" x="664" y="167">682k</text>
+
+<!-- Bar legend -->
+<rect class="ca" x="366" y="182" width="10" height="10" rx="2"/>
+<text class="sm" x="380" y="191">Stage 1 (obj_in+k+v)</text>
+<rect class="c1" x="494" y="182" width="10" height="10" rx="2"/>
+<text class="sm" x="508" y="191">Cross-attn+FFN</text>
+<rect class="c3" x="596" y="182" width="10" height="10" rx="2"/>
+<text class="sm" x="610" y="191">Trunk+Val</text>
+
+<!-- 88 KiB exact direct-mapped cache callout -->
+<rect class="ok" x="366" y="204" width="340" height="68" rx="6"/>
+<text class="s" x="378" y="222">88 KiB exact direct-mapped cache in gx_infer::Scratch</text>
+<text class="sm" x="378" y="238">512 entries &#x00d7; 176 B (72 B raw row key + h / k / v + tag) · zero alloc</text>
+<text class="sm" x="378" y="254">95% tree hit rate cuts leaf MACs by &#x2212;68% to &#x2212;78% (exact bit-for-bit)</text>
+
+<!-- 3 relational edges already in rows/2 & SeatView -->
+<text class="s" x="366" y="294">3 relational edges already in rows/2 &amp; SeatView</text>
+<rect class="tag" x="366" y="304" width="114" height="24" rx="4"/>
+<text class="sm" x="423" y="320" text-anchor="middle">Perm &#x2192; Attachment</text>
+<rect class="tag" x="486" y="304" width="112" height="24" rx="4"/>
+<text class="sm" x="542" y="320" text-anchor="middle">Blocker &#x2192; Attacker</text>
+<rect class="tag" x="604" y="304" width="102" height="24" rx="4"/>
+<text class="sm" x="655" y="320" text-anchor="middle">Stack &#x2192; Target</text>
+</svg>
