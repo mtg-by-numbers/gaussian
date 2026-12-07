@@ -40,12 +40,10 @@ func posedActs(t *testing.T, c *canonGame, buf interface{ String() string }) []u
 }
 
 // A resolving "play" ask (free cast of an exiled card or a card in hand, a
-// hideaway card) and a "dig" ask with one eligible card (put a revealed card
-// onto the battlefield), optional with one option, are YES / NO.
+// hideaway card), optional with one option, is YES / NO.
 func TestResolutionMayIsYesNo(t *testing.T) {
 	for name, d := range map[string]*decision.Decision{
 		"play": mayDecision(decision.KModes, "play", 0, 1, 1, nil),
-		"dig":  mayDecision(decision.KChoose, "dig", 0, 1, 1, map[string]string{"DestinationZone": "Battlefield"}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, buf := newTestCanonGame(1)
@@ -60,8 +58,8 @@ func TestResolutionMayIsYesNo(t *testing.T) {
 }
 
 // A pick that is not one resolution "may" keeps its form: a mandatory ask, a
-// list of several objects, a modal ask, and a dig that puts a card on the
-// library's bottom (a placement choice, not a "may play").
+// list of several objects, a modal ask, and a dig (one card or several, any
+// destination): gaussian poses a dig as PICK of the card + DONE (#3116).
 func TestResolutionMayIsNarrow(t *testing.T) {
 	for name, d := range map[string]*decision.Decision{
 		"play min 1":    mayDecision(decision.KModes, "play", 1, 1, 1, nil),
@@ -69,6 +67,7 @@ func TestResolutionMayIsNarrow(t *testing.T) {
 		"modes one":     mayDecision(decision.KModes, "modes", 0, 1, 1, nil),
 		"dig two":       mayDecision(decision.KChoose, "dig", 0, 1, 2, map[string]string{"DestinationZone": "Battlefield"}),
 		"dig to bottom": mayDecision(decision.KChoose, "dig", 0, 1, 1, map[string]string{"DestinationZone": "Library"}),
+		"dig one":       mayDecision(decision.KChoose, "dig", 0, 1, 1, map[string]string{"DestinationZone": "Battlefield"}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, buf := newTestCanonGame(1)
