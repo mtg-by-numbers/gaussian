@@ -32,7 +32,7 @@ fn card(limits: Limits) -> Card {
                     PlayerSet::One(PlayerRef::You),
                     Value::Fixed(1),
                 )],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()

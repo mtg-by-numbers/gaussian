@@ -36,7 +36,7 @@ fn spell(targets: Vec<Target>, effects: Vec<Effect>) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets,
             effects,
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }

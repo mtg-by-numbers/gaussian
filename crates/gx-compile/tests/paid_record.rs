@@ -69,7 +69,7 @@ fn legs_of(parts: Vec<CostPart>, p: Prop) -> Result<Vec<Leg>, String> {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::GainLife(PlayerSet::One(PlayerRef::You), n)],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()

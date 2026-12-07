@@ -81,7 +81,7 @@ fn at_the_end(intervening: bool) -> Ability {
         body: Body {
             targets: Vec::new(),
             effects,
-            divided: None,
+            ..Default::default()
         },
     }
 }

@@ -30,7 +30,7 @@ fn body(effect: Effect) -> Body {
     Body {
         targets: Vec::new(),
         effects: vec![effect],
-        divided: None,
+        ..Default::default()
     }
 }
 
