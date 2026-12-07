@@ -598,20 +598,28 @@ impl<P: Program> CanonSession<'_, P> {
         if f.pc == cast::stage::DIVIDE {
             return self.encode_numbers(codes, act::NUMBER);
         }
-        let (card, face, part) = {
+        let (card, face, part, flags) = {
             let r = EmitStore::regions(self.g);
             let at = usize::from(f.at);
             let off = at + offset_of!(CastFrame, obj);
             let ob = r.frames.get(off..off + 4)?;
             let o = ObjRef::from_u32(u32::from_le_bytes([ob[0], ob[1], ob[2], ob[3]]));
             let part = *r.frames.get(at + offset_of!(CastFrame, part))?;
+            let flags = *r.frames.get(at + offset_of!(CastFrame, flags))?;
             let sl = r.slots.get(usize::from(o.slot))?;
-            (sl.card, sl.face, part)
+            (sl.card, sl.face, part, flags)
         };
-        if part == 0
+        let kicker = part == 0
             && self.book.has_casting()
-            && self.book.casting(card, face).iter().any(|c| c.is_kick())
+            && self.book.casting(card, face).iter().any(|c| c.is_kick());
+        // The gift promise (CR 601.2b, 702.174a) is asked once, after the kicker.
+        if !kicker
+            && flags & cast::flag::GIFT_ASKED == 0
+            && self.book.spell(card, face).is_some_and(|s| s.gift)
         {
+            return self.encode_gift(codes);
+        }
+        if kicker {
             if codes.len() <= 2
                 && codes
                     .iter()
