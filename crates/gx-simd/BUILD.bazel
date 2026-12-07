@@ -1,0 +1,18 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests")
+
+rust_library(
+    name = "gx_simd",
+    srcs = glob(["src/**/*.rs"]),
+    visibility = ["//visibility:public"],
+)
+
+# One rust_test per tests/*.rs (tools/build/tests.bzl); golden.rs reads its
+# digest table with include_str!.
+gx_tests(
+    lib = ":gx_simd",
+    compile_data = [
+        "src/lib.rs",
+        "tests/golden.tsv",
+    ],
+)

@@ -24,6 +24,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
 type St = n4::Store;
@@ -56,7 +57,7 @@ struct Book {
     /// Mana words: class 0 by type, then class 3 by type.
     words: [[u32; 1]; 12],
     cost: Pips,
-    /// `Program::has_flex_mana`.
+    /// `Program::features().flex_mana`.
     flex: bool,
 }
 
@@ -136,8 +137,11 @@ impl Program for Book {
         let k = r.checked_sub(ROUTINES)?;
         self.ability_of(k / 8, (k % 8) as u8)
     }
-    fn has_flex_mana(&self) -> bool {
-        self.flex
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: self.flex,
+            ..Features::NONE
+        }
     }
 }
 

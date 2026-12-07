@@ -16,6 +16,7 @@ use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program, layout};
 use gx_view::derive::PullCx;
 use gx_view::sba_cand::counter;
@@ -57,8 +58,11 @@ impl Program for Cards {
         }
     }
 
-    fn has_faces(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            faces: true,
+            ..Features::NONE
+        }
     }
 
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {

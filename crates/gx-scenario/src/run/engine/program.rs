@@ -60,14 +60,13 @@ use gx_prog::player_rule::PlayerRule;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::ReplDef;
+pub use keyword_counters::keyword_counters;
+pub use pips::pips;
+use routine::{regs_of, routine};
 use row::{Row, TriggerWord, row_ops};
 use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
-
-pub use keyword_counters::keyword_counters;
-pub use pips::pips;
-use routine::{regs_of, routine};
 
 /// Ops per scenario spell routine, the terminator included.
 const OPS: usize = 32;
@@ -255,7 +254,17 @@ impl ScenarioProgram {
         p.init_name_universe();
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
-        p.mana_subtypes = mana_subs.iter().map(|n| ids.id(n)).collect();
+        p.mana_subtypes = mana_subs
+            .iter()
+            .map(|(n, a)| {
+                ids.id(n)
+                    | if *a {
+                        gx_prog::spell::MANA_SUB_ABILITY
+                    } else {
+                        0
+                    }
+            })
+            .collect();
         p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;
         p.facts();
@@ -269,7 +278,7 @@ impl ScenarioProgram {
         d: &Def,
         i: usize,
         ids: &mut Ids,
-        mana_subs: &[String],
+        mana_subs: &[(String, bool)],
         mutation: Mutation,
     ) -> Result<Row, String> {
         let (power, toughness) = d.pt.unwrap_or((0, 0));
@@ -599,6 +608,9 @@ impl Program for ScenarioProgram {
     }
     fn has_play_permits(&self) -> bool {
         self.has.play_permits && self.has_player_rules()
+    }
+    fn has_retain_mana(&self) -> bool {
+        self.has.retain_mana && self.has_player_rules()
     }
     fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
         self.face_at(card, face)

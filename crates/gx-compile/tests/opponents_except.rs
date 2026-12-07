@@ -25,7 +25,7 @@ fn four_to_the_other_opponents() -> Body {
             to: Recipient::Players(PlayerSet::OpponentsExcept(PlayerRef::EventSubject)),
             amount: Value::Fixed(4),
         }],
-        divided: None,
+        ..Default::default()
     }
 }
 
@@ -89,7 +89,7 @@ fn other_uses_of_the_set_stay_refused() {
                 count: Value::Fixed(1),
                 random: false,
             }))],
-            divided: None,
+            ..Default::default()
         },
     }]);
     let err = layout::compile(&card, &Subtypes::default()).expect_err("refused");

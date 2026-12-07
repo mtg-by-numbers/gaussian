@@ -1,0 +1,73 @@
+# "You may cast creature spells from the top of your library. If you cast a
+# creature spell this way, it gains haste until end of turn." A creature cast
+# by the granting permission has haste as the permanent it becomes. A creature
+# cast from the top by a permission that grants nothing, and one cast from the
+# hand, do not gain it (the grant belongs to that cast alone).
+# The haste is the new permanent's (CR 400.7) and ends with the turn.
+scenario a-spell-cast-from-the-top-gains-haste-until-end-of-turn
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag cast permission keyword
+def "Lens of Haste" enchantment player-rule play-from-top "creature" grant-haste
+def "Lens of Plain" enchantment player-rule play-from-top "creature"
+def "Topmost Bear" creature 2/2 colour G cost {G}
+def "Second Bear" creature 2/2 colour G cost {G}
+def "Handheld Bear" creature 2/2 colour G cost {G}
+
+[setup]
+card p1 battlefield "Lens of Haste" as @lens
+card p1 battlefield "Lens of Plain" as @plain
+card p1 library "Topmost Bear" as @bear
+card p1 library "Second Bear" as @bear2
+card p1 library "Filler Card" x 5
+card p1 hand "Handheld Bear" as @hand
+card p2 library "Filler Card" x 5
+mana p1 {G}{G}{G}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @bear top
+castable-as @bear top-granted
+
+[actions]
+p1 cast @bear as top-granted
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+has-keyword @bear haste
+
+[actions]
+p1 cast @bear2 as top
+p1 pass
+p2 pass
+
+[expect]
+zone @bear2 battlefield
+not-keyword @bear2 haste
+has-keyword @bear haste
+
+[actions]
+p1 cast @hand
+p1 pass
+p2 pass
+
+[expect]
+zone @hand battlefield
+not-keyword @hand haste
+has-keyword @bear haste
+
+# The turn ending takes the haste away.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @bear haste

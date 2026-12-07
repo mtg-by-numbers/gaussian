@@ -28,7 +28,7 @@ fn body() -> Body {
             to: Recipient::Players(PlayerSet::Opponents(PlayerRef::You)),
             amount: Value::Fixed(2),
         }],
-        divided: None,
+        ..Default::default()
     }
 }
 

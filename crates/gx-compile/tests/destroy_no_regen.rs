@@ -34,7 +34,7 @@ fn codes(targets: Vec<Target>, effect: Effect) -> Vec<Opcode> {
         abilities: vec![Ability::Spell(Body {
             targets,
             effects: vec![effect],
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     };

@@ -166,6 +166,17 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::NoLifeGain => (19, 0, 0, None),
         // The blocked filter holds no bits in the key, as `BlockedBy`'s.
         Change::CantBlock(_) => (20, 0, 0, None),
+        Change::PlayFromTopGrant {
+            look,
+            any_mana_type,
+            grant,
+            ..
+        } => (
+            21,
+            i32::from(*look),
+            i32::from(*any_mana_type),
+            Some(grant.clone()),
+        ),
     }
 }
 
