@@ -409,3 +409,99 @@ fn train_all_seats_flag_and_zero_record_digest_without_game_record() {
     );
     let _ = std::fs::remove_file(train_file);
 }
+
+#[test]
+fn rotations_flag_validation_and_game_count() {
+    let parse = |args: &[&str]| {
+        let argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        crate::pair::parse(&argv)
+    };
+    let base = [
+        "--candidate",
+        "hbot",
+        "--field",
+        "hbot",
+        "--seeds",
+        "1..2",
+        "--commit",
+        "x",
+    ];
+    // Default is 4 rotations.
+    assert_eq!(parse(&base).expect("default parses").rotations, 4);
+    assert_eq!(
+        parse(&[&base[..], &["--rotations", "1"]].concat())
+            .expect("rotations=1 parses")
+            .rotations,
+        1
+    );
+    // Out-of-range and non-integer values are rejected.
+    for bad in ["0", "5", "abc"] {
+        assert!(
+            parse(&[&base[..], &["--rotations", bad]].concat()).is_err(),
+            "--rotations {bad} should fail"
+        );
+    }
+    // `--rotations 1` cannot be combined with `--self-check`.
+    assert!(
+        parse(&[
+            "--self-check",
+            "hbot",
+            "--seeds",
+            "1..2",
+            "--commit",
+            "x",
+            "--rotations",
+            "1",
+        ])
+        .is_err()
+    );
+    // Running `pair` with `--rotations 1` produces 1 game per seed (2 seeds -> 2 games).
+    let two_arm = run_to(
+        &[
+            "--candidate",
+            "hbot",
+            "--field",
+            "heuristic",
+            "--seeds",
+            "1..2",
+            "--cap",
+            "400",
+            "--rotations",
+            "1",
+        ],
+        "target/pair-tests/rotations-1-two-arm.json",
+    );
+    assert!(two_arm.contains("\"games\": 2,"), "{two_arm}");
+
+    // `--seats` with identical arms and `--rotations 1` skips self-check and plays 1 game/seed.
+    let seats_rot1 = run_to(
+        &[
+            "--seats",
+            "hbot,hbot,hbot,hbot",
+            "--seeds",
+            "1..2",
+            "--cap",
+            "400",
+            "--rotations",
+            "1",
+        ],
+        "target/pair-tests/rotations-1-seats.json",
+    );
+    assert!(seats_rot1.contains("\"games\": 2,"), "{seats_rot1}");
+
+    // Default (`--rotations 4`) produces 4 games per seed (2 seeds -> 8 games).
+    let default_rot = run_to(
+        &[
+            "--candidate",
+            "hbot",
+            "--field",
+            "heuristic",
+            "--seeds",
+            "1..2",
+            "--cap",
+            "400",
+        ],
+        "target/pair-tests/rotations-4-default.json",
+    );
+    assert!(default_rot.contains("\"games\": 8,"), "{default_rot}");
+}
