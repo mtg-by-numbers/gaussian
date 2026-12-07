@@ -76,6 +76,7 @@ mod m1z_8;
 mod m1z_9;
 mod modal;
 pub mod pay;
+mod pay_chosen;
 pub(in crate::routine) mod players;
 mod proliferate;
 mod put_counter;
@@ -204,6 +205,9 @@ pub(crate) struct Text<'s> {
     /// True while a `Library::Search`'s found set in `s0` has not yet been
     /// consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
+    /// Each payment made by a pick among the cards a mill took
+    /// (`pay_chosen`): (effect index, register that says it was made).
+    pub(super) chosen_pays: Vec<(usize, u8)>,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -583,6 +587,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         performed: arith::Performed::new(b),
         done: None,
         found_live: false,
+        chosen_pays: Vec::new(),
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the
