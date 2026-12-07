@@ -162,3 +162,49 @@ pub(super) fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
     // the entry still commits them.
     m
 }
+
+/// Like [`diff`], comparing two raw 56-byte [`ChEntry`] encodings directly
+/// without decoding either struct (used by `adopt::adopt_row`).
+#[inline]
+pub(super) fn diff_bytes(a: &[u8; ChEntry::SIZE], b: &[u8; ChEntry::SIZE]) -> u16 {
+    const SUBTYPE_FLAGS: u8 = super::ch_flag::SUBTYPES | super::ch_flag::ALL_CREATURE_TYPES;
+    let sa = u128::from_le_bytes([
+        a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13],
+        a[14], a[15],
+    ]);
+    let sb = u128::from_le_bytes([
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13],
+        b[14], b[15],
+    ]);
+    let sx = sa ^ sb;
+    let mut m = 0u16;
+    if field(sx, sig::TYPES, 24) != 0 {
+        m |= cf::CHARS_TYPES;
+    }
+    if field(sx, sig::COLOURS, 8) != 0 {
+        m |= cf::CHARS_COLORS;
+    }
+    if field(sx, sig::KEYWORDS, 48) != 0 || (a[52] ^ b[52]) & !SUBTYPE_FLAGS != 0 || a[55] != b[55]
+    {
+        m |= cf::CHARS_ABILITIES;
+    }
+    if a[24..28] != b[24..28] {
+        m |= cf::CHARS_PT;
+    }
+    if (a[51] ^ b[51]) & 0x0f != 0 {
+        m |= cf::CHARS_CONTROLLER;
+    }
+    if a[20..24] != b[20..24] || a[50] != b[50] {
+        m |= cf::CHARS_NAME;
+    }
+    if a[16..20] != b[16..20] {
+        m |= cf::CHARS_COPY;
+    }
+    if a[32..48] != b[32..48] || (a[52] ^ b[52]) & SUBTYPE_FLAGS != 0 {
+        m |= cf::CHARS_SUBTYPES;
+    }
+    if field(sx, sig::SPARE, 8) != 0 {
+        m |= cf::CHARS_RULES;
+    }
+    m
+}

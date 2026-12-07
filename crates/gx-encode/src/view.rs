@@ -389,15 +389,30 @@ pub struct SeatView<'a> {
 }
 
 /// Seat `s` relative to `seat` among `k` seats: 0 the viewer, then turn order.
+#[inline(always)]
 fn rel_of(seat: u8, s: u8, k: usize) -> u8 {
     let n = k.max(1) as u32;
-    ((u32::from(s) + n - u32::from(seat) % n) % n) as u8
+    let s = u32::from(s);
+    let seat = u32::from(seat);
+    if s < n && seat < n {
+        (if s >= seat { s - seat } else { s + n - seat }) as u8
+    } else {
+        ((s + n - seat % n) % n) as u8
+    }
 }
 
 /// The seat at relative position `r` from `seat` among `k` seats.
+#[inline(always)]
 fn abs_of(seat: u8, r: u8, k: usize) -> u8 {
     let n = k.max(1) as u32;
-    ((u32::from(seat) + u32::from(r)) % n) as u8
+    let s = u32::from(seat) + u32::from(r);
+    if s < n {
+        s as u8
+    } else if s < 2 * n {
+        (s - n) as u8
+    } else {
+        (s % n) as u8
+    }
 }
 
 impl<'a> SeatView<'a> {

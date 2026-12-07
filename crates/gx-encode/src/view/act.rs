@@ -49,12 +49,15 @@ impl SeatView<'_> {
                 // A card name (`control/choose/name.rs`, CR 201.4, 709.4a).
                 Some(choose::kind::NAME) => Operand::Name,
                 // One of `n` numbered options (`control/choose/option.rs`,
-                // CR 608.2d, 700.2): the option's index, a plain number.
-                Some(choose::kind::OPTION) => Operand::Number,
-                // A creature type or a colour chosen as a permanent enters
-                // (`control/choose/chosen.rs`, CR 614.1c, 205.3m, 105.1):
-                // a subtype id or a colour index, a plain number.
-                Some(choose::kind::TYPE | choose::kind::COLOUR) => Operand::Number,
+                // CR 608.2d, 700.2) or a modal mode (`control/choose/modal.rs`,
+                // CR 700.2a): the index, a plain number.
+                Some(choose::kind::OPTION | choose::kind::MODAL) => Operand::Number,
+                // A creature type, colour, or word chosen as a permanent enters
+                // (`control/choose/chosen.rs`, CR 614.1c, 205.3m, 105.1, 607.2f):
+                // a subtype id, colour index, or word index, a plain number.
+                Some(choose::kind::TYPE | choose::kind::COLOUR | choose::kind::WORD) => {
+                    Operand::Number
+                }
                 // The player an object's controller picks to make a departed
                 // chooser's choice (`control/choose/player.rs`, CR 800.4g): the
                 // seat code itself.
