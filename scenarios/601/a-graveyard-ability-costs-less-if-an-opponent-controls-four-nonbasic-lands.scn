@@ -1,0 +1,67 @@
+# A real creature card (Oracle id 580996d4-db9a-4b57-a0e1-a2dbb524121a), a real
+# nonbasic land (0895c9b7-ae7d-4bb3-af17-3b75deb50a25) and a real basic land
+# (56719f6a-1a6c-4c0a-8d21-18f7d7350b68), with
+# "{4}{B}{B}: Return this card from your graveyard to the battlefield with a
+# +1/+1 counter on it. This ability costs {4} less to activate if an opponent
+# controls four or more nonbasic lands." An ability that says it works from a
+# zone works only there (CR 113.6b). The reduction is tested for each opponent
+# alone and takes only generic mana (CR 601.2f, 118.7): three nonbasic lands
+# for one opponent (basic lands never count) leave {4}{B}{B}, which {B}{B}
+# does not pay; a fourth lowers it to {B}{B}, which does.
+scenario a-graveyard-ability-costs-less-if-an-opponent-controls-four-nonbasic-lands
+cites 601.2f 113.6b 122.6
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost zone oracle
+def "Grave Walker" oracle 580996d4-db9a-4b57-a0e1-a2dbb524121a
+def "Dry Waste" oracle 0895c9b7-ae7d-4bb3-af17-3b75deb50a25
+def "Plain Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 graveyard "Grave Walker" as @walker
+card p1 battlefield "Grave Walker" as @live
+card p1 hand "Grave Walker" as @held
+card p1 battlefield "Dry Waste" x 4
+card p2 battlefield "Dry Waste" x 3
+card p2 battlefield "Dry Waste" as @fourth
+card p2 battlefield "Plain Marsh" x 5
+card p3 battlefield "Dry Waste" x 2
+card p4 battlefield "Dry Waste" x 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}
+turn p1 main1
+priority p1
+
+# Three nonbasic lands for p2, and ten across the table: {4} is not taken off.
+[actions]
+p1 op PHASE_OUT @fourth
+
+[expect]
+phased-out @fourth
+not-offered activate @walker 0
+
+# Four for one opponent: {4}{B}{B} becomes {B}{B}. Only the graveyard card has it.
+[actions]
+p1 op PHASE_IN @fourth
+
+[expect]
+offered activate @walker 0
+not-offered activate @live 0
+not-offered activate @held 0
+
+[actions]
+p1 activate @walker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+new-object @walker
+zone @walker battlefield
+pool p1 0
+power @walker 4

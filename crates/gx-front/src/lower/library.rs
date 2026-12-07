@@ -29,7 +29,8 @@
 //! "exactly" or "any number" (an "any number" elsewhere in the ability, a
 //! target's count, keeps `Count::AnyNumber`); a searcher who is not you (`shape:search searcher`); another
 //! player's library (`engine:search another library`); a shuffle that
-//! excludes cards (`shape:shuffle excluding`); an arrival with counters,
+//! excludes cards (`shape:shuffle excluding`); an arrival with counters (but the
+//! source returning with one +1/+1 or -1/-1 counter, `with_counter`),
 //! states or an unsupported controller (`shape:arrival`).
 //! "Reveal it" is its own operation (`Operation::Reveal`) and keeps its refusal.
 //!
@@ -139,6 +140,11 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     if !takes(kind, a) {
         return None;
     }
+    if kind == "Move"
+        && let Some(e) = with_counter(a)
+    {
+        return Some(Ok(e));
+    }
     match kind {
         "Search" => Some(search(a)),
         "Shuffle" => Some(shuffle(a)),
@@ -247,6 +253,40 @@ fn shuffle(a: &Value) -> Result<Library, Refusal> {
 fn plain(a: &Value) -> bool {
     let arr = a.get("arrival").unwrap_or(a);
     empty(arr.get("counters")) && empty(arr.get("states"))
+}
+
+/// "Return this card from your graveyard to the battlefield with a +1/+1
+/// counter on it" (CR 400.6, 110.2a, 122.6): a `Move` of the ability's own
+/// source onto the battlefield under its controller's control, untapped, with
+/// no states and one counter of +1/+1 or -1/-1. Any other arrival with
+/// counters is not this shape (`None`) and keeps `shape:arrival`.
+fn with_counter(a: &Value) -> Option<Effect> {
+    let b = field(field(a, "destination"), "Battlefield");
+    let arr = field(b, "arrival");
+    let objects = field(a, "objects");
+    let src = kind(objects) == Some("One") && kind(args(objects)) == Some("Source");
+    let you = kind(field(field(b, "controller"), "Player")) == Some("AbilityController");
+    let [one] = arr.get("counters")?.arr()? else {
+        return None;
+    };
+    let [k, n] = one.arr()? else {
+        return None;
+    };
+    let counter = match k.get("PowerToughness")?.arr()? {
+        [p, t] if p.int() == Some(1) && t.int() == Some(1) => gx_ir::effect::Counter::PlusOne,
+        [p, t] if p.int() == Some(-1) && t.int() == Some(-1) => gx_ir::effect::Counter::MinusOne,
+        _ => return None,
+    };
+    let once = kind(n) == Some("Constant") && args(n).int() == Some(1);
+    let flat = null(arr.get("controller")) && empty(arr.get("states"));
+    let untapped = matches!(
+        arr.get("tapped"),
+        None | Some(Value::Null | Value::Bool(false))
+    );
+    (src && you && once && flat && untapped).then_some(Effect::PutWithCounter {
+        set: ObjSet::One(gx_ir::filter::ObjRef::Source),
+        counter,
+    })
 }
 
 /// Parses a plain `Battlefield` arrival's tapped flag (no counters, states, or
