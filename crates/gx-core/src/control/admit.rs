@@ -15,7 +15,8 @@
 //! to 127 are one spell subtype each, `64 + k` for the subtype id at index
 //! `k` of the program's `Program::mana_subtypes` list (CR 205.3): the mask
 //! holds such a class for a spell whose printed face has that subtype, and
-//! never for an ability; an entry flagged `gx_prog::spell::MANA_SUB_CREATURE`
+//! for an ability only when its entry is flagged `gx_prog::spell::MANA_SUB_ABILITY`
+//! and the source has the subtype (CR 106.6, 602.2b); an entry flagged `gx_prog::spell::MANA_SUB_CREATURE`
 //! also needs the spell to be a creature spell (CR 106.6, 205.3: a Kindred
 //! spell of the subtype is not one). With `Program::has_restricted_mana` false the answer
 //! is 0 after that one flag: all units admitted, as before this file existed.
@@ -118,13 +119,20 @@ fn mask_with(
         }
         c += 1;
     }
-    // A subtype restriction never admits an ability (CR 602.2b): only a
-    // spell whose face has the subtype (or every creature type via changeling).
-    if let Some(types) = spell {
+    // A subtype restriction admits a spell whose face has the subtype (or
+    // every creature type via changeling), and an ability only when its entry
+    // is flagged `MANA_SUB_ABILITY` and the source has the subtype too
+    // (CR 106.6, 602.2b); `subs` are then the source's.
+    if spell.is_some() || ability.is_some() {
         for (k, &e) in list.iter().take(64).enumerate() {
             let id = entry_id(e);
             let creature_all = all_creature && prog.is_some_and(|p| p.is_creature_subtype(id));
-            if id != 0 && (subs.contains(&id) || creature_all) && entry_admits(e, types) {
+            let has = id != 0 && (subs.contains(&id) || creature_all);
+            let ok = match spell {
+                Some(types) => has && entry_admits(e, types),
+                None => has && entry_pays_ability(e),
+            };
+            if ok {
                 out |= 1u128 << (64 + k as u32);
             }
         }
@@ -134,7 +142,14 @@ fn mask_with(
 
 /// The subtype id of a `Program::mana_subtypes` entry, its flag cleared.
 pub const fn entry_id(e: u16) -> u16 {
-    e & !gx_prog::spell::MANA_SUB_CREATURE
+    e & !(gx_prog::spell::MANA_SUB_CREATURE | gx_prog::spell::MANA_SUB_ABILITY)
+}
+
+/// Whether a `Program::mana_subtypes` entry also pays an ability whose
+/// source has its subtype: flagged `MANA_SUB_ABILITY` (CR 106.6, 205.3).
+pub fn entry_pays_ability(e: u16) -> bool {
+    e & gx_prog::spell::MANA_SUB_ABILITY != 0
+        && !gx_state::mutant::on("mana-ability-subtype-ignored")
 }
 
 /// Whether a spell of card types `types` meets the card-type half of a
@@ -146,14 +161,28 @@ pub fn entry_admits(e: u16, types: u16) -> bool {
         || gx_state::mutant::on("mana-subtype-creature-ignored")
 }
 
-/// The card types of the permanent in `slot` now (layer 4). Propagates a
-/// `Chars` view-pool capacity stall (D5).
-fn source_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The mask the ability of the permanent in `slot` pays: its card types
+/// and, for a subtype class, its subtypes now, a changeling's every creature
+/// type included (CR 702.73a, 106.6). Propagates a `Chars` stall (D5).
+fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-) -> Result<Option<u16>, StepError> {
+) -> Result<u128, StepError> {
     cx.pull(gx_view::derive::ViewId::Chars)?;
-    Ok(gx_view::chars::get(&cx.d.view(), usize::from(slot)).map(|e| gx_view::chars::types(&e)))
+    let prog = cx.env.derive.prog;
+    let Some(e) = gx_view::chars::get(&cx.d.view(), usize::from(slot)) else {
+        return Ok(0);
+    };
+    let all_creature = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
+    let subs = gx_view::chars::subtypes(prog, &e);
+    Ok(mask_with(
+        None,
+        Some(gx_view::chars::types(&e)),
+        &subs,
+        prog.mana_subtypes(),
+        all_creature,
+        Some(prog),
+    ))
 }
 
 /// The mask `slot`'s spell pays on the stack: respects face-down status
@@ -253,8 +282,7 @@ fn admit_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if cx.read(f.at as usize + FLAGS, 1) as u8 & super::activate::flag::COST_ONLY != 0 {
                 return Ok(0);
             }
-            let list = cx.env.derive.prog.mana_subtypes();
-            Ok(source_types(cx, o.slot)?.map_or(0, |t| mask(None, Some(t), &[], list)))
+            source_mask(cx, o.slot)
         }
         _ => Ok(0),
     }
@@ -286,10 +314,7 @@ fn listing_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<u128, StepError> {
     match ab {
         None => cast_mask(cx, slot),
-        Some(_) => {
-            let list = cx.env.derive.prog.mana_subtypes();
-            Ok(source_types(cx, slot)?.map_or(0, |t| mask(None, Some(t), &[], list)))
-        }
+        Some(_) => source_mask(cx, slot),
     }
 }
 
@@ -353,6 +378,23 @@ mod tests {
         let kindred = mask(Some(ty::INSTANT), None, &subs, &list);
         assert_eq!(kindred & 1u128 << 64, 0, "not a creature spell");
         assert_ne!(kindred & 1u128 << 65, 0, "still a spell of the subtype");
+    }
+
+    /// CR 106.6, 602.2b: an entry flagged `MANA_SUB_ABILITY` admits an ability
+    /// whose source has the subtype and a spell of it; an unflagged one
+    /// admits no ability, and a source of another subtype admits neither.
+    #[test]
+    fn a_flagged_subtype_class_admits_a_source_of_the_subtype() {
+        let list = [9u16 | gx_prog::spell::MANA_SUB_ABILITY, 9];
+        let source = mask(None, Some(ty::ARTIFACT), &[9], &list);
+        assert_ne!(source & 1u128 << 64, 0);
+        assert_eq!(
+            source & 1u128 << 65,
+            0,
+            "an unflagged entry pays no ability"
+        );
+        assert_eq!(mask(None, Some(ty::ARTIFACT), &[7], &list) & 1u128 << 64, 0);
+        assert_ne!(mask(Some(ty::CREATURE), None, &[9], &list) & 1u128 << 64, 0);
     }
 
     /// The eight codes of `gx_ir::mana::Use`, in its order.

@@ -70,6 +70,9 @@ fn mode_castable<G: Layout>(g: &mut Game<G>, h: &str, mode: u8, want: bool) -> O
 fn permit_mode(w: &str) -> Option<(u8, u8)> {
     match w {
         "top" => Some((TOP, 0)),
+        // CR 611.2c: the top cast of a permission that grants a keyword
+        // (`gx_core::control::cast::origin::top_permit::GRANT_FACE`).
+        "top-granted" => Some((TOP, 1)),
         "free" => Some((FREE_HAND, 0)),
         // CR 702.143a: a foretold card's cast from exile for its foretell cost.
         // (`gx_core::control::cast::origin::foretell::FACE`, face nibble 1).

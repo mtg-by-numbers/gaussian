@@ -24,6 +24,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
@@ -188,8 +189,11 @@ impl Program for Book {
         &[]
     }
 
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {

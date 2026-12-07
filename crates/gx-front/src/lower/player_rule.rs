@@ -8,13 +8,15 @@
 //! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
 //! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
 //! | `PlayerRule::GrantKeyword` `"Hexproof"` | `Rule::Hexproof` | 702.11c |
+//! | `PlayerRule::RetainMana { colors }` | one `Change::RetainMana(colour)` per colour | 500.5, 106.4 |
 //!
 //! The subject must be this static's controller ("you",
 //! `PlayerSet::One(AbilityController)`), which is the one subject the reader
 //! serves: it walks the permanents a seat controls. Any other subject refuses
 //! `shape:player rule players`. Refused by shape, one reason each: another
 //! hand size (`shape:hand size`), another land-play count
-//! (`shape:additional land plays`), another timing (`shape:spell timing`),
+//! (`shape:additional land plays`), an empty or unknown colour list for retained
+//! mana (`shape:retain mana colours`), another timing (`shape:spell timing`),
 //! another keyword for a player (`shape:player keyword`), and any other change
 //! beside these (`shape:player rule change`). A static with none of these
 //! changes returns `None`: today's path and today's refusal.
@@ -43,11 +45,12 @@ pub const KINDS: &[&str] = &[
     "SpellTiming::Flash",
     "PlayerRule::GrantKeyword",
     "PlayerKeyword::Hexproof",
+    "PlayerRule::RetainMana",
     "Expr::Constant",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "player_rule/1";
+pub const VERSION: &str = "player_rule/2";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -58,11 +61,12 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
-const OWNED: [&str; 4] = [
+const OWNED: [&str; 5] = [
     "HandSize",
     "AdditionalLandPlays",
     "SpellTiming",
     "GrantKeyword",
+    "RetainMana",
 ];
 
 /// The arguments of a change that is one player rule this family lowers.
@@ -91,11 +95,32 @@ fn land_plays(rule: &Value) -> Result<u8, Refusal> {
         .ok_or_else(|| shape("additional land plays"))
 }
 
-/// The change one owned player rule lowers to (CR 402.2, 305.2, 601.3e,
-/// 702.11c).
-fn change(c: &Value) -> Result<Change, Refusal> {
+/// The colours a `RetainMana` names, one change each (CR 500.5, 106.4): a
+/// non-empty list of the five colours.
+fn retained(v: &Value) -> Result<Vec<Change>, Refusal> {
+    let list = v
+        .get("colors")
+        .and_then(Value::arr)
+        .filter(|l| !l.is_empty())
+        .ok_or_else(|| shape("retain mana colours"))?;
+    list.iter()
+        .map(|c| {
+            c.str()
+                .and_then(super::filter::colour)
+                .map(Change::RetainMana)
+                .ok_or_else(|| shape("retain mana colours"))
+        })
+        .collect()
+}
+
+/// The changes one owned player rule lowers to (CR 402.2, 305.2, 601.3e,
+/// 702.11c, 500.5).
+fn change(c: &Value) -> Result<Vec<Change>, Refusal> {
     let rule = owned(c).ok_or_else(|| shape("player rule change"))?;
-    Ok(match only(rule) {
+    if let Some(("RetainMana", v)) = only(rule) {
+        return retained(v);
+    }
+    Ok(vec![match only(rule) {
         Some(("HandSize", s)) if s.str() == Some("Unlimited") => {
             Change::Rule(Box::new(Rule::NoMaxHandSize))
         }
@@ -114,7 +139,7 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         }
         Some(("GrantKeyword", _)) => return Err(shape("player keyword")),
         _ => return Err(shape("player rule change")),
-    })
+    }])
 }
 
 /// The subject: this static's controller, and no other player set.
@@ -147,7 +172,11 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
             return Err(shape("player rule players"));
         }
         let who = who(x.get("affected").unwrap_or(&Value::Null))?;
-        let changes = changes.iter().map(change).collect::<Result<Vec<_>, _>>()?;
+        let changes = changes
+            .iter()
+            .map(change)
+            .collect::<Result<Vec<_>, _>>()?
+            .concat();
         Ok(Ability::Static(StaticAbility {
             scope: Scope::Players(who),
             changes,

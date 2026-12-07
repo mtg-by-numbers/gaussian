@@ -19,6 +19,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::PullCx;
 
@@ -139,8 +140,11 @@ impl Program for Cards {
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
     }
-    fn has_triggers(&self) -> bool {
-        true
+    fn features(&self) -> Features {
+        Features {
+            triggers: true,
+            ..Features::NONE
+        }
     }
     fn ability(&self, card: u16, _face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
         if i != 0 {

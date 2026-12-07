@@ -1,0 +1,24 @@
+# "You can spend mana of any type to cast creature spells from the top of your
+# library" (CR 609.4b) makes a coloured symbol payable by any mana, not free: a
+# creature costing one hybrid symbol {G/W} still needs one mana (CR 107.4e,
+# 601.2f). With no mana source and an empty pool the cast from the top is not
+# offered.
+scenario a-hybrid-symbol-is-still-paid-with-mana-of-any-type-from-the-top
+cites 609.4b
+source cr-rule 609.4b
+seats 2
+format duel
+tag cast mana
+def "Lens of Spectrum" enchantment player-rule play-from-top "creature" any-mana
+def "Twin Sprout" creature 2/1 colour G cost {G/W}
+
+[setup]
+card p1 battlefield "Lens of Spectrum" as @lens
+card p1 library "Twin Sprout" as @sprout
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @sprout top
