@@ -14,7 +14,7 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
-use gx_ir::pay::Pay;
+use gx_ir::pay::{Pay, PayBy};
 use gx_ir::value::Value;
 use gx_prog::spell_legs::{
     EXILE_FROM_GRAVEYARD, EXILE_FROM_HAND, MOVE_SELF_EXILE, RETURN_FROM_GRAVEYARD,
@@ -207,4 +207,68 @@ fn another_card_in_your_graveyard_compiles() {
     let kinds: Vec<u8> = row.abilities[0].legs.iter().map(|l| l.kind).collect();
     assert_eq!(kinds, vec![EXILE_FROM_GRAVEYARD]);
     assert!(routine::compile(&payment(p), &st).is_ok());
+}
+
+/// A payment by `payer` of `p`, then the same "if paid" gain.
+fn payment_by(payer: PlayerRef, p: CostPart) -> Body {
+    let mut body = payment(p);
+    let Effect::Pay(pay) = body.effects.remove(0) else {
+        unreachable!("a payment starts with a Pay")
+    };
+    body.effects.insert(
+        0,
+        Effect::PayBy(Box::new(PayBy {
+            payer,
+            pay: *pay,
+            must: false,
+        })),
+    );
+    body
+}
+
+/// CR 118.12, 406.2, 602.2b: when another player pays, "exile a card from
+/// their graveyard" is the payer's own graveyard, so it is the leg the
+/// ability's controller pays with (the cost-only frame reads its seat as the
+/// payer); the payer is an object's controller or a target player.
+#[test]
+fn a_payers_own_graveyard_is_the_own_graveyard_leg() {
+    let st = Subtypes::default();
+    let own = routine::compile(&payment(yard(Filter::Card)), &st).expect("own compiles");
+    for payer in [
+        PlayerRef::ControllerOf(ObjRef::Target(0)),
+        PlayerRef::Target(0),
+    ] {
+        let theirs = part(
+            Zone::Graveyard,
+            PlayerSet::One(payer),
+            Destination::Exile,
+            Filter::Card,
+        );
+        let by = routine::compile(&payment_by(payer, theirs), &st).expect("payer's yard compiles");
+        let leg = u32::from(EXILE_FROM_GRAVEYARD) | 2 << 16;
+        assert!(by.words.contains(&leg), "{:?}", by.words);
+        assert!(own.words.contains(&leg), "{:?}", own.words);
+    }
+}
+
+/// CR 406.2: a graveyard that is not the payer's (a third player's, or
+/// another player's when the controller pays) still refuses by name.
+#[test]
+fn a_graveyard_that_is_not_the_payers_still_refuses() {
+    let st = Subtypes::default();
+    let theirs = part(
+        Zone::Graveyard,
+        PlayerSet::One(PlayerRef::Target(0)),
+        Destination::Exile,
+        Filter::Card,
+    );
+    let by = payment_by(PlayerRef::Target(1), theirs.clone());
+    assert_eq!(
+        routine::compile(&by, &st).unwrap_err(),
+        "engine:cost move other graveyard"
+    );
+    assert_eq!(
+        routine::compile(&payment(theirs), &st).unwrap_err(),
+        "engine:cost move other graveyard"
+    );
 }
