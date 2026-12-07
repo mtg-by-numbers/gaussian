@@ -237,6 +237,12 @@ const SAMPLE_STATICS: [Static; 1] = [Static {
 
 const SAMPLE_MANA_SUBTYPES: [u16; 2] = [5, 6];
 
+const SAMPLE_MORPH_FLEX: [gx_prog::spell::Leg; 1] = [gx_prog::spell::Leg {
+    kind: gx_prog::spell::leg::FLEX_PIP,
+    n: 7,
+    filter: gx_prog::filter::Filter::ANY,
+}];
+
 const SAMPLE_MUTATE: gx_prog::filter::Filter = gx_prog::filter::Filter::ANY;
 
 const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
@@ -420,6 +426,9 @@ impl Program for NonDefault {
     }
     fn morph_cost(&self, _: u16) -> Option<gx_prog::spell::Pips> {
         Some([1, 2, 3, 4, 5, 6, 7, 8])
+    }
+    fn morph_flex(&self, _: u16) -> &[gx_prog::spell::Leg] {
+        &SAMPLE_MORPH_FLEX
     }
     fn has_madness(&self) -> bool {
         true
@@ -608,6 +617,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_plot());
     assert_eq!(p.plot_cost(0), Some([0, 0, 0, 1, 0, 0, 0, 2]));
     assert_eq!(p.morph_cost(0), Some([1, 2, 3, 4, 5, 6, 7, 8]));
+    assert_eq!(p.morph_flex(0), &SAMPLE_MORPH_FLEX);
     assert!(p.has_madness());
     assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));
     assert!(p.has_restricted_mana());

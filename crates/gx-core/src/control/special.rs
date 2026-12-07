@@ -25,7 +25,7 @@ use core::mem::offset_of;
 
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
-use gx_prog::spell::{Ability, Pips, Spell, Timing};
+use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing};
 use gx_state::event::emit::open_mark_logged;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -66,8 +66,10 @@ const TURN_UP_OPS: [Op; 2] = [
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
-/// Synthetic cost-only `Ability` paying `cost` and turning `ctx.source` face up.
-fn ability_for(cost: Pips, routine: u16) -> Ability<'static> {
+/// Synthetic cost-only `Ability` paying `cost` and turning `ctx.source` face up;
+/// `legs` are the cost's hybrid and Phyrexian symbols, announced as any
+/// ability's (CR 107.4e, 602.2b).
+fn ability_for<'p>(cost: Pips, routine: u16, legs: &'p [Leg]) -> Ability<'p> {
     Ability {
         any_player: false,
         cost,
@@ -87,7 +89,7 @@ fn ability_for(cost: Pips, routine: u16) -> Ability<'static> {
             divide: 0,
             gift: false,
         },
-        costs: &[],
+        costs: legs,
         identity: 0,
         zone: 0,
     }
@@ -104,11 +106,11 @@ pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let si = gx_state::store::resolve(cx.g.regions().slots, src)? as usize;
     let card = cx.g.regions().slots.get(si)?.card;
     let prog = cx.env.derive.prog;
-    let cost = match morph_cost(prog, card) {
-        Some(c) if key == COST_KEY => c,
-        _ => prog.spell(card, 0)?.cost,
+    let (cost, legs) = match morph_cost(prog, card) {
+        Some(c) if key == COST_KEY => (c, morph_legs(prog, card)),
+        _ => (prog.spell(card, 0)?.cost, &[][..]),
     };
-    Some(ability_for(cost, key))
+    Some(ability_for(cost, key, legs))
 }
 
 /// The object a cost-only special-action frame `f` acts on.
@@ -126,6 +128,15 @@ fn morph_cost(prog: &dyn gx_view::ce::part::Program, card: u16) -> Option<Pips> 
         return None;
     }
     prog.morph_cost(card)
+}
+
+/// The hybrid and Phyrexian symbols of `card`'s morph or disguise cost, to be
+/// announced as an ability's (CR 107.4e, 107.4f, 602.2b).
+fn morph_legs(prog: &dyn gx_view::ce::part::Program, card: u16) -> &[Leg] {
+    if gx_state::mutant::on("morph-flex-dropped") {
+        return &[];
+    }
+    prog.morph_flex(card)
 }
 
 /// Whether any permanent on the battlefield is currently face down.
@@ -146,11 +157,11 @@ pub(super) fn any_face_down<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 /// With `by_mana`, the cloak's way for a cloaked card with morph or disguise
 /// (CR 701.58c, 701.58d): its mana cost, `None` for any other permanent (the
 /// plain turn-up already pays the mana cost there).
-fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
     seat: u8,
     (slot, by_mana): (u16, bool),
-) -> Option<Pips> {
+) -> Option<(Pips, &'p [Leg])> {
     let si = usize::from(slot);
     let s = {
         let r = cx.g.regions();
@@ -184,13 +195,14 @@ fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if by_mana && (!cloaked || morph.is_none()) {
         return None;
     }
-    if morph.is_some() && !by_mana {
-        return morph;
+    if let Some(c) = morph.filter(|_| !by_mana) {
+        // CR 107.4e, 602.2b: its hybrid and Phyrexian symbols, announced.
+        return Some((c, morph_legs(prog, s.card)));
     }
     if face.no_cost {
         return None;
     }
-    prog.spell(s.card, 0).map(|sp| sp.cost)
+    prog.spell(s.card, 0).map(|sp| (sp.cost, &[][..]))
 }
 
 /// Whether `seat` can pay `cost` for turning `slot` face up, from its pool
@@ -216,6 +228,22 @@ fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     };
     Ok(mana::pays(s, &cost, 0))
+}
+
+/// [`affordable`] for a turn-up: a cost with hybrid or Phyrexian symbols
+/// (`legs`) is payable when some assignment of them pays (CR 107.4e, 602.2b,
+/// 118.3).
+fn turn_up_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, cost, legs): (u16, Pips, &[Leg]),
+    pot: &mut Option<Supply>,
+) -> Result<bool, StepError> {
+    if legs.is_empty() {
+        return affordable(cx, seat, cost, pot);
+    }
+    let ab = ability_for(cost, COST_KEY, legs);
+    activate::cost_only::ready_flex(cx, seat, slot, &ab)
 }
 
 /// Copies the current battlefield face-down set into a `SlotWalk`.
@@ -259,10 +287,10 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if by_mana && gx_state::mutant::on("cloaked-morph-mana-way-unoffered") {
             break;
         }
-        let Some(cost) = turn_up_cost(cx, seat, (slot, by_mana)) else {
+        let Some((cost, legs)) = turn_up_cost(cx, seat, (slot, by_mana)) else {
             continue;
         };
-        if affordable(cx, seat, cost, pot)?
+        if turn_up_affordable(cx, seat, (slot, cost, legs), pot)?
             && !sink.push(code(class::SPECIAL, land::operand(slot, kind as u8)))
         {
             return Ok(false);
@@ -355,8 +383,8 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx.pull(ViewId::Chars)?;
     let by_mana = u32::from(kind) == land::action::TURN_FACE_UP_BY_MANA;
     let key = if by_mana { COST_KEY_MANA } else { COST_KEY };
-    let cost = turn_up_cost(cx, seat, (slot, by_mana)).ok_or(StepError::OutOfRange)?;
-    if !affordable(cx, seat, cost, &mut None)? {
+    let (cost, legs) = turn_up_cost(cx, seat, (slot, by_mana)).ok_or(StepError::OutOfRange)?;
+    if !turn_up_affordable(cx, seat, (slot, cost, legs), &mut None)? {
         return Err(StepError::OutOfRange);
     }
     let inc =
@@ -369,17 +397,33 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         slot,
         incarnation: inc,
     };
-    push_cost_frame(cx, seat, src, key)
+    // CR 601.2b, 602.2b: a cost with symbols to announce starts at `ANNOUNCE`.
+    let first = if legs.is_empty() {
+        stage::TOTAL
+    } else {
+        stage::ANNOUNCE
+    };
+    push_cost_frame_at(cx, seat, src, (key, first))
 }
 
-/// Pushes the cost-only `Activate` frame of a special action on `src` for
-/// `seat`, whose synthetic ability is `key`'s (`activate::cost_only`), at
-/// stage `TOTAL` under an undo mark: no stack object (CR 116.3).
+/// [`push_cost_frame_at`] at stage `TOTAL`.
 fn push_cost_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     src: ObjRef,
     key: u16,
+) -> Result<(), StepError> {
+    push_cost_frame_at(cx, seat, src, (key, stage::TOTAL))
+}
+
+/// Pushes the cost-only `Activate` frame of a special action on `src` for
+/// `seat`, whose synthetic ability is `key`'s (`activate::cost_only`), at
+/// stage `first` under an undo mark: no stack object (CR 116.3).
+fn push_cost_frame_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    src: ObjRef,
+    (key, first): (u16, u16),
 ) -> Result<(), StepError> {
     const H: usize = FrameHeader::SIZE;
     let mut body = [0u8; CastFrame::SIZE - H];
@@ -397,7 +441,7 @@ fn push_cost_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     );
     let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(offset_of!(CastFrame, mark), &h.0.to_le_bytes());
-    if let Err(e) = cx.push(FrameKind::Activate, stage::TOTAL, &body) {
+    if let Err(e) = cx.push(FrameKind::Activate, first, &body) {
         crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }

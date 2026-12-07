@@ -67,8 +67,7 @@ pub trait Program {
     }
     /// The [`split`] bits of split card `card`: fuse (CR 702.102a), aftermath
     /// half (CR 702.127a). Split cards only; zero by default.
-    fn split_flags(&self, card: u16) -> u8 {
-        let _ = card;
+    fn split_flags(&self, _card: u16) -> u8 {
         0
     }
     /// Whether some card has an aftermath half (CR 702.127a); false by default.
@@ -365,8 +364,7 @@ pub trait Program {
     }
     /// Card `card`'s suspend: its time counters and the cost of the special
     /// action that exiles it with them (CR 702.62a, 116.2f). None by default.
-    fn suspend(&self, card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
-        let _ = card;
+    fn suspend(&self, _card: u16) -> Option<(u8, gx_prog::spell::Pips)> {
         None
     }
     /// Whether some card has foretell (CR 702.143a). False by default.
@@ -374,8 +372,7 @@ pub trait Program {
         false
     }
     /// Card `card`'s foretell cost (CR 702.143a). None by default.
-    fn foretell_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
-        let _ = card;
+    fn foretell_cost(&self, _card: u16) -> Option<gx_prog::spell::Pips> {
         None
     }
     /// Whether some card has plot (CR 702.170a). False by default.
@@ -388,16 +385,19 @@ pub trait Program {
     }
     /// Whether card `card` may be cast face down for {3} (CR 708.4; morph,
     /// megamorph, disguise). False by default.
-    fn has_face_down_cast(&self, card: u16) -> bool {
-        let _ = card;
+    fn has_face_down_cast(&self, _card: u16) -> bool {
         false
     }
     /// The cost of turning card `card` face up when it is face down: its morph
     /// or disguise cost (CR 702.37e, 702.168a). None by default: a face-down
     /// card without one turns up for its mana cost (CR 701.40b, 701.58b).
-    fn morph_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
-        let _ = card;
+    fn morph_cost(&self, _card: u16) -> Option<gx_prog::spell::Pips> {
         None
+    }
+    /// The hybrid and Phyrexian symbols of `morph_cost`, as `FLEX_PIP` legs in
+    /// printed order (CR 107.4e, 602.2b). Empty by default.
+    fn morph_flex(&self, _card: u16) -> &[gx_prog::spell::Leg] {
+        &[]
     }
     /// Whether some face has madness (CR 702.35a): a fact of the program, so
     /// a batch looks for a madness exile only when it is true. False by default.

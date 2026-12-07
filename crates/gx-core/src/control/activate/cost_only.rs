@@ -35,6 +35,20 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), 0)
 }
 
+/// [`ready`] for a cost with hybrid or Phyrexian symbols: some assignment of
+/// them pays (CR 107.4e, 602.2b, 118.3).
+pub(crate) fn ready_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    if !ab.costs.is_empty() && !super::costs::payable(cx, seat, slot, ab) {
+        return Ok(false);
+    }
+    super::flex::pays(cx, seat, slot, ab, &mut super::afford::Afford::new())
+}
+
 /// The synthetic cost ability of the cost-only frame `f`.
 pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,

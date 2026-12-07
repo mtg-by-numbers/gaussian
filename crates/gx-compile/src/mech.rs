@@ -31,8 +31,9 @@
 //! - Morph (702.37a) and disguise (702.168a): records the turn-face-up cost
 //!   and disguise flag in [`Mech::morph`] (the face-down cast cost is always
 //!   `{3}`, CR 708.4). A noncreature face, `{X}` cost, or duplicate morph
-//!   refuses `engine:morph variant`; a flex pip refuses
-//!   `engine:flex pip in ability cost` (turning face up is a special action).
+//!   refuses `engine:morph variant`. Its hybrid and Phyrexian symbols ride in
+//!   `Row::morph_legs` (`Program::morph_flex`); more than eight refuse
+//!   `engine:flex pip in ability cost`.
 //! - Rebound (702.88a): [`Mech::rebound`] on an instant or sorcery face,
 //!   which the engine reads (`Program::rebound`) as the spell resolves
 //!   (`gx-core::control::cast::origin::rebound`); on any other face it
@@ -207,21 +208,28 @@ pub(crate) fn flex_pips(m: &gx_ir::cost::ManaCost) -> Vec<spell::FlexPip> {
         .collect()
 }
 
-/// The equip or fortify ability (CR 702.6a, 702.67a): sorcery speed, one
-/// target of `host` types its controller controls, attach the source.
-fn attach_row(m: &gx_ir::cost::ManaCost, host: u16, st: &Subtypes) -> Result<AbilityRow, Refusal> {
-    // CR 107.4e, 107.4f, 602.2b: each symbol is announced, as any ability's.
-    let legs = flex_pips(m)
+/// The mana cost's flex pips as `FLEX_PIP` legs in printed order; more than
+/// [`crate::layout::MAX_FLEX`] refuses `engine:flex pip in ability cost`.
+fn flex_legs(m: &gx_ir::cost::ManaCost) -> Result<Vec<spell::Leg>, Refusal> {
+    let legs: Vec<_> = flex_pips(m)
         .iter()
         .map(|f| spell::Leg {
             kind: spell::leg::FLEX_PIP,
             n: f.pack(),
             filter: gx_prog::filter::Filter::ANY,
         })
-        .collect::<Vec<_>>();
+        .collect();
     if legs.len() > crate::layout::MAX_FLEX {
         return Err("engine:flex pip in ability cost".into());
     }
+    Ok(legs)
+}
+
+/// The equip or fortify ability (CR 702.6a, 702.67a): sorcery speed, one
+/// target of `host` types its controller controls, attach the source.
+fn attach_row(m: &gx_ir::cost::ManaCost, host: u16, st: &Subtypes) -> Result<AbilityRow, Refusal> {
+    // CR 107.4e, 107.4f, 602.2b: each symbol is announced, as any ability's.
+    let legs = flex_legs(m)?;
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
     // CR 301.5c, 701.3b: an Equipment (or Fortification) can't be attached to
     // itself, so it is not a legal target of its own equip (fortify) ability,
@@ -466,12 +474,12 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Equip(_) => return Err("engine:equip variant".into()),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
         Keyword::Morph(m) | Keyword::Disguise(m) => {
-            if !m.flex.is_empty() {
-                return Err("engine:flex pip in ability cost".into());
-            }
             if !c.is(gx_ir::filter::CardType::Creature) || m.x > 0 || row.mech.morph.is_some() {
                 return Err("engine:morph variant".into());
             }
+            // CR 107.4e, 107.4f, 602.2b: each symbol is announced as an
+            // ability's, so it rides as a FLEX_PIP leg of the turn-up.
+            row.morph_legs = flex_legs(m)?;
             row.mech.morph = Some((pips(m), matches!(k, Keyword::Disguise(_))));
             return Ok(());
         }

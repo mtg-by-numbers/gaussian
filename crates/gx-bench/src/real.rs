@@ -82,8 +82,7 @@ pub struct RealBook {
     pub(crate) rows: Vec<Row>,
     /// The `ADD_MANA` constants per (row, ability), as `kI`.
     words: Vec<Vec<Vec<u32>>>,
-    /// The triggered abilities' `ADD_MANA` constants per (row, trigger), as
-    /// `kI`.
+    /// The triggered abilities' `ADD_MANA` constants per (row, trigger), as `kI`.
     trigger_words: Vec<Vec<Vec<u32>>>,
     /// The spell routine's `ADD_MANA` constants per row.
     spell_words: Vec<Vec<u32>>,
@@ -106,14 +105,11 @@ pub struct RealBook {
     /// Each row's layer-0 face, built once (a card's name id is its card
     /// id, a token's by its name, [`tokens`]): `Program::face` is one copy.
     faces: Vec<Face>,
-    /// Some row has two or more cost-free mana abilities
-    /// (`Program::has_flex_mana`).
+    /// Some row has two or more cost-free mana abilities (`Program::has_flex_mana`).
     flex: bool,
-    /// Some row's cost has a hybrid or Phyrexian symbol
-    /// (`Program::has_flex_pips`, CR 107.4e, 107.4f).
+    /// Some row's cost has a hybrid or Phyrexian symbol (`Program::has_flex_pips`).
     flex_pips: bool,
-    /// Some row has a "tapped for mana" trigger (`Program::has_mana_trigger`,
-    /// CR 106.12a).
+    /// Some row has a "tapped for mana" trigger (`Program::has_mana_trigger`).
     mana_trigger: bool,
     /// The keyword mechanics' program facts (`Program::has_landwalk`,
     /// `Program::basic_land_subtypes`).
@@ -254,6 +250,10 @@ impl Program for RealBook {
     fn flex_pips(&self, card: u16, f: u8) -> &[gx_prog::spell::FlexPip] {
         let card = self.dfc.row_of(card, f);
         self.row(card).map_or(&[], |r| &r.flex)
+    }
+    fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
+        let row = self.dfc.row_of(card, 0);
+        self.row(row).map_or(&[], |r| &r.morph_legs)
     }
     fn has_mana_trigger(&self) -> bool {
         self.mana_trigger
