@@ -57,15 +57,11 @@ impl ObjRef {
 /// Resolves `r` against `slots` (01, "Algorithms": resolve): the slot index
 /// when the slot is live and still at `r`'s incarnation, else `None`, so a
 /// stale reference fails (CR 400.7, 608.2b). One load and one compare.
-pub const fn resolve(slots: &[d01_store_identity_zones::Slot], r: ObjRef) -> Option<u16> {
-    let i = r.slot as usize;
-    if i < slots.len()
-        && slots[i].incarnation == r.incarnation
-        && slots[i].zone != crate::zone::NONE
-    {
-        Some(r.slot)
-    } else {
-        None
+#[inline]
+pub fn resolve(slots: &[d01_store_identity_zones::Slot], r: ObjRef) -> Option<u16> {
+    match slots.get(r.slot as usize) {
+        Some(s) if s.incarnation == r.incarnation && s.zone != crate::zone::NONE => Some(r.slot),
+        _ => None,
     }
 }
 
@@ -482,17 +478,19 @@ macro_rules! layout {
                 }
 
                 /// Resolves an ObjRef (01, "Algorithms": resolve; CR 400.7).
-                pub const fn resolve(&self, r: ObjRef) -> Option<u16> {
+                #[inline]
+                pub fn resolve(&self, r: ObjRef) -> Option<u16> {
                     super::resolve(&self.slots, r)
                 }
 
                 /// The ObjRef of the object now in `slot`, if the slot is live.
-                pub const fn obj(&self, slot: u16) -> Option<ObjRef> {
-                    let i = slot as usize;
-                    if i < S && self.slots[i].zone != zone::NONE {
-                        Some(ObjRef { slot, incarnation: self.slots[i].incarnation })
-                    } else {
-                        None
+                #[inline]
+                pub fn obj(&self, slot: u16) -> Option<ObjRef> {
+                    match self.slots.get(slot as usize) {
+                        Some(s) if s.zone != zone::NONE => {
+                            Some(ObjRef { slot, incarnation: s.incarnation })
+                        }
+                        _ => None,
                     }
                 }
 

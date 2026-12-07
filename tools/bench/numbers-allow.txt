@@ -9,5 +9,3 @@ docs/hld/05-cast-resolve.md	+1.06%	a pull request's measured bench deltas with n
 docs/hld/05-cast-resolve.md	+1.30%	the same paragraph
 docs/hld/05-cast-resolve.md	+0.11%	the same paragraph
 docs/hld/05-cast-resolve.md	-0.63%	the same paragraph
-docs/hld/22-encoders.md	11,292	the one-off `rows/1` encode cost with no commit; clears with `measured at <commit>`, or when the `encode_rows` bench row lands and the line cites it
-docs/hld/22-encoders.md	11,619	the same cell

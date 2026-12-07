@@ -22,11 +22,13 @@
 //   untapped non-defender non-sick-or-haste friendly power >= `life(F)` or no
 //   untapped `F` blocker can block, survive, and kill `c`, answer `ai`; else
 //   `na`.
-// - `BLOCK`: `nb` = first `NO_BLOCK`, else 0. Candidates: `BLOCK` options whose
-//   attacker has a row, is not in `declared`'s `other`, and lacks `MENACE`.
-//   (1) candidate where blocker survives and kills attacker, highest `pw`;
-//   (2) if unblocked incoming attacking `me` >= `life(me)`, candidate with
-//   highest `pw`; (3) `nb`.
+// - `BLOCK` (one pick list of `BLOCK` pairs, then `DONE`): `done` = first
+//   `DONE`, else 0. Blockers are taken in ascending ref; for each, candidates
+//   are its `BLOCK` options whose attacker has a row, is not in `declared`'s
+//   `other`, and lacks `MENACE`. (1) candidate where blocker survives and
+//   kills attacker, highest `pw`; (2) if unblocked incoming attacking `me` >=
+//   `life(me)`, candidate with highest `pw`; (3) the next blocker. When no
+//   blocker yields a candidate, `done`.
 // - `CHOOSE`: if any `TARGET` option: (1) live opponent seat with lowest
 //   `life`; (2) opponent creature with highest `pw`; (3) own creature with
 //   highest `pw`; else 0.
@@ -327,14 +329,34 @@ fn incoming_damage(view: &BotView<'_>) -> i64 {
     total
 }
 
+/// The block pick list (BLOCK pairs sorted by blocker, then `DONE`): the
+/// first blocker in ascending ref whose own pairs yield a block, else `DONE`.
 fn pick_block(view: &BotView<'_>, options: &[u64]) -> u16 {
-    let nb = first_act(options, act::NO_BLOCK).unwrap_or(0);
-    let Some(b) = find_row(view, unpack(options[0]).a) else {
-        return nb;
-    };
+    let done = first_act(options, act::DONE).unwrap_or(0);
+    let mut start = 0;
+    while start < options.len() {
+        let blocker = unpack(options[start]).a;
+        let mut end = start + 1;
+        while end < options.len() && unpack(options[end]).a == blocker {
+            end += 1;
+        }
+        if unpack(options[start]).act == act::BLOCK
+            && let Some(idx) = pick_block_of(view, options, start, end)
+        {
+            return idx;
+        }
+        start = end;
+    }
+    done
+}
+
+/// The pair of one blocker (`options[start..end]`) the heuristic takes, if
+/// any.
+fn pick_block_of(view: &BotView<'_>, options: &[u64], start: usize, end: usize) -> Option<u16> {
+    let b = find_row(view, unpack(options[start]).a)?;
     let mut best_free: Option<(i32, u16)> = None;
     let mut best_any: Option<(i32, u16)> = None;
-    for (i, &code) in options.iter().enumerate() {
+    for (i, &code) in options.iter().enumerate().take(end).skip(start) {
         let u = unpack(code);
         if u.act != act::BLOCK || is_declared_attacker(view, u.b) {
             continue;
@@ -357,7 +379,7 @@ fn pick_block(view: &BotView<'_>, options: &[u64]) -> u16 {
         }
     }
     if let Some((_, idx)) = best_free {
-        return idx;
+        return Some(idx);
     }
     if view
         .projection
@@ -366,9 +388,9 @@ fn pick_block(view: &BotView<'_>, options: &[u64]) -> u16 {
         .is_some_and(|s| incoming_damage(view) >= i64::from(s.life))
         && let Some((_, idx)) = best_any
     {
-        return idx;
+        return Some(idx);
     }
-    nb
+    None
 }
 
 fn pick_choose(view: &BotView<'_>, options: &[u64]) -> u16 {

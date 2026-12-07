@@ -5,7 +5,9 @@
 //!
 //! A [`Schema`] names an encoder, versions it and describes its output as a
 //! list of [`Block`]s: each a name, a list of [`Col`]s (name and [`Elem`]
-//! kind; `cols.len()` is the row width) and a row bound ([`Rows`]). The state
+//! kind; `cols.len()` is the row width) and a row bound ([`Rows`]). A
+//! [`Elem::Row`] column names the block its cells point into ([`RowRef`]), so
+//! blocks are node types and row references their edges. The state
 //! output is the blocks laid end to end in one `i32` buffer, each block at its
 //! maximum row count; the option output is one row of the `options` block per
 //! legal action. [`Schema::hash`] is the 64-bit digest a net header carries,
@@ -22,8 +24,39 @@ pub enum Elem {
     Bits = 1,
     /// A categorical id: a card id, a zone kind, an action class.
     Id = 2,
-    /// A row index into another block of the same output, or -1 for none.
+    /// A row index into a state block of the same output, or -1 for none;
+    /// the column's [`RowRef`] names the block.
     Row = 3,
+}
+
+/// The block an [`Elem::Row`] column points into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RowRef {
+    /// Not a row column.
+    None,
+    /// Every cell is -1 or a counted row of the state block of this name.
+    To(&'static str),
+    /// The block depends on a kind column of the same row: when column `by`
+    /// holds an arm's value the cell is -1 or a counted row of that arm's
+    /// state block; any other value of `by` means the cell is no row.
+    By {
+        /// The kind column's name, an [`Elem::Id`] column of the same block.
+        by: &'static str,
+        /// (value of `by`, state block name), values distinct.
+        arms: &'static [(i32, &'static str)],
+    },
+}
+
+impl RowRef {
+    /// The block a cell points into, given its row's value of the kind
+    /// column (ignored by [`RowRef::To`]); `None` when the cell is no row.
+    pub fn target(&self, kind: i32) -> Option<&'static str> {
+        match *self {
+            RowRef::None => None,
+            RowRef::To(b) => Some(b),
+            RowRef::By { arms, .. } => arms.iter().find(|a| a.0 == kind).map(|a| a.1),
+        }
+    }
 }
 
 /// How many rows a block holds.
@@ -44,19 +77,50 @@ impl Rows {
     }
 }
 
-/// One column of a [`Block`]: its name and element kind.
+/// One column of a [`Block`]: its name, element kind and, for a row
+/// column, the block it points into.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Col {
     /// The column's name, unique within its block.
     pub name: &'static str,
     /// What cells in this column mean.
     pub elem: Elem,
+    /// The block a [`Elem::Row`] column points into; [`RowRef::None`] for
+    /// every other kind.
+    pub to: RowRef,
 }
 
 impl Col {
-    /// Constructs a column of name `name` and element kind `elem`.
+    /// Constructs a column of name `name` and element kind `elem` and no row reference
+    /// (an [`Elem::Row`] column needs [`Col::row`] or [`Col::row_by`]).
     pub const fn new(name: &'static str, elem: Elem) -> Self {
-        Self { name, elem }
+        Self {
+            name,
+            elem,
+            to: RowRef::None,
+        }
+    }
+
+    /// A row column whose every cell points into state block `to`.
+    pub const fn row(name: &'static str, to: &'static str) -> Self {
+        Self {
+            name,
+            elem: Elem::Row,
+            to: RowRef::To(to),
+        }
+    }
+
+    /// A row column whose block is chosen by kind column `by` ([`RowRef::By`]).
+    pub const fn row_by(
+        name: &'static str,
+        by: &'static str,
+        arms: &'static [(i32, &'static str)],
+    ) -> Self {
+        Self {
+            name,
+            elem: Elem::Row,
+            to: RowRef::By { by, arms },
+        }
     }
 }
 
@@ -125,12 +189,31 @@ impl Fnv {
         self.u32(s.len() as u32);
         self.bytes(s.as_bytes());
     }
+    fn row_ref(&mut self, l: &RowRef) {
+        match *l {
+            RowRef::None => self.u8(0),
+            RowRef::To(b) => {
+                self.u8(1);
+                self.str(b);
+            }
+            RowRef::By { by, arms } => {
+                self.u8(2);
+                self.str(by);
+                self.u16(arms.len() as u16);
+                for &(v, b) in arms {
+                    self.u32(v as u32);
+                    self.str(b);
+                }
+            }
+        }
+    }
     fn block(&mut self, b: &Block) {
         self.str(b.name);
         self.u16(b.cols.len() as u16);
         for c in b.cols {
             self.str(c.name);
             self.u8(c.elem as u8);
+            self.row_ref(&c.to);
         }
         let (mode, n) = match b.rows {
             Rows::Fixed(n) => (0, n),
@@ -142,8 +225,9 @@ impl Fnv {
 }
 
 /// The hash's format tag, hashed first: bump it if the byte order below
-/// ever changes, so no old digest can match a new layout.
-pub const HASH_FORMAT: &[u8; 8] = b"gxenc/2\0";
+/// ever changes, so no old digest can match a new layout. `gxenc/3` added
+/// each column's [`RowRef`].
+pub const HASH_FORMAT: &[u8; 8] = b"gxenc/3\0";
 
 impl Schema {
     /// The schema digest a net header carries: FNV-1a 64 (offset basis
@@ -157,8 +241,13 @@ impl Schema {
     /// 4. the option block.
     ///
     /// A block is: `name` (string), `cols.len()` (u16), each column's `name`
-    /// (string) and `elem` (u8: [`Elem`]'s value) in order, the row mode (u8:
-    /// 0 fixed, 1 max), the row count (u16).
+    /// (string), `elem` (u8: [`Elem`]'s value) and `to` in order, the row
+    /// mode (u8: 0 fixed, 1 max), the row count (u16).
+    ///
+    /// A row reference is a u8 tag then its fields: 0 [`RowRef::None`]; 1 [`RowRef::To`],
+    /// the block name (string); 2 [`RowRef::By`], the kind column's name
+    /// (string), the arm count (u16), each arm's value (i32) and block name
+    /// (string).
     pub fn hash(&self) -> u64 {
         let mut h = Fnv(BASIS);
         h.bytes(HASH_FORMAT);
@@ -196,8 +285,9 @@ impl Schema {
 
     /// Whether the schema is well formed: a non-empty name, block names
     /// unique and non-empty, every block has 1 to `u16::MAX` columns with
-    /// non-empty unique column names, and every fixed block has at least one
-    /// row.
+    /// non-empty unique column names, every fixed block has at least one
+    /// row, and row references are well formed (each row column names state
+    /// blocks; a [`RowRef::By`] kind column is an id column of its block).
     pub fn check(&self) -> Result<(), &'static str> {
         if self.name.is_empty() {
             return Err("empty encoder name");
@@ -220,6 +310,7 @@ impl Schema {
                 if b.cols[j + 1..].iter().any(|d| d.name == c.name) {
                     return Err("two columns of one name");
                 }
+                self.check_row_ref(b, c)?;
             }
             if b.rows == Rows::Fixed(0) {
                 return Err("a fixed block of no rows");
@@ -229,5 +320,36 @@ impl Schema {
             }
         }
         Ok(())
+    }
+
+    /// A row column has a row reference and nothing else does; it names a state
+    /// block; a [`RowRef::By`] kind column is an [`Elem::Id`] column of the
+    /// same block, with at least one arm and no value twice.
+    fn check_row_ref(&self, b: &Block, c: &Col) -> Result<(), &'static str> {
+        let state = |n: &str| self.block(n).is_some();
+        match (c.elem, c.to) {
+            (Elem::Row, RowRef::None) => Err("a row column names no block"),
+            (Elem::Row, RowRef::To(t)) if !state(t) => Err("a row reference to no state block"),
+            (Elem::Row, RowRef::By { by, arms }) => {
+                let kind = b.cols.iter().find(|d| d.name == by);
+                if kind.is_none_or(|d| d.elem != Elem::Id) {
+                    return Err("a row reference's kind column is no id column of its block");
+                }
+                if arms.is_empty() || arms.len() > usize::from(u16::MAX) {
+                    return Err("a row reference of no arms");
+                }
+                for (i, a) in arms.iter().enumerate() {
+                    if !state(a.1) {
+                        return Err("a row reference to no state block");
+                    }
+                    if arms[i + 1..].iter().any(|x| x.0 == a.0) {
+                        return Err("two arms of one value");
+                    }
+                }
+                Ok(())
+            }
+            (Elem::Row, RowRef::To(_)) | (_, RowRef::None) => Ok(()),
+            (_, _) => Err("a row reference on a column that is no row column"),
+        }
     }
 }

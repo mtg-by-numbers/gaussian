@@ -1,4 +1,5 @@
-//! `gx-encode::rows`: the reference encoder `rows/1`.
+//! `gx-encode::rows`: the reference encoders `rows/1` and, in `rows::v2`,
+//! `rows/2` (`rows/1`'s columns, then keywords, colours and relations).
 //!
 //! Design: [22-encoders.md](../../../docs/hld/22-encoders.md) ("The
 //! reference encoder"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -8,15 +9,24 @@
 //!
 //! - `game` (1 row): turn, step, active and priority seat (relative),
 //!   seats, stack size, listed objects.
-//! - `seats` (one row per seat, the viewer first, then turn order): life,
-//!   counters, designations, lands played, hand, library and graveyard
-//!   sizes, mana by type, commander damage taken.
+//! - `seats` (one row per seat, the viewer first, then turn order, a seat
+//!   that has left included): relative seat, left, life, counters,
+//!   designations, lands played, hand, library and graveyard sizes, mana by
+//!   type, commander damage taken.
 //! - `objects` (one row per listed object, [`SeatView::objects`] order):
-//!   place, zone seat, card id (0 unknown), owner and controller
-//!   (relative), public status, damage, types, power, toughness, mana
-//!   value, commander marker, three counter cells, attached-to row.
+//!   place, zone seat (-1 for a shared zone), card id (0 unknown), owner and
+//!   controller (relative), public status, damage, types, power, toughness,
+//!   mana value, commander marker, three counter cells, attached-to row (a
+//!   row reference into `objects`).
+//!
+//! A relative seat is a `seats` row number: the view reduces every seat mod
+//! the game's seat count, and `seats` writes one row per seat, so `active`,
+//! `priority`, `seat`, `zone_seat`, `owner` and `controller` are row
+//! references into `seats` ([`crate::schema::RowRef::To`]).
 //! - options (one row per legal action): class, subject and target (kind
-//!   and value), ability, face, mode, value, topic, decision kind.
+//!   and value), ability, face, mode, value, topic, decision kind. A
+//!   subject or target value is a row reference into `seats` when its kind is
+//!   [`SEAT`] and into `objects` when it is [`OBJECT`] ([`crate::schema::RowRef::By`]).
 //!
 //! No card names or text; a card is its program card id. Cost: one pass
 //! over the listed objects for the state, one pass over the legal list for
@@ -26,20 +36,23 @@
 
 use crate::encoder::{EncodeError, Out, SeatEncoder, check_options};
 use crate::schema::{Block, Col, Elem, Rows, Schema};
-use crate::view::{Named, Pending, SeatView};
+use crate::view::{Act, Named, Object, Pending, SeatFacts, SeatView};
+
+mod v2;
+pub use v2::{MAX_TARGETS, OBJECT2_W, OPTION2_W, ROWS_2, Rows2, SEAT2_W, TARGET_W};
 
 const GAME_COLS: [Col; 7] = [
     Col::new("turn", Elem::Num),
     Col::new("step", Elem::Id),
-    Col::new("active", Elem::Id),
-    Col::new("priority", Elem::Id),
+    Col::row("active", "seats"),
+    Col::row("priority", "seats"),
     Col::new("seats", Elem::Num),
     Col::new("stack", Elem::Num),
     Col::new("objects", Elem::Num),
 ];
 
 const SEAT_COLS: [Col; 19] = [
-    Col::new("seat", Elem::Id),
+    Col::row("seat", "seats"),
     Col::new("left", Elem::Bits),
     Col::new("life", Elem::Num),
     Col::new("poison", Elem::Num),
@@ -62,11 +75,11 @@ const SEAT_COLS: [Col; 19] = [
 
 const OBJECT_COLS: [Col; 21] = [
     Col::new("place", Elem::Id),
-    Col::new("zone_seat", Elem::Id),
+    Col::row("zone_seat", "seats"),
     Col::new("card", Elem::Id),
     Col::new("known", Elem::Bits),
-    Col::new("owner", Elem::Id),
-    Col::new("controller", Elem::Id),
+    Col::row("owner", "seats"),
+    Col::row("controller", "seats"),
     Col::new("status", Elem::Bits),
     Col::new("damage", Elem::Num),
     Col::new("types", Elem::Bits),
@@ -81,15 +94,24 @@ const OBJECT_COLS: [Col; 21] = [
     Col::new("counter2_kind", Elem::Id),
     Col::new("counter2_count", Elem::Num),
     Col::new("more_counters", Elem::Num),
-    Col::new("attached", Elem::Row),
+    Col::row("attached", "objects"),
 ];
+
+/// The `subject_kind` (or `target_kind`) cell value for a seat: the value is
+/// a `seats` row (the seat relative to the viewer).
+pub const SEAT: i32 = 1;
+/// The kind cell value for a listed object: the value is an `objects` row.
+pub const OBJECT: i32 = 2;
+
+/// Where a subject or target value points, by its kind cell.
+const NAMED_ARMS: [(i32, &str); 2] = [(SEAT, "seats"), (OBJECT, "objects")];
 
 const OPTION_COLS: [Col; 11] = [
     Col::new("class", Elem::Id),
     Col::new("subject_kind", Elem::Id),
-    Col::new("subject", Elem::Row),
+    Col::row_by("subject", "subject_kind", &NAMED_ARMS),
     Col::new("target_kind", Elem::Id),
-    Col::new("target", Elem::Row),
+    Col::row_by("target", "target_kind", &NAMED_ARMS),
     Col::new("ability", Elem::Id),
     Col::new("face", Elem::Id),
     Col::new("mode", Elem::Id),
@@ -130,7 +152,7 @@ const BLOCKS: [Block; 3] = [
 /// `rows/1`'s schema.
 pub const ROWS_1: Schema = Schema {
     name: "rows/1",
-    version: 3,
+    version: 4,
     blocks: &BLOCKS,
     options: Block {
         name: "options",
@@ -152,8 +174,8 @@ pub const NAME_RANGE: i32 = 5;
 fn named(n: Named) -> (i32, i32) {
     match n {
         Named::None => (0, -1),
-        Named::Seat(s) => (1, i32::from(s)),
-        Named::Object(i) => (2, i32::from(i)),
+        Named::Seat(s) => (SEAT, i32::from(s)),
+        Named::Object(i) => (OBJECT, i32::from(i)),
         Named::Unlisted => (3, -1),
         Named::Card { card, nth } => (4, i32::from(card) | i32::from(nth) << 16),
         Named::NameRange { first, .. } => (NAME_RANGE, first as i32),
@@ -165,6 +187,92 @@ fn put(row: &mut [i32], vals: &[i32]) {
     for (c, &v) in row.iter_mut().zip(vals) {
         *c = v;
     }
+}
+
+/// `game`'s row: turn, step, active, priority, seats, stack, objects.
+fn game_row(v: &SeatView<'_>, seats: usize, objects: usize) -> [i32; GAME_W as usize] {
+    [
+        v.turn() as i32,
+        i32::from(v.step()),
+        i32::from(v.active()),
+        i32::from(v.priority()),
+        seats as i32,
+        v.stack_len() as i32,
+        objects as i32,
+    ]
+}
+
+/// `rows/1`'s `seats` row of one seat.
+fn seat_row(f: &SeatFacts) -> [i32; SEAT_W as usize] {
+    let m = f.mana.map(i32::from);
+    [
+        i32::from(f.rel),
+        i32::from(f.left),
+        f.life,
+        i32::from(f.poison),
+        i32::from(f.rad),
+        i32::from(f.energy),
+        i32::from(f.designations),
+        i32::from(f.lands_played),
+        i32::from(f.hand),
+        i32::from(f.library),
+        i32::from(f.graveyard),
+        m[0],
+        m[1],
+        m[2],
+        m[3],
+        m[4],
+        m[5],
+        i32::from(f.mana_other),
+        i32::from(f.commander_damage),
+    ]
+}
+
+/// `rows/1`'s `objects` row of one listed object.
+fn object_row(o: &Object) -> [i32; OBJECT_W as usize] {
+    let c = o.counters;
+    [
+        o.place as i32,
+        o.zone_seat.map_or(-1, i32::from),
+        i32::from(o.card),
+        i32::from(o.known),
+        i32::from(o.owner),
+        i32::from(o.controller),
+        i32::from(o.status),
+        i32::from(o.damage),
+        i32::from(o.types),
+        i32::from(o.power),
+        i32::from(o.toughness),
+        i32::from(o.mana_value),
+        i32::from(o.commander),
+        i32::from(c[0].0),
+        c[0].1 as i32,
+        i32::from(c[1].0),
+        c[1].1 as i32,
+        i32::from(c[2].0),
+        c[2].1 as i32,
+        i32::from(o.more_counters),
+        o.attached.map_or(-1, i32::from),
+    ]
+}
+
+/// `rows/1`'s option row of one action of `p`.
+fn option_row(a: &Act, p: &Pending<'_>) -> [i32; OPTION_W as usize] {
+    let (sk, sv) = named(a.subject);
+    let (tk, tv) = named(a.target);
+    [
+        i32::from(a.class),
+        sk,
+        sv,
+        tk,
+        tv,
+        i32::from(a.ability),
+        i32::from(a.face),
+        i32::from(a.mode),
+        a.value,
+        p.topic as i32,
+        p.kind as i32,
+    ]
 }
 
 impl SeatEncoder for Rows1 {
@@ -182,81 +290,19 @@ impl SeatEncoder for Rows1 {
         let seats = v.seats().min(crate::view::MAX_SEATS);
         let (game, rest) = out.cells.split_at_mut(s.offset(1));
         let (seat_cells, obj_cells) = rest.split_at_mut(BLOCKS[1].cells());
-        put(
-            game,
-            &[
-                v.turn() as i32,
-                i32::from(v.step()),
-                i32::from(v.active()),
-                i32::from(v.priority()),
-                seats as i32,
-                v.stack_len() as i32,
-                objects as i32,
-            ],
-        );
+        put(game, &game_row(v, seats, objects));
         for (r, row) in seat_cells
             .chunks_exact_mut(usize::from(SEAT_W))
             .take(seats)
             .enumerate()
         {
-            let f = v.seat_facts(r as u8);
-            let m = f.mana.map(i32::from);
-            put(
-                row,
-                &[
-                    i32::from(f.rel),
-                    i32::from(f.left),
-                    f.life,
-                    i32::from(f.poison),
-                    i32::from(f.rad),
-                    i32::from(f.energy),
-                    i32::from(f.designations),
-                    i32::from(f.lands_played),
-                    i32::from(f.hand),
-                    i32::from(f.library),
-                    i32::from(f.graveyard),
-                    m[0],
-                    m[1],
-                    m[2],
-                    m[3],
-                    m[4],
-                    m[5],
-                    i32::from(f.mana_other),
-                    i32::from(f.commander_damage),
-                ],
-            );
+            put(row, &seat_row(&v.seat_facts(r as u8)));
         }
         for (o, row) in v
             .objects()
             .zip(obj_cells.chunks_exact_mut(usize::from(OBJECT_W)))
         {
-            let c = o.counters;
-            put(
-                row,
-                &[
-                    o.place as i32,
-                    o.zone_seat.map_or(-1, i32::from),
-                    i32::from(o.card),
-                    i32::from(o.known),
-                    i32::from(o.owner),
-                    i32::from(o.controller),
-                    i32::from(o.status),
-                    i32::from(o.damage),
-                    i32::from(o.types),
-                    i32::from(o.power),
-                    i32::from(o.toughness),
-                    i32::from(o.mana_value),
-                    i32::from(o.commander),
-                    i32::from(c[0].0),
-                    c[0].1 as i32,
-                    i32::from(c[1].0),
-                    c[1].1 as i32,
-                    i32::from(c[2].0),
-                    c[2].1 as i32,
-                    i32::from(o.more_counters),
-                    o.attached.map_or(-1, i32::from),
-                ],
-            );
+            put(row, &object_row(&o));
         }
         out.set_rows(s, 0, 1)?;
         out.set_rows(s, 1, seats)?;
@@ -279,24 +325,7 @@ impl SeatEncoder for Rows1 {
         }
         check_options(&ROWS_1, n, out)?;
         for (a, row) in o.iter().zip(out.chunks_exact_mut(usize::from(OPTION_W))) {
-            let (sk, sv) = named(a.subject);
-            let (tk, tv) = named(a.target);
-            put(
-                row,
-                &[
-                    i32::from(a.class),
-                    sk,
-                    sv,
-                    tk,
-                    tv,
-                    i32::from(a.ability),
-                    i32::from(a.face),
-                    i32::from(a.mode),
-                    a.value,
-                    p.topic as i32,
-                    p.kind as i32,
-                ],
-            );
+            put(row, &option_row(&a, p));
         }
         Ok(n)
     }

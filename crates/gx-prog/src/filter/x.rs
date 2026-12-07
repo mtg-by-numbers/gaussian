@@ -21,6 +21,29 @@ impl Filter {
 /// [`X_UNANNOUNCED`] makes it hold. A live value never takes this one.
 pub const X_DEAD: i16 = i16::MIN + 1;
 
+/// An announced X (a `u16` on the wire, CR 107.3a) as a [`FilterCx::x`]
+/// value, saturating at `i16::MAX`: past it a bare cast would wrap negative.
+#[inline]
+pub const fn x_i16(v: u32) -> i16 {
+    if v > i16::MAX as u32 {
+        i16::MAX
+    } else {
+        v as i16
+    }
+}
+
+/// `v` saturated to the `i16` range (power and toughness keep `i16`, #3015).
+#[inline]
+pub const fn sat_i16(v: i32) -> i16 {
+    if v > i16::MAX as i32 {
+        i16::MAX
+    } else if v < i16::MIN as i32 {
+        i16::MIN
+    } else {
+        v as i16
+    }
+}
+
 /// The comparison code and right side of an atom with code `code` and
 /// constant `k`: an operand atom's right side is the operand's value plus `k`
 /// (CR 107.3a); `None` when the value is not known yet, where the atom holds.

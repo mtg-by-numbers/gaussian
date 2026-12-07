@@ -13,7 +13,7 @@
 //! or the slot itself, so those slots are pinned; a commander's marker moves
 //! with its card (CR 903.9b), so the pair must agree on the rest.
 
-use super::{codec, diff};
+use super::{codec, patch};
 use crate::ce::{self, part::zone_bit};
 use crate::derive::{self, Buffer, Facts, Source, View, ViewId};
 use crate::{repl_index, trig_index};
@@ -203,12 +203,12 @@ pub fn adopt_row<D: Buffer + ?Sized>(root: &View<'_>, d: &mut D, src: usize, dst
     let old = codec::bytes_at(parts.chars, dst);
     let mut new = codec::bytes_at(root.chars, src);
     codec::copy_history(&old, &mut new);
-    if new == old {
+    if eq56(&old, &new) {
         return false;
     }
-    let (o, n) = (codec::decode(&old), codec::decode(&new));
-    let changed = diff(&o, &n);
-    let (g, wrapped) = o.r#gen.overflowing_add(1);
+    let changed = patch::diff_bytes(&old, &new);
+    let o_gen = u16::from_le_bytes([old[28], old[29]]);
+    let (g, wrapped) = o_gen.overflowing_add(1);
     codec::set_history(&mut new, if wrapped { 0 } else { g }, changed);
     let mut parts = parts;
     if wrapped {
@@ -216,6 +216,18 @@ pub fn adopt_row<D: Buffer + ?Sized>(root: &View<'_>, d: &mut D, src: usize, dst
     }
     codec::put_bytes(parts.chars, dst, &new);
     changed != 0
+}
+
+/// Inline 7-word equality over 56-byte `ChEntry` encodings (avoids libc `bcmp`).
+#[inline(always)]
+fn eq56(a: &[u8; 56], b: &[u8; 56]) -> bool {
+    let (ac, _) = a.as_chunks::<8>();
+    let (bc, _) = b.as_chunks::<8>();
+    let mut d = 0u64;
+    for (&x, &y) in ac.iter().zip(bc) {
+        d |= u64::from_le_bytes(x) ^ u64::from_le_bytes(y);
+    }
+    d == 0
 }
 
 /// After the rows of one redeal moved (`moved`: any [`adopt_row`] returned

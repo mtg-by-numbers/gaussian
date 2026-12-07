@@ -66,6 +66,10 @@ group! {
     /// attacking" only puts it: it enters tapped and never attacks (wrong,
     /// CR 508.4).
     PutAttackingNotAttacking,
+    /// The loop that finds "the greatest power among" takes the register of
+    /// its own result for the object it visits, so the result is an object
+    /// number and the choice offers no creature (wrong, CR 701.21a, 608.2h).
+    FoldResultRegisterReused,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -177,6 +181,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-attack-trigger-put-creature-may-attack-the-same-player",
         ],
     ),
+    (
+        M::FoldResultRegisterReused,
+        &["701.21a"],
+        &["a-promised-gift-returns-a-creature-after-the-greatest-power-sacrifice"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -202,6 +211,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
     (M::DrawnOpOmitted, "gx-compile::routine"),
     (M::PutAttackingNotAttacking, "gx-compile::routine::m1p_combat"),
+    (M::FoldResultRegisterReused, "gx-compile::routine::arith"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -226,5 +236,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::GainLifeTimesAdds => "gain-life-times-adds",
         M::DrawnOpOmitted => "drawn-op-omitted",
         M::PutAttackingNotAttacking => "put-attacking-not-attacking",
+        M::FoldResultRegisterReused => "fold-result-register-reused",
     }
 }

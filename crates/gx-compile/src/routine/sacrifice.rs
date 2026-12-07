@@ -164,8 +164,31 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     } else {
         filter
     };
+    // The filter's computed operands and the seat operand are read by the
+    // choice op alone: their registers are free again after it.
+    let mark = t.next;
     let f = filter_ref_regs(c, chosen_filter, t)?;
-    let seat = match players {
+    let seat = seat_operand(players, count, t)?;
+    t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
+    t.next = mark;
+    let one = count == 1 && matches!(players, PlayerSet::One(_));
+    // Scenario mutant: the read after the move, of a creature no longer there.
+    let late = crate::toggle::on("sacrificed-read-after-move");
+    if one && !late {
+        capture(set_reg, t)?;
+    }
+    t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
+    record_this_way(t);
+    if one && late {
+        capture(set_reg, t)?;
+    }
+    Ok(())
+}
+
+/// The seat operand of a sacrifice choice: every seat's bare `255` (the count
+/// above it when more than one), or the one player's seat plus the count.
+fn seat_operand(players: &PlayerSet, count: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    Ok(match players {
         PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
             let k = t.reg()?;
             // One pick stays the bare `255`: programs that sacrifice one are unchanged.
@@ -190,20 +213,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             }
         }
         _ => return Err("engine:sacrifice players".into()),
-    };
-    t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
-    let one = count == 1 && matches!(players, PlayerSet::One(_));
-    // Scenario mutant: the read after the move, of a creature no longer there.
-    let late = crate::toggle::on("sacrificed-read-after-move");
-    if one && !late {
-        capture(set_reg, t)?;
-    }
-    t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
-    record_this_way(t);
-    if one && late {
-        capture(set_reg, t)?;
-    }
-    Ok(())
+    })
 }
 
 /// "Sacrifice this" (CR 701.21a): the ability's controller sacrifices the

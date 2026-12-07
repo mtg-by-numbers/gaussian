@@ -142,7 +142,7 @@ pub use subs::{MAX_SUBS, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, object_subtypes};
 /// The "attacking a seat" codes and the flag that reads them (CR 508.1b).
 pub mod defender;
 mod x;
-pub use x::{X_DEAD, X_UNANNOUNCED, x_mask, x_mask_from};
+pub use x::{X_DEAD, X_UNANNOUNCED, sat_i16, x_i16, x_mask, x_mask_from};
 
 /// [`FilterCx::chosen_colour`] of a source with no chosen colour: a colour
 /// index of its own, since 0 is white (CR 105.1).
