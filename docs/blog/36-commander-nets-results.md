@@ -1,6 +1,6 @@
 # Commander nets: a results log
 
-*Building a bot · part 15 of 15*
+*Building a bot · part 16 of 16*
 
 [First trained nets](35-first-trained-nets.md) got a small net to win a little in four-player
 Commander. This page reports what came after: five generations of self-play, deep search at 1,600
