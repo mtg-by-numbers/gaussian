@@ -1,0 +1,29 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests")
+
+rust_library(
+    name = "gx_train",
+    srcs = glob(
+        ["src/**/*.rs"],
+        exclude = ["src/bin/**"],
+    ),
+    # Mirror Cargo.toml's `[profile.dev.package.gx-train] opt-level = 3`: the
+    # tests run gradient checks and short fits over whole nets.
+    rustc_flags = ["-Copt-level=3"],
+    deps = [
+        "//crates/gx-encode:gx_encode",
+        "//crates/gx-infer:gx_infer",
+        "//crates/gx-simd:gx_simd",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# One rust_test per tests/*.rs (tools/build/tests.bzl).
+gx_tests(
+    lib = ":gx_train",
+    deps = [
+        "//crates/gx-encode:gx_encode",
+        "//crates/gx-infer:gx_infer",
+        "//crates/gx-simd:gx_simd",
+    ],
+)

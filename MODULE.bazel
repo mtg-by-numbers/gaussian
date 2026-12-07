@@ -40,6 +40,7 @@ crate.from_cargo(
         "//crates/gx-search:Cargo.toml",
         "//crates/gx-infer:Cargo.toml",
         "//crates/gx-simd:Cargo.toml",
+        "//crates/gx-train:Cargo.toml",
         "//crates/gx-server:Cargo.toml",
         "//crates/gx-client:Cargo.toml",
         "//crates/gx-oracle:Cargo.toml",

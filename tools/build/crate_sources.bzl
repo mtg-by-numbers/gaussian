@@ -33,6 +33,7 @@ CRATE_TEST_SOURCES = [
     "//crates/gx-server:test_sources",
     "//crates/gx-simd:test_sources",
     "//crates/gx-state:test_sources",
+    "//crates/gx-train:test_sources",
     "//crates/gx-view:test_sources",
     "//crates/gx-web:test_sources",
 ]
