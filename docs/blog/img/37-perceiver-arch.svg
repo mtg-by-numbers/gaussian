@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="a36a" viewBox="0 0 720 356" width="720" height="356" role="img" aria-label="Architecture of attn/1 Perceiver/ISAB with rows/3 and CardFacts. Compiled-IR CardFacts add 16 effect bits per face and 9 per ability to rows/3. A 37.4k-parameter integer Perceiver compresses board objects into 4 latent slots, feeds a seat-equivariant trunk, a 4-seat value head with M4 auxiliary heads, and an option-set policy head. Enabling prior=net reverses v5's -5.0 pp penalty into a +6.0 pp live gain (36% to 42%)."><title>rows/3 + CardFacts + attn/1 Perceiver/ISAB architecture</title><style>.a36a text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.a36a .mu{fill:var(--svg-muted,#5d6570);font-size:10.5px}.a36a .b{font-weight:600;font-size:13px}.a36a .s{font-weight:600;font-size:11.5px}.a36a .sm{font-size:10px;fill:var(--svg-muted,#5d6570)}.a36a .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.a36a .ok{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 11%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.3}.a36a .t1{fill:color-mix(in srgb,#2f6fd6 12%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.a36a .t2{fill:color-mix(in srgb,#1f8a4c 12%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.a36a .t3{fill:color-mix(in srgb,#b07d00 11%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2;stroke-dasharray:4 3}.a36a .t4{fill:color-mix(in srgb,#c9432c 11%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.2}.a36a .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.a36a .ah{fill:var(--svg-muted,#5d6570)}.a36a .c2{fill:#1f8a4c;font-weight:600}.a36a .c4{fill:#c9432c;font-weight:600}.a36a .tag{fill:var(--svg-bg,#ffffff);stroke:var(--svg-rule,#dedbd4);stroke-width:1}@media (prefers-color-scheme: dark){.a36a text{fill:#dde2e7}.a36a .mu,.a36a .sm{fill:#9aa3ad}.a36a .st{fill:#1c2126;stroke:#353c43}.a36a .ok{fill:#15302e;stroke:#5ec4bc}.a36a .t1{fill:#182740;stroke:#5894f0}.a36a .t2{fill:#142b1d;stroke:#3fb96c}.a36a .t3{fill:#2e240e;stroke:#d49e1a}.a36a .t4{fill:#331a15;stroke:#e0624c}.a36a .ln{stroke:#9aa3ad}.a36a .ah{fill:#9aa3ad}.a36a .tag{fill:#14181c;stroke:#353c43}}</style>
+<defs><marker id="a36a-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+<text class="b" x="0" y="16">From card-blind MLP to attn/1: compiled-IR CardFacts + Perceiver attention</text>
+<text class="mu" x="0" y="32">37,410 integer i8 SIMD parameters (40.0 KB .gxn) · zero heap allocations in live search</text>
+
+<!-- Stage 1: rows/3 + CardFacts -->
+<rect class="t1" x="0" y="48" width="184" height="196" rx="7"/>
+<text class="s" x="12" y="68">1. rows/3 + CardFacts</text>
+<text class="mu" x="12" y="84">u7 features (0..127), zero alloc</text>
+<rect class="tag" x="12" y="94" width="160" height="24" rx="4"/>
+<text class="sm" x="20" y="110">Game (8) · Seat (28) · Obj (72)</text>
+<rect class="tag" x="12" y="124" width="160" height="24" rx="4"/>
+<text class="sm" x="20" y="140">Option rows (32) + 9 abil bits</text>
+<rect class="ok" x="12" y="156" width="160" height="76" rx="5"/>
+<text class="s" x="20" y="173">16 compiled-IR bits / face</text>
+<text class="sm" x="20" y="189">REMOVAL · COUNTER · WIPE</text>
+<text class="sm" x="20" y="204">RAMP · DRAW · TUTOR · ETB</text>
+<text class="sm" x="20" y="219">TOKEN · DRAIN · BUFF · +6</text>
+
+<!-- Arrow 1 -> 2 -->
+<path class="ln" d="M185 130L206 130" marker-end="url(#a36a-a)"/>
+
+<!-- Stage 2: Perceiver/ISAB -->
+<rect class="st" x="208" y="48" width="224" height="196" rx="7"/>
+<text class="s" x="220" y="68">2. attn/1 Perceiver / ISAB</text>
+<text class="mu" x="220" y="84">exact i8 SIMD · softmax_q16</text>
+<rect class="ok" x="220" y="94" width="200" height="46" rx="5"/>
+<text class="s" x="230" y="112">Cross-Attention (H = 4, d = 32)</text>
+<text class="sm" x="230" y="128">all board objects &#x2192; K = 4 latents</text>
+<path class="ln" d="M320 141L320 154" marker-end="url(#a36a-a)"/>
+<rect class="tag" x="220" y="156" width="200" height="34" rx="5"/>
+<text class="s" x="230" y="172">Q8 Affine LayerNorm (isqrt)</text>
+<text class="sm" x="230" y="185">seat-rotation-equivariant pool</text>
+<path class="ln" d="M320 191L320 202" marker-end="url(#a36a-a)"/>
+<rect class="tag" x="220" y="204" width="200" height="28" rx="5"/>
+<text class="s" x="230" y="222">Shared Trunk (h = 64)</text>
+
+<!-- Arrows 2 -> 3 -->
+<path class="ln" d="M433 108L456 84" marker-end="url(#a36a-a)"/>
+<path class="ln" d="M433 176L456 176" marker-end="url(#a36a-a)"/>
+
+<!-- Stage 3a: Value Head -->
+<rect class="st" x="458" y="48" width="262" height="72" rx="7"/>
+<text class="s" x="470" y="68">3a. Value Head (4 seats)</text>
+<text class="mu" x="470" y="84">max-n leaf vector + M4 training aux heads</text>
+<text class="sm" x="470" y="102">aux: place2 · survival · +4T lead · opt_q</text>
+
+<!-- Stage 3b: Policy Head + O1/O2 probe -->
+<rect class="ok" x="458" y="130" width="262" height="114" rx="7"/>
+<text class="s" x="470" y="150">3b. Option-Set Policy Head</text>
+<text class="mu" x="470" y="166">[opt_emb, trunk, opt_mean, opt_max]</text>
+<rect class="t3" x="470" y="176" width="238" height="58" rx="5"/>
+<text class="s" x="480" y="193">Sweep A2: option cross-attention</text>
+<text class="sm" x="480" y="209">O1 (latents): +5.7% MACs · pol_xe 0.6723</text>
+<text class="sm" x="480" y="224">O2 (objects): +43.5% MACs · pol_xe 0.6713</text>
+
+<!-- Bottom comparison banner -->
+<rect class="t4" x="0" y="262" width="350" height="78" rx="7"/>
+<text class="s" x="14" y="282">Before: v5.gxn (rows/2 + mlp/1, card-blind)</text>
+<text class="c4" x="14" y="302">prior = net cost &#x2212;5.0 pp  (45.0% &#x2192; 40.0%)</text>
+<text class="mu" x="14" y="322">Without card facts, the prior misled PUCT on spells.</text>
+
+<rect class="t2" x="370" y="262" width="350" height="78" rx="7"/>
+<text class="s" x="384" y="282">After: S0-cf-reg (rows/3 + CardFacts + attn/1)</text>
+<text class="c2" x="384" y="302">prior = net adds +6.0 pp  (36.0% &#x2192; 42.0%)</text>
+<text class="mu" x="384" y="322">CardFacts alone cut OOS pol_xe by &#x2212;0.030 nats (+1.41 pp top-1).</text>
+</svg>
