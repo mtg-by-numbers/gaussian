@@ -64,7 +64,6 @@ use row::{Row, TriggerWord, row_ops};
 use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
-
 pub use keyword_counters::keyword_counters;
 pub use pips::pips;
 use routine::{regs_of, routine};
