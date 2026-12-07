@@ -59,11 +59,13 @@ impl Filter {
         let used = usize::from(self.subs_n);
         // An equal run already placed.
         if let Some(start) = self.subs.get(..used)?.windows(len).position(|w| w == run) {
+            // Fits: start < MAX_SUBS and len <= MAX_SUBS, both small, so the pack stays under 0x8000.
             return Some((start | len << 8) as i16);
         }
         let dest = self.subs.get_mut(used..used + len)?;
         dest.copy_from_slice(run);
         self.subs_n = (used + len) as u8;
+        // Fits: used + len <= MAX_SUBS (the slice above), so the pack stays under 0x8000.
         Some((used | len << 8) as i16)
     }
 

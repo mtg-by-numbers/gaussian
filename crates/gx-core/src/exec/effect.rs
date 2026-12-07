@@ -369,7 +369,11 @@ impl Exec<'_> {
                     if self.regs.dead & (1 << r) != 0 {
                         return Ok(None);
                     }
-                    Ok(self.regs.r.get(r).map(|&v| v as u16 as i16))
+                    Ok(self
+                        .regs
+                        .r
+                        .get(r)
+                        .map(|&v| gx_prog::filter::sat_i16(v as i32)))
                 };
                 return Ok(match (reg(p.p)?, reg(p.t)?) {
                     (Some(x), Some(y)) => Some([x, y, 0]),

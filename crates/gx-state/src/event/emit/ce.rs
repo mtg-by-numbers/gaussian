@@ -131,6 +131,7 @@ pub fn record_from_bytes(b: &[u8; CeRecord::SIZE]) -> CeRecord {
     r.bits_controller = t.u8();
     r.dur_kind = t.u8();
     for x in &mut r.regs {
+        // Fits: a 16-bit table cell reinterpreted as the i16 it was written from.
         *x = t.u16() as i16;
     }
     r
