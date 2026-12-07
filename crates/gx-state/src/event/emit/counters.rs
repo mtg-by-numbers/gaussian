@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// A spill cell found by kind: its predecessor, its index, the cell.
+type SpillHit = (u16, u16, CounterCell);
+
 impl<B: MarkOps> Regions<'_, B> {
     /// Writes spill cell `ci`'s value `v` (its cell already saved); with
     /// `restamp`, also the next CR 613.7c timestamp, saved first.
@@ -40,33 +43,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // only (`a` is 0 there, and an object ref is never 0); an object row
         // also carries the seat that puts the counters (CR 122.6, 122.6a).
         if ev.a == 0 {
-            let s = self.seat(ev, k)?;
-            let off = match id {
-                counter::POISON => seat_at::POISON,
-                counter::RAD => seat_at::RAD,
-                counter::ENERGY => seat_at::ENERGY,
-                _ => return Err(EmitError::BadOperand(k)),
-            };
-            self.save_seat(s, off, 2, ev.batch)?;
-            let seat = self.seats.get_mut(s).ok_or(EmitError::BadOperand(k))?;
-            let v = match id {
-                counter::POISON => &mut seat.poison,
-                counter::RAD => &mut seat.rad,
-                _ => &mut seat.energy,
-            };
-            let n = n.min(u16::MAX as u32) as u16;
-            *v = if add {
-                v.saturating_add(n)
-            } else {
-                v.saturating_sub(n)
-            };
-            return Ok((
-                ObjRef::NONE,
-                Touched {
-                    seats: 1 << s,
-                    ..Touched::default()
-                },
-            ));
+            return self.fold_seat_counter(ev, k, id, n, add);
         }
         if id == 0 {
             return Err(EmitError::BadOperand(k));
@@ -93,20 +70,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .enumerate()
             .find(|&(_, &c)| c & 0xff == id as u32 && c != 0)
             .map(|(i, &c)| (i, c));
-        let (mut prev, mut cell, mut hit_spill, mut last) = (END, sl.spill, None, END);
-        let mut steps = 0;
-        while cell != END && steps < self.counter_spill.len() {
-            let Some(&c) = self.counter_spill.get(cell as usize) else {
-                break;
-            };
-            if hit_spill.is_none() && c.cell & 0xff == id as u32 && c.cell != 0 {
-                hit_spill = Some((prev, cell, c));
-            }
-            last = cell;
-            prev = cell;
-            cell = c.next;
-            steps += 1;
-        }
+        let (hit_spill, last) = self.find_spill(sl.spill, id);
         let bump = |c: u32| -> u32 {
             let have = c >> 8;
             let now = if add {
@@ -134,21 +98,9 @@ impl<B: MarkOps> Regions<'_, B> {
                     && id >= counter::KEYWORD_FROM
                     && !crate::mutant::on("keyword-counter-keeps-stamp");
                 self.put_spill(ci, v, restamp, ev.batch)?;
-                return Ok((ObjRef::NONE, t));
-            }
-            // Unlink and free the emptied cell.
-            let next = cur.next;
-            if before == END {
-                self.save_slot(si, slot_at::SPILL, 2, ev.batch)?;
             } else {
-                self.save_cell(before as usize, ev.batch)?;
+                self.free_spill(si, before, ci, cur.next, ev.batch)?;
             }
-            self.save_word(pool::COUNTER_FREE, ci / 32, ev.batch)?;
-            self.relink(si, before, next);
-            if let Some(d) = self.counter_spill.get_mut(ci) {
-                *d = zone::FREE_CELL;
-            }
-            zone::set_bit(self.counter_free, ci, true);
             return Ok((ObjRef::NONE, t));
         }
         if !add {
@@ -161,6 +113,107 @@ impl<B: MarkOps> Regions<'_, B> {
             self.set_inline(si, i, v);
             return Ok((ObjRef::NONE, t));
         }
+        self.append_spill(si, last, v, keyword, ev.batch)?;
+        Ok((ObjRef::NONE, t))
+    }
+
+    /// A seat counter row (poison, rad, energy): adds or removes `n`,
+    /// saturating at the 16-bit field.
+    #[inline]
+    fn fold_seat_counter(
+        &mut self,
+        ev: &Event,
+        k: K,
+        id: u8,
+        n: u32,
+        add: bool,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let s = self.seat(ev, k)?;
+        let off = match id {
+            counter::POISON => seat_at::POISON,
+            counter::RAD => seat_at::RAD,
+            counter::ENERGY => seat_at::ENERGY,
+            _ => return Err(EmitError::BadOperand(k)),
+        };
+        self.save_seat(s, off, 2, ev.batch)?;
+        let seat = self.seats.get_mut(s).ok_or(EmitError::BadOperand(k))?;
+        let v = match id {
+            counter::POISON => &mut seat.poison,
+            counter::RAD => &mut seat.rad,
+            _ => &mut seat.energy,
+        };
+        let n = n.min(u16::MAX as u32) as u16;
+        *v = if add {
+            v.saturating_add(n)
+        } else {
+            v.saturating_sub(n)
+        };
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                seats: 1 << s,
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// Walks the spill chain from `head`: the first cell of kind `id` as
+    /// `(its predecessor, its index, the cell)`, and the chain's last cell.
+    #[inline]
+    fn find_spill(&self, head: u16, id: u8) -> (Option<SpillHit>, u16) {
+        let (mut prev, mut cell, mut hit, mut last) = (END, head, None, END);
+        let mut steps = 0;
+        while cell != END && steps < self.counter_spill.len() {
+            let Some(&c) = self.counter_spill.get(cell as usize) else {
+                break;
+            };
+            if hit.is_none() && c.cell & 0xff == id as u32 && c.cell != 0 {
+                hit = Some((prev, cell, c));
+            }
+            last = cell;
+            prev = cell;
+            cell = c.next;
+            steps += 1;
+        }
+        (hit, last)
+    }
+
+    /// Unlinks and frees the emptied spill cell `ci` (after `before`, before
+    /// `next`) of slot `si`.
+    #[inline]
+    fn free_spill(
+        &mut self,
+        si: usize,
+        before: u16,
+        ci: usize,
+        next: u16,
+        ev: u16,
+    ) -> Result<(), EmitError> {
+        if before == END {
+            self.save_slot(si, slot_at::SPILL, 2, ev)?;
+        } else {
+            self.save_cell(before as usize, ev)?;
+        }
+        self.save_word(pool::COUNTER_FREE, ci / 32, ev)?;
+        self.relink(si, before, next);
+        if let Some(d) = self.counter_spill.get_mut(ci) {
+            *d = zone::FREE_CELL;
+        }
+        zone::set_bit(self.counter_free, ci, true);
+        Ok(())
+    }
+
+    /// Takes a free spill cell for word `v` and links it after `last` in
+    /// slot `si`'s chain.
+    #[inline]
+    fn append_spill(
+        &mut self,
+        si: usize,
+        last: u16,
+        v: u32,
+        keyword: bool,
+        ev: u16,
+    ) -> Result<(), EmitError> {
         let cells = self.counter_spill.len();
         let Some(ci) = (0..cells).find(|&i| zone::bit(self.counter_free, i)) else {
             return Err(CapacityExceeded {
@@ -172,15 +225,15 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         // Every save comes before the first write, so a stall on the undo
         // mark leaves the store as it was (all or nothing).
-        self.save_cell(ci, ev.batch)?;
-        self.save_word(pool::COUNTER_FREE, ci / 32, ev.batch)?;
+        self.save_cell(ci, ev)?;
+        self.save_word(pool::COUNTER_FREE, ci / 32, ev)?;
         if last == END {
-            self.save_slot(si, slot_at::SPILL, 2, ev.batch)?;
+            self.save_slot(si, slot_at::SPILL, 2, ev)?;
         } else {
-            self.save_cell(last as usize, ev.batch)?;
+            self.save_cell(last as usize, ev)?;
         }
         if keyword {
-            self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
+            self.save_header(header_at::NEXT_TS, 4, ev)?;
         }
         // A keyword counter takes the next CR 613.7c timestamp (06).
         let stamp = if keyword {
@@ -200,7 +253,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         zone::set_bit(self.counter_free, ci, false);
         self.relink(si, last, ci as u16);
-        Ok((ObjRef::NONE, t))
+        Ok(())
     }
 
     /// Writes inline counter word `i` of slot `si`.
