@@ -30,4 +30,13 @@ fn the_coloured_mana_mutant_fails_the_creature_only_scenario() {
         "{:?}",
         r.outcome
     );
+    // Every rule-wide 106.6 mutant kills it too (the corpus mutation check).
+    for (m, ids) in Mutation::all().filter(|(_, ids)| ids.contains(&"106.6")) {
+        let r = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+        assert!(
+            matches!(r.outcome, run::Outcome::Fail(_)),
+            "{m:?} {ids:?}: {:?}",
+            r.outcome
+        );
+    }
 }
