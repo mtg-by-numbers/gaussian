@@ -578,6 +578,13 @@ pub mod cond {
     /// The source's renowned designation (0 or 1) compares by `cmp` with
     /// `value` (CR 702.112a, 603.4): "if it isn't renowned" is `EQ 0`.
     pub const RENOWNED: u8 = 30;
+    /// The seat the event names ("that player") has `cmp` of the controller's
+    /// own count of objects passing the filter (CR 603.4, 603.2): "if that
+    /// player controls more creatures than you". The filter carries "you";
+    /// it is read once with the event's seat as "you" and once with the
+    /// controller, and the two counts compare (the event's count `cmp` the
+    /// controller's).
+    pub const COUNT_VS_EVENT: u8 = 31;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

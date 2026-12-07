@@ -3,7 +3,7 @@
 
 use super::super::set_filter;
 use super::cmps::{code, early, negate, refuse, swap};
-use super::count::count_set;
+use super::count::{count_set, versus};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect};
@@ -37,6 +37,9 @@ pub(super) enum Fold {
     /// A life total compared with a number: the controller's, or with `true`
     /// the event's seat's (CR 119.1).
     Life(bool, Cmp, i32),
+    /// The count of one set compared with the count of another (CR 603.4):
+    /// the event player's against the controller's of the same kind.
+    CountVs(ObjSet, Cmp, ObjSet),
     /// The total power of the set's battlefield objects compared with a
     /// number (CR 208.1).
     Power(ObjSet, Cmp, i32),
@@ -81,6 +84,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::Compare(Value::Fixed(n), op, Value::Count(s)) => {
             Fold::Count((**s).clone(), swap(*op), *n)
         }
+        C::Compare(Value::Count(a), op, Value::Count(b)) => {
+            Fold::CountVs((**a).clone(), *op, (**b).clone())
+        }
         C::Compare(v, op, Value::Fixed(n)) if !matches!(v, Value::Fixed(_)) => {
             return measure(v, *op, *n).map_or_else(|| refuse(k), Ok);
         }
@@ -105,6 +111,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::Not(x) if matches!(**x, C::ActivePlayerIs(_)) => Fold::Versus(k.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
+            Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
             Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
             Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
@@ -123,6 +130,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Gift
                         | Fold::Life(..)
                         | Fold::Power(..)
+                        | Fold::CountVs(..)
                         | Fold::Opponents(..)
                         | Fold::Step(_)
                         | Fold::Versus(_)
@@ -227,6 +235,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
         }
+        Fold::CountVs(a, op, b) => versus(&a, op, &b, on, st)?,
         Fold::Source(f) => Cond {
             kind: cond::SOURCE,
             filter: filter::compile(&f, Site::Other, st)?,
