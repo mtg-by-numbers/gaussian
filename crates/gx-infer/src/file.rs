@@ -32,7 +32,7 @@
 //! bit is set. The hash is never optional. No file I/O: the host hands the
 //! bytes over.
 
-use crate::model::{HeadSpec, Model, ModelInfo, Norm, Shape, Unit};
+use crate::model::{HeadSpec, Model, ModelInfo, Norm, Shape, UNIFORM, Uniform, Unit};
 use crate::net::{HeaderError, NetHeader};
 use gx_encode::{Registry, ResolveError, Schema};
 
@@ -190,10 +190,10 @@ pub struct Archs {
 }
 
 impl Archs {
-    /// The built-in architectures: none until the uniform model lands.
+    /// The built-in architectures: [`UNIFORM`].
     pub fn builtin() -> Archs {
         Archs {
-            entries: Vec::new(),
+            entries: vec![Box::new(UniformArch)],
         }
     }
 
@@ -213,6 +213,24 @@ impl Archs {
             .iter()
             .find(|a| a.name() == name && a.major() == major)
             .map(|a| &**a)
+    }
+}
+
+struct UniformArch;
+
+impl Arch for UniformArch {
+    fn name(&self) -> &'static str {
+        UNIFORM
+    }
+    fn major(&self) -> u16 {
+        1
+    }
+    fn build(&self, net: NetFile<'_>, s: &Schema) -> Result<Loaded, LoadError> {
+        if !net.layers.is_empty() {
+            return Err(LoadError::Shape("a uniform model has no layers"));
+        }
+        let u = Uniform::from_info(net.info, s).map_err(LoadError::Head)?;
+        Ok(Box::new(u))
     }
 }
 

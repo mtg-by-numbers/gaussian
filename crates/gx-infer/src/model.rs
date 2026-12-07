@@ -1,5 +1,5 @@
 //! `gx-infer::model`: the `Model` trait a net implements, what it reads and
-//! writes.
+//! writes, and [`Uniform`], the model with no weights.
 //!
 //! Design: [blog 24](../../../docs/blog/24-one-interface-for-nets.md)
 //! ("The contract", "The rules a model keeps inside a search"); module map
@@ -391,5 +391,142 @@ pub fn equal_shares(v: &mut [i32]) {
     let (q, r) = (POT / k, POT % k);
     for (i, c) in v.iter_mut().enumerate() {
         *c = q + i32::from((i as i32) < r);
+    }
+}
+
+/// The model with no weights: equal shares of [`POT`] in every per-seat head
+/// and logit 0 for every option. Exact; the model kit's first passer.
+pub struct Uniform {
+    info: ModelInfo,
+    options: u16,
+}
+
+/// [`Uniform`]'s architecture name.
+pub const UNIFORM: &str = "uniform";
+
+impl Uniform {
+    /// The manifest of a uniform model for `seats` seats over `s`: `value`
+    /// (per seat, shares of the pot) and `policy` (per option, logits).
+    pub fn heads(seats: u8, s: &Schema) -> Vec<HeadSpec> {
+        let head = |name: &str, shape, len, unit, norm| HeadSpec {
+            name: name.to_owned(),
+            shape,
+            len,
+            unit,
+            norm,
+        };
+        let options = most(s.options.rows);
+        vec![
+            head("value", Shape::Seat, seats.into(), Unit::Pot, Norm::Shares),
+            head("policy", Shape::Option, options, Unit::Logit, Norm::None),
+        ]
+    }
+
+    /// The uniform model for `seats` seats over seat encoder `s`, its digest
+    /// that of [`Uniform::file`]`(seats, s)`: what [`crate::load`] of that
+    /// file builds.
+    pub fn new(seats: u8, s: &Schema) -> Uniform {
+        let mut info = ModelInfo {
+            name: UNIFORM.to_owned(),
+            arch: UNIFORM.to_owned(),
+            major: 1,
+            front: 0,
+            digest: 0,
+            encoder: s.name.to_owned(),
+            encoder_hash: s.hash(),
+            vocab: None,
+            heads: Uniform::heads(seats, s),
+            exact: true,
+            scratch: 0,
+            gold: None,
+        };
+        let b = Uniform::write(&info);
+        info.digest = crate::file::fnv(b.get(24..).unwrap_or(&[]));
+        Uniform {
+            info,
+            options: most(s.options.rows),
+        }
+    }
+
+    /// The `gxnet/2` file of [`Uniform::new`]`(seats, s)`.
+    pub fn file(seats: u8, s: &Schema) -> Vec<u8> {
+        Uniform::write(Uniform::new(seats, s).info())
+    }
+
+    fn write(info: &ModelInfo) -> Vec<u8> {
+        crate::file::write(&crate::file::Spec {
+            info,
+            layers: &[],
+            extra: &[],
+        })
+    }
+
+    /// A uniform model with `info`'s manifest over schema `s`, once the
+    /// manifest holds only per-seat heads in [`Unit::Pot`] and per-option
+    /// logits of `s`'s option bound.
+    pub fn from_info(info: ModelInfo, s: &Schema) -> Result<Uniform, String> {
+        let options = most(s.options.rows);
+        for h in &info.heads {
+            let ok = match h.shape {
+                Shape::Seat => h.unit == Unit::Pot,
+                Shape::Option => h.unit == Unit::Logit && h.len == options,
+                Shape::Fixed => false,
+            };
+            if !ok {
+                return Err(h.name.clone());
+            }
+        }
+        Ok(Uniform { info, options })
+    }
+}
+
+impl Model for Uniform {
+    fn info(&self) -> &ModelInfo {
+        &self.info
+    }
+
+    fn eval(
+        &self,
+        x: &Obs<'_>,
+        want: Heads,
+        s: &mut Scratch,
+        out: &mut Out<'_>,
+    ) -> Result<(), EvalError> {
+        self.info.check_call(want, s, out)?;
+        if x.n > self.options {
+            return Err(EvalError::Obs);
+        }
+        let mut at = 0;
+        for (i, h) in self.info.heads.iter().enumerate() {
+            let len = usize::from(h.len);
+            let cells = out.cells.get_mut(at..at + len).ok_or(EvalError::Obs)?;
+            at += len;
+            if !want.has(i) {
+                continue;
+            }
+            match h.shape {
+                Shape::Seat => equal_shares(cells),
+                _ => cells.iter_mut().take(usize::from(x.n)).for_each(|c| *c = 0),
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_call_reports_first_out_of_range_head() {
+        let m = Uniform::new(2, &gx_encode::rows::ROWS_2);
+        let mut s = Scratch::new(m.info());
+        let mut buf = vec![0i32; m.info().out_cells()];
+        let out = Out { cells: &mut buf };
+        assert_eq!(m.info().heads.len(), 2);
+        assert_eq!(
+            m.info().check_call(Heads(0b101), &mut s, &out),
+            Err(EvalError::Head(2))
+        );
     }
 }
