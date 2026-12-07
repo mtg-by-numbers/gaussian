@@ -29,7 +29,10 @@ impl Subtypes {
     /// mask `u128` holds classes 0 to 127).
     pub fn mana_class(&self, name: &str, creature: bool, ability: bool) -> Result<u8, Refusal> {
         let mut list = self.mana.borrow_mut();
-        let k = match list.iter().position(|(n, c, a)| n == name && *c == creature && *a == ability) {
+        let k = match list
+            .iter()
+            .position(|(n, c, a)| n == name && *c == creature && *a == ability)
+        {
             Some(k) => k,
             None => {
                 let k = list.len();

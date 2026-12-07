@@ -148,7 +148,8 @@ pub const fn entry_id(e: u16) -> u16 {
 /// Whether a `Program::mana_subtypes` entry also pays an ability whose
 /// source has its subtype: flagged `MANA_SUB_ABILITY` (CR 106.6, 205.3).
 pub fn entry_pays_ability(e: u16) -> bool {
-    e & gx_prog::spell::MANA_SUB_ABILITY != 0 && !gx_state::mutant::on("mana-ability-subtype-ignored")
+    e & gx_prog::spell::MANA_SUB_ABILITY != 0
+        && !gx_state::mutant::on("mana-ability-subtype-ignored")
 }
 
 /// Whether a spell of card types `types` meets the card-type half of a
@@ -313,9 +314,7 @@ fn listing_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<u128, StepError> {
     match ab {
         None => cast_mask(cx, slot),
-        Some(_) => {
-            source_mask(cx, slot)
-        }
+        Some(_) => source_mask(cx, slot),
     }
 }
 
@@ -389,7 +388,11 @@ mod tests {
         let list = [9u16 | gx_prog::spell::MANA_SUB_ABILITY, 9];
         let source = mask(None, Some(ty::ARTIFACT), &[9], &list);
         assert_ne!(source & 1u128 << 64, 0);
-        assert_eq!(source & 1u128 << 65, 0, "an unflagged entry pays no ability");
+        assert_eq!(
+            source & 1u128 << 65,
+            0,
+            "an unflagged entry pays no ability"
+        );
         assert_eq!(mask(None, Some(ty::ARTIFACT), &[7], &list) & 1u128 << 64, 0);
         assert_ne!(mask(Some(ty::CREATURE), None, &[9], &list) & 1u128 << 64, 0);
     }

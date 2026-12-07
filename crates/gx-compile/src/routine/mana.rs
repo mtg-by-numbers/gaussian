@@ -60,7 +60,9 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     }
     let class = match &x.spell_subtype {
         _ if crate::toggle::on("mana-restriction-ignored") => 0,
-        Some(name) => t.st.mana_class(name, x.spell == Use::Creature, x.ability_subtype.is_some())?,
+        Some(name) => {
+            t.st.mana_class(name, x.spell == Use::Creature, x.ability_subtype.is_some())?
+        }
         None => x.class(),
     };
     for &(m, n) in &x.mana {
