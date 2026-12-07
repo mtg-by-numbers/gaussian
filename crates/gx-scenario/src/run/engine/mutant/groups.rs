@@ -233,6 +233,7 @@ groups! {
     rules_scn_107_115b::RulesScn107b + HOMES + SCOPED + POINTS,
     eng_attack_batch::EngAttackBatch + HOMES + SCOPED + POINTS,
     eng_sacrifice::EngSacrifice + HOMES + SCOPED + POINTS,
+    eng_becomes_target::EngBecomesTarget + HOMES + SCOPED + POINTS,
     eng_omen::EngOmen + HOMES + SCOPED + POINTS,
     eng_renown::EngRenown + HOMES + SCOPED + POINTS,
     eng_lki_host::EngLkiHost + HOMES + SCOPED + POINTS,

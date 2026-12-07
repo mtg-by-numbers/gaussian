@@ -49,11 +49,45 @@ const BLOCKED_MARK: u8 = 1;
 /// 509.3e, 509.3g). "Attacks and isn't blocked" wants a row nothing blocked
 /// (`c` 0) and no blocked mark (509.1h: a blocked attacker whose blockers all
 /// left is not unblocked); the count word takes every attacking row.
-fn declared_ok(t: &gx_prog::spell::Trigger<'_>, at: &Seen<'_>) -> bool {
-    match t.on {
-        gx_prog::spell::On::Unblocked => at.ev.c() == 0 && at.ev.flags() & BLOCKED_MARK == 0,
-        gx_prog::spell::On::BlockersDeclared => true,
+fn declared_ok<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    t: &gx_prog::spell::Trigger<'_>,
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    use gx_prog::spell::On;
+    match (t.on, at.ev.cause) {
+        (On::Unblocked, act_kind::BLOCKERS_DECLARED) => {
+            at.ev.c() == 0 && at.ev.flags() & BLOCKED_MARK == 0
+        }
+        (On::BlockersDeclared, act_kind::BLOCKERS_DECLARED) => true,
+        // CR 603.2, 115.1: a becomes-a-target row's seat is the player who
+        // controls the targeting spell or ability; the object path then tests
+        // the targeted permanent alone ([`object_seat`]).
+        (On::BecomesTarget, act_kind::BECOMES_TARGET) => {
+            seat_ok(t.seat, event_seat(g, at.ev), ctl)
+                || gx_state::mutant::on("becomes-target-seat-ignored")
+        }
         _ => false,
+    }
+}
+
+/// Whether an `Act` of `cause` names an object a row's subject test reads.
+fn declared_cause(cause: u8) -> bool {
+    matches!(
+        cause,
+        act_kind::BLOCKERS_DECLARED | act_kind::BECOMES_TARGET
+    )
+}
+
+/// The seat relation the object path tests the row's subject against: the
+/// row's own, except a becomes-a-target row's, which is the targeting
+/// player's ([`declared_ok`]).
+fn object_seat(t: &gx_prog::spell::Trigger<'_>) -> u8 {
+    if t.on == gx_prog::spell::On::BecomesTarget {
+        seat::ANY
+    } else {
+        t.seat & seat::RELATION
     }
 }
 
@@ -371,8 +405,9 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 508.3f, 509.3e, 509.3g: the declaration of blockers names each
         // attacker it counts, so these rows fall through to the object path
         // (subject, `this` relation, filter).
-        Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED => {
-            if !declared_ok(t, at) {
+        // CR 603.2, 115.1: a permanent becomes a target, the same way.
+        Some(K::Act) if declared_cause(ev.cause) => {
+            if !declared_ok(g, t, at, ctl) {
                 return false;
             }
         }
@@ -429,7 +464,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
         _ => ch.controller(),
     };
-    if !seat_ok(t.seat & seat::RELATION, who, ctl) {
+    if !seat_ok(object_seat(t), who, ctl) {
         return false;
     }
     t.filter.is_any() || {

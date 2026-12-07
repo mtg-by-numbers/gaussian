@@ -529,6 +529,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::ManifestDread
         | On::RingTempts
         | On::Unblocked
+        | On::BecomesTarget
         | On::ClassLevel
         | On::PlayerLoses
         | On::DamagePrevented

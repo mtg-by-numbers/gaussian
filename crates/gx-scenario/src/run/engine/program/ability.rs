@@ -104,6 +104,7 @@ fn carries_group(on: On) -> bool {
         | On::RingTempts
         | On::Unblocked
         | On::BlockersDeclared
+        | On::BecomesTarget
         | On::ClassLevel
         | On::PlayerLoses
         | On::DamagePrevented

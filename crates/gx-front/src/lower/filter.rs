@@ -264,6 +264,12 @@ pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
                     PlayerRef::EventSubject
                 })
             }
+            // CR 603.2, 608.2h: in a becomes-a-target trigger the controller of
+            // the targeting spell or ability, the event's player, which the
+            // pending trigger carries.
+            (_, Some("EventStackObject")) if super::evsubj::in_target_body() => {
+                Ok(PlayerRef::EventSubject)
+            }
             _ => obj_ref(args(v)).map(PlayerRef::ControllerOf),
         },
         Some("OwnerOf") => obj_ref(args(v)).map(PlayerRef::OwnerOf),
