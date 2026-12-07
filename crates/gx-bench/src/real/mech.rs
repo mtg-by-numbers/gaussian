@@ -41,6 +41,8 @@ pub struct Facts {
     ward: Vec<Pips>,
     /// Some row has rebound (`Program::has_rebound`, CR 702.88a).
     rebound: bool,
+    /// Some row has an enchant filter (`Program::has_enchant_filters`, CR 702.5a).
+    enchant_filters: bool,
 }
 
 /// The most entries a ward code can index (CR 702.21a; the ward code's
@@ -108,6 +110,15 @@ pub(super) fn enchant_controller(rows: &[Row], card: u16) -> u8 {
         .map_or(0, |r| r.mech.enchant_controller)
 }
 
+/// The compiled enchant filter of the Aura card id `card` (row `card - 1`),
+/// `Program::enchant_filter` (D-FILT-1, CR 702.5a, 303.4a).
+pub(super) fn enchant_filter(rows: &[Row], card: u16) -> Option<&gx_prog::filter::Filter> {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .and_then(|r| r.enchant_filter.as_ref())
+}
+
 /// Whether card id `card` (row `card - 1`) has rebound (`Program::rebound`,
 /// CR 702.88a).
 pub(super) fn rebound(rows: &[Row], card: u16) -> bool {
@@ -146,6 +157,7 @@ impl Facts {
             names,
             ward: ward_table(rows)?,
             rebound: rows.iter().any(|r| r.mech.rebound),
+            enchant_filters: rows.iter().any(|r| r.enchant_filter.is_some()),
         })
     }
 
@@ -182,6 +194,11 @@ impl Facts {
     /// The ward table, built once ([`ward_table`]).
     pub fn ward_costs(&self) -> &[Pips] {
         &self.ward
+    }
+
+    /// Whether some row has an enchant filter (CR 702.5a).
+    pub fn enchant_filters(&self) -> bool {
+        self.enchant_filters
     }
 
     /// Whether some row has rebound (CR 702.88a).

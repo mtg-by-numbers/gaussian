@@ -79,26 +79,23 @@ pub trait Program {
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
         &gx_prog::spell::tally::Clamp::MASKED
     }
-    /// Whether any card has a non-normal layout (split, flip, double-faced,
-    /// meld, Adventurer) or face-down cast ([`Self::has_face_down_cast`]):
-    /// precomputed when built so false skips face work (11 "Built decisions").
+    /// Whether any card has a non-normal layout (split, flip, double-faced, meld,
+    /// Adventurer) or face-down cast ([`Self::has_face_down_cast`]): precomputed.
     fn has_faces(&self) -> bool {
         false
     }
-    /// Part `part` of routine `routine`, if it is a layer part. None by default.
+    /// Part `part` of routine `routine`, if a layer part. None by default.
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         let _ = (routine, part);
         None
     }
-    /// The spell ability of face `face` of card `card` (05; `gx-core`'s
-    /// `Cast` and `Resolve` frames). None by default: a program with no
-    /// spells.
+    /// The spell ability of face `face` of card `card` (05; the `Cast` and
+    /// `Resolve` frames). None by default.
     fn spell(&self, card: u16, face: u8) -> Option<gx_prog::spell::Spell<'_>> {
         let _ = (card, face);
         None
     }
-    /// The spell whose effect routine is `routine` (the `Resolve` frame
-    /// reads the stack object's routine id). None by default.
+    /// The spell whose effect routine is `routine` (`Resolve`). None by default.
     fn spell_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
         let _ = routine;
         None
@@ -109,8 +106,7 @@ pub trait Program {
         let _ = (card, face, i);
         None
     }
-    /// The activated ability whose effect routine is `routine` (the
-    /// `Resolve` frame of an activated ability). None by default.
+    /// The activated ability whose effect routine is `routine`. None by default.
     fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
         let _ = routine;
         None
@@ -202,8 +198,7 @@ pub trait Program {
     }
     /// The seat that puts the counters an entering object receives as it
     /// enters (CR 122.6, 122.6a): the controller it enters under, named on the
-    /// counter row the entry stages, so "whenever you put counters" hears that
-    /// player.
+    /// counter row the entry stages, so "whenever you put counters" hears that player.
     fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
         let _ = owner;
         ctl
@@ -242,8 +237,7 @@ pub trait Program {
     }
     /// Whether some face changes what spells cost
     /// ([`cost_mods`](Self::cost_mods)): a fact of the program, so casting
-    /// reads no modifier when false (the w10-costred brief fills it; CR
-    /// 601.2f). False by default.
+    /// reads no modifier when false (the w10-costred brief fills it; CR 601.2f). False by default.
     fn has_cost_mods(&self) -> bool {
         false
     }
@@ -354,8 +348,7 @@ pub trait Program {
         &[]
     }
     /// The synthetic cost ability whose routine is `routine`, run to pay a
-    /// cost an instruction makes (CR 118.1; the w11-pay brief fills it). None
-    /// by default.
+    /// cost an instruction makes (CR 118.1; the w11-pay brief fills it). None by default.
     fn cost_ability(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
         let _ = routine;
         None
@@ -407,8 +400,7 @@ pub trait Program {
         None
     }
     /// Whether some face has madness (CR 702.35a): a fact of the program, so
-    /// a batch looks for a madness exile only when it is true. False by
-    /// default.
+    /// a batch looks for a madness exile only when it is true. False by default.
     fn has_madness(&self) -> bool {
         false
     }
@@ -583,11 +575,19 @@ pub trait Program {
     fn ward_life(&self, _card: u16, _face: u8) -> u8 {
         0
     }
-    /// Who must control what the Aura `(card, face)` enchants, relative to
-    /// the Aura's controller (`gx_prog::spell::enchant`, CR 702.5a, 303.4a):
-    /// "enchant creature you control". `ANY` by default.
+    /// Who must control what the Aura `(card, face)` enchants, relative to its
+    /// controller (`gx_prog::spell::enchant`, CR 702.5a, 303.4a). `ANY` by default.
     fn enchant_controller(&self, _card: u16, _face: u8) -> u8 {
         gx_prog::spell::enchant::ANY
+    }
+    /// Whether any Aura has an enchant filter (gates the host re-test).
+    fn has_enchant_filters(&self) -> bool {
+        false
+    }
+    /// The compiled filter the Aura `(card, face)` may enchant beyond types and
+    /// controller (CR 702.5a, 303.4a); `None` by default.
+    fn enchant_filter(&self, _card: u16, _face: u8) -> Option<&gx_prog::filter::Filter> {
+        None
     }
     /// Printed "hexproof from" `(colours, types)` masks of `(card, face)` (CR 702.11d).
     fn hexproof_from(&self, _card: u16, _face: u8) -> (u8, u16) {

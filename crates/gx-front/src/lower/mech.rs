@@ -283,11 +283,17 @@ fn hosts(f: &Filter) -> Option<Hosts> {
 }
 
 /// Enchant (CR 702.5a): permanents of some card types, perhaps by their
-/// controller. Enchant player and graveyard cards are not built.
+/// controller; any other restriction is the one filter the Aura's target and
+/// attachment test share (`Keyword::EnchantWhere`, D-FILT-1). Enchant player
+/// and graveyard cards are not built.
 fn enchant(h: &Value) -> Result<Keyword, Refusal> {
     let refused = || "engine:enchant filter".to_owned();
-    let f = h.get("Permanents").ok_or_else(refused)?;
-    hosts(&filter(f)?).map(Keyword::Enchant).ok_or_else(refused)
+    let f = filter(h.get("Permanents").ok_or_else(refused)?)?;
+    match hosts(&f) {
+        Some(h) => Ok(Keyword::Enchant(h)),
+        None if !empty_choice(&f) => Ok(Keyword::EnchantWhere(Box::new(f))),
+        None => Err(refused()),
+    }
 }
 
 /// The one mana part of a cost with no `{X}`, if that is all it is.

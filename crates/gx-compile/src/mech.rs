@@ -386,6 +386,45 @@ fn enchant(
     Ok(())
 }
 
+/// `Keyword::EnchantWhere(f)` (CR 702.5a, 303.4a): one compiled filter is the
+/// Aura spell's target and what the Aura may stay attached to (704.5m, 303.4f),
+/// served by `Program::enchant_filter`. A filter that reads more than the host
+/// object (the Aura's source or attachment, a chosen value, a printed ability)
+/// refuses: the attachment test fills only the host's entry and the Aura's
+/// controller.
+fn enchant_where(
+    f: &gx_ir::filter::Filter,
+    c: &Card,
+    row: &mut Row,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    let refused = || Refusal::from("engine:enchant filter");
+    if !subtype(c, "Aura") || !row.targets.is_empty() {
+        return Err(refused());
+    }
+    let compiled = compile(f, Site::SpellTarget, st)?;
+    if compiled.reads_chosen()
+        || compiled.reads_printed()
+        || compiled.reads_attached()
+        || compiled.reads_source_card()
+        || compiled.reads_protector()
+        || compiled.reads_mark()
+        || compiled
+            .atoms
+            .iter()
+            .take(usize::from(compiled.atoms_n))
+            .any(|a| a.kind == atom::SOURCE)
+    {
+        return Err(refused());
+    }
+    row.mech.attach = attach::AURA;
+    let mut t = Target::plain(1u8 << zone_code(Zone::Battlefield), 0, false);
+    t.filter = compiled;
+    row.targets = vec![t];
+    row.enchant_filter = Some(compiled);
+    Ok(())
+}
+
 /// Applies one keyword of card `c` to its row: the bit, then what the
 /// parameterised ones expand into. `st` numbers the subtypes a filter names
 /// (CR 205.3).
@@ -459,7 +498,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),
         Keyword::Suspend(n, m) => return suspend::keyword(*n, m, row),
         Keyword::Bestow(m) => return crate::bestow::keyword(m, c, row),
-        Keyword::EnchantWhere(_) => return Err("engine:enchant filter".into()),
+        Keyword::EnchantWhere(f) => return enchant_where(f, c, row, st),
         // M1P-0b (seam M1P): the keywords lane builds the first three (no compile
         // stub of its own); myriad belongs to the combat lane.
         Keyword::HexproofFrom(f) => return hexproof_from(f, row),

@@ -43,7 +43,12 @@ pub(super) fn commit(r: &mut Refresh<'_, '_, '_>, si: usize, work: &ChEntry) -> 
     new.r#gen = old.r#gen;
     new.changed = old.changed;
     let changed = diff(&old, &new);
-    let moved = changed != 0;
+    // A host whose status moved (a tap) re-tests its attachments' enchant
+    // filter in `sba_cand` (CR 702.5a, 704.5m): the slot counts as moved.
+    let moved = changed != 0
+        || (old.signature != new.signature
+            && r.facts.slots.get(si).is_some_and(|s| s.attach_head != 0)
+            && r.prog.has_enchant_filters());
     let (g, wrapped) = old.r#gen.overflowing_add(1);
     new.r#gen = if wrapped { 0 } else { g };
     new.changed = changed;
