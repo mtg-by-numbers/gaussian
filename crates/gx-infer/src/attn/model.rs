@@ -6,12 +6,13 @@ use gx_encode::SeatView;
 use gx_encode::facts::CardFacts;
 use gx_encode::rows::ROWS_2;
 use gx_encode::rows::v3::{
-    EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, OutV3, SEAT3_DIM, SEATS3,
-    encode_obs_v3, encode_view_v3,
+    EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OPT3_DIM, OutV3, SEAT3_DIM, SEATS3, encode_obs_v3,
+    encode_view_v3,
 };
 use gx_encode::view::Pending;
 use gx_simd::{Level, ShapeError, pool_max, pool_sum};
 
+use crate::attn::stage1::{MAX_OBJS, Stage1Bufs};
 use crate::attn::{Cfg, LayerNorm, requant_i8};
 use crate::fixed::softmax_q16;
 use crate::mlp::Dense;
@@ -20,7 +21,6 @@ use crate::model::{
 };
 
 const MAX_SEATS: usize = SEATS3;
-const MAX_OBJS: usize = ROWS_2.blocks[2].rows.max();
 const MAX_OPTS: usize = ROWS_2.options.rows.max();
 
 /// All weight layers of an `attn/1` model.
@@ -84,12 +84,9 @@ pub fn scratch_cells(c: &Cfg) -> usize {
     let dp = c.d_pol;
 
     let bytes = MAX_SEATS * SEAT3_DIM
-        + MAX_OBJS * OBJ3_DIM
+        + Stage1Bufs::scratch_bytes(d)
         + MAX_OBJS
         + MAX_OPTS * OPT3_DIM
-        + MAX_OBJS * d // obj_emb
-        + MAX_OBJS * d // k_obj (i8 as u8)
-        + MAX_OBJS * d // v_obj
         + k * d // attn_out
         + k * d // o_bytes / ffn2_bytes (reused)
         + k * d // lat1
@@ -138,12 +135,9 @@ fn k_err<T>(r: Result<T, ShapeError>) -> Result<T, EvalError> {
 
 struct Work<'s> {
     seats_u7: &'s mut [u8],
-    objs_u7: &'s mut [u8],
+    s1: Stage1Bufs<'s>,
     groups: &'s mut [u8],
     opts_u7: &'s mut [u8],
-    obj_emb: &'s mut [u8],
-    k_obj: &'s mut [u8],
-    v_obj: &'s mut [u8],
     attn_out: &'s mut [u8],
     res_i8: &'s mut [u8],
     lat1: &'s mut [u8],
@@ -172,7 +166,7 @@ struct Work<'s> {
 
 impl<'s> Work<'s> {
     fn new(s: &'s mut Scratch, c: &Cfg) -> Work<'s> {
-        let (mut cells, mut bytes) = s.parts();
+        let (mut cells, mut bytes, obj_cache) = s.parts_with_cache();
         let d = c.d_model;
         let k = c.k_latents;
         let ds = c.d_seat;
@@ -187,12 +181,9 @@ impl<'s> Work<'s> {
 
         Work {
             seats_u7: take(&mut bytes, MAX_SEATS * SEAT3_DIM),
-            objs_u7: take(&mut bytes, MAX_OBJS * OBJ3_DIM),
+            s1: Stage1Bufs::take(&mut bytes, obj_cache, d),
             groups: take(&mut bytes, MAX_OBJS),
             opts_u7: take(&mut bytes, MAX_OPTS * OPT3_DIM),
-            obj_emb: take(&mut bytes, MAX_OBJS * d),
-            k_obj: take(&mut bytes, MAX_OBJS * d),
-            v_obj: take(&mut bytes, MAX_OBJS * d),
             attn_out: take(&mut bytes, k * d),
             res_i8: take(&mut bytes, k * d),
             lat1: take(&mut bytes, k * d),
@@ -312,38 +303,14 @@ impl Attn {
         let l = &self.l;
         let c = l.cfg;
         let (k, d, heads, d_head) = (c.k_latents, c.d_model, c.n_heads, c.d_head());
-        let obj_len = n_obj * d;
-        k_err(l.obj_in.act(
-            lv,
-            &w.objs_u7[..n_obj * OBJ3_DIM],
-            n_obj,
-            &mut w.acc[..obj_len],
-            &mut w.obj_emb[..obj_len],
-        ))?;
-        k_err(
-            l.k_proj
-                .acc(lv, &w.obj_emb[..obj_len], n_obj, &mut w.acc[..obj_len]),
-        )?;
-        requant_i8(
-            &w.acc[..obj_len],
-            l.k_proj.mult,
-            l.k_proj.shift,
-            &mut w.k_obj[..obj_len],
-        );
-        k_err(l.v_proj.act(
-            lv,
-            &w.obj_emb[..obj_len],
-            n_obj,
-            &mut w.acc[..obj_len],
-            &mut w.v_obj[..obj_len],
-        ))?;
+        w.s1.encode(lv, self.info.digest, l, n_obj, w.acc)?;
 
         for h in 0..heads {
             let off = h * d_head;
             for ki in 0..k {
                 let q_slice = &l.latents[ki * d + off..ki * d + off + d_head];
                 for n in 0..n_obj {
-                    let k_slice = &w.k_obj[n * d + off..n * d + off + d_head];
+                    let k_slice = &w.s1.k_obj[n * d + off..n * d + off + d_head];
                     let mut dot: i32 = 0;
                     for j in 0..d_head {
                         dot += i32::from(q_slice[j]) * i32::from(k_slice[j] as i8);
@@ -359,7 +326,7 @@ impl Attn {
                     let mut sum: i64 = 0;
                     let col = off + j;
                     for n in 0..n_obj {
-                        sum += i64::from(w.weights[n]) * i64::from(w.v_obj[n * d + col]);
+                        sum += i64::from(w.weights[n]) * i64::from(w.s1.v_obj[n * d + col]);
                     }
                     w.attn_out[ki * d + col] = ((sum + 32_768) >> 16).clamp(0, 127) as u8;
                 }
@@ -541,7 +508,7 @@ impl Attn {
                 let slice = &mut dst[OPT3_DIM + slot * d..OPT3_DIM + (slot + 1) * d];
                 if oi != NO_OBJ && usize::from(oi) < enc.objects {
                     let idx = usize::from(oi);
-                    slice.copy_from_slice(&w.obj_emb[idx * d..(idx + 1) * d]);
+                    slice.copy_from_slice(&w.s1.obj_emb[idx * d..(idx + 1) * d]);
                 } else {
                     slice.fill(0);
                 }
@@ -642,7 +609,7 @@ impl Attn {
             let mut out_v3 = OutV3 {
                 game: &mut game,
                 seats: w.seats_u7,
-                objects: w.objs_u7,
+                objects: w.s1.objs_u7,
                 groups: w.groups,
                 options: w.opts_u7,
                 opt_refs: &mut opt_refs,
@@ -677,7 +644,7 @@ impl Model for Attn {
             let mut out_v3 = OutV3 {
                 game: &mut game,
                 seats: w.seats_u7,
-                objects: w.objs_u7,
+                objects: w.s1.objs_u7,
                 groups: w.groups,
                 options: w.opts_u7,
                 opt_refs: &mut opt_refs,
