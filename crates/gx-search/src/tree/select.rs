@@ -299,6 +299,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let Some(rp) = self.root_point(root, cx, cfg, &mut out) else {
             return out;
         };
+        let sim_budget = adapt_budget(cfg, sim_budget, rp.prior.as_ref(), self.seat_root.store());
         let resume = self.arm_resume(cfg, &mut out);
         let start = self.mark();
         out.searched = true;
@@ -664,6 +665,50 @@ fn count_refusal(out: &mut Outcome, why: Refuse) {
     match why {
         Refuse::Mark => out.refused_mark += 1,
         Refuse::List => out.refused_list += 1,
+    }
+}
+
+/// Default top-1 prior threshold for `adapt_fast_sims` (`0.85` in Q16).
+const DEFAULT_ADAPT_TOP1: u64 = 55_706;
+
+/// Adaptive confidence-gated budget: when `cfg.adapt_fast_sims > 0`, a root
+/// net prior is available, the stack is empty, and the prior's top-1 share
+/// meets `adapt_top1` (default `0.85`), caps this decision's budget to
+/// `cfg.adapt_fast_sims`; otherwise keeps the full `sim_budget`.
+fn adapt_budget(
+    cfg: &Config,
+    sim_budget: u32,
+    prior: Option<&Priors>,
+    root_store: &crate::determinise::St,
+) -> u32 {
+    if cfg.adapt_fast_sims == 0 || cfg.adapt_fast_sims >= sim_budget {
+        return sim_budget;
+    }
+    let Some(p) = prior else {
+        return sim_budget;
+    };
+    if !root_store
+        .zone_slots(gx_state::zone::stack(SEATS))
+        .is_empty()
+    {
+        return sim_budget;
+    }
+    let n = usize::from(p.n).min(p.p.len());
+    let (mut max_p, mut sum_p) = (0u64, 0u64);
+    for &v in &p.p[..n] {
+        let vu = u64::from(v);
+        max_p = max_p.max(vu);
+        sum_p = sum_p.saturating_add(vu);
+    }
+    let thresh = if cfg.adapt_top1 > 0 {
+        u64::from(cfg.adapt_top1)
+    } else {
+        DEFAULT_ADAPT_TOP1
+    };
+    if sum_p > 0 && max_p.saturating_mul(ONE as u64) >= thresh.saturating_mul(sum_p) {
+        cfg.adapt_fast_sims
+    } else {
+        sim_budget
     }
 }
 
