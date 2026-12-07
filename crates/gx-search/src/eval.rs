@@ -24,6 +24,7 @@
 //! arithmetic; no allocation.
 
 pub mod mix;
+pub mod net;
 pub mod signals;
 
 use gx_encode::SeatView;
@@ -37,7 +38,8 @@ use crate::sim::SEATS;
 use crate::sim::leaf;
 
 pub use mix::{Mixer, Normalise};
-pub use signals::{COUNT, PLAYED, Signal};
+pub use net::{Head, Net, PriorError};
+pub use signals::{COUNT, NETS, PLAYED, SLOTS, Signal};
 
 /// A seat's `[seat.eval]` as written: the listed signals in order, the
 /// weights as written (none when left out), the mixer and the normaliser.
