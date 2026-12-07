@@ -36,6 +36,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --train-record DIR the first-listed arm's searched decisions as a gxtrain/1
                     file in DIR/<result stem>.gxtrain (under target/; off by default)
   --train-encoder NAME  the seat encoder those samples read (rows/2)
+  --train-all-seats     with --train-record: record searched decisions from every
+                        seat, not only the first-listed arm
 
 SETTINGS of the sequential read (report only; with --seats each arm's, the run
 stopping once every arm has a verdict), each as its flag or as its key in the
@@ -149,6 +151,8 @@ struct RawFlags {
     record: Option<PathBuf>,
     train: Option<PathBuf>,
     encoder: Option<String>,
+    train_all_seats: bool,
+    jobs: usize,
     settings: seq::rule::Given,
 }
 
@@ -170,6 +174,8 @@ impl Default for RawFlags {
             record: None,
             train: None,
             encoder: None,
+            train_all_seats: false,
+            jobs: 1,
             settings: seq::rule::Given::default(),
         }
     }
@@ -185,6 +191,13 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
             raw.cap = value
                 .parse()
                 .map_err(|_| format!("--cap {value}: not a count"))?
+        }
+        "--jobs" => {
+            raw.jobs = value
+                .parse::<usize>()
+                .ok()
+                .filter(|&n| n >= 1)
+                .ok_or_else(|| format!("--jobs {value}: positive integer expected"))?
         }
         "--out" => raw.out = Some(PathBuf::from(value)),
         "--defaults" => raw.defaults = Some(value.clone()),
@@ -216,6 +229,11 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
+        if flag == "--train-all-seats" {
+            raw.train_all_seats = true;
+            i += 1;
+            continue;
+        }
         let value = args
             .get(i + 1)
             .ok_or_else(|| format!("{flag}: a value follows"))?;
@@ -238,6 +256,9 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
     )?;
     if raw.encoder.is_some() && raw.train.is_none() {
         return Err("--train-encoder names the encoder of --train-record DIR".to_owned());
+    }
+    if raw.train_all_seats && raw.train.is_none() {
+        return Err("--train-all-seats requires --train-record DIR".to_owned());
     }
     // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
@@ -263,6 +284,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         record: raw.record,
         train: raw.train,
         encoder: raw.encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
-        train_all_seats: false,
+        train_all_seats: raw.train_all_seats,
+        jobs: raw.jobs,
     })
 }

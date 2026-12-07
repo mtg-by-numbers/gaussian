@@ -20,7 +20,7 @@ use gx_policy::Policies;
 use super::game::{self, N, Played};
 use super::json::{self, ArmRow, Decks, SeatsReport};
 use super::stats::{self, Estimate};
-use super::{Args, ROTATIONS, arm, detail, side, span};
+use super::{Args, ROTATIONS, arm, detail, par, side, span};
 use crate::pair::{record, search_arm, seq};
 
 /// The seat of the arm listed `listed`-th in rotation `rotation`.
@@ -88,6 +88,20 @@ fn schedule(
     t: &game::Tables,
     w: &mut record::Sinks,
 ) -> Result<Vec<Game>, String> {
+    if a.jobs > 1 && a.seq.is_none() && w.game.is_none() {
+        let (batches, trainers) =
+            par::run_seeds(a.seeds, a.jobs, w.train.as_ref(), |seed, local| {
+                let mut batch = Vec::with_capacity(ROTATIONS);
+                seed_games(policies, a, names, t, seed, &mut batch, local)?;
+                Ok(batch)
+            })?;
+        if let Some(parent) = w.train.as_mut() {
+            for tr in trainers.into_iter().flatten() {
+                parent.merge(tr);
+            }
+        }
+        return Ok(batches.into_iter().flatten().collect());
+    }
     let seeds = (a.seeds.1 - a.seeds.0 + 1) as usize;
     let mut games = Vec::with_capacity(seeds * ROTATIONS);
     for seed in a.seeds.0..=a.seeds.1 {
