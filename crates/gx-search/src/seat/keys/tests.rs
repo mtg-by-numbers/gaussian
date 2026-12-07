@@ -231,3 +231,58 @@ fn prior_temp_and_mix_keys() {
         "search[prior_temp_q16=163840;prior_mix_q16=16384]"
     );
 }
+
+#[test]
+fn selfplay_knobs_temp_noise_and_sims_pool_keys() {
+    let mut s = Settings::DEFAULT;
+    // Defaults leave settings and label unchanged.
+    set(&mut s, Search, "temp", &Value::Decimal(0.0)).unwrap();
+    set(&mut s, Search, "noise", &Value::Decimal(0.0)).unwrap();
+    set(&mut s, Search, "sims_pool", &Value::Word(String::new())).unwrap();
+    assert_eq!(s, Settings::DEFAULT);
+    assert_eq!(label("search", &s), "search");
+
+    // Out-of-range values are rejected.
+    assert!(set(&mut s, Search, "temp", &Value::Decimal(-0.1)).is_err());
+    assert!(set(&mut s, Search, "temp", &Value::Decimal(10.5)).is_err());
+    assert!(set(&mut s, Search, "noise", &Value::Decimal(-0.1)).is_err());
+    assert!(set(&mut s, Search, "noise", &Value::Decimal(1.1)).is_err());
+    assert!(set(&mut s, Search, "sims_pool", &Value::Word("0/10".into())).is_err());
+    assert!(
+        set(
+            &mut s,
+            Search,
+            "sims_pool",
+            &Value::Word("1/2/3/4/5/6/7/8/9".into())
+        )
+        .is_err()
+    );
+    assert!(set(&mut s, Search, "sims_pool", &Value::Word("abc".into())).is_err());
+    assert!(set(&mut s, Search, "sims_pool", &Value::Int(0)).is_err());
+
+    // Valid values parse via Value::of_text (as in search[...]) and label cleanly.
+    set(&mut s, Search, "temp", &Value::of_text("0.75")).unwrap();
+    set(&mut s, Search, "noise", &Value::of_text("0.25")).unwrap();
+    set(
+        &mut s,
+        Search,
+        "sims_pool",
+        &Value::of_text("25/50/100/250"),
+    )
+    .unwrap();
+    assert_eq!(s.config.temp, 49_152);
+    assert_eq!(s.config.noise, 16_384);
+    assert_eq!(s.config.sims_pool_len, 4);
+    assert_eq!(&s.config.sims_pool[..4], &[25, 50, 100, 250]);
+    assert_eq!(
+        label("search", &s),
+        "search[sims_pool=25/50/100/250;noise_q16=16384;temp_q16=49152]"
+    );
+
+    // Single-entry sims_pool parses through Value::Int.
+    let mut one = Settings::DEFAULT;
+    set(&mut one, Search, "sims_pool", &Value::of_text("40")).unwrap();
+    assert_eq!(one.config.sims_pool_len, 1);
+    assert_eq!(one.config.sims_pool[0], 40);
+    assert_eq!(label("search", &one), "search[sims_pool=40]");
+}

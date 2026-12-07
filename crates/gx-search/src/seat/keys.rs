@@ -172,6 +172,7 @@ pub const KEYS: &[Key] = &[
     Key { name: "strategy", section: Search, state: Built, default: "\"tree\"", set: |s, k, v| { s.strategy = if word(k, v, &["tree", "flat"])? == "flat" { Strategy::Flat } else { Strategy::Tree }; Ok(()) }, label: |s| (s.strategy == Strategy::Flat).then(|| "strategy=flat".into()) },
     Key { name: "walk", section: Search, state: Built, default: "\"hbot\"", set: |s, k, v| { s.walk = if word(k, v, &["hbot", "heuristic"])? == "hbot" { Walk::Hbot } else { Walk::Heuristic }; Ok(()) }, label: |s| (s.walk == Walk::Heuristic).then(|| "walk=heuristic".into()) },
     Key { name: "sims", section: Search, state: Built, default: "100", set: |s, k, v| { s.config.sims = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("sims", s.config.sims, D.sims) },
+    Key { name: "sims_pool", section: Search, state: Built, default: "\"\"", set: set_sims_pool, label: sims_pool_label },
     Key { name: "worlds", section: Search, state: Built, default: "0", set: |s, k, v| { s.config.worlds = int(k, v, 0, MAX)? as u32; Ok(()) }, label: |s| num("worlds", s.config.worlds, D.worlds) },
     Key { name: "max_steps", section: Search, state: Built, default: "256", set: |s, k, v| { s.config.walk_cap = int(k, v, 1, MAX)? as u32; Ok(()) }, label: |s| num("max_steps", s.config.walk_cap, D.walk_cap) },
     Key { name: "limit", section: Search, state: Built, default: "6", set: |s, k, v| { s.config.candidates = int(k, v, 1, CAND)? as u8; Ok(()) }, label: |s| num("limit", s.config.candidates.into(), D.candidates.into()) },
@@ -201,8 +202,8 @@ pub const KEYS: &[Key] = &[
     Key { name: "node_cache", section: Search, state: Built, default: "0", set: |s, k, v| { s.config.node_cache = int(k, v, 0, u16::MAX as i64)? as u16; if s.config.node_cache > 0 { s.config.world_seeds = true; } Ok(()) }, label: |s| num("node_cache", s.config.node_cache.into(), D.node_cache.into()) },
     Key { name: "tt_entries", section: Search, state: Reserved, default: "4096", set: |_, k, v| reserved(k, int(k, v, 0, MAX)?, 4096), label: |_| None },
     Key { name: "name_keys", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
-    Key { name: "noise", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
-    Key { name: "temp", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, decimal(k, v)?, 0.0), label: |_| None },
+    Key { name: "noise", section: Search, state: Built, default: "0.0", set: set_noise, label: |s| num("noise_q16", s.config.noise, D.noise) },
+    Key { name: "temp", section: Search, state: Built, default: "0.0", set: set_temp, label: |s| num("temp_q16", s.config.temp, D.temp) },
     // `1` reads as "unset", as gorge's `Discount` does.
     Key { name: "discount", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, Some(decimal(k, v)?).filter(|&g| g != 1.0).unwrap_or(0.0), 0.0), label: |_| None },
     Key { name: "max_n", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.max_n = boolean(k, v)?; Ok(()) }, label: |s| flag("max_n", s.config.max_n, D.max_n) },
@@ -551,6 +552,88 @@ fn set_prior_mix(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), Str
         }
         _ => Err(format!("`{k}` is 0.0..=1.0")),
     }
+}
+
+/// `temp`: root visit-sampling temperature in `0.0..=10.0`, stored in Q16 (`0` = greedy).
+fn set_temp(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    match decimal(k, v)? {
+        0.0 => {
+            s.config.temp = 0;
+            Ok(())
+        }
+        t if t.is_finite() && t > 0.0 && t <= 10.0 => {
+            s.config.temp = (t * ONE as f64).round().max(1.0) as u32;
+            Ok(())
+        }
+        _ => Err(format!("`{k}` is 0.0..=10.0")),
+    }
+}
+
+/// `noise`: root Dirichlet(1) prior exploration noise fraction in `0.0..=1.0`, stored in Q16.
+fn set_noise(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    match decimal(k, v)? {
+        0.0 => {
+            s.config.noise = 0;
+            Ok(())
+        }
+        n if n.is_finite() && n > 0.0 && n <= 1.0 => {
+            s.config.noise = (n * ONE as f64).round().max(1.0) as u32;
+            Ok(())
+        }
+        _ => Err(format!("`{k}` is 0.0..=1.0")),
+    }
+}
+
+/// `sims_pool`: `/`‑separated list of 1..=8 positive `u32` simulation budgets, or `""` for off.
+fn set_sims_pool(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    let mut pool = [0u32; 8];
+    match v {
+        Value::Int(n) => {
+            if !(1..=MAX).contains(n) {
+                return Err(format!("`{k}` entries are positive integers"));
+            }
+            pool[0] = *n as u32;
+            s.config.sims_pool = pool;
+            s.config.sims_pool_len = 1;
+            Ok(())
+        }
+        Value::Word(w) if w.is_empty() => {
+            s.config.sims_pool = pool;
+            s.config.sims_pool_len = 0;
+            Ok(())
+        }
+        Value::Word(w) => {
+            let mut len = 0usize;
+            for part in w.split('/') {
+                if len >= pool.len() {
+                    return Err(format!("`{k}` takes at most 8 entries"));
+                }
+                let n: u32 = part.parse().ok().filter(|&x| x >= 1).ok_or_else(|| {
+                    format!("`{k}` entries are positive integers separated by `/`")
+                })?;
+                pool[len] = n;
+                len += 1;
+            }
+            s.config.sims_pool = pool;
+            s.config.sims_pool_len = len as u8;
+            Ok(())
+        }
+        _ => Err(format!(
+            "`{k}` is a `/`-separated list of 1..=8 positive integers"
+        )),
+    }
+}
+
+fn sims_pool_label(s: &Settings) -> Option<String> {
+    let len = usize::from(s.config.sims_pool_len).min(s.config.sims_pool.len());
+    if len == 0 {
+        return None;
+    }
+    let parts: Vec<String> = s.config.sims_pool[..len]
+        .iter()
+        .map(u32::to_string)
+        .collect();
+    Some(format!("sims_pool={}", parts.join("/")))
 }
 
 /// `[seat.eval] weights`: integers in -999..=999, one per listed signal
