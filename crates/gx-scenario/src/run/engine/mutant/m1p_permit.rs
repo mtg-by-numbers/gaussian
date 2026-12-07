@@ -34,6 +34,10 @@ group! {
     /// summoning sick (CR 611.2c). Engine point `top-haste-ignored` in
     /// `gx-core::control::cast::origin::top_permit::grant`.
     TopHasteIgnored,
+    /// A cast from the top under an any-type permission is listed without its
+    /// hybrid and Phyrexian symbols (CR 609.4b, 107.4e). Engine point
+    /// `permit-top-skips-flex`.
+    TopSkipsFlex,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -45,6 +49,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyManaIgnored, "permit-any-mana-ignored"),
     (M::TopGrantIgnoresMode, "top-grant-ignores-mode"),
     (M::TopHasteIgnored, "top-haste-ignored"),
+    (M::TopSkipsFlex, "permit-top-skips-flex"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -89,6 +94,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["400.7"],
         &["a-spell-cast-from-the-top-gains-haste-until-end-of-turn"],
     ),
+    (
+        M::TopSkipsFlex,
+        &["609.4b"],
+        &["a-hybrid-symbol-is-still-paid-with-mana-of-any-type-from-the-top"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -100,6 +110,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyManaIgnored, "gx-core::control::cast::origin"),
     (M::TopGrantIgnoresMode, "gx-core::control::cast::origin"),
     (M::TopHasteIgnored, "gx-core::control::cast::origin"),
+    (M::TopSkipsFlex, "gx-core::control::cast::origin"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

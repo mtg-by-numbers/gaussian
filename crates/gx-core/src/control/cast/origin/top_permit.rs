@@ -231,7 +231,7 @@ fn passes(prog: &dyn Program, seat: u8, card: u16, rule: &PlayerRule) -> bool {
 
 /// `cost` with every coloured and colourless pip made generic (CR 609.4b: mana
 /// of any type pays any of them); snow pips stay, they ask for a snow source.
-fn generic(cost: Pips) -> Pips {
+pub(in crate::control::cast) fn generic(cost: Pips) -> Pips {
     if gx_state::mutant::on("permit-any-mana-ignored") {
         return cost;
     }
@@ -379,7 +379,10 @@ pub(super) fn push<
         if any {
             spell.cost = generic(spell.cost);
         }
-        let ok = castable(cx, seat, (slot, card), &spell, memo, !any);
+        // The printed hybrid and Phyrexian symbols are paid as the cost's own,
+        // with mana of any type when the rule says so (CR 609.4b, 107.4e).
+        let printed_cost = !(any && gx_state::mutant::on("permit-top-skips-flex"));
+        let ok = castable(cx, seat, (slot, card), &spell, memo, printed_cost);
         // CR 611.2c: a rule that grants a keyword is cast in its own mode.
         return !ok
             || (!hit || sink.push(code(class::CAST, operand(slot, 0, TOP))))
