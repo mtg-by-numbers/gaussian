@@ -35,7 +35,7 @@ pub(crate) fn potential_cells_only<
 ) -> Result<bool, StepError> {
     // CR 106.12a: a "tapped for mana" trigger adds mana no source of its own
     // holds, so the cells-only walk cannot be exact; the caller falls back.
-    if cx.env.derive.prog.has_flex_mana() || cx.env.derive.prog.has_mana_trigger() {
+    if cx.env.derive.prog.features().flex_mana || cx.env.derive.prog.has_mana_trigger() {
         return Ok(false);
     }
     *cells = mana::pool(cx.g, seat);

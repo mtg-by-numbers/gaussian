@@ -344,7 +344,7 @@ pub(super) fn list_with_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         SlotWalk::empty()
     };
     let mut fd = face_down_walk(cx);
-    let faced = cx.env.derive.prog.has_faces();
+    let faced = cx.env.derive.prog.features().faces;
     let mut pot = None;
     loop {
         match (lands.peek(), fd.peek()) {

@@ -113,7 +113,7 @@ fn list_with<
     let mut memo = Listing::<MODS, FLEX>::new();
     // A program with no multi-faced card lists exactly as before faces
     // existed: one read of the program fact per listing (11, third build).
-    let faced = cx.env.derive.prog.has_faces();
+    let faced = cx.env.derive.prog.features().faces;
     let mut walk = SlotWalk::empty();
     walk.add_hand(cx.g, seat);
     let mut command = commander::next_in_command(cx.g, seat, None);

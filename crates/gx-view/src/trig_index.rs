@@ -357,7 +357,8 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
 /// a program row's when the program has any ([`Program::has_triggers`], a
 /// flag, so a program with none pays one call and no row lookup).
 fn has_defs(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
-    !stub::defs(card).is_empty() || (prog.has_triggers() && prog.trigger(card, face, 0).is_some())
+    !stub::defs(card).is_empty()
+        || (prog.features().triggers && prog.trigger(card, face, 0).is_some())
 }
 
 /// Byte offsets of the parts of a region of E = S/2 entries (08 "Data";
