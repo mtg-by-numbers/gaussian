@@ -43,7 +43,7 @@ fn exile_target_players_graveyard_compiles_with_owner_guard() {
             filter: Filter::Any,
         }],
         effects: vec![Effect::Move(target_graveyard(), Destination::Exile)],
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("exile target player's graveyard compiles");
     let owner = prop::OWNER;
@@ -79,7 +79,7 @@ fn count_cards_in_target_players_library_compiles_with_owner_guard() {
                 Round::Up,
             ))),
         )],
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("mill half target library compiles");
     assert!(!c.ops.is_empty());
@@ -101,7 +101,7 @@ fn bound_player_graveyard_inside_for_each_player_compiles() {
                 Destination::Hand,
             )],
         }))],
-        divided: None,
+        ..Default::default()
     };
     let spell = Card {
         types: vec![CardType::Sorcery],
@@ -124,7 +124,7 @@ fn aggregate_over_target_players_graveyard_compiles() {
             PlayerSet::One(PlayerRef::You),
             Value::Expr(Box::new(Expr::Most(Prop::Power, target_graveyard()))),
         )],
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("aggregate over target graveyard compiles");
     assert!(!c.ops.is_empty());
@@ -142,7 +142,7 @@ fn owner_of_source_zone_compiles() {
             },
             Destination::Exile,
         )],
-        divided: None,
+        ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("controller-of-source graveyard compiles");
     assert!(!c.ops.is_empty());

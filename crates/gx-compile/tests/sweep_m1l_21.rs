@@ -42,7 +42,7 @@ fn sorcery(effects: Vec<Effect>) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects,
-            divided: None,
+            ..Default::default()
         })],
         ..Card::default()
     }
@@ -153,7 +153,7 @@ fn sacrifice_n(players: PlayerSet, count: u8) -> Body {
             },
             count,
         }],
-        divided: None,
+        ..Default::default()
     }
 }
 

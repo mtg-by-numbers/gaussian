@@ -29,7 +29,7 @@ fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
-        divided: None,
+        ..Default::default()
     };
     compile(&body, &Subtypes::default()).err()
 }
@@ -158,7 +158,7 @@ fn play_from_top_refuses() {
     let spell = Ability::Spell(Body {
         targets: Vec::new(),
         effects: vec![change_effect(change)],
-        divided: None,
+        ..Default::default()
     });
     assert_eq!(face(spell), want("engine:m1p permit not built"));
 }

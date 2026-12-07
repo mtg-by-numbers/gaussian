@@ -33,7 +33,7 @@ fn well(subtype: Option<&str>) -> Card {
             body: Body {
                 targets: Vec::new(),
                 effects: vec![more],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()
