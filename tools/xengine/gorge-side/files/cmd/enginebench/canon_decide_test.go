@@ -525,6 +525,33 @@ func TestBlockersAfterAPickListOnlyTheOwedAttacker(t *testing.T) {
 	}
 }
 
+// TestBlockersLoneBlockerOfAMenaceAttackerNotListed: the creatures 1 and 2 may
+// block plain attacker 4, only creature 2 may block the unblocked Menace
+// attacker 5. After 1 takes 4, creature 2 is the last unpicked creature, so no
+// second blocker remains for 5 and the pair (2, 5) leaves the list (CR 702.111b,
+// 509.1b; gaussian's can_block). The second list is (2, 4) and DONE.
+func TestBlockersLoneBlockerOfAMenaceAttackerNotListed(t *testing.T) {
+	c, buf := newTestCanonGame(5)
+	c.pol[0] = &blockThenDecline{}
+	d := &decision.Decision{
+		Player: 0, Kind: decision.KBlockers,
+		Options: []decision.Option{
+			{Index: 0, Kind: "block", Obj: state.ObjID(1), Attacker: state.ObjID(4)},
+			{Index: 1, Kind: "block", Obj: state.ObjID(2), Attacker: state.ObjID(4)},
+			{Index: 2, Kind: "block", Obj: state.ObjID(2), Attacker: state.ObjID(5), MinBlockers: 2},
+		},
+	}
+	c.blockers(d)
+	_ = c.sink.w.Flush()
+	decs := parseCanonDecisionsWithOpts(t, buf.String())
+	if len(decs) != 2 {
+		t.Fatalf("posed %d decisions, want 2:\n%s", len(decs), buf.String())
+	}
+	if len(decs[1].opts) != 2 {
+		t.Fatalf("second list = %d options, want 2 ((2,4) and DONE; (2,5) has no second blocker):\n%s", len(decs[1].opts), buf.String())
+	}
+}
+
 // TestTriggerOrderOccurrencesAreConsecutive feeds three simultaneous triggers
 // of one source and places the middle one first. The canonical ORDER's x is the
 // occurrence of that source among the options the decision offers (canon grain

@@ -751,6 +751,12 @@ func (c *canonGame) blockers(d *decision.Decision) {
 				if (d.Max > 0 && len(picks) >= d.Max) || (o.Group != "" && !d.GroupAdmits(used, o.Group)) || !bud.admits(o) {
 					continue
 				}
+				// A pair onto an unblocked attacker with a floor above one is
+				// listed only while another creature not yet picked may also
+				// block it (CR 702.111b, 509.1b; gaussian's can_block).
+				if assigned[o.Attacker] == 0 && minB[o.Attacker] >= 2 && !c.otherMayBlock(creatures, picked, cr.obj, o.Attacker, d) {
+					continue
+				}
 				any = true
 				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActBlock, cr.ref, c.ref(o.Attacker), 0, flags), idx: i})
 			}
@@ -799,6 +805,22 @@ func (c *canonGame) blockers(d *decision.Decision) {
 		declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 	}
 	c.choose(d, picks...)
+}
+
+// otherMayBlock reports whether a creature other than self, not yet picked, has
+// a block option onto atk (pair legality only, not the budget).
+func (c *canonGame) otherMayBlock(creatures []creatureOpts, picked map[state.ObjID]bool, self, atk state.ObjID, d *decision.Decision) bool {
+	for _, cr := range creatures {
+		if cr.obj == self || picked[cr.obj] {
+			continue
+		}
+		for _, i := range cr.opts {
+			if d.Options[i].Attacker == atk {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // blockMinimums is, per attacker, the CR 509.1a floor on how many creatures
