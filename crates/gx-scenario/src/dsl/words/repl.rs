@@ -263,6 +263,18 @@ fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if def.flags & flags::PREVENTION != 0 {
         def.routine = routine::code(routine::SHIELD, 0);
     }
+    if c.peek_word() == Some("gains-prevented") {
+        // "Prevent that damage. You gain life equal to the damage prevented":
+        // the rider runs right after the prevention (CR 615.5).
+        c.i += 1;
+        if def.flags & flags::PREVENTION == 0 || d.repl.routine_excludes.is_some() {
+            return err(
+                line,
+                format!("replacement-routine {first:?} gains-prevented (prevention, no excludes)"),
+            );
+        }
+        def.routine = routine::code(routine::SHIELD_GAIN, 0);
+    }
     d.repl.routine = Some(def);
     Ok(())
 }
@@ -339,6 +351,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "replacement-routine",
         parse: created,
-        help: "replacement-routine die-exile | KIND ROUTINE ARG affected=WORD [combat] [excludes SUBTYPE | from-recorded]: the replacement a castable def's resolution creates (one a def; the def needs cost)",
+        help: "replacement-routine die-exile | KIND ROUTINE ARG affected=WORD [combat] [excludes SUBTYPE | from-recorded] [gains-prevented]: the replacement a castable def's resolution creates (one a def; the def needs cost)",
     },
 ];
