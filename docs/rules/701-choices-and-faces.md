@@ -3,9 +3,10 @@
 Three kinds of keyword action live here. Choice-driven actions (vote, face a
 villainous choice) are `Choose` frames that collect every player's choice in
 order and then branch. Face actions (transform, convert, manifest, cloak,
-manifest dread, meld) are `SetFace` and `TurnFaceDown` events that change the
+manifest dread) are `SetFace` and `TurnFaceDown` events that change the
 face byte of an object, which `chars` reads first
-([copies, faces and merged permanents](../hld/11-copy-faces.md)). Variant-format
+([copies, faces and merged permanents](../hld/11-copy-faces.md)); meld is not
+built yet (#90). Variant-format
 actions (planeswalk, set in motion, abandon, assemble, Attractions) act on
 seat-level variant zones. Terms: [glossary](../glossary.md).
 
@@ -37,7 +38,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.33-701.33b | Abandon: an ongoing scheme leaves play | `control::game` scheme zone, `ZoneMove` | `event` | n/a |
 | 701.38-701.38d | Vote: each player votes, in order | `gx-core::control::choose` vote frame | `frame` | follows 3, not-impl 1: extra votes inert; gx follows (1 scn) |
 | 701.40-701.40h | Manifest: top card face down as a 2/2; turning it up; entering prohibition and instant or sorcery turn-up guard | `ZoneMove` face down; `TurnFaceUp` special action in `gx-core::legal`; `gx-core::replace` drops entering `TurnFaceDown` on 701.40f; `gx-core::exec` `TURN_FACE_UP` reveals and leaves face down on 701.40g | `event` | follows 5, not-impl 3: no turn-face-up special action (701.40b to 701.40d); 701.40f follows (`Stub Cant Enter` drops the move and paired `TurnFaceDown`), 701.40g follows (`TURN_FACE_UP` reveals an instant or sorcery and skips `TurnFaceUp` / `On::TurnedFaceUp`); 701.40e and 701.58e: cards are manifested or cloaked one at a time, so `MANIFEST` (any kind) inside an open batch is refused (`ExecError::BatchNested`); gx follows (6 scn); gx partial; open subrules: 701.40b, 701.40c, 701.40d, 701.40h |
-| 701.42-701.42c | Meld: two cards become one melded permanent | `ZoneMove` of both cards, cause Meld, into one melded object | `event` | follows; gx unproven |
+| 701.42-701.42c | Meld: two cards become one melded permanent | `ZoneMove` of both cards, cause Meld, into one melded object | `event` | follows; gx unbuilt (#90): no meld card lowers and the `MELD` op has no exec arm |
 | 701.45-701.45a | Assemble: put a Contraption onto the battlefield | `gx-compile::keyword` routine over a reserved Contraption deck zone ([15](../hld/15-everything-in.md)) | `deferred` | n/a |
 | 701.51-701.51c | Open an Attraction | `gx-compile::keyword` routine: `ZoneMove` from the reserved attraction deck zone ([15](../hld/15-everything-in.md)) | `deferred` | partial: no Attraction deck; gx unbuilt |
 | 701.52-701.52a | Roll to visit your Attractions | `gx-core::control::step` precombat main op: `Chance` (die), then `Act` (roll to visit) ([15](../hld/15-everything-in.md)) | `deferred` | n/a |
