@@ -18,6 +18,10 @@ const PUMP: &str = "dbdf076c-18ce-45e3-8f70-0a32391ea4b6";
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
 /// An equipment that creates a 1/1 Thopter token on entry (the 701 scenario's).
 const RIG: &str = "28b22709-3e69-4eb7-8a3d-b75b6e65f30e";
+/// A 1-mana hybrid `{G/W}` creature (the 107.4e scenario's).
+const HYBRID: &str = "b8ca5877-ac9e-4b15-8c23-c70f61b01895";
+/// A basic Forest (the 205 scenario's).
+const FOREST: &str = "5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -186,8 +190,16 @@ fn refusals_carry_their_codes() {
     if !have_release() {
         return;
     }
-    let (code, out) = run("", &format!("A cast oracle \"{JAB}\" as $jab targeting B;"));
-    assert_eq!(code, Code::Illegal, "no mana to pay with: {out}");
+    let (code, out) = run(
+        "mana A = {};",
+        &format!("A cast oracle \"{JAB}\" as $jab targeting B;"),
+    );
+    assert_eq!(code, Code::Illegal, "declared empty pool cannot pay: {out}");
+    let (code, out) = run(
+        "mana A = { blue: 1 };",
+        &format!("A cast oracle \"{JAB}\" as $jab targeting B;"),
+    );
+    assert_eq!(code, Code::Illegal, "declared mana cannot pay red: {out}");
     let (code, out) = run(
         "mana A = { red: 2 };",
         &format!("A cast oracle \"{JAB}\" as $jab targeting B;"),
@@ -203,6 +215,61 @@ fn refusals_carry_their_codes() {
     assert_eq!(code, Code::Unsupported);
     let (code, _) = answer(b"\xff");
     assert_eq!(code, Code::Invalid);
+}
+
+#[test]
+fn completion_mana_supplies_exact_unique_normal_cost() {
+    if !have_release() {
+        return;
+    }
+    // Issue #3598 repro: direct cast with no state mana completes {R} (JAB deals 2 damage).
+    let (code, out) = run("", &format!("A cast oracle \"{JAB}\" as $j targeting B;"));
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["B.life = 18", "A.spells_cast = 1"]);
+
+    // Generic + coloured normal cost ({1}{G}) completes as {C}{G} and leaves an empty pool.
+    let (code, out) = run("", &format!("A cast oracle \"{BEAR}\" as $b;"));
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &["$b.zone = battlefield", "$b.power = 2", "A.spells_cast = 1"],
+    );
+
+    // State mana is per caster: B declaring empty mana does not stop A's hand cast.
+    let hand_jab =
+        format!("mana B = {{}};\ncard oracle \"{JAB}\" as $j {{ owner = A; zone = hand; }}");
+    let (code, out) = run(&hand_jab, "A cast $j targeting B;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["B.life = 18", "$j.zone = A.graveyard"]);
+
+    // Two casts in sequence each receive their exact cost without surplus.
+    let (code, out) = run(
+        "",
+        &format!("A cast oracle \"{JAB}\" as $j targeting B;\nA cast oracle \"{BEAR}\" as $b;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &["B.life = 18", "$b.zone = battlefield", "A.spells_cast = 2"],
+    );
+
+    // Hybrid cost ({G/W}) has no unique mana payment, so completion supplies nothing.
+    let (code, out) = run("", &format!("A cast oracle \"{HYBRID}\" as $h;"));
+    assert_eq!(code, Code::Illegal, "hybrid cost is not unique: {out}");
+
+    // Mana already in the pool from an earlier mana ability is not topped up by completion.
+    let forest = format!(
+        "card oracle \"{FOREST}\" as $f {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let (code, out) = run(
+        &forest,
+        &format!("A activate $f ability printed 1;\nA cast oracle \"{JAB}\" as $j targeting B;"),
+    );
+    assert_eq!(
+        code,
+        Code::Illegal,
+        "non-empty pool from mana ability must not trigger completion: {out}"
+    );
 }
 
 #[test]

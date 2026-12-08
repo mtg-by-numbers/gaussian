@@ -100,9 +100,19 @@ impl<G: Layout> Game<G> {
     /// `mana SEAT MANA`: one `AddMana` per type, `{N}` as N colourless
     /// (CR 106.4: mana is added to a player's pool).
     pub(super) fn add_mana(&mut self, seat: u8, m: &str) -> Result<(), Refusal> {
-        use gx_state::event::mana;
         let p = program::pips(m, true).map_err(not_impl)?;
-        for (ty, &n) in p.iter().enumerate().take(mana::TYPES) {
+        self.add_mana_units(seat, [p[0], p[1], p[2], p[3], p[4], p[5]])
+    }
+
+    /// Adds `[W, U, B, R, G, C]` unrestricted generic-capable mana units to
+    /// `seat`'s pool (CR 106.4).
+    pub(super) fn add_mana_units(
+        &mut self,
+        seat: u8,
+        units: [u8; gx_state::event::mana::TYPES],
+    ) -> Result<(), Refusal> {
+        use gx_state::event::mana;
+        for (ty, &n) in units.iter().enumerate() {
             if n == 0 {
                 continue;
             }
