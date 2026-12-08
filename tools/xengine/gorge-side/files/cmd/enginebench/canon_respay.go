@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/adams-shaun/gorge/engine/decision"
+	"github.com/adams-shaun/gorge/engine/effects"
 	"github.com/adams-shaun/gorge/engine/events"
 	"github.com/adams-shaun/gorge/engine/state"
 )
@@ -89,6 +90,21 @@ func (c *canonGame) resPayElect(d *decision.Decision, chosen int) bool {
 	return false
 }
 
+// resPayArmUnless is the -pay-min arm for an elected ward or "unless" cost
+// (CR 702.21a, 118.12): the payer who elected PAY pays its mana in gorge's
+// manual window ("activate" options and "done"), so the window is answered
+// with the canonical-minimum set as a trigger cost's is. The cost is the
+// election's UnlessCost$ ("2", "1 U"); any other cost keeps the window's own
+// answers.
+func (c *canonGame) resPayArmUnless(d *decision.Decision) {
+	if !c.payMin || d.ResumeSA == nil {
+		return
+	}
+	if cost, ok := resPayCost("Pay " + effects.ActivationOf(d.ResumeSA).UnlessCost); ok {
+		c.res = resPay{on: true, cost: cost, colour: -1}
+	}
+}
+
 // resWindow reports whether d is gorge's manual resolution-payment window:
 // "activate" options and one "done".
 func resWindow(d *decision.Decision) bool {
@@ -139,6 +155,13 @@ func (c *canonGame) resInternal(d *decision.Decision) bool {
 	}
 	if !resWindow(d) {
 		return false
+	}
+	if len(d.Options) == 1 {
+		// Only Done: the pool already pays (gorge offers sources only while
+		// it cannot), so there is nothing to plan.
+		c.res = resPay{colour: -1}
+		c.choose(d, 0)
+		return true
 	}
 	if !c.res.planned {
 		c.res.planned = true

@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/adams-shaun/gorge/engine/cards"
 	"github.com/adams-shaun/gorge/engine/decision"
 )
 
@@ -35,5 +36,31 @@ func TestResWindow(t *testing.T) {
 	col := &decision.Decision{Kind: decision.KChoose, Options: []decision.Option{{Kind: "mana"}, {Kind: "mana"}}}
 	if !resWindow(win) || resWindow(col) || resColourAsk(win) || !resColourAsk(col) {
 		t.Fatalf("resWindow/resColourAsk: window %v/%v, colour %v/%v", resWindow(win), resColourAsk(win), resWindow(col), resColourAsk(col))
+	}
+}
+
+// TestElectedUnlessCostArmsTheCanonicalPayment: a PAY election of a ward or
+// "unless" cost (CR 702.21a, 118.12) arms the -pay-min window answer with the
+// election's UnlessCost$ when it is mana, and leaves any other cost, or a run
+// without -pay-min, to the window's own answers.
+func TestElectedUnlessCostArmsTheCanonicalPayment(t *testing.T) {
+	for _, tc := range []struct {
+		raw    string
+		payMin bool
+		want   bool
+	}{
+		{"2", true, true},
+		{"1 U", true, true},
+		{"Discard<1/Card>", true, false},
+		{"2", false, false},
+	} {
+		c, _ := newTestCanonGame(1)
+		c.payMin = tc.payMin
+		d := &decision.Decision{Kind: decision.KModes, ResumeKind: "unless_pay",
+			ResumeSA: &cards.SA{Params: map[string]string{"UnlessCost": tc.raw}}}
+		c.resPayArmUnless(d)
+		if c.res.on != tc.want {
+			t.Fatalf("%q pay-min=%v: armed %v, want %v", tc.raw, tc.payMin, c.res.on, tc.want)
+		}
 	}
 }

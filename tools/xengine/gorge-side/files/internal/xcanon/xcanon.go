@@ -56,6 +56,12 @@
 //
 // Unless (KindUnless, CR 118.12) is the two-option election ActPay or
 // ActDecline; the payment a ActPay leads to is the ordinary payment decisions.
+//
+// Replace (KindReplace, CR 616.1) is one decision per application of a
+// replacement effect to one event: an ActReplace per applicable effect, its
+// source in A and its owner in Flags, the event's affected object or player in
+// B; purpose 0. The effects that still apply after one are posed again, a lone
+// one elided.
 package xcanon
 
 import "sort"
@@ -147,6 +153,9 @@ const (
 	ActPay uint8 = 0xC5
 	// ActDecline is an unless election: decline.
 	ActDecline uint8 = 0xC6
+	// ActReplace is a replacement-order pick: the effect whose source is A
+	// applies next to the event affecting B (CR 616.1).
+	ActReplace uint8 = 0xC7
 )
 
 // Canonical decision kinds.
@@ -160,6 +169,7 @@ const (
 	KindArrange  uint8 = 6
 	KindDivision uint8 = 7
 	KindUnless   uint8 = 8
+	KindReplace  uint8 = 9
 )
 
 // Canonical turn steps (CR 500 to 514).

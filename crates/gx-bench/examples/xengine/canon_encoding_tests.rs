@@ -781,7 +781,7 @@ fn non_commander_replacement_still_stops_unencodable() {
         matches!(
             parse_line(l),
             Ok(Record::Exception(e))
-                if e.class == ExceptionClass::Unencodable && e.detail == "replacement choice"
+                if e.class == ExceptionClass::Unencodable && e.detail.starts_with("replacement")
         )
     });
     assert!(

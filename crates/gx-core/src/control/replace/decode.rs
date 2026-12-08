@@ -9,7 +9,7 @@
 //! payload word directly from that slice, returning [`StepError::BadFrame`] on
 //! any out-of-bounds read or malformed layout.
 
-use gx_state::event::Event;
+use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::repl_index::{self, Bits};
@@ -175,4 +175,21 @@ pub fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     let slots_len = r.slots.len();
     decode_into(r.frames, slots_len, f, rows, cx.env.staging)
+}
+
+/// The cursor row of the suspended `Replace` frame `f`: the event whose
+/// replacements its open CR 616.1 choice orders, read without a context so a
+/// client can name the event's affected player or object (12 X12). `None`
+/// when `f` is not a well-formed frame.
+pub fn cursor_event<G: EmitStore + ?Sized>(g: &mut G, f: FrameRef) -> Option<Event> {
+    let r = g.regions();
+    let o = Off::at(r.slots.len());
+    let frame = Frame::new(r.frames, f).ok()?;
+    let k = usize::from(frame.u16_at(o.count()).ok()?);
+    let cursor = usize::from(frame.u16_at(o.cursor()).ok()?);
+    frame
+        .rows(o.rows(), k)
+        .ok()?
+        .get(cursor)
+        .map(Event::from_bytes)
 }

@@ -42,7 +42,7 @@ mod rebuild;
 mod stage;
 pub(super) use buried::translate_buried;
 use decode::Frame;
-pub use decode::load;
+pub use decode::{cursor_event, load};
 pub(super) use entry::ahead_chapters;
 pub(super) use entry::answer as entry_answer;
 use entry::entry_run;

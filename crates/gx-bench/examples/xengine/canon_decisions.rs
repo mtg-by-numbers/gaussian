@@ -8,6 +8,8 @@ mod canon_attackers;
 mod flex_announce;
 #[path = "canon_may.rs"]
 mod may;
+#[path = "canon_replace.rs"]
+mod replace_order;
 #[path = "canon_types.rs"]
 mod types;
 
@@ -15,10 +17,9 @@ use std::mem::offset_of;
 
 use gx_core::control::{
     Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, activate, cast, combat,
-    frame_at, replace,
+    frame_at,
 };
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, object_base, target};
-use gx_core::replace::DECLINE;
 use gx_oracle::canon::{Pick, REF_NONE, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
@@ -28,7 +29,6 @@ use gx_state::store::d09_sba::SbaFrame;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 use gx_view::ce::part::Program;
-use gx_view::repl_index;
 use gx_view::sba_cand::obj as sba_obj;
 
 use super::{Cand, CanonKind, CanonSession};
@@ -340,7 +340,17 @@ impl<P: Program> CanonSession<'_, P> {
         if self.encode_choose_options(&d, &buf[..n]).is_none() {
             return Ok(Outcome::Decision(d));
         }
-        let Some(ch) = self.pose_canon(d.answerer, kind::CHOOSE, purpose) else {
+        // CR 616.1: a replacement order is its own kind, purpose 0 (canon.rs).
+        let (k, purpose) = if self
+            .cands
+            .first()
+            .is_some_and(|c| unpack(c.code).act == act::REPLACE)
+        {
+            (kind::REPLACE, 0)
+        } else {
+            (kind::CHOOSE, purpose)
+        };
+        let Some(ch) = self.pose_canon(d.answerer, k, purpose) else {
             return Ok(Outcome::Decision(d));
         };
         self.apply_native(&d, ch.native_idx)
@@ -586,49 +596,14 @@ impl<P: Program> CanonSession<'_, P> {
             }
         }
     }
-
-    fn encode_replacement(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
-        let entry = self
-            .frame_ref(d.frame)
-            .filter(|f| f.kind == FrameKind::Replace)
-            .and_then(|f| {
-                let cand = replace::choices(self.g, f);
-                if repl_index::count(&cand) != 1 {
-                    return None;
-                }
-                let i = repl_index::first(&cand)?;
-                let idx = repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
-                repl_index::commander::owner_decides(&idx.entry(i)).then_some(i as u16)
-            });
-        let Some(entry) = entry else {
-            self.stop_with(ExceptionClass::Unencodable, "replacement choice");
-            return None;
-        };
-        let apply_n = u32::from(entry);
-        let decline_n = u32::from(DECLINE | entry);
-        self.cands.clear();
-        for (i, &c) in codes.iter().enumerate() {
-            let code = match decode(c) {
-                Action::Choose { n } if n == apply_n => pack(act::YES, 0, 0, 0, 0),
-                Action::Choose { n } if n == decline_n => pack(act::NO, 0, 0, 0, 0),
-                _ => {
-                    self.stop_with(ExceptionClass::Unencodable, "replacement choice");
-                    return None;
-                }
-            };
-            self.cands.push(Cand {
-                code,
-                native_idx: i as u16,
-                native_code: c,
-            });
-        }
-        Some(())
-    }
 }
 
 #[cfg(test)]
 #[path = "canon_decisions_pick_tests.rs"]
 mod pick_tests;
+#[cfg(test)]
+#[path = "canon_replace_tests.rs"]
+mod replace_tests;
 #[cfg(test)]
 #[path = "canon_decisions_tests.rs"]
 pub(super) mod tests;
