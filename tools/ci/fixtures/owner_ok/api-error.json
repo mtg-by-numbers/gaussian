@@ -1,5 +1,5 @@
 {
-  "why": "the API fails on one read of a group member: the check passes with a warning naming the reason, because the required `gate` status carries the whole queue (fail open, never fail the world)",
+  "why": "the API fails on one read of a group member: the check fails, closed, naming the reason (tracker A2): a check that passes when GitHub errors is one anyone can wait out",
   "groups": {
     "b0a1...h0a1": ["1514", "1516"]
   },

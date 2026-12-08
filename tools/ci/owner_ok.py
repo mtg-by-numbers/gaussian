@@ -24,15 +24,20 @@ when any of them names a path this list lacks; nothing else reads the list.
 
 Each failure names every path that needs the sign-off, so the pull request says what to fix.
 
-An API error does NOT fail the step: it warns with its reason and passes (`fail open`). This check is
-part of the required `gate` status, shared by every pull request and every merge group, so a GitHub
-error here would stall the whole queue for a reason no pull request caused; the same rule the lane
-step beside it already follows (`tools/ci/lanes.py`: a failed read keeps the event's labels). A read
-that cannot be made of is a WARN, loud in the log and re-runnable.
+An API error FAILS the step (`fail closed`): a read that errors, a missing token, or an answer that
+cannot be made of ends `owner-ok: FAIL api error: <reason>` and `gate: FAIL owner-ok (api error:
+<reason>)`, never a pass. A check that passes whenever GitHub is down is a check anyone can wait out,
+and the cost of the other choice is small: the pull request check is per pull request (the merge
+queue is off, D29), so an error holds only the pull request it hit, and re-running the job once
+GitHub answers clears it. (Before tracker item A2 this step failed open, warned and passed.)
 
-What does NOT pass is a run with nothing to check: no base for a merge group, or a group commit that
-names no pull request. Those are misconfigurations, not weather, and passing them would switch the
-check off in silence (ShapeError, below).
+In GitHub Actions (GITHUB_ACTIONS=true) the step needs GH_TOKEN or GITHUB_TOKEN in its environment;
+without one it fails before any read. Elsewhere `gh` uses its own login, and a `gh` with none fails
+its read, which fails the step the same way.
+
+A run with nothing to check fails too: no base for a merge group, or a group commit that names no
+pull request. Those are misconfigurations, not weather, and passing them would switch the check off
+in silence (ShapeError, below).
 
 Only `gh api` is called, through one function, so the tests pass in a fake.
 """
@@ -72,7 +77,7 @@ REF_PR = re.compile(r"^refs/pull/(\d+)/")
 
 
 class ApiError(Exception):
-    """The API did not answer (or answered something no check can be made of): the step warns and passes."""
+    """The API did not answer (or answered something no check can be made of): the step fails, closed."""
 
 
 class ShapeError(Exception):
@@ -119,25 +124,36 @@ def pull(repo, number, api=gh_api):
     doc = (docs or [None])[0]
     if not isinstance(doc, dict):
         raise ShapeError("no pull request #%d in the answer" % number)
-    user = doc.get("user") or {}
-    files = [f["filename"] for page in api("repos/%s/pulls/%d/files?per_page=100" % (repo, number)) or []
-             for f in page]
-    return {
-        "number": number,
-        "head": (doc.get("head") or {}).get("ref", ""),
-        "author": user.get("login", ""),
-        "bot": user.get("type") == "Bot",
-        "labels": [l["name"] for l in doc.get("labels") or []],
-        "files": files,
-    }
+    try:
+        user = doc.get("user") or {}
+        files = [f["filename"] for page in api("repos/%s/pulls/%d/files?per_page=100" % (repo, number)) or []
+                 for f in page]
+        labels = [l["name"] for l in doc.get("labels") or []]
+        head = (doc.get("head") or {}).get("ref", "")
+        if not all(isinstance(x, str) for x in files + labels):
+            raise TypeError("a file or label name that is not a string")
+        return {
+            "number": number,
+            "head": head,
+            "author": user.get("login", ""),
+            "bot": user.get("type") == "Bot",
+            "labels": labels,
+            "files": files,
+        }
+    except (KeyError, TypeError, AttributeError) as err:  # an answer of the wrong shape: no check can be made
+        raise ApiError("pull request #%d: unreadable answer (%s: %s)" % (number, type(err).__name__, err))
 
 
 def members(repo, base, head, api=gh_api):
     """The pull requests of a merge group, oldest first: its commits the base branch lacks."""
     docs = api("repos/%s/compare/%s...%s" % (repo, base, head))
     out = []
-    for c in [c for page in docs or [] for c in page.get("commits", [])]:
-        subject = (c.get("commit") or {}).get("message", "").splitlines()[0]
+    try:
+        commits = [c for page in docs or [] for c in page.get("commits", [])]
+        subjects = [((c.get("commit") or {}).get("message", "").splitlines() or [""])[0] for c in commits]
+    except (TypeError, AttributeError) as err:
+        raise ApiError("compare %s...%s: unreadable answer (%s: %s)" % (base[:9], head[:9], type(err).__name__, err))
+    for c, subject in zip(commits, subjects):
         m = PR_OF.search(subject)
         if not m:
             raise ShapeError("commit %s of the group names no pull request: %r"
@@ -236,6 +252,8 @@ def main(argv=None, env=None, api=gh_api):
         print("owner-ok: SKIP no pull request here (set GITHUB_EVENT_NAME or --pr N)")
         return 0
     try:
+        if env.get("GITHUB_ACTIONS") == "true" and not (env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")):
+            raise ApiError("no GH_TOKEN or GITHUB_TOKEN in the step's environment")
         if group:
             if not a.base:
                 raise ShapeError("a merge group needs --base: the commit the group builds on")
@@ -246,12 +264,12 @@ def main(argv=None, env=None, api=gh_api):
             numbers = [a.pr or pr_number(env)]
         pulls = [pull(repo, n, api) for n in numbers]
     except ApiError as err:
-        # Fail open: this step is part of the required `gate` status, so a GitHub error would hold every
-        # pull request and every merge group for something none of them did. Warn with the reason instead.
-        print("::warning title=owner-ok::%s" % err)
-        print("owner-ok: WARN %s" % err)
-        print("owner-ok: PASS with a warning: a GitHub error never fails the gate; re-run it to check")
-        return 0
+        # Fail closed (tracker A2): a check that passes when GitHub errors is one anyone can wait out.
+        print("::error title=owner-ok::api error: %s" % err)
+        print("owner-ok: FAIL api error: %s" % err)
+        print("owner-ok: a GitHub error never passes this check; re-run the job once GitHub answers")
+        print("gate: FAIL owner-ok (api error: %s)" % err)
+        return 1
     except ShapeError as err:
         print("::error title=owner-ok::%s" % err)
         print("owner-ok: FAIL %s" % err)
