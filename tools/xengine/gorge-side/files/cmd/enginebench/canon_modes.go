@@ -77,6 +77,9 @@ func (c *canonGame) unlessModes(d *decision.Decision) {
 		cands = append(cands, cand{code: xcanon.Pack(act, 0, 0, 0, 0), idx: i})
 	}
 	if ch, ok := c.pose(d, xcanon.KindUnless, 0, cands); ok {
+		if d.Options[ch.idx].Mode == decision.ModeUnlessPay {
+			c.resPayArmUnless(d)
+		}
 		c.choose(d, ch.idx)
 	}
 }

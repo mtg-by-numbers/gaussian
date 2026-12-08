@@ -1,0 +1,46 @@
+# An ability activated "only as a sorcery" in its controller's main phase:
+# while an instant is on the stack it is not offered, though the player has
+# priority; once the stack is empty it is (CR 307.5).
+scenario only-as-a-sorcery-waits-for-an-empty-stack
+cites 307.5 602.5d
+source cr-rule 307.5
+seats 2
+format duel
+tag activate timing
+def "Lantern Rod" artifact activated {0} "GAIN_LIFE ctx.controller, #2; RET" as-sorcery
+def "Quick Spark" instant cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Lantern Rod" as @rod
+card p1 hand "Quick Spark" as @spark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @rod
+
+[actions]
+p1 cast @spark
+
+[expect]
+decision p1 priority main1
+count p1 stack 1
+not-offered activate @rod
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+offered activate @rod
+
+[actions]
+p1 activate @rod
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

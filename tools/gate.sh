@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The gate: run the pull request set before opening a PR; a PR merges only on a green gate (AGENTS.md).
+# The gate: run the pull request set before opening a PR; the sweeper merges a PR on its green `pr` check (AGENTS.md).
 # CI runs this same script, one group per job (.github/workflows/gate.yml).
 #
 #   tools/gate.sh                       # the pull request set: static, lint, then test --pr against origin/main
 #   tools/gate.sh --group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]
 #
-# The queue runs all four groups (test and bench in shards) and one verdict job joins them
+# The 2-hourly run on main runs all four groups (test and bench in shards) and one verdict job joins them
 # (tools/ci/verdict.py). `--pr` runs `test` over the crates the diff since --base touches (a diff
 # of the gate's own machinery runs the whole list); `bench` is not part of the pull request set.
 # Every group first runs toolchain-pin and toolchain (cheap, cached): the pinned Python, Node and
@@ -51,7 +51,7 @@ RUN=("$GROUP")
 if [ -z "$GROUP" ]; then
 	RUN=(static lint test)
 	PR=1
-	echo "gate: the pull request set (static, lint, test over the changed crates); the merge queue runs the rest (test in full, bench)"
+	echo "gate: the pull request set (static, lint, test over the changed crates); the 2-hourly run on main runs the rest (test in full, bench)"
 fi
 if [ "$PR" = 1 ]; then
 	export GATE_MODE=pr
@@ -517,8 +517,6 @@ static_ci() {
 	step retry-tests python3 -m unittest tools/ci/test_retry.py
 	# The slow-test check of the test group (tools/static/test_times.py --strict on a pull request).
 	step test-times-tests python3 -m unittest tools/static/test_test_times.py
-	# The merge-group culprit report (.github/workflows/culprit.yml), on a fake gh.
-	step culprit-tests python3 -m unittest tools/ci/test_culprit.py
 	# The issue lifecycle script (.github/workflows/issues.yml), on fake events and a fake API.
 	step issue-state-tests python3 -m unittest tools/ci/test_issue_state.py
 	# Lane claims (tools/ci/lanes.toml): a pull request outside a lane may not edit the lane's paths.
@@ -539,8 +537,10 @@ static_ci() {
 	[ "${GX_RED_FIRST_TIER:-}" != hard ] || rf_strict=(--strict)
 	[ "$PR" != 1 ] || TIER=${GX_RED_FIRST_TIER:-report} step red-first python3 -I tools/ci/redfirst.py --base "$BASE" "${rf_strict[@]}"
 	step pins-tests python3 -m unittest tools/ci/test_pins.py tools/ci/test_pins_open.py
-	# The auto-rebase bot (.github/workflows/autorebase.yml), on a fake git and gh.
-	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py tools/ci/test_workflows.py
+	# The workflow files' structure (pins.yml, pages.yml, the plan job of gate.yml).
+	step workflows-tests python3 -m unittest tools/ci/test_workflows.py
+	# The auto-rebase script is retired (D29) and its workflows are gone: its test stays until the script goes.
+	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py
 	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py
 }
 
@@ -549,7 +549,7 @@ static_ci_more() {
 	step solo-tests python3 -m unittest tools/ci/test_solo.py tools/ci/test_group_base.py
 	# Python suites that had no step (#1576). Same-named files (test_lab, test_workflows) get separate steps:
 	# unittest loads each by its file name, so two in one run would shadow each other.
-	# tools/ci/test_workflows.py runs in autorebase-tests, and tools/orch/test_preflight.py inside the
+	# tools/ci/test_workflows.py runs in workflows-tests, and tools/orch/test_preflight.py inside the
 	# stamped orch-tests step (test_orch.py runs it), so neither has a step of its own here.
 	step lab-tests python3 -m unittest tools/ci/test_lab.py
 	step labkit-tests python3 -m unittest tools/ci/labkit/test_lab.py

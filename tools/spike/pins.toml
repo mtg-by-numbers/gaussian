@@ -20,6 +20,12 @@ url = "https://github.com/magefree/mage"
 sha = "b14f974787d86b6b6ade67aaaed67d32d68d7fd8"
 url = "https://github.com/phase-rs/phase"
 
+# The engine-neutral compliance suite: run as an oracle with expected outcomes; its cases stay
+# outside the tree (they name real cards). CR ids 713-733 at its edition are 714-734 at ours.
+[vizier]
+sha = "4c4343b81534c4934b6809b18763198699971dd9"
+url = "https://github.com/vishvananda/vizier"
+
 [oracle_grammar]
 sha = "b2bad48c9095c4fd8bf4003fc9b8f884885c946b"
 url = "https://github.com/vishvananda/oracle-grammar"

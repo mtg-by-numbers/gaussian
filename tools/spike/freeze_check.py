@@ -345,10 +345,24 @@ def _check_enums(enums, reserved, cur_enums, ignore_reserved_ranges=False):
     return fails
 
 
+# The four enum spec files read_enums reads. A missing one is a failure (slip rule R9): the
+# check must not pass because its input is gone.
+ENUM_SPEC_FILES = (
+    f"{SPEC_DIR}/events.toml",
+    f"{SPEC_DIR}/facets.toml",
+    f"{SPEC_DIR}/chars_fields.toml",
+    f"{LAYOUTS_DIR}/02-signature.toml",
+)
+
+
 def _problems(root=ROOT, ignore_reserved_ranges=False):
     lock_file = os.path.join(root, LOCK_PATH)
     if not os.path.exists(lock_file):
         return [f"{LOCK_PATH}: missing (run python3 tools/spike/freeze_check.py --write)"]
+    absent = [f"{rel}: missing; the enum freeze needs it (a missing spec file is a failure, not a skip)"
+              for rel in ENUM_SPEC_FILES if not os.path.exists(os.path.join(root, rel))]
+    if absent:
+        return absent
     with open(lock_file, encoding="utf-8") as fh:
         raw_lines = fh.read().splitlines()
     records, fields, enums, reserved, locked_names, fails = _parse_lock(raw_lines)

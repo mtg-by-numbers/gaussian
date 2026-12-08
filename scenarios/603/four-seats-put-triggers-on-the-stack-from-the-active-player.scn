@@ -1,0 +1,75 @@
+# On the third seat's turn a creature dies while each of the four seats
+# controls a "whenever a creature dies" watcher. APNAP order starts from the
+# active seat, not from the first seat: the third seat's trigger goes on the
+# stack first, then the fourth's, the first's and the second's, so they
+# resolve second, first, fourth, third (CR 603.3b, 101.4).
+scenario four-seats-put-triggers-on-the-stack-from-the-active-player
+cites 603.3b
+source cr-rule 603.3b
+seats 4
+format duel
+tag trigger multiplayer apnap
+def "Grave Watcher" creature 1/1 triggered dies "GAIN_LIFE ctx.controller, #1; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Grave Watcher"
+card p2 battlefield "Grave Watcher"
+card p3 battlefield "Grave Watcher"
+card p4 battlefield "Grave Watcher"
+card p3 battlefield "Marsh Vole" as @vole
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p3 main1
+priority p3
+
+[actions]
+p3 op DESTROY @vole
+
+[expect]
+events TriggerPend 4
+decision p3 priority main1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 21
+life p1 20
+life p4 20
+life p3 20
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+life p4 20
+life p3 20
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p4 21
+life p3 20
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p3 21

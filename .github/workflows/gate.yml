@@ -1,18 +1,19 @@
-# The gate (tools/gate.sh) in four groups, one job each, and one verdict. A PR merges only on a green
-# `gate` status (AGENTS.md); the review page (tools/spike/site.py) is not built in CI.
+# The gate (tools/gate.sh) in four groups, one job each, and one verdict. The sweeper merges a PR on its
+# green `pr` status; there is no merge queue and no auto-merge (AGENTS.md); the review page (tools/spike/site.py) is not built in CI.
 #
 #   plan     decides the mode and the runner pools from repository variables, and whether anything runs
 #   static, lint, test (shards), bench (shards, full mode only)
 #   verdict  tools/ci/verdict.py posts the commit status: `pr` and `gate` in pr mode, `gate` in full mode,
 #            none on a scheduled or hand run (its conclusion is the result)
 #
-# Full mode is the merge queue (merge_group) and a pull request from a queue branch
-# (mergify/merge-queue/*): all four groups. Pr mode is a non-draft pull request to main or queue-lab
+# Full mode is the scheduled and hand run on main: all four groups. (The merge_group and
+# mergify/merge-queue/* branches below are the retired queue's, kept for the record: the queue is off and
+# neither event happens.) Pr mode is a non-draft pull request to main or queue-lab
 # from this repository: static, lint and the tests of the crates the diff touches. A draft, a stacked
 # pull request and a fork run nothing. Every job has timeout-minutes 10 and runs its group under an
 # inner deadline of 9 minutes that prints a verdict (tools/gate.sh); a job that times out or loses its
-# runner is re-run once by retry.yml, and the status stays pending meanwhile. A push to main is not
-# gated again: its tree is the batch's tree.
+# runner is re-run once by retry.yml, and the status stays pending meanwhile. A push to main runs no
+# gate (pins.yml, pages.yml, autorebase.yml and image.yml have their own push triggers).
 #
 # A scheduled run (every 2 hours, at minute 41) and a hand run (workflow_dispatch, from main only) run
 # full mode on main's head, on the batch pool, with an empty base: every crate's tests and every
@@ -39,7 +40,7 @@ on:
 permissions:
   contents: read
 
-# Merge groups share one concurrency group: the merge queue is HEADGREEN (owner 12-01), so only the
+# Retired with the merge queue (off, D29), kept for the record: merge groups shared one concurrency group; the queue was HEADGREEN (owner 12-01), so only the
 # newest (largest) group must pass for the whole batch to merge, and a newer group run cancels an
 # older one instead of queueing behind it for the same four runners.
 concurrency:

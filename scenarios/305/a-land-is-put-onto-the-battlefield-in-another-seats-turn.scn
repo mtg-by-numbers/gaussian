@@ -1,0 +1,23 @@
+# A land put onto the battlefield is not played (CR 305.4), so the timing of
+# a land play does not bind it: in p2's turn, an effect puts p1's land onto
+# the battlefield, and p1 has played no land.
+scenario a-land-is-put-onto-the-battlefield-in-another-seats-turn
+cites 305.4
+source cr-rule 305.4
+seats 2
+def "Moss Plot" land
+
+[setup]
+card p1 hand "Moss Plot" as @put
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 op MOVE @put battlefield
+
+[expect]
+zone @put battlefield
+controller @put p1
+lands-played p1 0

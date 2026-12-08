@@ -150,10 +150,16 @@ class FreezeCheck(unittest.TestCase):
         for name, body in records.items():
             with open(os.path.join(root, "docs/hld/layouts", name), "w") as fh:
                 fh.write(body)
-        if specs:
-            for name, body in specs.items():
-                with open(os.path.join(root, "docs/hld/spec", name), "w") as fh:
-                    fh.write(body)
+        # The check fails on a missing spec file, so every tree has all four unless a test removes one.
+        specs = {"events.toml": EVENTS_BASE, "facets.toml": FACETS_BASE,
+                 "chars_fields.toml": CHARS_FIELDS_BASE, **(specs or {})}
+        for name, body in specs.items():
+            with open(os.path.join(root, "docs/hld/spec", name), "w") as fh:
+                fh.write(body)
+        sig = os.path.join(root, "docs/hld/layouts/02-signature.toml")
+        if not os.path.exists(sig):
+            with open(sig, "w") as fh:
+                fh.write(SIGNATURE_BASE)
         return root
 
     def write_toml(self, root, name, body):
@@ -790,6 +796,21 @@ fields = [
         self.assertIn("X facet_bit 41-45 reserved", lock)
         self.assertIn("E chars_field CHARS_COPY 0", lock)
         self.assertIn("E signature_bit flying 80", lock)
+
+
+class MissingSpec(unittest.TestCase):
+    make_tree = FreezeCheck.make_tree
+
+    def test_each_missing_spec_file_fails_and_names_it(self):
+        for rel in fc.ENUM_SPEC_FILES:
+            with self.subTest(rel):
+                root = self.make_tree()
+                fc.write(root)
+                self.assertEqual(fc.problems(root), [])
+                os.remove(os.path.join(root, rel))
+                probs = fc.problems(root)
+                self.assertEqual(len(probs), 1, probs)
+                self.assertIn(rel, probs[0])
 
 
 if __name__ == "__main__":

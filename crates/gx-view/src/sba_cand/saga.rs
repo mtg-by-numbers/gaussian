@@ -37,5 +37,12 @@ pub(super) fn bit(
     e: &ChEntry,
 ) -> u32 {
     let n = u32::from(final_of(prog, v, s, si, e));
-    u32::from(n > 0 && counters_of(f, s, counter::LORE) >= n) << obj::SAGA_FINAL
+    let lore = counters_of(f, s, counter::LORE);
+    // Engine point (CR 715.4): only exactly the final chapter number counts.
+    let reached = if gx_state::mutant::on("saga-final-exact-count") {
+        lore == n
+    } else {
+        lore >= n
+    };
+    u32::from(n > 0 && reached) << obj::SAGA_FINAL
 }

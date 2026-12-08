@@ -1,0 +1,42 @@
+# CR 702.62c: whether a card with suspend could begin to be cast takes in any
+# effect that would prohibit casting it. A legendary sorcery can't be cast by
+# a player who controls no legendary creature or planeswalker (CR 205.4e), so
+# its owner can't suspend it either; once a legendary creature is on their
+# battlefield, they can.
+scenario a-legendary-sorcery-is-suspended-only-with-a-legend
+cites 702.62c
+source cr-rule 702.62c
+seats 2
+format duel
+tag keyword suspend supertype
+def "Long Decree" legendary sorcery cost {4}{W} suspend 3 {W} does "GAIN_LIFE ctx.controller, #3; RET"
+def "Old Warden" legendary creature cost {0} 2/2
+
+[setup]
+card p1 hand "Long Decree" as @decree
+card p1 hand "Old Warden" as @warden
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {W}
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @decree suspend
+
+[actions]
+p1 cast @warden
+p1 pass
+p2 pass
+
+[expect]
+zone @warden battlefield
+playable @decree suspend
+
+[actions]
+p1 play @decree suspend
+
+[expect]
+zone @decree exile
+now-counter @decree time 3
+pool p1 0

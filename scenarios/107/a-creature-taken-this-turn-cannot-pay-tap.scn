@@ -1,0 +1,48 @@
+# A creature's ability with {T} in its cost can be activated only if the
+# creature has been under its controller's control since their most recent
+# turn began (CR 107.5, 302.6). After an Aura takes a creature this turn its
+# new controller cannot pay its {T}, while a creature that player has held
+# since the turn began pays {T} once and, tapped, cannot pay it again.
+scenario a-creature-taken-this-turn-cannot-pay-tap
+cites 107.5 302.6
+source cr-rule 107.5
+seats 2
+format duel
+tag cost activate control
+def "Mind Tether" enchantment aura cost {U} target creature control-enchanted
+def "Spark Hound" creature 2/2 activated {T} "LOSE_LIFE r0, #1; RET" target player
+
+[setup]
+card p2 hand "Mind Tether" as @tether
+card p1 battlefield "Spark Hound" as @taken
+card p2 battlefield "Spark Hound" as @kept
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 cast @tether target @taken
+p2 pass
+p1 pass
+
+[expect]
+controller @taken p2
+not-offered activate @taken
+offered activate @kept
+
+[actions]
+p2 activate @kept target p1
+
+[expect]
+tapped @kept
+not-offered activate @kept
+not-offered activate @taken
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p1 19

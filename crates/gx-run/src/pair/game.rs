@@ -16,6 +16,7 @@ use gx_bench::real::Missing;
 use gx_bench::real::RealBook;
 use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::real_cmdr::names::{self, Line, Resolved, Section};
+use gx_bench::real_cmdr::stamp::Stamp;
 use gx_bench::real_cmdr::standins::{Stock, stand_in};
 use gx_bench::real_cmdr::{self};
 use gx_core::control::game::{Options, Setup};
@@ -67,6 +68,8 @@ pub struct Tables {
     pub commanders: [u16; N],
     /// Where the lists came from, for the output header.
     pub source: Source,
+    /// What was stood in, for the output header (zeros when nothing was).
+    pub standins: Stamp,
     /// The printed card facts of every card of `book`, built once per run
     /// (SRCH-WALK1) and borrowed by every seat of every game.
     pub facts: CardFacts,
@@ -115,6 +118,7 @@ pub fn fixed() -> Result<Tables, String> {
         decks: c.decks,
         commanders: c.commanders,
         source: Source::Fixed,
+        standins: Stamp::none(N),
     })
 }
 
@@ -202,10 +206,14 @@ fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, S
         None
     };
     let mut deck_lists = Vec::with_capacity(N);
+    let mut stood_all = Vec::with_capacity(N);
     for (stem, path) in &found {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         deck_lists.push(match &stock {
-            None => list_from_tsv(&text),
+            None => {
+                stood_all.push(None);
+                list_from_tsv(&text)
+            }
             Some(stock) => {
                 let stood = stand_in(&resolved(&text), &pool, stock);
                 if !stood.complete() {
@@ -214,7 +222,9 @@ fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, S
                         stood.failures.len()
                     ));
                 }
-                names::list_of(&stood.lines)
+                let list = names::list_of(&stood.lines);
+                stood_all.push(Some(stood));
+                list
             }
         });
     }
@@ -243,6 +253,7 @@ fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, S
         decks,
         commanders,
         source: Source::Lists(found.into_iter().map(|(stem, _)| stem).collect()),
+        standins: Stamp::of(&stood_all.iter().map(Option::as_ref).collect::<Vec<_>>()),
     })
 }
 

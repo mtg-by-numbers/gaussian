@@ -1,0 +1,35 @@
+# Counters are not kept when an object changes zones; they cease to exist
+# (CR 122.2): a creature with two -1/-1 counters is exiled and returned to
+# the battlefield, and the new object has no counters and its printed size.
+scenario a-returned-card-has-none-of-the-counters-it-had
+cites 122.2
+source cr-rule 122.2
+seats 2
+format duel
+tag counters zone
+def "Thorn Boar" creature 3/3
+
+[setup]
+card p1 battlefield "Thorn Boar" as @boar counter -1/-1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @boar 1 1
+
+[actions]
+p1 op EXILE @boar
+
+[expect]
+zone @boar exile
+now-counter @boar -1/-1 0
+
+[actions]
+p1 op MOVE @boar battlefield
+
+[expect]
+zone @boar battlefield
+now-counter @boar -1/-1 0
+stats @boar 3 3

@@ -20,6 +20,7 @@ use gx_bench::real::Missing;
 use gx_bench::real_cmdr::link::Pool;
 use gx_bench::real_cmdr::names::{self, Names, Resolved, Section, list_of};
 use gx_bench::real_cmdr::playable::{Reporter, play, unfit};
+use gx_bench::real_cmdr::stamp::{PICKER_VERSION, Stamp};
 use gx_bench::real_cmdr::standins::{Stock, StoodIn, stand_in};
 use gx_bench::real_cmdr::{self, RealCmdr};
 
@@ -195,6 +196,14 @@ fn stand_ins_are_deterministic_shard_b() {
     let a = stand_in(&lines, d.0, d.3);
     let b = stand_in(&lines, d.0, d.3);
     assert_eq!(a, b);
+    // The run stamp: the count, no commander, a digest of the id pairs,
+    // the same both times.
+    let stamp = Stamp::of(&[Some(&a), None]);
+    assert_eq!(stamp, Stamp::of(&[Some(&b), None]));
+    assert_eq!(stamp.picker, PICKER_VERSION);
+    assert_eq!(stamp.per_deck, [3, 0]);
+    assert_eq!(stamp.commander, [false, false]);
+    assert_ne!(stamp.digest, 0);
 }
 
 /// A blocked commander with no legendary creature of exactly its identity

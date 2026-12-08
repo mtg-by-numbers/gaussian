@@ -123,6 +123,7 @@ mod tests {
             cites: cites.iter().map(|s| (*s).to_string()).collect(),
             seats: 2,
             outcome: run::Outcome::Pass,
+            credit: run::Credit::Own,
         }
     }
 

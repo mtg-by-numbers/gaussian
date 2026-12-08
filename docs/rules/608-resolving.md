@@ -49,15 +49,15 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 608.2k | An untargeted object referred to by the cost or trigger condition | `Cast` stage 7 stores paid ObjRefs in the stack object's registers; a trigger's event group holds the objects its event named and a resolving routine acts on them without testing their characteristics again (`gx-core::exec::each` `group_member_passes`; "that creature" lowers to `ObjSet::EventGroup` in `gx-front::lower::filter` and compiles in `gx-compile::routine`; scenario `a-trigger-object-is-still-acted-on-after-it-stops-being-a-creature`, mutant `GroupMemberRechecksType`) | `op` | follows |
 | 608.2m | A spell that leaves the stack mid-resolution still finishes | `control::resolve` keeps running after `ZoneMove` of `obj` | `frame` | follows |
 | 608.2n | Instant or sorcery to graveyard; ability removed | `control::resolve` final stage | `event` | follows |
-| 608.2p | "When this resolves" triggers after all steps | `gx-state::event` `PopStack`, matched by `trig_index` | `event` | not-impl: no resolve matcher; needs a new trigger event kind (protected `event.rs`, `events.toml`) |
+| 608.2p | "When this resolves" triggers after all steps | `gx-state::event` `PopStack`, matched by `trig_index` | `event` | not-impl: no resolve matcher; needs a new trigger event kind (protected `event.rs`, `events.toml`); gx not-impl: no scenario cites it |
 | 608.3 | Steps for a permanent spell | `control::resolve` permanent path | `frame` | follows |
 | 608.3a | No targets: it enters under its controller | `ZoneMove` stack to battlefield | `event` | follows |
 | 608.3b | With a target: recheck, then enter or fail | stage 1, then `ZoneMove` | `check` | follows |
 | 608.3c | An Aura spell enters attached to its target | `ZoneMove` plus `Attach` in one event batch | `event` | follows |
-| 608.3d | A mutating spell merges | `control::resolve` merge path ([copies, faces and merged permanents](../hld/11-copy-faces.md)) | `frame` | follows |
+| 608.3d | A mutating spell merges | `control::resolve` merge path ([copies, faces and merged permanents](../hld/11-copy-faces.md)) | `frame` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
 | 608.3e | A permanent spell that cannot enter goes to the graveyard | `control::resolve` fallback `ZoneMove` | `event` | follows |
 | 608.3f | A copy of a permanent spell becomes a token | `ZoneMove` with the token flag | `event` | follows |
-| 608.3g | A static on the stack that makes a delayed trigger | `gx-core::trigger` delayed trigger created at resolution | `index` | follows |
+| 608.3g | A static on the stack that makes a delayed trigger | `gx-core::trigger` delayed trigger created at resolution | `index` | follows; gx not-impl: no scenario cites it |
 
 ## How the reference engines do it
 

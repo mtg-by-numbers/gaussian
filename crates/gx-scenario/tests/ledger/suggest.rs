@@ -86,6 +86,8 @@ fn row(id: &str, status: Status, scenarios: &[&str]) -> Row {
         pass: 0,
         fail: 0,
         dry: 0,
+        shared: 0,
+        switch_off: false,
         multi: false,
         four_seat: false,
         cert: None,

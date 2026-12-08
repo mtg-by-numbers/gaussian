@@ -69,12 +69,12 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.19d | Trample: blocked with no blockers left assigns as though all were dealt lethal | `CombatDamage` recipient list | `frame` | follows; gx follows (1 scn) |
 | 702.19e-702.19f | Trample over planeswalkers: removed planeswalker; without the ability none goes to the player | `gx-core::control::combat` `assign` (`trample_over_pw`, `removed_pw_controller`) | `frame` | follows 1 of 2; deviates 702.19e: a reference engine treats it as plain trample; silent; gx follows (3 scn) |
 | 702.19g | Trample: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
-| 702.22-702.22b | Banding and "bands with other": static; losing banding loses both | `gx-compile::keyword` sig bit plus a quality filter | `compile` | none |
-| 702.22c-702.22d | Banding: forming attacking bands; all attack the same target | `DeclareAttackers` band `Choose` (508.1e) with a same-target check | `decision` | none |
-| 702.22e-702.22f | Banding: a band lasts all combat; a removed creature leaves its band | `Combatant.band`; `RemoveFromCombat` clears it | `event` | none |
+| 702.22-702.22b | Banding and "bands with other": static; losing banding loses both | `gx-compile::keyword` sig bit plus a quality filter | `compile` | none; gx not-impl: no scenario cites them |
+| 702.22c-702.22d | Banding: forming attacking bands; all attack the same target | `DeclareAttackers` band `Choose` (508.1e) with a same-target check | `decision` | none; gx not-impl: no scenario cites them |
+| 702.22e-702.22f | Banding: a band lasts all combat; a removed creature leaves its band | `Combatant.band`; `RemoveFromCombat` clears it | `event` | none; gx not-impl: no scenario cites them |
 | 702.22g | Banding: members stay separate permanents | no shared state beyond `Combatant.band` | `table` | none; gx not-impl: banding is not built (`gx-core::control::combat::mod` 'Not built: banding') |
-| 702.22h-702.22i | Banding: blocking one member blocks the band | `DeclareBlockers` and `DeclareBlocker` add pairs for every member | `event` | none |
-| 702.22j-702.22k | Banding: the other player assigns the banded creature's opponents' damage | `CombatDamage` assigner override | `frame` | none |
+| 702.22h-702.22i | Banding: blocking one member blocks the band | `DeclareBlockers` and `DeclareBlocker` add pairs for every member | `event` | none; gx not-impl: no scenario cites them |
+| 702.22j-702.22k | Banding: the other player assigns the banded creature's opponents' damage | `CombatDamage` assigner override | `frame` | none; gx not-impl: no scenario cites them |
 | 702.22m | Banding: redundant instances | sig bit, instances `redundant` | `compile` | none; gx not-impl: banding is not built |
 | 702.80-702.80a | Wither: static ability; damage dealt to a creature by a wither source is put as -1/-1 counters | `gx-compile::keyword` sig bit; `DEAL_DAMAGE` results stage `AddCounters` (120.3d) | `op` | follows (`wither-deals-minus-counters`); gx follows (2 scn) |
 | 702.80b | Wither: last known information when the source left its expected zone | `DEAL_DAMAGE` reads source LKI | `op` | follows (`a-sacrificed-wither-source-deals-counters`); gx follows (1 scn) |

@@ -1,0 +1,48 @@
+# {Q} means untap this permanent, and an untapped permanent cannot be
+# untapped again to pay it (CR 107.6); {T} means tap it, and a tapped one
+# cannot pay that (CR 107.5). A tapped relic pays its {Q} ability once; then
+# only its {T} ability is offered, and once that taps it the {Q} ability is
+# offered again.
+scenario an-untap-cost-is-paid-again-only-after-the-source-taps
+cites 107.6 107.5
+source cr-rule 107.6
+seats 2
+format duel
+tag cost activate
+def "Tide Relic" artifact activated {T} "GAIN_LIFE ctx.controller, #1; RET" activated {0} "GAIN_LIFE ctx.controller, #2; RET" cost untap-this
+
+[setup]
+card p1 battlefield "Tide Relic" as @relic tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @relic 0
+offered activate @relic 1
+
+[actions]
+p1 activate @relic ability 1
+
+[expect]
+untapped @relic
+not-offered activate @relic 1
+offered activate @relic 0
+
+[actions]
+p1 activate @relic ability 0
+
+[expect]
+tapped @relic
+not-offered activate @relic 0
+offered activate @relic 1
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

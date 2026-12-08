@@ -13,7 +13,8 @@ mod files;
 
 pub use engine::CoreEngine;
 pub use files::{
-    RunResult, files, prove, prove_by, run_file, run_file_traced, run_real, verdict_line,
+    Credit, RunResult, files, prove, prove_by, run_file, run_file_traced, run_real, switch_off,
+    verdict_line,
 };
 
 use crate::dsl::{self, Arg, Expect, Lined, Problem, Scenario, Setup, Step, Verb};

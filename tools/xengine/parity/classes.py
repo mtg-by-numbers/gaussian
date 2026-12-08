@@ -20,9 +20,12 @@ its policy's row. `--mode stock` reads the `stock-<engine>.trace` files instead 
     m2: <compared> compared, <identical> identical, <known> first differences with an issue,
         <unknown> unexplained, <stalls> stalls
 
-and then every unexplained sub-class with its count, most frequent first. A first difference is
+and then every unexplained sub-class with its count, most frequent first, and, when a game was
+excluded, one `excluded:` line and every unexplained exclusion: its reason and the X record's own
+detail, matched against the same rows (an excluded game is never compared and never leaves the
+denominator, X7). A first difference is
 *known* when its class and field set match a row of the `--known` table
-(`known-classes.tsv`: class, fields, issue, rule, owner, note), which is the list of sub-classes a
+(`known-classes.tsv`: class, fields, issue, rule, owner, note, corpus), which is the list of sub-classes a
 named finding already explains; a row's `fields` cell may use `*` (fnmatch) where a field name
 holds a seat index that varies between games. `m2` never fails on its numbers: the counts are a
 report, not a gate. It exits 2 only when it cannot read its inputs, and 0 otherwise.
@@ -51,7 +54,7 @@ SCHEMA = "parity/census/1"
 MODES = ("lockstep", "stock")
 STOCK = "stock-"
 TRACE = ".trace"
-KNOWN_COLUMNS = ("class", "fields", "issue", "rule", "owner", "note")
+KNOWN_COLUMNS = ("class", "fields", "issue", "rule", "owner", "note", "corpus")
 OWNERS = ("gaussian", "gorge", "adapter")
 # The uncapped tally: parity.py keeps KEEP records per class, which loses sub-class counts.
 UNCAPPED = 10 ** 9
@@ -112,12 +115,13 @@ def _traces(path, mode):
 
 def _row(policy, pair):
     return {"policy": policy, "pair": pair, "compared": 0, "identical": 0,
-            "excluded": {}, "counts": {}}
+            "excluded": {}, "counts": {}, "excluded_counts": {}}
 
 
 def _finish(row):
     """A row in output order: excluded reasons and sub-classes sorted by count then name."""
     counts = sorted(row["counts"].items(), key=lambda kv: (-kv[1], kv[0]))
+    excl = sorted(row["excluded_counts"].items(), key=lambda kv: (-kv[1], kv[0]))
     return {
         "policy": row["policy"],
         "pair": row["pair"],
@@ -126,6 +130,8 @@ def _finish(row):
         "excluded": dict(sorted(row["excluded"].items())),
         "subclasses": [{"class": cls, "fields": fields, "count": n}
                        for (cls, fields), n in counts],
+        "excluded_subclasses": [{"class": reason, "fields": detail, "count": n}
+                                for (reason, detail), n in excl],
     }
 
 
@@ -149,6 +155,10 @@ def census(dirs, mode="lockstep", pair=None):
                 row["identical"] += rec["identical"]
                 for reason, n in rec["excluded_by_reason"].items():
                     row["excluded"][reason] = row["excluded"].get(reason, 0) + n
+                for reason, by in rec.get("excluded_by_detail", {}).items():
+                    for detail, n in by.items():
+                        key = (reason, detail)
+                        row["excluded_counts"][key] = row["excluded_counts"].get(key, 0) + n
                 for cls, recs in rec["first_divergences"].items():
                     for r in recs:
                         key = (cls, r.get("field", "?"))
@@ -174,7 +184,10 @@ def format_census(doc):
 # ---------------------------------------------------------------- the known classes
 
 def read_known(path):
-    """The known-classes rows: class, fields (fnmatch pattern), issue, rule, owner, note."""
+    """The known-classes rows: class, fields (fnmatch pattern), issue, rule, owner, note, corpus.
+
+    `corpus` names the corpus whose runs showed the row (the standing run judges only its own
+    corpus's rows); a table without the column reads every row's corpus as empty."""
     rows = []
     with open(path, encoding="utf-8") as fh:
         for no, line in enumerate(fh, 1):
@@ -184,10 +197,10 @@ def read_known(path):
             cells = line.split("\t")
             if cells[0] == KNOWN_COLUMNS[0]:
                 continue
-            if len(cells) != len(KNOWN_COLUMNS):
+            if len(cells) not in (len(KNOWN_COLUMNS) - 1, len(KNOWN_COLUMNS)):
                 raise ValueError(f"{os.path.basename(path)}:{no}: want {len(KNOWN_COLUMNS)} "
                                  f"tab-separated columns ({', '.join(KNOWN_COLUMNS)})")
-            row = dict(zip(KNOWN_COLUMNS, cells))
+            row = dict(zip(KNOWN_COLUMNS, cells + [""]))
             if row["owner"] not in OWNERS:
                 raise ValueError(f"{os.path.basename(path)}:{no}: owner {row['owner']!r} is not one "
                                  f"of {', '.join(OWNERS)}")
@@ -223,6 +236,19 @@ def m2(dirs, known, mode="lockstep"):
              f"an issue, {sum(unknown.values())} unexplained, {stalls} stalls"]
     for (cls, fields), n in sorted(unknown.items(), key=lambda kv: (-kv[1], kv[0])):
         lines.append(f"   {cls}:{fields} {n}")
+    # Excluded games stay out of `compared` and in the run's denominator (X7); a row names their cause.
+    ex_known, ex_unknown = 0, {}
+    for r in doc["rows"]:
+        for sc in r["excluded_subclasses"]:
+            if _explained(rows, sc["class"], sc["fields"]):
+                ex_known += sc["count"]
+            else:
+                key = (sc["class"], sc["fields"])
+                ex_unknown[key] = ex_unknown.get(key, 0) + sc["count"]
+    if ex_known or ex_unknown:
+        lines.append(f"excluded: {ex_known} with an issue, {sum(ex_unknown.values())} unexplained")
+        for (cls, fields), n in sorted(ex_unknown.items(), key=lambda kv: (-kv[1], kv[0])):
+            lines.append(f"   {cls}:{fields} {n}")
     return "\n".join(lines)
 
 

@@ -691,6 +691,19 @@ identity come from the release's own record. `--standins` and `--strip` are
 refused together; lists with two commanders still report the deck check's
 verdict and are not seated.
 
+**Stand-in stamp.** Every run's output header says what was stood in, so a
+result can be read against the decks that played it: `gx-run pair`'s document
+under `decks` (`{"source": "lists", "stems": [...], "standins": {...}}`, and
+the fixed decks too), the `play` runner's summary line under `standins` (decks
+in `[run] decks` order), and `gx-bench --decks` as a `stand-in stamp:` line.
+The object is `{"picker": P, "per_deck": [n, ...], "commander": [bool, ...],
+"digest": "<16 hex>"}`: `picker` is `real_cmdr::stamp::PICKER_VERSION` (bumped when
+the same list and release could get another stand-in), `per_deck` the
+stand-ins per deck, `commander` whether its commander was stood in, and
+`digest` FNV-1a 64 over `<deck>\t<blocked>\t<stand-in>\n` for every pair in
+deck order, Oracle ids only (`unresolved` for a line that named no card). A run
+with no stand-ins writes the stamp with zeros (digest `0000000000000000`), never omits it.
+
 **M1 verdict** (`crates/gx-bench/tests/m1_precons.rs`, `m1_verdict`, ignored by
 default): decides whether milestone M1 is met on four real preconstructed
 Commander lists without stand-ins. The four `.ids.tsv` lists are committed

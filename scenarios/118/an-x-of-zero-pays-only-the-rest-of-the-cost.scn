@@ -1,0 +1,33 @@
+# Zero is a value X may be announced as (CR 118.4, 107.3): with mana for a
+# larger X in the pool, a caster who announces X of zero pays only the rest
+# of the cost, keeps the other mana, and the spell's X is zero.
+scenario an-x-of-zero-pays-only-the-rest-of-the-cost
+cites 118.4
+source cr-rule 118.4
+seats 2
+format duel
+tag cast x
+def "Ember Volley" instant cost {R} x target player does "LOSE_LIFE r0, ctx.x; RET"
+
+[setup]
+card p1 hand "Ember Volley" as @volley
+mana p1 {R}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @volley x 0 target p2
+
+[expect]
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @volley graveyard
+life p2 20
+pool p1 2

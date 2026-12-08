@@ -368,6 +368,7 @@ pub fn execute(
         .collect();
     let summary = report::summary(
         rf,
+        &prep.stamp.json(),
         &commit,
         &rows,
         opts.workers,

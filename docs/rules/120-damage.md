@@ -98,7 +98,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 120.7 | What counts as a source when a player chooses one | `gx-core::control::choose` source choice filter | `decision` | unknown: not traced; gx partial: `CHOOSE_OBJS` with the source count word poses one pick among permanents, spells on the stack and command-zone objects (`gx-core::control::choose::mixed::begin_source`; scenarios `a-source-of-damage-may-be-a-spell-on-the-stack`, `a-source-of-damage-may-be-an-object-of-the-command-zone`, `a-permanent-chosen-as-a-source-of-damage-is-the-only-one-prevented`); open: no gx-front lowering emits it (queued: r1207-c2), objects referred to by stack objects, waiting effects and delayed triggers are not offered (r1207-c3) |
 | 120.8 | Zero damage is not dealt | `DEAL_DAMAGE` after 120.4b: amount 0 emits nothing | `op` | follows |
 | 120.9 | "The damage dealt" by named sources counts only those sources | `gx-core::trigger` event batch read (`dmgtrig::amount`); lowered by `gx-front::lower::dmgtrig` into `gx-compile::dmgtrig` rows | `index` | unknown: not traced; gx follows: one `DamageDealt` per source (`gx-state::event::emit::objects`), and a damage trigger sums only the matching sources of a recipient's batch (`gx-core::trigger::dmgtrig`); gx follows: `gx-front::lower::dmgtrig` to `gx-compile::dmgtrig`; scenarios a-damage-trigger-reads-only-its-own-sources-damage |
-| 120.10 | Excess damage checked after all sources of an event batch | `gx-core::trigger` event batch read | `index` | follows |
+| 120.10 | Excess damage checked after all sources of an event batch | `gx-core::trigger` event batch read | `index` | follows; gx not-impl: no scenario cites it |
 
 ## How the reference engines do it
 

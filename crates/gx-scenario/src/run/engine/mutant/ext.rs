@@ -243,6 +243,9 @@ ext_groups! {
     rules_scn_609_616::RulesScn609,
     rules_scn_700_903::RulesScn700,
     rules_scn_701_708::RulesScn701,
+    rules_scn_vz_a::RulesScnVzA,
+    rules_scn_vz_b::RulesScnVzB,
+    rules_scn_vz_c::RulesScnVzC,
     r6_mid::R6Mid,
 }
 

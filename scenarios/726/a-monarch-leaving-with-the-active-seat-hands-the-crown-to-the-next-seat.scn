@@ -1,0 +1,33 @@
+# When the monarch leaves while the active seat is leaving too, the next seat
+# in turn order that can become the monarch does (CR 726.4). The active seat
+# and the monarch reach zero life together and leave in the same check, so
+# the crown skips the leaving active seat and goes to the seat after it.
+scenario a-monarch-leaving-with-the-active-seat-hands-the-crown-to-the-next-seat
+cites 726.4
+source cr-rule 726.4
+seats 4
+format duel
+tag status multiplayer leave
+
+[setup]
+monarch p3
+life p1 1
+life p3 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p1 1
+p1 op LOSE_LIFE p3 1
+p2 pass
+
+[expect]
+lost p1
+lost p3
+monarch p2
+not-designated p1 monarch
+not-designated p3 monarch

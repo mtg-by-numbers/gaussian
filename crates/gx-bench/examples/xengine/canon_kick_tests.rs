@@ -269,3 +269,74 @@ fn a_cast_from_exile_has_no_kicked_twin() {
         assert!(!sess.cast_from_hand(slot), "the same card in exile");
     });
 }
+
+/// `#3437` (CR 601.2b, 118.8): a required additional cost paid one way of two
+/// ("sacrifice a creature or pay {3}{B}") is answered by the adapter and posed
+/// to nobody, as the reference engine settles it from its payment: the
+/// leader takes the sacrifice, `CHOOSE 0`. It is no unencodable cast announce.
+/// The fixture's mana way costs nothing, so both ways are payable and asked.
+#[test]
+fn a_cost_paid_one_way_of_two_is_answered_unposed_by_the_sacrifice() {
+    let mut book = DivBook::build(0, false);
+    book.castings = vec![Casting {
+        flags: flag::CHOICE,
+        pips: [0; 8],
+        alt: gx_prog::spell::Leg {
+            kind: gx_prog::spell::leg::SACRIFICE,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        ..Default::default()
+    }];
+    with_session(&book, |sess, o| {
+        // A cast of card 4 whose cost choice is asked: both ways are payable.
+        let mut o = o;
+        let ask = loop {
+            let d = advance_to(sess, o, |s, d| {
+                if d.kind != DecisionKind::Priority {
+                    return false;
+                }
+                let mut buf = [0u32; 1024];
+                let n = s.list_codes(d, &mut buf);
+                (0..n).any(|i| cast_of_card4(s, buf[i]))
+            });
+            let mut buf = [0u32; 1024];
+            let n = sess.list_codes(&d, &mut buf);
+            let i = (0..n)
+                .find(|&i| cast_of_card4(sess, buf[i]))
+                .expect("a cast of card 4") as u16;
+            o = sess.apply_native(&d, i).expect("begin the cast");
+            if let Outcome::Decision(a) = o
+                && a.topic == Topic::Announce
+            {
+                break a;
+            }
+        };
+        let mut codes = [0u32; 1024];
+        let n = sess.list_codes(&ask, &mut codes);
+        let purpose = sess.purpose_of(&ask);
+        let pos = sess
+            .cost_choice_answer(&ask, &codes[..n], purpose)
+            .expect("the cost choice is answered by the adapter");
+        assert!(
+            matches!(decode(codes[usize::from(pos)]), Action::Choose { n: 0 }),
+            "the sacrifice: {:?}",
+            decode(codes[usize::from(pos)])
+        );
+        let posed = sess
+            .out
+            .trace
+            .lines()
+            .filter(|l| l.starts_with("D\t"))
+            .count();
+        sess.handle_choose(ask).expect("cost choice");
+        assert!(!sess.stopped, "no stop: {}", sess.out.trace);
+        let after = sess
+            .out
+            .trace
+            .lines()
+            .filter(|l| l.starts_with("D\t"))
+            .count();
+        assert_eq!(after, posed, "nothing is posed: {}", sess.out.trace);
+    });
+}

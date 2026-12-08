@@ -18,7 +18,12 @@ measures row on every site build.
    ([Scenarios](hld/16-scenarios.md)).
 3. **Mutants.** A mutant is a deliberately wrong engine for one rule. A passing scenario
    counts for an id only when a mutant that breaks that id makes it fail; a pass that no
-   wrong engine can break proves nothing. How strong that proof is, and how new proofs are
+   wrong engine can break proves nothing. One kill credits one id: when a mutant names
+   several ids the scenario cites, only the first of them the scenario cites is credited, and
+   the others read `partial` (shared mutant) until a mutant of their own fails a scenario. A
+   mutant that switches the whole rule off proves the rule is there, not that its edges are
+   right: an id proven only by such mutants still follows, and the ledger marks it
+   `switch-off only`. How strong that proof is, and how new proofs are
    checked, is on [How a rule is proven](proving.md).
 4. **The CR ledger.** One status per id, computed from the results and never written by
    hand. The gate's scenario corpus test fails when a claimed rule does not fail on its
@@ -28,8 +33,8 @@ measures row on every site build.
 
 | Status | Means |
 |---|---|
-| follows | a passing scenario cites the id, none fails, a mutant proves the pass, and a multiplayer id has a four-seat pass |
-| partial | passing and failing scenarios cite it, or a multiplayer id still lacks its four-seat pass |
+| follows | a passing scenario cites the id, none fails, a mutant's kill is credited to the id, and a multiplayer id has a four-seat pass; marked `switch-off only` when every such mutant switches the whole rule off |
+| partial | passing and failing scenarios cite it, a multiplayer id still lacks its four-seat pass, a lettered subrule does not follow yet, or (shared mutant) its only kill was credited to another id the same mutant names |
 | not-impl | no proving scenario yet |
 | n/a | a definition: nothing to run |
 | deferred | its rule group has a landing plan in reserved capacity ([Deferred rules](hld/15-everything-in.md)) |
@@ -107,17 +112,41 @@ The newest row's gated rows, baseline `6eae72b` against the baseline at `8a6fad5
 ## Comparing with other engines
 
 A rule that follows in gaussian is still gaussian's reading of it. Comparing with other
-engines tests the reading: every engine plays the same game from the same **state blob**,
-and the first place they disagree names the rule to look at
-([State blob](hld/12-state-blob.md)).
+engines tests the reading: every engine plays the same deal and gives the same answers, decision
+by decision, and the first place their traces disagree names the rule to look at; the **state
+blob** is what a confirmed divergence is reduced to ([State blob](hld/12-state-blob.md)).
 
 ![Comparing engines in lockstep: every engine plays the same actions with the same random results from blob 0; while the blob hashes agree it goes on, and on the first disagreement it diffs by facet and re-runs from the blob before](img/compliance-lockstep.svg)
+
+<details>
+<summary>Full numbers: parts, 9 rows</summary>
 
 | Part | State |
 |---|---|
 | state blob: canonical order, codec, diff by facet, redaction to a seat (`gx-blob`) | built |
 | replay of a game from its start and its log, with a chain hash (`gx-log`) | built |
-| exporters for Forge, XMage, phase.rs and gorge, the differ and the lockstep harness (`gx-oracle`: `forge`, `xmage`, `phase`, `gorge`, `differ`, `harness`) | built |
-| certification: a result counts as A when two engines outside gaussian's lineage agree with it | planned |
+| canonical decisions and the parity trace (`gx-oracle`: `canon`, `trace`), the comparator and its classes (`tools/xengine/parity`) | built |
+| one-command lockstep run against the sister engine on a fixed corpus (`lockstep.py`, #3443) | in review; measured below |
+| the standing run that publishes the corpus number every day | planned |
+| a driver for the two Java reference engines (window lowering to their followers) | planned: `gx-oracle`'s `forge`, `xmage`, `phase`, `gorge`, `differ` and `harness` modules are three-line placeholders with no code |
+| the third-party Rust engine's adapter | not compiling at that engine's current API; fixes planned |
+| an adapter for the engine-neutral compliance suite (expected outcomes) | planned |
+| certification: a result counts as A when two engines outside gaussian's lineage agree with it | planned; no rule certified A yet |
+
+</details>
+
+### Agreement today
+
+Identical games over the corpus's games, gaussian leading (2026-12-08, corpus `pairs15-120`: fifteen
+two-seat deck pairs, 8 seeds each). Excluded games count against the number.
+
+| Partner | `canon-fixed` | `canon-heuristic` | `canon-random` |
+|---|---|---|---|
+| the sister engine (family: never certifies) | 113 of 120 (94.2%) | 110 of 120 (91.7%) | 104 of 120 (86.7%) |
+| the two Java reference engines | not measured | not measured | not measured |
+| the third-party Rust engine | not measured | not measured | not measured |
+
+No independent engine has agreed with gaussian on a game yet. The protocol, the classes, the phases
+and what each phase must measure are in [Cross-engine parity](hld/12-state-blob.md#cross-engine-parity).
 
 Cross-engine state comparison on the [roadmap](roadmap.md)<!-- roadmap:Cross-engine state comparison -->.

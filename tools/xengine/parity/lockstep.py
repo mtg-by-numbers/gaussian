@@ -2,7 +2,7 @@
 
     python3 -I tools/xengine/parity/lockstep.py run --corpus tools/xengine/parity/corpus/pairs15.toml \
         --decks DIR --gx BIN --gorge BIN [--cards DIR] [--jobs N] [--policy P ...] --out DIR \
-        [--commit SHA] [--date ISO] [--publish FILE]
+        [--commit SHA] [--date ISO] [--publish FILE] [--known TSV]
     python3 -I tools/xengine/parity/lockstep.py digest --decks DIR
 
 Design: docs/hld/12-state-blob.md, "Cross-engine parity". The record formats are in
@@ -23,6 +23,12 @@ stdout), `parity-<policy>.json` (the policy's sum in parity.py's document shape,
 difference with its pair and the lockstep decision counts), and `summary.json` (summary.py's
 counts-only shape; `--publish FILE` writes it there too). The tool is deterministic apart from the
 date, never commits a run and never reads a card name.
+
+After the headlines it prints the known-class report (standing.py: unexplained sub-classes first,
+then every `--known` row that matched nothing as `stale, remove me`). With `--publish`, the file it
+replaces is the previous standing number: the summary carries the corpus name and each stale row's
+run count, and the run exits 3 after writing it when a row has been stale for STALE_RUNS runs
+(`PARITY STALE`) or a policy lost more than DROP_LIMIT identical games (`PARITY DROP`).
 """
 import argparse
 import concurrent.futures
@@ -38,7 +44,9 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+import classes  # noqa: E402
 import parity  # noqa: E402
+import standing  # noqa: E402
 import summary  # noqa: E402
 
 LEADER, FOLLOWER = "gaussian", "gorge"
@@ -46,6 +54,9 @@ POLICIES = ("canon-fixed", "canon-random", "canon-heuristic")
 # One driver process stays inside the gate's ten-minute job: a slow pair is split, never waited on.
 PROCESS_TIMEOUT_S = 540
 SCHEMA = "parity/lockstep/1"
+KNOWN = os.path.join(_HERE, "known-classes.tsv")
+# The exit status of a run that published its number and found a drop or an expired stale row.
+ALERT = 3
 
 
 class CorpusError(Exception):
@@ -172,7 +183,7 @@ def _add(into, counts):
 def merge(policy, corpus_name, results):
     """One policy's results, in pair order, summed into parity.py's document shape."""
     total = {"games_compared": 0, "identical": 0, "games_excluded": 0, "excluded_by_reason": {},
-             "class_histogram": {}}
+             "excluded_by_detail": {}, "class_histogram": {}}
     firsts, failed, decisions, games = [], [], {}, 0
     for r in results:
         games += r["games"]
@@ -180,11 +191,14 @@ def merge(policy, corpus_name, results):
             failed.append({"pair": r["pair"], "why": r["failed"]})
             total["games_excluded"] += r["games"]
             _add(total["excluded_by_reason"], {"driver-failed": r["games"]})
+            _add(total["excluded_by_detail"].setdefault("driver-failed", {}), {r["failed"]: r["games"]})
             continue
         a = r["doc"]["all"]
         for k in ("games_compared", "identical", "games_excluded"):
             total[k] += a[k]
         _add(total["excluded_by_reason"], a["excluded_by_reason"])
+        for reason, by in a.get("excluded_by_detail", {}).items():
+            _add(total["excluded_by_detail"].setdefault(reason, {}), by)
         _add(total["class_histogram"], a["class_histogram"])
         for rows in a["first_divergences"].values():
             firsts += [dict(row, pair=r["pair"]) for row in rows]
@@ -192,6 +206,8 @@ def merge(policy, corpus_name, results):
     n = total["games_compared"]
     total["identical_rate"] = round(total["identical"] / n, 6) if n else None
     total["excluded_by_reason"] = dict(sorted(total["excluded_by_reason"].items()))
+    total["excluded_by_detail"] = {k: dict(sorted(v.items()))
+                                   for k, v in sorted(total["excluded_by_detail"].items())}
     total["class_histogram"] = dict(sorted(total["class_histogram"].items()))
     return {"schema": SCHEMA, "corpus": corpus_name, "policy": policy, "engines": [LEADER, FOLLOWER],
             "games": games, "all": total, "first_differences": firsts, "failed": failed,
@@ -215,9 +231,22 @@ def headline(doc):
     return "; ".join(parts)
 
 
+def read_previous(path):
+    """The summary a publish replaces, or None when there is none or it does not parse."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
 def cmd_run(a):
     corpus = load_corpus(a.corpus)
     check_decks(corpus, a.decks)
+    known = standing.for_corpus(classes.read_known(a.known), corpus["name"])
+    # Every first difference, not parity.py's first KEEP per class: the known-class report counts them.
+    parity.KEEP = classes.UNCAPPED
     cards = a.cards or os.environ.get("GORGE_CARDS", "")
     if not cards:
         raise CorpusError("--cards (or GORGE_CARDS) names the sister engine's card corpus")
@@ -235,12 +264,22 @@ def cmd_run(a):
             f.write(json.dumps(doc, indent=1, sort_keys=True) + "\n")
         print(headline(doc))
         docs.append((pol, doc))
+    prev = read_previous(a.publish) if a.publish else None
+    done = standing.complete(docs)
+    rep = standing.known_report(known, standing.subclasses(docs), (prev or {}).get("stale_runs"), done)
     date = a.date or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    text = json.dumps(summary.summarize(docs, a.commit, date), indent=1, sort_keys=True) + "\n"
+    doc = summary.summarize(docs, a.commit, date)
+    doc.update(corpus=corpus["name"], stale_runs=rep["stale_runs"])
+    lines, stale = standing.format_report(rep, done)
+    print("\n".join(lines))
+    alerts = standing.drops(prev, doc) + stale
+    text = json.dumps(doc, indent=1, sort_keys=True) + "\n"
     for path in [os.path.join(a.out, "summary.json")] + ([a.publish] if a.publish else []):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
-    return 0
+    for line in alerts:
+        print(line)
+    return ALERT if alerts else 0
 
 
 def cmd_digest(a):
@@ -269,7 +308,8 @@ def main(argv=None):
     r.add_argument("--out", required=True)
     r.add_argument("--commit", default="unknown", help="gaussian commit the driver was built from")
     r.add_argument("--date", default="")
-    r.add_argument("--publish", default="", help="also write summary.json here")
+    r.add_argument("--publish", default="", help="also write summary.json here; the file it replaces is the previous number")
+    r.add_argument("--known", default=KNOWN, help="the known-classes table (default known-classes.tsv)")
     d = sub.add_parser("digest")
     d.add_argument("--decks", required=True)
     a = ap.parse_args(argv)
@@ -278,7 +318,7 @@ def main(argv=None):
             return cmd_digest(a)
         os.makedirs(a.out, exist_ok=True)
         return cmd_run(a)
-    except (CorpusError, OSError, tomllib.TOMLDecodeError) as err:
+    except (CorpusError, OSError, ValueError, tomllib.TOMLDecodeError) as err:
         print(f"lockstep: {err}", file=sys.stderr)
         return 2
 

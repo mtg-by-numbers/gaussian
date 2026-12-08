@@ -165,6 +165,19 @@ fn a_hybrid_announce_is_answered_unposed_without_the_flag() {
     );
 }
 
+#[test]
+fn a_hybrid_announce_with_one_listed_way_is_answered_unposed() {
+    // A board of green alone lists only the `{G}` way of the `{R/G}` pip
+    // (option 1): the leader takes the first way listed, not option 0, so the
+    // cast is not stopped as `unsupported cast announce` (#3437).
+    let run = run_pay(CARD_HYBRID, &[(300, CARD_PAIR)], false);
+    assert!(
+        run.trace.lines().all(|l| !l.starts_with("X\t")),
+        "{}",
+        run.trace
+    );
+}
+
 // XPAY2b: the follower. The same fixtures, driven by a leader's `M` record
 // instead of the canonical plan (design §4.3).
 

@@ -1,0 +1,44 @@
+# A first striker attacks one seat and a creature without first strike
+# attacks another. In the first combat damage step only the first striker
+# deals damage; the other seat loses life only in the second step that follows
+# (CR 510.4).
+scenario only-first-strikers-deal-damage-in-the-first-step
+cites 510.4
+source cr-rule 510.4
+seats 4
+format duel
+tag combat keyword multiplayer
+def "Quick Blade" creature 2/2 keywords first-strike
+def "Dune Runner" creature 3/3
+
+[setup]
+card p1 battlefield "Quick Blade" as @blade
+card p1 battlefield "Dune Runner" as @runner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @blade p2
+p1 attack @runner p4
+p1 pass-to p1 damage
+
+[expect]
+decision p1 priority damage
+life p2 18
+life p4 20
+events DamageDealt 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+life p4 17
+events DamageDealt 2

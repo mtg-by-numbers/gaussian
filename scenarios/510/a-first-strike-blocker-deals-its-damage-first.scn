@@ -1,0 +1,34 @@
+# A blocking creature with first strike makes a first combat damage step in
+# which only it deals damage: it kills the 3/3 attacker, which is gone before
+# the regular step and deals nothing (CR 510.4).
+scenario a-first-strike-blocker-deals-its-damage-first
+cites 510.4
+source cr-rule 510.4
+seats 2
+format duel
+tag combat keyword
+def "Ridge Brute" creature 3/3
+def "Pike Warden" creature 3/3 keywords first-strike
+
+[setup]
+card p1 battlefield "Ridge Brute" as @brute
+card p2 battlefield "Pike Warden" as @warden
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @brute p2
+p1 pass
+p2 pass
+p2 block @warden @brute
+p1 pass-to p1 main2
+
+[expect]
+zone @brute graveyard
+zone @warden battlefield
+damage @warden 0
+events CombatSnap 1
+events DamageDealt 1

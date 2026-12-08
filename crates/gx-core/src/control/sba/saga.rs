@@ -52,7 +52,13 @@ pub(super) fn filter_chapters<G: EmitStore>(
         }
         .to_u32();
         let held = chars::ability_face(prog, copies, s, v.chars, si).is_some_and(|(card, face)| {
-            let chapter = |routine: u16| number_of(prog, card, face, routine) > 0;
+            // Engine point (CR 715.4): only the final chapter ability holds it.
+            let last = gx_state::mutant::on("saga-hold-final-only")
+                .then(|| prog.final_chapter(card, face));
+            let chapter = |routine: u16| {
+                let k = number_of(prog, card, face, routine);
+                k > 0 && last.is_none_or(|f| k == f)
+            };
             r.pending.iter().enumerate().any(|(i, p)| {
                 r.pending_free
                     .get(i / 32)

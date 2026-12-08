@@ -24,7 +24,7 @@ Open pull requests are capped at 15. Terms: [glossary](../glossary.md#landing). 
 |---|---|---|
 | Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches |
 | Every 2 hours on main (cron `41 */2 * * *`), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts), every crate, empty base |
-| Push to main | nothing | |
+| Push to main | none; no gate runs | `pins.yml` (only when the push touches `crates/**`, `Cargo.lock`, `tools/cards/**`, `tools/gen/**`, `tools/bench/**`, `tools/coverage/**`, `scenarios/**`, `alloc/**` or the toolchain files), `pages.yml` (publishes the docs site), `autorebase.yml` (acts on labelled pull requests only), `image.yml` (only when `deploy/docker/**` changes) |
 
 A draft, a stacked pull request (its base is not main) and a fork run nothing. A new push
 cancels the pull request's run before it. The check tests the pull request's own head, not

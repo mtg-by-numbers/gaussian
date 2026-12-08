@@ -8,6 +8,7 @@ No test runs play, valgrind or perf: every number is fed as canned
 """
 
 import io
+import json
 import os
 import sys
 import tempfile
@@ -124,6 +125,27 @@ class Page(unittest.TestCase):
         self.assertIn("gx_view::derive::refresh_closure", text)
         # 400,000 decisions/s from (128000-8000)/(5.5-5.2)s
         self.assertIn("400,000", text)
+
+    def test_the_stand_in_stamp_is_stated(self):
+        doc = document()
+        self.assertIn("Stand-ins: not recorded by this build.", C.render(doc))
+        doc["play"]["high"]["standins"] = {"picker": 1, "per_deck": [3, 0, 1, 0],
+                                           "commander": [False, False, True, False],
+                                           "digest": "00a1b2c3d4e5f607"}
+        text = C.render(doc)
+        self.assertIn("Stand-ins (picker `1`): `3, 0, 1, 0` per deck, `1` commanders, "
+                      "digest `00a1b2c3d4e5f607`.", text)
+
+    def test_read_play_keeps_the_stamp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = os.path.join(tmp, "rows.jsonl")
+            with open(rows, "w", encoding="utf-8") as f:
+                f.write('{"decisions": 7}\n')
+            stamp = {"picker": 1, "per_deck": [0, 0, 0, 0], "commander": [False] * 4,
+                     "digest": "0000000000000000"}
+            summary = json.dumps({"ended": 1, "commit": "c0ffee", "standins": stamp})
+            got = C.read_play(rows, "noise\n" + summary + "\n", (1, 1))
+            self.assertEqual(got["standins"], stamp)
 
     def test_a_missing_input_is_not_measured(self):
         text = C.render(document(perf=False, cg=False))

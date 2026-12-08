@@ -32,13 +32,14 @@ const ACTS: &[(&str, u8)] = &[
     ("MODE", act::MODE), ("NUMBER", act::NUMBER), ("YES", act::YES), ("NO", act::NO),
     ("PICK", act::PICK), ("TOP", act::TOP), ("BOTTOM", act::BOTTOM),
     ("GRAVEYARD", act::GRAVEYARD), ("NEXT_ON_TOP", act::NEXT_ON_TOP), ("ASSIGN", act::ASSIGN),
-    ("PAY", act::PAY), ("DECLINE", act::DECLINE), ("DONE", act::DONE),
+    ("PAY", act::PAY), ("DECLINE", act::DECLINE), ("REPLACE", act::REPLACE), ("DONE", act::DONE),
 ];
 #[rustfmt::skip]
 const KINDS: &[(&str, u8)] = &[
     ("PRIORITY", kind::PRIORITY), ("MULLIGAN", kind::MULLIGAN), ("ATTACK", kind::ATTACK),
     ("BLOCK", kind::BLOCK), ("CHOOSE", kind::CHOOSE), ("ORDER", kind::ORDER),
     ("ARRANGE", kind::ARRANGE), ("DIVISION", kind::DIVISION), ("UNLESS", kind::UNLESS),
+    ("REPLACE", kind::REPLACE),
 ];
 
 /// Which operand names the object whose owner `flags` carries: `b` for these acts, `a` for the

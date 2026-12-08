@@ -3,8 +3,10 @@
 A double-faced card is a face table with a front and a back row; a meld card
 (its own group, 713, since the 2026-11-06 pin) is a front row and a share of a
 melded row. Which face is up is the object's face index, changed only by
-`SetFace` (transform), `SetFace` (convert) and `Meld` events whose checks
-enforce 712.7, 712.12a, 712.13, 713.1c, 713.7, 701.27d and 701.27e. Hidden-zone
+`SetFace` (transform) and `SetFace` (convert) events whose checks
+enforce 712.7, 712.12a, 712.13, 701.27d and 701.27e. Meld is not built yet
+(#90): no meld card lowers, the `MELD` op has no exec arm, and nothing
+writes a pile, so every 713 row below that needs a meld card is `gx unbuilt`. Hidden-zone
 sameness (712.5, 713.4) and substitute cards (714) are `gx-view::seat_view`: a
 seat never learns more than a card back. Mechanism:
 [copies, faces and merged permanents](../hld/11-copy-faces.md). Terms:
@@ -39,7 +41,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 712.8a | Cast transformed or converted: back face up on the stack | `gx-core::control::cast` `cast_as` transformed | `frame` | follows |
 | 712.8b | A modal card's face is chosen before casting | `gx-core::control::cast` 601.2a; a cast during a resolution (608.2g) asks it in `gx-core::exec::sets::cast` (`scenarios/608/a-modal-card-cast-by-a-resolving-effect-may-be-cast-as-its-back-face.scn`) | `frame` | follows |
 | 712.8c | Only that face is checked and goes on the stack | `gx-core::control::cast::castable` `castable_card` per face option (`cast/faces.rs` `options`) | `view` | follows |
-| 712.8d | A front-face ability that allows a transformed cast is read when checking | `gx-view::cast_cand` reads the front row's permission | `view` | follows |
+| 712.8d | A front-face ability that allows a transformed cast is read when checking | `gx-view::cast_cand` reads the front row's permission | `view` | follows; gx not-impl: no scenario cites it |
 | 712.9 | Playing a modal card as a land: choose a land face | `gx-core::control::land` lists `PLAY_BACK` for a modal card's land back face; the `ZoneMove`'s `b` names the face it enters with | `frame` | follows |
 | 712.10 | A resolving double-faced spell enters with the same face up | `gx-core::control::resolve` | `frame` | follows |
 | 712.11 | From another zone: front face up by default | `gx-state::zone` `ZoneMove` | `event` | partial |
@@ -47,31 +49,31 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 712.11b | Told to enter with an instant or sorcery face up: it stays where it is, or goes to the graveyard from the stack (widened from the modal-only rule) | `gx-state::zone` `ZoneMove` check on the face it would enter with | `event` | follows: `gx-core::exec::library` `PUT_ONTO_BATTLEFIELD` keeps a card with an instant or sorcery back face where it is, or sends it from the stack to its owner's graveyard |
 | 712.12 | Cast or put face down: no face up; profile applies | `gx-view::chars` layer 1b | `view` | partial |
 | 712.12a | A face-down double-faced permanent cannot transform; turned up, front face up | `gx-core::exec` `SetFace` (transform) check; `TurnFaceUp` sets the front | `op` | follows |
-| 712.13 | Double-faced permanents cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | deviates: can be turned face down |
+| 712.13 | Double-faced permanents cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | deviates: can be turned face down; gx not-impl: no scenario cites it |
 | 712.14 | Exiled face down: stays hidden | `gx-view::seat_view` | `view` | n/a: physical |
 | 712.15 | Transforming or converting is not a new object; effects continue | `gx-state::event` `SetFace` (transform) keeps the incarnation | `event` | follows |
 | 712.16 | Name choices: either face's name, not both | `gx-core::control::choose` name choice (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
 | 713 | Group title (new at the 2026-11-06 pin) | none | `definition` | none |
-| 713.1 | Meld cards: a face and half an oversized face; not double-faced cards | `gx-compile::layout` meld layout, `meld_partner` | `compile` | follows |
-| 713.1a | Melding exiles both and puts them onto the battlefield as one | `gx-core::exec` `MELD` op, `Meld` event, pile record | `op` | follows |
-| 713.1b | Meld back faces matter only for the melded permanent | `gx-compile::layout` melded row used only by a pile | `compile` | follows |
-| 713.1c | Meld cards cannot transform or convert | `gx-core::exec` `SetFace` (transform) check | `op` | deviates: meld card can transform |
-| 713.2, 713.2a-713.2g | The meld pairs | `gx-compile::layout` meld pair table from the IR | `table` | follows |
+| 713.1 | Meld cards: a face and half an oversized face; not double-faced cards | `gx-compile::layout` meld layout, `meld_partner` | `compile` | follows; gx unbuilt (#90) |
+| 713.1a | Melding exiles both and puts them onto the battlefield as one | `gx-core::exec` `MELD` op, `Meld` event, pile record | `op` | follows; gx unbuilt (#90) |
+| 713.1b | Meld back faces matter only for the melded permanent | `gx-compile::layout` melded row used only by a pile | `compile` | follows; gx unbuilt (#90) |
+| 713.1c | Meld cards cannot transform or convert | `gx-core::exec` `SetFace` (transform) check | `op` | deviates: meld card can transform; gx unbuilt (#90) |
+| 713.2, 713.2a-713.2g | The meld pairs | `gx-compile::layout` meld pair table from the IR | `table` | follows; gx unbuilt (#90) |
 | 713.3 | Anyone allowed to look at a meld card may see both sides | `gx-view::seat_view` | `view` | n/a: physical |
 | 713.4 | Meld cards in hidden zones must look like other cards | `gx-view::seat_view` hidden objects carry no face data | `view` | n/a: physical |
-| 713.5 | A meld front and the combined back each have their own characteristics | `gx-compile::layout` front row and melded row | `compile` | follows |
-| 713.5a | Off the battlefield (stack included): front face only | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
-| 713.5b | On the battlefield front face up: front face only | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
-| 713.5c | A melded permanent has only the melded face | `gx-view::chars` `CHARS_BASE` read from the pile | `view` | follows |
-| 713.6 | Melded cards enter as one permanent, back faces up | `gx-core::exec` `MELD` op | `op` | follows |
-| 713.7 | Meld cards on the battlefield cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | deviates: can be turned face down |
-| 713.8 | A melded permanent leaving: one permanent leaves, two cards arrive | `gx-state::zone` `ZoneMove` of a pile | `event` | follows |
-| 713.8a | Owner orders the cards in graveyard or library | `gx-core::control::choose` order decision | `decision` | partial: fixed order |
-| 713.8b | Exiling player orders their stamps | `gx-core::control::choose` stamp order | `decision` | partial: fixed order |
-| 713.8c | Effects that find the new object find both cards | `gx-state::zone` move returns every new ObjRef | `event` | deviates: follows only one |
-| 713.8d | Replacements on the melded permanent's move apply to all | `gx-core::replace` once for the pile | `index` | follows |
+| 713.5 | A meld front and the combined back each have their own characteristics | `gx-compile::layout` front row and melded row | `compile` | follows; gx unbuilt (#90) |
+| 713.5a | Off the battlefield (stack included): front face only | `gx-view::chars` `CHARS_BASE` read | `view` | follows; gx unbuilt (#90) |
+| 713.5b | On the battlefield front face up: front face only | `gx-view::chars` `CHARS_BASE` read | `view` | follows; gx unbuilt (#90) |
+| 713.5c | A melded permanent has only the melded face | `gx-view::chars` `CHARS_BASE` read from the pile | `view` | follows; gx unbuilt (#90) |
+| 713.6 | Melded cards enter as one permanent, back faces up | `gx-core::exec` `MELD` op | `op` | follows; gx unbuilt (#90) |
+| 713.7 | Meld cards on the battlefield cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | deviates: can be turned face down; gx unbuilt (#90) |
+| 713.8 | A melded permanent leaving: one permanent leaves, two cards arrive | `gx-state::zone` `ZoneMove` of a pile | `event` | follows; gx unbuilt (#90) |
+| 713.8a | Owner orders the cards in graveyard or library | `gx-core::control::choose` order decision | `decision` | partial: fixed order; gx unbuilt (#90) |
+| 713.8b | Exiling player orders their stamps | `gx-core::control::choose` stamp order | `decision` | partial: fixed order; gx unbuilt (#90) |
+| 713.8c | Effects that find the new object find both cards | `gx-state::zone` move returns every new ObjRef | `event` | deviates: follows only one; gx unbuilt (#90) |
+| 713.8d | Replacements on the melded permanent's move apply to all | `gx-core::replace` once for the pile | `index` | follows; gx unbuilt (#90) |
 | 713.8e | It counts as one object moving | `gx-core::trigger` event batch counts the pile once | `index` | unknown: not located; gx not-impl: meld not built; no pile event exists |
-| 713.9 | Name choices may name the combined back face | `gx-core::control::choose` name choice offers the melded row's name | `decision` | follows |
+| 713.9 | Name choices may name the combined back face | `gx-core::control::choose` name choice offers the melded row's name | `decision` | follows; gx unbuilt (#90) |
 | 714 | Group title | none | `definition` | none |
 | 714.1, 714.2, 714.2a-714.2c | Substitute cards and what they show; the write-in style now stands for any double-faced or meld card | none: a physical stand-in; the object is the card | `definition` | n/a: physical |
 | 714.3 | The represented card is set aside before the game | none: a physical stand-in | `definition` | n/a: physical |

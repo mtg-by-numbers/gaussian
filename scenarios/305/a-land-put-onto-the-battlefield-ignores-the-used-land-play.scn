@@ -1,0 +1,31 @@
+# Putting a land onto the battlefield is not playing it (CR 305.4): after the
+# turn's land play is used, an effect still puts a second land onto the
+# battlefield, and the count of lands played stays one.
+scenario a-land-put-onto-the-battlefield-ignores-the-used-land-play
+cites 305.4
+source cr-rule 305.4
+seats 2
+def "Moss Plot" land
+def "Rock Shelf" land
+
+[setup]
+card p1 hand "Moss Plot" as @played
+card p1 hand "Rock Shelf" as @put
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @played
+
+[expect]
+lands-played p1 1
+not-playable @put
+
+[actions]
+p1 op MOVE @put battlefield
+
+[expect]
+zone @put battlefield
+lands-played p1 1

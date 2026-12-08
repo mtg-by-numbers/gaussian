@@ -1,0 +1,34 @@
+# A 3/3 attacker is blocked by a 2/2: the blocker is dealt lethal damage in
+# the same instant it deals its own, so the attacker is left with 2 damage
+# marked and the blocker dies (CR 510.2).
+scenario a-blocker-dealt-lethal-damage-still-deals-its-own
+cites 510.2
+source cr-rule 510.2
+seats 2
+format duel
+tag combat
+def "Ridge Brute" creature 3/3
+def "Reed Guard" creature 2/2
+
+[setup]
+card p1 battlefield "Ridge Brute" as @brute
+card p2 battlefield "Reed Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @brute p2
+p1 pass
+p2 pass
+p2 block @guard @brute
+p1 pass-to p1 main2
+
+[expect]
+zone @guard graveyard
+zone @brute battlefield
+damage @brute 2
+life p2 20
+events DamageDealt 2

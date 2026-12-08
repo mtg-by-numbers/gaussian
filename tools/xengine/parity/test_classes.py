@@ -257,6 +257,30 @@ class M2(unittest.TestCase):
                              "m2: 1 compared, 1 identical, 0 first differences with an issue, "
                              "0 unexplained, 1 stalls")
 
+    def test_excluded_games_split_by_their_detail(self):
+        # #3437: an excluded game's cause is its reason and the X record's detail, matched by a
+        # row like a first difference; it stays out of `compared` either way (X7).
+        with tempfile.TemporaryDirectory(dir=HERE) as tmp:
+            games = {
+                "gaussian": [_identical_game(0), _excluded_game(1, "unencodable"),
+                             _excluded_game(2, "chance")],
+                "gorge": [_identical_game(0), _excluded_game(1, "unencodable"),
+                          _excluded_game(2, "chance")],
+            }
+            _dir_traces(tmp, "canon-fixed", games)
+            row = _rows(classes.census([tmp]))[("canon-fixed", "gaussian~gorge")]
+            self.assertEqual(row["excluded_subclasses"],
+                             [{"class": "chance", "fields": "cap", "count": 1},
+                              {"class": "unencodable", "fields": "cap", "count": 1}])
+            known = os.path.join(tmp, "known.tsv")
+            with open(known, "w", encoding="utf-8") as fh:
+                fh.write("unencodable	ca*	#1		gorge	synthetic\n")
+            lines = classes.m2([tmp], known).splitlines()
+            self.assertEqual(lines[0], "m2: 1 compared, 1 identical, 0 first differences with "
+                                       "an issue, 0 unexplained, 0 stalls")
+            self.assertEqual(lines[1:], ["excluded: 1 with an issue, 1 unexplained",
+                                         "   chance:cap 1"])
+
     def test_m2_exit_code_is_zero(self):
         with tempfile.TemporaryDirectory(dir=HERE) as tmp:
             self._run(tmp)
@@ -306,8 +330,9 @@ class KnownFile(unittest.TestCase):
         for row in rows:
             self.assertIn(row["owner"], ("gaussian", "gorge", "adapter"), row)
             self.assertTrue(row["note"].strip(), row)
-            # never a card, person or machine name; only the six columns
-            self.assertEqual(len(row), 6, row)
+            # never a card, person or machine name; only the seven columns, each row with its corpus
+            self.assertEqual(len(row), 7, row)
+            self.assertTrue(row["corpus"], row)
 
     def test_a_bad_line_names_the_line(self):
         with tempfile.TemporaryDirectory(dir=HERE) as tmp:

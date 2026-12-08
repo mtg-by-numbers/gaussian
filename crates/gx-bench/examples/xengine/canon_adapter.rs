@@ -63,6 +63,7 @@ use crate::canon_state::{
 use crate::canon_view::{
     FactsTable, ViewAtArgs, ViewBuffers, ViewError, overlay_controllers, view_at,
 };
+use crate::xe_ops::{self, xe_engine_step};
 
 /// Which canonical policy a parity game runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -372,15 +373,14 @@ fn start_engine<P: Program>(
             format: cfg.format,
         };
         let opts = game::Options { autopay: false };
-        let res = if has_cmd {
-            commander::start_with(&mut cx, &setup, &cmds, opts)
-        } else {
-            game::start_with(&mut cx, &setup, opts)
-        };
-        res.map_err(|e| format!("start: {e:?}"))?;
+        xe_engine_step(|| match has_cmd {
+            true => commander::start_with(&mut cx, &setup, &cmds, opts),
+            false => game::start_with(&mut cx, &setup, opts),
+        })
+        .map_err(|e| format!("start: {e:?}"))?;
     }
     let mut env = Env::new(rng, book, x);
-    step::<NoJournal, (), St, CountingRng>(g, d, &mut (), &mut env)
+    xe_engine_step(|| step::<NoJournal, (), St, CountingRng>(g, d, &mut (), &mut env))
         .map_err(|e| format!("first step: {e:?}"))
 }
 
@@ -419,14 +419,10 @@ impl<P: Program> CanonSession<'_, P> {
         }
         self.native += 1;
         let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
-        apply::<Full, ChanceLog, St, CountingRng>(
-            self.g,
-            self.d,
-            &mut self.out.chance,
-            &mut env,
-            d.tag,
-            idx,
-        )
+        let (g, dv, log) = (&mut *self.g, &mut *self.d, &mut self.out.chance);
+        xe_engine_step(|| {
+            apply::<Full, ChanceLog, St, CountingRng>(g, dv, log, &mut env, d.tag, idx)
+        })
     }
 
     fn keep_all_mulligans(&mut self, mut o: Outcome) -> Result<Outcome, String> {
@@ -676,6 +672,12 @@ impl<P: Program> CanonSession<'_, P> {
                 return o;
             }
             self.refs.sync_created(self.g);
+            if d.kind == DecisionKind::Priority
+                && let Err(e) = xe_ops::at_decision(self.k, &d, (self.g, self.d, self.x), self.book)
+            {
+                self.stop_with(ExceptionClass::Error, &e);
+                return o;
+            }
             if d.topic != Topic::Mana {
                 // XPAY2a: the payment window is over (its cost is paid and
                 // the frame has moved on), so its `M` record closes with the

@@ -2,7 +2,7 @@
 # spec, fixture and both adapters move in one PR. Read by gx-oracle's canon_conformance test (bytes), the xengine
 # example's canon_conformance_tests.rs (gaussian adapter) and gorge-side canon_conformance_test.go (gorge adapter).
 # Columns (tab-separated):
-#   id, kind (PRIORITY MULLIGAN ATTACK BLOCK CHOOSE ORDER ARRANGE DIVISION UNLESS), purpose (0 or a symbolic action),
+#   id, kind (PRIORITY MULLIGAN ATTACK BLOCK CHOOSE ORDER ARRANGE DIVISION UNLESS REPLACE), purpose (0 or a symbolic action),
 #   options (symbolic, ';' between, any order), expected (packed, sorted, 16 hex each, ',' between),
 #   hash (options_hash of expected), gaussian (native listing '<encoder>:DONE|C<n>,...' or '-'),
 #   gorge ('<decision.Kind> [player=P] [min=M] [max=N] : <option kind> [idx= obj= player= amount= attacker= label=Word_with_underscores]; ...'
@@ -28,6 +28,7 @@ trigger-cost-pay	CHOOSE	0	YES; NO	a000000000000000,a100000000000000	65aa243c8024
 spell-pay-as-mode	CHOOSE	0	MODE x=0; MODE x=1	9100000000000000,9100000000000100	3b837bf51a6d8bda	spellpay:C0,C1	modes min=1 max=1 : mode idx=0; mode idx=1	#2568 (MODE 0 pays, MODE 1 declines)
 commander-zone	CHOOSE	0	YES; NO	a000000000000000,a100000000000000	65aa243c802486f2	yesno:C0,C1	commander_zone : command_zone idx=0; leave idx=1	CR 903.9a
 unless	UNLESS	0	PAY; DECLINE	c500000000000000,c600000000000000	cc76df80533aa7ec	-	choose min=1 max=1 : unless idx=0; ordinary idx=1	canon.rs UNLESS (CR 118.12)
+replace-order	REPLACE	0	REPLACE a=0x10 b=1 own=0; REPLACE a=0x11 b=1 own=0	c700100001000001,c700110001000001	03dcaa7f99b0449e	-	replacement player=1 min=1 max=1 : replacement obj=1; replacement obj=2	canon.rs REPLACE (CR 616.1): damage to seat 1 two effects of seat 0 modify; #3464
 discard-pick	CHOOSE	0	PICK a=0x10 own=0; PICK a=0x11 own=0	b000100000000001,b000110000000001	d1709a204c3f18fa	-	choose min=1 max=1 : discard obj=1; discard obj=2	golden/options.tsv
 search-up-to	CHOOSE	0	DONE; PICK a=0x10 own=0; PICK a=0x12 own=0	b000100000000001,b000120000000001,f000000000000000	c7d4564d2c5293df	-	choose min=0 max=2 : search obj=1; search obj=3	golden/options.tsv (PICK, DONE)
 arrange-bottom	ARRANGE	0	TOP a=0x10 own=0; BOTTOM a=0x10 own=0	c000100000000001,c100100000000001	b3b0d6e143bbbc12	-	arrange min=1 max=2 : bottom obj=1; bottom obj=2; bottom obj=3	canon.rs ARRANGE (CR 701.22)

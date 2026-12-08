@@ -384,13 +384,11 @@ impl TraceOut {
 
     pub fn sync_from(&mut self, k: u32, pb: &ProjBuffers) -> u64 {
         let hash = pb.hash_with(self.verbose, &mut self.pbuf);
+        // A permanent a leaver controls but does not own at game over is
+        // written as the store holds it: a game-over projection's object
+        // lists are not compared (gx-oracle `canon`, "Projection"; parity.py
+        // `GAME_OVER_ZONES`), so it excludes no game.
         self.emit_sync_hash(k, hash);
-        if pb.leaver_control > 0 {
-            // CR 800.4a: a permanent the leaver controls but does not own
-            // cannot be resolved from the store, so the comparer excludes
-            // the game rather than reading a guessed controller.
-            self.exception(k, ExceptionClass::Unencodable, "game-over leaver control");
-        }
         hash
     }
 

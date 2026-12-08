@@ -1,4 +1,4 @@
-"""Workflow regression tests for .github/workflows/pins.yml and pages.yml (#1271), and autorebase."""
+"""Workflow regression tests for .github/workflows/pins.yml and pages.yml (#1271)."""
 import pathlib
 import re
 import unittest
@@ -115,6 +115,20 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertNotIn("HEAD^1 HEAD", run)
         self.assertIn("fetch-depth: 0", job)
 
+    def test_pins_parity_ships_its_patch_even_when_it_alerts(self):
+        # #3436: the standing lockstep run publishes the number, then fails on PARITY DROP or STALE.
+        text = PINS_YML.read_text(encoding="utf-8")
+        job = job_block(text, "parity")
+        self.assertIn("if: github.event_name != 'push'", job)
+        run = step_run_block(job, "standing lockstep run")
+        for needle in ("tools/xengine/parity/standing.sh", "pins.py --only-ours", "> parity.patch", 'exit "$rc"'):
+            self.assertIn(needle, run)
+        self.assertLess(run.index("> parity.patch"), run.index('exit "$rc"'))
+        self.assertIn("always() && steps.d.outputs.changed == '1'", job)
+        opener = job_block(text, "open")
+        self.assertIn("parity]", opener)
+        self.assertIn("needs.parity.outputs.changed == '1'", opener)
+
     def test_report_jobs_that_run_tests_fetch_the_card_data_first(self):
         """#463: a clean checkout has no .cards/oracle-grammar, so every data test skips unless fetched."""
         text = (WORKFLOWS / "report.yml").read_text(encoding="utf-8")
@@ -228,32 +242,14 @@ class GateScheduleTests(unittest.TestCase):
         self.assertEqual(text.count('[ -z "$BASE" ] || git fetch -q --depth=1 origin "$BASE"'), 3)
 
 
-class AutorebaseTriggerTests(unittest.TestCase):
+class PullRequestTargetTests(unittest.TestCase):
     """GitHub's default Actions policy blocks pull_request_target on a public repository: every such
-    run of autorebase.yml ended `startup_failure` with no job. The events come by workflow_run instead."""
+    run ended `startup_failure` with no job."""
 
     def test_no_workflow_triggers_on_pull_request_target(self):
         for path in sorted(WORKFLOWS.glob("*.yml")):
             text = "\n".join(l.split("#")[0] for l in path.read_text(encoding="utf-8").splitlines())
             self.assertNotRegex(text, r"\bpull_request_target\b", f"{path.name}: blocked by the default policy")
-
-    def test_the_relay_run_name_is_what_autorebase_parses(self):
-        import sys
-        sys.path.insert(0, str(ROOT / "tools" / "ci"))
-        import autorebase
-        relay = (WORKFLOWS / "autorebase-event.yml").read_text(encoding="utf-8")
-        (name,) = re.findall(r"^run-name:\s*\"(.*)\"\s*$", relay, re.M)
-        for action in ("dequeued", "synchronize"):
-            title = name.replace("${{ github.event.action }}", action).replace("${{ github.event.pull_request.number }}", "42")
-            self.assertTrue(autorebase.EVENT.fullmatch(title), title)
-        self.assertRegex(relay, r"types:\s*\[dequeued, synchronize\]")
-        self.assertRegex(relay, r"(?m)^permissions:\s*\{\}\s*$", "the relay holds no token")
-        run = step_run_block(job_block(relay, "relay"), "relay")
-        self.assertIn('echo "autorebase-event $ACTION #$PR"', run, "a block, so ' #' is not a YAML comment")
-        main = (WORKFLOWS / "autorebase.yml").read_text(encoding="utf-8")
-        self.assertRegex(main, r"workflows:\s*\[autorebase-event\]")
-        self.assertIn("head_repository.full_name == github.repository", main, "a fork's relayed event is ignored")
-        self.assertIn('autorebase.py event "$TITLE"', main)
 
 
 if __name__ == "__main__":

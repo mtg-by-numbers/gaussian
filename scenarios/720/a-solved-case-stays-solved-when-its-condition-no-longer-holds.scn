@@ -1,0 +1,33 @@
+# Once a Case is solved it stays solved until it leaves the battlefield
+# (CR 720.3b). A real Case solved with an empty hand meets a hand of three at
+# the next end step, yet its upkeep trigger again discards and draws two.
+scenario a-solved-case-stays-solved-when-its-condition-no-longer-holds
+cites 720.3b
+source cr-rule 720.3b
+seats 2
+format duel
+tag faces layouts oracle
+def "Cipher Case" oracle 955504bc-050a-42a2-b2e4-ab213183b2be
+
+[setup]
+card p1 battlefield "Cipher Case" as @case
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass-to p1 draw
+
+[expect]
+count p1 hand 3
+count p1 graveyard 0
+
+[actions]
+p1 pass-to p1 end
+p1 pass-to p1 draw
+
+[expect]
+count p1 hand 3
+count p1 graveyard 3

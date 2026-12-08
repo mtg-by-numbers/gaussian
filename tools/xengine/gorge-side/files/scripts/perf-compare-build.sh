@@ -12,7 +12,7 @@
 #   LTO, one codegen unit), after tools/cards/fetch.sh links its card release.
 # - third party (optional; quarantine box only): DIR is a checkout of its repository
 #   (cloned at THIRD_PARTY_REV when absent). The adapter sources
-#   (DIR_GAUSSIAN/tools/xengine/third-party/{xengine,canon_glue,canon_map}.rs) and
+#   (DIR_GAUSSIAN/tools/xengine/third-party/{xengine,canon_glue,canon_map,xe_ops,xe_files}.rs) and
 #   gaussian's crates/gx-oracle/src/{canon,trace}.rs (plus canon/*.rs) are copied in
 #   as an example of its bench crate and built with its own release profile;
 #   --third-party-lto adds a fat-LTO, one-codegen-unit second binary.
@@ -25,7 +25,7 @@
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-THIRD_PARTY_REV=${THIRD_PARTY_REV:-bf480c7c269f840d7e98f2c9ee647dfc342c0f83}
+THIRD_PARTY_REV=${THIRD_PARTY_REV:-7cb9b60159f1350bbd921a1431b0d8ae5be84486}
 RUST_TOOLCHAIN=${RUST_TOOLCHAIN:-1.98.0}
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(nproc)}
 export PATH="$HOME/.cargo/bin:/usr/local/go/bin:$PATH"
@@ -127,8 +127,8 @@ build_gorge() {
 
 build_gaussian() {
 	(cd "$gx" && tools/cards/fetch.sh >/dev/null &&
-		nice -n 19 cargo build --release --locked -p gx-bench --example xengine &&
-		cp target/release/examples/xengine "$out/gaussian-xengine")
+		nice -n 19 cargo build --release --locked -p gx-bench --bin xengine &&
+		cp target/release/xengine "$out/gaussian-xengine")
 }
 
 build_third_party() {
@@ -145,14 +145,14 @@ build_third_party() {
 	local ex_dir="$tp/crates/$THIRD_PARTY_PKG/examples"
 	mkdir -p "$ex_dir/canon"
 	local f
-	for f in xengine.rs canon_glue.rs; do
+	for f in xengine.rs canon_glue.rs xe_ops.rs; do
 		sed "s/third_party_engine/$THIRD_PARTY_CRATE/" "$tp_src/$f" >"$ex_dir/$f"
 		[[ "$(grep -o -F -e "$THIRD_PARTY_CRATE" "$ex_dir/$f" | wc -l)" -eq 1 ]] || {
 			printf 'perf-compare-build: %s must name the engine crate exactly once\n' "$f" >&2
 			exit 2
 		}
 	done
-	cp "$tp_src/canon_map.rs" "$ex_dir/canon_map.rs"
+	cp "$tp_src/canon_map.rs" "$tp_src/xe_files.rs" "$ex_dir/"
 	cp "$oracle_src/canon.rs" "$oracle_src/trace.rs" "$ex_dir/"
 	cp "$oracle_src"/canon/*.rs "$ex_dir/canon/"
 	# Its cards crate overflows rustc's default stack in LLVM; a larger one is needed.

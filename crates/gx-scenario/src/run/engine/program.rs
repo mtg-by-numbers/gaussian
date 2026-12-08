@@ -295,6 +295,12 @@ impl Program for ScenarioProgram {
     fn split_flags(&self, card: u16) -> u8 {
         self.at(card).map_or(0, |r| r.split)
     }
+    fn has_suspend(&self) -> bool {
+        self.rows.iter().any(|r| r.suspend.is_some())
+    }
+    fn suspend(&self, card: u16) -> Option<(u8, Pips)> {
+        self.at(card).and_then(|r| r.suspend)
+    }
     fn has_aftermath(&self) -> bool {
         self.aftermath
     }

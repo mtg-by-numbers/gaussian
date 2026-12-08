@@ -1,0 +1,35 @@
+# The actions taken to pay a cost may be modified by effects, and the cost is
+# still paid (CR 118.11): a creature sacrificed for an altar's cost carries a
+# finality counter, so it is exiled instead of put into the graveyard
+# (CR 122.1h); the sacrifice is paid all the same, and the ability resolves.
+scenario a-sacrifice-exiled-instead-by-a-counter-still-pays
+cites 118.11
+source cr-rule 118.11
+seats 2
+format duel
+tag activate cost replacement counters
+def "Bone Altar" artifact activated {0} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice 1 "creature"
+def "Slate Bulwark" creature 2/4
+
+[setup]
+card p1 battlefield "Bone Altar" as @altar
+card p1 battlefield "Slate Bulwark" as @marked counter finality 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @altar sacrifice @marked
+
+[expect]
+zone @marked exile
+count p1 graveyard 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

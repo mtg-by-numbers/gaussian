@@ -51,8 +51,10 @@ line protocol, plus the differ that drives them in lockstep.
 
 ![The lockstep loop: sync-point hashes, diff of full blobs, re-run](img/12-blob-lockstep.svg)
 
-The `gx-oracle` differ drives gaussian and the three non-family harnesses in
-lockstep and compares only hashes at each sync point. Full blobs are exported
+The parity system that runs today compares canonical decision traces, not blobs; its protocol,
+decisions and numbers are in [Cross-engine parity](#cross-engine-parity), which wins where this
+paragraph differs. The blob loop below is how a confirmed divergence is reduced. The differ drives
+gaussian and the non-family harnesses in lockstep and compares only hashes at each sync point. Full blobs are exported
 only around the first disagreement, and gaussian re-runs from blob k-1 with
 `verify` and the `Full` journal to name the first differing event. A harness
 that cannot import a blob replays from the game's start with the same actions
@@ -411,6 +413,178 @@ differential runs, so it never touches the play budget.
 | A player who has left the game | 800.4a | the seat stays in the blob with the left bit set and no objects; see [multiplayer](13-multiplayer.md) |
 
 </details>
+
+## Cross-engine parity
+
+This section is the parity system as it will stand, and what of it runs today. Where it and the
+blob sections above disagree, this section wins: the comparison runs on canonical decision traces,
+and the blob is the artifact a confirmed divergence is reduced to, not the thing each step compares.
+
+### Where it stands (2026-12-08)
+
+<details>
+<summary>Full numbers: where it stands (2026-12-08), 6 rows</summary>
+
+| Partner | Corpus | Games identical | Decisions matched | Kind |
+|---|---|---|---|---|
+| the sister engine, two seats | `pairs15-120`, `canon-fixed` | 113 of 120 (94.2%); 7 excluded `unencodable` | 10,855 of 11,399 (95.2%) | family: never certifies |
+| the sister engine, two seats | `pairs15-120`, `canon-heuristic` | 110 of 120 (91.7%); 9 excluded, 1 `projection` | 13,527 of 14,355 (94.2%) | family |
+| the sister engine, two seats | `pairs15-120`, `canon-random` | 104 of 120 (86.7%); 15 excluded, 1 `projection` | 15,510 of 16,219 (95.6%) | family |
+| the two Java reference engines | none | not measured: no driver | not measured | non-family |
+| the third-party Rust engine | none | not measured: its adapter does not compile at the engine's current API | not measured | non-family |
+| the engine-neutral compliance suite | none | not measured: no adapter | not applicable | expected outcomes |
+
+</details>
+
+Measured with `tools/xengine/parity/lockstep.py` (gaussian `9f6a467b7`, the sister engine's driver
+at its follower pin). A hand run of 1,000 two-seat games on 2026-12-06 gave 915 identical under
+`canon-fixed`. An outside review this week cited earlier hand runs at 0 of 174 and 191 of 1,000
+identical; those had no pinned corpus, and nothing re-measures them, which is why the corpus run and
+its headline rule below exist. No independent engine
+has yet agreed with gaussian on one game, so no rule is certified A by this route.
+
+### Decisions
+
+<details>
+<summary>Full numbers: decisions, 12 rows</summary>
+
+| # | Decision | Why |
+|---|---|---|
+| X1 | The unit compared is the canonical decision trace (`gx-oracle::canon`, `trace`): a `D` record per posed decision, an `S` projection hash at each sync point, an `E` record per game. The full blob is exported only to reduce a confirmed divergence. | The trace path has produced every number above; the blob differ has produced none. Comparing a projection hash at each sync point catches a state difference one decision after it happens. |
+| X2 | gaussian leads and deals; a partner follows its trace as an answer script, decision by decision, by canonical action code. | gaussian is the engine under test, and its dealer is the only one that writes the shared start file. Either side can lead (both drivers take `--script`), so a leader-only bug shows up by swapping. |
+| X3 | The headline is identical games over the corpus's games, per partner and policy. Exclusions and driver failures count against it; decisions matched is the second number. | A rate over compared games rises when more games are excluded. Over the corpus it can only rise by agreeing more. |
+| X4 | A corpus is a committed file of deck digests, seeds per pair and policies (`tools/xengine/parity/corpus/`). Deck files stay outside the repository; a changed deck is a new corpus name. | Deck files hold card names (rule 8 and the no-names rule); a digest pins the same games without them. |
+| X5 | Payment follows the canonical payment rule (grain rule 2 in `canon.rs`) on both sides: gaussian's autopay, and the follower's `-pay-min`. Payment follow (`M` records) stays a diagnostic. | Which sources pay a cost is a player's choice (CR 601.2g-h). A shared rule removes that noise without hiding a source one engine wrongly offers, which the follow diagnostic's `pay_offer_diff` still reports. |
+| X6 | Randomness travels as explicit results (`R` records for shuffles and bottom orders), never as a shared seed. A game whose chance the leader did not record is excluded as `chance` and counts against the headline. | Generators differ between engines; a seed agrees only within one engine. |
+| X7 | A first difference has one class from a fixed list (below). Every sub-class in a run either matches a row of `known-classes.tsv` with an issue, or is reported as unexplained. A known row that matched nothing in a run is reported stale. A known row never removes a game from the denominator. | Suppression that hides games inflates the number; suppression that never expires hides fixes. |
+| X8 | The sister engine counts as family: its agreement is a regression signal and a triage aid, never certification (the certification row in the decisions table above stands). | The two engines share design lineage, so agreement between them proves little about the rules. |
+| X9 | The two Java reference engines are reached through the sister project's follower drivers, run as unmodified programs over a scenario-window protocol (one JSON line in, one snapshot line out). gaussian lowers its own trace into that protocol. The six placeholder modules in `gx-oracle` (`gorge`, `forge`, `xmage`, `phase`, `differ`, `harness`) are removed until one has code (#3442). | Those drivers already replay windows on those engines at scale; a second exporter of our own would repeat that work. Running a program is not copying its code (rule 8). |
+| X10 | The engine-neutral compliance suite is a fourth partner of a different kind: an oracle with expected outcomes. gaussian gets an adapter for its adapter protocol (v2), the suite stays outside the tree, pinned by commit in `tools/spike/pins.toml`, and the published number is the pass rate over the cases whose cards are all in our compiled census. Its CR ids are translated to our pin (713-733 at its edition are 714-734 at ours). | It checks outcomes, not agreement, so it is independent of any engine's reading. Its cases name real cards, so we run them and copy none (rule 8). |
+| X11 | The third-party Rust engine is one track: its adapter's fixes and the `--ops` and `xe_engine_step` wrappers land first, and it runs only on a quarantine box. | Its adapter does not compile at the engine's current API, and its build runs untrusted code. |
+| X12 | Addendum (#3464): the CR 616.1 choice of which replacement or prevention effect applies next is the contract's `REPLACE` decision (kind 9, action `0xC7`): one option per applicable effect, the effect's source in `a`, the event's affected object or player in `b`, ascending by source, purpose 0, posed again after each application while two or more effects still apply. A decline of an optional effect, a prevention amount split and two effects of one source have no form yet and stop the game `unencodable`; the commander's return stays `YES` / `NO`. | Both engines already pose the choice at the same point and only the contract lacked a form, so both sides stopped there. Naming each effect by its source and the event by what it affects is what both engines can read without the other's internals, and the decider is already the decision's seat. |
+
+</details>
+
+### The decision format
+
+A canonical decision is a seat, a kind, a purpose and a sorted list of `u64` canonical actions; the
+answer is an index into the sorted list, and the trace records both the index and the action. The
+action packs a verb and up to three operands, every object named by a canonical ref: a seat, a dealt
+card by seat and position in the start file, or the n-th object created in play. The full contract
+is the doc comment of `crates/gx-oracle/src/canon.rs`; the grain rules there are each adapter's
+obligations:
+
+- mana abilities are never options; payment follows the canonical payment rule (X5);
+- a decision with one option is elided and counted (decision elision);
+- attackers are posed one creature at a time, blocks as one pick list closed by `DONE`;
+- cast choices follow CR 601.2 order; trigger order is one placement per decision;
+- scry, surveil, damage division and "unless" are sequences of small decisions, never one large list.
+- the order of replacement effects on one event is one `REPLACE` pick per application (X12).
+
+### The lockstep protocol
+
+![The lockstep run: a pinned corpus, gaussian leads, the partner follows the answer script, the comparator classes the first difference, triage sorts it, and the headline counts identical games over the corpus](img/12-parity-lockstep.svg)
+
+1. **Check the corpus.** Every deck's digest must match the corpus file, or the run stops.
+2. **Lead.** gaussian deals each seed, writes the start file, the card facts and its trace.
+3. **Follow.** The partner plays the same start and, at each posed decision, submits the leader's
+   answer by action code. Its lockstep log has one row per decision: `match`, `options` (a different
+   option set; the leader's code still answers), `missing-code`, `no-row`, `leader-extra`.
+4. **Compare.** `parity.py` walks both traces and names each game's first difference, its class
+   and its field, or the reason it is excluded.
+5. **Triage.** Each first difference is matched against `known-classes.tsv`; the rest are unexplained.
+6. **Publish.** `lockstep.py` sums the policy's games into `parity-<policy>.json` and a counts-only
+   `summary.json`; the pins path alone writes it to `docs/hld/spec/parity-latest.json`, which the
+   evidence report on [Compliance](../compliance.md) reads.
+
+The two drivers are separate processes that never talk while a game runs: the script is the leader's
+finished trace. That is lockstep by replay, and it is what makes a run reproducible from its files.
+
+### Normalisation
+
+<details>
+<summary>Full numbers: normalisation, 7 rows</summary>
+
+| What differs between engines | Rule |
+|---|---|
+| object names and ids | canonical refs; unordered zones sorted, ordered zones kept |
+| which sources pay a cost | the canonical payment rule on both sides (X5) |
+| decisions one engine never asks | one-option decisions elided on both sides, and counted |
+| the order of an each-player choice | APNAP from the active player (CR 101.4) on both sides |
+| shuffles and random orders | explicit results the follower replays (X6) |
+| where objects went after the game ended | not compared at a game-over sync point |
+| a power or toughness at gaussian's `i16` bound | the game is excluded as `i16-bound` |
+
+</details>
+
+### Divergence classes and triage
+
+<details>
+<summary>Full numbers: divergence classes and triage, 9 rows</summary>
+
+| Class | Means | First look |
+|---|---|---|
+| `start` | the first projection differs | the deal or the start-file reader |
+| `sequence` | a different decision kind, seat or purpose at the same place | which engine asks what, and in which order |
+| `options` | the same decision, a different option set | a legality rule: who may cast, target or activate what |
+| `policy` | same options and view, different answer | the policy copies (a bug in a driver, not an engine) |
+| `projection` | same decisions, a different state hash | the rule that changed the differing field |
+| `botview` | the bot's input differs | a characteristic or a combat flag |
+| `payment` | only tapped flags or the pool differ | the payment rule; in a followed pair, a driver defect |
+| `follow` | the follower could not take the leader's payment step | an offered-source rule (CR 302.6, 106.6) |
+| `terminal` | the end record differs, or one trace stops early | the game-end rules |
+
+</details>
+
+Exclusions (`chance`, `stall`, `unencodable`, `refused`, `error`, `panic`, `missing`, `i16-bound`,
+`driver-failed`) are counted by reason and stay in the denominator.
+
+Triage, for every unexplained sub-class, most frequent first: re-run the pair with `--trace-verbose`;
+read the differing fields; decide whose reading of the cited rule is wrong. A gaussian bug gets a
+scenario that fails on it; a partner bug or a driver defect gets an issue and a `known-classes.tsv`
+row naming it (`owner` is `gaussian`, `gorge` or `adapter`). The row goes when the issue closes, and a
+row that matched nothing prints stale.
+
+### What we borrow from the sister engine, and why
+
+<details>
+<summary>Full numbers: what we borrow from the sister engine, and why, 9 rows</summary>
+
+| Its mechanism | Ours | Why |
+|---|---|---|
+| sorted `u64` option codes, answered by code not index | the canonical action (built) | option order never matters |
+| one decision kind per small choice; multi-picks as single picks closed by `DONE` | grain rules (built) | engines split choices differently |
+| autopay surface: mana taps are never options | grain rule 1 (built) | payment is not a rules question |
+| shuffles and chance recorded and forced on replay | `R` records (built) | generators differ |
+| a self-check that replays the lowered scenario in the leader first | lowering self-check (X9 track) | a lowering bug must never read as an engine bug |
+| first-match classes that put harness causes before rules causes | the class table and `owner` column | only an engine difference is a lead |
+| suppression that fails when stale; a cordon released by clean probes | stale known rows (X7) | suppression must expire |
+| a committed slice run on every merge batch | the standing corpus run | a number that is not re-measured drifts |
+| per-ability ledger buckets: agreeing, diagnosed, no evidence | the CR ledger's `cert` column | coverage, not one rate |
+
+</details>
+
+We take the ideas and write our own code; nothing is copied from its tree (rule 8).
+
+### Phased plan
+
+Each phase ends in a measured number, published the way X3 says.
+
+<details>
+<summary>Full numbers: phased plan, 7 rows</summary>
+
+| Phase | Ends with |
+|---|---|
+| P1 one-command lockstep run on a fixed corpus (#3435) | `pairs15-120` against the sister engine: 113 of 120 (`canon-fixed`), measured |
+| P2 the standing run publishes it, with stale-row triage (#3436, #3437) | `parity-latest.json` carries the corpus number on a date; target 118 of 120 `canon-fixed` |
+| P3 the compliance-suite adapter (#3438) | the pass rate over the census-compatible cases (8,596 at its pin) |
+| P4 a four-seat corpus (#3439) | a pod corpus number against the sister engine |
+| P5 window lowering to the Java reference engines' followers (#3440) | windows agreeing with each Java engine on `pairs15-120`, first non-family lockstep number |
+| P6 the third-party engine's adapter (#3441) | matched games out of 200 on its two decks |
+| P7 certification | CR ids certified A in the ledger from P5 and P6 |
+
+</details>
+
 
 ## How the reference engines do it
 

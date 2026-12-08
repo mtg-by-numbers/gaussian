@@ -1,0 +1,29 @@
+# When the monarch leaves the game, the active seat becomes the monarch at
+# the same time (CR 726.4). Here the monarch leaves by losing at zero life, a
+# state-based action, on another seat's turn: the crown goes to the active
+# seat, not to the seat after the leaver.
+scenario a-monarch-who-loses-at-zero-life-hands-the-crown-to-the-active-seat
+cites 726.4
+source cr-rule 726.4
+seats 4
+format duel
+tag status multiplayer leave
+
+[setup]
+monarch p3
+life p3 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p3 1
+p1 pass
+
+[expect]
+lost p3
+monarch p1
+not-designated p3 monarch

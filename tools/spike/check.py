@@ -7,7 +7,8 @@
 2. Every link into a reference engine's GitHub uses the pinned sha.
 3. Every hld/ core topic has at least three Mermaid blocks or hand-drawn SVG figures; every rules doc with
    a "## Mechanism" section has at least one (an `![](img/...svg)` figure counts).
-4. Scope words that must not appear (rule 9).
+4. (removed) The scope-words check read a gitignored local list that CI never had, so it passed
+   without checking; a check that finds no input must fail, so it is gone (#3487).
 5. docs/hld/spec/ matches 03 and the glossary (spec_check.py).
 6. Doc sizes (store, derived, Scratch, fork, S, frames) match the layout TOMLs and the
    size test (numbers_check.py).
@@ -24,6 +25,8 @@
    none for a directory without (repo_map.py, #2685). Fails.
 11. A rules page's stated gorge verdict counts, its status figures' alt text and their SVG titles equal the
    counts over its rule map (tools/site/rule_status.py; tools/site/rule-status-allow.txt only shrinks). Fails.
+12. A rule-map row's gx tail matches the corpus (tools/spike/gx_claims.py): a row that says gx follows has a
+   citing scenario for every id, and a row with an open id has a gx tail. Fails.
 
   python3 tools/spike/check.py            # all docs
   python3 tools/spike/check.py 613 702    # only report ids of these groups
@@ -37,9 +40,6 @@ ORDER = [l.strip() for l in open(os.path.join(ROOT, "tools/spike/cr-ids.txt")) i
 P = tomllib.load(open(os.path.join(ROOT, "tools/spike/pins.toml"), "rb"))
 POS = {r: i for i, r in enumerate(ORDER)}
 TOK = re.compile(r"\d{3}(?:\.\d+[a-z]?)?")
-_SCOPE_FILE = os.path.join(ROOT, ".spike/scope-words.txt")  # local, gitignored: phrases rule 9 keeps out
-_SCOPE_WORDS = [w.strip() for w in open(_SCOPE_FILE)] if os.path.exists(_SCOPE_FILE) else []
-SCOPE = re.compile(r"\b(" + "|".join(w for w in _SCOPE_WORDS if w) + r")\b", re.I) if _SCOPE_WORDS else re.compile(r"(?!x)x")
 
 
 def ids_in(cell):
@@ -61,6 +61,14 @@ def ids_in(cell):
         elif part:
             out.append(("bad", part))
     return out
+
+
+def glob_files(pattern, root=None):
+    """(sorted paths, failures) for a glob under root. A glob that matches nothing is a failure:
+    the check over it would pass on no input (slip rule R9)."""
+    root = ROOT if root is None else root
+    paths = sorted(glob.glob(os.path.join(root, pattern), recursive=True))
+    return paths, ([] if paths else [f"{pattern}: matches no files, so the check over it ran on nothing"])
 
 
 def rule_maps(path):
@@ -116,8 +124,9 @@ CR_REVIEWED_IDS = {"718", "724.5", "725.1a", "726", "727", "728", "728.6", "730"
 
 def cr_cites():
     """(failures, renumbered-group cites) for CR ids cited in crates/**/*.rs."""
-    fails, old, seen = [], [], set()
-    for path in sorted(glob.glob(os.path.join(ROOT, "crates/**/*.rs"), recursive=True)):
+    old, seen = [], set()
+    paths, fails = glob_files("crates/**/*.rs")
+    for path in paths:
         rel = os.path.relpath(path, ROOT)
         for n, line in enumerate(open(path, encoding="utf-8"), 1):
             for m in CR_CITE.finditer(line):
@@ -147,11 +156,13 @@ def doc_cite_problems(texts):
 
 def doc_cites():
     """doc_cite_problems over docs/hld/**/*.md and docs/rules/**/*.md."""
-    texts = {}
+    texts, fails = {}, []
     for sub in ("hld", "rules"):
-        for path in glob.glob(os.path.join(ROOT, "docs", sub, "**", "*.md"), recursive=True):
+        paths, empty = glob_files(f"docs/{sub}/**/*.md")
+        fails += empty
+        for path in paths:
             texts[os.path.relpath(path, ROOT)] = open(path, encoding="utf-8").read()
-    return doc_cite_problems(texts)
+    return fails + doc_cite_problems(texts)
 
 
 def main():
@@ -159,7 +170,9 @@ def main():
     fails, warns = [], []
     seen = {}
     mods = module_map()
-    for path in sorted(glob.glob(os.path.join(ROOT, "docs/rules/*.md"))):
+    rule_pages, empty = glob_files("docs/rules/*.md")
+    fails += empty
+    for path in rule_pages:
         rel = os.path.relpath(path, ROOT)
         for line_no, line in enumerate(open(path), 1):
             if line.startswith("| ") and re.match(r"\| *`?\d{3}", line):
@@ -182,7 +195,9 @@ def main():
     for g, rs in groups.items():
         fails.append(f"group {g}: {len(rs)} ids without a home (first: {', '.join(rs[:6])})")
     pinned = {P[k]["url"].split("github.com/")[1]: P[k]["sha"] for k in P if "url" in P[k] and "github.com" in P[k]["url"]}
-    for path in sorted(glob.glob(os.path.join(ROOT, "docs/**/*.md"), recursive=True)):
+    doc_pages, empty = glob_files("docs/**/*.md")
+    fails += empty
+    for path in doc_pages:
         rel = os.path.relpath(path, ROOT)
         text = open(path).read()
         for m in re.finditer(r"https://github\.com/([^/\s]+/[^/\s]+)/blob/([0-9a-f]+)/", text):
@@ -207,10 +222,8 @@ def main():
                     words = len(re.sub(r"<br/>", " ", lab).split())
                     if words > 6:
                         warns.append(f"{rel}: diagram label of {words} words (rule 2): {lab.strip()[:60]!r}")
-        for m in SCOPE.finditer(text):
-            fails.append(f"{rel}: out-of-scope word {m.group(0)!r} (rule 9)")
     total = len(ORDER)
-    for path in sorted(glob.glob(os.path.join(ROOT, "docs/rules/*.md"))):
+    for path in rule_pages:
         for line_no, line in enumerate(open(path), 1):
             if line.startswith("| ") and "`out-of-scope`" in line:
                 fails.append(f"{os.path.relpath(path, ROOT)}:{line_no}: `out-of-scope` is gone (D23): use `deferred` with a landing in hld/15")
@@ -266,6 +279,11 @@ def main():
     # 11. A rules page's stated verdict counts equal its rule map's (tools/site/rule_status.py).
     import rule_status
     for f in rule_status.check(ROOT):
+        fails.append(f)
+        print("  " + f)
+    # 12. Each rule-map row's gx claim is backed by a citing scenario (tools/spike/gx_claims.py).
+    import gx_claims
+    for f in gx_claims.check(ROOT):
         fails.append(f)
         print("  " + f)
     if "--labels" in sys.argv:

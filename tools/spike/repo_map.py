@@ -66,8 +66,7 @@ def check(root=ROOT):
     try:
         files = subprocess.run(["git", "-C", root, "ls-files"], check=True, capture_output=True, text=True).stdout.split("\n")
     except (OSError, subprocess.CalledProcessError):
-        print("  repo-map: skipped (git ls-files unavailable)")
-        return []
+        return [f"{MAP}: git ls-files failed, so the tracked directories cannot be read (run from a git checkout)"]
     try:
         with open(os.path.join(root, MAP), encoding="utf-8") as f:
             text = f.read()

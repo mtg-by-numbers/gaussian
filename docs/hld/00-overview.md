@@ -151,9 +151,8 @@ not listed here does not exist.
 | `gx-infer` | `model`, `fixed`, `net`, `file`, `kit`, `tool`, `mlp` | the `Model` trait a net implements and its integer softmax; the `gxnet/2` net file, its header's encoder resolve and the one loader; the model kit a net passes before a search loads it; `mlp/1`, the exact integer model over `rows/2` ([22](22-encoders.md)) | `decision`, `check` |
 | `gx-simd` | `level`, `scalar`, `elem`, `gemm`, `f32`, `x86` | integer and f32 kernels under a detected dispatch level; each kernel has a scalar twin it equals bit for bit, and `x86` (AVX2, AVX-512 VNNI) is the one module allowed `unsafe` | `check` |
 | `gx-train` | `layer`, `param`, `quant`, `input`, `net`, `optim`, `batch`, `export`, `init`, `corpus`, `fit` | the native trainer: `mlp/1`'s float twin, its optimiser and batch step, export to a `gxnet/2` file the model kit accepts, and fit from a `gxtrain/1` corpus | `check` |
-| `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
-| | `canon`, `trace` | the canonical decision vocabulary and the parity trace ([26](26-policies.md)) | `check` |
-| | `harness` | the process protocol the four harnesses share | `check` |
+| `gx-oracle` | `canon`, `trace` | the canonical decision vocabulary and the parity trace that every cross-engine run compares ([12](12-state-blob.md#cross-engine-parity), [26](26-policies.md)) | `check` |
+| | `gorge`, `forge`, `xmage`, `phase`, `differ`, `harness` | placeholders with no code, to be removed (decision X9 in [12](12-state-blob.md#cross-engine-parity)); the Java reference engines are reached through window followers | `check` |
 | `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); a native bot seat (`native-<baseline>`) answered in process from the seat view through `gx_policy::answer`; a hosted search seat (`search[k=v;...]`) whose tree walks with `hbot` and the program's card facts (D26) | `decision` |
 | | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |
 | | `form` | proposed, not built: the codec from a decision contract answer to core steps under one undo mark, with refusal reasons ([27](27-decision-api.md)) | `decision` |

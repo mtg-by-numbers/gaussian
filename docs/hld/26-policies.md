@@ -191,11 +191,12 @@ action:  63..56   55..40   39..24   23..8    7..4         3..0
 | `ASSIGN` | `0xC4` | `b` recipient of one point | `DIVISION` |
 | `PAY` | `0xC5` | none | `UNLESS` |
 | `DECLINE` | `0xC6` | none | `UNLESS` |
+| `REPLACE` | `0xC7` | `a` the effect's source, `b` the affected object or player | `REPLACE` |
 | `DONE` | `0xF0` | none: stop picking | `CHOOSE` |
 
 </details>
 
-The kinds, by byte: `PRIORITY` 0, `MULLIGAN` 1, `ATTACK` 2 and `BLOCK` 3 (one creature per decision, ascending ref, grain rule 4), `CHOOSE` 4 (one pick; `DONE` once the minimum is met), `ORDER` 5 (one trigger placement), `ARRANGE` 6, `DIVISION` 7 (one point of damage) and `UNLESS` 8.
+The kinds, by byte: `PRIORITY` 0, `MULLIGAN` 1, `ATTACK` 2 and `BLOCK` 3 (one creature per decision, ascending ref, grain rule 4), `CHOOSE` 4 (one pick; `DONE` once the minimum is met), `ORDER` 5 (one trigger placement), `ARRANGE` 6, `DIVISION` 7 (one point of damage), `UNLESS` 8 and `REPLACE` 9 (one replacement effect applied, CR 616.1; [12](12-state-blob.md) X12).
 
 ### Refs, sequences and the projection
 
@@ -210,7 +211,7 @@ At each sync point the projection (`S`) hashes, in little-endian bytes with a `u
 Each row is one normalisation: the native question each engine asks, and the one canonical form both adapters write. A row here has a fixture row in `decisions.tsv` (its id in the last column).
 
 <details>
-<summary>Full numbers: question shapes and their canonical forms, 21 rows</summary>
+<summary>Full numbers: question shapes and their canonical forms, 22 rows</summary>
 
 | Question | gaussian asks | gorge asks | Canonical form | Fixture |
 |---|---|---|---|---|
@@ -227,6 +228,7 @@ Each row is one normalisation: the native question each engine asks, and the one
 | ward (CR 702.21a) | a `PAY` choose with the `UNLESS` bit | an `unless_pay` modes ask with no source | `UNLESS`: `PAY` / `DECLINE`, purpose 0 | `ward-unless` |
 | an ability's "unless they pay" (CR 118.12), e.g. "loses 5 life unless they discard a card" | a `PAY` choose with the `UNLESS` bit | an `unless_pay` modes ask naming its source, its ability not switched (no `UnlessSwitched$`) | `UNLESS`: `PAY` / `DECLINE`, purpose 0; a switched ask ("you may pay; if you do") stays the `MODE 0` / `1` pair | `unless-ordinary-ability` |
 | a cast from another zone by permission (CR 601.3, 702.34a) | a cast whose mode is flashback, a graveyard, exile or library-top permission | a cast with no alternative cost | `CAST` with `x` = face, never the permission | `priority-permission-casts` |
+| which replacement effect applies next (CR 616.1) | a replacement choose, one code per candidate entry | a `replacement` ask, one option per effect's source | `REPLACE` per effect: source in `a`, affected in `b`, purpose 0 | `replace-order` |
 | commander to the command zone (CR 903.9a) | a state-based or replacement YES / NO | `command_zone` / `leave` | `YES` / `NO` | `commander-zone` |
 | choose cards (discard, search, sacrifice) | object picks | a pick list | `PICK` per card, `DONE` once the minimum is met | `discard-pick`, `search-up-to` |
 | scry, surveil | one arrange ask | one arrange ask with piles | `ARRANGE`: destinations, then the kept order | `arrange-*` |

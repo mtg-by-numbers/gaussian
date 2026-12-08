@@ -1,0 +1,29 @@
+# Regeneration replaces a destruction (CR 614.8): the creature is tapped and
+# stays on the battlefield as the same object, so it never dies and a watcher
+# of another creature dying does not trigger.
+scenario a-regenerated-creature-never-leaves-the-battlefield
+cites 614.8
+source cr-rule 614.8
+seats 2
+def "Bleeding Hound" creature 1/1 triggered dies another "GAIN_LIFE ctx.controller, #1; RET"
+def "Moss Cub" creature 2/2
+
+[setup]
+card p1 battlefield "Bleeding Hound" as @hound
+card p2 battlefield "Moss Cub" as @cub
+regen @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @cub
+p1 pass
+
+[expect]
+live @cub
+zone @cub battlefield
+tapped @cub
+count p1 stack 0
+life p1 20

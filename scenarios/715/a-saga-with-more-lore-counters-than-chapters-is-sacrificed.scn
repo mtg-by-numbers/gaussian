@@ -1,0 +1,35 @@
+# The Saga check is "greater than or equal to" its final chapter number
+# (CR 715.4). A two-chapter Saga at one lore counter gets two more: chapter II
+# triggers once, and after it resolves the Saga, now with three lore counters,
+# one more than its final chapter number, is sacrificed.
+scenario a-saga-with-more-lore-counters-than-chapters-is-sacrificed
+cites 715.4
+source cr-rule 715.4
+seats 2
+format duel
+tag layouts saga
+def "Brief Annal" enchantment subtype Saga cost {1}{W} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Brief Annal" as @saga counter lore 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 2
+
+[expect]
+counter @saga lore 3
+events TriggerPend 1
+zone @saga battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 stack 0
+zone @saga graveyard

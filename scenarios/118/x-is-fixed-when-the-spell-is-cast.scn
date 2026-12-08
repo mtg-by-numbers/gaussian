@@ -1,0 +1,40 @@
+# X in a cost is announced as the spell is cast (CR 118.4, 107.3): the
+# announced X is paid with the rest of the cost, and mana added afterwards,
+# while the spell waits on the stack, does not change it.
+scenario x-is-fixed-when-the-spell-is-cast
+cites 118.4
+source cr-rule 118.4
+seats 2
+format duel
+tag cast x mana
+def "Verdant Surge" sorcery cost {G} x does "GAIN_LIFE ctx.controller, ctx.x; RET"
+def "Moss Pebble" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 hand "Verdant Surge" as @surge
+card p1 battlefield "Moss Pebble" as @pebble
+mana p1 {G}{1}{1}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge x 2
+
+[expect]
+zone @surge stack
+pool p1 2
+
+[actions]
+p1 activate @pebble
+
+[expect]
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
