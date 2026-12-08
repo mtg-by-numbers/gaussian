@@ -129,6 +129,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Suspend(..) => None, // 702.62a: time counters and the cost
         // Rules chunk r29: bestow arrives as a `Mechanic` node with its cost.
         K::Bestow(_) => None, // 702.103a: the bestow mana cost
+        // CR 702.61: split second arrives as a `Mechanic` node (`gx-front::lower::mech`).
+        K::SplitSecond => None, // 702.61a
     }
 }
 

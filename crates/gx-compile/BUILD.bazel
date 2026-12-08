@@ -58,6 +58,7 @@ gx_tests(
         "saga_rows",
         "split_mech_rows",
         "split_rows",
+        "split_second",
         "support_rows",
     ],
     census_data = [
@@ -73,6 +74,7 @@ gx_tests(
         "kicked_target_real",
         "split_mech_rows",
         "split_rows",
+        "split_second",
         "kicker_cost",
         "kw3_mechanics",
         "kw4_mechanics",

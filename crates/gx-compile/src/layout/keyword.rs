@@ -33,6 +33,7 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         K::Exalted => kw::EXALTED,
         K::Flanking => kw::FLANKING,
         K::Phasing => kw::PHASING,
+        K::SplitSecond => kw::SPLIT_SECOND,
         k => crate::mech::bit(k),
     }
 }

@@ -60,7 +60,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 25] = [
+pub const MECHANICS: [&str; 26] = [
     renown::NAME,
     "Outlast",
     "Fortify",
@@ -86,6 +86,7 @@ pub const MECHANICS: [&str; 25] = [
     "Phasing",
     "Decayed",
     "Dethrone",
+    "SplitSecond",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -525,6 +526,9 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Dethrone" => unit_keyword(x, Keyword::Dethrone, &refused),
         // CR 702.26: phasing.
         "Phasing" => unit_keyword(x, Keyword::Phasing, &refused),
+        // CR 702.61a: split second (a second instance is dropped as redundant,
+        // CR 702.61c, by `dedup::keyword_redundant`).
+        "SplitSecond" => unit_keyword(x, Keyword::SplitSecond, &refused),
         // CR 702.147a: decayed (a second instance is dropped as redundant by
         // `dedup::keyword_redundant`; 702.147 has no instances rule).
         "Decayed" => unit_keyword(x, Keyword::Decayed, &refused),
