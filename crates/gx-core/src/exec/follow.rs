@@ -374,7 +374,10 @@ impl Exec<'_> {
             }
             // A token creation or stack copy the `Replace` frame finished
             // (CR 111.1, 400.7, 707.10, 707.10c, 616.1; `faces::restart_copy`).
-            Opcode::CreateToken | Opcode::CreateTokenCopy | Opcode::CopyStackObject
+            Opcode::CreateToken
+            | Opcode::CreateTokenCopy
+            | Opcode::CreateTokenCopyTapped
+            | Opcode::CopyStackObject
                 if self.aux != 0 =>
             {
                 return self.restart_copy(g, a, pc);
