@@ -82,6 +82,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let mut alt = Alts::new();
     // `try_ready` by `{T}` part: untapped-only and not.
     let mut ok: [Option<bool>; 2] = [None; 2];
+    let mut saw = false;
     for i in 0..MAX_ABILITIES {
         if want & (1 << i) == 0 {
             continue;
@@ -90,7 +91,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
             break;
         };
-        if !super::coupled::free_or_note(cx, slot, &ab) || !ab.mana || lost_ab(lost, slot, &ab) {
+        if !ab.mana || lost_ab(lost, slot, &ab) || !super::coupled::free_or_mark(&ab, &mut saw) {
             continue;
         }
         let k = usize::from(ab.tap);
@@ -136,6 +137,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             _ => alt.note(cx, seat, &ab, chosen),
         }
     }
+    super::coupled::note(cx, slot, first.is_none() && saw);
     Ok(first.map(|f| (f, first_idx, n, alt)))
 }
 
