@@ -23,7 +23,7 @@ pub mod kw4;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 8] = [
+pub const MECHANICS: [&str; 9] = [
     "BattleCry",
     "ForMirrodin",
     "JobSelect",
@@ -32,6 +32,7 @@ pub const MECHANICS: [&str; 8] = [
     "Bushido",
     "Riot",
     "Cascade",
+    "Bloodthirst",
 ];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
@@ -62,6 +63,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Bushido" => Err(refused()),
         // CR 702.136a: the face's own entry with the riot choice.
         "Riot" => return riot::mechanic(name, x),
+        // CR 702.54a: the face's own entry with a conditional counter amount.
+        "Bloodthirst" => return bloodthirst::mechanic(name, x),
         "Fabricate" if plain => amount(x).map(fabricate).ok_or_else(refused),
         "Mentor" if unit => Ok(mentor()),
         // CR 702.91a: each instance is its own triggered ability (702.91b).
@@ -277,5 +280,6 @@ fn on_battlefield() -> Cond {
 }
 
 pub mod bestow;
+pub mod bloodthirst;
 pub mod bushido;
 pub mod riot;
