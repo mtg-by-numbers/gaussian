@@ -49,27 +49,116 @@ pub const EXP2: [u32; 256] = {
 
 /// The weight of a logit `q` steps under the largest: `EXP2` at the
 /// fraction, shifted down by whole doublings (0 past 16).
-fn weight(q: i64, shift: u8) -> i64 {
+#[inline]
+fn weight_u32(q: i64, shift: u8) -> u32 {
     let t = (q << 8) >> shift;
-    let whole = t >> 8;
-    if whole > 16 {
+    if t >= (17 << 8) {
         return 0;
     }
-    i64::from(EXP2[(t & 255) as usize] >> whole)
+    EXP2[(t & 255) as usize] >> (t >> 8)
 }
 
-/// Fast stack-allocated path for `x.len() <= N`: computes weights once, uses a
-/// single reciprocal multiplication per call instead of `2 * n` divisions, and
-/// packs `(remainder, index)` into a single `u64` sort key (bit-exact with the
-/// reference largest-remainder tie-breaker).
+#[inline]
+fn weight(q: i64, shift: u8) -> i64 {
+    i64::from(weight_u32(q, shift))
+}
+
+/// Breaks ties inside the single split bucket when `1 < rem < bucket_count`.
+#[inline(never)]
+fn finish_split_bucket<const N: usize>(
+    rems: &[u32],
+    out: &mut [i32],
+    sh: u32,
+    b_split: u32,
+    total_m1: u64,
+    rem: usize,
+) {
+    let mut keys = [0u64; N];
+    let mut k = 0usize;
+    for (i, &r) in rems.iter().enumerate() {
+        if r > 0 {
+            let b = r >> sh;
+            if b > b_split {
+                out[i] += 1;
+            } else if b == b_split {
+                keys[k] = ((total_m1 - u64::from(r)) << 16) | (i as u64);
+                k += 1;
+            }
+        }
+    }
+    let (top, nth, _) = keys[..k].select_nth_unstable(rem - 1);
+    for &key in top.iter() {
+        out[(key & 0xFFFF) as usize] += 1;
+    }
+    out[(*nth & 0xFFFF) as usize] += 1;
+}
+
+/// Distributes the remaining `need` units across the largest remainders using
+/// the 64-bucket histogram `hist`.
+#[inline(always)]
+fn distribute_remainders<const N: usize>(
+    rems: &[u32],
+    hist: &[u16; 64],
+    out: &mut [i32],
+    sh: u32,
+    total_m1: u64,
+    need: usize,
+) {
+    // `sum_{r > 0} r == need * total` with each `r < total` implies `n_pos > need`,
+    // so zero-remainder entries can never win and the split bucket always exists.
+    let mut above = 0usize;
+    let mut b_split = 0u32;
+    let mut b_count = 0usize;
+    for b in (0..64).rev() {
+        let c = usize::from(hist[b]);
+        if above + c >= need {
+            b_split = b as u32;
+            b_count = c;
+            break;
+        }
+        above += c;
+    }
+    let rem = need - above;
+    if rem == b_count {
+        for (i, &r) in rems.iter().enumerate() {
+            if r > 0 && (r >> sh) >= b_split {
+                out[i] += 1;
+            }
+        }
+        return;
+    }
+    if rem == 1 {
+        let mut best_key = u64::MAX;
+        for (i, &r) in rems.iter().enumerate() {
+            if r > 0 {
+                let b = r >> sh;
+                if b > b_split {
+                    out[i] += 1;
+                } else if b == b_split {
+                    let key = ((total_m1 - u64::from(r)) << 16) | (i as u64);
+                    if key < best_key {
+                        best_key = key;
+                    }
+                }
+            }
+        }
+        out[(best_key & 0xFFFF) as usize] += 1;
+        return;
+    }
+    finish_split_bucket::<N>(rems, out, sh, b_split, total_m1, rem);
+}
+
+/// Fast stack-allocated path for `x.len() <= N`: computes weights directly into
+/// `out`, uses a single Q63 reciprocal multiplication per call instead of
+/// `2 * n` divisions, and partitions positive remainders with a 64-bucket
+/// radix histogram so only the single split bucket (if any) needs selection.
 #[inline]
 fn softmax_stack<const N: usize>(x: &[i32], max: i32, shift: u8, out: &mut [i32]) {
     let n = x.len();
-    let mut ws = [0u32; N];
     let mut total = 0u64;
-    for (dst, &v) in ws[..n].iter_mut().zip(x) {
-        let w = weight(i64::from(max) - i64::from(v), shift) as u32;
-        *dst = w;
+    for (dst, &v) in out[..n].iter_mut().zip(x) {
+        let w = weight_u32(i64::from(max) - i64::from(v), shift);
+        *dst = w as i32;
         total += u64::from(w);
     }
     let pot = POT as u64;
@@ -77,13 +166,15 @@ fn softmax_stack<const N: usize>(x: &[i32], max: i32, shift: u8, out: &mut [i32]
     // reciprocal gives `q` within 1 of exact `num / total`.
     let inv = (1u64 << 63) / total;
     let total_m1 = total - 1;
-    let mut keys = [0u64; N];
+    // `total >= 65_536`, so `bits = 64 - leading_zeros` is in `17..=26` and
+    // `sh = bits - 6` maps every `r < total` into `0..64`.
+    let sh = (64 - total.leading_zeros()) - 6;
+    let mut hist = [0u16; 64];
+    let mut rems = [0u32; N];
     let mut given = 0u64;
     for i in 0..n {
-        let w = u64::from(ws[i]);
+        let w = out[i] as u64;
         if w == 0 {
-            out[i] = 0;
-            keys[i] = (total_m1 << 16) | (i as u64);
             continue;
         }
         let num = w * pot;
@@ -95,23 +186,15 @@ fn softmax_stack<const N: usize>(x: &[i32], max: i32, shift: u8, out: &mut [i32]
         }
         out[i] = q as i32;
         given += q;
-        // Smaller key wins: larger remainder first, then smaller index.
-        keys[i] = ((total_m1 - r) << 16) | (i as u64);
+        if r > 0 {
+            rems[i] = r as u32;
+            hist[(r >> sh) as usize] += 1;
+        }
     }
     let need = (pot - given) as usize;
-    if need == 0 {
-        return;
+    if need > 0 {
+        distribute_remainders::<N>(&rems[..n], &hist, out, sh, total_m1, need);
     }
-    if need == 1 {
-        let best = keys[..n].iter().copied().min().unwrap_or(0);
-        out[(best & 0xFFFF) as usize] += 1;
-        return;
-    }
-    let (top, nth, _) = keys[..n].select_nth_unstable(need - 1);
-    for &k in top.iter() {
-        out[(k & 0xFFFF) as usize] += 1;
-    }
-    out[(*nth & 0xFFFF) as usize] += 1;
 }
 
 /// Shares of [`POT`] in proportion to `2^((x[i] - max) / 2^shift)`: each the
