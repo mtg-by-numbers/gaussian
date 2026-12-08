@@ -22,7 +22,7 @@ fn facts(fx: &roots::Fixture) -> CardFacts {
 }
 
 #[test]
-fn hbot_walk_is_deterministic_and_allocation_free() {
+fn hbot_walk_is_deterministic_and_allocation_free_shard_e() {
     let _g = super::GATE.write().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
