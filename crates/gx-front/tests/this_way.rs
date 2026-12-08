@@ -286,3 +286,35 @@ fn a_move_to_the_battlefield_stays_refused() {
     let why = r.expect_err("a return to the battlefield is not a Before move");
     assert!(why.iter().any(|w| w == "shape:this way source"), "{why:?}");
 }
+
+/// `CountObjects` over `Transition { After, result }`: "for each card exiled this way".
+fn transition_after(result: u32) -> String {
+    transition(result).replace("Before", "After")
+}
+
+/// CR 608.2c, 400.7j: a count of what a move made, in the "after" phase,
+/// reads the same set as the "before" count; a property of the moved object
+/// in that phase is the new object's (not the last-known one the set form
+/// captures), so it keeps the refusal.
+#[test]
+fn a_move_after_count_lowers_and_an_after_property_refuses() {
+    for dest in [EXILE, HAND] {
+        let card = targeting(&[&move_target(dest), &tokens(&transition_after(0))]);
+        let Some(r) = judge_card(&card) else {
+            return;
+        };
+        let l = r.expect("the count of what the move made lowers");
+        assert!(shown(&l).contains("Moved(0)"), "{}", shown(&l));
+    }
+    let after = that_one(0, 0).replace("Before", "After");
+    let card = targeting(&[&move_target(EXILE), &gain_equal("Power", &after)]);
+    let why = judge_card(&card)
+        .expect("release")
+        .expect_err("an after property refuses");
+    assert!(!why.is_empty(), "{why:?}");
+    let card = targeting(&[&move_target(BATTLEFIELD), &tokens(&transition_after(0))]);
+    let why = judge_card(&card)
+        .expect("release")
+        .expect_err("a return stays refused");
+    assert!(why.iter().any(|w| w == "shape:this way source"), "{why:?}");
+}

@@ -5,6 +5,7 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `Transition { phase: Before, result: r }` over a sacrifice, a destroy or a `Move` to any zone but the battlefield | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j, 608.2h |
+//! | `CountObjects` of `Transition { phase: After, result: r }` over a `Move` to any zone but the battlefield | `ObjSet::Moved(i)` | 608.2c, 400.7j |
 //! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` | `ObjSet::Moved(i)` | 610.3a |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
@@ -426,6 +427,9 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = milled_ref(ins, j, n)? {
         return Ok(Some(m));
     }
+    if let Some(m) = counted_after(ins, j, n)? {
+        return Ok(Some(m));
+    }
     let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {
         Some("Transition") => (n, None, MOVERS),
         Some("Performed") => (n, None, DOERS),
@@ -503,6 +507,32 @@ fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     } else {
         Ok(Some(marked))
     }
+}
+
+/// `n` when it is a `CountObjects` of an "after" `Transition` naming an
+/// earlier `Move` that stays off the battlefield: the same node with the
+/// mover's effect index marked. Only a count reads that phase: the set form
+/// captures a property as the object last existed (CR 608.2h), not the new
+/// object's (CR 400.7j), so any other "after" read keeps the refusal.
+fn counted_after(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let t = args(n);
+    if kind(n) != Some("CountObjects")
+        || kind(t) != Some("Transition")
+        || t.get(EFFECT).is_some()
+        || args(t).get("phase").and_then(Value::str) != Some("After")
+    {
+        return Ok(None);
+    }
+    let Some(r) = args(t).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some((idx, op)) = mover(ins, j, r, &["Move"])? else {
+        return Ok(None);
+    };
+    if enters(op) {
+        return Ok(None);
+    }
+    Ok(Some(with(n, "args", with(t, EFFECT, Value::Int(idx)))))
 }
 
 /// The operations whose moved objects a `Transition` names.
