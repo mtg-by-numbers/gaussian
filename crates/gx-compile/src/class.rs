@@ -100,9 +100,8 @@ fn validate(bars: &[ClassBar], ability_count: usize) -> Result<(), Refusal> {
         if bar.cost.x > 0 {
             return Err("engine:activated X".into());
         }
-        if !bar.cost.flex.is_empty() {
-            return Err("engine:flex pip in ability cost".into());
-        }
+        // CR 107.4e, 602.2b: flex symbols are legs; more than MAX_FLEX refuse.
+        crate::mech::flex_legs(&bar.cost)?;
     }
     Ok(())
 }
@@ -185,6 +184,8 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
         let up_to = u8::try_from(i + 2).map_err(|_| "engine:class levels")?;
         row.abilities.push(AbilityRow {
             cost: pips(&bar.cost),
+            // CR 107.4e, 107.4f, 602.2b: each symbol is announced, as any ability's.
+            legs: crate::mech::flex_legs(&bar.cost)?,
             ops: ret.clone(),
             regs: 1,
             sorcery: true,
