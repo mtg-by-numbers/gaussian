@@ -195,13 +195,24 @@ pub(super) fn cant_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
 ) -> bool {
+    cant_event(cx, si, EventKind::Tap, Event::tap)
+}
+
+/// Whether a `class::CANT` replacement drops the event `make` builds for the
+/// permanent in `si` (CR 614.17b, 614.17c). Expects `chars` pulled.
+pub(super) fn cant_event<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+    kind: EventKind,
+    make: fn(u16, u32) -> Event,
+) -> bool {
     if cx.pull(ViewId::ReplIndex).is_err() {
         return false;
     }
     let Ok(idx) = repl_index::read(&*cx.d) else {
         return false;
     };
-    if idx.kinds() & EventKind::Tap.mask() == 0 {
+    if idx.kinds() & kind.mask() == 0 {
         return false;
     }
     let Some(inc) = cx.g.regions().slots.get(si).map(|s| s.incarnation) else {
@@ -212,7 +223,7 @@ pub(super) fn cant_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         incarnation: inc,
     };
     let ch = cx.d.view();
-    let ev = Event::tap(0, obj.to_u32());
+    let ev = make(0, obj.to_u32());
     let cand = crate::replace::probe(
         cx.g,
         cx.env.derive.prog,

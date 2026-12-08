@@ -1,0 +1,28 @@
+# "If an event can't happen, a player can't choose to pay a cost that
+# includes that event" (CR 614.17b). {Q} as a cost is an untap of the source;
+# under "permanents can't become untapped" a tapped source cannot pay it, so
+# the ability is not offered; once the effect is gone it is.
+scenario an-untap-cost-cannot-use-a-permanent-that-cant-become-untapped
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag activate cost untap replace
+def "Wake Idol" artifact activated {0} "GAIN_LIFE ctx.controller, #2; RET" cost untap-this
+
+[setup]
+card p2 battlefield "Stub Cant Untap" as @guard
+card p1 battlefield "Wake Idol" as @idol tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @idol
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @idol

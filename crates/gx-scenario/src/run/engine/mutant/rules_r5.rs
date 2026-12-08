@@ -18,6 +18,9 @@ group! {
     /// A cost whose tap is one that can't happen still pays with the
     /// permanent: it is a candidate for the tap cost (CR 614.17b).
     CantTapCostPayable,
+    /// A cost whose untap (`{Q}`) is one that can't happen is still payable:
+    /// the ability is offered (CR 614.17b).
+    CantUntapCostPayable,
     /// A "can't" effect is not read for a permanent entering the
     /// battlefield: a creature card enters under "permanents can't enter"
     /// (CR 614.17d).
@@ -47,6 +50,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::CantLoseCostPayable, "cant-lose-cost-payable"),
     (M::CantTapCostPayable, "cant-tap-cost-payable"),
+    (M::CantUntapCostPayable, "cant-untap-cost-payable"),
     (M::ReselectChecksRestrictions, "reselect-checks-restrictions"),
     (M::CantEnterIgnored, "cant-enter-ignored"),
     (M::PreventAmountWhole, "prevent-amount-whole"),
@@ -77,6 +81,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ReselectChecksRestrictions,
         &["508.7b"],
         &["a-reselection-ignores-an-attack-restriction"],
+    ),
+    (
+        M::CantUntapCostPayable,
+        &["614.17b"],
+        &["an-untap-cost-cannot-use-a-permanent-that-cant-become-untapped"],
     ),
     (
         M::CantEnterIgnored,
@@ -122,6 +131,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::CantLoseCostPayable, "gx-core::control::pay"),
     (M::CantTapCostPayable, "gx-core::control::activate::costs"),
+    (M::CantUntapCostPayable, "gx-core::control::activate::costs"),
     (M::ReselectChecksRestrictions, "gx-core::exec"),
     (M::CantEnterIgnored, "gx-core::replace::qual"),
     (M::PreventAmountWhole, "gx-core::replace"),
