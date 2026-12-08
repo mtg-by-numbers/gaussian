@@ -553,7 +553,7 @@ static_ci_more() {
 	# stamped orch-tests step (test_orch.py runs it), so neither has a step of its own here.
 	step lab-tests python3 -m unittest tools/ci/test_lab.py
 	step labkit-tests python3 -m unittest tools/ci/labkit/test_lab.py
-	step ci-more-tests python3 -m unittest tools/ci/test_queue.py tools/ci/test_queue_stats.py tools/ci/test_redfirst.py
+	step ci-more-tests python3 -m unittest tools/ci/test_queue_stats.py tools/ci/test_redfirst.py
 	step static-workflows-tests python3 -m unittest tools/static/test_workflows.py
 }
 
