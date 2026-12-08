@@ -1,0 +1,50 @@
+# An Aura's activated ability belongs to the Aura's controller, not to the
+# controller of the object it enchants (CR 303.4e). Four seats: the first
+# seat's Aura (an activated {0} ability) enchants its own creature. The second
+# seat takes the creature; the Aura stays the first seat's, so the first
+# seat is offered the ability and the second seat, who now controls the host,
+# is not.
+scenario an-auras-ability-is-activated-by-the-aura-controller-not-the-hosts
+cites 303.4e
+source cr-rule 303.4e
+seats 4
+format duel
+tag control attach multiplayer
+def "Quiet Halo" enchantment aura cost {W} target creature activated {0} "RET"
+def "Mind Tether" enchantment aura cost {U} target creature control-enchanted
+def "Idle Trick" instant cost {0} target player does "LOSE_LIFE r0, #0; RET"
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Quiet Halo" as @halo attached @hound
+card p2 hand "Mind Tether" as @tether
+card p2 hand "Idle Trick" as @trick
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @tether target @hound
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @hound p2
+controller @halo p1
+not-offered activate @halo
+
+[actions]
+p2 cast @trick target p2
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @halo
