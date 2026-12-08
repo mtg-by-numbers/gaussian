@@ -198,7 +198,18 @@ fn ask_of(d: &Value, turn: i64) -> &str {
     if d.get("topic").and_then(Value::str) == Some("yes_no") {
         return "yes_no";
     }
-    d.get("ask").and_then(Value::str).unwrap_or("")
+    if let Some(a) = d.get("ask").and_then(Value::str) {
+        return a;
+    }
+    // A pick no `ask` names: the topic says what the engine is resolving
+    // (CR 701.19 and 701.22 library picks, 616.1 replacements, 704.3
+    // state-based choices), so the prompt need not read "choose one".
+    let topic = d.get("topic").and_then(Value::str).unwrap_or("");
+    if matches!(topic, "library" | "replacement" | "state_based") {
+        topic
+    } else {
+        ""
+    }
 }
 
 fn prompt(kind: &str, ask: &str, turn: i64) -> String {
@@ -212,6 +223,9 @@ fn prompt(kind: &str, ask: &str, turn: i64) -> String {
         (_, "kick_multi") => "pay multikicker?",
         (_, "x") => "announce X",
         (_, "share") => "divide",
+        (_, "library") => "choose from your library",
+        (_, "replacement") => "choose which replacement effect applies first",
+        (_, "state_based") => "choose how to resolve the state-based action",
         (_, "yes_no") => "yes or no?",
         (_, "colour") => "choose a colour",
         (_, "player") => "choose a player",
