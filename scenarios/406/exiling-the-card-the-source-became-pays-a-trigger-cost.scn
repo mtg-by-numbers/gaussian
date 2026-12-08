@@ -1,0 +1,53 @@
+# A real creature (Oracle id 2facb1b3-4522-4610-a0ab-29ac53ca7fcd): when it
+# dies, its controller may exile it; if they do, they return a target card from
+# their graveyard to hand. The cost is "exile it", the card the source became
+# in the graveyard (CR 400.7, 118.3, 406.2): paying moves that card to exile,
+# then the rest happens (CR 608.2c). Declining leaves it in the graveyard and
+# the target where it is.
+scenario exiling-the-card-the-source-became-pays-a-trigger-cost
+cites 406.2
+source cr-rule 406.2
+seats 2
+format duel
+tag trigger cost oracle
+def "Yard Stand-in" oracle 2facb1b3-4522-4610-a0ab-29ac53ca7fcd
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Yard Stand-in" as @a
+card p1 battlefield "Yard Stand-in" as @b
+card p1 graveyard "Ash Bear" as @dead
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: it dies and the controller pays: it is exiled and the target card
+# returns to hand.
+[actions]
+p1 op DESTROY @a
+
+[expect]
+decision p1 choose
+offered choose @dead
+
+[actions]
+p1 choose @dead
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a exile
+zone @dead hand

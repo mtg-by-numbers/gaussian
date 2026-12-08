@@ -168,7 +168,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             0
         },
-        source_card: 0,
+        source_card: yard::source_card(cx.g, &l.filter, src),
         protector: crate::chosen::protector_cx(cx.g, &l.filter, src),
         ..FilterCx::default()
     };

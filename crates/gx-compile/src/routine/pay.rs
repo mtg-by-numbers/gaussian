@@ -37,7 +37,9 @@
 //! a fixed number of one kind from the source (`engine:pay counters`), a sacrifice of a target or of
 //! the event group (`engine:cost sacrifice target`, `engine:cost sacrifice event group`: the frame
 //! reads neither; a payment of one card milled this way is a pick instead,
-//! `pay_chosen`); a leg the
+//! `pay_chosen`); the card the source became exiled from its graveyard is one
+//! `EXILE_FROM_GRAVEYARD` leg over the source's card (any other zone it became
+//! in refuses `engine:cost move set`); a leg the
 //! activation cost refuses refuses as it.
 
 use super::{Compiled, Text};
@@ -223,7 +225,12 @@ fn own_yard(set: &ObjSet, payer: Option<&PlayerRef>) -> Option<ObjSet> {
 }
 
 /// The words of `x`'s cost entry (see the module docs).
-fn entry(x: &Pay, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<Vec<u32>, Refusal> {
+fn entry(
+    x: &Pay,
+    st: &Subtypes,
+    became: Zone,
+    payer: Option<&PlayerRef>,
+) -> Result<Vec<u32>, Refusal> {
     let mut p: Pips = [0; 8];
     let mut legs = Vec::new();
     for part in &x.cost.parts {
@@ -256,6 +263,23 @@ fn entry(x: &Pay, st: &Subtypes, payer: Option<&PlayerRef>) -> Result<Vec<u32>, 
                 count: gx_ir::value::Value::Fixed(1..=255),
             } => legs.push(crate::layout::parts::leg(part, st)?),
             CostPart::RemoveCounters { .. } => return Err("engine:pay counters".into()),
+            // CR 400.7, 118.3, 406.2: "exile it" of the card the source became,
+            // found in its owner's graveyard, is the graveyard leg over the
+            // source's card (the engine reads it at payment).
+            CostPart::Move {
+                set: ObjSet::One(ObjRef::SourceBecame),
+                count: 1,
+                to: gx_ir::effect::Destination::Exile,
+            } if became == Zone::Graveyard => legs.push(spell::Leg {
+                kind: gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
+                n: 1,
+                filter: filter::compile_with(
+                    &Filter::SameObject(ObjRef::SourceCard),
+                    Site::Cost,
+                    st,
+                    filter::fills::COST,
+                )?,
+            }),
             other => legs.push(leg(other, st, payer)?),
         }
     }
@@ -386,7 +410,7 @@ pub(super) fn entry_pair(
     if j >= MAX_PER_ROUTINE {
         return Err("compile:pay count".into());
     }
-    let words = entry(x, t.st, who)?;
+    let words = entry(x, t.st, t.became, who)?;
     let off = c.words.len();
     c.words.extend(words);
     let k = t.reg()?;
@@ -419,8 +443,8 @@ fn pair_one_of(
     if j != 0 {
         return Err("compile:pay count".into());
     }
-    let wa = entry(&Pay { cost: a.clone() }, t.st, who)?;
-    let wb = entry(&Pay { cost: b.clone() }, t.st, who)?;
+    let wa = entry(&Pay { cost: a.clone() }, t.st, t.became, who)?;
+    let wb = entry(&Pay { cost: b.clone() }, t.st, t.became, who)?;
     let off_a = c.words.len();
     c.words.extend(wa);
     let off_b = c.words.len();
