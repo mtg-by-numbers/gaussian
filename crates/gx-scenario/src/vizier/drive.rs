@@ -16,7 +16,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::Printed;
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Act, Target};
+use gx_oracle::vizier::case::{Act, PickList, Target};
 
 /// The most passes one fixture action may drive.
 const PASSES: usize = 256;
@@ -188,6 +188,35 @@ impl Driver<'_> {
         }
     }
 
+    fn choose_many(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
+        match picks {
+            PickList::Targets(targets) => {
+                if let [Target::Object(alias)] = targets.as_slice() {
+                    let v = self.handle(alias)?;
+                    if let Arg::Handle(h) = &v
+                        && self.yes_no_accepts(h)?
+                    {
+                        return self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())]);
+                    }
+                }
+                let mut args = Vec::with_capacity(targets.len() + 1);
+                args.push(Arg::Word("list".into()));
+                for t in targets {
+                    args.push(self.target(t)?);
+                }
+                self.apply(by, Verb::Choose, args)
+            }
+            PickList::Ordinals(ordinals) => {
+                let mut args = Vec::with_capacity(ordinals.len() + 1);
+                args.push(Arg::Word("ordinals".into()));
+                for &o in ordinals {
+                    args.push(Arg::Int(i64::from(o)));
+                }
+                self.apply(by, Verb::Choose, args)
+            }
+        }
+    }
+
     pub(super) fn act(&mut self, a: &Act) -> Result<(), Refusal> {
         self.eng.rebind_handles();
         match a {
@@ -212,6 +241,7 @@ impl Driver<'_> {
                 }
                 self.apply(*by, Verb::Choose, vec![v])
             }
+            Act::ChooseMany { by, picks } => self.choose_many(*by, picks),
             Act::ChooseNumber { by, n } => self.apply(*by, Verb::Choose, vec![Arg::Int(*n)]),
             Act::ChooseWord { by, word } => {
                 self.apply(*by, Verb::Choose, vec![Arg::Word(answer_word(word))])

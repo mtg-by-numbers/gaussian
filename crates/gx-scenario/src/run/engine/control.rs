@@ -288,6 +288,9 @@ impl<G: Layout> Game<G> {
             (Some(answers), _) => answers?,
             (None, Verb::Cast) => self.cast_answers(a)?,
             (None, Verb::Activate) => self.activate_answers(a)?,
+            (None, Verb::Choose) if choices::is_choose_list(&a.args) => {
+                self.choose_list_answers(a)?
+            }
             (None, _) => vec![Answer {
                 want: self.code_for(a)?,
                 alt: None,
@@ -454,8 +457,8 @@ impl<G: Layout> Game<G> {
         }
         // `choose @h` at a `Replace` frame names the replacement whose source
         // is `@h` (CR 616.1): its code is the candidate entry, not the slot.
-        let source = match (a.verb, a.args.first()) {
-            (Verb::Choose, Some(Arg::Handle(h))) => self.live_slot(h).or_else(|| self.follow(h)),
+        let source = match (a.verb, a.args.as_slice()) {
+            (Verb::Choose, [Arg::Handle(h)]) => self.live_slot(h).or_else(|| self.follow(h)),
             _ => None,
         };
         let want = match (dec.topic, source) {
