@@ -209,7 +209,7 @@ impl ScenarioProgram {
             let d: &Def = &made;
             let mut row = Self::row(d, i, &mut ids, &mana_subs, mutation).map_err(|e| (i, e))?;
             ext_row(d, i, &mut ids, mutation, &mut row).map_err(|e| (i, e))?;
-            row.subtypes = statics::face_subtypes(&d.statics, &mut ids, mutation);
+            row.subtypes = statics::face_subtypes(&d.statics, d.types, &mut ids, mutation);
             if let Some(c) = row.statics.first() {
                 p.parts.insert(c.routine, attach::control_part(mutation));
             }

@@ -1,0 +1,26 @@
+# A kindred card's subtypes are creature types (CR 308.2): a kindred instant
+# printed with a creature type has it, as a creature has its own, and a
+# creature type it was not printed with is not among them.
+scenario a-kindred-cards-subtypes-are-creature-types
+cites 308.2
+source cr-rule 308.2
+seats 2
+format duel
+tag subtype kindred
+def "Spliced Lore" kindred instant subtype Goblin subtype Shaman
+def "Grove Elf" creature 1/1 subtype Elf
+
+[setup]
+card p1 hand "Spliced Lore" as @lore
+card p1 battlefield "Grove Elf" as @elf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @lore Goblin
+subtype @lore Shaman
+not-subtype @lore Elf
+subtype @elf Elf
+not-type @lore creature
