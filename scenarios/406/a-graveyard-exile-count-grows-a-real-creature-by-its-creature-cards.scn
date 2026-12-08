@@ -1,0 +1,45 @@
+# A real creature: "When this creature enters, exile target player's graveyard.
+# Put a number of +1/+1 counters on this creature equal to the number of
+# creature cards exiled this way." p2's graveyard holds two real creature
+# cards and one real basic land, so all three reach exile (CR 406.1) but only
+# the two creature cards are counted: the 1/1 becomes 3/3 (CR 608.2c; the
+# exiled cards are the ones in the set, CR 400.7j).
+scenario a-graveyard-exile-count-grows-a-real-creature-by-its-creature-cards
+cites 406.1
+source cr-rule 406.1
+seats 2
+format duel
+tag resolve exile oracle trigger
+def "Stub Host" oracle 053dff47-25df-424b-8328-3ee00739b4fd
+def "Stub Scout" oracle ec3911c0-686f-4c78-838d-a683eed6c01c
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stub Host" as @host
+card p2 graveyard "Stub Scout" as @c1
+card p2 graveyard "Stub Scout" as @c2
+card p2 graveyard "Plain Forest" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {3}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @host
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 exile
+zone @c2 exile
+zone @land exile
+power @host 3
