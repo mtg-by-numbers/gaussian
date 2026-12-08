@@ -622,6 +622,8 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             stage(cx, k, ev)?;
             k += 1;
         }
+        // CR 603.2, 508.1: per-object this-turn count of declared attacks.
+        k = super::attack_count::stage_count(cx, k, c.obj)?;
     }
     propose(cx, at, k)?;
     Ok(())

@@ -253,9 +253,9 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if w == "tapped-for-mana" {
         return tapped_for_mana_trigger(c, d);
     }
-    // CR 603.2: "the Nth time this turn you draw a card / gain life", one for
-    // "the first time each turn". The phrase names the event itself, so it
-    // takes no `batch`, `this` or `from` word.
+    // CR 603.2: "the Nth time this turn you draw a card / gain life" or "this
+    // creature attacks for the Nth time each turn", one for "the first time
+    // each turn".
     let (on, nth) = if w == "nth-each-turn" {
         let n = u8::try_from(c.uint("a count")?)
             .ok()
@@ -264,27 +264,37 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 line,
                 msg: "triggered nth-each-turn N: 1 to 255".into(),
             })?;
-        let on = match c.word("draws or gains-life")? {
+        let on = match c.word("draws, gains-life or attacks")? {
             "draws" => "draw",
             "gains-life" => "gain-life",
+            "attacks" => "attacks",
             w => {
                 return err(
                     line,
-                    format!("triggered nth-each-turn: draws or gains-life, not {w:?}"),
+                    format!("triggered nth-each-turn: draws, gains-life or attacks, not {w:?}"),
                 );
             }
         };
-        if c.word("you")? != "you" {
-            return err(
-                line,
-                "triggered nth-each-turn: you (the ability's controller)",
-            );
-        }
-        if matches!(c.peek_word(), Some("batch" | "this" | "another" | "from")) {
-            return err(
-                line,
-                "triggered nth-each-turn: no batch, this or from word: a player event names its own seat",
-            );
+        if on == "attacks" {
+            if c.peek_word() != Some("this") {
+                return err(
+                    line,
+                    "triggered nth-each-turn attacks: this (the attacking object)",
+                );
+            }
+        } else {
+            if c.word("you")? != "you" {
+                return err(
+                    line,
+                    "triggered nth-each-turn: you (the ability's controller)",
+                );
+            }
+            if matches!(c.peek_word(), Some("batch" | "this" | "another" | "from")) {
+                return err(
+                    line,
+                    "triggered nth-each-turn: no batch, this or from word: a player event names its own seat",
+                );
+            }
         }
         (on, Some(n))
     } else if TRIGGER_EVENTS.contains(&w) || super::is_ext_trigger(w) {

@@ -115,19 +115,23 @@ fn carries_group(on: On) -> bool {
 }
 
 /// The trigger-time condition of an `nth-each-turn` word (CR 603.2), as
-/// `gx-compile::layout` compiles one: the seat's this-turn tally of the event
-/// compared with `n`, and the tally id of the event's kind. `NthCountsAll`
-/// drops it, so every occurrence fires the trigger.
+/// `gx-compile::layout` compiles one: the seat's this-turn tally of a player
+/// event or the event object's per-turn link count (`ATTACKS_TURN`), compared
+/// with `n`. `NthCountsAll` drops it, so every occurrence fires the trigger.
 pub(super) fn nth_cond(word: &str, n: u8, m: Mutation) -> Option<Cond> {
     if m == Mutation::NthCountsAll {
         return None;
     }
-    let id = match word {
-        "draw" => tally::DRAWS,
-        "gain-life" => tally::LIFE_GAINED,
-        _ => return None,
-    };
-    Some(gx_prog::spell::tally_nth(id, i16::from(n)))
+    match word {
+        "draw" => Some(gx_prog::spell::tally_nth(tally::DRAWS, i16::from(n))),
+        "gain-life" => Some(gx_prog::spell::tally_nth(tally::LIFE_GAINED, i16::from(n))),
+        "attacks" => Some(gx_prog::spell::obj_turn_nth(
+            gx_core::marks::link::ATTACKS_TURN,
+            gx_prog::filter::cmp::EQ,
+            i16::from(n),
+        )),
+        _ => None,
+    }
 }
 
 /// Registers the def `i`'s "Nth time this turn" triggers' tally conditions by
