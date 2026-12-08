@@ -63,6 +63,8 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     // CR 611.2c: a creature spell cast from the top by a granting permission.
     super::top_permit::entering(cx, (si, o), dest)?;
+    // CR 106.6, 611.2c: a spell paid with rider mana.
+    crate::mana::rider::entering(cx, (si, o), dest)?;
     let prog: &dyn Program = cx.env.derive.prog;
     if !prog.has_alt_riders() {
         return Ok(None);

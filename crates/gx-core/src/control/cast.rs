@@ -408,9 +408,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::PAY => {
             let t = cx.read(at + PLAN, 8).to_le_bytes();
             let admit = super::admit::admit(cx, f)?;
-            if !mana::pay(cx, seat, &t, admit)? || !flex::pay_life(cx, f, seat)? {
+            let Some((cells, take)) = mana::pay_cells(cx, seat, &t, admit)? else {
+                return abandon(cx, f);
+            };
+            if !flex::pay_life(cx, f, seat)? {
                 return abandon(cx, f);
             }
+            mana::rider::record_spent(cx, o, &cells, &take)?;
             costs::after_pay(cx, f, o)
         }
         stage::COMMIT => commit(cx, f, o, seat),

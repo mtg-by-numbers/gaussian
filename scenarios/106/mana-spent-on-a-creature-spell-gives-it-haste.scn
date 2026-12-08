@@ -1,0 +1,81 @@
+# Rider mana (CR 106.6, 601.2h, 400.7, 611.2c, 702.10): bit 7 in class byte
+# pays any cost; spent on a creature spell, the permanent gains haste until end
+# of turn. Spent on a non-creature spell, the rider does nothing.
+scenario mana-spent-on-a-creature-spell-gives-it-haste
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag cast mana keyword
+def "Rider Stone" artifact activated {T} "MUL r0, #256, #291; ADD r0, r0, #128; ADD_MANA ctx.controller, r0; RET"
+def "Plain Stone" artifact cost {0} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Spark Scout" creature 2/2 colour R cost {R}
+def "Cinder Relic" artifact colour R cost {R}
+
+[setup]
+card p1 battlefield "Rider Stone" as @stone
+card p1 hand "Plain Stone" as @plain
+card p1 hand "Spark Scout" as @c1
+card p1 hand "Spark Scout" as @c2
+card p1 hand "Cinder Relic" as @rel
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @stone
+[expect]
+pool p1 1
+castable @c1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+[expect]
+zone @c1 battlefield
+has-keyword @c1 haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @c1 p2
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+[expect]
+life p2 18
+
+[actions]
+p1 pass-to p2 main1
+[expect]
+not-keyword @c1 haste
+
+[actions]
+p2 pass-to p1 main1
+p1 activate @stone
+[expect]
+pool p1 1
+castable @rel
+
+[actions]
+p1 cast @rel
+p1 pass
+p2 pass
+[expect]
+zone @rel battlefield
+not-keyword @rel haste
+
+[actions]
+p1 cast @plain
+p1 pass
+p2 pass
+p1 activate @plain
+p1 cast @c2
+p1 pass
+p2 pass
+[expect]
+zone @c2 battlefield
+not-keyword @c2 haste

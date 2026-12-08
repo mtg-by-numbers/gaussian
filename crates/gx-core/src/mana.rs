@@ -17,6 +17,7 @@ use crate::control::{Ctx, GameStore, StepError};
 
 pub mod multi;
 pub use multi::{ALTS, MULTI, Multi};
+pub mod rider;
 
 /// A seat's pool cells (zero for a seat past the layout).
 pub fn pool<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> [u32; mana::CELLS] {
@@ -30,12 +31,12 @@ pub fn pool<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> [u32; mana::CELLS] {
 }
 
 /// Whether a mana unit with `key` is admitted by restriction mask `admit`
-/// (CR 106.6): class 0 (unrestricted) always is; class `c` (`1..=127`) when
-/// bit `c` of `admit` is set.
+/// (CR 106.6): class 0 (unrestricted) and rider classes (`>= 128`) always are;
+/// class `c` (`1..=127`) when bit `c` of `admit` is set.
 #[inline]
 pub fn admits(admit: u128, key: u16) -> bool {
     let c = mana::class(key);
-    c == 0 || (admit != 0 && c < 128 && admit & (1 << c) != 0)
+    c == 0 || rider::is_rider(c) || (admit != 0 && admit & (1 << c) != 0)
 }
 
 /// Demand groups of a payment: one per mana type (coloured and colourless
@@ -243,11 +244,12 @@ impl<const N: usize> Match<N> {
         {
             return Some(c);
         }
-        // Folded away when no admitted unit carries a class (`admit == 0`).
+        // Folded away when no admitted unit carries a restriction class (`admit == 0`).
         if self.restricted
-            && let Some(c) = (0..self.n())
-                .filter(free)
-                .find(|&c| mana::class(self.key(c)) != 0)
+            && let Some(c) = (0..self.n()).filter(free).find(|&c| {
+                let cl = mana::class(self.key(c));
+                cl != 0 && !rider::is_rider(cl)
+            })
         {
             return Some(c);
         }
@@ -366,11 +368,12 @@ impl Match<{ mana::CELLS }> {
     fn of(cells: &[u32; mana::CELLS], admit: u128) -> Self {
         let mut m = Self::empty();
         // No restricted unit in play (the common case, `admit` 0): the
-        // admitted units are the unrestricted ones, one test each.
+        // admitted units are unrestricted and rider ones.
         if admit == 0 {
             for ((k, l), c) in m.keys.iter_mut().zip(m.left.iter_mut()).zip(cells) {
                 *k = mana::key_of(*c);
-                if mana::class(*k) == 0 {
+                let cl = mana::class(*k);
+                if cl == 0 || rider::is_rider(cl) {
                     *l = mana::count(*c);
                 }
             }
@@ -615,14 +618,28 @@ pub fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     pips: &Pips,
     admit: u128,
 ) -> Result<bool, StepError> {
+    Ok(pay_cells(cx, seat, pips, admit)?.is_some())
+}
+
+/// Pre-payment pool cells and the units spent from each cell.
+pub(crate) type Paid = ([u32; mana::CELLS], [u16; mana::CELLS]);
+
+/// Pays `pips` from `seat`'s pool as [`pay`] does, returning the pre-payment
+/// pool cells and units spent per cell (or `None` when it cannot pay).
+pub(crate) fn pay_cells<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    pips: &Pips,
+    admit: u128,
+) -> Result<Option<Paid>, StepError> {
     let cells = pool(cx.g, seat);
     let Some(take) = plan(&cells, pips, admit) else {
-        return Ok(false);
+        return Ok(None);
     };
     // A cost with no pip spends nothing: no row, so no batch id (an id no
     // row names would leave replay behind the live game, #486).
     if take.iter().all(|&t| t == 0) {
-        return Ok(true);
+        return Ok(Some((cells, take)));
     }
     let b = cx.batch()?;
     for (c, &t) in cells.iter().zip(&take) {
@@ -636,7 +653,7 @@ pub fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             t -= n;
         }
     }
-    Ok(true)
+    Ok(Some((cells, take)))
 }
 
 /// Adds mana word `w` to a copy of a pool's cells (the `AddMana` fold's

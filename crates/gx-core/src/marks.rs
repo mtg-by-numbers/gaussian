@@ -148,6 +148,11 @@ pub mod link {
     /// activated, "activate only once" (CR 602.5b): an object-lifetime mark, so
     /// CR 400.7 ends it with the object (`control::activate::costs::loyalty`).
     pub const ACT_ONCE: u16 = 0x7F65;
+    /// Id on a spell paid with rider mana whose creature filter it passed
+    /// (CR 106.6, 601.2h): bit 0 for haste until end of turn, bit 1 for
+    /// indefinite haste while on the battlefield. Read as the permanent enters
+    /// (`mana::rider::entering`). An object-lifetime mark (CR 400.7).
+    pub const MANA_RIDER: u16 = 0x7F68;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -175,6 +180,7 @@ pub mod link {
         (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),
         (ACT_ONCE, "ACT_ONCE"),
+        (MANA_RIDER, "MANA_RIDER"),
         (LOYALTY, "LOYALTY"),
     ];
 

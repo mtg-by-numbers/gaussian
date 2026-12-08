@@ -18,6 +18,7 @@ pub mod enter;
 pub mod filter;
 pub mod flex_leg;
 pub mod format;
+pub mod mana_rider;
 pub mod op;
 pub mod player_rule;
 pub mod spell;

@@ -1,0 +1,253 @@
+//! Rider mana units (class >= 128; CR 106.6, 601.2h, 400.7, 611.2c, 702.10, 205.3, 707.10).
+
+gx_alloc::install!();
+
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
+use gx_core::control::activate::operand;
+use gx_core::control::game::{self, Options, Setup};
+use gx_core::control::step::id as step_id;
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, cast, step};
+use gx_core::legal::{self, class, code};
+use gx_core::mana::rider::{GRANT_EOT, class as rclass};
+use gx_core::mana::{admits, plan};
+use gx_core::marks::link;
+use gx_prog::filter::Subtypes;
+use gx_prog::op::{assemble, d02_ir_program_filters::Op};
+use gx_prog::spell::{Ability, Pips, Spell, Timing};
+use gx_state::event::{Event, mana};
+use gx_state::journal::Undo;
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::{Face, Program};
+use gx_view::chars::{self, kw};
+use gx_view::derive::{Buffer, ViewId};
+
+type S = n4::Store;
+type D = n4::Derived;
+type C<'a, 'e> = Ctx<'a, 'e, Undo, (), S, StoreRng>;
+
+const R: u8 = 3;
+const RED: Pips = [0, 0, 0, 1, 0, 0, 0, 0];
+const DECK: [u16; 20] = [1; 20];
+const RW: [[u32; 1]; 3] = [
+    [mana::word(mana::key(rclass(false, 0), R, 2), 1)],
+    [mana::word(mana::key(rclass(true, 0), R, 2), 1)],
+    [mana::word(mana::key(rclass(false, 1), R, 2), 1)],
+];
+
+fn pool_of(u: &[(u8, u8)]) -> [u32; mana::CELLS] {
+    let mut c = [0u32; mana::CELLS];
+    for (i, &(cl, n)) in u.iter().enumerate() {
+        c[i] = mana::word(mana::key(cl, R, mana::GENERIC), n);
+    }
+    c
+}
+
+#[test]
+fn admits_plan_and_restricted_preference() {
+    for ind in [false, true] {
+        for sub in [0u8, 1, 2, 63] {
+            let k = mana::key(rclass(ind, sub), R, mana::GENERIC);
+            assert!(admits(0, k) && admits(2, k) && admits(u128::MAX, k));
+        }
+    }
+    let pool = pool_of(&[(rclass(false, 0), 1)]);
+    let armed = gx_alloc::check::arm();
+    assert_eq!(
+        plan(&pool, &[0, 0, 0, 0, 0, 0, 0, 1], 0).map(|t| t[0]),
+        Some(1)
+    );
+    assert_eq!(armed.disarm(), 0);
+    // Rider is not restricted: plain cell 0 beats rider cell 1; class 1 beats both.
+    let t = plan(&pool_of(&[(0, 1), (rclass(false, 0), 1)]), &RED, 2).unwrap();
+    assert_eq!((t[0], t[1]), (1, 0));
+    let t = plan(&pool_of(&[(0, 1), (rclass(true, 0), 1), (1, 1)]), &RED, 2).unwrap();
+    assert_eq!((t[0], t[1], t[2]), (0, 0, 1));
+}
+
+// Cards: 2=Goblin creature, 3=Elf creature, 4=Goblin enchantment, 5=Rider stone artifact.
+struct Book([Op; 3], [Op; 1]);
+impl Program for Book {
+    fn face(&self, c: u16, _: u8) -> Face {
+        let types = [0, 0, CREATURE, CREATURE, ENCHANTMENT, ARTIFACT][usize::from(c).min(5)];
+        Face {
+            types,
+            power: 2,
+            toughness: 2,
+            ..Face::default()
+        }
+    }
+    fn subtypes(&self, c: u16, _: u8) -> Subtypes {
+        [[0; 4], [0; 4], [1, 0, 0, 0], [2, 0, 0, 0], [1, 0, 0, 0]][usize::from(c).min(4)]
+    }
+    fn mana_subtypes(&self) -> &[u16] {
+        &[1]
+    }
+    fn spell(&self, c: u16, f: u8) -> Option<Spell<'_>> {
+        (f == 0 && (2..=4).contains(&c)).then_some(Spell {
+            cost: RED,
+            timing: Timing::Sorcery,
+            ops: &self.1,
+            regs: 1,
+            routine: 60 + c,
+            ..Spell::EMPTY
+        })
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        self.spell(r.checked_sub(60)?, 0)
+    }
+    fn ability(&self, c: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        let effect = Spell {
+            ops: &self.0,
+            consts: RW.get(usize::from(i))?,
+            routine: 100 + u16::from(i),
+            regs: 1,
+            ..Spell::EMPTY
+        };
+        (c == 5).then_some(Ability {
+            any_player: false,
+            cost: [0; 8],
+            tap: false,
+            mana: true,
+            effect,
+            costs: &[],
+            identity: 0,
+            zone: 0,
+        })
+    }
+    fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
+        self.ability(5, 0, u8::try_from(r.checked_sub(100)?).ok()?)
+    }
+}
+
+struct W {
+    g: Box<S>,
+    d: Box<D>,
+    x: Box<Scratch>,
+    b: Book,
+}
+impl W {
+    fn cx<T>(&mut self, f: impl FnOnce(&mut C<'_, '_>) -> T) -> T {
+        let (mut r, mut l) = (StoreRng, ());
+        let mut e = Env::new(&mut r, &self.b, &mut *self.x);
+        f(&mut Ctx::new(&mut *self.g, &mut *self.d, &mut l, &mut e))
+    }
+    fn mv(&mut self, a: u32, z: u8, c: u16, cause: Cause) -> usize {
+        self.cx(|cx| {
+            let ev = Event::zone_move(cx.batch().unwrap(), a, pack_dest(z, Pos::Bottom), cause)
+                .with_b(u32::from(c));
+            cx.emit_with(&ev, &[]).unwrap().slot as usize
+        })
+    }
+    fn run(&mut self, act: Option<(&Decision, u16)>) -> Decision {
+        let mut r = StoreRng;
+        let mut e = Env::new(&mut r, &self.b, &mut *self.x);
+        let o = match act {
+            Some((d, i)) => {
+                apply::<Undo, (), _, _>(&mut *self.g, &mut *self.d, &mut (), &mut e, d.tag, i)
+            }
+            None => step::<Undo, (), _, _>(&mut *self.g, &mut *self.d, &mut (), &mut e),
+        };
+        let Outcome::Decision(d) = o.unwrap() else {
+            panic!()
+        };
+        d
+    }
+    fn pick(&mut self, d: &Decision, want: u32) -> Decision {
+        let i = (0..d.count)
+            .find(|&i| {
+                self.cx(|c| {
+                    let f = c.frame(d.frame).unwrap();
+                    legal::nth(c, f, d.kind, u32::from(i)).unwrap()
+                }) == want
+            })
+            .unwrap();
+        self.run(Some((d, i)))
+    }
+    fn main1(&mut self, seat: u8) -> Decision {
+        let (mut d, sk) = (self.run(None), zone::stack(4) as usize);
+        while (
+            d.kind,
+            self.g.turn_plan.cursor,
+            self.g.turn_plan.active,
+            d.seat,
+            self.g.zones[sk].len,
+        ) != (DecisionKind::Priority, step_id::MAIN1, seat, seat, 0)
+        {
+            d = self.run(Some((&d, 0)));
+        }
+        d
+    }
+    fn cast(&mut self, d: &Decision, st: u16, ab: u8, sl: usize) -> Decision {
+        let d = self.pick(d, code(class::MANA, operand(st, ab)));
+        let mut d = self.pick(&d, code(class::CAST, cast::operand(sl as u16, 0, 0)));
+        for _ in 0..4 {
+            d = self.run(Some((&d, 0)));
+        }
+        d
+    }
+    fn obj(&self, sl: usize) -> u32 {
+        ObjRef::from_u32(sl as u32 | u32::from(self.g.slots[sl].incarnation) << 16).to_u32()
+    }
+    fn haste(&mut self, sl: usize) -> bool {
+        self.cx(|c| {
+            c.pull(ViewId::Chars).unwrap();
+            chars::get(&c.d.view(), sl).is_some_and(|e| chars::keywords(&e) & kw::HASTE != 0)
+        })
+    }
+}
+
+#[test]
+fn indefinite_subtype_and_copy_riders() {
+    let (mut a, mut r) = ([Op::ZERO; 3], [Op::ZERO; 1]);
+    assemble("ADD_MANA ctx.controller, k0\nRET", &mut a).unwrap();
+    assemble("RET", &mut r).unwrap();
+    let mut w = W {
+        g: Box::new(S::EMPTY),
+        d: Box::new(D::ZERO),
+        x: Box::new(Scratch::ZERO),
+        b: Book(a, r),
+    };
+    w.g.set_rng(&Xoshiro256::from_seed(7));
+    let dk: [&[u16]; 4] = [&DECK; 4];
+    let setup = Setup {
+        decks: &dk,
+        life: 20,
+        format: 0,
+    };
+    w.cx(|c| game::start_with(c, &setup, Options { autopay: true }).unwrap());
+    let (st, mut hs) = (
+        w.mv(300, zone::battlefield(4), 5, Cause::Create) as u16,
+        [0; 5],
+    );
+    w.g.slots[st as usize].set_controller(0);
+    for (k, &c) in [2u16, 2, 3, 4, 2].iter().enumerate() {
+        hs[k] = w.mv(310 + k as u32, zone::hand(0), c, Cause::Create);
+    }
+    let d = w.main1(0);
+    let armed = gx_alloc::check::arm();
+    let d = w.cast(&d, st, 1, hs[0]);
+    assert_eq!(armed.disarm(), 0);
+    let d = [1, 2, 3]
+        .into_iter()
+        .fold(d, |d, k| w.cast(&d, st, 2, hs[k]));
+    let d = w.pick(&d, code(class::MANA, operand(st, 0)));
+    let mut d = w.pick(&d, code(class::CAST, cast::operand(hs[4] as u16, 0, 0)));
+    let o4 = w.obj(hs[4]);
+    assert!(w.g.links.iter().enumerate().any(|(k, l)| {
+        w.g.links_free[k / 32] & (1 << (k % 32)) == 0
+            && (l.owner, l.link, l.value) == (o4, link::MANA_RIDER, GRANT_EOT)
+    }));
+    w.g.slots[hs[4]].status |= status::COPY;
+    for _ in 0..4 {
+        d = w.run(Some((&d, 0)));
+    }
+    assert_eq!(hs.map(|s| w.haste(s)), [true, true, false, false, false]);
+    let d = w.main1(1);
+    assert_eq!((w.haste(hs[0]), w.haste(hs[1])), (true, false));
+    w.mv(w.obj(hs[0]), zone::graveyard(0), 0, Cause::Effect);
+    let _ = w.run(Some((&d, 0)));
+    assert!((0..w.g.ce.len()).all(|k| w.g.ce_free[k / 32] & (1 << (k % 32)) != 0));
+}

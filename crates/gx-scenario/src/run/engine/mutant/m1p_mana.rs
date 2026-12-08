@@ -47,6 +47,14 @@ group! {
     /// {R} for creature spells pays an instant (wrong, CR 106.6). Toggle
     /// `mana-restriction-ignored` in `gx-compile::routine::mana`.
     ColouredManaPaysAnySpell,
+    /// Rider mana spent on a spell writes no mark, so a matching creature
+    /// enters without haste (wrong, CR 106.6, 601.2h). Engine point
+    /// `mana-rider-ignored` in `gx-core::mana::rider`.
+    RiderIgnored,
+    /// Rider mana skips its creature/subtype filter, so a non-creature spell
+    /// paid with it gains haste too (wrong, CR 106.6, 205.3). Engine point
+    /// `mana-rider-any-spell` in `gx-core::mana::rider`.
+    RiderAnySpell,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -60,6 +68,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RetainManaIgnored, "retain-mana-ignored"),
     (M::PayAnyOffersNone, "pay-any-offers-none"),
     (M::PayXIgnored, "pay-x-ignored"),
+    (M::RiderIgnored, "mana-rider-ignored"),
+    (M::RiderAnySpell, "mana-rider-any-spell"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -114,6 +124,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["106.6"],
         &["a-real-red-mana-pays-only-a-creature-spell"],
     ),
+    (
+        M::RiderIgnored,
+        &["106.6"],
+        &["mana-spent-on-a-creature-spell-gives-it-haste"],
+    ),
+    (
+        M::RiderAnySpell,
+        &["106.6"],
+        &["mana-spent-on-a-creature-spell-gives-it-haste"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -133,6 +153,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayXIgnored, "gx-core::exec::pay"),
     (M::PayAnyZeroTriggers, "gx-compile::routine::pay_any"),
     (M::ColouredManaPaysAnySpell, "gx-compile::routine::mana"),
+    (M::RiderIgnored, "gx-core::mana::rider"),
+    (M::RiderAnySpell, "gx-core::mana::rider"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -146,7 +168,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::PotentialCountsOne
         | M::RetainManaIgnored
         | M::PayAnyOffersNone
-        | M::PayXIgnored => None,
+        | M::PayXIgnored
+        | M::RiderIgnored
+        | M::RiderAnySpell => None,
     }
 }
 
