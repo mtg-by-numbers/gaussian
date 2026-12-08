@@ -1,0 +1,140 @@
+//! `gx-core::control::activate::potential::coupled`: the mana abilities whose
+//! cost includes mana, read into a seat's supply (CR 605.1a, 601.2g, 605.3a).
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
+//!
+//! The walks count only cost-free mana abilities ([`free`]); one whose cost
+//! has mana is a conversion of other mana, not a unit (`mana::coupled`).
+//! A walk marks that it met such an ability ([`free_or_note`], one flag in
+//! the environment, so a board with none pays one store per skipped ability
+//! and no second walk); then [`fill`] walks the mana sources once more and
+//! pushes each source that adds no cost-free mana and has a ready `{T}`
+//! ability of that shape (mana and `{T}` alone, one constant word) into
+//! `s.coupled`. A source with a ready cost-free ability is counted by that
+//! ability alone (its one `{T}`, CR 605.3a), never twice.
+
+use gx_prog::spell::{Ability, Timing};
+use gx_state::event::mana as unit;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+
+use super::super::{class, costs, flex, hand, identity, pay};
+use super::{
+    Ctx, GameStore, SingleAdd, SkipSlots, StepError, ability_of, chosen_ty, free, lost_ab,
+    single_add, try_ready, walk,
+};
+use crate::mana::Supply;
+
+/// Whether `ab` has the coupled shape: a `{T}` mana ability with a mana
+/// cost and no cost part past mana and `{T}`.
+#[inline]
+fn shaped(ab: &Ability<'_>) -> bool {
+    ab.mana && ab.tap && ab.cost != [0; 8] && ab.costs.is_empty()
+}
+
+/// [`free`], noting in the environment a mana ability with a mana cost the
+/// walk skips, so the walk's end reads the coupled sources ([`fill`]).
+#[inline]
+pub(super) fn free_or_note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+) -> bool {
+    if free(ab) {
+        return true;
+    }
+    cx.env.coupled_seen |= shaped(ab);
+    false
+}
+
+/// Starts a walk's note: clears the flag, returning what it held (a walk
+/// inside a walk, through `try_ready`, keeps the outer walk's note).
+#[inline]
+pub(super) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    core::mem::replace(&mut cx.env.coupled_seen, false)
+}
+
+/// Ends a walk's note: whether the walk met a coupled ability, restoring
+/// the flag [`begin`] returned.
+#[inline]
+pub(super) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prev: bool,
+) -> bool {
+    core::mem::replace(&mut cx.env.coupled_seen, prev)
+}
+
+/// Pushes `seat`'s coupled sources into `s.coupled` (one walk of its mana
+/// sources, less `skip` and what `lost` bars). A source with a ready
+/// cost-free mana ability is left to the walk that counted it; one past
+/// `mana::COUPLED` entries is left out and counted in `env.mana_approx`.
+pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S: SkipSlots>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (skip, lost): (S, Option<&super::super::bar::Lost>),
+    s: &mut Supply,
+) -> Result<(), StepError> {
+    walk(cx, seat, true, true, |cx, slot, mut want| {
+        if skip.skipped(slot) {
+            return Ok(true);
+        }
+        let prog = cx.env.derive.prog;
+        let mut found = None;
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+                break;
+            };
+            if !ab.mana || lost_ab(lost, slot, &ab) {
+                continue;
+            }
+            if free(&ab) {
+                if try_ready(cx, seat, slot, &ab, true)? {
+                    return Ok(true);
+                }
+                continue;
+            }
+            if found.is_none() && shaped(&ab) && ready_unpaid(cx, seat, slot, &ab) {
+                let chosen = chosen_ty(cx, slot);
+                if let SingleAdd::Const(k, n) = single_add(&ab, chosen) {
+                    found = Some((ab.cost, unit::word(k, n)));
+                }
+            }
+        }
+        if let Some((cost, w)) = found
+            && !s.coupled.push(cost, w)
+        {
+            cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+        }
+        Ok(true)
+    })
+}
+
+/// `try_ready` for a coupled ability less its mana cost, which the supply's
+/// search pays (`mana::coupled::pays`): a mana ability with instant timing
+/// and no target, ready by class, identity and zone, whose source can pay
+/// `{T}` (CR 602.5a, 302.6). Never asks the potential, so a walk inside it
+/// does not recur.
+fn ready_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> bool {
+    if costs::instant_only(ab)
+        || flex::any(ab)
+        || !ab.effect.targets.is_empty()
+        || ab.effect.timing != Timing::Instant
+        || !class::ready(cx, seat, slot, ab.effect.routine)
+        || !identity::identity_ok(cx.g, seat, ab.identity)
+    {
+        return false;
+    }
+    let r = cx.g.regions();
+    let Some(st) = r.slots.get(usize::from(slot)) else {
+        return false;
+    };
+    hand::zone_ok(ab.zone, st.zone, gx_state::zone::battlefield(r.n)) && pay::can_tap(cx, slot)
+}

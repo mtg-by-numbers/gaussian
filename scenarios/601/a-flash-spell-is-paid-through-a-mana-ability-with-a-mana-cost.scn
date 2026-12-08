@@ -1,0 +1,29 @@
+# In the upkeep, three lands that tap for {U} and an untapped creature with
+# "{U}, {T}: add {C}{C}{C}" pay a {3}{U} spell with flash (CR 702.8a): one
+# land pays the ability's {U}, which adds {C}{C}{C}, and two lands add {U}{U}
+# (CR 601.2g, 605.3a, 601.2h). The same cost without flash waits for a main
+# phase (CR 307.1).
+scenario a-flash-spell-is-paid-through-a-mana-ability-with-a-mana-cost
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana
+def "Tide Flat" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+def "Prism Diver" creature 1/1 activated {U}{T} "ADD_MANA ctx.controller, k0; RET" adds {C}{C}{C}
+def "Quick Drake" creature 2/2 cost {3}{U} keywords flash
+def "Four Drake" creature 2/2 cost {3}{U}
+
+[setup]
+card p1 battlefield "Tide Flat" x 3
+card p1 battlefield "Prism Diver"
+card p1 hand "Quick Drake" as @quick
+card p1 hand "Four Drake" as @four
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+castable @quick
+not-castable @four

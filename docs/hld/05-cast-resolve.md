@@ -411,6 +411,25 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   (CR 106.1), and (3) non-constant,
   branched, or multi-`ADD_MANA`-op alternatives that are not a single
   unbranched constant `ADD_MANA` word.
+- **A mana ability with a mana cost converts mana.** A mana ability is one
+  whatever its cost (CR 605.1a), and the caster may activate one while paying,
+  its cost paid from mana the other sources make (601.2g, 605.3a). Such a
+  source is no unit: a `{T}` ability with a mana cost, no other cost part and
+  one constant `ADD_MANA` word is held in `s.coupled`
+  (`gx-core::mana::coupled`, up to `mana::COUPLED` entries, identical sources
+  counted; past that `env.mana_approx`). The walks note when they skip one
+  (`potential::coupled`, one flag), and only then walk the sources once more;
+  a source with a ready cost-free mana ability is counted by it alone (its one
+  `{T}`), and the cells-only walk hands such a board to the full one. When the
+  plain supply does not pay, `mana::pays` tries each number of activations of
+  each entry and each way to pay their costs from the cells and flexible units,
+  then the matching on what is left plus the yields: a land that pays the
+  ability pays nothing else, and the colour it spends is gone. It only ever
+  refuses past its limits (a yield pays no other such ability's cost; a
+  restricted or multi-unit unit pays no such cost; 512 search steps), so no
+  listed cast is unpayable. `Supply::units` adds each entry's net gain, an
+  upper bound. The window activates such an ability like any other: its
+  `Activate` frame pays its cost from the pool.
 - **One matching.** Supply is the pool's cells plus the flexible buckets
   (each bucket node has capacity equal to its unit count); a unit pays
   one pip of any group its mask admits, or one generic pip, matched by

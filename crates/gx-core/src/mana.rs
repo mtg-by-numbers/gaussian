@@ -15,7 +15,9 @@ use gx_state::rng::ChanceSource;
 
 use crate::control::{Ctx, GameStore, StepError};
 
+pub mod coupled;
 pub mod multi;
+pub use coupled::{COUPLED, Coupled};
 pub use multi::{ALTS, MULTI, Multi};
 
 /// A seat's pool cells (zero for a seat past the layout).
@@ -63,6 +65,8 @@ pub struct Supply {
     pub flex: Flex,
     /// Multi-unit alternative buckets.
     pub multi: Multi,
+    /// Mana abilities whose cost includes mana (CR 605.1a, 601.2g).
+    pub coupled: Coupled,
 }
 
 impl Supply {
@@ -79,10 +83,12 @@ impl Supply {
                 counts: [0; FLEX],
             },
             multi: Multi::zeroed(),
+            coupled: Coupled::zeroed(),
         }
     }
 
-    /// Every unit: fixed, flexible, and multi-unit upper bound (`count * max(alt_amt)`).
+    /// Every unit: fixed, flexible, and multi-unit upper bound (`count * max(alt_amt)`),
+    /// and what the coupled sources add past their costs.
     pub fn units(&self) -> u32 {
         let fixed: u32 = self.cells.iter().map(|&c| u32::from(mana::count(c))).sum();
         let flex: u32 = self
@@ -92,7 +98,12 @@ impl Supply {
             .take(usize::from(self.flex.len))
             .map(|&n| u32::from(n))
             .sum();
-        fixed + flex + self.multi.units_upper()
+        let coupled = if self.coupled.len == 0 {
+            0
+        } else {
+            self.coupled.units_upper()
+        };
+        fixed + flex + self.multi.units_upper() + coupled
     }
 }
 
@@ -562,9 +573,16 @@ pub(crate) fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -
 }
 
 /// Whether `s` pays `pips` (CR 601.2g): direct count check on cells with no
-/// flexible or snow pips, else the full matching.
+/// flexible or snow pips, else the full matching; failing that, with its
+/// coupled sources activated ([`coupled`], CR 605.3a).
 #[inline]
 pub fn pays(s: &Supply, pips: &Pips, admit: u128) -> bool {
+    pays_base(s, pips, admit) || (s.coupled.len != 0 && coupled::pays(s, pips, admit))
+}
+
+/// [`pays`] leaving the coupled sources out.
+#[inline]
+fn pays_base(s: &Supply, pips: &Pips, admit: u128) -> bool {
     if s.multi.len != 0 {
         multi::pays_multi(s, pips, admit)
     } else if s.flex.len == 0 {

@@ -13,7 +13,7 @@ use gx_view::derive::{Buffer, Program};
 
 use super::super::{pay, plain};
 use super::{
-    Ctx, GameStore, StepError, chosen_ty, free, has_legged_free, is_flow_op, merge_all, source,
+    Ctx, GameStore, StepError, chosen_ty, has_legged_free, is_flow_op, merge_all, source,
     try_ready, walk, yield_of,
 };
 use crate::mana;
@@ -43,7 +43,11 @@ pub(crate) fn potential_cells_only<
     if gx_view::act_sets::walked(&cx.d.view(), usize::from(seat), true).mask() == 0 {
         return Ok(true);
     }
-    potential_cells_only_nonempty(cx, seat, cells)
+    // A mana ability with a mana cost is no cell (CR 605.1a): the full walk reads it.
+    let note = super::coupled::begin(cx);
+    let ok = potential_cells_only_nonempty(cx, seat, cells);
+    let seen = super::coupled::end(cx, note);
+    Ok(ok? && !seen)
 }
 
 /// The one word a plain ability (`plain::is_plain`) adds whatever its source
@@ -86,7 +90,9 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                     break;
                 };
                 let Some(w) = plain_word(prog, &ab).filter(|_| own) else {
-                    if !free(&ab) || !try_ready(cx, seat, slot, &ab, true)? {
+                    if !super::coupled::free_or_note(cx, &ab)
+                        || !try_ready(cx, seat, slot, &ab, true)?
+                    {
                         continue;
                     }
                     if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
