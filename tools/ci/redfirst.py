@@ -17,8 +17,18 @@ Each scenario is classified:
   vacuous       outcome `pass` (passes without the production change)
   unrevertable  `gx-ledger` failed to build once the production change was reverted
 
-Exits 0 in report-only mode; with `--strict`, exits 1 when the verdict is `none-red`
-(`ok`, `unrevertable` and SKIP cases still exit 0).
+The guard (with `--base`, never `--history`): each scenario the diff ADDS must be red on the base
+engine or killed, on an `[expect]` fact, by a mutant the change introduces or names. The
+candidates are the CamelCase names on the added and context lines of the diff under
+`crates/gx-scenario/src/run/engine/mutant/` (a new variant, a new row, or a scenario stem added
+to an existing row's stems); each runs as `gx-ledger --mutant NAME --files <added scenarios>` on
+HEAD, built in the scratch tree before the production paths are reverted. A scenario-only change
+has the same engine at base and head, so each added scenario needs such a kill. Unrevertable
+scenarios count as guarded: the base cannot run them. The guard prints one `red-first: GUARD` line
+and puts its result under the record's `guard` key.
+
+Exits 0 in report-only mode; with `--strict`, exits 1 when the verdict is `none-red` or the
+guard's is `unguarded` (`ok`, `unrevertable` and SKIP cases still exit 0).
 """
 import argparse
 import json
@@ -38,6 +48,11 @@ SCENARIO_GLOB = "scenarios/*.scn"
 PROD_GLOB = "crates/*/src/**"
 HARNESS_PREFIX = "crates/gx-scenario/"
 LEDGER_BIN_REL = os.path.join("crates", "gx-scenario", "bin", "ledger.rs")
+MUTANT_DIR = "crates/gx-scenario/src/run/engine/mutant/"
+# CamelCase with two humps or more: the shape of a mutant's bare name (`NoHaste`).
+MUTANT_NAME_RE = re.compile(r"\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+\b")
+# Most candidate names a guard tries; added-line names first, then context names.
+MAX_CANDIDATES = 64
 
 # Minimal `--files` runner injected into the scratch tree ONLY when checking out a historical
 # commit that predates SS1 (`gx-ledger --files`, #1154). Never used when HEAD has `--files`.
@@ -166,6 +181,12 @@ def run_ledger(binary, tree_dir, scenarios):
     return subprocess.run([binary, "--files", *scenarios], cwd=tree_dir, capture_output=True, text=True)
 
 
+def run_mutant(binary, tree_dir, name, scenarios):
+    """Run `gx-ledger --mutant NAME --files <scenarios>` in `tree_dir` (exit 2: no such mutant)."""
+    return subprocess.run([binary, "--mutant", name, "--files", *scenarios], cwd=tree_dir,
+                          capture_output=True, text=True)
+
+
 # ---- diff and classification logic ---------------------------------------------------------
 
 def changed_scenarios(base, head, root):
@@ -174,6 +195,87 @@ def changed_scenarios(base, head, root):
     if p.returncode != 0:
         raise RuntimeError(f"git diff scenarios failed ({base}..{head}): {p.stderr.strip()}")
     return sorted({ln.strip() for ln in p.stdout.splitlines() if ln.strip()})
+
+
+def added_scenarios(base, head, root):
+    """Sorted list of `scenarios/*.scn` paths that `head` adds over `base`."""
+    p = run_git(["diff", "--diff-filter=A", "--name-only", "--no-renames", base, head, "--", SCENARIO_GLOB], root)
+    if p.returncode != 0:
+        raise RuntimeError(f"git diff added scenarios failed ({base}..{head}): {p.stderr.strip()}")
+    return sorted({ln.strip() for ln in p.stdout.splitlines() if ln.strip()})
+
+
+def mutant_candidates(base, head, root):
+    """Names a change introduces or names in the mutant groups: CamelCase tokens on the added
+    lines of the diff under MUTANT_DIR, then on its context lines; at most MAX_CANDIDATES."""
+    p = run_git(["diff", "-U3", "--no-renames", base, head, "--", MUTANT_DIR], root)
+    if p.returncode != 0:
+        raise RuntimeError(f"git diff mutant groups failed ({base}..{head}): {p.stderr.strip()}")
+    added, context = [], []
+    for ln in p.stdout.splitlines():
+        if ln.startswith("+++") or ln.startswith("---"):
+            continue
+        if ln.startswith("+"):
+            added.extend(MUTANT_NAME_RE.findall(ln))
+        elif ln.startswith(" "):
+            context.extend(MUTANT_NAME_RE.findall(ln))
+    out = []
+    for name in sorted(set(added)) + sorted(set(context) - set(added)):
+        if name not in out:
+            out.append(name)
+    return out[:MAX_CANDIDATES]
+
+
+def mutant_kills(binary, tree_dir, names, scenarios):
+    """{scenario: first mutant name (in `names` order) that fails it on an expectation}."""
+    kills = {}
+    for name in names:
+        left = [s for s in scenarios if s not in kills]
+        if not left:
+            break
+        p = run_mutant(binary, tree_dir, name, left)
+        if p.returncode != 0:
+            continue  # exit 2: not a registered mutant name
+        for row in parse_ledger_output(p.stdout, left):
+            if row["class"] == "red":
+                kills[row["scenario"]] = name
+    return kills
+
+
+def guard_record(added, rows, kills, prod_changed, note=None):
+    """The guard's verdict over the added scenarios: each must be red on the base engine,
+    unrevertable, or killed by a mutant of the change (`kills`)."""
+    base_class = {r["scenario"]: r["class"] for r in rows}
+    out = []
+    for sc in added:
+        cls = base_class.get(sc, "vacuous") if prod_changed else "vacuous"
+        if sc in kills:
+            how = "mutant"
+        elif cls in ("red", "unrevertable"):
+            how = cls
+        else:
+            how = "unguarded"
+        out.append({"scenario": sc, "base": cls, "mutant": kills.get(sc, "-"), "guard": how})
+    bad = [g["scenario"] for g in out if g["guard"] == "unguarded"]
+    rec = {"verdict": "unguarded" if bad else "ok", "rows": out, "unguarded": bad}
+    if note:
+        rec["note"] = note
+    return rec
+
+
+def format_guard_line(g):
+    n = len(g["rows"])
+    red = sum(1 for r in g["rows"] if r["guard"] == "red")
+    mut = sum(1 for r in g["rows"] if r["guard"] == "mutant")
+    unr = sum(1 for r in g["rows"] if r["guard"] == "unrevertable")
+    line = (f"red-first: GUARD {n - len(g['unguarded'])} of {n} new scenarios guarded "
+            f"({red} red on base, {mut} killed by a mutant of this change, {unr} unrevertable); "
+            f"verdict {g['verdict']}")
+    if g["unguarded"]:
+        line += "; unguarded: " + ", ".join(g["unguarded"])
+    if g.get("note"):
+        line += f" ({g['note']})"
+    return line
 
 
 def changed_prod(base, head, root):
@@ -343,34 +445,47 @@ def revert_prod_paths(base, prod_paths, root, tree_dir):
 
 # ---- core check ----------------------------------------------------------------------------
 
-def check_diff(base, head, root, keep=False, out=None):
-    """Run the red-first check for `base..head` and return the JSON-serializable record."""
+def skip_record(base, head, reason):
+    return {
+        "base": base,
+        "head": head,
+        "verdict": "skip",
+        "skip": reason,
+        "counts": {"red": 0, "absent": 0, "vacuous": 0, "unrevertable": 0, "total": 0},
+        "rows": [],
+    }
+
+
+def head_kills(root, tree_dir, target_dir, base, head, added):
+    """Builds HEAD in `tree_dir` and runs the change's mutant candidates on `added`.
+    Returns `(kills, note)`; a note says why no mutant was tried."""
+    names = mutant_candidates(base, head, root)
+    if not names:
+        return {}, "the change names no mutant"
+    build = run_build(tree_dir, target_dir)
+    if build.returncode != 0:
+        err_line, loc = parse_build_error(build.stderr)
+        return {}, f"head does not build: {loc + ': ' if loc else ''}{err_line}"
+    binary = os.path.join(target_dir, "debug", "gx-ledger")
+    return mutant_kills(binary, tree_dir, names, added), None
+
+
+def check_diff(base, head, root, keep=False, out=None, guard=False):
+    """Run the red-first check for `base..head` and return the JSON-serializable record.
+    With `guard`, also the guard over the added scenarios (the record's `guard` key)."""
     stream = sys.stdout if out is None else out
     scenarios = changed_scenarios(base, head, root)
     if not scenarios:
         reason = "no new or changed scenario"
         print(f"red-first: SKIP {reason}", file=stream)
-        return {
-            "base": base,
-            "head": head,
-            "verdict": "skip",
-            "skip": reason,
-            "counts": {"red": 0, "absent": 0, "vacuous": 0, "unrevertable": 0, "total": 0},
-            "rows": [],
-        }
+        return skip_record(base, head, reason)
 
     prod_paths = changed_prod(base, head, root)
-    if not prod_paths:
+    added = added_scenarios(base, head, root) if guard else []
+    if not prod_paths and not added:
         reason = "no production change (scenario-only; its proof is the mutant)"
         print(f"red-first: SKIP {reason}", file=stream)
-        return {
-            "base": base,
-            "head": head,
-            "verdict": "skip",
-            "skip": reason,
-            "counts": {"red": 0, "absent": 0, "vacuous": 0, "unrevertable": 0, "total": 0},
-            "rows": [],
-        }
+        return skip_record(base, head, reason)
 
     tree_dir = os.path.join(root, SCRATCH_REL)
     target_dir = os.path.join(root, "target", "redfirst")
@@ -382,6 +497,16 @@ def check_diff(base, head, root, keep=False, out=None):
         add = run_git(["worktree", "add", "--detach", tree_dir, head], root)
         if add.returncode != 0:
             raise RuntimeError(f"git worktree add failed for {head}: {add.stderr.strip()}")
+        kills, note = head_kills(root, tree_dir, target_dir, base, head, added) if added else ({}, None)
+
+        if not prod_paths:
+            reason = "no production change (scenario-only; its proof is the mutant)"
+            print(f"red-first: SKIP {reason}", file=stream)
+            rec = skip_record(base, head, reason)
+            rec["guard"] = guard_record(added, [], kills, False, note)
+            print(format_guard_line(rec["guard"]), file=stream)
+            succeeded = True
+            return rec
 
         revert_prod_paths(base, prod_paths, root, tree_dir)
         ensure_files_runner(tree_dir)
@@ -423,10 +548,18 @@ def check_diff(base, head, root, keep=False, out=None):
         }
         if build_error is not None:
             rec["build_error"] = build_error
+        if added:
+            rec["guard"] = guard_record(added, rows, kills, True, note)
+            print(format_guard_line(rec["guard"]), file=stream)
         return rec
     finally:
         if not (keep and succeeded):
             remove_scratch(root, tree_dir)
+
+
+def strict_fails(rec):
+    """Whether `--strict` fails the record: no red scenario, or an unguarded added one."""
+    return rec["verdict"] == "none-red" or rec.get("guard", {}).get("verdict") == "unguarded"
 
 
 def history_commits(count, head, root):
@@ -463,7 +596,8 @@ def main(argv=None):
     ap.add_argument("--history", type=int, help="check the last N first-parent commits, appending JSONL to --json")
     ap.add_argument("--json", dest="json_out", help="write JSON result (or append JSONL with --history)")
     ap.add_argument("--keep", action="store_true", help="keep target/redfirst/tree after a successful run")
-    ap.add_argument("--strict", action="store_true", help="exit 1 when the verdict is none-red")
+    ap.add_argument("--strict", action="store_true",
+                    help="exit 1 when the verdict is none-red or the guard's is unguarded")
     ap.add_argument("--root", default=ROOT, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
 
@@ -487,10 +621,10 @@ def main(argv=None):
                 failed = True
         return 1 if failed else 0
 
-    rec = check_diff(a.base, a.head, root, keep=a.keep)
+    rec = check_diff(a.base, a.head, root, keep=a.keep, guard=True)
     if a.json_out:
         write_json(a.json_out, rec, append=False)
-    return 1 if (a.strict and rec["verdict"] == "none-red") else 0
+    return 1 if (a.strict and strict_fails(rec)) else 0
 
 
 if __name__ == "__main__":

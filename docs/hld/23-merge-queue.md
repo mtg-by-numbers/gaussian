@@ -320,7 +320,7 @@ queue's own configuration file and change by pull request.
 | `GX_TEST_SHARDS` | number of `test` jobs | 1 |
 | `GX_BENCH_SHARDS` | number of `bench` jobs | 1 |
 | `QUEUE_ENGINE` | `native` or `batch` | `native` |
-| `GX_RED_FIRST_TIER` | tier of the pull request `red-first` step (`hard` blocks on `none-red`; set by the owner after the report-only week) | `report` (never blocks) |
+| `GX_RED_FIRST_TIER` | tier of the pull request `red-first` step (`hard` blocks on `none-red` and on a new scenario the guard finds unguarded; set by the owner after the report-only week) | `report` (never blocks) |
 
 </details>
 
