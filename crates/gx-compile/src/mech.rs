@@ -210,7 +210,7 @@ pub(crate) fn flex_pips(m: &gx_ir::cost::ManaCost) -> Vec<spell::FlexPip> {
 
 /// The mana cost's flex pips as `FLEX_PIP` legs in printed order; more than
 /// [`crate::layout::MAX_FLEX`] refuses `engine:flex pip in ability cost`.
-fn flex_legs(m: &gx_ir::cost::ManaCost) -> Result<Vec<spell::Leg>, Refusal> {
+pub(crate) fn flex_legs(m: &gx_ir::cost::ManaCost) -> Result<Vec<spell::Leg>, Refusal> {
     let legs: Vec<_> = flex_pips(m)
         .iter()
         .map(|f| spell::Leg {

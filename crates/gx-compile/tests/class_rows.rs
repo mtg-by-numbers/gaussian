@@ -12,15 +12,16 @@ use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::casting::Casting;
 use gx_ir::change::{Amount, Change};
-use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::enter::Entry;
-use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::Value;
+use gx_prog::spell::{self, leg};
 
 fn mana(generic: u8, pips: [u8; 6]) -> ManaCost {
     ManaCost {
@@ -328,6 +329,37 @@ fn compile_class_refuses_ability_overflow_and_x_bar_cost() {
         compile_class(&base_card, &x_bar, &st).unwrap_err(),
         "engine:activated X"
     );
+}
+
+/// CR 107.4e, 107.4f, 602.2b, 717.2a: a level bar's hybrid or Phyrexian
+/// symbols are announced as any ability's: `FLEX_PIP` legs in printed order
+/// beside the fixed pips, and the colours join the identity (CR 903.4). On
+/// main this refused `engine:flex pip in ability cost`.
+#[test]
+fn compile_class_bar_flex_pips_become_announced_legs() {
+    let (card, mut bars) = stub_class_card();
+    let mut cost = mana(1, [0; 6]);
+    assert!(cost.flex.push(FlexPip::Hybrid(Colour::W, Colour::U)));
+    assert!(cost.flex.push(FlexPip::Phyrexian(Colour::B)));
+    bars[0].cost = cost;
+    let row = compile_class(&card, &bars, &Subtypes::default()).expect("flex bar compiles");
+    let bar = &row.abilities[row.abilities.len() - 2];
+    assert_eq!(bar.cost, [0, 0, 0, 0, 0, 0, 0, 1]);
+    assert!(bar.sorcery);
+    let flex: Vec<_> = bar
+        .legs
+        .iter()
+        .filter(|l| l.kind == leg::FLEX_PIP)
+        .map(|l| spell::FlexPip::unpack(l.n))
+        .collect();
+    assert_eq!(
+        flex,
+        vec![spell::FlexPip::hybrid(0, 1), spell::FlexPip::phyrexian(2)]
+    );
+    // The other bar has no symbols and no legs.
+    assert!(row.abilities.last().is_some_and(|b| b.legs.is_empty()));
+    // W, U, B from the bar join the face's {R} identity.
+    assert_eq!(row.identity & 0b0_0111, 0b0_0111);
 }
 
 /// Mutant check for #1071b: shifting one level bar's `first` index by one must
