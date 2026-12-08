@@ -15,7 +15,7 @@ mod unobservable;
 pub use unobservable::Unobservable;
 
 use crate::run::engine::Mutation;
-use crate::run::{Outcome, RunResult};
+use crate::run::{Credit, Outcome, RunResult};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -304,6 +304,12 @@ pub struct Row {
     pub pass: u32,
     pub fail: u32,
     pub dry: u32,
+    /// Passing scenarios whose only kill for this id went to another id the
+    /// same mutant row names (16 "One id per kill"); not counted in `dry`.
+    pub shared: u32,
+    /// Every passing scenario that proves it was proven only by switch-off
+    /// mutants (16 "Switch-off only"). The id still counts as `follows`.
+    pub switch_off: bool,
     /// Needs a four-seat scenario (the multiplayer list).
     pub multi: bool,
     /// A passing scenario at four or more seats cites it.
@@ -395,8 +401,20 @@ fn derive_base(
         .iter()
         .map(|id| {
             let rs = by_id.get(id.as_str()).map(Vec::as_slice).unwrap_or(&[]);
-            let count = |w: &str| rs.iter().filter(|r| r.outcome.word() == w).count() as u32;
+            let own = |r: &&&RunResult| r.credit != Credit::Shared;
+            let count = |w: &str| {
+                rs.iter()
+                    .filter(own)
+                    .filter(|r| r.outcome.word() == w)
+                    .count() as u32
+            };
             let (pass, fail, dry) = (count("pass"), count("fail"), count("dry"));
+            let shared = rs.iter().filter(|r| r.credit == Credit::Shared).count() as u32;
+            let switch_off = pass > 0
+                && rs
+                    .iter()
+                    .filter(|r| r.outcome == Outcome::Pass)
+                    .all(|r| r.credit == Credit::SwitchOff);
             let four_seat = rs
                 .iter()
                 .any(|r| r.seats >= 4 && r.outcome == Outcome::Pass);
@@ -405,7 +423,7 @@ fn derive_base(
             let mech = home.as_ref().map(|h| h.mechanism.as_str()).unwrap_or("");
             let status = if pass > 0 && fail == 0 && (!is_multi || four_seat) {
                 Status::Follows
-            } else if pass > 0 {
+            } else if pass > 0 || shared > 0 {
                 Status::Partial
             } else if mech == "definition" {
                 Status::NA
@@ -423,6 +441,8 @@ fn derive_base(
                 pass,
                 fail,
                 dry,
+                shared,
+                switch_off,
                 multi: is_multi,
                 four_seat,
                 cert: None,
@@ -434,7 +454,21 @@ fn derive_base(
 
 /// The TSV header of the report.
 pub const TSV_HEADER: &str =
-    "cr\tstatus\thome\tmechanism\tpass\tfail\tdry\tfour_seat\tcert\tscenarios";
+    "cr\tstatus\thome\tmechanism\tpass\tfail\tdry\tfour_seat\tcert\tscenarios\tcredit";
+
+impl Row {
+    /// The qualifier the report shows beside the status (16 "One id per
+    /// kill", "Switch-off only"): `switch-off only` on a `follows` row whose
+    /// every proof is a switch-off mutant, `shared mutant` on a `partial` row
+    /// that only a shared row's kill reached, else `None`.
+    pub fn credit(&self) -> Option<&'static str> {
+        match self.status {
+            Status::Follows if self.switch_off => Some("switch-off only"),
+            Status::Partial if self.pass == 0 && self.shared > 0 => Some("shared mutant"),
+            _ => None,
+        }
+    }
+}
 
 fn tsv_cell(s: &str) -> String {
     s.replace(['\t', '\n'], " ")
@@ -469,7 +503,7 @@ pub fn tsv(rows: &[Row]) -> String {
             r.scenarios.join(",")
         };
         out.push_str(&format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             r.id,
             r.status.word(),
             tsv_cell(&home),
@@ -479,13 +513,15 @@ pub fn tsv(rows: &[Row]) -> String {
             r.dry,
             four,
             cert,
-            tsv_cell(&scen)
+            tsv_cell(&scen),
+            r.credit().unwrap_or("-")
         ));
     }
     out
 }
 
-/// One line: the count of ids per status, in status order.
+/// One line: the count of ids per status, in status order, then how many
+/// `follows` are switch-off only and how many `partial` are a shared mutant.
 pub fn summary(rows: &[Row]) -> String {
     let mut n: BTreeMap<Status, usize> = BTreeMap::new();
     for r in rows {
@@ -501,7 +537,14 @@ pub fn summary(rows: &[Row]) -> String {
     .iter()
     .map(|s| format!("{} {}", s.word(), n.get(s).copied().unwrap_or(0)))
     .collect();
-    format!("ledger: {} ids; {}", rows.len(), parts.join(", "))
+    let q = |w: &str| rows.iter().filter(|r| r.credit() == Some(w)).count();
+    format!(
+        "ledger: {} ids; {}; follows switch-off only {}, partial shared mutant {}",
+        rows.len(),
+        parts.join(", "),
+        q("switch-off only"),
+        q("shared mutant")
+    )
 }
 
 /// The ticket for a row that does not `follow`, from the one template in 16.

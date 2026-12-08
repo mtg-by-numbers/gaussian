@@ -253,6 +253,7 @@ fn run_files(
                         line: 0,
                         msg: panic_text(payload.as_ref()),
                     }]),
+                    credit: run::Credit::Own,
                 },
                 Some(run::Failure::Panic),
             ),

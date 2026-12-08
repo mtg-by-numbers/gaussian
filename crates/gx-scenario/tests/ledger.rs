@@ -8,6 +8,8 @@ use gx_scenario::ledger::{self, Multiplayer, Pin, Status};
 use gx_scenario::run::{self, DryEngine, Outcome, RunResult};
 #[path = "ledger/cert.rs"]
 mod cert;
+#[path = "ledger/credit.rs"]
+mod credit;
 #[path = "ledger/suggest.rs"]
 mod suggest;
 #[path = "ledger/variant_only.rs"]
@@ -39,6 +41,7 @@ fn result(path: &str, cites: &[&str], seats: u8, outcome: Outcome) -> RunResult 
         cites: cites.iter().map(|c| c.to_string()).collect(),
         seats,
         outcome,
+        credit: gx_scenario::run::Credit::Own,
     }
 }
 
@@ -109,7 +112,7 @@ fn statuses_follow_the_derivation() {
     assert_eq!(lines.len(), 13);
     assert_eq!(
         lines[2],
-        "101.4\tpartial\tgx-core::control::choose\tdecision\t1\t0\t0\tneeded\t-\tscenarios/101/c.scn"
+        "101.4\tpartial\tgx-core::control::choose\tdecision\t1\t0\t0\tneeded\t-\tscenarios/101/c.scn\t-"
     );
     assert_eq!(
         tsv,
@@ -117,7 +120,7 @@ fn statuses_follow_the_derivation() {
     );
     assert_eq!(
         ledger::summary(&rows),
-        "ledger: 12 ids; follows 2, partial 2, not-impl 5, n/a 2, deferred 1"
+        "ledger: 12 ids; follows 2, partial 2, not-impl 5, n/a 2, deferred 1; follows switch-off only 0, partial shared mutant 0"
     );
 }
 
@@ -368,14 +371,17 @@ fn reference_status_does_not_drive_ledger_status() {
             Outcome::Pass,
         ),
     ];
-    let mutants: [(&str, &[&str]); 2] = [
-        ("LifeMutant", &["119.3", "119.5"]),
-        ("ZoneMutant", &["400.7", "400.7a", "400.7b", "400.7c"]),
+    // One row per id: a kill credits one id (16 "One id per kill").
+    let mutants: [(&str, &[&str]); 6] = [
+        ("GainMutant", &["119.3"]),
+        ("SetMutant", &["119.5"]),
+        ("ZoneMutant", &["400.7"]),
+        ("CarryA", &["400.7a"]),
+        ("CarryB", &["400.7b"]),
+        ("CarryC", &["400.7c"]),
     ];
-    let proved = run::prove_by(raw, &mutants, &[], |m, r| match (m, r.path.as_str()) {
-        ("LifeMutant", "scenarios/119/a.scn") => Some(Failure::Expectation),
-        ("ZoneMutant", "scenarios/400/a.scn") => Some(Failure::Expectation),
-        _ => None,
+    let proved = run::prove_by(raw, &mutants, &[], |_, r| {
+        (r.path != "scenarios/119/unproven.scn").then_some(Failure::Expectation)
     });
     let rows = ledger::derive(&pin, &homes, &multi, &proved);
     let st = |id: &str| rows.iter().find(|r| r.id == id).map(|r| r.status);
