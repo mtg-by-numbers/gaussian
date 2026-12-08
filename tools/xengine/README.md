@@ -226,6 +226,14 @@ that gaussian and a partner both support.
   (plain text, TSV, JSON or JSONL) strictly as data and runs nothing of the partner's. `pool.py
   diff` is a warn-only cross-check of a facts TSV (or built pool) against `oracle-source.jsonl[.gz]`
   and an optional compiled id list.
+- **Deck generator core (`fuzz/fuzzdeck.py`)**: deterministic pure function of
+  `(pool_hash, facts_hash, FUZZ_VERSION, profile, seed, index, deck_size)` using `seed.py` and
+  exact integer/`Fraction` weights only (no stdlib `random`, no floats). Picks archetype, 1–3
+  colours (pool depth, fixing, prior usage), curve buckets (freshness, archetype weights, legend
+  cap) and stub basics (F4 replaces the mana base); enforces size (60 default, 40 allowed), copy
+  limit (basics free), colour identity, creature floor and curve (within 2 per bucket). `corpus`
+  emits canonical `N Name` lists, sibling `.ids.tsv` files, `corpus.toml` and counts-only
+  `CORPUS.json`; `self-check` pins golden digests over a synthetic pool across `PYTHONHASHSEED`.
 - **Privacy**: pools, generated deck files and third-party partner names, code or results stay
   outside the repository. Only the sister engine's pool hash (inside a corpus file) and counts-only
   summaries may ever be committed.
@@ -236,4 +244,7 @@ python3 -I tools/xengine/fuzz/pool.py build --facts FACTS.tsv --partner-ids PART
 python3 -I tools/xengine/fuzz/pool.py partner-b --evidence EVIDENCE --out PARTNER_B_IDS.txt
 python3 -I tools/xengine/fuzz/pool.py diff --facts FACTS.tsv --oracle-source oracle-source.jsonl.gz \
   --pool OUT_POOL --format legacy
+python3 -I tools/xengine/fuzz/fuzzdeck.py self-check
+python3 -I tools/xengine/fuzz/fuzzdeck.py corpus --facts FACTS.tsv --pool OUT_POOL \
+  --pairs 4 --seed 1 --profile mixed --deck-size 60 --out OUT_CORPUS
 ```
