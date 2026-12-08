@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::cr_703_7`: the mutations of the
 //! turn-based actions and of random results (CR 703.1, 703.4c, 703.4d,
-//! 703.4n, 703.4p, 705.1, 705.2, 706.1, 706.1a, 706.2, 706.4). Each leaves
+//! 703.4n, 703.4p, 705.1, 705.2, 706.1, 706.1a, 706.2, 706.3c, 706.4). Each leaves
 //! the store as the broken rule would, after the action ran. A fixture, never a game.
 
 use super::super::{Game, Layout};
@@ -47,6 +47,10 @@ group! {
     /// 706.1, 706.1a: the dice rolled, 706.2, 706.3a: the table's striations,
     /// 706.4).
     DieResultMisread,
+    /// "Roll again" is ignored once the second die has been drawn: the life
+    /// the reroll's result gave is undone, as if the first result stood
+    /// (CR 706.3c).
+    RollAgainIgnored,
     /// A step-begin watcher resolves at once as the step begins, like a
     /// turn-based action: no `TriggerPend`, nothing on the stack (CR 703.1a).
     StepWatcherResolvesAtOnce,
@@ -77,6 +81,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CopyKeptAsCard, &["704.5e", "707.10a"]),
     (M::CoinSidesSwapped, &["705.1"]),
     (M::DieResultMisread, &["706.1", "706.1a", "706.2", "706.3a", "706.4"]),
+    (M::RollAgainIgnored, &["706.3c"]),
     (M::StepWatcherResolvesAtOnce, &["703.1a"]),
     (M::OneDeathPerCheck, &["704.1", "704.8"]),
     (M::StateWatcherActsAtOnce, &["704.1a"]),
@@ -98,6 +103,11 @@ impl<G: Layout> Game<G> {
             Mutation::FlipBranchLost => self.lives_after_chance(b, false),
             Mutation::CoinSidesSwapped | Mutation::DieResultMisread => {
                 self.lives_after_chance(b, true);
+            }
+            Mutation::RollAgainIgnored => {
+                if self.log.of(EventKind::Chance as u8) >= 2 {
+                    self.lives_after_chance(b, false);
+                }
             }
             Mutation::StepWatcherResolvesAtOnce => self.resolve_step_watcher(b)?,
             Mutation::OneDeathPerCheck => self.one_death_per_check(b)?,
@@ -305,6 +315,21 @@ mod tests {
         let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
         assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
         let m = Mutation::by_name("DieResultMisread").expect("registered");
+        let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    }
+
+    /// CR 706.3c: "roll again" rolls the same die again and the effect reads
+    /// the new result, so a reroll whose result is dropped changes the life.
+    #[test]
+    fn a_roll_again_reads_the_second_roll() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let file = "706/a-roll-again-rolls-the-same-die-again.scn";
+        let path = root.join("scenarios").join(file);
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
+        let m = Mutation::by_name("RollAgainIgnored").expect("registered");
         let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
         assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
     }

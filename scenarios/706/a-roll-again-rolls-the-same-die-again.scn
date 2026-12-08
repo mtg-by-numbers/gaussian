@@ -1,0 +1,31 @@
+# "Roll again" rolls the same kind and number of dice again, and the effect
+# reads the new result (CR 706.3c). A d6 that comes up 1 sends the effect
+# back to the roll; the tape holds a second d6, a 5, which is the result the
+# effect reads: it gains 5 life, not 1. Two Chance events, one die size.
+scenario a-roll-again-rolls-the-same-die-again
+cites 706.3c
+source cr-rule 706.3c
+seats 2
+format duel
+tag dice
+def "Cast Again" sorcery cost {R} does "ROLL r1, #6, ctx.controller; EQ r2, r1, #1; JUMP_IF r2, #0; GAIN_LIFE ctx.controller, r1; RET"
+
+[setup]
+card p1 hand "Cast Again" as @a
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+tape die 6 1
+tape die 6 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+
+[expect]
+life p1 25
+events Chance 2
+tape-empty
