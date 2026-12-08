@@ -17,7 +17,8 @@ use crate::attn::{Cfg, LayerNorm, requant_i8};
 use crate::fixed::softmax_q16;
 use crate::mlp::Dense;
 use crate::model::{
-    EvalError, Heads, LOGIT_SHIFT, Model, ModelInfo, Obs, Out, Scratch, equal_shares,
+    EvalError, Heads, LOGIT_SHIFT, Model, ModelInfo, OBJ_CACHE_SCORES, Obs, Out, Scratch,
+    equal_shares,
 };
 
 const MAX_SEATS: usize = SEATS3;
@@ -111,6 +112,7 @@ pub fn scratch_cells(c: &Cfg) -> usize {
         .max(MAX_OPTS * do_)
         .max(MAX_OPTS * dp);
     let cells = acc_len
+        + OBJ_CACHE_SCORES * MAX_OBJS // scores_hk
         + MAX_OBJS // scores
         + MAX_OBJS // weights
         + d.max(ht) // ln_tmp
@@ -156,6 +158,7 @@ struct Work<'s> {
     pol1_in: &'s mut [u8],
     pol1_h: &'s mut [u8],
     acc: &'s mut [i32],
+    scores_hk: &'s mut [i32],
     scores: &'s mut [i32],
     weights: &'s mut [i32],
     ln_tmp: &'s mut [i32],
@@ -202,6 +205,7 @@ impl<'s> Work<'s> {
             pol1_in: take(&mut bytes, MAX_OPTS * c.pol1_in()),
             pol1_h: take(&mut bytes, MAX_OPTS * dp),
             acc: take(&mut cells, acc_len),
+            scores_hk: take(&mut cells, OBJ_CACHE_SCORES * MAX_OBJS),
             scores: take(&mut cells, MAX_OBJS),
             weights: take(&mut cells, MAX_OBJS),
             ln_tmp: take(&mut cells, d.max(ht)),
@@ -273,11 +277,16 @@ impl Attn {
     }
 
     /// Perceiver / ISAB object encoder: `objs_u7 (N x 72)` -> `lat2 (K x d)`.
-    fn encode_board(&self, n_obj: usize, w: &mut Work<'_>) -> Result<(), EvalError> {
+    fn encode_board(
+        &self,
+        n_obj: usize,
+        want_emb: bool,
+        w: &mut Work<'_>,
+    ) -> Result<(), EvalError> {
         if n_obj == 0 {
             self.latents_only(w);
         } else {
-            self.cross_attend(n_obj, w)?;
+            self.cross_attend(n_obj, want_emb, w)?;
         }
         self.latent_ffn(w)
     }
@@ -298,30 +307,43 @@ impl Attn {
 
     /// Cross-attention of the latents over `n_obj` object rows, then the
     /// output projection, residual and LayerNorm into `lat1`.
-    fn cross_attend(&self, n_obj: usize, w: &mut Work<'_>) -> Result<(), EvalError> {
+    fn cross_attend(
+        &self,
+        n_obj: usize,
+        want_emb: bool,
+        w: &mut Work<'_>,
+    ) -> Result<(), EvalError> {
         let lv = self.level;
         let l = &self.l;
         let c = l.cfg;
         let (k, d, heads, d_head) = (c.k_latents, c.d_model, c.n_heads, c.d_head());
-        w.s1.encode(lv, self.info.digest, l, n_obj, w.acc)?;
+        let cached = w.s1.encode(
+            lv,
+            self.info.digest,
+            l,
+            (n_obj, want_emb),
+            (w.acc, w.scores_hk),
+        )?;
 
         for h in 0..heads {
             let off = h * d_head;
             for ki in 0..k {
-                let q_slice = &l.latents[ki * d + off..ki * d + off + d_head];
-                for n in 0..n_obj {
-                    let k_slice = &w.s1.k_obj[n * d + off..n * d + off + d_head];
-                    let mut dot: i32 = 0;
-                    for j in 0..d_head {
-                        dot += i32::from(q_slice[j]) * i32::from(k_slice[j] as i8);
+                let sc = if cached {
+                    let hk = h * k + ki;
+                    &w.scores_hk[hk * n_obj..(hk + 1) * n_obj]
+                } else {
+                    let q_slice = &l.latents[ki * d + off..ki * d + off + d_head];
+                    for n in 0..n_obj {
+                        let k_slice = &w.s1.k_obj[n * d + off..n * d + off + d_head];
+                        let mut dot: i32 = 0;
+                        for j in 0..d_head {
+                            dot += i32::from(q_slice[j]) * i32::from(k_slice[j] as i8);
+                        }
+                        w.scores[n] = dot;
                     }
-                    w.scores[n] = dot;
-                }
-                k_err(softmax_q16(
-                    &w.scores[..n_obj],
-                    c.attn_shift,
-                    &mut w.weights[..n_obj],
-                ))?;
+                    &w.scores[..n_obj]
+                };
+                k_err(softmax_q16(sc, c.attn_shift, &mut w.weights[..n_obj]))?;
                 // Row-major i32 accumulation over `v_obj` (contiguous reads,
                 // skips zero-weight objects; `sum(weights) == 65_536` and
                 // `v_obj: u8` so `sum <= 16.7M < 2^24`, bit-exact with i64).
@@ -594,7 +616,8 @@ impl Attn {
         w: &mut Work<'_>,
         out: &mut Out<'_>,
     ) -> Result<(), EvalError> {
-        self.encode_board(enc.objects, w)?;
+        let want_emb = enc.options > 0 && self.policy.is_some_and(|pol| want.has(pol));
+        self.encode_board(enc.objects, want_emb, w)?;
         let m_seats = self.eval_trunk_and_value(game, enc.seats, want, w, out)?;
         self.eval_policy(enc, m_seats, refs, want, w, out)
     }
