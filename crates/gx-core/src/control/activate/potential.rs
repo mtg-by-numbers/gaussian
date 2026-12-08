@@ -319,16 +319,15 @@ impl SlotPot {
                 return Ok(true);
             }
             if !has_flex {
-                let prog = cx.env.derive.prog;
-                let mut want = mana_mask(cx, slot)?;
+                let (prog, mut want, mut saw) = (cx.env.derive.prog, mana_mask(cx, slot)?, false);
                 while want != 0 {
                     let i = want.trailing_zeros() as u8;
                     want &= want - 1;
                     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                         break;
                     };
-                    if !coupled::free_or_note(cx, slot, &ab)
-                        || lost_ab(lost, slot, &ab)
+                    if lost_ab(lost, slot, &ab)
+                        || !coupled::free_or_mark(&ab, &mut saw)
                         || !try_ready(cx, seat, slot, &ab, true)?
                     {
                         continue;
@@ -340,8 +339,9 @@ impl SlotPot {
                     } else {
                         self.add_source(cx, seat, slot, lost)?;
                     }
-                    break;
+                    return Ok(true);
                 }
+                coupled::note(cx, slot, saw);
                 return Ok(true);
             }
             self.add_source(cx, seat, slot, lost)?;
@@ -655,7 +655,7 @@ pub(crate) fn try_potential_into_without<
             if skip.skipped(slot) {
                 return Ok(true);
             }
-            let prog = cx.env.derive.prog;
+            let (prog, mut saw) = (cx.env.derive.prog, false);
             // `ability_of` is `face_of` then `ability_at`; the face is read once.
             let at = super::plain::face_of(cx.g, &*cx.d, prog, slot);
             let (card, face) = at.unwrap_or((0, u8::MAX));
@@ -671,8 +671,8 @@ pub(crate) fn try_potential_into_without<
                         break;
                     };
                     let Some(w) = cells::plain_word(prog, &ab).filter(|_| own) else {
-                        if !coupled::free_or_note(cx, slot, &ab)
-                            || lost_ab(lost, slot, &ab)
+                        if lost_ab(lost, slot, &ab)
+                            || !coupled::free_or_mark(&ab, &mut saw)
                             || !try_ready(cx, seat, slot, &ab, true)?
                         {
                             continue;
@@ -685,7 +685,7 @@ pub(crate) fn try_potential_into_without<
                             // not count it, so read all alternatives, never just first.
                             source(cx, seat, slot, lost, s)?;
                         }
-                        break;
+                        return Ok(true);
                     };
                     memo.note(key, w);
                     w
@@ -702,8 +702,9 @@ pub(crate) fn try_potential_into_without<
                 } else {
                     source(cx, seat, slot, lost, s)?;
                 }
-                break;
+                return Ok(true);
             }
+            coupled::note(cx, slot, saw);
             Ok(true)
         })?;
     } else {

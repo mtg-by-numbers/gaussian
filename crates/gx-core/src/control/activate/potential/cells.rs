@@ -75,7 +75,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     // The masked walk hands each source its `mana_mask` (`walk::live_word`
     // reads the same view and status), and skips a source with none.
     walk(cx, seat, true, true, |cx, slot, mut want| {
-        let prog = cx.env.derive.prog;
+        let (prog, mut saw) = (cx.env.derive.prog, false);
         // `ability_of` is `face_of` then `ability_at`; the face is read once.
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
         let (card, face) = at.unwrap_or((0, u8::MAX));
@@ -90,7 +90,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                     break;
                 };
                 let Some(w) = plain_word(prog, &ab).filter(|_| own) else {
-                    if !super::coupled::free_or_note(cx, slot, &ab)
+                    if !super::coupled::free_or_mark(&ab, &mut saw)
                         || !try_ready(cx, seat, slot, &ab, true)?
                     {
                         continue;
@@ -98,7 +98,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                     if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                         let chosen = chosen_ty(cx, slot);
                         merge_all(cx, cells, &ab, seat, chosen);
-                        break;
+                        return Ok(true);
                     }
                     ok = false;
                     return Ok(false);
@@ -113,11 +113,12 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             }
             if want == 0 || !has_legged_free(cx, slot, want) {
                 mana::merge(cells, w);
-                break;
+                return Ok(true);
             }
             ok = false;
             return Ok(false);
         }
+        super::coupled::note(cx, slot, saw);
         Ok(true)
     })?;
     Ok(ok)

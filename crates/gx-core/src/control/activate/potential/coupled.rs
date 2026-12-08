@@ -5,13 +5,14 @@
 //!
 //! The walks count only cost-free mana abilities ([`free`]); one whose cost
 //! has mana is a conversion of other mana, not a unit (`mana::coupled`).
-//! A walk marks that it met such an ability ([`free_or_note`], one flag in
-//! the environment, so a board with none pays one store per skipped ability
-//! and no second walk); then [`fill`] walks the mana sources once more and
-//! pushes each source that adds no cost-free mana and has a ready `{T}`
-//! ability of that shape (mana and `{T}` alone, one constant word) into
-//! `s.coupled`. A source with a ready cost-free ability is counted by that
-//! ability alone (its one `{T}`, CR 605.3a), never twice.
+//! A walk tracks per slot whether it skipped such an ability ([`free_or_mark`])
+//! and sets the environment flag ([`note`]) only when that slot's walk ends
+//! without a ready cost-free mana ability and the source can pay `{T}`, so a
+//! board with no coupled-only source pays no second walk; then [`fill`] walks
+//! the mana sources once more and pushes each source that adds no cost-free
+//! mana and has a ready `{T}` ability of that shape (mana and `{T}` alone, one
+//! constant word) into `s.coupled`. A source with a ready cost-free ability is
+//! counted by that ability alone (its one `{T}`, CR 605.3a), never twice.
 
 use gx_prog::spell::{Ability, Timing};
 use gx_state::event::mana as unit;
@@ -32,25 +33,35 @@ fn shaped(ab: &Ability<'_>) -> bool {
     ab.mana && ab.tap && ab.cost != [0; 8] && ab.costs.is_empty()
 }
 
-/// [`free`], noting in the environment a mana ability with a mana cost the
-/// walk skips, so the walk's end reads the coupled sources ([`fill`]). Only
-/// one whose source `slot` can pay `{T}` is noted: [`fill`] pushes no other
-/// ([`ready_unpaid`] ends with the same test), so a board whose coupled
-/// sources are all tapped or summoning sick keeps the cells-only walk and
-/// pays no second one.
+/// [`free`], recording in `seen` when `ab` has the coupled shape ([`shaped`])
+/// so the caller can [`note`] the slot if its own walk ends without a ready
+/// cost-free mana ability.
 #[inline]
-pub(super) fn free_or_note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-    ab: &Ability<'_>,
-) -> bool {
+pub(super) fn free_or_mark(ab: &Ability<'_>, seen: &mut bool) -> bool {
     if free(ab) {
         return true;
     }
-    if !cx.env.coupled_seen && shaped(ab) && pay::can_tap(cx, slot) {
-        cx.env.coupled_seen = true;
+    if !*seen && shaped(ab) {
+        *seen = true;
     }
     false
+}
+
+/// Notes `slot` in the environment when `seen` (its walk met a coupled-shaped
+/// mana ability and found no ready cost-free one) and `slot` can pay `{T}`:
+/// [`fill`] pushes no other ([`ready_unpaid`] ends with the same test and
+/// returns early on any ready cost-free mana ability), so a board whose
+/// coupled sources are tapped, summoning sick, or also hold a ready cost-free
+/// mana ability keeps the cells-only walk and pays no second one.
+#[inline]
+pub(super) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    seen: bool,
+) {
+    if seen && !cx.env.coupled_seen && pay::can_tap(cx, slot) {
+        cx.env.coupled_seen = true;
+    }
 }
 
 /// Starts a walk's note: clears the flag, returning what it held (a walk
@@ -145,3 +156,6 @@ fn ready_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     hand::zone_ok(ab.zone, st.zone, gx_state::zone::battlefield(r.n)) && pay::can_tap(cx, slot)
 }
+
+#[cfg(test)]
+mod tests;
