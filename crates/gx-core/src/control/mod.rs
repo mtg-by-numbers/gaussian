@@ -88,7 +88,9 @@ pub use kind::{FrameKind, Topic};
 
 pub mod size;
 pub use size::resolve_size;
-pub use size::{SBA_OBJECT_CHECKS, SBA_SEAT_MASKS, frame_size, replace_run, replace_size};
+pub use size::{
+    SBA_OBJECT_CHECKS, SBA_SEAT_MASKS, frame_size, replace_run, replace_set, replace_size,
+};
 
 // ---------------------------------------------------------------- stalls
 
@@ -450,8 +452,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     /// Pushes a frame of `kind` at its table size (a `Replace` frame with no
     /// staged rows: use [`push_sized`](Self::push_sized) for those).
     pub fn push(&mut self, kind: FrameKind, pc: u16, body: &[u8]) -> Result<u16, StepError> {
-        let s = self.g.regions().slots.len();
-        self.push_sized(kind, frame_size(kind, s, 0), pc, 0, body)
+        self.push_sized(kind, frame_size(kind, G::SLOTS, 0), pc, 0, body)
     }
 
     /// Pops the top frame (its bytes are zeroed by the fold).

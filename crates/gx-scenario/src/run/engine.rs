@@ -63,7 +63,7 @@ use gx_state::event::{
 };
 use gx_state::journal::Full;
 use gx_state::store::d01_store_identity_zones::Slot as StoreSlot;
-use gx_state::store::{self, ObjRef, n4, n8};
+use gx_state::store::{self, ObjRef, n2, n4, n8};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::PullCx;
 use std::collections::BTreeMap;
@@ -74,8 +74,6 @@ use tape::Rec;
 pub trait Layout:
     Copy + EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive::Source + gx_blob::StoreCodec
 {
-    /// Slots per store (S).
-    const SLOTS: usize;
     /// The blob layout for seat redaction (`gx-blob::redact`).
     const BLOB: gx_blob::redact::Layout;
     /// Bytes of the fixed store blob (`StoreCodec::BYTES`).
@@ -96,7 +94,6 @@ pub trait Layout:
 macro_rules! layout {
     ($m:ident, $blob:path) => {
         impl Layout for $m::Store {
-            const SLOTS: usize = $m::S;
             const BLOB: gx_blob::redact::Layout = $blob;
             const BLOB_BYTES: usize = <$m::Store as gx_blob::StoreCodec>::BYTES;
             fn fresh() -> Box<Self> {
@@ -115,6 +112,7 @@ macro_rules! layout {
         }
     };
 }
+layout!(n2, gx_blob::redact::N2);
 layout!(n4, gx_blob::redact::N4);
 layout!(n8, gx_blob::redact::N8);
 
@@ -558,8 +556,8 @@ impl<G: Layout> Game<G> {
     }
 }
 
-/// gaussian as a scenario [`Engine`]: a four-seat layout for up to four seats,
-/// the eight-seat layout above.
+/// gaussian as a scenario [`Engine`]: the two-seat layout for two seats (D30),
+/// the four-seat layout for three and four, the eight-seat layout above.
 #[derive(Default)]
 pub struct CoreEngine {
     game: Option<Either>,
@@ -567,6 +565,7 @@ pub struct CoreEngine {
 }
 
 enum Either {
+    N2(Game<n2::Store>),
     N4(Game<n4::Store>),
     N8(Game<n8::Store>),
 }
@@ -574,6 +573,7 @@ enum Either {
 macro_rules! each {
     ($self:ident, $g:ident => $e:expr, $none:expr) => {
         match &mut $self.game {
+            Some(Either::N2($g)) => $e,
             Some(Either::N4($g)) => $e,
             Some(Either::N8($g)) => $e,
             None => $none,
@@ -609,6 +609,7 @@ impl CoreEngine {
 
     fn log(&self) -> Option<&Counts> {
         match &self.game {
+            Some(Either::N2(g)) => Some(&g.log),
             Some(Either::N4(g)) => Some(&g.log),
             Some(Either::N8(g)) => Some(&g.log),
             None => None,
@@ -618,6 +619,7 @@ impl CoreEngine {
     /// The seat count of the current scenario.
     pub fn seats(&self) -> u8 {
         match &self.game {
+            Some(Either::N2(g)) => g.seats,
             Some(Either::N4(g)) => g.seats,
             Some(Either::N8(g)) => g.seats,
             None => 0,
@@ -645,6 +647,7 @@ impl CoreEngine {
     /// The current game's card table; `None` before a setup.
     pub fn program(&self) -> Option<&ScenarioProgram> {
         match &self.game {
+            Some(Either::N2(g)) => g.prog.scenario(),
             Some(Either::N4(g)) => g.prog.scenario(),
             Some(Either::N8(g)) => g.prog.scenario(),
             None => None,

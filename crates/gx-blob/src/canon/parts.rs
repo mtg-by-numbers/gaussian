@@ -173,4 +173,4 @@ macro_rules! canon_layout {
     )+};
 }
 
-canon_layout!(n4, n8);
+canon_layout!(n2, n4, n8);

@@ -44,7 +44,7 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Option<(usize, u16)> {
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let k = cx.read(f.at as usize + o.count(), 2) as usize;
     let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
     for i in 0..k {
@@ -69,7 +69,7 @@ fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     row: usize,
 ) -> Option<u8> {
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let me = frame_row(cx, f, &o, row).a;
     let slot = gx_state::store::ObjRef::from_u32(me).slot;
     for i in (0..row).rev() {
@@ -107,7 +107,7 @@ pub(in crate::control) fn ahead_chapters<
     if link != READ_AHEAD_LINK {
         return None;
     }
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
     let prog = cx.env.derive.prog;
     let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
@@ -186,7 +186,7 @@ fn entry_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let buried = super::buried::before(cx, f)?;
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
@@ -261,7 +261,7 @@ fn entry_drop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     // A reveal land's mark stands with the `Reveal` row after it: no choice
     // made, neither is kept (CR 701.20a).
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let reveal = crate::act::entering::chosen::link_of(&frame_row(cx, f, &o, row))
         == Some(crate::chosen::REVEAL_LINK);
     entry_drop_n(cx, f, row, if reveal { 2 } else { 1 })
@@ -294,7 +294,7 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for _ in 0..n {
         rows.remove(row);
     }
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
@@ -325,7 +325,7 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         entry_drop(cx, f, row)?;
         return Ok(());
     };
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let at = f.at as usize + o.rows() + 16 * row + 8;
     if link == crate::act::entering::aura::HOST_TAG {
         // CR 303.4f: the answer is the host's slot; the row names it live.
@@ -377,7 +377,7 @@ fn raise_lore<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     n: u16,
 ) -> Result<(), StepError> {
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let k = cx.read(f.at as usize + o.count(), 2) as usize;
     let me = frame_row(cx, f, &o, row).a;
     let lore = u32::from(gx_view::sba_cand::counter::LORE);
@@ -435,7 +435,7 @@ fn tap_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
 ) -> Result<(), StepError> {
     use gx_state::event::emit::enter_face;
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
     let Some(i) = (0..row).rev().find(|&i| {
         let m = frame_row(cx, f, &o, i);
@@ -466,7 +466,7 @@ fn lower_riot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     row: usize,
 ) -> Result<(), StepError> {
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let k = cx.read(f.at as usize + o.count(), 2) as usize;
     let me = frame_row(cx, f, &o, row).a;
     let plus = u32::from(gx_view::sba_cand::counter::PLUS_ONE);
@@ -556,7 +556,7 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     (row, seat): (usize, u8),
     mut each: impl FnMut(usize) -> bool,
 ) -> Option<usize> {
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     let si = usize::from(gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot);
     cx.pull(gx_view::derive::ViewId::Chars).ok()?;
     let prog = cx.env.derive.prog;

@@ -71,12 +71,20 @@ pub const fn resolve_size(s: usize, k: usize, m: usize) -> usize {
     FrameResolve::SIZE + 8 + k * (s / 8) + Lki::SIZE * m
 }
 
+/// Bytes of one E-bit applied set of a `Replace` frame at slot count `s`
+/// (E = S/4 entries), rounded up to whole u32 words so the frame's two sets
+/// keep its rows on an 8-byte boundary (D7): 20 at four seats, 40 at eight,
+/// 12 at two (D30), where S/32 is 10.
+pub const fn replace_set(s: usize) -> usize {
+    (s / 4 / 8).next_multiple_of(4)
+}
+
 /// Bytes of one applied-set run of a `Replace` frame at slot count `s`: its
 /// first row and length, then an E-bit set (07-replace-frame.toml).
 pub const fn replace_run(s: usize) -> usize {
     core::mem::offset_of!(ReplaceFrame, run_applied)
         - core::mem::offset_of!(ReplaceFrame, run_first)
-        + s / 4 / 8
+        + replace_set(s)
 }
 
 /// Bytes of a `Replace` frame at slot count `s` with `k` staged rows, `m`
@@ -85,7 +93,7 @@ pub const fn replace_run(s: usize) -> usize {
 pub const fn replace_size(s: usize, k: usize, m: usize, p: usize) -> usize {
     let fixed = core::mem::offset_of!(ReplaceFrame, rows) - FrameHeader::SIZE - 2 * (640 / 4 / 8);
     FrameHeader::SIZE
-        + 2 * (s / 4 / 8)
+        + 2 * replace_set(s)
         + fixed
         + EventRow::SIZE * k
         + pad8(m * replace_run(s) + 2 * p)
