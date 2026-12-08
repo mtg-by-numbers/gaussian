@@ -11,6 +11,7 @@ with detail.repro; game 3 options.
 fixtures/follow: one game, identical to k=5, where one side stops with `X 0 5 follow not-offered 0114`
 and then writes a differing S: the pair is compared, not excluded, and its class is follow.
 """
+import importlib
 import importlib.util
 import json
 import os
@@ -840,6 +841,19 @@ class FollowAndPayFixtures(unittest.TestCase):
         lead_a = parity.parse_trace("a.txt", lead + body.format(h="0000000000000011", p=p.hex()))
         doc_lead = parity.compare({"a": lead_a, "b": lead_b})
         self.assertEqual(first(doc_lead, "a", "b", "payment")["field"], "battlefield.tapped")
+
+
+# The gate's parity step names this file and test_parity_run.py only; the parity directory's other
+# test files ride along here, so a new one needs a line below and never a gate change.
+SIBLINGS = ("test_classes", "test_lockstep", "test_summary")
+
+
+def load_tests(loader, tests, pattern):
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    for name in SIBLINGS:
+        tests.addTests(loader.loadTestsFromModule(importlib.import_module(name)))
+    return tests
 
 
 if __name__ == "__main__":
