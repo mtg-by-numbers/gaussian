@@ -213,8 +213,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AscendAtNine, &["702.131", "702.131a"]),
     (M::BlessingOneSeat, &["702.131c"]),
     (M::MonarchNoEndDraw, &["726.2"]),
-    (M::MonarchNotHandedOver, &["726.4"]),
-    (M::MonarchToNextSeat, &["726.4"]),
     (M::InitiativeNoCombatSteal, &["727.2"]),
     (M::InitiativeNotHandedOver, &["727.4"]),
     (M::InitiativeRepeatSilent, &["727.5"]),
@@ -327,6 +325,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ChosenManaColourless,
         &["607.2", "607.2d", "106.1"],
         &["mana-of-the-chosen-colour"],
+    ),
+    // The monarch hand-over: these wrong engines hook a concession only, so
+    // a monarch who leaves by a state-based loss cannot see them; the
+    // concession scenarios claim them (SS3).
+    (
+        M::MonarchNotHandedOver,
+        &["726.4"],
+        &[
+            "a-leaving-monarch-hands-the-crown-to-the-active-seat",
+            "a-leaving-active-monarch-hands-the-crown-down-the-turn-order",
+        ],
+    ),
+    (
+        M::MonarchToNextSeat,
+        &["726.4"],
+        &[
+            "a-leaving-monarch-hands-the-crown-to-the-active-seat",
+            "a-leaving-active-monarch-hands-the-crown-down-the-turn-order",
+        ],
     ),
     // Entry choices: a `614.1c` `ALL` row would claim the enters-tapped and
     // enters-with-counters scenarios too, which this wrong engine leaves

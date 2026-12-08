@@ -1,0 +1,39 @@
+# Outside the stack, and on the stack when it is not cast as an Adventure, an
+# adventurer card has only its normal characteristics (CR 716.4). Cast as its
+# creature, the spell is a creature spell with the creature's power and no
+# sorcery type; it resolves onto the battlefield, not into exile.
+scenario an-adventurer-cast-as-its-creature-is-only-the-creature-on-the-stack
+cites 716.4
+source cr-rule 716.4
+seats 2
+format duel
+tag faces cast
+def "Hedge Warden" creature 3/1 cost {1}{G} back "Hedge Errand" layout adventure
+def "Hedge Errand" sorcery cost {G} target player does "GAIN_LIFE r0, #3; RET"
+
+[setup]
+card p1 hand "Hedge Warden" as @w
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+
+[expect]
+zone @w stack
+power @w 3
+has-type @w creature
+not-type @w sorcery
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @w battlefield
+stats @w 3 1
+count p1 exile 0
+life p1 20

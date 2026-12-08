@@ -1,0 +1,43 @@
+# An ability printed on a Class with no level bar above it works normally at
+# every level (CR 717.3). The Class's top-section trigger, "at the beginning
+# of your end step, gain 2 life", still triggers after the Class has gained
+# level 2, beside the level-2 static that now applies.
+scenario an-unbarred-trigger-still-triggers-after-the-class-gains-a-level
+cites 717.3
+source cr-rule 717.3
+seats 2
+format duel
+tag faces layouts
+def "Lamp Class" enchantment cost {1}{W} layout class triggered end "GAIN_LIFE ctx.controller, #2; RET" level 2 level-up {1}{W} static pump +1/+1 your-creatures
+def "Plain Squire" creature 1/1
+
+[setup]
+card p1 battlefield "Lamp Class" as @cls
+card p1 battlefield "Plain Squire" as @squire
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @cls ability 0
+p1 pass
+p2 pass
+
+[expect]
+stats @squire 2 2
+not-offered activate @cls 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22

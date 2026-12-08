@@ -229,14 +229,19 @@ fn add_program_triggers(
         if zones && (prog.trigger_zone(card, face, k) == GRAVEYARD) != yard {
             continue;
         }
-        if level.is_some_and(|l| l < prog.trigger_min_level(card, face, k))
-            || solved.is_some_and(|s| {
-                !crate::ce::part::case_gate::active(
-                    prog.trigger_case_gate(card, face, k),
-                    s || gx_state::mutant::on("solved-gate-ignores-designation"),
-                )
-            })
-        {
+        // Engine point (CR 717.3): an unbarred trigger lapses above level 1.
+        let lapses = |l: u8, min: u8| {
+            min <= 1 && l > 1 && gx_state::mutant::on("class-unbarred-trigger-lapses")
+        };
+        if level.is_some_and(|l| {
+            let min = prog.trigger_min_level(card, face, k);
+            l < min || lapses(l, min)
+        }) || solved.is_some_and(|s| {
+            !crate::ce::part::case_gate::active(
+                prog.trigger_case_gate(card, face, k),
+                s || gx_state::mutant::on("solved-gate-ignores-designation"),
+            )
+        }) {
             continue;
         }
         add_trigger(b, prog, &t, src, si)?;

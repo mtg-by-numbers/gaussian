@@ -1,0 +1,43 @@
+# An activated ability printed on a Class with no level bar above it can be
+# activated at every level (CR 717.3). The Class's top-section ability is
+# offered at level 1 and, after the Class gains level 2, is still offered and
+# still resolves.
+scenario an-unbarred-activated-ability-works-after-the-class-gains-a-level
+cites 717.3
+source cr-rule 717.3
+seats 2
+format duel
+tag faces layouts
+def "Kiln Class" enchantment cost {1}{R} layout class activated {1} "GAIN_LIFE ctx.controller, #3; RET" level 2 level-up {1}{R} static pump +1/+0 your-creatures
+def "Plain Squire" creature 1/1
+
+[setup]
+card p1 battlefield "Kiln Class" as @cls
+card p1 battlefield "Plain Squire" as @squire
+mana p1 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @cls 0
+offered activate @cls 1
+
+[actions]
+p1 activate @cls ability 1
+p1 pass
+p2 pass
+
+[expect]
+stats @squire 2 1
+offered activate @cls 0
+not-offered activate @cls 1
+
+[actions]
+p1 activate @cls ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

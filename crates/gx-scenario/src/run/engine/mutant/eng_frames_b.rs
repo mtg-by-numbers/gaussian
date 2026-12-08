@@ -44,6 +44,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 const CLASS: &str = "an-unbarred-ability-works-after-the-class-gains-a-level";
 const SOLVES: &str = "a-case-with-an-empty-hand-solves-at-the-end-step-and-its-solved-ability-works";
 const UNSOLVED: &str = "an-unsolved-case-does-not-use-its-solved-ability";
+const STAYS: &str = "a-solved-case-stays-solved-when-its-condition-no-longer-holds";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -51,7 +52,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ClassBarGainsNoLevel, &["717.2c"], &[CLASS]),
     (M::ClassUnbarredLapses, &["717.3"], &[CLASS]),
     (M::CaseSolveSkipped, &["720.3", "720.3a"], &[SOLVES]),
-    (M::SolvedDesignationDropped, &["720.3b"], &[SOLVES]),
+    (M::SolvedDesignationDropped, &["720.3b"], &[SOLVES, STAYS]),
     (M::SolvedGateIgnoresDesignation, &["720.3c"], &[UNSOLVED]),
     (M::PlayerRuleIgnoresLayerSix, &["613.10"], &["a-player-rule-reads-what-the-layers-made"]),
 ];

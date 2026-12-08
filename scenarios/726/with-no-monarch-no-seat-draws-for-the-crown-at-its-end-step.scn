@@ -1,0 +1,60 @@
+# There is no monarch until an effect makes a seat the monarch (CR 726.1).
+# With no monarch, the monarch's end-step draw (CR 726.2) has nobody to
+# trigger for: the active seat draws nothing at its end step, and combat
+# damage to a seat that is not the monarch makes no one the monarch. Only an
+# effect does: then that seat is the monarch.
+scenario with-no-monarch-no-seat-draws-for-the-crown-at-its-end-step
+cites 726.1
+source cr-rule 726.1
+seats 4
+format duel
+tag status combat multiplayer
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p3
+p1 pass-to p1 main2
+
+[expect]
+life p3 18
+not-designated p1 monarch
+not-designated p3 monarch
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 0
+events Draw 0
+
+[actions]
+p2 op DESIGNATE p2 monarch 1
+
+[expect]
+monarch p2
+not-designated p1 monarch

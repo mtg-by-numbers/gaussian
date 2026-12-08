@@ -36,7 +36,13 @@ pub(super) fn handover<G: GameStore>(
     let stays = (0..n as u8)
         .filter(|&s| left & (1 << s) == 0 && !seat_in(lv.mask, s))
         .fold(0u8, |m, s| m | 1 << s);
-    let heir = apnap(active(g), stays, n).next();
+    // Engine point (CR 726.4): the active seat inherits even while leaving.
+    let heirs = if gx_state::mutant::on("monarch-heir-leaving-active") {
+        stays | 1 << active(g)
+    } else {
+        stays
+    };
+    let heir = apnap(active(g), heirs, n).next();
     for id in [designation::MONARCH, designation::INITIATIVE] {
         let holder = (0..n as u8).find(|&s| {
             seat_in(lv.mask, s)
@@ -48,6 +54,12 @@ pub(super) fn handover<G: GameStore>(
         let Some(holder) = holder else { continue };
         let c = u32::from(id);
         rows.push(Event::new(K::Undesignate, 0).with_seat(holder).with_c(c))?;
+        // Engine point (CR 726.4): the crown passes on from the leaver's seat.
+        let heir = if gx_state::mutant::on("monarch-heir-after-holder") {
+            apnap(holder, stays, n).next()
+        } else {
+            heir
+        };
         if let Some(h) = heir {
             rows.push(Event::new(K::Designate, 0).with_seat(h).with_c(c))?;
         }

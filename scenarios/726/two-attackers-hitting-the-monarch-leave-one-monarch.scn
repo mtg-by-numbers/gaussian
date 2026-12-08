@@ -1,0 +1,71 @@
+# Only one seat can be the monarch at a time (CR 726.3). Two creatures of the
+# same seat deal combat damage to the monarch at once, so the monarch's
+# combat-damage trigger (CR 726.2) triggers twice. The first to resolve makes
+# the attacking seat the monarch and the old monarch ceases to be; the second
+# finds that seat already the monarch and changes nothing.
+scenario two-attackers-hitting-the-monarch-leave-one-monarch
+cites 726.3
+source cr-rule 726.3
+seats 4
+format duel
+tag status combat trigger multiplayer
+def "Filler Bear" creature 2/2
+
+[setup]
+monarch p3
+card p1 battlefield "Filler Bear" as @a
+card p1 battlefield "Filler Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 attack @b p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 trigger-order
+life p3 16
+monarch p3
+events TriggerPend 2
+
+[actions]
+p3 order 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p1
+not-designated p3 monarch
+count p3 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p1
+not-designated p3 monarch
+events Undesignate 1
+# Three: the crown once, and each attacker's declared player (CR 508.7a).
+events Designate 3
