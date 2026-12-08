@@ -20,9 +20,7 @@
 //! probe-free (D4).
 
 use gx_state::event::emit::kind_of;
-use gx_state::event::{
-    EmitError, EmitStore, Event, EventKind as K, commit_guard, guard, next_batch, undo_guard,
-};
+use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -86,6 +84,7 @@ impl From<ReplError> for ActError {
 }
 
 mod combat_skip;
+mod commit;
 pub mod echo;
 pub(crate) mod entering;
 mod listen;
@@ -94,8 +93,8 @@ mod quiet;
 pub mod shuffle;
 mod tally;
 mod toxic;
-use quiet::{blockers_fell, emit_rows, empty_batch, leave_combat, quiet};
-use shuffle::{Pay, ShuffleSource};
+use commit::commit;
+use shuffle::ShuffleSource;
 pub mod observe;
 
 pub(crate) use lki::{
@@ -410,232 +409,6 @@ fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
             })
         })
         .map_or(0, ObjRef::to_u32)
-}
-
-/// Phases 2 to 4 over the final rows, each stamped with `batch` (D4, 08
-/// "Flow"). Phase 2 matches the look-back entries of the pre-batch
-/// `trig_index` against every member ([`crate::trigger::look_back`]).
-/// Phases 3 and 4 are all or nothing: they run under one undo mark of
-/// their own (as `emit_batch` does), so a refused row (or a refused
-/// `TriggerPend`, phase 3's or phase 4's) rolls back the batch id and every
-/// row before it (F9, F23); phase 3's tail emits one `TriggerPend` per
-/// phase-2 match, and phase 4 observes the other entries
-/// ([`crate::trigger::after_write`]) into the same match list. An empty batch writes nothing and
-/// takes no id.
-/// Facets whose change can end a combatant's place in combat: types and
-/// control, attachment, phasing (10 "Combat check", CR 506.4, 702.26b).
-const COMBAT_INPUTS: gx_state::event::facet::FacetSet = gx_state::event::facet::CE
-    | gx_state::event::facet::CONTROLLER
-    | gx_state::event::facet::CHARS_BASE
-    | gx_state::event::facet::ATTACH
-    | gx_state::event::facet::PHASING;
-
-/// [`commit_rows`] with the combat check (10 "Combat check", CR 506.4):
-/// while the combatant table is not empty, a batch whose write-set meets
-/// [`COMBAT_INPUTS`] pulls `chars` and emits a `RemoveFromCombat` per
-/// combatant that left, in the same batch and under its guard, so a stall
-/// rolls the whole batch back. Outside combat, or for a batch that changes
-/// no type, control or attachment, it costs one compare; a batch of moves
-/// outside play skips it too ([`combat_skip`], #394).
-fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    pcx: &mut PullCx<'_>,
-    rows: &[Event],
-    batch: u16,
-    run: Run<'_, O>,
-) -> Result<(), ActError>
-where
-    G::Derived: Buffer,
-    O: observe::Observe + ?Sized,
-{
-    let combat = crate::control::combat::rows(&*g.regions().combat) != 0
-        && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
-        && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
-    let pre = tally::scan(g, d, pcx, rows)?;
-    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre))
-}
-
-fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    pcx: &mut PullCx<'_>,
-    rows: &[Event],
-    batch: u16,
-    (run, combat, pre): (Run<'_, O>, bool, &tally::Pre),
-) -> Result<(), ActError>
-where
-    G::Derived: Buffer,
-    O: observe::Observe + ?Sized,
-{
-    if rows.is_empty() {
-        return empty_batch::<J, L, G>((g, d, log), batch);
-    }
-    if lki::watching(g, rows) {
-        return lki::with_snapshots(g, d, pcx, rows, |g, d, pcx, snaps| {
-            commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, snaps, pre))
-        });
-    }
-    commit_body::<J, L, G, O>(
-        g,
-        d,
-        log,
-        pcx,
-        rows,
-        batch,
-        (run, combat, lki::Snaps::EMPTY, pre),
-    )
-}
-
-fn commit_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    pcx: &mut PullCx<'_>,
-    rows: &[Event],
-    batch: u16,
-    (run, combat, snaps, pre): (Run<'_, O>, bool, lki::Snaps<'_>, &tally::Pre),
-) -> Result<(), ActError>
-where
-    G::Derived: Buffer,
-    O: observe::Observe + ?Sized,
-{
-    let stamped = |ev: &Event| Event { batch, ..*ev };
-    let pay = Pay {
-        words: run.payload,
-        shuf: run.shuf,
-    };
-    for i in 0..rows.len() {
-        let ev = resolved(g, rows, i, batch);
-        let lki = lki::lki_of(g, &ev);
-        run.obs.look_back(&ev, lki.as_ref());
-    }
-    let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
-        && crate::trigger::inherent::has_combat_damage(g, rows);
-    let siege_rem = crate::trigger::siege::has_defense_removal(pcx.prog, rows);
-    // CR 715.2b: a Saga's lore rows are one per object per batch.
-    if pcx.prog.has_sagas() {
-        crate::trigger::program::chapter::one_lore_row_each(rows).map_err(ActError::Trigger)?;
-    }
-    if !combat
-        && !crate::trigger::suspend::any(pcx.prog, rows)
-        && !inherent_dmg
-        && !siege_rem
-        && !crate::trigger::madness::any(pcx.prog, rows)
-        && snaps.is_empty()
-        && listen::unheard(&*g, &mut *d, pcx.prog, rows)
-    {
-        quiet::<J, L, G>((g, d, log, pcx), rows, batch, (pay, pre))?;
-        for ev in rows {
-            run.obs.after_write(&stamped(ev));
-        }
-        return Ok(());
-    }
-    let siege_watch = if siege_rem {
-        Some(crate::trigger::siege::watch_batch_cold(g, d, pcx, rows).map_err(ActError::Trigger)?)
-    } else {
-        None
-    };
-    let mut matches = crate::trigger::Matches::new();
-    let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
-        .map_err(ActError::Trigger)?;
-    let flags = (combat, inherent_dmg, siege_watch.as_ref());
-    if any_attached && !matches.as_slice().is_empty() {
-        lki::with_hosts(g, rows, |g, hosts| {
-            commit_phases::<J, L, G>(
-                (g, d, log, pcx),
-                (rows, hosts, batch),
-                (pay, snaps, pre),
-                flags,
-                &mut matches,
-            )
-        })?;
-    } else {
-        commit_phases::<J, L, G>(
-            (g, d, log, pcx),
-            (rows, &[], batch),
-            (pay, snaps, pre),
-            flags,
-            &mut matches,
-        )?;
-    }
-    for ev in rows {
-        run.obs.after_write(&stamped(ev));
-    }
-    Ok(())
-}
-
-/// Phases 3 and 4 under one undo guard: a refused row or phase-4 `TriggerPend`
-/// rolls the batch back with it (W4-12; 03 "Savepoints").
-fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-    (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
-    (rows, hosts, batch): (&[Event], &[u32], u16),
-    (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, &tally::Pre),
-    (combat, inherent_dmg, siege_watch): (bool, bool, Option<&crate::trigger::siege::SiegeWatch>),
-    matches: &mut crate::trigger::Matches,
-) -> Result<(), ActError>
-where
-    G::Derived: Buffer,
-{
-    let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
-    let res = (|| -> Result<(), ActError> {
-        // CR 509.3e: the blocker counts before the batch writes.
-        let counts = if combat {
-            crate::control::combat::count::Counts::take(g)
-        } else {
-            crate::control::combat::count::Counts::NONE
-        };
-        if !snaps.is_empty() {
-            take_batch(g, batch)?;
-            lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch)?;
-        }
-        emit_rows::<J, L, G>(g, d, log, rows, batch, pay)?;
-        tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
-        let tri = (|| -> Result<(), crate::trigger::TrigError> {
-            crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
-            // Phase 4 with no pull when only the rows were written since
-            // phase 2's pull and no refresh could hear them (`after_unheard`).
-            let unheard = snaps.is_empty()
-                && matches.as_slice().is_empty()
-                && !pcx.prog.has_ascend()
-                && listen::after_unheard(&*d, rows, matches.fresh());
-            if !unheard {
-                crate::trigger::after_write::<J, L, G>(
-                    g,
-                    d,
-                    log,
-                    pcx,
-                    (rows, hosts),
-                    batch,
-                    matches,
-                )?;
-            }
-            if inherent_dmg {
-                crate::trigger::inherent::combat_damage::<J, L, G>(
-                    g, d, log, pcx.prog, rows, batch,
-                )?;
-            }
-            crate::trigger::suspend::pend_last::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
-            if let Some(watch) = siege_watch.filter(|w| w.any()) {
-                crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)?;
-            }
-            crate::trigger::madness::pend_exiled::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
-            Ok(())
-        })();
-        tri.map_err(ActError::Trigger)?;
-        if combat {
-            leave_combat::<J, L, G>(g, d, log, pcx, (batch, pay), matches)?;
-            blockers_fell::<J, L, G>((g, d, log, pcx), (rows, batch, pay), (&counts, matches))?;
-        }
-        Ok(())
-    })();
-    if let Err(err) = res {
-        undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
-        return Err(err);
-    }
-    commit_guard::<J, L, G>(g, log, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))
 }
 
 /// The most results one damage row stages (CR 120.3): counters, a
