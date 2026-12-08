@@ -496,7 +496,8 @@ def _game_over_zones_only(ga, gb, ra, rb, i):
 
 
 def _exclusion(streams, limit):
-    """Earliest (idx, reason) for an excluding X at index <= limit (None: any) on either side, or None.
+    """Earliest (idx, reason, detail) for an excluding X at index <= limit (None: any) on either side,
+    or None; detail is the X record's own text, which `known-classes.tsv` rows match.
 
     `X follow` is not an exclusion: it names the cause of a first difference and is read by
     `_follow` instead.
@@ -512,7 +513,7 @@ def _exclusion(streams, limit):
             if reason not in EXCLUDE:
                 continue
             if best is None or i < best[0]:
-                best = (i, reason)
+                best = (i, reason, r[4] if len(r) > 4 else "")
             break
     return best
 
@@ -583,7 +584,7 @@ def compare_game(ga, gb):
         i = _walk(sa, sb, i + 1)
     ex = _exclusion((sa, sb), i)
     if ex:
-        return {"status": "excluded", "reason": ex[1], "_idx": ex[0]}
+        return {"status": "excluded", "reason": ex[1], "detail": ex[2], "_idx": ex[0]}
     if i is None:
         return {"status": "identical", "depth": 1.0}
     if _at_i16_bound((ga, gb), i):
@@ -654,12 +655,16 @@ class Tally:
         self.identical = 0
         self.depths = []
         self.excluded = {}
+        self.excluded_detail = {}
         self.classes = {}
         self.first = {}
 
     def add(self, game, res):
         if res["status"] == "excluded":
-            self.excluded[res["reason"]] = self.excluded.get(res["reason"], 0) + 1
+            reason, detail = res["reason"], res.get("detail", "")
+            self.excluded[reason] = self.excluded.get(reason, 0) + 1
+            by = self.excluded_detail.setdefault(reason, {})
+            by[detail] = by.get(detail, 0) + 1
             return
         self.compared += 1
         self.depths.append(res["depth"])
@@ -681,6 +686,8 @@ class Tally:
             "games_compared": n,
             "games_excluded": sum(self.excluded.values()),
             "excluded_by_reason": dict(sorted(self.excluded.items())),
+            "excluded_by_detail": {r: dict(sorted(d.items()))
+                                   for r, d in sorted(self.excluded_detail.items())},
             "identical": self.identical,
             "identical_rate": round(self.identical / n, 6) if n else None,
             "mean_agreement_depth": round(sum(self.depths) / n, 6) if n else None,

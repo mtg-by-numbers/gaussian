@@ -44,17 +44,22 @@ DROP_LIMIT = 2
 
 
 def row_key(row):
-    """A known row's key in `stale_runs`: class and fields pattern (neither holds a space)."""
+    """A known row's key in `stale_runs`: class (which holds no space) and fields pattern."""
     return f"{row['class']} {row['fields']}"
 
 
 def subclasses(docs):
-    """{(class, fields): first differences} over every policy's merged lockstep document."""
+    """{(class, fields): games} over every policy's merged lockstep document: each first difference
+    by class and field set, and each excluded game by reason and X detail (#3437), so an exclusion
+    is known or unexplained too (X7) and stays excluded either way."""
     got = {}
     for _, doc in docs:
         for d in doc.get("first_differences") or []:
             key = (d.get("class", "?"), d.get("field", "?"))
             got[key] = got.get(key, 0) + 1
+        for reason, by in ((doc.get("all") or {}).get("excluded_by_detail") or {}).items():
+            for detail, n in by.items():
+                got[(reason, detail)] = got.get((reason, detail), 0) + n
     return got
 
 

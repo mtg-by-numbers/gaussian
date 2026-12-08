@@ -183,7 +183,7 @@ def _add(into, counts):
 def merge(policy, corpus_name, results):
     """One policy's results, in pair order, summed into parity.py's document shape."""
     total = {"games_compared": 0, "identical": 0, "games_excluded": 0, "excluded_by_reason": {},
-             "class_histogram": {}}
+             "excluded_by_detail": {}, "class_histogram": {}}
     firsts, failed, decisions, games = [], [], {}, 0
     for r in results:
         games += r["games"]
@@ -191,11 +191,14 @@ def merge(policy, corpus_name, results):
             failed.append({"pair": r["pair"], "why": r["failed"]})
             total["games_excluded"] += r["games"]
             _add(total["excluded_by_reason"], {"driver-failed": r["games"]})
+            _add(total["excluded_by_detail"].setdefault("driver-failed", {}), {r["failed"]: r["games"]})
             continue
         a = r["doc"]["all"]
         for k in ("games_compared", "identical", "games_excluded"):
             total[k] += a[k]
         _add(total["excluded_by_reason"], a["excluded_by_reason"])
+        for reason, by in a.get("excluded_by_detail", {}).items():
+            _add(total["excluded_by_detail"].setdefault(reason, {}), by)
         _add(total["class_histogram"], a["class_histogram"])
         for rows in a["first_divergences"].values():
             firsts += [dict(row, pair=r["pair"]) for row in rows]
@@ -203,6 +206,8 @@ def merge(policy, corpus_name, results):
     n = total["games_compared"]
     total["identical_rate"] = round(total["identical"] / n, 6) if n else None
     total["excluded_by_reason"] = dict(sorted(total["excluded_by_reason"].items()))
+    total["excluded_by_detail"] = {k: dict(sorted(v.items()))
+                                   for k, v in sorted(total["excluded_by_detail"].items())}
     total["class_histogram"] = dict(sorted(total["class_histogram"].items()))
     return {"schema": SCHEMA, "corpus": corpus_name, "policy": policy, "engines": [LEADER, FOLLOWER],
             "games": games, "all": total, "first_differences": firsts, "failed": failed,

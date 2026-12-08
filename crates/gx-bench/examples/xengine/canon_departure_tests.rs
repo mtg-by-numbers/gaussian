@@ -5,18 +5,17 @@
 //! reports a left seat's hand and library counts as 0. Outside game over the
 //! projection is unchanged.
 //!
-//! A permanent a leaver controls but does not own cannot be resolved from the
-//! store (which control effect ends is not readable there), so the capture
-//! counts such permanents and `TraceOut::sync_from` writes an
-//! `X unencodable game-over leaver control` row the comparer excludes the game
-//! on, rather than guessing the controller.
+//! A permanent a leaver controls but does not own is projected as the store
+//! holds it and excludes no game: a game-over projection's object lists are
+//! not compared (gx-oracle `canon`, "Projection"; parity.py `GAME_OVER_ZONES`),
+//! which replaced the `X unencodable game-over leaver control` row (#3437).
 
 use core::mem::offset_of;
 
 use gx_bench::transition::n4::{Dv, St};
 use gx_core::control::{Ctx, Env, GAME_OVER_FLAG, Outcome, step};
 use gx_oracle::canon::{MAX_SEATS, SeatProjection, StartGame};
-use gx_oracle::trace::{ExceptionClass, Record, parse_line};
+use gx_oracle::trace::{Record, parse_line};
 use gx_prog::format::FormatId;
 use gx_state::event::{EmitStore, Event, emit};
 use gx_state::journal::NoJournal;
@@ -376,10 +375,6 @@ fn a_game_over_projection_lists_no_object_a_left_seat_owns() {
             mid.graveyard.contains(&grave1_ref),
             "a mid-game projection keeps a live seat's graveyard card"
         );
-        assert_eq!(
-            mid.leaver_control, 0,
-            "no leaver controls a permanent it does not own here"
-        );
 
         // CR 104.2a: seat 1 loses last, which ends the game.
         lose_the_game(sess, 1);
@@ -403,13 +398,13 @@ fn a_game_over_projection_lists_no_object_a_left_seat_owns() {
     });
 }
 
-/// `#1920` (CR 800.4a): a permanent a leaver controls but does not own cannot
-/// be resolved from the store -- which control effect ends is not readable
-/// there -- so the game-over capture counts it and `TraceOut::sync_from`
-/// writes an `X unencodable game-over leaver control` row, on which the
-/// comparer excludes the game, instead of guessing the controller.
+/// `#3437` (CR 800.4a, 104.2a): a permanent a leaver controls but does not own
+/// stays in the game-over projection as the store holds it, and
+/// `TraceOut::sync_from` writes no exclusion row for it: the comparer does not
+/// read a game-over projection's object lists, so the game is compared, not
+/// excluded.
 #[test]
-fn a_permanent_a_leaver_controls_is_counted_and_the_game_excluded() {
+fn a_permanent_a_leaver_controls_excludes_no_game() {
     let book = StandInBook::new();
     with_session(&book, |sess, _o| {
         // Seat 0 owns a permanent that seat 1 controls at the end.
@@ -434,10 +429,6 @@ fn a_permanent_a_leaver_controls_is_counted_and_the_game_excluded() {
 
         let mut pb = ProjBuffers::default();
         pb.capture(sess.g, &mut sess.refs, 4, None);
-        assert_eq!(
-            pb.leaver_control, 1,
-            "one permanent a left seat controls but does not own"
-        );
         assert!(
             pb.battlefield.iter().any(|e| e.obj_ref == controlled_ref),
             "the seat-0 owner keeps the permanent; the projection does not guess"
@@ -446,18 +437,13 @@ fn a_permanent_a_leaver_controls_is_counted_and_the_game_excluded() {
 
         let mut out = TraceOut::new(0, true, false);
         out.sync_from(0, &pb);
-        let row = out.trace.lines().find_map(|line| match parse_line(line) {
-            Ok(Record::Exception(e))
-                if e.class == ExceptionClass::Unencodable
-                    && e.detail == "game-over leaver control" =>
-            {
-                Some(e)
-            }
-            _ => None,
-        });
+        let row = out
+            .trace
+            .lines()
+            .find(|line| matches!(parse_line(line), Ok(Record::Exception(_))));
         assert!(
-            row.is_some(),
-            "the exclusion row must be written, trace:\n{}",
+            row.is_none(),
+            "no exclusion row is written, trace:\n{}",
             out.trace
         );
     });

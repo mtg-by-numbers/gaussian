@@ -155,7 +155,7 @@ class ExceptionClassFixtures(unittest.TestCase):
         self.assertEqual(rec, ("X", 2, 1, "panic", "panic at turn 3: boom"))
         self.assertIn("panic", parity.X_CLASSES)
         self.assertIn("panic", parity.EXCLUDE)
-        self.assertEqual(parity._exclusion(([rec], []), None), (0, "panic"))
+        self.assertEqual(parity._exclusion(([rec], []), None), (0, "panic", "panic at turn 3: boom"))
 
 
 class BotviewFixtures(unittest.TestCase):
