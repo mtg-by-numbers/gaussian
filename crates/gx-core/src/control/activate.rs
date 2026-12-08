@@ -41,17 +41,16 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::Ability;
-use gx_state::event::emit::{close_mark_logged, open_mark_logged};
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::EmitStore;
+use gx_state::event::emit::open_mark_logged;
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::store::d04_control_stack::{FrameHeader, FramePriority};
+use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone::{self, status};
 
 use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
-use crate::exec::{Context, Exec, ExecError, Routine, Work};
 use crate::legal::Sink;
 use gx_view::act_sets;
 use gx_view::chars::{self, ch_flag};
@@ -73,6 +72,7 @@ mod pay;
 mod plain;
 mod potential;
 mod sacrifice;
+mod stages;
 mod targets;
 mod walk;
 mod xcost;
@@ -506,7 +506,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     match f.pc {
         stage::PROPOSE => {
-            let o = propose(cx, seat, src, &ab)?;
+            let o = stages::propose(cx, seat, src, &ab)?;
             let n = ab.effect.targets.len().min(8);
             // The targets stage keeps the ability's own stack object in this
             // word, and so does a cost leg that records a number on it
@@ -545,7 +545,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             kind: super::DecisionKind::Choose,
         })),
         stage::TARGETS => cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue),
-        stage::TOTAL => total(cx, f, seat, src.slot, &ab),
+        stage::TOTAL => stages::total(cx, f, seat, src.slot, &ab),
         stage::MANA => super::pay::open(cx, f, seat),
         stage::COSTS => {
             // Every cost leg reads `chars` (`costs::each`): pull once here so
@@ -566,184 +566,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, pay::after_pay(&ab))
                 .map(|()| Flow::Continue)
         }
-        stage::COMMIT if no_stack => effect(cx, f, seat, src, &ab),
-        stage::COMMIT => commit(cx, f, seat),
+        stage::COMMIT if no_stack => stages::effect(cx, f, seat, src, &ab),
+        stage::COMMIT => stages::commit(cx, f, seat),
         _ => Err(StepError::BadFrame(f.at)),
     }
-}
-
-/// 602.2b, 601.2f: the cost into the plan, then the mana window (601.2g)
-/// for a non-mana ability whose total the pool does not pay, else straight
-/// to pay. The total is locked here (601.2f): an activation that costs less
-/// per permanent counts them now, once ([`costs::reduce`], 118.7). The
-/// choice is made here, so an activation the pool pays writes the frame and
-/// events it always did.
-fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-    slot: u16,
-    ab: &Ability<'_>,
-) -> Result<Flow, StepError> {
-    let mut cost = costs::reduce::reduced_total(cx, seat, slot, ab)?;
-    if flex::any(ab) {
-        flex::total(cx, f, ab, &mut cost);
-    }
-    if xcost::count(ab) > 0 {
-        xcost::total(cx, f, ab, &mut cost);
-    }
-    cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(cost))?;
-    let next = if !ab.mana && !super::pay::pool_pays(cx, f, seat)? {
-        stage::MANA
-    } else {
-        stage::PAY
-    };
-    cx.set_pc(f.at, next).map(|()| Flow::Continue)
-}
-
-/// 602.2a: the ability becomes a stack object on the lowest free slot,
-/// controlled by the activator, naming its source and its routine.
-fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    src: ObjRef,
-    ab: &Ability<'_>,
-) -> Result<ObjRef, StepError> {
-    let slot = {
-        let r = cx.g.regions();
-        gx_state::free_scan::first_set_from(r.free, 0, r.slots.len())
-    };
-    let slot = slot.ok_or(StepError::NoSlot)?;
-    let b = cx.batch()?;
-    let obj = ObjRef {
-        slot: slot as u16,
-        incarnation: 0,
-    };
-    let ev = Event::new(K::PushAbility, b)
-        .with_seat(identity::stack_controller(cx.g, seat, src))
-        .with_a(obj.to_u32())
-        .with_b(src.to_u32())
-        .with_c(u32::from(ab.effect.routine))
-        // CR 602.2, 603.4: an activated ability, so Resolve skips the
-        // trigger-only intervening-"if" recheck.
-        .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
-    cx.emit_with(&ev, &[])
-}
-
-/// 605.3b: a mana ability's effect runs in the frame, from the op in
-/// `cursor` past the `part` batches it emitted; then the frame pops and,
-/// activated with priority, the pass counter resets (D17).
-fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-    src: ObjRef,
-    ab: &Ability<'_>,
-) -> Result<Flow, StepError> {
-    let at = f.at as usize;
-    // The op's pc in `cursor` and its batch count in `part`, one byte each:
-    // a mana routine is at most 255 ops (`MAX_MANA_OPS`), a suspension past
-    // 255 batches is refused (W4B-13).
-    let (pc, iter) = (cx.read(at + CURSOR, 1) as u16, cx.read(at + PART, 1) as u16);
-    if ab.effect.ops.len() > MAX_MANA_OPS {
-        return Err(StepError::Exec(0));
-    }
-    // CR 106.12a: the pool before the routine runs is what its mana is
-    // measured against, for the "tapped for mana" triggers below; with none
-    // in the program `tap_for_mana` does nothing, so neither is read.
-    let heard = ab.tap && cx.env.derive.prog.has_mana_trigger();
-    let pool = heard.then(|| crate::mana::pool(cx.g, seat));
-    // `ctx.active` is the active seat (CR 102.1), not the priority holder.
-    let active = super::step::active(cx.g);
-    let mut ctx = Context::seats(seat, active);
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
-        *s = src.to_u32();
-    }
-    // CR 107.3a, 400.7j: `ctx.x` is the X the activation recorded, which for
-    // a mana ability is the frame's cost plan `x` rather than a stack
-    // object's `cast_x` (605.3b: a mana ability never becomes one).
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
-        *s = cx.read(at + X_AT, 2) as u32;
-    }
-    let rt = Routine {
-        ops: ab.effect.ops,
-        consts: ab.effect.consts,
-    };
-    let env = &mut *cx.env;
-    let mut ex = Exec::new(
-        ctx,
-        Work {
-            staged: &mut *env.staged,
-            payload: &mut *env.staging,
-            derive: gx_view::derive::PullCx {
-                prog: env.derive.prog,
-                work: gx_view::derive::Work::work(&mut env.derive.work),
-            },
-        },
-    );
-    ex.pc = pc;
-    ex.iter = iter;
-    let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, 256);
-    let (pc, iter) = (ex.pc, ex.iter);
-    match r {
-        Ok(_) => {}
-        // A replacement choice (07): the `Replace` frame finishes the batch,
-        // then the op restarts here past it. A mana routine reads only its
-        // context, so no register is kept.
-        Err(ExecError::Suspended { .. }) => {
-            if pc > 255 || iter > 255 {
-                return Err(StepError::Exec(pc));
-            }
-            cx.set(at + CURSOR, 1, u64::from(pc))?;
-            cx.set(at + PART, 1, u64::from(iter))?;
-            return Ok(Flow::Continue);
-        }
-        Err(e) => return crate::exec::choice::activate(cx, f, e, pc),
-    }
-    // CR 106.12a, 605.1b, 605.4a: a mana ability with `{T}` in its cost was
-    // activated, so the controller's triggered mana abilities that hear the
-    // mana it produced run now, before the payment this activation serves
-    // continues.
-    if let Some(pool) = pool {
-        let produced = mana_trigger::produced(cx.g, seat, &pool);
-        mana_trigger::tap_for_mana(cx, seat, src, produced)?;
-    }
-    // Every part is paid and the mana is added: the activation stands (CR
-    // 605.3b), so a marked mana ability's mark closes.
-    if marked(cx, f) {
-        let h = MarkHandle(cx.read(at + MARK, 4) as u32);
-        close_mark_logged::<J, L, G>(cx.g, cx.log, h)
-            .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
-    }
-    cx.pop()?;
-    // D17, CR 117.4: an action resets the pass count; CR 117.5: the state
-    // checks and trigger placement run before the holder gets priority
-    // again, as after any action (`LOOP_DONE` clears).
-    if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
-        let pa = p.at as usize;
-        cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;
-        cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
-    }
-    Ok(Flow::Continue)
-}
-
-/// 602.2b, 601.2i: commit activation, close mark, pop frame, give priority.
-fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-) -> Result<Flow, StepError> {
-    let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    close_mark_logged::<J, L, G>(cx.g, cx.log, h)
-        .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
-    targets::on_commit(cx, f, seat)?;
-    cx.pop()?;
-    if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
-        let pa = p.at as usize;
-        cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;
-        cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
-    }
-    let b = cx.batch()?;
-    cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(seat), &[])?;
-    Ok(Flow::Continue)
 }
