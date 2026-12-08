@@ -115,4 +115,7 @@ pub enum Casting {
     /// resolves." The cost itself is the face's one [`Casting::Kicker`] or
     /// [`Casting::KickerCost`], compiled before it.
     BuybackRider,
+    /// CR 702.66a: each card exiled from the caster's graveyard while casting
+    /// this spell pays for {1}.
+    Delve,
 }

@@ -16,68 +16,72 @@ use crate::spell::{Leg, Pips};
 pub mod flag {
     /// CR 702.34a: it may be cast from its owner's graveyard, and is exiled
     /// when it leaves the stack.
-    pub const FLASHBACK: u16 = 1;
+    pub const FLASHBACK: u32 = 1;
     /// The cost of the permission is the card's own mana cost.
-    pub const PRINTED: u16 = 2;
+    pub const PRINTED: u32 = 2;
     /// "This spell costs {N} less to cast" (CR 601.2f, 118.7): [`super::Casting::pips`]
     /// is the reduction; applies to the spell cast from any zone.
-    pub const REDUCE: u16 = 4;
+    pub const REDUCE: u32 = 4;
     /// A required additional cost of mana (CR 601.2b): [`super::Casting::pips`]
     /// is added to the total.
-    pub const ADDITIONAL: u16 = 8;
+    pub const ADDITIONAL: u32 = 8;
     /// Optional additional kicker cost (CR 702.33a, 702.33b): at most two per
     /// face, in card order; [`super::Casting::pips`] is added when paid.
-    pub const KICK: u16 = 16;
+    pub const KICK: u32 = 16;
     /// Multikicker cost (CR 702.33c): optional additional cost paid any number
     /// of times; [`super::Casting::pips`] is added once per payment.
-    pub const MULTI: u16 = 32;
+    pub const MULTI: u32 = 32;
     /// [`super::Casting::pips`] is the reduction for each permanent of a type in
     /// [`super::Casting::per_types`] (or subtype [`super::Casting::subtype`] when
     /// `per_types` is 0) its caster controls (CR 702.41a, 205.3).
-    pub const PER_TYPE: u16 = 64;
+    pub const PER_TYPE: u32 = 64;
     /// [`super::Casting::pips`] is the reduction for each point of total power
     /// of the permanents of a type in [`super::Casting::per_types`] its caster
     /// controls, CR 601.2f.
-    pub const PER_POWER: u16 = 128;
+    pub const PER_POWER: u32 = 128;
     /// Its caster may cast it as though it had flash by paying
     /// [`super::Casting::pips`] more (CR 601.3c, 702.8a): the surcharge
     /// joins the total only when the cast needed the permission. (8192 is
     /// the cost choice's, CHUNK-m1plus-costs2.)
-    pub const FLASH_FOR: u16 = 16384;
+    pub const FLASH_FOR: u32 = 16384;
     /// The caster may tap an untapped permanent it controls whose card types
     /// meet [`super::Casting::per_types`] instead of paying one pip whose bit
     /// is set in [`super::Casting::pips`] (used as a 0/1 mask: W U B R G C S
     /// generic order) (CR 702.51a, 702.126a).
-    pub const TAP_PAY: u16 = 256;
+    pub const TAP_PAY: u32 = 256;
     /// [`super::Casting::pips`] is the mana part of an alternative cost the
     /// caster may pay instead of the printed one, with [`super::Casting::alt`]
     /// the rest (CR 601.2b, 118.9).
-    pub const ALTERNATIVE: u16 = 512;
+    pub const ALTERNATIVE: u32 = 512;
     /// With [`PER_TYPE`]: count the matching permanents of every controller, not
     /// only the caster's (CR 601.2f, 118.7a: "for each creature on the battlefield").
-    pub const ANY_CONTROLLER: u16 = 1024;
+    pub const ANY_CONTROLLER: u32 = 1024;
     /// With [`PER_TYPE`]: count the matching cards in the caster's own graveyard,
     /// not permanents (CR 601.2f, 118.7a: "for each instant and sorcery card in
     /// your graveyard"); the card cast is on the stack by then (CR 601.2a).
-    pub const FROM_YARD: u16 = 2048;
+    pub const FROM_YARD: u32 = 2048;
     /// With [`PER_TYPE`]: a condition, not a count (CR 601.2f, 118.7): the
     /// reduction [`super::Casting::pips`] applies once while the count is at
     /// least [`super::Casting::at_least`] ("costs {1} less if you control a
     /// Wizard"). With [`ALTERNATIVE`] instead: the alternative cost may be paid
     /// only while that count reaches `at_least` (CR 118.9: "if there are
     /// thirteen or more creatures on the battlefield").
-    pub const AT_LEAST: u16 = 4096;
+    pub const AT_LEAST: u32 = 4096;
     /// A required additional cost the caster pays one way of two, chosen as
     /// the spell is announced (CR 601.2b, 118.8): the
     /// [`super::Casting::alt`] leg, or the mana [`super::Casting::pips`]
     /// added to the total ("sacrifice a creature or pay {3}{B}"). Never read
     /// as [`ADDITIONAL`], whose pips are always added.
-    pub const CHOICE: u16 = 8192;
+    pub const CHOICE: u32 = 8192;
     /// With [`REDUCE`]: the reduction [`super::Casting::pips`] applies only
     /// while the spell's target 0 passes [`super::Casting::alt`]'s filter
     /// (CR 601.2c, 601.2f: "costs {3} less if it targets a tapped
     /// creature"), read from the chosen target as the total is locked.
-    pub const TARGETS_MATCH: u16 = 32768;
+    pub const TARGETS_MATCH: u32 = 32768;
+    /// The caster may exile cards from their graveyard while paying this
+    /// spell's total cost; each card exiled this way pays for `{1}` of its
+    /// generic mana cost (CR 702.66a).
+    pub const DELVE: u32 = 65536;
 }
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
@@ -128,7 +132,7 @@ pub const MAX_PER_FACE: usize = 3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Casting {
     /// [`flag`] bits; 0 for none.
-    pub flags: u16,
+    pub flags: u32,
     /// The cost of the permission, in [`Pips`] order (W, U, B, R, G, C,
     /// `{S}`, generic), unless [`flag::PRINTED`]; for [`flag::ALTERNATIVE`]
     /// the mana part of the alternative cost.
@@ -263,6 +267,12 @@ impl Casting {
     /// paying pips in [`Self::pips`] (CR 702.51a convoke, 702.126a improvise).
     pub const fn tap_pay(&self) -> bool {
         self.flags & flag::TAP_PAY != 0
+    }
+
+    /// Whether this record lets the caster exile cards from their graveyard to
+    /// pay generic mana ([`flag::DELVE`], CR 702.66a).
+    pub const fn delve(&self) -> bool {
+        self.flags & flag::DELVE != 0
     }
 
     /// Whether this record lets its caster cast the face as though it had

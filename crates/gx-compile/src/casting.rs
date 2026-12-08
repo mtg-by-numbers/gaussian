@@ -65,15 +65,9 @@ pub(crate) fn pips_of(cost: &[(Option<Mana>, u8)]) -> Result<Pips, Refusal> {
     Ok(pips)
 }
 
-/// Appends one `flag::TAP_PAY` record when not already present (CR 702.51d,
-/// 702.126c: multiple instances of convoke or improvise are redundant).
-fn tap_pay(rows: &mut Rows, per_types: u16, pips: Pips) -> Result<(), Refusal> {
-    let r = prog::Casting {
-        flags: flag::TAP_PAY,
-        pips,
-        per_types,
-        ..Default::default()
-    };
+/// Appends one `r` record when not already present (CR 702.51d convoke,
+/// 702.66c delve, 702.126c improvise: multiple instances are redundant).
+fn push_unique(rows: &mut Rows, r: prog::Casting) -> Result<(), Refusal> {
     if rows.records.contains(&r) {
         return Ok(());
     }
@@ -84,8 +78,22 @@ fn tap_pay(rows: &mut Rows, per_types: u16, pips: Pips) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Appends one `flag::TAP_PAY` record when not already present (CR 702.51d,
+/// 702.126c: multiple instances of convoke or improvise are redundant).
+fn tap_pay(rows: &mut Rows, per_types: u16, pips: Pips) -> Result<(), Refusal> {
+    push_unique(
+        rows,
+        prog::Casting {
+            flags: flag::TAP_PAY,
+            pips,
+            per_types,
+            ..Default::default()
+        },
+    )
+}
+
 /// One `{1}` counted reduction record (`PER_TYPE` or `PER_POWER`, CR 702.41a, 601.2f).
-fn counted(flags: u16, per_types: u16, subtype: u16) -> prog::Casting {
+fn counted(flags: u32, per_types: u16, subtype: u16) -> prog::Casting {
     let mut pips: Pips = [0; 8];
     pips[GENERIC] = 1;
     prog::Casting {
@@ -222,10 +230,11 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
-        // Convoke, improvise and dash's, blitz's or buyback's rider write
+        // Convoke, improvise, delve and dash's, blitz's or buyback's rider write
         // `rows` themselves.
         Casting::Convoke
         | Casting::Improvise
+        | Casting::Delve
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider => {
@@ -253,10 +262,12 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
 }
 
 /// The ways to cast `x` that write `rows` themselves: convoke (CR 702.51a,
-/// 702.51d: coloured and generic mana by tapping creatures) and improvise (CR
-/// 702.126a, 702.126c: generic mana by tapping artifacts) as tap-pay records,
-/// and dash's or blitz's rider, which names the face's one alternative cost,
-/// compiled before it, and adds no record (CR 702.109a, 702.152a).
+/// 702.51d: coloured and generic mana by tapping creatures), improvise (CR
+/// 702.126a, 702.126c: generic mana by tapping artifacts), delve (CR 702.66a,
+/// 702.66c: generic mana by exiling cards from the caster's graveyard), and
+/// dash's, blitz's or buyback's rider, which names the face's one alternative
+/// or kicker record, compiled before it, and adds no record (CR 702.109a,
+/// 702.152a, 702.27a).
 fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
     match x {
         Casting::Convoke => tap_pay(
@@ -268,6 +279,14 @@ fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
             rows,
             crate::layout::types::ARTIFACT,
             [0, 0, 0, 0, 0, 0, 0, 1],
+        ),
+        Casting::Delve => push_unique(
+            rows,
+            prog::Casting {
+                flags: flag::DELVE,
+                pips: [0, 0, 0, 0, 0, 0, 0, 1],
+                ..Default::default()
+            },
         ),
         _ => rider(x, rows),
     }
