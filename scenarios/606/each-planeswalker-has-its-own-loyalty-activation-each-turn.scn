@@ -1,0 +1,43 @@
+# Two planeswalkers with the same abilities under one seat: activating a
+# loyalty ability of the first uses only that permanent's activation for the
+# turn, so the second is still offered and the first is not (CR 606.3).
+scenario each-planeswalker-has-its-own-loyalty-activation-each-turn
+cites 606.3
+source cr-rule 606.3
+seats 2
+format duel
+tag activate loyalty
+def "Brook Seer" planeswalker loyalty-ability +1 "GAIN_LIFE ctx.controller, #1; RET" loyalty-ability -1 "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Brook Seer" as @first counter loyalty 3
+card p1 battlefield "Brook Seer" as @second counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @first ability 0
+p1 pass
+p2 pass
+
+[expect]
+counter @first loyalty 4
+life p1 21
+not-offered activate @first 0
+not-offered activate @first 1
+offered activate @second 0
+offered activate @second 1
+
+[actions]
+p1 activate @second ability 1
+p1 pass
+p2 pass
+
+[expect]
+counter @second loyalty 2
+life p1 24
+not-offered activate @second 0
+not-offered activate @second 1
+decision p1 priority main1

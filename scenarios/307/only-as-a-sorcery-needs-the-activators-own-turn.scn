@@ -1,0 +1,47 @@
+# "Only as a sorcery" asks for a main phase of the activator's own turn: in
+# another seat's main phase, with the stack empty and priority held, the
+# ability is not offered; in its controller's next main phase it is
+# (CR 307.5).
+scenario only-as-a-sorcery-needs-the-activators-own-turn
+cites 307.5 602.5d
+source cr-rule 307.5
+seats 4
+format duel
+tag activate timing multiplayer
+def "Lantern Rod" artifact activated {0} "GAIN_LIFE ctx.controller, #2; RET" as-sorcery
+
+[setup]
+card p2 battlefield "Lantern Rod" as @rod
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @rod
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+offered activate @rod
+
+[actions]
+p2 activate @rod
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 22
