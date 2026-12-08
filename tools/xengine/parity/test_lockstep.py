@@ -59,7 +59,9 @@ def _write(path, text, mode=None):
         os.chmod(path, mode)
 
 
-class Lockstep(unittest.TestCase):
+class Run(unittest.TestCase):
+    """A tiny corpus of two pairs, three games each, played by the fake drivers."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -99,6 +101,8 @@ class Lockstep(unittest.TestCase):
         with open(os.path.join(self.out, "parity-canon-fixed.json"), encoding="utf-8") as f:
             return json.load(f)
 
+
+class Lockstep(Run):
     def test_pairs_play_disjoint_seed_blocks(self):
         corpus = lockstep.load_corpus(self.corpus)
         self.assertEqual([lockstep.seeds(corpus, i) for i in (0, 1)], [[1, 2, 3], [4, 5, 6]])
@@ -106,8 +110,8 @@ class Lockstep(unittest.TestCase):
     def test_identical_run_counts_every_game_and_decision(self):
         rc, out, _ = self.run_tool()
         self.assertEqual(rc, 0)
-        self.assertEqual(out.strip(), "canon-fixed: 6 of 6 games identical (100.0%); compared 6; "
-                                      "decisions matched 6 of 6")
+        self.assertEqual(out.splitlines()[0], "canon-fixed: 6 of 6 games identical (100.0%); compared 6; "
+                                              "decisions matched 6 of 6")
         with open(os.path.join(self.out, "summary.json"), encoding="utf-8") as f:
             got = json.load(f)
         self.assertEqual(got["all"], {"games_compared": 6, "identical": 6, "games_excluded": 0})
@@ -154,6 +158,90 @@ class Lockstep(unittest.TestCase):
     def test_the_committed_corpus_loads(self):
         corpus = lockstep.load_corpus(os.path.join(HERE, "corpus", "pairs15.toml"))
         self.assertEqual((len(corpus["pairs"]), corpus["games_per_pair"]), (15, 8))
+
+
+# A known-classes table: the fake follower's one sub-class (start:projection_hash) and one that never occurs.
+KNOWN = ("class\tfields\tissue\trule\towner\tnote\n"
+         "start\tprojection_hash\t#1\t\tadapter\tthe fake's start projection\n"
+         "options\toptions_hash\t#2\t\tgorge\tnever in a fake run\n")
+
+
+class Standing(Run):
+    """The standing run's known-class report, stale rows and drop alert (standing.py, X3 and X7)."""
+
+    def setUp(self):
+        super().setUp()
+        self.known = os.path.join(self.tmp.name, "known.tsv")
+        _write(self.known, KNOWN)
+        self.pub = os.path.join(self.tmp.name, "parity-latest.json")
+
+    def standing(self, previous=None, known=None, env=None):
+        if previous is not None:
+            _write(self.pub, json.dumps(previous))
+        rc, out, _ = self.run_tool("--publish", self.pub, "--known", known or self.known, env=env)
+        with open(self.pub, encoding="utf-8") as f:
+            return rc, out, json.load(f)
+
+    def test_a_known_row_never_changes_the_counts(self):
+        empty = os.path.join(self.tmp.name, "empty.tsv")
+        _write(empty, "")
+        _, out_none, none = self.standing(known=empty, env={"FAKE_DIVERGE": "2 5"})
+        _, out_known, known = self.standing(env={"FAKE_DIVERGE": "2 5"})
+        self.assertIn("classes: 2 unexplained first differences, 0 known", out_none)
+        self.assertIn("classes: 0 unexplained first differences, 2 known", out_known)
+        for k in ("all", "policies"):
+            self.assertEqual(none[k], known[k])
+        self.assertEqual(known["all"], {"games_compared": 6, "identical": 4, "games_excluded": 0})
+
+    def test_unexplained_sub_classes_print_before_stale_rows(self):
+        only = os.path.join(self.tmp.name, "only.tsv")
+        _write(only, KNOWN.splitlines(True)[0] + KNOWN.splitlines(True)[2])
+        rc, out, got = self.standing(known=only, env={"FAKE_DIVERGE": "5"})
+        lines = out.splitlines()
+        self.assertEqual(rc, 0)
+        self.assertEqual(lines[2:4], ["   unexplained start:projection_hash 1",
+                                      "   stale, remove me: options options_hash (matched nothing for 1 of 3 runs)"])
+        self.assertEqual(got["all"]["identical"], 5)
+
+    def test_a_stale_row_counts_runs_and_fails_at_the_limit(self):
+        rc, out, got = self.standing(env={"FAKE_DIVERGE": "5"})
+        self.assertEqual((rc, got["stale_runs"], got["corpus"]), (0, {"options options_hash": 1}, "tiny"))
+        self.assertNotIn("PARITY", out)
+        rc, out, got = self.standing(env={"FAKE_DIVERGE": "5"})
+        self.assertEqual((rc, got["stale_runs"]), (0, {"options options_hash": 2}))
+        rc, out, got = self.standing(env={"FAKE_DIVERGE": "5"})
+        self.assertEqual((rc, got["stale_runs"]), (lockstep.ALERT, {"options options_hash": 3}))
+        self.assertIn("PARITY STALE options options_hash: matched nothing for 3 standing runs", out)
+        self.assertEqual(got["all"], {"games_compared": 6, "identical": 5, "games_excluded": 0})
+
+    def test_a_row_that_matches_again_is_no_longer_stale(self):
+        prev = {"corpus": "tiny", "stale_runs": {"start projection_hash": 2, "options options_hash": 1}}
+        _, _, got = self.standing(prev, env={"FAKE_DIVERGE": "5"})
+        self.assertEqual(got["stale_runs"], {"options options_hash": 2})
+
+    def test_a_failed_driver_holds_the_stale_counts(self):
+        prev = {"corpus": "tiny", "stale_runs": {"start projection_hash": 2, "options options_hash": 2}}
+        rc, out, got = self.standing(prev, env={"FAKE_FAIL": "gorge"})
+        self.assertEqual((rc, got["stale_runs"]), (0, prev["stale_runs"]))
+        self.assertIn("(a driver failed: stale counts held)", out)
+        self.assertEqual(got["all"], {"games_compared": 0, "identical": 0, "games_excluded": 6})
+
+    def test_a_drop_of_more_than_two_identical_games_alerts(self):
+        prev = {"corpus": "tiny", "commit": "c0", "policies": {"canon-fixed": {"compared": 6, "identical": 6, "excluded": 0}}}
+        rc, out, got = self.standing(prev, env={"FAKE_DIVERGE": "1 2"})
+        self.assertEqual(rc, 0)
+        self.assertNotIn("PARITY DROP", out)
+        _write(self.pub, json.dumps(prev))
+        rc, out, got = self.standing(env={"FAKE_DIVERGE": "1 2 3"})
+        self.assertEqual(rc, lockstep.ALERT)
+        self.assertIn("PARITY DROP canon-fixed: 6 -> 3 of 6 games identical (-3, limit 2) since c0", out)
+        self.assertEqual(got["all"]["identical"], 3)  # the lower number is still published
+
+    def test_another_corpus_is_never_a_drop(self):
+        prev = {"corpus": "other", "policies": {"canon-fixed": {"compared": 6, "identical": 6, "excluded": 0}}}
+        rc, out, _ = self.standing(prev, env={"FAKE_DIVERGE": "1 2 3 4"})
+        self.assertEqual(rc, 0)
+        self.assertNotIn("PARITY DROP", out)
 
 
 if __name__ == "__main__":

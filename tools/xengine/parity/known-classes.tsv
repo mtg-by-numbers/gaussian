@@ -2,7 +2,8 @@
 # Columns: class, fields (a sub-class key; `*` matches a varying seat index), issue, rule, owner,
 # note. Seeded only from the classes that `xengine-results-1204c.md` ties to a named finding (section 2
 # and section 4); the note names the finding and its section. `issue` and `rule` stay empty where that
-# document names no issue number or no CR rule, and no row names a card.
+# document names no issue number or no CR rule, and no row names a card. A row that matches nothing
+# in 3 complete standing runs fails the run (`PARITY STALE`, standing.py): remove it when its finding is fixed.
 class	fields	issue	rule	owner	note
 projection	battlefield			adapter	created-ref numbering, G6 (results 12-04c 2, 4.2)
 projection	stack			adapter	created-ref numbering, G6 (results 12-04c 2, 4.2)
