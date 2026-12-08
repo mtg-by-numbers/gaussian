@@ -59,7 +59,7 @@ const PICK_ONE_FROM_LOOK: u32 = 1 | (1 << 8) | 0x8000;
 
 /// `CHOOSE_HAND`'s count word for `n` cards, `upto`, from the graveyard when
 /// `grave`.
-const fn choose_word(n: u8, upto: bool, grave: bool) -> u32 {
+pub(super) const fn choose_word(n: u8, upto: bool, grave: bool) -> u32 {
     (n as u32) << 8 | if upto { UPTO } else { 0 } | if grave { GRAVEYARD } else { 0 }
 }
 

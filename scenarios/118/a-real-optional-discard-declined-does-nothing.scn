@@ -1,0 +1,45 @@
+# Two seats. A real creature (Oracle id 1189b5d5-ca8f-4b4e-a5f1-91122a485cf3):
+# at the beginning of combat on its controller's turn, if they control a
+# creature with power 4 or greater, they may discard a card; if they do, they
+# draw a card. The optional discard is one decision (CR 608.2d): a pick of each
+# card in hand and a decline, with no yes or no before it. Declining does neither.
+scenario a-real-optional-discard-declined-does-nothing
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag trigger choice oracle
+def "Combat Discarder" oracle 1189b5d5-ca8f-4b4e-a5f1-91122a485cf3
+def "Big Wurm" oracle 007161cb-a44b-4443-a53a-dfaacc6cfb86
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Combat Discarder" as @ranger
+card p1 battlefield "Big Wurm" as @troll
+card p1 hand "Ash Bear" as @h1
+card p1 hand "Ash Bear" as @h2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @h1
+offered choose @h2
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @h1 hand
+zone @h2 hand
+count p1 hand 2
+count p1 library 5
