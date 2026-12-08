@@ -18,7 +18,12 @@ measures row on every site build.
    ([Scenarios](hld/16-scenarios.md)).
 3. **Mutants.** A mutant is a deliberately wrong engine for one rule. A passing scenario
    counts for an id only when a mutant that breaks that id makes it fail; a pass that no
-   wrong engine can break proves nothing. How strong that proof is, and how new proofs are
+   wrong engine can break proves nothing. One kill credits one id: when a mutant names
+   several ids the scenario cites, only the first of them the scenario cites is credited, and
+   the others read `partial` (shared mutant) until a mutant of their own fails a scenario. A
+   mutant that switches the whole rule off proves the rule is there, not that its edges are
+   right: an id proven only by such mutants still follows, and the ledger marks it
+   `switch-off only`. How strong that proof is, and how new proofs are
    checked, is on [How a rule is proven](proving.md).
 4. **The CR ledger.** One status per id, computed from the results and never written by
    hand. The gate's scenario corpus test fails when a claimed rule does not fail on its
@@ -28,8 +33,8 @@ measures row on every site build.
 
 | Status | Means |
 |---|---|
-| follows | a passing scenario cites the id, none fails, a mutant proves the pass, and a multiplayer id has a four-seat pass |
-| partial | passing and failing scenarios cite it, or a multiplayer id still lacks its four-seat pass |
+| follows | a passing scenario cites the id, none fails, a mutant's kill is credited to the id, and a multiplayer id has a four-seat pass; marked `switch-off only` when every such mutant switches the whole rule off |
+| partial | passing and failing scenarios cite it, a multiplayer id still lacks its four-seat pass, a lettered subrule does not follow yet, or (shared mutant) its only kill was credited to another id the same mutant names |
 | not-impl | no proving scenario yet |
 | n/a | a definition: nothing to run |
 | deferred | its rule group has a landing plan in reserved capacity ([Deferred rules](hld/15-everything-in.md)) |

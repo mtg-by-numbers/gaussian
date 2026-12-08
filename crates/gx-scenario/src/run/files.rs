@@ -12,6 +12,37 @@ pub struct RunResult {
     pub cites: Vec<String>,
     pub seats: u8,
     pub outcome: Outcome,
+    /// How [`prove_by`] credited the result's ids; [`Credit::Own`] for a
+    /// result it did not split.
+    pub credit: Credit,
+}
+
+/// How the mutation check credited a result's ids (16 "One id per kill").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Credit {
+    /// The ids' own kills, at least one of them not a switch-off.
+    #[default]
+    Own,
+    /// A `Pass` whose every crediting kill is a [`switch_off`] mutant:
+    /// it proves the rule is there, not that its edges are right.
+    SwitchOff,
+    /// A `NotImpl`: a row naming several cited ids killed the scenario,
+    /// and its credit went to another id. The ledger reads `partial`.
+    Shared,
+}
+
+/// Whether a mutant's bare name says it switches its whole rule off: it
+/// starts `No` and a capital, `Never` or `Skip`, or ends `Ignored`,
+/// `Skipped` or `Off` (16 "Switch-off only"). A naming rule, not a proof:
+/// a mutant that changes an edge of a rule takes a name that says which.
+pub fn switch_off(name: &str) -> bool {
+    let b = name.as_bytes();
+    (b.len() > 2 && name.starts_with("No") && b[2].is_ascii_uppercase())
+        || name.starts_with("Never")
+        || name.starts_with("Skip")
+        || ["Ignored", "Skipped", "Off"]
+            .iter()
+            .any(|s| name.ends_with(s))
 }
 
 /// The scenario file stem for a [`RunResult`], falling back to `r.name`.
@@ -39,18 +70,23 @@ pub fn prove(root: &Path, pin: &Pin, good: Vec<RunResult>) -> Vec<RunResult> {
 }
 
 /// The mutation check (#807): a passing scenario proves a
-/// cited id X only when some mutant whose row names X makes that scenario
+/// cited id X only when a mutant whose row names X makes that scenario
 /// fail on an `[expect]` fact (`kill` returns [`Failure::Expectation`]). A
 /// rule-wide row (`mutants`) is tried on every passing scenario that cites
 /// any of its ids; a claim-scoped row (`scoped`) is tried only on its named
-/// scenario stems and credits only those scenarios for the ids of the row
-/// they cite. A refusal, a spent budget, an observation error, an open
-/// decision or a panic credits nothing, and a row's other ids are never
-/// credited by a kill of a scenario that does not cite them. Each pass is
-/// split in two: a `Pass` citing the proven ids, and a `NotImpl` citing the
-/// rest with the reason (and the non-crediting kills, by cause), which the
-/// ledger counts as `dry` (16 "Dry proves nothing"). Every other result is
-/// kept.
+/// scenario stems. A refusal, a spent budget, an observation error, an open
+/// decision or a panic credits nothing.
+///
+/// One id per kill (16 "One id per kill"): a kill credits the first id the
+/// scenario cites that the row names, and no other. A cited id the row also
+/// names, which no kill of its own credits, is split out as a `NotImpl`
+/// with [`Credit::Shared`] (the ledger reads `partial (shared mutant)`).
+/// The proven ids are split by how they were proven: a `Pass` with
+/// [`Credit::Own`], and a `Pass` with [`Credit::SwitchOff`] for the ids
+/// whose every crediting kill is a [`switch_off`] mutant. The rest of the
+/// cites go to a `NotImpl` with the reason (and the non-crediting kills, by
+/// cause), which the ledger counts as `dry` (16 "Dry proves nothing").
+/// Every other result is kept.
 pub fn prove_by<M: Copy + std::fmt::Debug>(
     good: Vec<RunResult>,
     mutants: &[(M, &[&str])],
@@ -63,34 +99,44 @@ pub fn prove_by<M: Copy + std::fmt::Debug>(
             out.push(r);
             continue;
         }
-        let mut killed: Vec<&str> = Vec::new();
+        // Per cited id: whether an own kill credits it, and whether every such kill is a switch-off.
+        let mut own: BTreeMap<&str, bool> = BTreeMap::new();
+        let mut lent: Vec<&str> = Vec::new();
         let mut other: Vec<String> = Vec::new();
-        for (m, ids) in mutants {
-            if !r.cites.iter().any(|c| ids.contains(&c.as_str())) {
-                continue;
-            }
-            match kill(*m, &r) {
-                Some(Failure::Expectation) => killed.extend(ids.iter().copied()),
-                Some(f) => other.push(format!("{m:?}: {}", f.word())),
-                None => {}
-            }
-        }
         let s = stem(&r);
-        for (m, ids, stems) in scoped {
-            if !stems.contains(&s) || !r.cites.iter().any(|c| ids.contains(&c.as_str())) {
+        let rows = mutants.iter().map(|&(m, ids)| (m, ids)).chain(
+            scoped
+                .iter()
+                .filter(|(_, _, stems)| stems.contains(&s))
+                .map(|&(m, ids, _)| (m, ids)),
+        );
+        for (m, ids) in rows {
+            let named: Vec<&str> = r
+                .cites
+                .iter()
+                .map(String::as_str)
+                .filter(|c| ids.contains(c))
+                .collect();
+            let Some((&first, rest)) = named.split_first() else {
                 continue;
-            }
-            match kill(*m, &r) {
-                Some(Failure::Expectation) => killed.extend(ids.iter().copied()),
+            };
+            match kill(m, &r) {
+                Some(Failure::Expectation) => {
+                    let off = switch_off(format!("{m:?}").trim_matches('"'));
+                    own.entry(first).and_modify(|o| *o &= off).or_insert(off);
+                    lent.extend(rest);
+                }
                 Some(f) => other.push(format!("{m:?}: {}", f.word())),
                 None => {}
             }
         }
-        let (proven, unproven): (Vec<String>, Vec<String>) = r
-            .cites
-            .iter()
-            .cloned()
-            .partition(|c| killed.contains(&c.as_str()));
+        let pick = |want: &dyn Fn(&str) -> bool| -> Vec<String> {
+            r.cites.iter().filter(|c| want(c)).cloned().collect()
+        };
+        let proven = pick(&|c| own.get(c) == Some(&false));
+        let off = pick(&|c| own.get(c) == Some(&true));
+        let shared = pick(&|c| !own.contains_key(c) && lent.contains(&c));
+        let unproven = pick(&|c| !own.contains_key(c) && !lent.contains(&c));
         if !unproven.is_empty() {
             let why = if other.is_empty() {
                 String::new()
@@ -106,6 +152,27 @@ pub fn prove_by<M: Copy + std::fmt::Debug>(
                         unproven.join(" ")
                     ),
                 }]),
+                ..r.clone()
+            });
+        }
+        if !shared.is_empty() {
+            out.push(RunResult {
+                outcome: Outcome::NotImpl(vec![Problem {
+                    line: 0,
+                    msg: format!(
+                        "passes, but only a mutant row shared with another cited id fails it for CR {}: the kill credits the other id",
+                        shared.join(" ")
+                    ),
+                }]),
+                cites: shared,
+                credit: Credit::Shared,
+                ..r.clone()
+            });
+        }
+        if !off.is_empty() {
+            out.push(RunResult {
+                cites: off,
+                credit: Credit::SwitchOff,
                 ..r.clone()
             });
         }
@@ -209,6 +276,7 @@ pub fn run_file_traced<E: Engine>(
                     cites: Vec::new(),
                     seats: 0,
                     outcome,
+                    credit: Credit::Own,
                 },
                 None,
             );
@@ -224,6 +292,7 @@ pub fn run_file_traced<E: Engine>(
                     cites: Vec::new(),
                     seats: 0,
                     outcome: Outcome::Invalid(vec![p]),
+                    credit: Credit::Own,
                 },
                 None,
             );
@@ -260,6 +329,7 @@ pub fn run_file_traced<E: Engine>(
             name: sc.name,
             seats: sc.seats,
             outcome,
+            credit: Credit::Own,
         },
         failure,
     )

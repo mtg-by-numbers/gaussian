@@ -138,7 +138,7 @@ fn the_corpus_runs_on_the_core_engine() {
                 &mut run::CoreEngine::mutant(m),
             );
             if why == Some(run::Failure::Expectation) {
-                proven.extend(hit.into_iter().map(|c| (c.clone(), r.seats)));
+                proven.push((hit[0].clone(), r.seats));
             }
         }
         for (m, ids, stems) in run::engine::Mutation::scoped() {
@@ -160,7 +160,7 @@ fn the_corpus_runs_on_the_core_engine() {
                 &mut run::CoreEngine::mutant(m),
             );
             if why == Some(run::Failure::Expectation) {
-                proven.extend(hit.into_iter().map(|c| (c.clone(), r.seats)));
+                proven.push((hit[0].clone(), r.seats));
             }
         }
     }

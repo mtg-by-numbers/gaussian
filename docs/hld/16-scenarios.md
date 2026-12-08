@@ -60,7 +60,7 @@ names its old test function in `source test`.
 | Rule-level actions | `op NAME args`: one op as from a resolving effect | a card for every rule | Most rules need an effect, not a card; an op scenario proves the rule before any card that uses it compiles. |
 | Directory | `scenarios/<group>/<name>.scn`, group = first cited id's three digits; file stem = `scenario` name | by source; by rules doc | The group is stable across doc splits and merges; a reader finds a rule's cases by its number. The runner rejects a misplaced file. |
 | Time limit | a deterministic transition `budget` per scenario (default 10,000); the gate's supervisor kills a process over 2 s | a clock in the runner | The runner reads no clock (clippy bans it); a budget fails the same way on every host. |
-| Status rule | `follows` iff at least one passing scenario cites the id, none fails, a four-seat pass exists when the id is multiplayer-sensitive, and a mutation proves the pass: at least one deliberately wrong engine built for that id makes the scenario fail. A mutant row is either rule-wide (it must kill every passing scenario citing any of its ids) or scoped to named scenarios (the form for a one-guard mutant: it must kill each named scenario on an expectation and credits only those scenarios for the ids they cite). | hand-written status; a pass alone | Computed from results, so it cannot drift; D23 bans `out-of-scope`. A scenario that passes on a wrong engine does not test the rule it cites. |
+| Status rule | `follows` iff at least one passing scenario cites the id, none fails, a four-seat pass exists when the id is multiplayer-sensitive, and a mutation proves the pass: at least one deliberately wrong engine built for that id makes the scenario fail, and that kill's credit goes to the id (one id per kill; see Ledger derivation). A mutant row is either rule-wide (it must kill every passing scenario citing any of its ids) or scoped to named scenarios (the form for a one-guard mutant: it must kill each named scenario on an expectation and credits only those scenarios for the ids they cite). | hand-written status; a pass alone | Computed from results, so it cannot drift; D23 bans `out-of-scope`. A scenario that passes on a wrong engine does not test the rule it cites. |
 | Card characteristics | `def` lines in the scenario header, served as the engine's `Program` | a shared table under `scenarios/`; real card definitions | A file stays self-contained and its cards are visible where they are used; invented cards keep real names out; the table needs no compiler front end. |
 | Dry runs | `dry` is its own outcome and never counts as a pass | dry counts as pass | A scenario the engine did not execute proves nothing about the rule. |
 | Multiplayer list | `scenarios/multiplayer.txt`: ids and three-digit groups | a rule-map column | Adding a column edits every rules doc; the list is one file and grows with [13](13-multiplayer.md). |
@@ -558,7 +558,7 @@ scenarios/
 **Report.** `.spike/ledger.tsv`, one header and one line per id in CR order:
 
 <details>
-<summary>Full numbers: AST (dsl), 8 rows</summary>
+<summary>Full numbers: AST (dsl), 9 rows</summary>
 
 | Column | Holds |
 |---|---|
@@ -570,6 +570,7 @@ scenarios/
 | `four_seat` | `yes` (a four-seat pass), `needed` (multiplayer, none yet) or `-` |
 | `cert` | `A`, `B` or `C` from 12's differ; `-` until it lands |
 | `scenarios` | citing scenario paths, comma-separated, or `-` |
+| `credit` | `switch-off only` (a `follows` row every proof of which is a switch-off mutant), `shared mutant` (a `partial` row only a shared row's kill reached) or `-` |
 
 </details>
 
@@ -589,6 +590,9 @@ Done when:
 - a passing four-seat scenario cites it           (multiplayer ids only)
 - the ledger row reads follows
 ```
+
+The summary line gives the count per status, then how many `follows` rows are
+switch-off only and how many `partial` rows are a shared mutant.
 
 ### Algorithms
 
@@ -621,8 +625,9 @@ lands in [15](15-everything-in.md) flips twice: the landing edits its row from
 A passing scenario outranks `deferred` too, so the order of the two never
 changes the result.
 
-A pass is proven (#807) only when a mutant whose `ALL` row names the id makes
-that scenario fail on an `[expect]` fact (`run::Failure::Expectation`). A
+A pass is proven (#807) only when a mutant whose row names the id makes
+that scenario fail on an `[expect]` fact (`run::Failure::Expectation`) and the
+kill's credit goes to that id. A
 refusal, a setup refusal, a spent budget, an observation error, an open
 decision or a panic is a kill that proves nothing, and `bin/ledger` lists such
 kills by cause beside the unproven ids. Two rules follow the diagram: an id in
@@ -637,6 +642,28 @@ and Power Play); it reads `n/a` the same way and stays separate from
 `unobservable.txt` because those rules are out-of-scope variants rather than
 rules no engine can be seen to break, so entries drop out if gaussian ever plays
 that variant.
+
+**One id per kill** (#3480). A kill credits one id: the first id the killed
+scenario cites that the mutant row names. A row naming one cited id credits it
+as before. A row naming several ids the scenario cites credits only the first of
+them in the scenario's `cites` order, and the others read `partial (shared
+mutant)` (the report's `credit` column) until a kill of their own credits them:
+a scoped row, or a row that names that id and no other cited one. The scenario's
+first cite is its primary claim (it fixes the file's directory), so the rule
+needs no table: a kill proves the fact the scenario was written for, not every
+neighbour the row lists. A `partial` from a shared mutant is not `dry`; the
+`shared` count is kept apart from it.
+
+**Switch-off only** (#3481). A mutant that switches its whole rule off (no
+haste at all, a shuffle that does nothing) proves the rule is present, not that
+its edges are right. The ledger reads this from the mutant's bare name
+(`run::switch_off`): it starts `No` and a capital, `Never` or `Skip`, or ends
+`Ignored`, `Skipped` or `Off`. A mutant that changes an edge of a rule takes a
+name that says which edge, never one of these forms. An id whose every proving
+kill, in every passing scenario that proves it, is a switch-off still reads
+`follows` and counts; the report marks it `switch-off only` and the summary
+counts it, so the number of rules with only presence proofs stays visible. A
+second scenario with an edge mutant clears the mark.
 
 **Affected scenarios.** A changed path `crates/<crate>/src/<module>...` becomes
 `<crate>::<module>` (a `lib.rs` change becomes the whole crate); an id is hit
@@ -773,6 +800,7 @@ nothing in core crates.
   column of a rule map is informational evidence about the reference engine only,
   never an input to gaussian's ledger status.
 - **Dry proves nothing.** `dry`, `not-impl` included, never contributes to `follows` or `partial`.
+- **One id per kill.** A mutant's kill of a scenario credits at most one id.
 - **Every id has a row.** The ledger has exactly one row per id at the pin; an id
   with no rule-map home is `not-impl` with home `unhomed`, and `check.py` fails it.
 - **Every citation exists.** A scenario citing an id not at the pin is `invalid`,
