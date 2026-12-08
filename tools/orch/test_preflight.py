@@ -86,6 +86,8 @@ class PreflightTests(unittest.TestCase):
             shutil.copy2(os.path.join(ROOT, "tools", "ci", name), dst)
         os.makedirs(os.path.join(repo, "tools", "bench"), exist_ok=True)
         shutil.copy2(os.path.join(ROOT, "tools", "bench", "paths.py"), os.path.join(repo, "tools", "bench", "paths.py"))
+        os.makedirs(os.path.join(repo, "tools", "lib"), exist_ok=True)
+        shutil.copy2(os.path.join(ROOT, "tools", "lib", "jobs.sh"), os.path.join(repo, "tools", "lib", "jobs.sh"))
         os.makedirs(os.path.join(repo, "tools", "orch"), exist_ok=True)
         for name in ("lib.sh", "preflight.sh"):
             shutil.copy2(os.path.join(ORCH, name), os.path.join(repo, "tools", "orch", name))
@@ -209,6 +211,71 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("preflight: lane       FAIL", r.stdout)
         self.assertIn("branch 'misc-work' matches no lane glob; touches claimed paths: crates/cr-only/src/lib.rs (cr)", r.stdout)
         self.assertIn("preflight: FAIL (lane)", r.stdout)
+
+    def add_workspace(self):
+        """A real two-crate Cargo workspace: gx-ir's Body, and `user` which builds one."""
+        files = {
+            "Cargo.toml": '[workspace]\nmembers = ["crates/gx-ir", "crates/user"]\nresolver = "2"\n',
+            "crates/gx-ir/Cargo.toml": '[package]\nname = "gx-ir"\nversion = "0.0.0"\nedition = "2021"\n',
+            "crates/gx-ir/src/lib.rs": "pub struct Body {\n    pub a: u32,\n}\n",
+            "crates/user/Cargo.toml": '[package]\nname = "user"\nversion = "0.0.0"\nedition = "2021"\n'
+            '\n[dependencies]\ngx-ir = { path = "../gx-ir" }\n',
+            "crates/user/src/lib.rs": "pub mod shared;\n\npub fn make() -> gx_ir::Body {\n    gx_ir::Body { a: 1 }\n}\n",
+            "crates/user/src/shared.rs": "pub struct Cfg {\n    pub n: u32,\n}\n\npub fn cfg() -> Cfg {\n    Cfg { n: 1 }\n}\n",
+        }
+        for rel, text in files.items():
+            write_file(os.path.join(self.seed, rel), text)
+        self.git(self.seed, "add", "-A")
+        self.git(self.seed, "commit", "-q", "-m", "workspace")
+        self.git(self.seed, "push", "-q", "origin", "main")
+        self.git(self.wt, "pull", "-q", "--ff-only", "origin", "main")
+
+    def test_body_field_without_updating_user_fails_compile(self):
+        self.add_workspace()
+        write_file(
+            os.path.join(self.wt, "crates", "gx-ir", "src", "lib.rs"),
+            "pub struct Body {\n    pub a: u32,\n    pub b: u32,\n}\n",
+        )
+        r = self.run_preflight(GX_PROTECTED_OK="fixture")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("preflight: compile    FAIL", r.stdout)
+        self.assertIn("crates/gx-ir/src", r.stdout)
+        self.assertIn("preflight: FAIL (compile)", r.stdout)
+
+    def test_body_field_with_user_updated_passes_compile(self):
+        self.add_workspace()
+        write_file(
+            os.path.join(self.wt, "crates", "gx-ir", "src", "lib.rs"),
+            "pub struct Body {\n    pub a: u32,\n    pub b: u32,\n}\n",
+        )
+        write_file(
+            os.path.join(self.wt, "crates", "user", "src", "lib.rs"),
+            "pub mod shared;\n\npub fn make() -> gx_ir::Body {\n    gx_ir::Body { a: 1, b: 2 }\n}\n",
+        )
+        r = self.run_preflight(GX_PROTECTED_OK="fixture")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("preflight: compile    PASS", r.stdout)
+
+    def test_pub_struct_field_outside_gx_ir_fails_compile(self):
+        self.add_workspace()
+        write_file(
+            os.path.join(self.wt, "crates", "user", "src", "shared.rs"),
+            "pub struct Cfg {\n    pub n: u32,\n    pub m: u32,\n}\n\npub fn cfg() -> Cfg {\n    Cfg { n: 1 }\n}\n",
+        )
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("preflight: compile    FAIL", r.stdout)
+        self.assertIn("adds field m to pub struct Cfg", r.stdout)
+
+    def test_unrelated_diff_skips_workspace_check(self):
+        self.add_workspace()
+        write_file(
+            os.path.join(self.wt, "crates", "user", "src", "shared.rs"),
+            "pub struct Cfg {\n    pub n: u32,\n}\n\npub fn cfg() -> Cfg {\n    Cfg { n: 2 }\n}\n",
+        )
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("preflight: compile", r.stdout)
 
 
 if __name__ == "__main__":

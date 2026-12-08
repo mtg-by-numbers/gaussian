@@ -104,7 +104,7 @@ fn compile_cond_five() -> Row {
                 identity: false,
             }],
         }],
-        divided: None,
+        ..Default::default()
     };
     let card = Card {
         types: vec![CardType::Creature],
@@ -155,7 +155,7 @@ fn compile_single_ability(effects: Vec<Effect>, sacrifice_self: bool) -> Row {
             body: Body {
                 targets: Vec::new(),
                 effects,
-                divided: None,
+                ..Default::default()
             },
         }],
     };

@@ -129,7 +129,7 @@ fn book() -> RealBook {
                 body: Body {
                     targets: Vec::new(),
                     effects: vec![Effect::AddMana(vec![(Mana::B, 1)])],
-                    divided: None,
+                    ..Default::default()
                 },
             }],
             ..Card::default()

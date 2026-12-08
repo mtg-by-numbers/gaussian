@@ -13,7 +13,10 @@ use crate::eval::Ask;
 use crate::sim::walk::{self, At};
 use crate::sim::{Leaf, MAX_CANDIDATES, SEATS, Settle};
 use crate::tree::key::Cands;
-use crate::tree::node::Priors;
+use crate::tree::node::{ONE, Priors};
+
+/// Domain tag for deterministic root Dirichlet(1) prior exploration noise.
+const ROOT_NOISE_TAG: u64 = u64::from_be_bytes(*b"rootnois");
 
 use super::Outcome;
 use super::Sim;
@@ -136,4 +139,66 @@ fn priors_of(cands: &Cands) -> (Priors, [u16; MAX_CANDIDATES]) {
         (*k, *c) = (x.key, x.code);
     }
     (p, code)
+}
+
+/// Mixes deterministic normalized Exp(1) (= Dirichlet(alpha=1.0)) exploration
+/// noise into the root prior when `noise > 0` and `cands.n > 1`, returning
+/// `prior` untouched when `noise == 0`.
+pub(super) fn apply_root_noise(
+    cands: &Cands,
+    prior: Option<Priors>,
+    noise: u32,
+    cx_seed: u64,
+) -> Option<Priors> {
+    if noise == 0 || cands.n <= 1 {
+        return prior;
+    }
+    let n = usize::from(cands.n).min(MAX_CANDIDATES);
+    let has_base = prior.is_some();
+    let mut p = match prior {
+        Some(p) => p,
+        None => priors_of(cands).0,
+    };
+    let p_sum: f64 = if has_base {
+        p.p[..n].iter().map(|&x| f64::from(x)).sum()
+    } else {
+        0.0
+    };
+    let mut exp = [0.0f64; MAX_CANDIDATES];
+    let mut sum_e = 0.0f64;
+    for (i, slot) in exp[..n].iter_mut().enumerate() {
+        let r = gx_policy::seed::mix(cx_seed ^ (i as u64), ROOT_NOISE_TAG);
+        let u = ((r >> 11) as f64 + 0.5) * (1.0 / (1u64 << 53) as f64);
+        let e = -u.ln();
+        *slot = e;
+        sum_e += e;
+    }
+    let eps = f64::from(noise) / (ONE as f64);
+    let inv_n = 1.0 / (n as f64);
+    let mut sum_q = 0u32;
+    let mut max_i = 0usize;
+    let mut max_q = 0u32;
+    for (i, &e) in exp[..n].iter().enumerate() {
+        let base = if p_sum > 0.0 {
+            f64::from(p.p[i]) / p_sum
+        } else {
+            inv_n
+        };
+        let d = if sum_e > 0.0 { e / sum_e } else { inv_n };
+        let mixed = (1.0 - eps) * base + eps * d;
+        let q = (mixed * (ONE as f64)).round().max(1.0) as u32;
+        p.p[i] = q;
+        sum_q += q;
+        if q > max_q {
+            max_q = q;
+            max_i = i;
+        }
+    }
+    let target = ONE as u32;
+    if sum_q > target {
+        p.p[max_i] = p.p[max_i].saturating_sub(sum_q - target).max(1);
+    } else if sum_q < target {
+        p.p[max_i] = p.p[max_i].saturating_add(target - sum_q);
+    }
+    Some(p)
 }

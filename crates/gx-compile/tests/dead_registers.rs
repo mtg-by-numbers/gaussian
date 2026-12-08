@@ -85,7 +85,7 @@ fn card(effects: Vec<Effect>) -> Card {
                     },
                 ],
                 effects,
-                divided: None,
+                ..Default::default()
             }),
         ],
     }

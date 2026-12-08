@@ -201,7 +201,7 @@ fn a_sacrifice_set_that_excludes_a_target_compiles() {
                 one: true,
             },
         ],
-        divided: None,
+        ..Default::default()
     })];
     layout::compile(&card, &Subtypes::default()).expect("compiles");
 }

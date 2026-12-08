@@ -44,11 +44,11 @@ fn body(pay: Effect, reads: Option<u8>) -> Body {
                     } else {
                         Vec::new()
                     },
-                    divided: None,
+                    ..Default::default()
                 }),
             },
         ])],
-        divided: None,
+        ..Default::default()
     }
 }
 

@@ -27,7 +27,7 @@ use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_inde
 use super::Outcome;
 use super::key::Cands;
 use super::macros::{Variant, declaration, macro_candidates};
-use super::node::{NONE, Priors, Tree};
+use super::node::{NONE, ONE, Priors, Tree};
 use super::pay::{self, Ask, Buf, Plans};
 use super::tt::Tt;
 
@@ -47,6 +47,12 @@ const ALL_SEATS: u8 = ((1u16 << SEATS) - 1) as u8;
 /// Entries on one simulation's path. A path at the cap ends its simulation
 /// where it stands; nothing here can be sized from the budget.
 const PATH_CAP: usize = 256;
+
+/// Domain tag for deterministic root visit-temperature sampling.
+const ROOT_TEMP: u64 = u64::from_be_bytes(*b"roottemp");
+
+/// Domain tag for deterministic per-decision simulation budget selection.
+const SIMS_POOL_TAG: u64 = u64::from_be_bytes(*b"simspool");
 
 /// One simulation's path: `(node, edge)` from the root down, and how many
 /// entries it holds. Not each node's `parent`/`via`: a transposition makes a
@@ -272,11 +278,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let sight = self.redeal.sight();
         let _ = self.seat_root.of_root(root, sight, &mut self.world.x);
         // Each world this search plays is dealt once and copied after.
+        let (sim_budget, reserve_sims) = sim_budgets(cfg, cx.seed);
         self.world.hold(cfg.worlds);
         self.tree.set_cpuct(cfg.cpuct);
-        self.tree.set_priors(self.eval.prior_on());
+        self.tree.set_priors(self.eval.prior_on() || cfg.noise > 0);
         self.tree.set_paranoid((!cfg.max_n).then_some(seat));
-        self.tree.reserve(cfg.sims);
+        self.tree.reserve(reserve_sims);
         // One generation a run, and the root is the first position in it.
         let mut root_key = None;
         if cfg.tt
@@ -311,8 +318,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         } else {
             None
         };
-        for j in 0..cfg.sims {
-            if cfg.stop_early && j > 0 && self.gap_holds(r0, cfg, j) {
+        for j in 0..sim_budget {
+            if cfg.stop_early && cfg.temp == 0 && j > 0 && self.gap_holds(r0, sim_budget, j) {
                 out.stopped_early = true;
                 break;
             }
@@ -360,7 +367,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 out.stalled += 1;
             }
         }
-        self.choose(r0, &rp.cands, &rp.plans, &mut out);
+        self.choose(r0, &rp.cands, &rp.plans, cfg.temp, cx.seed, &mut out);
         out.plan_merged += u32::from(rp.plans.merged);
         out
     }
@@ -390,7 +397,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// simulation budget has left, so no remaining simulation can overtake it
     /// (each adds at most one visit to one edge, and a tie goes to candidate
     /// order).
-    fn gap_holds(&self, r0: u32, cfg: &Config, j: u32) -> bool {
+    fn gap_holds(&self, r0: u32, sims: u32, j: u32) -> bool {
         let (mut first, mut second) = (0u32, 0u32);
         for e in self.tree.edges_of(r0) {
             let n = self.tree.edge(e).n;
@@ -401,7 +408,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 second = n;
             }
         }
-        first - second > cfg.sims - j
+        first - second > sims - j
     }
 
     /// The base answer and the root's candidates, read in world 0 (or a
@@ -484,6 +491,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return None;
         }
         let prior = self.prior_here(&root.dec, root.codes, &rc, out);
+        let prior = prior::apply_root_noise(&rc, prior, cfg.noise, cx.seed);
         Some(RootPoint {
             cands: rc,
             plans,
@@ -491,9 +499,18 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         })
     }
 
-    /// The root edge with the most visits, ties to candidate order; the base
-    /// answer after a stop or with nothing scored.
-    fn choose(&self, r0: u32, rc: &Cands, plans: &Plans, out: &mut Outcome) {
+    /// The root edge with the most visits, ties to candidate order (or
+    /// visit-temperature sampled when `temp > 0`); the base answer after a
+    /// stop or with nothing scored.
+    fn choose(
+        &self,
+        r0: u32,
+        rc: &Cands,
+        plans: &Plans,
+        temp: u32,
+        cx_seed: u64,
+        out: &mut Outcome,
+    ) {
         out.nodes = self.tree.len();
         out.root_value = self.tree.sum(r0);
         let mut best: Option<(u32, usize)> = None;
@@ -510,7 +527,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             }
         }
         match best {
-            Some((n, i)) if n > 0 && !out.stopped && out.scored > 0 => {
+            Some((n, best_i)) if n > 0 && !out.stopped && out.scored > 0 => {
+                let i = if temp > 0 {
+                    sample_root_temp(&out.root_visits[..usize::from(rc.n)], temp, cx_seed, best_i)
+                } else {
+                    best_i
+                };
                 out.choice = rc.c[i].code;
                 out.variant = rc.c[i].variant;
                 if out.variant == Some(Variant::Plan) {
@@ -635,4 +657,61 @@ fn count_refusal(out: &mut Outcome, why: Refuse) {
         Refuse::Mark => out.refused_mark += 1,
         Refuse::List => out.refused_list += 1,
     }
+}
+
+/// Returns `(sim_budget, reserve_sims)` for this decision: when `sims_pool_len`
+/// is 0, both equal `cfg.sims`; otherwise `sim_budget` is deterministically
+/// selected from `cfg.sims_pool[..len]` by `cx_seed` and `reserve_sims` is the
+/// pool maximum so slab growth happens once on the first search.
+fn sim_budgets(cfg: &Config, cx_seed: u64) -> (u32, u32) {
+    if cfg.sims_pool_len == 0 {
+        return (cfg.sims, cfg.sims);
+    }
+    let len = usize::from(cfg.sims_pool_len).min(cfg.sims_pool.len());
+    let idx = (seed::mix(cx_seed, SIMS_POOL_TAG) as usize) % len;
+    let budget = cfg.sims_pool[idx];
+    let max_sims = cfg.sims_pool[..len].iter().copied().max().unwrap_or(budget);
+    (budget, max_sims)
+}
+
+/// Samples a root candidate index proportional to `visits[i]^(ONE / temp)`
+/// deterministically from `cx_seed`, skipping zero-visit edges and falling
+/// back to `best` if the weight sum is non-positive.
+fn sample_root_temp(visits: &[u32], temp: u32, cx_seed: u64, best: usize) -> usize {
+    let max_v = f64::from(visits[best]);
+    if max_v <= 0.0 {
+        return best;
+    }
+    let inv_t = (ONE as f64) / f64::from(temp);
+    let mut weights = [0.0f64; MAX_CANDIDATES];
+    let mut sum = 0.0f64;
+    let mut last_nz = best;
+    for (i, &v) in visits.iter().enumerate() {
+        if v == 0 {
+            continue;
+        }
+        let w = (f64::from(v) / max_v).powf(inv_t);
+        if w.is_finite() && w > 0.0 {
+            weights[i] = w;
+            sum += w;
+            last_nz = i;
+        }
+    }
+    if !(sum.is_finite() && sum > 0.0) {
+        return best;
+    }
+    let r = seed::mix(cx_seed, ROOT_TEMP);
+    let u = (r >> 11) as f64 * (1.0 / (1u64 << 53) as f64);
+    let target = u * sum;
+    let mut acc = 0.0f64;
+    for (i, &w) in weights[..visits.len()].iter().enumerate() {
+        if w == 0.0 {
+            continue;
+        }
+        acc += w;
+        if acc > target {
+            return i;
+        }
+    }
+    last_nz
 }

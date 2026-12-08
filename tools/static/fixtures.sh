@@ -38,6 +38,7 @@ expect python-undefined "undefined name 'undefined_thing'" python3 tools/static/
 expect workflow-cap "timeout-minutes is missing; every job is capped at 10" python3 tools/static/workflows.py "$F/uncapped-workflow.yml"
 expect bazel-test-data "missing data" python3 tools/static/bazel_test_data.py --root "$F/bazel-unlisted"
 expect pytests "FAILED tools/x/test_unlisted.py" python3 tools/static/pytests.py --root "$F/pytests-unlisted"
+expect cargo-lock-specs "absent-crate 1.0.0: no such package in Cargo.lock" python3 tools/static/cargo_lock_specs.py --root "$F/cargo-lock-missing"
 expect census-data "must be named in their crate's" python3 tools/build/tests/census_data_test.py --root "$F/census-unlisted"
 
 # The ratchet fixture, copied under target/ with a file over the length cap
@@ -59,7 +60,7 @@ python3 tools/static/ratchet.py --root "$R" --manifest-path "$R/Cargo.toml" --co
 	--baseline "$R/no-baseline.txt" --target-dir target/static-fixtures >"$R.out" 2>&1
 rc=$?
 for want in complexity:cognitive_complexity complexity:too_many_lines complexity:too_many_arguments \
-	panic:indexing_slicing panic:unwrap_used allow:too_many_arguments file-length machete; do
+	panic:indexing_slicing panic:unwrap_used allow:too_many_arguments file-length machete literal:Body; do
 	# shellcheck disable=SC2016 # $1 and $2 are the inner shell's arguments
 	expect "ratchet-$want" "NEW $want" sh -c 'cat "$1"; exit "$2"' _ "$R.out" "$rc"
 done

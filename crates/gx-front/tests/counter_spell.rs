@@ -92,7 +92,7 @@ fn spell_targets_and_counter_operation_lower() {
                     players: Players::All,
                 }],
                 effects: vec![Effect::Counter(ObjSet::One(ObjRef::Target(0)))],
-                divided: None,
+                ..Default::default()
             }))
         );
     }

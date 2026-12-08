@@ -142,7 +142,7 @@ fn instant_costing(pips: [u8; 6]) -> Lowered {
                     PlayerSet::One(PlayerRef::You),
                     Value::Fixed(1),
                 )],
-                divided: None,
+                ..Default::default()
             })],
         },
         ..Default::default()
@@ -506,7 +506,7 @@ fn choice_land_requires_land_and_two_colours() {
                 amount: 1,
                 identity: false,
             }],
-            divided: None,
+            ..Default::default()
         },
     };
     let make = |types: Vec<CardType>, abilities: Vec<Ability>| Lowered {
@@ -556,7 +556,7 @@ fn choice_land_requires_land_and_two_colours() {
                 body: Body {
                     targets: vec![],
                     effects: vec![Effect::AddMana(vec![(Mana::C, 1)])],
-                    divided: None,
+                    ..Default::default()
                 },
             },
         ],
