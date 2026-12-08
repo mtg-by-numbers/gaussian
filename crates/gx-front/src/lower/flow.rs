@@ -234,6 +234,7 @@ fn tests_source(e: &Effect) -> bool {
             Cond::EchoDue => true,
             // CR 702.112b: the source's renowned designation.
             Cond::Renowned => true,
+            Cond::DefenderHasMostLife => false,
             Cond::Not(x) => cond(x),
             Cond::All(v) | Cond::Any(v) => v.iter().any(cond),
         }

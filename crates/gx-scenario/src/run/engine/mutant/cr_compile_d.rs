@@ -66,6 +66,9 @@ group! {
     /// attacking" only puts it: it enters tapped and never attacks (wrong,
     /// CR 508.4).
     PutAttackingNotAttacking,
+    /// A face with dethrone compiles without its trigger, so the creature
+    /// never grows (wrong, CR 702.105a).
+    DethroneNotCompiled,
     /// The loop that finds "the greatest power among" takes the register of
     /// its own result for the object it visits, so the result is an object
     /// number and the choice offers no creature (wrong, CR 701.21a, 608.2h).
@@ -186,6 +189,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::DethroneNotCompiled,
+        &["702.105a"],
+        &["dethrone-grows-an-attacker-of-the-player-with-the-most-life"],
+    ),
+    (
         M::FoldResultRegisterReused,
         &["701.21a"],
         &["a-promised-gift-returns-a-creature-after-the-greatest-power-sacrifice"],
@@ -220,6 +228,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
     (M::DrawnOpOmitted, "gx-compile::routine"),
     (M::PutAttackingNotAttacking, "gx-compile::routine::m1p_combat"),
+    (M::DethroneNotCompiled, "gx-compile::mech::dethrone"),
     (M::FoldResultRegisterReused, "gx-compile::routine::arith"),
     (M::TargetsEffectOnSource, "gx-front::lower::effects"),
 ];
@@ -246,6 +255,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::GainLifeTimesAdds => "gain-life-times-adds",
         M::DrawnOpOmitted => "drawn-op-omitted",
         M::PutAttackingNotAttacking => "put-attacking-not-attacking",
+        M::DethroneNotCompiled => "dethrone-not-compiled",
         M::FoldResultRegisterReused => "fold-result-register-reused",
         M::TargetsEffectOnSource => "targets-effect-on-source",
     }

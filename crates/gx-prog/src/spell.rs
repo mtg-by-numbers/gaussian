@@ -554,6 +554,10 @@ pub mod cond {
     /// the source (CR 603.4, 122.1): "if the number of attacking creatures is
     /// greater than the number of quest counters on it".
     pub const COUNT_VS_COUNTERS: u8 = 33;
+    /// The source's defending player (CR 506.2) has the most life of the
+    /// players still in the game, or is tied for it (CR 702.105a, 119.1). It
+    /// holds only while the source attacks a player's side.
+    pub const DEFENDER_MOST_LIFE: u8 = 34;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

@@ -102,6 +102,12 @@ pub enum Cond {
     /// The source is renowned (CR 702.112b, 603.4): "if it isn't renowned" is
     /// `Not(Renowned)`. Tested when the event occurs and again on resolution.
     Renowned,
+    // #2362 dethrone (D-LABEL append)
+    /// The source's defending player (CR 506.2) has the most life of the
+    /// players still in the game, or is tied for it (CR 702.105a, 119.1):
+    /// "attacks the player with the most life or tied for most life". Tested
+    /// when the event occurs; false for a source that attacks no player.
+    DefenderHasMostLife,
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

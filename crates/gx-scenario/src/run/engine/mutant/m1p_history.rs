@@ -41,6 +41,9 @@ group! {
     /// of counters on it" reads the source as holding none (wrong, CR 603.4,
     /// 122.1).
     CountVsCountersReadsNone,
+    /// Dethrone's "the player with the most life or tied" holds only for a
+    /// strictly greatest life total, so a tie fails (wrong, CR 702.105a).
+    DethroneNeedsStrictlyMost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -58,6 +61,7 @@ pub const POINTS: &[(M, &str)] = &[
         "count-vs-defending-reads-controller",
     ),
     (M::CountVsCountersReadsNone, "count-vs-counters-reads-none"),
+    (M::DethroneNeedsStrictlyMost, "dethrone-needs-strictly-most"),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -119,6 +123,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["a-count-versus-counters-condition-false-at-the-event-does-not-trigger"],
     ),
+    (
+        M::DethroneNeedsStrictlyMost,
+        &["702.105a"],
+        &["dethrone-counts-a-tie-for-the-most-life"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -133,6 +142,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CountVsReadsController, "gx-core::trigger::cond::holds"),
     (M::CountVsDefendingReadsController, "gx-core::trigger::cond::holds"),
     (M::CountVsCountersReadsNone, "gx-core::trigger::cond::holds"),
+    (M::DethroneNeedsStrictlyMost, "gx-core::trigger::cond::compare"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

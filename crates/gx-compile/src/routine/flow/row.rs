@@ -134,7 +134,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Kicked(gx_prog::casting::kick::bit(usize::from(*n)) as i16)
         }
         C::GiftPromised => Fold::Gift,
-        C::OpponentHasMore(_) | C::HighestAmong(..) => Fold::Versus(k.clone()),
+        C::OpponentHasMore(_) | C::HighestAmong(..) | C::DefenderHasMostLife => {
+            Fold::Versus(k.clone())
+        }
         C::SubjectHadCounters => Fold::HadCounters,
         // CR 102.1, 102.2, 603.4: whose turn, or an opponent's tally (history rows).
         C::ActivePlayerIs(_) | C::OpponentHistory(..) => Fold::Versus(k.clone()),

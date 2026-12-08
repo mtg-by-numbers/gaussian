@@ -342,15 +342,6 @@ fn behold_cost_refuses() {
 
 // --- lanes kw, combat: the keywords.
 
-/// `Keyword::Dethrone` (CR 702.105a); the keywords lane has no compile stub.
-/// Changeling and hexproof-from compile (`tests/changeling.rs`,
-/// `tests/hexproof_from.rs`).
-#[test]
-fn new_keywords_refuse() {
-    let got = face(Ability::Keyword(Keyword::Dethrone));
-    assert_eq!(got, want("engine:m1p kw not built"));
-}
-
 /// `Keyword::Myriad` (CR 702.116a) belongs to the combat lane.
 #[test]
 fn myriad_refuses() {
