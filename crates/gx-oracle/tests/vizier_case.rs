@@ -1,0 +1,172 @@
+//! The compliance-corpus case reader (docs/compliance.md), on fixtures of
+//! our own: no corpus file, card name or Oracle text is read here.
+
+gx_alloc::install!();
+
+use gx_oracle::vizier::Code;
+use gx_oracle::vizier::case::{Act, Target, Zone, read};
+
+const ID1: &str = "00000000-0000-4000-8000-000000000001";
+const ID2: &str = "00000000-0000-4000-8000-000000000002";
+
+fn case(state: &str, actions: &str) -> String {
+    format!(
+        "compliance = 5;\nid = \"gx.t\";\ncase = \"t\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\nstate {{\n{state}\n}}\nactions {{\n{actions}\n}}\n"
+    )
+}
+
+fn refused(state: &str, actions: &str) -> (Code, &'static str) {
+    let e = read(&case(state, actions)).expect_err("refused");
+    (e.code, e.kind)
+}
+
+#[test]
+fn a_case_reads_with_the_profile_defaults() {
+    let c = read(&case(
+        &format!(
+            "player C {{ life = 7; }}\nmana B = {{ red: 2, colorless: 1 }};\n\
+             zone A.library bottom_to_top {{ card oracle \"{ID1}\" as $low; card oracle \"{ID2}\" as $top; }}\n\
+             card oracle \"{ID2}\" as $wall {{ owner = A; zone = battlefield; tapped = true; counters = {{\"+1/+1\": 2}}; }}"
+        ),
+        &format!("B cast oracle \"{ID1}\" as $bolt targeting C hold;\nA pass priority;"),
+    ))
+    .expect("reads");
+    assert_eq!(c.labels, ["A", "B", "C"]);
+    assert_eq!(
+        (c.active, c.priority, c.turn_number),
+        (1, 1, 1),
+        "the first actor is active"
+    );
+    assert_eq!(
+        (c.phase.as_str(), c.step.as_str()),
+        ("precombat_main", "none")
+    );
+    assert_eq!(c.life, [(2, 7)]);
+    assert_eq!(
+        c.mana,
+        [(1, vec![("red".into(), 2), ("colorless".into(), 1)])]
+    );
+    let names: Vec<&str> = c.cards.iter().map(|c| c.alias.as_str()).collect();
+    assert_eq!(
+        names,
+        ["top", "low", "wall", "bolt"],
+        "library top first, then the cast card"
+    );
+    let wall = &c.cards[2];
+    assert_eq!(
+        (wall.zone, wall.controller, wall.tapped),
+        (Zone::Battlefield, Some(0), true)
+    );
+    assert_eq!(wall.counters, [("+1/+1".to_string(), 2)]);
+    assert_eq!((c.cards[3].zone, c.cards[3].owner), (Zone::Hand, 1));
+    assert_eq!(
+        c.actions[0],
+        Act::Cast {
+            by: 1,
+            card: "bolt".into(),
+            targets: vec![Target::Player(2)],
+            modes: vec![],
+            x: None,
+            hold: true
+        }
+    );
+    assert_eq!(c.actions[1], Act::Pass(0));
+}
+
+#[test]
+fn choices_combat_and_activations_read() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = battlefield; controlled_since = current_turn; }}"),
+        "A activate $a ability printed 2 targeting $a, B hold;\n\
+         A cast $a choosing { mode_group 1 = [mode 2]; target_group 1 = [$a]; variable x = 3; };\n\
+         A attack [$a] at B;\nB block [$a -> $a] hold;\nA choose for $a choice 1 = [$a];",
+    ))
+    .expect("reads");
+    assert!(c.cards[0].sick);
+    assert!(
+        matches!(&c.actions[0], Act::Activate { ability: 2, targets, hold: true, .. } if targets.len() == 2)
+    );
+    assert!(matches!(&c.actions[1], Act::Cast { modes, x: Some(3), .. } if modes == &[2]));
+    assert!(matches!(
+        &c.actions[2],
+        Act::Attack {
+            at: Target::Player(1),
+            hold: false,
+            ..
+        }
+    ));
+    assert!(matches!(&c.actions[3], Act::Block { pairs, hold: true, .. } if pairs.len() == 1));
+    assert_eq!(
+        c.actions[4],
+        Act::Choose {
+            by: 0,
+            value: Target::Object("a".into())
+        }
+    );
+}
+
+#[test]
+fn what_gaussian_does_not_serve_is_refused_by_kind() {
+    let uns = Code::Unsupported;
+    let one = format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = battlefield; }}");
+    let lang3 = case("", "A pass priority;").replace("compliance = 5", "compliance = 3");
+    assert_eq!(
+        read(&lang3).map_err(|e| (e.code, e.kind)),
+        Err((uns, "lang:version"))
+    );
+    assert_eq!(refused(&one, "A payment commit;"), (uns, "action:payment"));
+    assert_eq!(refused(&one, "checkpoint;"), (uns, "directive:checkpoint"));
+    assert_eq!(
+        refused(&one, "A attack [$a] at B band [$a];"),
+        (uns, "action:attack-band")
+    );
+    assert_eq!(
+        refused(&one, "A activate $a ability printed 1 producing red;"),
+        (uns, "action:producing")
+    );
+    assert_eq!(refused(&one, "A cast $a as $b;"), (uns, "action:cast-as"));
+    assert_eq!(
+        refused(&one, "A choose for $a choice 1 = true;"),
+        (uns, "action:choose-value")
+    );
+    assert_eq!(
+        refused("player A { outside_game = []; }", "A pass priority;"),
+        (uns, "state:player")
+    );
+    assert_eq!(
+        refused("priority { holder = A; passed = [B]; }", "A pass priority;"),
+        (uns, "state:priority")
+    );
+    let local =
+        case("", "A pass priority;").replace("state {", "definitions { card @x { } }\nstate {");
+    assert_eq!(
+        read(&local).map_err(|e| (e.code, e.kind)),
+        Err((uns, "lang:definitions"))
+    );
+}
+
+#[test]
+fn malformed_cases_are_invalid() {
+    let bad_id =
+        "card oracle \"0000000A-0000-4000-8000-000000000001\" as $a { owner = A; zone = hand; }";
+    assert_eq!(refused(bad_id, "A pass priority;").0, Code::Invalid);
+    assert_eq!(
+        refused("", "A pass priority").0,
+        Code::Invalid,
+        "a missing `;`"
+    );
+    assert_eq!(
+        refused("", "A pass priority; ]").0,
+        Code::Invalid,
+        "an unbalanced bracket"
+    );
+    assert_eq!(
+        refused(
+            "card oracle \"x\" as $a { zone = hand; }",
+            "A pass priority;"
+        )
+        .0,
+        Code::Invalid
+    );
+}

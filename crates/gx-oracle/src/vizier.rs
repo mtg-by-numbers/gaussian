@@ -92,6 +92,13 @@ impl Refusal {
 pub const PROTOCOL: u32 = 2;
 /// The one fixture language served: version 5, cards by Oracle id only.
 pub const LANGUAGE: u32 = 5;
+/// The rules release the corpus pin (`tools/spike/pins.toml`) names; the
+/// runner refuses every case of an adapter that reports another. It is the
+/// pin's name, not the rules text gaussian implements; it moves with the pin.
+pub const CORPUS_RULES: &str = "mcr-2026-08-07";
+/// The Oracle release the corpus pin names; moves with the pin, as
+/// [`CORPUS_RULES`] does.
+pub const CORPUS_ORACLE: &str = "oracle-2026-08-22";
 
 /// The `capabilities` object (and the batch `READY` metadata): one JSON line.
 /// `oracle` names the pinned Oracle snapshot the engine resolves ids in,
