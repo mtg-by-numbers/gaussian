@@ -95,6 +95,7 @@ fn carries_group(on: On) -> bool {
         | On::PhasesOut
         | On::Sacrifice
         | On::Damage
+        | On::BecomesTarget
         | On::Unattached => true,
         On::Step(_)
         | On::Draw
@@ -104,7 +105,6 @@ fn carries_group(on: On) -> bool {
         | On::RingTempts
         | On::Unblocked
         | On::BlockersDeclared
-        | On::BecomesTarget
         | On::ClassLevel
         | On::PlayerLoses
         | On::DamagePrevented

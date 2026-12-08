@@ -508,7 +508,8 @@ pub(crate) fn trigger_members(
 /// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
 /// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,
 /// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows, the
-/// declaration-of-blockers `Act` (it names the attacker, CR 509.3c), and, for a
+/// declaration-of-blockers `Act` (it names the attacker, CR 509.3c), the
+/// becomes-a-target `Act` (it names the targeted permanent, CR 115.1), and, for a
 /// damage row, the source or the recipient object its entry tests
 /// (`gx-core::trigger::dmgtrig::subject`; [`crate::dmgtrig::groups`] says which damage
 /// rows qualify).
@@ -533,6 +534,7 @@ pub fn carries_group(on: &On) -> bool {
         | On::PhasesOut
         | On::Sacrifice
         | On::Damage
+        | On::BecomesTarget
         | On::BlockersDeclared
         | On::Unattached => true,
         On::Step(_)
@@ -542,7 +544,6 @@ pub fn carries_group(on: &On) -> bool {
         | On::ManifestDread
         | On::RingTempts
         | On::Unblocked
-        | On::BecomesTarget
         | On::ClassLevel
         | On::PlayerLoses
         | On::DamagePrevented
