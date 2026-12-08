@@ -309,8 +309,13 @@ We audited our cached Commander precons to see how ready real decks are right no
 - **Broader precon cache (`117` decks):** `23 / 117` commanders compile cleanly today; `FDC` has
   `4 / 5` precons nearly clean, while `SCD` has `11–14` blocked cards per deck.
 - **Unblocked today with stand-ins:** Running `pair --standins true` on the four `BLC` precons
-  already plays **`4 / 4` complete Commander games with `0` capped and `0` stalled**—replacing
-  unsupported cards with legal stand-ins while keeping real mana curves and archetypes.
+  already plays **`4 / 4` complete Commander games with `0` capped and `0` stalled**, but a
+  stood-in table is not the precon table. At `c206b9a90` (the stand-in picker of `df021d1f1`:
+  nearest mana value, ties to the lowest Oracle id) `32`, `43`, `32` and `22` of the four decks'
+  `100` cards are stood in, three of the four commanders among them. The picker keeps mana value
+  but not the plan: at `a859cd338`, `129` of `130` stand-ins matched mana value exactly, while `58`
+  of the `75` nonland cards with a role lost it and `86` of `112` nonland stand-ins changed colour
+  identity.
 - **Runner readiness:** `gx-run pair` already supports `--seats W,X,Y,Z` and `--train-all-seats`;
   the only missing piece for `iter5+` is rotating pods across a `>4`-deck pool so every seed draws
   fresh four-deck tables.
