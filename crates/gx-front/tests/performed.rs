@@ -172,3 +172,19 @@ fn devotion_over_other_objects_refuses() {
     let why = r.expect_err("an opponent's devotion is not built");
     assert!(why.iter().any(|w| w == "shape:mana symbols"), "{why:?}");
 }
+
+/// "This deals 1 damage to each opponent" (result 0).
+const DAMAGE: &str = r#"{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"preventable":true,"recipients":{"args":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"kind":"Players"},"source":{"kind":"Source"}},"kind":"DealDamage"},"result":0},"kind":"Effect"}"#;
+
+/// CR 608.2c, 120.2: "this deals 1 damage to each opponent; you gain life
+/// equal to the damage dealt this way" lowers `Performed(0)` over the damage.
+#[test]
+fn a_damage_dealt_this_way_count_lowers() {
+    let Some(r) = judge(&sorcery(&[DAMAGE, &gain(&performed(0))])) else {
+        return;
+    };
+    let l = r.expect("the damage and the gain lower through the census");
+    let s = shown(&l);
+    assert!(s.contains("Damage"), "{s}");
+    assert!(s.contains("Performed(0)"), "{s}");
+}
