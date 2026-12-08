@@ -201,6 +201,15 @@ and names the activated ability on that line (`gx_compile::layout::ability_rows`
 not an activated ability is `unsupported action:ability-kind`; past the printed lines, N counts on
 into the abilities the face has without printing them (a basic land's, CR 305.6) or is granted.
 
+The two directives need no answer from a player. `checkpoint` saves and restores the game: the
+store is encoded to its canonical blob ([State blob](hld/12-state-blob.md)), decoded into a fresh
+store that must encode to the same bytes, and swapped in, and every view is rebuilt from a zeroed
+`derived`. Frames and pending decisions are in the store, so a checkpoint mid-cast or mid-choice
+holds; only harness state outside it (an `op ... may` waiting, a deferred concession) refuses it
+as `directive:checkpoint-open-op`. `assert_replay` drives a fresh game through the actions before
+it and requires the same blob, byte for byte. A round trip or a replay that differs is a fault
+(code 4), never a pass. Each directive gets its own `action[N].result` line, as any action does.
+
 ### Observations
 
 The observation is read once, at the end, from every zone and seat; each required fact is a field
@@ -229,12 +238,11 @@ A case gets `unsupported KIND: detail` (code 3) for the first thing gaussian can
 or state. The kinds below are found before a game is built.
 
 <details>
-<summary>Full numbers: refusal kinds found before a game is built, 22 rows</summary>
+<summary>Full numbers: refusal kinds found before a game is built, 21 rows</summary>
 
 | Kind | What it is |
 |---|---|---|
 | `action:choose-value` | an answer that is a number, an ordinal list, a word or yes/no |
-| `directive:checkpoint` | a save-and-restore round trip of the state |
 | `action:payment` | a payment answered step by step |
 | `action:producing` | the colour a mana ability makes |
 | `action:assign` | combat damage assignment by hand |
@@ -259,8 +267,9 @@ or state. The kinds below are found before a game is built.
 </details>
 
 The run adds the kinds only a game shows: `setup:refused` (a card the census does not compile),
-`engine:not-impl`, `drive:open-decision`, `drive:no-rest`, `fact:mana`, `fact:identity_epoch`,
-`fact:pending_triggers`, `fact:phased_out`, `fact:unnamed-object` and `fact:result.reason`.
+`engine:not-impl`, `drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
+`fact:mana`, `fact:identity_epoch`, `fact:pending_triggers`, `fact:phased_out`,
+`fact:unnamed-object` and `fact:result.reason`.
 
 ### Running it in quarantine
 
@@ -286,8 +295,7 @@ The prepare step writes a portable copy with the corpus's templates expanded; th
 it, never the checkout. The suites at the pin are `foundation`, `comprehensive`, `portability`
 and one per set; `comprehensive` selects every case. No environment variable names a release:
 the adapter's defaults are the pin's. Every stock suite appends the `checkpoint` and
-`assert_replay` directives, which the adapter refuses until it supports them. Only the report
-comes back, and the box is deleted.
+`assert_replay` directives to each case; the adapter runs them. Only the report comes back, and the box is deleted.
 
 ### Publishing the pass rate
 

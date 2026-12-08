@@ -14,6 +14,7 @@
 use super::{Driver, STEPS};
 use crate::dsl::{Arg, Verb};
 use crate::run::engine::Printed;
+use crate::run::Refusal as RunRefusal;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, Target};
 
@@ -45,6 +46,41 @@ impl Driver<'_> {
         }
     }
 
+    /// `checkpoint`: the game saved to its blob and restored, its views
+    /// rebuilt. A round trip that changes the state is a fault.
+    fn checkpoint(&mut self) -> Result<(), Refusal> {
+        match self.eng.checkpoint() {
+            Some(Ok(())) => Ok(()),
+            Some(Err(RunRefusal::NotImpl(m))) => {
+                Err(Refusal::unsupported("directive:checkpoint-open-op", m))
+            }
+            Some(Err(RunRefusal::Refused(m))) => Err(Refusal::fault(format!("checkpoint: {m}"))),
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
+    /// `assert_replay` at action `at`: a fresh game driven through the
+    /// actions before it must hold the same state, blob for blob.
+    pub(super) fn assert_replay(&mut self, at: usize) -> Result<(), Refusal> {
+        let mut again = Driver::new(self.case)?;
+        for a in &self.case.actions[..at] {
+            again.act(a)?;
+        }
+        if self.blob()? == again.blob()? {
+            Ok(())
+        } else {
+            Err(Refusal::fault("assert_replay: the replay differs"))
+        }
+    }
+
+    fn blob(&mut self) -> Result<Vec<u8>, Refusal> {
+        match self.eng.state_blob() {
+            Some(Ok(b)) => Ok(b),
+            Some(Err(e)) => Err(Refusal::fault(format!("the state blob: {e}"))),
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
     fn target_args(&self, ts: &[Target]) -> Result<Vec<Arg>, Refusal> {
         let mut out = Vec::new();
         for t in ts {
@@ -64,6 +100,9 @@ impl Driver<'_> {
     pub(super) fn act(&mut self, a: &Act) -> Result<(), Refusal> {
         match a {
             Act::Pass(p) => self.apply(*p, Verb::Pass, Vec::new()),
+            Act::Checkpoint => self.checkpoint(),
+            // A replay skips the assertions inside it ([`Self::assert_replay`]).
+            Act::AssertReplay => Ok(()),
             Act::Concede(p) => {
                 self.conceded[*p] = true;
                 self.apply(*p, Verb::Concede, Vec::new())

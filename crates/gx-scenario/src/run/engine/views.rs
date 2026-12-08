@@ -24,7 +24,7 @@ const VIEWS: [ViewId; 5] = [
 ];
 
 /// Pulls every view of `VIEWS` into `g.d`.
-fn pull_all<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
+pub(super) fn pull_all<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
     for v in VIEWS {
         derive::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk, v)
             .map_err(|e| format!("pulling {v:?} failed: {e:?}"))?;

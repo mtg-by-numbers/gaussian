@@ -102,6 +102,30 @@ impl CoreEngine {
             None => None,
         }
     }
+
+    /// The current store as its canonical blob (12-state-blob); `None`
+    /// before a setup.
+    pub fn state_blob(&mut self) -> Option<Result<Vec<u8>, Refusal>> {
+        match &mut self.game {
+            Some(Either::N4(g)) => Some(g.blob()),
+            Some(Either::N8(g)) => Some(g.blob()),
+            None => None,
+        }
+    }
+
+    /// Saves and restores the game through its blob: the store is encoded,
+    /// decoded into a fresh store that must encode to the same bytes, and
+    /// swapped in; `derived` is zeroed and every view pulled again (D4).
+    /// `NotImpl` when state outside the store is live (an `op ... may`
+    /// waiting, a deferred concession); `Refused` when the round trip
+    /// differs. `None` before a setup.
+    pub fn checkpoint(&mut self) -> Option<Result<(), Refusal>> {
+        gx_state::mutant::with(self.mutation.engine_point(), || match &mut self.game {
+            Some(Either::N4(g)) => Some(g.checkpoint()),
+            Some(Either::N8(g)) => Some(g.checkpoint()),
+            None => None,
+        })
+    }
 }
 
 impl<G: Layout> Game<G> {
@@ -114,6 +138,37 @@ impl<G: Layout> Game<G> {
             (super::Prog::Real(book), Some((card, f))) => book.printed(card, f, n),
             _ => super::Printed::Missing,
         }
+    }
+
+    fn blob(&mut self) -> Result<Vec<u8>, Refusal> {
+        let mut out = vec![0u8; G::MAX_BYTES];
+        let n = self
+            .g
+            .encode(&mut out)
+            .map_err(|e| refused(format!("encoding the store: {e:?}")))?;
+        out.truncate(n);
+        Ok(out)
+    }
+
+    fn checkpoint(&mut self) -> Result<(), Refusal> {
+        if self.may.is_some() || self.deferred != 0 {
+            return Err(not_impl("harness state outside the store is open"));
+        }
+        let saved = self.blob()?;
+        let mut restored = G::fresh();
+        restored
+            .decode(&saved)
+            .map_err(|e| refused(format!("decoding the blob: {e:?}")))?;
+        let mut again = vec![0u8; G::MAX_BYTES];
+        let n = restored
+            .encode(&mut again)
+            .map_err(|e| refused(format!("encoding the restored store: {e:?}")))?;
+        if again[..n] != saved[..] {
+            return Err(refused("the restored store encodes to other bytes"));
+        }
+        self.g = restored;
+        *self.d = *G::fresh_derived();
+        super::views::pull_all(self).map_err(refused)
     }
 
     fn read(&mut self) -> Result<GameRead, Refusal> {
