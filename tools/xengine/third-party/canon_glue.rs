@@ -420,7 +420,7 @@ pub fn read_start(path: &Path, games: Option<u64>) -> Result<Vec<Deal>, String> 
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut deals = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        deals.push(canon_map::parse_start(line)?);
+        deals.push(crate::canon_map::parse_start(line)?);
     }
     deals.truncate(games.map_or(usize::MAX, |g| g as usize));
     if deals.is_empty() {
@@ -441,7 +441,7 @@ pub fn seat_start(deal: &Deal, lists: &HashMap<String, Vec<String>>) -> Result<V
         }
         let name = Path::new(&s.deck).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let list = lists.get(&name).ok_or(format!("start game {}: no deck list {name} under --decks", deal.game))?;
-        let names = canon_map::names_in_order(s, list)?;
+        let names = crate::canon_map::names_in_order(s, list)?;
         if let Some(bad) = names.iter().find(|n| crate::refusal(n).is_some()) {
             return Err(format!("a deck holds a card the engine refuses: {bad}"));
         }
