@@ -19,7 +19,7 @@ use gx_state::zone;
 use super::{Exec, ExecError, Routine, live_existing};
 
 /// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).
-pub(super) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -> u32 {
+pub(crate) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -> u32 {
     let r = g.regions();
     let Some(s) = r.slots.get(si) else {
         return 0;

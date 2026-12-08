@@ -51,8 +51,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.98 | Unleash: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.98a | Unleash: optional counter on entry; can't block while it has a +1/+1 counter | `gx-core::replace` entry counters; `BlockForbid` in `gx-core::control::combat` solver reading `COUNTERS` | `index` | follows; gx unbuilt |
+| 702.98 | Unleash: group title | `gx-front::lower::mech::kw3::unleash` lowers the `Mechanic` ability to an entry with `Choose::Unleash` (no keyword bit: the signature bits are full, so the check reads the entry's mark) | `compile` | follows; gx follows (3 scn) |
+| 702.98a | Unleash: optional counter on entry; can't block while it has a +1/+1 counter | `gx-compile::enter` sets `gx_prog::enter::Entry::unleash`; `gx-core::act::entering::own` stages the `UNLEASH` mark (asked before the counter replacements, like riot's) and a +1/+1 row that `gx-core::control::replace::entry` lowers when the answer declines; `gx-core::control::combat::block` leaves a creature out of the blockers while `gx-core::chosen::unleash_bars_block` holds (the mark and a +1/+1 counter now); mutants `MayBlockWithUnleash`, `DeclineStillAddsCounter`, `BlocksAfterCounterLost` (`rules_scn_702_unleash`) | `index` | partial; gx follows (3 scn) for the choice and the block check, but a creature that loses unleash itself (a layer 6 ability loss) still can't block while it has a counter, as the mark outlives the ability: the fix is a signature bit read through the layers, a layout change that needs the owner |
 | 702.104 | Tribute: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.104a | Tribute: a chosen opponent may add N counters as it enters | `gx-core::replace` entry replacement with an opponent's `gx-core::control::choose` | `index` | follows; gx unbuilt |
 | 702.104b | Tribute: "if tribute wasn't paid" | intervening if reading the `LINK` bit written on entry | `filter` | follows; gx unbuilt |
@@ -87,7 +87,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`validateBlockers`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go), [`applyEnlist`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/enlist.go), [`applyUnleashReplacement`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/unleash.go) | follows 27 of 33 ids, deviates 5 | Enlist deviates on every id: no linked triggered ability, and X is frozen when the cost is paid rather than read on resolution. |
+| gorge | [`validateBlockers`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/combat.go), [`applyEnlist`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/enlist.go), [`applyUnleashReplacement`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/unleash.go) | follows 26 of 33 ids, deviates 5 | Enlist deviates on every id: no linked triggered ability, and X is frozen when the cost is paid rather than read on resolution. |
 | Forge | [minimum blockers](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/staticability/StaticAbilityCantAttackBlock.java#L405) | menace correct | The block-count range starts at one and becomes two when the attacker has the menace keyword, before static block restrictions narrow it further. |
 | XMage | [`MenaceAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/MenaceAbility.java#L19) | menace correct | A static ability wrapping a "can't be blocked by one" effect with a minimum of two, read by combat's block validation. |
 | phase.rs | [`min_blockers_required_from_precomputed`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/combat.rs#L8386) | menace correct | The minimum starts at one, rises to two for menace, then takes the maximum with the block-restriction statics gathered once per declaration. |
@@ -106,7 +106,7 @@ add. gaussian keeps that and moves the count into the solver's pair graph.
 | Menace attacker, one possible blocker: no legal block with it alone | 702.111b |
 | Skulk 2/2 attacker: a 3/3 can't block it, a 2/2 can | 702.118b |
 | Decayed creature among the defender's creatures is not offered a block; a decayed attacker is sacrificed when end of combat begins, after its damage; a decayed creature that stays home and a plain attacker are not | 702.147a |
-| Unleash with the counter chosen, counter later removed: it can block again | 702.98a |
+| Unleash cast twice, the counter taken then declined: a 6/4 then a 5/3; with the counter chosen it is not given a block, and once the counter is removed it is | 702.98a |
 | Tribute not paid: the "if tribute wasn't paid" trigger resolves | 702.104b |
 | Devoid card in the hand is colourless for a "nonblack card" discard | 702.114a |
 | Enlist a 4/4: the attacker gets +4/+0; the 4/4 is pumped before resolution, X reads the new power | 702.154a |

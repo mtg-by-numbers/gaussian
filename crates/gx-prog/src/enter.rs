@@ -93,6 +93,11 @@ pub struct Entry {
     /// `gx_core::chosen`'s riot mark; the haste is a built-in layer-6 effect
     /// that the mark carries (`gx_view::ce::riot`), not an ability.
     pub riot: bool,
+    /// Unleash (CR 702.98a): as it enters, its controller chooses whether it
+    /// enters with an additional +1/+1 counter (the answer 0 takes it), written
+    /// as `gx_core::chosen`'s unleash mark; the mark stays on the permanent and
+    /// its block check reads it (`gx_core::control::combat::block`).
+    pub unleash: bool,
     /// Counter pair 1 is added only when this test holds, read as the
     /// permanent would enter, before it is on the battlefield ("if it was
     /// kicked, it enters with two +1/+1 counters", CR 702.33d; "if you
@@ -121,6 +126,7 @@ impl Entry {
         conds: [Cond::NONE; 2],
         sizes: [None; 2],
         riot: false,
+        unleash: false,
         pair1_if: Cond::NONE,
         reveal: Cond::NONE,
     };
@@ -135,6 +141,7 @@ impl Entry {
             || self.counted().is_some()
             || self.riot
             || self.reveal.kind != cond::NONE
+            || self.unleash
     }
 
     /// The test counter pair 0's amount counts (CR 122.6, 614.1c): the

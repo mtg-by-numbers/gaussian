@@ -51,6 +51,13 @@ pub enum Choose {
     /// not an ability of the permanent, so it lasts as long as the permanent
     /// does. Each instance chooses separately (CR 702.136b).
     Riot,
+    /// Unleash (CR 702.98a): its controller chooses whether it enters with an
+    /// additional +1/+1 counter. The choice is made as it enters, before the
+    /// replacements that modify the counters it enters with (CR 614.12,
+    /// 616.1), and is kept as a mark on the permanent: the restriction it
+    /// carries (it can't block while it has a +1/+1 counter) reads the mark,
+    /// not the choice's answer.
+    Unleash,
 }
 
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).

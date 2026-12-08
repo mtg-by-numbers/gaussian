@@ -1,0 +1,49 @@
+# CR 702.98a: "This creature can't block as long as it has a +1/+1 counter on
+# it." The defending seat casts the real unleash creature (Oracle id
+# 39d4373b-35b4-4ceb-b4d5-9ca474365eb0) and takes the counter. It is its only
+# creature and it can't block, so the attacker is not blocked and its damage
+# is dealt to the defending seat.
+scenario an-unleashed-creature-with-a-counter-cannot-block
+cites 702.98a
+source cr-rule 702.98a
+seats 2
+format duel
+tag combat keyword counter oracle
+def "Riot Goblin" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Unleash Horror" oracle 39d4373b-35b4-4ceb-b4d5-9ca474365eb0
+
+[setup]
+card p1 battlefield "Riot Goblin" as @a
+card p2 hand "Unleash Horror" as @h
+mana p2 {3}{B}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @h
+p2 pass
+p1 pass
+p2 choose 0
+
+[expect]
+stats @h 6 4
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+# No blockers decision is posed: it has no creature that may block.
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 18

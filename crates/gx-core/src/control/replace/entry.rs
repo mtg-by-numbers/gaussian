@@ -129,6 +129,7 @@ const fn mark_kind(link: u16) -> u8 {
         || link == READ_AHEAD_LINK
         || link == crate::chosen::RIOT_LINK
         || link == crate::chosen::REVEAL_LINK
+        || link == crate::chosen::UNLEASH_LINK
     {
         // CR 208.2b, 614.12a: a size choice is one of two listed sizes, the
         // same shape as a word choice, `CHOOSE | 0..1`.
@@ -353,13 +354,8 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         }
         return Ok(());
     }
-    if link == crate::chosen::RIOT_LINK {
-        cx.set(at, 4, u64::from(link) | u64::from(value) << 16)?;
-        // CR 702.136a: "If you don't, it gains haste": no additional counter.
-        if value == crate::chosen::RIOT_HASTE && !gx_state::mutant::on("riot-haste-keeps-counter") {
-            return lower_riot(cx, f, row);
-        }
-        return Ok(());
+    if link == crate::chosen::RIOT_LINK || link == crate::chosen::UNLEASH_LINK {
+        return answer_counter(cx, f, row, at, link, value);
     }
     if link != READ_AHEAD_LINK {
         return cx.set(at, 4, u64::from(link) | u64::from(value) << 16);
@@ -404,6 +400,32 @@ fn raise_lore<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Records the answer to a riot or unleash mark and drops the entering
+/// permanent's +1/+1 counter when it was declined.
+fn answer_counter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    at: usize,
+    link: u16,
+    value: u16,
+) -> Result<(), StepError> {
+    cx.set(at, 4, u64::from(link) | u64::from(value) << 16)?;
+    if link == crate::chosen::RIOT_LINK {
+        // CR 702.136a: "If you don't, it gains haste": no additional counter.
+        if value == crate::chosen::RIOT_HASTE && !gx_state::mutant::on("riot-haste-keeps-counter") {
+            return lower_riot(cx, f, row);
+        }
+    } else if value == crate::chosen::UNLEASH_DECLINED
+        && !gx_state::mutant::on("unleash-decline-keeps-counter")
+    {
+        // CR 702.98a: "You may have this permanent enter with an additional
+        // +1/+1 counter": declining adds none.
+        return lower_riot(cx, f, row);
+    }
+    Ok(())
+}
+
 /// Sets the move that makes the object staged mark `row` of `f` names to enter
 /// tapped (CR 614.1d, 614.12): its `TAPPED` face bit, or the `CREATE_TAPPED`
 /// flag of a created token or copy.
@@ -434,10 +456,10 @@ fn tap_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(base + 8, 4, u64::from(mv.b | enter_face::TAPPED))
 }
 
-/// Lowers the +1/+1 `AddCounters` row after riot mark `row` of `f` (the
-/// amount-1 row `act::entering::own` staged for the same object, merged with
-/// its other +1/+1 counters) by one, its controller having chosen haste
-/// (CR 702.136a); a row left with none is dropped. Phase 1 has not run yet,
+/// Lowers the +1/+1 `AddCounters` row after riot or unleash mark `row` of `f`
+/// (the amount-1 row `act::entering::own` staged for the same object, merged
+/// with its other +1/+1 counters) by one, its controller having chosen haste
+/// (CR 702.136a) or declined the counter (CR 702.98a); a row left with none is dropped. Phase 1 has not run yet,
 /// so no counter replacement has modified it (CR 614.12, 616.1).
 fn lower_riot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

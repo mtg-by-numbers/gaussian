@@ -244,6 +244,19 @@ where
         chose = true;
         grant::add_counter(acc, gx_view::sba_cand::counter::PLUS_ONE, 1)?;
     }
+    // CR 702.98a: unleash's choice is asked before phase 1 runs, like riot's;
+    // its +1/+1 counter row is lowered by one by the entry stage when its
+    // controller declines. The mark stays either way (block check).
+    if e.unleash {
+        insert(
+            rows,
+            at,
+            chosen::mark_row(ev.batch, me, crate::chosen::UNLEASH_LINK),
+        )?;
+        at += 1;
+        chose = true;
+        grant::add_counter(acc, gx_view::sba_cand::counter::PLUS_ONE, 1)?;
+    }
     // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
     let x = if create {
         0
