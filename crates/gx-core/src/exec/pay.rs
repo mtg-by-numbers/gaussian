@@ -13,6 +13,12 @@
 //! both ops, with the register holding the payer's seat in `index`'s high
 //! byte: that seat is asked and pays (CR 118.12).
 //!
+//! A payment of `{X}` (an `X_MANA` leg in the entry, CR 107.3a, 118.12: "unless
+//! its controller pays {X}") pays the X the resolving object announced, the
+//! `ctx.x` of the routine ([`resolving_x`]): [`pay_resolve`] adds it to the
+//! generic part for the readiness test, and the cost-only frame carries it in
+//! its `x` field, which its total adds as an activation's X is.
+//!
 //! An any-amount payment (`PAY_ANY` on the ask, with `PAY_SCALE`; CR 107.1b)
 //! is asked as one pick of a number: [`pay_resolve`] finds the most units the
 //! payer can pay now (the cost-only readiness test, by bisection) and poses
@@ -110,9 +116,9 @@ const ANY: u8 = 4;
 const ANY_MOST: u32 = 250;
 /// The `Choose` `min` bit of a scaled payment.
 const SCALED: u8 = 0x80;
-/// The cost-only frame's scale: the cost plan's `x` field, which a cost-only
-/// frame never uses (a resolving payment has no `{X}`, `gx-compile`
-/// `routine::pay`), holding [`SCALE_ON`] with the count.
+/// The cost-only frame's scale: the cost plan's `x` field, holding [`SCALE_ON`]
+/// with the count, or, for a payment of `{X}` (never scaled, `gx-compile`
+/// `routine::pay`), the announced X itself.
 pub(crate) const SCALE_AT: usize = offset_of!(CastFrame, plan) + 14;
 /// The flag of a written scale: 0 in [`SCALE_AT`] is "not scaled".
 pub(crate) const SCALE_ON: u16 = 0x8000;
@@ -279,6 +285,55 @@ fn stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Some((s.stack_ability, src))
 }
 
+/// The X the resolving object announced, as `ctx.x` reads it (CR 107.3a,
+/// 608.2b; `control::resolve`): a spell's or an activated ability's `cast_x`,
+/// 0 for a triggered ability (its `cast_x` holds a subject's row, never an X).
+fn resolving_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u32 {
+    use gx_state::event::push_ability::ACTIVATED;
+    let o = ObjRef::from_u32(cx.read(f.at as usize + offset_of!(FrameResolve, obj), 4) as u32);
+    let r = cx.g.regions();
+    let Some(s) = gx_state::store::resolve(r.slots, o).and_then(|si| r.slots.get(si as usize))
+    else {
+        return 0;
+    };
+    if s.stack_source != 0 && s.cast_flags & ACTIVATED == 0 {
+        return 0;
+    }
+    if gx_state::mutant::on("pay-x-ignored") {
+        return 0;
+    }
+    u32::from(s.cast_x)
+}
+
+/// `ab` with its `{X}` symbols (`leg::X_MANA`, CR 107.3a, 118.12) paid as the
+/// X `x`: `x` added once per symbol to the generic part; `None` when the
+/// total passes what a cost can hold, a payment no one can make. An ability
+/// with no such leg is `ab` as it is.
+fn with_x<'p>(ab: Ability<'p>, x: u32) -> Option<Ability<'p>> {
+    let Some(n) = ab
+        .costs
+        .iter()
+        .find(|l| l.kind == gx_prog::spell::leg::X_MANA)
+        .map(|l| u32::from(l.n))
+    else {
+        return Some(ab);
+    };
+    let mut cost = ab.cost;
+    let g = cost.get_mut(gx_prog::spell::GENERIC)?;
+    *g = u8::try_from(u32::from(*g).checked_add(n.checked_mul(x)?)?).ok()?;
+    Some(Ability { cost, ..ab })
+}
+
+/// Whether `ab` pays an `{X}` (`leg::X_MANA`).
+fn has_x(ab: &Ability<'_>) -> bool {
+    ab.costs
+        .iter()
+        .any(|l| l.kind == gx_prog::spell::leg::X_MANA)
+}
+
 /// The pay family's choice in a resolution: the module docs' two phases.
 pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -320,7 +375,14 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if max == ANY {
         return any_amount(cx, f, regs, kept, (pc, seat, min_bits), (src, ab));
     }
-    let Some(ab) = n.map_or(Some(ab), |n| scaled(ab, n)) else {
+    // CR 107.3a, 118.12: "pays {X}" is the X the resolving object announced;
+    // the cost-only frame carries it (`begin`) and adds it at its total.
+    let x = has_x(&ab).then(|| resolving_x(cx, f));
+    let paid = match x {
+        Some(x) => with_x(ab, x),
+        None => n.map_or(Some(ab), |n| scaled(ab, n)),
+    };
+    let Some(ab) = paid else {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
     };
@@ -379,7 +441,11 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         choose::push(cx, &spec)?;
         return Ok(Flow::Continue);
     }
-    let scale = n.map_or(0, |n| SCALE_ON | n.min(u32::from(!SCALE_ON)) as u16);
+    // An X payment writes the raw X into the same field (never beside a scale).
+    let scale = match x {
+        Some(x) => x as u16,
+        None => n.map_or(0, |n| SCALE_ON | n.min(u32::from(!SCALE_ON)) as u16),
+    };
     begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg, scale)?;
     Ok(Flow::Continue)
 }

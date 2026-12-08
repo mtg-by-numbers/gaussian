@@ -35,6 +35,10 @@ group! {
     /// reads as 0 (wrong, CR 107.1c). Engine point
     /// `pay-any-offers-none` in `gx-core::exec::pay`.
     PayAnyOffersNone,
+    /// A resolving payment of `{X}` pays nothing: the announced X reads as 0
+    /// (wrong, CR 107.3a, 118.12). Engine point `pay-x-ignored` in
+    /// `gx-core::exec::pay`.
+    PayXIgnored,
     /// A payment of any amount of 0 counts as paid, so its reflexive trigger
     /// is put (wrong, CR 107.1c). Toggle `pay-any-zero-triggers` in
     /// `gx-compile::routine::pay_any`.
@@ -55,6 +59,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PotentialCountsOne, "potential-counted-adds-one"),
     (M::RetainManaIgnored, "retain-mana-ignored"),
     (M::PayAnyOffersNone, "pay-any-offers-none"),
+    (M::PayXIgnored, "pay-x-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -95,6 +100,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-payment-of-any-amount-feeds-its-reflexive-trigger"],
     ),
     (
+        M::PayXIgnored,
+        &["118.12a"],
+        &["a-real-counterspell-asks-for-the-announced-x"],
+    ),
+    (
         M::PayAnyZeroTriggers,
         &["107.1c"],
         &["a-real-payment-of-any-amount-feeds-its-reflexive-trigger"],
@@ -120,6 +130,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::RetainManaIgnored, "gx-core::control::step::pool"),
     (M::PayAnyOffersNone, "gx-core::exec::pay"),
+    (M::PayXIgnored, "gx-core::exec::pay"),
     (M::PayAnyZeroTriggers, "gx-compile::routine::pay_any"),
     (M::ColouredManaPaysAnySpell, "gx-compile::routine::mana"),
 ];
@@ -132,7 +143,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AnyColourManaWhiteOnly => Some("mana-any-colour-first-only"),
         M::PayAnyZeroTriggers => Some("pay-any-zero-triggers"),
         M::ColouredManaPaysAnySpell => Some("mana-restriction-ignored"),
-        M::PotentialCountsOne | M::RetainManaIgnored | M::PayAnyOffersNone => None,
+        M::PotentialCountsOne
+        | M::RetainManaIgnored
+        | M::PayAnyOffersNone
+        | M::PayXIgnored => None,
     }
 }
 

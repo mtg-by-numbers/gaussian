@@ -31,8 +31,13 @@
 //! bytes, as `Pips`), then per leg its kind with its count in the high half
 //! and its filter's words (`gx_prog::filter::Filter::encode`).
 //!
+//! An `{X}` in the cost (CR 107.3a, 118.12: "unless its controller pays {X}")
+//! is one `X_MANA` leg whose count is the number of `{X}` symbols; the engine
+//! adds the resolving object's announced X, that many times, to the generic
+//! part as the payment is made (`gx-core` `exec::pay`).
+//!
 //! Refused: a routine with more than two payments (`compile:pay count`), `{X}`
-//! (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
+//! of an any-number or per-counter payment (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
 //! resolving payment`), a move of a target (`engine:cost names a target`), `{T}` or `{Q}` (`engine:pay tap`), counters other than
 //! a fixed number of one kind from the source (`engine:pay counters`), a sacrifice of a target or of
 //! the event group (`engine:cost sacrifice target`, `engine:cost sacrifice event group`: the frame
@@ -230,7 +235,6 @@ fn entry(
     let mut legs = Vec::new();
     for part in &x.cost.parts {
         match part {
-            CostPart::Mana(m) if m.x > 0 => return Err("engine:pay X".into()),
             CostPart::Mana(m) if !m.flex.is_empty() => {
                 // CR 107.4e, 601.2b: an activation announces each symbol at its
                 // announce stage, which a payment's cost-only frame does not
@@ -241,8 +245,20 @@ fn entry(
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);
                 }
+                // CR 107.3a, 118.12: "pays {X}", the X the resolving object
+                // announced; the engine adds it to the generic part at payment.
+                if m.x > 0 {
+                    legs.push(spell::Leg {
+                        kind: spell::leg::X_MANA,
+                        n: u16::from(m.x),
+                        filter: gx_prog::filter::Filter::ANY,
+                    });
+                }
             }
             // CR 107.1b: one unit of the cost; the count scales it (`pay_any`).
+            CostPart::ManaAnyNumberOfTimes(m) if m.x > 0 => {
+                return Err("engine:pay X".into());
+            }
             CostPart::ManaAnyNumberOfTimes(m) => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);
@@ -365,6 +381,13 @@ pub(super) fn line_per(
 ) -> Result<(), Refusal> {
     if !x.cost.parts.iter().all(|p| matches!(p, CostPart::Mana(_))) {
         return Err("engine:pay per counter part".into());
+    }
+    if x.cost
+        .parts
+        .iter()
+        .any(|p| matches!(p, CostPart::Mana(m) if m.x > 0))
+    {
+        return Err("engine:pay X".into());
     }
     let id = super::counter::of(k)?;
     let r = t.reg()?;
