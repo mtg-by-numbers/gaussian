@@ -195,6 +195,12 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 A refused scenario action is an illegal case (code 1); a statement the engine has no frame for is
 `unsupported engine:not-impl`.
 
+An `activate ... ability printed N` counts the printed ability lines of the face the engine reads
+from 1, statics and triggers included, a run of keywords with no activation as one line (CR 113.1),
+and names the activated ability on that line (`gx_compile::layout::ability_rows`). A line that is
+not an activated ability is `unsupported action:ability-kind`; past the printed lines, N counts on
+into the abilities the face has without printing them (a basic land's, CR 305.6) or is granted.
+
 ### Observations
 
 The observation is read once, at the end, from every zone and seat; each required fact is a field

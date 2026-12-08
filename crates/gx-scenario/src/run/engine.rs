@@ -45,8 +45,8 @@ mod views;
 
 pub use counts::Counts;
 pub use mutant::Mutation;
-pub use oracle::Prog;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
+pub use oracle::{Printed, Prog};
 pub use program::ScenarioProgram;
 pub use snapshot::{GameRead, ObjectRead, SeatRead};
 pub use tape::ScenarioTape;
