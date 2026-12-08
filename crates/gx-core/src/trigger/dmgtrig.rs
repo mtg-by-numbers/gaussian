@@ -89,6 +89,64 @@ pub(super) fn amount(rows: &[Event], m: &Matches, mi: usize, x: &Match) -> u32 {
         .fold(at(x.row).c(), |s, r| s.saturating_add(r.c()))
 }
 
+/// Whether entry `e` is an excess-damage row ([`this::EXCESS`], CR 120.10).
+#[cold]
+#[inline(never)]
+pub(super) fn excess_row(prog: &dyn Program, e: &TrigEntry) -> bool {
+    e.subject_filter & filter::PROGRAM != 0
+        && prog
+            .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
+            .is_some_and(|t| t.on == gx_prog::spell::On::Damage && t.this & this::EXCESS != 0)
+}
+
+/// The excess damage the damage row `rows[ri]`'s recipient is dealt in its
+/// batch (CR 120.10): every source's damage to it, summed, less the lethal
+/// damage it had before the batch. Only a creature with toughness has lethal
+/// damage; a player or a planeswalker has none, so 0. `back` is phase 2, when
+/// the batch is not written yet.
+#[cold]
+#[inline(never)]
+pub(super) fn excess<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    rows: &[Event],
+    ri: usize,
+    back: bool,
+) -> u32 {
+    let Some(own) = rows.get(ri) else { return 0 };
+    let to = own.b;
+    if to < SEAT_LIMIT {
+        return 0;
+    }
+    let batch = rows
+        .iter()
+        .filter(|r| r.kind == K::DamageDealt as u8 && r.b == to)
+        .fold(0u32, |s, r| s.saturating_add(r.c()));
+    // Engine point (CR 120.10): the excess is read over the one source's damage.
+    let total = if gx_state::mutant::on("excess-per-source") {
+        own.c()
+    } else {
+        batch
+    };
+    let Some(si) = slot_of(g, to) else { return 0 };
+    let Some(marked) = g.regions().slots.get(si).map(|s| u32::from(s.damage)) else {
+        return 0;
+    };
+    let Some(ch) = chars::get(&d.view(), si) else {
+        return 0;
+    };
+    if chars::types(&ch) & crate::control::combat::ty::CREATURE == 0 || ch.toughness <= 0 {
+        return 0;
+    }
+    let before = if back {
+        marked
+    } else {
+        marked.saturating_sub(batch)
+    };
+    let lethal = (ch.toughness as u32).saturating_sub(before);
+    total.saturating_sub(lethal)
+}
+
 /// The object a damage entry's pending record names for "that creature" (CR 603.2,
 /// 120.3): the recipient when its row tests the recipient ([`bits::ON_RECIPIENT`]) and
 /// that is an object, else the source `ev.a`. `0` for an entry that reads no group. Only

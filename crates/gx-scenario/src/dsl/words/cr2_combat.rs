@@ -457,6 +457,7 @@ pub const TRIGGERS: &[&str] = &[
     "combat-damage",
     "damage-opponent",
     "dealt-damage",
+    "excess-damage",
     "combat-damage-per-player",
     "you-attack",
     "you-are-attacked",

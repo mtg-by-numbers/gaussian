@@ -1,0 +1,58 @@
+# Excess damage is what a creature is dealt beyond its lethal damage, found
+# once every source of the event batch has been counted (CR 120.10). The
+# 0/4 "Slag Warden" says "whenever this is dealt excess damage, you gain that
+# much life". One Warden is blocked by two 3/3 creatures: neither deals more
+# than lethal alone, but together they deal six, so the excess is two and p1
+# gains two. The other Warden is blocked by a 1/1 and a 2/2: three damage in
+# all stays under lethal, so there is no excess and no trigger.
+scenario excess-damage-is-read-over-the-whole-batch
+cites 120.10
+source cr-rule 120.10
+seats 2
+format duel
+tag combat damage trigger
+def "Slag Warden" creature 0/4 triggered excess-damage this "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Ash Brute" creature 3/3
+def "Moss Pup" creature 1/1
+def "Moss Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Slag Warden" as @hit
+card p1 battlefield "Slag Warden" as @spared
+card p2 battlefield "Ash Brute" as @brute1
+card p2 battlefield "Ash Brute" as @brute2
+card p2 battlefield "Moss Pup" as @pup
+card p2 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @hit p2
+p1 attack @spared p2
+p1 pass
+p2 pass
+p2 block @brute1 @hit
+p2 block @brute2 @hit
+p2 block @pup @spared
+p2 block @bear @spared
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @hit graveyard
+damage @spared 3
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 22
