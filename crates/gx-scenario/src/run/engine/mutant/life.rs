@@ -36,6 +36,9 @@ group! {
     /// A `DESTROY` or `EXILE` of a phased-out permanent moves it anyway, as
     /// though the phased-out permanent existed (CR 702.26b).
     PhasedOutMoved,
+    /// A sacrifice moves a permanent whichever seat controls it, so a seat
+    /// sacrifices another seat's permanent (CR 701.21a).
+    SacrificeUncontrolled,
     /// A gain of 0 life is a life-gain event: it is logged as `GainLife` and
     /// a "whenever you gain life" ability triggers on it (CR 119.10).
     ZeroGainCounts,
@@ -82,6 +85,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.26b"],
         &["a-phased-out-permanent-is-not-destroyed-or-exiled"],
     ),
+    (
+        M::SacrificeUncontrolled,
+        &["701.21a"],
+        &["a-seat-sacrifices-only-a-permanent-it-controls"],
+    ),
 ];
 
 impl Mutation {
@@ -92,6 +100,10 @@ impl Mutation {
     pub(in crate::run::engine) fn life_text(self, t: &str) -> Option<String> {
         if self == Self::DepartedLifeReadsZero && t.contains("LOAD r0, #1; GET r1, r0, #6;") {
             Some(t.replace("GET r1, r0, #6", "LOAD r1, #0"))
+        } else if self == Self::SacrificeUncontrolled && t.contains("SACRIFICE r0") {
+            // CR 701.21a broken: a destroy has no controller check, so the
+            // spell moves a permanent whichever seat controls it.
+            Some(t.replace("SACRIFICE r0", "DESTROY r0"))
         } else {
             None
         }
