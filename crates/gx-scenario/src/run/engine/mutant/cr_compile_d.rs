@@ -77,6 +77,14 @@ group! {
     /// the spell's source, not on the creatures it was cast at, so they may
     /// still block (wrong, CR 611.2c, 509.1b).
     TargetsEffectOnSource,
+    /// "If you attacked with creatures with total power N or greater this
+    /// combat" sums every creature the controller controls instead of only
+    /// attacking creatures (wrong, CR 603.4, 508.1).
+    PackTacticsCountsEveryCreature,
+    /// "If you attacked with creatures with total power N or greater this
+    /// combat" drops the event-time wrapper and re-checks current attacking
+    /// power at resolution (wrong, CR 603.4, 508.4).
+    PackTacticsRecheckedOnResolution,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -203,6 +211,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.1b"],
         &["up-to-two-target-creatures-cant-block-this-turn"],
     ),
+    (
+        M::PackTacticsCountsEveryCreature,
+        &["603.4"],
+        &["pack-tactics-reads-only-the-declared-attackers-power"],
+    ),
+    (
+        M::PackTacticsRecheckedOnResolution,
+        &["603.4"],
+        &["pack-tactics-holds-after-an-attacker-leaves"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -231,6 +249,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DethroneNotCompiled, "gx-compile::mech::dethrone"),
     (M::FoldResultRegisterReused, "gx-compile::routine::arith"),
     (M::TargetsEffectOnSource, "gx-front::lower::effects"),
+    (
+        M::PackTacticsCountsEveryCreature,
+        "gx-front::lower::lanes::m1p_history",
+    ),
+    (
+        M::PackTacticsRecheckedOnResolution,
+        "gx-front::lower::lanes::m1p_history",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -258,5 +284,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DethroneNotCompiled => "dethrone-not-compiled",
         M::FoldResultRegisterReused => "fold-result-register-reused",
         M::TargetsEffectOnSource => "targets-effect-on-source",
+        M::PackTacticsCountsEveryCreature => "pack-tactics-counts-every-creature",
+        M::PackTacticsRecheckedOnResolution => "pack-tactics-rechecked-on-resolution",
     }
 }
