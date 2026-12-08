@@ -57,7 +57,7 @@
 //! [`Heuristic`]: crate::Heuristic
 
 use gx_core::legal::class;
-use gx_encode::view::{MAX_SEATS, Named, Options};
+use gx_encode::view::{Named, Options};
 use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
 use gx_view::chars::kw;
@@ -65,6 +65,11 @@ use gx_view::chars::kw;
 use super::Memory;
 use super::board::{Board, CREATURES, Creature};
 use super::combat;
+
+mod swarm;
+mod tiers;
+
+use tiers::{blockable_by_any_opponent, tier};
 
 /// The attack pairs one declaration holds: the creatures on the battlefield
 /// (at most the board's [`CREATURES`]) times the defenders each may attack.
@@ -306,122 +311,6 @@ impl Plan {
         }
     }
 
-    /// AR9: per defender, in the order the pairs list it, the smallest set by
-    /// power descending whose damage reaches its life after it blocks the k
-    /// biggest attackers with its k untapped creatures.
-    fn swarm(&self, v: &SeatView<'_>, b: &Board) -> Forced {
-        let mut forced: Forced = [None; GROUPS];
-        let mut taken: Taken = [false; GROUPS];
-        let (order, n) = self.defenders();
-        for &def in &order[..n] {
-            self.swarm_one(v, b, def, &mut forced, &mut taken);
-        }
-        forced
-    }
-
-    /// The defenders, in first-seen pair order.
-    fn defenders(&self) -> ([u8; MAX_SEATS], usize) {
-        let mut order = [0u8; MAX_SEATS];
-        let mut n = 0usize;
-        for opt in &self.opts[..self.n_opts] {
-            if !order[..n].contains(&opt.def) && n < MAX_SEATS {
-                order[n] = opt.def;
-                n += 1;
-            }
-        }
-        (order, n)
-    }
-
-    /// AR9 for one defender: force its prefix and mark its groups taken, so a
-    /// later defender cannot reuse them.
-    fn swarm_one(
-        &self,
-        v: &SeatView<'_>,
-        b: &Board,
-        def: u8,
-        forced: &mut Forced,
-        taken: &mut Taken,
-    ) {
-        let life = v.seat_facts(def).life;
-        if life <= 0 {
-            return;
-        }
-        let (list, n_list) = self.ordered(def);
-        let k = b.cre[..b.n_cre]
-            .iter()
-            .filter(|c| {
-                c.controller == def && c.status & (status::TAPPED | status::PHASED_OUT) == 0
-            })
-            .count();
-        let mut prefix = [0u16; PAIRS];
-        let mut n_prefix = 0usize;
-        let (mut out, mut through) = (0usize, 0i64);
-        for &pair in &list[..n_list] {
-            let at = self.opts[usize::from(pair)].at;
-            let Some(gi) = self.atts[..self.n_atts].iter().position(|g| g.at == at) else {
-                continue;
-            };
-            let g = self.atts[gi];
-            if i32::from(g.cre.power) <= 0 {
-                break;
-            }
-            if taken[gi] || g.clock {
-                continue;
-            }
-            prefix[n_prefix] = pair;
-            n_prefix += 1;
-            out += 1;
-            if out > k {
-                through += i64::from(g.cre.power);
-                if through >= i64::from(life) {
-                    for &pair in &prefix[..n_prefix] {
-                        let at = self.opts[usize::from(pair)].at;
-                        if let Some(j) = self.atts[..self.n_atts].iter().position(|g| g.at == at) {
-                            forced[j] = Some(pair);
-                            taken[j] = true;
-                        }
-                    }
-                    return;
-                }
-            }
-        }
-    }
-
-    /// The defender's pairs, power descending then attacker position
-    /// ascending (a stable insertion sort over the declaration's list).
-    fn ordered(&self, def: u8) -> ([u16; PAIRS], usize) {
-        let mut list = [0u16; PAIRS];
-        let mut n = 0usize;
-        for (i, opt) in self.opts[..self.n_opts].iter().enumerate() {
-            if opt.def == def && n < PAIRS {
-                list[n] = i as u16;
-                n += 1;
-            }
-        }
-        for i in 1..n {
-            let mut j = i;
-            while j > 0 {
-                let (x, y) = (list[j - 1], list[j]);
-                let (xa, ya) = (self.opts[usize::from(x)].at, self.opts[usize::from(y)].at);
-                let (xp, yp) = (self.power_at(xa), self.power_at(ya));
-                if xp > yp || (xp == yp && xa <= ya) {
-                    break;
-                }
-                list.swap(j - 1, j);
-                j -= 1;
-            }
-        }
-        (list, n)
-    }
-
-    /// The power the pair's attacker deals, 0 when its census row is gone.
-    fn power_at(&self, at: u16) -> i32 {
-        self.atts[..self.n_atts]
-            .iter()
-            .find(|g| g.at == at)
-            .map_or(0, |g| i32::from(g.cre.power))
-    }
-
     /// AR4: hold back the best blocker when the attack leaves nobody home and
     /// an opponent still has a creature with power. Returns whether it did.
     fn hold(&self, v: &SeatView<'_>, b: &Board, chosen: &mut Forced, forced: &Forced) -> bool {
@@ -615,67 +504,6 @@ fn declared_bits(v: &SeatView<'_>, b: &Board, m: &mut Memory) -> u64 {
     }
     m.declared |= view;
     m.declared
-}
-
-/// AR5's, AR7's, AR2's and AR3's tier for attacker `a` against `def`: 4 when
-/// the swing closes the commander clock, 3 when it is lethal, 2 when nothing
-/// can block it, 1 when a block trades even or worse, 0 when it is vetoed.
-fn tier(v: &SeatView<'_>, b: &Board, a: &Creature, def: u8) -> i32 {
-    let f = v.seat_facts(def);
-    if combat::closes_clock(a, &f) {
-        return 4;
-    }
-    let p = combat::power(a);
-    if p > 0 && p >= f.life {
-        return 3;
-    }
-    block_risk(b, a, def)
-}
-
-/// gorge's `blockRisk`: 2 when nothing of `def`'s can block `a`, 0 when the
-/// cheapest block kills it for less than it is worth (AR3), else 1.
-fn block_risk(b: &Board, a: &Creature, def: u8) -> i32 {
-    let mut n = 0usize;
-    for bl in &b.cre[..b.n_cre] {
-        if bl.controller == def && combat::can_block(a, bl) {
-            n += 1;
-        }
-    }
-    if n == 0 || (combat::has(a, kw::MENACE) && n < 2) {
-        return 2;
-    }
-    let mut team = [Creature::default(); CREATURES];
-    let mut tn = 0usize;
-    for bl in &b.cre[..b.n_cre] {
-        if bl.controller == def && tn < CREATURES {
-            team[tn] = *bl;
-            tn += 1;
-        }
-    }
-    match combat::kill_block_cost(&team[..tn], a) {
-        Some(cost) if cost < combat::worth(a) => 0,
-        _ => 1,
-    }
-}
-
-/// Whether any live opponent has a creature that can block `a` (AR4's
-/// "blockable" test; two are needed against menace, CR 702.110b).
-fn blockable_by_any_opponent(v: &SeatView<'_>, b: &Board, a: &Creature) -> bool {
-    for def in 1..v.seats() as u8 {
-        if v.seat_facts(def).left {
-            continue;
-        }
-        let mut n = 0usize;
-        for bl in &b.cre[..b.n_cre] {
-            if bl.controller == def && combat::can_block(a, bl) {
-                n += 1;
-            }
-        }
-        if n > 0 && (!combat::has(a, kw::MENACE) || n >= 2) {
-            return true;
-        }
-    }
-    false
 }
 
 #[cfg(test)]
