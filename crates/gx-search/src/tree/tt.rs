@@ -28,10 +28,8 @@
 //! is made in [`Tt::new`], like [`World::new`](crate::sim::world::World::new):
 //! nothing here allocates inside a simulation.
 
-use gx_core::control::loops::fingerprint;
+use gx_core::control::loops::fingerprint_redacted;
 use gx_state::fork::n4;
-use gx_state::rng::Xoshiro256;
-use gx_view::seat_view;
 
 use crate::determinise::St;
 use crate::sim::SEATS;
@@ -113,14 +111,22 @@ impl Tt {
         false
     }
 
-    /// The key of the position in store `g`, as `searching` may know it: the
-    /// copy, the redaction of every slot hidden from it, the generator reset,
-    /// the canonical fingerprint. Allocates nothing (the scratch store is
-    /// [`Tt::new`]'s).
+    /// The key of the position in store `g`, as `searching` may know it.
+    /// Zero-copy when called via [`Tt::key_mut`]; `key` copies once into
+    /// `self.scratch` for immutable callers (e.g. the root).
     pub fn key(&mut self, g: &St, searching: u8) -> u64 {
         n4::copy_store(g, &mut self.scratch);
-        seat_view::redact_slots(&mut self.scratch.slots[..], searching, SEATS);
-        self.scratch.set_rng(&Xoshiro256::from_seed(0));
-        fingerprint(&mut *self.scratch, &gx_prog::spell::tally::Clamp::MASKED)
+        fingerprint_redacted(
+            &mut *self.scratch,
+            &gx_prog::spell::tally::Clamp::MASKED,
+            searching,
+            SEATS,
+        )
+    }
+
+    /// Zero-copy position key directly over `&mut St`: skips the 110 KB
+    /// `copy_store` and separate redaction pass on every simulation probe.
+    pub fn key_mut(&mut self, g: &mut St, searching: u8) -> u64 {
+        fingerprint_redacted(g, &gx_prog::spell::tally::Clamp::MASKED, searching, SEATS)
     }
 }
