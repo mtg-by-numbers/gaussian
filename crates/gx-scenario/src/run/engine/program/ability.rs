@@ -8,6 +8,7 @@
 //! name a spell on the stack, compile in `program`.
 
 use super::super::mutant::Mutation;
+use super::super::mutant::rules_scn_vz_c::M as VzC;
 use super::{Ids, ScenarioProgram, pips, regs_of, routine, words};
 use crate::dsl::{Activated, Def, LegWord, Triggered};
 use gx_prog::filter::Filter;
@@ -428,7 +429,8 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
             && !matches!(
                 mutation,
                 Mutation::ActivateAnyTime | Mutation::RestrictionDropped | Mutation::OutlastAnyTime
-            ))
+            )
+            && mutation != Mutation::RulesScnVzC(VzC::SorceryAbilityAnyTime))
             || mutation == Mutation::ActivatedAsSorceryOnly
             || (a.instant && mutation == Mutation::InstantAbilityAsSorcery)
         {

@@ -1,0 +1,64 @@
+# A creature dies on the first seat's turn. The first seat controls one
+# watcher; the third seat controls two different ones and orders them itself,
+# its draw trigger first. The active seat's trigger goes on the stack before
+# both, so the third seat's resolve first, its life gain then its draw, and
+# the active seat's last (CR 603.3b).
+scenario a-nonactive-seat-orders-its-own-triggers-after-the-active-seat
+cites 603.3b
+source cr-rule 603.3b
+seats 4
+format duel
+tag trigger multiplayer apnap
+def "Grave Watcher" creature 1/1 triggered dies "GAIN_LIFE ctx.controller, #1; RET"
+def "Grave Scribe" creature 1/1 triggered dies "DRAW ctx.controller, #1; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Grave Watcher"
+card p3 battlefield "Grave Watcher"
+card p3 battlefield "Grave Scribe"
+card p2 battlefield "Marsh Vole" as @vole
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @vole
+
+[expect]
+events TriggerPend 3
+decision p3 trigger-order
+
+[actions]
+p3 order 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 hand 0
+life p3 21
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 hand 1
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21

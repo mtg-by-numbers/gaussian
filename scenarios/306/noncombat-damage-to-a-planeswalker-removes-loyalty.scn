@@ -1,0 +1,44 @@
+# Damage from a source with deathtouch is dealt to a planeswalker outside
+# combat: it removes that many loyalty counters and marks no damage, so the
+# planeswalker stays. More damage than its loyalty leaves it with none, and
+# it is put into its owner's graveyard (CR 306.8).
+scenario noncombat-damage-to-a-planeswalker-removes-loyalty
+cites 306.8
+source cr-rule 306.8
+seats 2
+format duel
+tag damage loyalty
+def "Venom Wisp" creature 1/1 keywords deathtouch
+def "Ember Seer" planeswalker
+
+[setup]
+card p1 battlefield "Venom Wisp" as @wisp
+card p2 battlefield "Ember Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @wisp @seer 2
+p1 pass
+
+[expect]
+decision p2 priority main1
+zone @seer battlefield
+counter @seer loyalty 3
+damage @seer 0
+
+[actions]
+p2 op DEAL_DAMAGE @wisp @seer 4
+
+[expect]
+counter @seer loyalty 0
+damage @seer 0
+
+[actions]
+p2 pass
+
+[expect]
+zone @seer graveyard
+life p2 20

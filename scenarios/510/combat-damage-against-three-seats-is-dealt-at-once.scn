@@ -1,0 +1,55 @@
+# One seat attacks each of its three opponents. Two 3/3 attackers are each
+# blocked by a 2/2, the third is unblocked: every assignment is dealt at once,
+# so each blocker deals its damage as it is dealt lethal damage, both blockers
+# die, both attackers keep 2 damage and the unblocked seat loses life
+# (CR 510.2).
+scenario combat-damage-against-three-seats-is-dealt-at-once
+cites 510.2
+source cr-rule 510.2
+seats 4
+format duel
+tag combat multiplayer
+def "Ridge Brute" creature 3/3
+def "Reed Guard" creature 2/2
+def "Dune Runner" creature 2/2
+
+[setup]
+card p1 battlefield "Ridge Brute" as @a2
+card p1 battlefield "Ridge Brute" as @a3
+card p1 battlefield "Dune Runner" as @a4
+card p2 battlefield "Reed Guard" as @g2
+card p3 battlefield "Reed Guard" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a2 p2
+p1 attack @a3 p3
+p1 attack @a4 p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @g2 @a2
+p3 block @g3 @a3
+p1 pass-to p1 main2
+
+[expect]
+zone @a2 battlefield
+zone @a3 battlefield
+damage @a2 2
+damage @a3 2
+zone @g2 graveyard
+zone @g3 graveyard
+zone @a4 battlefield
+life p4 18
+life p2 20
+life p3 20
+events DamageDealt 5
