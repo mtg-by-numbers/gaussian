@@ -94,6 +94,8 @@ pub enum Op {
     },
     /// Layer 6: gains these signature keyword bits (CR 613.1f).
     AddKeywords(u64),
+    /// Layer 6: loses these signature keyword bits (CR 613.1f).
+    RemoveKeywords(u64),
     /// Layer 2: the effect's controller controls it (CR 613.1b).
     Control,
     /// Rules effects, after the layers (CR 613.11): the rule bits
@@ -506,6 +508,36 @@ fn granted_keyword_bits(k: Keyword, st: &Subtypes) -> Result<u64, Refusal> {
     }
 }
 
+/// The `RemoveKeywords` argument of a lost keyword (CR 613.1f).
+/// Parameterised keyword families (`Protection`, `Landwalk`, `Ward`) compile
+/// only with their empty/zero parameter ("loses protection", "loses landwalk",
+/// "loses ward"); a narrowed quality or cost refuses by name because the
+/// layer-6 op removes the whole family.
+pub(crate) fn lost_keyword_bits(k: Keyword) -> Result<u64, Refusal> {
+    use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
+    if crate::toggle::on("lose-keyword-drops-bits") {
+        return Ok(0);
+    }
+    match k {
+        Keyword::Devoid => Err("engine:lose devoid".to_owned()),
+        Keyword::Changeling => Err("engine:lose changeling".to_owned()),
+        Keyword::Protection(0) => Ok(kw::PROTECTION),
+        Keyword::Protection(_) | Keyword::ProtectionFrom(_) => {
+            Err("engine:lose protection quality".to_owned())
+        }
+        Keyword::Landwalk(0) => Ok(kw::LANDWALK),
+        Keyword::Landwalk(_) => Err("engine:lose landwalk type".to_owned()),
+        Keyword::Ward(m) if m == gx_ir::cost::ManaCost::default() => Ok(kw::WARD),
+        Keyword::Ward(_) | Keyword::WardLife(_) => Err("engine:lose ward cost".to_owned()),
+        Keyword::HexproofFrom(_) => Err("engine:lose hexproof quality".to_owned()),
+        Keyword::Toxic(_) => Err("engine:lose toxic".to_owned()),
+        k => match crate::layout::keyword_bit(k) {
+            0 => Err("engine:keyword bit".to_owned()),
+            m => Ok(m),
+        },
+    }
+}
+
 /// [`row`] with the card's granted triggers: a static that grants a
 /// triggered ability (CR 113.10) compiles it onto `granted`.
 pub fn row_with(
@@ -524,6 +556,7 @@ pub fn row_with(
                 toughness: Amount::Fixed(t),
             } => Op::ModPt { p, t },
             Change::GrantKeyword(k) => Op::AddKeywords(granted_keyword_bits(k, st)?),
+            Change::LoseKeyword(k) => Op::RemoveKeywords(lost_keyword_bits(k)?),
             Change::Control if sc.attached => Op::Control,
             Change::Control => {
                 return Err("engine:static control scope".to_owned());

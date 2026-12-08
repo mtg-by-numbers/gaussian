@@ -221,6 +221,10 @@ fn parts(
                     )
                 }
                 Change::GrantKeyword(k) => granted_keyword(k, st)?,
+                Change::LoseKeyword(k) => EffectPart::new(
+                    Op::RemoveKeywords(crate::statics::lost_keyword_bits(k)?),
+                    false,
+                ),
                 Change::Control => EffectPart::new(Op::Control, false),
                 // Layer 7c: each affected object gets +X/+Y, X and Y its power
                 // and toughness as the effect begins (CR 701.10b, 611.2c), read

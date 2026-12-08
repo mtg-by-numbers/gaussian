@@ -1,0 +1,96 @@
+# Layer 6 ability removal on real cards (CR 613.1f, 611.2a, 514.2):
+# 1. A resolving instant removes flying from a flying creature until end of
+#    turn (Oracle id 1dabfade-79e5-44e2-afa6-b20498c6bb8b), so a ground blocker
+#    can block it this combat.
+# 2. Cleanup ends that continuous effect, restoring flying on the next attack.
+# 3. A static enchantment removing flying from all creatures (Oracle id
+#    8ddf93fe-980b-4dc4-b56f-6a2ee50100a6) lets the ground blocker block again.
+scenario a-real-card-removes-flying-in-layer-six
+cites 613.1f
+source cr-rule 613.1f
+seats 2
+format duel
+tag static layers combat keyword oracle
+def "Ground Field" oracle 8ddf93fe-980b-4dc4-b56f-6a2ee50100a6
+def "Sky Bolt" oracle 1dabfade-79e5-44e2-afa6-b20498c6bb8b
+def "Sky Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Sky Bolt" as @bolt
+card p1 hand "Ground Field" as @field
+mana p1 {R}
+card p1 battlefield "Sky Bird" as @bird
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Plain Bear" x 5
+card p2 library "Plain Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+# Cast the instant targeting the 3/3 flyer: 2 damage and loses flying until EOT.
+p1 cast @bolt target @bird
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bird p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @bear @bird
+
+[actions]
+# p2 declines to block; cleanup ends the EOT effect so flying returns.
+p2 block done
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bird p2
+p1 pass
+p2 pass
+
+[expect]
+# Flying is back: the ground bear cannot block, so blockers is skipped straight
+# to p1 priority in the declare-blockers step.
+decision p1 priority blockers
+
+[actions]
+# After combat, p1 casts the static enchantment removing flying from all creatures.
+p1 pass-to p1 main2
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 cast @field
+p1 pass
+p2 pass
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bird p2
+p1 pass
+p2 pass
+
+[expect]
+# The static layer-6 ability removal lets the ground bear block again.
+decision p2 blockers blockers
+offered block @bear @bird

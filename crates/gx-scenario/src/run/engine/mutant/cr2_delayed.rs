@@ -101,7 +101,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::UntilNamedMissing, &["610.3"]),
     (M::UntilMovesWhenAlreadyLeft, &["610.3a"]),
     (M::UntilReturnsToController, &["610.3c"]),
-    (M::UntilFollowsStaleObject, &["603.7c"]),
     (M::UntilPhaseNeverReturns, &["610.4"]),
     (M::UntilPhaseInAtUntap, &["610.4a"]),
     (M::UntilPhaseWhenAlreadyLeft, &["610.4b"]),
@@ -110,6 +109,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::UntilFollowsStaleObject,
+        &["603.7c"],
+        &["exile-until-leaves-skips-a-card-that-left-exile"],
+    ),
     (
         M::EarlyPhaseInKeepsUntil,
         &["610.4a"],

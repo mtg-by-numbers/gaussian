@@ -40,6 +40,7 @@ use subject::event_object;
 pub(crate) mod cond;
 mod dmgtrig;
 mod group;
+pub(crate) mod held;
 mod image;
 mod operand;
 use image::{Before, facts_before, lki_image, put_image, stage};
@@ -324,12 +325,26 @@ where
             (e, live_unattach, p)
         };
         let named = link::named_of(g, &e, &mut p);
+        let is_held = named == 0 && held::is_held(g, &e);
         if named != 0 {
             link::pend_named::<J, L, G>(
                 g,
                 d,
                 log,
                 (&p, named, batch),
+                (x.from, x.subject, live_unattach, (m, rows, hosts)),
+            )?;
+        } else if is_held {
+            debug_assert!(
+                e.flags & flags::GROUP == 0,
+                "delayed record row {} has both HELD and a batch event group (CR 603.7c)",
+                e.row
+            );
+            held::pend::<J, L, G>(
+                g,
+                d,
+                log,
+                (&p, e.row, batch),
                 (x.from, x.subject, live_unattach, (m, rows, hosts)),
             )?;
         } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
@@ -345,9 +360,16 @@ where
             let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
             emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         }
-        if e.flags & flags::ONCE != 0 && !is_free(g.regions().delayed_free, usize::from(e.row)) {
+        if e.flags & flags::ONCE != 0
+            && !is_free(g.regions().delayed_free, usize::from(e.row))
+            // Engine point (CR 603.7b): a once held record is not ended when it fires.
+            && !(is_held && gx_state::mutant::on("held-not-once"))
+        {
             let end = Event::new(K::DelayedEnd, batch).with_c(u32::from(e.row));
             emit::<J, L, G>(g, d, log, &end, &[])?;
+            if is_held {
+                held::clear_rows::<J, L, G>(g, d, log, e.row, batch)?;
+            }
         }
     }
     Ok(())

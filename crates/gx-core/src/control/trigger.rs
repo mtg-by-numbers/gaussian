@@ -452,14 +452,31 @@ pub(super) fn expire_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         while used != 0 {
             let row = 32 * w + used.trailing_zeros() as usize;
             used &= used - 1;
-            let exp =
+            let (exp, held) =
                 cx.g.regions()
                     .delayed
                     .get(row)
-                    .map_or(u16::MAX, |d| d.expires);
+                    .map_or((u16::MAX, false), |d| {
+                        (d.expires, d.flags & crate::trigger::link::HELD != 0)
+                    });
             if exp != u16::MAX && u32::from(exp) <= turn {
                 super::step::stage(cx, n, Event::new(K::DelayedEnd, 0).with_c(row as u32))?;
                 n += 1;
+                if held {
+                    let r = cx.g.regions();
+                    crate::trigger::held::end_rows(r.links, r.links_free, row as u16, |ev| {
+                        let slot = cx.env.staged.get_mut(n).ok_or_else(|| {
+                            StepError::Stall(gx_state::journal::CapacityExceeded {
+                                what: gx_state::journal::Capacity::Record,
+                                need: n as u32 + 1,
+                                free: n as u32,
+                            })
+                        })?;
+                        *slot = ev;
+                        n += 1;
+                        Ok::<(), StepError>(())
+                    })?;
+                }
             }
         }
     }

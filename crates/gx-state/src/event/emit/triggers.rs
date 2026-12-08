@@ -340,7 +340,7 @@ fn facts_at(
 
 /// The lowest free row below `rows`: a word at a time, by trailing zeros
 /// (08 "Placement"); a row past the words reads as free, as [`is_free`].
-fn lowest_free(words: &[u32], rows: usize) -> Option<usize> {
+pub fn lowest_free(words: &[u32], rows: usize) -> Option<usize> {
     lowest_free_but(words, rows, None)
 }
 

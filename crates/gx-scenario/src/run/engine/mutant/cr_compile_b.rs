@@ -99,6 +99,9 @@ group! {
     /// A created combat-damage prevention shield drops its combat qualifier,
     /// so noncombat damage is prevented too (wrong, CR 615.1, 510.2).
     CreatedShieldDropsCombatOnly,
+    /// A compiled layer-6 keyword removal (`Change::LoseKeyword`) drops its
+    /// keyword mask to 0, so the permanent keeps the keyword (wrong, CR 613.1f).
+    LoseKeywordDropsBits,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -262,6 +265,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["615.1"],
         &["a-real-spell-prevents-all-combat-damage-this-turn"],
     ),
+    (
+        M::LoseKeywordDropsBits,
+        &["613.1f"],
+        &["a-real-card-removes-flying-in-layer-six"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -298,6 +306,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::CreatedShieldDropsCombatOnly,
         "gx-front::lower::lanes::m1_t8",
     ),
+    (M::LoseKeywordDropsBits, "gx-compile::statics"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -331,5 +340,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenLibraryNoOrder => "chosen-library-no-order",
         M::MaySetAsksYesNo => "may-set-yes-no",
         M::CreatedShieldDropsCombatOnly => "created-shield-drops-combat-only",
+        M::LoseKeywordDropsBits => "lose-keyword-drops-bits",
     }
 }

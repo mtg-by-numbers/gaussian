@@ -14,7 +14,12 @@
 //!   `gx_prog::delayed`'s: "this turn" sets `expires` to this turn (CR 603.7b),
 //!   and "named" takes the object `LINK` wrote under the key's link id, so
 //!   only an event naming it triggers the record (CR 603.7c); with no such
-//!   link (an illegal target, CR 608.2b) no record is made.
+//!   link (an illegal target, CR 608.2b) no record is made. "held"
+//!   (`gx_prog::delayed::HELD`, mutually exclusive with "named") reads the
+//!   live objects from the set register the key names and writes one
+//!   `LinkSet` row (`link::HELD_ID`, value = the record's delayed row) per
+//!   member in the `DelayedAdd` batch, up to `stack_word::MAX_RUN` (32)
+//!   members (more fails by name with `ExecError::Staging`).
 //! - `REFLEX routine` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!   With `gx_prog::delayed::PART` set, the rest names the running routine's
@@ -32,9 +37,9 @@
 //! Cost: one record emit per op; none when absent.
 
 use gx_prog::delayed;
-use gx_prog::op::Ctx;
-use gx_state::event::emit::NO_LKI;
-use gx_state::event::{EmitStore, next_batch};
+use gx_prog::op::{Arg, Ctx, Opcode};
+use gx_state::event::emit::{NO_LKI, lowest_free};
+use gx_state::event::{EmitStore, next_batch, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d08_triggers::Delayed;
@@ -126,6 +131,105 @@ impl Exec<'_> {
             .map_err(|e| refused(pc, e))
     }
 
+    /// Collects the live objects in set register `reg` for a [`delayed::HELD`]
+    /// `DELAY` (CR 603.7c, 400.7). Fails with `ExecError::Staging(pc)` if more
+    /// than `stack_word::MAX_RUN` (32) live objects are in the set.
+    fn collect_held_set<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        reg: u8,
+        pc: u16,
+        op: Opcode,
+    ) -> Result<([u32; stack_word::MAX_RUN], usize), ExecError> {
+        let (t, base) = self.set_reg(g, Arg::Imm(u16::from(reg)), pc, op)?;
+        let mut members = [0u32; stack_word::MAX_RUN];
+        let mut count = 0usize;
+        let mut si = 0usize;
+        while let Some(o) = Self::member_from(g, t, base, si) {
+            let r = ObjRef::from_u32(o);
+            si = usize::from(r.slot) + 1;
+            if r.incarnation == 0 || store::resolve(g.regions().slots, r).is_none() {
+                continue;
+            }
+            let Some(dst) = members.get_mut(count) else {
+                return Err(ExecError::Staging(pc));
+            };
+            *dst = o;
+            count += 1;
+        }
+        Ok((members, count))
+    }
+
+    /// Resolves a non-held delayed record's linked object and whether it is
+    /// phased out on the battlefield (`PHASE_UNTIL`, CR 610.3, 610.4a).
+    fn find_delay_link<G: EmitStore + ?Sized>(
+        g: &mut G,
+        program: bool,
+        named_key: bool,
+        link_key: u16,
+        source: u32,
+    ) -> (Option<usize>, u32, bool) {
+        let r = g.regions();
+        let found = if crate::control::step::none_used(r.links_free, r.links.len())
+            || (program && !named_key)
+        {
+            None
+        } else {
+            link::find_for_delay(
+                r.links,
+                r.links_free,
+                r.delayed,
+                r.delayed_free,
+                link_key,
+                link::tag(source),
+            )
+        };
+        let named = found.map_or(0, |(_, owner)| owner);
+        let phased = named != 0
+            && store::resolve(r.slots, ObjRef::from_u32(named))
+                .and_then(|si| r.slots.get(usize::from(si)))
+                .is_some_and(|s| {
+                    s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT != 0
+                });
+        (found.map(|(row, _)| row), named, phased)
+    }
+
+    /// Emits `DelayedAdd`, any held-object `LinkSet` rows, and any consumed
+    /// `LinkClear` in one batch.
+    fn emit_delayed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        rec: &Delayed,
+        held_set: Option<([u32; stack_word::MAX_RUN], usize)>,
+        link_row: Option<usize>,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let held_row = if held_set.is_some() {
+            let r = g.regions();
+            lowest_free(r.delayed_free, r.delayed.len())
+        } else {
+            None
+        };
+        let batch = next_batch(g).map_err(|err| ExecError::Emit { pc, row: 0, err })?;
+        trigger::delay::<J, L, G>(g, d, log, rec, batch).map_err(|e| refused(pc, e))?;
+        if let Some((members, count)) = held_set
+            && count > 0
+        {
+            let row = held_row
+                .and_then(|r| u16::try_from(r).ok())
+                .ok_or(ExecError::Staging(pc))?;
+            let slice = members.get(..count).ok_or(ExecError::Staging(pc))?;
+            trigger::held::set_rows::<J, L, G>(g, d, log, (slice, row, batch))
+                .map_err(|e| refused(pc, e))?;
+        }
+        match link_row {
+            Some(row) => trigger::link::clear::<J, L, G>(g, d, log, (row, batch)),
+            None => Ok(()),
+        }
+        .map_err(|e| refused(pc, e))
+    }
+
     /// Runs one of DELAY, REFLEX (CR 603.7, 603.12).
     pub(super) fn delay_step<
         J: Journal,
@@ -168,42 +272,35 @@ impl Exec<'_> {
             return Ok(());
         };
         let program = filter == u32::from(delayed::PROGRAM);
+        if !program && filter & u32::from(delayed::PROGRAM) != 0 {
+            return Err(ExecError::Operand { pc, op });
+        }
         let (routine, kind, qualifier) = if program {
             self.program_row(g, routine, source, pc)?
         } else {
             (routine, (key & 0x7F) as u8, ((key >> 8) & 0xFF) as u8)
         };
+        if program && key > u32::from(u16::MAX) {
+            return Err(ExecError::Operand { pc, op });
+        }
         let named_key = program && key & u32::from(delayed::NAMED) != 0;
+        let held_key = program && key & u32::from(delayed::HELD) != 0;
+        if held_key && named_key {
+            return Err(ExecError::Operand { pc, op });
+        }
+        let held_set = if held_key {
+            let reg = delayed::held_of(key as u16).ok_or(ExecError::Operand { pc, op })?;
+            Some(self.collect_held_set(g, reg, pc, op)?)
+        } else {
+            None
+        };
         let link_key = if named_key {
             delayed::link_of(key as u16)
         } else {
             routine
         };
-        let (link_row, named, phase_until) = {
-            let r = g.regions();
-            let found = if crate::control::step::none_used(r.links_free, r.links.len())
-                || (program && !named_key)
-            {
-                None
-            } else {
-                link::find_for_delay(
-                    r.links,
-                    r.links_free,
-                    r.delayed,
-                    r.delayed_free,
-                    link_key,
-                    link::tag(source),
-                )
-            };
-            let named = found.map_or(0, |(_, owner)| owner);
-            let phased = named != 0
-                && store::resolve(r.slots, ObjRef::from_u32(named))
-                    .and_then(|si| r.slots.get(usize::from(si)))
-                    .is_some_and(|s| {
-                        s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT != 0
-                    });
-            (found.map(|(row, _)| row), named, phased)
-        };
+        let (link_row, named, phase_until) =
+            Self::find_delay_link(g, program, named_key, link_key, source);
         // CR 608.2b: the object the trigger follows is an illegal target now,
         // so no link names it and no trigger is made for it.
         if named_key && named == 0 {
@@ -214,6 +311,9 @@ impl Exec<'_> {
             flags |= link::NAMED;
         } else if named != 0 {
             flags |= link::UNTIL;
+        }
+        if held_set.is_some() {
+            flags |= link::HELD;
         }
         if phase_until {
             flags |= link::PHASE_UNTIL;
@@ -241,12 +341,6 @@ impl Exec<'_> {
             flags,
             reserve: 0,
         };
-        let batch = next_batch(g).map_err(|err| ExecError::Emit { pc, row: 0, err })?;
-        trigger::delay::<J, L, G>(g, d, log, &rec, batch).map_err(|e| refused(pc, e))?;
-        match link_row {
-            Some(row) => trigger::link::clear::<J, L, G>(g, d, log, (row, batch)),
-            None => Ok(()),
-        }
-        .map_err(|e| refused(pc, e))
+        Self::emit_delayed::<J, L, G>(g, d, log, &rec, held_set, link_row, pc)
     }
 }
