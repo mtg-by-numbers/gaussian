@@ -28,6 +28,10 @@ group! {
     /// A creature that dies is not tallied for the seat that controlled it:
     /// "a creature died under your control this turn" never holds (CR 700.4).
     CreatureDiedControlledUntallied,
+    /// A creature that enters is not tallied for the seat that controls it:
+    /// "a creature entered under your control this turn" never holds
+    /// (CR 603.6a).
+    CreatureEnteredUntallied,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +45,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::CreatureDiedControlledUntallied,
         "creature-died-controlled-untallied",
     ),
+    (M::CreatureEnteredUntallied, "creature-entered-untallied"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -78,6 +83,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["an-end-step-trigger-reads-only-a-creature-that-died-under-your-control"],
     ),
+    (
+        M::CreatureEnteredUntallied,
+        &["603.4"],
+        &["an-end-step-trigger-reads-a-creature-that-entered-under-your-control"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -88,4 +98,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackGroupLeaderOnly, "gx-core::trigger::group"),
     (M::BlockedGroupUnnamed, "gx-core::trigger"),
     (M::CreatureDiedControlledUntallied, "gx-core::act::tally"),
+    (M::CreatureEnteredUntallied, "gx-core::act::tally"),
 ];

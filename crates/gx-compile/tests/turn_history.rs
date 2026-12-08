@@ -127,6 +127,20 @@ fn a_death_under_your_control_reads_the_controllers_tally() {
     assert_eq!(row, spell::turn_history(id, gxcmp::GE, 1));
 }
 
+/// CR 603.6a: "a creature entered under your control this turn" reads the
+/// controller's own creature-entered tally, as a branch and as a row.
+#[test]
+fn an_entry_under_your_control_reads_the_controllers_tally() {
+    let st = Subtypes::default();
+    let e = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreatureEntered);
+    let k = Cond::Compare(Value::Expr(Box::new(e)), Cmp::Ge, Value::Fixed(1));
+    let id = tally::CREATURE_ENTERED;
+    let c = compile(&branch(k.clone()), &st).expect("compiles");
+    assert!(reads(&c, id), "{:?}", c.ops);
+    let row = trigger_cond(&intervening(k), &st).expect("row");
+    assert_eq!(row, spell::turn_history(id, gxcmp::GE, 1));
+}
+
 /// CR 119.3, 102.2, 800.4a: "an opponent lost life this turn" as an
 /// intervening "if" is the row over the opponents still in the game.
 #[test]

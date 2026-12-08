@@ -53,6 +53,10 @@ pub enum History {
     /// put into a graveyard from the battlefield while the player controlled
     /// them (CR 700.4: "a creature died under your control this turn").
     CreatureDiedControlled,
+    /// Creatures that entered the battlefield under the player's control this
+    /// turn, one each (CR 603.6a, 110.1: "a creature entered the battlefield
+    /// under your control this turn").
+    CreatureEntered,
 }
 
 /// A number computed from other numbers (CR 107.1).

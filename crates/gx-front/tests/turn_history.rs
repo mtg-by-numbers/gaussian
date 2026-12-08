@@ -277,6 +277,32 @@ fn a_death_under_your_control_lowers_to_the_controllers_tally() {
     }
 }
 
+/// CR 603.6a, 110.1: "a creature entered the battlefield under your control
+/// this turn" is the controller's own creature-entered tally; another zone,
+/// type or controller refuses.
+#[test]
+fn a_creature_entering_under_your_control_lowers_to_the_controllers_tally() {
+    let base = r#"{"args":{"event":{"ZoneChange":{"from":null,"objects":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"to":"Battlefield"}},"measure":"Occurrences","window":"ThisTurn"},"kind":"EventHistory"}"#;
+    let lower = |s: &str| {
+        let v = json::parse(s.as_bytes()).expect("parses");
+        lower::filter::number(&v)
+    };
+    let want = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreatureEntered);
+    assert_eq!(lower(base), Ok(Num::Expr(Box::new(want))));
+    for (from, to) in [
+        (r#""AbilityController""#, r#""EventSubject""#),
+        (r#""Creature""#, r#""Artifact""#),
+        (r#""from":null"#, r#""from":"Graveyard""#),
+        (r#""Battlefield""#, r#""Graveyard""#),
+    ] {
+        assert!(base.contains(from), "{from}");
+        assert!(
+            lower(&base.replacen(from, to, 1)).is_err(),
+            "{to} must refuse"
+        );
+    }
+}
+
 /// CR 102.1, 102.3, 603.2 (Oracle ids 916cb70f, 52f1b5a4): "during an
 /// opponent's turn" is the controller not being the active player, and
 /// "during each of your turns" the controller being it, both event facts.
