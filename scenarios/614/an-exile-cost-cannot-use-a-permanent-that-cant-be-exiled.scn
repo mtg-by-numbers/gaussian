@@ -1,0 +1,30 @@
+# "If an event can't happen, a player can't choose to pay a cost that
+# includes that event" (CR 614.17b). Exiling a permanent as a cost is an
+# exile event; under "cards can't be exiled" the only creature is no candidate
+# for the cost, so the ability is not offered; once the effect is gone it is.
+scenario an-exile-cost-cannot-use-a-permanent-that-cant-be-exiled
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag activate cost exile replace
+def "Void Ferryman" artifact activated {0} "GAIN_LIFE ctx.controller, #3; RET" cost move-to-exile 1 "creature"
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Stub Cant Exile" as @guard
+card p1 battlefield "Void Ferryman" as @ferry
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @ferry
+
+[actions]
+p1 op DESTROY @guard
+
+[expect]
+offered activate @ferry

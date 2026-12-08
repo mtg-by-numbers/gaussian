@@ -8,6 +8,7 @@
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -90,6 +91,11 @@ pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     {
         return false;
     }
+    // CR 614.17b: an exile cost whose exile can't happen is no cost to pay with
+    // this object. Engine point: such a cost is still payable.
+    if exiles(l.kind) && cant_exile(cx, si) && !gx_state::mutant::on("cant-exile-cost-payable") {
+        return false;
+    }
     let v = cx.d.view();
     let Some(e) = gx_view::chars::get(&v, si) else {
         return false;
@@ -127,6 +133,26 @@ pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
     pf::test(&l.filter, &c, &fx)
+}
+
+/// Whether leg kind `k` pays by exiling the chosen object (CR 406.2).
+const fn exiles(k: u8) -> bool {
+    matches!(
+        k,
+        leg::MOVE_EXILE | spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_FROM_HAND
+    )
+}
+
+/// Whether a `class::CANT` replacement drops the exile of the object in `si`
+/// (CR 614.17b, 614.17c): the zone move [`super::moved::pay`] would emit.
+fn cant_exile<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+) -> bool {
+    let to = zone::pack_dest(zone::exile(cx.g.regions().n), zone::Pos::Top);
+    tap::cant_event(cx, si, EventKind::ZoneMove, |b, o| {
+        Event::zone_move(b, o, to, zone::Cause::Exile)
+    })
 }
 
 /// The slots of the zone leg `l` draws from for `seat`, as a bit set: the
