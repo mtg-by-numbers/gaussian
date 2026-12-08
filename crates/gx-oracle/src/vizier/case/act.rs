@@ -92,15 +92,21 @@ impl Reader<'_> {
                     Tok::Int(_),
                     Tok::Sym("="),
                     v,
-                ] if f == "for" && c == "choice" => {
-                    let value = match v {
-                        Tok::Group('[', l) if l.len() == 1 => self.target(l)?,
-                        v => self
-                            .target(std::slice::from_ref(v))
-                            .map_err(|_| uns("action:choose-value", s))?,
-                    };
-                    Act::Choose { by, value }
-                }
+                ] if f == "for" && c == "choice" => match v {
+                    Tok::Group('[', l) if l.len() == 1 => Act::Choose {
+                        by,
+                        value: self.target(l)?,
+                    },
+                    Tok::Int(n) => Act::ChooseNumber { by, n: *n },
+                    v => match (self.target(std::slice::from_ref(v)), v) {
+                        (Ok(value), _) => Act::Choose { by, value },
+                        (Err(_), Tok::Word(w)) => Act::ChooseWord {
+                            by,
+                            word: w.clone(),
+                        },
+                        (Err(_), _) => return Err(uns("action:choose-value", s)),
+                    },
+                },
                 _ => return Err(uns("action:choose-form", s)),
             },
             Some(
