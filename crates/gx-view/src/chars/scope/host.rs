@@ -1,0 +1,54 @@
+//! `gx-view::chars::scope::host`: the `HOST_MATCHES` static condition, "as
+//! long as enchanted creature is red" (CR 611.3a, 303.4, 301.5), decided in
+//! the layer walk.
+//!
+//! The host is read from its walk entry as the layers stand when the gated
+//! entry is applied (CR 613.6). `gx-compile` serves the filter only for a
+//! static whose parts all apply in layer 6 or later and only for a filter that
+//! reads types, subtypes, colours or the controller, which are final by then,
+//! so the test never reads a characteristic the gated static writes (CR
+//! 613.1, 613.8: the loop `ControlsWhere` avoids the same way).
+//!
+//! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Static
+//! conditions").
+
+use crate::chars::{Walk, printed_face};
+use gx_state::store::d06_layers::CeEntry;
+
+impl Walk<'_, '_> {
+    /// Whether the `HOST_MATCHES` condition of entry `e`, whose effect is
+    /// controlled by `ctl`, holds: the object its source is attached to still
+    /// resolves (CR 400.7) and passes the static's filter against the walk as
+    /// it stands. With no host, or a row that carries no filter, it never
+    /// holds.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn host_matches(&self, e: &CeEntry, ctl: u8) -> bool {
+        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+            return false;
+        };
+        let Some(host) = self.f.resolve(slot.attached) else {
+            return false;
+        };
+        let Some(w) = self.walk.get(host) else {
+            return false;
+        };
+        // Engine point: the host is not tested, any host passes.
+        if gx_state::mutant::on("static-host-filter-ignored") {
+            return true;
+        }
+        let face = printed_face(self.prog, slot.card, slot.face);
+        let idx = (e.reserve >> 8) as u8;
+        let Some(g) = self.prog.static_cond_filter(slot.card, face, idx) else {
+            return false;
+        };
+        let cx = super::Cx {
+            f: self.f,
+            prog: self.prog,
+            words: self.words,
+            stride: self.stride,
+            chosen: &self.chosen_memo,
+        };
+        cx.program_filter(g, e, w, ctl, host)
+    }
+}

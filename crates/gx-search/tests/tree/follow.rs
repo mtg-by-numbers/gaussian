@@ -39,7 +39,7 @@ const CANDIDATES: u8 = 3;
 
 /// (t) An outcome carries the plan its chosen edge stands for.
 #[test]
-fn a_chosen_plan_is_in_the_outcome() {
+fn a_chosen_plan_is_in_the_outcome_shard_f() {
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;

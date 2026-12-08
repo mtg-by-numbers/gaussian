@@ -16,6 +16,8 @@
 //! | `SOURCE_ATTACKING` | its own source's `status` attacking bit | slot facet `COMBAT` on such a slot |
 //! | `HOST_CONTROLLER_MONARCH`, `HOST_CONTROLLER_NOT_MONARCH` | decided in the layer walk (`chars::Walk::host_monarch`), not here: the source's `attached` link; the host slot's incarnation and zone (whether the link resolves); the host's controller after layer 2 in the walk; that seat's `designations` | slot facets `ATTACH`, `ZONE` and `CONTROLLER`, and facet `DESIGNATION`: all in `ce`'s stamp ([`super::SLOT_INPUTS`]), so the write makes `ce` stale and its quiet test decides, from the dirty slots and the recorded monarch seats |
 //!
+//! | `HOST_MATCHES` | decided in the layer walk (`chars::Walk::host_matches`), not here: the source's `attached` link, the host's walk entry (types, subtypes, colours, controller) after layers 4 to 6, and the filter `Program::static_cond_filter` serves | `ATTACH`, `ZONE`, `PHASING`, `CONTROLLER`, `CHARS_BASE` and `CE` of any slot (`derive::dynamic::reads`), which move `ce`'s stamp or `chars`' own |
+//!
 //! Neither status bit is in `ce`'s stamp, which is why a pull tests them
 //! itself (`derive::dynamic::dirty`).
 
@@ -89,6 +91,7 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
         | static_cond::LIFE_OVER_START
         | static_cond::YARD_AT_LEAST
         | static_cond::LINKED_CREATURE_CARD
+        | static_cond::HOST_MATCHES
         | static_cond::TURN_HISTORY => u16::from(code) | (u16::from(idx) << 8),
         _ => 0,
     }
@@ -133,6 +136,7 @@ pub(super) fn dynamic_holds(
         | static_cond::HOST_CONTROLLER_NOT_MONARCH
         | static_cond::YARD_AT_LEAST
         | static_cond::LINKED_CREATURE_CARD
+        | static_cond::HOST_MATCHES
         | static_cond::TURN_HISTORY => true,
         // `UNLESS_OTHER_POWER`: combat checks it when a creature is declared
         // (CR 508.1c, 509.1b, 613.4c), so the static is never an entry and its

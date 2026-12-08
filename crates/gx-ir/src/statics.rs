@@ -104,6 +104,12 @@ pub enum StaticCond {
     /// entered the battlefield under your control this turn", celebration;
     /// CR 611.3a, 500.4, 110.1): read from the seat's tally row at each walk.
     TurnHistory(History, u8),
+    // #2736 slice 1: a condition on the attached object.
+    /// Applies only while the object the static's source is attached to
+    /// passes the filter ("as long as enchanted creature is red", "as long as
+    /// equipped creature is legendary"; CR 611.3a, 303.4, 301.5): never holds
+    /// with no host. The filter reads characteristics only.
+    HostMatches(Box<Filter>),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

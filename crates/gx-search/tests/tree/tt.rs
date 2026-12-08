@@ -136,7 +136,7 @@ fn tt_off_is_main() {
 /// (o) With the switch on, transpositions are linked and the backup still adds
 /// up.
 #[test]
-fn tt_on_links_transpositions() {
+fn tt_on_links_transpositions_shard_d() {
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
@@ -231,7 +231,7 @@ fn key_ignores_the_redeal() {
 /// (o) A position the path already holds ends the simulation there
 /// (`tt_cycles`), and that simulation is still scored and backed up.
 #[test]
-fn a_repeated_position_on_the_path_ends_the_simulation() {
+fn a_repeated_position_on_the_path_ends_the_simulation_shard_e() {
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;

@@ -176,6 +176,7 @@ fn has_dynamic(d: &Def) -> bool {
         && w.life_statics.is_empty()
         && w.start_life_statics.is_empty()
         && w.host_monarch_statics.is_empty()
+        && w.host_colour_statics.is_empty()
         && w.linked_statics.is_empty())
 }
 
@@ -263,6 +264,7 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
         };
         (idx, (code, (0, 0)))
     });
+    host_colours(d, off, row);
     // CR 607.2a: the link number is the condition's argument.
     let linked = w
         .linked_statics
@@ -275,6 +277,35 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
         ) {
             *cell = code;
             *arg = a;
+        }
+    }
+}
+
+/// `while-host-colour`: the `HOST_MATCHES` code, with the filter "the
+/// signature has the colour" beside it (CR 611.3a, 303.4, 105.1).
+fn host_colours(d: &Def, off: usize, row: &mut Row) {
+    let w = &d.cr2_status;
+    if w.host_colour_statics.is_empty() {
+        return;
+    }
+    row.static_filters.resize(row.static_conds.len(), None);
+    for &(idx, bits) in &w.host_colour_statics {
+        let lit = u128::from(bits) << gx_prog::filter::sig::COLOURS;
+        let mut f = gx_prog::filter::Filter::ANY;
+        if let Some(cl) = f.clauses.first_mut() {
+            *cl = gx_prog::filter::Clause {
+                mask: lit,
+                want: lit,
+                patch: gx_prog::filter::patch::NONE,
+            };
+            f.n = 1;
+        }
+        if let (Some(cell), Some(slot)) = (
+            row.static_conds.get_mut(off + idx),
+            row.static_filters.get_mut(off + idx),
+        ) {
+            *cell = static_cond::HOST_MATCHES;
+            *slot = Some(f.with_reads());
         }
     }
 }

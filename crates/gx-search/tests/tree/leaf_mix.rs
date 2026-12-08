@@ -97,7 +97,7 @@ fn check_at(g: &St, d: &Dv, program: &dyn Program, at: &str) {
 /// (u) The default evaluator is the played leaf, and a written row is its
 /// leaf, at every position here.
 #[test]
-fn the_evaluator_is_the_played_leaf() {
+fn the_evaluator_is_the_played_leaf_shard_e() {
     let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
@@ -159,7 +159,7 @@ fn the_evaluator_is_the_played_leaf() {
 /// (u) A search under `Leaf::Mix` is the search under `Leaf::Played`, and its
 /// outcome does not move with what the searching seat cannot see.
 #[test]
-fn a_mix_search_is_the_played_search() {
+fn a_mix_search_is_the_played_search_shard_f() {
     let _g = super::GATE.write().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;

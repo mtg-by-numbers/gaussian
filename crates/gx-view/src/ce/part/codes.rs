@@ -165,6 +165,11 @@ pub mod static_cond {
     /// least `n` (CR 611.3a, 500.4): kept with `FULL_WALK` and decided by
     /// `chars::Walk::cond_holds`; a seat's tally facets moving walk it again.
     pub const TURN_HISTORY: u8 = 16;
+    /// Applies only while the object the static's source is attached to passes
+    /// the static's filter (`Program::static_cond_filter`, CR 611.3a, 303.4):
+    /// kept with `FULL_WALK` and decided by `chars::Walk::cond_holds` against
+    /// the host's walk entry as the layers stand; with no host it never holds.
+    pub const HOST_MATCHES: u8 = 17;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
     /// it but is not dynamic: its result never changes during a layer build.

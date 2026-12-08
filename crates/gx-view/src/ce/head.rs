@@ -133,6 +133,11 @@ pub mod dyn_code {
     /// seat facets `TALLY`, `LIFE_TALLY`, `DRAW_TALLY`, `CAST_TALLY` and
     /// `HISTORY` write.
     pub const TURN_HISTORY: u16 = 1 << 11;
+    /// `static_cond::HOST_MATCHES`: reads the host's characteristics (slot
+    /// facets `CHARS_BASE`, `CE`, `ZONE`, `PHASING`, `CONTROLLER`) and the
+    /// source's attach link (`ATTACH`), so a pull rebuilds only when one of
+    /// them moved.
+    pub const HOST_CHARS: u16 = 1 << 12;
 
     /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
     #[inline]
@@ -151,6 +156,7 @@ pub mod dyn_code {
             static_cond::YARD_AT_LEAST => YARD_AT_LEAST,
             static_cond::LINKED_CREATURE_CARD => LINKED_CREATURE_CARD,
             static_cond::TURN_HISTORY => TURN_HISTORY,
+            static_cond::HOST_MATCHES => HOST_CHARS,
             static_cond::UNLESS_OTHER_POWER => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,

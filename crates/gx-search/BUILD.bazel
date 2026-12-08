@@ -58,8 +58,9 @@ gx_tests(
     census_data = ["playout", "fair", "sim", "tree", "tree_opts", "dup_rollouts", "held_worlds"],
     heavy = ["tree", "dup_rollouts", "held_worlds"],
     # The gap stop's 100/400-sim sweep is most of `tree`'s time: one seed a
-    # shard (`tree_a`..`tree_c`), the rest of `tree` in `tree`.
-    shards = {"tree": ["a", "b", "c"]},
+    # shard (`tree_a`..`tree_c`). The next slowest tests are dealt over
+    # `tree_d`..`tree_f` (a `*_shard_<letter>` name); the rest stays in `tree`.
+    shards = {"tree": ["a", "b", "c", "d", "e", "f"]},
     oracle = ORACLE,
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",
