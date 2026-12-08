@@ -310,7 +310,7 @@ record itself must stay whole to replay.
 |---|---|---|
 | seat view and redaction in the core | spectators and history must use the one visibility rule, not the server's copy of it | built: `gx-view::seat_view` redacts slots and links, `gx-blob::redact` redacts a blob per seat |
 | game creation over the wire | a game from deck lists needs a program holding their cards | built over the whole release's program ([`real.rs`](../../crates/gx-server/src/real.rs)); a program linked per game waits on `gx-compile::link` |
-| formats beyond four seats | the session is typed to `store::n4` | `n8` layout exists ([`store.rs`](../../crates/gx-state/src/store.rs)) |
+| formats beyond four seats | the session is typed to `store::n4` | `n8` layout exists ([`store.rs`](../../crates/gx-state/src/store.rs)); planned (D30): the session takes the play layout, two seats under the two-seat build |
 | a WebSocket or binary transport | `deny.toml` allows no crate for it | a bridge process avoids it |
 | leaving the game through a session | concession and timeouts | concession built; the engine withdraws every decision of a left seat, the session answers none for it |
 | shortcuts proposed by a client | CR 733.2 runs | designed as `apply_run` in 04, not built |

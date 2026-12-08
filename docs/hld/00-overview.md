@@ -98,6 +98,7 @@ not listed here does not exist.
 | | `event` | event kinds, write-sets, `emit`, event batches | `event` |
 | | `journal` | `NoJournal`, `Undo`, `Full`; the undo mark and mark buffer | `event` |
 | | `fork` | the live-bytes fork of every store and `derived` region | `table` |
+| | `play` | **planned** (D30): the play layout, the one layout the crates outside the core name (`n4`, or `n2` under the two-seat build) | `table` |
 | | `facts` | the registry of the facts word and seat facts: fields, carry mask, designation ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `rng` | `ChanceSource`: `Rng` live, `Tape` scripted, `Search`; `Chance` events | `event`, `op` |
 | | `scratch` | the per-thread `Scratch` layout (walk, solver, staging) | `table` |
@@ -155,7 +156,7 @@ not listed here does not exist.
 | `gx-train` | `layer`, `param`, `quant`, `input`, `net`, `optim`, `batch`, `export`, `init`, `corpus`, `fit` | the native trainer: `mlp/1`'s float twin, its optimiser and batch step, export to a `gxnet/2` file the model kit accepts, and fit from a `gxtrain/1` corpus | `check` |
 | `gx-oracle` | `canon`, `trace` | the canonical decision vocabulary and the parity trace that every cross-engine run compares ([12](12-state-blob.md#cross-engine-parity), [26](26-policies.md)) | `check` |
 | | `vizier` | the compliance corpus's adapter protocol, version 2: reading a language-5 case, the batch frames, the version-1 observation, refusals by kind; no engine ([compliance](../compliance.md)) | `check` |
-| `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); a native bot seat (`native-<baseline>`) answered in process from the seat view through `gx_policy::answer`; a hosted search seat (`search[k=v;...]`) whose tree walks with `hbot` and the program's card facts (D26) | `decision` |
+| `gx-server` | `session` | four-seat sessions (two-seat under the two-seat build, D30, planned), seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); a native bot seat (`native-<baseline>`) answered in process from the seat view through `gx_policy::answer`; a hosted search seat (`search[k=v;...]`) whose tree walks with `hbot` and the program's card facts (D26) | `decision` |
 | | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |
 | | `form` | proposed, not built: the codec from a decision contract answer to core steps under one undo mark, with refusal reasons ([27](27-decision-api.md)) | `decision` |
 | | `view` | what one seat is sent: visibility, the seat view, events, options | `view` |
@@ -202,7 +203,7 @@ recomputed from nothing and compared.
 A game is a shared program plus two flat, pointer-free `Copy` buffers. The
 store holds only rules state; `derived` holds everything computed from it.
 `Scratch` is working memory owned by the caller of `step()`, outside both
-([D2](00-decisions.md)). `N` is a const seat count up to 8.
+([D2](00-decisions.md)). `N` is a const seat count, 2, 4 or 8, one layout each; the two-seat build plays the two-seat layout ([D30](00-decisions.md)).
 The four-seat store ceiling is 128 KB ([D17](00-decisions.md)); regions, the slot
 record and the byte ledger, with every total, are in [store, identity and zones](01-store-identity-zones.md#data).
 
