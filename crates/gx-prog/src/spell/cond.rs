@@ -1,0 +1,137 @@
+//! `gx-prog::spell::cond`: the [`Cond`](super::Cond) kinds of a trigger's
+//! intervening "if" (CR 603.4).
+
+/// No condition.
+pub const NONE: u8 = 0;
+/// The number of battlefield objects passing the filter, compared with the value.
+pub const COUNT: u8 = 1;
+/// The source passes the filter.
+pub const SOURCE: u8 = 2;
+/// The source is on the battlefield under the controller's control and has
+/// the Ring-bearer designation (CR 701.54e).
+pub const RING_BEARER: u8 = 3;
+/// The object the source is attached to now passes the filter (CR 301.5, 303.4).
+pub const ATTACHED: u8 = 4;
+/// The source is on the battlefield under the controller's control and its
+/// echo is due for that controller (CR 702.30a, 603.4).
+pub const ECHO: u8 = 5;
+/// The source is a live object whose spell was kicked at least once (CR
+/// 702.33d); with a non-zero [`super::Cond::value`], kicked with a kicker
+/// cost whose kick bit (`casting::kick::bit`) is in that mask (CR 702.33f).
+/// A non-zero [`super::Cond::cmp`] negates the test ("if it wasn't
+/// kicked", CR 603.4).
+pub const KICKED: u8 = 6;
+/// The source's spell had its gift promised (CR 702.174b, 603.4).
+pub const GIFT_PROMISED: u8 = 7;
+/// Some opponent of the controller still in the game has more life than
+/// the controller (CR 603.4, 119.1).
+pub const OPP_MORE_LIFE: u8 = 8;
+/// Some opponent still in the game has more objects passing the filter
+/// than the controller, each count read with that seat as the filter's
+/// "you" (CR 603.4).
+pub const OPP_MORE_COUNT: u8 = 9;
+/// The controller controls an object passing the filter whose property
+/// (`value`, a `filter::prop` code: power, toughness or mana value) is the
+/// greatest among all objects passing it, ties included (CR 603.4, 202.3).
+pub const HIGHEST_OF: u8 = 10;
+/// The total power of the battlefield objects passing the filter compares
+/// by `cmp` with `value` (CR 603.4, 208.1): "creatures you control have
+/// total power 8 or greater".
+pub const SUM_POWER_AT_LEAST: u8 = 11;
+/// The controller's this-turn tally (the filter slot's id) equals `value`
+/// after the event (first and nth each turn, CR 603.2); see [`tally_nth`].
+pub const TALLY_NTH: u8 = 12;
+/// The object the event names had a counter as it last existed (CR 603.10a,
+/// 603.4): tested when the event occurs, on a look-back event ([`On::moves_subject`]).
+pub const SUBJECT_HAD_COUNTERS: u8 = 13;
+/// The number of counters of one kind on the object the event names, as
+/// it last existed, compares by `cmp` with a threshold (CR 603.10a,
+/// 603.4, 122.1): `value` packs the counter-pool id in its high byte and
+/// the threshold in its low byte. Tested when the event occurs, on a
+/// look-back event ([`On::moves_subject`]); last-known information never
+/// changes, so it is not tested again on resolution.
+pub const SUBJECT_COUNTERS: u8 = 26;
+/// The controller's life total compares by `cmp` with `value` (CR 119.1, 603.4).
+pub const LIFE: u8 = 14;
+/// The life total of the seat the event names ("that player") compares by
+/// `cmp` with `value` (CR 119.1, 603.4).
+pub const EVENT_LIFE: u8 = 15;
+/// The number of the controller's opponents still in the game (CR 102.2,
+/// 102.3, 800.4a), compared with the value: "unless you have two or more
+/// opponents".
+pub const OPPONENTS: u8 = 16;
+/// Like [`COUNT`], with the seat the event names ("that player"; a step
+/// names the active seat) as the filter's "you" (CR 603.4): "if that
+/// player has two or fewer cards in hand".
+pub const EVENT_COUNT: u8 = 17;
+/// The source's word choice as it entered is `value` (CR 607.2m, 614.12b,
+/// 607.2f), tested when the event occurs and never at resolution (CR 603.4).
+pub const CHOSEN_WORD: u8 = 18;
+/// The event's own count (`c`) compares by `cmp` with `value` (CR 509.3e: the
+/// number of creatures blocking the attacker), tested when the event occurs;
+/// at resolution the count rides in `ctx.event_n`.
+pub const EVENT_N: u8 = 19;
+/// The current step is `value` (a `gx-core::control::step::id`, CR
+/// 500.1), tested when the event occurs and never at resolution (CR
+/// 603.4): "when this enters during the declare attackers step". Unused
+/// until M1Z-8; the trigger path reads it as false until then.
+pub const STEP: u8 = 20;
+/// The controller holds the monarch designation (CR 726.2, 603.4): "if
+/// you're the monarch", tested when the event occurs; the routine tests
+/// it again on resolution with a `GET` of `filter::prop::MONARCH`.
+pub const MONARCH: u8 = 21;
+/// A this-turn tally (the id in the filter slot, as [`TALLY_NTH`] carries
+/// it; with [`super::tally::EVERY_SEAT`] summed over every seat, else the
+/// controller's) compares by `cmp` with `value` (CR 603.4, 500.4): "if a
+/// creature died this turn"; build it with [`super::turn_history`].
+pub const TURN_HISTORY: u8 = 22;
+/// The controller declared an attacker this turn (CR 508.1, 508.4, 603.4:
+/// "if you attacked this turn"), tested when the event occurs; with a
+/// `value` of 0 the test is inverted ("if you didn't attack this turn").
+/// The routine tests it again on resolution with a `GET` of
+/// `filter::prop::ATTACKED_THIS_TURN`.
+pub const ATTACKED_THIS_TURN: u8 = 23;
+/// Whose turn it is when the event occurs (CR 102.1, 603.4): `value` bit 0
+/// is "is / is not"; bit 1 clear compares the controller (1 / 0), and bit 1
+/// set compares the event's seat ("that player", CR 603.2: 3 / 2).
+pub const ACTIVE: u8 = 24;
+/// The stack object the event names (a cast spell, CR 601.2i) has at
+/// least one target object passing the filter (CR 115.9b, 603.2): "a
+/// spell that targets this creature", tested when the event occurs and
+/// never at resolution. A player target never passes.
+pub const SPELL_TARGETS: u8 = 25;
+/// The source's spell, or the permanent it became, was cast for its
+/// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
+/// 702.74a, 603.4).
+pub const ALT_PAID: u8 = 27;
+/// Some one of the two member conditions of the row holds (CR 603.4):
+/// "if A or B". The members sit beside the row
+/// (`gx_view::ce::part::Program::trigger_cond_members`); a member of kind
+/// [`NONE`] is no member and never holds.
+pub const ANY_OF: u8 = 28;
+/// Both member conditions of the row hold (CR 603.4): "if A and B"; a
+/// member of kind [`NONE`] is no member and holds.
+pub const ALL_OF: u8 = 29;
+/// The source's renowned designation (0 or 1) compares by `cmp` with
+/// `value` (CR 702.112a, 603.4): "if it isn't renowned" is `EQ 0`.
+pub const RENOWNED: u8 = 30;
+/// The seat the event names ("that player") has `cmp` of the controller's
+/// own count of objects passing the filter (CR 603.4, 603.2): "if that
+/// player controls more creatures than you". The filter carries "you";
+/// it is read once with the event's seat as "you" and once with the
+/// controller, and the two counts compare (the event's count `cmp` the
+/// controller's).
+pub const COUNT_VS_EVENT: u8 = 31;
+/// As [`COUNT_VS_EVENT`] with the source's defending player (CR 506.2) in
+/// the event's place: "if defending player controls more lands than you".
+/// It holds only while the source attacks a player's side.
+pub const COUNT_VS_DEFENDING: u8 = 32;
+/// The objects passing the filter (counted as for [`COUNT`]) compare by
+/// `cmp` with the number of counters of kind `value` (a counter id) on
+/// the source (CR 603.4, 122.1): "if the number of attacking creatures is
+/// greater than the number of quest counters on it".
+pub const COUNT_VS_COUNTERS: u8 = 33;
+/// The source's defending player (CR 506.2) has the most life of the
+/// players still in the game, or is tied for it (CR 702.105a, 119.1). It
+/// holds only while the source attacks a player's side.
+pub const DEFENDER_MOST_LIFE: u8 = 34;
