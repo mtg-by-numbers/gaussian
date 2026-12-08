@@ -37,7 +37,7 @@
 //! one mark read per granter that carries one, and none when no face does.
 
 use gx_prog::enter::Grant;
-use gx_prog::filter::Subtypes;
+use gx_prog::filter::{ObjectSubtypes, object_subtypes};
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, status};
@@ -85,7 +85,10 @@ pub(crate) struct Entering {
     /// Card types.
     types: u16,
     /// Subtype ids (empty cells 0).
-    subtypes: Subtypes,
+    subtypes: ObjectSubtypes,
+    /// Whether `types`/`subtypes` are the printed face's, so continuous effects
+    /// may still change them ([`Entering::project`]); false face down.
+    printed: bool,
     /// Whether the face has changeling (CR 702.73a): every creature type.
     changeling: bool,
     /// The seat that will control it.
@@ -103,12 +106,27 @@ impl Entering {
         self.ctl
     }
 
+    /// Whether it enters as its printed face, which continuous effects can
+    /// still change (CR 614.12, 701.7b); a face-down object has no subtypes.
+    pub(crate) const fn is_printed(&self) -> bool {
+        self.printed
+    }
+
+    /// Takes the characteristics `p` the entering object has after the
+    /// battlefield's continuous effects (CR 614.12, 701.7b, 613.1d).
+    pub(super) fn project(&mut self, p: super::remove_all::Projected) {
+        self.types = p.types;
+        self.subtypes = p.subtypes;
+        self.changeling = p.changeling;
+    }
+
     /// Face-down profile `profile` under `ctl` (CR 708.2a, 701.58a): a 2/2
     /// creature with no subtypes and no abilities, changeling included.
     fn face_down(prog: &dyn Program, profile: u8, ctl: u8) -> Self {
         Self {
             types: prog.face_down(profile).types,
-            subtypes: [0; 4],
+            subtypes: [0; 8],
+            printed: false,
             changeling: false,
             ctl,
         }
@@ -119,7 +137,8 @@ impl Entering {
         let printed = prog.face(card, face);
         Self {
             types: printed.types,
-            subtypes: prog.subtypes(card, face),
+            subtypes: object_subtypes(prog.subtypes(card, face)),
+            printed: true,
             changeling: printed.keywords & kw::CHANGELING != 0,
             ctl,
         }

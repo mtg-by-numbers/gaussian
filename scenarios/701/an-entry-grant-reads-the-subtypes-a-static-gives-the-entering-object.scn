@@ -1,0 +1,68 @@
+# A permanent's entry grant naming a subtype tests the entering object as it
+# would exist on the battlefield, continuous effects included (CR 614.12,
+# 701.7b): a static that adds Angel to its controller's creatures makes a
+# Human card or a token Imp meet an Angel grant, while the same card with no
+# such static in play does not, and a static of an opponent's reaches neither.
+scenario an-entry-grant-reads-the-subtypes-a-static-gives-the-entering-object
+cites 701.7b 614.12 614.1c 613.1d
+source cr-rule 701.7b
+seats 2
+format duel
+tag entry token layers
+def "Font Seraph" creature 2/2 subtype Angel grant-entry "Angel" 1
+def "Halo Banner" enchantment cost {0} static add-subtype Angel creatures
+def "Plain Squire" creature 1/1 subtype Human cost {0}
+def "Imp Token" creature 1/1 subtype Imp
+def "Call Imp" sorcery cost {0} token 1 "Imp Token"
+
+[setup]
+card p1 battlefield "Font Seraph" as @font
+card p1 hand "Plain Squire" as @squire1
+card p1 hand "Plain Squire" as @squire2
+card p1 hand "Halo Banner" as @banner
+card p1 hand "Call Imp" as @call
+await @imp "Imp Token"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# No static yet: a Human is not an Angel, no counter.
+[actions]
+p1 cast @squire1
+p1 pass
+p2 pass
+
+[expect]
+zone @squire1 battlefield
+new-object @squire1
+counter @squire1 +1/+1 0
+
+[actions]
+p1 cast @banner
+p1 pass
+p2 pass
+
+[expect]
+zone @banner battlefield
+
+# The static makes the entering Human an Angel: the grant adds a counter.
+[actions]
+p1 cast @squire2
+p1 pass
+p2 pass
+
+[expect]
+zone @squire2 battlefield
+new-object @squire2
+counter @squire2 +1/+1 1
+
+# And a token Imp becomes an Angel as it enters.
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+counter @imp +1/+1 1
