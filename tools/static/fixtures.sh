@@ -60,7 +60,7 @@ python3 tools/static/ratchet.py --root "$R" --manifest-path "$R/Cargo.toml" --co
 	--baseline "$R/no-baseline.txt" --target-dir target/static-fixtures >"$R.out" 2>&1
 rc=$?
 for want in complexity:cognitive_complexity complexity:too_many_lines complexity:too_many_arguments \
-	panic:indexing_slicing panic:unwrap_used allow:too_many_arguments file-length machete; do
+	panic:indexing_slicing panic:unwrap_used allow:too_many_arguments file-length machete literal:Body; do
 	# shellcheck disable=SC2016 # $1 and $2 are the inner shell's arguments
 	expect "ratchet-$want" "NEW $want" sh -c 'cat "$1"; exit "$2"' _ "$R.out" "$rc"
 done

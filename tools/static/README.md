@@ -21,7 +21,7 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `bazel_test_data.py` | hard | a test source, or a data file it reads, that its Bazel target cannot see |
 | [`../build/tests/census_data_test.py`](../build/tests/census_data_test.py) | hard | a test that reads the shared lowered table and is not named in its crate's `gx_tests(census_data = [...])` |
 | `version_literals.py` | hard (as `test_version_literals.py`, run by the `pytests` step) | a test that restates a version literal: `assert_eq!(<path>::VERSION, "<name>/<n>")` or `assert_eq!(<expr>.version, "<name>/<n>")` (#2741) |
-| `ratchet.py` | ratchet | one more function over `clippy.toml`'s thresholds, a new panic lint in core, a file over 800 lines, an unused dependency |
+| `ratchet.py` | ratchet | one more function over `clippy.toml`'s thresholds, a new panic lint in core, a file over 800 lines, an unused dependency; a new full `Body { .. }` literal with no `..Default::default()` (`struct_literals.py`) |
 | `test_times.py` | hard on the pull request, report in the merge group | a test that timed out, or took over 60% of its Bazel timeout |
 | `mutants_report.py` | report | summarises a `cargo-mutants` run for `report.sh` |
 | `report.sh` | report | coverage, mutants, advisories: prints, never fails (the `report` workflow) |

@@ -13,6 +13,8 @@ A tools/gate.sh step (`ratchet`). It counts, per item, what these find:
   allow       an `allow`/`expect` attribute naming one of those lints, in any
               crate's src/ (it would hide the item from the ratchet)
   file-length a .rs file under crates/ longer than FILE_CAP lines
+  literal     a full literal of a shared struct (`Body`) with no `..base`
+              (tools/static/struct_literals.py); keyed by item and ordinal
   machete     a dependency cargo-machete finds unused
 
 Each violation is keyed `check crate file item` (item: the enclosing `impl`, `mod`
@@ -29,6 +31,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import struct_literals  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "tools" / "static" / "baseline" / "ratchet.txt"
@@ -234,6 +239,11 @@ def text_checks(root):
         lines = text.count("\n") + (not text.endswith("\n") and bool(text))
         if lines > FILE_CAP:
             keys.add(f"file-length\t{crate}\t{name}\t-")
+        stripped, seen = strip(text), {}
+        for line, ty in struct_literals.literals(stripped):
+            item = item_at(p, line)
+            seen[item, ty] = seen.get((item, ty), 0) + 1
+            keys.add(f"literal:{ty}\t{crate}\t{name}\t{item}#{seen[item, ty]}")
         if "src" not in p.relative_to(root).parts:
             continue
         for m in allow.finditer(text):

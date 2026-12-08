@@ -2,6 +2,7 @@
 #![no_std]
 
 mod generated;
+mod literal;
 
 /// Indexes without a check.
 pub fn first(v: &[u8]) -> u8 {
