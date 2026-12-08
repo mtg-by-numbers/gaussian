@@ -13,7 +13,7 @@ use gx_view::derive::Buffer;
 
 use super::alts::Alts;
 use super::branch::unmerge_units;
-use super::{Ctx, GameStore, MAX_ABILITIES, StepError, chosen_ty, free, mana_mask, merge_all};
+use super::{Ctx, GameStore, MAX_ABILITIES, StepError, chosen_ty, mana_mask, merge_all};
 use crate::control::activate::bar::{self, Lost};
 use crate::control::activate::{costs, plain, try_ready};
 use crate::mana::{self, ALTS, Supply};
@@ -90,7 +90,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
             break;
         };
-        if !free(&ab) || !ab.mana || lost_ab(lost, slot, &ab) {
+        if !super::coupled::free_or_note(cx, &ab) || !ab.mana || lost_ab(lost, slot, &ab) {
             continue;
         }
         let k = usize::from(ab.tap);

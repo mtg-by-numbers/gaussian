@@ -6,6 +6,7 @@
 mod alts;
 mod branch;
 mod cells;
+mod coupled;
 mod manatrig;
 pub mod proved;
 mod slot;
@@ -302,6 +303,7 @@ impl SlotPot {
         self.full.cells = mana::pool(cx.g, seat);
         self.full.flex.len = 0;
         self.full.multi.len = 0;
+        self.full.coupled.len = 0;
         self.fixed_sac_len = 0;
         self.contributed = [0; super::SLOT_WORDS];
         self.flex_contributed = [0; super::SLOT_WORDS];
@@ -311,6 +313,7 @@ impl SlotPot {
         let skip = bar.reserved();
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.features().flex_mana;
+        let note = coupled::begin(cx);
         each(cx, seat, true, |cx, slot| {
             if skip == Some(slot) {
                 return Ok(true);
@@ -324,7 +327,7 @@ impl SlotPot {
                     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                         break;
                     };
-                    if !free(&ab)
+                    if !coupled::free_or_note(cx, &ab)
                         || lost_ab(lost, slot, &ab)
                         || !try_ready(cx, seat, slot, &ab, true)?
                     {
@@ -344,6 +347,10 @@ impl SlotPot {
             self.add_source(cx, seat, slot, lost)?;
             Ok(true)
         })?;
+        if coupled::end(cx, note) {
+            coupled::fill(cx, seat, ([skip, None], lost), &mut self.full)?;
+            self.overflowed |= self.full.coupled.len != 0;
+        }
         if cx.env.derive.prog.has_mana_trigger() {
             manatrig::bonus(cx, seat, [skip, None], lost, &mut self.full.cells)?;
         }
@@ -636,6 +643,8 @@ pub(crate) fn try_potential_into_without<
     s.cells = mana::pool(cx.g, seat);
     s.flex.len = 0;
     s.multi.len = 0;
+    s.coupled.len = 0;
+    let note = coupled::begin(cx);
     if !cx.env.derive.prog.features().flex_mana {
         // `try_ready` refuses a slot `seat` does not control on the
         // battlefield, so only the mana sources are asked for their
@@ -662,7 +671,7 @@ pub(crate) fn try_potential_into_without<
                         break;
                     };
                     let Some(w) = cells::plain_word(prog, &ab).filter(|_| own) else {
-                        if !free(&ab)
+                        if !coupled::free_or_note(cx, &ab)
                             || lost_ab(lost, slot, &ab)
                             || !try_ready(cx, seat, slot, &ab, true)?
                         {
@@ -705,6 +714,9 @@ pub(crate) fn try_potential_into_without<
             }
             Ok(true)
         })?;
+    }
+    if coupled::end(cx, note) {
+        coupled::fill(cx, seat, (skip, lost), s)?;
     }
     // CR 106.12a: each untapped source that taps for a type a "tapped for
     // mana" trigger of `seat` hears adds that row's mana again. Gated on the

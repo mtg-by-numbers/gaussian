@@ -48,6 +48,10 @@ pub struct Env<'a, C> {
     /// mana is truly available, so no listed cast is unpayable, but a payable
     /// one may go unlisted.
     pub mana_approx: u32,
+    /// A potential walk met a mana ability whose cost includes mana (CR
+    /// 605.1a): the walk then reads the coupled sources
+    /// (`activate::potential::coupled`). Scratch, set and read within a walk.
+    pub coupled_seen: bool,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
@@ -137,6 +141,7 @@ macro_rules! core_scratch {
                     },
                     stalls: 0,
                     mana_approx: 0,
+                    coupled_seen: false,
                     restricted_mana: prog.has_restricted_mana(),
                     // Engine point: the side-list is read as absent (CR 107.4e broken).
                     flex_pips: prog.has_flex_pips()
