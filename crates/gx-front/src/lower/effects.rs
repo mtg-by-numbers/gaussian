@@ -165,31 +165,54 @@ pub(crate) fn on(affected: &Value) -> Result<Recipient, Refusal> {
     if k != "Objects" {
         return Err(format!("EffectSubjects::{k}"));
     }
-    Ok(match set(objs)? {
-        ObjSet::One(ObjRef::Target(i)) => Recipient::Target(i),
-        s => Recipient::Objects(s),
-    })
+    Ok(recipient(set(objs)?))
 }
 
-/// Whether `affected` is exactly one designated object: the source or one
-/// target. A live effect on it names the same object a snapshot one does
-/// (CR 611.2c), so it lowers as the snapshot.
-fn live_one(affected: &Value) -> bool {
+/// Whether `affected` is made only of designated objects: the source, targets
+/// (one, or those of one slot), or a union of them ("target creature and
+/// target creature", "those creatures"). Targets are fixed as the ability is
+/// put on the stack (CR 115.1, 601.2c), so a live effect on them names the
+/// same objects a snapshot one does (CR 611.2c), and it lowers as the
+/// snapshot. Every other set is read live and refuses.
+fn live_designated(affected: &Value) -> bool {
     let Some([(k, objs)]) = affected.obj() else {
         return false;
     };
-    k == "Objects"
-        && kind(objs) == Some("One")
-        && matches!(kind(args(objs)), Some("Source" | "Target"))
+    k == "Objects" && designated(objs)
 }
 
-/// The effect's evaluation: a snapshot, or a live one on one object
-/// (`live_one`); any other live set refuses.
+/// One `ObjectSet` of designated objects, or a non-empty union of them.
+fn designated(objs: &Value) -> bool {
+    match kind(objs) {
+        Some("One") => matches!(kind(args(objs)), Some("Source" | "Target")),
+        Some("Targets") => args(objs).int().is_some(),
+        Some("Union") => {
+            let xs = args(objs).arr().unwrap_or(&[]);
+            !xs.is_empty() && xs.iter().all(designated)
+        }
+        _ => false,
+    }
+}
+
+/// The recipient of one designated set.
+fn recipient(s: ObjSet) -> Recipient {
+    match s {
+        // Wrong on purpose under a mutant: the effect lands on its source.
+        ObjSet::One(ObjRef::Target(_)) if crate::toggle::on("targets-effect-on-source") => {
+            Recipient::Objects(ObjSet::One(ObjRef::Source))
+        }
+        ObjSet::One(ObjRef::Target(i)) => Recipient::Target(i),
+        s => Recipient::Objects(s),
+    }
+}
+
+/// The effect's evaluation: a snapshot, or a live one on designated objects
+/// (`live_designated`); any other live set refuses.
 pub(crate) fn evaluation(a: &Value) -> Result<(), Refusal> {
     let e = a.get("evaluation").unwrap_or(&Value::Null);
     match e.str() {
         Some("Snapshot") => Ok(()),
-        Some("LiveObjects") if live_one(a.get("affected").unwrap_or(&Value::Null)) => Ok(()),
+        Some("LiveObjects") if live_designated(a.get("affected").unwrap_or(&Value::Null)) => Ok(()),
         _ => Err(format!("EffectEvaluation::{}", tag(e))),
     }
 }
@@ -237,14 +260,10 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(sets
         .into_iter()
         .map(|s| {
-            let on = match s {
-                ObjSet::One(ObjRef::Target(i)) => Recipient::Target(i),
-                s => Recipient::Objects(s),
-            };
             Effect::Continuous(Continuous {
                 duration,
                 changes: changes.clone(),
-                on,
+                on: recipient(s),
             })
         })
         .collect())
