@@ -33,9 +33,9 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitStore, Event, Purpose, SourceFlag, emit};
+use gx_state::event::{Event, Purpose};
 use gx_state::journal::{FullLog, Journal};
-use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
+use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -98,137 +98,11 @@ pub struct Setup<'a> {
     pub format: u8,
 }
 
-/// Starts a game: checks the setup (seat count, slots for every card),
-/// then pushes the `Game` frame at [`pc::DEAL`], emits `GameSetup`, creates
-/// every deck card in its owner's library, sets starting life and records it
-/// in each seat's facts record. A store
-/// that already has frames, or a setup that does not fit, is refused with
-/// nothing written (Neon-218 F10).
-pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    setup: &Setup<'_>,
-) -> Result<(), StepError> {
-    start_with(cx, setup, Options::DEFAULT)
-}
-
 pub use super::cast::autopay::Options;
 
-/// [`start`] with game options.
-pub fn start_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    setup: &Setup<'_>,
-    options: Options,
-) -> Result<(), StepError> {
-    start_inner(cx, setup, options, false)
-}
-
-/// [`start_with`] where the winner of the random result chooses the
-/// starting seat (CR 103.1): the deal stops at one `Choose` listing every
-/// live seat, and its answer is the starting seat. [`start`] and
-/// [`start_with`] keep the random result as the starting seat.
-pub fn start_choosing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    setup: &Setup<'_>,
-    options: Options,
-) -> Result<(), StepError> {
-    start_inner(cx, setup, options, true)
-}
-
-fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    setup: &Setup<'_>,
-    options: Options,
-    ask: bool,
-) -> Result<(), StepError> {
-    let n = setup.decks.len();
-    if cx.g.regions().control.depth != 0 {
-        return Err(StepError::Started);
-    }
-    let Some(fmt) = gx_prog::format::format(setup.format) else {
-        return Err(StepError::BadSetup);
-    };
-    if !(2..=cx.layout_seats()).contains(&n) {
-        return Err(StepError::BadSetup);
-    }
-    let cards: usize = setup.decks.iter().map(|d| d.len()).sum();
-    let free = {
-        let r = cx.g.regions();
-        (0..r.slots.len()).filter(|&i| zone::bit(r.free, i)).count()
-    };
-    if cards > free {
-        return Err(no_slot());
-    }
-    let life = if setup.life == 0 {
-        u32::from(fmt.life(n as u8))
-    } else {
-        setup.life
-    };
-    if i32::try_from(life).is_err() {
-        return Err(StepError::BadSetup);
-    }
-    // The seat facts record keeps the starting life in one byte (D-ARCH1 row 4:
-    // per-seat game facts go to the seat facts record). CR 103.4 and 119.1
-    // number 20, 30 and 40, so only a setup no format row produces is refused
-    // here, before anything is written.
-    let start = u8::try_from(life).map_err(|_| StepError::BadSetup)?;
-    cx.push(FrameKind::Game, pc::DEAL, &[])?;
-    let b = cx.batch()?;
-    // Starting life is set, not gained (CR 103.4, 119.1): `GameSetup`
-    // writes it, so no `GainLife` row and no `LIFE_GAINED` tally. When
-    // `setup.life` is 0, the format row's `Format::life(n)` supplies it;
-    // a nonzero `setup.life` stays an explicit override.
-    let ev = game_setup(b, n, 0, setup.format, life, options.autopay);
-    cx.emit_with(&ev, &[])?;
-    // The number every card that reads "your starting life total" wants (CR
-    // 103.4, 119.1): `GameSetup` sets each seat's life, and this writes the same
-    // number to the seat facts record's `start_life` byte, once per seat. It
-    // comes after `GameSetup` so the fold sees the seats, and before the deck's
-    // `ZoneMove` loop so a store that fails later leaves a refused setup.
-    for s in 0..n {
-        let ev = Event::new(gx_state::event::EventKind::Designate, b)
-            .with_seat(s as u8)
-            .with_c(u32::from(gx_state::facts::id::START_LIFE) | (u32::from(start) << 8));
-        cx.emit_with(&ev, &[])?;
-    }
-    for (s, deck) in setup.decks.iter().enumerate() {
-        for &card in deck.iter() {
-            let slot = free_slot(cx.g).ok_or_else(no_slot)?;
-            let ev = Event::zone_move(
-                b,
-                slot as u32 | (card as u32) << 16,
-                pack_dest(zone::library(s), Pos::Bottom),
-                Cause::Create,
-            )
-            .with_b(card as u32 | (s as u32) << 24);
-            cx.emit_with(&ev, &[])?;
-        }
-    }
-    if ask {
-        let at = cx.top().ok_or(StepError::NoGame)?.at as usize;
-        cx.set(at + KEPT, 1, ASK_START)?;
-    }
-    Ok(())
-}
-
-fn game_setup(b: u16, seats: usize, start: u8, format: u8, life: u32, autopay: bool) -> Event {
-    Event::new(gx_state::event::EventKind::GameSetup, b)
-        .with_seat(start)
-        .with_b(life)
-        .with_c(seats as u32 & 0xff | (format as u32) << 8 | u32::from(autopay) << 16)
-}
-
-fn no_slot() -> StepError {
-    StepError::NoSlot
-}
-
-fn free_slot<G: EmitStore>(g: &mut G) -> Option<u16> {
-    let r = g.regions();
-    // The lowest free slot is at most the high-water mark (01).
-    let hi = usize::from(r.header.slot_high) + 1;
-    (0..r.slots.len().min(hi))
-        .find(|&i| zone::bit(r.free, i))
-        .map(|i| i as u16)
-}
+mod setup;
+use setup::{game_setup, live_from, nth_of, seating, shuffle, stage_hand};
+pub use setup::{start, start_choosing, start_with};
 
 /// Whether the game has begun turns (the bottom `Game` frame is at
 /// [`pc::PLAYING`]).
@@ -237,84 +111,6 @@ pub fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> bool {
     cx.frame(0)
         .is_some_and(|f| f.kind == FrameKind::Game && f.pc == pc::PLAYING)
-}
-
-fn nth_of<G: EmitStore>(g: &mut G, z: u8, k: usize) -> Option<ObjRef> {
-    let r = g.regions();
-    let slot = *zone::segment(r.order, r.zones, r.index, z).get(k)?;
-    let incarnation = r.slots.get(slot as usize)?.incarnation;
-    Some(ObjRef { slot, incarnation })
-}
-
-/// Stages seat `s`'s seven opening draws from row `from` of `env.staged`
-/// (CR 103.5); `act` names each card (W4-13). Returns the next free row.
-fn stage_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    from: usize,
-    s: usize,
-) -> Result<usize, StepError> {
-    for i in 0..OPENING_HAND {
-        step::stage(cx, from + i, Event::draw(0, s as u8, 0))?;
-    }
-    Ok(from + OPENING_HAND)
-}
-
-/// Shuffles seat `s`'s library through the env's chance source (CR 103.3,
-/// 701.24a): `Rng` lets the fold draw from the store's generator; any other
-/// source writes its order into `Env::staging` and the event carries it.
-fn shuffle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    b: u16,
-    s: usize,
-) -> Result<(), StepError> {
-    if C::FLAG == SourceFlag::Rng {
-        cx.emit_with(&Event::shuffle(b, s as u8, 0, SourceFlag::Rng), &[])?;
-        return Ok(());
-    }
-    let len = {
-        let r = cx.g.regions();
-        zone::segment(r.order, r.zones, r.index, zone::library(s)).len()
-    };
-    let env = &mut *cx.env;
-    let order = env.staging.get_mut(..len).ok_or(StepError::BadSetup)?;
-    env.chance.shuffle(order).map_err(StepError::Chance)?;
-    let ev = Event::shuffle(b, s as u8, 0, C::FLAG);
-    emit::<J, L, G>(
-        cx.g,
-        cx.d,
-        cx.log,
-        &ev,
-        cx.env.staging.get(..len).unwrap_or(&[]),
-    )?;
-    Ok(())
-}
-
-/// The starting seat: a random result through the env's source (CR 103.1).
-fn seating<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    n: usize,
-) -> Result<u32, StepError> {
-    if C::FLAG == SourceFlag::Rng {
-        // The generator is read from a copy and the fold checks the same
-        // value (03 "Randomness").
-        let state = Xoshiro256::from_bytes(&cx.g.regions().header.rng)
-            .ok_or(StepError::Emit(gx_state::event::EmitError::Unseeded))?;
-        Rng::new(state)
-            .chance(Purpose::Seating, n as u32)
-            .map_err(StepError::Chance)
-    } else {
-        cx.env
-            .chance
-            .chance(Purpose::Seating, n as u32)
-            .map_err(StepError::Chance)
-    }
-}
-
-/// The first live seat at or after `from` in seat order (CR 800.4j).
-fn live_from(from: usize, live: u8, n: usize) -> Option<usize> {
-    (0..n)
-        .map(|k| (from + k) % n)
-        .find(|&s| live & (1 << s) != 0)
 }
 
 /// The `Game` frame's handler.
