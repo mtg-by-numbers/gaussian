@@ -52,6 +52,7 @@ pub mod candidates;
 pub mod convoke;
 mod costmods;
 pub(crate) mod costs;
+mod divide;
 mod facedown;
 pub(in crate::control) mod faces;
 mod flash;
@@ -559,6 +560,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return Ok(());
     };
     if i < spell.targets.len() && candidates::upto::offer_done(cx, o.slot, i, sink) {
+        // CR 601.2d: no more targets than the amount divided among them.
+        let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+        if divide::capped(cx, &spell, o, seat, i)? {
+            return Ok(());
+        }
         let (by, ts) = (controller(cx.g, o), (spell.targets, i));
         // CR 601.2c, 601.2h: a reduction read from the target offers only
         // the targets that keep the cast payable.
@@ -621,10 +627,17 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .to_u32()
     };
     let prog = cx.env.derive.prog;
-    let spec = spell_of(cx.g, prog, o.slot).and_then(|s| s.targets.get(usize::from(i)).copied());
+    let spell = spell_of(cx.g, prog, o.slot);
+    let spec = spell.and_then(|s| s.targets.get(usize::from(i)).copied());
     let Some(spec) = spec else {
         return Err(StepError::OutOfRange);
     };
+    let seat = cx.read(at + SEAT, 1) as u8;
+    if let Some(s) = spell
+        && divide::capped(cx, &s, o, seat, usize::from(i))?
+    {
+        return Err(StepError::OutOfRange);
+    }
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
     let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;

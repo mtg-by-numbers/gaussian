@@ -146,7 +146,8 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let mut xs = None;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let (lo, hi) = share_bounds(cx.g, prog, o, &spell, i);
+        let total = divide::total(cx, &spell, seat)?;
+        let (lo, hi) = share_bounds(cx.g, prog, o, &spell, (i, total));
         (u32::from(lo), u32::from(hi))
     } else {
         // CR 601.2b, 118.9: the alternative cost is asked before kickers.
@@ -224,7 +225,8 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let words = choice_words(&spell);
     let (pool, index, count, b) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let (lo, hi) = share_bounds(cx.g, prog, o, &spell, i);
+        let total = divide::total(cx, &spell, seat)?;
+        let (lo, hi) = share_bounds(cx.g, prog, o, &spell, (i, total));
         if v < u32::from(lo) || v > u32::from(hi) {
             return Err(StepError::OutOfRange);
         }
@@ -351,7 +353,7 @@ pub(super) fn share_bounds<G: EmitStore>(
     prog: &dyn gx_view::derive::Program,
     o: ObjRef,
     spell: &Spell<'_>,
-    i: usize,
+    (i, total): (usize, u16),
 ) -> (u16, u16) {
     let n = spell.targets.len().min(8);
     let rg = modes::divided(g, prog, spell, o);
@@ -359,7 +361,7 @@ pub(super) fn share_bounds<G: EmitStore>(
         .filter(|&k| rg.has(k))
         .map(|k| share_of(g, o, k))
         .sum();
-    let left = spell.divide.saturating_sub(given);
+    let left = total.saturating_sub(given);
     let rem = (i + 1..n).filter(|&k| rg.has(k)).count() as u16;
     if rem == 0 {
         (left, left)

@@ -15,10 +15,18 @@ group! {
     /// divided damage lands swapped between the targets (CR 601.2d). Engine
     /// point `divided-shares-swapped` in `gx-core::exec::choice`.
     DividedSharesSwapped,
+    /// A divided spell whose amount is read as it is cast (the greatest power
+    /// among its caster's creatures) lets more targets be chosen than that
+    /// amount, though each takes at least 1 (CR 601.2d). Engine point
+    /// `divide-read-uncapped` in `gx-core::control::cast::divide`.
+    DivideReadUncapped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::DividedSharesSwapped, "divided-shares-swapped")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::DividedSharesSwapped, "divided-shares-swapped"),
+    (M::DivideReadUncapped, "divide-read-uncapped"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -26,14 +34,24 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::DividedSharesSwapped,
-    &["601.2d"],
-    &["a-real-divided-damage-gives-each-target-its-share"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DividedSharesSwapped,
+        &["601.2d"],
+        &["a-real-divided-damage-gives-each-target-its-share"],
+    ),
+    (
+        M::DivideReadUncapped,
+        &["601.2c"],
+        &["a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[(M::DividedSharesSwapped, "gx-core::exec::choice")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::DividedSharesSwapped, "gx-core::exec::choice"),
+    (M::DivideReadUncapped, "gx-core::control::cast::divide"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
