@@ -167,6 +167,31 @@ python3 -I tools/xengine/parity/lockstep.py run --corpus tools/xengine/parity/co
 The headline is identical games over the corpus's games: a game a driver failed to play, or that
 `parity.py` excluded, counts against it. The run takes under a minute on 6 cores.
 
+After the headlines the run prints the known-class report (`parity/standing.py`, design X7): every
+first-difference sub-class a row of `parity/known-classes.tsv` does not match, most frequent first,
+then every row that matched nothing as `stale, remove me`. The labels never change a count.
+
+## The standing run
+
+`parity/standing.sh` is the standing run (#2909, #3436): it builds this checkout's xengine driver,
+takes the sister driver from `standing-driver.sh path` and the decks from `GX_PARITY_DECKS`, and runs
+`lockstep.py run` over `pairs15.toml` under all three policies with `--publish
+docs/hld/spec/parity-latest.json`. The pins workflow runs it on its scheduled runs and ships the
+changed file in its patch; a runner without the decks or the driver prints `parity: not measured`
+and ships nothing. The file it replaces is the previous standing number, which carries the state
+between runs:
+
+- `stale_runs`: for each known row that matched nothing, the consecutive runs it has done so. A
+  row stale for 3 runs fails the run with `PARITY STALE <class> <fields>`: remove the row. A run in
+  which a driver failed on a pair holds the counts (it could not have seen the row), as the sister
+  farm lifts a cordon only after clean probes where the card appeared. Three, because the corpus
+  is fixed and deterministic (a fixed difference is stale from its commit on), so the count only
+  gives the fixer about four hours to drop the row and keeps one bad driver build from failing it.
+- a policy that lost more than 2 identical games since the previous number prints `PARITY DROP
+  <policy>: <was> -> <now> of <games> games identical` and fails the run, the way the backstop
+  reports red (`gh run list --workflow pins --event schedule --branch main --limit 1`). The lower
+  number is still published, so the next run is green again unless it drops further.
+
 ## The parity summary
 
-`parity/summary.py` turns `parity.py compare` JSON into the counts-only `docs/hld/spec/parity-latest.json` (date, commit, engines, per-policy counts); the standing run (#2909) writes it through the pins patch path, and the evidence report reads it and states its date. Absent, the row says "not yet measured".
+`parity/summary.py` turns `parity.py compare` JSON into the counts-only `docs/hld/spec/parity-latest.json` (date, commit, engines, per-policy counts; the standing run adds `corpus` and `stale_runs`); the standing run writes it through the pins patch path, and the evidence report reads it and states its date. Absent, the row says "not yet measured".
