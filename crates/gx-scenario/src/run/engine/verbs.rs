@@ -317,7 +317,7 @@ impl<G: Layout> Game<G> {
     /// The `(card, face)` whose abilities the permanent in `slot` has, read
     /// as `gx_core` reads it (`chars::ability_face`): none face down, a
     /// copy's copied values, a transformed permanent's back face.
-    fn ability_face(&mut self, slot: usize) -> Option<(u16, u8)> {
+    pub(super) fn ability_face(&mut self, slot: usize) -> Option<(u16, u8)> {
         use gx_view::derive::Buffer;
         let s = *self.g.regions().slots.get(slot)?;
         gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok()?;

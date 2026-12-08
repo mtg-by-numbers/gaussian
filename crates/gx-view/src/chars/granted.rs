@@ -46,7 +46,7 @@ const KIND_SHIFT: u32 = 27;
 /// The pool header's high-water mark from a `chars_spill` region: one past the
 /// last used entry, 0 when the pool is empty.
 #[inline]
-pub(crate) fn high_water(spill: &[u8]) -> u16 {
+pub fn high_water(spill: &[u8]) -> u16 {
     spill
         .first_chunk::<2>()
         .map_or(0, |b| u16::from_le_bytes(*b))
@@ -183,23 +183,69 @@ pub(super) fn protection_part(
     }
 }
 
+/// Records a layer-6 grant of landwalk `byte` on `slot` (CR 702.14a, 613.1f),
+/// in walk order.
+pub(super) fn grant_landwalk(table: &mut [u32], slot: usize, byte: u8) -> Result<(), DeriveError> {
+    let mut n = len(table);
+    push(
+        table,
+        &mut n,
+        slot,
+        (chars_spill_kind::GRANTED_LANDWALK, u16::from(byte)),
+    )
+}
+
+/// Drops the landwalk grants recorded for `slot` so far in this walk: the
+/// object lost landwalk (CR 702.14a, 613.1f), its other grants stay.
+pub(super) fn revoke_landwalk(table: &mut [u32], slot: usize) {
+    drop_where(table, slot, |x| {
+        kind_of(x) == chars_spill_kind::GRANTED_LANDWALK
+    });
+}
+
+/// A layer-6 keyword part naming landwalk, applied to `slot`: an `AddKeywords`
+/// part records its landwalk byte, a `RemoveKeywords` part drops the bytes
+/// recorded so far (CR 702.14a, 613.1f).
+pub(super) fn landwalk_part(
+    table: &mut [u32],
+    slot: usize,
+    (op, arg): (crate::ce::part::Op, u64),
+) -> Result<(), DeriveError> {
+    use crate::ce::part::Op;
+    match op {
+        Op::AddKeywords => match super::keyword::granted_landwalk_byte(arg) {
+            Some(byte) => grant_landwalk(table, slot, byte),
+            None => Ok(()),
+        },
+        _ => {
+            revoke_landwalk(table, slot);
+            Ok(())
+        }
+    }
+}
+
 /// Records what a member's part grants or removes, in the member's walk order:
-/// a routine (`grants`, CR 113.10) and a protection quality (`prot`, CR 702.16a).
+/// a routine (`grants`, CR 113.10), a protection quality (`prot`, CR 702.16a),
+/// and a landwalk byte (`walk`, CR 702.14a).
 pub(super) fn record(
     table: &mut [u32],
     o: usize,
     grants: Option<Option<u16>>,
     prot: Option<(crate::ce::part::Op, u64)>,
+    walk: Option<(crate::ce::part::Op, u64)>,
 ) -> Result<(), DeriveError> {
     match grants {
         Some(Some(routine)) => grant(table, o, routine)?,
         Some(None) => revoke(table, o),
         None => {}
     }
-    match prot {
-        Some(part) => protection_part(table, o, part),
-        None => Ok(()),
+    if let Some(part) = prot {
+        protection_part(table, o, part)?;
     }
+    if let Some(part) = walk {
+        landwalk_part(table, o, part)?;
+    }
+    Ok(())
 }
 
 /// Drops every grant recorded for `slot` so far in this walk (CR 113.10b).
@@ -492,6 +538,14 @@ pub(crate) fn protections(spill: &[u8], head: u16, count: u8) -> impl Iterator<I
     chain(spill, head, count)
         .filter(|&(k, _)| k == chars_spill_kind::GRANTED_PROTECTION)
         .map(|(_, id)| id as u8)
+}
+
+/// The landwalk bytes of the committed chain at `head` holding `count`, in
+/// walk order (CR 702.14a, 702.14b, 613.1f).
+pub fn landwalks(spill: &[u8], head: u16, count: u8) -> impl Iterator<Item = u8> + '_ {
+    chain(spill, head, count)
+        .filter(|&(k, _)| k == chars_spill_kind::GRANTED_LANDWALK)
+        .map(|(_, byte)| byte as u8)
 }
 
 /// Every grant of the chain, with its kind.

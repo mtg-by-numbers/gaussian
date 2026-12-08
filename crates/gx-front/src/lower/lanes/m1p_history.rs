@@ -27,23 +27,38 @@
 //! entered the battlefield under your control this turn" (CR 603.6a) to the
 //! controller's `CreatureEntered`. Any other zone change, object filter,
 //! measure or window refuses by shape; another event keeps today's refusal.
+//!
+//! "If you attacked with creatures with total power N or greater this combat"
+//! (CR 603.4, 508.1, 508.4, 207.2c) is a `PlayerDid` condition for the
+//! controller with window `ThisCombat` and event `AttackedWithTotalPower`
+//! comparing with a constant; [`player_did`] lowers it to `Cond::OnEvent` over
+//! `Expr::Sum(Prop::Power, ...)` of attacking creatures the controller
+//! controls. Attack triggers are observed in one closing batch after every
+//! declared attacker is attacking, so testing at the event alone reads the
+//! declared total and never re-checks after an attacker leaves or is put onto
+//! the battlefield attacking later. Any other player, window, event or number
+//! refuses by shape, and [`exempt`] lifts `Condition::PlayerDid`,
+//! `ObjectWindow::ThisCombat` and `PlayerHistory::AttackedWithTotalPower` only
+//! when every `PlayerDid` (and `ThisCombat`) in the ability has this shape.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{comparison, number, player_ref};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::arith::{Expr, History};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &["HistoryMeasure::TotalAmount", "Condition::PlayerIsActive"];
 
-/// This lane's hooks: the zone-change history count as a number;
-/// `m1_l17::condition` calls [`opponent_history`].
+/// This lane's hooks: the zone-change history count as a number and the
+/// pack-tactics census exemption; `m1_l17::condition` calls
+/// [`opponent_history`], `flow::condition` calls [`player_did`].
 pub const HOOKS: Hooks = Hooks {
     number: Some(history),
+    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -351,4 +366,96 @@ pub fn opponent_active(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
         return Err(shape("exists player active"));
     }
     Ok(Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::You))))
+}
+
+/// "If you attacked with creatures with total power N or greater this combat"
+/// (CR 603.4, 508.1, 508.4, 207.2c): a `PlayerDid` whose event is
+/// `AttackedWithTotalPower` for `AbilityController` in `ThisCombat` against a
+/// constant lowers to an event-time sum of powers of attacking creatures the
+/// controller controls. `None` for any other `PlayerDid` event (which keeps
+/// its `Condition::PlayerDid` refusal); any other player, window or number on
+/// `AttackedWithTotalPower` refuses by shape.
+pub fn player_did(a: &Value) -> Answer<Cond> {
+    let raw = at(a, "event").get("AttackedWithTotalPower")?;
+    Some(attacked_total_power(a, raw))
+}
+
+/// Lowers an `AttackedWithTotalPower` `PlayerDid` (`a`, with its event payload
+/// `raw`), refusing any other player, window or number by shape.
+fn attacked_total_power(a: &Value, raw: &Value) -> Result<Cond, Refusal> {
+    if kind(at(a, "player")) != Some("AbilityController") {
+        return Err(shape("player did player"));
+    }
+    is(a, "window", "ThisCombat", "player did window")?;
+    let Some([cmp_v, num_v]) = raw.arr() else {
+        return Err(shape("player did event"));
+    };
+    let op = comparison(cmp_v)?;
+    let n = match number(num_v)? {
+        n @ Num::Fixed(_) => n,
+        _ => return Err(shape("player did number")),
+    };
+    let mut parts = vec![Filter::Permanent, Filter::Type(CardType::Creature)];
+    // Wrong compile (CR 603.4, 508.1): counts every creature the controller
+    // controls instead of only attacking creatures.
+    if !crate::toggle::on("pack-tactics-counts-every-creature") {
+        parts.push(Filter::Attacking);
+    }
+    parts.push(Filter::Controller(Relation::You));
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(parts),
+    };
+    let cond = Cond::Compare(Num::Expr(Box::new(Expr::Sum(Prop::Power, set))), op, n);
+    // Wrong compile (CR 603.4, 508.4): drops the event-time wrapper so the
+    // total power is re-checked on resolution.
+    if crate::toggle::on("pack-tactics-rechecked-on-resolution") {
+        Ok(cond)
+    } else {
+        Ok(Cond::OnEvent(Box::new(cond)))
+    }
+}
+
+/// Counts in `v`: `[PlayerDid nodes, matching AttackedWithTotalPower nodes,
+/// ThisCombat window strings]`.
+fn tally_player_did(v: &Value, n: &mut [u32; 3]) {
+    if v.str() == Some("ThisCombat") {
+        n[2] += 1;
+        return;
+    }
+    if let Some(items) = v.arr() {
+        items.iter().for_each(|x| tally_player_did(x, n));
+        return;
+    }
+    let Some(members) = v.obj() else {
+        return;
+    };
+    if kind(v) == Some("PlayerDid") {
+        n[0] += 1;
+        if matches!(player_did(args(v)), Some(Ok(_))) {
+            n[1] += 1;
+        }
+    }
+    for (_, x) in members {
+        tally_player_did(x, n);
+    }
+}
+
+/// Exempts `Condition::PlayerDid`, `ObjectWindow::ThisCombat` and
+/// `PlayerHistory::AttackedWithTotalPower` inside ability `a` only when every
+/// `PlayerDid` in `a` (and every `ThisCombat` for the window kind) is the
+/// exact shape [`player_did`] lowers.
+fn exempt(a: &Value, k: &str) -> bool {
+    if !matches!(
+        k,
+        "Condition::PlayerDid"
+            | "ObjectWindow::ThisCombat"
+            | "PlayerHistory::AttackedWithTotalPower"
+    ) {
+        return false;
+    }
+    let mut n = [0; 3];
+    tally_player_did(a, &mut n);
+    n[0] > 0 && n[0] == n[1] && (k != "ObjectWindow::ThisCombat" || n[2] == n[1])
 }

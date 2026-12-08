@@ -13,6 +13,7 @@
 
 use super::{Driver, STEPS};
 use crate::dsl::{Arg, Verb};
+use crate::run::engine::Printed;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, Target};
 
@@ -25,6 +26,25 @@ fn step_index(w: &str) -> usize {
 }
 
 impl Driver<'_> {
+    /// `ability printed N`: N counts the printed lines of the face from 1
+    /// (CR 113.1), and names the activated ability on that line; past them
+    /// it counts on into the abilities the face has without printing.
+    fn printed(&mut self, source: &str, n: u32) -> Result<u8, Refusal> {
+        let at = format!("${source} ability printed {n}");
+        let Arg::Handle(h) = self.handle(source)? else {
+            return Err(Refusal::fault("a handle"));
+        };
+        let i = (n as usize)
+            .checked_sub(1)
+            .ok_or_else(|| Refusal::invalid(at.clone()))?;
+        match self.eng.printed_ability(&h, i) {
+            Printed::Activated(k) => Ok(k),
+            Printed::Other => Err(Refusal::unsupported("action:ability-kind", at)),
+            Printed::Past(k) => Ok(k),
+            Printed::Missing => Err(Refusal::unsupported("action:ability-printed", at)),
+        }
+    }
+
     fn target_args(&self, ts: &[Target]) -> Result<Vec<Arg>, Refusal> {
         let mut out = Vec::new();
         for t in ts {
@@ -91,11 +111,12 @@ impl Driver<'_> {
                         "an activation's X",
                     ));
                 }
+                let index = self.printed(source, *ability)?;
                 let before = self.stack_len()?;
                 let mut args = vec![
                     self.handle(source)?,
                     Arg::Word("ability".into()),
-                    Arg::Int(i64::from(*ability) - 1),
+                    Arg::Int(i64::from(index)),
                 ];
                 args.extend(self.target_args(targets)?);
                 for (k, o) in costs {
