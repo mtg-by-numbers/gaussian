@@ -184,3 +184,26 @@ fn the_sources_own_leave_carries_its_counters() {
         "engine:counters as it last existed off its own leave"
     );
 }
+
+/// CR 122.2, 608.2h: a lone target the body moves is counted before the
+/// move, so "destroy it, then gain life equal to its counters" reads what it
+/// had: the count comes before the `DESTROY`, and the read after is a register.
+#[test]
+fn a_moved_lone_target_is_counted_before_the_move() {
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    for k in [Some(Counter::PlusOne), None] {
+        let b = Body {
+            targets: vec![creature()],
+            effects: vec![
+                Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
+                Effect::GainLife(PlayerSet::One(PlayerRef::You), count(k, ObjRef::Target(0))),
+            ],
+            ..Default::default()
+        };
+        let ops = ops(&b);
+        let at = |x| ops.iter().position(|&o| o == x);
+        let counted = at(Opcode::CountCounters).expect("counts");
+        let moved = at(Opcode::Destroy).expect("destroys");
+        assert!(counted < moved, "{k:?}: {ops:?}");
+    }
+}

@@ -10,7 +10,7 @@
 mod leaf;
 mod paid_by;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::effect::{Body, Counter, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
@@ -49,6 +49,8 @@ struct Seen {
     paid_other: bool,
     /// A read of the triggering event or of a bound value ([`reads_outer`]).
     outer: bool,
+    /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
+    counted: Vec<(Option<Counter>, u8)>,
 }
 
 /// Bit mask of target indexes `0..8` referenced anywhere in `list`.
@@ -120,6 +122,15 @@ pub(super) fn moved_mask(b: &Body) -> u8 {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.moved
+}
+
+/// The `(kind, target)` pairs the body counts with `Expr::CountersOn`, once
+/// each (CR 122.1): the ones of a target the body moves are counted before
+/// its first effect, since a target that left has none (CR 122.2, 608.2h).
+pub(super) fn counted(b: &Body) -> Vec<(Option<Counter>, u8)> {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.counted
 }
 
 /// Bit mask of effect indexes `k` `0..8` the body reads as `ObjSet::Moved(k)`:
@@ -365,10 +376,13 @@ fn value(v: &Value, seen: &mut Seen) {
             // M1P-0b (seam M1P): a tally of this turn names no target.
             Expr::TurnHistory(p, _) => player_set(p, seen),
             // CR 122.1, 608.2h: a count of the counters on an object reads it.
-            Expr::CountersOn(_, o) => {
+            Expr::CountersOn(k, o) => {
                 obj_ref(*o, seen);
                 if let ObjRef::Target(i) = *o {
                     note_info(i, seen);
+                    if !seen.counted.contains(&(*k, i)) {
+                        seen.counted.push((*k, i));
+                    }
                 }
             }
             Expr::Of(p, o) => match *o {

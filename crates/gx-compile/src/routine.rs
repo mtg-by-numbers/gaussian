@@ -191,6 +191,9 @@ pub(crate) struct Text<'s> {
     /// The lines emitted before the body's first effect (the target copies):
     /// an `Intervening` is first only at this pc (CR 603.4).
     prologue: usize,
+    /// The registers the prologue counted a moved lone target's counters
+    /// into, `(kind, target, register)` (`routine::counters_on`).
+    pub(super) pre_counts: Vec<(Option<gx_ir::effect::Counter>, u8, u8)>,
     /// The one register every `CREATE_TOKEN` of `tokens::line` writes its
     /// new token to (no compiled routine reads it), taken on first use.
     pub(super) token_dest: Option<u8>,
@@ -593,6 +596,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         after_batch: Vec::new(),
         copies: [NO_COPY; 8],
         prologue: 0,
+        pre_counts: Vec::new(),
         token_dest: None,
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
@@ -622,6 +626,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         t.lines.push(format!("LOAD r{k}, r{i}"));
         t.copies[usize::from(i)] = k;
     }
+    counters_on::pre_count(b, &mut t)?;
     t.prologue = t.lines.len();
     for (i, e) in b.effects.iter().enumerate() {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
