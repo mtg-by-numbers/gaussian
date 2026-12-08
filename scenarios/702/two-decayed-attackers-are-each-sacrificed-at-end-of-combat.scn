@@ -1,0 +1,66 @@
+# Each creature with decayed that attacks has its own trigger (CR 702.147a):
+# two decayed attackers are both sacrificed when end of combat begins, after
+# their combat damage, while a plain creature that stays home is not.
+scenario two-decayed-attackers-are-each-sacrificed-at-end-of-combat
+cites 702.147a
+source cr-rule 702.147a
+seats 2
+format duel
+tag combat keyword trigger
+def "Rotted Hand" creature 2/2 keywords decayed
+def "Rotted Foot" creature 2/2 keywords decayed
+def "Steady Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Rotted Hand" as @d1
+card p1 battlefield "Rotted Foot" as @d2
+card p1 battlefield "Steady Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @d1 p2
+p1 attack @d2 p2
+p1 attack done
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+zone @d1 battlefield
+zone @d2 battlefield
+zone @b battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @d1 graveyard
+zone @d2 graveyard
+zone @b battlefield

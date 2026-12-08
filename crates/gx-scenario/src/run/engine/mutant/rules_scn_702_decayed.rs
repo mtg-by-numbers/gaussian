@@ -40,7 +40,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::NoSacrificeTrigger,
         &["702.147a"],
-        &["decayed-attacker-is-sacrificed-at-end-of-combat"],
+        &[
+            "decayed-attacker-is-sacrificed-at-end-of-combat",
+            "two-decayed-attackers-are-each-sacrificed-at-end-of-combat",
+        ],
     ),
     (
         M::AnyAttackerSacrificed,
