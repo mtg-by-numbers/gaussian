@@ -13,12 +13,14 @@ mod lasting;
 mod until;
 
 use super::super::mutant::Mutation;
-use super::ability::{ABILITIES, TriggerRow};
+use super::ability::{ABILITIES, ABILITY_ROUTINES, TriggerRow};
 use super::{Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, regs_of, routine, words};
-use crate::dsl::{Def, Owner};
+use crate::dsl::{Def, Later, Owner};
+use gx_prog::delayed;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::On;
+use gx_prog::spell::{On, seat};
 use gx_state::event::EventKind;
+use gx_view::ce::part::{Filter as PartFilter, Op as PartOp, Part};
 use gx_view::trig_index::filter;
 
 /// The `delayed` lane's `triggered` event words.
@@ -45,6 +47,26 @@ fn event(word: &str) -> Option<(EventKind, u8, u16)> {
     })
 }
 
+/// The program trigger row's `(On, seat)` for a held delayed trigger's event word.
+fn program_event(word: &str) -> Option<(On, u8)> {
+    Some(match word {
+        "end" => (On::Step(END), seat::ANY),
+        "your-end" => (On::Step(END), seat::YOU),
+        "upkeep" => (On::Step(UPKEEP), seat::ANY),
+        "your-upkeep" => (On::Step(UPKEEP), seat::YOU),
+        "your-gain-life" => (On::GainLife, seat::YOU),
+        _ => return None,
+    })
+}
+
+/// Raises `regs`'s high nibble (set-register count) to hold at least `need`.
+fn ensure_sets(regs: &mut u8, need: u8) {
+    let cur = *regs >> 4;
+    if cur < need {
+        *regs = (need << 4) | (*regs & 0x0F).max(1);
+    }
+}
+
 /// `ops` (a routine with its terminator) with `text` after its own ops: the
 /// def's ops lose their terminator and closing `RET`, so a jump to that
 /// `RET` lands on the new ops.
@@ -65,11 +87,111 @@ fn splice(ops: &mut Vec<Op>, text: &[String], empty: bool) -> Result<(), String>
     Ok(())
 }
 
+/// Compiles one `delayed ... hold sN "ASM"` entry into `row.granted` and
+/// returns its `DELAY` line (or `None` when a mutation drops the creation).
+fn compile_held(
+    later: &Later,
+    set_reg: u8,
+    part: usize,
+    consts: Vec<u32>,
+    mutation: Mutation,
+    row: &mut Row,
+) -> Result<Option<String>, String> {
+    let e = later
+        .event
+        .as_deref()
+        .ok_or("delayed hold needs an event")?;
+    let (on, seat) = program_event(e).ok_or("a delayed trigger event")?;
+    let does = later.does.as_str();
+    row.granted.push(TriggerRow {
+        on,
+        seat,
+        ops: routine(Some(&words::text(does, mutation)))?,
+        consts,
+        regs: regs_of(Some(does)),
+        ..TriggerRow::default()
+    });
+    match later.owner {
+        Owner::Spell => ensure_sets(&mut row.regs, set_reg + 1),
+        Owner::Activated(idx) => {
+            if let Some(a) = row.abilities.get_mut(idx) {
+                ensure_sets(&mut a.regs, set_reg + 1);
+            }
+        }
+        Owner::Triggered(idx) => {
+            if let Some(t) = row.triggers.get_mut(idx) {
+                ensure_sets(&mut t.regs, set_reg + 1);
+            }
+        }
+    }
+    if mutation == Mutation::DelayedRunsAtOnce {
+        return Ok(Some(does.replace("RET", "")));
+    }
+    if mutation == Mutation::DelayedNeverMade
+        || (mutation == Mutation::AbilityDelayNeverMade
+            && matches!(later.owner, Owner::Activated(_)))
+    {
+        return Ok(None);
+    }
+    let once = if mutation == Mutation::DelayedFiresEveryTime {
+        0
+    } else {
+        delayed::ONCE
+    };
+    let key = delayed::held(set_reg) | once;
+    Ok(Some(format!(
+        "DELAY #{part}, #{}, #{key}",
+        delayed::PROGRAM
+    )))
+}
+
+/// Compiles one non-held `delayed` or `reflexive` entry into `row.triggers`
+/// and returns its spliced op line (`None` when a mutation skips it).
+fn compile_plain(
+    later: &Later,
+    i: usize,
+    reflexes: usize,
+    consts: Vec<u32>,
+    mutation: Mutation,
+    row: &mut Row,
+) -> Result<Option<String>, String> {
+    let does = later.does.as_str();
+    let k = row.triggers.len();
+    let id = TRIGGER_ROUTINES + u16::try_from(i * ABILITIES + k).map_err(|e| e.to_string())?;
+    row.triggers.push(TriggerRow {
+        on: On::Step(NEVER),
+        ops: routine(Some(&words::text(does, mutation)))?,
+        consts,
+        regs: regs_of(Some(does)),
+        ..TriggerRow::default()
+    });
+    let line = match later.event.as_deref() {
+        Some(_) if mutation == Mutation::DelayedRunsAtOnce => does.replace("RET", ""),
+        Some(_) if mutation == Mutation::DelayedNeverMade => return Ok(None),
+        Some(_)
+            if mutation == Mutation::AbilityDelayNeverMade
+                && matches!(later.owner, Owner::Activated(_)) =>
+        {
+            return Ok(None);
+        }
+        Some(e) => {
+            let (kind, qualifier, filter) = event(e).ok_or("a delayed trigger event")?;
+            let key = delay_key(kind, qualifier, mutation);
+            format!("DELAY #{id}, #{filter}, #{key}")
+        }
+        None if mutation == Mutation::ReflexiveRunsAtOnce => does.replace("RET", ""),
+        None if mutation == Mutation::ReflexiveNeverMade => return Ok(None),
+        None if mutation == Mutation::ReflexiveOnce && reflexes > 0 => return Ok(None),
+        None => format!("REFLEX #{id}"),
+    };
+    Ok(Some(line))
+}
+
 /// The `delayed` lane's part of def `i`'s row.
 pub(super) fn row(
     d: &Def,
     i: usize,
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
     row: &mut Row,
 ) -> Result<(), String> {
@@ -77,42 +199,26 @@ pub(super) fn row(
     until::row(d, i, mutation, row)?;
     let mut texts: Vec<(Owner, Vec<String>)> = Vec::new();
     let mut reflexes = 0;
-    for (owner, when, does) in &d.cr2_delayed.later {
-        let k = row.triggers.len();
-        if k >= ABILITIES {
+    let mut held_k = 0usize;
+    let base_part = d.effects.list.len() + d.cr2_delayed.lasting.len();
+    for later in &d.cr2_delayed.later {
+        let consts = words::pool(Vec::new(), &later.filters, ids, mutation)?;
+        if row.triggers.len() + row.granted.len() >= ABILITIES {
             return Err(format!("at most {ABILITIES} triggered abilities"));
         }
-        let id = TRIGGER_ROUTINES + u16::try_from(i * ABILITIES + k).map_err(|e| e.to_string())?;
-        row.triggers.push(TriggerRow {
-            on: On::Step(NEVER),
-            ops: routine(Some(&words::text(does, mutation)))?,
-            regs: regs_of(Some(does)),
-            ..TriggerRow::default()
-        });
-        let inline = |does: &str| does.replace("RET", "");
-        let line = match when {
-            Some(_) if mutation == Mutation::DelayedRunsAtOnce => inline(does),
-            Some(_) if mutation == Mutation::DelayedNeverMade => continue,
-            Some(_)
-                if mutation == Mutation::AbilityDelayNeverMade
-                    && matches!(owner, Owner::Activated(_)) =>
-            {
-                continue;
+        let line = match later.hold {
+            Some(set_reg) => {
+                let part = base_part + held_k;
+                held_k += 1;
+                compile_held(later, set_reg, part, consts, mutation, row)?
             }
-            Some(e) => {
-                let (kind, qualifier, filter) = event(e).ok_or("a delayed trigger event")?;
-                let key = delay_key(kind, qualifier, mutation);
-                format!("DELAY #{id}, #{filter}, #{key}")
-            }
-            None if mutation == Mutation::ReflexiveRunsAtOnce => inline(does),
-            None if mutation == Mutation::ReflexiveNeverMade => continue,
-            None if mutation == Mutation::ReflexiveOnce && reflexes > 0 => continue,
-            None => format!("REFLEX #{id}"),
+            None => compile_plain(later, i, reflexes, consts, mutation, row)?,
         };
-        reflexes += usize::from(when.is_none());
-        match texts.iter_mut().find(|(o, _)| o == owner) {
+        reflexes += usize::from(later.event.is_none());
+        let Some(line) = line else { continue };
+        match texts.iter_mut().find(|(o, _)| *o == later.owner) {
             Some((_, v)) => v.push(line),
-            None => texts.push((*owner, vec![line])),
+            None => texts.push((later.owner, vec![line])),
         }
     }
     for (owner, text) in &texts {
@@ -159,5 +265,49 @@ pub(super) fn link(
     ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
-    lasting::link(p, defs, ids, mutation)
+    lasting::link(p, defs, ids, mutation)?;
+    for (i, d) in defs.iter().enumerate() {
+        let base_part = d.effects.list.len() + d.cr2_delayed.lasting.len();
+        let own = p.rows.get(i).map_or(0, |r| r.triggers.len());
+        let granted_base = d.granted_triggers.len();
+        let mut held_k = 0usize;
+        for later in &d.cr2_delayed.later {
+            if later.hold.is_none() {
+                continue;
+            }
+            let trig_idx = own + granted_base + held_k;
+            let trig_routine = u16::try_from(i * ABILITIES + trig_idx)
+                .ok()
+                .and_then(|k| TRIGGER_ROUTINES.checked_add(k))
+                .ok_or((i, "delayed hold: routine overflow".to_string()))?;
+            let owner_routine = match later.owner {
+                Owner::Spell => u16::try_from(i + 1).ok(),
+                Owner::Activated(k) => u16::try_from(i * ABILITIES + k)
+                    .ok()
+                    .and_then(|r| ABILITY_ROUTINES.checked_add(r)),
+                Owner::Triggered(k) => u16::try_from(i * ABILITIES + k)
+                    .ok()
+                    .and_then(|r| TRIGGER_ROUTINES.checked_add(r)),
+            }
+            .ok_or((i, "delayed hold: owner routine overflow".to_string()))?;
+            let part = u8::try_from(base_part + held_k)
+                .map_err(|_| (i, "delayed hold: part overflow".to_string()))?;
+            held_k += 1;
+            p.effects.insert(
+                (owner_routine, part),
+                Part {
+                    layer: 0,
+                    op: PartOp::GrantTrigger,
+                    arg: u64::from(trig_routine),
+                    ext: 0,
+                    p: 0,
+                    t: 0,
+                    from_regs: false,
+                    cda: false,
+                    filter: PartFilter::default(),
+                },
+            );
+        }
+    }
+    Ok(())
 }

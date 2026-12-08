@@ -45,6 +45,7 @@ mod game;
 mod known;
 pub mod library_order;
 mod link;
+pub use link::LINK_BY_VALUE;
 mod marks;
 mod moves;
 mod objects;
@@ -99,8 +100,8 @@ pub use triggers::{
     NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, TAG_BITS, ability_group, ability_group_word_offset,
     ability_tag_word, bytes_to_words, chain_head, decode_group, delayed_from_bytes,
     delayed_to_bytes, encode_group, group_lki_cause, lki_from_bytes, lki_row_counter,
-    lki_row_facts, lki_to_bytes, pend, pending_from_bytes, pending_lki, pending_to_bytes, pflag,
-    put as trig_put, source_lki_cause,
+    lki_row_facts, lki_to_bytes, lowest_free, pend, pending_from_bytes, pending_lki,
+    pending_to_bytes, pflag, put as trig_put, source_lki_cause,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).

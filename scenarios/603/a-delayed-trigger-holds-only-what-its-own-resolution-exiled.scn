@@ -1,0 +1,74 @@
+# Two resolutions of one source's ability each create a delayed trigger holding
+# only the cards that resolution exiled (CR 603.7c); a card that later leaves
+# exile becomes a new object and is dropped when its trigger fires (CR 400.7).
+scenario a-delayed-trigger-holds-only-what-its-own-resolution-exiled
+cites 603.7c 400.7
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed
+def "Twin Hoard" artifact cost {0} activated {0} "LOAD r1, #1; TAKE_TOP s0, ctx.controller, r1; MOVE_SET s0, #5, #0; RET" delayed your-end hold s0 "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "event-group" activated {0} "LOAD r1, #3; TAKE_TOP s0, ctx.controller, r1; MOVE_SET s0, #5, #0; RET" delayed your-end hold s0 "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "event-group"
+def "Exile Key" artifact cost {0} activated {0} "FOR_EACH_OBJ r0, #0, #3; MOVE r0, #1, #0; RET" filter "creature in-exile"
+def "Vault Shard" artifact cost {0}
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Twin Hoard" as @hoard
+card p1 battlefield "Exile Key" as @key
+# Library is top-first: Vault Shard is exiled by activation 0 (N = 1),
+# then the three Field Hounds are exiled by activation 1 (N = 3).
+card p1 library "Vault Shard"
+card p1 library "Field Hound" x 3
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# First resolution: exiles 1 card (Vault Shard), creating delayed trigger 0.
+p1 activate @hoard ability 0
+p1 pass
+p2 pass
+# Second resolution: exiles 3 cards (three Field Hounds), creating delayed trigger 1.
+p1 activate @hoard ability 1
+p1 pass
+p2 pass
+# Move one Field Hound from exile to p1's hand (new object, CR 400.7).
+p1 activate @key
+p1 pass
+p2 pass
+
+[expect]
+count p1 exile 3
+count p1 hand 1
+
+[actions]
+# Advance from main1 through combat and main2 to p1's end step.
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+# Both delayed triggers fire at p1's end step: put trigger 0 on bottom,
+# trigger 1 (2 live cards) on top.
+p1 order 0
+# Resolve top trigger (activation 1: 2 live cards -> +2 life).
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+
+[actions]
+# Resolve bottom trigger (activation 0: 1 live card -> +1 life).
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+events DelayedEnd 2
