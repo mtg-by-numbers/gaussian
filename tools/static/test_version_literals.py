@@ -59,6 +59,52 @@ class Forms(unittest.TestCase):
         self.assertEqual(self.hits('pub const VERSION: &str = "casting/6";'), [])
 
 
+class Restated(unittest.TestCase):
+    SRC = 'pub const VERSION: &str = "cache/12";\n#[cfg(test)]\nmod t {\n    fn a() { check("cache/12"); }\n}\n'
+
+    def hits(self, files):
+        return version_literals.scan_restated(files)
+
+    def test_unit_test_restating_const_fails(self):
+        self.assertEqual(self.hits({"crates/x/src/a.rs": self.SRC}), [("crates/x/src/a.rs", 4)])
+
+    def test_integration_test_in_other_crate_fails(self):
+        files = {
+            "crates/x/src/a.rs": "pub const VERSION: &str = \"cache/12\";\n",
+            "crates/y/tests/t.rs": 'fn a() { f("cache/12"); }\n',
+        }
+        self.assertEqual(self.hits(files), [("crates/y/tests/t.rs", 1)])
+
+    def test_pin_const_counts(self):
+        files = {
+            "crates/x/src/a.rs": 'const SCHEMA_PIN: &str = "abc123def";\n',
+            "crates/x/tests/t.rs": 'fn a() { assert_eq!(h(), "abc123def"); }\n',
+        }
+        self.assertEqual(self.hits(files), [("crates/x/tests/t.rs", 1)])
+
+    def test_literal_outside_tests_is_fine(self):
+        files = {"crates/x/src/a.rs": self.SRC.split("#[cfg")[0] + 'fn b() { f("cache/12"); }\n'}
+        self.assertEqual(self.hits(files), [])
+
+    def test_const_use_in_test_is_fine(self):
+        files = {
+            "crates/x/src/a.rs": "pub const VERSION: &str = \"cache/12\";\n",
+            "crates/y/tests/t.rs": "fn a() { f(x::VERSION); }\n",
+        }
+        self.assertEqual(self.hits(files), [])
+
+    def test_short_value_is_ignored(self):
+        files = {
+            "crates/x/src/a.rs": 'const HEADER_VERSION: &str = "2";\n',
+            "crates/x/tests/t.rs": 'fn a() { f("2"); }\n',
+        }
+        self.assertEqual(self.hits(files), [])
+
+    def test_test_only_const_is_not_a_source(self):
+        files = {"crates/x/tests/t.rs": 'const PIN: &str = "# ids\\n1\\n";\nfn a() { f("# ids\\n1\\n"); }\n'}
+        self.assertEqual(self.hits(files), [])
+
+
 def judge(found, known):
     """(new, stale): files over their allowance, and entries with fewer sites."""
     new = sorted(f for f, n in found.items() if n > known.get(f, 0))
