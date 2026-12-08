@@ -1,6 +1,8 @@
 //! Fused live [`SeatView`] -> `rows/3` `u7` feature encoder (zero heap allocation).
 
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_view::chars::kw;
+use gx_view::seat_view;
 
 use super::{
     ATTACHMENTS3, EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, OptCtx, OutV3,
@@ -10,7 +12,7 @@ use super::{
 use crate::encoder::EncodeError;
 use crate::facts::{CardFacts, FaceFacts};
 use crate::rows::{MAX_OBJECTS, OBJECT, ROWS_2, SEAT};
-use crate::view::{Act, Named, Object, Options, Pending, Place, SeatFacts, SeatView};
+use crate::view::{Act, Named, Options, Pending, Place, SeatFacts, SeatView};
 
 /// Stack-resident per-object metadata needed for option encoding.
 struct LiveObjCache {
@@ -172,34 +174,49 @@ fn write_live_objects(
     cache: &mut LiveObjCache,
     out: &mut OutV3<'_>,
 ) {
-    for (i, obj) in v.objects().enumerate().take(objs) {
-        cache.card[i] = obj.card;
-        cache.known[i] = obj.known;
-        cache.ctrl[i] = obj.controller;
-        cache.dt[i] = obj.keywords & kw::DEATHTOUCH != 0;
-        if let Some(h) = obj.attached {
+    let mut any_attached = false;
+    v.for_each_v3_slot(objs, |i, place, s, known, ch, attached| {
+        let card = if known {
+            s.card
+        } else {
+            seat_view::UNKNOWN_CARD
+        };
+        let controller = v.rel(s.controller());
+        let status = s.status & seat_view::PUBLIC_STATUS;
+        let on_bf = place == Place::Battlefield;
+        let types = ch.map_or(0, |e| e.types);
+        let keywords = ch.map_or(0, |e| e.keywords);
+        let colours = ch.map_or(0, |e| e.colours);
+        let mana_value = ch.map_or(0, |e| e.mana_value);
+
+        cache.card[i] = card;
+        cache.known[i] = known;
+        cache.ctrl[i] = controller;
+        cache.dt[i] = keywords & kw::DEATHTOUCH != 0;
+        if let Some(h) = attached {
             cache.attached[i] = h;
+            any_attached = true;
         }
-        let ff = if obj.known && obj.card != 0 {
-            facts.and_then(|f| f.get(obj.card, 0))
+        let ff = if known && card != 0 {
+            facts.and_then(|f| f.get(card, 0))
         } else {
             None
         };
-        let (power, tough) = if obj.place == Place::Battlefield {
-            (obj.power, obj.toughness)
+        let (power, tough) = if on_bf {
+            ch.map_or((0, 0), |e| (e.power, e.toughness))
         } else if let Some(f) = ff {
             (f.power, f.toughness)
         } else {
-            (obj.power, obj.toughness)
+            (0, 0)
         };
         cache.power[i] = power;
         cache.tough[i] = tough;
 
-        if obj.place == Place::Battlefield {
+        if on_bf {
             summary.note_bf_object(
-                usize::from(obj.controller),
-                obj.types,
-                obj.status & 1 != 0,
+                usize::from(controller),
+                types,
+                status & 1 != 0,
                 power,
                 tough,
                 ff,
@@ -207,22 +224,32 @@ fn write_live_objects(
         }
 
         let o = &mut out.objects[i * OBJ3_DIM..(i + 1) * OBJ3_DIM];
-        write_live_object_head(
+        write_live_slot_v3(
             v,
-            &obj,
-            (power, tough),
+            (
+                i as u16,
+                place,
+                s,
+                known,
+                controller,
+                status,
+                attached.is_some(),
+            ),
+            (types, keywords, colours, mana_value, power, tough),
             (counts.obj_blockers[i], counts.obj_targeted[i]),
+            ff,
             o,
         );
-        write_object_ext(o, ff, obj.counters, obj.keywords);
-        out.groups[i] = pool_group_3(i32::from(obj.controller), obj.place as i32);
-    }
+        out.groups[i] = pool_group_3(i32::from(controller), place as i32);
+    });
 
-    for &h in &cache.attached[..objs] {
-        let hi = usize::from(h);
-        if hi < objs {
-            let a = &mut out.objects[hi * OBJ3_DIM + ATTACHMENTS3];
-            *a = a.saturating_add(32).min(127);
+    if any_attached {
+        for &h in &cache.attached[..objs] {
+            let hi = usize::from(h);
+            if hi < objs {
+                let a = &mut out.objects[hi * OBJ3_DIM + ATTACHMENTS3];
+                *a = a.saturating_add(32).min(127);
+            }
         }
     }
 }
@@ -372,34 +399,36 @@ fn write_live_seat_head(
 }
 
 #[inline]
-fn write_live_object_head(
+fn write_live_slot_v3(
     v: &SeatView<'_>,
-    obj: &Object,
-    pt: (i16, i16),
+    meta: (u16, Place, &Slot, bool, u8, u16, bool),
+    ch: (u16, u64, u8, u8, i16, i16),
     counts: (u8, u8),
+    ff: Option<&FaceFacts>,
     o: &mut [u8],
 ) {
-    let (power, tough) = pt;
+    let (at, place, s, known, controller, status, has_attached) = meta;
+    let (types, keywords, colours, mana_value, power, tough) = ch;
     let (blockers, targeted) = counts;
-    let place = obj.place as i32;
-    o[0] = on(place == 1);
-    o[1] = on(place == 2);
-    o[2] = on(place == 3);
-    o[3] = on(place == 4);
-    o[4] = on(place == 5);
-    o[5] = on(place == 6);
-    o[6] = on(obj.known);
-    o[7] = on(obj.controller == 0);
-    o[8] = on(obj.commander);
-    o[9] = on(obj.attached.is_some());
-    let t = i32::from(obj.types);
+    let place_i = place as i32;
+    o[0] = on(place_i == 1);
+    o[1] = on(place_i == 2);
+    o[2] = on(place_i == 3);
+    o[3] = on(place_i == 4);
+    o[4] = on(place_i == 5);
+    o[5] = on(place_i == 6);
+    o[6] = on(known);
+    o[7] = on(controller == 0);
+    o[8] = on(known && s.cmdr & 3 != 0);
+    o[9] = on(has_attached);
+    let t = i32::from(types);
     o[10] = on(t & (1 << 3) != 0);
     o[11] = on(t & (1 << 8) != 0);
     o[12] = on(t & 1 != 0);
     o[13] = on(t & (1 << 5) != 0);
     o[14] = on(t & (1 << 11) != 0);
     o[15] = on(t & ((1 << 6) | (1 << 13)) != 0);
-    let st = i32::from(obj.status);
+    let st = i32::from(status);
     o[16] = on(st & 1 != 0);
     o[17] = on(st & (1 << 6) != 0);
     o[18] = on(st & (1 << 8) != 0);
@@ -407,27 +436,46 @@ fn write_live_object_head(
     o[20] = on(st & (3 << 4) != 0);
     o[21] = clamp7(i64::from(power) * 8);
     o[22] = clamp7(i64::from(tough) * 8);
-    o[23] = clamp7(i64::from(obj.damage) * 8);
-    o[24] = clamp7(i64::from(obj.mana_value) * 12);
-    let c = obj.counters;
-    o[25] = clamp7(
-        (i64::from(c[0].1 as i32) + i64::from(c[1].1 as i32) + i64::from(c[2].1 as i32)) * 8,
-    );
-    o[26] = on(obj.more_counters);
-    let col = obj.colours;
-    o[27] = on(col & 1 != 0);
-    o[28] = on(col & (1 << 1) != 0);
-    o[29] = on(col & (1 << 2) != 0);
-    o[30] = on(col & (1 << 3) != 0);
-    o[31] = on(col & (1 << 4) != 0);
-    let kw_lo = obj.keywords as u32;
-    for b in 0..12 {
-        o[32 + b] = on(kw_lo & (1 << b) != 0);
+    o[23] = clamp7(i64::from(s.damage) * 8);
+    o[24] = clamp7(i64::from(mana_value) * 12);
+    let has_counters = (s.counters_0 | s.counters_1 | s.counters_2) >> 8 != 0;
+    let counters = if has_counters {
+        let mut c = [(0u8, 0u32); 3];
+        if s.counters_0 >> 8 != 0 {
+            c[0] = ((s.counters_0 & 0xff) as u8, s.counters_0 >> 8);
+        }
+        if s.counters_1 >> 8 != 0 {
+            c[1] = ((s.counters_1 & 0xff) as u8, s.counters_1 >> 8);
+        }
+        if s.counters_2 >> 8 != 0 {
+            c[2] = ((s.counters_2 & 0xff) as u8, s.counters_2 >> 8);
+        }
+        o[25] = clamp7(
+            (i64::from(c[0].1 as i32) + i64::from(c[1].1 as i32) + i64::from(c[2].1 as i32)) * 8,
+        );
+        c
+    } else {
+        o[25] = 0;
+        [(0u8, 0u32); 3]
+    };
+    o[26] = on(s.spill != gx_state::zone::END);
+    o[27] = on(colours & 1 != 0);
+    o[28] = on(colours & (1 << 1) != 0);
+    o[29] = on(colours & (1 << 2) != 0);
+    o[30] = on(colours & (1 << 3) != 0);
+    o[31] = on(colours & (1 << 4) != 0);
+    let kw_lo = keywords as u32;
+    if kw_lo == 0 {
+        o[32..44].fill(0);
+    } else {
+        for b in 0..12 {
+            o[32 + b] = on(kw_lo & (1 << b) != 0);
+        }
     }
     o[44] = clamp7(i64::from(blockers) * 32);
     o[45] = clamp7(i64::from(targeted) * 32);
-    o[46] = if place == 2 {
-        match v.stack_index(obj.at) {
+    o[46] = if place_i == 2 {
+        match v.stack_index(at) {
             Some(p) if p <= 7 => (127 - 16 * p) as u8,
             _ => 0,
         }
@@ -435,4 +483,5 @@ fn write_live_object_head(
         0
     };
     o[ATTACHMENTS3] = 0;
+    write_object_ext(o, ff, counters, keywords);
 }

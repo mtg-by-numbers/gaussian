@@ -555,6 +555,55 @@ impl<'a> SeatView<'a> {
             .map(move |(i, (l, s))| self.object(i as u16, l.place, l.zone_seat, s, false))
     }
 
+    /// Crate-internal fused visitor over listed slots for `rows/3` encoding:
+    /// skips `Object` struct materialization, `owner`, `zone_seat`, and
+    /// `picked_in_round` (all unread by `rows/3`), while preserving exact
+    /// list order and `SeatView` redaction fences.
+    #[inline]
+    pub(crate) fn for_each_v3_slot(
+        &self,
+        limit: usize,
+        mut f: impl FnMut(
+            usize,
+            Place,
+            &gx_state::store::d01_store_identity_zones::Slot,
+            bool,
+            Option<gx_view::chars::ViewFields>,
+            Option<u16>,
+        ),
+    ) {
+        let n = self.b.n;
+        let seat = self.seat;
+        let slots = self.b.slots;
+        let mut i = 0usize;
+        for &l in self.zones() {
+            let place = l.place;
+            for &slot in self.b.zone(l.zone) {
+                if i >= limit {
+                    return;
+                }
+                let si = usize::from(slot);
+                let s = slots
+                    .get(si)
+                    .unwrap_or(&gx_state::store::d01_store_identity_zones::Slot::ZERO);
+                let known = gx_view::seat_view::sees(s, seat, n);
+                let ch = if known || gx_view::seat_view::public_chars(s, n) {
+                    self.b.view_fields(si)
+                } else {
+                    None
+                };
+                let attached = if s.attached != 0 {
+                    gx_state::store::resolve(slots, gx_state::store::ObjRef::from_u32(s.attached))
+                        .and_then(|h| self.position(h))
+                } else {
+                    None
+                };
+                f(i, place, s, known, ch, attached);
+                i += 1;
+            }
+        }
+    }
+
     fn named_slot(&self, slot: u16) -> Named {
         match self.position(slot) {
             Some(i) => Named::Object(i),
