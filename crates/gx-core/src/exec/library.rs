@@ -17,6 +17,8 @@
 //!   `s1` (the looked-at cards a `TAKE_TOP` holds) that pass the filter, and
 //!   no `LookAt` of the whole library is made (the routine's `LOOK_AT` ops
 //!   showed the looked-at cards); `min` is then bits 8 to 14.
+//! - `PUT_ATTACHED o, seat, host` (`put_attached`): `PUT_ONTO_BATTLEFIELD o, seat, #0`
+//!   with the object attached to `host` as it enters (CR 303.4h, 303.4i).
 //! - `PUT_ONTO_BATTLEFIELD o, seat, #flags`: one `ZoneMove` of `o` onto the
 //!   battlefield by an effect (CR 400.6, cause `Effect`) under `seat`'s
 //!   control (CR 110.2a). Flag bit 0: it enters tapped (CR 614.1d: the
@@ -48,6 +50,7 @@ use gx_view::ce::part::{Face, layout};
 
 use super::faces::SPELL_TYPES;
 
+mod put_attached;
 mod scry;
 pub(crate) use scry::State as ScryState;
 
@@ -130,7 +133,7 @@ impl Exec<'_> {
     {
         match ins.op {
             Opcode::Search => self.search(g, routine, ins, pc),
-            Opcode::PutOntoBattlefield => {
+            Opcode::PutOntoBattlefield | Opcode::PutAttached => {
                 self.put_onto_battlefield::<J, L, G>(g, d, log, routine, ins, pc)
             }
             Opcode::Scry | Opcode::Surveil => {
@@ -229,7 +232,8 @@ impl Exec<'_> {
         let Some(s) = self.val(routine, b, pc, op)? else {
             return Ok(());
         };
-        let flags = Self::imm(c);
+        let attached = op == Opcode::PutAttached;
+        let flags = if attached { 0 } else { Self::imm(c) };
         let back = flags & (put_flag::TRANSFORMED | put_flag::CONVERTED) != 0;
         if flags & !KNOWN_FLAGS != 0 {
             return Err(bad);
@@ -288,10 +292,26 @@ impl Exec<'_> {
             }
             face |= enter_face::TRANSFORMED | 1;
         }
+        // CR 303.4h, 303.4i: the host an effect puts it onto the battlefield
+        // attached to, if it may be.
+        let host = if attached && !departed {
+            match self.enter_host(g, d, routine, c, (si, sl, seat), pc)? {
+                put_attached::Host::Stays => {
+                    return self.stays_put::<J, L, G>(g, d, log, (a, o, sl), pc);
+                }
+                put_attached::Host::Unattached => None,
+                put_attached::Host::Attach(h) => Some(h),
+            }
+        } else {
+            None
+        };
         let ev = Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect)
             .with_seat(seat)
             .with_b(face);
         self.stage(ev, pc)?;
+        if let Some(h) = host {
+            self.stage(put_attached::entering_attach(o, h), pc)?;
+        }
         if departed {
             return Ok(());
         }

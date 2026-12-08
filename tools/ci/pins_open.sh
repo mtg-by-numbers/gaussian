@@ -117,6 +117,13 @@ main() {
 		esac
 		what="${what:+$what and }$part"
 	done
+	# The bench pages and the article figures are drawn from the tree, so a bench change carried or applied onto
+	# a newer tip is redrawn there (12-07, #3106: a carried baseline left a "moved since" chart page.py no longer
+	# draws, and bench-pages failed). Both generators read only committed files.
+	if [ -f tools/bench/page.py ] && ! git diff --quiet "$tip" -- docs/hld/spec/bench-baseline.json docs/bench; then
+		python3 -I tools/bench/article_charts.py >/dev/null
+		python3 -I tools/bench/page.py >/dev/null
+	fi
 	git add -A -- crates docs
 	if git diff --cached --quiet; then
 		echo "pins: main's tip ${tip::10} already holds $what; nothing to push"

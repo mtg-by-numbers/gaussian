@@ -427,6 +427,7 @@ ops! {
     Manifest = 0x55 "MANIFEST" Zone [Dst Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove TurnFaceDown];
     MoveSet = 0x56 "MOVE_SET" Zone [Set Zone Cause] reads [ZONE ORDER CHARS_BASE]
         chars [CHARS_ABILITIES CHARS_CONTROLLER] emits [ZoneMove LibraryOrder LibraryRandomBottom Chance FrameSet];
+    PutAttached = 0x57 "PUT_ATTACHED" Zone [Obj Obj Obj] reads [ZONE ORDER ATTACH] chars [] emits [ZoneMove Attach];
     Cast = 0x58 "CAST" Zone [Set Index Val] reads [ZONE STACK CONTROL] chars []
         emits [ChoiceMade FrameSet PushSpell];
     Drawn = 0x59 "DRAWN" Zone [Dst None None] reads [] chars [] emits [];

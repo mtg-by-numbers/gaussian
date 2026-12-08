@@ -1,0 +1,37 @@
+# "Some prevention effects also include an additional effect, which may refer
+# to the amount of damage that was prevented. The prevention takes place at the
+# time the original event would have happened; the rest of the effect takes
+# place immediately afterward" (CR 615.5). Mending Veil prevents all damage
+# and its controller gains life equal to what it prevented. A dart for 2 is
+# prevented whole: p1 stays at 20 and gains 2 right after, so 22 with one
+# ShieldUse.
+scenario a-prevention-rider-gains-life-equal-to-the-damage-prevented
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag replace damage
+def "Mending Veil" instant cost {0} does "SHIELD #0, #65535; RET" replacement-routine damage prevent all affected=any gains-prevented
+def "Ember Dart" instant cost {1} target any does "DEAL_DAMAGE ctx.self, r0, #2; RET"
+
+[setup]
+card p1 hand "Mending Veil" as @veil
+card p2 hand "Ember Dart" as @dart
+mana p2 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @dart target p1
+p2 pass
+p1 cast @veil
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+
+[expect]
+life p1 22
+events ShieldUse 1
