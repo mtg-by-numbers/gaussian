@@ -317,73 +317,11 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     // "You control N or more X" (CR 109.5): the count of permanents you
     // control passing the filter, at least `minimum`.
     if let Some(v) = controls(c) {
-        // CR 603.4, 202.3: the highest of a set, ties included.
-        if let Some(r) = super::lanes::m1_l17::controls_extreme(&v) {
-            return r;
-        }
-        if kind(v.player) != Some("AbilityController") {
-            return Err(shape("controls player"));
-        }
-        let n = i32::try_from(v.minimum).map_err(|_| shape("controls minimum"))?;
-        let f = and(
-            and(Filter::Permanent, filter(v.filter)?),
-            Filter::Controller(Relation::You),
-        );
-        let set = ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter: f,
-        };
-        return Ok(Cond::Compare(
-            Num::Count(Box::new(set)),
-            Cmp::Ge,
-            Num::Fixed(n),
-        ));
+        return controls_cond(&v);
     }
     Ok(match kind(c) {
-        Some("Compare") => {
-            let t = field(a, "test");
-            if kind(t) != Some("Compare") {
-                return Err(format!("NumberTest::{}", kind(t).unwrap_or("?")));
-            }
-            let ta = args(t);
-            // CR 119.9, 119.3: "if you gained (lost) life this turn".
-            if let Some(r) = super::lanes::m1p_history::occurred(field(a, "left"), t) {
-                return r;
-            }
-            Cond::Compare(
-                number(field(a, "left"))?,
-                comparison(field(ta, "comparison"))?,
-                number(field(ta, "value"))?,
-            )
-        }
-        Some("ObjectMatches") => {
-            let o = field(a, "object");
-            let f = field(a, "filter");
-            // CR 603.10a: "if it had counters on it", the subject as it left.
-            if super::lanes::m1_l22::had_counters(a) {
-                return Ok(Cond::SubjectHadCounters);
-            }
-            if kind(o) == Some("Source") {
-                if kind(f) == Some("State") && args(f).str() == Some("Kicked") {
-                    return Ok(Cond::Kicked);
-                }
-                // CR 702.33f: kicked with one named kicker cost.
-                if kind(f) == Some("KickedWith") {
-                    return Ok(Cond::KickedWith(kicked_with(f)?));
-                }
-                if kind(f) == Some("Not") {
-                    let inner = args(f);
-                    if kind(inner) == Some("State") && args(inner).str() == Some("Kicked") {
-                        return Ok(Cond::Not(Box::new(Cond::Kicked)));
-                    }
-                    if kind(inner) == Some("KickedWith") {
-                        return Ok(Cond::Not(Box::new(Cond::KickedWith(kicked_with(inner)?))));
-                    }
-                }
-            }
-            Cond::Is(obj_ref(o)?, filter(f)?)
-        }
+        Some("Compare") => compare_cond(a)?,
+        Some("ObjectMatches") => object_matches(a)?,
         Some("Not") => Cond::Not(Box::new(condition(a)?)),
         Some("AllOf") => Cond::All(all(a)?),
         Some("AnyOf") => Cond::Any(all(a)?),
@@ -405,10 +343,89 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         }
         // CR 102.1: "during your turn" (the history lane).
         Some("PlayerIsActive") => return super::lanes::m1p_history::active(a),
+        // CR 603.4, 508.1, 508.4: "if you attacked with creatures with total power N or greater this combat".
+        Some("PlayerDid") => {
+            return super::lanes::m1p_history::player_did(a)
+                .unwrap_or_else(|| Err("Condition::PlayerDid".to_owned()));
+        }
         // A payment or what a player did: the pay family, else today's refusal.
         other => {
             return super::pay::cond(c)
                 .unwrap_or_else(|| Err(format!("Condition::{}", other.unwrap_or("?"))));
         }
     })
+}
+
+/// Lowers the "you control N or more X" reading `v` (CR 109.5).
+fn controls_cond(v: &Controls<'_>) -> Result<Cond, Refusal> {
+    // CR 603.4, 202.3: the highest of a set, ties included.
+    if let Some(r) = super::lanes::m1_l17::controls_extreme(v) {
+        return r;
+    }
+    if kind(v.player) != Some("AbilityController") {
+        return Err(shape("controls player"));
+    }
+    let n = i32::try_from(v.minimum).map_err(|_| shape("controls minimum"))?;
+    let f = and(
+        and(Filter::Permanent, filter(v.filter)?),
+        Filter::Controller(Relation::You),
+    );
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: f,
+    };
+    Ok(Cond::Compare(
+        Num::Count(Box::new(set)),
+        Cmp::Ge,
+        Num::Fixed(n),
+    ))
+}
+
+/// Lowers a `Compare` condition `a` (number comparison or life-history check).
+fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
+    let t = field(a, "test");
+    if kind(t) != Some("Compare") {
+        return Err(format!("NumberTest::{}", kind(t).unwrap_or("?")));
+    }
+    let ta = args(t);
+    // CR 119.9, 119.3: "if you gained (lost) life this turn".
+    if let Some(r) = super::lanes::m1p_history::occurred(field(a, "left"), t) {
+        return r;
+    }
+    Ok(Cond::Compare(
+        number(field(a, "left"))?,
+        comparison(field(ta, "comparison"))?,
+        number(field(ta, "value"))?,
+    ))
+}
+
+/// Lowers an `ObjectMatches` condition `a` (kicker and counter look-back
+/// special cases, else `Cond::Is`).
+fn object_matches(a: &Value) -> Result<Cond, Refusal> {
+    let o = field(a, "object");
+    let f = field(a, "filter");
+    // CR 603.10a: "if it had counters on it", the subject as it left.
+    if super::lanes::m1_l22::had_counters(a) {
+        return Ok(Cond::SubjectHadCounters);
+    }
+    if kind(o) == Some("Source") {
+        if kind(f) == Some("State") && args(f).str() == Some("Kicked") {
+            return Ok(Cond::Kicked);
+        }
+        // CR 702.33f: kicked with one named kicker cost.
+        if kind(f) == Some("KickedWith") {
+            return Ok(Cond::KickedWith(kicked_with(f)?));
+        }
+        if kind(f) == Some("Not") {
+            let inner = args(f);
+            if kind(inner) == Some("State") && args(inner).str() == Some("Kicked") {
+                return Ok(Cond::Not(Box::new(Cond::Kicked)));
+            }
+            if kind(inner) == Some("KickedWith") {
+                return Ok(Cond::Not(Box::new(Cond::KickedWith(kicked_with(inner)?))));
+            }
+        }
+    }
+    Ok(Cond::Is(obj_ref(o)?, filter(f)?))
 }
