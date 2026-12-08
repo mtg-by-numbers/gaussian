@@ -13,7 +13,7 @@ Rust engine (the third-party engine). One runner reports wall ns per game and pe
 | `third-party/` | Scripts, the driver source and notes for the third-party engine. Nothing of its source is copied. `headtohead.sh` is the quarantine box's head-to-head run (#3441). |
 | `gorge-side/` | The gorge half: runner scripts, the gorge and dirac drivers, the docs page, as plain files under `files/`, plus `gorge-perf-compare.patch` (`git diff origin/main...HEAD` of the local gorge branch `perf-compare`) to re-apply with `git apply`. |
 | `parity/` | The trace comparison: `parity.py` names each game's first difference and its class; `classes.py` is the uncapped class census and the roadmap M2 measure over a run directory, with the sub-classes a named finding already explains in `known-classes.tsv`; `matched.py` is the two-engine head-to-head's matched set and per-engine run hash (header, `D`, `E`, `X` only across engines; each engine's own trace within it) and its Callgrind and DHAT readers. No run data is committed, so its tests build traces in a temp dir. |
-| `fuzz/` | Fuzzed-deck tooling (design X13): `seed.py` is the Python twin of gaussian's SplitMix64 seeding contract (`crates/gx-policy/src/seed.rs`, checked against `crates/gx-policy/golden/seed.tsv`), and `pool.py` builds hashed per-partner card pools (`ids.txt`, `POOL.json`) outside the repository, reads partner-B supported-card evidence as data only, and cross-checks facts against public card-data tables. |
+| `fuzz/` | Fuzzed-deck tooling (decision pending, #3686): `seed.py` is the Python twin of gaussian's SplitMix64 seeding contract (`crates/gx-policy/src/seed.rs`, checked against `crates/gx-policy/golden/seed.tsv`), and `pool.py` builds hashed per-partner card pools (`ids.txt`, `POOL.json`) outside the repository, reads partner-B supported-card evidence as data only, and cross-checks facts against public card-data tables. |
 
 Quarantine-box flow: the third-party clone and build are untrusted code. Run the whole runbook on a
 throwaway quarantine spot box (the `gx-spot` skill, quarantine mode: no IAM role, no agent forwarding,
@@ -204,7 +204,7 @@ between runs:
 
 ## Fuzzed corpora
 
-Fuzzed parity corpora (design X13 in `docs/hld/12-state-blob.md`) complement the fixed `pairs15`
+Fuzzed parity corpora (decision pending, #3686) complement the fixed `pairs15`
 corpus with deterministic, colour-aware 60-card (or 40-card) two-seat decks drawn from the cards
 that gaussian and a partner both support.
 
