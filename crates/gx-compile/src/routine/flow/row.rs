@@ -301,7 +301,14 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         Fold::CountVsCounters(s, op, c) => versus_counters(&s, op, c, st)?,
         Fold::Source(f) => Cond {
             kind: cond::SOURCE,
-            filter: filter::compile(&f, Site::Other, st)?,
+            // `gx-core::trigger::cond` fills counters for `cond::SOURCE` on a
+            // trigger row (`on.is_some()`); entry conditions (`on.is_none()`)
+            // test an entering permanent before it has counters (CR 614.12).
+            filter: if on.is_some() {
+                filter::compile_with(&f, Site::Other, st, filter::fills::STATE)?
+            } else {
+                filter::compile(&f, Site::Other, st)?
+            },
             ..Cond::default()
         },
         Fold::Attached(f) => Cond {

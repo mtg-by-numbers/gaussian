@@ -12,10 +12,41 @@ pub(super) fn return_after(objects: &ObjSet, until: ObjRef, seen: &mut Seen) {
     obj_ref(until, seen);
 }
 
+/// Dispatches seam and M1P effects out of `targets::effects`.
+pub(super) fn other(e: &Effect, seen: &mut Seen) {
+    match e {
+        Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
+            obj_ref(*a, seen);
+            obj_ref(*b, seen);
+        }
+        Effect::MoveCounters {
+            from, to, count, ..
+        } => {
+            obj_ref(*from, seen);
+            obj_ref(*to, seen);
+            if let Some(n) = count {
+                value(n, seen);
+            }
+        }
+        Effect::PutAttacking { from } => filter(from, seen),
+        Effect::DieExileThisTurn(s)
+        | Effect::ReturnAtNextEndStep { set: s, .. }
+        | Effect::SkipNextUntap(s)
+        | Effect::BecomeRenowned(s) => obj_set(s, seen),
+        Effect::PreventToObject(x) => obj_set(&x.set, seen),
+        Effect::CreateTokenCopies(k) => {
+            obj_ref(k.of, seen);
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+        }
+        _ => planned(e, seen),
+    }
+}
+
 /// The planned effects (seams M1T-IR, SK-CHOOSE, M1-IR2), fights and
 /// sacrifices: the players, sets and objects they read, and a delayed
 /// trigger's followed target.
-pub(super) fn planned(e: &Effect, seen: &mut Seen) {
+fn planned(e: &Effect, seen: &mut Seen) {
     match e {
         Effect::SacrificeAny { players, set } => {
             player_set(players, seen);
@@ -57,33 +88,6 @@ pub(super) fn planned(e: &Effect, seen: &mut Seen) {
         // CR 118.9: the linked card is not a target of this instruction; CR
         // 603.12: a reflexive trigger's body is its own routine's; CR
         // 701.34a, 104.3e, 700.2b: these read no target.
-        _ => {}
-    }
-}
-
-/// The reads of an M1P seam effect (M1P-0b): what each names, though its
-/// lane refuses it in compile until it lands.
-pub(super) fn m1p_effect(e: &Effect, seen: &mut Seen) {
-    match e {
-        // CR 701.3a: the attached object and its new host.
-        Effect::Fight { a, b } | Effect::Attach { what: a, to: b } => {
-            obj_ref(*a, seen);
-            obj_ref(*b, seen);
-        }
-        Effect::PutAttacking { from } => filter(from, seen),
-        Effect::DieExileThisTurn(s)
-        | Effect::ReturnAtNextEndStep { set: s, .. }
-        | Effect::SkipNextUntap(s)
-        | Effect::BecomeRenowned(s) => {
-            obj_set(s, seen);
-        }
-        Effect::PreventToObject(x) => obj_set(&x.set, seen),
-        // M1P-6: the copied object, its creator and the count (CR 707.2).
-        Effect::CreateTokenCopies(k) => {
-            obj_ref(k.of, seen);
-            player_ref(k.who, seen);
-            value(&k.count, seen);
-        }
         _ => {}
     }
 }

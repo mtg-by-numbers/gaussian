@@ -665,6 +665,21 @@ pub enum Effect {
     // M1P-14 (D-LABEL append)
     /// Mana that may be spent on anything and grants a keyword when spent on a matching spell (CR 106.6; `crate::mana`).
     AddManaRider(Box<crate::mana::ManaRider>),
+    // #3628 graft (D-LABEL append)
+    /// Move counters of kind `counter` from `from` onto `to` (CR 122.5):
+    /// `count` `None` moves every counter of that kind; `Some(n)` moves up to
+    /// `n` counters. Nothing is removed or put if either object is gone, if
+    /// they are the same object, or if `from` has none of that kind.
+    MoveCounters {
+        /// The object the counters are removed from.
+        from: ObjRef,
+        /// The object the counters are put onto.
+        to: ObjRef,
+        /// Which kind.
+        counter: Counter,
+        /// How many, or `None` for every counter of that kind.
+        count: Option<Value>,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

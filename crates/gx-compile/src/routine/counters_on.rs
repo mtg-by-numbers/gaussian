@@ -47,6 +47,12 @@ pub(super) fn line(
         Effect::RemoveCounters(on, counter, count) => {
             counter::remove_counters(on, *counter, count, alone, c, t)
         }
+        Effect::MoveCounters {
+            from,
+            to,
+            counter,
+            count,
+        } => counter::move_counters(*from, *to, *counter, count.as_ref(), c, t),
         _ => Err("compile:not a counters line".into()),
     }
 }

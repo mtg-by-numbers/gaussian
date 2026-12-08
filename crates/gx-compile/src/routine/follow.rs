@@ -104,6 +104,13 @@ pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Ref
         | TriggerEvent::AttacksWith { .. }
         | TriggerEvent::Attacks(_)
         | TriggerEvent::Blocks(_) => true,
+        // Entering the battlefield is not a departure from it: if the source
+        // later leaves before resolution, its LKI row holds its counters.
+        TriggerEvent::ZoneChange {
+            from,
+            to: Zone::Battlefield,
+            ..
+        } if *from != Some(Zone::Battlefield) => true,
         TriggerEvent::NthEachTurn(inner, _) | TriggerEvent::OnceEachTurn(inner) => {
             return source_counters(inner, c);
         }

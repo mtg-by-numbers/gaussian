@@ -1338,10 +1338,10 @@ emits an event may suspend, because `act` can push a `Replace` frame
   holding the resolving ability's controller, and does nothing for a card
   that has left its zone (CR 601.3, 400.7). The cast listing offers that
   card to that seat at its own mana cost until any turn begins (CR 514.2).
-- `MOVE_COUNTERS` moves every counter of its kind, as one event batch. A move of
-  N counters compiles to `REMOVE_COUNTERS` and `ADD_COUNTERS` of N between
-  `BATCH_OPEN` and `BATCH_CLOSE`, after a test that both halves are possible
-  (CR 122.5).
+- `MOVE_COUNTERS` moves counters of kind `c & 0xff` from `a` to `b` in one event
+  batch (CR 122.5): high byte `c >> 8` caps how many move (`0` = every counter of
+  that kind, `1..=255` = up to that many), doing nothing if either object is
+  gone, if they are the same object, or if `a` has none of that kind.
 - Each draw is its own event batch (CR 121.2), so `DRAW`, and a `MOVE` that
   shuffles into a library, never sit inside `BATCH_OPEN`; batches do not nest
   ([03](03-events-journal.md)).

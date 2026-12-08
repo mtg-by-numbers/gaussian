@@ -96,6 +96,15 @@ group! {
     /// Scavenge drops its self-exile cost so the card stays in the graveyard
     /// (wrong, CR 702.97a).
     ScavengeNoExile,
+    /// Graft's trigger moves every +1/+1 counter instead of one (wrong, CR
+    /// 702.58a).
+    GraftMovesAll,
+    /// Graft's trigger moves a +1/+1 counter without asking, so its controller
+    /// cannot decline (wrong, CR 702.58a).
+    GraftNotOptional,
+    /// Graft's trigger drops its intervening "if", so it triggers even with no
+    /// +1/+1 counters on the permanent (wrong, CR 702.58a, 603.4).
+    GraftNoInterveningIf,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -253,6 +262,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.97a"],
         &["a-real-scavenge-card-exiles-itself-to-add-counters"],
     ),
+    (
+        M::GraftMovesAll,
+        &["702.58", "702.58a"],
+        &["a-real-graft-creature-moves-a-counter-to-an-entering-creature"],
+    ),
+    (
+        M::GraftNotOptional,
+        &["702.58a"],
+        &["a-real-graft-creature-moves-a-counter-to-an-entering-creature"],
+    ),
+    (
+        M::GraftNoInterveningIf,
+        &["702.58a"],
+        &["a-real-graft-creature-moves-a-counter-to-an-entering-creature"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -287,6 +311,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ScavengeOneCounter, "gx-front::lower::mech::kw3::scavenge"),
     (M::ScavengeFromHand, "gx-front::lower::mech::kw3::scavenge"),
     (M::ScavengeNoExile, "gx-front::lower::mech::kw3::scavenge"),
+    (M::GraftMovesAll, "gx-front::lower::mech::kw3::graft"),
+    (M::GraftNotOptional, "gx-front::lower::mech::kw3::graft"),
+    (M::GraftNoInterveningIf, "gx-front::lower::mech::kw3::graft"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -323,5 +350,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ScavengeOneCounter => "scavenge-one-counter",
         M::ScavengeFromHand => "scavenge-from-hand",
         M::ScavengeNoExile => "scavenge-no-exile",
+        M::GraftMovesAll => "graft-moves-all",
+        M::GraftNotOptional => "graft-not-optional",
+        M::GraftNoInterveningIf => "graft-no-intervening-if",
     }
 }

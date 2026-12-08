@@ -17,7 +17,6 @@ use gx_ir::value::Value;
 use leaf::{continuous, cost, damage_excess, discard, library, measure, modal_pick, tokens};
 
 mod seam;
-use seam::{m1p_effect, planned};
 
 #[derive(Default)]
 struct Seen {
@@ -572,36 +571,9 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
             Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
             Effect::PlayCards(p) => obj_set(&p.set, seen),
-            // M1P-0b (seam M1P): the lanes refuse these in compile ([`m1p_effect`]).
-            Effect::AddCombatAfterThis
-            | Effect::CreateEmblem(_)
-            | Effect::Fight { .. }
-            | Effect::PutAttacking { .. }
-            | Effect::DieExileThisTurn(_)
-            | Effect::ReturnAtNextEndStep { .. }
-            | Effect::PreventToObject(_)
-            | Effect::CreateTokenCopies(_)
-            | Effect::SkipNextUntap(_)
-            | Effect::BecomeRenowned(_)
-            | Effect::Attach { .. } => m1p_effect(e, seen),
-            Effect::SacrificeAny { .. }
-            | Effect::PutFromHand { .. }
-            | Effect::ChooseMove { .. }
-            | Effect::DelayedTrigger(_)
-            | Effect::MayCastThisTurn(_)
-            | Effect::CreateShield(_)
-            | Effect::PlayHidden { .. }
-            | Effect::ChooseCreatureType
-            | Effect::Reflexive { .. }
-            | Effect::ReturnAfter { .. }
-            | Effect::BecomeMonarch(_)
-            | Effect::Proliferate(_)
-            | Effect::LoseGame(_)
-            | Effect::ModesUnchosen { .. }
-            | Effect::FightEach { .. }
-            | Effect::Sacrifice { .. }
-            | Effect::SacrificeN { .. }
-            | Effect::ChooseCards(_) => planned(e, seen),
+            // Seam and M1P effects live in `targets::seam` (`census_target_reads`
+            // keeps an exhaustive match over `Effect`).
+            other => seam::other(other, seen),
         }
     }
 }

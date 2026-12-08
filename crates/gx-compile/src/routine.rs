@@ -330,7 +330,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::Move(s, Destination::LibraryShuffled) => dest::shuffled(s, alone, t, c)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
-        Effect::AddCounters { .. } | Effect::RemoveCounters(..) => {
+        Effect::AddCounters { .. } | Effect::RemoveCounters(..) | Effect::MoveCounters { .. } => {
             counters_on::line(e, alone, c, t)?
         }
         Effect::Draw(..) | Effect::Mill(..) | Effect::GainLife(..) | Effect::LoseLife(..) => {
