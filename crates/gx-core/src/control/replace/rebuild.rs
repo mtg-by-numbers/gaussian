@@ -67,7 +67,7 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rows: &mut Rows<'_>,
 ) -> Result<Bits, StepError> {
     let r = cx.g.regions();
-    let o = Off::at(r.slots.len());
+    let o = Off::at(G::SLOTS);
     let frame = Frame::new(r.frames, f)?;
     let k = usize::from(frame.u16_at(o.count())?);
     let cursor = usize::from(frame.u16_at(o.cursor())?);

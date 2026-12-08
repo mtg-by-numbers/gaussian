@@ -269,6 +269,9 @@ pub trait EmitStore {
     type Derived: EmitDerived;
     /// Its undo mark buffer: each seat count sizes its own (01).
     type Marks: MarkOps;
+    /// Its slot count S, a const of the layout (01), so every size derived
+    /// from it (a `Replace` frame's set width) folds per layout.
+    const SLOTS: usize;
     /// The regions `emit` works on.
     fn regions(&mut self) -> Regions<'_, Self::Marks>;
 }

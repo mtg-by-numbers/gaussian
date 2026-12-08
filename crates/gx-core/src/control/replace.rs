@@ -203,6 +203,7 @@ fn runs_of(
 }
 
 /// Writes the runs `runs` of `rows` into `body` (offsets less the header).
+#[inline]
 fn put_runs(body: &mut [u8], o: &Off, rows: &Rows<'_>, runs: &[(u16, u16)]) {
     let mut set = [0u8; repl_index::SET_BYTES];
     for (j, &(first, len)) in runs.iter().enumerate() {
@@ -285,7 +286,7 @@ fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     // The staging buffers are zeroed on entry, so a frame that fits the
     // small tier (the frames of every bench and of play at this size) pays
     // for it, not for the widest frame there can be (W6-8).
-    let s = g.regions().slots.len();
+    let s = G::SLOTS;
     let mut runs = [(0u16, 0u16); MAX_RUNS];
     let m = if step != CHOOSE {
         0
@@ -330,7 +331,7 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     (step, runs): (u16, Stage<'_>),
 ) -> Result<u16, StepError> {
     let (runs, m) = runs;
-    let s = g.regions().slots.len();
+    let s = G::SLOTS;
     let o = Off::at(s);
     let k = rows.n;
     let mut body = [0u8; B];
@@ -378,7 +379,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
-    let o = Off::at(cx.g.regions().slots.len());
+    let o = Off::at(G::SLOTS);
     if matches!(cx.read(f.at as usize + o.step(), 1) as u16, ENTRY | AHEAD) {
         return entry_run(cx, f);
     }

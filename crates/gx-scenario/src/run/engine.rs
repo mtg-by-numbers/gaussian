@@ -74,8 +74,6 @@ use tape::Rec;
 pub trait Layout:
     Copy + EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive::Source + gx_blob::StoreCodec
 {
-    /// Slots per store (S).
-    const SLOTS: usize;
     /// The blob layout for seat redaction (`gx-blob::redact`).
     const BLOB: gx_blob::redact::Layout;
     /// Bytes of the fixed store blob (`StoreCodec::BYTES`).
@@ -96,7 +94,6 @@ pub trait Layout:
 macro_rules! layout {
     ($m:ident, $blob:path) => {
         impl Layout for $m::Store {
-            const SLOTS: usize = $m::S;
             const BLOB: gx_blob::redact::Layout = $blob;
             const BLOB_BYTES: usize = <$m::Store as gx_blob::StoreCodec>::BYTES;
             fn fresh() -> Box<Self> {

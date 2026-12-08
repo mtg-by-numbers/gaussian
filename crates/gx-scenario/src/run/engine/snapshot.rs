@@ -88,6 +88,7 @@ impl CoreEngine {
     /// setup, for a scenario `def` card, or for a handle with no object.
     pub fn printed_ability(&mut self, handle: &str, n: usize) -> super::Printed {
         match &mut self.game {
+            Some(Either::N2(g)) => g.printed_ability(handle, n),
             Some(Either::N4(g)) => g.printed_ability(handle, n),
             Some(Either::N8(g)) => g.printed_ability(handle, n),
             None => super::Printed::Missing,

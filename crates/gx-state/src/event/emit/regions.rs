@@ -107,6 +107,7 @@ macro_rules! layout {
         impl EmitStore for crate::store::$m::Store {
             type Derived = crate::store::$m::Derived;
             type Marks = crate::store::$m::Marks;
+            const SLOTS: usize = crate::store::$m::S;
             #[inline]
             fn regions(&mut self) -> Regions<'_, Self::Marks> {
                 Regions {
