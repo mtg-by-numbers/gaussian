@@ -39,7 +39,7 @@
 //! `--ops` the `ops` totals.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use third_party_engine::*;
@@ -191,7 +191,7 @@ impl Policy {
     /// Follows every dealt card to the object it is now.
     fn follow(&mut self, game: &Game) {
         for (id, r) in self.live.iter_mut() {
-            while let Some(next) = game.state.obj(*id).became {
+            while let Some(next) = game.state.objects.get(id.index()).and_then(|o| o.became) {
                 if next == *id {
                     break;
                 }
@@ -551,7 +551,7 @@ fn play(seated: Vec<Vec<String>>, seed: u64, script: Option<Scripted>, mut ops: 
                 hands = Some(sc.deal);
                 pol.first = Some(sc.deal.first);
                 if let Some(name) = sc.policy {
-                    canon = Some(canon_glue::Canon::new(&game, sc.deal.clone(), name, sc.verbose));
+                    canon = Some(canon_glue::Canon::new(&game, sc.deal, name, sc.verbose));
                 }
             }
             p = Some(pol);
