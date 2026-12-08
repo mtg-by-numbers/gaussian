@@ -146,14 +146,21 @@ impl Canon {
         let mut opts = Vec::new();
         // Floating mana is spent through the engine's `AssignMana` option for its kind: each unit in the pool is
         // one source that answers with that option, and an option is not counted again as a source of its own.
-        // A unit the engine offers no option for cannot pay this cost there, so it is no source.
+        // While a payment is in progress, a unit the engine offers no option for cannot pay there, so it is no
+        // source. At a priority decision no payment is in progress and no `AssignMana` option is on offer: each
+        // floating unit counts as a source then (CR 106.4, 601.2g), and a bare entry answers nothing (`pay` is
+        // never asked at priority).
+        let paying = options.iter().any(|o| matches!(o.kind, ActionKind::AssignMana | ActionKind::ConfirmCasting | ActionKind::CancelCasting));
         let pool = game.state.player(me).pool.0;
         let assign = |i: usize| options.iter().find(|o| o.kind == ActionKind::AssignMana && o.mana.is_some_and(|m| m as usize == i));
         for (i, n) in pool.iter().enumerate() {
-            let Some(o) = assign(i) else { continue };
+            let o = assign(i);
+            if o.is_none() && paying {
+                continue;
+            }
             for _ in 0..(*n as usize) {
                 srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: false });
-                opts.push(Some(o));
+                opts.push(o);
             }
         }
         for o in options {
