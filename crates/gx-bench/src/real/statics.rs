@@ -90,6 +90,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
     let (layer, op, arg, p, t, cda) = match r.op {
         COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t, false),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0, false),
+        COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0, false),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0, false),
         COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0, false),
         COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t, false),

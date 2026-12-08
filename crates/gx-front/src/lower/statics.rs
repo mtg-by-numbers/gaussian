@@ -52,6 +52,7 @@ use std::cell::RefCell;
 
 mod cond;
 mod gate;
+pub(super) mod lose;
 mod object;
 pub(super) mod yard;
 
@@ -61,7 +62,7 @@ pub(super) mod yard;
 /// `Expr::StartingLife` is read only as the `Add` base of a `Compare` test
 /// ([`starting_bonus`]); it is never a number expression in the IR (CR
 /// 119.1, 103.4).
-pub const KINDS: [&str; 13] = [
+pub const KINDS: [&str; 43] = [
     "Ability::Static",
     "Ability::Conditional",
     "StaticKind::Ordinary",
@@ -69,12 +70,42 @@ pub const KINDS: [&str; 13] = [
     "Change::Pump",
     "Change::GrantKeyword",
     "Change::GrantAbility",
+    "Change::LosesAbility",
     "Change::SetController",
     "Condition::ObjectMatches",
     "Condition::PlayerIsActive",
     "Condition::Compare",
     "Condition::Not",
     "Expr::StartingLife",
+    "Operand::Term[CheckHasable/Flying]",
+    "Operand::Term[CheckHasable/Reach]",
+    "Operand::Term[CheckHasable/FirstStrike]",
+    "Operand::Term[CheckHasable/DoubleStrike]",
+    "Operand::Term[CheckHasable/Deathtouch]",
+    "Operand::Term[CheckHasable/Lifelink]",
+    "Operand::Term[CheckHasable/Trample]",
+    "Operand::Term[CheckHasable/Vigilance]",
+    "Operand::Term[CheckHasable/Haste]",
+    "Operand::Term[CheckHasable/Menace]",
+    "Operand::Term[CheckHasable/Defender]",
+    "Operand::Term[CheckHasable/Indestructible]",
+    "Operand::Term[CheckHasable/Infect]",
+    "Operand::Term[CheckHasable/Wither]",
+    "Operand::Term[CheckHasable/Fear]",
+    "Operand::Term[CheckHasable/Intimidate]",
+    "Operand::Term[CheckHasable/Shadow]",
+    "Operand::Term[CheckHasable/Horsemanship]",
+    "Operand::Term[CheckHasable/Skulk]",
+    "Operand::Term[CheckHasable/Decayed]",
+    "Operand::Term[CheckHasable/Flash]",
+    "Operand::Term[CheckHasable/AnyHexproof]",
+    "Operand::Term[CheckHasable/Shroud]",
+    "Operand::Term[CheckHasable/Exalted]",
+    "Operand::Term[CheckHasable/Flanking]",
+    "Operand::Term[CheckHasable/Phasing]",
+    "Operand::Term[CheckHasable/AnyProtection]",
+    "Operand::Term[CheckHasable/AnyWard]",
+    "Operand::Term[CheckHasable/AnyLandwalk]",
 ];
 
 std::thread_local! {
@@ -246,6 +277,8 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         Some("GrantAbility") => {
             super::lanes::m1_l22::granted_exalted(a).unwrap_or_else(|| super::grant::change(a))
         }
+        // Layer 6 (CR 613.1f): loses a keyword.
+        Some("LosesAbility") => lose::change(a),
         // Layer 2 (CR 613.1b): the static's controller controls the object.
         Some("SetController") => match kind(a) {
             Some("AbilityController") => Ok(Change::Control),
