@@ -28,10 +28,15 @@ rows; tools/ci/shard.py bench). The gate compares `Ir` only, so Callgrind runs w
   python3 tools/bench/regress.py [--baseline FILE] [--gate-rows FILE] [--from RUN.json] [--no-build]
                                  [--rows a@4,b@4] [--changed-since REF] [--report] [--json OUT]
   python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json] [--force]   # owner-approved
+  python3 tools/bench/regress.py --refresh --within-tolerance [--held-out held.md] [--from RUN.json]   # the pins bot
 
 A refresh refuses (exit 3, nothing written) when a gated row of the fresh run is over its tolerance against the
-old baseline, missing or failed; the pins workflow (.github/workflows/pins.yml) passes --force since 12-05 (owner: "just publish the numbers"),
-so the bot always writes the measured numbers and only flags a regressed row. A refusal is also written to the job summary.
+old baseline, missing or failed. A refusal is also written to the job summary.
+
+--within-tolerance (the pins workflow, .github/workflows/pins.yml; owner 12-08, A5) writes the rows within tolerance and
+keeps the old pin of every row over tolerance, missing or failed; it lists them in --held-out's file (the bot's pull
+request body) and exits 4, after writing, so the job goes red while the other rows still re-pin. A held row needs the
+owner (a --force refresh, or a recovered row).
 
 Without valgrind it prints a loud skip and exits 0, except under CI=true, where it fails.
 
@@ -252,15 +257,34 @@ def refusals(verdicts):
     return [v for v in verdicts if v["fails"] and v["verdict"] != "no baseline"]
 
 
-def summary(verdicts, bad):
-    """Write the refused refresh to the job summary (GITHUB_STEP_SUMMARY), when there is one."""
+def hold_rows(doc, old, bad):
+    """`doc` with the old row of every verdict in `bad` kept (a row the old baseline lacks is dropped)."""
+    held = {v["row"] for v in bad}
+    olds = {key(r): r for r in old.get("results", [])}
+    doc = dict(doc)
+    doc["results"] = [olds[key(r)] if key(r) in held and key(r) in olds else r
+                      for r in doc.get("results", []) if key(r) not in held or key(r) in olds]
+    return doc
+
+
+def held_text(bad):
+    """The held rows as the bot's pull request body lists them."""
+    return ("Held at the old pin, over tolerance and needing the owner:\n\n"
+            + "".join(f"- {v['message']}\n" for v in bad))
+
+
+def summary(verdicts, bad, held=False):
+    """Write the refused (or, with `held`, partly held) refresh to the job summary (GITHUB_STEP_SUMMARY)."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
         return
     with open(path, "a") as f:
-        f.write("## bench refresh refused\n\nA gated row regressed against the committed baseline, so the "
+        head = ("## bench refresh: rows held\n\nThe rows below are over tolerance and keep their old pin; the "
+                "others were re-pinned. They need the owner.\n\n```\n" if held else
+                "## bench refresh refused\n\nA gated row regressed against the committed baseline, so the "
                 "pins workflow did not write a new one. A real regression must never become the baseline "
-                "silently.\n\n```\n" + table(verdicts) + "\n```\n\n")
+                "silently.\n\n```\n")
+        f.write(head + table(verdicts) + "\n```\n\n")
         f.write("".join(f"- {v['message']}\n" for v in bad))
 
 
@@ -290,7 +314,15 @@ def refresh(a):
     verdicts = compare(old, now, gated, ci=os.environ.get("CI") == "true", extra=extra)
     print(table(verdicts, "Before/after (paste into the pull request body):"))
     bad = refusals(verdicts)
-    if bad and not a.force:
+    if bad and a.within_tolerance:
+        doc = hold_rows(doc, old, bad)
+        if a.held_out:
+            with open(a.held_out, "w") as f:
+                f.write(held_text(bad))
+        summary(verdicts, bad, held=True)
+        print("bench-regress: refresh: HELD rows keep their old pin; the owner must approve them:")
+        print("\n".join(v["message"] for v in bad), flush=True)
+    elif bad and not a.force:
         summary(verdicts, bad)
         print("bench-regress: refresh REFUSED: a gated row regressed past its tolerance (or is missing or failed); "
               "the baseline is not written. Recover the row, or have the owner rerun with --force.")
@@ -299,6 +331,8 @@ def refresh(a):
     write_baseline(a.baseline, doc)
     print(f"bench-regress: wrote {a.baseline} at commit {str(doc.get('commit'))[:10]}", flush=True)
     pg = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "bench", "page.py")])
+    if pg.returncode == 0 and bad and a.within_tolerance:
+        return 4
     return pg.returncode
 
 
@@ -316,6 +350,9 @@ def main(argv=None):
     ap.add_argument("--json", metavar="OUT", help="write the verdicts to OUT")
     ap.add_argument("--refresh", action="store_true", help="owner-approved: rewrite the baseline from a fresh run")
     ap.add_argument("--fallback", help="with --refresh: a perf-backend run whose spreads to embed (run.py --fallback)")
+    ap.add_argument("--within-tolerance", action="store_true", help="with --refresh: write the rows within "
+                    "tolerance, keep the old pin of the others, exit 4 when any was held")
+    ap.add_argument("--held-out", metavar="FILE", help="with --within-tolerance: write the held rows here")
     ap.add_argument("--force", action="store_true", help="with --refresh: write the baseline although a gated row "
                     "regressed (a reviewed owner decision; the pins workflow never passes it)")
     a = ap.parse_args(argv)

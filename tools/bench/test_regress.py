@@ -375,7 +375,7 @@ class Refresh(unittest.TestCase):
 class RefreshGuard(unittest.TestCase):
     """`--refresh --from`: a regression is never written as the baseline."""
 
-    def run_refresh(self, t, legal=200.0, force=False, gate_rows=None):
+    def run_refresh(self, t, legal=200.0, force=False, gate_rows=None, within=False):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         d = tmp.name
@@ -388,13 +388,17 @@ class RefreshGuard(unittest.TestCase):
         argv = ["--refresh", "--baseline", bp, "--from", fp, "--gate-rows", os.path.join(d, "none.json")]
         if force:
             argv.append("--force")
+        self.held = os.path.join(d, "held.md")
+        if within:
+            argv += ["--within-tolerance", "--held-out", self.held]
         out = io.StringIO()
         env = {"GITHUB_STEP_SUMMARY": os.path.join(d, "summary.md")}
         with unittest.mock.patch.dict(os.environ, env), \
                 unittest.mock.patch.object(r.subprocess, "run", return_value=unittest.mock.Mock(returncode=0)), \
                 redirect_stdout(out):
             rc = r.main(argv)
-        written = json.load(open(bp))["commit"]
+        self.doc = json.load(open(bp))
+        written = self.doc["commit"]
         summary = open(env["GITHUB_STEP_SUMMARY"]).read() if os.path.exists(env["GITHUB_STEP_SUMMARY"]) else ""
         return rc, written, summary, out.getvalue()
 
@@ -413,6 +417,38 @@ class RefreshGuard(unittest.TestCase):
     def test_force_writes_a_regression(self):
         rc, written, _, _ = self.run_refresh(1100.0, force=True)
         self.assertEqual((rc, written), (0, "def"))
+
+    def counts(self):
+        return {r["bench"]: r["instructions"] for r in self.doc["results"]}
+
+    def test_within_tolerance_holds_only_the_row_over_tolerance(self):
+        rc, written, summary, out = self.run_refresh(1100.0, legal=150.0, within=True)
+        self.assertEqual((rc, written), (4, "def"))
+        self.assertEqual(self.counts(), {"transition": 1000.0, "legal": 150.0})  # held keeps the old pin
+        text = open(self.held).read()
+        self.assertIn("transition@4", text)
+        self.assertNotIn("legal@4", text)
+        self.assertIn("rows held", summary)
+        self.assertIn("HELD", out)
+
+    def test_within_tolerance_all_in_tolerance_is_green_and_writes_no_held_file(self):
+        rc, written, summary, _ = self.run_refresh(1010.0, legal=150.0, within=True)
+        self.assertEqual((rc, written, summary), (0, "def", ""))
+        self.assertEqual(self.counts(), {"transition": 1010.0, "legal": 150.0})
+        self.assertFalse(os.path.exists(self.held))
+
+    def test_within_tolerance_never_publishes_a_regression_like_force(self):
+        _, _, _, _ = self.run_refresh(1100.0, force=True)
+        self.assertEqual(self.counts()["transition"], 1100.0)
+        self.run_refresh(1100.0, within=True)
+        self.assertEqual(self.counts()["transition"], 1000.0)
+
+    def test_hold_rows_drops_a_missing_row_that_has_no_old_pin_and_keeps_one_that_has(self):
+        old = base()
+        fresh = {"results": [{"bench": "transition", "seats": 4, "instructions": 1100.0}]}
+        vs = r.compare(old, {"transition@4": fresh["results"][0]}, ["transition@4", "legal@4"])
+        doc = r.hold_rows(fresh, old, r.refusals(vs))
+        self.assertEqual([(x["bench"], x["instructions"]) for x in doc["results"]], [("transition", 1000.0)])
 
     def test_refusals_ignore_a_row_with_no_baseline(self):
         vs = r.compare(base(), {"transition@4": {"instructions": 1000.0}, "legal@4": {"instructions": 200.0},
