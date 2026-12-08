@@ -80,6 +80,10 @@ pub mod chars_spill_kind {
     /// granted in layer 6 (CR 113.10, 613.1f): `count` routines in `items`,
     /// oldest grant first.
     pub const GRANTED_TRIGGER: u8 = 1;
+    /// A chain entry holding the protection filter ids the object has been
+    /// granted in layer 6 (CR 702.16a, 613.1f): `count` ids in `items`,
+    /// oldest grant first. Kind 2 belongs to the store pool's `COUNTERS`.
+    pub const GRANTED_PROTECTION: u8 = 3;
 }
 
 /// u16 words a staged payload carries a facts word in: the word
@@ -460,8 +464,11 @@ mod tests {
     /// writes must not read as the store pool's kind, or the other way round.
     #[test]
     fn the_two_spill_kind_registries_name_no_code_in_common() {
-        let chars = [chars_spill_kind::GRANTED_TRIGGER];
-        let lki = [lki_spill_kind::FACTS];
+        let chars = [
+            chars_spill_kind::GRANTED_TRIGGER,
+            chars_spill_kind::GRANTED_PROTECTION,
+        ];
+        let lki = [lki_spill_kind::FACTS, lki_spill_kind::COUNTERS];
         assert!(
             chars.iter().all(|c| !lki.contains(c)),
             "{chars:?} and {lki:?} collide"

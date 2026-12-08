@@ -44,6 +44,11 @@ macro_rules! items {
         fn protection_filters(&self, _card: u16, _face: u8) -> &[gx_prog::filter::Filter] {
             &[]
         }
+        /// The compiled quality of the layer-6 protection grant `id` (1 to 255,
+        /// `chars::PROTECTION_ID_ARG`; CR 702.16a, 613.1f); `None` by default.
+        fn granted_protection_filter(&self, _id: u8) -> Option<&gx_prog::filter::Filter> {
+            None
+        }
     };
 }
 

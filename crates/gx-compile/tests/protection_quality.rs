@@ -108,22 +108,53 @@ fn a_filter_the_compiler_cannot_read_refuses() {
     assert_eq!(case(&card).err(), Some("engine:filter number".to_owned()));
 }
 
-#[test]
-fn a_granted_non_colour_quality_refuses() {
-    // A layer-6 part carries a colours mask, not a filter (CR 613.1f, 702.16a).
-    let card = Card {
+/// A static that grants `q` to its own object.
+fn granting(q: Filter) -> Card {
+    Card {
         types: vec![CardType::Creature],
         abilities: vec![Ability::Static(StaticAbility {
             scope: Scope::This,
-            changes: vec![Change::GrantKeyword(Keyword::ProtectionFrom(Box::new(
-                Filter::Subtype("Wall".to_owned()),
-            )))],
+            changes: vec![Change::GrantKeyword(Keyword::ProtectionFrom(Box::new(q)))],
             cond: None,
         })],
         ..Card::default()
+    }
+}
+
+#[test]
+fn a_granted_non_colour_quality_compiles_to_a_filter_id() {
+    // A layer-6 part carries the quality's id in its top byte, with the
+    // filtered flag in the colours byte (CR 613.1f, 702.16a).
+    let st = Subtypes::default();
+    let row = compile(&granting(Filter::Subtype("Wall".to_owned())), &st).expect("compiles");
+    let arg = row.statics[0].parts[0].op;
+    let gx_compile::statics::Op::AddKeywords(m) = arg else {
+        panic!("{arg:?}");
     };
+    assert_eq!(m & kw::PROTECTION, kw::PROTECTION);
+    assert_eq!(m >> 48 & 0xff, u64::from(PROTECTED_BY_FILTER));
+    assert_eq!(m >> 56, 1, "the first quality is id 1");
+    let table = st.granted_protections();
+    assert_eq!(table.len(), 1);
+    assert_eq!(table[0].atoms[0].kind, atom::SUBTYPE);
+    // The same quality again shares its id; another takes the next.
+    let again = compile(&granting(Filter::Subtype("Wall".to_owned())), &st).expect("compiles");
+    let other = compile(&granting(Filter::Type(CardType::Artifact)), &st).expect("compiles");
+    let id = |r: &Row| match r.statics[0].parts[0].op {
+        gx_compile::statics::Op::AddKeywords(m) => m >> 56,
+        o => panic!("{o:?}"),
+    };
+    assert_eq!((id(&again), id(&other)), (1, 2));
+    assert_eq!(st.granted_protections().len(), 2);
+}
+
+#[test]
+fn a_granted_quality_that_reads_the_chosen_colour_refuses() {
+    // A granted quality is read in the protected permanent's own context, so
+    // one that asks for its granting object's choice stays refused.
+    let q = Filter::ChosenColour;
     assert_eq!(
-        case(&card).err(),
+        case(&granting(q)).err(),
         Some("engine:granted protection quality".to_owned())
     );
 }

@@ -27,7 +27,7 @@ const PLANESWALKER: u16 = 1 << 11;
 
 /// The scenario's subtype ids, by name.
 #[derive(Default)]
-pub(super) struct Ids(BTreeMap<String, u16>);
+pub(super) struct Ids(BTreeMap<String, u16>, Vec<Filter>);
 
 impl Ids {
     /// The id of `name`, if it has one.
@@ -39,6 +39,21 @@ impl Ids {
     pub(super) fn id(&mut self, name: &str) -> u16 {
         let next = u16::try_from(self.0.len() + 1).unwrap_or(u16::MAX);
         *self.0.entry(name.to_string()).or_insert(next)
+    }
+
+    /// The id (1 to 255) of the protection quality `f` a layer-6 grant names
+    /// (CR 702.16a, 613.1f), numbering a new one; `None` past 255.
+    pub(super) fn granted_protection(&mut self, f: Filter) -> Option<u8> {
+        let k = self.1.iter().position(|x| *x == f).unwrap_or_else(|| {
+            self.1.push(f);
+            self.1.len() - 1
+        });
+        u8::try_from(k + 1).ok()
+    }
+
+    /// The quality of protection grant `id` (`Program::granted_protection_filter`).
+    pub(super) fn granted_filter(&self, id: u8) -> Option<&Filter> {
+        usize::from(id).checked_sub(1).and_then(|i| self.1.get(i))
     }
 
     /// The name of subtype `id`, if numbered.

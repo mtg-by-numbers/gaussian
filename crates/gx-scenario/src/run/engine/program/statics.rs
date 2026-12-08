@@ -59,9 +59,28 @@ fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
     }
 }
 
+/// The part of "protection from [quality]" (CR 702.16a, 613.1f): the quality's
+/// filter id rides in the part's top byte.
+fn granted_protection(
+    (d, k): (&StaticWords, u8),
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<(u8, Op, u64, i16, i16), String> {
+    let f = d.qualities.get(usize::from(k)).ok_or("no such quality")?;
+    let quality = words::words_filter(f, 0, ids, m)?;
+    let id = ids
+        .granted_protection(quality)
+        .ok_or("at most 255 granted protection qualities")?;
+    let flag = u64::from(gx_view::chars::PROTECTION_FILTERED);
+    let arg = gx_view::chars::kw::PROTECTION
+        | flag << gx_view::chars::PROTECTION_ARG
+        | u64::from(id) << gx_view::chars::PROTECTION_ID_ARG;
+    Ok((layer::L6, Op::AddKeywords, arg, 0, 0))
+}
+
 /// The layer, op, argument and numbers of one `static` word's part (CR 613).
 fn part_shape(
-    s: &SubStatic,
+    (d, s): (&StaticWords, &SubStatic),
     row: usize,
     trig: (usize, usize),
     ids: &mut Ids,
@@ -159,6 +178,9 @@ fn part_shape(
             };
             (layer::L6, Op::AddKeywords, arg, 0, 0)
         }
+        // CR 702.16a, 613.1f: protection from a quality; its filter id rides
+        // in the part's top byte.
+        SubOp::GrantProtectionFrom(k) => granted_protection((d, k), ids, m)?,
         // CR 613.1f, 702.11e: a keyword removal in layer 6.
         SubOp::Lose(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0),
         // CR 113.10, 613.1f: the granted routine is the `K`th of the card's
@@ -272,7 +294,7 @@ pub(super) fn statics(
             .filter(|_| k < 8)
             .and_then(|r| STATIC_ROUTINES.checked_add(r))
             .ok_or_else(|| format!("at most 8 static abilities, not {}", k + 1))?;
-        let (layer, op, arg, p, t) = part_shape(s, row, (own, granted), ids, m)?;
+        let (layer, op, arg, p, t) = part_shape((d, s), row, (own, granted), ids, m)?;
         let ext = match s.op {
             SubOp::PumpPer(.., ext) => ext,
             _ => 0,

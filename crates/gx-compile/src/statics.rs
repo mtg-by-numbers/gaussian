@@ -575,6 +575,20 @@ fn cond_gate(
     })
 }
 
+/// The `AddKeywords` argument of a granted keyword (CR 613.1f); a protection
+/// from a quality that is not a colour carries its filter id (CR 702.16a).
+fn granted_keyword_bits(k: Keyword, st: &Subtypes) -> Result<u64, Refusal> {
+    match k {
+        Keyword::Devoid => Err("engine:granted devoid".to_owned()),
+        Keyword::Toxic(_) => Err("engine:granted toxic".to_owned()),
+        Keyword::ProtectionFrom(ref q) => crate::granted_protection::bits(q, st),
+        k => match crate::layout::granted_bits(k) {
+            0 => Err("engine:keyword bit".to_owned()),
+            m => Ok(m),
+        },
+    }
+}
+
 /// [`row`] with the card's granted triggers: a static that grants a
 /// triggered ability (CR 113.10) compiles it onto `granted`.
 pub fn row_with(
@@ -592,23 +606,7 @@ pub fn row_with(
                 power: Amount::Fixed(p),
                 toughness: Amount::Fixed(t),
             } => Op::ModPt { p, t },
-            Change::GrantKeyword(k) => {
-                match k {
-                    Keyword::Devoid => return Err("engine:granted devoid".to_owned()),
-                    Keyword::Toxic(_) => return Err("engine:granted toxic".to_owned()),
-                    // A layer-6 part carries a colours mask, not a filter: a
-                    // granted non-colour protection quality has no home yet.
-                    Keyword::ProtectionFrom(_) => {
-                        return Err("engine:granted protection quality".to_owned());
-                    }
-                    _ => {}
-                }
-                let m = crate::layout::granted_bits(k);
-                if m == 0 {
-                    return Err("engine:keyword bit".to_owned());
-                }
-                Op::AddKeywords(m)
-            }
+            Change::GrantKeyword(k) => Op::AddKeywords(granted_keyword_bits(k, st)?),
             Change::Control if sc.attached => Op::Control,
             Change::Control => {
                 return Err("engine:static control scope".to_owned());

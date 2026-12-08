@@ -79,7 +79,7 @@ pub(super) fn bits(
         return illegal(kind);
     };
     if host_fits_face(
-        prog,
+        (prog, v.chars_spill),
         &face,
         e,
         &he,
@@ -120,7 +120,7 @@ fn host_marks(f: &Facts<'_>, slot: Option<usize>, p: u8) -> chars::chosen::Marks
 /// colours (702.16c, 702.16d). `chosen` is the host's entry choice, read only
 /// by a quality that asks for it (607.2). A non-attachment fits nothing.
 fn host_fits_face(
-    prog: &dyn Program,
+    (prog, spill): (&dyn Program, &[u8]),
     f: &Face,
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
@@ -134,7 +134,7 @@ fn host_fits_face(
     if chars::protection(he) & chars::PROTECTION_CHOSEN != 0 {
         chars::chosen::set_cx(&mut cx, chosen);
     }
-    let protected = chars::protected_from(prog, he, e, 0, &cx);
+    let protected = chars::protected_from(prog, spill, he, e, 0, &cx);
     let fits = match f.attach {
         attach::AURA => {
             ht & if f.enchant == 0 {
@@ -220,5 +220,5 @@ pub fn host_fits(
     he: &gx_state::store::d06_layers::ChEntry,
     chosen: chars::chosen::Marks,
 ) -> bool {
-    host_fits_face(prog, &chars::face_of(prog, e.copy), e, he, chosen)
+    host_fits_face((prog, &[]), &chars::face_of(prog, e.copy), e, he, chosen)
 }

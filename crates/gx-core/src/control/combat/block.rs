@@ -414,9 +414,8 @@ fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if a.protection & gx_view::chars::PROTECTION_FILTERED != 0 && filter_protected(cx, a, b) {
         return false;
     }
-    // 702.14c: `mine.lands` is 0 when no landwalk applies (the program has no
-    // landwalk face, no attacker of `seat` has landwalk, or the defending seat
-    // controls no basic land type; 10 "Landwalk").
+    // 702.14c: `mine.lands` is 0 when no landwalk applies (no landwalk face, no attacker
+    // of `seat` has it, or the defending seat controls no basic land type; 10 "Landwalk").
     !(a.any(kw::LANDWALK) && mine.lands != 0 && landwalk::landwalked(cx, a, mine.lands))
 }
 
@@ -430,6 +429,7 @@ fn filter_protected<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     b: &Unit,
 ) -> bool {
     use gx_view::derive::Buffer as _;
+    let prog = cx.env.derive.prog;
     let v = cx.d.view();
     let (Some(ae), Some(be)) = (
         gx_view::chars::get(&v, usize::from(a.obj.slot)),
@@ -447,7 +447,7 @@ fn filter_protected<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if a.protection & gx_view::chars::PROTECTION_CHOSEN != 0 {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
-    gx_view::chars::protected_from(cx.env.derive.prog, &ae, &be, b.obj.to_u32(), &fx)
+    gx_view::chars::protected_from(prog, v.chars_spill, &ae, &be, b.obj.to_u32(), &fx)
 }
 
 /// Whether `u` may block attacker row `row` now: the row attacks `seat`,

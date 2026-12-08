@@ -136,3 +136,16 @@ pub(super) fn row_ops(d: &crate::dsl::Def, mutation: Mutation) -> Result<Vec<Op>
         (_, text) => super::routine(text.map(|t| super::words::text(t, mutation)).as_deref())?,
     })
 }
+
+impl super::ScenarioProgram {
+    /// Binds card id `card` to row `row`; a second binding to another row
+    /// is refused (two defs sharing one stub ability's id).
+    pub fn bind(&mut self, card: u16, row: usize) -> Result<(), String> {
+        match self.bound.insert(card, row) {
+            Some(old) if old != row => Err(format!(
+                "card id {card:#x} is two defs: one stub ability per def"
+            )),
+            _ => Ok(()),
+        }
+    }
+}

@@ -316,6 +316,29 @@ fn hexproof_from(f: &gx_ir::filter::Filter, row: &mut Row) -> Result<(), Refusal
     Ok(())
 }
 
+/// Whether a protection quality's atoms read more than the object and the
+/// protected permanent's controller and entry choice (CR 702.16a): the source,
+/// an attachment or the event group, which a protection check does not fill.
+pub(crate) fn contextual(compiled: &gx_prog::filter::Filter) -> bool {
+    compiled
+        .atoms
+        .iter()
+        .take(usize::from(compiled.atoms_n))
+        .any(|a| {
+            !matches!(
+                a.kind,
+                atom::POWER
+                    | atom::TOUGHNESS
+                    | atom::MANA_VALUE
+                    | atom::SUBTYPE
+                    | atom::TYPE_ANY
+                    | atom::COMMANDER
+                    | atom::CHOSEN_TYPE
+                    | atom::CHOSEN_COLOUR
+            )
+        })
+}
+
 /// CR 702.16a, 702.16j: a printed "protection from [quality]" that is not a
 /// colour. A quality that matches every object is protection from everything
 /// ([`PROTECTED_FROM_EVERYTHING`], tested inline, no filter). Any other
@@ -332,24 +355,7 @@ fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> R
         row.mech.protection |= PROTECTED_FROM_EVERYTHING;
         return Ok(());
     }
-    let contextual = compiled
-        .atoms
-        .iter()
-        .take(usize::from(compiled.atoms_n))
-        .any(|a| {
-            !matches!(
-                a.kind,
-                atom::POWER
-                    | atom::TOUGHNESS
-                    | atom::MANA_VALUE
-                    | atom::SUBTYPE
-                    | atom::TYPE_ANY
-                    | atom::COMMANDER
-                    | atom::CHOSEN_TYPE
-                    | atom::CHOSEN_COLOUR
-            )
-        });
-    if contextual || row.protection_filters.len() == MAX_PROTECTION_FILTERS {
+    if contextual(&compiled) || row.protection_filters.len() == MAX_PROTECTION_FILTERS {
         return Err("engine:protection quality".into());
     }
     row.mech.protection |= PROTECTED_BY_FILTER;
