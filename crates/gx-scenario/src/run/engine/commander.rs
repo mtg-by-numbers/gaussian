@@ -52,20 +52,35 @@ impl<G: Layout> Game<G> {
         Ok(())
     }
 
-    /// Re-binds each commander handle to its card's object now (CR 903.3:
-    /// the commander is the card in every zone), so a later action names it.
-    pub(super) fn rebind_commanders(&mut self) {
-        for h in self.cmdr_handles.clone() {
-            let Some(si) = self.follow(&h) else {
+    /// Re-binds each handle in `names` to its card's object now, so a later
+    /// action names the card wherever it moved (CR 903.3 for commanders;
+    /// fixture aliases in the compliance adapter).
+    fn rebind_named(&mut self, names: &[String]) {
+        for h in names {
+            let Some(si) = self.follow(h) else {
                 continue;
             };
             let inc = self.g.regions().slots.get(si).map(|s| s.incarnation);
-            if let (Some(incarnation), Some(b)) = (inc, self.handles.get_mut(&h)) {
+            if let (Some(incarnation), Some(b)) = (inc, self.handles.get_mut(h)) {
                 b.obj = ObjRef {
                     slot: si as u16,
                     incarnation,
                 };
             }
         }
+    }
+
+    /// Re-binds each commander handle to its card's object now (CR 903.3:
+    /// the commander is the card in every zone), so a later action names it.
+    pub(super) fn rebind_commanders(&mut self) {
+        let names = self.cmdr_handles.clone();
+        self.rebind_named(&names);
+    }
+
+    /// Re-binds every handle to its card's current object (CR 400.7), for
+    /// harnesses whose aliases name the physical card across zone changes.
+    pub(super) fn rebind_handles(&mut self) {
+        let names: Vec<String> = self.handles.keys().cloned().collect();
+        self.rebind_named(&names);
     }
 }

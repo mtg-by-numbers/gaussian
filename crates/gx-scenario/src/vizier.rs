@@ -249,6 +249,7 @@ impl<'a> Driver<'a> {
 
     /// Answers one decision with a scenario action.
     fn apply(&mut self, by: usize, verb: Verb, args: Vec<Arg>) -> Result<(), Refusal> {
+        self.eng.rebind_handles();
         let a = Action {
             seat: seat(by),
             verb,
