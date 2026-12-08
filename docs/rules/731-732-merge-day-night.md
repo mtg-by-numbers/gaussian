@@ -16,31 +16,31 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 731 | Group title | none | `definition` | none |
-| 731.1 | One keyword merges objects (mutate, 702.140) | `gx-compile::keyword` mutate expansion | `compile` | follows |
-| 731.2 | Merging places the object over or under the permanent | `gx-state::event` `SetFace` (merge) writes the pile | `event` | follows |
-| 731.2a | Only the top component's characteristics, unless stated | `gx-view::chars` `CHARS_BASE` input from the pile top | `view` | follows |
-| 731.2b | The merging object leaves its zone; the permanent is the same object | `gx-state::event` `SetFace` (merge): the spell's slot ends, the permanent keeps its ObjRef | `event` | follows |
-| 731.2c | Not a new permanent: no new control, effects keep applying | `gx-state::event` `SetFace` (merge) writes no `TIMESTAMP` | `event` | follows |
-| 731.2d | A token only if the top is a token | `gx-view::chars` token bit from the pile top | `view` | follows |
+| 731.1 | One keyword merges objects (mutate, 702.140) | `gx-compile::keyword` mutate expansion | `compile` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.2 | Merging places the object over or under the permanent | `gx-state::event` `SetFace` (merge) writes the pile | `event` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.2a | Only the top component's characteristics, unless stated | `gx-view::chars` `CHARS_BASE` input from the pile top | `view` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.2b | The merging object leaves its zone; the permanent is the same object | `gx-state::event` `SetFace` (merge): the spell's slot ends, the permanent keeps its ObjRef | `event` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.2c | Not a new permanent: no new control, effects keep applying | `gx-state::event` `SetFace` (merge) writes no `TIMESTAMP` | `event` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.2d | A token only if the top is a token | `gx-view::chars` token bit from the pile top | `view` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
 | 731.2e | Face-up or face-down status from the top component | `gx-view::chars` layer 1b from the pile top | `view` | unknown; gx not-impl: merge is not built; no pile record exists |
-| 731.2f | Turning a merged permanent face down or up turns every component | `gx-state::event` `TurnFaceDown`, `TurnFaceUp` over the pile | `event` | not-impl |
-| 731.2g | A face-down merged permanent with an instant or sorcery cannot turn up; it is revealed | `gx-core::exec` `TurnFaceUp` check | `op` | not-impl |
-| 731.2h | Flip-card components use their flipped values | `gx-view::chars` `CHARS_BASE` input per component | `view` | not-impl |
-| 731.2i | A merged permanent is not double-faced; it cannot transform | `gx-core::exec` `SetFace` (transform) check | `op` | not-impl |
-| 731.2j | A face-up merged permanent with a double-faced component cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | not-impl |
-| 731.3 | Leaving: one permanent leaves, each component goes to the zone | `gx-state::zone` `ZoneMove` of a pile | `event` | follows |
-| 731.3a | Owner orders the new objects in graveyard or library | `gx-core::control::choose` order decision | `decision` | partial: no choice |
-| 731.3b | Exiling player orders their stamps | `gx-core::control::choose` stamp order | `decision` | partial: no choice |
+| 731.2f | Turning a merged permanent face down or up turns every component | `gx-state::event` `TurnFaceDown`, `TurnFaceUp` over the pile | `event` | not-impl; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.2g | A face-down merged permanent with an instant or sorcery cannot turn up; it is revealed | `gx-core::exec` `TurnFaceUp` check | `op` | not-impl; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.2h | Flip-card components use their flipped values | `gx-view::chars` `CHARS_BASE` input per component | `view` | not-impl; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.2i | A merged permanent is not double-faced; it cannot transform | `gx-core::exec` `SetFace` (transform) check | `op` | not-impl; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.2j | A face-up merged permanent with a double-faced component cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | not-impl; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.3 | Leaving: one permanent leaves, each component goes to the zone | `gx-state::zone` `ZoneMove` of a pile | `event` | follows; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.3a | Owner orders the new objects in graveyard or library | `gx-core::control::choose` order decision | `decision` | partial: no choice; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.3b | Exiling player orders their stamps | `gx-core::control::choose` stamp order | `decision` | partial: no choice; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
 | 731.3c | Effects that find the new object find all of them | `gx-state::zone` move returns every new ObjRef | `event` | unknown; gx not-impl: merge is not built |
-| 731.3d | Replacements on the move apply to all components | `gx-core::replace` once for the pile | `index` | partial |
-| 731.3e | "Card" replacements apply to card components only | `gx-core::replace` per component card or token | `index` | partial |
+| 731.3d | Replacements on the move apply to all components | `gx-core::replace` once for the pile | `index` | partial; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
+| 731.3e | "Card" replacements apply to card components only | `gx-core::replace` per component card or token | `index` | partial; gx unbuilt (#2377): no merge path in `gx-core` or `gx-state` |
 | 732 | Group title | none | `definition` | none |
-| 732.1 | Day and night are game designations; the game starts with neither | `gx-state::store` game `DESIGNATION` (day or night) | `table` | follows |
-| 732.1a | "Day becomes night" means losing one and gaining the other | `gx-state::event` `Designate` (day or night) | `event` | follows |
-| 732.2 | Checked as the second part of the untap step | `gx-core::control::step` untap turn-based action (502.2) | `frame` | follows |
-| 732.2a | Day to night when the previous active player cast no spells | `gx-core::control::step` reads the previous turn's `CAST_TALLY` | `frame` | follows |
-| 732.2b | Night to day when the previous active player cast two or more | `gx-core::control::step` | `frame` | follows |
-| 732.2c | Neither: no check | `gx-core::control::step` | `frame` | follows |
+| 732.1 | Day and night are game designations; the game starts with neither | `gx-state::store` game `DESIGNATION` (day or night) | `table` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
+| 732.1a | "Day becomes night" means losing one and gaining the other | `gx-state::event` `Designate` (day or night) | `event` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
+| 732.2 | Checked as the second part of the untap step | `gx-core::control::step` untap turn-based action (502.2) | `frame` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
+| 732.2a | Day to night when the previous active player cast no spells | `gx-core::control::step` reads the previous turn's `CAST_TALLY` | `frame` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
+| 732.2b | Night to day when the previous active player cast two or more | `gx-core::control::step` | `frame` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
+| 732.2c | Neither: no check | `gx-core::control::step` | `frame` | follows; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
 
 ## How the reference engines do it
 

@@ -41,7 +41,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 712.8a | Cast transformed or converted: back face up on the stack | `gx-core::control::cast` `cast_as` transformed | `frame` | follows |
 | 712.8b | A modal card's face is chosen before casting | `gx-core::control::cast` 601.2a; a cast during a resolution (608.2g) asks it in `gx-core::exec::sets::cast` (`scenarios/608/a-modal-card-cast-by-a-resolving-effect-may-be-cast-as-its-back-face.scn`) | `frame` | follows |
 | 712.8c | Only that face is checked and goes on the stack | `gx-core::control::cast::castable` `castable_card` per face option (`cast/faces.rs` `options`) | `view` | follows |
-| 712.8d | A front-face ability that allows a transformed cast is read when checking | `gx-view::cast_cand` reads the front row's permission | `view` | follows |
+| 712.8d | A front-face ability that allows a transformed cast is read when checking | `gx-view::cast_cand` reads the front row's permission | `view` | follows; gx not-impl: no scenario cites it |
 | 712.9 | Playing a modal card as a land: choose a land face | `gx-core::control::land` lists `PLAY_BACK` for a modal card's land back face; the `ZoneMove`'s `b` names the face it enters with | `frame` | follows |
 | 712.10 | A resolving double-faced spell enters with the same face up | `gx-core::control::resolve` | `frame` | follows |
 | 712.11 | From another zone: front face up by default | `gx-state::zone` `ZoneMove` | `event` | partial |
@@ -49,7 +49,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 712.11b | Told to enter with an instant or sorcery face up: it stays where it is, or goes to the graveyard from the stack (widened from the modal-only rule) | `gx-state::zone` `ZoneMove` check on the face it would enter with | `event` | follows: `gx-core::exec::library` `PUT_ONTO_BATTLEFIELD` keeps a card with an instant or sorcery back face where it is, or sends it from the stack to its owner's graveyard |
 | 712.12 | Cast or put face down: no face up; profile applies | `gx-view::chars` layer 1b | `view` | partial |
 | 712.12a | A face-down double-faced permanent cannot transform; turned up, front face up | `gx-core::exec` `SetFace` (transform) check; `TurnFaceUp` sets the front | `op` | follows |
-| 712.13 | Double-faced permanents cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | deviates: can be turned face down |
+| 712.13 | Double-faced permanents cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | deviates: can be turned face down; gx not-impl: no scenario cites it |
 | 712.14 | Exiled face down: stays hidden | `gx-view::seat_view` | `view` | n/a: physical |
 | 712.15 | Transforming or converting is not a new object; effects continue | `gx-state::event` `SetFace` (transform) keeps the incarnation | `event` | follows |
 | 712.16 | Name choices: either face's name, not both | `gx-core::control::choose` name choice (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |

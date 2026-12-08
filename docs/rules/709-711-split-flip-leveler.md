@@ -14,7 +14,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 709 | Group title | none | `definition` | none |
-| 709.1, 709.2 | Two faces on one card; it is one card | `gx-compile::layout` split layout, left and right rows | `compile` | follows: one object, two faces |
+| 709.1, 709.2 | Two faces on one card; it is one card | `gx-compile::layout` split layout, left and right rows | `compile` | follows: one object, two faces; gx not-impl: no scenario cites them |
 | 709.3 | Choose the half before casting | `gx-core::control::cast` 601.2a half choice; a cast during a resolution (608.2g) asks the half in `gx-core::exec::sets::cast` over the same `cast::face_options` table (`scenarios/608/a-split-card-cast-by-a-resolving-effect-is-cast-as-the-half-its-controller-picks.scn`) | `frame` | follows |
 | 709.3a | Only the chosen half is checked for castability and goes on the stack | `gx-view::cast_cand` per-half candidates; a cast during a resolution tests a mana-value cap and the targets per half (`gx-core::exec::sets::cast`, `gx-core::control::resolve::begin_cast`; `scenarios/608/a-mana-value-cap-is-tested-against-the-half-being-cast.scn`, `scenarios/608/a-half-with-no-legal-target-is-not-offered-to-a-resolving-cast.scn`) | `view` | follows |
 | 709.3b | On the stack only the cast half exists | `gx-view::chars` `CHARS_BASE` read reads `cast_as` half | `view` | follows |
@@ -35,20 +35,20 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 709.5j | A door is a half | none built: `gx-compile::filter` has no door word; Rooms are refused at lowering (`gx-front::lower::faces`, `Layout::room`) | `compile` | follows; gx unbuilt: Rooms are refused at lowering |
 | 710 | Group title | none | `definition` | none |
 | 710.1 | Flip cards: two-part frame, normal right side up | `gx-compile::layout` flip layout, main and flipped rows | `compile` | follows; gx partial; open subrules: 710.1a |
-| 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row | `compile` | follows |
+| 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row | `compile` | follows; gx partial: no scenario cites 710.1a |
 | 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-view::chars` layer 0 keeps the front face's mana value | `compile` | follows |
 | 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
 | 710.3 | Physical clarity of flipped status | `gx-view::seat_view` flipped bit shown | `view` | n/a: physical |
 | 710.4 | Flipping is one way; a flipped permanent stays the same object | `gx-core::exec` `Flip` check; flag never clears | `op` | follows |
 | 710.5 | Choosing the alternative name | `gx-core::control::choose` name choice (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
 | 711 | Group title | none | `definition` | none |
-| 711.1 | Leveler frame: striated text box, three P/T boxes | `gx-compile::keyword` level-up expansion | `compile` | follows |
-| 711.2, 711.2a, 711.2b | Level symbols are statics: band abilities and base P/T while the count is in range | `gx-compile::keyword` statics conditioned on `COUNTERS` level | `compile` | follows |
+| 711.1 | Leveler frame: striated text box, three P/T boxes | `gx-compile::keyword` level-up expansion | `compile` | follows; gx not-impl: no scenario cites it |
+| 711.2, 711.2a, 711.2b | Level symbols are statics: band abilities and base P/T while the count is in range | `gx-compile::keyword` statics conditioned on `COUNTERS` level | `compile` | follows; gx not-impl: no scenario cites them |
 | 711.3 | Striations have no other meaning | none | `definition` | follows |
-| 711.4 | Other abilities work normally; level up is activated | `gx-compile::keyword` level up as an activated ability | `compile` | follows |
-| 711.5 | Below the first band: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows |
-| 711.6 | Off the battlefield: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows |
-| 711.7 | Class levels are not level up | `gx-compile::keyword` class bars are separate (717) | `compile` | follows |
+| 711.4 | Other abilities work normally; level up is activated | `gx-compile::keyword` level up as an activated ability | `compile` | follows; gx not-impl: no scenario cites it |
+| 711.5 | Below the first band: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows; gx not-impl: no scenario cites it |
+| 711.6 | Off the battlefield: uppermost P/T | `gx-compile::layout` printed P/T row | `compile` | follows; gx not-impl: no scenario cites it |
+| 711.7 | Class levels are not level up | `gx-compile::keyword` class bars are separate (717) | `compile` | follows; gx not-impl: no scenario cites it |
 
 ## How the reference engines do it
 

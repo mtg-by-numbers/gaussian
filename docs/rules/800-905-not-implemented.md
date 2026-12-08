@@ -33,7 +33,7 @@ no allocation.
 | 802.2a | "Defending player" means the one an attacker attacks | `gx-compile::filter` ctx operand resolves per attacker | `compile` | follows |
 | 802.3 | Each attacker chooses a player, planeswalker or battle | `gx-core::control::combat` per-attacker target | `decision` | follows |
 | 802.3a | Restrictions not naming a player apply to the whole group | `gx-core::control::combat` group check: `combat::require::pref` lets a requirement that names no player ("attacks each combat if able", `ch_flag::MUST_ATTACK`) be obeyed at any defending player or planeswalker; scenario `a-requirement-naming-no-player-is-met-at-any-defender` (four seats), mutant `RequirementNamesNextOpponent` (`rules_r7`) | `check` | partial: known approximation; gx partial: the first sentence (a requirement naming no player) is proven; no restriction names a player (`cant-attack` is per creature) and goad's requirement (701.15b) is the only one that names one (queued as RS-802-3a) |
-| 802.3b | A band attacks one player, planeswalker or battle | `gx-core::control::combat` band check | `check` | follows |
+| 802.3b | A band attacks one player, planeswalker or battle | `gx-core::control::combat` band check | `check` | follows; gx not-impl: no scenario cites it |
 | 802.4 | Defending players declare blockers in APNAP order | `gx-core::control::combat` APNAP declaration rounds | `frame` | follows |
 | 802.4a | Block only with your creatures, only attackers of you or yours | `gx-core::control::combat` block legality | `check` | follows |
 | 802.4b | Block legality ignores other defenders' combats | `gx-core::control::combat` per-defender check | `check` | follows |
@@ -52,7 +52,7 @@ no range of influence.
 | 806.2a | Range of influence usually unused; equal if used | `gx-prog::format`: range of influence never set | `table` | follows |
 | 806.2b | Exactly one of attack left, right or multiple | `gx-prog::format`: attack multiple players | `table` | follows |
 | 806.2c | No deploy creatures | `gx-prog::format`: deploy never set | `table` | follows; gx n/a: `scenarios/unobservable.txt` (D-PB3) |
-| 806.3 | Random seating | `gx-core::control::game` start: seat order from the table; a random seating travels as a random result | `frame` | deviates: seats not randomised |
+| 806.3 | Random seating | `gx-core::control::game` start: seat order from the table; a random seating travels as a random result | `frame` | deviates: seats not randomised; gx not-impl: no scenario cites it |
 
 ## Deferred: CR 801 to 805 multiplayer options
 

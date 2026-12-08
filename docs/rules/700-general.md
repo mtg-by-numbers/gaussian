@@ -21,35 +21,35 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 700.2b | Modes of a triggered ability chosen as it is put on the stack | `gx-core::control::trigger::targets` mode stage (`MODE_PC`; the chosen mode word rides the ability's `choices` run and `Opcode::Mode` reads it, CR 700.2c targets only; `scenarios/700/a-triggered-mode-is-chosen-as-the-trigger-goes-on-the-stack.scn`, `ModalTriggerSkipsModeStage`); a mode the card says must not have been chosen before is not offered: `gx-front::lower::lanes::m1p_fight` leads the body with `ModesUnchosen`, the trigger row's `mode_history` marks each chosen mode on the source (`marks::link::MODES_TURN`/`MODES_GAME`; `scenarios/700/a-mode-chosen-before-is-not-offered-again.scn`, `UnchosenModesForgotten`) | `frame` | follows |
 | 700.2c | Targets only for the chosen modes | `gx-core::control::cast::modes` the union of the chosen modes' ranges of the target list (`modes::pick`), read by the target stage, the recheck and a copy (`Program::mode_targets`; `scenarios/700/a-mode-asks-targets-only-for-itself.scn`, `ModalRangeTakesEveryTarget`) | `frame` | follows |
 | 700.2d | A mode is chosen at most once unless the spell allows repeats, and a repeated mode is a separate instance | `gx-core::control::cast::modes::several` offers only the modes not yet chosen; repeats are not built (`scenarios/700/choose-two-modes.scn`, `scenarios/700/a-mode-may-not-be-chosen-twice-unless-it-says-so.scn`, `SecondModeDropped`) | `frame` | follows |
-| 700.2e | Another player chooses the mode | `gx-core::control::choose` chooser operand | `decision` | deviates: caster picks |
+| 700.2e | Another player chooses the mode | `gx-core::control::choose` chooser operand | `decision` | deviates: caster picks; gx not-impl: no scenario cites it |
 | 700.2f | Modes have their own targeting requirements | `gx-compile::routine` per-mode target specs; a mode is listed only with its own targets (`gx-core::control::cast::modes::feasible_mode`; `scenarios/700/a-mode-asks-targets-only-for-itself.scn`, `ModeIgnoresOwnTargets`) | `compile` | follows |
 | 700.2g | A copy keeps the chosen modes | `gx-state::store` stack object mode bits copied (`scenarios/700/a-mode-may-not-be-chosen-twice-unless-it-says-so.scn`, `CopyLosesModes`) | `table` | follows |
-| 700.2h | A mode with a cost listed before its effect | `gx-core::cost` per-mode additional cost | `op` | follows |
-| 700.2i | Pawprint modes up to a total | `gx-core::control::cast` mode stage sum limit | `frame` | follows |
-| 700.3 | Grouping objects into piles | `gx-core::control::choose` pile decision | `decision` | partial: some zones move nothing |
-| 700.3a | Each object in exactly one pile | `gx-core::control::choose` partition legality | `check` | follows |
-| 700.3b | A pile is not an object | `gx-core::control::choose` pile as a register mask | `decision` | follows |
-| 700.3c | Piled objects stay in their zone | `gx-core::control::choose` no zone event | `decision` | follows |
-| 700.3d | A pile may be empty | `gx-core::control::choose` partition legality | `check` | partial: one-card set forced into pile A |
+| 700.2h | A mode with a cost listed before its effect | `gx-core::cost` per-mode additional cost | `op` | follows; gx not-impl: no scenario cites it |
+| 700.2i | Pawprint modes up to a total | `gx-core::control::cast` mode stage sum limit | `frame` | follows; gx unbuilt (#3500): no pawprint budget |
+| 700.3 | Grouping objects into piles | `gx-core::control::choose` pile decision | `decision` | partial: some zones move nothing; gx unbuilt (#3499): no pile decision |
+| 700.3a | Each object in exactly one pile | `gx-core::control::choose` partition legality | `check` | follows; gx unbuilt (#3499): no pile decision |
+| 700.3b | A pile is not an object | `gx-core::control::choose` pile as a register mask | `decision` | follows; gx unbuilt (#3499): no pile decision |
+| 700.3c | Piled objects stay in their zone | `gx-core::control::choose` no zone event | `decision` | follows; gx unbuilt (#3499): no pile decision |
+| 700.3d | A pile may be empty | `gx-core::control::choose` partition legality | `check` | partial: one-card set forced into pile A; gx unbuilt (#3499): no pile decision |
 | 700.4 | "Dies" means battlefield to graveyard | `gx-compile::filter` zone-move kind (`scenarios/700/dies-means-battlefield-to-graveyard-only.scn` covers the rule and its exile and mill negatives) | `compile` | follows; gx follows (dies-means-battlefield-to-graveyard-only; a destroyed token dies, `rules_scn_vz_b`) |
 | 700.5 | Devotion counts coloured mana symbols | `Expr::Devotion(mask)` (`gx-compile::routine::arith`): a loop over the permanents you control summing `GET`'s mana-symbols property, the colour mask in the operand's high byte (`gx-core::exec::each`, which counts a hybrid or Phyrexian symbol once for each of its colours in the mask and a generic or colourless symbol never; `scenarios/700/devotion-drain-gains-what-was-lost.scn`, `DevotionCountsEveryColour`) | `compile` | follows |
-| 700.5a | Effects that modify devotion | `gx-core::exec` devotion op reads `ce` modifiers | `op` | partial: modifier absent |
+| 700.5a | Effects that modify devotion | `gx-core::exec` devotion op reads `ce` modifiers | `op` | partial: modifier absent; gx not-impl: no scenario cites it |
 | 700.6 | "Historic" | `gx-compile::filter` signature bits (`scenarios/700/historic-means-artifact-legendary-or-saga.scn`, `HistoricForgetsSagas`, `HistoricForgetsLegendaries`) | `compile` | follows |
-| 700.7 | "This [something]" names the object itself | `gx-compile::routine` self ObjRef | `compile` | follows |
-| 700.8 | A player's party | `gx-core::exec` party value op | `op` | follows |
-| 700.8a | Counting the party | `gx-core::exec` party value op | `op` | follows |
-| 700.8b | A creature with several party types is placed to maximise the count | `gx-core::exec` party op: matching over four roles | `op` | follows |
-| 700.8c | A full party is four | `gx-core::exec` party op compare | `op` | follows |
-| 700.8d | Choosing a party | `gx-core::control::choose` party decision | `decision` | follows |
-| 700.9 | "Modified" permanents | `gx-compile::filter` signature bits (counters, equipped, enchanted by you) | `compile` | follows |
-| 700.10 | A permanent "that was activated this turn" | `gx-state::store` per-object activated-this-turn bit | `table` | not-impl: fails closed |
-| 700.11 | "Descended this turn" | `gx-state::store` seat turn flag set by a zone-move event | `event` | follows |
+| 700.7 | "This [something]" names the object itself | `gx-compile::routine` self ObjRef | `compile` | follows; gx not-impl: no scenario cites it |
+| 700.8 | A player's party | `gx-core::exec` party value op | `op` | follows; gx unbuilt (#3496): no party count |
+| 700.8a | Counting the party | `gx-core::exec` party value op | `op` | follows; gx unbuilt (#3496): no party count |
+| 700.8b | A creature with several party types is placed to maximise the count | `gx-core::exec` party op: matching over four roles | `op` | follows; gx unbuilt (#3496): no party count |
+| 700.8c | A full party is four | `gx-core::exec` party op compare | `op` | follows; gx unbuilt (#3496): no party count |
+| 700.8d | Choosing a party | `gx-core::control::choose` party decision | `decision` | follows; gx unbuilt (#3496): no party count |
+| 700.9 | "Modified" permanents | `gx-compile::filter` signature bits (counters, equipped, enchanted by you) | `compile` | follows; gx not-impl: no scenario cites it |
+| 700.10 | A permanent "that was activated this turn" | `gx-state::store` per-object activated-this-turn bit | `table` | not-impl: fails closed; gx not-impl: no scenario cites it |
+| 700.11 | "Descended this turn" | `gx-state::store` seat turn flag set by a zone-move event | `event` | follows; gx unbuilt (#3501): no turn tally or event for it |
 | 700.12 | "Outlaw" | `gx-compile::filter` subtype set (`scenarios/700/an-outlaw-is-an-assassin-mercenary-pirate-rogue-or-warlock.scn`, `OutlawForgetsPirates`) | `compile` | follows |
-| 700.12a | Outlaws a player controls are permanents | `gx-compile::filter` zone bit | `compile` | follows |
-| 700.13 | Committing a crime | `gx-state::event` `Crime` event emitted by cast, activate and trigger targeting | `event` | follows |
-| 700.14 | Expending N | `gx-state::store` seat mana-spent-this-turn counter; `Expend` event | `event` | follows |
+| 700.12a | Outlaws a player controls are permanents | `gx-compile::filter` zone bit | `compile` | follows; gx not-impl: no scenario cites it |
+| 700.13 | Committing a crime | `gx-state::event` `Crime` event emitted by cast, activate and trigger targeting | `event` | follows; gx unbuilt (#3476): no crime event |
+| 700.14 | Expending N | `gx-state::store` seat mana-spent-this-turn counter; `Expend` event | `event` | follows; gx unbuilt (#3501): no turn tally or event for it |
 | 700.15 | "Enter" means enter the battlefield | none: front-end vocabulary | `definition` | n/a |
-| 700.16 | "Worthy" creatures | `gx-compile::filter` signature bits and residual ops | `compile` | follows |
+| 700.16 | "Worthy" creatures | `gx-compile::filter` signature bits and residual ops | `compile` | follows; gx not-impl: no scenario cites it |
 | 700.17 | Facing a dilemma: choosing one or more modes for a spell or ability; "this turn" and counts read the modal choices made (new at the 2026-11-06 pin) | `gx-state::store` seat turn counter bumped by the mode choice of 601.2b and 602.2b; trigger on that choice | `event` | unknown: not located; gx n/a: definition of facing a dilemma, no separate behaviour |
 
 ## How the reference engines do it
