@@ -12,6 +12,9 @@ group! {
     /// A cost whose life payment is a loss that can't happen is still
     /// payable: the ability is offered (CR 614.17b).
     CantLoseCostPayable,
+    /// A reselected attacker that can't attack is left on its defender: the
+    /// reselection checks the attack restrictions (CR 508.7b).
+    ReselectChecksRestrictions,
     /// A cost whose tap is one that can't happen still pays with the
     /// permanent: it is a candidate for the tap cost (CR 614.17b).
     CantTapCostPayable,
@@ -44,6 +47,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::CantLoseCostPayable, "cant-lose-cost-payable"),
     (M::CantTapCostPayable, "cant-tap-cost-payable"),
+    (M::ReselectChecksRestrictions, "reselect-checks-restrictions"),
     (M::CantEnterIgnored, "cant-enter-ignored"),
     (M::PreventAmountWhole, "prevent-amount-whole"),
     (M::ContainedLossOffered, "contained-loss-offered"),
@@ -68,6 +72,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CantTapCostPayable,
         &["614.17b"],
         &["a-tap-cost-cannot-use-a-permanent-that-cant-become-tapped"],
+    ),
+    (
+        M::ReselectChecksRestrictions,
+        &["508.7b"],
+        &["a-reselection-ignores-an-attack-restriction"],
     ),
     (
         M::CantEnterIgnored,
@@ -113,6 +122,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::CantLoseCostPayable, "gx-core::control::pay"),
     (M::CantTapCostPayable, "gx-core::control::activate::costs"),
+    (M::ReselectChecksRestrictions, "gx-core::exec"),
     (M::CantEnterIgnored, "gx-core::replace::qual"),
     (M::PreventAmountWhole, "gx-core::replace"),
     (M::ContainedLossOffered, "gx-core::replace"),
