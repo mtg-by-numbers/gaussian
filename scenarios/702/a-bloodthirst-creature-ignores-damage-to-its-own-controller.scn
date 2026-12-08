@@ -1,0 +1,36 @@
+# CR 702.54a: bloodthirst asks whether an *opponent* was dealt damage this
+# turn. Damage dealt to the creature's own controller does not count, so it
+# enters with no counter; damage to an opponent then makes the next one enter
+# with counters.
+scenario a-bloodthirst-creature-ignores-damage-to-its-own-controller
+cites 702.54a
+source cr-rule 702.54a
+seats 4
+format commander
+tag keyword counter damage entry oracle
+def "Bloodthirst Wurm" oracle 007161cb-a44b-4443-a53a-dfaacc6cfb86
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ash Bear" as @bear
+card p1 hand "Bloodthirst Wurm" as @self
+mana p1 {G}{6}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @bear p1 2
+p1 cast @self
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @self battlefield
+new-object @self
+counter @self +1/+1 0

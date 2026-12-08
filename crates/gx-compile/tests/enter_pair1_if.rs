@@ -143,3 +143,18 @@ fn battlefield_counts_and_greatest_power_are_counted_entries() {
         "engine:enter counted filter"
     );
 }
+
+/// CR 702.54a, 702.54c: two bloodthirst instances ("an opponent was dealt
+/// damage this turn") each apply, so their amounts add under the one test.
+#[test]
+fn two_bloodthirst_instances_add_under_one_test() {
+    use gx_ir::arith::History;
+    let hurt = || C::OpponentHistory(History::DamageTaken, Cmp::Ge, Value::Fixed(1));
+    let two = vec![
+        (Counter::PlusOne, when(hurt(), Value::Fixed(2))),
+        (Counter::PlusOne, when(hurt(), Value::Fixed(3))),
+    ];
+    let e = rows(two).unwrap().entry();
+    assert_eq!(e.counters[1].1, 5);
+    assert_eq!(e.pair1_if.kind, cond::TURN_HISTORY);
+}

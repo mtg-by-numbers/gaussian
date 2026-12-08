@@ -47,6 +47,10 @@ group! {
     /// controller is never asked and the creature never gains haste (wrong,
     /// CR 702.136a).
     RiotAlwaysCounter,
+    /// Bloodthirst lowers as a plain "enters with N +1/+1 counters", so the
+    /// counters come whether or not an opponent was dealt damage this turn
+    /// (wrong, CR 702.54a).
+    BloodthirstUnconditional,
     /// The compile puts a reflexive trigger although the instruction before
     /// it was not performed (wrong, CR 603.12).
     ReflexiveUnguarded,
@@ -139,6 +143,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-riot-creature-enters-with-a-counter-or-haste"],
     ),
     (
+        M::BloodthirstUnconditional,
+        &["702.54a"],
+        &[
+            "a-real-bloodthirst-creature-enters-with-counters-after-an-opponent-is-damaged",
+            "a-bloodthirst-creature-ignores-damage-to-its-own-controller",
+        ],
+    ),
+    (
         M::ReflexiveUnguarded,
         &["601.2c"],
         &[
@@ -198,6 +210,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastTargetsNegated, "gx-compile::layout::targeting"),
     (M::TurnedFaceUpAnyPermanent, "gx-front::lower::lanes::sb_trig"),
     (M::RiotAlwaysCounter, "gx-front::lower::mech::kw3::riot"),
+    (M::BloodthirstUnconditional, "gx-front::lower::mech::kw3::bloodthirst"),
     (M::ReflexiveUnguarded, "gx-compile::routine::reflexive"),
     (M::ReflexiveDropped, "gx-compile::routine::reflexive"),
     (M::TokenNameFromSubtypes, "gx-front::lower::tokens"),
@@ -224,6 +237,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CastTargetsNegated => "spell-targets-negated",
         M::TurnedFaceUpAnyPermanent => "turned-face-up-any-permanent",
         M::RiotAlwaysCounter => "riot-always-counter",
+        M::BloodthirstUnconditional => "bloodthirst-unconditional",
         M::ReflexiveUnguarded => "reflexive-unguarded",
         M::ReflexiveDropped => "reflexive-dropped",
         M::TokenNameFromSubtypes => "token-name-from-subtypes",

@@ -198,3 +198,44 @@ fn real_riot_entries_compile() {
     let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
     compile_card(&faces, l.layout, &st).unwrap_or_else(|e| panic!("{RIOT_CARD} compiles: {e}"));
 }
+
+/// CR 702.54a: every lowered card naming bloodthirst N carries its own entry
+/// with a conditional +1/+1 amount, which compiles to counter pair 1 under the
+/// "an opponent was dealt damage this turn" test (`cond::TURN_HISTORY` with the
+/// any-opponent flag on the damage tally); bloodthirst X (702.54b) refuses.
+#[test]
+fn real_bloodthirst_entries_compile() {
+    use gx_ir::ability::Ability;
+    use gx_prog::spell::{cond, tally};
+    let Some(dir) = ogram::default_dir() else {
+        panic!("{}", ogram::ABSENT);
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    let mut seen = 0;
+    for l in cards
+        .iter()
+        .filter(|l| l.kinds.contains("Mechanic::Bloodthirst"))
+    {
+        let mut only = l.card.clone();
+        only.abilities
+            .retain(|a| matches!(a, Ability::Enter(e) if !e.counters.is_empty()));
+        if only.abilities.is_empty() {
+            continue;
+        }
+        seen += 1;
+        let rows = compile_card(&[&only], l.layout, &st)
+            .unwrap_or_else(|e| panic!("{} bloodthirst entry compiles: {e}", l.oracle_id));
+        let e = rows.first().expect("one face").enter.entry();
+        assert_eq!(e.pair1_if.kind, cond::TURN_HISTORY, "{}", l.oracle_id);
+        assert_eq!(
+            e.pair1_if.tally_id(),
+            Some(tally::DAMAGE_TAKEN | tally::ANY_OPPONENT),
+            "{}",
+            l.oracle_id
+        );
+        assert!(e.counters[1].1 > 0, "{} has its N", l.oracle_id);
+    }
+    assert!(seen > 0, "a lowered card prints bloodthirst N");
+}

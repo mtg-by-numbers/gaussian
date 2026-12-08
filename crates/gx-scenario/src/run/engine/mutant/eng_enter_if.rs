@@ -30,9 +30,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::EnterPair1IfIgnored,
-    &["614.1c", "702.33d"],
+    &["614.1c", "702.33d", "702.54a"],
     &[
         "if-kicked-a-real-creature-enters-with-counters",
+        "a-real-bloodthirst-creature-enters-with-counters-after-an-opponent-is-damaged",
+        "a-bloodthirst-creature-ignores-damage-to-its-own-controller",
         "raid-a-real-creature-enters-with-a-counter-after-an-attack",
     ],
 ), (
