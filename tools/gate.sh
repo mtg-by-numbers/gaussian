@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The gate: run the pull request set before opening a PR; a PR merges only on a green gate (AGENTS.md).
+# The gate: run the pull request set before opening a PR; the sweeper merges a PR on its green `pr` check (AGENTS.md).
 # CI runs this same script, one group per job (.github/workflows/gate.yml).
 #
 #   tools/gate.sh                       # the pull request set: static, lint, then test --pr against origin/main
 #   tools/gate.sh --group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]
 #
-# The queue runs all four groups (test and bench in shards) and one verdict job joins them
+# The 2-hourly run on main runs all four groups (test and bench in shards) and one verdict job joins them
 # (tools/ci/verdict.py). `--pr` runs `test` over the crates the diff since --base touches (a diff
 # of the gate's own machinery runs the whole list); `bench` is not part of the pull request set.
 # Every group first runs toolchain-pin and toolchain (cheap, cached): the pinned Python, Node and
@@ -51,7 +51,7 @@ RUN=("$GROUP")
 if [ -z "$GROUP" ]; then
 	RUN=(static lint test)
 	PR=1
-	echo "gate: the pull request set (static, lint, test over the changed crates); the merge queue runs the rest (test in full, bench)"
+	echo "gate: the pull request set (static, lint, test over the changed crates); the 2-hourly run on main runs the rest (test in full, bench)"
 fi
 if [ "$PR" = 1 ]; then
 	export GATE_MODE=pr
