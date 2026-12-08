@@ -18,6 +18,9 @@ group! {
     /// A static's scope reads no counters on its members: "creatures you
     /// control with a +1/+1 counter" reaches none (CR 611.3a, 122.1).
     StaticScopeCountersUnread,
+    /// A static's scope does not count an object with every creature type
+    /// as of the source's chosen creature type (CR 205.3m, 607.2).
+    StaticChosenTypeAllTypesUnseen,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CounterCountIgnoresKind, "counter-count-ignores-kind"),
     (M::CounterAnyReadsPlusOneOnly, "counter-any-reads-plus-one-only"),
     (M::StaticScopeCountersUnread, "static-scope-counters-unread"),
+    (M::StaticChosenTypeAllTypesUnseen, "static-chosen-type-all-types-unseen"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -52,6 +56,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3a"],
         &["a-static-reaches-creatures-with-counters"],
     ),
+    (
+        M::StaticChosenTypeAllTypesUnseen,
+        &["607.2"],
+        &["an-all-types-creature-gets-the-chosen-type-lords-bonus"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -59,6 +68,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CounterCountIgnoresKind, "gx-view::sba_cand::counter"),
     (M::CounterAnyReadsPlusOneOnly, "gx-view::sba_cand::counter"),
     (M::StaticScopeCountersUnread, "gx-view::chars::scope"),
+    (M::StaticChosenTypeAllTypesUnseen, "gx-view::chars::scope"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

@@ -1,0 +1,41 @@
+# A creature with every creature type (CR 205.3m, 702.73a) is of whatever
+# creature type a permanent's ability is linked to, so a static "creatures you
+# control of the chosen type get +1/+1" reaches it (CR 607.2, 613.6), though
+# its subtype cells name no type at all.
+scenario an-all-types-creature-gets-the-chosen-type-lords-bonus
+cites 607.2 205.3m 702.73a
+source cr-rule 607.2
+seats 2
+format duel
+tag static layers
+def "Stand-in Banner" artifact cost {0} enters-choose-type static pump +1/+1 yours where chosen-type
+def "Cinder Recruit" creature 2/2 subtype Goblin
+def "Tide Recruit" creature 2/2 subtype Merfolk
+def "Shifting Kin" creature 2/2 keywords changeling
+
+[setup]
+life p1 20
+life p2 20
+card p1 hand "Stand-in Banner" as @banner
+card p1 battlefield "Cinder Recruit" as @gob
+card p1 battlefield "Tide Recruit" as @elf
+card p1 battlefield "Shifting Kin" as @kin
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @banner
+p1 pass
+p2 pass
+
+[actions]
+p1 choose Goblin
+
+[expect]
+chosen-type @banner Goblin
+power @gob 3
+power @elf 2
+power @kin 3
+toughness @kin 3
