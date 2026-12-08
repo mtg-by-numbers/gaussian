@@ -1,0 +1,301 @@
+//! `gx-front::lower::statics::cond`: the conditions of a `Conditional` static
+//! (CR 611.3a), moved out of [`super`] unchanged.
+//!
+//! Design: [06-layers.md](../../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use super::{SELF_TYPES, cond_keys, gate, keys_are, object};
+use crate::json::Value;
+use crate::lower::filter::card_type;
+use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::change::Change;
+use gx_ir::filter::CardType;
+use gx_ir::rule::Rule;
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+
+/// The one condition `c` lowers to, or its `Condition::` kind refusal; a kind
+/// this module reads but in a shape it does not keeps that kind's refusal, or
+/// the shape the shape rules name.
+pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
+    let refuse = || format!("Condition::{}", kind(c).unwrap_or("?"));
+    let a = args(c);
+    // "As long as you control ...", a count of one card type or a commander
+    // you own.
+    if let Some(v) = crate::lower::flow::controls(c) {
+        return controls(&v);
+    }
+    match kind(c) {
+        // A condition on an object: the source's own state, or the object it
+        // is attached to (`object`).
+        Some("ObjectMatches") => object::matches(a)?.ok_or_else(refuse),
+        // "During your turn" (CR 102.1, 500.1, 611.3a): the static's controller
+        // is the active player. Another player's turn is no lowering here.
+        Some("PlayerIsActive") if kind(a) == Some("AbilityController") => {
+            Ok(StaticCond::DuringYourTurn)
+        }
+        // The `Not` around that count is the "unless" lift of the static's own
+        // attack and block restrictions (CR 508.1c, 509.1b).
+        Some("Not") => {
+            let n = other_power(a).ok_or_else(refuse)?;
+            unless(s)?;
+            Ok(StaticCond::NoOtherPower(n))
+        }
+        // A number comparison: a controller's count of one card type
+        // (CR 611.3a) or their life total (CR 119.1).
+        Some("Compare") => compare(c),
+        _ => Err(refuse()),
+    }
+}
+
+/// The count or commander condition a "controls" reading `v` names, or its
+/// kind refusal (CR 611.3a, 903.3; the name is the parser's until schema 238).
+fn controls(v: &crate::lower::flow::Controls<'_>) -> Result<StaticCond, Refusal> {
+    let refuse = || "Condition::Controls".to_owned();
+    if kind(v.player) != Some("AbilityController") {
+        return Err(refuse());
+    }
+    let n = u8::try_from(v.minimum).map_err(|_| refuse())?;
+    let f = v.filter;
+    if n == 1 && commander_you_own(f) {
+        return Ok(StaticCond::ControlsCommander);
+    }
+    // CR 611.3a, 109.4: any other filter is counted whole (`gate`).
+    counted_type(f).map_or_else(
+        |_| gate::controls_where(f, n),
+        |t| Ok(StaticCond::ControlsAtLeast(t, n)),
+    )
+}
+
+/// Whether `f` is "a commander you own" (CR 903.3): `State/Commander` and
+/// `OwnedBy` the ability's controller, in either order.
+fn commander_you_own(f: &Value) -> bool {
+    let xs = (kind(f) == Some("AllOf"))
+        .then(|| args(f).arr())
+        .flatten()
+        .unwrap_or(&[]);
+    xs.len() == 2
+        && xs
+            .iter()
+            .any(|x| kind(x) == Some("State") && args(x).str() == Some("Commander"))
+        && xs.iter().any(owned_by_controller)
+}
+
+/// Whether `x` is `OwnedBy` the ability's controller.
+fn owned_by_controller(x: &Value) -> bool {
+    kind(x) == Some("OwnedBy") && kind(args(args(x))) == Some("AbilityController")
+}
+
+/// The one card type a `Controls` count names: a bare `CardType`, or an
+/// `AllOf` of one, optionally excluding the source. The exclusion is dropped
+/// only when the source is not of that type (CR 611.3a).
+fn counted_type(f: &Value) -> Result<CardType, Refusal> {
+    let refuse = || "Condition::Controls".to_owned();
+    let (node, other) = match kind(f) {
+        Some("CardType") => (f, false),
+        Some("AllOf") => {
+            let mut node = None;
+            let mut other = false;
+            for x in args(f).arr().unwrap_or(&[]) {
+                match kind(x) {
+                    Some("CardType") if node.is_none() => node = Some(x),
+                    Some("Not") if !other && same_object_source(args(x)) => other = true,
+                    _ => return Err(refuse()),
+                }
+            }
+            (node.ok_or_else(refuse)?, other)
+        }
+        _ => return Err(refuse()),
+    };
+    let t = card_type(args(node).str().unwrap_or("?")).map_err(|_| refuse())?;
+    if other && SELF_TYPES.with(|types| types.borrow().contains(&t)) {
+        return Err(refuse());
+    }
+    Ok(t)
+}
+
+/// Whether `x` is `SameObject` its source.
+fn same_object_source(x: &Value) -> bool {
+    kind(x) == Some("SameObject") && kind(args(x)) == Some("Source")
+}
+
+/// The `Compare` conditions this module reads (CR 611.3a, 119.1), or the
+/// shape a counted set without its controller clause keeps.
+fn compare(c: &Value) -> Result<StaticCond, Refusal> {
+    let a = args(c);
+    let refuse = || "Condition::Compare".to_owned();
+    cond_keys(a, &["left", "test"])?;
+    let t = a.get("test").unwrap_or(&Value::Null);
+    if kind(t) != Some("Compare") {
+        return Err(refuse());
+    }
+    let left = a.get("left").unwrap_or(&Value::Null);
+    if let Some(n) = at_least(args(t)) {
+        return match kind(left) {
+            Some("CountObjects") => {
+                gate::yard_at_least(left, n).unwrap_or_else(|| counted_control(left, n))
+            }
+            Some("PlayerNumber") => life_at_least(args(left), n),
+            // CR 611.3a, 500.4: a this-turn count of the controller's own.
+            Some("EventHistory") => gate::turn_history(left, n).unwrap_or_else(|| Err(refuse())),
+            _ => Err(refuse()),
+        };
+    }
+    // A threshold over the seat's recorded start (CR 119.1, 103.4): the bonus
+    // is a constant, and only the controller's own life total reads it.
+    let Some(k) = starting_bonus(args(t)) else {
+        return Err(refuse());
+    };
+    if kind(left) != Some("PlayerNumber") || !controller_life(args(left)) {
+        return Err(refuse());
+    }
+    Ok(StaticCond::LifeOverStart(k))
+}
+
+/// The constant `n` a `Compare` test asserts at least, or `None` for any other
+/// comparison or value.
+fn at_least(t: &Value) -> Option<u8> {
+    if !keys_are(t, &["comparison", "value"])
+        || t.get("comparison").and_then(Value::str) != Some("GreaterOrEqual")
+    {
+        return None;
+    }
+    let v = t.get("value")?;
+    (kind(v) == Some("Constant"))
+        .then(|| v.get("args")?.int())
+        .flatten()
+        .and_then(|n| u8::try_from(n).ok())
+}
+
+/// The least `k` a `Compare` test asks of the seat's life over its starting
+/// life, or `None` for any other value (CR 119.1, 103.4): "at least `k` more
+/// life than your starting life total" is the one constant over the recorded
+/// start, "greater than or equal to your starting life total" is 0, and a
+/// strict "greater than" asks one more (life totals are integers). A start for
+/// another player, a difference or a second term is no condition this
+/// lowering reads.
+fn starting_bonus(t: &Value) -> Option<u8> {
+    let strict = match t.get("comparison").and_then(Value::str) {
+        Some("GreaterOrEqual") => 0,
+        Some("Greater") if !crate::toggle::on("strict-start-life-reads-at-least") => 1,
+        Some("Greater") => 0,
+        _ => return None,
+    };
+    if !keys_are(t, &["comparison", "value"]) {
+        return None;
+    }
+    let v = t.get("value")?;
+    let (base, k) = if kind(v) == Some("StartingLife") {
+        (v, 0)
+    } else {
+        let [base, bonus] = (kind(v) == Some("Add")).then(|| args(v).arr()).flatten()? else {
+            return None;
+        };
+        if kind(bonus) != Some("Constant") {
+            return None;
+        }
+        (base, bonus.get("args")?.int().filter(|k| *k != 0)?)
+    };
+    if kind(base) != Some("StartingLife") || kind(args(base)) != Some("AbilityController") {
+        return None;
+    }
+    u8::try_from(k + strict).ok()
+}
+
+/// A battlefield set of one card type its controller controls, as a
+/// `CountObjects` left side (CR 611.3a): the controller clause is what makes
+/// it the controller's count, so without it the shape refuses.
+fn counted_control(v: &Value, n: u8) -> Result<StaticCond, Refusal> {
+    let refuse = || shape("static count");
+    let set = args(v);
+    let a = args(set);
+    let scope = a.get("scope").unwrap_or(&Value::Null);
+    if kind(set) != Some("Zone")
+        || scope.get("Shared").and_then(Value::str) != Some("Battlefield")
+        || a.get("kind").and_then(Value::str) != Some("Permanent")
+    {
+        return Err(refuse());
+    }
+    let f = a.get("filter").unwrap_or(&Value::Null);
+    if kind(f) != Some("AllOf") {
+        return Err(refuse());
+    }
+    let (mut node, mut controlled) = (None, false);
+    for x in args(f).arr().unwrap_or(&[]) {
+        match kind(x) {
+            Some("CardType") if node.is_none() => node = Some(x),
+            Some("ControlledBy")
+                if !controlled && kind(args(args(x))) == Some("AbilityController") =>
+            {
+                controlled = true;
+            }
+            _ => return Err(refuse()),
+        }
+    }
+    match (node, controlled) {
+        (Some(node), true) => card_type(args(node).str().unwrap_or("?"))
+            .map(|t| StaticCond::ControlsAtLeast(t, n))
+            .map_err(|_| refuse()),
+        _ => Err(refuse()),
+    }
+}
+
+/// Whether `a` is `PlayerNumber` `Life` for the ability's controller
+/// (CR 119.1).
+fn controller_life(a: &Value) -> bool {
+    keys_are(a, &["number", "player"])
+        && a.get("number").and_then(Value::str) == Some("Life")
+        && kind(a.get("player").unwrap_or(&Value::Null)) == Some("AbilityController")
+}
+
+/// "You have at least `n` life" (CR 119.1).
+fn life_at_least(a: &Value, n: u8) -> Result<StaticCond, Refusal> {
+    if !controller_life(a) {
+        return Err("Condition::Compare".to_owned());
+    }
+    Ok(StaticCond::LifeAtLeast(n))
+}
+
+/// The power `n` of "you control another creature with power `n` or greater",
+/// when `c` is that "controls" reading (CR 508.1c, 509.1b).
+fn other_power(c: &Value) -> Option<u8> {
+    let v = crate::lower::flow::controls(c)?;
+    if kind(v.player) != Some("AbilityController") || v.minimum != 1 {
+        return None;
+    }
+    let mut creature = false;
+    let mut other = false;
+    let mut n = None;
+    for x in args(v.filter).arr()? {
+        match kind(x) {
+            Some("CardType") if !creature => creature = args(x).str()? == "Creature",
+            Some("Not") if !other && same_object_source(args(x)) => other = true,
+            Some("Property") if n.is_none() => n = Some(power_at_least(args(x))?),
+            _ => return None,
+        }
+    }
+    (creature && other).then_some(n?)
+}
+
+/// The power `n` a `Property` `Power` test asserts at least, or `None`.
+fn power_at_least(a: &Value) -> Option<u8> {
+    if !keys_are(a, &["property", "test"]) || a.get("property")?.str()? != "Power" {
+        return None;
+    }
+    let t = a.get("test")?;
+    (kind(t) == Some("Compare"))
+        .then(|| at_least(args(t)))
+        .flatten()
+}
+
+/// The "unless" holds only for a static whose every change is its own attack
+/// or block restriction (CR 508.1c, 509.1b): the restriction always applies,
+/// and combat lifts it at declaration.
+fn unless(s: &StaticAbility) -> Result<(), Refusal> {
+    let restricted = |c: &Change| match c {
+        Change::Rule(r) => matches!(**r, Rule::CantAttack | Rule::CantBlock),
+        _ => false,
+    };
+    if s.scope != Scope::This || s.changes.is_empty() || !s.changes.iter().all(restricted) {
+        return Err(shape("unless static"));
+    }
+    Ok(())
+}
