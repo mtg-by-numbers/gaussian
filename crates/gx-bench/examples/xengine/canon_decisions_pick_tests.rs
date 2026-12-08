@@ -1,6 +1,7 @@
 use gx_bench::transition::n4::{Dv, St};
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, code};
-use gx_oracle::canon::{StartGame, act, unpack};
+use gx_oracle::canon::{StartGame, act, pack, seat_ref, unpack};
 use gx_state::scratch::n4::Scratch;
 
 use super::super::{CanonKind, CanonSession};
@@ -81,4 +82,50 @@ fn a_colour_choice_and_a_trigger_mode_encode_as_mode_ordinals() {
         (0..5).map(|i| (act::MODE, i)).collect::<Vec<_>>(),
         "W U B R G are MODE 0..4"
     );
+}
+
+/// A mixed pick list (proliferate or `CHOOSE_SEAT`) carries live seat codes
+/// below `OBJECT_BASE`; each encodes as `PICK` of its `seat_ref`.
+#[test]
+fn a_mixed_pick_list_encodes_live_seat_codes_as_pick_of_seat_ref() {
+    let book = StandInBook::new();
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    let start = StartGame::parse(
+        r#"{"schema":1,"game":0,"seed":42,"first":0,"life":40,"seats":[{"deck":"s0.txt","commanders":[0],"hand":[],"library":[]},{"deck":"s1.txt","commanders":[0],"hand":[],"library":[]},{"deck":"s2.txt","commanders":[0],"hand":[],"library":[]},{"deck":"s3.txt","commanders":[0],"hand":[],"library":[]}]}"#,
+    )
+    .expect("parse start");
+    let mut sess = test_session(
+        &mut g,
+        &mut d,
+        &mut x,
+        &book,
+        CanonKind::Fixed,
+        false,
+        None,
+        start,
+        RefTable::new(16),
+    );
+    let codes = [
+        code(class::CHOOSE, 2),
+        code(class::CHOOSE, 3),
+        code(class::DONE, 0),
+    ];
+    sess.encode_picks(&codes, OBJECT_BASE).expect("encodable");
+    assert_eq!(sess.cands.len(), 3);
+    assert_eq!(sess.cands[0].code, pack(act::PICK, seat_ref(2), 0, 0, 0));
+    assert_eq!(sess.cands[1].code, pack(act::PICK, seat_ref(3), 0, 0, 0));
+    assert_eq!(sess.cands[2].code, pack(act::DONE, 0, 0, 0, 0));
+    assert!(!sess.stopped);
+
+    // An eliminated seat (bit 2 in `left`) is not a live seat pick.
+    sess.g.header.seat_fields[4] |= 1 << 2;
+    assert!(
+        sess.encode_picks(&[code(class::CHOOSE, 2)], OBJECT_BASE)
+            .is_none()
+    );
+    assert!(sess.stopped);
 }
