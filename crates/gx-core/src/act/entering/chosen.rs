@@ -27,7 +27,7 @@ use gx_state::zone;
 
 use crate::chosen::{
     CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, MARK_PENDING,
-    RIOT_LINK,
+    REVEAL_LINK, RIOT_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in flag order
@@ -67,6 +67,7 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | CHOSEN_SIZE_LINK
             | super::chapter::READ_AHEAD_LINK
             | RIOT_LINK
+            | REVEAL_LINK
     )
     .then_some(ev.b as u16)
 }

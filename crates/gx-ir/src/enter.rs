@@ -71,4 +71,10 @@ pub struct Entry {
     /// The choice it makes as it enters; `None` when it makes none
     /// (CR 614.1c, 614.12).
     pub choose: Option<Choose>,
+    /// A reveal land's payment ("as it enters, you may reveal a card from
+    /// your hand; if you don't, it enters tapped"; CR 614.1c, 614.12, 701.20a,
+    /// 118.12): the test that its controller holds a card to reveal. With
+    /// such a card its controller chooses whether to reveal one (every player
+    /// sees it); without, or when they decline, it enters tapped.
+    pub reveal: Option<Cond>,
 }

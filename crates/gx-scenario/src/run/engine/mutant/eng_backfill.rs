@@ -54,6 +54,9 @@ group! {
     /// Riot's haste mark carries no layer-6 entry, so a riot creature whose
     /// controller chose haste has none (CR 702.136a).
     RiotHasteIgnored,
+    /// Declining a reveal land's reveal still enters it untapped (CR 701.20a,
+    /// 118.12, 614.12): the answer changes nothing.
+    RevealDeclineUntapped,
     /// Choosing haste for riot keeps the additional +1/+1 counter as well
     /// (CR 702.136a).
     RiotHasteKeepsCounter,
@@ -99,6 +102,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReadAheadAskedAfterReplacements, "read-ahead-asked-after-replacements"),
     (M::OneTypeArmUnread, "one-type-arm-unread"),
     (M::RiotHasteIgnored, "riot-haste-ignored"),
+    (M::RevealDeclineUntapped, "reveal-decline-untapped"),
     (M::RiotHasteKeepsCounter, "riot-haste-keeps-counter"),
     (M::RiotAskedAfterReplacements, "riot-asked-after-replacements"),
     (M::PutEffectStampedFirst, "put-effect-stamped-first"),
@@ -185,6 +189,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-riot-creature-enters-with-a-counter-or-haste"],
     ),
     (
+        M::RevealDeclineUntapped,
+        &["614.12"],
+        &["a-reveal-land-is-tapped-unless-its-controller-reveals-a-card"],
+    ),
+    (
         M::RiotHasteKeepsCounter,
         &["702.136a"],
         &["a-real-riot-creature-enters-with-a-counter-or-haste"],
@@ -241,6 +250,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OneTypeArmUnread, "gx-core::control::activate::potential"),
     (M::RiotHasteIgnored, "gx-view::ce::riot"),
     (M::RiotHasteKeepsCounter, "gx-core::control::replace"),
+    (M::RevealDeclineUntapped, "gx-core::control::replace"),
     (M::RiotAskedAfterReplacements, "gx-core::act::entering"),
     (M::PutEffectStampedFirst, "gx-state::event::emit::ce"),
     (M::CommanderMvHiddenZonesUnread, "gx-view::chars"),

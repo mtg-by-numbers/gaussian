@@ -325,6 +325,50 @@ fn tally<G: EmitStore + ?Sized>(
     n
 }
 
+/// The first object (lowest slot) passing the filter of [`cond::COUNT`] row
+/// `c` for an ability controlled by `ctl` whose source is `source`: the card a
+/// reveal land's controller shows (CR 701.20a, 614.12), read exactly as the
+/// count of [`holds`] reads its objects. `None` when `c` is no count or no
+/// object passes.
+pub(crate) fn first_match<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    c: &Cond,
+    (ctl, source): (u8, u32),
+) -> Option<u32> {
+    if c.kind != cond::COUNT {
+        return None;
+    }
+    let cx = FilterCx {
+        controller: ctl,
+        source,
+        attached: 0,
+        source_card: 0,
+        protector: crate::chosen::protector_cx(g, &c.filter, source),
+        ..FilterCx::default()
+    };
+    let v = d.view();
+    let r = g.regions();
+    r.slots.iter().enumerate().find_map(|(si, s)| {
+        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+            return None;
+        }
+        let e = chars::get(&v, si)?;
+        let o = ObjRef {
+            slot: si as u16,
+            incarnation: s.incarnation,
+        }
+        .to_u32();
+        pf::test(
+            &c.filter,
+            &chars::candidate(prog, &e, o, &c.filter, Some(s)),
+            &cx,
+        )
+        .then_some(o)
+    })
+}
+
 /// The number of `ctl`'s opponents still in the game: every other seat whose
 /// bit the header's left-the-game mask does not hold (CR 102.2, 102.3,
 /// 800.4a).

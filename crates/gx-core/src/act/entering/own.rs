@@ -118,6 +118,28 @@ where
     holds(g, d, pcx, &e.conds, (si, ev))
 }
 
+/// The controller the object in slot `si` moved by `ev` will have, and the
+/// zone it comes from, read as it would enter (CR 614.12, 110.2a, 400.6): for
+/// a `Cause::Create` the slot is still free, so the controller is
+/// `(ev.b >> 24) as u8`.
+fn entering_ctl<G: EmitStore>(g: &mut G, (si, ev): (usize, &Event)) -> (u8, u32) {
+    let create = ev.cause == Cause::Create as u8;
+    let ctl = if create {
+        (ev.b >> 24) as u8
+    } else {
+        let r = g.regions();
+        let named = ev.cause == Cause::Effect as u8 && usize::from(ev.seat()) < r.n;
+        // CR 110.2a, 400.6: an effect names the seat it enters under.
+        match r.slots.get(si) {
+            Some(_) if named => ev.seat(),
+            Some(s) if s.zone == zone::stack(r.n) => s.controller(),
+            Some(s) => s.owner(),
+            None => 0,
+        }
+    };
+    (ctl, if create { 0 } else { ev.a })
+}
+
 /// Whether every test of `conds` holds for the object in slot `si` moved by
 /// `ev`, read as it would enter (CR 614.12): for the controller it will
 /// have, `chars` pulled first. For `Cause::Create`, the slot is still free so
@@ -133,21 +155,7 @@ where
     G::Derived: Buffer,
 {
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let create = ev.cause == Cause::Create as u8;
-    let ctl = if create {
-        (ev.b >> 24) as u8
-    } else {
-        let r = g.regions();
-        let named = ev.cause == Cause::Effect as u8 && usize::from(ev.seat()) < r.n;
-        // CR 110.2a, 400.6: an effect names the seat it enters under.
-        match r.slots.get(si) {
-            Some(_) if named => ev.seat(),
-            Some(s) if s.zone == zone::stack(r.n) => s.controller(),
-            Some(s) => s.owner(),
-            None => 0,
-        }
-    };
-    let from = if create { 0 } else { ev.a };
+    let (ctl, from) = entering_ctl(g, (si, ev));
     let mut all = true;
     for c in conds {
         all = all && crate::trigger::cond::holds(g, &*d, pcx.prog, c, ctl, from, None);
@@ -169,9 +177,18 @@ where
     G::Derived: Buffer,
 {
     let create = ev.cause == Cause::Create as u8;
-    if tapped(g, d, pcx, (e, si, ev))?
-        && let Some(r) = rows.ev.get_mut(i)
-    {
+    // CR 614.1c, 614.12, 701.20a, 118.12: a reveal land with a card to reveal
+    // asks its controller (the mark below) and is tapped when they decline;
+    // with none it enters tapped and nothing is asked.
+    let mut tap = tapped(g, d, pcx, (e, si, ev))?;
+    let mut reveal = None;
+    if e.reveal.kind != gx_prog::spell::cond::NONE && !tap {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        let (ctl, from) = entering_ctl(g, (si, ev));
+        reveal = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, (ctl, from));
+        tap = reveal.is_none();
+    }
+    if tap && let Some(r) = rows.ev.get_mut(i) {
         if create {
             *r = r.with_flags(r.flags() | enter_face::CREATE_TAPPED);
         } else {
@@ -179,6 +196,23 @@ where
         }
     }
     let mut chose = false;
+    if let Some(card) = reveal {
+        // The mark (asked) and the reveal it stands for (every player sees
+        // the card, CR 701.20a); declining drops both and taps the land.
+        insert(
+            rows,
+            at,
+            chosen::mark_row(ev.batch, me, crate::chosen::REVEAL_LINK),
+        )?;
+        let all = (1u32 << g.regions().n) - 1;
+        insert(
+            rows,
+            at + 1,
+            Event::new(K::Reveal, ev.batch).with_a(card).with_b(all),
+        )?;
+        at += 2;
+        chose = true;
+    }
     for link in chosen::links(e) {
         insert(rows, at, chosen::mark_row(ev.batch, me, link))?;
         at += 1;

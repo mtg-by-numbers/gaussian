@@ -47,6 +47,14 @@ pub use crate::marks::link::CHOSEN_SIZE as CHOSEN_SIZE_LINK;
 /// engine mark registry.
 pub use crate::marks::link::RIOT as RIOT_LINK;
 
+/// `LinkSet` link id on a reveal land holding the index its controller chose
+/// (0 reveal a card, 1 enter tapped; CR 701.20a, 118.12), from the engine mark
+/// registry.
+pub use crate::marks::link::REVEAL as REVEAL_LINK;
+
+/// The reveal-land answer that declines the reveal: it enters tapped.
+pub const REVEAL_DECLINE: u16 = 1;
+
 /// The riot answer that gives haste instead of the counter (CR 702.136a).
 pub const RIOT_HASTE: u16 = 1;
 
@@ -292,4 +300,5 @@ pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
         || rec.link == CHOSEN_COLOUR_LINK
         || rec.link == CHOSEN_WORD_LINK
         || rec.link == RIOT_LINK
+        || rec.link == REVEAL_LINK
 }

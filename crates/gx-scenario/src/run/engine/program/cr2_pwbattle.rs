@@ -105,6 +105,24 @@ fn counted_per_yard(
     Ok(())
 }
 
+/// `enters-tapped-unless-reveal "SUBTYPE"`: a card of the subtype in its
+/// controller's hand can be revealed (`Entry::reveal`; CR 614.1c, 614.12,
+/// 701.20a, 118.12).
+fn reveal_land(row: &mut Row, d: &Def, ids: &mut Ids, mutation: Mutation) -> Result<(), String> {
+    let Some(sub) = &d.cr2_pwbattle.tapped_unless_reveal else {
+        return Ok(());
+    };
+    let sub = Where::Subtype(sub.to_owned());
+    let filter = words::filter(0, &[&sub, &Where::YouOwn], zone_bit::HAND, ids, mutation)?;
+    row.entry.reveal = Cond {
+        kind: cond::COUNT,
+        filter,
+        cmp: cmp::GE,
+        value: 1,
+    };
+    Ok(())
+}
+
 /// The `pwbattle` lane's part of def `i`'s row.
 pub(super) fn row(
     d: &Def,
@@ -165,6 +183,7 @@ pub(super) fn row(
             ..Cond::NONE
         };
     }
+    reveal_land(row, d, ids, mutation)?;
     for (on, n, per) in &w.grant_entries {
         if mutation == Mutation::Cr2Pwbattle(M::EntryGrantsIgnored) {
             continue;

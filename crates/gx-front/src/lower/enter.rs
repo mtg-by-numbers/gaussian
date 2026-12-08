@@ -34,6 +34,13 @@
 //! also owns the readers' kinds: the `Chosen` filter leaf (`filter::filter`
 //! lowers it to `Filter::ChosenType` or `Filter::ChosenColour`).
 //!
+//! A body of one optional `PayCost` of revealing one card passing a filter from
+//! the controller's hand, then an `If` of `Not(PaymentChosen)` that sets it
+//! tapped (a reveal land; CR 614.1c, 614.12, 701.20a, 118.12), lowers to
+//! `Entry::reveal`: the test that such a card is in the hand. The engine asks
+//! the controller only when one is, shows the card to every player when they
+//! reveal and taps the land when they decline or hold none.
+//!
 //! Refused by name: a condition of another shape (`shape:enter condition`), a payment
 //! (`shape:enter payment`), a choice of another shape (`shape:enter choice`), any other
 //! counter amount (`shape:enter counter amount`) and any other grant shape
@@ -76,7 +83,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/6";
+pub const VERSION: &str = "enter/7";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -375,9 +382,8 @@ fn reveal_entry(p: &Value, part: &Value, test: &Value) -> Result<Entry, Refusal>
         players: Some(PlayerSet::One(PlayerRef::You)),
         filter: filter::filter(part.get("filter").unwrap_or(&Value::Null))?,
     }));
-    let any = Cond::Compare(cards, Cmp::Ge, Num::Fixed(1));
     Ok(Entry {
-        tapped_if: Some(Cond::Not(Box::new(any))),
+        reveal: Some(Cond::Compare(cards, Cmp::Ge, Num::Fixed(1))),
         ..Entry::default()
     })
 }

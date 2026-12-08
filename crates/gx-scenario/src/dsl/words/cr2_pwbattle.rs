@@ -42,6 +42,10 @@ pub struct Cr2PwbattleWords {
     /// `enters-tapped-unless-opponents N`: it enters tapped unless its
     /// controller has N or more opponents in the game (CR 614.1c, 102.2).
     pub tapped_unless_opponents: Option<u8>,
+    /// `enters-tapped-unless-reveal "SUBTYPE"`: its controller may reveal a
+    /// SUBTYPE card from their hand as it enters; it enters tapped when they
+    /// have none or decline (CR 614.1c, 614.12, 701.20a, 118.12).
+    pub tapped_unless_reveal: Option<String>,
     /// `grant-entry "SUBTYPE"|TYPE|chosen|any N [per "SUBTYPE"]`: (what the
     /// entering object must be, count, optional counted subtype), always
     /// +1/+1 counters (CR 614.1c, 614.12).
@@ -139,6 +143,11 @@ fn tapped_unless_opponents(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> 
     Ok(())
 }
 
+fn tapped_unless_reveal(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_pwbattle.tapped_unless_reveal = Some(c.string("a subtype to reveal")?);
+    Ok(())
+}
+
 fn grant_entry(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let on = match c.peek_word() {
         Some("any") => {
@@ -208,6 +217,11 @@ pub const WORDS: &[Word] = &[
         name: "enters-tapped-unless-opponents",
         parse: tapped_unless_opponents,
         help: "enters-tapped-unless-opponents N: it enters tapped unless its controller has N or more opponents still in the game (CR 614.1c, 102.2, 102.3)",
+    },
+    Word {
+        name: "enters-tapped-unless-reveal",
+        parse: tapped_unless_reveal,
+        help: "enters-tapped-unless-reveal \"SUBTYPE\": its controller may reveal a SUBTYPE card from their hand as it enters, else it enters tapped (CR 614.1c, 614.12, 701.20a, 118.12)",
     },
     Word {
         name: "grant-entry",

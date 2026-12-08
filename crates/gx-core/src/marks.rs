@@ -108,6 +108,10 @@ pub mod link {
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
     /// (`gx_view::ce::riot`) lasts as long as the permanent (CR 400.7).
     pub const RIOT: u16 = 0x7F5C;
+    /// Id on a reveal land (CR 701.20a, 118.12) holding the index its
+    /// controller chose as it entered: 0 reveal a card from hand, 1 enter
+    /// tapped. Asked only when a card can be revealed. An object-lifetime mark.
+    pub const REVEAL: u16 = 0x7F66;
     /// Id on a card a discard exiled by its own madness (CR 702.35a): the
     /// batch's `LinkSet` of it pends the madness trigger
     /// (`trigger::madness`). An object-lifetime mark, so CR 400.7 ends it
@@ -157,6 +161,7 @@ pub mod link {
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (RIOT, "RIOT"),
+        (REVEAL, "REVEAL"),
         (MADNESS, "MADNESS"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (FORETOLD, "FORETOLD"),

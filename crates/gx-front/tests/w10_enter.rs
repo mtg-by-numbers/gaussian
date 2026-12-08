@@ -87,6 +87,7 @@ fn enters_tapped_lowers() {
             counters: vec![],
             grants: vec![],
             choose: None,
+            reveal: None,
         }
     );
 }
@@ -261,13 +262,14 @@ fn reveal_body(count: i64, optional: bool, random: bool) -> Vec<String> {
 }
 
 /// CR 614.1c, 614.12, 701.20a: "you may reveal an Island card from your hand;
-/// if you don't, it enters tapped" is `tapped_if` of "no such card in hand".
+/// if you don't, it enters tapped" is `reveal` of "such a card in hand".
 #[test]
 fn a_reveal_land_lowers_to_a_hand_test() {
     let e = entry(&reveal_body(1, true, false));
     assert!(!e.tapped && e.choose.is_none() && e.counters.is_empty());
-    let Some(Cond::Not(c)) = e.tapped_if else {
-        panic!("{:?}", e.tapped_if)
+    assert!(e.tapped_if.is_none());
+    let Some(c) = e.reveal else {
+        panic!("{:?}", e.reveal)
     };
     let s = format!("{c:?}");
     assert!(

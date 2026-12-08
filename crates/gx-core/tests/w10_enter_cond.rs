@@ -159,7 +159,7 @@ fn port_entry() -> Entry {
     };
     let any = C::Compare(Value::Count(Box::new(set)), Cmp::Ge, Value::Fixed(1));
     let e = gx_ir::enter::Entry {
-        tapped_if: Some(C::Not(Box::new(any))),
+        reveal: Some(any),
         ..Default::default()
     };
     let mut r = Rows::default();
@@ -367,6 +367,22 @@ fn play(seed: u64, others: &[(u16, u8)], card: u16) -> bool {
 /// [`play`] with `hand` (card, seat offset from the active seat) put into the
 /// owners' hands first.
 fn play_with_hand(seed: u64, others: &[(u16, u8)], hand: &[(u16, u8)], card: u16) -> bool {
+    played(seed, others, hand, card, 0).tapped
+}
+
+/// What [`played`] saw of a land's entry.
+struct Played {
+    /// The land entered tapped.
+    tapped: bool,
+    /// Its controller was asked the reveal choice.
+    asked: bool,
+    /// The `Reveal` rows the entry logged.
+    reveals: usize,
+}
+
+/// [`play_with_hand`], answering a reveal choice with `answer` (0 reveal, 1
+/// decline) when one is asked.
+fn played(seed: u64, others: &[(u16, u8)], hand: &[(u16, u8)], card: u16, answer: u16) -> Played {
     let (mut w, d0) = W::new(seed);
     let me = active(&mut w);
     for &(c, off) in others {
@@ -385,12 +401,25 @@ fn play_with_hand(seed: u64, others: &[(u16, u8)], hand: &[(u16, u8)], card: u16
         })
         .expect("the land is playable");
     let at = w.log.1;
-    w.apply(&d, play);
+    let mut o = w.apply(&d, play);
+    let mut asked = false;
+    if let Outcome::Decision(c) = &o
+        && c.kind == DecisionKind::Choose
+    {
+        assert_eq!(c.seat, me, "the land's controller chooses");
+        asked = true;
+        o = w.apply(c, answer);
+    }
+    assert!(!matches!(&o, Outcome::Decision(c) if c.kind == DecisionKind::Choose));
     let l = w.now(land);
     assert!(w.on_battlefield(l.slot), "the land entered");
     let tapped = w.tapped(l);
     assert_eq!(w.logged(at, K::Tap), 0, "entering tapped is no Tap event");
-    tapped
+    Played {
+        tapped,
+        asked,
+        reveals: w.logged(at, K::Reveal),
+    }
 }
 
 /// CR 614.1c, 614.12: "Stub Check Ford" enters untapped when its controller
@@ -435,20 +464,36 @@ fn a_land_with_no_entry_enters_untapped() {
     assert!(!play(14, &[], WOOD));
 }
 
-/// CR 614.1c, 614.12, 701.20a: "Stub Reveal Port" enters untapped when its
-/// controller holds an Island card to reveal, tapped with none: an empty hand,
-/// a Forest, a card on the battlefield, or an opponent's Island.
+/// CR 614.1c, 614.12, 701.20a, 118.12: "Stub Reveal Port" asks its controller
+/// whether to reveal an Island card from their hand only when they hold one;
+/// revealing enters it untapped and shows the card to every player, declining
+/// enters it tapped and shows nothing; with no card (an empty hand, a Forest,
+/// a card on the battlefield, an opponent's Island) nothing is asked, nothing
+/// is revealed and it enters tapped.
 #[test]
-fn a_reveal_land_reads_the_controllers_hand() {
+fn a_reveal_land_asks_when_a_card_can_be_revealed() {
     LazyLock::force(&PORT_ENTRY);
-    let tapped = |others: &[(u16, u8)], hand: &[(u16, u8)]| play_with_hand(21, others, hand, PORT);
-    assert!(!tapped(&[], &[(ISLE, 0)]), "an Island in hand");
+    let go =
+        |others: &[(u16, u8)], hand: &[(u16, u8)], ans: u16| played(21, others, hand, PORT, ans);
+    let p = go(&[], &[(ISLE, 0)], 0);
+    assert!(p.asked && !p.tapped && p.reveals == 1, "reveal an Island");
+    let p = go(&[], &[(WOOD, 0), (ISLE, 0)], 0);
     assert!(
-        !tapped(&[], &[(WOOD, 0), (ISLE, 0)]),
+        p.asked && !p.tapped && p.reveals == 1,
         "an Island among others"
     );
-    assert!(tapped(&[], &[]), "no card");
-    assert!(tapped(&[], &[(WOOD, 0)]), "a Forest");
-    assert!(tapped(&[(ISLE, 0)], &[]), "an Island on the battlefield");
-    assert!(tapped(&[], &[(ISLE, 1), (ISLE, 2)]), "opponents' hands");
+    let p = go(&[], &[(ISLE, 0)], 1);
+    assert!(
+        p.asked && p.tapped && p.reveals == 0,
+        "declined: tapped, hidden"
+    );
+    for (others, hand, why) in [
+        (&[][..], &[][..], "no card"),
+        (&[], &[(WOOD, 0)], "a Forest"),
+        (&[(ISLE, 0)], &[], "an Island on the battlefield"),
+        (&[], &[(ISLE, 1), (ISLE, 2)], "opponents' hands"),
+    ] {
+        let p = go(others, hand, 0);
+        assert!(!p.asked && p.tapped && p.reveals == 0, "{why}");
+    }
 }

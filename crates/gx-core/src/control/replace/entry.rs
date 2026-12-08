@@ -128,6 +128,7 @@ const fn mark_kind(link: u16) -> u8 {
         || link == crate::chosen::CHOSEN_SIZE_LINK
         || link == READ_AHEAD_LINK
         || link == crate::chosen::RIOT_LINK
+        || link == crate::chosen::REVEAL_LINK
     {
         // CR 208.2b, 614.12a: a size choice is one of two listed sizes, the
         // same shape as a word choice, `CHOOSE | 0..1`.
@@ -257,9 +258,26 @@ fn entry_drop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     row: usize,
 ) -> Result<Flow, StepError> {
+    // A reveal land's mark stands with the `Reveal` row after it: no choice
+    // made, neither is kept (CR 701.20a).
+    let o = Off::at(cx.g.regions().slots.len());
+    let reveal = crate::act::entering::chosen::link_of(&frame_row(cx, f, &o, row))
+        == Some(crate::chosen::REVEAL_LINK);
+    entry_drop_n(cx, f, row, if reveal { 2 } else { 1 })
+}
+
+/// [`entry_drop`] of `n` rows from `row` on.
+#[cold]
+#[inline(never)]
+fn entry_drop_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    n: usize,
+) -> Result<Flow, StepError> {
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
-    let out = entry_drop_with(cx, f, row, &mut rows);
+    let out = entry_drop_with(cx, f, row, n, &mut rows);
     cx.env.derive.work.put_repl(rows.into_buf());
     out.map(|()| Flow::Continue)
 }
@@ -268,10 +286,13 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     row: usize,
+    n: usize,
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
     let (batch, _cursor) = load(cx, f, rows)?;
-    rows.remove(row);
+    for _ in 0..n {
+        rows.remove(row);
+    }
     let o = Off::at(cx.g.regions().slots.len());
     let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
     under_mark(cx, |cx| {
@@ -318,6 +339,19 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             incarnation,
         };
         return cx.set(at, 4, u64::from(host.to_u32()));
+    }
+    if link == crate::chosen::REVEAL_LINK {
+        // CR 701.20a, 118.12: a revealed card stays staged; declining enters
+        // the land tapped and shows nothing. The mark is not kept either way.
+        if value == crate::chosen::REVEAL_DECLINE
+            && !gx_state::mutant::on("reveal-decline-untapped")
+        {
+            tap_move(cx, f, row)?;
+            entry_drop_n(cx, f, row, 2)?;
+        } else {
+            entry_drop_n(cx, f, row, 1)?;
+        }
+        return Ok(());
     }
     if link == crate::chosen::RIOT_LINK {
         cx.set(at, 4, u64::from(link) | u64::from(value) << 16)?;
@@ -368,6 +402,36 @@ fn raise_lore<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(())
+}
+
+/// Sets the move that makes the object staged mark `row` of `f` names to enter
+/// tapped (CR 614.1d, 614.12): its `TAPPED` face bit, or the `CREATE_TAPPED`
+/// flag of a created token or copy.
+fn tap_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+) -> Result<(), StepError> {
+    use gx_state::event::emit::enter_face;
+    let o = Off::at(cx.g.regions().slots.len());
+    let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
+    let Some(i) = (0..row).rev().find(|&i| {
+        let m = frame_row(cx, f, &o, i);
+        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+            && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+    }) else {
+        return Ok(());
+    };
+    let mv = frame_row(cx, f, &o, i);
+    let base = f.at as usize + o.rows() + 16 * i;
+    if mv.cause == gx_state::zone::Cause::Create as u8 {
+        let b = mv
+            .with_flags(mv.flags() | enter_face::CREATE_TAPPED)
+            .to_bytes();
+        let word = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
+        return cx.set(base + 12, 4, u64::from(word));
+    }
+    cx.set(base + 8, 4, u64::from(mv.b | enter_face::TAPPED))
 }
 
 /// Lowers the +1/+1 `AddCounters` row after riot mark `row` of `f` (the
