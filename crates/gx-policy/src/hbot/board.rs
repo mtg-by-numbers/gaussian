@@ -29,7 +29,7 @@
 use gx_compile::layout::types::CREATURE;
 use gx_core::legal::class;
 use gx_encode::facts::{FaceFacts, kind, produce};
-use gx_encode::view::{Named, Object, Place};
+use gx_encode::view::{Named, Object, Place, PriorityObj};
 use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
 use gx_view::sba_cand::counter::LOYALTY;
@@ -206,60 +206,58 @@ impl Board {
             .mana
             .iter()
             .fold(f.mana_other, |a, &n| a.saturating_add(n));
-        for o in v.objects() {
-            match o.place {
-                Place::Hand if o.known => {
-                    let Some(ff) = v.facts_of(&o, p) else {
-                        continue;
-                    };
-                    self.note_reserve(ff);
-                    self.note_cast(&o, ff);
-                    if self.n_hand >= HAND_CARDS {
-                        self.overflow = true;
-                        continue;
-                    }
-                    self.hand[self.n_hand] = Card {
-                        at: o.at,
-                        mv: ff.mv,
-                        pips: ff.pips,
-                        kind: ff.kind,
-                        produces: ff.produces & produce::COLOURS,
-                        any_mana: ff.produces_any,
-                    };
-                    self.n_hand += 1;
+        v.for_each_priority_obj(|o| match o.place {
+            Place::Hand if o.known => {
+                let Some(ff) = facts_of_priority(&o, p) else {
+                    return;
+                };
+                self.note_reserve(ff);
+                self.note_cast(&o, ff);
+                if self.n_hand >= HAND_CARDS {
+                    self.overflow = true;
+                    return;
                 }
-                Place::Command if o.known && o.owner == 0 => {
-                    let Some(ff) = v.facts_of(&o, p) else {
-                        continue;
-                    };
-                    self.note_reserve(ff);
-                    self.note_cast(&o, ff);
-                }
-                Place::Graveyard if o.known && o.zone_seat == Some(0) => {
-                    if let Some(ff) = v.facts_of(&o, p) {
-                        self.note_cast(&o, ff);
-                    }
-                }
-                Place::Exile if o.known && o.owner == 0 => {
-                    if let Some(ff) = v.facts_of(&o, p) {
-                        self.note_cast(&o, ff);
-                    }
-                }
-                Place::Battlefield => self.note_battlefield(v, p, &o),
-                Place::Stack => {
-                    // CR 405.1: an object on the stack another seat controls.
-                    // A spell is a card; an ability is a stack object with no
-                    // card (CR 602.2a, 603.3), and a face-down spell's card is
-                    // unknown to this seat while it is still a spell
-                    // (CR 708.2), which its public status says.
-                    let spell = o.card != 0 || o.status & status::FACE_DOWN != 0;
-                    if spell && o.controller != 0 {
-                        self.foreign_spell = true;
-                    }
-                }
-                _ => {}
+                self.hand[self.n_hand] = Card {
+                    at: o.at,
+                    mv: ff.mv,
+                    pips: ff.pips,
+                    kind: ff.kind,
+                    produces: ff.produces & produce::COLOURS,
+                    any_mana: ff.produces_any,
+                };
+                self.n_hand += 1;
             }
-        }
+            Place::Command if o.known => {
+                let Some(ff) = facts_of_priority(&o, p) else {
+                    return;
+                };
+                self.note_reserve(ff);
+                self.note_cast(&o, ff);
+            }
+            Place::Graveyard if o.known => {
+                if let Some(ff) = facts_of_priority(&o, p) {
+                    self.note_cast(&o, ff);
+                }
+            }
+            Place::Exile if o.known => {
+                if let Some(ff) = facts_of_priority(&o, p) {
+                    self.note_cast(&o, ff);
+                }
+            }
+            Place::Battlefield => self.note_battlefield(v, p, &o),
+            Place::Stack => {
+                // CR 405.1: an object on the stack another seat controls.
+                // A spell is a card; an ability is a stack object with no
+                // card (CR 602.2a, 603.3), and a face-down spell's card is
+                // unknown to this seat while it is still a spell
+                // (CR 708.2), which its public status says.
+                let spell = o.card != 0 || o.status & status::FACE_DOWN != 0;
+                if spell && o.controller != 0 {
+                    self.foreign_spell = true;
+                }
+            }
+            _ => {}
+        });
         // A1: an attachment's bearer is a creature of the seat's when its
         // position is one of the seat's own creatures. Read after the pass,
         // because the bearer may be listed before or after the attachment.
@@ -274,7 +272,7 @@ impl Board {
     /// Keeps what the priority fill reads of one battlefield permanent `o`:
     /// the seat's creature census, the mana producers and the sources of an
     /// activated ability.
-    fn note_battlefield(&mut self, v: &SeatView<'_>, p: &Pending<'_>, o: &Object) {
+    fn note_battlefield(&mut self, v: &SeatView<'_>, p: &Pending<'_>, o: &PriorityObj) {
         // The creature census needs no printed facts: a token
         // prints none, and it is still a creature the seat can
         // attach to (CR 111.1, 701.3a).
@@ -285,7 +283,7 @@ impl Board {
             *cell = o.at;
             self.n_own += 1;
         }
-        let Some(ff) = v.facts_of(o, p) else {
+        let Some(ff) = facts_of_priority(o, p) else {
             return;
         };
         if ff.produces != 0 || ff.produces_any {
@@ -318,17 +316,20 @@ impl Board {
             self.overflow = true;
             return;
         }
+        let Some(full) = v.object_at(o.at) else {
+            return;
+        };
         self.src[self.n_src] = Source {
             at: o.at,
             controller: o.controller,
             types: o.types,
-            keywords: o.keywords,
-            loyalty: o
+            keywords: full.keywords,
+            loyalty: full
                 .counters
                 .iter()
                 .find(|c| c.0 == LOYALTY)
                 .map_or(0, |c| c.1),
-            attached: o.attached,
+            attached: full.attached,
             bearer_own: false,
             ab: ff.abilities,
             n_ab: ff.n_abilities,
@@ -348,7 +349,7 @@ impl Board {
 
     /// Keeps the cast row of `o`, a known card in a zone a cast may be offered
     /// from.
-    fn note_cast(&mut self, o: &Object, ff: &FaceFacts) {
+    fn note_cast(&mut self, o: &PriorityObj, ff: &FaceFacts) {
         if self.n_cast >= CAST_CARDS {
             self.overflow = true;
             return;
@@ -369,12 +370,11 @@ impl Board {
     /// [`SeatView::objects`].
     pub(super) fn combat(&mut self, v: &SeatView<'_>, _p: &Pending<'_>) {
         self.reset();
-        for o in v.objects().take_while(|o| o.place == Place::Battlefield) {
-            if o.types & CREATURE == 0 {
-                continue;
+        v.for_each_in(Place::Battlefield, |o| {
+            if o.types & CREATURE != 0 {
+                self.push_creature(&o);
             }
-            self.push_creature(&o);
-        }
+        });
     }
 
     /// The source listed at `at`, if the fill kept it.
@@ -551,4 +551,12 @@ fn worth(v: &SeatView<'_>, p: &Pending<'_>, o: &Object) -> i32 {
         v.facts_of(o, p).map_or(0, |f| i32::from(f.power))
     };
     30 + 4 * power
+}
+
+#[inline]
+fn facts_of_priority<'t>(o: &PriorityObj, p: &Pending<'t>) -> Option<&'t FaceFacts> {
+    if !o.known || o.card == 0 {
+        return None;
+    }
+    p.facts?.get(o.card, 0)
 }

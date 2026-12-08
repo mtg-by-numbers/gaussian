@@ -48,7 +48,7 @@
 //! not by [`read`], are weight 0 unless written, and no default lists them.
 
 use gx_encode::SeatView;
-use gx_encode::view::{Object, Place, SeatFacts};
+use gx_encode::view::{BoardObj, Object, Place, SeatFacts};
 use gx_state::zone::status;
 use gx_view::ce::part::Program;
 
@@ -257,19 +257,24 @@ fn spell(o: &Object) -> i64 {
     i64::from(o.place == Place::Stack && card && o.status & status::CARRIED == 0)
 }
 
+/// A spell card on the stack from a lightweight [`BoardObj`].
+#[inline]
+fn spell_board(o: &BoardObj) -> i64 {
+    let card = o.card != 0 || o.status & status::FACE_DOWN != 0;
+    i64::from(o.place == Place::Stack && card && o.status & status::CARRIED == 0)
+}
+
 /// Each relative seat's mana sources on the battlefield, at most
 /// [`MANA_CAP`] (`sim::leaf::mana_source`).
 fn sources(v: &SeatView<'_>, program: &dyn Program, out: &mut PerSeat) {
-    let objects = v
-        .objects()
-        .take_while(|o| matches!(o.place, Place::Battlefield | Place::Stack));
-    for o in objects.filter(|o| o.place == Place::Battlefield) {
-        if let Some(x) = out.get_mut(usize::from(o.controller))
+    v.for_each_board_obj(|o| {
+        if o.place == Place::Battlefield
+            && let Some(x) = out.get_mut(usize::from(o.controller))
             && mana_source(program, o.card, o.types, o.status)
         {
             *x = (*x + 1).min(MANA_CAP);
         }
-    }
+    });
 }
 
 /// Every signal of `on` (a mask of [`Signal::bit`]) read from `v`, by relative
@@ -314,13 +319,10 @@ pub fn read(v: &SeatView<'_>, program: &dyn Program, current: bool, on: u32) -> 
         let perm_on = on & Signal::Permanents.bit() != 0;
         let stats_on = on & Signal::Stats.bit() != 0;
         let stack_on = on & Signal::Stack.bit() != 0;
-        let objects = v
-            .objects()
-            .take_while(|o| matches!(o.place, Place::Battlefield | Place::Stack));
-        for o in objects {
+        v.for_each_board_obj(|o| {
             let r = usize::from(o.controller);
             if r >= k {
-                continue;
+                return;
             }
             if o.place == Place::Battlefield {
                 if perm_on {
@@ -335,9 +337,9 @@ pub fn read(v: &SeatView<'_>, program: &dyn Program, current: bool, on: u32) -> 
                     *x = (*x + 1).min(MANA_CAP);
                 }
             } else if stack_on {
-                out[Signal::Stack as usize][r] += spell(&o);
+                out[Signal::Stack as usize][r] += spell_board(&o);
             }
-        }
+        });
     }
     out
 }
