@@ -41,6 +41,7 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     }
     let mut fx = FilterCx {
         controller: by,
+        seats: cx.seats() as u8,
         source,
         attached: if f.reads_attached() {
             crate::trigger::attached_of(cx.g.regions().slots, source)

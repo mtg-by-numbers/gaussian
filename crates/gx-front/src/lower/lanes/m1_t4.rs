@@ -22,13 +22,20 @@ use crate::json::Value;
 use crate::lower::shape;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, TargetKind};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["SelectionConstraint::DifferentFromTarget"];
+pub const KINDS: &[&str] = &[
+    "SelectionConstraint::DifferentFromTarget",
+    "Count::PerPlayer",
+];
 
 /// The refusal of an "other" target this lane does not lower (module table).
 const OTHER: &str = "SelectionConstraint::DifferentFromTarget";
+/// The refusal of a per-player target count this lane does not lower.
+const PER_PLAYER: &str = "Count::PerPlayer";
+/// Maximum opponents in an eight-seat game (CR 115.1c).
+const MAX_OPPONENTS: i64 = 7;
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
@@ -55,6 +62,36 @@ fn up_to(t: &Value) -> Option<i64> {
         && (plain("constraints") || other(t).is_some())
         && plain("distribute"))
     .then_some(n)
+}
+
+/// Whether `t` is a per-opponent "up to one target" object spec
+/// (`Count::PerPlayer { each: UpTo(1), players: OpponentsOf(AbilityController) }`,
+/// CR 115.1c) that this lane lowers.
+fn per_player_opponents(t: &Value) -> bool {
+    let Some(pp) = t.get("count").and_then(|c| c.get("PerPlayer")) else {
+        return false;
+    };
+    let each_one = pp
+        .get("each")
+        .and_then(|e| e.get("UpTo"))
+        .is_some_and(|c| {
+            c.get("kind").and_then(Value::str) == Some("Constant")
+                && c.get("args").and_then(Value::int) == Some(1)
+        });
+    let opp = pp.get("players").is_some_and(|p| {
+        p.get("kind").and_then(Value::str) == Some("OpponentsOf")
+            && p.get("args")
+                .and_then(|a| a.get("kind"))
+                .and_then(Value::str)
+                == Some("AbilityController")
+    });
+    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+    each_one
+        && opp
+        && t.get("kind").and_then(|k| k.get("Object")).is_some()
+        && plain("chooser")
+        && plain("constraints")
+        && plain("distribute")
 }
 
 /// The earlier slot `j` of an "up to N other targets" word's one constraint,
@@ -181,19 +218,26 @@ fn rewrite(v: &mut Value, m: &Map) {
     }
 }
 
-/// The target specs `specs` with each "up to" word spread one spec per
-/// target, where each original slot's targets landed, and each spread
-/// target's place in its word (`None` for a plain target). `None`: no "up to"
-/// word, one this lane does not lower, or more than eight targets.
-fn spread_specs(specs: &[Value]) -> Option<(Vec<Value>, Map, Vec<Option<u8>>)> {
-    if !specs.iter().any(|t| up_to(t).is_some()) {
+type SpreadSpecs = (Vec<Value>, Map, Vec<Option<u8>>, Vec<Option<u8>>);
+
+/// The target specs `specs` with each "up to" or per-opponent word spread one
+/// spec per target, where each original slot's targets landed, each spread
+/// target's place in its word (`None` for a plain target), and its opponent
+/// seat index (`Some(k)` for per-opponent targets). `None`: no word this lane
+/// lowers, or more than eight targets.
+fn spread_specs_with_opp(specs: &[Value], allow_per_player: bool) -> Option<SpreadSpecs> {
+    if !specs
+        .iter()
+        .any(|t| up_to(t).is_some() || (allow_per_player && per_player_opponents(t)))
+    {
         return None;
     }
-    let (mut map, mut spreads, mut places) = (
+    let (mut map, mut spreads, mut places, mut opps) = (
         Map {
             start: vec![],
             count: vec![],
         },
+        vec![],
         vec![],
         vec![],
     );
@@ -201,8 +245,13 @@ fn spread_specs(specs: &[Value]) -> Option<(Vec<Value>, Map, Vec<Option<u8>>)> {
         if t.get("slot").and_then(Value::int) != Some(s as i64) {
             return None;
         }
-        let n = up_to(t).unwrap_or(1);
-        let first = first_place(specs, s)?;
+        let is_pp = allow_per_player && per_player_opponents(t);
+        let n = if is_pp {
+            MAX_OPPONENTS
+        } else {
+            up_to(t).unwrap_or(1)
+        };
+        let first = if is_pp { 0 } else { first_place(specs, s)? };
         map.start.push(places.len() as i64);
         map.count.push(n);
         for p in 0..n {
@@ -210,17 +259,22 @@ fn spread_specs(specs: &[Value]) -> Option<(Vec<Value>, Map, Vec<Option<u8>>)> {
             if let Some(slot) = field_mut(&mut c, "slot") {
                 *slot = Value::Int(places.len() as i64);
             }
-            if up_to(t).is_some() {
+            if is_pp || up_to(t).is_some() {
                 clear(&mut c, "count", Value::Null);
             }
             if first == 1 {
                 clear(&mut c, "constraints", Value::Arr(vec![]));
             }
-            places.push(up_to(t).map(|_| first + p as u8));
+            places.push(if is_pp {
+                Some(0)
+            } else {
+                up_to(t).map(|_| first + p as u8)
+            });
+            opps.push(is_pp.then_some(p as u8));
             spreads.push(c);
         }
     }
-    (places.len() <= MAX_TARGETS).then_some((spreads, map, places))
+    (places.len() <= MAX_TARGETS).then_some((spreads, map, places, opps))
 }
 
 /// One mode of a modal spell (CR 700.2c) with "up to" words: its announcement
@@ -229,7 +283,7 @@ fn spread_specs(specs: &[Value]) -> Option<(Vec<Value>, Map, Vec<Option<u8>>)> {
 /// has no word this lane lowers, so the family lowers it as it is.
 pub fn spread_mode(ann: &Value, body: &Value) -> Option<(Value, Value, Vec<Option<u8>>)> {
     let specs = ann.get("targets")?.arr()?;
-    let (spreads, map, places) = spread_specs(specs)?;
+    let (spreads, map, places, _) = spread_specs_with_opp(specs, false)?;
     let (mut ann, mut body) = (ann.clone(), body.clone());
     *field_mut(&mut ann, "targets")? = Value::Arr(spreads);
     rewrite(&mut body, &map);
@@ -256,9 +310,11 @@ pub fn mark(ts: &mut [gx_ir::effect::Target], places: &[Option<u8>]) -> Result<(
     Ok(())
 }
 
-/// The ability with its "up to" words spread one target each, and each
-/// spread target's place in its word (`None` for a plain target).
-fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
+type SpreadAbility = (Value, Vec<Option<u8>>, Vec<Option<u8>>);
+
+/// The ability with its "up to" and per-opponent words spread one target each,
+/// each spread target's place in its word, and its opponent seat index.
+fn spread(a: &Value) -> Option<SpreadAbility> {
     let mut out = a.clone();
     let x = inner(&mut out)?;
     let k = x.get("kind").and_then(Value::str);
@@ -271,7 +327,7 @@ fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
         return None;
     }
     let specs = ann.get("targets")?.arr()?.to_vec();
-    let (mut spreads, map, places) = spread_specs(&specs)?;
+    let (mut spreads, map, places, opps) = spread_specs_with_opp(&specs, true)?;
     let Value::Obj(fields) = args else {
         return None;
     };
@@ -284,21 +340,53 @@ fn spread(a: &Value) -> Option<(Value, Vec<Option<u8>>)> {
             rewrite(v, &map);
         }
     }
-    Some((out, places))
+    Some((out, places, opps))
 }
 
-/// One ability with "up to" words (see the module): the shared lowering of
-/// the spread ability, then each spread target marked with its place.
+/// One ability with "up to" or per-opponent words (see the module): the shared
+/// lowering of the spread ability, then each spread target marked with its
+/// place and optional opponent-seat controller filter.
 fn ability(a: &Value) -> Answer<Ability> {
-    let Some((spread, places)) = spread(a) else {
-        return names_other(a).then(|| Err(OTHER.into()));
+    let Some((spread, places, opps)) = spread(a) else {
+        if names_other(a) {
+            return Some(Err(OTHER.into()));
+        }
+        return names_per_player(a).then(|| Err(PER_PLAYER.into()));
     };
     let lowered = super::super::ability::ability(&spread);
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
         mark(&mut body.targets, &places)?;
+        for (t, opp) in body.targets.iter_mut().zip(&opps) {
+            if let Some(k) = opp {
+                let rel = Filter::Controller(Relation::OpponentSeat(*k));
+                t.filter = if t.filter == Filter::Any {
+                    rel
+                } else {
+                    Filter::AllOf(vec![core::mem::replace(&mut t.filter, Filter::Any), rel])
+                };
+            }
+        }
         Ok(ab)
     }))
+}
+
+/// Whether a target spec of `a` carries a `PerPlayer` count: [`ability`] keeps
+/// that kind as the refusal when it does not lower the shape.
+fn names_per_player(a: &Value) -> bool {
+    let mut x = a;
+    while x.get("kind").and_then(Value::str) == Some("WithPresentation") {
+        match x.get("args").and_then(|g| g.get("ability")) {
+            Some(i) => x = i,
+            None => return false,
+        }
+    }
+    x.get("args")
+        .and_then(|g| g.get("announcement")?.get("targets")?.arr())
+        .is_some_and(|ts| {
+            ts.iter()
+                .any(|t| t.get("count").and_then(|c| c.get("PerPlayer")).is_some())
+        })
 }
 
 /// Whether a target spec of `a` carries a `DifferentFromTarget` constraint
