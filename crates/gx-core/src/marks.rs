@@ -168,6 +168,16 @@ pub mod link {
     /// row index. Written in `DELAY`'s batch and cleared when the record ends
     /// (`trigger::held`). An object-lifetime mark (CR 400.7).
     pub const HELD: u16 = 0x7F69;
+    /// Id on a cast spell (carried to the permanent it becomes) holding the
+    /// White (low byte) and Blue (high byte) mana spent to cast it (CR 601.2h,
+    /// 207.2c; `mana::spent`).
+    pub const SPENT_WU: u16 = 0x7F6A;
+    /// Black (low byte) and Red (high byte) mana spent to cast it (`mana::spent`).
+    pub const SPENT_BR: u16 = 0x7F6B;
+    /// Green (low byte) and Colourless (high byte) mana spent to cast it (`mana::spent`).
+    pub const SPENT_GC: u16 = 0x7F6C;
+    /// Snow mana spent to cast it (`mana::spent`).
+    pub const SPENT_SNOW: u16 = 0x7F6D;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -198,6 +208,10 @@ pub mod link {
         (ACT_ONCE, "ACT_ONCE"),
         (MANA_RIDER, "MANA_RIDER"),
         (HELD, "HELD"),
+        (SPENT_WU, "SPENT_WU"),
+        (SPENT_BR, "SPENT_BR"),
+        (SPENT_GC, "SPENT_GC"),
+        (SPENT_SNOW, "SPENT_SNOW"),
         (LOYALTY, "LOYALTY"),
     ];
 

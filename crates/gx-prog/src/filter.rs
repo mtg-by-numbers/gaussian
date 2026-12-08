@@ -135,7 +135,7 @@ pub mod needs;
 pub mod operand;
 mod subs;
 pub use codec::MAX_WORDS;
-pub use codes::{prop, seats};
+pub use codes::{mana_spent, prop, seats};
 pub use operand::Operand;
 pub use subs::{MAX_SUBS, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, object_subtypes};
 

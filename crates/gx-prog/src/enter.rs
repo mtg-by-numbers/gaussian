@@ -38,6 +38,10 @@ pub mod counted {
     /// The greatest power among them, 0 for none (CR 208.1: "counters equal
     /// to the greatest power among other creatures you control").
     pub const MAX_POWER: u8 = 1;
+    /// Mana spent to cast the entering permanent's spell (CR 601.2h, 614.1c,
+    /// 702.44a): `conds[1].value` holds the `gx_prog::filter::mana_spent` query
+    /// byte. A permanent not cast reads 0.
+    pub const MANA_SPENT: u8 = 2;
 }
 
 /// The bits of [`Entry::flags`].

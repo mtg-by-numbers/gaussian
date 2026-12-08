@@ -55,6 +55,31 @@ pub mod prop {
     /// `RENOWNED` is not 0), else 0 (CR 702.112b); a departed object reads
     /// its held word.
     pub const RENOWNED: u8 = 20;
+    /// Mana spent to cast the object (CR 601.2h, 207.2c, 105.4): the operand's
+    /// high byte is a [`super::mana_spent`] query code (a 6-bit type mask with
+    /// optional [`super::mana_spent::SNOW`], [`super::mana_spent::COLOURS`], or
+    /// [`super::mana_spent::MAX_COLOUR`]).
+    pub const MANA_SPENT: u8 = 21;
+}
+
+/// Query codes carried in `GET #MANA_SPENT`'s high byte and in
+/// [`crate::spell::cond::MANA_SPENT`] (CR 601.2h, 207.2c, 105.4).
+pub mod mana_spent {
+    /// Any mana type: W, U, B, R, G or C (bits 0 to 5).
+    pub const ANY: u8 = 0x3F;
+    /// Any coloured mana: W, U, B, R or G (bits 0 to 4).
+    pub const COLOURED: u8 = 0x1F;
+    /// Colourless mana only (bit 5).
+    pub const COLOURLESS: u8 = 1 << 5;
+    /// Snow mana only (bit 6, combined with [`ANY`]).
+    pub const SNOW: u8 = 1 << 6;
+    /// Number of distinct colours (WUBRG, 0 to 5) spent to cast the spell.
+    pub const COLOURS: u8 = 0x80;
+    /// Greatest number of mana of any single colour (WUBRG) spent to cast it.
+    pub const MAX_COLOUR: u8 = 0x81;
+    /// Flag in [`crate::spell::Cond::tally_id`] high byte: read the event's
+    /// subject object rather than the ability's source (CR 603.2).
+    pub const EVENT_SUBJECT: u16 = 0x0100;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn
