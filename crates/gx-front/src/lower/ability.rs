@@ -13,13 +13,11 @@ use super::filter::{filter, number, obj_ref, player_set, set, zone};
 use super::{Refusal, args, empty, is_false, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, TriggerEvent};
-use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
-use gx_ir::effect::{
-    Body, Counter, Destination, Effect, Mana, Players, Recipient, Target, TargetKind,
-};
-use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerSet};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::keyword::Keyword;
 
+mod costs;
 mod event;
 mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
@@ -27,6 +25,8 @@ pub(crate) mod tapcost;
 mod unions;
 mod ward;
 
+pub(in crate::lower) use costs::count_one;
+pub use costs::{cost, mana, mana_cost};
 pub use event::trigger_event;
 pub use parts::effects_of;
 
@@ -37,151 +37,6 @@ fn null_v() -> &'static Value {
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(null_v())
 }
-
-/// A mana type name, colourless included.
-pub fn mana(n: Option<&str>) -> Option<Mana> {
-    Some(match n? {
-        "White" => Mana::W,
-        "Blue" => Mana::U,
-        "Black" => Mana::B,
-        "Red" => Mana::R,
-        "Green" => Mana::G,
-        "Colorless" => Mana::C,
-        _ => return None,
-    })
-}
-
-/// A list of mana symbols (a mana cost or a cost's mana part, CR 107.4).
-pub fn mana_cost(syms: &Value) -> Result<ManaCost, Refusal> {
-    let colour = |s: Option<&str>| -> Option<Colour> {
-        Some(match s? {
-            "White" => Colour::W,
-            "Blue" => Colour::U,
-            "Black" => Colour::B,
-            "Red" => Colour::R,
-            "Green" => Colour::G,
-            _ => return None,
-        })
-    };
-    let mut k = ManaCost::default();
-    for sym in syms.arr().unwrap_or(&[]) {
-        if let Some(n) = sym.get("Generic").and_then(Value::int) {
-            k.generic = k.generic.saturating_add(u8::try_from(n).unwrap_or(u8::MAX));
-        } else if let Some(c) = mana(sym.get("Color").and_then(Value::str)) {
-            let i = c as usize;
-            if let Some(p) = k.pips.get_mut(i) {
-                *p = p.saturating_add(1);
-            }
-        } else if sym.str() == Some("X") {
-            k.x = k.x.saturating_add(1);
-        } else if let Some([a, b]) = sym.get("Hybrid").and_then(Value::arr)
-            && let (Some(a), Some(b)) = (colour(a.str()), colour(b.str()))
-        {
-            if !k.flex.push(FlexPip::Hybrid(a, b)) {
-                return Err(shape("flex pips"));
-            }
-        } else if let Some(c) = sym
-            .get("MonocoloredHybrid")
-            .and_then(Value::str)
-            .and_then(|s| colour(Some(s)))
-        {
-            if !k.flex.push(FlexPip::TwoGeneric(c)) {
-                return Err(shape("flex pips"));
-            }
-        } else if let Some(arr) = sym.get("Phyrexian").and_then(Value::arr) {
-            let pip = match arr {
-                [c] => colour(c.str()).map(FlexPip::Phyrexian),
-                [a, b] => colour(a.str())
-                    .zip(colour(b.str()))
-                    .map(|(a, b)| FlexPip::HybridPhyrexian(a, b)),
-                _ => None,
-            };
-            let Some(pip) = pip else {
-                return Err("ManaSymbol::Phyrexian".into());
-            };
-            if !k.flex.push(pip) {
-                return Err(shape("flex pips"));
-            }
-        } else {
-            let name = match sym {
-                Value::Str(s) => s.clone(),
-                Value::Obj(m) => m.first().map(|(k, _)| k.clone()).unwrap_or_default(),
-                _ => String::new(),
-            };
-            return Err(format!("ManaSymbol::{name}"));
-        }
-    }
-    Ok(k)
-}
-
-pub(super) fn count_one(c: &Value) -> Result<u8, Refusal> {
-    let n = c.get("Exactly").and_then(|e| {
-        (kind(e) == Some("Constant"))
-            .then(|| args(e).int())
-            .flatten()
-    });
-    match n.and_then(|n| u8::try_from(n).ok()) {
-        Some(n) => Ok(n),
-        None if c.is_null() => Ok(1),
-        None => Err(shape("cost count")),
-    }
-}
-
-fn source_only(sel: &Value) -> bool {
-    matches!(sel.arr(), Some([s]) if kind(field(s, "objects")) == Some("One")
-        && kind(args(field(s, "objects"))) == Some("Source"))
-}
-
-fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
-    if p.str() == Some("TapSymbol") {
-        return Ok(CostPart::Tap);
-    }
-    let Some([(k, a)]) = p.obj() else {
-        return Err(format!("CostPart::{}", p.str().unwrap_or("?")));
-    };
-    // A cost that taps other permanents (CR 602.2b, 702.122a) is the tap
-    // cost module's, before "untap this" and the by-kind refusal.
-    if let Some(r) = tapcost::part(k, a) {
-        return r;
-    }
-    // An M1 lane's cost part (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::cost_part(k, a) {
-        return r;
-    }
-    Ok(match k.as_str() {
-        "Mana" => CostPart::Mana(mana_cost(a)?),
-        "ChangeTapState"
-            if matches!(a.get("tapped"), Some(Value::Bool(false)))
-                && source_only(field(a, "selections")) =>
-        {
-            CostPart::Untap
-        }
-        "Sacrifice" => CostPart::Sacrifice {
-            set: set(field(a, "objects"))?,
-            count: count_one(field(a, "choose"))?,
-        },
-        "Discard" => CostPart::Discard {
-            count: match number(field(a, "count"))? {
-                gx_ir::value::Value::Fixed(n) => u8::try_from(n).map_err(|_| shape("discard"))?,
-                _ => return Err(shape("discard count")),
-            },
-            filter: filter(field(a, "filter"))?,
-            random: matches!(a.get("random"), Some(Value::Bool(true))),
-        },
-        "Life" => CostPart::PayLife(number(a)?),
-        "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
-        other => return Err(format!("CostPart::{other}")),
-    })
-}
-
-/// A `Cost`.
-pub fn cost(c: &Value) -> Result<Cost, Refusal> {
-    let parts = field(c, "parts").arr().unwrap_or(&[]);
-    Ok(Cost {
-        parts: parts.iter().map(cost_part).collect::<Result<_, _>>()?,
-    })
-}
-
 /// One `TargetSpec` at announcement position `at`.
 fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     // An M1 lane's target spec (SEAM-M1), else today's checks.
