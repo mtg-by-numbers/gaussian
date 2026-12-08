@@ -22,6 +22,7 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --seeds A..B      the seed range, both ends included
   --commit SHA      the commit measured; the harness runs no git
   --cap N           decisions after which a game counts as capped (20000)
+  --rotations N     rotations per seed, 1..=4 (default 4)
   --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json,
                     with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
@@ -153,6 +154,7 @@ struct RawFlags {
     encoder: Option<String>,
     train_all_seats: bool,
     jobs: usize,
+    rotations: usize,
     settings: seq::rule::Given,
 }
 
@@ -176,6 +178,7 @@ impl Default for RawFlags {
             encoder: None,
             train_all_seats: false,
             jobs: 1,
+            rotations: super::ROTATIONS,
             settings: seq::rule::Given::default(),
         }
     }
@@ -198,6 +201,18 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
                 .ok()
                 .filter(|&n| n >= 1)
                 .ok_or_else(|| format!("--jobs {value}: positive integer expected"))?
+        }
+        "--rotations" => {
+            raw.rotations = value
+                .parse::<usize>()
+                .ok()
+                .filter(|&n| (1..=super::ROTATIONS).contains(&n))
+                .ok_or_else(|| {
+                    format!(
+                        "--rotations {value}: integer in 1..={} expected",
+                        super::ROTATIONS
+                    )
+                })?
         }
         "--out" => raw.out = Some(PathBuf::from(value)),
         "--defaults" => raw.defaults = Some(value.clone()),
@@ -260,6 +275,13 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
     if raw.train_all_seats && raw.train.is_none() {
         return Err("--train-all-seats requires --train-record DIR".to_owned());
     }
+    if self_check.is_some() && raw.rotations != super::ROTATIONS {
+        return Err(format!(
+            "--self-check requires all {} rotations (cannot combine with --rotations {})",
+            super::ROTATIONS,
+            raw.rotations
+        ));
+    }
     // `--self-check` reads no sequence: the null is its only verdict.
     let checking = self_check.is_some();
     Ok(Args {
@@ -286,5 +308,6 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         encoder: raw.encoder.unwrap_or_else(|| train::ENCODER.to_owned()),
         train_all_seats: raw.train_all_seats,
         jobs: raw.jobs,
+        rotations: raw.rotations,
     })
 }

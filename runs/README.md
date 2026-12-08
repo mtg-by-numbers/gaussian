@@ -147,6 +147,7 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `strategy` | none (one tree) | `"tree"`: `gx_search::tree`, PUCT with max-n opponent nodes. `"flat"`: `gx_search::sim::flat`, candidates scored by their mean | `"tree"` | built |
 | `walk` | none | The policy the tree's simulations walk with: `"hbot"` (its card facts attached) or `"heuristic"`, the walk before SRCH-FLIP2. A row's `seats` label names `walk=heuristic` only; the flat strategy ignores the key. Also a key of a hosted search seat, with the same default (D26); there `"hbot"` also attaches the card facts to the seat's base answers, and `"heuristic"` is the hosted seat before D26 reached the server | `"hbot"` (SRCH-FLIP2, D26) | built |
 | `sims` | `Sims` | Simulations per searched decision | `100` | built |
+| `sims_pool` | none | Up to 8 per-decision budgets separated by `/` (for example `"50/100/200"`); each searched decision takes one by its seed instead of `sims` (`Config::sims_pool`); `""` is off | `""` | built |
 | `worlds` | `CachedWorlds` differs | Simulation `j` plays world `j % worlds`; each held world is dealt once per search and copied after; `0` is a fresh deal per simulation. gorge's `CachedWorlds` K walks K fixed deals with K trees and merges the roots | `0` | built |
 | `max_steps` | `MaxSteps` | Decisions one simulation's walks answer before the leaf is scored where it stopped (`Config::walk_cap`) | `256` | built |
 | `limit` | `Limit` | Candidates per searched point, the base policy's answer first (`Config::candidates`), 1 to 6 | `6` | built |
@@ -172,8 +173,8 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `tt_entries` | none | The table's entries, with `tt` | `4096` | reserved |
 | `edge_state` | none | A public-state digest in edge keys (`Config::edge_state`); the default is `Config::DEFAULT`'s, and `false` is a different arm, named in the row's label; also a key of a hosted search seat | `Config::DEFAULT.edge_state` (`true`) | built |
 | `name_keys` | `NameKeys` | An object the root did not show is keyed by its card, never its slot (`tree/key.rs`) | `false` | reserved |
-| `noise` | `Noise` (+ `DirichletAlpha`, `DirichletEps`) | Dirichlet noise on the root prior (self-play generation) | `false` | reserved |
-| `temp` | `Temp` | The move is drawn in proportion to visits^(1/`temp`) instead of the most visited | `0.0` | reserved |
+| `noise` | `Noise` (+ `DirichletAlpha`, `DirichletEps`) | The fraction, 0.0 to 1.0, of seeded Dirichlet(1) noise mixed into the root prior (self-play generation; `Config::noise`, Q16); `0.0` is off | `0.0` | built |
+| `temp` | `Temp` | The move is drawn, by the decision's seed, in proportion to visits^(1/`temp`) instead of the most visited, 0.0 to 10.0 (`Config::temp`, Q16); `0.0` is greedy | `0.0` | built |
 | `prior_top_k` | `PriorTopK` | Progressive widening in candidate order: a node starts with its first `prior_top_k` candidates and admits each later one as its visits grow, never a hard cut (`Config::prior_top_k`, `sim::width`); `0` offers every candidate at once. gorge ranks by a network; here the order is the base answer and the lowest keys, also under `prior = "net"` (the net weighs the candidates, it does not reorder them) | `0` | built |
 | `widen_visits` | none | Visits the `prior_top_k + 1`-th candidate waits for; each later candidate waits twice as long (`Config::widen_visits`). With `prior_top_k = 2` and `widen_visits = 8`, the third candidate is admitted at 8 visits, the fourth at 16, the fifth at 32, the sixth at 64: the tail stays reachable | `8` | built |
 | `discount` | `Discount` | Backup discount gamma; `0` and `1` are off | `0.0` | reserved |

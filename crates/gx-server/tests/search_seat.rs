@@ -178,8 +178,8 @@ fn edge_state_and_tt_are_real_keys_and_reserved_keys_follow_the_default() {
     let tt = search_settings::parse("search[tt=true]", &caps).expect("tt");
     assert!(tt.config().tt);
     // A reserved key accepts exactly the default and refuses the rest.
-    assert!(search_settings::parse("search[noise=false]", &caps).is_ok());
-    assert!(search_settings::parse("search[noise=true]", &caps).is_err());
+    assert!(search_settings::parse("search[name_keys=false]", &caps).is_ok());
+    assert!(search_settings::parse("search[name_keys=true]", &caps).is_err());
     // `max_n` is a built search key now, not one a hosted seat reads.
     let e = search_settings::parse("search[max_n=true]", &caps).expect_err("max_n");
     assert!(e.contains("is not a search key"), "{e}");

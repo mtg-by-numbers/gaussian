@@ -12,7 +12,7 @@ use gx_policy::Policies;
 
 use super::game::{self, Played};
 use super::train::Trainer;
-use super::{Args, ROTATIONS, arm, record, stats};
+use super::{Args, arm, record, stats};
 
 /// One game of the two-arm schedule, and what it scored.
 pub(super) struct Row {
@@ -26,7 +26,7 @@ pub(super) struct Row {
     pub place: f64,
 }
 
-/// One seed's four rotations for two-arm mode.
+/// One seed's rotations for two-arm mode.
 pub(super) fn seed_rows(
     policies: &Policies,
     a: &Args,
@@ -34,8 +34,8 @@ pub(super) fn seed_rows(
     seed: u64,
     w: &mut record::Sinks,
 ) -> Result<Vec<Row>, String> {
-    let mut rows = Vec::with_capacity(ROTATIONS);
-    for rotation in 0..ROTATIONS {
+    let mut rows = Vec::with_capacity(a.rotations);
+    for rotation in 0..a.rotations {
         let mut arms = match &a.self_check {
             Some(name) => arm::table(policies, name, name, rotation, &t.book, &t.facts)?,
             None => arm::table(

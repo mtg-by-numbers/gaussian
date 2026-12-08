@@ -273,6 +273,21 @@ pub struct Config {
     /// and `worlds` in `1..=64` (else `Outcome::resume_unarmed`). `0` is off
     /// (the default). The flat strategy ignores it.
     pub node_cache: u16,
+    /// Root visit-sampling temperature in Q16 (`0` = greedy argmax, default).
+    /// When positive, bypasses `stop_early` and samples the chosen root edge
+    /// proportionally to `visits^(ONE / temp)` deterministically from `cx.seed`.
+    pub temp: u32,
+    /// Root prior Dirichlet(1) exploration noise mixing fraction in Q16 (`0` =
+    /// off, default). When positive, mixes deterministic normalized Exp(1) noise
+    /// into the root edge priors before the first simulation.
+    pub noise: u32,
+    /// Pool of per-decision simulation budgets (`sims_pool_len` active entries).
+    /// When `sims_pool_len > 0`, each decision deterministically selects one
+    /// entry from `sims_pool[..sims_pool_len]` using `cx.seed` instead of
+    /// `sims`.
+    pub sims_pool: [u32; 8],
+    /// Number of active entries in `sims_pool` (`0` = fixed `sims`, default).
+    pub sims_pool_len: u8,
 }
 
 impl Config {
@@ -309,6 +324,10 @@ impl Config {
         leaf: Leaf::Played,
         world_seeds: false,
         node_cache: 0,
+        temp: 0,
+        noise: 0,
+        sims_pool: [0; 8],
+        sims_pool_len: 0,
     };
 }
 
