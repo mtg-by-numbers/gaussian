@@ -41,9 +41,7 @@ pub(crate) use ls::{NO_ROW, OPTIONS};
 use mana::{Answered, ManaPlan};
 
 use gx_bench::transition::n4::{Dv, N, St};
-use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, Outcome, StepError, Topic, apply, commander, game, step,
-};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StepError, Topic, apply};
 use gx_core::legal::{self, class, class_of};
 use gx_oracle::canon::{
     CANON_HEURISTIC, CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, StartGame, kind,
@@ -63,6 +61,7 @@ use crate::canon_state::{
 use crate::canon_view::{
     FactsTable, ViewAtArgs, ViewBuffers, ViewError, overlay_controllers, view_at,
 };
+use crate::deal::DealMode;
 use crate::xe_ops::{self, xe_engine_step};
 
 /// Which canonical policy a parity game runs.
@@ -258,12 +257,25 @@ pub fn play_canon<P: Program>(
     cfg: &CanonRunCfg<'_>,
     kinds: Option<&mut crate::Kinds>,
 ) -> Result<CanonGameOut, String> {
+    play_canon_with(g, d, x, book, cfg, DealMode::Shuffle, kinds)
+}
+
+/// Runs one game under a canonical policy with the given [`DealMode`].
+pub fn play_canon_with<P: Program>(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    book: &P,
+    cfg: &CanonRunCfg<'_>,
+    deal: DealMode,
+    kinds: Option<&mut crate::Kinds>,
+) -> Result<CanonGameOut, String> {
     *g = St::EMPTY;
     *d = Dv::ZERO;
     *x = Scratch::ZERO;
     g.set_rng(&Xoshiro256::from_seed(cfg.seed));
     let mut rng = CountingRng::new(cfg.seed);
-    let mut o = start_engine(g, d, x, book, &mut rng, cfg)?;
+    let mut o = crate::deal::start_canon_game((g, d, x), book, &mut rng, cfg, deal)?;
     let (sg, refs) = snapshot_deal(g, cfg.game_idx, cfg.seed, cfg.seats, cfg.life)?;
     let mut start_line = String::new();
     let _ = sg.write(&mut start_line);
@@ -352,6 +364,7 @@ pub fn play_canon<P: Program>(
     Ok(sess.finish(o, start_line))
 }
 
+#[cfg(test)]
 fn start_engine<P: Program>(
     g: &mut St,
     d: &mut Dv,
@@ -360,28 +373,7 @@ fn start_engine<P: Program>(
     rng: &mut CountingRng,
     cfg: &CanonRunCfg<'_>,
 ) -> Result<Outcome, String> {
-    let decks: Vec<&[u16]> = cfg.seats.iter().map(|s| s.main).collect();
-    let cmds: Vec<&[u16]> = cfg.seats.iter().map(|s| s.commanders).collect();
-    let has_cmd = cfg.seats.len() > 2 || cmds.iter().any(|c| !c.is_empty());
-    {
-        let mut env = Env::new(rng, book, x);
-        let mut log = ();
-        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(g, d, &mut log, &mut env);
-        let setup = game::Setup {
-            decks: &decks,
-            life: cfg.life as u32,
-            format: cfg.format,
-        };
-        let opts = game::Options { autopay: false };
-        xe_engine_step(|| match has_cmd {
-            true => commander::start_with(&mut cx, &setup, &cmds, opts),
-            false => game::start_with(&mut cx, &setup, opts),
-        })
-        .map_err(|e| format!("start: {e:?}"))?;
-    }
-    let mut env = Env::new(rng, book, x);
-    xe_engine_step(|| step::<NoJournal, (), St, CountingRng>(g, d, &mut (), &mut env))
-        .map_err(|e| format!("first step: {e:?}"))
+    crate::deal::start_canon_game((g, d, x), book, rng, cfg, DealMode::Shuffle)
 }
 
 impl<P: Program> CanonSession<'_, P> {
