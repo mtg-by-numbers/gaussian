@@ -658,14 +658,36 @@ pub(super) fn loses_abilities<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
+    Ok(project(g, d, pcx, si, ev)?.is_some_and(|(_, lost)| lost))
+}
+
+/// The types and subtypes an entering face-up permanent has on the battlefield.
+pub(super) struct Projected {
+    pub(super) types: u16,
+    pub(super) subtypes: ObjectSubtypes,
+    pub(super) changeling: bool,
+}
+
+/// The entering permanent in slot `si` under `ZoneMove` `ev` as it would exist
+/// on the battlefield after the existing Layer 2..=6 continuous effects, and
+/// whether a layer-6 `RemoveAll` applies to it (CR 614.12, 701.7b, 613.1).
+/// `None` for a face-down profile or an out-of-range slot.
+pub(super) fn project<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    si: usize,
+    ev: &Event,
+) -> Result<Option<(Projected, bool)>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    pcx.pull(&*g, d, ViewId::Ce).map_err(ReplError::Derive)?;
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let ch = d.view();
-    if !ce::has_remove_all(&ch) {
-        return Ok(false);
-    }
     let prog = pcx.prog;
     let Some(mut ent) = prospective(g, prog, si, ev) else {
-        return Ok(false);
+        return Ok(None);
     };
     let r = g.regions();
     let left = r
@@ -677,6 +699,7 @@ where
     let pfs = prog.has_part_filters();
     let mut multi = MultiTrack::EMPTY;
     let mut own = false;
+    let mut lost = false;
     for i in 0..ce::count(&ch) {
         let Some(e) = ce::entry(&ch, i) else {
             continue;
@@ -697,16 +720,16 @@ where
         if part.filter.self_only || part.filter.attached || part.cda {
             continue;
         }
-        if project_entry(
-            prog,
-            &r,
-            &ch,
-            (pfs, left),
-            (si, &mut ent, &mut multi),
-            (&e, &part),
-        ) {
-            return Ok(true);
-        }
+        let args = (si, &mut ent, &mut multi);
+        lost |= project_entry(prog, &r, &ch, (pfs, left), args, (&e, &part));
     }
-    Ok(false)
+    if !own {
+        project_own(prog, &mut ent, left);
+    }
+    let projected = Projected {
+        types: ent.types,
+        subtypes: ent.subtypes,
+        changeling: ent.changeling && !lost,
+    };
+    Ok(Some((projected, lost)))
 }

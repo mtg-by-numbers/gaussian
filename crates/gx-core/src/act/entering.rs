@@ -25,11 +25,11 @@
 //! *other* permanents and tokens their controller puts onto the battlefield
 //! (`Program::entry_grants`, child module [`grant`]; CR 614.1c, 614.12, 122.6).
 //! Each grant is tested on the entering face as it would exist — printed
-//! characteristics are used, a face-up changeling counts as every creature
-//! type (CR 702.73a), and the seat tested is the one the move makes the
-//! controller (the resolving spell's controller, else the owner; CR 110.2a,
-//! 608.3) — which is exact unless another effect changes the
-//! entering object's subtypes as it enters; an object entering face down (a
+//! characteristics with the battlefield's continuous effects applied
+//! (`remove_all::project`, CR 614.12, 701.7b), a face-up changeling counts as
+//! every creature type (CR 702.73a), and the seat tested is the one the move
+//! makes the controller (the resolving spell's controller, else the owner;
+//! CR 110.2a, 608.3); an object entering face down (a
 //! face-down spell, a move turned face down, a token copying a face-down
 //! profile) is a 2/2 creature with no subtypes (CR 708.2a, 707.2), with no own
 //! entry but still meeting grants — and scaling grants count phased-in
@@ -634,8 +634,16 @@ where
             }
         }
         if let Some(gs) = granters.as_mut()
-            && let Some(ent) = grant::entering_info(g, pcx.prog, si, &ev, down)
+            && let Some(mut ent) = grant::entering_info(g, pcx.prog, si, &ev, down)
         {
+            // CR 614.12, 701.7b: the grant reads the object as it would exist
+            // on the battlefield, continuous effects included.
+            if ent.is_printed()
+                && !gx_state::mutant::on("entry-grant-reads-printed-only")
+                && let Some((p, _)) = remove_all::project(g, d, pcx, si, &ev)?
+            {
+                ent.project(p);
+            }
             acc = grant::counters(&mut *g, &*d, gs, pcx.prog, &ent, acc)?;
         }
         for (id, n) in acc {
