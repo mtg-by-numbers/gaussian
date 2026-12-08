@@ -401,3 +401,62 @@ fn an_nth_each_turn_trigger_parses_and_its_shape_is_checked() {
         assert_eq!(line_of(&def(bad)), 5, "{bad}");
     }
 }
+
+#[test]
+fn source_vizier_lines_are_recorded_in_order() {
+    let text = MIN.replace(
+        "seats 2\n",
+        "source vizier rules/zones/case-04\nsource vizier a.b_c-9\nseats 2\n",
+    );
+    let sc = dsl::parse(&text).expect("parses");
+    assert_eq!(sc.source, Source::CrRule("119.5".into()));
+    assert_eq!(sc.vizier_ids(), vec!["rules/zones/case-04", "a.b_c-9"]);
+    assert_eq!(sc.vizier[0].line, 4);
+    assert!(dsl::parse(MIN).expect("parses").vizier.is_empty());
+}
+
+#[test]
+fn source_vizier_ids_round_trip() {
+    let ids = ["rules/zones/case-04", "a.b_c-9", "Z"];
+    let lines: String = ids.iter().map(|i| format!("source vizier {i}\n")).collect();
+    let first =
+        dsl::parse(&MIN.replace("seats 2\n", &format!("{lines}seats 2\n"))).expect("parses");
+    let again: String = first
+        .vizier_ids()
+        .iter()
+        .map(|i| format!("source vizier {i}\n"))
+        .collect();
+    let second =
+        dsl::parse(&MIN.replace("seats 2\n", &format!("{again}seats 2\n"))).expect("parses");
+    assert_eq!(first.vizier_ids(), ids);
+    assert_eq!(first, second);
+}
+
+#[test]
+fn source_vizier_bad_ids_are_rejected() {
+    let with = |l: &str| MIN.replace("seats 2\n", &format!("{l}\nseats 2\n"));
+    for bad in [
+        "source vizier",
+        "source vizier \"case-1\"",
+        "source vizier two words",
+        "source vizier /abs/path",
+        "source vizier a//b",
+        "source vizier a/../b",
+        "source vizier a/",
+        "source vizier na\u{ef}ve",
+        "source vizier a:b",
+    ] {
+        assert_eq!(line_of(&with(bad)), 4, "{bad}");
+    }
+    let long = format!("source vizier {}", "a".repeat(201));
+    assert_eq!(line_of(&with(&long)), 4);
+    assert_eq!(line_of(&with("source other x")), 4);
+}
+
+#[test]
+fn source_vizier_does_not_replace_the_required_source() {
+    let only = "scenario x\ncites 119.5\nsource vizier a1\nseats 2\n";
+    assert_eq!(line_of(only), 0);
+    let twice = MIN.replace("seats 2\n", "source test t\nseats 2\n");
+    assert_eq!(line_of(&twice), 4);
+}

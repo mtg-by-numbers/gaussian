@@ -178,6 +178,10 @@ pub struct Scenario {
     pub name: String,
     pub cites: Vec<Lined<String>>,
     pub source: Source,
+    /// External compliance corpus case ids the situation was taken from
+    /// (`source vizier ID`, zero or more, in file order). Ids only: nothing
+    /// else of the case is stored.
+    pub vizier: Vec<Lined<String>>,
     pub seats: u8,
     pub format: String,
     pub start: Start,
@@ -190,6 +194,11 @@ pub struct Scenario {
 }
 
 impl Scenario {
+    /// The vizier case ids this scenario records, in file order.
+    pub fn vizier_ids(&self) -> Vec<&str> {
+        self.vizier.iter().map(|v| v.item.as_str()).collect()
+    }
+
     /// The cited CR ids, in file order, without duplicates.
     pub fn cited(&self) -> Vec<&str> {
         let mut out: Vec<&str> = Vec::new();
@@ -386,6 +395,7 @@ struct Parser {
     name: Option<String>,
     cites: Vec<Lined<String>>,
     source: Option<Source>,
+    vizier: Vec<Lined<String>>,
     seats: Option<u8>,
     format: Option<String>,
     start: Start,
@@ -405,6 +415,7 @@ pub fn parse(text: &str) -> Result<Scenario, Problem> {
         name: None,
         cites: Vec::new(),
         source: None,
+        vizier: Vec::new(),
         seats: None,
         format: None,
         start: Start::Play,
@@ -522,6 +533,7 @@ impl Parser {
                     });
                 }
             }
+            "source" if c.peek_word() == Some("vizier") => self.vizier_line(line, c)?,
             "source" => {
                 if self.source.is_some() {
                     return err(line, "a second source line");
@@ -582,6 +594,23 @@ impl Parser {
     }
 
     /// End of input: the required header lines and the whole-file checks.
+    /// A `source vizier ID` line: records the id, one per line.
+    fn vizier_line(&mut self, line: u32, c: &mut Cur) -> Result<(), Problem> {
+        c.word("a source kind")?;
+        let id = c.word("a vizier case id")?;
+        if !is_vizier_id(id) {
+            return err(
+                line,
+                format!("source vizier {id:?}: a path-like id of a-z, A-Z, 0-9 and . _ - /"),
+            );
+        }
+        self.vizier.push(Lined {
+            line,
+            item: id.to_string(),
+        });
+        Ok(())
+    }
+
     fn finish(self) -> Result<Scenario, Problem> {
         let name = self.name.ok_or_else(|| Problem {
             line: 0,
@@ -615,6 +644,7 @@ impl Parser {
             name,
             cites: self.cites,
             source,
+            vizier: self.vizier,
             seats,
             format: self.format.unwrap_or_else(|| "duel".into()),
             start: self.start,
@@ -625,6 +655,17 @@ impl Parser {
             steps: self.steps,
         })
     }
+}
+
+/// A vizier case id: a relative, path-like string of `[A-Za-z0-9._/-]`, at most
+/// 200 bytes, no empty or `.`/`..` segment. Nothing else of the case is kept.
+fn is_vizier_id(w: &str) -> bool {
+    !w.is_empty()
+        && w.len() <= 200
+        && w.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
+        && w.split('/')
+            .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
 /// A CR id argument that must be well-formed.
@@ -653,7 +694,9 @@ fn source_line(line: u32, c: &mut Cur) -> Result<Source, Problem> {
         _ => {
             return err(
                 line,
-                format!("source {kind:?}: one of cr-rule, cr-example, ruling, import, fuzz, test"),
+                format!(
+                    "source {kind:?}: one of cr-rule, cr-example, ruling, import, fuzz, test, vizier"
+                ),
             );
         }
     })

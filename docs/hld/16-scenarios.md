@@ -45,6 +45,19 @@ list that still differs. Imported cases keep their external case id in the
 `source` line, so a re-import replaces rather than duplicates. A converted test
 names its old test function in `source test`.
 
+**Vizier provenance.** `source vizier <case-id>` records that a scenario's situation
+was taken from a case of the external compliance corpus (the vizier). It is an
+extra line beside the one required `source` (a file with only vizier lines has no
+source), repeated once per case, and the parse keeps the ids in file order
+(`Scenario::vizier`, `vizier_ids()`). The id is one bare word of `A-Za-z0-9._/-`
+(path-like, at most 200 bytes, no empty, `.` or `..` segment); a quoted string,
+a second word or any other character is a `Problem` at that line. Rule 8 stays
+strict: the line is the id and nothing else, with no card name, text or fixture of
+the case, and the scenario still re-expresses the situation with its own `def`
+cards. The ledger does not carry it: its rows are per CR id, and its TSV is
+frozen, so the ids are read from the parse. `vizier` is the only origin of this
+form for now; a new origin extends the line when one exists.
+
 ### Decisions
 
 <details>
@@ -85,6 +98,7 @@ file      := header "[setup]" setup* body*
 header    := "scenario" NAME                      required, first statement
            | "cites" ID+                          required, repeatable
            | "source" SOURCE                      required, once
+           | "source" VIZIER                      zero or more, beside the one SOURCE
            | "seats" 2..8                         required
            | "format" NAME                        default duel
            | "start" ("play" | "game")            default play
@@ -130,6 +144,8 @@ TYPE      := artifact | battle | conspiracy | creature | dungeon | enchantment
 SUPERTYPE := basic | legendary | ongoing | snow | world
 SOURCE    := "cr-rule" ID | "cr-example" ID | "ruling" STR
            | "import" STR | "fuzz" STR | "test" STR
+VIZIER    := "vizier" VID                          an extra provenance line, see below
+VID       := [A-Za-z0-9._/-]{1,200}, no empty, "." or ".." segment
 setup     := "life" SEAT INT | "rad" SEAT N
            | "card" SEAT ZONE STR ["x" N] ["as" @h] FLAG*   library cards top first
            | "commander" SEAT STR [ZONE] ["chooses" COLOUR+] ["as" @h]   command zone by default; the choice joins its identity (CR 903.4b)
@@ -537,7 +553,7 @@ an open choice proves nothing about what follows it.
 
 #### AST (`dsl`)
 
-`Scenario { name, cites, source, seats, format, start, budget,
+`Scenario { name, cites, source, vizier, seats, format, start, budget,
 tags, defs, setup, steps }`, where `setup` is `Vec<Lined<Setup>>` and `steps` is
 `Vec<Lined<Step>>` with `Step` one of `Act(Action)`, `Tape(TapeEntry)` and
 `Expect(Expect)`. Every node keeps its line; a `Problem { line, msg }` is the one
