@@ -1,0 +1,45 @@
+# Scry N looks at the top N cards of your library (CR 701.22a); with fewer
+# than N cards there, it looks at the ones there are and no more. Scry 3 of a
+# two-card library looks at two cards, bottoms the top one, and leaves the
+# other on top, in the order they were looked at.
+scenario scry-looks-at-only-the-cards-the-library-holds
+cites 701.22a
+source cr-rule 701.22a
+seats 2
+format duel
+tag decision
+def "Far Sight" sorcery cost {U} does "SCRY ctx.controller, #3, ctx.controller; SET_OP s0, s0, #0; RET"
+def "Hill Wolf" creature 2/2
+def "Cave Bear" creature 4/4
+
+[setup]
+card p1 hand "Far Sight" as @spell
+card p1 library "Hill Wolf" as @a
+card p1 library "Cave Bear" as @b
+card p2 library "Filler Card" x 5
+mana p1 {U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+events LookAt 2
+known @a p1
+known @b p1
+not-known @a p2
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @spell graveyard
+library p1 @b @a
+count p1 library 2
+events Shuffle 0
