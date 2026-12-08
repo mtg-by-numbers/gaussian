@@ -63,8 +63,9 @@ fn of(p: Prop, o: ObjRef) -> Num {
 /// trigger event's own test when the creature enters, and tested again on
 /// resolution with the entering creature as it last existed when it has left
 /// (CR 608.2h). At the event a noncreature source has no power or toughness
-/// to exceed (CR 702.100c, `gx-core::trigger::operand`). The wrong compiles
-/// drop the toughness half, or the resolution test.
+/// to exceed (CR 702.100c, `gx-core::trigger::operand`); on resolution both
+/// objects must still be creatures, as a noncreature has no size to compare.
+/// The wrong compiles drop the toughness half, or the resolution test.
 fn evolve() -> Ability {
     let both = !toggle::on("evolve-power-only");
     let mut bigger = vec![Filter::Compare(
@@ -98,7 +99,10 @@ fn evolve() -> Ability {
         counter
     } else {
         Effect::If {
-            cond: Cond::Any(still),
+            cond: Cond::All(vec![
+                Cond::Is(ObjRef::Source, Filter::Type(CardType::Creature)),
+                Cond::Any(still),
+            ]),
             then: vec![counter],
             otherwise: Vec::new(),
         }
@@ -122,3 +126,27 @@ fn evolve() -> Ability {
 }
 
 pub mod modular;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// CR 702.100c, 603.4: the resolution re-test also asks that the evolving
+    /// permanent is still a creature; a noncreature has no size to compare.
+    #[test]
+    fn evolve_resolution_retest_requires_a_creature_source() {
+        let Ability::Triggered { body, .. } = evolve() else {
+            panic!("evolve lowers to a triggered ability");
+        };
+        let [
+            Effect::If {
+                cond: Cond::All(all),
+                ..
+            },
+        ] = body.effects.as_slice()
+        else {
+            panic!("the counter sits under the resolution test");
+        };
+        assert!(all.contains(&Cond::Is(ObjRef::Source, Filter::Type(CardType::Creature))));
+    }
+}
