@@ -29,51 +29,27 @@ on fork PRs): `tools/gate.sh --group static|lint|test|bench [--shard I/K] [--bas
 - `bench`: `bench-regress` over the shard's gated rows (not in the pull request set).
 
 Add, check or remove a CI worker box with `ops/runner/worker.sh` ([`ops/runner/README.md`](ops/runner/README.md)).
+The gate also runs the static checks in `tools/static/`; each step prints its tier:
 
-It also runs the static checks in `tools/static/`; each step prints its tier:
+- **hard** (must pass): `shell`, `python`, `no-alloc`, `deny`, `no-std`, `doctests`,
+  `bazel-test-data`, `census-data`, `static-fixtures` and `bench-regress` (full-mode runs only).
+- **ratchet** (new violations fail): `ratchet` (`tools/static/ratchet.py`) and `python`'s unused
+  imports. Baselines in `tools/static/baseline/` are keyed by crate, file and item. Fix new
+  violations in the code; never add a baseline line. A line the code no longer has prints
+  `stale, remove me`: delete it in any PR.
+- **`test-times`** (hard on the pull request check): a test that took over 60% of its Bazel timeout
+  fails it; split or speed up the test (a slowdown from the PR is reverted). The only waiver is a line in
+  `tools/static/baseline/test-times-waivers.txt`.
+- **report** (never fails): `tools/static/report.sh`, the `report` workflow.
 
-- **hard** (must pass): `shell` (pinned shellcheck over `tools/**/*.sh` and
-  `crates/*/lint/*.sh`), `python` (`py_compile` and undefined names in `tools/`),
-  `no-alloc` (no `alloc` or `std` in any core `src/` file), `deny` (`deny.toml`:
-  Apache-2.0-compatible licences, crates.io only, an explicit crate allowlist),
-  `no-std` (core crates build for `x86_64-unknown-none`), `doctests` (every crate),
-  `bazel-test-data` (`tools/static/bazel_test_data.py`: every test source, and every
-  data file it reads, is in its `gx_tests` target's `srcs`/`data`; a Cargo run cannot
-  see the miss, so #1969 and #2011 were red only in the Bazel shard),
-  `census-data` (`tools/build/tests/census_data_test.py`: every test that reads the
-  shared lowered table is in its crate's `gx_tests(census_data = [...])`; the Bazel
-  target for it ran only when a diff reached `//tools/build`, so #2016 merged without
-  the listing and main went red),
-  `static-fixtures` (each hard and ratchet check fails its fixture),
-  `bench-regress` (the `bench` group, in full-mode runs only, that is the 2-hourly run on main: `tools/bench/regress.py` counts the gated bench rows under
-  Callgrind and fails a row over its tolerance against
-  `docs/hld/spec/bench-baseline.json`; one-sided, so a faster PR edits nothing; the
-  baseline is owner-review only, `--refresh` writes a new one; `gate.mode = "report"`
-  passes while the baseline is stale; without valgrind it skips locally, never in CI).
-- **ratchet** (new violations fail): `ratchet` (`tools/static/ratchet.py`: clippy
-  complexity at `clippy.toml`'s thresholds, panic lints in core lib code, files over
-  800 lines, cargo-machete's unused dependencies) and `python`'s unused imports.
-  Baselines in `tools/static/baseline/` are keyed by crate, file and item. Fix new
-  violations in the code; never add a baseline line. A line the code no longer has
-  prints `stale, remove me`: delete it in any PR.
-- **hard on the pull request check, report in a full-mode run**: `test-times`
-  (`tools/static/test_times.py`: timed-out tests, then tests over half their Bazel timeout,
-  from this run's build events). A test this run executed that took over 60% of its Bazel
-  timeout fails the pull request check: split it or speed it up, and a slowdown from the pull
-  request is reverted, not split. The only waiver is a line in
-  `tools/static/baseline/test-times-waivers.txt` (label, a ceiling in seconds, why).
-- **report** (never fails): outside the gate,
-  `tools/static/report.sh` (coverage per crate, cargo-mutants over the changed code,
-  advisories), the `report` CI workflow.
-
+What each step checks, and why: [`docs/hld/23-merge-queue.md`, CI internals](docs/hld/23-merge-queue.md#ci-internals).
 A new workspace crate needs a `bans.allow` entry in `deny.toml` too (a third-party crate: [`CONTRIBUTING.md` section 4](CONTRIBUTING.md#4-change)).
 
 Lanes are claimed in `tools/ci/lanes.toml` (lane name, path globs, head-branch globs); the label
 rules are in [`CONTRIBUTING.md` section 4](CONTRIBUTING.md#4-change). The `lanes` step
-(`tools/ci/lanes.py`) reads the claims from the base commit and the labels live, so a label added
-after a failure counts on a re-run of the failed job. Add a lane to the file when it starts and drop
-it when it lands. A new `Program` method gets a default body (and a line in `forward_program!`) so
-lanes do not force edits in every implementor.
+(`tools/ci/lanes.py`) reads the claims from the base commit and the labels live. Add a lane to the
+file when it starts and drop it when it lands. A new `Program` method gets a default body (and a line
+in `forward_program!`) so lanes do not force edits in every implementor.
 
 New test-card stubs in `gx-view`'s `repl_index::stub` and `trig_index::stub` take ids from their
 CR section's block (`0xFs00..=0xFs7F` for replacement stubs and `0xFs80..=0xFsFF` for triggered
@@ -84,74 +60,30 @@ cross-table collisions, and out-of-range ids.
 
 ### CI and the gate
 
-The gate's first step (`toolchain-pin`, `tools/toolchain.sh`) fetches the pinned Python, Node and
-bazelisk (`tools/toolchain.toml`, version and sha256) once per box into `~/.cache/gaussian/tools`
-(`GX_TOOLS`), links them from `.bin/`, puts them first on `PATH` and checks the versions. A workflow
-step that runs a tool script does the same (`eval "$(tools/toolchain.sh env)"`). The `web-client`
-step builds and tests the reference client on that Node; a pass is remembered in the tools cache, so
-it reruns only when the pin, the overlay or Node change.
+There is no merge queue (off by owner decision, D29; do not propose it). A change lands in three steps
+([`docs/hld/23-merge-queue.md`](docs/hld/23-merge-queue.md)):
 
-The statuses are in [`CONTRIBUTING.md` section 5](CONTRIBUTING.md#5-pull-request).
+1. **The `pr` check**, on a non-draft pull request to main from this repository: `static`, `lint` and
+   the tests of the crates the diff touches (a diff of the gate's own machinery runs every test).
+   `tools/ci/verdict.py` joins the jobs into the one status: `success` only when every group ran and
+   passed; a skipped group is never green. It does not run the bench: a diff on a benched path needs
+   the label `benched=true` (see Protected paths).
+2. **The sweeper** (operator tooling, outside this repository) merges every non-draft pull request
+   that is green on its own `pr` check, every 60 seconds, and updates a branch only when it is
+   `CONFLICTING`. A `pr` check that is red because of main gets `gh pr update-branch`, never a re-run.
+   Open pull requests are capped at 15.
+3. **The backstop on main**: every 2 hours (and by hand, `gh workflow run gate --ref main`) `gate.yml`
+   runs all four groups, every crate's tests and every gated bench row, with no commit status; a red
+   run (`gh run list --workflow gate --event schedule --branch main --limit 1`) is the orchestrator's
+   first priority. A push to main runs nothing.
 
-**How a change lands.** There is no merge queue (off by owner decision; do not propose it).
-A landing is gated twice, on different commits:
-
-1. The pull request check, status `pr`, on a non-draft pull request to main from this repository:
-   `static`, `lint` and the tests of the crates the diff touches. A diff of the gate's own
-   machinery runs every test. A last job, `tools/ci/verdict.py`, joins the jobs into the one
-   status: `success` only when every group ran and passed; a skipped group is never green.
-2. The backstop on main: every 2 hours (and by hand, `gh workflow run gate --ref main`)
-   `gate.yml` runs full mode on main's head, all four groups, every crate's tests and every
-   gated bench row (instruction counts only, dealt over the `bench` shards), with no commit
-   status; the run's conclusion is the result (`gh run list --workflow gate --event schedule
-   --branch main --limit 1`), and a red one is the orchestrator's first priority.
-
-A sweeper (operator tooling, outside this repository) merges every non-draft pull request that
-is green on its own `pr` check, every 60 seconds, and updates a pull request's branch only when
-it is `CONFLICTING`. A `pr` check that is red because of main gets `gh pr update-branch`, never
-a re-run. Open pull requests are capped at 15. A push to main runs nothing. The design and the
-unused queue machinery are in `docs/hld/23-merge-queue.md`. The `report` workflow (four jobs:
-coverage, mutants, advisories, bench; each capped at 10 minutes) runs every three hours on the
-pool `GX_REPORT_RUNS_ON` names, over the last three hours' changes, never cancelled; the docs
-site and the demo image build on GitHub-hosted runners.
-
-In short: pull request, then `pr` (static, lint, tests of the changed crates), then the sweeper
-merges it, then the full gate checks main every 2 hours.
-
-Every job has `timeout-minutes: 10`, and runs its group under `timeout --signal=TERM --kill-after=20 540`:
-on that inner deadline `gate.sh` stops its step and ends `gate: TIMEOUT <group> deadline (in step <name>)`.
-Raising a timeout is never the fix: split the group (more shards) or the test. Tuning is a
-repository variable, never a pull request:
-
-| Variable | Holds | Unset means |
-|---|---|---|
-| `GX_BATCH_RUNS_ON` | label list for full-mode jobs (scheduled and manual runs on main; a merge group, unused), as JSON | `["self-hosted","gaussian"]` |
-| `GX_PR_RUNS_ON` | label list for `pr` jobs, as JSON | `["self-hosted","gaussian"]` |
-| `GX_TEST_SHARDS` | number of `test` jobs in full mode (1 to 8) | 1 |
-| `GX_PR_TEST_SHARDS` | number of `test` jobs on a pull request (1 to 8) | 1 |
-| `GX_BENCH_SHARDS` | number of `bench` jobs (1 to 8) | 1 |
-| `GX_REPORT_RUNS_ON` | label list for the `report`, `pages`, `pins` and `eval` jobs, as JSON | `GX_PR_RUNS_ON`, else `["self-hosted","gaussian"]` |
-| `QUEUE_ENGINE` | `batch` makes `verdict.py` post `gate` only on a batch commit; read by `gate.yml`'s verdict step; unused, no queue runs | native (a pull request run also posts `gate`) |
-| `GX_SOLO_WAIT` | seconds a mixed merge group waits per attempt (0 to 210); unused, no merge group runs | 180 |
-| `GX_COVERAGE_RATCHET` | `report` or `fail` for `coverage.py ratchet` (`pins.yml`) | `report` |
-
-A runner states its core budget in `GX_JOBS`; the Bazel and Cargo steps obey it.
-GX_JOBS is the job budget for every build; scripts read it, then CARGO_BUILD_JOBS, then the default in tools/lib/jobs.sh.
-
-The merge-group machinery is kept but unused: `gate.yml` still has a `merge_group` trigger (with
-`tools/ci/solo.py`, which made a pipeline change that touches `.github/**`, `tools/ci/**` or
-`tools/gate.sh` wait to land alone), and `culprit.yml` (`tools/ci/culprit.py`) still reports a
-failed merge-group run. The ruleset `main: merge queue` is disabled, so no merge group is
-created and none of it runs; see the "kept, unused" table in `docs/hld/23-merge-queue.md`.
-
-A timeout is not a red test: when every failed step or test only timed out (exit 124,
-137 or 143, or Bazel's `TIMEOUT`), the group goes on and ends `gate: TIMEOUT <what>`, listed
-in the job summary and at the top of the `test-times` report; any other failure still ends
-it `gate: FAIL`. `retry.yml` re-runs a gate run's failed jobs once when no failed job's log
-holds `gate: FAIL`: a job that ended `gate: TIMEOUT` or with no verdict at all (killed, its
-runner lost), in the backstop run and the `pr` check alike (a second timeout fails it). Never a `gate: FAIL`, a second attempt or a run a newer push replaced
-(`tools/ci/retry_decide.py` decides and writes its reason to the job summary). Drain a runner
-before restarting it.
+Every job has `timeout-minutes: 10` and ends with a `gate:` verdict line. A timeout is not a red test:
+it ends `gate: TIMEOUT <what>` and `retry.yml` re-runs it once; any other failure ends `gate: FAIL` and
+is never re-run. Raising a timeout is never the fix: split the group (more shards) or the test. Pools
+and shard counts are repository variables (`GX_PR_RUNS_ON`, `GX_BATCH_RUNS_ON`, `GX_TEST_SHARDS`,
+`GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`), a setting and never a pull request. A runner states its core
+budget in `GX_JOBS`; the Bazel and Cargo steps obey it. The toolchain pin, the retry rule and the
+variable table are in the CI internals section of the design doc.
 
 ## Run
 
