@@ -78,7 +78,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.105a | Dethrone: attacks the player with the most life or tied | `gx-view::trig_index` entry on `DeclareAttacker`, defender filter over `LIFE` | `index` | follows; gx unbuilt |
 | 702.105b | Dethrone: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.108 | Prowess: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
-| 702.108a | Prowess: noncreature spell cast; +1/+1 until end of turn | `gx-view::trig_index` entry on `Cast`; scenario `prowess-pumps-only-on-a-noncreature-spell`, mutant `ProwessHearsCreatureSpells` | `index` | follows; gx unproven |
+| 702.108a | Prowess: noncreature spell cast; +1/+1 until end of turn | `gx-view::trig_index` entry on `Cast`; scenario `prowess-pumps-only-on-a-noncreature-spell`, mutant `ProwessHearsCreatureSpells` | `index` | follows; gx follows (1 scn) |
 | 702.108b | Prowess: instances trigger separately | keyword `independent`: one trigger per instance; scenario `a-real-two-prowess-instances-each-pump-the-creature` | `compile` | follows; gx follows (1 scn) |
 | 702.110 | Exploit: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.110a | Exploit: optional sacrifice on entry | `gx-view::trig_index` entry on self entering | `index` | follows; gx unbuilt |
@@ -107,7 +107,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.134b | Mentor: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.134c | Mentor: "mentors" triggers on that ability resolving with that target | `gx-state::event` `Act` (mentored) (source, target) | `event` | follows; gx unbuilt |
 | 702.135 | Afterlife: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
-| 702.135a | Afterlife: dies, N flying Spirit tokens | `gx-view::trig_index` entry on `ZoneMove` battlefield to graveyard, LKI; the flying Spirit tokens lowered by `gx-front::lower::mech`: scenario `a-dying-afterlife-creature-leaves-flying-spirits`, mutant `AfterlifeTokenNoFlying` (`cr_compile_kw2b`) | `index` | follows; gx unproven |
+| 702.135a | Afterlife: dies, N flying Spirit tokens | `gx-view::trig_index` entry on `ZoneMove` battlefield to graveyard, LKI; the flying Spirit tokens lowered by `gx-front::lower::mech`: scenario `a-dying-afterlife-creature-leaves-flying-spirits`, mutant `AfterlifeTokenNoFlying` (`cr_compile_kw2b`) | `index` | follows; gx follows (1 scn) |
 | 702.135b | Afterlife: instances trigger separately | keyword `independent`: one trigger per instance: scenario `two-afterlife-instances-each-trigger-separately`, mutant `OnlyFirstInstanceTriggers` (`rules_scn_702_trig_b`) | `compile` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
 | 702.144 | Demonstrate: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.144a | Demonstrate: on cast, optionally copy, then an opponent copies | `gx-view::trig_index` entry on `Cast` of self; `COPY_STACK_OBJECT` op ([11](../hld/11-copy-faces.md)) | `index` | follows; gx unbuilt |
