@@ -1,0 +1,136 @@
+# bench-sha: the bench group on one commit, on CI's runners, for opsd (gaussian-ops). Owner 12-08: opsd's
+# measurements run in parallel on CI's runners instead of one at a time on the operator's machine. opsd dispatches
+# this workflow from main once per commit it must measure (a pull request's head, or its merge base), several at once,
+# and reads each shard's log from the run's artifacts: the first line names the commit measured, the rest is
+# `tools/gate.sh --group bench --shard I/K` exactly as opsd runs it locally. It posts no commit status and gates
+# nothing; benched=true and the Bench line stay opsd's (tools/ci/benched.py is unchanged).
+#
+# Only a commit of this repository is measured: one on main, or the head of a pull request from this repository
+# (never a fork's code on the self-hosted runners). Shards and pool are the gate's: GX_BENCH_SHARDS, GX_BATCH_RUNS_ON.
+name: bench-sha
+run-name: bench-sha ${{ inputs.sha }} ${{ inputs.request }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: the commit to measure (40 hex digits)
+        required: true
+        type: string
+      request:
+        description: opsd's request id, which finds this run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-sha-${{ inputs.sha }}-${{ inputs.request }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'mtg-by-numbers/gaussian' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      runs_on: ${{ steps.plan.outputs.runs_on }}
+      bench: ${{ steps.plan.outputs.bench }}
+    steps:
+      - name: plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ inputs.sha }}
+          BATCH_RUNS_ON: ${{ vars.GX_BATCH_RUNS_ON }}
+          BENCH_SHARDS: ${{ vars.GX_BENCH_SHARDS }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          e = os.environ
+          sha = e["SHA"]
+          if not re.fullmatch(r"[0-9a-f]{40}", sha):
+              raise SystemExit("bench-sha: FAIL sha must be 40 lowercase hex digits, not %r" % sha)
+
+          def api(path):
+              p = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+              return json.loads(p.stdout) if p.returncode == 0 else None
+
+          cmp = api("repos/%s/compare/main...%s" % (e["REPO"], sha)) or {}
+          on_main = cmp.get("status") in ("behind", "identical")
+          pulls = api("repos/%s/commits/%s/pulls" % (e["REPO"], sha)) or []
+          ours = any(p.get("head", {}).get("sha") == sha and (p.get("head", {}).get("repo") or {}).get("full_name") == e["REPO"]
+                     for p in pulls)
+          if not (on_main or ours):
+              raise SystemExit("bench-sha: FAIL %s is neither on main nor the head of a pull request from %s" % (sha, e["REPO"]))
+          try:
+              k = int(e.get("BENCH_SHARDS") or 1)
+          except ValueError:
+              k = 1
+          k = max(1, min(8, k))
+          out = {"runs_on": e.get("BATCH_RUNS_ON") or '["self-hosted","gaussian"]',
+                 "bench": json.dumps(["%d/%d" % (i, k) for i in range(1, k + 1)])}
+          with open(e["GITHUB_OUTPUT"], "a") as fh:
+              for key, v in out.items():
+                  fh.write("%s=%s\n" % (key, v))
+          print(json.dumps(out, indent=1))
+          PY
+
+  bench:
+    needs: plan
+    runs-on: ${{ fromJSON(needs.plan.outputs.runs_on) }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.bench) }}
+    steps:
+      # As gate.yml's bench job: a clean workspace, Cargo's target/ set aside and put back.
+      - name: set the Cargo target directory aside
+        run: |
+          c="$RUNNER_WORKSPACE/.gx-cache"; mkdir -p "$c"
+          if [ -d "$GITHUB_WORKSPACE/target" ]; then rm -rf "$c/target"; mv "$GITHUB_WORKSPACE/target" "$c/target"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.sha }}
+      - name: put the Cargo target directory back
+        run: |
+          c="$RUNNER_WORKSPACE/.gx-cache/target"
+          if [ -d "$c" ] && [ "$(du -sm "$c" | cut -f1)" -gt 30720 ]; then
+            echo "target/ is over 30 GB: removing it"
+            rm -rf "$c"
+          fi
+          if [ -d "$c" ]; then rm -rf target; mv "$c" target; fi
+      - name: valgrind
+        run: |
+          command -v valgrind >/dev/null || { echo "::error title=valgrind missing::the runner image must carry valgrind (runners have no sudo): re-bake the image"; exit 1; }
+          valgrind --version
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum): rows on real cards will not run."
+      # The log opsd reads: the commit measured, then the gate's own output (rows and verdict). A FAIL verdict
+      # still uploads: opsd judges head against base itself.
+      - name: bench
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p bench-out
+          echo "bench-sha: measured $(git rev-parse HEAD) shard $SHARD" | tee bench-out/shard.log
+          set +e
+          timeout --signal=TERM --kill-after=20 540 tools/gate.sh --group bench --shard "$SHARD" 2>&1 | tee -a bench-out/shard.log
+          rc=${PIPESTATUS[0]}
+          echo "bench-sha: exit $rc" | tee -a bench-out/shard.log
+          exit "$rc"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bench-${{ strategy.job-index }}
+          path: bench-out/shard.log
+          retention-days: 3
+          if-no-files-found: ignore
