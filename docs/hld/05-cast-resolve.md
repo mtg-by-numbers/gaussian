@@ -418,7 +418,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   one constant `ADD_MANA` word is held in `s.coupled`
   (`gx-core::mana::coupled`, up to `mana::COUPLED` entries, identical sources
   counted; past that `env.mana_approx`). The walks note when they skip one
-  (`potential::coupled`, one flag), and only then walk the sources once more;
+  whose source can pay `{T}` (`potential::coupled`, one flag; a tapped or
+  summoning-sick one could not be pushed anyway), and only then walk the
+  sources once more;
   a source with a ready cost-free mana ability is counted by it alone (its one
   `{T}`), and the cells-only walk hands such a board to the full one. When the
   plain supply does not pay, `mana::pays` tries each number of activations of

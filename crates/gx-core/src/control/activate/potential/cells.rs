@@ -90,7 +90,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                     break;
                 };
                 let Some(w) = plain_word(prog, &ab).filter(|_| own) else {
-                    if !super::coupled::free_or_note(cx, &ab)
+                    if !super::coupled::free_or_note(cx, slot, &ab)
                         || !try_ready(cx, seat, slot, &ab, true)?
                     {
                         continue;
