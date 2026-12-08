@@ -128,7 +128,7 @@ blob** is what a confirmed divergence is reduced to ([State blob](hld/12-state-b
 | canonical decisions and the parity trace (`gx-oracle`: `canon`, `trace`), the comparator and its classes (`tools/xengine/parity`) | built |
 | one-command lockstep run against the sister engine on a fixed corpus (`lockstep.py`, #3443) | in review; measured below |
 | the standing run that publishes the corpus number every day | planned |
-| a driver for the two Java reference engines (window lowering to their followers) | planned: `gx-oracle`'s `forge`, `xmage`, `phase`, `gorge`, `differ` and `harness` modules are three-line placeholders with no code |
+| a driver for the two Java reference engines (window lowering to their followers) | planned |
 | the third-party Rust engine's adapter | not compiling at that engine's current API; fixes planned |
 | an adapter for the engine-neutral compliance suite (expected outcomes) | planned |
 | certification: a result counts as A when two engines outside gaussian's lineage agree with it | planned; no rule certified A yet |
