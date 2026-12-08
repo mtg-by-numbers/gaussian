@@ -1,0 +1,54 @@
+# A real sorcery (Oracle id 670b5dfb-ffdf-43ed-acc3-855006e352fc): "Target
+# player discards two cards. You gain 3 life for each land card discarded this
+# way." p1 targets itself and holds a real instant with madness (Oracle id
+# f07bd49d-8e71-4d56-be2a-638514011318), a real land and a real creature, so it
+# chooses two of the three (CR 701.9b): the madness card and the land. The land
+# goes to the graveyard (CR 701.9a) and the life counts it: 3 life (CR 608.2c,
+# 400.7j). The madness card is exiled by its own replacement, which only a
+# discard triggers (CR 702.35a), so the set form is a real discard with cause
+# discard, the events of a plain `DISCARD`; the card is no longer in the
+# graveyard, so it is not a land card discarded this way and counts for
+# nothing. The creature left in hand is not counted.
+scenario a-spell-reads-the-cards-it-discarded-this-way
+cites 701.9a
+source cr-rule 701.9a
+seats 2
+format duel
+tag effect discard choose oracle
+def "Stand-in Verdict" oracle 670b5dfb-ffdf-43ed-acc3-855006e352fc
+def "Hot Temper" oracle f07bd49d-8e71-4d56-be2a-638514011318
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Verdict" as @verdict
+card p1 hand "Hot Temper" as @temper
+card p1 hand "Plain Forest" as @land
+card p1 hand "Grizzly Bears" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {W}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verdict target p1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @temper
+offered choose @land
+offered choose @bear
+
+[actions]
+p1 choose @temper
+p1 choose @land
+
+[expect]
+zone @temper exile
+zone @land graveyard
+zone @bear hand
+count p1 hand 1
+life p1 23

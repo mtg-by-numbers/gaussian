@@ -56,6 +56,7 @@ pub(crate) mod created;
 mod damage;
 mod dest;
 mod discard;
+mod discard_this_way;
 mod each_obj;
 mod fight;
 mod flow;

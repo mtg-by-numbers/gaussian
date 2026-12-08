@@ -14,6 +14,10 @@ group! {
     /// "Sacrifice any number of other permanents" lists one pick, not as many
     /// as the controller chooses (wrong, CR 608.2d).
     SacrificeAnyPicksOne,
+    /// A discard whose cards a later instruction reads moves them with no
+    /// discard cause, so no discard replacement or trigger sees it (wrong,
+    /// CR 701.9a).
+    DiscardThisWayNoCause,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -33,12 +37,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.21a"],
         &["a-real-sacrifice-of-any-number-is-one-pick-list"],
     ),
+    (
+        M::DiscardThisWayNoCause,
+        &["701.9a"],
+        &["a-spell-reads-the-cards-it-discarded-this-way"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::DiscardAnyToExile, "gx-compile::routine::m1p_choose"),
     (M::SacrificeAnyPicksOne, "gx-compile::routine::sacrifice_any"),
+    (M::DiscardThisWayNoCause, "gx-compile::routine::discard_this_way"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -47,6 +57,7 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::DiscardAnyToExile => "discard-any-to-exile",
         M::SacrificeAnyPicksOne => "sacrifice-any-one",
+        M::DiscardThisWayNoCause => "discard-this-way-no-cause",
     }
 }
 

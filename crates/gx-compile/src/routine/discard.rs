@@ -8,7 +8,8 @@
 //! The op poses the discarding player's choice of exactly the number of cards
 //! (the smaller of `n` and the hand), or discards the whole hand with no choice
 //! when `n` reaches every card; the chosen cards are then discarded as one
-//! batch (CR 701.9b, 101.3). Each player or opponent is one op, not a loop:
+//! batch (CR 701.9b, 101.3). A discard whose cards a later instruction reads
+//! is `routine::discard_this_way`'s. Each player or opponent is one op, not a loop:
 //! every seat chooses in APNAP order, then all discard together (CR 101.4). A
 //! choice suspends the routine, so the op never sits in a batch (D4). A discard in a mana ability refuses `engine:discard in a mana ability`
 //! (a mana ability resolves in its activation, where no choice is posed).
@@ -45,6 +46,10 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
     if !c.adds.is_empty() {
         return Err("engine:discard in a mana ability".into());
+    }
+    // CR 608.2c: a later instruction reads the cards discarded this way.
+    if t.this_way.read() {
+        return super::discard_this_way::line(players, count, c, t);
     }
     let n = amount(count, c, t)?;
     // CR 101.4: every seat chooses in APNAP order, then all discard at once:
