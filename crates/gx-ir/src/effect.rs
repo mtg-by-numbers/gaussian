@@ -673,4 +673,10 @@ pub struct Body {
     /// is what the controller divides as the spell is put on the stack, and
     /// `Value::Share(i)` reads target `i`'s share. `None` for no division.
     pub divided: Option<TargetForm>,
+    // M1S-11
+    /// The per-player form of the target word that `targets` spreads one spec
+    /// per target (CR 115.1c): `Some` only a [`TargetForm::PerPlayer`]; target
+    /// `i` is the one announced for the `i`-th player of its `players`, filtered
+    /// `Relation::OpponentSeat(i)`. `None` for no per-player word.
+    pub per_player: Option<TargetForm>,
 }

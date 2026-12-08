@@ -124,6 +124,7 @@ mod tests {
                 up_to: total.clone(),
                 total,
             }),
+            ..Default::default()
         }
     }
 

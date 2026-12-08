@@ -36,6 +36,7 @@ fn each_damage_reads_its_targets_share() {
             up_to: Value::Fixed(2),
             total: Value::Fixed(3),
         }),
+        ..Default::default()
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let reads: Vec<String> = c

@@ -239,7 +239,8 @@ fn literal(
                 // A target player's seat is not a code the atom has.
                 Relation::TargetPlayer(_)
                 | Relation::DefendingPlayerOfSource
-                | Relation::EventSubject => {
+                | Relation::EventSubject
+                | Relation::OpponentSeat(_) => {
                     return Err("engine:attacking player relation".into());
                 }
             };
@@ -297,6 +298,11 @@ fn literal(
             Lit::Atom(atom::EVENT_PLAYER, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
         Filter::Owner(Relation::EventSubject) => return Err(EVENT_PLAYER_SITE.into()),
+        // CR 115.1c: the i-th opponent's seat is not a patch the layout has yet.
+        Filter::Controller(Relation::OpponentSeat(_))
+        | Filter::Owner(Relation::OpponentSeat(_)) => {
+            return Err("engine:opponent seat relation".into());
+        }
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
         Filter::Compare(p, c, Value::Fixed(n)) => {
