@@ -13,8 +13,9 @@
 //! xengine --seats 2 --decks DIR --games G --seed-list FILE --digest FILE
 //! xengine --seats 2 ... --policy canon-fixed --only FILE [--ops 25,50,75 [--ops-reps N]]
 //! xengine --self-check
-//! xengine --check --decks DIR
-//! xengine --list-cards
+//! xengine --check [--format F [--min-deck-size N]] --decks DIR
+//! xengine --list-cards [--facts-table]
+//! xengine --resolve FILE
 //! ```
 
 #[path = "xengine/canon_adapter.rs"]
@@ -25,6 +26,8 @@ mod canon_chance;
 mod canon_state;
 #[path = "xengine/canon_view.rs"]
 mod canon_view;
+#[path = "xengine/card_facts.rs"]
+mod card_facts;
 #[path = "xengine/native.rs"]
 mod native;
 #[path = "xengine/out.rs"]
@@ -129,7 +132,11 @@ pub(crate) struct Args {
     pub policy: PolicyChoice,
     pub view: ViewMode,
     pub check: bool,
+    pub format: Option<&'static gx_prog::format::Format>,
+    pub min_deck_size: Option<u16>,
     pub list: bool,
+    pub facts_table: bool,
+    pub resolve: Option<PathBuf>,
     pub kinds: bool,
     pub self_check: bool,
     /// `--only FILE`, `--ops PCTS`, `--ops-reps N` (`xengine/xe_ops.rs`).
@@ -180,7 +187,17 @@ fn parse(argv: &[String]) -> Result<Args, String> {
                     .ok_or_else(|| format!("unknown --view {v}: expected masked or clairvoyant"))?;
             }
             "check" => a.check = true,
+            "format" => a.format = Some(card_facts::parse_format(&val()?)?),
+            "min-deck-size" => {
+                a.min_deck_size = Some(
+                    val()?
+                        .parse()
+                        .map_err(|_| "--min-deck-size wants a number")?,
+                );
+            }
             "list-cards" => a.list = true,
+            "facts-table" => a.facts_table = true,
+            "resolve" => a.resolve = Some(val()?.into()),
             "kinds" => a.kinds = true,
             "self-check" => a.self_check = true,
             "only" => a.only = Some(val()?.into()),
@@ -237,6 +254,15 @@ pub(crate) fn validate_args(a: &Args) -> Result<(), String> {
             "--pay-trace (leader) and --pay-follow (follower) are one run each; pick one".into(),
         );
     }
+    card_facts::validate_modes([
+        a.self_check,
+        a.list,
+        a.facts_table,
+        a.check,
+        a.format.is_some(),
+        a.min_deck_size.is_some(),
+        a.resolve.is_some(),
+    ])?;
     Ok(())
 }
 
@@ -303,38 +329,6 @@ fn pool() -> Result<(Pool, Names), String> {
         Pool::load().map_err(missing)?,
         Names::load().map_err(missing)?,
     ))
-}
-
-/// `--check`: one line per refused card of each deck.
-fn check(dir: &Path) -> Result<(), String> {
-    let (pool, names) = pool()?;
-    for f in deck_files(dir)? {
-        let stem = f
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let (list, _, pairs) = read_list(&names, &f)?;
-        let name_of = |line: &str| {
-            pairs
-                .iter()
-                .find(|(o, _)| o == line)
-                .map_or(line.to_owned(), |(_, n)| n.clone())
-        };
-        match link::link(&pool, core::slice::from_ref(&list)) {
-            Ok(_) => {}
-            Err(r) if r.cards.is_empty() => {
-                for reason in r.by_reason.keys() {
-                    println!("{stem}\t*\t{reason}");
-                }
-            }
-            Err(r) => {
-                for (card, reasons) in &r.cards {
-                    println!("{stem}\t{}\t{}", name_of(card), reasons.join(","));
-                }
-            }
-        }
-    }
-    Ok(())
 }
 
 /// `--list-cards`: every lowered card that compiles, with the facts a deck
@@ -480,18 +474,41 @@ fn facts_of(
     Ok((own_facts, run_facts))
 }
 
-fn run(a: &Args) -> Result<(), String> {
+fn run_utility(a: &Args) -> Result<Option<bool>, String> {
     if a.self_check {
         println!("{}", run_self_check()?);
-        return Ok(());
+        return Ok(Some(true));
+    }
+    if let Some(path) = a.resolve.as_deref() {
+        print!("{}", card_facts::resolve_file(path)?);
+        return Ok(Some(true));
     }
     if a.list {
-        return list_cards();
+        if a.facts_table {
+            print!("{}", card_facts::list_cards_facts_table()?);
+        } else {
+            list_cards()?;
+        }
+        return Ok(Some(true));
+    }
+    if a.check {
+        let dir = a.decks.as_deref().ok_or("--decks DIR is required")?;
+        let opts = card_facts::CheckOpts {
+            format: a.format,
+            min_deck_size: a.min_deck_size,
+        };
+        let (out, clean) = card_facts::check_decks(dir, opts)?;
+        print!("{out}");
+        return Ok(Some(a.format.is_none() || clean));
+    }
+    Ok(None)
+}
+
+fn run(a: &Args) -> Result<bool, String> {
+    if let Some(ok) = run_utility(a)? {
+        return Ok(ok);
     }
     let dir = a.decks.as_deref().ok_or("--decks DIR is required")?;
-    if a.check {
-        return check(dir);
-    }
     let games = a.games.ok_or("--games G is required")?;
     let seeds = read_seeds(a.seeds.as_deref(), games)?;
     let order = run_io::plan(a, games)?;
@@ -577,7 +594,7 @@ fn run(a: &Args) -> Result<(), String> {
         &offer_body,
     )?;
     print_report(a, games, &tot, &cpu, fold, kinds.as_ref());
-    Ok(())
+    Ok(true)
 }
 
 struct RunBuffers<'a> {
@@ -706,7 +723,8 @@ fn run_one_game(
 fn main() -> std::process::ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     match parse(&argv).and_then(|a| run(&a)) {
-        Ok(()) => std::process::ExitCode::SUCCESS,
+        Ok(true) => std::process::ExitCode::SUCCESS,
+        Ok(false) => std::process::ExitCode::FAILURE,
         Err(e) => {
             eprintln!("xengine: {e}");
             std::process::ExitCode::FAILURE
@@ -716,6 +734,10 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(test)]
 gx_alloc::install!();
+
+#[cfg(test)]
+#[path = "xengine/card_facts_tests.rs"]
+mod card_facts_tests;
 
 #[cfg(test)]
 mod tests {
