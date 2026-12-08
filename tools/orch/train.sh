@@ -11,7 +11,7 @@
 # For each item, in order: prep.sh onto $ORCH_BASE (commit, rebase, tests, gate; with --onto the
 # sha in $ORCH_STATE/bases/NAME when that file exists, for a branch built on an unmerged one),
 # push, open the pull request (title = the commit subject, body = the PR file) or reuse an open
-# one, queue auto-merge ($ORCH_MERGE), then land.sh until it merges; a merged item's worktree is
+# one (never arm auto-merge: the sweeper merges a green pull request), then land.sh until it merges; a merged item's worktree is
 # then reaped (reap.sh). Run ONE train at a time. trainp.sh is the pipelined variant.
 #
 # A failed item (prep, push, no pull request, not merged) is reported, its log named, and skipped;
@@ -76,8 +76,7 @@ for item in "$@"; do
 			--body-file "$ORCH_STATE/pr/$n.md" | grep -o '[0-9]*$')
 	fi
 	[ -n "$pr" ] || { failure "$n" pr "no pull request"; continue; }
-	gh pr merge "$pr" --repo "$ORCH_GH_REPO" --auto "--$ORCH_MERGE" >/dev/null || { failure "$n" queue "auto-merge refused for #$pr"; continue; }
-	echo "train: queued #$pr $n"
+	echo "train: opened #$pr $n"
 	"$land" "$pr:$n" >"$logs/land-$n.log" 2>&1
 	st=$(gh pr view "$pr" --repo "$ORCH_GH_REPO" --json state --jq .state)
 	[ "$st" = MERGED ] || { failure "$n" merge "#$pr $st: $(tail -2 "$logs/land-$n.log" | tr '\n' ' ')"; continue; }
