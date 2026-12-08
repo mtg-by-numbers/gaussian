@@ -5,7 +5,7 @@
 # the intention to pay the gift cost is what makes the gift promised
 # (CR 702.174k): the spell's "if the gift was promised" branch reads it.
 scenario a-promised-gift-is-given-first
-cites 702.174a 702.174j 702.174k 601.2b
+cites 702.174 702.174a 702.174j 702.174k 601.2b
 source cr-rule 702.174a
 seats 2
 format duel

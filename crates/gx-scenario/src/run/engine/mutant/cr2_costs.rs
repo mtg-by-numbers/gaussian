@@ -177,7 +177,10 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::HideawayIgnored, &["702.75"]),
     (M::IdentityLifeIsFixed, &["903.4f"]),
     (M::CrewCountsOne, &["702.122a"]),
-    (M::GiftNeverPromised, &["702.174a", "702.174j", "702.174k"]),
+    (
+        M::GiftNeverPromised,
+        &["702.174", "702.174a", "702.174j", "702.174k"],
+    ),
     (M::GiftForgottenOnLeaving, &["702.174b"]),
 ];
 
