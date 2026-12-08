@@ -1,0 +1,27 @@
+# A library is face down (CR 401.2): a card that every seat could see in a
+# graveyard is hidden from both seats, its owner included, once it is put on
+# top of a library.
+scenario a-graveyard-card-put-into-a-library-is-hidden-from-every-seat
+cites 401.2
+source cr-rule 401.2
+seats 2
+def "Reed Stag" creature 2/2
+
+[setup]
+card p1 graveyard "Reed Stag" as @stag
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+known-to @stag p1
+known-to @stag p2
+
+[actions]
+p1 op MOVE @stag library
+
+[expect]
+zone @stag library
+hidden-from @stag p1
+hidden-from @stag p2

@@ -19,7 +19,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 703 | Group title | none | `definition` | none |
-| 703.1 | Turn-based actions happen automatically and do not use the stack | `gx-core::control::step` entry and exit ops | `frame` | follows; gx follows (1 scn) |
+| 703.1 | Turn-based actions happen automatically and do not use the stack | `gx-core::control::step` entry and exit ops | `frame` | follows; gx follows (2 scn; the repeated check, `rules_scn_vz_b`) |
 | 703.1a | Abilities that watch for a step are triggers | `gx-view::trig_index` step-begin buckets | `index` | follows; gx follows (1 scn) |
 | 703.2 | No player controls turn-based actions | `gx-core::control::step` | `frame` | follows; gx follows (untap-and-cleanup-use-no-stack-and-no-priority) |
 | 703.3 | Turn-based actions first, then triggers, then priority | `gx-core::control::step` entry order | `frame` | follows; gx follows (untap-and-cleanup-use-no-stack-and-no-priority) |

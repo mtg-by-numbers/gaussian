@@ -1,0 +1,35 @@
+# A library is one pile in its own order (CR 401.2): a card put on top sits
+# above the rest, a card put on the bottom sits below them, and the cards
+# between keep the order they had. Nobody may change that order.
+scenario a-card-put-into-a-library-leaves-the-rest-in-their-order
+cites 401.2
+source cr-rule 401.2
+seats 2
+def "Reed Stag" creature 2/2
+def "Deep Burial" sorcery cost {0} target graveyard-card does "MOVE r0, #256, #0; RET"
+
+[setup]
+card p1 battlefield "Reed Stag" as @top
+card p1 graveyard "Reed Stag" as @low
+card p1 hand "Deep Burial" as @burial
+card p1 library "Filler Card" as @a
+card p1 library "Filler Card" as @b
+card p1 library "Filler Card" as @c
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @top library
+
+[expect]
+library p1 @top @a @b @c
+hidden-from @top p2
+
+[actions]
+p1 cast @burial target @low
+p1 pass
+p2 pass
+
+[expect]
+library p1 @top @a @b @c @low
