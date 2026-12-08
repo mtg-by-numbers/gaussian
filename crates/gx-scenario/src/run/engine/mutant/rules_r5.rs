@@ -27,6 +27,9 @@ group! {
     /// A cost whose discard is one that can't happen still pays with the
     /// card: it is a candidate for the discard cost (CR 614.17b).
     CantDiscardCostPayable,
+    /// A cost whose exile is one that can't happen is still payable with
+    /// the object: it is a candidate for the exile cost (CR 614.17b).
+    CantExileCostPayable,
     /// A "can't" effect is not read for a permanent entering the
     /// battlefield: a creature card enters under "permanents can't enter"
     /// (CR 614.17d).
@@ -60,6 +63,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CantSacrificeCostPayable, "cant-sacrifice-cost-payable"),
     (M::CantDiscardCostPayable, "cant-discard-cost-payable"),
     (M::ReselectChecksRestrictions, "reselect-checks-restrictions"),
+    (M::CantExileCostPayable, "cant-exile-cost-payable"),
     (M::CantEnterIgnored, "cant-enter-ignored"),
     (M::PreventAmountWhole, "prevent-amount-whole"),
     (M::ContainedLossOffered, "contained-loss-offered"),
@@ -104,6 +108,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CantDiscardCostPayable,
         &["614.17b"],
         &["a-discard-cost-cannot-use-a-card-that-cant-be-discarded"],
+    ),
+    (
+        M::CantExileCostPayable,
+        &["614.17b"],
+        &["an-exile-cost-cannot-use-a-permanent-that-cant-be-exiled"],
     ),
     (
         M::CantEnterIgnored,
@@ -156,6 +165,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CantSacrificeCostPayable, "gx-core::control::activate::costs"),
     (M::CantDiscardCostPayable, "gx-core::control::activate::costs"),
     (M::ReselectChecksRestrictions, "gx-core::exec"),
+    (M::CantExileCostPayable, "gx-core::control::activate::costs"),
     (M::CantEnterIgnored, "gx-core::replace::qual"),
     (M::PreventAmountWhole, "gx-core::replace"),
     (M::ContainedLossOffered, "gx-core::replace"),

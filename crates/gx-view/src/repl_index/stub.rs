@@ -380,6 +380,13 @@ stubs! {
         qualifier: qual::DISCARDED,
         ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
     }];
+    /// "Cards can't be exiled" (a `ZoneMove` drop on every move to exile, class
+    /// "can't", CR 614.17b, 614.17c; test card set only).
+    CANT_EXILE = 0xF607, "Stub Cant Exile" => [ReplDef {
+        class: class::CANT,
+        zq: 1 << ZoneClass::LeaveExile as u16 | 1 << ZoneClass::ToExile as u16,
+        ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
+    }];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [
