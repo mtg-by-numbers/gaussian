@@ -115,6 +115,20 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertNotIn("HEAD^1 HEAD", run)
         self.assertIn("fetch-depth: 0", job)
 
+    def test_pins_parity_ships_its_patch_even_when_it_alerts(self):
+        # #3436: the standing lockstep run publishes the number, then fails on PARITY DROP or STALE.
+        text = PINS_YML.read_text(encoding="utf-8")
+        job = job_block(text, "parity")
+        self.assertIn("if: github.event_name != 'push'", job)
+        run = step_run_block(job, "standing lockstep run")
+        for needle in ("tools/xengine/parity/standing.sh", "pins.py --only-ours", "> parity.patch", 'exit "$rc"'):
+            self.assertIn(needle, run)
+        self.assertLess(run.index("> parity.patch"), run.index('exit "$rc"'))
+        self.assertIn("always() && steps.d.outputs.changed == '1'", job)
+        opener = job_block(text, "open")
+        self.assertIn("parity]", opener)
+        self.assertIn("needs.parity.outputs.changed == '1'", opener)
+
     def test_report_jobs_that_run_tests_fetch_the_card_data_first(self):
         """#463: a clean checkout has no .cards/oracle-grammar, so every data test skips unless fetched."""
         text = (WORKFLOWS / "report.yml").read_text(encoding="utf-8")
