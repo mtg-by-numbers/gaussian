@@ -79,7 +79,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.105b | Dethrone: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
 | 702.108 | Prowess: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.108a | Prowess: noncreature spell cast; +1/+1 until end of turn | `gx-view::trig_index` entry on `Cast`; scenario `prowess-pumps-only-on-a-noncreature-spell`, mutant `ProwessHearsCreatureSpells` | `index` | follows; gx unproven |
-| 702.108b | Prowess: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unproven |
+| 702.108b | Prowess: instances trigger separately | keyword `independent`: one trigger per instance; scenario `a-real-two-prowess-instances-each-pump-the-creature` | `compile` | follows; gx follows (1 scn) |
 | 702.110 | Exploit: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.110a | Exploit: optional sacrifice on entry | `gx-view::trig_index` entry on self entering | `index` | follows; gx unbuilt |
 | 702.110b | Exploit: "exploits a creature" | `gx-state::event` `Act` (exploited) from the routine | `event` | follows; gx unbuilt |

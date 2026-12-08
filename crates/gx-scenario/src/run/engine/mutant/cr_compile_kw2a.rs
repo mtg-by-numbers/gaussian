@@ -13,6 +13,9 @@ group! {
     /// Prowess triggers on every spell its controller casts, creature spells
     /// too (wrong, CR 702.108a).
     ProwessHearsCreatureSpells,
+    /// A second equal prowess instance is dropped, so the creature has one
+    /// trigger (wrong, CR 702.108b).
+    ProwessInstancesMerged,
     /// Reinforce N puts N + 1 +1/+1 counters on the target (wrong, CR 702.77a).
     ReinforceOneExtraCounter,
     /// For Mirrodin! creates the Rebel but never attaches the Equipment to it
@@ -76,6 +79,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ProwessHearsCreatureSpells,
         &["702.108a"],
         &["prowess-pumps-only-on-a-noncreature-spell"],
+    ),
+    (
+        M::ProwessInstancesMerged,
+        &["702.108b"],
+        &["a-real-two-prowess-instances-each-pump-the-creature"],
     ),
     (
         M::ReinforceOneExtraCounter,
@@ -176,6 +184,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ProwessHearsCreatureSpells, "gx-front::lower::mech"),
+    (M::ProwessInstancesMerged, "gx-front::lower::dedup"),
     (M::ReinforceOneExtraCounter, "gx-front::lower::mech"),
     (M::ForMirrodinAttachDropped, "gx-front::lower::mech::kw3"),
     (M::JobSelectAttachDropped, "gx-front::lower::mech::kw3"),
@@ -200,6 +209,7 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ProwessHearsCreatureSpells => "prowess-hears-creature-spells",
+        M::ProwessInstancesMerged => "prowess-instances-merged",
         M::ReinforceOneExtraCounter => "reinforce-one-extra-counter",
         M::ForMirrodinAttachDropped => "for-mirrodin-attach-dropped",
         M::JobSelectAttachDropped => "job-select-attach-dropped",
