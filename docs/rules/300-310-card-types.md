@@ -130,7 +130,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 307.5a | "Any time a sorcery couldn't have been cast" checks timing only | none built: the op `WAS_SORCERY_TIMING` is declared in `gx-prog::op` but `gx-core::exec::route` routes it as unsupported (`gx-core/tests/exec_routes.rs`), and no lowering emits it | `filter` | follows; gx unbuilt: no engine reads whether a sorcery could have been cast |
 | 308 | Group title | none | `definition` | none |
 | 308.1 | Kindred cards cast and resolve as their other type | `gx-prog::table` kindred row | `table` | follows |
-| 308.2 | Kindred subtypes are creature types | `gx-prog::table` subtype sets | `table` | follows |
+| 308.2 | Kindred subtypes are creature types | `gx-prog::table` subtype sets; scenario `a-kindred-cards-subtypes-are-creature-types`, mutant `KindredSubtypesDropped` (`cr_2_3`) | `table` | follows |
 | 308.3 | Tribal was renamed kindred | `gx-front::ogram` reads Oracle types | `front` | follows |
 | 309 | Group title | none | `definition` | none |
 | 309.1 | Dungeon is a nontraditional card type | `gx-prog::table` | `table` | follows |

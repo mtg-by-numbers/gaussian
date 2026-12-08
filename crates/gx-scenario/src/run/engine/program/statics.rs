@@ -18,9 +18,10 @@ use gx_view::chars::ch_flag;
 pub(super) const STATIC_ROUTINES: u16 = 0x5000;
 
 /// A def's face subtypes, as the mutation reads them.
-pub(super) fn face_subtypes(d: &StaticWords, ids: &mut Ids, m: Mutation) -> Subtypes {
+pub(super) fn face_subtypes(d: &StaticWords, types: u16, ids: &mut Ids, m: Mutation) -> Subtypes {
     let mut out: Subtypes = [0; gx_prog::filter::SUBTYPE_CELLS];
-    if m == Mutation::FaceSubtypesDropped || m == Mutation::SpellTypesDropped {
+    let kindred = m == Mutation::KindredSubtypesDropped && types & (1 << 7) != 0;
+    if m == Mutation::FaceSubtypesDropped || m == Mutation::SpellTypesDropped || kindred {
         return out;
     }
     for (cell, s) in out.iter_mut().zip(&d.subtypes) {

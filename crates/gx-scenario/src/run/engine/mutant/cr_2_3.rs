@@ -63,6 +63,9 @@ group! {
     /// The kindred card type is a creature: a kindred spell is a creature
     /// spell (CR 308.1, 300.2b).
     KindredIsCreature,
+    /// A kindred card has no subtypes, so its creature types are not read
+    /// (CR 308.2).
+    KindredSubtypesDropped,
     /// The flash keyword is dropped, so a spell printed with it waits for a
     /// main phase (CR 304.5, 702.8a).
     FlashIgnored,
@@ -125,6 +128,7 @@ pub const ALL: &[(M, &[&str])] = &[
         &["205.2a", "205.2b", "205.2c", "300.1", "300.2", "300.2a"],
     ),
     (M::KindredIsCreature, &["300.2b", "308.1"]),
+    (M::KindredSubtypesDropped, &["308.2"]),
     (M::FlashIgnored, &["304.5"]),
     (M::VehiclesAlwaysCrewed, &["301.7", "301.7a", "302.4"]),
     (M::PermanentSpellsFizzle, &["301.2", "303.2"]),
