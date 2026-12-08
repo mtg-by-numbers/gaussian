@@ -13,7 +13,7 @@ use gx_view::derive::{Buffer, Program};
 
 use super::super::{pay, plain};
 use super::{
-    Ctx, GameStore, StepError, chosen_ty, has_legged_free, is_flow_op, merge_all, source,
+    Ctx, GameStore, StepError, chosen_ty, has_legged_free, is_flow_op, merge_all, source_with_want,
     try_ready, walk, yield_of,
 };
 use crate::mana;
@@ -147,12 +147,12 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     memo: &mut plain::Memo,
 ) -> Result<(), StepError> {
     if want.count_ones() != 1 {
-        return source(cx, seat, slot, lost, s);
+        return source_with_want(cx, seat, slot, want, lost, s);
     }
     let prog = cx.env.derive.prog;
     // A face-down permanent's abilities are granted ones only (CR 708.2a).
     let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
-        return source(cx, seat, slot, lost, s);
+        return source_with_want(cx, seat, slot, want, lost, s);
     };
     let i = want.trailing_zeros() as u8;
     let key = plain::key(card, face, i);
@@ -163,7 +163,7 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
                 .ability(card, face, i)
                 .and_then(|ab| plain_word(prog, &ab))
             else {
-                return source(cx, seat, slot, lost, s);
+                return source_with_want(cx, seat, slot, want, lost, s);
             };
             memo.note(key, w);
             w

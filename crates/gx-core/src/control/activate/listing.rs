@@ -37,15 +37,39 @@ pub(crate) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cls: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    try_list_inner(cx, seat, cls, None, sink)
+}
+
+/// [`try_list`], seeded with a mana potential already computed by `cast::list`
+/// in the same priority decision.
+#[inline]
+pub(crate) fn try_list_with_pot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cls: u8,
+    pot: &mut Option<(crate::mana::Supply, bool)>,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    try_list_inner(cx, seat, cls, Some(pot), sink)
+}
+
+#[inline]
+fn try_list_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cls: u8,
+    pot: Option<&mut Option<(crate::mana::Supply, bool)>>,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
     // Abilities worked from a hand (CR 702.29) and abilities any player may
     // activate (CR 602.2): merged with the battlefield's by slot, so the list
     // stays in canonical order.
     if cls == crate::legal::class::ACTIVATE
         && (cx.env.any_player || cx.env.derive.prog.has_hand_abilities())
     {
-        return try_list_with_held(cx, seat, cls, sink);
+        return try_list_with_held(cx, seat, cls, pot, sink);
     }
-    list_except(cx, seat, (cls, false), Bar::NONE, None, sink)
+    list_except(cx, seat, (cls, false), Bar::NONE, None, pot, sink)
 }
 
 #[cold]
@@ -54,6 +78,7 @@ fn try_list_with_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     cls: u8,
+    pot: Option<&mut Option<(crate::mana::Supply, bool)>>,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let mut held = crate::legal::Held::new();
@@ -63,10 +88,18 @@ fn try_list_with_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         fit = others::try_collect(cx, seat, &mut held)?;
     }
     if fit {
-        list_except(cx, seat, (cls, false), Bar::NONE, Some(&mut held), sink)?;
+        list_except(
+            cx,
+            seat,
+            (cls, false),
+            Bar::NONE,
+            Some(&mut held),
+            pot,
+            sink,
+        )?;
         held.flush(u32::MAX, sink);
     } else {
-        list_except(cx, seat, (cls, false), Bar::NONE, None, sink)?;
+        list_except(cx, seat, (cls, false), Bar::NONE, None, pot, sink)?;
         hand::try_list(cx, seat, sink)?;
         if cx.env.any_player {
             others::try_list(cx, seat, sink)?;
@@ -83,6 +116,7 @@ fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (cls, paying): (u8, bool),
     bar: Bar,
     held: Option<&mut crate::legal::Held>,
+    pot: Option<&mut Option<(crate::mana::Supply, bool)>>,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let mana_class = cls == crate::legal::class::MANA;
@@ -97,7 +131,7 @@ fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(());
     }
-    list_except_nonempty(cx, seat, (cls, paying), bar, held, sink)
+    list_except_nonempty(cx, seat, (cls, paying), bar, held, pot, sink)
 }
 
 #[inline(never)]
@@ -107,10 +141,11 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     (cls, paying): (u8, bool),
     bar: Bar,
     mut held: Option<&mut crate::legal::Held>,
+    pot: Option<&mut Option<(crate::mana::Supply, bool)>>,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let mana_class = cls == crate::legal::class::MANA;
-    let mut af = Afford::new();
+    let mut af = Afford::from_pot(pot.and_then(Option::take));
     let mut memo = plain::Memo::new();
     walk(cx, seat, mana_class, true, |cx, slot, mut want| {
         if let Some(h) = held.as_deref_mut()
@@ -196,7 +231,15 @@ pub(crate) fn try_list_paying_bar<
     bar: Bar,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    list_except(cx, seat, (crate::legal::class::MANA, true), bar, None, sink)
+    list_except(
+        cx,
+        seat,
+        (crate::legal::class::MANA, true),
+        bar,
+        None,
+        None,
+        sink,
+    )
 }
 
 /// Whether `seat` has a mana ability it may activate now.

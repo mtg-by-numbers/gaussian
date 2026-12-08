@@ -63,7 +63,7 @@ pub(super) use loyalty::counters as loyalty_counters;
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use moved::removes_self;
 use moved::sacrifice;
-use pick::{Who, chosen, each, fit_set, fits, needs_candidates, pool, pool_ok};
+use pick::{Who, chosen, each, each_unordered, fit_set, fits, needs_candidates, pool, pool_ok};
 
 const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -224,7 +224,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         0 => true,
         1 => ab.costs.iter().filter(|l| chosen(l.kind)).all(|l| {
             let mut k = 0u16;
-            each(cx, l, who, |_| {
+            each_unordered(cx, l, who, |_| {
                 k += 1;
                 k < l.n
             });
@@ -331,7 +331,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             // option (CR 602.2b, 601.2h, 734.1).
             let need = l.n - u16::from(k);
             let (mut have, w) = (0u16, who(cx, f, ab));
-            each(cx, l, w, |_| {
+            each_unordered(cx, l, w, |_| {
                 have += 1;
                 have < need
             });

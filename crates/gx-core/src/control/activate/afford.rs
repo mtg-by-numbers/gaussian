@@ -18,8 +18,11 @@ use gx_prog::spell::{Ability, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{Ctx, GameStore, SLOT_WORDS, StepError, costs, try_controlled, try_potential_into};
+use super::{Ctx, GameStore, StepError, costs, try_potential_into};
 use crate::mana::{self, Supply};
+use gx_state::zone::{self, status};
+use gx_view::act_sets;
+use gx_view::derive::{Buffer, ViewId};
 
 mod less;
 
@@ -46,6 +49,20 @@ impl Afford {
             exact: true,
             barrable: None,
             tried: false,
+        }
+    }
+
+    /// Seeds the cache from a potential already computed in the same priority
+    /// decision (e.g. `cast::list_with_pot`).
+    pub(super) fn from_pot(seeded: Option<(Supply, bool)>) -> Self {
+        match seeded {
+            Some((pot, exact)) => Self {
+                pot: Some(pot),
+                exact,
+                barrable: None,
+                tried: true,
+            },
+            None => Self::new(),
         }
     }
 }
@@ -293,14 +310,21 @@ fn is_exact(pot: &Supply, before: u32, after: u32) -> bool {
             .any(|&c| gx_state::event::mana::count(c) == 0)
 }
 
-/// Whether the permanent in `slot` is one of `seat`'s mana sources.
+/// Whether the permanent in `slot` is one of `seat`'s mana sources (O(1)
+/// lookup in `act_sets`, matching `walk::live_word`).
 fn is_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
 ) -> Result<bool, StepError> {
-    let set: [u32; SLOT_WORDS] = try_controlled(cx, seat, true)?;
-    Ok(set
-        .get(usize::from(slot) / 32)
-        .is_some_and(|w| w & (1 << (slot % 32)) != 0))
+    cx.pull(ViewId::SbaCand)?;
+    let w = act_sets::walked(&cx.d.view(), usize::from(seat), true).word(usize::from(slot) / 32);
+    if w & (1 << (slot % 32)) == 0 {
+        return Ok(false);
+    }
+    let r = cx.g.regions();
+    let bf = zone::battlefield(r.n);
+    Ok(r.slots
+        .get(usize::from(slot))
+        .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0))
 }

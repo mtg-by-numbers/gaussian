@@ -48,7 +48,7 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let need = l.n.max(1);
     let mut have = 0u16;
-    super::each(cx, l, (seat, slot, false, None, None), |_| {
+    super::each_unordered(cx, l, (seat, slot, false, None, None), |_| {
         have += 1;
         have < need
     });
@@ -174,7 +174,7 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     l: &Leg,
 ) -> u16 {
     let mut have = 0u16;
-    super::each(cx, l, (seat, slot, false, None, None), |_| {
+    super::each_unordered(cx, l, (seat, slot, false, None, None), |_| {
         have = have.saturating_add(1);
         true
     });

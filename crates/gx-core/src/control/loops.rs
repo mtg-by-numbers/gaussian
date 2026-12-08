@@ -101,6 +101,24 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 const PRIME: u64 = 0x0000_0100_0000_01b3;
 
+const fn pow_prime(mut n: usize) -> u64 {
+    let mut acc = 1u64;
+    let mut base = PRIME;
+    while n > 0 {
+        if n & 1 != 0 {
+            acc = acc.wrapping_mul(base);
+        }
+        base = base.wrapping_mul(base);
+        n >>= 1;
+    }
+    acc
+}
+
+const P_POW_2: u64 = pow_prime(2);
+const P_POW_9: u64 = pow_prime(9);
+const P_POW_20: u64 = pow_prime(20);
+const P_POW_64: u64 = pow_prime(64);
+
 /// Fast word-at-a-time multiplicative hash (FNV-1a word mix, finalized with
 /// a splitmix shift-xor for full low-bit avalanche in hash tables).
 struct Fnv(u64);
@@ -109,6 +127,11 @@ impl Fnv {
     #[inline(always)]
     fn w(&mut self, v: u64) {
         self.0 = (self.0 ^ v).wrapping_mul(PRIME);
+    }
+    /// Algebraic fold of `m` consecutive zero words (`h * PRIME^m mod 2^64`).
+    #[inline(always)]
+    fn zeros(&mut self, p_pow: u64) {
+        self.0 = self.0.wrapping_mul(p_pow);
     }
     #[inline(always)]
     fn bytes(&mut self, v: &[u8]) {
@@ -213,7 +236,21 @@ fn fingerprint_inner<const REDACT: bool, G: EmitStore>(
     }
     ce_walk(&r, &mut h);
     pools_walk(&r, &mut h);
-    r.locked.iter().for_each(|&w| h.w(u64::from(w)));
+    let (chunks, rem) = r.locked.as_chunks::<20>();
+    for chunk in chunks {
+        let mut any = 0u32;
+        for &w in chunk {
+            any |= w;
+        }
+        if any == 0 {
+            h.zeros(P_POW_20);
+        } else {
+            for &w in chunk {
+                h.w(u64::from(w));
+            }
+        }
+    }
+    rem.iter().for_each(|&w| h.w(u64::from(w)));
     h.bytes(r.combat);
     let (mut at, used) = (0u16, r.control.used);
     while let Some(f) = super::frame_at(r.frames, used, at) {
@@ -226,6 +263,7 @@ fn fingerprint_inner<const REDACT: bool, G: EmitStore>(
 /// Per seat: its record, facts (commander bytes raw) and this-turn tallies.
 fn seats_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, clamp: &Clamp) {
     let n = r.header.seat_fields[0] as usize;
+    let masked = *clamp == Clamp::MASKED;
     for (i, s) in r.seats.iter().enumerate().take(n) {
         h.bytes(&s.mana_pool);
         h.bytes(&s.commander);
@@ -237,8 +275,14 @@ fn seats_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, clamp: &Clamp) {
         h.w(u64::from(s.life_mod as u16) << 16
             | u64::from(s.lands_played) << 8
             | u64::from(s.adventures));
-        for (id, &v) in r.history.get(i).into_iter().flatten().enumerate() {
-            h.w(u64::from(v.min(clamp.of(id))));
+        if let Some(hist) = r.history.get(i) {
+            if masked && hist.len() == 64 {
+                h.zeros(P_POW_64);
+            } else {
+                for (id, &v) in hist.iter().enumerate() {
+                    h.w(u64::from(v.min(clamp.of(id))));
+                }
+            }
         }
         if let Some(f) = r.seat_facts.get(i) {
             let w = [f.turns_taken, f.ring_level.into(), f.room.into(), f.dungeon];
@@ -261,6 +305,36 @@ fn slot_walk<const REDACT: bool, B: MarkOps>(
     n_seats: usize,
 ) {
     let hid = REDACT && gx_view::seat_view::hidden(s, searching, n_seats);
+    if hid {
+        let status = s.status & gx_view::seat_view::PUBLIC_STATUS;
+        let facts = r.facts.get(usize::from(si)).copied().unwrap_or(0);
+        if status == 0
+            && s.damage == 0
+            && s.known == 0
+            && s.counters_0 == 0
+            && s.counters_1 == 0
+            && s.counters_2 == 0
+            && s.spill == END
+            && facts == 0
+            && s.attached == 0
+            && s.stack_source == 0
+            && s.cast_x == 0
+            && s.cast_flags == 0
+            && s.stack_ability == 0
+            && s.cast_as == 0
+            && s.down == 0
+            && s.pile == 0
+            && s.targets_at == 0
+            && s.choice_at == 0
+        {
+            let w1 = u64::from(gx_view::seat_view::UNKNOWN_CARD) << 24
+                | u64::from(s.zone) << 8
+                | u64::from(s.bits_owner);
+            // Fold w1 + 8 zero words (`P^9`), then `ctl_base` + 1 zero word (`P^2`).
+            h.0 = ((h.0 ^ w1).wrapping_mul(P_POW_9) ^ u64::from(s.ctl_base)).wrapping_mul(P_POW_2);
+            return;
+        }
+    }
     let card = if hid {
         gx_view::seat_view::UNKNOWN_CARD
     } else {
@@ -317,52 +391,92 @@ fn slot_walk<const REDACT: bool, B: MarkOps>(
 
 /// Shields, links, delayed and trigger records.
 fn pools_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv) {
-    for v in used(r.shields, r.shields_free) {
+    for_each_used(r.shields, r.shields_free, |_, v| {
         h.w(pos(r, v.recipient));
         h.w(pos(r, v.source));
         h.w(u64::from(v.remaining) << 32 | u64::from(v.source_filter) << 16 | u64::from(v.rider));
         h.w(u64::from(v.bits_controller) << 8 | u64::from(v.flags));
-    }
-    for v in used(r.links, r.links_free) {
+    });
+    for_each_used(r.links, r.links_free, |_, v| {
         h.w(pos(r, v.owner));
         h.w(u64::from(v.link) << 16 | u64::from(v.value));
-    }
-    for v in used(r.delayed, r.delayed_free) {
+    });
+    for_each_used(r.delayed, r.delayed_free, |_, v| {
         h.w(pos(r, v.source));
         h.w(pos(r, v.named));
         h.w(u64::from(v.routine) << 32 | u64::from(v.subject_filter) << 16 | u64::from(v.expires));
         h.bytes(&[v.kind, v.qualifier, v.controller, v.flags]);
-    }
-    for v in used(r.trig_records, r.trig_free) {
+    });
+    for_each_used(r.trig_records, r.trig_free, |_, v| {
         h.w(pos(r, v.source));
         h.w(u64::from(v.ability) << 16 | u64::from(v.bits_last_turn));
-    }
+    });
 }
 
-/// The rows of a pool whose free-mask bit is clear.
-fn used<'a, T>(rows: &'a [T], free: &'a [u32]) -> impl Iterator<Item = &'a T> {
-    rows.iter()
-        .enumerate()
-        .filter(|&(i, _)| !zone::bit(free, i))
-        .map(|(_, v)| v)
+/// Calls `f(i, row)` for each live row (`free` bit clear), scanning word-at-a-time.
+#[inline]
+fn for_each_used<T>(rows: &[T], free: &[u32], mut f: impl FnMut(usize, &T)) {
+    for (wi, &word) in free.iter().enumerate() {
+        let mut live = !word;
+        while live != 0 {
+            let b = live.trailing_zeros() as usize;
+            live &= live - 1;
+            let idx = wi * 32 + b;
+            let Some(v) = rows.get(idx) else {
+                break;
+            };
+            f(idx, v);
+        }
+    }
 }
 
 /// Continuous-effect records, each with its timestamp's rank among the live
 /// ones (ties by index) in place of the timestamp (CR 613.7).
 fn ce_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv) {
+    let mut live_ce = [(0u16, 0u32); 320];
+    let mut n = 0usize;
+    let mut overflow = false;
+    for_each_used(r.ce, r.ce_free, |i, e| {
+        if let Some(dst) = live_ce.get_mut(n) {
+            *dst = (i as u16, e.ts);
+            n += 1;
+        } else {
+            overflow = true;
+        }
+    });
+    macro_rules! hash_ce {
+        ($rank:expr, $e:expr) => {{
+            let e = $e;
+            h.w($rank);
+            h.w(pos(r, e.src));
+            h.w(u64::from(e.scope) << 32 | u64::from(e.until));
+            h.w(u64::from(e.routine) << 24
+                | u64::from(e.part) << 16
+                | u64::from(e.layer) << 8
+                | u64::from(e.bits_controller));
+            h.w(u64::from(e.dur_kind));
+            e.regs.iter().for_each(|&v| h.w(u64::from(v as u16)));
+        }};
+    }
+    if !overflow {
+        let entries = live_ce.get(..n).unwrap_or_default();
+        for &(i, ts) in entries {
+            let Some(e) = r.ce.get(usize::from(i)) else {
+                continue;
+            };
+            let mut rank = 0u64;
+            for &(j, ots) in entries {
+                rank += u64::from((ots, j) < (ts, i));
+            }
+            hash_ce!(rank, e);
+        }
+        return;
+    }
     let live = |i: usize| !zone::bit(r.ce_free, i);
     for (i, e) in r.ce.iter().enumerate().filter(|&(i, _)| live(i)) {
         let rank = (r.ce.iter().enumerate())
             .filter(|&(j, o)| live(j) && (o.ts, j) < (e.ts, i))
-            .count();
-        h.w(rank as u64);
-        h.w(pos(r, e.src));
-        h.w(u64::from(e.scope) << 32 | u64::from(e.until));
-        h.w(u64::from(e.routine) << 24
-            | u64::from(e.part) << 16
-            | u64::from(e.layer) << 8
-            | u64::from(e.bits_controller));
-        h.w(u64::from(e.dur_kind));
-        e.regs.iter().for_each(|&v| h.w(u64::from(v as u16)));
+            .count() as u64;
+        hash_ce!(rank, e);
     }
 }

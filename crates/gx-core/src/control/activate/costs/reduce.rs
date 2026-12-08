@@ -73,7 +73,7 @@ fn opponent_controls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         if !pooled {
             have = 0;
         }
-        super::each(cx, l, (opp, slot, false, None, None), |_| {
+        super::each_unordered(cx, l, (opp, slot, false, None, None), |_| {
             have += 1;
             have < need
         });

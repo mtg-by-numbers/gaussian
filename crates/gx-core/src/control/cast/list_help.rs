@@ -33,6 +33,27 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
+    list_inner(cx, seat, sink, None);
+}
+
+/// [`list`], exporting any mana potential computed during cast listing into
+/// `pot` so a subsequent activation listing in the same priority decision
+/// reuses it without re-walking mana sources.
+pub(crate) fn list_with_pot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    pot: &mut Option<(mana::Supply, bool)>,
+) {
+    list_inner(cx, seat, sink, Some(pot));
+}
+
+fn list_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    pot: Option<&mut Option<(mana::Supply, bool)>>,
+) {
     // Casts by another way or from another zone (CR 601.2b): the casting
     // family's, merged into the printed ones by slot (canonical order). A
     // this-turn cast permission (CR 601.3) is a store mark, not a program
@@ -56,11 +77,11 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A program with casting records has its own copy too (`castable`), so
     // one without them lists with every casting-record test compiled out.
     let more = if cx.env.flex_pips || cx.env.has_casting {
-        list_other(cx, seat, sink, held)
+        list_other(cx, seat, sink, held, pot)
     } else if prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held)
+        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held, pot)
     } else {
-        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held)
+        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held, pot)
     };
     match other {
         Some(mut h) if merged => {
@@ -82,15 +103,22 @@ fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
     held: Option<&mut Held>,
+    pot: Option<&mut Option<(mana::Supply, bool)>>,
 ) -> bool {
     let mods = cx.env.derive.prog.has_cost_mods();
     match (mods, cx.env.flex_pips, cx.env.has_casting) {
-        (false, false, _) => list_with::<_, _, _, _, false, false, true>(cx, seat, sink, held),
-        (true, false, _) => list_with::<_, _, _, _, true, false, true>(cx, seat, sink, held),
-        (false, true, false) => list_with::<_, _, _, _, false, true, false>(cx, seat, sink, held),
-        (true, true, false) => list_with::<_, _, _, _, true, true, false>(cx, seat, sink, held),
-        (false, true, true) => list_with::<_, _, _, _, false, true, true>(cx, seat, sink, held),
-        (true, true, true) => list_with::<_, _, _, _, true, true, true>(cx, seat, sink, held),
+        (false, false, _) => list_with::<_, _, _, _, false, false, true>(cx, seat, sink, held, pot),
+        (true, false, _) => list_with::<_, _, _, _, true, false, true>(cx, seat, sink, held, pot),
+        (false, true, false) => {
+            list_with::<_, _, _, _, false, true, false>(cx, seat, sink, held, pot)
+        }
+        (true, true, false) => {
+            list_with::<_, _, _, _, true, true, false>(cx, seat, sink, held, pot)
+        }
+        (false, true, true) => {
+            list_with::<_, _, _, _, false, true, true>(cx, seat, sink, held, pot)
+        }
+        (true, true, true) => list_with::<_, _, _, _, true, true, true>(cx, seat, sink, held, pot),
     }
 }
 
@@ -109,6 +137,7 @@ fn list_with<
     seat: u8,
     sink: &mut Sink,
     mut held: Option<&mut Held>,
+    pot: Option<&mut Option<(mana::Supply, bool)>>,
 ) -> bool {
     let mut memo = Listing::<MODS, FLEX>::new();
     // A program with no multi-faced card lists exactly as before faces
@@ -124,24 +153,32 @@ fn list_with<
     if faced {
         faces::adventures(cx.g, seat, &mut walk);
     }
+    let mut more = true;
     while let Some(slot) = walk.pop() {
         if let Some(h) = held.as_deref_mut()
             && !h.flush(code(class::CAST, operand(slot, 0, 0)), sink)
         {
-            return false;
+            more = false;
+            break;
         }
-        let more = if faced {
+        let ok = if faced {
             faces::list_card::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, sink, &mut memo)
         } else {
             !castable_in::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, 0, &mut memo)
                 .unwrap_or(false)
                 || sink.push(code(class::CAST, operand(slot, 0, 0)))
         };
-        if !more {
-            return false;
+        if !ok {
+            more = false;
+            break;
         }
     }
-    true
+    if let Some(dst) = pot
+        && let Some(p) = memo.take_pot()
+    {
+        *dst = Some(p);
+    }
+    more
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
