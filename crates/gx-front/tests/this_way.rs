@@ -345,3 +345,47 @@ fn a_filtered_before_count_over_a_graveyard_exile_lowers_to_moved_where() {
     let l = r.expect("the filtered count of the cards the exile took lowers");
     assert!(shown(&l).contains("MovedWhere(0"), "{}", shown(&l));
 }
+
+/// "Exile all creatures" (effect result 0): a group of the battlefield's creatures.
+const EXILE_CREATURES: &str = r#"{"args":{"operation":{"args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"}"#;
+
+/// `Aggregate { Sum, property, objects: Transition { phase, result } }`: "their total power".
+fn total(property: &str, phase: &str, result: u32) -> String {
+    format!(
+        r#"{{"args":{{"aggregation":"Sum","objects":{{"args":{{"phase":"{phase}","result":{result}}},"kind":"Transition"}},"property":"{property}"}},"kind":"Aggregate"}}"#
+    )
+}
+
+/// "You gain life equal to" `amount`.
+fn gain_amount(amount: &str) -> String {
+    format!(
+        r#"{{"args":{{"operation":{{"args":{{"amount":{amount},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"kind":"GainLife"}},"result":4294967295}},"kind":"Effect"}}"#
+    )
+}
+
+/// CR 608.2c, 608.2h: "exile all creatures; you gain life equal to their total
+/// power / mana value" sums the property over the group the move made.
+#[test]
+fn a_group_total_over_a_move_lowers_to_the_moved_sum() {
+    for (prop, want) in [
+        ("Power", "Sum(Power, Moved(0))"),
+        ("ManaValue", "Sum(ManaValue, Moved(0))"),
+    ] {
+        let Some(r) = judge(&[EXILE_CREATURES, &gain_amount(&total(prop, "Before", 0))]) else {
+            return;
+        };
+        let l = r.expect("the group move and the total of what it moved lower");
+        assert!(shown(&l).contains(want), "{}", shown(&l));
+    }
+}
+
+/// The new object's characteristics (CR 400.7j) are not the last-known ones the
+/// set form captures: the "after" total keeps the refusal.
+#[test]
+fn a_group_total_in_the_after_phase_stays_refused() {
+    let Some(r) = judge(&[EXILE_CREATURES, &gain_amount(&total("Power", "After", 0))]) else {
+        return;
+    };
+    let why = r.expect_err("an after-phase property is the new object's");
+    assert!(why.iter().any(|w| w == "shape:this way source"), "{why:?}");
+}
