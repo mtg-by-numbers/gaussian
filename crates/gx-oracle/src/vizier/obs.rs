@@ -77,7 +77,7 @@ pub struct Obs {
     pub stage: Option<&'static str>,
     /// `(reason, per-player result)` once the match ended.
     pub ended: Option<(&'static str, Vec<&'static str>)>,
-    /// One result word per fixture action: `committed` or `pending`.
+    /// One result word per fixture action: `committed`, `suspended`, `cancelled`, `rejected` or `faulted`.
     pub actions: Vec<&'static str>,
 }
 

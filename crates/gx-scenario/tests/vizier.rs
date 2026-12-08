@@ -371,3 +371,29 @@ fn a_creature_type_word_answers_a_choice() {
         &["$elf.zone = B.graveyard", "$bear.zone = battlefield"],
     );
 }
+
+#[test]
+fn an_open_decision_reports_suspended() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        &format!("{}\n{}", bear("mine", "A"), bear("theirs", "B")),
+        "A attack [$mine] at B hold;\nA pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "turn.step = declare_blockers",
+            "priority.available = false",
+            "action[0].result = committed",
+            "action[1].result = committed",
+            "action[2].result = suspended",
+        ],
+    );
+    assert!(
+        !out.contains("= pending;"),
+        "observation must not report pending:\n{out}"
+    );
+}
