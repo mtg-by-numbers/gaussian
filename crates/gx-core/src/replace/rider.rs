@@ -65,6 +65,9 @@ pub(super) fn after<G: EmitStore + ?Sized>(
     if routine::form(e.routine) == routine::MADNESS {
         return madness(g, rows, at);
     }
+    if routine::form(e.routine) == routine::SHIELD_GAIN {
+        return shield_gain(g, ch, rows, at, e);
+    }
     if routine::form(e.routine) != routine::EXILE_RIDER {
         return Ok(());
     }
@@ -133,4 +136,61 @@ fn madness<G: EmitStore + ?Sized>(
         .with_b(u32::from(crate::marks::link::MADNESS));
     rows.insert_child(at, mark)?;
     rows.set_applied(at + 1, EMPTY)
+}
+
+/// After a `routine::SHIELD_GAIN` entry applied to row `at` (CR 615.5): the
+/// shield's controller gains life equal to the damage the shield has prevented
+/// from the event, as a `GainLife` row right after the `ShieldUse` the
+/// prevention staged, so it follows the prevention at once and is no trigger.
+/// A "next time" shield's further rows of its source add to that one use, so
+/// the gain row, which reads that use, follows its total. Nothing prevented
+/// (unpreventable damage, CR 615.12) gains nothing; a controller who has left
+/// the game gains none (CR 800.4b).
+fn shield_gain<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<(), ReplError> {
+    let Some(k) = rows
+        .rows()
+        .iter()
+        .position(|r| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield))
+    else {
+        return Ok(());
+    };
+    let used = rows.ev.get(k).map_or(0, |r| r.b);
+    let Some(seat) = controller_of(g, ch, e.source) else {
+        return Ok(());
+    };
+    // Engine point: the rider reads the whole event, not what was prevented.
+    let n = if gx_state::mutant::on("prevention-rider-skipped") {
+        0
+    } else if gx_state::mutant::on("prevention-rider-reads-event") {
+        used + rows
+            .ev
+            .get(at)
+            .filter(|r| r.event_kind() == Some(K::DamageDealt))
+            .map_or(0, |r| r.c())
+    } else {
+        used
+    };
+    if n == 0 || crate::exec::each::left(g, seat) {
+        return Ok(());
+    }
+    let next = k + 1;
+    let own = rows
+        .ev
+        .get(next)
+        .is_some_and(|r| r.event_kind() == Some(K::GainLife) && r.seat() == seat);
+    if own && next < rows.n {
+        if let Some(r) = rows.ev.get_mut(next) {
+            r.b = n;
+        }
+        return Ok(());
+    }
+    let batch = rows.ev.get(k).map_or(0, |r| r.batch);
+    rows.insert_child(k, Event::gain_life(batch, seat, n, 0))?;
+    rows.set_applied(k + 1, EMPTY)
 }
