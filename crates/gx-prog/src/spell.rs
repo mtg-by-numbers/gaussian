@@ -142,12 +142,20 @@ pub struct Spell<'a> {
     /// Its cost has `{X}`, announced at 601.2b (CR 107.3, 601.2f).
     pub x: bool,
     /// The amount divided among its targets at 601.2d (CR 601.2d); 0 for
-    /// none.
+    /// none. A value with [`DIVIDE_READ`] set names an amount read as the
+    /// spell is cast (see [`DIVIDE_MAX_POWER`]).
     pub divide: u16,
     /// The spell has gift: 601.2b may promise a gift to an opponent (CR
     /// 702.174a).
     pub gift: bool,
 }
+
+/// A [`Spell::divide`] with this bit set is not an amount: the amount divided
+/// is read as the spell is cast, and its other bits name what is read (CR 601.2d).
+pub const DIVIDE_READ: u16 = 0x8000;
+/// The amount divided is the greatest power among the creatures its caster
+/// controls (CR 208.1, 601.2d); its targets are "any number" up to that amount.
+pub const DIVIDE_MAX_POWER: u16 = DIVIDE_READ | 1;
 
 impl Spell<'_> {
     /// A spell with no cost and no effect: what an ability with no routine

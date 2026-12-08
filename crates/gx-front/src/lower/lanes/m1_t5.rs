@@ -4,6 +4,7 @@
 //! | Release shape | IR | CR |
 //! |---|---|---|
 //! | a spell with one target word, `count: UpTo(Constant K)` or `Between(1 or 0, Constant K)` with `2 <= K <= 8`, `distribute: Constant N` with `K <= N`, no chooser or constraint, whose every instruction is a `DealDamage` of `DistributedShare(0)` to `Targets(0)` | `K` targets (`TargetKind::UpTo`, the first plain for a minimum of 1), `Body::divided` = `Divided { total: N }`, and each instruction once per target `i` with `Targets(i)` and `Value::Share(i)` | 601.2d, 115.1, 120.2 |
+//! | the same spell whose `distribute` is not constant (an aggregate read as it is cast) and whose count is `UpTo(distribute)` or `AnyNumber` ("among any number of target creatures") | `MAX_READ` (4) optional targets, `Divided { up_to: total, total }` with the total's `Value`; the engine caps the chosen targets at the total read as the spell is cast | 601.2c, 601.2d, 115.1d |
 //! | `DistributedShare(i)` | `Value::Share(i)` | 601.2d |
 //!
 //! The controller divides `N` as the spell is put on the stack, at least 1 to
@@ -33,11 +34,19 @@ pub const HOOKS: Hooks = Hooks {
 /// The most targets of one divided word (the engine's most targets).
 const MAX: i64 = 8;
 
+/// The most targets of a word whose total is read as the spell is cast: each
+/// target keeps a register for its share beside its own (the routine has 8).
+const MAX_READ: i64 = 4;
+
 /// A divided word: its most targets, its total and whether one is required.
 struct Word {
     max: i64,
     total: i64,
     required: bool,
+    /// The release's `distribute` when the total is not a constant: "any
+    /// number of targets" among which a number read as the spell is cast is
+    /// divided (CR 601.2d).
+    dynamic: Option<Value>,
 }
 
 fn constant(v: &Value) -> Option<i64> {
@@ -59,6 +68,24 @@ fn word(a: &Value) -> Option<Word> {
         return None;
     };
     let c = t.get("count")?;
+    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+    let dist = t.get("distribute")?;
+    let Some(total) = constant(dist) else {
+        // A total read as the spell is cast: "any number of targets" is the
+        // count `AnyNumber`, or `UpTo` of that same number (CR 601.2d).
+        let any = c.str() == Some("AnyNumber") || c.get("UpTo") == Some(dist);
+        return (any
+            && !dist.is_null()
+            && t.get("slot")?.int() == Some(0)
+            && plain("chooser")
+            && plain("constraints"))
+        .then(|| Word {
+            max: MAX_READ,
+            total: 0,
+            required: false,
+            dynamic: Some(dist.clone()),
+        });
+    };
     let (min, max) = match c.get("UpTo") {
         Some(u) => (0, constant(u)?),
         None => {
@@ -66,8 +93,6 @@ fn word(a: &Value) -> Option<Word> {
             (constant(b.get("minimum")?)?, constant(b.get("maximum")?)?)
         }
     };
-    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
-    let total = constant(t.get("distribute")?)?;
     (t.get("slot")?.int() == Some(0)
         && plain("chooser")
         && plain("constraints")
@@ -78,6 +103,7 @@ fn word(a: &Value) -> Option<Word> {
             max,
             total,
             required: min == 1,
+            dynamic: None,
         })
 }
 
@@ -169,10 +195,17 @@ fn ability(a: &Value) -> Answer<Ability> {
             .map(|i| (i > 0 || !w.required).then_some(i as u8))
             .collect();
         super::m1_t4::mark(&mut b.targets, &places)?;
+        let (up_to, total) = match &w.dynamic {
+            Some(d) => {
+                let n = crate::lower::filter::number(d)?;
+                (n.clone(), n)
+            }
+            None => (Num::Fixed(w.max as i32), Num::Fixed(w.total as i32)),
+        };
         b.divided = Some(TargetForm::Divided {
             spec,
-            up_to: Num::Fixed(w.max as i32),
-            total: Num::Fixed(w.total as i32),
+            up_to,
+            total,
         });
         Ok(ab)
     }))
@@ -189,5 +222,8 @@ fn number(v: &Value) -> Answer<Num> {
 
 /// The word's count kind is lowered here, in a divided spell only.
 fn exempt(a: &Value, k: &str) -> bool {
-    k == "Count::Between" && word(a).is_some_and(|w| spread(a, &w).is_some())
+    let Some(w) = word(a).filter(|w| spread(a, w).is_some()) else {
+        return false;
+    };
+    k == "Count::Between" || (w.dynamic.is_some() && matches!(k, "Count::UpTo" | "Count::AnyNumber"))
 }
