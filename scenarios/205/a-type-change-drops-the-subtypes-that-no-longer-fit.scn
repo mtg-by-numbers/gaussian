@@ -1,0 +1,32 @@
+# CR 205.3d: when an effect sets an object's card types, the subtypes
+# that match none of its new types go. A creature with a creature type and an
+# artifact type, made an artifact only, keeps the artifact type and loses the
+# creature type.
+scenario a-type-change-drops-the-subtypes-that-no-longer-fit
+cites 205.3d
+source cr-rule 205.3d
+seats 2
+format duel
+tag layer subtype
+def "Gear Scout" artifact creature 2/2 subtype Equipment subtype Elf
+def "Stone Charm" enchantment set-type artifact your-creatures
+
+[setup]
+card p1 battlefield "Gear Scout" as @scout
+card p1 hand "Stone Charm" as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @scout Equipment
+subtype @scout Elf
+
+[actions]
+p1 op MOVE @charm battlefield
+
+[expect]
+subtype @scout Equipment
+not-subtype @scout Elf
+not-type @scout creature
