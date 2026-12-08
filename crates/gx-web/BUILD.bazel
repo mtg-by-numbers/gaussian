@@ -54,6 +54,7 @@ gx_tests(
         "art",
         "web_book",
         "web_bounds",
+        "web_census",
         "web_cmdr",
         "web_doors",
         "web_game",
@@ -68,6 +69,7 @@ gx_tests(
     # rest build their cards by hand.
     census_data = [
         "art",
+        "web_census",
         "web_cmdr",
         "web_doors",
         "web_game",
