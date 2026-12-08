@@ -15,7 +15,7 @@
 //! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
 //! | `Sum(p, Moved(i))` after effect `i`, one player's sacrifice of one ("that creature's toughness") | between its `CHOOSE_OBJ` and `MOVE_SET`: `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `GET rA, rO, #p`; `NEXT` (at most one member); the read is `rA`, the creature as it last existed on the battlefield | 608.2c, 608.2h |
 //! | `Destroy(set)` effect `i` that a later `Count(Moved(i))` reads | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ r, #f, #end`; `SET_ADD sN, r, #0`; `NEXT`; `MOVE_SET sN, #3, #1` (indestructible members are spared, a member a replacement sent elsewhere is dropped); every other `Destroy` keeps its batch loop | 701.8a, 614.1a |
-//! | `Move(set, d)` effect `i` that a later `Moved(i)` read names, `d` any zone but the battlefield and a shuffle | the destroy's set form, the properties read captured as for a sacrifice, then `MOVE_SET sN, #<zone>, #<cause>` (`dest::set_zone`); every other `Move` keeps its per-object ops | 608.2c, 608.2h, 614.1a |
+//! | `Move(set, d)` effect `i` that a later `Moved(i)` read names, `d` any zone but the battlefield and a shuffle | the destroy's set form, the properties read captured as for a sacrifice (a move of a group adds each member's read: `GET rV, rO, #p`; `ADD rA, rA, rV`), then `MOVE_SET sN, #<zone>, #<cause>` (`dest::set_zone`); every other `Move` keeps its per-object ops | 608.2c, 608.2h, 614.1a |
 //!
 //! `Moved` anywhere but a count or that property read, a count of a move that left no set register (a
 //! sacrifice of every permanent, a move in a nested body, an unrecorded index), one
@@ -175,12 +175,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     // Scenario mutant: the read after the move, of a creature no longer there.
     let late = crate::toggle::on("sacrificed-read-after-move");
     if one && !late {
-        capture(set_reg, t)?;
+        capture(set_reg, false, t)?;
     }
     t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
     record_this_way(t);
     if one && late {
-        capture(set_reg, t)?;
+        capture(set_reg, false, t)?;
     }
     Ok(())
 }
@@ -480,10 +480,7 @@ pub(super) fn move_this_way(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let at = t.this_way.at;
-    let reads = t.this_way.props.iter().any(|(k, _)| *k == at);
-    // The capture holds one member; a read of several refuses by name.
-    if t.batched || (reads && !matches!(s, ObjSet::One(_))) {
+    if t.batched {
         return Err(THIS_WAY.into());
     }
     let (zone, cause) = super::dest::set_zone(d)?;
@@ -498,7 +495,7 @@ pub(super) fn move_this_way(
     let mark = t.next;
     each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
     t.next = mark;
-    capture(reg, t)?;
+    capture(reg, !matches!(s, ObjSet::One(_)), t)?;
     t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
     record_this_way(t);
     Ok(())
@@ -574,8 +571,9 @@ fn prop_code(p: Prop) -> u8 {
 
 /// Reads each property a later instruction reads of the objects chosen into
 /// set register `s`, before they move: the sum over its members as they last
-/// existed on the battlefield (CR 608.2h).
-fn capture(s: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// existed on the battlefield (CR 608.2h). `many`: the set can hold several
+/// members, so each read adds into its register.
+fn capture(s: u8, many: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
     let at = t.this_way.at;
     let wanted: Vec<Prop> = t
         .this_way
@@ -587,9 +585,10 @@ fn capture(s: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     if wanted.is_empty() {
         return Ok(());
     }
-    // One loop register, and one register per property read. The set holds at
-    // most one member (one player, one pick), so the read is a plain `GET`
-    // with no sum; an empty set leaves 0.
+    // One loop register, and one register per property read. A set of at most
+    // one member (one player, one pick) reads with a plain `GET`; one of
+    // several adds each member's read into the register through a scratch
+    // one. An empty set leaves 0.
     let o = t.reg()?;
     let regs = wanted
         .iter()
@@ -600,8 +599,14 @@ fn capture(s: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     }
     let head = t.pc();
     t.lines.push(String::new());
+    let tmp = if many { Some(t.reg()?) } else { None };
     for (p, d) in wanted.iter().zip(&regs) {
-        t.lines.push(format!("GET r{d}, r{o}, #{}", prop_code(*p)));
+        if let Some(v) = tmp {
+            t.lines.push(format!("GET r{v}, r{o}, #{}", prop_code(*p)));
+            t.lines.push(format!("ADD r{d}, r{d}, r{v}"));
+        } else {
+            t.lines.push(format!("GET r{d}, r{o}, #{}", prop_code(*p)));
+        }
         t.this_way.captured.push((at, *p, *d));
     }
     t.lines.push(format!("NEXT #{head}"));

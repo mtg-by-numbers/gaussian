@@ -299,17 +299,35 @@ fn an_unread_move_is_unchanged_and_a_shuffle_refuses() {
     }
 }
 
-/// Several moved objects make several members: a property of them refuses.
+/// CR 608.2c, 608.2h: "exile all creatures; you gain life equal to their total
+/// power" sums the power of every member as it last existed, before the move.
 #[test]
-fn a_property_of_a_moved_group_refuses() {
-    let e = compile(vec![
+fn a_property_of_a_moved_group_is_summed_before_the_move() {
+    let got = compile(vec![
         Effect::Move(
             creatures(Filter::Type(CardType::Creature)),
             Destination::Exile,
         ),
         gain_equal(Prop::Power, 0),
-    ]);
-    assert_eq!(e.expect_err("refuses"), "compile:this way set");
+    ])
+    .expect("compiles");
+    let kinds = codes(&got);
+    let add = assemble_text("ADD r2, r2, r3").expect("assembles")[0].code();
+    let mv = kinds.iter().position(|&k| k == 0x56).expect("a MOVE_SET");
+    let at = kinds.iter().position(|&k| k == add).expect("an ADD");
+    assert!(at < mv, "the sum is made before the move: {}", text(&got));
+}
+
+/// A single target still reads with a plain `GET` and no sum.
+#[test]
+fn a_single_moved_object_takes_no_sum() {
+    let got = targeted(vec![
+        move_target(Destination::Exile),
+        gain_equal(Prop::Power, 0),
+    ])
+    .expect("compiles");
+    let add = assemble_text("ADD r2, r2, r3").expect("assembles")[0].code();
+    assert!(!codes(&got).contains(&add), "{}", text(&got));
 }
 
 /// Several choosers make several members, which "that creature" does not
