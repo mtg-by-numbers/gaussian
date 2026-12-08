@@ -1,0 +1,25 @@
+# A player may count the cards in any library (CR 401.3). A stand-in spell
+# counts the cards in every library and its controller gains that much life:
+# p1's three cards and p2's five make eight, not p1's three alone.
+scenario a-library-count-reads-every-seats-library
+cites 401.3
+source cr-rule 401.3
+seats 2
+format duel
+tag zone count
+def "Census Verse" instant cost {0} filter "in-library" does "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET"
+
+[setup]
+card p1 hand "Census Verse" as @verse
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse
+p1 pass
+p2 pass
+
+[expect]
+life p1 28
