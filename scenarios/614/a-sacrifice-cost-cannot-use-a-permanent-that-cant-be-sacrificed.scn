@@ -1,0 +1,28 @@
+# "If an event can't happen, a player can't choose to pay a cost that
+# includes that event" (CR 614.17b). "Sacrifice this" is a cost that includes
+# a sacrifice; under "permanents can't be sacrificed" it cannot be paid, so
+# the ability is not offered; once the effect is gone it is.
+scenario a-sacrifice-cost-cannot-use-a-permanent-that-cant-be-sacrificed
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag activate cost sacrifice replace
+def "Brittle Idol" artifact activated {0} "GAIN_LIFE ctx.controller, #2; RET" cost sacrifice this
+
+[setup]
+card p2 battlefield "Stub Cant Sacrifice" as @guard
+card p1 battlefield "Brittle Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @idol
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @idol

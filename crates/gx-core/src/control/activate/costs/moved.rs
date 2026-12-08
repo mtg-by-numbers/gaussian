@@ -7,13 +7,15 @@
 
 use gx_prog::spell::{Ability, leg};
 use gx_prog::spell_legs;
-use gx_state::event::Event;
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
+use gx_view::derive::ViewId;
+
 use super::emit;
 
 /// Whether a cost of `ab` takes its own source away as it is paid: sacrificed
@@ -58,6 +60,30 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         &Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), cause),
     )
     .map(|_| ())
+}
+
+/// The sacrifice of the object `obj` as a `ZoneMove`; the graveyard it names
+/// stands for the owner's, since a replacement reads only the zone class.
+const fn sacrifice_event(batch: u16, obj: u32) -> Event {
+    Event::zone_move(
+        batch,
+        obj,
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Sacrifice,
+    )
+}
+
+/// Whether the source in `slot` may be sacrificed as "this": a
+/// `class::CANT` replacement that drops the sacrifice makes the cost
+/// unpayable (CR 614.17b, 614.17c). A view that cannot be pulled proves no
+/// prohibition.
+pub(super) fn sacrifice_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    !(cx.pull(ViewId::Chars).is_ok()
+        && super::tap::cant_event(cx, usize::from(slot), EventKind::ZoneMove, sacrifice_event)
+        && !gx_state::mutant::on("cant-sacrifice-cost-payable"))
 }
 
 /// CR 701.21a: the object moves to its owner's graveyard, cause sacrifice.
