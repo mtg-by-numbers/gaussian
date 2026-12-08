@@ -180,7 +180,7 @@ jobs:
           persist-credentials: false
       - name: valgrind
         run: |
-          command -v valgrind >/dev/null || { sudo -n apt-get update -q && sudo -n apt-get install -y -q valgrind; }
+          command -v valgrind >/dev/null || { echo "::error title=valgrind missing::the runner image must carry valgrind (runners have no sudo): re-bake the image"; exit 1; }
           valgrind --version
       - name: card data
         run: tools/cards/fetch.sh
