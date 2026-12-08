@@ -1,0 +1,29 @@
+# A cost that discards a creature card at random cannot be paid from a hand
+# with no creature card in it: the ability is not offered (CR 602.2b, 118.3,
+# 701.9b), though the hand holds a card.
+scenario a-filtered-discard-at-random-needs-a-passing-card
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost multiplayer
+def "Picky Engine" artifact activated {1} "GAIN_LIFE ctx.controller, #2; RET" cost discard-random 1 "creature"
+def "Spare Rock" artifact
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Picky Engine" as @engine
+card p1 hand "Spare Rock" as @rock
+mana p1 {1}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @engine

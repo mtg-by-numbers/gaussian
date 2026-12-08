@@ -52,6 +52,10 @@ group! {
     /// source became finds nothing to pay with (CR 400.7, 406.2 broken).
     /// Engine point `cost-source-card-unread`.
     CostSourceCardUnread,
+    /// A cost's discard at random of a filtered kind picks any card in hand
+    /// (CR 701.9b, 602.2b broken). Engine point
+    /// `random-discard-filter-ignored`.
+    RandomDiscardFilterIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -61,6 +65,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::YardReturnToExile, "yard-return-to-exile"),
     (M::CostSourceUnread, "cost-source-unread"),
     (M::CostSourceCardUnread, "cost-source-card-unread"),
+    (M::RandomDiscardFilterIgnored, "random-discard-filter-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -121,6 +126,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::CostSourceCardUnread,
     &["406.2"],
     &["exiling-the-card-the-source-became-pays-a-trigger-cost"],
+), (
+    M::RandomDiscardFilterIgnored,
+    &["602.2b"],
+    &["a-filtered-discard-at-random-needs-a-passing-card"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -133,6 +142,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::YardReturnToExile, "gx-core::control::activate::costs"),
     (M::CostSourceUnread, "gx-core::control::activate::costs"),
     (M::CostSourceCardUnread, "gx-core::control::activate::costs"),
+    (
+        M::RandomDiscardFilterIgnored,
+        "gx-core::control::activate::costs::random",
+    ),
 ];
 
 /// The snapshot and hook plan of this group's wrong engines: each changes a

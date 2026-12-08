@@ -54,15 +54,19 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             let n = count(c, "a sacrifice count")?;
             LegWord::Sacrifice(n, filter_words(line, &c.string("a filter")?)?)
         }
-        "discard" => {
+        w @ ("discard" | "discard-random") => {
+            let random = w == "discard-random";
             let n = count(c, "a discard count")?;
             let f = match c.toks.get(c.i) {
                 Some(Tok::Str(_)) => filter_words(line, &c.string("a filter")?)?,
                 _ => FilterWords::default(),
             };
-            LegWord::Discard(n, f)
+            if random {
+                LegWord::DiscardRandom(n, f)
+            } else {
+                LegWord::Discard(n, f)
+            }
         }
-        "discard-random" => LegWord::DiscardRandom(count(c, "a discard count")?),
         // CR 602.2b: N untapped permanents, one `Choose` decision each.
         "tap" => {
             let n = count(c, "a tap count")?;

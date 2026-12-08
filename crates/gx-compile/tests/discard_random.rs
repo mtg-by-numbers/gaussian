@@ -50,12 +50,13 @@ fn a_random_discard_compiles_to_its_leg() {
     assert_eq!(legs, vec![(leg::DISCARD_RANDOM, 2)]);
 }
 
-/// A random discard of only some cards is not built: it still refuses.
+/// CR 701.9b: a random discard of only some cards is the same leg with the
+/// filter, so the engine picks among the passing cards.
 #[test]
-fn a_filtered_random_discard_still_refuses() {
+fn a_filtered_random_discard_compiles_with_its_filter() {
     let c = with_discard(Filter::Type(CardType::Creature));
-    assert_eq!(
-        compile(&c, &Subtypes::default()).unwrap_err(),
-        "engine:cost discard at random"
-    );
+    let row = compile(&c, &Subtypes::default()).expect("compiles");
+    let l = row.abilities[0].legs[0];
+    assert_eq!((l.kind, l.n), (leg::DISCARD_RANDOM, 2));
+    assert_ne!(l.filter, gx_prog::filter::Filter::ANY);
 }

@@ -1,0 +1,44 @@
+# A cost that discards a creature card at random (CR 602.2b, 118.3, 701.9b):
+# the engine picks only among the hand's creature cards, so with a creature
+# card and an artifact card in hand it is the creature card that goes, with no
+# decision posed; once the hand holds no creature card the cost cannot be paid
+# and the ability is not offered.
+scenario a-filtered-discard-at-random-picks-among-passing-cards
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost multiplayer
+def "Picky Engine" artifact activated {1} "GAIN_LIFE ctx.controller, #2; RET" cost discard-random 1 "creature"
+def "Spare Rock" artifact
+def "Marsh Vole" creature 2/2
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Picky Engine" as @engine
+card p1 hand "Marsh Vole" as @vole
+card p1 hand "Spare Rock" as @rock
+mana p1 {1}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+tape pick 1 0
+
+# Case 0: the creature card is the only card that passes, so it is discarded.
+[actions]
+p1 activate @engine
+
+[expect]
+decision p1 priority
+zone @vole graveyard
+zone @rock hand
+
+# Case 1: no creature card is left in hand, so the cost cannot be paid.
+[expect]
+not-offered activate @engine
