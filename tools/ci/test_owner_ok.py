@@ -56,6 +56,14 @@ class Hub:
         raise owner_ok.ApiError("gh api %s: no such read in the fixture" % path)
 
 
+def call(argv, env, api):
+    """(exit status, output) of main over any fake API."""
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = owner_ok.main(argv, env, api)
+    return rc, buf.getvalue()
+
+
 def run(name, *argv, env=None):
     """(exit status, output) of the check over one fixture, as the gate runs it."""
     buf = io.StringIO()
@@ -66,7 +74,7 @@ def run(name, *argv, env=None):
 
 class Decision(unittest.TestCase):
     """The five answers the gate needs: an unlabelled non-protected diff and a labelled protected diff pass,
-    the pins bot passes, a protected diff without the label fails, and an API error fails nothing."""
+    the pins bot passes, a protected diff without the label fails, and an API error fails (closed)."""
 
     def test_a_labelled_pull_request_with_a_protected_path_passes(self):
         rc, out = run("labelled.json", "--pr", "1514")
@@ -131,24 +139,59 @@ class Decision(unittest.TestCase):
                                      "repos/o/r/pulls/1514/files?per_page=100", "repos/o/r/pulls/1517",
                                      "repos/o/r/pulls/1517/files?per_page=100"])
 
-    def test_an_api_error_passes_with_its_reason_and_stalls_nothing(self):
-        """The required `gate` status carries every pull request and every group: a GitHub error must not
-        fail it. It warns with the reason, and says it passed on a warning."""
+    def test_an_api_error_fails_closed_with_its_reason(self):
+        """Fail closed (tracker A2): a GitHub error is a FAIL that names the reason, never a pass."""
         rc, out = run("api-error.json", "--event", "merge_group", "--base", "b0a1", "--head", "h0a1")
-        self.assertEqual(rc, 0, out)
-        self.assertIn("owner-ok: WARN gh api repos/o/r/pulls/1516/files?per_page=100: HTTP 502 Bad Gateway", out)
-        self.assertIn("owner-ok: PASS with a warning", out)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("owner-ok: FAIL api error: gh api repos/o/r/pulls/1516/files?per_page=100: HTTP 502 Bad Gateway",
+                      out)
+        self.assertIn("gate: FAIL owner-ok (api error: gh api repos/o/r/pulls/1516/files?per_page=100: "
+                      "HTTP 502 Bad Gateway)", out)
         self.assertNotIn("owner-ok: ok", out)
+        self.assertNotIn("PASS", out)
 
-    def test_an_answer_that_is_not_json_passes_as_an_api_error(self):
+    def test_an_api_error_on_a_pull_request_fails(self):
+        def api(path):
+            raise owner_ok.ApiError("gh api %s: HTTP 502 Bad Gateway" % path)
+
+        rc, out = call(["--pr", "1517"], {"GITHUB_REPOSITORY": REPO}, api)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("gate: FAIL owner-ok (api error: gh api repos/o/r/pulls/1517: HTTP 502 Bad Gateway)", out)
+
+    def test_an_answer_that_is_not_json_fails(self):
         def api(path):
             raise owner_ok.ApiError("gh api %s: unreadable answer (Expecting value)" % path)
 
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            rc = owner_ok.main(["--pr", "1517"], {"GITHUB_REPOSITORY": REPO}, api)
-        self.assertEqual(rc, 0)
-        self.assertIn("owner-ok: WARN", buf.getvalue())
+        rc, out = call(["--pr", "1517"], {"GITHUB_REPOSITORY": REPO}, api)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("gate: FAIL owner-ok (api error: gh api repos/o/r/pulls/1517: unreadable answer", out)
+
+    def test_an_answer_of_the_wrong_shape_fails_as_an_api_error(self):
+        """JSON that parses but is not a pull request's files (a list of strings, a page with no filename)."""
+        for files in ([["just-a-string"]], [[{"name": "no filename key"}]], [{"message": "rate limited"}]):
+            def api(path, files=files):
+                if path.endswith("/files?per_page=100"):
+                    return files
+                return [{"head": {"ref": "x"}, "user": {"login": "a", "type": "User"}, "labels": []}]
+
+            with self.subTest(files=files):
+                rc, out = call(["--pr", "1517"], {"GITHUB_REPOSITORY": REPO}, api)
+                self.assertEqual(rc, 1, out)
+                self.assertIn("gate: FAIL owner-ok (api error: pull request #1517: unreadable answer", out)
+
+    def test_a_group_compare_of_the_wrong_shape_fails_as_an_api_error(self):
+        rc, out = call(["--event", "merge_group", "--base", "b0a1", "--head", "h0a1"], {"GITHUB_REPOSITORY": REPO},
+                       lambda path: ["not a page"])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("gate: FAIL owner-ok (api error: compare b0a1...h0a1: unreadable answer", out)
+
+    def test_a_missing_token_in_actions_fails_before_any_read(self):
+        env = {"GITHUB_REPOSITORY": REPO, "GITHUB_ACTIONS": "true"}
+        rc, out = call(["--pr", "1517"], env, lambda path: self.fail("no read without a token"))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("gate: FAIL owner-ok (api error: no GH_TOKEN or GITHUB_TOKEN in the step's environment)", out)
+        rc, out = run("labelled.json", "--pr", "1514", env={**env, "GH_TOKEN": "t"})
+        self.assertEqual(rc, 0, out)
 
     def test_a_group_commit_that_names_no_pull_request_is_an_error(self):
         def api(path):
@@ -267,14 +310,14 @@ def agents_md():
 
 
 class Script(unittest.TestCase):
-    """The script as the gate runs it: a `gh` that fails warns and passes; nothing to check fails."""
+    """The script as the gate runs it: a `gh` that fails, is missing or prints junk fails the step."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = tmp.name
 
-    def check(self, *args, body="exit 0"):
+    def check(self, *args, body="exit 0", actions=False):
         gh = os.path.join(self.tmp, "gh")
         with open(gh, "w", encoding="utf-8") as fh:
             fh.write("#!/bin/sh\n%s\n" % body)
@@ -282,18 +325,35 @@ class Script(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "GH_", "GX_"))}
         env["PATH"] = self.tmp + os.pathsep + env["PATH"]
         env["GITHUB_REPOSITORY"] = REPO
+        if actions:
+            env["GITHUB_ACTIONS"] = "true"
         return subprocess.run([sys.executable, os.path.join(HERE, "owner_ok.py"), *args],
                               cwd=ROOT, env=env, capture_output=True, text=True)
 
-    def test_a_failing_gh_passes_with_its_reason(self):
+    def test_a_failing_gh_fails_with_its_reason(self):
         p = self.check("--pr", "1517", body="echo 'gh: Not Found (HTTP 404)' >&2; exit 1")
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertIn("owner-ok: WARN gh api repos/o/r/pulls/1517: gh: Not Found (HTTP 404)", p.stdout)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("gate: FAIL owner-ok (api error: gh api repos/o/r/pulls/1517: gh: Not Found (HTTP 404))", p.stdout)
 
-    def test_a_missing_gh_passes_with_its_reason(self):
+    def test_a_missing_gh_fails_with_its_reason(self):
         p = self.check("--pr", "1517", body='rm -f "$0"; exit 127')
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertIn("owner-ok: WARN gh api", p.stdout)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("gate: FAIL owner-ok (api error: gh api", p.stdout)
+
+    def test_a_gh_that_prints_junk_fails(self):
+        p = self.check("--pr", "1517", body="echo '<html>502</html>'")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("gate: FAIL owner-ok (api error: gh api repos/o/r/pulls/1517: unreadable answer", p.stdout)
+
+    def test_a_gh_without_a_login_fails(self):
+        p = self.check("--pr", "1517", body="echo 'To get started with GitHub CLI, please run:  gh auth login' >&2; exit 4")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("gate: FAIL owner-ok (api error: gh api repos/o/r/pulls/1517: To get started", p.stdout)
+
+    def test_actions_without_a_token_fails(self):
+        p = self.check("--pr", "1517", body="echo 'should not be called' >&2; exit 1", actions=True)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("gate: FAIL owner-ok (api error: no GH_TOKEN or GITHUB_TOKEN", p.stdout)
 
     def test_no_event_and_no_pull_request_skips(self):
         p = self.check()
