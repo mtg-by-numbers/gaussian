@@ -324,7 +324,10 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
         const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
         if k & TARGET_KW != 0 {
-            if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != lc) {
+            // Engine point (CR 115.7a): a changed target may be a shroud object.
+            let shroud =
+                k & chars::kw::SHROUD != 0 && !gx_state::mutant::on("retarget-offers-shroud");
+            if shroud || (k & chars::kw::HEXPROOF != 0 && by != lc) {
                 return Ok(0);
             }
             // CR 702.11d: only objects an opponent controls (engine point
