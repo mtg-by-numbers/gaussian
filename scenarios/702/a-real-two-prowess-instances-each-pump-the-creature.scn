@@ -1,0 +1,51 @@
+# CR 702.108b: "If a creature has multiple instances of prowess, each triggers
+# separately." The real creature printed with two instances of prowess (Oracle
+# id 873fa095-5662-407a-bd24-9a1c4712a428, a 4/6 flyer) is on the battlefield as its
+# controller casts a noncreature spell: two triggers each give it +1/+1, so it
+# is 6/8 and not 5/7. Four seats.
+scenario a-real-two-prowess-instances-each-pump-the-creature
+cites 702.108b
+source cr-rule 702.108b
+seats 4
+format commander
+tag keyword trigger cast oracle multiplayer
+def "Twin Adept" oracle 873fa095-5662-407a-bd24-9a1c4712a428
+def "Quiet Charm" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+
+[setup]
+card p1 battlefield "Twin Adept" as @adept
+card p1 hand "Quiet Charm" as @charm
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @charm
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @charm graveyard
+power @adept 6
+toughness @adept 8

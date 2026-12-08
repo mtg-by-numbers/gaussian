@@ -92,9 +92,12 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         {
             return Err(shape("two spell abilities"));
         }
-        // CR 702.85c: each cascade instance triggers separately.
+        // CR 702.85c, 702.108b: each cascade or prowess instance triggers
+        // separately.
         Ability::Triggered { .. }
-            if crate::toggle::on("cascade-instances-merged") && card.abilities.contains(&ab) =>
+            if (crate::toggle::on("cascade-instances-merged")
+                || crate::toggle::on("prowess-instances-merged"))
+                && card.abilities.contains(&ab) =>
         {
             return Ok(());
         }
