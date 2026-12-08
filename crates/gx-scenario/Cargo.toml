@@ -26,6 +26,11 @@ gx-oracle = { path = "../gx-oracle" }
 name = "gx-ledger"
 path = "bin/ledger.rs"
 
+# The compliance-corpus adapter (docs/compliance.md).
+[[bin]]
+name = "gx-vizier"
+path = "bin/vizier.rs"
+
 # Reads the repo's scenarios, rule maps and CR ids (Bazel declares them as data).
 [[test]]
 name = "corpus"

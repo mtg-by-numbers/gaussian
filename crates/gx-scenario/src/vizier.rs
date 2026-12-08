@@ -20,6 +20,18 @@ use gx_oracle::vizier::{Code, Refusal};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+/// The `capabilities` line: the corpus pin's release names
+/// ([`gx_oracle::vizier::CORPUS_RULES`],
+/// [`gx_oracle::vizier::CORPUS_ORACLE`]) unless
+/// `GX_VIZIER_RULES` or `GX_VIZIER_ORACLE` overrides them.
+pub fn capabilities() -> String {
+    let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
+    gx_oracle::vizier::capabilities(
+        &env("GX_VIZIER_RULES", gx_oracle::vizier::CORPUS_RULES),
+        &env("GX_VIZIER_ORACLE", gx_oracle::vizier::CORPUS_ORACLE),
+    )
+}
+
 /// Runs one case: its observation text, or why there is none.
 pub fn run(src: &str) -> Result<String, Refusal> {
     let case = case::read(src)?;
