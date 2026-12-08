@@ -71,7 +71,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SpellEffectsDropped,
         &["400.7a", "112.4"],
-        &["an-effect-on-a-creature-spell-carries-to-the-permanent"],
+        &[
+            "an-effect-on-a-creature-spell-carries-to-the-permanent",
+            "a-control-effect-on-a-creature-spell-carries-to-the-permanent",
+        ],
     ),
     (
         M::ReboundIgnoresCastZone,

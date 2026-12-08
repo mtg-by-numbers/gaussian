@@ -1,0 +1,42 @@
+# "Effects from spells or abilities that change the characteristics or
+# controller of a permanent spell on the stack continue to apply to the
+# permanent that spell becomes" (CR 400.7a, 112.4). The controller half: p1's
+# creature spell is given to p2 until end of turn while it is on the stack, so
+# the permanent it becomes enters under p2's control.
+scenario a-control-effect-on-a-creature-spell-carries-to-the-permanent
+cites 400.7a 112.4
+source cr-rule 400.7a
+seats 2
+format duel
+tag effect stack zone control
+def "Field Hound" creature 2/2 cost {1}
+def "Borrowed Will" instant cost {U} target spell effect control target eot
+
+[setup]
+card p1 hand "Field Hound" as @hound
+card p2 hand "Borrowed Will" as @will
+mana p1 {C}
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hound
+p1 pass
+p2 cast @will target @hound
+p2 pass
+p1 pass
+
+[expect]
+zone @will graveyard
+zone @hound stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @hound battlefield
+controller @hound p2
