@@ -12,6 +12,9 @@ group! {
     /// A cost whose life payment is a loss that can't happen is still
     /// payable: the ability is offered (CR 614.17b).
     CantLoseCostPayable,
+    /// A cost whose tap is one that can't happen still pays with the
+    /// permanent: it is a candidate for the tap cost (CR 614.17b).
+    CantTapCostPayable,
     /// A "can't" effect is not read for a permanent entering the
     /// battlefield: a creature card enters under "permanents can't enter"
     /// (CR 614.17d).
@@ -40,6 +43,7 @@ group! {
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CantLoseCostPayable, "cant-lose-cost-payable"),
+    (M::CantTapCostPayable, "cant-tap-cost-payable"),
     (M::CantEnterIgnored, "cant-enter-ignored"),
     (M::PreventAmountWhole, "prevent-amount-whole"),
     (M::ContainedLossOffered, "contained-loss-offered"),
@@ -59,6 +63,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CantLoseCostPayable,
         &["614.17b"],
         &["a-cost-that-includes-an-event-that-cant-happen-cannot-be-paid"],
+    ),
+    (
+        M::CantTapCostPayable,
+        &["614.17b"],
+        &["a-tap-cost-cannot-use-a-permanent-that-cant-become-tapped"],
     ),
     (
         M::CantEnterIgnored,
@@ -103,6 +112,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CantLoseCostPayable, "gx-core::control::pay"),
+    (M::CantTapCostPayable, "gx-core::control::activate::costs"),
     (M::CantEnterIgnored, "gx-core::replace::qual"),
     (M::PreventAmountWhole, "gx-core::replace"),
     (M::ContainedLossOffered, "gx-core::replace"),

@@ -136,7 +136,9 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 101.2, 614.17c: a replacement that keeps the permanent untapped makes
     // the tap the cost would pay no tap at all, so it is no candidate and adds
     // no power, as `cast::convoke` decides for its own taps.
-    if tap::taps(l.kind) && tap::cant_tap(cx, si) {
+    // Engine point (CR 614.17b): a cost holding a tap that can't happen is payable.
+    if tap::taps(l.kind) && tap::cant_tap(cx, si) && !gx_state::mutant::on("cant-tap-cost-payable")
+    {
         return false;
     }
     let v = cx.d.view();
