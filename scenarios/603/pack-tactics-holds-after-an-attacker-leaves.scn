@@ -1,0 +1,90 @@
+# CR 603.4, 508.4: a real creature (Oracle id
+# 058062c7-071b-4b14-903d-ae8d2876b37f, 0/1) with an intervening "if you
+# attacked with creatures with total power 6 or greater this combat". p1
+# declares Pack Runner (0/1), Small Hound (2/2) and Big Hound (4/4) as
+# attackers (declared total power 6). While the trigger is on the stack, p2
+# destroys Big Hound so the remaining attacking power is only 2. Because the
+# condition names the past fact of this combat's declaration (CR 603.4, 508.4),
+# the trigger still resolves and p1 puts Hand Drake onto the battlefield tapped
+# and attacking p2. On p1's next combat, Pack Runner attacks alone (power 0),
+# so the intervening "if" is false and the ability does not trigger at all.
+scenario pack-tactics-holds-after-an-attacker-leaves
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag combat attack trigger oracle
+def "Pack Runner" oracle 058062c7-071b-4b14-903d-ae8d2876b37f
+def "Big Hound" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Small Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hand Drake" oracle 0bf1f2c1-2148-4302-a6e7-d509a005a85f
+def "Hound Bane" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Pack Runner" as @runner
+card p1 battlefield "Small Hound" as @small
+card p1 battlefield "Big Hound" as @big
+card p1 hand "Hand Drake" as @drake
+card p2 hand "Hound Bane" as @bane
+card p2 battlefield "Dark Fen" as @fen1
+card p2 battlefield "Dark Fen" as @fen2
+card p2 battlefield "Dark Fen" as @fen3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 attack @small p2
+p1 attack @big p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 activate @fen1
+p2 activate @fen2
+p2 activate @fen3
+p2 cast @bane target @big
+p2 pass
+p1 pass
+
+[expect]
+zone @big graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @drake
+
+[actions]
+p1 choose @drake
+
+[expect]
+zone @drake battlefield
+tapped @drake
+attacking @drake
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 14
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 attack done
+
+[expect]
+events TriggerPend 1
+decision p1 priority attackers
