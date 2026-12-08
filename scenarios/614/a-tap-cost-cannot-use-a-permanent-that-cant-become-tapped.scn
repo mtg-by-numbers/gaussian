@@ -1,0 +1,30 @@
+# "If an event can't happen, a player can't choose to pay a cost that
+# includes that event" (CR 614.17b). "Tap an untapped creature you control" as
+# a cost is a tap; under "permanents can't become tapped" the only creature
+# cannot pay it, so the ability is not offered; once the effect is gone it is.
+scenario a-tap-cost-cannot-use-a-permanent-that-cant-become-tapped
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag activate cost tap replace
+def "Tap Engine" artifact activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost tap 1 "creature"
+def "Stout Mule" creature cost {3} 2/5
+
+[setup]
+card p2 battlefield "Stub Cant Tap" as @guard
+card p1 battlefield "Tap Engine" as @engine
+card p1 battlefield "Stout Mule" as @mule
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @engine
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @engine
