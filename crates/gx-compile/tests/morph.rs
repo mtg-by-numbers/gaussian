@@ -167,3 +167,36 @@ fn morph_flex_pip_compiles_to_legs_and_duplicate_refuses() {
     );
     assert_eq!(compile(&c_both, &st).unwrap_err(), "engine:morph variant");
 }
+
+/// CR 107.4e, 107.4f, 602.2b, 702.170a, 702.62a: a hybrid or Phyrexian symbol
+/// in a plot or suspend cost compiles into `FLEX_PIP` legs in printed order
+/// (the fixed pips stay in `mech`), as a disguise cost's does; a foretell cost
+/// with one still refuses.
+#[test]
+fn plot_and_suspend_flex_pips_compile_to_legs() {
+    use gx_prog::spell::{FlexPip as Pip, leg};
+    let st = Subtypes::default();
+    let mut hybrid = mana([0; 6], 1);
+    assert!(hybrid.flex.push(FlexPip::Hybrid(Colour::R, Colour::W)));
+    assert!(hybrid.flex.push(FlexPip::Phyrexian(Colour::B)));
+    let want = [Pip::hybrid(3, 0), Pip::phyrexian(2)].map(|f| (leg::FLEX_PIP, f.pack()));
+    let one = |kw| creature(mana([0; 6], 2), vec![Ability::Keyword(kw)]);
+
+    let plot = compile(&one(Keyword::Plot(hybrid)), &st).expect("a hybrid plot cost compiles");
+    assert_eq!(plot.mech.plot, Some([0, 0, 0, 0, 0, 0, 0, 1]));
+    let packed: Vec<_> = plot.plot_legs.iter().map(|l| (l.kind, l.n)).collect();
+    assert_eq!(packed, want);
+
+    let sus = compile(&one(Keyword::Suspend(3, hybrid)), &st).expect("a hybrid suspend compiles");
+    assert_eq!(sus.mech.suspend, Some((3, [0, 0, 0, 0, 0, 0, 0, 1])));
+    let packed: Vec<_> = sus.suspend_legs.iter().map(|l| (l.kind, l.n)).collect();
+    assert_eq!(packed, want);
+
+    let plain = compile(&one(Keyword::Plot(mana([0; 6], 2))), &st).expect("plain plot compiles");
+    assert!(plain.plot_legs.is_empty() && plain.suspend_legs.is_empty());
+
+    assert_eq!(
+        compile(&one(Keyword::Foretell(hybrid)), &st).unwrap_err(),
+        "engine:flex pip in ability cost"
+    );
+}

@@ -108,6 +108,16 @@ const CLASSES: &[Class] = &[
         served: |book, id, row| book.morph_flex(id) == row.morph_legs.as_slice(),
     },
     Class {
+        name: "plot_flex",
+        has: |row| !row.plot_legs.is_empty(),
+        served: |book, id, row| book.plot_flex(id) == row.plot_legs.as_slice(),
+    },
+    Class {
+        name: "suspend_flex",
+        has: |row| !row.suspend_legs.is_empty(),
+        served: |book, id, row| book.suspend_flex(id) == row.suspend_legs.as_slice(),
+    },
+    Class {
         name: "class_levels",
         has: |row| row.class.is_some(),
         served: |book, id, row| {

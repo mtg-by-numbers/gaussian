@@ -30,7 +30,7 @@ use gx_state::zone;
 use gx_view::sba_cand::counter;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{affordable, land};
+use super::{affordable_legs, land};
 use crate::legal::{Sink, class, code};
 
 /// Synthetic cost-ability key of suspend's special action, from the engine
@@ -95,7 +95,7 @@ static ROUTINES: [[Op; 4]; MAX + 1] = [
 
 /// The synthetic cost-only ability of suspending card `card`: its cost, and
 /// the routine with its time counters.
-fn ability_of(prog: &dyn gx_view::derive::Program, card: u16) -> Option<Ability<'static>> {
+fn ability_of<'p>(prog: &'p dyn gx_view::derive::Program, card: u16) -> Option<Ability<'p>> {
     let (n, cost) = prog.suspend(card)?;
     // The wrong engine (scoped point `SuspendNoCounters`) exiles it bare.
     let n = if gx_state::mutant::on("suspend-no-counters") {
@@ -122,7 +122,8 @@ fn ability_of(prog: &dyn gx_view::derive::Program, card: u16) -> Option<Ability<
             divide: 0,
             gift: false,
         },
-        costs: &[],
+        // CR 107.4e, 602.2b: its hybrid and Phyrexian symbols, announced.
+        costs: prog.suspend_flex(card),
         identity: 0,
         zone: 0,
     })
@@ -156,7 +157,9 @@ fn cost_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(cost) = crate::control::cast::suspend::could_begin(cx, seat, slot)? else {
         return Ok(None);
     };
-    Ok(affordable(cx, seat, cost, pot)?.then_some(cost))
+    let card = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card);
+    let legs = card.map_or(&[][..], |c| cx.env.derive.prog.suspend_flex(c));
+    Ok(affordable_legs(cx, seat, (slot, cost, legs), pot)?.then_some(cost))
 }
 
 /// Appends `seat`'s special actions at a `Priority` decision, on an empty
@@ -271,7 +274,9 @@ pub(in crate::control) fn act<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         slot,
         incarnation: inc,
     };
-    super::push_cost_frame(cx, seat, src, COST_KEY_SUSPEND)
+    let card = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card);
+    let legs = card.map_or(&[][..], |c| cx.env.derive.prog.suspend_flex(c));
+    super::push_cost_frame(cx, seat, src, (COST_KEY_SUSPEND, legs))
 }
 
 /// The beginning of `seat`'s upkeep (CR 503.1): suspend's upkeep trigger

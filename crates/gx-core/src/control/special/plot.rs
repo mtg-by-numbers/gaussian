@@ -27,7 +27,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::affordable;
+use super::affordable_legs;
 use crate::control::step::id::{MAIN1, MAIN2};
 
 /// Synthetic cost-ability key of plot's special action, from the engine
@@ -49,7 +49,7 @@ const ROUTINE: [Op; 3] = [
 
 /// The synthetic cost-only ability of plotting card `card`: its plot cost,
 /// then [`ROUTINE`]; `None` when the card has no plot cost.
-fn ability_of(prog: &dyn gx_view::derive::Program, card: u16) -> Option<Ability<'static>> {
+fn ability_of<'p>(prog: &'p dyn gx_view::derive::Program, card: u16) -> Option<Ability<'p>> {
     let cost = prog.plot_cost(card)?;
     Some(Ability {
         any_player: false,
@@ -75,7 +75,8 @@ fn ability_of(prog: &dyn gx_view::derive::Program, card: u16) -> Option<Ability<
             divide: 0,
             gift: false,
         },
-        costs: &[],
+        // CR 107.4e, 602.2b: its hybrid and Phyrexian symbols, announced.
+        costs: prog.plot_flex(card),
         identity: 0,
         zone: 0,
     })
@@ -122,14 +123,11 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let turn_ok = r.turn_plan.active == seat && when;
         (s.card, turn_ok && s.zone == zone::hand(usize::from(seat)))
     };
-    let Some(cost) = (if ok {
-        cx.env.derive.prog.plot_cost(card)
-    } else {
-        None
-    }) else {
+    let prog = cx.env.derive.prog;
+    let Some(cost) = (if ok { prog.plot_cost(card) } else { None }) else {
         return Ok(false);
     };
-    affordable(cx, seat, cost, pot)
+    affordable_legs(cx, seat, (slot, cost, prog.plot_flex(card)), pot)
 }
 
 /// Plots the card in `slot` for `seat`: pays its plot cost and exiles it
@@ -153,5 +151,15 @@ pub(in crate::control) fn act<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         slot,
         incarnation: inc,
     };
-    super::push_cost_frame(cx, seat, src, COST_KEY_PLOT)
+    let legs = cx.env.derive.prog.plot_flex(card_of(cx, slot)?);
+    super::push_cost_frame(cx, seat, src, (COST_KEY_PLOT, legs))
+}
+
+/// The card in `slot`.
+fn card_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<u16, StepError> {
+    let s = cx.g.regions().slots.get(usize::from(slot));
+    s.map(|s| s.card).ok_or(StepError::OutOfRange)
 }

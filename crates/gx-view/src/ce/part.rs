@@ -402,6 +402,16 @@ pub trait Program {
     fn morph_flex(&self, _card: u16) -> &[gx_prog::spell::Leg] {
         &[]
     }
+    /// The hybrid and Phyrexian symbols of `plot_cost`, as `FLEX_PIP` legs in
+    /// printed order (CR 107.4e, 602.2b). Empty by default.
+    fn plot_flex(&self, _card: u16) -> &[gx_prog::spell::Leg] {
+        &[]
+    }
+    /// The hybrid and Phyrexian symbols of `suspend`'s cost, as `FLEX_PIP` legs
+    /// in printed order (CR 107.4e, 602.2b). Empty by default.
+    fn suspend_flex(&self, _card: u16) -> &[gx_prog::spell::Leg] {
+        &[]
+    }
     /// Whether some face has madness (CR 702.35a): a fact of the program, so
     /// a batch looks for a madness exile only when it is true. False by default.
     fn has_madness(&self) -> bool {

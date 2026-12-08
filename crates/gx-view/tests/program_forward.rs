@@ -486,6 +486,12 @@ impl Program for NonDefault {
     fn morph_flex(&self, _: u16) -> &[gx_prog::spell::Leg] {
         &SAMPLE_MORPH_FLEX
     }
+    fn plot_flex(&self, _: u16) -> &[gx_prog::spell::Leg] {
+        &SAMPLE_MORPH_FLEX
+    }
+    fn suspend_flex(&self, _: u16) -> &[gx_prog::spell::Leg] {
+        &SAMPLE_MORPH_FLEX
+    }
     fn has_madness(&self) -> bool {
         true
     }
@@ -677,6 +683,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.plot_cost(0), Some([0, 0, 0, 1, 0, 0, 0, 2]));
     assert_eq!(p.morph_cost(0), Some([1, 2, 3, 4, 5, 6, 7, 8]));
     assert_eq!(p.morph_flex(0), &SAMPLE_MORPH_FLEX);
+    assert_eq!(p.plot_flex(0), &SAMPLE_MORPH_FLEX);
+    assert_eq!(p.suspend_flex(0), &SAMPLE_MORPH_FLEX);
     assert!(p.has_madness());
     assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));
     assert!(p.has_restricted_mana());

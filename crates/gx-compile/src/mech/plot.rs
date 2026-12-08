@@ -8,8 +8,10 @@
 //! the plotted card from exile on a later turn without paying its mana cost
 //! (CR 702.170d; `gx-core::control::cast::origin::plot`).
 //!
-//! Refused: `engine:flex pip in ability cost` (a hybrid or Phyrexian pip),
-//! `engine:plot cost` (`{X}`), `engine:plot twice` (a second plot on one
+//! A hybrid or Phyrexian pip rides in `Row::plot_legs` (CR 107.4e, 602.2b);
+//! more than eight refuse `engine:flex pip in ability cost`.
+//!
+//! Refused: `engine:plot cost` (`{X}`), `engine:plot twice` (a second plot on one
 //! face).
 
 use crate::filter::Refusal;
@@ -18,15 +20,14 @@ use gx_ir::cost::ManaCost;
 
 /// Compiles `Keyword::Plot(m)` into `row` (CR 702.170a).
 pub(super) fn keyword(m: &ManaCost, row: &mut Row) -> Result<(), Refusal> {
-    if !m.flex.is_empty() {
-        return Err("engine:flex pip in ability cost".into());
-    }
     if m.x > 0 {
         return Err("engine:plot cost".into());
     }
     if row.mech.plot.is_some() {
         return Err("engine:plot twice".into());
     }
+    // CR 107.4e, 107.4f, 602.2b: each symbol is announced as an ability's.
+    row.plot_legs = super::flex_legs(m)?;
     row.mech.plot = Some(pips(m));
     Ok(())
 }
