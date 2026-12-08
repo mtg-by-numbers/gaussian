@@ -229,6 +229,17 @@ impl<'a> Driver<'a> {
         }
     }
 
+    fn yes_no_accepts(&mut self, handle: &str) -> Result<bool, Refusal> {
+        match self.eng.yes_no_accepts(handle) {
+            Some(Ok(yes)) => Ok(yes),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("reading the game: {m}")))
+            }
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
     fn handle(&self, alias: &str) -> Result<Arg, Refusal> {
         self.handles
             .get(alias)
