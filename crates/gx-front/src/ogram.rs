@@ -382,11 +382,11 @@ impl Release {
                 });
             legalities.insert(id.to_owned(), codes);
             let legal = l.and_then(|l| l.get("commander")).and_then(Value::str);
-            let paper = r
-                .get("games")
-                .and_then(Value::arr)
-                .is_some_and(|g| g.iter().any(|x| x.str() == Some("paper")));
-            if matches!(legal, Some("legal" | "restricted")) && paper {
+            // Commander legality is the whole test: the snapshot keeps one
+            // printing per card, and a card's kept printing can be a
+            // digital-only one though the card is legal because of its paper
+            // printings, so the printing's `games` cannot say it is not paper.
+            if matches!(legal, Some("legal" | "restricted")) {
                 pool.insert(id.to_owned());
                 if let Some(bits) = source_color_identity(&r) {
                     color_identities.insert(id.to_owned(), bits);
@@ -417,7 +417,7 @@ impl Release {
     }
 
     /// The pool: Oracle ids of the snapshot's cards that are Commander-legal
-    /// (legal or restricted) and printed on paper.
+    /// (legal or restricted).
     pub fn pool(&self) -> Result<BTreeSet<String>, Error> {
         Ok(self.source_index()?.pool.clone())
     }

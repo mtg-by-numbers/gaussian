@@ -38,7 +38,7 @@ use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 /// Roots the search sim takes (one every 50 common decisions of its game).
-const ROOTS: usize = 22;
+const ROOTS: usize = 23;
 /// The seed the bench's real-card games play.
 const SEED: u64 = 3;
 /// Every this many decisions, a decision with two or more options is a root.

@@ -739,7 +739,7 @@ compiled with the card that grants it.
 **Keyword bits.** The 48 `keywords`
 bits of the signature go to every keyword a rules check reads at speed (33,
 whatever their count), then to the 15 most used of the rest. The census is the
-front end's IR over the 31,597 Commander-legal paper cards: `cards` counts the
+front end's IR over the 31,597 Commander-legal cards: `cards` counts the
 cards whose IR names the keyword, `asks` the cards with a filter or check that
 asks "has keyword K" (`HasKeyword`, `HasKeywordFamily`). `02-signature.toml`
 holds the rows; `tools/gen/layouts.py` makes them `signature_keywords::<NAME>`
