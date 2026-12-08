@@ -37,26 +37,28 @@
 use core::mem::offset_of;
 
 use gx_state::event::emit::set_tail;
-use gx_state::event::{Event, EventKind as K, stack_word};
+use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone;
 
-use super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, cast, priority};
+use super::{Ctx, Flow, FrameRef, GameStore, StepError, cast, priority};
 use crate::exec::{Context, Exec, ExecError, Regs, Routine, Work};
 use crate::target;
 
 pub(crate) mod battle;
 pub(crate) mod begin_cast;
 mod bestow;
+mod finish;
 pub(crate) mod fused;
 mod levels;
 mod linked;
 mod tail;
 use begin_cast::begin_cast;
+use finish::finish;
 use levels::{apply_case_solve, apply_class_level};
 pub use tail::has_tail;
 use tail::init_tail;
@@ -552,179 +554,6 @@ pub(crate) fn put_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         }
     }
     Ok(())
-}
-
-/// 608.2n: releases the targets run, moves a spell to its owner's
-/// graveyard (an ability leaves by `PopStack`) through `act` (D4, F8), pops
-/// the frame and gives the active player priority (117.3b). A leave that
-/// waits on a replacement choice sets [`flag::LEAVING`] and keeps the frame.
-/// `removed`: the object did not resolve (608.2b, 603.4), so a permanent
-/// spell goes to the graveyard too, never to [`destination`].
-fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    o: ObjRef,
-    n: usize,
-    removed: bool,
-) -> Result<Flow, StepError> {
-    let (si, has_run, ability, owner) = {
-        let r = cx.g.regions();
-        match gx_state::store::resolve(r.slots, o)
-            .and_then(|si| Some((si, r.slots.get(si as usize)?)))
-        {
-            Some((si, s)) => (
-                Some(si as usize),
-                s.targets_at != 0,
-                s.stack_source != 0,
-                s.owner(),
-            ),
-            None => (None, false, false, 0),
-        }
-    };
-    let live = si.is_some();
-    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
-    let dead = cx.read(f.at as usize + DEAD, 1) as u8;
-    let (mut dest, host, is_battle) = match si.filter(|_| !ability && !removed) {
-        Some(si) => destination(cx, si, owner, n, dead)?,
-        None => (zone::graveyard(owner as usize), None, false),
-    };
-    let protector = match (
-        si,
-        is_battle && dest == zone::battlefield(cx.layout_seats()),
-    ) {
-        (Some(si), true) => match battle::choose(cx, f, si, fl)? {
-            battle::Choice::Ask(seat) => {
-                return Ok(Flow::Decide(Ask {
-                    seat,
-                    answerer: seat,
-                    kind: DecisionKind::Choose,
-                }));
-            }
-            battle::Choice::Set(p) => Some(p),
-            battle::Choice::None => None,
-        },
-        _ => None,
-    };
-    // Only an Omen's resolution (CR 721.3d) goes to a library.
-    let shuffled = dest == zone::library(owner as usize);
-    // CR 608.2n: the way a spell was cast may send it elsewhere than its
-    // owner's graveyard (the casting family's).
-    if live && !ability && dest == zone::graveyard(owner as usize) {
-        dest = super::cast::origin::leave_to(cx, o).unwrap_or(dest);
-        dest = super::cast::origin::rebound::leave(cx, o, !removed, dest)?;
-        dest = super::cast::origin::rider::leave(cx, o, !removed, dest);
-    }
-    // CR 608.3c: the Aura's target, read before the targets run is released.
-    let host = host.map(|()| cast::targets_of(cx.g, o, 1)[0]);
-    if live && has_run && n > 0 {
-        let b = cx.batch()?;
-        let c = stack_word::c(stack_word::TARGETS, 0, n as u8) | stack_word::RELEASE;
-        let ev = Event::new(K::StackWord, b).with_a(o.to_u32()).with_c(c);
-        cx.emit_with(&ev, &[])?;
-    }
-    if live {
-        let ev = if ability {
-            Event::new(K::PopStack, 0)
-                .with_a(o.to_u32())
-                .with_cause(Cause::Resolve as u8)
-        } else {
-            let pos = if dest == zone::graveyard(owner as usize) || shuffled {
-                Pos::Top
-            } else {
-                Pos::Bottom
-            };
-            let mut zm = Event::zone_move(0, o.to_u32(), pack_dest(dest, pos), Cause::Resolve);
-            if dest == zone::battlefield(cx.layout_seats())
-                && let Some(s) = si.and_then(|i| cx.g.regions().slots.get(i))
-                && s.cast_as == gx_state::event::emit::cast_as::TRANSFORMED
-            {
-                zm = zm.with_b(u32::from(s.face) | gx_state::event::emit::enter_face::TRANSFORMED);
-            }
-            zm
-        };
-        super::step::stage(cx, 0, ev)?;
-        let mut staged = 1;
-        if let Some(h) = host {
-            super::step::stage(cx, staged, bestow::entering_attach(o, h))?;
-            staged += 1;
-        }
-        if let Some(p) = protector {
-            super::step::stage(cx, staged, battle::entering_protector(o, p))?;
-            staged += 1;
-        }
-        if let Some(ev) = super::cast::origin::rider::entering(cx, (si, o), dest)? {
-            super::step::stage(cx, staged, ev)?;
-            staged += 1;
-        }
-        if shuffled && !gx_state::mutant::on("omen-no-shuffle") {
-            // CR 721.3d: the library it joined is shuffled (the row after the move).
-            let marker = crate::act::shuffle::marker(0, owner, o.to_u32());
-            super::step::stage(cx, staged, marker)?;
-            staged += 1;
-        }
-        if super::step::propose(cx, f.at, staged)? == super::step::Proposed::Suspended {
-            return mark(cx, f, flag::LEAVING);
-        }
-    }
-    done(cx)
-}
-
-/// Where a resolved spell goes (CR 608.2n, 608.3): a permanent spell (one
-/// with a permanent card type, CR 110.4) onto the battlefield, every other
-/// spell to its owner's graveyard. The move is an ordinary `ZoneMove`
-/// through `act`, so enters-the-battlefield replacements and triggers see
-/// it and the fold stamps summoning sickness (302.6).
-///
-/// An Aura spell (an enchantment whose face is an Aura with a target,
-/// 303.4a) enters attached to its target (608.3c: `Some(())` asks the
-/// caller to attach it); with its target illegal (`dead` bit 0) it goes to
-/// its owner's graveyard instead (608.3b, 608.3e). A permanent spell whose
-/// controller is not its owner enters under its controller's control: the
-/// `ZoneMove` fold keeps a resolving spell's controller (110.2a, 608.3).
-fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    si: usize,
-    owner: u8,
-    targets: usize,
-    dead: u8,
-) -> Result<(u8, Option<()>, bool), StepError> {
-    use gx_view::derive::Buffer;
-    use gx_view::sba_cand::ty::{BATTLE, PERMANENT};
-    // CR 716.3d: an Adventure resolves into exile, not the graveyard.
-    let inset = cx.g.regions().slots.get(si).map(|s| s.cast_as);
-    if inset == Some(gx_state::event::emit::cast_as::INSET) {
-        // CR 721.3d: an Omen resolves into its owner's library (shuffled by
-        // `finish`), never exile; only an Adventure goes there.
-        let card = cx.g.regions().slots.get(si).map_or(0, |s| s.card);
-        let omen = cx.env.derive.prog.layout(card) == gx_view::ce::part::layout::OMEN;
-        if omen && !gx_state::mutant::on("omen-to-exile") {
-            return Ok((zone::library(owner as usize), None, false));
-        }
-        return Ok((zone::exile(cx.layout_seats()), None, false));
-    }
-    cx.pull(gx_view::derive::ViewId::Chars)?;
-    let t = gx_view::chars::get(&cx.d.view(), si).map_or(0, |e| gx_view::chars::types(&e));
-    let gy = zone::graveyard(owner as usize);
-    if t & PERMANENT == 0 {
-        return Ok((gy, None, false));
-    }
-    let is_battle = t & BATTLE != 0;
-    let (card, face) =
-        cx.g.regions()
-            .slots
-            .get(si)
-            .map_or((0, 0), |s| (s.card, s.face));
-    // Enchantment (02-signature bit 5) with a target and an Aura face.
-    let aura = t & (1 << 5) != 0
-        && targets > 0
-        && cx.env.derive.prog.face(card, face).attach == gx_view::ce::part::attach::AURA;
-    if !aura {
-        return Ok((zone::battlefield(cx.layout_seats()), None, is_battle));
-    }
-    if dead & 1 != 0 {
-        return Ok((gy, None, false));
-    }
-    Ok((zone::battlefield(cx.layout_seats()), Some(()), is_battle))
 }
 
 pub use battle::{enumerate, resume};
