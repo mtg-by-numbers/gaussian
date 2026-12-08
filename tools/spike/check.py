@@ -25,6 +25,8 @@
    none for a directory without (repo_map.py, #2685). Fails.
 11. A rules page's stated gorge verdict counts, its status figures' alt text and their SVG titles equal the
    counts over its rule map (tools/site/rule_status.py; tools/site/rule-status-allow.txt only shrinks). Fails.
+12. A rule-map row's gx tail matches the corpus (tools/spike/gx_claims.py): a row that says gx follows has a
+   citing scenario for every id, and a row with an open id has a gx tail. Fails.
 
   python3 tools/spike/check.py            # all docs
   python3 tools/spike/check.py 613 702    # only report ids of these groups
@@ -277,6 +279,11 @@ def main():
     # 11. A rules page's stated verdict counts equal its rule map's (tools/site/rule_status.py).
     import rule_status
     for f in rule_status.check(ROOT):
+        fails.append(f)
+        print("  " + f)
+    # 12. Each rule-map row's gx claim is backed by a citing scenario (tools/spike/gx_claims.py).
+    import gx_claims
+    for f in gx_claims.check(ROOT):
         fails.append(f)
         print("  " + f)
     if "--labels" in sys.argv:
