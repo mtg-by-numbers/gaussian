@@ -135,6 +135,10 @@
 //!    such source once (CR 601.2g-h). "Untapped sources" includes a permanent
 //!    that the same cost will sacrifice: its mana ability may be activated
 //!    before costs are paid (CR 601.2g before 601.2h; 602.2b).
+//!    A source whose mana ability costs mana (CR 605.1a) counts as one source
+//!    together with the sources that pay its cost: they count as their sum in
+//!    (a) and (b), they are keyed by its own ref, and the sources that pay its
+//!    cost are chosen by this same rule.
 //!
 //! 2a. In a followed run the follower does not apply this rule. It pays exactly the leader's `M`
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The

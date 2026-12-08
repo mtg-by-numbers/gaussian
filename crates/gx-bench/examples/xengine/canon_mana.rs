@@ -38,6 +38,7 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::CanonSession;
+use costed::{Payers, take_payers};
 use multi::{Multi, SlotYield, best_over, fixed_cand_of};
 
 /// The identity of one priority decision: its seat, the hash of its canonical
@@ -552,15 +553,28 @@ impl<P: Program> CanonSession<'_, P> {
         let mut chosen = [false; MAX_CANDS];
         // The second pass admits a `{T}`, sacrifice-this source, and runs only
         // when the first finds no set, so a window that plans today is unchanged.
+        // The third admits a `{T}` source whose ability costs mana, with the
+        // sources that pay its cost (`canon_mana_costed.rs`, CR 601.2g, 605.3a).
         let mut found = None;
         let mut n = 0;
-        for sacrifice in [false, true] {
+        let mut payers = Payers::new();
+        for (sacrifice, costed) in [(false, false), (true, false), (false, true)] {
             let mut multi = Multi::new();
             n = self
                 .collect_window_cands(d.seat, codes, &mut cands, &mut multi, sacrifice, admit)
                 .ok_or("cands")?;
             if multi.over {
                 return Err("multi");
+            }
+            if costed {
+                let mut costs = [[0u8; 8]; MAX_CANDS];
+                let m = self
+                    .add_costed(d.seat, &mut cands, &mut costs, n, admit)
+                    .ok_or("cands")?;
+                if !multi.is_empty() || m == n {
+                    break;
+                }
+                n = take_payers(&mut cands, &costs, m, admit, &mut payers);
             }
             chosen = [false; MAX_CANDS];
             found = best_over(
@@ -591,7 +605,8 @@ impl<P: Program> CanonSession<'_, P> {
         ) {
             return Err("assign");
         }
-        if self.store_mana_plan(d.frame, &cands[..n], &chosen[..n], &assigned[..n]) {
+        let (c, ch, a) = (&cands[..n], &chosen[..n], &assigned[..n]);
+        if self.store_mana_plan(d.frame, (c, ch, a), &payers.steps[..payers.len]) {
             Ok(())
         } else {
             Err("store")
@@ -601,12 +616,15 @@ impl<P: Program> CanonSession<'_, P> {
     fn store_mana_plan(
         &mut self,
         frame: u16,
-        cands: &[PlanCand],
-        chosen: &[bool],
-        assigned: &[u8],
+        (cands, chosen, assigned): (&[PlanCand], &[bool], &[u8]),
+        payers: &[(u16, u8)],
     ) -> bool {
         let mut pairs = [(0u16, u8::MAX); MAX_CANDS];
-        let mut k = 0usize;
+        let mut k = payers.len();
+        let Some(dst) = pairs.get_mut(..k) else {
+            return false;
+        };
+        dst.copy_from_slice(payers);
         for i in 0..cands.len() {
             if !chosen[i] {
                 continue;
@@ -674,6 +692,9 @@ mod chosen;
 
 #[path = "canon_mana_pick.rs"]
 mod pick;
+
+#[path = "canon_mana_costed.rs"]
+mod costed;
 
 #[path = "canon_mana_admit.rs"]
 mod admitted;

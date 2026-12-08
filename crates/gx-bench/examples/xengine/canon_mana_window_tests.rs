@@ -302,3 +302,69 @@ fn the_only_source_with_a_two_unit_arm_pays_a_two_unit_cost() {
     );
     assert!(res.tapped[0], "expected the conditional land tapped");
 }
+
+#[test]
+fn a_mana_ability_with_a_mana_cost_is_planned_with_the_source_that_pays_it() {
+    // `{3}` with a creature whose `{T}` ability costs `{U}` and adds `{C}{C}{C}`
+    // (CR 605.1a), and one Island: the lands alone cannot pay, so the creature
+    // and the Island that pays its cost are one source (CR 601.2g, 605.3a).
+    let res = run_edge(
+        CARD_THREE,
+        &[(300, CARD_WIZ), (301, CARD_ISLE)],
+        false,
+        true,
+        false,
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert_eq!(res.tapped, [true, true], "{}", res.trace);
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "the plan pays this window, so it notes no fallback:\n{}",
+        res.trace
+    );
+}
+
+#[test]
+fn the_costed_source_taps_the_fewest_sources_and_the_lowest_ref_payer() {
+    // Two Islands: the creature plus one Island pay `{3}`, and the Island with
+    // the lower ref is the one that pays its cost.
+    let res = run_edge(
+        CARD_THREE,
+        &[(300, CARD_WIZ), (301, CARD_ISLE), (302, CARD_ISLE)],
+        false,
+        true,
+        false,
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert_eq!(res.tapped, [true, true, false], "{}", res.trace);
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "no fallback:\n{}",
+        res.trace
+    );
+}
+
+#[test]
+fn lands_that_pay_leave_the_costed_creature_untapped() {
+    // Three Islands pay `{3}` alone: fewest creature sources, so the creature
+    // is not used even though it would tap fewer sources (CR 601.2g).
+    let res = run_edge(
+        CARD_THREE,
+        &[
+            (300, CARD_WIZ),
+            (301, CARD_ISLE),
+            (302, CARD_ISLE),
+            (303, CARD_ISLE),
+        ],
+        false,
+        true,
+        false,
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert_eq!(res.tapped, [false, true, true, true], "{}", res.trace);
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "no fallback:\n{}",
+        res.trace
+    );
+}

@@ -68,6 +68,11 @@ const CARD_ONLY_SPELLS: u16 = 18;
 /// A land with two `{T}` abilities of one unit each, one unrestricted and one
 /// spells-only: the restriction classes differ across its abilities.
 const CARD_CAVERN: u16 = 19;
+/// A creature whose `{T}` mana ability costs `{U}` and adds three colourless
+/// (CR 605.1a): a source that converts mana, paid by the sources that pay its cost.
+const CARD_WIZ: u16 = 20;
+/// An instant costing `{3}`.
+const CARD_THREE: u16 = 21;
 const SAC_SELF: [Leg; 1] = [Leg {
     kind: leg::SACRIFICE_SELF,
     n: 1,
@@ -78,6 +83,7 @@ const RED_1: u32 = unit::word(unit::key(0, 3, unit::GENERIC), 1);
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
 const BLUE_1: u32 = unit::word(unit::key(0, 1, unit::GENERIC), 1);
 const GREEN_SPELLS: u32 = unit::word(unit::key(8, 4, unit::GENERIC), 1);
+const COLOURLESS_3: u32 = unit::word(unit::key(0, 5, unit::GENERIC), 3);
 const GREEN_2: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 2);
 
 /// The conditional land's ability routines start here, one per type.
@@ -104,6 +110,7 @@ struct EdgeBook {
     spells_const: [u32; 1],
     blue_const: [u32; 1],
     pair_const: [u32; 1],
+    wiz_const: [u32; 1],
     /// Per type `t`: one unit at `2 * t`, two at `2 * t + 1`.
     cond_consts: [u32; 2 * unit::TYPES],
     /// The split land's arms: `k0` red, `k1` green.
@@ -175,6 +182,7 @@ impl EdgeBook {
             spells_const: [GREEN_SPELLS],
             blue_const: [BLUE_1],
             pair_const: [GREEN_2],
+            wiz_const: [COLOURLESS_3],
             cond_consts,
             split_ops,
             split_consts: [RED_1, GREEN_1],
@@ -216,6 +224,21 @@ impl Program for EdgeBook {
                 colours: (1 << 3) | (1 << 4),
                 name,
                 mana_value: 1,
+                ..Face::default()
+            },
+            CARD_WIZ => Face {
+                types: types::CREATURE,
+                colours: 1 << 1,
+                power: 1,
+                toughness: 1,
+                name,
+                mana_value: 1,
+                ..Face::default()
+            },
+            CARD_THREE => Face {
+                types: types::INSTANT,
+                name,
+                mana_value: 3,
                 ..Face::default()
             },
             CARD_BIG => Face {
@@ -277,6 +300,13 @@ impl Program for EdgeBook {
                 routine: CARD_BIG,
                 ..Spell::EMPTY
             }),
+            CARD_THREE => Some(Spell {
+                cost: [0, 0, 0, 0, 0, 0, 0, 3],
+                timing: Timing::Instant,
+                ops: &self.ret_ops,
+                routine: CARD_THREE,
+                ..Spell::EMPTY
+            }),
             CARD_GG => Some(Spell {
                 cost: [0, 0, 0, 0, 2, 0, 0, 0],
                 timing: Timing::Instant,
@@ -301,6 +331,18 @@ impl Program for EdgeBook {
                     ops: &self.add_ops,
                     consts: &self.green_const,
                     routine: 0x4200 + 2 * card,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            (CARD_WIZ, 0) => Some(Ability {
+                cost: [0, 1, 0, 0, 0, 0, 0, 0],
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: &self.wiz_const,
+                    routine: 0x4200 + 2 * CARD_WIZ,
                     ..Spell::EMPTY
                 },
                 ..Ability::default()
