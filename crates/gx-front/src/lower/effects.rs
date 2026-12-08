@@ -146,6 +146,8 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         Some("GrantAbility") => {
             super::lanes::m1_l22::granted_exalted(a).unwrap_or_else(|| super::grant::change(a))
         }
+        // Layer 6 (CR 613.1f): loses a keyword.
+        Some("LosesAbility") => super::statics::lose::change(a),
         Some("SetController") => match kind(a) {
             Some("AbilityController") => Ok(Change::Control),
             other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),

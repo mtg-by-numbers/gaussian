@@ -184,8 +184,14 @@ fn play(addr: SocketAddr) -> Seen {
                 .iter()
                 .filter_map(Value::int)
                 .collect();
-            assert_eq!(casts, [2], "commander_casts after the second cast");
-            seen.casts_two = true;
+            // CR 601.2b, 601.2f: a commander with {X} in its cost announces X
+            // and pays after the cast is chosen, and the count (CR 903.8)
+            // reaches 2 when the cast completes; until then it is still 1.
+            assert!(
+                casts == [1] || casts == [2],
+                "commander_casts during the second cast: {casts:?}"
+            );
+            seen.casts_two = casts == [2];
         }
     }
     seen
