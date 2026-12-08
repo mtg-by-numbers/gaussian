@@ -610,6 +610,7 @@ impl<'w> Exec<'w> {
             // CR 111, 707, 708, 712: tokens, copies and faces (`faces`).
             Opcode::CreateToken
             | Opcode::CreateTokenCopy
+            | Opcode::CreateTokenCopyTapped
             | Opcode::CopyStackObject
             | Opcode::TurnFaceUp
             | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,

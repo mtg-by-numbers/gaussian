@@ -626,7 +626,11 @@ fn mover<'a>(
         return Ok(None);
     }
     // Checked before the prefix lowers: a refusal there is not this read's.
-    if kinds == MOVERS && enters(args(op)) {
+    // A `Move` of `Selected` objects is a choice lane's pair (`m1p_choose`):
+    // that lane marks its own reads.
+    if (kinds == MOVERS && enters(args(op)))
+        || (kinds == EXILERS && kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Selected"))
+    {
         return Ok(None);
     }
     let before = instructions(&ins[..i])?.len();
