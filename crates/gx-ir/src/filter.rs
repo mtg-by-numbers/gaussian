@@ -193,6 +193,10 @@ pub enum Relation {
     /// dealt the damage (CR 510.2). Read only by a triggered ability's
     /// target, from the subject seat its stack object holds.
     EventSubject,
+    /// Controlled by the `i`-th opponent of the ability's controller, in seat
+    /// order (CR 115.1c, 109.4): the slot of a target announced once per
+    /// opponent.
+    OpponentSeat(u8),
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).

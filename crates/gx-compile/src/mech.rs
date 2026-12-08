@@ -393,7 +393,8 @@ fn enchant(
             Relation::Opponent => spell::enchant::OPPONENT,
             Relation::TargetPlayer(_)
             | Relation::DefendingPlayerOfSource
-            | Relation::EventSubject => {
+            | Relation::EventSubject
+            | Relation::OpponentSeat(_) => {
                 return Err("engine:enchant filter".into());
             }
         };
