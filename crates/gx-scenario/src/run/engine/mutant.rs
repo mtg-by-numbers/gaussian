@@ -15,13 +15,14 @@
 //! Groups (scen-split, B40): each file under `mutant/` owns its `enum M`
 //! (made by [`group!`]), its `ALL` rows (and optional `SCOPED` rows) and the
 //! hooks that match on its variants. A new mutant is a variant and a row in
-//! one group file; a new group is one `file::Variant` pair in [`groups!`]
-//! below. Every variant is also an associated const of [`Mutation`] under its
+//! one group file; a new group is a new file with a `// group: Variant + MARK`
+//! line, which the generated [`groups!`] list (tools/gen/mutant_groups.py) picks up
+//! after the frozen ones in `mutant/ORDER`, by file name. Every variant is also an associated const of [`Mutation`] under its
 //! bare name (`Mutation::NoHaste`), so call sites and patterns read as before.
 //!
 //! M1 lanes (SEAM-M1): each queued M1 brief has its own stub group
 //! `m1_<brief>` (an empty `enum M`, empty tables, its `plan` and its
-//! [`hooks::Hooks`] impl), already listed in [`groups!`], in
+//! [`hooks::Hooks`] impl), already listed in `mutant/ORDER`, in
 //! `HookPlan::of` and in `ext`'s table, so a lane edits only its own file.
 
 use std::fmt;
@@ -109,9 +110,9 @@ macro_rules! group_opt {
 /// of every group's iterator is a type too deep for the compiler (tooling,
 /// so it allocates).
 macro_rules! groups {
-    ($($file:ident :: $var:ident $(+ $opt:ident)*),* $(,)?) => {
+    ($($path:literal $file:ident :: $var:ident $(+ $opt:ident)*),* $(,)?) => {
         $(group_opt!(@check $($opt)*);)*
-        $(pub mod $file;)*
+        $(#[path = $path] pub mod $file;)*
 
         /// One way to break `CoreEngine`: the real engine, or one group's.
         #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -207,8 +208,9 @@ macro_rules! groups {
     };
 }
 
-// The registered groups: one line per group file.
-include!("mutant/groups.rs");
+// The registered groups, generated from the group files and `mutant/ORDER`
+// (tools/gen/mutant_groups.py); never committed.
+include!(env!("GX_GEN_MUTANT_GROUPS"));
 
 mod ext;
 mod hooks;

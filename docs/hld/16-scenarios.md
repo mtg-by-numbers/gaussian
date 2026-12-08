@@ -692,7 +692,9 @@ tables differ.
   `group!` also makes the variant an associated const of `Mutation` under
   its bare name (`Mutation::NoHaste`), so engine code and patterns read it
   as before, and emits `VARIANTS`, every variant declared. `groups!` in
-  `mutant.rs` builds `Mutation` (`None` or one group's variant), its name
+  `mutant.rs` (its list generated from the group files, each with a
+  `// group: Variant + MARK` line, after the frozen `mutant/ORDER`; a new group
+  adds only its file) builds `Mutation` (`None` or one group's variant), its name
   (the bare variant name, unique across groups), `Mutation::by_name`,
   `Mutation::all()`, `Mutation::scoped()`, `Mutation::variants()` and
   `Mutation::group_names()`. `tests/groups.rs` fails on a variant in
