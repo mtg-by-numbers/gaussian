@@ -533,13 +533,13 @@ fn search_edge_state_and_tt_are_real_keys() {
 
 #[test]
 fn reserved_keys_accept_exactly_the_default() {
-    // `noise` is reserved at `false`; `max_n` and `node_cache` are built keys
+    // `name_keys` is reserved at `false`; `max_n` and `node_cache` are built keys
     // now, so any value of theirs is read.
     let ok = search_file(
-        "\n[seat.search]\nmax_n = false\nnode_cache = 1\nopponent_nodes = true\nnoise = false\n",
+        "\n[seat.search]\nmax_n = false\nnode_cache = 1\nopponent_nodes = true\nname_keys = false\n",
     );
     assert!(RunFile::parse(Path::new("f.toml"), &ok, play::policies()).is_ok());
-    for t in ["noise = true", "temp = 1.0", "dedupe_rollouts = true"] {
+    for t in ["name_keys = true", "fpu = 1.0", "dedupe_rollouts = true"] {
         let bad = search_file(&format!("\n[seat.search]\n{t}\n"));
         assert!(
             RunFile::parse(Path::new("f.toml"), &bad, play::policies()).is_err(),
@@ -565,9 +565,9 @@ fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
         ),
         (
             "reserved float off its default",
-            search_file("\n[seat.search]\ntemp = 1.0\n"),
+            search_file("\n[seat.search]\nfpu = 1.0\n"),
             11,
-            "`temp` = 1 is not built yet",
+            "`fpu` = 1 is not built yet",
         ),
         (
             "unknown search key",
