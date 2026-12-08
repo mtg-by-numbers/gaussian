@@ -178,6 +178,12 @@ pub mod link {
     pub const SPENT_GC: u16 = 0x7F6C;
     /// Snow mana spent to cast it (`mana::spent`).
     pub const SPENT_SNOW: u16 = 0x7F6D;
+    /// Id on a card exiled by its warp delayed trigger (CR 702.185a, 702.185b):
+    /// value `owner | turn << 3` as [`FORETOLD`]'s (`control::cast::origin::exile_permit`),
+    /// so its owner may cast it from exile on a later turn. Staged with the
+    /// end-step move into exile (`trigger::inherent` `WARP_EXILE`); an
+    /// object-lifetime mark, so CR 400.7 ends it when the card leaves exile.
+    pub const WARPED: u16 = 0x7F6E;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -212,6 +218,7 @@ pub mod link {
         (SPENT_BR, "SPENT_BR"),
         (SPENT_GC, "SPENT_GC"),
         (SPENT_SNOW, "SPENT_SNOW"),
+        (WARPED, "WARPED"),
         (LOYALTY, "LOYALTY"),
     ];
 
@@ -260,6 +267,7 @@ pub mod link {
         SPENT_BR,
         SPENT_GC,
         SPENT_SNOW,
+        WARPED,
         LOYALTY,
     ];
 
@@ -342,6 +350,10 @@ pub mod routine {
     /// Blitz's end-step sacrifice (CR 702.152a): the permanent the delayed
     /// record names is sacrificed.
     pub const BLITZ_SAC: u16 = 0x7F3B;
+    /// Warp's end-step exile (CR 702.185a): the permanent the delayed record
+    /// names is exiled and marked [`super::link::WARPED`] for a later-turn
+    /// cast from exile by its owner.
+    pub const WARP_EXILE: u16 = 0x7F3D;
     /// Suspend's upkeep trigger, "remove a time counter from it" (CR 702.62a).
     pub const SUSPEND_UPKEEP: u16 = 0x7F38;
     /// Suspend's last-counter trigger, "you may play it without paying its
@@ -388,6 +400,7 @@ pub mod routine {
         (REBOUND, REBOUND, "REBOUND"),
         (DASH_RETURN, DASH_RETURN, "DASH_RETURN"),
         (BLITZ_SAC, BLITZ_SAC, "BLITZ_SAC"),
+        (WARP_EXILE, WARP_EXILE, "WARP_EXILE"),
         (SUSPEND_UPKEEP, SUSPEND_UPKEEP, "SUSPEND_UPKEEP"),
         (SUSPEND_CAST, SUSPEND_CAST, "SUSPEND_CAST"),
         (COST_KEY, COST_KEY, "COST_KEY"),

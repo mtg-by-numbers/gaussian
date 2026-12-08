@@ -48,7 +48,7 @@ use gx_state::zone;
 use gx_view::derive::Program;
 
 use crate::control::{Ctx, GameStore, StepError};
-use crate::marks::routine::{BLITZ_SAC, DASH_RETURN};
+use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, WARP_EXILE};
 
 /// The row staged with the entering move of the permanent spell in slot
 /// `si`, object `o`, moving to `dest`: suspend's haste, or the dash or blitz
@@ -73,7 +73,9 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(None);
     };
     let kind = prog.alt_rider(s.card, s.face);
-    if !matches!(kind, rider::DASH | rider::BLITZ) || dest != zone::battlefield(cx.layout_seats()) {
+    if !matches!(kind, rider::DASH | rider::BLITZ | rider::WARP)
+        || dest != zone::battlefield(cx.layout_seats())
+    {
         return Ok(None);
     }
     let paid = gx_state::facts::get(
@@ -94,10 +96,10 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let rec = Delayed {
         source: me,
         named: me,
-        routine: if kind == rider::DASH {
-            DASH_RETURN
-        } else {
-            BLITZ_SAC
+        routine: match kind {
+            rider::DASH => DASH_RETURN,
+            rider::BLITZ => BLITZ_SAC,
+            _ => WARP_EXILE,
         },
         subject_filter: 0,
         named_lki: NO_LKI,
@@ -111,6 +113,10 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let batch = cx.batch()?;
     crate::trigger::delay::<J, L, G>(cx.g, cx.d, cx.log, &rec, batch)
         .map_err(crate::trigger::step_error)?;
+    // CR 702.185a: warp grants no haste (unlike dash and blitz).
+    if kind == rider::WARP {
+        return Ok(None);
+    }
     let link = u32::from(crate::marks::link::ALT_HASTE);
     Ok(Some(
         Event::new(K::LinkSet, 0).with_a(me).with_b(link | 1 << 16),

@@ -66,6 +66,19 @@ pub(in crate::control::cast) fn alt_castable<
         return Ok(false);
     };
     let command = !in_hand && commander::from_command(cx.g, seat, slot);
+    // CR 702.185a: a warp cost may be paid only from the caster's hand.
+    if prog.alt_rider(card, face) == gx_prog::casting::rider::WARP {
+        let hand = gx_state::zone::hand(usize::from(seat));
+        if !cx
+            .g
+            .regions()
+            .slots
+            .get(usize::from(slot))
+            .is_some_and(|s| s.zone == hand)
+        {
+            return Ok(false);
+        }
+    }
     let Some(mut spell) = prog.spell(card, face).filter(|_| in_hand || command) else {
         return Ok(false);
     };
@@ -211,9 +224,20 @@ pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     o: ObjRef,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    let Some(rec) = face_of(cx.g, o).and_then(|(card, face)| alt_record(prog, card, face)) else {
+    let Some((card, face)) = face_of(cx.g, o) else {
         return false;
     };
+    let Some(rec) = alt_record(prog, card, face) else {
+        return false;
+    };
+    // CR 702.185a: a warp cost is offered only when cast from the hand
+    // (the wrong engine `WarpCostFromExile` offers it from any zone).
+    if prog.alt_rider(card, face) == gx_prog::casting::rider::WARP
+        && cx.read(f.at as usize + super::super::FROM, 1) as u8 != crate::exec::zone_code::HAND
+        && !gx_state::mutant::on("warp-cost-from-exile")
+    {
+        return false;
+    }
     let rec = *rec.1;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     affinity::holds(cx, seat, o.slot, &rec).unwrap_or(false)

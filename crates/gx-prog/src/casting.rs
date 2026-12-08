@@ -100,6 +100,11 @@ pub mod rider {
     /// instead of their graveyard as it resolves (CR 702.27a). It is no
     /// permanent's rider and never asks for an alternative cost.
     pub const BUYBACK: u8 = 3;
+    /// Warp: the alternative cost is offered only from the hand, and the
+    /// permanent is exiled at the beginning of the next end step with
+    /// permission for its owner to cast it from exile on a later turn
+    /// (CR 702.185a).
+    pub const WARP: u8 = 4;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`

@@ -1,5 +1,5 @@
-//! Dash (CR 702.109a) and blitz (CR 702.152a): an alternative cost with a
-//! rider on the permanent the spell becomes.
+//! Dash (CR 702.109a), blitz (CR 702.152a) and warp (CR 702.185a): an
+//! alternative cost with a rider on the permanent the spell becomes.
 //!
 //! CR 702.109a: "Dash [cost]" means "You may cast this spell by paying
 //! [cost] rather than its mana cost," "If this spell's dash cost was paid,
@@ -7,13 +7,17 @@
 //! beginning of the next end step," and "As long as this permanent's dash
 //! cost was paid, it has haste." CR 702.152a: blitz is the same with
 //! "sacrifice the permanent this spell becomes" and "it has haste and 'When
-//! this creature dies, draw a card.'"
+//! this creature dies, draw a card.'" CR 702.185a: warp is offered only from
+//! the hand, grants no haste, and exiles the permanent at the beginning of
+//! the next end step with permission for its owner to cast it from exile on
+//! a later turn.
 //!
 //! One printed ability lowers to the alternative cost
 //! (`Casting::AlternativeCost`, by `lower::casting::alternative`, so a cost
 //! part it does not take refuses by that family's name), then the rider
-//! (`Casting::DashRider` or `Casting::BlitzRider`, which the engine reads as
-//! the spell resolves: `gx-core::control::cast::origin::rider`), and for blitz
+//! (`Casting::DashRider`, `Casting::BlitzRider` or `Casting::WarpRider`,
+//! which the engine reads as the spell resolves:
+//! `gx-core::control::cast::origin::rider`), and for blitz
 //! a dies trigger whose "if" is [`Cond::AltCostPaid`] (CR 603.4: the ability
 //! exists only while the blitz cost was paid; a leaves-the-battlefield
 //! trigger reads the permanent as it last existed, CR 603.10a). The wrong
@@ -30,7 +34,7 @@ use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
 /// The mechanic names this module lowers.
-pub const NAMES: [&str; 2] = ["Dash", "Blitz"];
+pub const NAMES: [&str; 3] = ["Dash", "Blitz", "Warp"];
 
 /// The abilities a printed dash or blitz ability `a` lowers to, or `None`
 /// when `a` is neither. A cost the alternative-cost family refuses, or an
@@ -54,10 +58,13 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         return refused();
     };
     let blitz = name == "Blitz";
+    let warp = name == "Warp";
     Some(crate::lower::casting::alternative(cost).map(|c| {
         let mut out = vec![Ability::Casting(Box::new(c))];
         let (rider, dropped) = if blitz {
             (Casting::BlitzRider, "blitz-rider-dropped")
+        } else if warp {
+            (Casting::WarpRider, "warp-rider-dropped")
         } else {
             (Casting::DashRider, "dash-rider-dropped")
         };
