@@ -1,0 +1,299 @@
+//! `gx-oracle::vizier::case::act`: the fixture actions gaussian drives
+//! ([docs/compliance.md](../../../../../docs/compliance.md#driving)).
+
+use super::{Act, Card, Reader, Zone, check_uuid, uns};
+use crate::vizier::Refusal;
+use crate::vizier::text::{Stmt, Tok, items, statements};
+
+/// What a cast, activation, attack or block may carry after its subject.
+#[derive(Default)]
+struct Tail {
+    rename: bool,
+    targets: Vec<super::Target>,
+    modes: Vec<u32>,
+    x: Option<u32>,
+    costs: Vec<(&'static str, String)>,
+    hold: bool,
+}
+
+fn small(n: i64, what: &str) -> Result<u32, Refusal> {
+    u32::try_from(n).map_err(|_| Refusal::invalid(format!("{what} {n}")))
+}
+
+impl Reader<'_> {
+    pub(super) fn action(&mut self, s: &Stmt) -> Result<(), Refusal> {
+        let a = &s.atoms;
+        if let (Some(d @ ("checkpoint" | "assert_replay")), 1) = (s.word(0), a.len()) {
+            let kind = if d == "checkpoint" {
+                "directive:checkpoint"
+            } else {
+                "directive:assert_replay"
+            };
+            return Err(Refusal::unsupported(kind, d.to_string()));
+        }
+        let by = self.player(a.first())?;
+        self.first.get_or_insert(by);
+        let rest = a.get(2..).unwrap_or(&[]);
+        let act = match s.word(1) {
+            Some("pass") if rest == [Tok::Word("priority".into())] => Act::Pass(by),
+            Some("concede") if rest.is_empty() => Act::Concede(by),
+            Some("cast") => self.cast(by, rest, s)?,
+            Some("activate") => match rest {
+                [
+                    Tok::Alias(src),
+                    Tok::Word(w),
+                    Tok::Word(p),
+                    Tok::Int(n),
+                    tail @ ..,
+                ] if w == "ability" && p == "printed" && *n >= 1 => {
+                    let t = self.tail(tail, s.block.as_deref())?;
+                    Act::Activate {
+                        by,
+                        source: src.clone(),
+                        ability: small(*n, "ability")?,
+                        targets: t.targets,
+                        costs: t.costs,
+                        x: t.x,
+                        hold: t.hold,
+                    }
+                }
+                _ => return Err(uns("action:activate-form", s)),
+            },
+            Some("play") => match rest {
+                [Tok::Alias(c)] => Act::Play {
+                    by,
+                    card: c.clone(),
+                },
+                _ => return Err(uns("action:play-form", s)),
+            },
+            Some("attack") => self.attack(by, rest, s)?,
+            Some("block") => match rest {
+                [Tok::Group('[', l), tail @ ..] => {
+                    let hold = hold_only(tail, s)?;
+                    let mut pairs = Vec::new();
+                    for it in items(l) {
+                        match it {
+                            [Tok::Alias(b), Tok::Sym("->"), Tok::Alias(at)] => {
+                                pairs.push((b.clone(), at.clone()))
+                            }
+                            _ => return Err(uns("action:block-form", s)),
+                        }
+                    }
+                    Act::Block { by, pairs, hold }
+                }
+                _ => return Err(uns("action:block-form", s)),
+            },
+            Some("choose") => match rest {
+                // `choose for $anchor choice N = VALUE`: one object or player.
+                [
+                    Tok::Word(f),
+                    Tok::Alias(_),
+                    Tok::Word(c),
+                    Tok::Int(_),
+                    Tok::Sym("="),
+                    v,
+                ] if f == "for" && c == "choice" => {
+                    let value = match v {
+                        Tok::Group('[', l) if l.len() == 1 => self.target(l)?,
+                        v => self
+                            .target(std::slice::from_ref(v))
+                            .map_err(|_| uns("action:choose-value", s))?,
+                    };
+                    Act::Choose { by, value }
+                }
+                _ => return Err(uns("action:choose-form", s)),
+            },
+            Some(
+                v @ ("payment" | "assign" | "begin_cast" | "take" | "cancel" | "variables" | "keep"
+                | "mulligan"),
+            ) => {
+                return Err(Refusal::unsupported(verb_kind(v), v.to_string()));
+            }
+            _ => return Err(uns("action:verb", s)),
+        };
+        self.case.actions.push(act);
+        Ok(())
+    }
+
+    fn cast(&mut self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        let (card, tail) = match rest {
+            [
+                Tok::Word(o),
+                Tok::Str(id),
+                Tok::Word(w),
+                Tok::Alias(x),
+                tail @ ..,
+            ] if o == "oracle" && w == "as" => {
+                check_uuid(id)?;
+                // A direct cast: the card starts in the caster's hand.
+                self.case.cards.push(Card {
+                    oracle: id.clone(),
+                    alias: x.clone(),
+                    owner: by,
+                    zone: Zone::Hand,
+                    ..Card::default()
+                });
+                (x.clone(), tail)
+            }
+            [Tok::Alias(x), tail @ ..] => (x.clone(), tail),
+            _ => return Err(uns("action:cast-form", s)),
+        };
+        let t = self.tail(tail, s.block.as_deref())?;
+        if !t.costs.is_empty() {
+            return Err(Refusal::unsupported(
+                "action:cast-cost-choice",
+                format!("{:?}", t.costs),
+            ));
+        }
+        if t.rename {
+            // A second alias for the spell: one object under two names.
+            return Err(Refusal::unsupported("action:cast-as", card));
+        }
+        Ok(Act::Cast {
+            by,
+            card,
+            targets: t.targets,
+            modes: t.modes,
+            x: t.x,
+            hold: t.hold,
+        })
+    }
+
+    fn attack(&mut self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        let [Tok::Group('[', l), Tok::Word(at_w), at, tail @ ..] = rest else {
+            return Err(uns("action:attack-form", s));
+        };
+        if at_w != "at" {
+            return Err(uns("action:attack-form", s));
+        }
+        if tail.iter().any(|t| *t == Tok::Word("band".into())) {
+            return Err(Refusal::unsupported("action:attack-band", "band"));
+        }
+        let hold = hold_only(tail, s)?;
+        let mut attackers = Vec::new();
+        for it in items(l) {
+            match it {
+                [Tok::Alias(x)] => attackers.push(x.clone()),
+                _ => return Err(uns("action:attack-form", s)),
+            }
+        }
+        let at = self.target(std::slice::from_ref(at))?;
+        Ok(Act::Attack {
+            by,
+            attackers,
+            at,
+            hold,
+        })
+    }
+
+    /// `as $x`, `targeting T[, T]`, `hold` and `choosing { ... }`, in any order.
+    fn tail(&self, mut t: &[Tok], block: Option<&[Tok]>) -> Result<Tail, Refusal> {
+        let mut out = Tail::default();
+        while let Some((first, rest)) = t.split_first() {
+            t = rest;
+            match first {
+                Tok::Word(w) if w == "hold" => out.hold = true,
+                Tok::Word(w) if w == "as" => match t.split_first() {
+                    Some((Tok::Alias(_), r)) => (out.rename, t) = (true, r),
+                    _ => return Err(Refusal::invalid("`as` needs an alias")),
+                },
+                Tok::Word(w) if w == "targeting" => loop {
+                    let Some((one, r)) = t.split_first() else {
+                        return Err(Refusal::invalid("`targeting` needs a target"));
+                    };
+                    out.targets.push(self.target(std::slice::from_ref(one))?);
+                    t = r;
+                    match t.split_first() {
+                        Some((Tok::Sym(","), r)) => t = r,
+                        _ => break,
+                    }
+                },
+                Tok::Word(w) if w == "choosing" => {}
+                Tok::Word(w) => {
+                    let kind = match w.as_str() {
+                        "producing" => "action:producing",
+                        "face" => "action:face",
+                        "creating" => "action:creating",
+                        _ => "action:modifier",
+                    };
+                    return Err(Refusal::unsupported(kind, w.clone()));
+                }
+                other => {
+                    return Err(Refusal::unsupported(
+                        "action:modifier",
+                        format!("{other:?}"),
+                    ));
+                }
+            }
+        }
+        for c in statements(block.unwrap_or(&[]))? {
+            self.choosing(&c, &mut out)?;
+        }
+        Ok(out)
+    }
+
+    fn choosing(&self, c: &Stmt, out: &mut Tail) -> Result<(), Refusal> {
+        match (c.word(0), c.atoms.get(1..).unwrap_or(&[])) {
+            (Some("target_group"), [Tok::Int(_), Tok::Sym("="), Tok::Group('[', l)]) => {
+                for it in items(l) {
+                    out.targets.push(self.target(it)?);
+                }
+            }
+            (Some("mode_group"), [Tok::Int(_), Tok::Sym("="), Tok::Group('[', l)]) => {
+                for it in items(l) {
+                    match it {
+                        [Tok::Word(m), Tok::Int(n)] if m == "mode" && *n >= 1 => {
+                            out.modes.push(small(*n, "mode")?)
+                        }
+                        _ => return Err(Refusal::invalid("mode_group")),
+                    }
+                }
+            }
+            (Some("variable"), [Tok::Word(x), Tok::Sym("="), Tok::Int(n)]) if x == "x" => {
+                out.x = Some(small(*n, "x")?)
+            }
+            (Some(k @ ("sacrifice" | "discard")), [Tok::Sym("="), Tok::Alias(o)]) => {
+                out.costs.push((
+                    if k == "sacrifice" {
+                        "sacrifice"
+                    } else {
+                        "discard"
+                    },
+                    o.clone(),
+                ));
+            }
+            (Some(k), _) => {
+                let kind = match k {
+                    "choice" => "action:choosing-choice",
+                    "exile" => "action:choosing-exile",
+                    "divisions" => "action:choosing-divisions",
+                    _ => "action:choosing",
+                };
+                return Err(Refusal::unsupported(kind, k.to_string()));
+            }
+            _ => return Err(Refusal::invalid("choosing")),
+        }
+        Ok(())
+    }
+}
+
+fn hold_only(tail: &[Tok], s: &Stmt) -> Result<bool, Refusal> {
+    match tail {
+        [] => Ok(false),
+        [Tok::Word(h)] if h == "hold" => Ok(true),
+        _ => Err(uns("action:modifier", s)),
+    }
+}
+
+fn verb_kind(v: &str) -> &'static str {
+    match v {
+        "payment" => "action:payment",
+        "assign" => "action:assign",
+        "begin_cast" => "action:begin_cast",
+        "take" => "action:take",
+        "cancel" => "action:cancel",
+        "variables" => "action:variables",
+        "keep" => "action:keep",
+        _ => "action:mulligan",
+    }
+}

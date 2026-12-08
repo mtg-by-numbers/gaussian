@@ -8,6 +8,7 @@
 //! `obs::Obs`. Written from the protocol's published description; the
 //! corpus itself is pinned outside the repository and never read here.
 
+pub mod case;
 pub mod frame;
 pub mod obs;
 pub mod text;
