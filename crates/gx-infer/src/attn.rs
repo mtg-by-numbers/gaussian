@@ -39,6 +39,7 @@
 
 pub mod model;
 pub mod net;
+mod stage1;
 
 pub use model::{Attn, Layers};
 pub use net::{AttnArch, test_net, test_net_cfg, write_net};

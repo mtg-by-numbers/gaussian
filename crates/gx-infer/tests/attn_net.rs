@@ -361,3 +361,99 @@ fn malformed_attn_nets_are_refused_by_name() {
         LoadError::Shape(_)
     ));
 }
+
+#[test]
+fn stage1_entity_cache_is_bit_exact_zero_alloc_and_high_hit_rate() {
+    let m1 = loaded(&test_net(23, 4, None), Level::detect()).expect("loads m1");
+    let m2 = loaded(&test_net(29, 4, None), Level::detect()).expect("loads m2");
+    let info = m1.info();
+    let mut cached = Scratch::new(info);
+    let mut out_cached = vec![0i32; info.out_cells()];
+    let mut out_fresh = vec![0i32; info.out_cells()];
+
+    // Locate the object block inside ROWS_2 so we can perturb 1-2 objects per MCTS step.
+    let obj_off: usize = ROWS_2.blocks[..2]
+        .iter()
+        .map(|b| b.rows.max() * b.width())
+        .sum();
+    let obj_w = ROWS_2.blocks[2].width();
+
+    let mut x = fixed(&ROWS_2, 0);
+    x.rows[2] = 48;
+    x.n = 12;
+    x.options.truncate(ROWS_2.option_cells(usize::from(x.n)));
+
+    // 20 simulated MCTS steps: each step mutates 1 object (e.g. tapping a land or attacking).
+    for step in 0..20usize {
+        if step > 0 {
+            let slot = (step * 3) % usize::from(x.rows[2]);
+            let cell = obj_off + slot * obj_w + (step % obj_w);
+            x.cells[cell] = x.cells[cell].wrapping_add(1);
+        }
+
+        // Fresh scratch (cold cache) as bit-exact reference.
+        let mut fresh = Scratch::new(info);
+        out_fresh.fill(0);
+        m1.eval(
+            &x.obs(),
+            info.all(),
+            &mut fresh,
+            &mut Out {
+                cells: &mut out_fresh,
+            },
+        )
+        .expect("fresh eval");
+
+        // Warm cached scratch under armed zero-alloc guard.
+        out_cached.fill(0);
+        let armed = gx_alloc::check::arm();
+        m1.eval(
+            &x.obs(),
+            info.all(),
+            &mut cached,
+            &mut Out {
+                cells: &mut out_cached,
+            },
+        )
+        .expect("cached eval");
+        assert_eq!(armed.disarm(), 0, "cached eval allocated on step {step}");
+        assert_eq!(
+            out_cached, out_fresh,
+            "cached output diverged from fresh on step {step}"
+        );
+    }
+
+    let (hits, misses) = cached.cache_stats();
+    let total = hits + misses;
+    assert_eq!(total, 20 * 48);
+    assert!(
+        hits * 100 > total * 80,
+        "expected >80% hit rate on MCTS-like sequence, got {hits}/{total}"
+    );
+
+    // Switching to a different model on the same Scratch invalidates by digest and stays bit-exact.
+    let mut fresh2 = Scratch::new(m2.info());
+    out_fresh.fill(0);
+    m2.eval(
+        &x.obs(),
+        m2.info().all(),
+        &mut fresh2,
+        &mut Out {
+            cells: &mut out_fresh,
+        },
+    )
+    .expect("fresh m2");
+    out_cached.fill(0);
+    let armed = gx_alloc::check::arm();
+    m2.eval(
+        &x.obs(),
+        m2.info().all(),
+        &mut cached,
+        &mut Out {
+            cells: &mut out_cached,
+        },
+    )
+    .expect("cached m2");
+    assert_eq!(armed.disarm(), 0, "model switch allocated");
+    assert_eq!(out_cached, out_fresh, "model switch diverged");
+}
