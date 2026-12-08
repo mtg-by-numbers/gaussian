@@ -1,0 +1,36 @@
+# A counter can be moved only if it can be removed from the first object and
+# put onto the second (CR 122.5): a move of +1/+1 counters from a creature
+# that has none (only a stun counter) removes nothing and puts nothing on
+# the second; a move from a creature that has them takes every one off it.
+scenario a-move-from-an-object-without-the-counter-moves-none
+cites 122.5
+source cr-rule 122.5
+seats 2
+format duel
+tag counters
+def "Oak Vole" creature 2/3
+def "Elm Hare" creature 1/1
+
+[setup]
+card p1 battlefield "Oak Vole" as @bare counter stun 1
+card p1 battlefield "Oak Vole" as @full counter +1/+1 2
+card p1 battlefield "Elm Hare" as @hare
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE_COUNTERS @bare @hare +1/+1
+
+[expect]
+counter @hare +1/+1 0
+counter @bare stun 1
+counter @hare stun 0
+
+[actions]
+p1 op MOVE_COUNTERS @full @hare +1/+1
+
+[expect]
+counter @full +1/+1 0
+counter @hare +1/+1 2

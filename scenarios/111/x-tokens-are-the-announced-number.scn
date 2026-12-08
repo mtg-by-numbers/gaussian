@@ -1,0 +1,40 @@
+# An effect puts onto the battlefield the number of tokens it says: a spell
+# whose count is X makes as many tokens as the X announced for it, here
+# three, and a second cast with X of zero makes none (CR 111.1).
+scenario x-tokens-are-the-announced-number
+cites 111.1
+source cr-rule 111.1
+seats 2
+format duel
+tag token x
+def "Seed the Grove" sorcery cost {G} x token x "Grove Sapling"
+def "Grove Sapling" creature 0/1 subtype Plant
+
+[setup]
+card p1 hand "Seed the Grove" as @seed
+card p1 hand "Seed the Grove" as @empty
+mana p1 {G}{G}{1}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seed x 3
+p1 pass
+p2 pass
+
+[expect]
+zone @seed graveyard
+tokens p1 3 creature
+tokens p2 0
+
+[actions]
+p1 cast @empty x 0
+p1 pass
+p2 pass
+
+[expect]
+zone @empty graveyard
+tokens p1 3 creature
+pool p1 0

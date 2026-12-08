@@ -53,7 +53,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ModifiedPaymentUnpaid,
         &["118.11"],
-        &["a-sacrifice-replaced-by-exile-still-pays-the-cost"],
+        &[
+            "a-sacrifice-replaced-by-exile-still-pays-the-cost",
+            "a-sacrifice-exiled-instead-by-a-counter-still-pays",
+        ],
     ),
 ];
 

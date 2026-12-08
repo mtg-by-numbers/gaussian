@@ -1,0 +1,35 @@
+# Mana may be produced by an ability that is not a mana ability (CR 106.3):
+# an activated ability with a target is not a mana ability (CR 605.1a), so
+# it goes on the stack and adds nothing until it resolves; then the mana
+# goes to the pool of the player it targets, here the controller's opponent.
+scenario a-targeted-ability-adds-its-mana-as-it-resolves
+cites 106.3
+source cr-rule 106.3
+seats 2
+format duel
+tag mana activate
+def "Tide Font" artifact activated {T} "MUL r1, #256, #256; ADD_MANA r0, r1; RET" target player
+
+[setup]
+card p1 battlefield "Tide Font" as @font
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @font target p2
+
+[expect]
+tapped @font
+count p1 stack 1
+pool p2 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+pool p2 1
+pool p1 0

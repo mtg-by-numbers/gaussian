@@ -1,0 +1,30 @@
+# A token stands for any permanent no card represents (CR 111.1), not only a
+# creature: a spell that creates two enchantment tokens puts two
+# noncreature permanents onto the battlefield under its caster.
+scenario a-token-may-stand-for-a-noncreature-permanent
+cites 111.1
+source cr-rule 111.1
+seats 2
+format duel
+tag token
+def "Raise the Wards" sorcery cost {W} token 2 "Ward Sigil"
+def "Ward Sigil" enchantment
+
+[setup]
+card p1 hand "Raise the Wards" as @raise
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @raise
+p1 pass
+p2 pass
+
+[expect]
+zone @raise graveyard
+tokens p1 2 enchantment
+tokens p1 0 creature
+count p1 battlefield 2
