@@ -131,6 +131,52 @@ fn link_ids_sit_in_their_ranges_and_never_overlap() {
     }
 }
 
+/// Every registered link id is classified as tag-valued or not, so
+/// `gx-blob::canon` never misses an object tag held in `LinkedAbilityRecord.value`
+/// and never rewrites a non-tag value (CR 607.2a, 400.7).
+#[test]
+fn every_link_id_is_classified_tag_valued_or_not() {
+    for &(lo, hi) in link::TAG_VALUED {
+        assert!(lo <= hi, "empty TAG_VALUED range {lo:#06X}..={hi:#06X}");
+        assert!(
+            lo & link::ACT_LIMIT_BIT == 0 && hi & link::ACT_LIMIT_BIT == 0,
+            "TAG_VALUED range {lo:#06X}..={hi:#06X} overlaps ACT_LIMIT_BIT"
+        );
+    }
+    let mut non_tag = link::NON_TAG_VALUED.to_vec();
+    non_tag.sort_unstable();
+    non_tag.dedup();
+    assert_eq!(
+        non_tag.len(),
+        link::NON_TAG_VALUED.len(),
+        "duplicate id in link::NON_TAG_VALUED"
+    );
+    for &id in link::NON_TAG_VALUED {
+        assert!(
+            link::ALL.iter().any(|&(all_id, _)| all_id == id),
+            "NON_TAG_VALUED id {id:#06X} is not in link::ALL"
+        );
+        assert!(
+            !link::is_tag_valued(id),
+            "link id {id:#06X} is in both TAG_VALUED and NON_TAG_VALUED"
+        );
+    }
+    for &(id, name) in link::ALL {
+        let tag = link::is_tag_valued(id);
+        let non = link::NON_TAG_VALUED.contains(&id);
+        assert!(
+            tag ^ non,
+            "link id {name} ({id:#06X}) must be in exactly one of TAG_VALUED or NON_TAG_VALUED"
+        );
+    }
+    for id in link::CARD.0..=link::CARD.1 {
+        assert!(
+            link::is_tag_valued(id),
+            "CR 607 card-link id {id:#06X} must be tag-valued"
+        );
+    }
+}
+
 /// Every routine id and block lies in the engine's routine region, and no two
 /// blocks overlap.
 #[test]
