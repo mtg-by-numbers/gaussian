@@ -65,6 +65,46 @@ pub fn has_live_links(links_free: &[u32], len: usize) -> bool {
         || rest.first().is_some_and(|&w| w & part != part)
 }
 
+/// The indices of live rows of `links` (bits clear in `links_free`, below
+/// `len`), lowest first: walks only set bits of `!word` instead of every row.
+#[inline]
+pub fn live_links(links_free: &[u32], len: usize) -> impl Iterator<Item = usize> + '_ {
+    let words = len.div_ceil(32).min(links_free.len());
+    links_free
+        .get(..words)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .flat_map(move |(w, &word)| LiveLinks {
+            live: !word,
+            at: w * 32,
+            len,
+        })
+}
+
+struct LiveLinks {
+    live: u32,
+    at: usize,
+    len: usize,
+}
+
+impl Iterator for LiveLinks {
+    type Item = usize;
+
+    #[inline]
+    fn next(&mut self) -> Option<usize> {
+        while self.live != 0 {
+            let b = self.live.trailing_zeros() as usize;
+            self.live &= self.live - 1;
+            let i = self.at + b;
+            if i < self.len {
+                return Some(i);
+            }
+        }
+        None
+    }
+}
+
 /// Adds the CR 702.84a unearth entry of the permanent in slot `si`.
 pub(super) fn add(b: &mut Build<'_>, slot: &Slot, si: usize) -> Result<(), DeriveError> {
     let src = ObjRef {

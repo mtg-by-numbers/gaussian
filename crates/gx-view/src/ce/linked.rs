@@ -21,7 +21,7 @@
 use super::part::{Op, Part, Program, linked as code};
 use crate::chars::printed_face;
 use crate::derive::Facts;
-use crate::repl_index::unearth::has_live_links;
+use crate::repl_index::unearth::{has_live_links, live_links};
 use gx_prog::subtype_kinds::ty::{CREATURE, KINDRED};
 use gx_state::store::ObjRef;
 use gx_state::zone;
@@ -32,15 +32,8 @@ fn members<'a>(f: &'a Facts<'a>, src: u32, link: u8) -> impl Iterator<Item = (us
     let tag = |o: ObjRef| (o.slot & 0x0FFF) | ((o.incarnation & 0x000F) << 12);
     let own = tag(ObjRef::from_u32(src));
     let live = src != 0 && has_live_links(f.links_free, f.links.len());
-    (0..if live { f.links.len() } else { 0 }).filter_map(move |i| {
-        let used = f
-            .links_free
-            .get(i / 32)
-            .is_some_and(|w| w & (1 << (i % 32)) == 0);
-        let rec = f
-            .links
-            .get(i)
-            .filter(|r| used && r.link == u16::from(link))?;
+    live_links(f.links_free, if live { f.links.len() } else { 0 }).filter_map(move |i| {
+        let rec = f.links.get(i).filter(|r| r.link == u16::from(link))?;
         // `HIDEAWAY`'s orientation first, as `LINKED_SET` tests it: the value
         // is the card's tag; else `LINK`'s: the owner is the card.
         let (slot, inc) = if rec.owner == src {

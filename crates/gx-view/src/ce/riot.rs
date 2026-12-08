@@ -28,7 +28,7 @@
 use super::build::Builder;
 use super::{NO_RECORD, builtin, part_of};
 use crate::derive::{DeriveError, Facts, Program};
-use crate::repl_index::unearth::has_live_links;
+use crate::repl_index::unearth::{has_live_links, live_links};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeEntry;
@@ -75,19 +75,13 @@ fn hasty(link: u16, value: u16) -> bool {
 
 /// The slot index of the live, phased-in battlefield permanent that the live
 /// link row `i` marks with riot's or suspend's haste, if it is one (CR 400.7, 702.26b).
-fn marked(facts: &Facts<'_>, i: usize) -> Option<usize> {
+/// Caller passes only live row indices (from [`live_links`]).
+fn marked_live(facts: &Facts<'_>, i: usize) -> Option<usize> {
     let rec = facts.links.get(i)?;
     if !hasty(rec.link, rec.value) {
         return None;
     }
     if gx_state::mutant::on("riot-haste-ignored") {
-        return None;
-    }
-    let free = facts
-        .links_free
-        .get(i / 32)
-        .is_some_and(|w| w & (1 << (i % 32)) != 0);
-    if free {
         return None;
     }
     let o = ObjRef::from_u32(rec.owner);
@@ -102,7 +96,7 @@ fn marked(facts: &Facts<'_>, i: usize) -> Option<usize> {
 /// Whether slot `si` carries riot's haste now (for the quiet test: a slot
 /// that entered with it since the last build).
 pub fn here(facts: &Facts<'_>, si: usize) -> bool {
-    (0..facts.links.len()).any(|i| marked(facts, i) == Some(si))
+    live_links(facts.links_free, facts.links.len()).any(|i| marked_live(facts, i) == Some(si))
 }
 
 /// Adds one entry per permanent carrying riot's haste, numbered from
@@ -121,8 +115,8 @@ pub(super) fn add(
     let Some(p) = part_of(prog, routine, 0) else {
         return Ok(effect);
     };
-    for i in 0..facts.links.len() {
-        let Some(si) = marked(facts, i) else {
+    for i in live_links(facts.links_free, facts.links.len()) {
+        let Some(si) = marked_live(facts, i) else {
             continue;
         };
         let Some(slot) = facts.slots.get(si) else {
