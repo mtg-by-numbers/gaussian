@@ -90,7 +90,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::FortifyFirstOnly,
-        &["702.67c"],
+        &["702.67", "702.67c"],
         &["a-fortification-with-two-fortify-abilities-activates-each-on-its-own"],
     ),
 ];

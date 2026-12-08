@@ -4,7 +4,7 @@
 # puts two counters on it and designates it renowned, and the designation
 # stays on the object while it remains on the battlefield (CR 702.112b).
 scenario a-creature-with-renown-gets-counters-and-becomes-renowned
-cites 702.112a 702.112b
+cites 702.112 702.112a 702.112b
 source cr-rule 702.112a
 seats 2
 format duel

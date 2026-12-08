@@ -33,7 +33,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RenownedNotDesignated,
-        &["702.112b"],
+        &["702.112", "702.112b"],
         &[
             "a-creature-with-renown-gets-counters-and-becomes-renowned",
             "renowned-lasts-only-while-the-permanent-stays",
