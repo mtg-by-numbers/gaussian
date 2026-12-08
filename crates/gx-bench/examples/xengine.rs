@@ -11,6 +11,7 @@
 //!         --policy canon-heuristic --start-out start.jsonl \
 //!         --facts-out facts.tsv --trace gaussian.trace
 //! xengine --seats 2 --decks DIR --games G --seed-list FILE --digest FILE
+//! xengine --seats 2 ... --policy canon-fixed --only FILE [--ops 25,50,75 [--ops-reps N]]
 //! xengine --self-check
 //! xengine --check --decks DIR
 //! xengine --list-cards
@@ -30,13 +31,18 @@ mod native;
 mod out;
 #[path = "xengine/report.rs"]
 mod report;
+#[path = "xengine/run_io.rs"]
+mod run_io;
 #[path = "xengine/self_check.rs"]
 mod self_check;
+#[path = "xengine/xe_ops.rs"]
+mod xe_ops;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use report::{RunTotals, print_report};
+use run_io::{cpu_ns, deck_files, read_seeds};
 
 use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::real_cmdr::names::{self, Names, Resolved};
@@ -126,6 +132,10 @@ pub(crate) struct Args {
     pub list: bool,
     pub kinds: bool,
     pub self_check: bool,
+    /// `--only FILE`, `--ops PCTS`, `--ops-reps N` (`xengine/xe_ops.rs`).
+    pub only: Option<PathBuf>,
+    pub ops: Option<String>,
+    pub ops_reps: Option<u32>,
 }
 
 fn parse(argv: &[String]) -> Result<Args, String> {
@@ -173,6 +183,9 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             "list-cards" => a.list = true,
             "kinds" => a.kinds = true,
             "self-check" => a.self_check = true,
+            "only" => a.only = Some(val()?.into()),
+            "ops" => a.ops = Some(val()?),
+            "ops-reps" => a.ops_reps = val()?.parse().ok(),
             "start" => {
                 return Err("--start (scripted starts) is not supported by this driver".into());
             }
@@ -216,23 +229,15 @@ pub(crate) fn validate_args(a: &Args) -> Result<(), String> {
                 .into(),
         );
     }
+    if (a.only.is_some() || a.ops.is_some()) && !a.policy.is_canon() {
+        return Err("--only and --ops require a canonical policy".into());
+    }
     if a.pay_trace && a.pay_follow.is_some() {
         return Err(
             "--pay-trace (leader) and --pay-follow (follower) are one run each; pick one".into(),
         );
     }
     Ok(())
-}
-
-/// The deck files of `dir`: its `*.txt`, sorted by name.
-fn deck_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "txt"))
-        .collect();
-    v.sort();
-    Ok(v)
 }
 
 type ParsedList = (List, Vec<Resolved>, Vec<(String, String)>);
@@ -245,26 +250,6 @@ fn read_list(names: &Names, path: &Path) -> Result<ParsedList, String> {
         .collect();
     let list = names::list_of(&lines);
     Ok((list, lines, pairs))
-}
-
-fn read_seeds(path: Option<&Path>, games: u64) -> Result<Vec<u64>, String> {
-    let Some(p) = path else {
-        return Ok((1..=games.max(1)).collect());
-    };
-    let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-    let v: Vec<u64> = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(|l| {
-            l.parse::<u64>()
-                .map_err(|_| format!("{}: bad seed {l}", p.display()))
-        })
-        .collect::<Result<_, _>>()?;
-    if v.is_empty() {
-        return Err(format!("{}: empty seed list", p.display()));
-    }
-    Ok(v)
 }
 
 /// Builds the expanded deck list (in file line order) as linked card ids.
@@ -509,6 +494,8 @@ fn run(a: &Args) -> Result<(), String> {
     }
     let games = a.games.ok_or("--games G is required")?;
     let seeds = read_seeds(a.seeds.as_deref(), games)?;
+    let order = run_io::plan(a, games)?;
+    let games = order.len() as u64;
     let script = read_script(a.pay_follow.as_deref(), PayScript::parse)?;
     let ls = read_script(a.script.as_deref(), Script::parse)?;
     let (book, loaded) = load_decks(dir, a.seats)?;
@@ -544,7 +531,7 @@ fn run(a: &Args) -> Result<(), String> {
         kinds: kinds.as_mut(),
     };
     let c0 = cpu_ns();
-    for game_idx in 0..games {
+    for &game_idx in &order {
         let seed = seeds[(game_idx % seeds.len() as u64) as usize];
         let rot = (game_idx as usize) % a.seats;
         let seat_decks: Vec<SeatDeck<'_>> = (0..a.seats)
@@ -643,6 +630,12 @@ fn run_one_game(
                 seats: seat_decks,
                 facts,
             };
+            if xe_ops::installed() {
+                // An unmeasured first play counts the game's canonical decisions.
+                xe_ops::set_stops(None);
+                let n = play_canon(g, d, x, book, &cfg, None)?.canon;
+                xe_ops::set_stops(Some(n));
+            }
             let r = play_canon(g, d, x, book, &cfg, out.kinds.as_deref_mut())?;
             out.tot.turns += u64::from(r.turns);
             out.tot.decisions += u64::from(r.canon);
@@ -708,16 +701,6 @@ fn run_one_game(
         }
     }
     Ok(())
-}
-
-/// This thread's on-CPU nanoseconds (`/proc/self/schedstat`, first field).
-fn cpu_ns() -> Option<u64> {
-    std::fs::read_to_string("/proc/self/schedstat")
-        .ok()?
-        .split_whitespace()
-        .next()?
-        .parse()
-        .ok()
 }
 
 fn main() -> std::process::ExitCode {
