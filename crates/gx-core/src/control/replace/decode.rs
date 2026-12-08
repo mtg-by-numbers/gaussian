@@ -70,6 +70,7 @@ impl<'a> Frame<'a> {
     }
 
     /// An E-bit set of `nbytes` little-endian bytes starting at `off`.
+    #[inline]
     pub(super) fn set(&self, off: usize, nbytes: usize) -> Result<Bits, StepError> {
         Ok(repl_index::from_bytes(self.slice(off, nbytes)?))
     }
@@ -106,6 +107,7 @@ fn load_payload(
 
 /// Reads the frame's runs back into `rows`: each must lie after the cursor,
 /// inside the rows, ascending and disjoint, or the frame is bad.
+#[inline]
 fn load_runs(
     frame: &Frame<'_>,
     o: &Off,
@@ -138,14 +140,13 @@ fn load_runs(
     Ok(())
 }
 
-fn decode_into(
+fn decode_into<G: EmitStore + ?Sized>(
     frames: &[u8],
-    slots_len: usize,
     f: FrameRef,
     rows: &mut Rows<'_>,
     staging: &mut [u16],
 ) -> Result<(u16, usize), StepError> {
-    let o = Off::at(slots_len);
+    let o = Off::at(G::SLOTS);
     let frame = Frame::new(frames, f)?;
     let k = usize::from(frame.u16_at(o.count())?);
     let cursor = usize::from(frame.u16_at(o.cursor())?);
@@ -173,8 +174,7 @@ pub fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rows: &mut Rows<'_>,
 ) -> Result<(u16, usize), StepError> {
     let r = cx.g.regions();
-    let slots_len = r.slots.len();
-    decode_into(r.frames, slots_len, f, rows, cx.env.staging)
+    decode_into::<G>(r.frames, f, rows, cx.env.staging)
 }
 
 /// The cursor row of the suspended `Replace` frame `f`: the event whose
@@ -183,7 +183,7 @@ pub fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// when `f` is not a well-formed frame.
 pub fn cursor_event<G: EmitStore + ?Sized>(g: &mut G, f: FrameRef) -> Option<Event> {
     let r = g.regions();
-    let o = Off::at(r.slots.len());
+    let o = Off::at(G::SLOTS);
     let frame = Frame::new(r.frames, f).ok()?;
     let k = usize::from(frame.u16_at(o.count()).ok()?);
     let cursor = usize::from(frame.u16_at(o.cursor()).ok()?);

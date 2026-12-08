@@ -86,6 +86,10 @@ pub enum Act {
         value: Target,
     },
     Concede(usize),
+    /// `checkpoint`: the state saved and restored before the next action.
+    Checkpoint,
+    /// `assert_replay`: the state equals a replay of the actions before it.
+    AssertReplay,
 }
 
 /// A whole case.

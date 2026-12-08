@@ -24,12 +24,12 @@ impl Reader<'_> {
     pub(super) fn action(&mut self, s: &Stmt) -> Result<(), Refusal> {
         let a = &s.atoms;
         if let (Some(d @ ("checkpoint" | "assert_replay")), 1) = (s.word(0), a.len()) {
-            let kind = if d == "checkpoint" {
-                "directive:checkpoint"
+            self.case.actions.push(if d == "checkpoint" {
+                Act::Checkpoint
             } else {
-                "directive:assert_replay"
-            };
-            return Err(Refusal::unsupported(kind, d.to_string()));
+                Act::AssertReplay
+            });
+            return Ok(());
         }
         let by = self.player(a.first())?;
         self.first.get_or_insert(by);

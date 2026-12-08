@@ -43,7 +43,7 @@ Sources: the bench pages ([method](../bench/methods.md#how-a-number-is-taken), [
 [05](../hld/05-cast-resolve.md), [12](../hld/12-state-blob.md) and [14](../hld/14-speed-alloc.md).
 
 <!-- gen:sources -->
-Numbers from: gaussian commit `a424ebfd9b` (release profile (fat link-time optimisation, 1 codegen unit); [`bench-baseline.json`](../hld/spec/bench-baseline.json) and [`bench-search-sim.json`](../hld/spec/bench-search-sim.json)); gorge and dirac at gorge commit `28d54c578e` (go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 (read from the binary with `go version -m`); [`bench-reference.json`](../hld/spec/bench-reference.json)). Every number below is generated from those files by `tools/bench/article_charts.py`; Callgrind `Ir` per unit at four seats unless a column says otherwise. Every gorge and dirac number is not reproducible from this repository: their drivers are untracked copies.
+Numbers from: gaussian commit `f8fd05bc97` (release profile (fat link-time optimisation, 1 codegen unit); [`bench-baseline.json`](../hld/spec/bench-baseline.json) and [`bench-search-sim.json`](../hld/spec/bench-search-sim.json)); gorge and dirac at gorge commit `28d54c578e` (go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 (read from the binary with `go version -m`); [`bench-reference.json`](../hld/spec/bench-reference.json)). Every number below is generated from those files by `tools/bench/article_charts.py`; Callgrind `Ir` per unit at four seats unless a column says otherwise. Every gorge and dirac number is not reproducible from this repository: their drivers are untracked copies.
 <!-- /gen:sources -->
 
 | Kind | Meaning |
@@ -96,7 +96,7 @@ The engine owes the search four things, and each has a price:
 | The search needs | gaussian's mechanism | Price, measured (Callgrind) |
 |---|---|---|
 | list the legal actions | the legal list at every posed decision ([04](../hld/04-control-stack.md)) | `legal` 2,113 per listing (stub cards) |
-| apply one and reach the next decision | `apply` then `step` | `transition` 6,810 (stub cards); `real_game` 11,966 per posed decision (real cards) |
+| apply one and reach the next decision | `apply` then `step` | `transition` 6,810 (stub cards); `real_game` 12,160 per posed decision (real cards) |
 | come back to the root | an undo mark or a fork | `search_mark` 16,709; `fork` 52,332 |
 | hide what the seat cannot see | known masks and a redeal | to be measured |
 <!-- /gen:needs -->
@@ -193,9 +193,9 @@ back and sets the restored facets dirty, so `derived` refreshes what the line ch
 | Undo quantity | Value | Source |
 |---|---:|---|
 | one action tried, mark to rollback and re-pose | 16,709 | `search_mark`, measured |
-| the same action on a fork | 60,439 | `search_fork`, measured |
-| apply alone (`search_fork` - `fork`) | 8,107 | arithmetic |
-| fixed price of coming back by undo, R (`search_mark` - apply) | 8,602 | arithmetic: rollback, view refresh and re-pose |
+| the same action on a fork | 60,438 | `search_fork`, measured |
+| apply alone (`search_fork` - `fork`) | 8,106 | arithmetic |
+| fixed price of coming back by undo, R (`search_mark` - apply) | 8,603 | arithmetic: rollback, view refresh and re-pose |
 | undo per event, whole (emit included) | 497 | `undo_16`, measured |
 | mark buffer written per real-card common decision | 221 B | search sim, D = 0 to 32 by mark: 240 to 7,263 B per sim, measured |
 | mark buffer, bytes for records | 45,496 at four seats | [03](../hld/03-events-journal.md), sized from the mass reshuffle |
@@ -246,8 +246,8 @@ since it. gaussian's checkpoint is the state blob, and a position sent over a wi
 | Replay quantity | Value | Source |
 |---|---:|---|
 | encode plus decode one blob | 2,273,526 | `blob`, measured |
-| one real-card posed decision | 11,966 | `real_game`, measured |
-| replay is cheaper than a blob round trip while the line is under | about 190 decisions | arithmetic: 2,273,526 / 11,966 |
+| one real-card posed decision | 12,160 | `real_game`, measured |
+| replay is cheaper than a blob round trip while the line is under | about 187 decisions | arithmetic: 2,273,526 / 12,160 |
 <!-- /gen:replay -->
 
 Replay is the slow way to search and the right way to check: identical replays let a worker
@@ -604,5 +604,5 @@ takes the search primer's open questions and answers them with measurements from
 
 ---
 
-*Provenance.* Measured at `a424ebfd9b` on 2026-12-08 14:47 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `f7eb1a026286c1f4`. Counters and tools: Callgrind from valgrind-3.22.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.39; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
+*Provenance.* Measured at `f8fd05bc97` on 2026-12-08 18:13 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `13f284e7e0f0ee2f`. Counters and tools: Callgrind from valgrind-3.22.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.39; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
 <!-- /gen:provenance -->

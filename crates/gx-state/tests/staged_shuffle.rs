@@ -101,6 +101,7 @@ struct CustomIndexStore {
 impl EmitStore for CustomIndexStore {
     type Derived = Dv;
     type Marks = n4::Marks;
+    const SLOTS: usize = n4::S;
 
     fn regions(&mut self) -> Regions<'_, Self::Marks> {
         let mut r = self.inner.regions();

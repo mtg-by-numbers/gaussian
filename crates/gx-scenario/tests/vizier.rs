@@ -25,7 +25,29 @@ fn have_release() -> bool {
     false
 }
 
+/// Runs a case, and again with `checkpoint; assert_replay;` after its
+/// actions: a legal case must observe the same either way.
 fn run(state: &str, actions: &str) -> (Code, String) {
+    let (code, out) = run_once(state, actions);
+    if code == Code::Legal {
+        let (code2, again) = run_once(state, &format!("{actions}\ncheckpoint;\nassert_replay;"));
+        assert_eq!(code2, code, "{again}");
+        // The two directives add their own `action[N].result` lines.
+        assert_eq!(
+            facts(&again),
+            facts(&out),
+            "a checkpoint at the end changed the case"
+        );
+    }
+    (code, out)
+}
+
+/// The observation without its per-action result lines.
+fn facts(out: &str) -> Vec<&str> {
+    out.lines().filter(|l| !l.starts_with("action[")).collect()
+}
+
+fn run_once(state: &str, actions: &str) -> (Code, String) {
     let src = format!(
         "compliance = 5;\nid = \"gx.t\";\ncase = \"t\";\nrules = \"r\";\noracle = \"o\";\n\
          defaults = isolated_action_v3;\nstate {{\n{state}\n}}\nactions {{\n{actions}\n}}\n"
@@ -103,6 +125,27 @@ fn a_held_cast_stays_on_the_stack() {
             "stack.objects = [$jab]",
         ],
     );
+}
+
+#[test]
+fn a_checkpoint_mid_stack_changes_nothing() {
+    if !have_release() {
+        return;
+    }
+    let state = "mana A = { red: 1 };";
+    let cast = format!("A cast oracle \"{JAB}\" as $jab targeting B hold;");
+    let plain = run(
+        state,
+        &format!("{cast}\nA pass priority;\nB pass priority;"),
+    );
+    let saved = run(
+        state,
+        &format!("{cast}\ncheckpoint;\nassert_replay;\nA pass priority;\nB pass priority;"),
+    );
+    assert_eq!(plain.0, Code::Legal, "{}", plain.1);
+    assert_eq!(saved.0, Code::Legal, "{}", saved.1);
+    assert_eq!(facts(&saved.1), facts(&plain.1));
+    has(&plain.1, &["B.life = 18"]);
 }
 
 #[test]

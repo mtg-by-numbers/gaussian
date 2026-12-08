@@ -72,6 +72,13 @@ pub trait ReplayStore: EmitStore + Copy + PartialEq {
     fn generator(&self) -> [u8; 32];
 }
 
+impl ReplayStore for gx_state::store::n2::Store {
+    const SET_WORDS: usize = gx_state::store::n2::SET_WORDS;
+    fn generator(&self) -> [u8; 32] {
+        self.header.rng
+    }
+}
+
 impl ReplayStore for gx_state::store::n4::Store {
     const SET_WORDS: usize = gx_state::store::n4::SET_WORDS;
     fn generator(&self) -> [u8; 32] {

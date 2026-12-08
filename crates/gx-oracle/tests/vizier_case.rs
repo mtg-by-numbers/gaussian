@@ -75,6 +75,15 @@ fn a_case_reads_with_the_profile_defaults() {
 }
 
 #[test]
+fn checkpoint_and_assert_replay_read_as_directives() {
+    let c = read(&case("", "A pass priority;\ncheckpoint;\nassert_replay;")).expect("reads");
+    assert_eq!(
+        c.actions,
+        [Act::Pass(0), Act::Checkpoint, Act::AssertReplay]
+    );
+}
+
+#[test]
 fn choices_combat_and_activations_read() {
     let c = read(&case(
         &format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = battlefield; controlled_since = current_turn; }}"),
@@ -116,7 +125,6 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         Err((uns, "lang:version"))
     );
     assert_eq!(refused(&one, "A payment commit;"), (uns, "action:payment"));
-    assert_eq!(refused(&one, "checkpoint;"), (uns, "directive:checkpoint"));
     assert_eq!(
         refused(&one, "A attack [$a] at B band [$a];"),
         (uns, "action:attack-band")

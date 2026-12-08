@@ -157,6 +157,7 @@ macro_rules! core_scratch {
         }
     };
 }
+core_scratch!(n2);
 core_scratch!(n4);
 core_scratch!(n8);
 
