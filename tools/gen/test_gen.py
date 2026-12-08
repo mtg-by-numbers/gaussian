@@ -10,7 +10,7 @@ import glob, os, re, shutil, subprocess, sys, tempfile, tomllib, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-import events, lanes, layouts, sources  # noqa: E402
+import events, lanes, layouts, mutant_groups, sources  # noqa: E402
 
 SPECS = os.path.join(ROOT, "docs/hld/layouts")
 SPEC = os.path.join(ROOT, "docs/hld/spec")
@@ -278,6 +278,37 @@ class Lanes(unittest.TestCase):
         for order in (["a", "gone"], ["a", "a"]):
             with self.assertRaises(SystemExit):
                 lanes.arrange({"a"}, order)
+
+
+class MutantGroups(unittest.TestCase):
+    def mk(self, files, order):
+        d = tempfile.mkdtemp(dir=spike())
+        self.addCleanup(shutil.rmtree, d)
+        os.makedirs(os.path.join(d, "m"))
+        for f, body in files.items():
+            open(os.path.join(d, "m", f), "w").write(body)
+        open(os.path.join(d, "ORDER"), "w").write(order)
+        return d
+
+    def test_order_first_then_declared_files_sorted(self):
+        d = self.mk(
+            {"z.rs": "// group: Z + HOMES\n", "b.rs": "// group: B\n", "a.rs": "// group: A + SCOPED + PLAN\n",
+             "hooks.rs": "// no header\n"},
+            "z::Z + HOMES  # why\n\n# c\nb::B\n",
+        )
+        found = mutant_groups.scan(d, "m")
+        self.assertEqual(sorted(found), ["a", "b", "z"])  # a file with no header is no group
+        order = mutant_groups.read_order(os.path.join(d, "ORDER"))
+        entries = mutant_groups.arrange(found, order, {"a", "b", "z", "hooks"})
+        self.assertEqual(entries, ["z::Z + HOMES", "b::B", "a::A + SCOPED + PLAN"])  # a is appended
+        text = mutant_groups.render(entries, lambda n: "p/" + n + ".rs")
+        self.assertIn('"p/a.rs" a::A + SCOPED + PLAN,', text)
+        self.assertLess(text.index("z::Z"), text.index("a::A"))
+
+    def test_a_missing_or_repeated_name_in_order_fails(self):
+        for order in (["a::A", "gone::G"], ["a::A", "a::A"]):
+            with self.assertRaises(SystemExit):
+                mutant_groups.arrange({"a": "a::A"}, order, {"a"})
 
 
 def spike():

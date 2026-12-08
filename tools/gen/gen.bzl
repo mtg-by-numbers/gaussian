@@ -94,3 +94,24 @@ def gx_lanes(name, dir, order, files):
         compile_data = [":" + name, ":" + name + "/lanes.rs"],
         rustc_env = {"GX_GEN_LANES": "$(execpath :" + name + "/lanes.rs)"},
     )
+
+def gx_mutant_groups(name, dir, order, files):
+    """Declares the genrule that lists gx-scenario's mutant groups (tools/gen/mutant_groups.py).
+
+    The crate's sources `include!(env!("GX_GEN_MUTANT_GROUPS"))`; Cargo does the same from
+    build.rs. Bazel builds from copies of `files` (a glob, subdirectories included) beside
+    the output (`--copy`). Args: `name`, `dir` and `order` (package-relative). Returns
+    `compile_data`, `rustc_env`.
+    """
+    rel = [f[len(dir) + 1:] for f in files]
+    native.genrule(
+        name = name,
+        srcs = files + [order],
+        tools = ["//tools/gen:mutant_groups.py"],
+        outs = [name + "/groups.rs"] + [name + "/" + r for r in rel],
+        cmd = "python3 $(execpath //tools/gen:mutant_groups.py) --pkg {} --dir {} --order {} --out $(RULEDIR)/{}/groups.rs --copy".format(native.package_name(), dir, order, name),
+    )
+    return struct(
+        compile_data = [":" + name + "/groups.rs"] + [":" + name + "/" + r for r in rel],
+        rustc_env = {"GX_GEN_MUTANT_GROUPS": "$(execpath :" + name + "/groups.rs)"},
+    )

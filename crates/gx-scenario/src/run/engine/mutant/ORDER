@@ -1,0 +1,239 @@
+# The mutant groups in `Mutation` order (tools/gen/mutant_groups.py), frozen once.
+# A new group adds only its file, with a `// group: Variant + HOMES + ...` line;
+# it follows these, by file name. Moving a group is an edit here.
+eng_title_c::EngTitleC + HOMES + SCOPED + POINTS
+cr_compile_d::CrCompileD + HOMES + SCOPED
+rules_scn_702_decayed::Rules702Decayed + HOMES + SCOPED + POINTS
+eng_title_d::EngTitleD + HOMES + SCOPED + POINTS
+rules_scn_702_trig_b::RulesScn702TrigB + HOMES + SCOPED + POINTS
+rules_scn_615_unprev::Rules615Unprev + HOMES + SCOPED + POINTS
+rules_scn_615_rider::Rules615Rider + HOMES + SCOPED + POINTS
+life::Life + SCOPED
+moves::Moves + HOMES
+start::Start
+cast::Cast + SCOPED
+rules::Rules + HOMES + SCOPED
+replace::Replace + SCOPED
+leave::Leave + SCOPED
+combat::Combat
+keyword::Keyword
+copies::Copies
+trig_faces::TrigFaces
+commander::Commander
+attach::Attach + HOMES + SCOPED
+owed::Owed + SCOPED
+control::Control + SCOPED
+words::Words + SCOPED
+statics::Statics + HOMES + SCOPED
+tokens::Tokens
+effects::Effects
+mana::Mana + SCOPED
+flow::Flow + SCOPED
+cr_1a::Cr1a
+cr_1b::Cr1b + HOMES
+cr_2_3::Cr23 + HOMES + SCOPED
+cr_4_5::Cr45
+cr_60::Cr60
+cr_61::Cr61
+cr_613::Cr613
+cr_701::Cr701 + SCOPED
+cr_702a::Cr702a + SCOPED
+cr_702b::Cr702b + HOMES + SCOPED
+cr_703_7::Cr7037
+cr_8_903::Cr8903 + SCOPED
+cr_608_copy_token::Cr608CopyToken + SCOPED
+cr_608_target_lki::Cr608TargetLki + SCOPED
+cr_609_impossible::Cr609Impossible
+cr_613_stamp_attach::Cr613StampAttach
+cr_613_stamp_face::Cr613StampFace
+cr_613_stamp_transform::Cr613StampTransform
+cr_701_scry::Cr701Scry
+cr_701_surveil::Cr701Surveil
+cr_701_search::Cr701Search
+cr_401_order::Cr401Order + SCOPED
+cr_402_players::Cr402Players + SCOPED
+cr2_game::Cr2Game + SCOPED
+cr2_turns::Cr2Turns + SCOPED
+cr2_combat::Cr2Combat + HOMES + SCOPED
+cr2_pwbattle::Cr2Pwbattle + SCOPED
+cr2_status::Cr2Status + SCOPED
+cr2_choose::Cr2Choose
+cr2_objects::Cr2Objects + HOMES + SCOPED
+cr2_delayed::Cr2Delayed + SCOPED
+cr2_layers::Cr2Layers + SCOPED
+cr2_costs::Cr2Costs + HOMES + SCOPED
+cr2_queries::Cr2Queries
+cr2_tokens::Cr2Tokens + HOMES + SCOPED
+cr2_keywords::Cr2Keywords + SCOPED
+cr2_layouts::Cr2Layouts + SCOPED
+cr2_damage::Cr2Damage + SCOPED
+sagas::Sagas + SCOPED
+m1_l17::M1L17 + HOMES + SCOPED + PLAN + POINTS
+m1_l19::M1L19 + HOMES + SCOPED + PLAN
+m1_l21::M1L21 + HOMES + SCOPED + PLAN
+m1_l22::M1L22 + HOMES + SCOPED + PLAN
+m1_l25::M1L25 + HOMES + SCOPED + PLAN + POINTS
+m1_r7::M1R7 + HOMES + SCOPED + PLAN + POINTS
+m1_s1::M1S1 + HOMES + SCOPED + PLAN
+m1_s4::M1S4 + HOMES + SCOPED + PLAN
+m1_s5::M1S5 + HOMES + SCOPED + PLAN
+m1_s7::M1S7 + HOMES + SCOPED + PLAN
+m1_s10::M1S10 + HOMES + SCOPED + PLAN
+m1_s11::M1S11 + HOMES + SCOPED + PLAN
+m1_t2::M1T2 + HOMES + SCOPED + PLAN
+m1_t3::M1T3 + HOMES + SCOPED + PLAN + POINTS
+m1_t4::M1T4 + HOMES + SCOPED + PLAN + POINTS
+m1_t5::M1T5 + HOMES + SCOPED + PLAN + POINTS
+m1_t7::M1T7 + HOMES + SCOPED + PLAN
+m1_t8::M1T8 + HOMES + SCOPED + PLAN
+m1_t10::M1T10 + HOMES + SCOPED + PLAN
+m1_t12::M1T12 + HOMES + SCOPED + POINTS + PLAN
+m1_t13::M1T13 + HOMES + SCOPED + PLAN
+m1_t14b::M1T14b + HOMES + SCOPED + PLAN
+m1_t15::M1T15 + HOMES + SCOPED + PLAN
+m1_t16::M1T16 + HOMES + SCOPED + PLAN
+m1_counters::M1Counters + HOMES + SCOPED + PLAN
+m1_state::M1State + HOMES + SCOPED + PLAN + POINTS
+m1_thisway::M1Thisway + HOMES + SCOPED + PLAN
+pb13a::Pb13a + HOMES + SCOPED + PLAN
+m1_z4::M1Z4 + HOMES + SCOPED + PLAN
+m1_z5::M1Z5 + HOMES + SCOPED + PLAN + POINTS
+m1_z7::M1Z7 + HOMES + SCOPED + PLAN
+m1_z8::M1Z8 + HOMES + SCOPED + PLAN
+m1_z9::M1Z9 + HOMES + SCOPED + PLAN
+m1_z10::M1Z10 + HOMES + SCOPED + PLAN
+m1_z11::M1Z11 + HOMES + SCOPED + PLAN
+m1_z13::M1Z13 + HOMES + SCOPED + PLAN
+core_link::CoreLink + HOMES + SCOPED + PLAN
+core_word::CoreWord + HOMES + SCOPED + PLAN
+core_copy::CoreCopy + HOMES + SCOPED + PLAN
+core_trig::CoreTrig + HOMES + SCOPED + PLAN + POINTS
+core_value::CoreValue + HOMES + SCOPED + PLAN
+m1p_impulse::M1pImpulse + HOMES + SCOPED + PLAN + POINTS
+m1p_look::M1pLook + HOMES + SCOPED + PLAN
+m1p_reveal::M1pReveal + HOMES + SCOPED + PLAN
+m1p_permit::M1pPermit + HOMES + SCOPED + PLAN + POINTS
+m1p_raid::M1pRaid + HOMES + SCOPED + PLAN + POINTS
+m1p_history::M1pHistory + HOMES + SCOPED + PLAN + POINTS
+m1p_copytok::M1pCopytok + HOMES + SCOPED + PLAN
+m1p_created::M1pCreated + HOMES + SCOPED + PLAN + POINTS
+m1p_dmgrepl::M1pDmgrepl + HOMES + SCOPED + PLAN + POINTS
+m1p_zonerepl::M1pZonerepl + HOMES + SCOPED + PLAN + POINTS
+m1p_loyalty::M1pLoyalty + HOMES + SCOPED + PLAN
+m1p_combat::M1pCombat + HOMES + SCOPED + PLAN
+m1p_counters::M1pCounters + HOMES + SCOPED + PLAN
+m1p_kw::M1pKw + HOMES + SCOPED + PLAN + POINTS
+m1p_fight::M1pFight + HOMES + SCOPED + PLAN
+m1p_addcost::M1pAddcost + HOMES + SCOPED + PLAN + POINTS
+m1p_costred::M1pCostred + HOMES + SCOPED + PLAN + POINTS
+m1p_mana::M1pMana + HOMES + SCOPED + PLAN + POINTS
+m1p_subject::M1pSubject + HOMES + SCOPED + PLAN
+m1p_targets::M1pTargets + HOMES + SCOPED + PLAN
+m1p_delayed::M1pDelayed + HOMES + SCOPED + PLAN
+m1p_small::M1pSmall + HOMES + SCOPED + PLAN
+m1p_count::M1pCount + HOMES + SCOPED + PLAN
+m1p_choose::M1pChoose + HOMES + SCOPED + PLAN
+m1p_yard::M1pYard + HOMES + SCOPED + PLAN
+m1p_behold::M1pBehold + HOMES + SCOPED + PLAN + POINTS
+cgap_costs::CgapCosts + HOMES + SCOPED + PLAN + POINTS
+pb1::Pb1 + HOMES + SCOPED + PLAN
+pb2::Pb2 + HOMES + SCOPED + PLAN
+pb3a::Pb3a + HOMES + SCOPED + PLAN
+pb4b::Pb4b + HOMES + SCOPED + PLAN
+pb8::Pb8 + HOMES + SCOPED + PLAN
+pb9::Pb9 + HOMES + SCOPED + PLAN
+pb12::Pb12 + HOMES + SCOPED + PLAN
+pb13b::Pb13b + HOMES + SCOPED + PLAN
+adventures::Adventures + SCOPED + PLAN
+stack_exits::StackExits + HOMES + SCOPED + PLAN
+aftermath::Aftermath + SCOPED + PLAN
+fuse::Fuse + SCOPED
+rules_lists::RulesLists + HOMES + SCOPED + PLAN
+rules_scn_107_112::RulesScn107 + HOMES + SCOPED + PLAN
+rules_scn_113_117::RulesScn113 + HOMES + SCOPED + PLAN
+rules_scn_118_307::RulesScn118 + HOMES + SCOPED + PLAN
+eng_faces::EngFaces + HOMES + SCOPED + POINTS
+eng_backfill::EngBackfill + HOMES + SCOPED + POINTS
+eng_kick::EngKick + HOMES + SCOPED + POINTS
+eng_enter_if::EngEnterIf + HOMES + SCOPED + POINTS
+eng_addl::EngAddl + HOMES + SCOPED + POINTS
+eng_saga_lore::EngSagaLore + HOMES + SCOPED + POINTS
+eng_saga_chapter::EngSagaChapter + HOMES + SCOPED + POINTS
+eng_split::EngSplit + HOMES + SCOPED + POINTS
+cr_compile::CrCompile + HOMES + SCOPED
+cr_compile_a::CrCompileA + HOMES + SCOPED
+cr_compile_b::CrCompileB + HOMES + SCOPED
+cr_compile_c::CrCompileC + HOMES + SCOPED
+rules_scn_400_406::RulesScn400 + HOMES + SCOPED + PLAN
+rules_scn_400_603b::RulesScn400b + HOMES + SCOPED + PLAN + POINTS
+rules_scn_508_607::RulesScn508 + HOMES + SCOPED + PLAN
+rules_scn_607_615b::RulesScn607b + HOMES + SCOPED + PLAN + POINTS
+rules_scn_609_616::RulesScn609 + HOMES + SCOPED + PLAN + POINTS
+rules_scn_700_903::RulesScn700 + HOMES + SCOPED + PLAN
+rules_scn_701_708::RulesScn701 + HOMES + SCOPED + PLAN
+eng_act_a::EngActA + HOMES + SCOPED + POINTS
+eng_zone::EngZone + HOMES + SCOPED + POINTS
+eng_trig::EngTrig + HOMES + SCOPED + POINTS
+eng_keyword::EngKeyword + HOMES + SCOPED + POINTS
+eng_act_b::EngActB + HOMES + SCOPED + POINTS
+eng_mana::EngMana + HOMES + SCOPED + POINTS
+r5_block::R5Block + HOMES + SCOPED + POINTS
+r5_effects::R5Effects + HOMES + SCOPED + POINTS
+r5_choose::R5Choose + HOMES + SCOPED + POINTS
+r5_resolve::R5Resolve + HOMES + SCOPED + POINTS
+r5_misc::R5Misc + HOMES + SCOPED + POINTS
+r4_moves::R4Moves + HOMES + SCOPED + POINTS
+r4_faces::R4Faces + HOMES + SCOPED + POINTS
+r4_kw::R4Kw + HOMES + SCOPED + POINTS
+eng_control::EngControl + HOMES + SCOPED + POINTS
+eng_modes::EngModes + HOMES + SCOPED + POINTS
+cr_compile_700::CrCompile700 + HOMES + SCOPED
+eng_700::Eng700 + HOMES + SCOPED + POINTS
+cr_compile_kw2a::CrCompileKw2a + HOMES + SCOPED
+cr_compile_kw2b::CrCompileKw2b + HOMES + SCOPED
+eng_frames_a::EngFramesA + HOMES + SCOPED + POINTS
+cr_compile_frames_a::CrCompileFramesA + HOMES + SCOPED
+cr_compile_r8::CrCompileR8 + HOMES + SCOPED
+eng_frames_b::EngFramesB + HOMES + SCOPED + POINTS
+eng_transform::EngTransform + HOMES + SCOPED + POINTS
+eng_r8::EngR8 + HOMES + SCOPED + POINTS
+rules_r6::RulesR6 + HOMES + SCOPED + POINTS
+r6_low::R6Low + HOMES + SCOPED + POINTS
+r6_spec::R6Spec + HOMES + SCOPED + POINTS
+r6_mid::R6Mid + HOMES + SCOPED + PLAN
+lo8_trig::Lo8Trig + HOMES + SCOPED + POINTS
+lo7_parts::Lo7Parts + HOMES + SCOPED + POINTS
+lo7_costs::Lo7Costs + HOMES + SCOPED + POINTS
+rules_scn_118_307b::RulesScn118b + HOMES + SCOPED + POINTS
+lo7_more::Lo7More + HOMES + SCOPED + POINTS
+rules_r5::RulesR5 + HOMES + SCOPED + POINTS
+rules_r7::RulesR7 + HOMES + SCOPED + POINTS
+eng_locked::EngLocked + HOMES + SCOPED + POINTS
+eng_ctype::EngCtype + HOMES + SCOPED + POINTS
+eng_gate::EngGate + HOMES + SCOPED + POINTS
+eng_yard::EngYard + HOMES + SCOPED + POINTS
+eng_turn_history::EngTurnHistory + HOMES + SCOPED + POINTS
+eng_discard::EngDiscard + HOMES + SCOPED + POINTS
+eng_loses::EngLoses + HOMES + SCOPED + POINTS
+eng_repl_you::EngReplYou + HOMES + SCOPED + POINTS
+eng_shuffle::EngShuffle + HOMES + SCOPED + POINTS
+rules_scn_unproven::RulesScnUnproven + HOMES + SCOPED + POINTS
+eng_pending_lki::EngPendingLki + HOMES + SCOPED + POINTS
+eng_lki_counters::EngLkiCounters + HOMES + SCOPED + POINTS
+eng_world::EngWorld + HOMES + SCOPED + POINTS
+eng_counter_putter::EngCounterPutter + HOMES + SCOPED + POINTS
+eng_search_any::EngSearchAny + HOMES + SCOPED + POINTS
+eng_once_ever::EngOnceEver + HOMES + SCOPED + POINTS
+eng_dmg_group::EngDmgGroup + HOMES + SCOPED + POINTS
+eng_step_host::EngStepHost + HOMES + SCOPED + POINTS
+eng_paid_mv::EngPaidMv + HOMES + SCOPED + POINTS
+eng_paid_record::EngPaidRecord + HOMES + SCOPED + POINTS
+rules_scn_107_115b::RulesScn107b + HOMES + SCOPED + POINTS
+eng_attack_batch::EngAttackBatch + HOMES + SCOPED + POINTS
+eng_sacrifice::EngSacrifice + HOMES + SCOPED + POINTS
+eng_becomes_target::EngBecomesTarget + HOMES + SCOPED + POINTS
+eng_omen::EngOmen + HOMES + SCOPED + POINTS
+eng_renown::EngRenown + HOMES + SCOPED + POINTS
+eng_lki_host::EngLkiHost + HOMES + SCOPED + POINTS
+eng_source_pick::EngSourcePick + HOMES + SCOPED + POINTS
+eng_resolving_targets::EngResolvingTargets + HOMES + SCOPED + POINTS

@@ -1,11 +1,21 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/gen:gen.bzl", "gx_mutant_groups")
+
+# mutant.rs's group list from run/engine/mutant/ and its ORDER (tools/gen/mutant_groups.py).
+GROUPS = gx_mutant_groups(
+    name = "mutant_groups_list",
+    dir = "src/run/engine/mutant",
+    order = "src/run/engine/mutant/ORDER",
+    files = glob(["src/run/engine/mutant/**/*.rs"], exclude = ["src/run/engine/mutant/groups.rs"]),
+)
 
 rust_library(
     name = "gx_scenario",
     srcs = glob(["src/**/*.rs"]),
-    compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    compile_data = GROUPS.compile_data + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    rustc_env = GROUPS.rustc_env,
     deps = [
         "//crates/gx-blob:gx_blob",
         "//crates/gx-core:gx_core",
@@ -133,6 +143,7 @@ gx_tests(
     lib = ":gx_scenario",
     compile_data = [
         "src/lib.rs",
+        "src/run/engine/mutant/ORDER",
         "//:rule_docs",
         "//:cr_ids",
     ],
