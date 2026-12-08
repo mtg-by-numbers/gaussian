@@ -20,7 +20,10 @@ its policy's row. `--mode stock` reads the `stock-<engine>.trace` files instead 
     m2: <compared> compared, <identical> identical, <known> first differences with an issue,
         <unknown> unexplained, <stalls> stalls
 
-and then every unexplained sub-class with its count, most frequent first. A first difference is
+and then every unexplained sub-class with its count, most frequent first, and, when a game was
+excluded, one `excluded:` line and every unexplained exclusion: its reason and the X record's own
+detail, matched against the same rows (an excluded game is never compared and never leaves the
+denominator, X7). A first difference is
 *known* when its class and field set match a row of the `--known` table
 (`known-classes.tsv`: class, fields, issue, rule, owner, note, corpus), which is the list of sub-classes a
 named finding already explains; a row's `fields` cell may use `*` (fnmatch) where a field name
@@ -112,12 +115,13 @@ def _traces(path, mode):
 
 def _row(policy, pair):
     return {"policy": policy, "pair": pair, "compared": 0, "identical": 0,
-            "excluded": {}, "counts": {}}
+            "excluded": {}, "counts": {}, "excluded_counts": {}}
 
 
 def _finish(row):
     """A row in output order: excluded reasons and sub-classes sorted by count then name."""
     counts = sorted(row["counts"].items(), key=lambda kv: (-kv[1], kv[0]))
+    excl = sorted(row["excluded_counts"].items(), key=lambda kv: (-kv[1], kv[0]))
     return {
         "policy": row["policy"],
         "pair": row["pair"],
@@ -126,6 +130,8 @@ def _finish(row):
         "excluded": dict(sorted(row["excluded"].items())),
         "subclasses": [{"class": cls, "fields": fields, "count": n}
                        for (cls, fields), n in counts],
+        "excluded_subclasses": [{"class": reason, "fields": detail, "count": n}
+                                for (reason, detail), n in excl],
     }
 
 
@@ -149,6 +155,10 @@ def census(dirs, mode="lockstep", pair=None):
                 row["identical"] += rec["identical"]
                 for reason, n in rec["excluded_by_reason"].items():
                     row["excluded"][reason] = row["excluded"].get(reason, 0) + n
+                for reason, by in rec.get("excluded_by_detail", {}).items():
+                    for detail, n in by.items():
+                        key = (reason, detail)
+                        row["excluded_counts"][key] = row["excluded_counts"].get(key, 0) + n
                 for cls, recs in rec["first_divergences"].items():
                     for r in recs:
                         key = (cls, r.get("field", "?"))
@@ -226,6 +236,19 @@ def m2(dirs, known, mode="lockstep"):
              f"an issue, {sum(unknown.values())} unexplained, {stalls} stalls"]
     for (cls, fields), n in sorted(unknown.items(), key=lambda kv: (-kv[1], kv[0])):
         lines.append(f"   {cls}:{fields} {n}")
+    # Excluded games stay out of `compared` and in the run's denominator (X7); a row names their cause.
+    ex_known, ex_unknown = 0, {}
+    for r in doc["rows"]:
+        for sc in r["excluded_subclasses"]:
+            if _explained(rows, sc["class"], sc["fields"]):
+                ex_known += sc["count"]
+            else:
+                key = (sc["class"], sc["fields"])
+                ex_unknown[key] = ex_unknown.get(key, 0) + sc["count"]
+    if ex_known or ex_unknown:
+        lines.append(f"excluded: {ex_known} with an issue, {sum(ex_unknown.values())} unexplained")
+        for (cls, fields), n in sorted(ex_unknown.items(), key=lambda kv: (-kv[1], kv[0])):
+            lines.append(f"   {cls}:{fields} {n}")
     return "\n".join(lines)
 
 

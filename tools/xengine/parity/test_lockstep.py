@@ -19,7 +19,8 @@ import lockstep  # noqa: E402
 
 # The fake leader writes one S, D and E record per game of its seed list; the fake follower copies the
 # leader's script under its own header, except that a seed listed in FAKE_DIVERGE gets another
-# projection, and writes a lockstep log of one `match` per decision. FAKE_FAIL makes either one exit 3.
+# projection, a seed listed in FAKE_EXCLUDE gets an `X unencodable fake stop` after its first sync point,
+# and writes a lockstep log of one `match` per decision. FAKE_FAIL makes either one exit 3.
 FAKE = r'''#!/usr/bin/env python3
 import os, sys
 args = sys.argv[1:]
@@ -39,6 +40,7 @@ if leader:
             f.write(f"E\t{g}\t0\t3\t1\t5\t4\n")
     sys.exit(0)
 diverge = {int(s) for s in os.environ.get("FAKE_DIVERGE", "").split()}
+exclude = {int(s) for s in os.environ.get("FAKE_EXCLUDE", "").split()}
 lines = open(flag("-script")).read().splitlines()[1:]
 with open(flag("-trace"), "w") as f:
     f.write(head)
@@ -47,6 +49,8 @@ with open(flag("-trace"), "w") as f:
         if w[0] == "S" and seeds[int(w[1])] in diverge:
             w[3] = "f" * 16
         f.write("\t".join(w) + "\n")
+        if w[0] == "S" and seeds[int(w[1])] in exclude:
+            f.write(f"X\t{w[1]}\t0\tunencodable\tfake stop\n")
 n = sum(1 for ln in lines if ln.startswith("D"))
 open(flag("-lslog"), "w").write(f"C\tmatch\t{n}\nC\telided\t7\n")
 '''
@@ -234,6 +238,18 @@ class Standing(Run):
         self.assertEqual((rc, got["stale_runs"]), (0, prev["stale_runs"]))
         self.assertIn("(a driver failed: stale counts held)", out)
         self.assertEqual(got["all"], {"games_compared": 0, "identical": 0, "games_excluded": 6})
+
+    def test_an_exclusion_row_names_the_cause_and_the_game_stays_out(self):
+        # #3437: an excluded game is a sub-class by reason and X detail, known by a row and never
+        # compared; with no row it is unexplained.
+        rows = os.path.join(self.tmp.name, "excl.tsv")
+        _write(rows, KNOWN + "unencodable\tfake*\t#3\t\tgorge\tthe fake's stop\ttiny\n")
+        rc, out, got = self.standing(known=rows, env={"FAKE_EXCLUDE": "5"})
+        self.assertEqual(rc, 0)
+        self.assertIn("classes: 0 unexplained first differences, 1 known", out)
+        self.assertEqual(got["all"], {"games_compared": 5, "identical": 5, "games_excluded": 1})
+        _, out, _ = self.standing(env={"FAKE_EXCLUDE": "5"})
+        self.assertIn("   unexplained unencodable:fake stop 1", out.splitlines())
 
     def test_a_drop_of_more_than_two_identical_games_alerts(self):
         prev = {"corpus": "tiny", "commit": "c0", "policies": {"canon-fixed": {"compared": 6, "identical": 6, "excluded": 0}}}

@@ -21,7 +21,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// The pending hybrid or Phyrexian pip of a cast (CR 601.2b, 107.4e,
     /// 107.4f), answered by the payment rather than by the policy.
     ///
-    /// A leader answers the first option the window offers, and the `M` record
+    /// A leader answers the first option the listing offers, and the `M` record
     /// it writes carries the locked cost that split gives. A follower answers
     /// the split that cost implies: the first option whose pips fit inside the
     /// leader's per-type counts, so a pip the leader paid with life (CR 107.4f)
@@ -76,13 +76,20 @@ impl<P: Program> CanonSession<'_, P> {
         {
             return None;
         }
+        // Only the ways the caster can pay are listed (one way is listed
+        // alone), so each side picks among the listed options, never `0..opts`.
+        let listed = |o: u8| {
+            codes
+                .iter()
+                .any(|&c| matches!(decode(c), Action::Choose { n } if n == u32::from(o)))
+        };
         let opt = if self.follow.on() {
             let Some(want) = self.follow.cost_for(self.out.game_idx, d.seat, purpose) else {
                 return Some(Err(format!("no-script p{purpose:016x}")));
             };
             let acc = self.follow.flex_pips();
             let mut picked = None;
-            for opt in 0..opts {
+            for opt in (0..opts).filter(|&o| listed(o)) {
                 let mut pips = acc;
                 let mut life = 0u16;
                 pip.apply(opt, &mut pips, &mut life);
@@ -96,7 +103,7 @@ impl<P: Program> CanonSession<'_, P> {
                 None => return Some(Err("cost flex-split".to_owned())),
             }
         } else {
-            0
+            (0..opts).find(|&o| listed(o))?
         };
         self.follow.flex_take(pip, opt);
         let i = codes

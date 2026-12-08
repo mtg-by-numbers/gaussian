@@ -171,10 +171,10 @@
 //! names an object a left seat owns, and a left seat's `hand_count` and
 //! `library_count` are 0: the rule is applied to the state the projection
 //! reads, even though the engine's final store keeps the leavers' objects
-//! (#468, D-TC2-468). A permanent a leaver controls but does not own is not
-//! resolvable from that store, so the run writes `X unencodable game-over
-//! leaver control` and the pair is excluded (CR 800.4a;
-//! `tools/xengine/parity/parity.py`).
+//! (#468, D-TC2-468). A permanent a leaver controls but does not own is listed
+//! as the store holds it, with no exclusion row: the object lists of a
+//! game-over projection are not compared (below), so its controller is never
+//! read (#3437).
 //!
 //! At a game-over sync point nobody holds priority (CR 104.2a, 104.3a), so
 //! `priority` is the active seat. Where the game's objects went after the

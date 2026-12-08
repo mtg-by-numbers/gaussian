@@ -56,10 +56,6 @@ pub struct ProjBuffers {
     pub battlefield: Vec<BattlefieldEntry>,
     pub bf_slots: Vec<u16>,
     pub stack: Vec<u16>,
-    /// Battlefield permanents a left seat controls but does not own, in a
-    /// game-over projection (CR 800.4a): the store cannot say which control
-    /// effect ends, so the trace writer excludes the game (`TraceOut::sync_from`).
-    pub leaver_control: u32,
     gy_slots: Vec<u16>,
     ex_slots: Vec<u16>,
     cm_slots: Vec<u16>,
@@ -197,19 +193,11 @@ impl ProjBuffers {
         let cm = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
         self.cm_slots.extend(cm.iter().copied().filter(kept));
         self.raw_bf.clear();
-        self.leaver_control = 0;
         for &slot in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
             if left_owns(slot) {
                 continue;
             }
             let sl = r.slots[usize::from(slot)];
-            if left_objs & (1 << sl.controller()) != 0 {
-                // A leaver controls a permanent it does not own: CR 800.4a
-                // ends the control effect and returns it, but which effect
-                // ends is not readable from the store, so the count only
-                // says the projection cannot be resolved.
-                self.leaver_control += 1;
-            }
             self.raw_bf.push(RawBfEntry {
                 slot,
                 controller: sl.controller(),

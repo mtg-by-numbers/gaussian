@@ -4,7 +4,9 @@
 # and section 4); the note names the finding and its section. `issue` and `rule` stay empty where that
 # document names no issue number or no CR rule, and no row names a card. The standing run reads only
 # its corpus's rows: one that matches nothing in 3 complete standing runs fails the run (`PARITY STALE`,
-# standing.py); remove it when its finding is fixed.
+# standing.py); remove it when its finding is fixed. An exclusion row (#3437) has the exclusion reason as
+# its class and the X record's detail as its fields (fnmatch): it names the cause, and the game stays
+# excluded and counts against the headline (X7).
 class	fields	issue	rule	owner	note	corpus
 projection	battlefield			adapter	created-ref numbering, G6 (results 12-04c 2, 4.2)	results-1204c
 projection	stack			adapter	created-ref numbering, G6 (results 12-04c 2, 4.2)	results-1204c
@@ -18,3 +20,7 @@ botview	command,graveyard		903.9a	gorge	N4 commander zone while a decision is pe
 botview	stack			adapter	created-ref numbering, G6 (results 12-04c 2)	results-1204c
 botview	hand,priority,seat			adapter	N8 asker seat label (results 12-04c 2, 4.2)	results-1204c
 botview	battlefield			adapter	N7 attack ref order in the driver (results 12-04c 2, 4.2)	results-1204c
+unencodable	shape cast: not offered after floating	#3462	601.2b	gorge	gorge's planner declines an either-or additional cost (engine/rules/payment_plan.go:264 at the follower pin); the follower stops at gorge-side canon_shape.go:340	pairs15-120
+unencodable	choose decision of kind "done"	#3463	118.12	adapter	the follower has no encoding for gorge's done ask after an elected unless cost (gorge-side canon_decide.go:186)	pairs15-120
+unencodable	replacement*	#3464	616.1	adapter	no contract form for the replacement-order choice; both sides stop at the same k (canon_decisions.rs encode_replacement; gorge-side canon_decide.go:81)	pairs15-120
+chance	random result after the deal (rng draws *	#3465		adapter	a gorge random draw the leader recorded no chance for, not yet named (gorge-side canon_chance.go:363)	pairs15-120
