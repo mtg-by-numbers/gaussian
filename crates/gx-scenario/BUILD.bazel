@@ -187,5 +187,6 @@ gx_tests(
         "//crates/gx-prog:gx_prog",
         "//crates/gx-front:gx_front",
         "//crates/gx-compile:gx_compile",
+        "//crates/gx-oracle:gx_oracle",
     ],
 )
