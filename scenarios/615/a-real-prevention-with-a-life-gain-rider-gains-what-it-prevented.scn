@@ -1,0 +1,43 @@
+# Four-line check of the rider on a real spell (Oracle id
+# e245a736-5f65-4159-8e39-e279e1f8794f): "Prevent all damage that would be
+# dealt by creatures this turn. You gain life equal to the damage prevented
+# this way." The prevention takes place when the damage would be dealt, and
+# the rest of the effect takes place immediately afterward (CR 615.5): a
+# creature's 3 damage to p1 is prevented whole and p1 gains 3 (20 to 23), one
+# ShieldUse; an artifact's 2 damage is no creature's, so it is dealt (23 to
+# 21) and gains nothing.
+scenario a-real-prevention-with-a-life-gain-rider-gains-what-it-prevented
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag replace damage oracle
+def "Spirit Chant" oracle e245a736-5f65-4159-8e39-e279e1f8794f
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+def "Pale Claw" oracle 307421ed-aa59-4518-a0eb-689c60d7b709
+
+[setup]
+card p1 hand "Spirit Chant" as @chant
+mana p1 {6}{W}{W}
+card p2 battlefield "Pale Claw" as @claw
+card p2 battlefield "Rune Brace" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @chant
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @claw p1 3
+
+[expect]
+life p1 23
+events ShieldUse 1
+
+[actions]
+p2 op DEAL_DAMAGE @urn p1 2
+
+[expect]
+life p1 21

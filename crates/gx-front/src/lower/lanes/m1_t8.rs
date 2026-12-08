@@ -85,31 +85,52 @@ pub(crate) fn created(a: &Value) -> Option<Result<CreatedShield, Refusal>> {
         Some("Any") => false,
         _ => return None,
     };
-    if !prevent_damage(a) {
-        return None;
-    }
+    let gain_prevented = prevent_damage(a)?;
     Some(
         filter::filter(field(damage, "sources")).map(|sources| CreatedShield {
             sources,
             combat_only,
+            gain_prevented,
         }),
     )
 }
 
-/// Whether the replacement's body is exactly one `ModifyEvent`
-/// `PreventDamage` (CR 615.1: the whole event is prevented).
-fn prevent_damage(a: &Value) -> bool {
-    let ins = field(a, "body")
-        .get("instructions")
-        .and_then(Value::arr)
-        .unwrap_or(&[]);
-    let [one] = ins else { return false };
-    if kind(one) != Some("Effect") {
-        return false;
+/// The operation of one body instruction, when it is an `Effect`.
+fn operation(i: &Value) -> Option<&Value> {
+    (kind(i) == Some("Effect")).then(|| field(args(i), "operation"))
+}
+
+/// Whether the replacement's body is one `ModifyEvent` `PreventDamage`
+/// (CR 615.1: the whole event is prevented), alone (`Some(false)`) or
+/// followed by its rider "you gain life equal to the damage prevented this
+/// way" (`Some(true)`, CR 615.5); any other body is `None`.
+fn prevent_damage(a: &Value) -> Option<bool> {
+    let ins = field(a, "body").get("instructions").and_then(Value::arr)?;
+    let (first, rider) = match ins {
+        [one] => (one, None),
+        [one, rider] => (one, Some(rider)),
+        _ => return None,
+    };
+    let op = operation(first)?;
+    if kind(op) != Some("ModifyEvent")
+        || !crate::lower::replace::prevents_all(field(args(op), "change"))
+    {
+        return None;
     }
-    let op = field(args(one), "operation");
-    kind(op) == Some("ModifyEvent")
-        && crate::lower::replace::prevents_all(field(args(op), "change"))
+    let Some(rider) = rider else { return Some(false) };
+    gain_prevented(operation(rider)?).then_some(true)
+}
+
+/// Whether `op` is `GainLife` of the amount just prevented (`Performed(0)`,
+/// the first instruction's result) for the ability's controller (CR 615.5).
+fn gain_prevented(op: &Value) -> bool {
+    let x = args(op);
+    let amount = field(x, "amount");
+    kind(op) == Some("GainLife")
+        && kind(amount) == Some("Performed")
+        && args(amount).int() == Some(0)
+        && kind(field(x, "players")) == Some("One")
+        && kind(args(field(x, "players"))) == Some("AbilityController")
 }
 
 /// One `ObjectFilter`: "attacking you" (CR 508.1b), else `None` for today's

@@ -20,6 +20,9 @@ pub struct CreatedShield {
     pub sources: Filter,
     /// It prevents combat damage only (CR 615.1).
     pub combat_only: bool,
+    /// Its rider: "You gain life equal to the damage prevented this way",
+    /// run right after each prevention (CR 615.5).
+    pub gain_prevented: bool,
 }
 
 /// Damage prevention over objects, for the turn (CR 615.1a).

@@ -67,6 +67,7 @@ fn create_shield_compiles() {
         effects: vec![Effect::CreateShield(Box::new(CreatedShield {
             sources: Filter::Any,
             combat_only: true,
+            gain_prevented: false,
         }))],
         ..Default::default()
     };
