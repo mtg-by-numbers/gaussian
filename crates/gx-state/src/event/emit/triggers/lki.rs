@@ -27,6 +27,7 @@ pub(super) fn lki_img_patch_fresh(fresh: bool, img: &[u8; Lki::SIZE]) -> u8 {
 
 impl<B: MarkOps> Regions<'_, B> {
     /// Journals the patch holds of up to two fresh LKI images in `TriggerPend`.
+    #[inline(always)]
     pub(super) fn pend_patch_holds_save(
         &mut self,
         sub: (Option<(usize, bool)>, Option<&[u8; Lki::SIZE]>),
@@ -146,12 +147,15 @@ impl<B: MarkOps> Regions<'_, B> {
         if row == NO_LKI {
             return 0;
         }
-        let k = row as usize;
-        if is_free(self.lki_free, k) {
-            return 0;
-        }
-        match self.lki.get(k) {
-            Some(prior) if prior.refs <= n => patch::lki_patch(&prior.chars_copy),
+        // Most rows hold no patch: test the image's patch byte first.
+        match self.lki.get(row as usize) {
+            Some(prior)
+                if patch::lki_patch(&prior.chars_copy) != 0
+                    && prior.refs <= n
+                    && !is_free(self.lki_free, row as usize) =>
+            {
+                patch::lki_patch(&prior.chars_copy)
+            }
             _ => 0,
         }
     }

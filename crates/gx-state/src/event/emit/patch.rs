@@ -232,6 +232,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Journals a `+1` on `hold` and a `-1` on `drop` (`0`: none), as a
     /// zone move that creates or ceases a token or copy does.
+    #[inline(always)]
     pub(super) fn patch_move_save(
         &mut self,
         hold: u8,
@@ -244,6 +245,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The write half of [`Self::patch_move_save`].
+    #[inline(always)]
     pub(super) fn patch_move_put(&mut self, hold: u8, drop: u8) {
         self.patch_hold_put(hold);
         self.patch_drop_put(drop);
