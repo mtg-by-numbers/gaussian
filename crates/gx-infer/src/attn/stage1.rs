@@ -125,11 +125,8 @@ impl<'s> Stage1Bufs<'s> {
         let d = c.d_model;
         let kh = c.k_latents * c.n_heads;
         let obj_len = n_obj * d;
-        let Some(cache) = self
-            .obj_cache
-            .as_deref_mut()
-            .filter(|_| d == OBJ_CACHE_DIM && kh <= OBJ_CACHE_SCORES)
-        else {
+        let cached = d == OBJ_CACHE_DIM && kh <= OBJ_CACHE_SCORES;
+        let Some(cache) = cached.then(|| self.obj_cache.take()).flatten() else {
             project_objects(
                 level,
                 l,
@@ -145,8 +142,27 @@ impl<'s> Stage1Bufs<'s> {
             return Ok(false);
         };
         cache.ensure_digest(digest);
-        let head_major = c.n_heads == 4;
+        let n_miss = self.probe_rows(cache, l, (n_obj, want_emb), scores_hk);
+        let r = if n_miss > 0 {
+            self.fill_misses(cache, level, l, (n_obj, n_miss, want_emb), (acc, scores_hk))
+        } else {
+            Ok(())
+        };
+        self.obj_cache = Some(cache);
+        r.map(|()| true)
+    }
 
+    /// Probes every object row in `cache`, writing hits (v rows, scores) and
+    /// gathering miss rows; returns the miss count.
+    fn probe_rows(
+        &mut self,
+        cache: &mut ObjCache,
+        l: &Layers,
+        (n_obj, want_emb): (usize, bool),
+        scores_hk: &mut [i32],
+    ) -> usize {
+        let kh = l.cfg.k_latents * l.cfg.n_heads;
+        let head_major = l.cfg.n_heads == 4;
         let mut tile = [[0i32; OBJ_CACHE_SCORES]; SCORE_TILE];
         let mut run_start = 0usize;
         let mut run_len = 0usize;
@@ -183,10 +199,21 @@ impl<'s> Stage1Bufs<'s> {
         if run_len > 0 {
             flush_scores_tile(&tile, run_start, run_len, kh, n_obj, scores_hk);
         }
-        if n_miss == 0 {
-            return Ok(true);
-        }
+        n_miss
+    }
 
+    /// Projects the gathered miss rows and scatters them into the output
+    /// buffers and `cache`.
+    fn fill_misses(
+        &mut self,
+        cache: &mut ObjCache,
+        level: Level,
+        l: &Layers,
+        (n_obj, n_miss, want_emb): (usize, usize, bool),
+        (acc, scores_hk): (&mut [i32], &mut [i32]),
+    ) -> Result<(), EvalError> {
+        let kh = l.cfg.k_latents * l.cfg.n_heads;
+        let head_major = l.cfg.n_heads == 4;
         let miss_len = n_miss * OBJ_CACHE_DIM;
         project_objects(
             level,
@@ -228,7 +255,7 @@ impl<'s> Stage1Bufs<'s> {
                 v,
             );
         }
-        Ok(true)
+        Ok(())
     }
 }
 
