@@ -9,6 +9,7 @@
 //! corpus itself is pinned outside the repository and never read here.
 
 pub mod frame;
+pub mod obs;
 pub mod text;
 
 /// A case result code (the protocol's single-run exit status).
