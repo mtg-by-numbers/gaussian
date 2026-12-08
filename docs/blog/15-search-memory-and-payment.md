@@ -75,8 +75,8 @@ Every number names the commit it was measured at.
   ([`tree.rs:43-46`](https://github.com/mtg-by-numbers/gaussian/blob/b710c099d80b71d46ab21aecee1adb5826e2f397/crates/gx-search/src/tree.rs#L43-L46)).
 - A 100-simulation searched decision cost about 0.10 G instructions on the four-seat
   Commander roots when the note was written, so one simulation was about 1 M; the bench's
-  four-seat 100-simulation tree row now reads <!-- pin search_tree_cmdr_s100@4 now G3 -->0.045<!-- /pin --> G a decision and
-  <!-- pin search_tree_cmdr_s100@4 now M2/100 -->0.45<!-- /pin --> M a simulation (the newest baseline)
+  four-seat 100-simulation tree row now reads <!-- pin search_tree_cmdr_s100@4 now G3 -->0.042<!-- /pin --> G a decision and
+  <!-- pin search_tree_cmdr_s100@4 now M2/100 -->0.42<!-- /pin --> M a simulation (the newest baseline)
   ([`run.py:97-99`](https://github.com/mtg-by-numbers/gaussian/blob/b710c099d80b71d46ab21aecee1adb5826e2f397/tools/bench/run.py#L97-L99)).
 
 </details>
