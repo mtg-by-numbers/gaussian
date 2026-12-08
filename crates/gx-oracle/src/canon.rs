@@ -30,7 +30,7 @@
 //! | `PLAY_LAND` | `0x10` | `a` = card |
 //! | `CAST` | `0x30` | `a` = card, `x` = face (for a non-front face) or alternative-cost ordinal; a cast permitted from another zone (flashback, a graveyard or exile permission, the library's top) is not an alternative cost, so its `x` is the face (`0` for a front face) |
 //! | `ACTIVATE` | `0x40` | `a` = source, `x` = ability ordinal in printed order (never a mana ability) |
-//! | `ORDER` | `0x60` | `a` = source, `x` = occurrence |
+//! | `ORDER` | `0x60` | `a` = source, `x` = the trigger's index, from 0, among the same source's triggers still unplaced at that decision (CR 603.3b) |
 //! | `ATTACK` | `0x70` | `a` = creature, `b` = defender ref |
 //! | `NO_ATTACK` | `0x71` | `a` = creature |
 //! | `BLOCK` | `0x80` | `a` = blocker, `b` = attacker |

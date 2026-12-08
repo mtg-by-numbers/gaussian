@@ -113,24 +113,27 @@ impl Canon {
 
     /// The order one seat's triggers go on the stack (CR 603.3b) as gaussian's: one `ORDER` decision per
     /// trigger still to place, the chosen one next on the stack, its source in `a` (`REF_NONE` for none) and its
-    /// occurrence among the same source's triggers in `x`. gaussian chooses each trigger's targets as it is put;
+    /// occurrence in `x`: its index from 0 among the same source's triggers still unplaced at that decision. gaussian chooses each trigger's targets as it is put;
     /// this engine asks them after the whole order, so a game whose ordered triggers target still parts here.
     pub(crate) fn order(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId]) -> Option<Answer> {
         self.follow(game);
         let at = at(game);
-        let mut rows: Vec<(u16, u16, Option<u8>)> = Vec::with_capacity(sources.len());
+        let mut rows: Vec<(u16, Option<u8>)> = Vec::with_capacity(sources.len());
         for &s in sources {
             let (r, owner) = if s == ObjectId::NONE { (REF_NONE, None) } else { (self.r(Some(s)), owner_of(game, s)) };
-            let occ = rows.iter().filter(|row| row.0 == r).count() as u16;
-            rows.push((r, occ, owner));
+            rows.push((r, owner));
         }
+        let refs: Vec<u16> = rows.iter().map(|row| row.0).collect();
         let mut left: Vec<u32> = (0..rows.len() as u32).collect();
         let mut placed = Vec::with_capacity(rows.len());
         while left.len() > 1 {
+            // gaussian renumbers each source's unplaced triggers from 0 at every decision
+            let occs = order_occurrences(&refs, &left);
             let recs: Vec<OptRec> = left
                 .iter()
-                .map(|&i| {
-                    let (r, occ, owner) = rows[i as usize];
+                .zip(&occs)
+                .map(|(&i, &occ)| {
+                    let (r, owner) = rows[i as usize];
                     OptRec { kind: act::ORDER, source: r, ability: occ, owner, ..OptRec::default() }
                 })
                 .collect();
