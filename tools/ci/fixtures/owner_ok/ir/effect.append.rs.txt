@@ -1,0 +1,21 @@
+//! A made-up IR file for the owner-ok tests: an effect enum and a body struct.
+
+/// What a spell does.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Effect {
+    /// Draw cards.
+    Draw(u8),
+    /// Gain life.
+    Gain { amount: u8 },
+    /// Lose life (appended).
+    Lose(u8),
+}
+
+/// A spell's body.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Body {
+    /// Its effects, in order.
+    pub effects: Vec<Effect>,
+    /// The player it names, if any (appended).
+    pub player: Option<u8>,
+}

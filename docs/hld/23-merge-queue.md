@@ -139,6 +139,21 @@ whether that check runs at all.
 **Ratchet.** `tools/static/ratchet.py`: clippy complexity at `clippy.toml`'s thresholds, panic
 lints in core lib code, files over 800 lines, cargo-machete's unused dependencies.
 
+**`owner-ok`** (`tools/ci/owner_ok.py`): a pull request that changes a protected path passes
+with the label `owner-ok`, as the pins bot's `bot/pins` changing only the derived pins, or (owner
+12-08, #3486) when every protected path it changes is a file under `crates/gx-ir/src/` that only
+appends to the IR: new enum variants (only at the end of the enum: a variant in the middle would shift the derived
+order, hash and index encodings of those after it) and new
+fields at the end of a struct that derives `Default`. The step reads each such file at the merge
+base and at the head through the contents API, checks each enum and struct body of the head is its
+base body plus whole new variants or trailing fields, puts the base bodies back, and requires the
+result to be the base file token for token (comments included, whitespace aside). Anything else, a
+rename, a removal, a reorder, a changed type or attribute, an edited comment, a new item, a changed
+line of code (a new match arm included), an added, removed or renamed file or a read that fails,
+needs the label; the step prints `exempt` or `not exempt` with the reason for every IR file. An
+append changes `IR_VERSION` (a hash of the sources, computed at build time) and needs no derived
+re-pin; it still needs `benched=true`, since `crates/gx-ir/` is a benched path.
+
 **`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
 Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
 full-mode run. A waiver is a line in `tools/static/baseline/test-times-waivers.txt` (label, a

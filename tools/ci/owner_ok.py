@@ -15,7 +15,11 @@ squashed one per entry, named by the `(#N)` of its subject). A pull request pass
 changes no protected path, when it carries the label `owner-ok`, or when it is the pins bot's
 own branch (`bot/pins`, authored by a bot) changing the derived pins and nothing else (the label
 buys nothing there: a file that is not a derived pin fails whichever labels it carries). The
-labels are read live, so adding the label and re-running the job passes. Nothing else is exempt.
+labels are read live, so adding the label and re-running the job passes. One more exemption (owner
+12-08, #3486): a pull request whose protected paths are all files under crates/gx-ir/src/ that only
+append to the IR (new enum variants, new trailing fields of a struct that derives Default) passes
+without the label, and each file says why it was or was not exempt (`ir_exemption`, below; anything
+it cannot prove needs the label). Nothing else is exempt.
 
 PROTECTED is the one list. .github/CODEOWNERS and CONTRIBUTING.md section 4 item 3 name exactly its
 entries, and test_owner_ok.py fails when either names one it lacks or lacks one it names. The other
@@ -46,6 +50,7 @@ in silence (ShapeError, below).
 Only `gh api` is called, through one function, so the tests pass in a fake.
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -132,8 +137,8 @@ def pull(repo, number, api=gh_api):
         raise ShapeError("no pull request #%d in the answer" % number)
     try:
         user = doc.get("user") or {}
-        files = [f["filename"] for page in api("repos/%s/pulls/%d/files?per_page=100" % (repo, number)) or []
-                 for f in page]
+        listed = [f for page in api("repos/%s/pulls/%d/files?per_page=100" % (repo, number)) or [] for f in page]
+        files = [f["filename"] for f in listed]
         labels = [l["name"] for l in doc.get("labels") or []]
         head = (doc.get("head") or {}).get("ref", "")
         if not all(isinstance(x, str) for x in files + labels):
@@ -145,6 +150,9 @@ def pull(repo, number, api=gh_api):
             "bot": user.get("type") == "Bot",
             "labels": labels,
             "files": files,
+            "status": {f["filename"]: f.get("status", "") for f in listed},
+            "base_sha": (doc.get("base") or {}).get("sha", ""),
+            "head_sha": (doc.get("head") or {}).get("sha", ""),
         }
     except (KeyError, TypeError, AttributeError) as err:  # an answer of the wrong shape: no check can be made
         raise ApiError("pull request #%d: unreadable answer (%s: %s)" % (number, type(err).__name__, err))
@@ -177,7 +185,8 @@ def verdict(p):
     ok        nothing protected changed
     label     it carries the owner's sign-off
     pins      the pins bot's branch, and every file a derived pin
-    protected it changes these protected paths without the label
+    append    unlabelled, and every protected path an append-only IR file (ir_exemption, in p["ir"])
+    protected it changes these protected paths without the label (an exempt IR file not named)
     bot       the pins bot's branch, and these files are not derived pins
     """
     if p["head"] == BOT_BRANCH and p["bot"]:
@@ -186,7 +195,10 @@ def verdict(p):
     if LABEL in p["labels"]:
         return "label", []
     changed = hits(p["files"])
-    return ("protected", changed) if changed else ("ok", [])
+    if not changed:
+        return "ok", []
+    left = [f for f in changed if not p.get("ir", {}).get(f, (False,))[0]]
+    return ("protected", left) if left else ("append", changed)
 
 
 def report(pulls):
@@ -199,6 +211,9 @@ def report(pulls):
             lines.append("owner-ok: %s changes no protected path" % who)
         elif kind == "label":
             lines.append("owner-ok: %s carries %s" % (who, LABEL))
+        elif kind == "append":
+            lines.append("owner-ok: %s changes protected paths only by appending to the IR (owner 12-08, #3486), "
+                         "so it needs no %s:" % (who, LABEL))
         elif kind == "pins":
             lines.append("owner-ok: %s is the pins bot's branch (%s) and changes the derived pins only"
                          % (who, p["author"]))
@@ -208,13 +223,15 @@ def report(pulls):
                          % (who, len(paths), "path" if len(paths) == 1 else "paths",
                             "s" if len(paths) == 1 else "", LABEL))
             lines += ["owner-ok:   " + f for f in paths]
-        else:
+        elif kind == "bot":
             bad.append(p["number"])
             lines.append("owner-ok: %s is the pins bot's branch (%s), where only the derived pins may change "
                          "(tools/ci/pins.py); %s also need%s the owner's sign-off and the label %s:"
                          % (who, p["author"], "this file" if len(paths) == 1 else "these files",
                             "s" if len(paths) == 1 else "", LABEL))
             lines += ["owner-ok:   " + f for f in paths]
+        for f, (ok, why) in sorted(p.get("ir", {}).items()):
+            lines.append("owner-ok:   %s %s: %s" % ("exempt" if ok else "not exempt", f, why))
     if bad:
         lines.append("owner-ok: FAIL %s need%s the owner's sign-off and the label %s: the owner adds it, then "
                      "this job is re-run." % (", ".join("#%d" % n for n in bad),
@@ -222,6 +239,275 @@ def report(pulls):
     else:
         lines.append("owner-ok: ok, no protected path landed without %s" % LABEL)
     return not bad, lines
+
+
+# --- The append-only IR exemption (owner 12-08, #3486) ----------------------------------------------
+#
+# A pull request whose only protected changes are files under IR_DIR, each of which only appends to
+# the IR (new enum variants; new fields at the end of a struct that derives Default), passes without
+# the label. The proof is on the token streams of the file at the merge base and at the head: put
+# every matched enum or struct body of the head back to its base body, after checking the head body is
+# the base body plus whole new variants or appended fields, and the head must then BE the base, token
+# for token (comments included; whitespace aside). Anything this does not understand, a read that
+# fails, a renamed, added or removed file, a reworded or moved variant, a changed match arm or a new
+# item, leaves the file needing the label: the exemption fails closed, never open.
+
+IR_DIR = "crates/gx-ir/src/"
+MULTI = ("..=", "...", "->", "=>", "::", "..", "==", "!=", "&&", "||")
+TOKEN = re.compile(r"""
+    (?P<space>\s+)
+  | (?P<line>//[^\n]*)
+  | (?P<raw>(?:br|cr|r)(?P<hash>\#*)"(?:.|\n)*?"(?P=hash))
+  | (?P<str>[bc]?"(?:\\.|[^"\\])*")
+  | (?P<char>b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]{1,6}\}|.)|[^'\\\n])')
+  | (?P<life>'(?:r\#)?[^\W\d]\w*)
+  | (?P<ident>(?:r\#)?[^\W\d]\w*)
+  | (?P<num>\d[\w]*(?:\.\d[\w]*)?)
+  | (?P<punct>\.\.=|\.\.\.|->|=>|::|\.\.|==|!=|&&|\|\||[-+*/%^!&|=<>@.,;:\#$?~(){}\[\]])
+""", re.X)
+
+
+class Unsure(Exception):
+    """The file is not provably append-only: it needs the label, for this reason."""
+
+
+def lex(text):
+    """The file's tokens, comments kept, whitespace dropped; Unsure on anything it does not know."""
+    out, at = [], 0
+    while at < len(text):
+        if text.startswith("/*", at):  # block comments nest in Rust
+            depth, i = 0, at
+            while i < len(text):
+                if text.startswith("/*", i):
+                    depth, i = depth + 1, i + 2
+                elif text.startswith("*/", i):
+                    depth, i = depth - 1, i + 2
+                    if depth == 0:
+                        break
+                else:
+                    i += 1
+            if depth:
+                raise Unsure("an unterminated block comment")
+            out.append(text[at:i])
+            at = i
+            continue
+        m = TOKEN.match(text, at)
+        if not m:
+            raise Unsure("a character the reader does not know (%r)" % text[at])
+        if m.lastgroup != "space":
+            out.append(m.group().rstrip())
+        at = m.end()
+    return out
+
+
+def is_comment(tok):
+    return tok.startswith("//") or tok.startswith("/*")
+
+
+def chunks(body):
+    """A body's top-level comma-separated parts (each without its comma; empty parts dropped)."""
+    out, cur, depth, angle = [], [], 0, 0
+    for tok in body:
+        if tok in ("(", "[", "{"):
+            depth += 1
+        elif tok in (")", "]", "}"):
+            depth -= 1
+        elif depth == 0 and tok == "<":
+            angle += 1
+        elif depth == 0 and tok == ">":
+            angle -= 1
+        if depth < 0 or angle < 0:
+            raise Unsure("a body whose brackets the reader cannot balance")
+        if tok == "," and depth == 0 and angle == 0:
+            if cur:
+                out.append(cur)
+            cur = []
+        else:
+            cur.append(tok)
+    if depth or angle:
+        raise Unsure("a body whose brackets the reader cannot balance")
+    if cur:
+        out.append(cur)
+    return out
+
+
+def strip_attrs(part):
+    """A variant or field without its leading doc comments, comments and attributes."""
+    i = 0
+    while i < len(part):
+        if is_comment(part[i]):
+            i += 1
+        elif part[i] == "#" and i + 1 < len(part) and part[i + 1] == "[":
+            depth, i = 0, i + 1
+            while i < len(part):
+                depth += {"[": 1, "]": -1}.get(part[i], 0)
+                i += 1
+                if depth == 0:
+                    break
+        else:
+            break
+    return part[i:]
+
+
+def name_of(part):
+    """The name a variant or field declares: its first identifier after attributes and visibility."""
+    rest = strip_attrs(part)
+    i = 0
+    if rest[:1] == ["pub"]:
+        i = 1
+        if rest[1:2] == ["("]:
+            i = rest.index(")", 1) + 1 if ")" in rest else len(rest)
+    return rest[i] if i < len(rest) else "?"
+
+
+def items(toks):
+    """Every braced `enum` or `struct`: (kind, name, n-th of that kind and name, attrs, open, close).
+
+    attrs are the tokens of its outer attributes and doc comments; open and close index its braces."""
+    out, seen = [], {}
+    for i, tok in enumerate(toks):
+        if tok not in ("enum", "struct") or i + 1 >= len(toks):
+            continue
+        name = toks[i + 1]
+        if not re.match(r"^(?:r#)?[^\W\d]\w*$", name):
+            continue
+        j, angle = i + 2, 0
+        while j < len(toks):
+            t = toks[j]
+            if t == "<":
+                angle += 1
+            elif t == ">":
+                angle -= 1
+            elif angle == 0 and t in ("{", "(", ";"):
+                break
+            j += 1
+        if j >= len(toks) or toks[j] != "{":
+            continue  # a unit or tuple struct: no body this exemption reads
+        depth, k = 0, j
+        while k < len(toks):
+            depth += {"{": 1, "}": -1}.get(toks[k], 0)
+            if depth == 0:
+                break
+            k += 1
+        if depth:
+            raise Unsure("the body of %s %s never closes" % (tok, name))
+        s = i  # walk back over visibility, attributes and doc comments
+        while s > 0 and toks[s - 1] in ("pub", "crate", "super", "self", "in", "(", ")") or (
+                s > 0 and is_comment(toks[s - 1])):
+            s -= 1
+        while s > 0 and toks[s - 1] == "]":
+            depth, a = 0, s - 1
+            while a >= 0:
+                depth += {"]": 1, "[": -1}.get(toks[a], 0)
+                if depth == 0:
+                    break
+                a -= 1
+            if a <= 0 or toks[a - 1] != "#":
+                break
+            s = a - 1
+            while s > 0 and is_comment(toks[s - 1]):
+                s -= 1
+        key = (tok, name)
+        seen[key] = seen.get(key, 0) + 1
+        out.append((tok, name, seen[key], toks[s:i], j, k))
+    return out
+
+
+def derives_default(attrs):
+    """Whether the attributes hold a `#[derive(...)]` that names Default."""
+    for i, tok in enumerate(attrs):
+        if tok == "derive" and i > 0 and attrs[i - 1] == "[":
+            depth, j = 0, i + 1
+            while j < len(attrs):
+                depth += {"(": 1, ")": -1}.get(attrs[j], 0)
+                if attrs[j] == "Default" and depth == 1:
+                    return True
+                if depth == 0 and j > i + 1:
+                    break
+                j += 1
+    return False
+
+
+def appended(kind, name, attrs, old, new):
+    """The names a head body adds to its base body; Unsure unless it only appends."""
+    was, now = chunks(old), chunks(new)
+    if kind == "struct":
+        if now[:len(was)] != was:
+            raise Unsure("struct %s changes, reorders or removes a field (only new fields at its end are "
+                         "append-only)" % name)
+        added = now[len(was):]
+        if added and not derives_default(attrs):
+            raise Unsure("struct %s gains a field but does not derive Default, so the field is not defaulted"
+                         % name)
+        return [name_of(p) for p in added]
+    if now[:len(was)] != was:
+        at = next((i for i, (x, y) in enumerate(zip(was, now)) if x != y), min(len(was), len(now)))
+        if at < len(was) and was[at:] == now[at + 1:][:len(was) - at]:
+            raise Unsure("enum %s gains %s before %s (a variant goes at the end: a variant in the middle "
+                         "shifts the derived order, hash and index encodings of those after it)"
+                         % (name, name_of(now[at]), name_of(was[at])))
+        raise Unsure("enum %s changes, reorders or removes variant %s" % (name, name_of(was[min(at, len(was) - 1)])))
+    added = now[len(was):]
+    if any("$" in p for p in added):
+        raise Unsure("enum %s is a macro template" % name)
+    return [name_of(p) for p in added]
+
+
+def append_only(old_text, new_text):
+    """What the head appends, as ["enum E: A, B", "struct S: f"]; raises Unsure when it does more."""
+    old, new = lex(old_text), lex(new_text)
+    old_items = {(k, n, c): (a, o, e) for k, n, c, a, o, e in items(old)}
+    out, rebuilt, at = [], [], 0
+    for kind, name, nth, attrs, open_, close in items(new):
+        base = old_items.get((kind, name, nth))
+        if base is None or open_ < at:
+            continue  # a new item: left in, so the comparison below refuses it
+        _, bo, be = base
+        names = appended(kind, name, attrs, old[bo + 1:be], new[open_ + 1:close])
+        if names:
+            out.append("%s %s: %s" % (kind, name, ", ".join(names)))
+            rebuilt += new[at:open_ + 1] + old[bo + 1:be]
+            at = close
+    rebuilt += new[at:]
+    if rebuilt != old:
+        raise Unsure("it changes more than new variants and fields (a new item, a changed line of code, "
+                     "a moved or edited comment, or a rename)")
+    if not out:
+        raise Unsure("it appends no variant or field (an edit, not an append)")
+    return out
+
+
+def ir_exemption(repo, p, api):
+    """{path: (True, what it appends) or (False, why not)} for the protected IR files of a pull request."""
+    found = {}
+    for f, status in p.get("status", {}).items():
+        if not f.startswith(IR_DIR) or not entry(f):
+            continue
+        if status != "modified":
+            found[f] = (False, "it is %s, not modified in place" % status)
+            continue
+        try:
+            if "merge_base" not in p:
+                docs = api("repos/%s/compare/%s...%s" % (repo, p["base_sha"], p["head_sha"]))
+                p["merge_base"] = ((docs or [{}])[0].get("merge_base_commit") or {}).get("sha", "")
+                if not p["merge_base"]:
+                    raise ApiError("the compare of #%d names no merge base" % p["number"])
+            found[f] = (True, "; ".join(append_only(content(repo, f, p["merge_base"], api),
+                                                    content(repo, f, p["head_sha"], api))))
+        except Unsure as why:
+            found[f] = (False, str(why))
+        except (ApiError, KeyError, ValueError, TypeError) as err:
+            found[f] = (False, "its text could not be read (%s): re-run to retry" % err)
+    return found
+
+
+def content(repo, path, ref, api):
+    """The text of one file at one commit, through the contents API."""
+    docs = api("repos/%s/contents/%s?ref=%s" % (repo, path, ref))
+    doc = (docs or [None])[0]
+    if not isinstance(doc, dict) or doc.get("encoding") != "base64":
+        raise ApiError("no base64 content for %s at %s" % (path, ref[:9]))
+    return base64.b64decode(doc.get("content", "")).decode("utf-8")
 
 
 def pr_number(env):
@@ -280,6 +566,9 @@ def main(argv=None, env=None, api=gh_api):
         print("::error title=owner-ok::%s" % err)
         print("owner-ok: FAIL %s" % err)
         return 1
+    for p in pulls:
+        if verdict(p)[0] == "protected" and all(f.startswith(IR_DIR) for f in hits(p["files"])):
+            p["ir"] = ir_exemption(repo, p, api)
     passed, lines = report(pulls)
     if passed:
         print("\n".join(lines))
