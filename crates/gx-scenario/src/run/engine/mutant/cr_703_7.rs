@@ -6,7 +6,8 @@
 use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use crate::run::Refusal;
-use gx_state::event::EventKind;
+use gx_state::event::emit::leave_cause;
+use gx_state::event::{Event, EventKind};
 use gx_state::zone::{self, ZoneKind, status};
 
 group! {
@@ -65,6 +66,11 @@ group! {
     /// waits on the stack (CR 704.1a: such abilities are triggered abilities,
     /// not state-based actions).
     StateWatcherActsAtOnce,
+    /// A seat that meets two losing conditions in one check leaves once for
+    /// each: a second `SeatLeaves` is logged for a seat at 0 life that also
+    /// holds ten poison counters (CR 704.7: state-based actions with the same
+    /// result are treated as one).
+    SameResultTwice,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -85,6 +91,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StepWatcherResolvesAtOnce, &["703.1a"]),
     (M::OneDeathPerCheck, &["704.1", "704.8"]),
     (M::StateWatcherActsAtOnce, &["704.1a"]),
+    (M::SameResultTwice, &["704.7"]),
 ];
 
 impl<G: Layout> Game<G> {
@@ -112,6 +119,7 @@ impl<G: Layout> Game<G> {
             Mutation::StepWatcherResolvesAtOnce => self.resolve_step_watcher(b)?,
             Mutation::OneDeathPerCheck => self.one_death_per_check(b)?,
             Mutation::StateWatcherActsAtOnce => self.state_watcher_at_once()?,
+            Mutation::SameResultTwice => self.same_result_twice(),
             _ => {}
         }
         Ok(())
@@ -222,6 +230,28 @@ impl<G: Layout> Game<G> {
         Ok(())
     }
 
+    /// [`Mutation::SameResultTwice`]: each seat at 0 life with ten poison
+    /// counters that left in this check has a second `SeatLeaves` logged
+    /// (704.7 broken: two losing results are not treated as one).
+    fn same_result_twice(&mut self) {
+        let kind = EventKind::SeatLeaves as u8;
+        if self.log.of(kind) != 1 {
+            return;
+        }
+        let both = self
+            .g
+            .regions()
+            .seats
+            .iter()
+            .position(|x| x.life <= 0 && x.poison >= 10);
+        if let Some(seat) = both {
+            let ev = Event::new(EventKind::SeatLeaves, 0)
+                .with_b(1u32 << seat)
+                .with_cause(leave_cause::LOSE);
+            gx_state::journal::FullLog::append(&mut self.log, &ev);
+        }
+    }
+
     /// Passes priority around the table until the stack is empty (fixture
     /// helper for mutants where a trigger or spell resolves without the stack).
     pub(super) fn pass_until_stack_empty(&mut self) -> Result<(), Refusal> {
@@ -330,6 +360,21 @@ mod tests {
         let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
         assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
         let m = Mutation::by_name("RollAgainIgnored").expect("registered");
+        let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    }
+
+    /// CR 704.7: a seat with two losing conditions leaves once, so a second
+    /// `SeatLeaves` for it changes the count `events SeatLeaves 1` reads.
+    #[test]
+    fn two_losing_reasons_leave_once() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let file = "704/a-seat-with-two-losing-reasons-loses-once.scn";
+        let path = root.join("scenarios").join(file);
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
+        let m = Mutation::by_name("SameResultTwice").expect("registered");
         let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
         assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
     }
