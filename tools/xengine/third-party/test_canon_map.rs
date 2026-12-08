@@ -377,3 +377,19 @@ fn golden_policy_rows_through_canon_map() {
     assert!(rows >= 60, "{rows} golden rows");
     assert!(via_session >= 10, "{via_session} session rows");
 }
+
+#[test]
+fn arrange_bounds_scry_and_surveil() {
+    // Scry 2: any number may go to the bottom; every card may stay or leave.
+    let any = (0, u32::MAX);
+    assert_eq!(away_bounds(2, any, any), Some((0, 2)));
+    assert_eq!(arrange_destinations(0, 1, 0, 2), (true, true));
+    // Exactly one of three leaves: the last card is forced once the others decided.
+    let (lo, hi) = away_bounds(3, (2, 2), any).unwrap();
+    assert_eq!((lo, hi), (1, 1));
+    assert_eq!(arrange_destinations(0, 0, lo, hi), (false, true), "none left yet, the last must leave");
+    assert_eq!(arrange_destinations(1, 1, lo, hi), (true, false), "one left already, the rest stay");
+    // No split fits.
+    assert_eq!(away_bounds(2, (3, 3), any), None);
+    assert_eq!(decision_kind(act::NEXT_ON_TOP), kind::ARRANGE);
+}
