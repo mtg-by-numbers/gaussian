@@ -675,7 +675,7 @@ An estimate from two measured rows: `real_game` (12,116 instructions per posed d
 <!-- /gen:answer -->
 
 **Limits of the reference.** Four seats only (`Session` is typed to `store::n4`; `n8` exists in
-`gx-state`). One lock for every game. Seat tokens are bearer secrets with no accounts: whoever holds one is
+`gx-state`; planned, D30: the session takes the play layout, so the two-seat build seats two). One lock for every game. Seat tokens are bearer secrets with no accounts: whoever holds one is
 that seat. A concession is recorded as a leave, and there is no game clock. The visibility rule is
 computed in `view` from the `known` mask, though `gx-view::seat_view` and `gx-blob::redact` now exist
 ([12](12-state-blob.md)). The production plan for the rest is [18](18-production-service.md).

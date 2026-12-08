@@ -72,7 +72,7 @@ against the event and the LKI record ([D4](00-decisions.md)).
 |---|---|---|---|
 | Object identity | `ObjRef = (slot u16, incarnation u16)`; slot reused, incarnation never reset | stable id per card for the whole game (gorge, Forge, XMage), u64 incarnation (phase.rs) | One compare enforces CR 400.7; 4 bytes fit one typed register or context slot, which is how ops reach an ObjRef ([02](02-ir-program-filters.md)). gorge needs two stamps (`Incarnation` and `ZoneGen`) because its id is stable and its first stamp only moved at the battlefield boundary ([object.go](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/state/object.go#L1150)). |
 | Object record | 64 bytes, one cache line, fixed | gorge's 1,600-byte `Object` plus slices | 640 x 64 = 40 KB; a ZoneMove touches one line. Characteristics are in `chars`, not here. |
-| Slot count | const `S` = 160 x N: 640 at up to 4 seats, 1,280 at 5 to 8 | 512 at four seats (ledger v1) | Per seat: a 100-card deck, 40 triggered abilities on the stack after a board wipe, 20 tokens and copies ("Bookkeeping worst cases"); 512 left 112 slots past four decks. |
+| Slot count | const `S` = 160 x N: 320 on the two-seat layout ([D30](00-decisions.md)), 640 on the four-seat one (2 to 4 seats), 1,280 on the eight-seat one (5 to 8) | 512 at four seats (ledger v1) | Per seat: a 100-card deck, 40 triggered abilities on the stack after a board wipe, 20 tokens and copies ("Bookkeeping worst cases"); 512 left 112 slots past four decks. |
 | Zone order | one `[u16; S]` order array cut into segments, one header per zone | linked list through the records; `Vec` per zone | Contiguous, pointer-free, `Copy`; a move is two `memmove`s of at most 2 KB; iteration is a slice. |
 | Hidden information | only `card`, `face` of slots in hidden zones, with a `known` seat mask per slot | hidden zones in a separate struct; per-seat copies | Objects in a library or hand are fresh objects (CR 400.7) that hold nothing else, so determinisation rewrites one field per hidden slot. |
 | Shuffle | permute `card`/`face` among the library's slots and the order segment, using `rng` | permute the order array only | Slot numbers are public. A slot seen as card X before a shuffle must not still be X after it. |
@@ -100,8 +100,9 @@ A fork copies the store and `derived`: 234,744 B at four seats, 468,216 B at eig
 
 This is the one byte ledger ([D8](00-decisions.md)), version 2. Each row's record layout
 is the owner doc's TOML spec. N is the seat count and S the slot count,
-S = 160 x N: 640 slots at four seats, 1,280 at eight (see "Bookkeeping worst
-cases" below). Every pool of rows carries a free mask of one bit per row,
+S = 160 x N: 640 slots at four seats, 1,280 at eight, 320 at two (the two-seat
+layout, [D30](00-decisions.md); its column is added with its measured sizes) (see
+"Bookkeeping worst cases" below). Every pool of rows carries a free mask of one bit per row,
 counted in its bytes. Exceeding any count is a capacity stall, counted and
 visible to the gate. Every row says why it has its size, in the **Why**
 column: a CR id, a D-row, or a worst case from the table below. A row marked

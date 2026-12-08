@@ -5,10 +5,14 @@
 
 gx_alloc::install!();
 
+use gx_front::lower::index::Index;
+use gx_front::ogram::{self, Release};
+use gx_oracle::vizier::Code;
 use gx_scenario::dsl;
 use gx_scenario::ledger::{self, Pin};
 use gx_scenario::run::engine::Mutation;
 use gx_scenario::run::{self, CoreEngine, Outcome};
+use gx_scenario::vizier;
 
 /// A vanilla 7/6 creature of the release (no abilities, one type).
 const PLAIN: &str = "009a8e38-74d0-4b4a-b8ca-62c9f3183531";
@@ -70,11 +74,81 @@ fn an_unknown_oracle_id_is_refused() {
     match outcome(&scn(defs, "power @b 2")) {
         Outcome::Fail(p) | Outcome::Invalid(p) => {
             assert!(
-                p.iter().any(|p| p.msg.contains("not in the lowered index")),
+                p.iter()
+                    .any(|p| p.msg.contains("not in the card-data release")),
                 "{p:?}"
             );
         }
         other => panic!("{other:?}"),
+    }
+}
+
+fn vizier_case(id: &str) -> String {
+    format!(
+        "compliance = 5;\nid = \"oracle-refusal\";\n\
+         state {{ card oracle \"{id}\" as $c {{ owner = A; zone = battlefield; }} }}\n\
+         actions {{ A pass priority; }}\n"
+    )
+}
+
+#[test]
+fn missing_oracle_ids_separate_unknown_outside_pool_and_not_lowered() {
+    let Some(dir) = ogram::default_dir() else {
+        eprintln!("oracle_face: no .cards/oracle-grammar; skipped");
+        return;
+    };
+    assert!(
+        vizier::run(&vizier_case(PLAIN)).is_ok(),
+        "sanity check: a lowered card runs through vizier"
+    );
+    let rel = Release::open(&dir).expect("open release");
+    let index = Index::open(&rel).expect("open index");
+    let legalities = rel.legalities().expect("legalities");
+    let pool = rel.pool().expect("pool");
+
+    let unknown = "00000000-0000-0000-0000-000000000000";
+    assert!(!legalities.contains_key(unknown));
+    let outside_pool = legalities
+        .keys()
+        .find(|id| !pool.contains(id.as_str()))
+        .expect("snapshot has an id outside the census pool");
+    let not_lowered = pool
+        .iter()
+        .find(|id| index.position(id.as_str()).is_none())
+        .expect("pool has an id that did not lower");
+
+    let cases = [
+        (
+            unknown,
+            "not in the card-data release",
+            "setup:unknown-oracle-id",
+        ),
+        (
+            outside_pool.as_str(),
+            "outside the census pool",
+            "setup:outside-pool",
+        ),
+        (not_lowered.as_str(), "not lowered", "setup:refused"),
+    ];
+    for (id, want_msg, want_kind) in cases {
+        let want_full = format!("oracle id {id}: {want_msg}");
+        let defs = format!("def \"Plain Bear\" oracle {id}");
+        match outcome(&scn(&defs, "power @b 2")) {
+            Outcome::Fail(p) => {
+                assert!(
+                    p.iter().any(|p| p.msg.contains(&want_full)),
+                    "id={id} want {want_full:?}, got {p:?}"
+                );
+            }
+            other => panic!("id={id}: {other:?}"),
+        }
+        let err = vizier::run(&vizier_case(id)).expect_err("must refuse");
+        assert_eq!(err.code, Code::Unsupported, "id={id}: {err:?}");
+        assert_eq!(err.kind, want_kind, "id={id}: {err:?}");
+        assert!(
+            err.detail.contains(&want_full),
+            "id={id} want {want_full:?}, got {err:?}"
+        );
     }
 }
 

@@ -20,6 +20,7 @@ use gx_ir::value::{Cmp, Value as Num};
 pub mod cascade;
 pub mod cumulative;
 pub mod kw4;
+pub mod scavenge;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
@@ -79,7 +80,8 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
                 .or_else(|| unearth::mechanic(name, x))
                 .or_else(|| unleash::mechanic(name, x))
                 .or_else(|| bestow::mechanic(name, x))
-                .or_else(|| cumulative::mechanic(name, x));
+                .or_else(|| cumulative::mechanic(name, x))
+                .or_else(|| scavenge::mechanic(name, x));
         }
     })
 }
@@ -92,6 +94,7 @@ pub fn lowers(m: &str) -> bool {
         || unleash::MECHANICS.contains(&m)
         || bestow::MECHANICS.contains(&m)
         || cumulative::MECHANICS.contains(&m)
+        || scavenge::MECHANICS.contains(&m)
 }
 
 /// A positive constant `amount`.

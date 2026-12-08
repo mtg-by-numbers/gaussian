@@ -84,6 +84,18 @@ group! {
     /// Buyback lowers the optional additional cost only: a bought-back spell
     /// goes to its owner's graveyard (wrong, CR 702.27a).
     BuybackRiderDropped,
+    /// Scavenge drops sorcery timing so it may be activated any time (wrong,
+    /// CR 702.97a).
+    ScavengeAnyTime,
+    /// Scavenge puts one +1/+1 counter instead of the exiled card's power
+    /// (wrong, CR 702.97a, 608.2h).
+    ScavengeOneCounter,
+    /// Scavenge works from hand instead of its owner's graveyard (wrong,
+    /// CR 702.97a, 113.6b).
+    ScavengeFromHand,
+    /// Scavenge drops its self-exile cost so the card stays in the graveyard
+    /// (wrong, CR 702.97a).
+    ScavengeNoExile,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -221,6 +233,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::BlitzRiderDropped, &["702.152", "702.152a"], &["a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card"]),
     (M::BlitzDrawDropped, &["702.152a"], &["a-real-blitzed-creature-is-sacrificed-at-the-next-end-step-and-draws-a-card"]),
     (M::BuybackRiderDropped, &["702.27", "702.27a"], &["a-real-bought-back-spell-returns-to-its-owners-hand"]),
+    (
+        M::ScavengeAnyTime,
+        &["702.97a"],
+        &["a-real-scavenge-card-exiles-itself-to-add-counters"],
+    ),
+    (
+        M::ScavengeOneCounter,
+        &["702.97", "702.97a", "608.2h"],
+        &["a-real-scavenge-card-exiles-itself-to-add-counters"],
+    ),
+    (
+        M::ScavengeFromHand,
+        &["702.97a", "113.6b"],
+        &["a-real-scavenge-card-exiles-itself-to-add-counters"],
+    ),
+    (
+        M::ScavengeNoExile,
+        &["702.97a"],
+        &["a-real-scavenge-card-exiles-itself-to-add-counters"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -251,6 +283,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlitzRiderDropped, "gx-front::lower::mech::kw2::dash"),
     (M::BlitzDrawDropped, "gx-front::lower::mech::kw2::dash"),
     (M::BuybackRiderDropped, "gx-front::lower::mech::kw2::buyback"),
+    (M::ScavengeAnyTime, "gx-front::lower::mech::kw3::scavenge"),
+    (M::ScavengeOneCounter, "gx-front::lower::mech::kw3::scavenge"),
+    (M::ScavengeFromHand, "gx-front::lower::mech::kw3::scavenge"),
+    (M::ScavengeNoExile, "gx-front::lower::mech::kw3::scavenge"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -283,5 +319,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::BlitzRiderDropped => "blitz-rider-dropped",
         M::BlitzDrawDropped => "blitz-draw-dropped",
         M::BuybackRiderDropped => "buyback-rider-dropped",
+        M::ScavengeAnyTime => "scavenge-any-time",
+        M::ScavengeOneCounter => "scavenge-one-counter",
+        M::ScavengeFromHand => "scavenge-from-hand",
+        M::ScavengeNoExile => "scavenge-no-exile",
     }
 }

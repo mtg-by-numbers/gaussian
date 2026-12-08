@@ -131,6 +131,12 @@ fn every_other_replacement_keeps_its_refusal() {
             "EndOfTurn",
             "UntilExpired",
         ),
+        // `source_kind: Any` with a filtered source set stays refused by shape.
+        (
+            damage(NON_SPIDERS, "Combat", "Any", "Any"),
+            "EndOfTurn",
+            "UntilExpired",
+        ),
     ] {
         let op = created(&event, PREVENT, duration, limit);
         assert_eq!(
@@ -265,4 +271,40 @@ fn a_prevention_with_a_life_gain_rider_lowers_to_a_rider_shield() {
     );
     let body = format!("{PREVENT},{other}");
     assert!(ability::effect(&created(&event, &body, "EndOfTurn", "UntilExpired")).is_err());
+}
+
+/// "Prevent all combat damage that would be dealt this turn" (CR 615.1, 615.3,
+/// 510.2): `source_kind: Any` with `sources: Any` lowers to `CreatedShield`
+/// with `Filter::Any`.
+#[test]
+fn all_combat_damage_with_any_source_kind_lowers() {
+    let any = r#"{"kind":"Any"}"#;
+    let op = created(
+        &damage(any, "Combat", "Any", "Any"),
+        PREVENT,
+        "EndOfTurn",
+        "UntilExpired",
+    );
+    assert_eq!(
+        ability::effect(&op).expect("all-combat-damage shield lowers"),
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: Filter::Any,
+            combat_only: true,
+            gain_prevented: false,
+        }))
+    );
+    let any_dmg = created(
+        &damage(any, "Any", "Any", "Any"),
+        PREVENT,
+        "EndOfTurn",
+        "UntilExpired",
+    );
+    assert_eq!(
+        ability::effect(&any_dmg).expect("all-damage shield lowers"),
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: Filter::Any,
+            combat_only: false,
+            gain_prevented: false,
+        }))
+    );
 }
