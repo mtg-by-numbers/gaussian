@@ -26,12 +26,15 @@
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::op::spec::chars_field as cf;
 
+mod conjunct;
 mod gate;
+
+use conjunct::{CONTRADICTORY, EMPTY_ANY_OF, HISTORY_IN_STATIC, atom, conjunct};
 
 /// Statics a face may have: routine ids are `base + card * 8 + i`.
 pub const MAX_STATICS: usize = 8;
@@ -223,93 +226,6 @@ pub struct StaticRow {
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
 pub type Rows = Vec<StaticRow>;
-
-/// The refusal of the damage-history filter in a static's scope (CR 510.2).
-const HISTORY_IN_STATIC: &str = "engine:history filter in a static";
-
-fn atom(why: &str) -> Refusal {
-    format!("engine:static filter {why}")
-}
-
-const EMPTY_ANY_OF: &str = "empty any of";
-const CONTRADICTORY: &str = "contradictory controllers";
-
-/// Folds one conjunct of a set's filter into `s`, or names the atom the
-/// walk cannot test.
-fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
-    let types = |v: &[Filter]| {
-        v.iter().try_fold(0u16, |m, x| match x {
-            Filter::Type(t) => Some(m | 1 << type_bit(*t)),
-            _ => None,
-        })
-    };
-    match f {
-        Filter::Any | Filter::Permanent | Filter::Zone(Zone::Battlefield) => {}
-        Filter::AllOf(v) => v.iter().try_for_each(|x| conjunct(x, s))?,
-        Filter::Type(t) if s.types_any == 0 || s.types_any == 1 << type_bit(*t) => {
-            s.types_any = 1 << type_bit(*t);
-        }
-        Filter::Type(_) => return Err(atom("two types")),
-        Filter::AnyOf(v) if v.is_empty() => return Err(atom(EMPTY_ANY_OF)),
-        Filter::AnyOf(v) => match types(v) {
-            Some(m) if s.types_any == 0 => s.types_any = m,
-            Some(_) => return Err(atom("two types")),
-            None => return Err(atom("any of")),
-        },
-        Filter::Controller(r @ (Relation::You | Relation::Opponent)) => {
-            let want = if *r == Relation::You {
-                Rel::You
-            } else {
-                Rel::Opponent
-            };
-            if s.ctl != Rel::Any && s.ctl != want {
-                return Err(atom(CONTRADICTORY));
-            }
-            s.ctl = want;
-        }
-        Filter::Controller(_) => return Err("engine:target player not built".into()),
-        Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
-        Filter::Not(_) => return Err(atom("not")),
-        Filter::Subtype(_) => return Err(atom("subtype")),
-        Filter::Supertype(_) => return Err(atom("supertype")),
-        Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => {
-            return Err(atom("colour"));
-        }
-        Filter::Owner(_) => return Err(atom("owner")),
-        Filter::Zone(_) => return Err(atom("zone")),
-        Filter::SameObject(_) => return Err(atom("same object")),
-        Filter::Compare(..) => return Err(atom("compare")),
-        Filter::Tapped => return Err(atom("tapped")),
-        Filter::Attacking => return Err(atom("attacking")),
-        Filter::Blocking => return Err(atom("blocking")),
-        Filter::Token => return Err(atom("token")),
-        Filter::Card => return Err(atom("card")),
-        Filter::Keyword(_) => return Err(atom("keyword")),
-        Filter::Spell => return Err(atom("spell")),
-        Filter::Commander => return Err(atom("commander")),
-        // The program filter reads the source's choice (CR 607.2).
-        Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
-        Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
-        // CR 122.1, 611.3a: a count of counters is no walk test; the program
-        // scope counts them (`program_scope`, FILT-14).
-        Filter::Counters { .. } => return Err(atom("counters")),
-        // CR 510.2 (M1S-7): the damage record is read where an ability runs, with
-        // the source's seat mask; a static's affected set is read with none.
-        Filter::DealtDamageToControllerBySource => {
-            return Err(HISTORY_IN_STATIC.into());
-        }
-        // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
-        Filter::AttackedControllerThisCombat => {
-            return Err("engine:attacked controller this combat not built".into());
-        }
-        Filter::ExiledWith { link } => {
-            crate::routine::linked::exiled_with(*link)?;
-        }
-        // CR 712.6: the walk tests no status atom; refused by name.
-        Filter::Transformed => return Err(atom("transformed")),
-    }
-    Ok(())
-}
 
 /// The refusal of a change that makes no layer part here: a flash grant (a
 /// seat's rule, CR 601.3e), the player prohibition of a game end (its
