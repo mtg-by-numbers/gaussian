@@ -48,3 +48,18 @@ pub(super) fn in_zone(k: u8, z: u8, seat: u8, n: usize) -> bool {
 pub(super) fn controlled(k: u8, z: u8, n: usize) -> bool {
     class(k) == 0 || (k == spell_legs::BEHOLD && z == zone::battlefield(n))
 }
+
+/// The card the ability's source became, for a leg whose filter names it (CR
+/// 400.7, 400.7e): "exile it" from a graveyard pays with the source's own card
+/// after the source left the battlefield. 0 when the filter does not read it.
+pub(super) fn source_card<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    f: &gx_prog::filter::Filter,
+    src: u32,
+) -> u32 {
+    if f.reads_source_card() && !gx_state::mutant::on("cost-source-card-unread") {
+        crate::act::lki::source_card_for_target(g, src, 0)
+    } else {
+        0
+    }
+}
