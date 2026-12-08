@@ -97,6 +97,60 @@ Pools and shard counts are repository variables (`GX_PR_RUNS_ON`, `GX_BATCH_RUNS
 pull request, and the next run reads it. Runner hosts are added with
 `ops/runner/worker.sh`.
 
+## CI internals
+
+Moved from `AGENTS.md` (issue #2680, D29). The tiers and steps the gate prints, the toolchain
+pin and the retry rule, as they run on the `pr` check and the backstop run.
+
+**Toolchain.** The gate's first step (`toolchain-pin`, `tools/toolchain.sh`) fetches the pinned
+Python, Node and bazelisk (`tools/toolchain.toml`, version and sha256) once per box into
+`~/.cache/gaussian/tools` (`GX_TOOLS`), links them from `.bin/`, puts them first on `PATH` and
+checks the versions. A workflow step that runs a tool script does the same
+(`eval "$(tools/toolchain.sh env)"`). The `web-client` step builds and tests the reference client
+on that Node; a pass is remembered in the tools cache, so it reruns only when the pin, the overlay
+or Node change.
+
+**Hard steps.** `shell` (pinned shellcheck over `tools/**/*.sh` and `crates/*/lint/*.sh`),
+`python` (`py_compile` and undefined names in `tools/`), `no-alloc` (no `alloc` or `std` in any
+core `src/` file), `deny` (`deny.toml`: Apache-2.0-compatible licences, crates.io only, an
+explicit crate allowlist), `no-std` (core crates build for `x86_64-unknown-none`), `doctests`
+(every crate), `bazel-test-data` (`tools/static/bazel_test_data.py`: every test source, and every
+data file it reads, is in its `gx_tests` target's `srcs`/`data`; a Cargo run cannot see the miss,
+so #1969 and #2011 were red only in the Bazel shard), `census-data`
+(`tools/build/tests/census_data_test.py`: every test that reads the shared lowered table is in its
+crate's `gx_tests(census_data = [...])`; #2016 merged without the listing and main went red),
+`static-fixtures` (each hard and ratchet check fails its fixture), `bench-regress` (the `bench`
+group, in full-mode runs only: `tools/bench/regress.py` counts the gated bench rows under
+Callgrind and fails a row over its tolerance against `docs/hld/spec/bench-baseline.json`;
+one-sided; the baseline is owner-review only, `--refresh` writes a new one; `gate.mode = "report"`
+passes while the baseline is stale; without valgrind it skips locally, never in CI).
+
+**Ratchet.** `tools/static/ratchet.py`: clippy complexity at `clippy.toml`'s thresholds, panic
+lints in core lib code, files over 800 lines, cargo-machete's unused dependencies.
+
+**`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
+Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
+full-mode run. A waiver is a line in `tools/static/baseline/test-times-waivers.txt` (label, a
+ceiling in seconds, why).
+
+**Timeouts and retry.** A timeout is not a red test: when every failed step or test only timed
+out (exit 124, 137 or 143, or Bazel's `TIMEOUT`), the group goes on and ends
+`gate: TIMEOUT <what>`; any other failure ends `gate: FAIL`. Each job runs its group under
+`timeout --signal=TERM --kill-after=20 540`. `retry.yml` re-runs a gate run's failed jobs once
+when no failed job's log holds `gate: FAIL`, in the backstop run and the `pr` check alike (a
+second timeout fails it); never a `gate: FAIL`, a second attempt or a run a newer push replaced
+(`tools/ci/retry_decide.py` decides and writes its reason to the job summary). Drain a runner
+before restarting it.
+
+**Variables.** `GX_BATCH_RUNS_ON` (the backstop run's pool), `GX_PR_RUNS_ON`, `GX_TEST_SHARDS`
+(1 to 8), `GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`, `GX_REPORT_RUNS_ON` (`report`, `pages`, `pins`
+and `eval`; default `GX_PR_RUNS_ON`), `GX_COVERAGE_RATCHET` (`report` or `fail`, `pins.yml`).
+Unused since the queue is off: `QUEUE_ENGINE` (`batch` makes `verdict.py` post `gate` only on a
+batch commit; unset means a pull request run also posts `gate`) and `GX_SOLO_WAIT` (seconds a
+mixed merge group waited per attempt, 0 to 210; default 180). `tools/ci/solo.py` made a pipeline
+change that touches `.github/**`, `tools/ci/**` or `tools/gate.sh` wait to land alone, and
+`culprit.yml` (`tools/ci/culprit.py`) reported a failed merge-group run.
+
 ## Earlier design (not in use)
 
 Everything below is the batched merge queue the repository designed and measured, and did
