@@ -33,16 +33,23 @@ fn shaped(ab: &Ability<'_>) -> bool {
 }
 
 /// [`free`], noting in the environment a mana ability with a mana cost the
-/// walk skips, so the walk's end reads the coupled sources ([`fill`]).
+/// walk skips, so the walk's end reads the coupled sources ([`fill`]). Only
+/// one whose source `slot` can pay `{T}` is noted: [`fill`] pushes no other
+/// ([`ready_unpaid`] ends with the same test), so a board whose coupled
+/// sources are all tapped or summoning sick keeps the cells-only walk and
+/// pays no second one.
 #[inline]
 pub(super) fn free_or_note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
     if free(ab) {
         return true;
     }
-    cx.env.coupled_seen |= shaped(ab);
+    if !cx.env.coupled_seen && shaped(ab) && pay::can_tap(cx, slot) {
+        cx.env.coupled_seen = true;
+    }
     false
 }
 
