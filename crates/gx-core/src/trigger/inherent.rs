@@ -191,7 +191,13 @@ pub fn monarch_end_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     log: &mut L,
     seat: u8,
 ) -> Result<bool, TrigError> {
-    if !holds(g, seat, designation::MONARCH) {
+    // Engine point (CR 726.1): with no monarch, the active seat draws anyway.
+    let crownless = gx_state::mutant::on("monarch-draw-with-no-monarch")
+        && g.regions()
+            .seats
+            .iter()
+            .all(|s| s.designations & (1 << designation::MONARCH) == 0);
+    if !holds(g, seat, designation::MONARCH) && !crownless {
         return Ok(false);
     }
     let batch = next_batch(g)?;
@@ -502,7 +508,10 @@ pub(super) fn resolve_effect(
         .is_some_and(|s| s.designations & (1 << id) != 0);
     // CR 727.5: taking the initiative again emits Designate again;
     // CR 726.3: becoming the monarch again does nothing.
-    if already && id != designation::INITIATIVE {
+    if already
+        && id != designation::INITIATIVE
+        && !gx_state::mutant::on("monarch-again-designates-again")
+    {
         return 0;
     }
     let c = u32::from(id);

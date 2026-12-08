@@ -1,0 +1,51 @@
+# A Saga at or past its final chapter number is sacrificed unless it is the
+# source of a chapter ability that has triggered but not yet left the stack
+# (CR 715.4). Any chapter ability holds it, not only the final one: two lore
+# counters trigger chapters II and III at once, III resolves first, and the
+# Saga stays while II waits; once II resolves, the Saga goes.
+scenario a-saga-past-its-final-chapter-stays-while-an-earlier-chapter-waits
+cites 715.4
+source cr-rule 715.4
+seats 2
+format duel
+tag layouts saga
+def "Dune Annal" enchantment subtype Saga cost {1}{W} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET"
+
+[setup]
+card p1 battlefield "Dune Annal" as @saga counter lore 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 2
+
+[expect]
+decision p1 trigger-order
+counter @saga lore 3
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+zone @saga battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 24
+count p1 stack 1
+zone @saga battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 26
+count p1 stack 0
+zone @saga graveyard

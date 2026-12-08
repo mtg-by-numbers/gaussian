@@ -388,6 +388,8 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::StepBegin) if t.seat == seat::HOST_CONTROLLER => {
             return host_controller(g, d, e.source) == Some(event_seat(g, ev));
         }
+        // Engine point (CR 720.3a): a "your" step row fires on any seat's step.
+        Some(K::StepBegin) if gx_state::mutant::on("step-trigger-any-seat") => return true,
         Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin) => {
             return seat_ok(t.seat, event_seat(g, ev), ctl);
         }

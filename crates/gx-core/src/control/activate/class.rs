@@ -37,7 +37,9 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return true;
     }
     let (min, up_to) = prog.ability_level_req(routine);
-    if min <= 1 && up_to < 2 {
+    // Engine point (CR 717.3): an unbarred ability lapses above level 1.
+    let lapses = gx_state::mutant::on("class-unbarred-activated-lapses");
+    if min <= 1 && up_to < 2 && !lapses {
         return true;
     }
     let Some(s) = cx.g.regions().slots.get(usize::from(slot)).copied() else {
@@ -50,6 +52,6 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             && lvl + 1 == up_to
             && super::targets::sorcery_now(cx.g, seat)
     } else {
-        lvl >= min
+        lvl >= min && !(lapses && min <= 1 && lvl > 1)
     }
 }

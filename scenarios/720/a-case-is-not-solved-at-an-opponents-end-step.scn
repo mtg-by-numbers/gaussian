@@ -1,0 +1,30 @@
+# "To solve" triggers at the beginning of its controller's own end step
+# (CR 720.3a). A real Case whose condition is an empty hand is not solved at
+# an opponent's end step though its controller's hand is empty then, so at its
+# controller's next upkeep its solved trigger does nothing: only the draw step
+# adds a card.
+scenario a-case-is-not-solved-at-an-opponents-end-step
+cites 720.3a
+source cr-rule 720.3a
+seats 2
+format duel
+tag faces layouts oracle
+def "Cipher Case" oracle 955504bc-050a-42a2-b2e4-ab213183b2be
+
+[setup]
+card p1 battlefield "Cipher Case" as @case
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main2
+priority p2
+
+[expect]
+count p1 hand 0
+
+[actions]
+p2 pass-to p2 end
+p2 pass-to p1 draw
+
+[expect]
+count p1 hand 1
+count p1 graveyard 0
