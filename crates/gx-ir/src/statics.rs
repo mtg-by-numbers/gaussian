@@ -183,6 +183,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             i32::from(*any_mana_type),
             Some(grant.clone()),
         ),
+        Change::LoseKeyword(k) => (22, 0, 0, Some(k.clone())),
     }
 }
 
