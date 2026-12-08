@@ -236,7 +236,7 @@ class Train(Sandbox):
         self.assertIn("prep --onto abc1234 good2 origin/main ", calls)
         self.assertFalse(os.path.exists(os.path.join(self.state, "bases", "good2")))
         self.assertIn("prep good1 origin/main first", calls)
-        self.assertTrue(any(c.startswith("gh pr merge 11 --repo owner/repo --auto --squash") for c in calls))
+        self.assertFalse(any(c.startswith("gh pr merge") for c in calls))
         self.assertFalse(any("gh pr create" in c and "--head bad" in c for c in calls))
         self.assertTrue(os.path.exists(os.path.join(self.state, "logs", "prep-bad.log")))
 

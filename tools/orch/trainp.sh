@@ -5,7 +5,7 @@
 #   tools/orch/trainp.sh --help
 #
 # Items are as in train.sh (a worktree NAME with its pull-request body at $ORCH_STATE/pr/NAME.md;
-# an empty MESSAGE commits nothing). While item k is queued and waiting, item k+1 is prepared
+# an empty MESSAGE commits nothing). While item k is open and waiting, item k+1 is prepared
 # (commit, rebase, tests, gate) on top of k's branch. When k has merged:
 #   - main's tree equals the tree k had when k+1 was stacked on it: k+1 is moved onto main and
 #     pushed at once; the gate result stands, no second prep;
@@ -66,7 +66,7 @@ reap_merged() { # reap_merged NAME: best effort; the worktree is done once its p
 	"$reap" "$1" 2>&1 | tail -1
 }
 
-push_pr() { # push_pr NAME: push, open or reuse the pull request, queue it; sets pr
+push_pr() { # push_pr NAME: push, open or reuse the pull request (auto-merge is never armed); sets pr
 	local n=$1 dir title
 	dir=$(wt "$n")
 	git -C "$dir" push -q --force-with-lease -u "$ORCH_REMOTE" "$n" || { failure "$n" push "git push refused"; return 1; }
@@ -77,8 +77,7 @@ push_pr() { # push_pr NAME: push, open or reuse the pull request, queue it; sets
 			--body-file "$ORCH_STATE/pr/$n.md" | grep -o '[0-9]*$')
 	fi
 	[ -n "$pr" ] || { failure "$n" pr "no pull request"; return 1; }
-	gh pr merge "$pr" --repo "$ORCH_GH_REPO" --auto "--$ORCH_MERGE" >/dev/null || { failure "$n" queue "auto-merge refused for #$pr"; return 1; }
-	echo "train: queued #$pr $n"
+	echo "train: opened #$pr $n"
 }
 
 finish_prev() { # finish_prev: wait for the item in CI; sets prev_merged; records landed or failed
