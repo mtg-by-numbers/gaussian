@@ -29,7 +29,7 @@ The owner's rule: every page leads with something to look at, and no wall of tex
 ## Commands
 
 ```sh
-python3 tools/spike/check.py               # homes, diagrams, pinned links, scope words, open tables
+python3 tools/spike/check.py               # homes, diagrams, pinned links, open tables
 python3 tools/site/walls.py --check        # open tables over the limit (also run by check.py)
 python3 tools/spike/prose_check.py --all   # walls of prose, worst page first (report only)
 python3 tools/site/build.py .spike/site    # the site; fails on a broken link or anchor

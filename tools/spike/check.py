@@ -7,7 +7,8 @@
 2. Every link into a reference engine's GitHub uses the pinned sha.
 3. Every hld/ core topic has at least three Mermaid blocks or hand-drawn SVG figures; every rules doc with
    a "## Mechanism" section has at least one (an `![](img/...svg)` figure counts).
-4. Scope words that must not appear (rule 9).
+4. (removed) The scope-words check read a gitignored local list that CI never had, so it passed
+   without checking; a check that finds no input must fail, so it is gone (#3487).
 5. docs/hld/spec/ matches 03 and the glossary (spec_check.py).
 6. Doc sizes (store, derived, Scratch, fork, S, frames) match the layout TOMLs and the
    size test (numbers_check.py).
@@ -37,9 +38,6 @@ ORDER = [l.strip() for l in open(os.path.join(ROOT, "tools/spike/cr-ids.txt")) i
 P = tomllib.load(open(os.path.join(ROOT, "tools/spike/pins.toml"), "rb"))
 POS = {r: i for i, r in enumerate(ORDER)}
 TOK = re.compile(r"\d{3}(?:\.\d+[a-z]?)?")
-_SCOPE_FILE = os.path.join(ROOT, ".spike/scope-words.txt")  # local, gitignored: phrases rule 9 keeps out
-_SCOPE_WORDS = [w.strip() for w in open(_SCOPE_FILE)] if os.path.exists(_SCOPE_FILE) else []
-SCOPE = re.compile(r"\b(" + "|".join(w for w in _SCOPE_WORDS if w) + r")\b", re.I) if _SCOPE_WORDS else re.compile(r"(?!x)x")
 
 
 def ids_in(cell):
@@ -207,8 +205,6 @@ def main():
                     words = len(re.sub(r"<br/>", " ", lab).split())
                     if words > 6:
                         warns.append(f"{rel}: diagram label of {words} words (rule 2): {lab.strip()[:60]!r}")
-        for m in SCOPE.finditer(text):
-            fails.append(f"{rel}: out-of-scope word {m.group(0)!r} (rule 9)")
     total = len(ORDER)
     for path in sorted(glob.glob(os.path.join(ROOT, "docs/rules/*.md"))):
         for line_no, line in enumerate(open(path), 1):
