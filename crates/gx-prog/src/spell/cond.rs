@@ -139,3 +139,8 @@ pub const DEFENDER_MOST_LIFE: u8 = 34;
 /// compares by `cmp` with `value`, read after the event (CR 603.2); build it
 /// with [`super::obj_turn_nth`].
 pub const OBJ_TURN_NTH: u8 = 35;
+/// Mana spent to cast the source (or with `mana_spent::EVENT_SUBJECT`, the
+/// event's subject) compares by `cmp` with `value` (CR 601.2h, 207.2c, 603.4):
+/// the query byte and subject flag sit in the filter slot (`tally_id`); build
+/// it with [`super::mana_spent`].
+pub const MANA_SPENT: u8 = 36;

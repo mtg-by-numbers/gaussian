@@ -595,6 +595,9 @@ impl Exec<'_> {
         if p == PIPS {
             return self.pips_of(g, d, v, arg, pc);
         }
+        if p == prop::MANA_SPENT {
+            return Ok(Some(crate::mana::spent::read(g, self.group, v, arg)));
+        }
         if matches!(
             p,
             prop::GIFT_PROMISED | prop::GIFTED | prop::ALT_PAID | prop::RENOWNED

@@ -24,6 +24,7 @@
 //! source test one entry. `chars` must be pulled by the caller, as the
 //! observe step does before it tests a subject.
 
+mod arms;
 mod compare;
 mod targets;
 mod turn_count;
@@ -634,20 +635,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // that has left the battlefield, and a look-back event is matched
         // before the batch is written, while the mark is still there.
         cond::CHOSEN_WORD => chosen_word(g, source, c.value),
-        // CR 509.3e: the event's own count compares with the value: the
-        // number of creatures blocking the attacker at the declaration.
-        // An effect that adds or removes a blocker stages the same row with
-        // the count before in `b` and `BLOCKERS_CHANGED` set: it holds when
-        // the change makes the comparison true, so one that already held
-        // does not fire again (CR 509.3e, 603.2).
-        cond::EVENT_N => ev.is_some_and(|e| {
-            let at = |n: u32| compare(n.min(i32::MAX as u32) as i32, c.cmp, c.value);
-            at(e.c())
-                && (e.flags() & crate::control::combat::BLOCKERS_CHANGED == 0
-                    || gx_state::mutant::on("blocker-change-refires-held-count")
-                    || !at(e.b))
-        }),
+        // CR 509.3e: the declared blocker count (`arms::event_n_holds`).
+        cond::EVENT_N => ev.is_some_and(|e| arms::event_n_holds(c, e)),
         cond::GIFT_PROMISED => gift_promised(g, source),
+        cond::MANA_SPENT => arms::mana_spent_holds(g, c, source, ev),
         // CR 702.74a, 603.4: "if its evoke cost was paid".
         cond::ALT_PAID => alt_paid(g, source),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
