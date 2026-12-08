@@ -319,7 +319,10 @@ where
             let mut p = record(&e, &ev, batch, x, obj_ctl);
             // CR 120.3: a per-recipient damage trigger's amount is the group's sum.
             if ev.kind == K::DamageDealt as u8 {
-                let n = dmgtrig::amount(rows, m, mi, x);
+                let n = match x.amount {
+                    0 => dmgtrig::amount(rows, m, mi, x),
+                    excess => u32::from(excess), // CR 120.10
+                };
                 p.amount = u16::try_from(n).unwrap_or(u16::MAX);
             }
             (e, live_unattach, p)

@@ -15,6 +15,11 @@ pub const RELATION_MASK: u8 = 0x03;
 /// engine reads the move's source zone; the subject's filter is tested as the
 /// object is on the battlefield.
 pub const FROM_GRAVEYARD: u8 = 0x04;
+/// A damage row (`On::Damage`) that hears only the damage a recipient is
+/// dealt beyond its lethal damage, read over the whole event batch (CR 120.10);
+/// its event amount is that excess. It shares a bit with [`FROM_GRAVEYARD`],
+/// which only an enter row carries.
+pub const EXCESS: u8 = 0x04;
 /// "This ability triggers only once each turn" (CR 603.2h) on a row that
 /// is not a counters-put row (that row carries its own mark): once it
 /// has triggered in a turn, its later events that turn are spent, and

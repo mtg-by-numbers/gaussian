@@ -242,13 +242,22 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     } else {
                         (false, at.subject)
                     };
+                    let mut amount = if back { carry::amount(g, &e, &at) } else { 0 };
+                    // CR 120.10: an excess-damage row hears the batch's excess only.
+                    if ev.kind == K::DamageDealt as u8 && dmgtrig::excess_row(prog, &e) {
+                        let n = dmgtrig::excess(g, d, rows, ri, back);
+                        if n == 0 {
+                            continue;
+                        }
+                        amount = u16::try_from(n).unwrap_or(u16::MAX);
+                    }
                     let m = Match {
                         entry: i as u16,
                         row: ri as u16,
                         from,
                         ctl: if cont { ctl | group::BATCH_CONT } else { ctl },
                         subject,
-                        amount: if back { carry::amount(g, &e, &at) } else { 0 },
+                        amount,
                     };
                     out.push(m)?;
                     // Engine point (CR 702.29d): a cycled card's discard matches twice.

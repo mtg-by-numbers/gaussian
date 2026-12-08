@@ -39,14 +39,20 @@ const DEFENDER: u8 = seat::DEFENDER;
 const DEFENDER_OR_WALKERS: u8 = seat::DEFENDER | seat::WALKERS;
 
 /// The damage words that trigger once per recipient of a batch.
-const PER_RECIPIENT_WORDS: &[&str] = &["dealt-damage", "combat-damage-per-player"];
+const PER_RECIPIENT_WORDS: &[&str] = &["dealt-damage", "combat-damage-per-player", "excess-damage"];
 
 /// The extra `this` bit of trigger word `word`: [`this::PER_RECIPIENT`] for a
 /// per-recipient damage word (CR 603.2, 510.2, 120.3), dropped under
 /// `PerRecipientPerSource` (the bit ignored: one trigger per source).
 pub(super) fn this_bits(word: &str, m: Mutation) -> u8 {
-    if PER_RECIPIENT_WORDS.contains(&word) && m != Mutation::PerRecipientPerSource {
+    let per = if PER_RECIPIENT_WORDS.contains(&word) && m != Mutation::PerRecipientPerSource {
         this::PER_RECIPIENT
+    } else {
+        0
+    };
+    // CR 120.10: the excess word hears only the batch's excess damage.
+    per | if word == "excess-damage" {
+        this::EXCESS
     } else {
         0
     }
@@ -122,6 +128,12 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     // batch however many sources dealt it, the amount their sum.
     TriggerWord {
         name: "dealt-damage",
+        on: |m| (damage_on(m), DEALT_DAMAGE),
+    },
+    // "Whenever this creature is dealt excess damage" (CR 120.10): once per
+    // batch, the amount the excess over the whole batch.
+    TriggerWord {
+        name: "excess-damage",
         on: |m| (damage_on(m), DEALT_DAMAGE),
     },
     // "Whenever one or more [filter] deal combat damage to a player" (CR
