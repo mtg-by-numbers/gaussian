@@ -101,7 +101,8 @@ pub mod effect {
     pub const WIPE: u32 = 1 << 10;
     /// `Opcode::Search` (bit 11).
     pub const TUTOR: u32 = 1 << 11;
-    /// `Opcode::CreateToken` or `Opcode::CreateTokenCopy` (bit 12).
+    /// `Opcode::CreateToken`, `Opcode::CreateTokenCopy`, or
+    /// `Opcode::CreateTokenCopyTapped` (bit 12).
     pub const TOKEN: u32 = 1 << 12;
     /// `Opcode::GainLife` (bit 13).
     pub const LIFE_GAIN: u32 = 1 << 13;
@@ -520,7 +521,9 @@ fn op_bits(op: Op, is_land: bool, pump_ok: bool) -> u32 {
         (op.is(Opcode::AddMana) && !is_land, effect::RAMP),
         (op.is(Opcode::Search), effect::TUTOR),
         (
-            op.is(Opcode::CreateToken) || op.is(Opcode::CreateTokenCopy),
+            op.is(Opcode::CreateToken)
+                || op.is(Opcode::CreateTokenCopy)
+                || op.is(Opcode::CreateTokenCopyTapped),
             effect::TOKEN,
         ),
         (op.is(Opcode::GainLife), effect::LIFE_GAIN),
