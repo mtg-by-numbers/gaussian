@@ -79,6 +79,68 @@ impl Exec<'_> {
             reg,
         })
     }
+
+    /// Runs `CHOOSE_SEAT dst, cands, who` (CR 608.2d, 102.3, 800.4a, 101.4):
+    /// `who` packs chooser seat in bits 0-7, `min` in bits 8-15, `max` in
+    /// bits 16-23 (255 = any number; APNAP all-seats is refused with
+    /// [`ExecError::Operand`]). A dead `who` or `cands` register (CR 608.2b),
+    /// no live candidate, or `max == 0` leaves `dst = 0` and continues
+    /// without suspending; otherwise `dst` carries the live candidate mask
+    /// into suspension and delivery overwrites it with the picked seat mask.
+    pub(in crate::exec) fn choose_seat_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let Arg::Reg(reg) = a else {
+            return Err(ExecError::Operand { pc, op });
+        };
+        // A suspension inside an open batch would split it (D4).
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
+        self.set(a, 0);
+        let Some(who) = self.val(routine, c, pc, op)? else {
+            return Ok(());
+        };
+        // APNAP (`ALL_SEATS`) is not built: `Self::seat` rejects any seat
+        // index past the game's seat count with `ExecError::Operand`.
+        let seat = Self::seat(g, who & 0xFF, pc, op)?;
+        let min = ((who >> 8) & 0xFF) as u8;
+        let max = ((who >> 16) & 0xFF) as u8;
+        let Some(cands) = self.val(routine, b, pc, op)? else {
+            return Ok(());
+        };
+        let n = super::super::seats(g);
+        let all = ((1u16 << n) - 1) as u8;
+        let left = g
+            .regions()
+            .header
+            .seat_fields
+            .get(core::mem::offset_of!(
+                gx_state::store::d13_multiplayer::SeatHeader,
+                left
+            ))
+            .copied()
+            .unwrap_or(0);
+        let m = (cands as u8) & all & !left;
+        if m == 0 || max == 0 {
+            return Ok(());
+        }
+        self.set(a, u32::from(m));
+        Err(ExecError::Choose {
+            pc: pc.wrapping_add(1),
+            kind: kind::OBJECT | MIXED,
+            seat,
+            min,
+            max,
+            reg,
+        })
+    }
 }
 
 /// The `Resolve` frame's run stopped at a `CHOOSE_OBJS`: suspends the frame at
@@ -103,35 +165,59 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     else {
         return Err(exec_error(e, last));
     };
-    let Some((filter, source_obj, ctl, x)) =
+    if let Some((filter, source_obj, ctl, x)) =
         super::library::posed_filter(cx, f, last, Opcode::ChooseObjs)
-    else {
-        return Err(exec_error(e, last));
-    };
-    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-    let plain = kind & mixed::PLAIN != 0;
-    let source = kind & mixed::SOURCE != 0;
-    let spec = Spec {
-        kind: kind & !(mixed::PLAIN | mixed::SOURCE),
-        seat,
-        min,
-        max,
-        apnap: false,
-        dest: f.at,
-        reg,
-    };
-    let frame = crate::control::choose::push(cx, &spec)?;
-    crate::control::resolve::put_set(cx, f.at, mixed::SET_REG, None)?;
-    // CR 608.2d: a plain choice offers every permanent that passes the
-    // filter, whoever controls it, and no seat.
-    if source {
-        mixed::begin_source(cx, frame, seat, &filter, (source_obj, x), ctl)?;
-    } else if plain {
-        crate::control::choose::object::begin(cx, frame, seat, &filter, (source_obj, x), ctl, 0)?;
-    } else {
-        mixed::begin(cx, frame, seat, &filter, (source_obj, x), ctl)?;
+    {
+        crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+        let plain = kind & mixed::PLAIN != 0;
+        let source = kind & mixed::SOURCE != 0;
+        let spec = Spec {
+            kind: kind & !(mixed::PLAIN | mixed::SOURCE),
+            seat,
+            min,
+            max,
+            apnap: false,
+            dest: f.at,
+            reg,
+        };
+        let frame = crate::control::choose::push(cx, &spec)?;
+        crate::control::resolve::put_set(cx, f.at, mixed::SET_REG, None)?;
+        // CR 608.2d: a plain choice offers every permanent that passes the
+        // filter, whoever controls it, and no seat.
+        if source {
+            mixed::begin_source(cx, frame, seat, &filter, (source_obj, x), ctl)?;
+        } else if plain {
+            crate::control::choose::object::begin(
+                cx,
+                frame,
+                seat,
+                &filter,
+                (source_obj, x),
+                ctl,
+                0,
+            )?;
+        } else {
+            mixed::begin(cx, frame, seat, &filter, (source_obj, x), ctl)?;
+        }
+        return Ok(Flow::Continue);
     }
-    Ok(Flow::Continue)
+    if super::library::posed_instr(cx, f, last).is_some_and(|i| i.op == Opcode::ChooseSeat) {
+        crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+        let spec = Spec {
+            kind: kind & !(mixed::PLAIN | mixed::SOURCE),
+            seat,
+            min,
+            max,
+            apnap: false,
+            dest: f.at,
+            reg,
+        };
+        let frame = crate::control::choose::push(cx, &spec)?;
+        let cands = regs.r.get(usize::from(reg)).copied().unwrap_or(0) as u8;
+        mixed::begin_seats(cx, frame, cands)?;
+        return Ok(Flow::Continue);
+    }
+    Err(exec_error(e, last))
 }
 
 /// The object family's choice in a resolution (`CHOOSE_OBJ`, CR 101.4,

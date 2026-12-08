@@ -112,10 +112,10 @@ fn query_ops_are_unsupported() {
 
 // `exec/exchange.rs`: EXCHANGE_CONTROL is built (`tests/exchange_control.rs`).
 
-/// `exec/choice.rs`: the ops it has not built yet (`CHOOSE_OBJ` and
-/// `CHOOSE_VALUE` are built: the 101 scenarios and `tests/choose_name.rs` run
-/// them; `CHOOSE_RANDOM`: `tests/choose_random.rs`).
+/// `exec/choice.rs`: the ops it has not built yet (`CHOOSE_OBJ`, `CHOOSE_SEAT`
+/// and `CHOOSE_VALUE` are built: the 101 scenarios, `tests/choose_seat.rs` and
+/// `tests/choose_name.rs` run them; `CHOOSE_RANDOM`: `tests/choose_random.rs`).
 #[test]
 fn choice_ops_are_unsupported() {
-    all_unsupported(&[Opcode::Target, Opcode::ChooseSeat, Opcode::ChooseNumber]);
+    all_unsupported(&[Opcode::Target, Opcode::ChooseNumber]);
 }

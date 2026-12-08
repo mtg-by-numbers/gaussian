@@ -153,12 +153,19 @@ impl Program for OracleBook {
         Some(def)
     }
 
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        if self.mutation == Mutation::StaticPumpIgnored {
+            &[]
+        } else {
+            self.book.statics(card, face)
+        }
+    }
+
     fwd! {
         fn subtypes(&self, card: u16, face: u8) -> Subtypes;
         fn subtype_types(&self, id: u16) -> u16;
         fn subtype_id_end(&self) -> u16;
         fn subtype_name(&self, id: u16) -> Option<&str>;
-        fn statics(&self, card: u16, face: u8) -> &[Static];
         fn has_statics(&self) -> bool;
         fn layout(&self, card: u16) -> u8;
         fn split_flags(&self, card: u16) -> u8;

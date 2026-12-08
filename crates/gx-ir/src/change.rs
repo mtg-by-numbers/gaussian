@@ -102,4 +102,10 @@ pub enum Change {
         /// The keyword the permanent the spell becomes has until end of turn.
         grant: Keyword,
     },
+    /// Layer 6: loses the keyword (CR 613.1f). For parameterised keyword
+    /// families whose removal drops every instance (`Protection(0)`,
+    /// `Landwalk(0)`, `Ward(ManaCost::default())`), the zero parameter names
+    /// the whole family; `Keyword::Hexproof` drops every `HexproofFrom` too
+    /// (CR 702.11e). Appended under D-LABEL.
+    LoseKeyword(Keyword),
 }
