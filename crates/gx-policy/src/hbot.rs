@@ -102,7 +102,19 @@ use crate::heuristic::Heuristic;
 use crate::obs::Note;
 use crate::{Ctx, Info, Policy, Tier};
 
+use core::cell::RefCell;
+
 use board::Board;
+
+thread_local! {
+    /// Reusable per-thread scratch board for [`Hbot::choose`]: avoids
+    /// zero-initializing and returning a ~10 KB [`Board`] by value on every
+    /// decision while keeping [`Hbot`] `Copy` and zero-alloc.
+    static SCRATCH_BOARD: RefCell<Board> = const { RefCell::new(Board::EMPTY) };
+}
+
+/// Read-only empty board for non-trigger `Choose` stages that never read a table.
+static EMPTY_BOARD: Board = Board::EMPTY;
 
 /// No turn.
 const NEVER: u32 = u32::MAX;
@@ -456,30 +468,40 @@ impl Policy for Hbot {
         // `None` (and on a table overflow).
         let fallback = self.fallback.choose(v, p, cx);
         self.m.overflow = false;
-        // One fill per decision, lazily by kind: a stage reads it, never the
-        // object list itself.
         self.m.acts.spill = false;
-        let b = match p.kind {
-            DecisionKind::Priority => Board::priority(v, p),
-            DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => Board::combat(v, p),
-            DecisionKind::Choose if p.topic == Topic::Target => Board::target(v, p),
-            DecisionKind::TriggerOrder => Board::trigger(v, p),
-            _ => Board::EMPTY,
-        };
-        if b.overflow {
-            self.m.overflow = true;
-            return fallback;
-        }
         let i = match p.kind {
             DecisionKind::Mulligan => self.mulligan(v, p),
-            DecisionKind::Priority => self.priority(v, p, &b),
             DecisionKind::DeclareAttackers if self.m.no_attack == v.turn() => first(p, class::DONE),
-            DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
-            DecisionKind::DeclareBlockers => block::choose(v, p, &b, &mut self.m),
             DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
-            DecisionKind::Choose if p.topic == Topic::Target => target::choose(v, p, &b),
-            DecisionKind::Choose | DecisionKind::TriggerOrder => choose::choose(v, p, &b),
+            DecisionKind::Choose if p.topic != Topic::Target => choose::choose(v, p, &EMPTY_BOARD),
+            _ => SCRATCH_BOARD.with(|cell| {
+                let mut b = cell.borrow_mut();
+                match p.kind {
+                    DecisionKind::Priority => b.priority(v, p),
+                    DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => {
+                        b.combat(v, p);
+                    }
+                    DecisionKind::Choose => b.target(v, p),
+                    DecisionKind::TriggerOrder => b.trigger(v, p),
+                    DecisionKind::Mulligan => unreachable!(),
+                }
+                if b.overflow {
+                    self.m.overflow = true;
+                    return None;
+                }
+                match p.kind {
+                    DecisionKind::Priority => self.priority(v, p, &b),
+                    DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
+                    DecisionKind::DeclareBlockers => block::choose(v, p, &b, &mut self.m),
+                    DecisionKind::Choose => target::choose(v, p, &b),
+                    DecisionKind::TriggerOrder => choose::choose(v, p, &b),
+                    DecisionKind::Mulligan => unreachable!(),
+                }
+            }),
         };
+        if self.m.overflow {
+            return fallback;
+        }
         self.m.overflow |= self.m.acts.spill;
         match p.kind {
             DecisionKind::DeclareAttackers => self.m.attacking = true,
