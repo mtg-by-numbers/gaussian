@@ -35,7 +35,7 @@ fn row_of(event: TriggerEvent, k: Cond) -> Result<gx_prog::spell::Cond, String> 
                     Effect::Intervening(k),
                     Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
                 ],
-                divided: None,
+                ..Default::default()
             },
         }],
         ..Card::default()

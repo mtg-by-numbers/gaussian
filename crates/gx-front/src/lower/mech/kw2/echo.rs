@@ -77,7 +77,7 @@ fn echo(m: gx_ir::cost::ManaCost) -> Ability {
                     otherwise: Vec::new(),
                 },
             ],
-            divided: None,
+            ..Default::default()
         },
     }
 }

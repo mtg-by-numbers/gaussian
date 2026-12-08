@@ -78,7 +78,7 @@ fn upkeep_gain(n: i32) -> Ability {
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(n),
             )],
-            divided: None,
+            ..Default::default()
         },
     }
 }
@@ -95,7 +95,7 @@ fn activated_gain(generic: u8, n: i32) -> Ability {
                 PlayerSet::One(PlayerRef::You),
                 Value::Fixed(n),
             )],
-            divided: None,
+            ..Default::default()
         },
     }
 }

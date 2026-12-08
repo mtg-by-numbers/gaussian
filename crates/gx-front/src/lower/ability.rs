@@ -552,7 +552,7 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     Ok(Body {
         targets,
         effects: instructions(ins)?,
-        divided: None,
+        ..Default::default()
     })
 }
 

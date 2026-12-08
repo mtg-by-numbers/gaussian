@@ -37,7 +37,7 @@ fn activated(cost: Vec<CostPart>) -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![Effect::AddMana(vec![(Mana::B, 1)])],
-            divided: None,
+            ..Default::default()
         },
     }
 }
@@ -122,7 +122,7 @@ fn book() -> RealBook {
                     to: Recipient::Target(0),
                     amount: Num::Fixed(1),
                 }],
-                divided: None,
+                ..Default::default()
             })],
             ..Card::default()
         },

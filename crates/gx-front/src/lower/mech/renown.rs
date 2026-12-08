@@ -56,7 +56,7 @@ pub(super) fn renown(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability
         body: Body {
             targets: Vec::new(),
             effects,
-            divided: None,
+            ..Default::default()
         },
     })
 }

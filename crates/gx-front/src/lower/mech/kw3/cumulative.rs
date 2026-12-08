@@ -89,7 +89,7 @@ fn cumulative(m: ManaCost, age: Counter) -> Ability {
                 ],
             ]
             .concat(),
-            divided: None,
+            ..Default::default()
         },
     }
 }
