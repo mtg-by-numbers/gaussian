@@ -216,3 +216,30 @@ fn a_line_of_keywords_is_one_printed_line() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$bird.power = 3"]);
 }
+
+/// A sorcery that destroys every creature of the type its caster chooses
+/// as it resolves (the 607 scenario's).
+const TYPE_WIPE: &str = "f3f01fe8-0a2c-4afa-94d2-268d27c0d252";
+/// A 1/1 Elf (the 607 scenario's).
+const ELF: &str = "68954295-54e3-4303-a6bc-fc4547a4e3a3";
+
+#[test]
+fn a_creature_type_word_answers_a_choice() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ black: 1, colorless: 4 }};\n{}\ncard oracle \"{ELF}\" as $elf {{ owner = B; \
+         controller = B; zone = battlefield; controlled_since = before_current_turn; }}",
+        bear("bear", "B")
+    );
+    let (code, out) = run(
+        &state,
+        &format!("A cast oracle \"{TYPE_WIPE}\" as $wipe;\nA choose for $wipe choice 0 = Elf;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &["$elf.zone = B.graveyard", "$bear.zone = battlefield"],
+    );
+}

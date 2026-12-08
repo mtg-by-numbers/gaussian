@@ -107,6 +107,34 @@ fn choices_combat_and_activations_read() {
 }
 
 #[test]
+fn number_and_word_answers_read() {
+    let c = read(&case(
+        "",
+        "A choose for $x choice 0 = 2;\nA choose for $x choice 0 = red;\n\
+         A choose for $x choice 1 = true;\nA choose for $x choice 0 = B;",
+    ))
+    .expect("reads");
+    assert_eq!(
+        c.actions,
+        [
+            Act::ChooseNumber { by: 0, n: 2 },
+            Act::ChooseWord {
+                by: 0,
+                word: "red".into()
+            },
+            Act::ChooseWord {
+                by: 0,
+                word: "true".into()
+            },
+            Act::Choose {
+                by: 0,
+                value: Target::Player(1)
+            },
+        ]
+    );
+}
+
+#[test]
 fn what_gaussian_does_not_serve_is_refused_by_kind() {
     let uns = Code::Unsupported;
     let one = format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = battlefield; }}");
@@ -127,7 +155,7 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
     );
     assert_eq!(refused(&one, "A cast $a as $b;"), (uns, "action:cast-as"));
     assert_eq!(
-        refused(&one, "A choose for $a choice 1 = true;"),
+        refused(&one, "A choose for $a choice 1 = \"text\";"),
         (uns, "action:choose-value")
     );
     assert_eq!(

@@ -85,6 +85,17 @@ pub enum Act {
         by: usize,
         value: Target,
     },
+    /// A number answer: an announced value, a count, a number to name.
+    ChooseNumber {
+        by: usize,
+        n: i64,
+    },
+    /// A word answer: a colour, a creature type, an offered option's
+    /// name, or `true` / `false` for a yes-or-no choice.
+    ChooseWord {
+        by: usize,
+        word: String,
+    },
     Concede(usize),
 }
 
