@@ -151,6 +151,7 @@ gx_tests(
         "standins",
         "suite",
         "whole_game",
+        "xengine_facts",
     ],
     # Every data test in this crate reads the lowered table through the cache.
     census_data = [
@@ -220,6 +221,7 @@ gx_tests(
         "standins",
         "suite",
         "whole_game",
+        "xengine_facts",
     ],
     oracle = ORACLE,
     heavy = ["play_evidence", "play_policy_seats", "play_suites", "search_tree", "seat_balance"],
@@ -238,6 +240,7 @@ gx_tests(
         "real_split_mechs": ["tests/real_faces_support/mod.rs"],
         "seat_balance": glob(["examples/play/*.rs"]),
         "stall_repro": glob(["examples/play/*.rs"]),
+        "xengine_facts": ["examples/xengine/card_facts.rs"],
     },
     shards = {
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],
