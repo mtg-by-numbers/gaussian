@@ -42,6 +42,10 @@ impl ScenarioProgram {
             mana::def_subtype(d, mana_subs),
             &mut abilities,
         )?;
+        mana::basic_abilities(d, mutation, &mut abilities)?;
+        if abilities.len() > ABILITIES {
+            return Err(format!("at most {ABILITIES} activated abilities"));
+        }
         let targets: Vec<Target> = (0..d.targets.len())
             .map(|i| words::filtered(d, i, ids, mutation))
             .collect::<Result<_, _>>()?;
