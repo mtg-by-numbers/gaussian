@@ -1,0 +1,44 @@
+# A creature with two instances of afflict has two "whenever this creature
+# becomes blocked" triggers; each goes on the stack on its own, so its
+# controller sees both (CR 702.130b). The stand-in spells each instance out as
+# a becomes-blocked trigger that gains life (1 and 2), so the two resolve to 3
+# in all.
+scenario two-afflict-instances-each-trigger-separately
+cites 702.130b
+source cr-rule 702.130b
+seats 2
+format duel
+tag keyword combat trigger
+def "Twin Barb Raider" creature 3/3 triggered blocked-by this "GAIN_LIFE ctx.controller, #1; RET" triggered blocked-by this "GAIN_LIFE ctx.controller, #2; RET"
+def "Watch Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Twin Barb Raider" as @raider
+card p2 battlefield "Watch Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @raider p2
+p1 pass
+p2 pass
+p2 block @ox @raider
+
+[expect]
+blocked @raider
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+count p1 stack 0

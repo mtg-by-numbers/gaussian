@@ -101,7 +101,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.123b | Fabricate: instances trigger separately | keyword `independent`: one trigger per instance: scenario `two-fabricate-instances-each-trigger-separately`, mutant `OnlyFirstInstanceTriggers` (`rules_scn_702_trig_b`) | `compile` | partial: no `gx-front` lowering emits it, hand-written def scenarios only; gx follows |
 | 702.130 | Afflict: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.130a | Afflict: becomes blocked, defending player loses N | `gx-view::trig_index` entry on `DeclareBlocker` | `index` | follows; gx unbuilt |
-| 702.130b | Afflict: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
+| 702.130b | Afflict: instances trigger separately | keyword `independent`: one trigger per instance: scenario `two-afflict-instances-each-trigger-separately`, mutant `OnlyFirstInstanceTriggers` (`rules_scn_702_trig_b`) | `compile` | follows; gx partial: proven on a stand-in with two becomes-blocked triggers (1 scn); the keyword is not lowered |
 | 702.134 | Mentor: group title | `gx-compile::keyword` trigger template | `compile` | follows; gx unbuilt |
 | 702.134a | Mentor: counter on target attacker with less power | `gx-view::trig_index` entry on `DeclareAttacker`; target filter on `CHARS_PT`; lowered by `gx-front::lower::mech::kw3`: scenario `a-real-mentor-creature-grows-a-lesser-attacker`, mutant `MentorAnyPower` (`cr_compile_kw2a`) | `index` | follows; gx follows (1 scn) |
 | 702.134b | Mentor: instances trigger separately | keyword `independent`: one trigger per instance | `compile` | follows; gx unbuilt |
