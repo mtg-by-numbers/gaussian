@@ -53,6 +53,14 @@ pub const SOURCE: u8 = 0x40;
 /// choice asks for 254 permanents (255 is `ANY`, "any number of").
 pub const SOURCE_WORD: u8 = 0xFE;
 
+/// Third tail byte: the mixed frame is a source-of-damage choice
+/// ([`begin_source`], CR 120.7, 609.7a).
+pub(super) const SOURCE_FLAG: u8 = 1;
+
+/// Third tail byte: the mixed frame poses seats only (`CHOOSE_SEAT`,
+/// [`begin_seats`], CR 608.2d, 102.3, 800.4a).
+pub(super) const SEATS_ONLY: u8 = 2;
+
 /// The most seats a mask byte holds.
 const SEATS: usize = 8;
 
@@ -67,10 +75,17 @@ pub(super) fn is<G: EmitStore>(g: &mut G, at: usize) -> bool {
 }
 
 /// Whether the mixed frame at `at` is a source-of-damage choice: its third
-/// tail byte is set by [`begin_source`].
+/// tail byte is [`SOURCE_FLAG`], set by [`begin_source`].
 pub(super) fn is_source<G: EmitStore>(g: &mut G, at: usize) -> bool {
     let t = tail(g, at);
-    is(g, at) && byte(g, t + 2) != 0
+    is(g, at) && byte(g, t + 2) == SOURCE_FLAG
+}
+
+/// Whether the mixed frame at `at` poses seats only (`CHOOSE_SEAT`): its
+/// third tail byte is [`SEATS_ONLY`], set by [`begin_seats`].
+pub(super) fn is_seats_only<G: EmitStore>(g: &mut G, at: usize) -> bool {
+    let t = tail(g, at);
+    is(g, at) && byte(g, t + 2) == SEATS_ONLY
 }
 
 /// Whether slot `sl` is where a source of damage may be (CR 120.7): a phased-in
@@ -99,7 +114,22 @@ pub(crate) fn begin_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 ) -> Result<(), StepError> {
     super::object::begin(cx, at, seat, f, src, ctl, super::kind::SOURCE_ZONES)?;
     let t = tail(cx.g, usize::from(at));
-    cx.set(t + 2, 1, 1)
+    cx.set(t + 2, 1, u64::from(SOURCE_FLAG))
+}
+
+/// Marks the seat candidates of the seats-only mixed frame `at`
+/// (`CHOOSE_SEAT`, CR 608.2d, 102.3, 800.4a): writes the live candidate mask
+/// to tail byte 0 and [`SEATS_ONLY`] to tail byte 2; the frame's object
+/// bitsets stay zero.
+pub(crate) fn begin_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    cands: u8,
+) -> Result<(), StepError> {
+    let mask = cands & cx.live_mask();
+    let t = tail(cx.g, usize::from(at));
+    cx.set(t, 1, u64::from(mask))?;
+    cx.set(t + 2, 1, u64::from(SEATS_ONLY))
 }
 
 /// Whether seat `s` is a candidate of the mixed frame at `at` not yet picked.

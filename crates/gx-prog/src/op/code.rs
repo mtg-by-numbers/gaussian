@@ -389,7 +389,11 @@ ops! {
     Target = 0x30 "TARGET" Choice [Dst Index None] reads [STACK ZONE] chars [] emits [];
     ChooseMay = 0x31 "CHOOSE_MAY" Choice [Dst Obj None] reads [CONTROL] chars [] emits [ChoiceMade];
     ChooseObj = 0x32 "CHOOSE_OBJ" Choice [Dst Filter Obj] reads [ZONE ORDER CONTROL] chars [] emits [ChoiceMade];
-    ChooseSeat = 0x33 "CHOOSE_SEAT" Choice [Dst Filter Obj] reads [SEAT_STATUS CONTROL] chars [] emits [ChoiceMade];
+    // `dst` receives the picked seats as a `1 << seat` mask; `cands` is the
+    // candidate seat mask (register or immediate); `who` packs chooser seat in
+    // bits 0-7, `min` in bits 8-15, `max` in bits 16-23 (255 = any number;
+    // APNAP all-seats is refused with `ExecError::Operand`).
+    ChooseSeat = 0x33 "CHOOSE_SEAT" Choice [Dst Val Obj] reads [SEAT_STATUS CONTROL] chars [] emits [ChoiceMade];
     ChooseNumber = 0x34 "CHOOSE_NUMBER" Choice [Dst Val Obj] reads [CONTROL] chars [] emits [ChoiceMade];
     ChooseValue = 0x35 "CHOOSE_VALUE" Choice [Dst Choice Obj] reads [CONTROL] chars [] emits [ChoiceMade];
     ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter Obj] reads [ZONE ORDER RNG] chars [] emits [Chance];

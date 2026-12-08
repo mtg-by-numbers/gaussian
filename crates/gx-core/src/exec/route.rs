@@ -188,7 +188,8 @@ impl Exec<'_> {
                 self.choose_obj_step::<J, L, G>(g, d, log, routine, ins, pc)?
             }
             Opcode::ChooseObjs => self.choose_objs_step::<J, L, G>(g, d, log, routine, ins, pc)?,
-            Opcode::Target | Opcode::ChooseSeat | Opcode::ChooseNumber | Opcode::ChooseValue => {
+            Opcode::ChooseSeat => self.choose_seat_step(g, routine, ins, pc)?,
+            Opcode::Target | Opcode::ChooseNumber | Opcode::ChooseValue => {
                 self.choice_step(g, d, routine, ins, pc)?
             }
             // CR 608.2c, 701.20: a card picked at random from a hand (`choice::random`).
