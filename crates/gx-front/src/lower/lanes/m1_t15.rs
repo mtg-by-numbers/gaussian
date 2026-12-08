@@ -409,6 +409,10 @@ fn untap_chosen(n: u8, objects: &Value) -> Result<Effect, Refusal> {
 /// The effect the pair at `ins[at]` lowers to and the instructions it uses,
 /// or `None` for any other instruction (CR 608.2d).
 pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    // "Untap them" after an effect on a set (`super::sb_affected`).
+    if let Some(r) = super::sb_affected::untap(ins, at) {
+        return Some(r);
+    }
     if create_and_attach(ins, at) {
         return Some((3, token_and_attach(field(args(&ins[at]), "operation"))));
     }
