@@ -5,10 +5,12 @@
 //! permanent of any of the types on the battlefield, whoever controls it.
 //! `reduce-by-count graveyard "TYPES"`: {1} less for each card of any of the
 //! types in its caster's graveyard.
-//! `reduce-if-count yours|battlefield "TYPES" N "{1}"`: this spell costs that
-//! much less while its caster controls (`yours`), or the battlefield holds
-//! (`battlefield`), N or more permanents of any of the types; a single word
-//! that is no card type names a subtype instead.
+//! `reduce-if-count yours|battlefield|graveyard "TYPES" N "{1}"`: this spell
+//! costs that much less while its caster controls (`yours`), or the
+//! battlefield holds (`battlefield`), N or more permanents of any of the
+//! types, or its caster's graveyard holds (`graveyard`) N or more cards of
+//! them; a single word that is no card type names a subtype instead (never
+//! for `graveyard`).
 //!
 //! `reduce-if-count-filter "FILTER" N "{1}"`: this spell costs that much less
 //! while the battlefield holds N or more permanents passing the filter, its
@@ -97,9 +99,18 @@ fn reduce_if_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let whose = match c.word("yours or battlefield")? {
         "yours" => 0,
         "battlefield" => flag::ANY_CONTROLLER,
-        w => return err(line, format!("reduce-if-count {w:?}: yours or battlefield")),
+        "graveyard" => flag::FROM_YARD,
+        w => {
+            return err(
+                line,
+                format!("reduce-if-count {w:?}: yours, battlefield or graveyard"),
+            );
+        }
     };
     let (types, subtype) = counted(c, "reduce-if-count")?;
+    if whose == flag::FROM_YARD && subtype.is_some() {
+        return err(line, "reduce-if-count graveyard: card types only");
+    }
     let n = c.uint("a least count")?;
     let Ok(at_least @ 1..) = u8::try_from(n) else {
         return err(line, "reduce-if-count: a least count of 1 to 255");

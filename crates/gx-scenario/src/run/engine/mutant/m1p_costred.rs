@@ -98,7 +98,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CostConditionIgnored,
         &["601.2f"],
-        &["a-spell-costs-less-while-you-control-a-subtype"],
+        &[
+            "a-spell-costs-less-while-you-control-a-subtype",
+            "a-spell-costs-less-while-your-graveyard-holds-enough-cards",
+        ],
     ),
     (
         M::AltCostNotListed,

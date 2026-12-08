@@ -25,6 +25,10 @@
 //! has another number of target slots than one, or modes, refuses
 //! (`engine:targets match slots`, [`one_target`]).
 //!
+//! The same condition over the caster's own graveyard ("if there are N or
+//! more instant and sorcery cards in your graveyard") adds `flag::FROM_YARD`
+//! (a type mask only, never the card cast: CR 601.2a).
+//!
 //! Refused by name, never read wrongly: another rule under the condition
 //! (`engine:conditional cast cost rule`: an additional cost, flash), a second
 //! alternative cost or leg (`engine:alternative cost`), another condition
@@ -41,7 +45,7 @@
 use crate::casting::{pips_of, type_mask};
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::casting::Casting;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::{self as prog, flag};
@@ -77,6 +81,13 @@ pub(crate) fn conditional(
     }
     let (mine, per_types, subtype, filter) = match counted(set, st) {
         Ok((m, p, s)) => (m, p, s, None),
+        // CR 601.2f, 118.7a: the caster's own graveyard, by card types; a
+        // reduction only (an alternative cost under it refuses).
+        Err(e)
+            if e == COUNT && matches!(rule, Casting::ReduceSelf(_)) && yard_mask(set).is_some() =>
+        {
+            (true, yard_mask(set).unwrap_or(0), 0, None)
+        }
         // A battlefield count of more than one clause: the filter itself.
         Err(e) if e == COUNT && matches!(rule, Casting::ReduceSelf(_)) => {
             (false, 0, 0, Some(filtered(set, st)?))
@@ -98,7 +109,12 @@ pub(crate) fn conditional(
         },
         _ => return Err("engine:conditional cast cost rule".into()),
     };
-    let whose = if mine { 0 } else { flag::ANY_CONTROLLER };
+    let yard = if yard_mask(set).is_some() {
+        flag::FROM_YARD
+    } else {
+        0
+    };
+    let whose = if mine { 0 } else { flag::ANY_CONTROLLER } | yard;
     let mut alt = base.alt;
     if let Some(f) = filter {
         alt.filter = f;
@@ -115,6 +131,21 @@ pub(crate) fn conditional(
 
 /// The refusal of a count the record cannot hold.
 const COUNT: &str = "engine:conditional cast cost count";
+
+/// The card-type mask of a count of cards in the caster's own graveyard
+/// ("N or more creature cards in your graveyard", CR 601.2f, 118.7a), or
+/// `None` for any other set (a subtype, another player's or every graveyard).
+fn yard_mask(set: &ObjSet) -> Option<u16> {
+    let ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter,
+    } = set
+    else {
+        return None;
+    };
+    type_mask(filter)
+}
 
 /// The battlefield count of `set` as one compiled filter (CR 601.2f, 118.7a):
 /// the engine tests each battlefield object against it with the caster as
