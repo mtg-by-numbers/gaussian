@@ -13,6 +13,7 @@ Rust engine (the third-party engine). One runner reports wall ns per game and pe
 | `third-party/` | Scripts, the driver source and notes for the third-party engine. Nothing of its source is copied. `headtohead.sh` is the quarantine box's head-to-head run (#3441). |
 | `gorge-side/` | The gorge half: runner scripts, the gorge and dirac drivers, the docs page, as plain files under `files/`, plus `gorge-perf-compare.patch` (`git diff origin/main...HEAD` of the local gorge branch `perf-compare`) to re-apply with `git apply`. |
 | `parity/` | The trace comparison: `parity.py` names each game's first difference and its class; `classes.py` is the uncapped class census and the roadmap M2 measure over a run directory, with the sub-classes a named finding already explains in `known-classes.tsv`; `matched.py` is the two-engine head-to-head's matched set and per-engine run hash (header, `D`, `E`, `X` only across engines; each engine's own trace within it) and its Callgrind and DHAT readers. No run data is committed, so its tests build traces in a temp dir. |
+| `fuzz/` | Fuzzed-deck tooling (design X13): `seed.py` is the Python twin of gaussian's SplitMix64 seeding contract (`crates/gx-policy/src/seed.rs`, checked against `crates/gx-policy/golden/seed.tsv`), and `pool.py` builds hashed per-partner card pools (`ids.txt`, `POOL.json`) outside the repository, reads partner-B supported-card evidence as data only, and cross-checks facts against public card-data tables. |
 
 Quarantine-box flow: the third-party clone and build are untrusted code. Run the whole runbook on a
 throwaway quarantine spot box (the `gx-spot` skill, quarantine mode: no IAM role, no agent forwarding,
@@ -200,3 +201,39 @@ between runs:
 ## The parity summary
 
 `parity/summary.py` turns `parity.py compare` JSON into the counts-only `docs/hld/spec/parity-latest.json` (date, commit, engines, per-policy counts; the standing run adds `corpus` and `stale_runs`); the standing run writes it through the pins patch path, and the evidence report reads it and states its date. Absent, the row says "not yet measured".
+
+## Fuzzed corpora
+
+Fuzzed parity corpora (design X13 in `docs/hld/12-state-blob.md`) complement the fixed `pairs15`
+corpus with deterministic, colour-aware 60-card (or 40-card) two-seat decks drawn from the cards
+that gaussian and a partner both support.
+
+- **Seeding (`fuzz/seed.py`)**: a Python twin of gaussian's SplitMix64 contract
+  (`crates/gx-policy/src/seed.rs`: `splitmix64`, `mix`, `child`, `stream`, plus unbiased `below` by
+  rejection sampling). Every row of `crates/gx-policy/golden/seed.tsv` is verified in
+  `fuzz/test_seed_pool.py`, and stdlib `random` is forbidden anywhere under `tools/xengine/fuzz/`.
+- **Pools (`fuzz/pool.py`)**: intersects gaussian's compiled card facts TSV with a partner's
+  supported Oracle ids and a format's legal ids (explicit `--format-ids` or the facts table's
+  legality word), then applies a named filter profile:
+  - all profiles (`sister`, `partner-a`, `partner-b`) drop multi-face layouts, snow-cost cards and
+    nonland no-cost cards;
+  - `partner-a` also drops hybrid, Phyrexian and `{X}` costs (its canonical payment cannot encode
+    them); `sister` and `partner-b` add nothing.
+  The output directory receives sorted `ids.txt` (its sha256 is the pool hash, independent of input
+  order) and `POOL.json` (pins, format, profile version, input digests and counts before and after
+  each filter; never card names or paths).
+- **Evidence and cross-check**: `pool.py partner-b --evidence FILE` reads a supported-card id list
+  (plain text, TSV, JSON or JSONL) strictly as data and runs nothing of the partner's. `pool.py
+  diff` is a warn-only cross-check of a facts TSV (or built pool) against `oracle-source.jsonl[.gz]`
+  and an optional compiled id list.
+- **Privacy**: pools, generated deck files and third-party partner names, code or results stay
+  outside the repository. Only the sister engine's pool hash (inside a corpus file) and counts-only
+  summaries may ever be committed.
+
+```sh
+python3 -I tools/xengine/fuzz/pool.py build --facts FACTS.tsv --partner-ids PARTNER.txt \
+  --format legacy --profile sister --pin gaussian=SHA --out OUT_POOL
+python3 -I tools/xengine/fuzz/pool.py partner-b --evidence EVIDENCE --out PARTNER_B_IDS.txt
+python3 -I tools/xengine/fuzz/pool.py diff --facts FACTS.tsv --oracle-source oracle-source.jsonl.gz \
+  --pool OUT_POOL --format legacy
+```
