@@ -73,6 +73,25 @@ impl<'a> DeclareStep<'a> {
     }
 }
 
+/// The scenario's word for a fixture's word answer: a colour word as its
+/// letter (CR 105.1), `true` / `false` as yes / no, any other word (a
+/// creature type, CR 205.3m) as written.
+fn answer_word(w: &str) -> String {
+    let colours = [
+        ("white", "W"),
+        ("blue", "U"),
+        ("black", "B"),
+        ("red", "R"),
+        ("green", "G"),
+        ("true", "yes"),
+        ("false", "no"),
+    ];
+    colours
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(w))
+        .map_or_else(|| w.to_string(), |(_, v)| (*v).to_string())
+}
+
 impl Driver<'_> {
     /// `ability printed N`: N counts the printed lines of the face from 1
     /// (CR 113.1), and names the activated ability on that line; past them
@@ -161,6 +180,10 @@ impl Driver<'_> {
             Act::Choose { by, value } => {
                 let v = self.target(value)?;
                 self.apply(*by, Verb::Choose, vec![v])
+            }
+            Act::ChooseNumber { by, n } => self.apply(*by, Verb::Choose, vec![Arg::Int(*n)]),
+            Act::ChooseWord { by, word } => {
+                self.apply(*by, Verb::Choose, vec![Arg::Word(answer_word(word))])
             }
             Act::Cast {
                 by,
