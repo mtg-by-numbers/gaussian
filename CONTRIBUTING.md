@@ -86,11 +86,15 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
 3. **Protected paths** need the owner's `owner-ok` label on the pull request: store layouts
    (`docs/hld/layouts/`, `crates/gx-state/src/store.rs`), event kinds and facets
    (`crates/gx-state/src/event.rs`, the `docs/glossary.md` catalogues), IR enums (`crates/gx-ir/src/`),
-   `alloc/signoffs.toml`, the gate (`.github/`, `tools/gate.sh`), `.mergify.yml` and the bench
-   (`crates/gx-bench/src/`, its baseline and runner scripts). Do not set the label yourself: open the
+   `alloc/signoffs.toml`, the gate (`.github/`, `tools/gate.sh`, and its checks and baselines
+   `tools/ci/`, `tools/static/`), `.mergify.yml` and the bench (`crates/gx-bench/src/`, its baseline
+   `docs/hld/spec/bench-baseline.json` and `tools/bench/gate-rows.json`, and its runners
+   `tools/bench/regress.py`, `tools/bench/run.py`). Do not set the label yourself: open the
    pull request without it and say in the body that it needs it. The list lives in
-   `.github/CODEOWNERS` and `tools/ci/owner_ok.py`.
-4. **Lanes.** Paths that parallel lanes work on are claimed in `tools/ci/lanes.toml`. The `lanes` step
+   `tools/ci/owner_ok.py` (`--list`); `.github/CODEOWNERS` and this item name the same paths, and
+   `tools/ci/test_owner_ok.py` fails when they drift.
+4. **Lanes.** Paths that parallel lanes work on are claimed in `tools/ci/lanes.toml` (under
+   `tools/ci/`, so a claim needs `owner-ok`). The `lanes` step
    fails a pull request that changes a claimed path unless its branch matches the lane's globs (for
    example `bug/*`, `chunk/*`, `cr-*`), it carries `lane:<name>`, or it carries `lane-override`.
    Add a label with `gh api -X POST repos/mtg-by-numbers/gaussian/issues/<N>/labels -f 'labels[]=lane:cr'`.
@@ -124,8 +128,8 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 | Every 2 hours on main | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
 | Push to main | nothing | the 2-hourly run is the backstop |
 
-A draft, a stacked pull request and a fork run nothing. A change to `.github/**`, `tools/ci/**` or
-`tools/gate.sh` is a pipeline change: it needs an owner look. The ratchet checks (`tools/static/ratchet.py`) fail
+A draft, a stacked pull request and a fork run nothing. A change to `.github/**`, `tools/ci/**`,
+`tools/static/**` or `tools/gate.sh` is a pipeline change: it needs an owner look. The ratchet checks (`tools/static/ratchet.py`) fail
 only on new violations: fix them in the code, never add a baseline line. Design (landing: the `pr` check, the sweeper, the gate on main; no merge queue):
 [docs/hld/23-merge-queue.md](docs/hld/23-merge-queue.md).
 

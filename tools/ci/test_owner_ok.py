@@ -251,6 +251,30 @@ class Paths(unittest.TestCase):
                 with self.subTest(source=source, path=path):
                     self.assertTrue(covers(path), "%s protects %s, which owner_ok.PROTECTED lacks" % (source, path))
 
+    def test_codeowners_names_exactly_the_list(self):
+        """CODEOWNERS and PROTECTED agree both ways: GitHub's review rule and the gate's check cover the same paths."""
+        self.assertEqual(sorted(codeowners()), sorted(owner_ok.PROTECTED))
+
+    def test_contributing_names_exactly_the_list(self):
+        """CONTRIBUTING.md section 4 item 3, the list a contributor reads, names every entry and no other path."""
+        named = contributing_md()
+        for p in owner_ok.PROTECTED:
+            with self.subTest(missing=p):
+                self.assertIn(p, named, "CONTRIBUTING.md section 4 item 3 does not name %s" % p)
+        for t in named:
+            with self.subTest(extra=t):
+                self.assertTrue(covers(t), "CONTRIBUTING.md protects %s, which owner_ok.PROTECTED lacks" % t)
+
+    def test_the_gate_s_own_checks_are_protected(self):
+        """Tracker A3: the policy checks and their baselines are protected, so a pull request cannot weaken the
+        check that judges it without the owner's sign-off."""
+        for path in ("tools/ci/owner_ok.py", "tools/ci/benched.py", "tools/ci/lanes.py", "tools/ci/verdict.py",
+                     "tools/ci/lanes.toml", "tools/static/ratchet.py", "tools/static/baseline/ratchet.txt",
+                     "tools/static/baseline/test-times-waivers.txt", "tools/gate.sh", ".github/workflows/gate.yml"):
+            with self.subTest(path=path):
+                self.assertIsNotNone(owner_ok.entry(path))
+                self.assertTrue(os.path.exists(os.path.join(ROOT, path)), "%s moved: update this test" % path)
+
 
 def covers(token):
     """Whether PROTECTED covers a path one of the four sources names (a bare filename by suffix)."""
@@ -296,6 +320,13 @@ def queue_sh():
         raise AssertionError("tools/ci/queue.sh no longer reads CODEOWNERS: update this test with its own list")
     return codeowners() + re.findall(r'echo "([^"]+)"', body)
 
+
+def contributing_md():
+    """The path-like backticked tokens of CONTRIBUTING.md section 4 item 3 ("Protected paths")."""
+    m = re.search(r"^3\. \*\*Protected paths\*\*(.*?)^4\. ", read("CONTRIBUTING.md"), re.S | re.M)
+    if not m:
+        raise AssertionError('CONTRIBUTING.md section 4 has no item 3 "Protected paths": update this test')
+    return [t for t in re.findall(r"`([^`]+)`", m.group(1)) if "/" in t or t.startswith(".")]
 
 def agents_md():
     """The paths AGENTS.md's "Protected paths" list names, from its bullet lines alone."""
