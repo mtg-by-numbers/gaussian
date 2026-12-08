@@ -7,7 +7,7 @@
 # again, so none of them triggers a second time (508.7a), and attacking the
 # third seat is not "attacking a player" a second time.
 scenario a-reselected-attacker-attacks-the-new-defender-but-did-not-attack-again
-cites 508.7a 508.7c
+cites 508.7 508.7a 508.7c
 source cr-rule 508.7a
 seats 4
 format commander
