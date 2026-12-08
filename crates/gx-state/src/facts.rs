@@ -84,6 +84,10 @@ pub mod chars_spill_kind {
     /// granted in layer 6 (CR 702.16a, 613.1f): `count` ids in `items`,
     /// oldest grant first. Kind 2 belongs to the store pool's `COUNTERS`.
     pub const GRANTED_PROTECTION: u8 = 3;
+    /// A chain entry holding the landwalk bytes the object has been granted in
+    /// layer 6 (CR 702.14a, 702.14b, 613.1f): `count` bytes in `items`, oldest
+    /// grant first.
+    pub const GRANTED_LANDWALK: u8 = 4;
 }
 
 /// u16 words a staged payload carries a facts word in: the word
@@ -467,6 +471,7 @@ mod tests {
         let chars = [
             chars_spill_kind::GRANTED_TRIGGER,
             chars_spill_kind::GRANTED_PROTECTION,
+            chars_spill_kind::GRANTED_LANDWALK,
         ];
         let lki = [lki_spill_kind::FACTS, lki_spill_kind::COUNTERS];
         assert!(

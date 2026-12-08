@@ -672,7 +672,10 @@ census prints `census: mechanic <name> <refused> <only gap>`
   ability's source, attachment or event group (the protection checks fill only
   the protected permanent's controller and choice), or more than four
   qualities on one face refuses `engine:protection quality`; landwalk for a basic land
-  type (702.14a; `engine:landwalk variant` otherwise), enchant (702.5a: the
+  type or a fixed non-basic landwalk variant (nonbasic, legendary, snow, Desert,
+  snow forest, snow swamp, artifact; 702.14a, 702.14b; dynamic chosen/shared
+  landwalk refuses `engine:landwalk variant`), both printed and granted in layer 6
+  (613.1f), enchant (702.5a: the
   hosts' card types become the face's enchant restriction and the Aura spell's
   target; enchant player, graveyard cards, a subtype or a controller relation
   refuse `engine:enchant filter`, since the attachment check reads card types
