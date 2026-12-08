@@ -60,7 +60,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 24] = [
+pub const MECHANICS: [&str; 25] = [
     renown::NAME,
     "Outlast",
     "Fortify",
@@ -73,6 +73,7 @@ pub const MECHANICS: [&str; 24] = [
     "Affinity",
     "Convoke",
     "Improvise",
+    "Delve",
     "LivingWeapon",
     "Kicker",
     "Toxic",
@@ -505,6 +506,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Convoke" => unit_casting(x, Casting::Convoke, &refused),
         // CR 702.126a: improvise — tapping an untapped artifact pays for {1}.
         "Improvise" => unit_casting(x, Casting::Improvise, &refused),
+        // CR 702.66a: delve — exiling a card from your graveyard pays for {1}.
+        "Delve" => unit_casting(x, Casting::Delve, &refused),
         // CR 702.92a: living weapon — when this Equipment enters, create a 0/0
         // black Phyrexian Germ creature token, then attach this Equipment to it.
         "LivingWeapon" => living_weapon(x, &refused),

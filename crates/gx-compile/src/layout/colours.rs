@@ -190,6 +190,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::FromGraveyardWhileControl(_)
         | Casting::Convoke
         | Casting::Improvise
+        | Casting::Delve
         | Casting::OnlyAfterTurn(_)
         | Casting::DashRider
         | Casting::BlitzRider

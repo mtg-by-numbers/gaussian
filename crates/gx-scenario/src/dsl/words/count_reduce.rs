@@ -40,7 +40,7 @@ pub struct CountReduce {
     pub subtype: Option<String>,
     /// `flag` bits past `REDUCE | PER_TYPE`: where it counts, and
     /// `AT_LEAST` for a condition.
-    pub flags: u16,
+    pub flags: u32,
     /// With `AT_LEAST`, the least count.
     pub at_least: u8,
     /// The mana taken off ("{1}" for a count).
