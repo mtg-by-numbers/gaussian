@@ -203,7 +203,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     Ok(Body {
         targets,
         effects: vec![effect],
-        divided: None,
+        ..Default::default()
     })
 }
 
