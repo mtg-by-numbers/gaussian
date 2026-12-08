@@ -4,7 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Move(Zone { Exile, filter: ExiledWith { link } }, d)`, `d` a zone | `LINKED_SET s0, #link`; `MOVE_SET s0, #zone, #0` | 607.2a |
-//! | `Move(One(Target(i)), Exile)` on a face that holds such a reader | `EXILE ri`; `LINK ri, #link` | 607.2a |
+//! | `Move(One(Target(i)), Exile)` on a face that holds such a reader, or a static with `LinkedCreatureCard(link)` | `EXILE ri`; `LINK ri, #link` | 607.2a |
 //!
 //! The link id is the one the face's first reader names ([`face`]): every
 //! `Move` to exile of a target on that face writes it. The IR does not say
@@ -19,6 +19,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::statics::StaticCond;
 
 use super::{Compiled, Text};
 use crate::filter::{Lit, Refusal};
@@ -45,6 +46,13 @@ pub(crate) fn face(c: &Card) -> Face {
 
 fn card_link(c: &Card) -> Option<u8> {
     c.abilities.iter().find_map(|a| {
+        // CR 607.2a, 611.3a: a static that reads the link ("as long as a card
+        // exiled with this is a creature card") makes the face's exile the writer.
+        if let Ability::Static(s) = a
+            && let Some(StaticCond::LinkedCreatureCard(n)) = s.cond
+        {
+            return Some(n);
+        }
         let body = match a {
             Ability::Spell(b) | Ability::Activated { body: b, .. } => b,
             Ability::Triggered { body: b, .. } => b,
