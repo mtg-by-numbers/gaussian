@@ -333,3 +333,15 @@ fn a_filtered_move_after_count_lowers_to_moved_where() {
     let l = r.expect("the filtered count of what the move made lowers");
     assert!(shown(&l).contains("MovedWhere(0"), "{}", shown(&l));
 }
+
+/// CR 608.2c, 400.7j: the release writes "creature cards exiled this way" over
+/// a graveyard exile as `Before`; a card-type test reads the same after the move.
+#[test]
+fn a_filtered_before_count_over_a_graveyard_exile_lowers_to_moved_where() {
+    let count = r#"{"args":{"args":{"filter":{"args":"Creature","kind":"CardType"},"objects":{"args":{"phase":"Before","result":0},"kind":"Transition"}},"kind":"Matching"},"kind":"CountObjects"}"#;
+    let Some(r) = judge(&[GRAVEYARD_EXILE, &tokens(count)]) else {
+        return;
+    };
+    let l = r.expect("the filtered count of the cards the exile took lowers");
+    assert!(shown(&l).contains("MovedWhere(0"), "{}", shown(&l));
+}

@@ -6,6 +6,7 @@
 //! |---|---|---|
 //! | `Transition { phase: Before, result: r }` over a sacrifice, a destroy or a `Move` to any zone but the battlefield | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j, 608.2h |
 //! | `CountObjects` of `Transition { phase: After, result: r }` over a `Move` to any zone but the battlefield | `ObjSet::Moved(i)` | 608.2c, 400.7j |
+//! | `CountObjects` of `Matching { card types, Transition { phase: Before, result: r } }` over a `Move` of graveyard cards | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j |
 //! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` | `ObjSet::Moved(i)` | 610.3a |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
@@ -509,7 +510,8 @@ fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     }
 }
 
-/// `n` when it is a `CountObjects` of an "after" `Transition` naming an
+/// `n` when it is a `CountObjects` of an "after" `Transition` (or a `Before` one
+/// whose card-type filter reads a graveyard exile) naming an
 /// earlier `Move` that stays off the battlefield: the same node with the
 /// mover's effect index marked. Only a count reads that phase: the set form
 /// captures a property as the object last existed (CR 608.2h), not the new
@@ -521,16 +523,16 @@ fn counted_after(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     }
     // "for each creature card exiled this way": a `Matching` keeps its filter
     // (the set hook reads it as `MovedWhere`, CR 608.2c).
-    if kind(a) == Some("Matching") {
-        let inner = args(a).get("objects").unwrap_or(&Value::Null);
-        return Ok(counted_after(ins, j, &with(n, "args", inner.clone()))?
-            .map(|m| with(n, "args", with(a, "args", with(args(a), "objects", args(&m).clone())))));
-    }
-    let t = a;
-    if kind(t) != Some("Transition")
-        || t.get(EFFECT).is_some()
-        || args(t).get("phase").and_then(Value::str) != Some("After")
-    {
+    let (filter, t) = if kind(a) == Some("Matching") {
+        (
+            args(a).get("filter"),
+            args(a).get("objects").unwrap_or(&Value::Null),
+        )
+    } else {
+        (None, a)
+    };
+    let phase = args(t).get("phase").and_then(Value::str);
+    if kind(t) != Some("Transition") || t.get(EFFECT).is_some() {
         return Ok(None);
     }
     let Some(r) = args(t).get("result").and_then(Value::int) else {
@@ -542,7 +544,35 @@ fn counted_after(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if enters(op) {
         return Ok(None);
     }
-    Ok(Some(with(n, "args", with(t, EFFECT, Value::Int(idx)))))
+    // The release writes "creature cards exiled this way" over a graveyard as
+    // `Before` too: a card type test of a card in a graveyard reads the same
+    // after the move (CR 400.7j), so it counts like the "after" phase.
+    let same = filter.is_some_and(card_types) && from_graveyard(op);
+    if phase != Some("After") && !(phase == Some("Before") && same) {
+        return Ok(None);
+    }
+    let marked = with(t, EFFECT, Value::Int(idx));
+    Ok(Some(match filter {
+        Some(_) => with(n, "args", with(a, "args", with(args(a), "objects", marked))),
+        None => with(n, "args", marked),
+    }))
+}
+
+/// Whether `f` is card types only (an `AllOf` of `CardType` tests).
+fn card_types(f: &Value) -> bool {
+    atoms(f).iter().all(|a| kind(a) == Some("CardType"))
+}
+
+/// Whether a `Move`'s objects are the cards of players' graveyards.
+fn from_graveyard(op_args: &Value) -> bool {
+    let objects = op_args.get("objects").unwrap_or(&Value::Null);
+    kind(objects) == Some("Zone")
+        && args(objects)
+            .get("scope")
+            .and_then(|s| s.get("Players"))
+            .and_then(|p| p.get("zone"))
+            .and_then(Value::str)
+            == Some("Graveyard")
 }
 
 /// The operations whose moved objects a `Transition` names.
