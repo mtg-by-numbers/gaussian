@@ -44,6 +44,10 @@ group! {
     /// Dethrone's "the player with the most life or tied" holds only for a
     /// strictly greatest life total, so a tie fails (wrong, CR 702.105a).
     DethroneNeedsStrictlyMost,
+    /// "Attacks the player with the most life" reads the defending player of
+    /// the combatant (which includes a planeswalker's controller) instead of
+    /// requiring the creature to attack a player (wrong, CR 702.105a, 508.1b).
+    MostLifeReadsDefendingPlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -62,6 +66,10 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::CountVsCountersReadsNone, "count-vs-counters-reads-none"),
     (M::DethroneNeedsStrictlyMost, "dethrone-needs-strictly-most"),
+    (
+        M::MostLifeReadsDefendingPlayer,
+        "most-life-reads-defending-player",
+    ),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -128,6 +136,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.105a"],
         &["dethrone-counts-a-tie-for-the-most-life"],
     ),
+    (
+        M::MostLifeReadsDefendingPlayer,
+        &["702.105a"],
+        &["dethrone-attacking-a-planeswalker-adds-no-counter"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -143,6 +156,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CountVsDefendingReadsController, "gx-core::trigger::cond::holds"),
     (M::CountVsCountersReadsNone, "gx-core::trigger::cond::holds"),
     (M::DethroneNeedsStrictlyMost, "gx-core::trigger::cond::compare"),
+    (
+        M::MostLifeReadsDefendingPlayer,
+        "gx-core::trigger::cond::compare",
+    ),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
