@@ -78,10 +78,25 @@ pub(super) struct Snap<P> {
 /// "at most 64 forks per held world").
 pub const PER_WORLD: u8 = 64;
 
+/// Open-addressed index size for O(1) snapshot lookup (2x `MAX_SNAPS`).
+const HASH_CAP: usize = 512;
+const HASH_MASK: usize = HASH_CAP - 1;
+
+#[inline(always)]
+fn snap_hash(world: u32, parent: u16, edge: u32) -> usize {
+    let mut h = (u64::from(world) << 48) ^ (u64::from(parent) << 32) ^ u64::from(edge);
+    h ^= h >> 33;
+    h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    h ^= h >> 33;
+    (h as usize) & HASH_MASK
+}
+
 /// A search's snapshots: slots grown once, the first `used` in use, and each
 /// held world's count (worlds past [`MAX_HELD`] never resume).
 pub(super) struct Snaps<P> {
     slots: Vec<Snap<P>>,
+    /// Compact open-addressed hash table (`slot index` or `NO_SNAP`) in L1.
+    index: [u16; HASH_CAP],
     used: u16,
     cap: u16,
     per: [u8; MAX_HELD as usize],
@@ -92,6 +107,7 @@ impl<P: Clone> Snaps<P> {
     pub(super) fn new() -> Self {
         Self {
             slots: Vec::new(),
+            index: [NO_SNAP; HASH_CAP],
             used: 0,
             cap: 0,
             per: [0; MAX_HELD as usize],
@@ -127,17 +143,27 @@ impl<P: Clone> Snaps<P> {
         self.used = 0;
         self.cap = cap;
         self.per = [0; MAX_HELD as usize];
+        self.index.fill(NO_SNAP);
     }
 
     /// The snapshot played from `parent` by edge `edge` in world `world`.
+    #[inline]
     pub(super) fn find(&self, world: u32, parent: u16, edge: u32) -> Option<u16> {
-        if parent == NO_SNAP {
+        if parent == NO_SNAP || self.used == 0 {
             return None;
         }
-        self.slots[..usize::from(self.used)]
-            .iter()
-            .position(|s| s.edge == edge && s.parent == parent && s.world == world)
-            .and_then(|i| u16::try_from(i).ok())
+        let mut h = snap_hash(world, parent, edge);
+        loop {
+            let slot = self.index[h];
+            if slot == NO_SNAP {
+                return None;
+            }
+            let s = &self.slots[usize::from(slot)];
+            if s.edge == edge && s.parent == parent && s.world == world {
+                return Some(slot);
+            }
+            h = (h + 1) & HASH_MASK;
+        }
     }
 
     /// Snapshot `i`.
@@ -176,6 +202,11 @@ impl<P: Clone> Snaps<P> {
         s.cands = *cands;
         s.plans = *plans;
         (s.ord, s.spent) = counters;
+        let mut h = snap_hash(key.0, key.1, key.2);
+        while self.index[h] != NO_SNAP {
+            h = (h + 1) & HASH_MASK;
+        }
+        self.index[h] = i;
         self.used += 1;
         Some(i)
     }

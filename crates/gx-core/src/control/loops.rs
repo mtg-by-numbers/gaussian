@@ -156,10 +156,33 @@ fn pos<B: MarkOps>(r: &Regions<'_, B>, v: u32) -> u64 {
 /// positions, effects by timestamp rank; incarnations and timestamps never.
 /// Each this-turn tally is hashed capped at `clamp` ([`Clamp`]; masked at 0).
 pub fn fingerprint<G: EmitStore>(g: &mut G, clamp: &Clamp) -> u64 {
+    fingerprint_inner::<false, G>(g, clamp, 0, 0)
+}
+
+/// Zero-copy seat-redacted canonical fingerprint for transposition tables:
+/// identical to copying `g`, redacting every slot hidden from `searching`
+/// (`gx_view::seat_view::redact_slots`), zeroing the RNG header, and hashing.
+pub fn fingerprint_redacted<G: EmitStore>(
+    g: &mut G,
+    clamp: &Clamp,
+    searching: u8,
+    n_seats: usize,
+) -> u64 {
+    fingerprint_inner::<true, G>(g, clamp, searching, n_seats)
+}
+
+fn fingerprint_inner<const REDACT: bool, G: EmitStore>(
+    g: &mut G,
+    clamp: &Clamp,
+    searching: u8,
+    n_seats: usize,
+) -> u64 {
     let r = g.regions();
     let mut h = Fnv(0xcbf2_9ce4_8422_2325);
     h.bytes(&r.header.seat_fields);
-    h.bytes(&r.header.rng);
+    if !REDACT {
+        h.bytes(&r.header.rng);
+    }
     for b in [r.header.day_night, r.header.options, r.header.planar_ctl] {
         h.w(u64::from(b));
     }
@@ -183,7 +206,7 @@ pub fn fingerprint<G: EmitStore>(g: &mut G, clamp: &Clamp) -> u64 {
             let Some(s) = r.slots.get(si as usize) else {
                 continue;
             };
-            slot_walk(&r, &mut h, si, s);
+            slot_walk::<REDACT, _>(&r, &mut h, si, s, searching, n_seats);
         }
     }
     ce_walk(&r, &mut h);
@@ -227,12 +250,33 @@ fn seats_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, clamp: &Clamp) {
 }
 
 /// One object: identity, status, counters, facts, links and stack words.
-fn slot_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, si: u16, s: &Slot) {
-    h.w(u64::from(s.card) << 24
-        | u64::from(s.face) << 16
+fn slot_walk<const REDACT: bool, B: MarkOps>(
+    r: &Regions<'_, B>,
+    h: &mut Fnv,
+    si: u16,
+    s: &Slot,
+    searching: u8,
+    n_seats: usize,
+) {
+    let hid = REDACT && gx_view::seat_view::hidden(s, searching, n_seats);
+    let card = if hid {
+        gx_view::seat_view::UNKNOWN_CARD
+    } else {
+        s.card
+    };
+    let face = if hid { 0 } else { s.face };
+    let status = if hid {
+        s.status & gx_view::seat_view::PUBLIC_STATUS
+    } else {
+        s.status
+    };
+    let cmdr = if hid { 0 } else { s.cmdr };
+    let base = if hid { 0 } else { s.base };
+    h.w(u64::from(card) << 24
+        | u64::from(face) << 16
         | u64::from(s.zone) << 8
         | u64::from(s.bits_owner));
-    h.w(u64::from(s.status) << 32 | u64::from(s.damage) << 16 | u64::from(s.known));
+    h.w(u64::from(status) << 32 | u64::from(s.damage) << 16 | u64::from(s.known));
     for c in [s.counters_0, s.counters_1, s.counters_2] {
         h.w(u64::from(c));
     }
@@ -251,9 +295,9 @@ fn slot_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, si: u16, s: &Slot) {
     h.w(u64::from(s.cast_x) << 32 | u64::from(s.cast_flags) << 16 | u64::from(s.stack_ability));
     h.w(u64::from(s.cast_as) << 24
         | u64::from(s.down) << 16
-        | u64::from(s.cmdr) << 8
+        | u64::from(cmdr) << 8
         | u64::from(s.ctl_base));
-    h.w(u64::from(s.base) << 16 | u64::from(s.pile));
+    h.w(u64::from(base) << 16 | u64::from(s.pile));
     use gx_state::event::stack_word::run;
     if let Some((f, c)) = run(s.targets_at) {
         for t in r.targets.iter().skip(f).take(c) {
