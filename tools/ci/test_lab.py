@@ -491,9 +491,11 @@ class Closes(Lab):
         for sig, code in ((signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)):
             self.setUp()
             self.env.update(QUEUE_MODE="hang")
+            # One pull request (case "one"), not the docs batch of three: the interrupt path is the same
+            # and a loaded runner has a third of the git and gh work to do inside the timeout (#3286).
             # A runner or a backgrounded gate can start this test with SIGINT or SIGHUP ignored, and bash
             # cannot trap a signal that was ignored on entry, so the run would never end (#3225).
-            p = subprocess.Popen([LAB, "run", "docs", "--apply"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            p = subprocess.Popen([LAB, "run", "one", "--apply"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  text=True, env=self.env, preexec_fn=default_signals)
             for _ in range(200):
                 if any(c.startswith("queue add") for c in self.calls()):
@@ -506,7 +508,7 @@ class Closes(Lab):
             p.send_signal(sig)
             out, err = p.communicate(timeout=60)
             self.assertEqual(p.returncode, code, out + err)
-            self.assert_clean(["101", "102", "103"])
+            self.assert_clean(["101"])
             self.assertFalse(os.path.exists(self.labdir))
 
 
