@@ -1,6 +1,4 @@
-//! Self-contained arms of [`super::holds`]: the blockers-declared count and
-//! mana spent to cast (CR 509.3e, 601.2h, 603.4).
-//!
+//! Arms of [`super::holds`]: blockers declared, mana spent (CR 509.3e, 601.2h).
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
 use super::compare;
@@ -45,12 +43,9 @@ pub(super) fn mana_spent_holds<G: EmitStore + ?Sized>(
     })
 }
 
-/// [`gx_prog::spell::cond::EVENT_N`] (CR 509.3e): the event's own count
-/// compares with the value: the number of creatures blocking the attacker at
-/// the declaration. An effect that adds or removes a blocker stages the same
-/// row with the count before in `b` and `BLOCKERS_CHANGED` set: it holds when
-/// the change makes the comparison true, so one that already held does not
-/// fire again (CR 509.3e, 603.2).
+/// `EVENT_N` (CR 509.3e, 603.2): the declared blocker count compares with the
+/// value; a blocker change (`BLOCKERS_CHANGED`, count before in `b`) holds
+/// only when the change makes it true, so a held one does not fire again.
 pub(super) fn event_n_holds(c: &Cond, e: &Event) -> bool {
     let at = |n: u32| compare(n.min(i32::MAX as u32) as i32, c.cmp, c.value);
     at(e.c())
