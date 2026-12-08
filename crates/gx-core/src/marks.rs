@@ -255,6 +255,11 @@ pub mod link {
         ACT_ONCE,
         MANA_RIDER,
         HELD,
+        // Mana counts spent to cast the object (`mana::spent`).
+        SPENT_WU,
+        SPENT_BR,
+        SPENT_GC,
+        SPENT_SNOW,
         LOYALTY,
     ];
 
