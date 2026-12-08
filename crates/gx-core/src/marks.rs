@@ -163,6 +163,11 @@ pub mod link {
     /// indefinite haste while on the battlefield. Read as the permanent enters
     /// (`mana::rider::entering`). An object-lifetime mark (CR 400.7).
     pub const MANA_RIDER: u16 = 0x7F68;
+    /// Id on an object held by a delayed trigger record (CR 603.7c, 400.7):
+    /// `owner` is the held object's `ObjRef`, `value` is the delayed record's
+    /// row index. Written in `DELAY`'s batch and cleared when the record ends
+    /// (`trigger::held`). An object-lifetime mark (CR 400.7).
+    pub const HELD: u16 = 0x7F69;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -192,6 +197,7 @@ pub mod link {
         (ALT_HASTE, "ALT_HASTE"),
         (ACT_ONCE, "ACT_ONCE"),
         (MANA_RIDER, "MANA_RIDER"),
+        (HELD, "HELD"),
         (LOYALTY, "LOYALTY"),
     ];
 
@@ -234,6 +240,7 @@ pub mod link {
         ALT_HASTE,
         ACT_ONCE,
         MANA_RIDER,
+        HELD,
         LOYALTY,
     ];
 

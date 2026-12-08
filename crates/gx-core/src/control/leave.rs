@@ -448,6 +448,11 @@ impl Leavers<'_> {
         for (i, d) in r.delayed.iter().enumerate() {
             if word_used(r.delayed_free, i) && seat_in(self.mask, d.controller) {
                 rows.push(Event::new(EventKind::DelayedEnd, 0).with_c(i as u32))?;
+                if d.flags & crate::trigger::link::HELD != 0 {
+                    crate::trigger::held::end_rows(r.links, r.links_free, i as u16, |ev| {
+                        rows.push(ev)
+                    })?;
+                }
             }
         }
         Ok(())

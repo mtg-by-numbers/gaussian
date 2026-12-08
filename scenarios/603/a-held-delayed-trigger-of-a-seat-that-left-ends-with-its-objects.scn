@@ -1,0 +1,58 @@
+# When a seat leaves the game, its held delayed triggers end and their held
+# link rows are cleared (CR 800.4a, 603.7c), so a later delayed trigger that
+# reuses that delayed row never inherits objects from the departed seat's record.
+scenario a-held-delayed-trigger-of-a-seat-that-left-ends-with-its-objects
+cites 603.7c 800.4d
+source cr-rule 800.4d
+seats 3
+format duel
+tag multiplayer leave delayed trigger
+def "Vault Siphon" artifact cost {0} activated {0} "LOAD r1, #1; TAKE_TOP s0, ctx.active, r1; MOVE_SET s0, #5, #0; RET" delayed end hold s0 "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "event-group"
+
+[setup]
+card p1 battlefield "Vault Siphon" as @siphon1
+card p2 battlefield "Vault Siphon" as @siphon2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# p2 exiles one of p1's library cards and creates held delayed trigger row 0.
+p1 pass
+p2 activate @siphon2
+p2 pass
+p3 pass
+p1 pass
+# p2 concedes before the end step: row 0 and its held link row both end
+# while p1's exiled card stays in exile.
+p2 concede
+
+[expect]
+lost p2
+count p1 exile 1
+
+[actions]
+# p1 creates a new held delayed trigger that reuses row 0 with one new card.
+p1 activate @siphon1
+p1 pass
+p3 pass
+# Advance through combat and main2 to p1's end step.
+p1 pass
+p3 pass
+p1 pass
+p3 pass
+p1 pass
+p3 pass
+p1 pass
+p3 pass
+p1 pass
+p3 pass
+# Only p1's delayed trigger fires, carrying only its own 1 card (not p2's).
+p1 pass
+p3 pass
+
+[expect]
+count p1 exile 2
+life p1 21
