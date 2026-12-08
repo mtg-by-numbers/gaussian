@@ -7,6 +7,7 @@ use gx_bench::real::Missing;
 use gx_bench::real_cmdr::link::{List, Pool};
 use gx_bench::real_cmdr::names::{self, Line, Names, Resolved};
 use gx_bench::real_cmdr::playable::{Reporter, unfit};
+use gx_bench::real_cmdr::stamp::Stamp;
 use gx_bench::real_cmdr::standins::{Stock, stand_in};
 
 use super::runfile::{Lists, Run};
@@ -20,10 +21,12 @@ pub enum PrepError {
     Bad(String),
 }
 
-/// What every worker reads: the pool and one list per deck.
+/// What every worker reads: the pool and one list per deck, and the
+/// stand-in stamp the summary writes (in `[run] decks` order).
 pub struct Prepared {
     pub pool: Pool,
     pub lists: Vec<List>,
+    pub stamp: Stamp,
 }
 
 /// Where a deck's `.ids.tsv` text comes from: its stem to its text.
@@ -80,6 +83,7 @@ pub fn prepare(run: &Run, ids: IdsSource<'_>) -> Result<Prepared, PrepError> {
         Lists::Ids => None,
     };
     let mut lists = Vec::new();
+    let mut stood = Vec::new();
     for stem in &run.decks {
         let lines = match &name_table {
             None => from_ids(&ids(stem).map_err(PrepError::Bad)?),
@@ -90,11 +94,16 @@ pub fn prepare(run: &Run, ids: IdsSource<'_>) -> Result<Prepared, PrepError> {
             }
         };
         let (lines, stood_ok) = match &stock {
-            None => (lines, true),
+            None => {
+                stood.push(None);
+                (lines, true)
+            }
             Some(st) => {
                 let s = stand_in(&lines, &pool, st);
                 let ok = s.complete();
-                (s.lines, ok)
+                let kept = s.lines.clone();
+                stood.push(Some(s));
+                (kept, ok)
             }
         };
         let report = Reporter::new(&pool).report(stem, &lines);
@@ -110,5 +119,10 @@ pub fn prepare(run: &Run, ids: IdsSource<'_>) -> Result<Prepared, PrepError> {
         }
         lists.push(names::list_of(&lines));
     }
-    Ok(Prepared { pool, lists })
+    let by_deck: Vec<_> = stood.iter().map(Option::as_ref).collect();
+    Ok(Prepared {
+        pool,
+        lists,
+        stamp: Stamp::of(&by_deck),
+    })
 }

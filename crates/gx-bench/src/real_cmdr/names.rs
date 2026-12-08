@@ -500,17 +500,24 @@ fn run_with(cli: &Cli) -> Result<bool, String> {
     let mut rep = Reporter::new(&pool);
     let mut decks = Vec::new();
     let mut table: Vec<(String, List)> = Vec::new();
+    let mut stood = Vec::new();
     for f in &cli.files {
         let (stem, lines) = read_list(&names, f)?;
         let d = rep.report(&stem, &lines);
         print!("{}", render(&d, !cli.counts));
-        let (played, head, kept) = seat_of(cli, &pool, &mut rep, stock.as_ref(), &d, &lines);
+        let (played, head, kept, s) = seat_of(cli, &pool, &mut rep, stock.as_ref(), &d, &lines);
+        stood.push(s);
         match unfit(&played, cli.strip).filter(|_| cli.play > 0) {
             Some(why) => println!("not played: list {}: {why}", d.name),
             None => table.push((head, list_of(&kept))),
         }
         decks.push(d);
     }
+    let by_deck: Vec<_> = stood.iter().map(Option::as_ref).collect();
+    println!(
+        "stand-in stamp: {}",
+        super::stamp::Stamp::of(&by_deck).json()
+    );
     let s = Summary::of(&decks);
     if decks.len() > 1 {
         print!("{}", render_summary(&s, decks.len(), cli.top));
@@ -556,7 +563,7 @@ fn run_with(cli: &Cli) -> Result<bool, String> {
 /// One list's seat: the report to judge fitness by, its table name and the
 /// lines seated. With stand-ins, the list is stood in and re-reported (the
 /// stand-in line and its Oracle id pairs print); with `--strip`, only the
-/// compiling lines stay.
+/// compiling lines stay. The stand-ins come back for the run's stamp.
 fn seat_of(
     cli: &Cli,
     pool: &Pool,
@@ -564,7 +571,7 @@ fn seat_of(
     stock: Option<&standins::Stock>,
     d: &DeckReport,
     lines: &[Resolved],
-) -> (DeckReport, String, Vec<Resolved>) {
+) -> (DeckReport, String, Vec<Resolved>, Option<standins::StoodIn>) {
     let Some(st) = stock else {
         let kept = lines
             .iter()
@@ -572,7 +579,7 @@ fn seat_of(
             .filter(|(_, c)| !cli.strip || c.reasons.is_empty())
             .map(|(l, _)| l.clone())
             .collect();
-        return (d.clone(), d.name.clone(), kept);
+        return (d.clone(), d.name.clone(), kept, None);
     };
     let s = standins::stand_in(lines, pool, st);
     let after = rep.report(&d.name, &s.lines);
@@ -586,7 +593,8 @@ fn seat_of(
         println!("  after stand-ins: {}", after.why().join("; "));
     }
     let head = format!("{} ({})", d.name, s.headline());
-    (after, head, s.lines)
+    let kept = s.lines.clone();
+    (after, head, kept, Some(s))
 }
 
 /// Refuses a path inside the repository; else writes `text` there.

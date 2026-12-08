@@ -122,9 +122,11 @@ pub fn verdicts(rf: &RunFile, rows: &[Row], same: Option<Result<(), String>>) ->
     v
 }
 
-/// The one-line JSON summary of the run.
+/// The one-line JSON summary of the run; `standins` is the stand-in
+/// stamp's object (zeros when nothing was stood in).
 pub fn summary(
     rf: &RunFile,
+    standins: &str,
     commit: &str,
     rows: &[Row],
     workers: usize,
@@ -178,7 +180,7 @@ pub fn summary(
         })
         .collect();
     format!(
-        "{{\"run\":{},\"commit\":{},\"workers\":{workers},\"wall_ms\":{wall_ms},\"games\":{},\"ended\":{},\"deccap\":{},\"turncap\":{},\"stalled\":{},\"panics\":{},\"errors\":{},\"mean_turns\":{mean_turns:.2},\"policies\":[{}],\"seats\":[{}],\"expect\":[{}]}}",
+        "{{\"run\":{},\"commit\":{},\"workers\":{workers},\"wall_ms\":{wall_ms},\"games\":{},\"ended\":{},\"deccap\":{},\"turncap\":{},\"stalled\":{},\"panics\":{},\"errors\":{},\"mean_turns\":{mean_turns:.2},\"standins\":{standins},\"policies\":[{}],\"seats\":[{}],\"expect\":[{}]}}",
         quote(&rf.run.name),
         quote(commit),
         rows.len(),

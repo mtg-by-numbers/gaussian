@@ -170,6 +170,8 @@ fn smoke_suite_plays_and_every_expectation_holds_shard_c() {
     assert_eq!(d.rows.len(), 64);
     assert!(d.summary.contains("\"stalled\":"), "{}", d.summary);
     assert!(d.summary.contains("\"held\":true"), "{}", d.summary);
+    let stamp = "\"standins\":{\"picker\": 1, \"per_deck\": ["; // the stand-in stamp
+    assert!(d.summary.contains(stamp), "{}", d.summary);
 }
 
 /// Seeds 1..40 of one order at four workers, played once for the tests that

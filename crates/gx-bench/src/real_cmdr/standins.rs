@@ -25,7 +25,7 @@
 //!
 //! Deterministic: no randomness, ties by Oracle id. Output names cards by
 //! Oracle id pairs only; the stand-ins' names are kept in memory for the
-//! player's own screen.
+//! player's own screen. A pick change bumps [`super::stamp::PICKER_VERSION`].
 //!
 //! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md) ("Real lists with stand-ins").
 

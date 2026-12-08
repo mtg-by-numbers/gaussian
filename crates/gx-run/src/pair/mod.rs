@@ -307,8 +307,8 @@ fn execute(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), String>
         .map(|p| p.decisions)
         .sum();
     let decks = match &t.source {
-        game::Source::Fixed => Decks::Fixed,
-        game::Source::Lists(stems) => Decks::Lists(stems),
+        game::Source::Fixed => Decks::Fixed(&t.standins),
+        game::Source::Lists(stems) => Decks::Lists(stems, &t.standins),
     };
     let report = Report {
         commit: &a.commit,
