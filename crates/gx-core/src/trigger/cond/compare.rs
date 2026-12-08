@@ -44,18 +44,39 @@ fn life<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> i32 {
         .map_or(0, |s| s.life)
 }
 
-/// Whether the seat `source` attacks has the most life of the seats still in
-/// the game, or is tied for it (CR 702.105a, 506.2, 119.1); false when it
-/// attacks no player. Engine point: a tie for the most life does not count.
+/// Whether the player `source` attacks has the most life of the seats still in
+/// the game, or is tied for it (CR 702.105a, 508.1b, 119.1); false when it
+/// attacks a planeswalker, a battle, or nothing (CR 508.1b: attacking a
+/// planeswalker is not attacking a player). Engine points:
+/// `most-life-reads-defending-player` reads the defending player (including a
+/// planeswalker's controller); `dethrone-needs-strictly-most` rejects a tie.
 pub(super) fn defender_most_life<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     source: u32,
 ) -> bool {
-    let s = crate::control::combat::defended::defending_of_source(g, v, source);
-    if s == pf::NO_DEFENDING {
-        return false;
-    }
+    let s = if gx_state::mutant::on("most-life-reads-defending-player") {
+        let s = crate::control::combat::defended::defending_of_source(g, v, source);
+        if s == pf::NO_DEFENDING {
+            return false;
+        }
+        s
+    } else {
+        let r = g.regions();
+        let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(source)) else {
+            return false;
+        };
+        let Some(t) = crate::exec::each::attacked_by::target(&r, usize::from(si)) else {
+            return false;
+        };
+        if t >= crate::exec::SEAT_LIMIT {
+            return false;
+        }
+        let Ok(s) = u8::try_from(t) else {
+            return false;
+        };
+        s
+    };
     let strict = gx_state::mutant::on("dethrone-needs-strictly-most");
     let (n, gone) = seats_and_left(g);
     let mine = life(g, s);

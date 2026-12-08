@@ -1,0 +1,39 @@
+# Dethrone triggers only when its creature attacks the player with the most life or tied for most life, not a planeswalker that player controls (CR 702.105a, 508.1b). In a three-player game p2 has the most life (30 to 20 and 15) and controls a planeswalker; attacking that planeswalker does not trigger dethrone and leaves the attacker 2/2.
+scenario dethrone-attacking-a-planeswalker-adds-no-counter
+cites 702.105a
+source cr-rule 702.105a
+seats 3
+format commander
+tag keyword combat trigger multiplayer oracle
+
+def "Usurper A" oracle 5dd54b2a-7d6a-44f5-8827-ff3660a4b12b
+def "Ash Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+life p1 20
+life p2 30
+life p3 15
+card p1 battlefield "Usurper A" as @a
+card p2 battlefield "Ash Seer" as @seer counter loyalty 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 attack @a @seer
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+power @a 2
+toughness @a 2
