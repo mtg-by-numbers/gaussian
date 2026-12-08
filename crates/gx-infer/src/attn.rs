@@ -309,14 +309,32 @@ impl LayerNorm {
             sq_sum += diff * diff;
         }
         let var_q16 = (sq_sum / d_i64).max(0) as u64;
-        let std_q8 = (var_q16.saturating_add(LN_EPS_Q16)).isqrt().max(1) as i64;
+        let std_q8 = (var_q16.saturating_add(LN_EPS_Q16)).isqrt().max(1);
+        // Single Q64 reciprocal replaces `d` signed hardware `idiv`s: for any
+        // `std_q8 >= 2` and `mag: u64`, `(mag * floor(2^64 / std_q8)) >> 64`
+        // is either exact `mag / std_q8` or one below it (never above).
+        let inv = if std_q8 > 1 {
+            ((1u128 << 64) / u128::from(std_q8)) as u64
+        } else {
+            0
+        };
         for ((&v, (&g, &b)), dst) in x
             .iter()
             .zip(self.gamma.iter().zip(&self.beta))
             .zip(out.iter_mut())
         {
             let diff_q8 = i64::from(v) * LN_Q8 - mean_q8;
-            let norm_q8 = (diff_q8 * LN_Q8) / std_q8;
+            let num = diff_q8 * LN_Q8;
+            let norm_q8 = if std_q8 == 1 {
+                num
+            } else {
+                let mag = num.unsigned_abs();
+                let mut q = ((u128::from(mag) * u128::from(inv)) >> 64) as u64;
+                if mag - q * std_q8 >= std_q8 {
+                    q += 1;
+                }
+                if num < 0 { -(q as i64) } else { q as i64 }
+            };
             let y_q16 = norm_q8 * i64::from(g) + i64::from(b) * LN_Q8;
             *dst = ((y_q16 + 32_768) >> 16).clamp(0, 127) as u8;
         }
