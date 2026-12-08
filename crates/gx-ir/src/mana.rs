@@ -15,6 +15,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::effect::Mana;
+use crate::keyword::Keyword;
 
 /// What a restricted unit of mana may pay (CR 106.6): which spells it may
 /// cast, or which abilities it may activate, by their card types.
@@ -95,6 +96,32 @@ impl ManaMore {
     }
 }
 
+// M1P-14 (D-LABEL append)
+/// How long a spend rider's grant lasts on the permanent the spell becomes (CR 106.6, 611.2c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RiderUntil {
+    /// Until end of turn (CR 611.2a).
+    EndOfTurn,
+    /// Indefinitely (for as long as the permanent remains on the battlefield, CR 611.2c).
+    Indefinite,
+}
+
+/// Mana that may be spent on anything, and gives the spell it is spent on a
+/// keyword when that spell passes the rider's filter (CR 106.6).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ManaRider {
+    /// Fixed mana types added and how many units of each (CR 106.3); the compile refuses `Any`/`Chosen`.
+    pub mana: Vec<(Mana, u8)>,
+    /// The spells the rider applies to (`Use::Creature` on every printed card).
+    pub spell: Use,
+    /// And of this subtype, when set (a creature spell of it, CR 205.3).
+    pub spell_subtype: Option<String>,
+    /// What the spell gains (CR 702); the compile builds `Keyword::Haste` only.
+    pub keyword: Keyword,
+    /// How long the granted keyword lasts on the permanent the spell becomes (CR 106.6, 611.2c).
+    pub until: RiderUntil,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,5 +140,21 @@ mod tests {
         assert_eq!(m(Use::Artifact, Use::Artifact).class(), 0b011_011);
         assert_eq!(m(Use::None, Use::Any).class(), 0b000_001);
         assert_eq!(m(Use::Land, Use::Land).class(), 63);
+    }
+
+    /// `ManaRider` and `RiderUntil` round-trip `Clone` and `Eq`.
+    #[test]
+    fn mana_rider_round_trips_clone_and_eq() {
+        let r = ManaRider {
+            mana: vec![(Mana::R, 1)],
+            spell: Use::Creature,
+            spell_subtype: None,
+            keyword: Keyword::Haste,
+            until: RiderUntil::EndOfTurn,
+        };
+        assert_eq!(r.clone(), r);
+        let mut other = r.clone();
+        other.until = RiderUntil::Indefinite;
+        assert_ne!(other, r);
     }
 }

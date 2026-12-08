@@ -519,12 +519,11 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::UnlockDoor(s)
             | Effect::LockOrUnlockDoor(s)
             | Effect::Prepare(s)
-            | Effect::Unprepare(s) => {
-                obj_set(s, seen);
-            }
+            | Effect::Unprepare(s)
+            | Effect::TapAnyNumber { set: s, .. }
+            | Effect::PutWithCounter { set: s, .. }
+            | Effect::Reveal(s) => obj_set(s, seen),
             Effect::ReselectAttack(o) | Effect::Explore(o) => obj_ref(*o, seen),
-            Effect::TapAnyNumber { set, .. } => obj_set(set, seen),
-            Effect::PutWithCounter { set, .. } => obj_set(set, seen),
             Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
                 obj_set(on, seen);
                 value(count, seen);
@@ -536,10 +535,14 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 player_set(p, seen);
                 value(n, seen);
             }
-            Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
+            Effect::AddMana(_)
+            | Effect::AddManaChoice { .. }
+            | Effect::AddManaMore(_)
+            | Effect::AddManaRider(_) => {}
             Effect::AddManaCounted { count, .. } => value(count, seen),
-            Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => tokens(k, seen),
-            Effect::CreateTokensTapped(k) => tokens(k, seen),
+            Effect::CreateTokens(k)
+            | Effect::CreateTokenAndAttach(k)
+            | Effect::CreateTokensTapped(k) => tokens(k, seen),
             Effect::Continuous(ce) => continuous(ce, seen),
             Effect::If {
                 cond: c,
@@ -560,7 +563,6 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::PayBy(p) => paid_by::reads(p, seen),
             Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
             Effect::Discard(d) => discard(d, seen),
-            Effect::Reveal(s) => obj_set(s, seen),
             Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
             Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
             Effect::PlayCards(p) => obj_set(&p.set, seen),
