@@ -1,0 +1,51 @@
+//! `gx-front::fields`: the thread-local read ledger that catches card-data
+//! members present in a face and never read by the lowering (#3536, #2146).
+//!
+//! All state lives in one `thread_local!` ledger ([`ledger`]), armed only
+//! around one lowering call via [`armed`]. Unarmed, [`Value::get`] pays one
+//! thread-local boolean check and allocates nothing.
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+mod ledger;
+
+use crate::json::Value;
+
+pub(crate) use ledger::on_get;
+pub use ledger::{ConsumeSite, Credit, Ledger, armed, attempt, is_armed};
+
+/// Whether `v` counts as a present member value: anything other than `null`,
+/// `[]` or `{}`. `false`, `0` and `""` are present.
+#[inline]
+pub fn is_present(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Arr(a) => !a.is_empty(),
+        Value::Obj(m) => !m.is_empty(),
+        Value::Bool(_) | Value::Int(_) | Value::Uint(_) | Value::Num(_) | Value::Str(_) => true,
+    }
+}
+
+/// Credits `v` as read by address, for callers that reach a member through
+/// [`Value::obj`] instead of [`Value::get`].
+#[inline]
+pub fn read(v: &Value) {
+    ledger::on_read(v);
+}
+
+/// Credits `v` and its entire subtree as deliberately dropped for `why`.
+///
+/// `why` must cite a rule or issue: it must start with `"CR "` or `'#'`.
+/// Checked in debug builds and under the `toggles` feature (matching
+/// [`crate::toggle`], since Bazel compiles `gx_front` with `-Copt-level=3`
+/// and `toggles`).
+#[track_caller]
+pub fn consume(v: &Value, why: &'static str) {
+    #[cfg(any(debug_assertions, feature = "toggles"))]
+    assert!(
+        why.starts_with("CR ") || why.starts_with('#'),
+        "fields::consume reason must start with `CR ` or `#`, got {why:?}"
+    );
+    let loc = core::panic::Location::caller();
+    ledger::on_consume(v, why, loc);
+}

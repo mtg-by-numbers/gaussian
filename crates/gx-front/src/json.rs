@@ -40,10 +40,14 @@ pub struct Error {
 impl Value {
     /// Member `k` of an object.
     pub fn get(&self, k: &str) -> Option<&Value> {
-        match self {
+        let v = match self {
             Value::Obj(m) => m.iter().find(|(n, _)| n == k).map(|(_, v)| v),
             _ => None,
+        };
+        if let Some(v) = v {
+            crate::fields::on_get(k, v);
         }
+        v
     }
     /// The string, if this is one.
     pub fn str(&self) -> Option<&str> {
