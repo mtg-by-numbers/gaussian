@@ -34,6 +34,10 @@ group! {
     /// order, not APNAP order of their controllers (CR 613.7m). Engine point
     /// `stamps-in-slot-order` in `gx-core::act::entering::stamps`.
     StampsInSlotOrder,
+    /// An "enters from a graveyard" row hears an arrival from any zone (CR
+    /// 603.6a). Engine point `enter-from-any-zone` in
+    /// `gx-core::trigger::program`.
+    EnterFromAnyZone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -44,6 +48,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ToGraveyardMissesMill, "to-graveyard-misses-mill"),
     (M::EventPlayerIsController, "event-player-is-controller"),
     (M::StampsInSlotOrder, "stamps-in-slot-order"),
+    (M::EnterFromAnyZone, "enter-from-any-zone"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -83,6 +88,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["613.7m"],
         &["objects-entering-together-are-stamped-in-apnap-order"],
     ),
+    (
+        M::EnterFromAnyZone,
+        &["603.6a"],
+        &["an-enters-from-a-graveyard-trigger-ignores-a-cast-creature"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -96,6 +106,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ToGraveyardMissesMill, "gx-view::trig_index"),
     (M::EventPlayerIsController, "gx-core::trigger::player"),
     (M::StampsInSlotOrder, "gx-core::act::entering::stamps"),
+    (M::EnterFromAnyZone, "gx-core::trigger::program"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

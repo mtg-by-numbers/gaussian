@@ -413,6 +413,14 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         return Err("engine:event subject on a batch trigger".into());
     }
     this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
+    if let T::ZoneChange {
+        from: Some(gx_ir::filter::Zone::Graveyard),
+        to: gx_ir::filter::Zone::Battlefield,
+        ..
+    } = ev
+    {
+        this |= this::FROM_GRAVEYARD;
+    }
     if let T::Damage(x) = ev {
         this |= crate::dmgtrig::this_bits(x);
     }

@@ -232,6 +232,7 @@ struct Seen<'a> {
     /// seat tallies (CR 603.2, 119.9).
     later: &'a [Event],
     subject: u32,
+    from: u8, // `Match::from`
     /// The row's place in the batch (its `Matches::before` slot).
     ri: usize,
 }
@@ -347,6 +348,7 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             ev,
             later: rows.get(ri + 1..).unwrap_or(&[]),
             subject: subject_of(g, ev, back),
+            from,
             ri,
         };
         for i in bits(&c) {

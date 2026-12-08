@@ -29,6 +29,12 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "to-graveyard",
         on: |_| (On::ToGraveyard, seat::ANY),
     },
+    // "Whenever a creature enters from a graveyard" (CR 603.6a); `ability::trigger_row`
+    // adds the mark.
+    TriggerWord {
+        name: "enters-from-graveyard",
+        on: |_| (On::Enter, seat::ANY),
+    },
     // "Whenever you discard a card" or "cycle or discard" (CR 701.9a, 702.29d).
     TriggerWord {
         name: "discard",
