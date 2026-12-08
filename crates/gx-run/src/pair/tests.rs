@@ -411,6 +411,108 @@ fn train_all_seats_flag_and_zero_record_digest_without_game_record() {
 }
 
 #[test]
+fn train_pol_min_sims_gates_fast_moves_only() {
+    let parse = |args: &[&str]| {
+        let argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        crate::pair::parse(&argv)
+    };
+    let base = [
+        "--candidate",
+        "search-tree-4",
+        "--field",
+        "search-tree-4",
+        "--seeds",
+        "1..1",
+        "--commit",
+        "x",
+    ];
+    // `--train-pol-min-sims` without `--train-record` is refused.
+    assert!(parse(&[&base[..], &["--train-pol-min-sims", "8"]].concat()).is_err());
+    // Non-integer value is refused.
+    assert!(
+        parse(
+            &[
+                &base[..],
+                &[
+                    "--train-record",
+                    "target/pair-tests",
+                    "--train-pol-min-sims",
+                    "abc",
+                ],
+            ]
+            .concat()
+        )
+        .is_err()
+    );
+    // Default is 0; explicit value is parsed.
+    let a = parse(&[&base[..], &["--train-record", "target/pair-tests"]].concat()).unwrap();
+    assert_eq!(a.train_pol_min_sims, 0);
+    let b = parse(
+        &[
+            &base[..],
+            &[
+                "--train-record",
+                "target/pair-tests",
+                "--train-pol-min-sims",
+                "200",
+            ],
+        ]
+        .concat(),
+    )
+    .unwrap();
+    assert_eq!(b.train_pol_min_sims, 200);
+
+    // End-to-end: with sims_pool=2/12 and --train-pol-min-sims 10, fast moves
+    // (2 sims) write value-only samples (cands empty, value non-zero) while
+    // full-depth moves (12 sims) write full policy targets (cands non-empty).
+    let out = "target/pair-tests/train-pol-gated.json";
+    let train_file = std::path::Path::new("target/pair-tests/train-pol-gated.gxtrain");
+    let _ = std::fs::remove_file(train_file);
+    run_to(
+        &[
+            "--self-check",
+            "search-tree-12[sims_pool=2/12;temp=0.5]",
+            "--seeds",
+            "1..1",
+            "--cap",
+            "200",
+            "--train-record",
+            "target/pair-tests",
+            "--train-all-seats",
+            "--train-pol-min-sims",
+            "10",
+        ],
+        out,
+    );
+    let bytes = std::fs::read(train_file).expect("gxtrain written");
+    let r = gx_log::train::read(&bytes).expect("gxtrain parses");
+    let mut gated = 0usize;
+    let mut full = 0usize;
+    for g in &r.games {
+        for s in &g.samples {
+            if s.cands.is_empty() {
+                gated += 1;
+                // Value target is still preserved on gated fast moves.
+                assert!(
+                    s.value.iter().any(|&v| v > 0),
+                    "gated sample should still carry root value"
+                );
+            } else {
+                full += 1;
+                let visits: u32 = s.cands.iter().map(|c| c.visits).sum();
+                assert!(
+                    visits >= 10,
+                    "ungated sample should have >= 10 visits, got {visits}"
+                );
+            }
+        }
+    }
+    assert!(gated > 0, "expected some policy-gated fast moves");
+    assert!(full > 0, "expected some full-depth policy moves");
+    let _ = std::fs::remove_file(train_file);
+}
+
+#[test]
 fn rotations_flag_validation_and_game_count() {
     let parse = |args: &[&str]| {
         let argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();

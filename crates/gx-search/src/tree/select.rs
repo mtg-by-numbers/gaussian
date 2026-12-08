@@ -27,13 +27,15 @@ use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_inde
 use super::Outcome;
 use super::key::Cands;
 use super::macros::{Variant, declaration, macro_candidates};
-use super::node::{NONE, ONE, Priors, Tree};
+use super::node::{NONE, Priors, Tree};
 use super::pay::{self, Ask, Buf, Plans};
 use super::tt::Tt;
 
 mod clair;
 use resume::{MAX_SNAPS, Snaps};
 
+mod budget;
+use budget::{adapt_budget, sample_root_temp, sim_budgets};
 mod depth;
 mod leaf;
 mod prior;
@@ -47,12 +49,6 @@ const ALL_SEATS: u8 = ((1u16 << SEATS) - 1) as u8;
 /// Entries on one simulation's path. A path at the cap ends its simulation
 /// where it stands; nothing here can be sized from the budget.
 const PATH_CAP: usize = 256;
-
-/// Domain tag for deterministic root visit-temperature sampling.
-const ROOT_TEMP: u64 = u64::from_be_bytes(*b"roottemp");
-
-/// Domain tag for deterministic per-decision simulation budget selection.
-const SIMS_POOL_TAG: u64 = u64::from_be_bytes(*b"simspool");
 
 /// One simulation's path: `(node, edge)` from the root down, and how many
 /// entries it holds. Not each node's `parent`/`via`: a transposition makes a
@@ -116,6 +112,10 @@ struct Sim {
     spent: u32,
     /// Tree edges played from the root (`Outcome::leaf_points`).
     points: u32,
+    /// Root turn number (for non-muting winning-line urgency).
+    root_turn: u32,
+    /// Number of live seats at the root (for opponent-elimination urgency).
+    root_live: u8,
 }
 
 impl Sim {
@@ -217,10 +217,6 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self.tt = Some(Box::new(Tt::new(entries)));
     }
 
-    /// Searches `root`. Allocates only when the tree slabs or the held-world
-    /// ring grow (inside `alloc_scope!(search.node)` and
-    /// `alloc_scope!(search.fork)`); reads no clock. The exact gap stop
-    /// (`cfg.stop_early`) may end it before the budget, in which case
     /// Seat bitmask for `OpponentFocus::Leader`: `seat` plus the highest-valued
     /// live opponent according to `cfg.leaf`.
     fn leader_stop_mask(&mut self, cfg: &Config, seat: u8) -> u8 {
@@ -256,6 +252,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         (1u8 << seat) | best.map_or(0, |(l, _)| 1u8 << l)
     }
 
+    /// Searches `root`. Allocates only when the tree slabs or the held-world
+    /// ring grow (inside `alloc_scope!(search.node)` and
+    /// `alloc_scope!(search.fork)`); reads no clock. The exact gap stop
+    /// (`cfg.stop_early`) may end it before the budget, in which case
     /// `stopped_early` says so and the choice is the tree's.
     pub fn run(
         &mut self,
@@ -295,6 +295,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let Some(rp) = self.root_point(root, cx, cfg, &mut out) else {
             return out;
         };
+        let sim_budget = adapt_budget(cfg, sim_budget, rp.prior.as_ref(), self.seat_root.store());
         let resume = self.arm_resume(cfg, &mut out);
         let start = self.mark();
         out.searched = true;
@@ -311,13 +312,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         {
             out.tt_full += 1;
         }
-        let mut stop_at: Option<u8> = if !cfg.opponent_nodes {
-            Some(1 << seat)
-        } else if cfg.opponent_focus == crate::sim::OpponentFocus::All {
-            Some(ALL_SEATS)
-        } else {
-            None
-        };
+        let root_turn = self.seat_root.store().turn_plan.turn_no;
+        let root_live = crate::sim::leaf::live(self.seat_root.store()).count_ones() as u8;
+        let mut stop_at = first_stop_mask(cfg, seat);
         for j in 0..sim_budget {
             if cfg.stop_early && cfg.temp == 0 && j > 0 && self.gap_holds(r0, sim_budget, j) {
                 out.stopped_early = true;
@@ -359,6 +356,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 ord: 1,
                 spent: 0,
                 points: 0,
+                root_turn,
+                root_live,
             };
             if self.simulate(root, r0, &rp, &mut sim, &mut out, resumes) {
                 out.scored += 1;
@@ -652,66 +651,22 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     }
 }
 
+/// The stop mask a run starts with: the searching seat alone without opponent
+/// nodes, every seat when all opponents get nodes, and `None` when the leader
+/// is picked from the root's values on the first simulation.
+fn first_stop_mask(cfg: &Config, seat: u8) -> Option<u8> {
+    if !cfg.opponent_nodes {
+        Some(1 << seat)
+    } else if cfg.opponent_focus == crate::sim::OpponentFocus::All {
+        Some(ALL_SEATS)
+    } else {
+        None
+    }
+}
+
 fn count_refusal(out: &mut Outcome, why: Refuse) {
     match why {
         Refuse::Mark => out.refused_mark += 1,
         Refuse::List => out.refused_list += 1,
     }
-}
-
-/// Returns `(sim_budget, reserve_sims)` for this decision: when `sims_pool_len`
-/// is 0, both equal `cfg.sims`; otherwise `sim_budget` is deterministically
-/// selected from `cfg.sims_pool[..len]` by `cx_seed` and `reserve_sims` is the
-/// pool maximum so slab growth happens once on the first search.
-fn sim_budgets(cfg: &Config, cx_seed: u64) -> (u32, u32) {
-    if cfg.sims_pool_len == 0 {
-        return (cfg.sims, cfg.sims);
-    }
-    let len = usize::from(cfg.sims_pool_len).min(cfg.sims_pool.len());
-    let idx = (seed::mix(cx_seed, SIMS_POOL_TAG) as usize) % len;
-    let budget = cfg.sims_pool[idx];
-    let max_sims = cfg.sims_pool[..len].iter().copied().max().unwrap_or(budget);
-    (budget, max_sims)
-}
-
-/// Samples a root candidate index proportional to `visits[i]^(ONE / temp)`
-/// deterministically from `cx_seed`, skipping zero-visit edges and falling
-/// back to `best` if the weight sum is non-positive.
-fn sample_root_temp(visits: &[u32], temp: u32, cx_seed: u64, best: usize) -> usize {
-    let max_v = f64::from(visits[best]);
-    if max_v <= 0.0 {
-        return best;
-    }
-    let inv_t = (ONE as f64) / f64::from(temp);
-    let mut weights = [0.0f64; MAX_CANDIDATES];
-    let mut sum = 0.0f64;
-    let mut last_nz = best;
-    for (i, &v) in visits.iter().enumerate() {
-        if v == 0 {
-            continue;
-        }
-        let w = (f64::from(v) / max_v).powf(inv_t);
-        if w.is_finite() && w > 0.0 {
-            weights[i] = w;
-            sum += w;
-            last_nz = i;
-        }
-    }
-    if !(sum.is_finite() && sum > 0.0) {
-        return best;
-    }
-    let r = seed::mix(cx_seed, ROOT_TEMP);
-    let u = (r >> 11) as f64 * (1.0 / (1u64 << 53) as f64);
-    let target = u * sum;
-    let mut acc = 0.0f64;
-    for (i, &w) in weights[..visits.len()].iter().enumerate() {
-        if w == 0.0 {
-            continue;
-        }
-        acc += w;
-        if acc > target {
-            return i;
-        }
-    }
-    last_nz
 }

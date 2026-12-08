@@ -288,6 +288,19 @@ pub struct Config {
     pub sims_pool: [u32; 8],
     /// Number of active entries in `sims_pool` (`0` = fixed `sims`, default).
     pub sims_pool_len: u8,
+    /// Non-muting winning-line urgency bonus in Q16 of the pot (`0` = off,
+    /// default). Adds an urgency bonus on terminal wins and opponent
+    /// eliminations inversely weighted by turns elapsed from the root, without
+    /// compressing normal mid-game leaf probabilities.
+    pub urgency: u32,
+    /// Adaptive confidence-gated fast simulation budget (`0` = off, default).
+    /// When positive, a net prior is present, the stack is empty, and the
+    /// root prior's top-1 share meets `adapt_top1` (default `0.85`), the
+    /// search uses `min(adapt_fast_sims, sim_budget)` instead of full `sims`.
+    pub adapt_fast_sims: u32,
+    /// Top-1 root prior probability threshold in Q16 for `adapt_fast_sims`
+    /// (`0` = default `0.85`, i.e. `55_706`).
+    pub adapt_top1: u32,
 }
 
 impl Config {
@@ -328,6 +341,9 @@ impl Config {
         noise: 0,
         sims_pool: [0; 8],
         sims_pool_len: 0,
+        urgency: 0,
+        adapt_fast_sims: 0,
+        adapt_top1: 0,
     };
 }
 

@@ -390,7 +390,7 @@ pub(crate) fn live(g: &St) -> u8 {
 
 /// The game is over: `Ctx::game_over`'s own test (04), read from the header
 /// so the leaf needs no live context.
-fn over(g: &St) -> bool {
+pub(crate) fn over(g: &St) -> bool {
     let at = |o: usize| g.header.seat_fields.get(o).copied().unwrap_or(0);
     let left = at(offset_of!(SeatHeader, left));
     let flags = at(offset_of!(SeatHeader, flags));

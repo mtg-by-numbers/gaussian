@@ -204,6 +204,9 @@ pub const KEYS: &[Key] = &[
     Key { name: "name_keys", section: Search, state: Reserved, default: "false", set: |_, k, v| reserved(k, boolean(k, v)?, false), label: |_| None },
     Key { name: "noise", section: Search, state: Built, default: "0.0", set: set_noise, label: |s| num("noise_q16", s.config.noise, D.noise) },
     Key { name: "temp", section: Search, state: Built, default: "0.0", set: set_temp, label: |s| num("temp_q16", s.config.temp, D.temp) },
+    Key { name: "urgency", section: Search, state: Built, default: "0.0", set: set_urgency, label: |s| num("urgency_q16", s.config.urgency, D.urgency) },
+    Key { name: "adapt_fast_sims", section: Search, state: Built, default: "0", set: |s, k, v| { s.config.adapt_fast_sims = int(k, v, 0, MAX)? as u32; Ok(()) }, label: |s| num("adapt_fast_sims", s.config.adapt_fast_sims, D.adapt_fast_sims) },
+    Key { name: "adapt_top1", section: Search, state: Built, default: "0.0", set: set_adapt_top1, label: |s| num("adapt_top1_q16", s.config.adapt_top1, D.adapt_top1) },
     // `1` reads as "unset", as gorge's `Discount` does.
     Key { name: "discount", section: Search, state: Reserved, default: "0.0", set: |_, k, v| reserved(k, Some(decimal(k, v)?).filter(|&g| g != 1.0).unwrap_or(0.0), 0.0), label: |_| None },
     Key { name: "max_n", section: Search, state: Built, default: "true", set: |s, k, v| { s.config.max_n = boolean(k, v)?; Ok(()) }, label: |s| flag("max_n", s.config.max_n, D.max_n) },
@@ -578,6 +581,36 @@ fn set_noise(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String>
         }
         n if n.is_finite() && n > 0.0 && n <= 1.0 => {
             s.config.noise = (n * ONE as f64).round().max(1.0) as u32;
+            Ok(())
+        }
+        _ => Err(format!("`{k}` is 0.0..=1.0")),
+    }
+}
+
+/// `urgency`: non-muting winning-line urgency bonus in `0.0..=0.5`, stored in Q16.
+fn set_urgency(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    match decimal(k, v)? {
+        0.0 => {
+            s.config.urgency = 0;
+            Ok(())
+        }
+        u if u.is_finite() && u > 0.0 && u <= 0.5 => {
+            s.config.urgency = (u * ONE as f64).round().max(1.0) as u32;
+            Ok(())
+        }
+        _ => Err(format!("`{k}` is 0.0..=0.5")),
+    }
+}
+
+/// `adapt_top1`: top-1 root prior threshold in `0.0..=1.0`, stored in Q16.
+fn set_adapt_top1(s: &mut Settings, k: &'static str, v: &Value) -> Result<(), String> {
+    match decimal(k, v)? {
+        0.0 => {
+            s.config.adapt_top1 = 0;
+            Ok(())
+        }
+        p if p.is_finite() && p > 0.0 && p <= 1.0 => {
+            s.config.adapt_top1 = (p * ONE as f64).round().max(1.0) as u32;
             Ok(())
         }
         _ => Err(format!("`{k}` is 0.0..=1.0")),

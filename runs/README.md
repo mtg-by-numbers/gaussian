@@ -178,6 +178,9 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `prior_top_k` | `PriorTopK` | Progressive widening in candidate order: a node starts with its first `prior_top_k` candidates and admits each later one as its visits grow, never a hard cut (`Config::prior_top_k`, `sim::width`); `0` offers every candidate at once. gorge ranks by a network; here the order is the base answer and the lowest keys, also under `prior = "net"` (the net weighs the candidates, it does not reorder them) | `0` | built |
 | `widen_visits` | none | Visits the `prior_top_k + 1`-th candidate waits for; each later candidate waits twice as long (`Config::widen_visits`). With `prior_top_k = 2` and `widen_visits = 8`, the third candidate is admitted at 8 visits, the fourth at 16, the fifth at 32, the sixth at 64: the tail stays reachable | `8` | built |
 | `discount` | `Discount` | Backup discount gamma; `0` and `1` are off | `0.0` | reserved |
+| `urgency` | none | A bonus, 0.0 to 0.5 of the pot, on terminal wins and opponent eliminations, smaller the more turns from the root; normal leaf values are not compressed (`Config::urgency`, Q16); `0.0` is off | `0.0` | built |
+| `adapt_fast_sims` | none | With a net prior, an empty stack and a root prior whose top share reaches `adapt_top1`, the decision searches `min(adapt_fast_sims, its budget)` simulations instead of the full budget (`Config::adapt_fast_sims`); `0` is off | `0` | built |
+| `adapt_top1` | none | The top-share threshold for `adapt_fast_sims`, 0.0 to 1.0 (`Config::adapt_top1`, Q16); `0.0` reads as `0.85` | `0.0` | built |
 
 Not taken over from gorge: `Seed` (a search's seed is the decision seed, `docs/seeding.md`),
 `ChoiceSalt`, `Sample`, `Second`, `Explore`/`ExploreTurns` (self-play generation, added with

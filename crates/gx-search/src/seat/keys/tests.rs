@@ -285,4 +285,30 @@ fn selfplay_knobs_temp_noise_and_sims_pool_keys() {
     assert_eq!(one.config.sims_pool_len, 1);
     assert_eq!(one.config.sims_pool[0], 40);
     assert_eq!(label("search", &one), "search[sims_pool=40]");
+
+    // Urgency key validation and Q16 labeling.
+    let mut urg = Settings::DEFAULT;
+    set(&mut urg, Search, "urgency", &Value::Decimal(0.0)).unwrap();
+    assert_eq!(urg, Settings::DEFAULT);
+    assert!(set(&mut urg, Search, "urgency", &Value::Decimal(-0.01)).is_err());
+    assert!(set(&mut urg, Search, "urgency", &Value::Decimal(0.51)).is_err());
+    set(&mut urg, Search, "urgency", &Value::of_text("0.05")).unwrap();
+    assert_eq!(urg.config.urgency, 3_277);
+    assert_eq!(label("search", &urg), "search[urgency_q16=3277]");
+
+    // Adaptive confidence-gated budget keys.
+    let mut ad = Settings::DEFAULT;
+    set(&mut ad, Search, "adapt_fast_sims", &Value::Int(0)).unwrap();
+    set(&mut ad, Search, "adapt_top1", &Value::Decimal(0.0)).unwrap();
+    assert_eq!(ad, Settings::DEFAULT);
+    assert!(set(&mut ad, Search, "adapt_fast_sims", &Value::Int(-1)).is_err());
+    assert!(set(&mut ad, Search, "adapt_top1", &Value::Decimal(1.1)).is_err());
+    set(&mut ad, Search, "adapt_fast_sims", &Value::of_text("25")).unwrap();
+    set(&mut ad, Search, "adapt_top1", &Value::of_text("0.80")).unwrap();
+    assert_eq!(ad.config.adapt_fast_sims, 25);
+    assert_eq!(ad.config.adapt_top1, 52_429);
+    assert_eq!(
+        label("search", &ad),
+        "search[adapt_fast_sims=25;adapt_top1_q16=52429]"
+    );
 }
