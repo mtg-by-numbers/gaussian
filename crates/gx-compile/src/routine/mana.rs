@@ -53,9 +53,14 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     } else if x.spell == Use::None && x.ability == Use::None {
         return Err("compile:mana no use".into());
     }
+    let any_units = x.mana.iter().filter(|(m, _)| *m == Mana::Any).count();
     // One mana of any colour is split into one ability per colour first
     // (`routine::mana_choices`, CR 605.1a): left here, it is no mana ability.
-    if x.mana.iter().any(|(m, _)| *m == Mana::Any) {
+    // Multiple `(Mana::Any, 1)` entries are per-unit choices ("in any
+    // combination of colours") compiled via `CHOOSE_VALUE` below.
+    if any_units == 1
+        || (any_units > 1 && (x.mana.len() != any_units || x.mana.iter().any(|&(_, n)| n != 1)))
+    {
         return Err("compile:mana any colour outside a mana ability".into());
     }
     let class = match &x.spell_subtype {
@@ -63,8 +68,12 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         Some(name) => {
             t.st.mana_class(name, x.spell == Use::Creature, x.ability_subtype.is_some())?
         }
+        None if x.spell == Use::Any && x.ability == Use::Any => 0,
         None => x.class(),
     };
+    if any_units > 1 {
+        return each_unit(any_units, class, c, t);
+    }
     for &(m, n) in &x.mana {
         let ty = m as u8;
         let key = u16::from(class) | u16::from(ty) << 8 | GENERIC << 12;
@@ -72,6 +81,52 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         c.words.push(u32::from(key) | u32::from(n) << 16);
         c.adds.push((ty, 0));
         t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+    }
+    Ok(())
+}
+
+/// Compiles `units` independent choices of 1 mana of any of the five colours
+/// with restriction `class` (0 for unrestricted) via `CHOOSE_VALUE` (CR 106.1,
+/// 605.3b).
+fn each_unit(units: usize, class: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
+    let d = t.reg()?;
+    let e = t.reg()?;
+    let mut offs = [0usize; 5];
+    for (i, &m) in FIVE.iter().enumerate() {
+        let ty = m as u8;
+        let key = u16::from(class) | u16::from(ty) << 8 | GENERIC << 12;
+        offs[i] = c.words.len();
+        c.words.push(u32::from(key) | (1u32 << 16));
+        c.adds.push((ty, 0));
+    }
+    for _ in 0..units {
+        t.lines.push(format!(
+            "CHOOSE_VALUE r{d}, #{}, ctx.controller",
+            gx_prog::op::OPTION_BASE + 5
+        ));
+        let mut ends = Vec::with_capacity(4);
+        for (i, &off) in offs.iter().enumerate() {
+            let last = i + 1 == 5;
+            let skip = (!last).then(|| {
+                t.lines.push(format!("EQ r{e}, r{d}, #{i}"));
+                let at = t.pc();
+                t.lines.push(String::new());
+                at
+            });
+            t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+            if let Some(at) = skip {
+                let end_jump = t.pc();
+                t.lines.push(String::new());
+                ends.push(end_jump);
+                let next = t.pc();
+                t.lines[at] = format!("JUMP_IF_NOT r{e}, #{next}");
+            }
+        }
+        let end = t.pc();
+        for at in ends {
+            t.lines[at] = format!("JUMP #{end}");
+        }
     }
     Ok(())
 }

@@ -66,8 +66,12 @@ fn if_branch_mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> 
 }
 
 /// Whether `e` is a restricted production of one mana of any colour.
+/// Whether `e` is a restricted production with a single `Mana::Any` entry
+/// that splits into one ability per colour (CR 106.1, 605.1a). Multiple
+/// `Mana::Any` entries represent per-unit choices ("in any combination of
+/// colours") and compile in-place via `CHOOSE_VALUE` inside `routine::mana`.
 fn is_any(e: &Effect) -> bool {
-    matches!(e, Effect::AddManaMore(x) if x.mana.iter().any(|(m, _)| *m == Mana::Any))
+    matches!(e, Effect::AddManaMore(x) if x.mana.iter().filter(|(m, _)| *m == Mana::Any).count() == 1)
 }
 
 /// The bodies a restricted production of one mana of any colour

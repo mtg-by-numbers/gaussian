@@ -49,16 +49,22 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/7";
+pub const VERSION: &str = "mana/8";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// A production's parts: fixed amounts per type, or one choice of type.
+/// The five colours in W U B R G order.
+const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
+
+/// A production's parts: fixed amounts per type, one choice of type,
+/// per-unit choices of colour, or a counted amount.
 enum Prod {
     Fixed(Vec<(Mana, u8)>),
     Choice(Vec<Mana>, u8),
+    /// `n` independent choices of 1 mana of any of the five colours (CR 106.1).
+    EachUnit(u8),
     /// One type, `per` units for each of a counted number (CR 106.4).
     Counted(Mana, u8, Num),
 }
@@ -172,9 +178,16 @@ fn repeat(r: &Value, times: u8) -> Result<Prod, Refusal> {
     };
     let times = n.checked_mul(times).ok_or_else(|| shape("mana amount"))?;
     let p = prod(field(r, "production"), times)?;
-    // A choice for each unit is one choice per unit (CR 106.1): not one
-    // ability per type, so the compile cannot build it.
-    if matches!(p, Prod::Choice(..)) && !once && n > 1 {
+    // A choice for each unit (CR 106.1): `n` independent choices of 1 mana of
+    // any of the five colours (`EachUnit`, 2..=10); any other per-unit choice
+    // keeps its refusal.
+    if let Prod::Choice(ref colours, total) = p
+        && !once
+        && n > 1
+    {
+        if *colours == FIVE && total == n && n <= 10 {
+            return Ok(Prod::EachUnit(n));
+        }
         return Err(shape("mana each unit"));
     }
     Ok(p)
@@ -190,6 +203,13 @@ pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
             amount,
             identity: false,
         },
+        Prod::EachUnit(n) => Effect::AddManaMore(Box::new(ManaMore {
+            mana: vec![(Mana::Any, 1); usize::from(n)],
+            spell: Use::Any,
+            ability: Use::Any,
+            spell_subtype: None,
+            ability_subtype: None,
+        })),
         Prod::Counted(mana, per, count) => Effect::AddManaCounted { mana, per, count },
     }))
 }
@@ -424,10 +444,10 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
 /// `gx-compile` `layout::produced` reads from `AddManaMore`; "any colour"
 /// prints none. The colour its source chose is refused.
 fn mana_of(m: &Value) -> Result<Vec<(Mana, u8)>, Refusal> {
-    const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];
     match prod(m, 1)? {
         Prod::Choice(colours, n) if colours == FIVE => Ok(vec![(Mana::Any, n)]),
         Prod::Choice(..) => Err(shape("mana restricted choice")),
+        Prod::EachUnit(n) => Ok(vec![(Mana::Any, 1); usize::from(n)]),
         Prod::Counted(..) => Err(shape("mana counted restriction")),
         Prod::Fixed(v) if v.iter().any(|(c, _)| *c == Mana::Chosen) => {
             Err(shape("mana restricted colour"))

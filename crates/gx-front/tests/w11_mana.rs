@@ -121,11 +121,24 @@ fn a_repeat_made_once_is_one_choice_of_n_units() {
     assert_eq!(lower(&m, "null"), Ok(Effect::AddMana(vec![(Mana::C, 6)])));
 }
 
-/// CR 106.1: a choice for each unit is one choice per unit, which no ability
-/// per type can make: refused by name (one unit is the same as once).
+/// CR 106.1: a choice for each unit of the five colours lowers to per-unit
+/// `Mana::Any` entries in `AddManaMore` (compiled via `CHOOSE_VALUE`), while a
+/// non-five-colour or oversized per-unit choice keeps its refusal.
 #[test]
-fn a_choice_for_each_unit_refuses() {
+fn a_choice_for_each_unit_lowers_or_refuses() {
     let m = repeat("EachUnit", &constant(2), &any_colour());
+    assert_eq!(
+        lower(&m, "null"),
+        Ok(Effect::AddManaMore(Box::new(ManaMore {
+            mana: vec![(Mana::Any, 1), (Mana::Any, 1)],
+            spell: Use::Any,
+            ability: Use::Any,
+            spell_subtype: None,
+            ability_subtype: None,
+        })))
+    );
+    let two = r#"{"ChooseOne":[{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"White"}},{"Amount":{"amount":{"args":1,"kind":"Constant"},"color":"Blue"}}]}"#;
+    let m = repeat("EachUnit", &constant(2), two);
     assert_eq!(lower(&m, "null"), Err("shape:mana each unit".into()));
     let m = repeat("EachUnit", &constant(1), &any_colour());
     assert_eq!(lower(&m, "null"), Ok(five(1)));
