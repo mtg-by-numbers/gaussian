@@ -217,10 +217,18 @@ class Events(unittest.TestCase):
         self.assertEqual(events.generate(SPEC), events.generate(SPEC))
 
 
+def rustc_found():
+    return os.path.exists(RUSTC) or shutil.which(RUSTC) is not None
+
+
 class Compiles(unittest.TestCase):
     def test_generated_rust_builds_no_std(self):
-        if not os.path.exists(RUSTC) and not shutil.which(RUSTC):
-            self.skipTest(f"no rustc at {RUSTC}")
+        if not rustc_found():
+            # CI=true (set by GitHub Actions; the convention tools/bench uses) must not pass
+            # without compiling (slip rule R9); a local run says why it skipped.
+            if os.environ.get("CI") == "true":
+                self.fail(f"no rustc at {RUSTC}: the compile check cannot run (CI=true)")
+            self.skipTest(f"SKIP compile check (no rustc at {RUSTC}; CI=true makes this a failure)")
         d = tempfile.mkdtemp(dir=spike())
         try:
             out = os.path.join(d, "gen")
@@ -237,6 +245,38 @@ class Compiles(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr[-4000:])
         finally:
             shutil.rmtree(d)
+
+
+class CompileNeedsRustc(unittest.TestCase):
+    def run_with(self, ci):
+        global RUSTC
+        old_rustc, old_ci = RUSTC, os.environ.get("CI")
+        RUSTC = "/nonexistent/rustc-for-test"
+        if ci:
+            os.environ["CI"] = "true"
+        else:
+            os.environ.pop("CI", None)
+        try:
+            res = unittest.TestResult()
+            Compiles("test_generated_rust_builds_no_std").run(res)
+        finally:
+            RUSTC = old_rustc
+            if old_ci is None:
+                os.environ.pop("CI", None)
+            else:
+                os.environ["CI"] = old_ci
+        return res
+
+    def test_missing_rustc_fails_under_ci(self):
+        res = self.run_with(True)
+        self.assertEqual(len(res.failures), 1)
+        self.assertEqual(res.skipped, [])
+
+    def test_missing_rustc_skips_locally_with_a_reason(self):
+        res = self.run_with(False)
+        self.assertEqual(res.failures, [])
+        self.assertEqual(len(res.skipped), 1)
+        self.assertIn("SKIP compile check", res.skipped[0][1])
 
 
 class Sources(unittest.TestCase):

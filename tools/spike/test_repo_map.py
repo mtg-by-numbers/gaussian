@@ -48,5 +48,14 @@ class RepoMap(unittest.TestCase):
         self.assertEqual(rm.check(), [])
 
 
+class NoGit(unittest.TestCase):
+    def test_a_root_that_is_not_a_checkout_fails(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            bad = rm.check(d)
+        self.assertEqual(len(bad), 1)
+        self.assertIn("git ls-files failed", bad[0])
+
+
 if __name__ == "__main__":
     unittest.main()
