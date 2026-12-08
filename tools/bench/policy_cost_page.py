@@ -144,6 +144,8 @@ def check():
     """None when the page, the figure and the manifest rows match the JSON, else the problem."""
     out, entries = generate()
     for path, want in out.items():
+        if path.endswith(".svg"):
+            continue  # charts are drawn by the pages workflow and never checked in (owner 12-08, B6)
         if not os.path.exists(path) or open(path, encoding="utf-8").read() != want:
             return f"{os.path.relpath(path, ROOT)} disagrees with docs/hld/spec/bench-policy-cost.json: run {ME}"
     st = manifest.stale(entries)

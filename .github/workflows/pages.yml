@@ -9,6 +9,8 @@
 # last good site stays up: the committed pages carry no measured numbers, so publishing
 # them would show the numbers of the last commit that wrote a row. If only `coverage`
 # fails, the site publishes with the committed coverage page.
+# Charts are never committed: the `charts` step draws the bench, article, ledger and roadmap figures, and
+# the measure and coverage jobs hand over the analytics, proving and coverage ones (owner 12-08, B6).
 # The roadmap is generated here too, never edited to keep up: `m1` counts the four committed M1
 # lists (compiled and blocked cards), the `waves` step reads the issues and the merged pull requests
 # that name a row (a `roadmap:<ROW-ID>` label or a `Roadmap: <ROW-ID> <state>` body line), and the build fills each
@@ -203,6 +205,14 @@ jobs:
         run: |
           id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow eval.yml --status success -L 1 --json databaseId --jq '.[0].databaseId // empty' || true)
           if [ -n "$id" ]; then gh run download "$id" -R "$GITHUB_REPOSITORY" -n eval-panel -D "$RUNNER_TEMP/eval" || echo "eval: no panel artifact"; else echo "eval: no run yet"; fi
+      # Charts are drawn here and never committed (owner 12-08, B6): the pins bot writes the pin numbers only.
+      # Each generator reads committed files, or the live rows unpacked above, so the figures follow the site.
+      - name: charts
+        run: |
+          python3 tools/bench/page.py
+          python3 tools/bench/article_charts.py
+          python3 tools/site/ledger_figure.py --write
+          python3 tools/site/roadmap.py
       - name: build
         env:
           WAVES_FILE: ${{ runner.temp }}/waves.md

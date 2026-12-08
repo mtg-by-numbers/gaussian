@@ -1254,16 +1254,13 @@ def check():
     want = build(doc, entries)
     for path, text in want.items():
         rel = os.path.relpath(path, ROOT)
+        if path.endswith(".svg"):
+            continue  # charts are drawn by the pages workflow and never checked in (owner 12-08, B6)
         if not os.path.exists(path):
             return f"{rel} is missing: run tools/bench/page.py"
         with open(path, encoding="utf-8") as f:
             if f.read() != text:
                 return f"{rel} disagrees with the bench JSON: run tools/bench/page.py"
-    if os.path.isdir(IMG):
-        for name in os.listdir(IMG):
-            # This page's chart is written by tools/bench/cmdr_profile.py, not by page.py.
-            if os.path.join(IMG, name) not in want and name not in FOREIGN_IMAGES:
-                return f"docs/bench/img/{name} is stale: run tools/bench/page.py"
     st = manifest.stale(entries)
     if st:
         return "\n  ".join(st)

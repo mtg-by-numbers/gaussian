@@ -331,8 +331,7 @@ class CheckAndAppend(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = p.main(["--root", tmp, "--check"])
-        self.assertEqual(rc, 1)
-        self.assertIn("proving-trend.svg is stale", buf.getvalue())
+        self.assertEqual(rc, 0, "a chart is drawn by the pages workflow and never checked in (owner 12-08, B6)")
 
     def test_append_adds_sorted_and_keeps_existing_commit(self):
         tmp = make_scratch()

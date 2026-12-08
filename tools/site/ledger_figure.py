@@ -87,11 +87,7 @@ def render(row=None, current=None):
 
 
 def check():
-    with open(FIGURE, encoding="utf-8") as f:
-        have = f.read()
-    if render(current=have) != have:
-        print("ledger_figure: docs/hld/img/16-ledger.svg differs from the newest analytics row; run tools/site/ledger_figure.py --write")
-        return 1
+    # The figure is drawn by the pages workflow and never checked in (owner 12-08, B6).
     return 0
 
 

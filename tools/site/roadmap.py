@@ -384,7 +384,8 @@ def main():
     m = {"commit": "", "command": "python3 tools/site/roadmap.py", "whole_page": False}
     entries = {manifest.rel(PAGE): manifest.entry(PAGE, "tools/site/roadmap.py", table(data), m)}
     if "--check" in sys.argv:
-        stale = [p for p, want in ((SVG, picture), (PAGE, fresh)) if not os.path.exists(p) or open(p).read() != want]
+        stale = [p for p, want in ((PAGE, fresh),)  # the SVG is drawn by the pages workflow, not checked in (owner 12-08, B6)
+                  if not os.path.exists(p) or open(p).read() != want]
         for p in stale:
             print(f"roadmap: {os.path.relpath(p, ROOT)} is stale; run tools/site/roadmap.py")
         st = manifest.stale(entries)

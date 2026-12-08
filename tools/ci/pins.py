@@ -4,7 +4,8 @@
 Some tracked files are derived from the code: the census floors and ids, the bench
 baseline with the pages generated from it, the analytics rows with their page and charts,
 the coverage rows with their page and charts,
-and the evidence rows with their page. Several pull requests in the merge queue would
+and the evidence rows with their page. Charts (*.svg) are never committed (owner 12-08, B6): the `pages`
+workflow draws them at publish, and the bot writes the pin numbers and the pages only. Several pull requests in the merge queue would
 each change them, each from its own base, and every one after the first would conflict or
 fail in its group (owner 12-01). So the `pins` workflow (.github/workflows/pins.yml) rewrites
 them on main after merges, in a pull request that touches nothing else. Every check over

@@ -673,6 +673,8 @@ def check_outputs(data_path=DEFAULT_DATA, page_path=DEFAULT_PAGE, img_dir=DEFAUL
         problems.append(f"coverage: {data_path} is not in canonical form; run coverage.py row/page")
     expected = generate(data, page_path=page_path, img_dir=img_dir)
     for path, want in expected.items():
+        if path.suffix == ".svg":
+            continue  # charts are drawn by the pages workflow and never checked in (owner 12-08, B6)
         if not path.is_file():
             problems.append(f"coverage: {path} is missing; run tools/coverage/coverage.py page")
         elif path.read_text(encoding="utf-8") != want:

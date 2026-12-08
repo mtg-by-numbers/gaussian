@@ -132,7 +132,7 @@ jobs:
         id: d
         run: |
           git diff --stat
-          git diff --binary > pins.patch
+          git diff --binary -- . ':(exclude)*.svg' > pins.patch
           # Only the census floors make the bench due: this job also appends the red-first row
           # (docs/hld/spec/strength.json), and a run that only appended a row moved no count.
           echo "census=$(git diff --name-only | python3 -I tools/ci/pins.py --census)" >> "$GITHUB_OUTPUT"
@@ -240,7 +240,7 @@ jobs:
             git add -N -- docs
             git diff --name-only | python3 tools/ci/pins.py --only-ours
             git diff --stat
-            git diff --binary > bench.patch
+            git diff --binary -- . ':(exclude)*.svg' > bench.patch
             if [ -s bench.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "changed=0" >> "$GITHUB_OUTPUT"; fi
             exit 0
           fi
@@ -252,7 +252,7 @@ jobs:
           git add -N -- docs
           git diff --name-only | python3 tools/ci/pins.py --only-ours
           git diff --stat
-          git diff --binary > bench.patch
+          git diff --binary -- . ':(exclude)*.svg' > bench.patch
           if [ -s bench.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "changed=0" >> "$GITHUB_OUTPUT"; fi
       - name: upload
         if: steps.d.outputs.changed == '1'
@@ -329,10 +329,10 @@ jobs:
           mkdir -p "$(dirname "$CACHE_EVER")"
           cp "$OUT/ever.json.gz" "$CACHE_EVER"
           echo "measured=1" >> "$GITHUB_OUTPUT"
-          git add -N -- docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
+          git add -N -- docs/hld/spec/coverage.json docs/coverage.md
           git diff --name-only | python3 -I tools/ci/pins.py --only-ours
-          git diff --stat -- docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
-          git diff --binary -- docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg' > coverage.patch
+          git diff --stat -- docs/hld/spec/coverage.json docs/coverage.md
+          git diff --binary -- docs/hld/spec/coverage.json docs/coverage.md > coverage.patch
           if [ -s coverage.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "coverage: nothing changed"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
       - name: save ever cache
         if: steps.d.outputs.measured == '1' && steps.ever-cache.outputs.cache-hit != 'true'

@@ -283,15 +283,14 @@ class CheckCommandTests(unittest.TestCase):
                 self.assertEqual(rc, 1)
                 self.assertIn("is stale", out.getvalue())
 
-                # Restore page, hand edit a chart -> --check fails
+                # Restore page, hand edit a chart -> --check still passes (charts are not checked in)
                 page_path.write_text(orig_page, encoding="utf-8")
                 chart = img_dir / cov_page.BY_CRATE_SVG
                 chart.write_text(chart.read_text(encoding="utf-8") + "<!-- edit -->", encoding="utf-8")
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     rc = cov.main(["--check", "--page", str(page_path), "--img-dir", str(img_dir)])
-                self.assertEqual(rc, 1)
-                self.assertIn(cov_page.BY_CRATE_SVG, out.getvalue())
+                self.assertEqual(rc, 0, "a chart is drawn by the pages workflow and never checked in (owner 12-08, B6)")
 
 
 if __name__ == "__main__":

@@ -894,6 +894,8 @@ def check_page(root=ROOT):
     out = generate(root)
     problems = []
     for path, want in out.items():
+        if path.endswith(".svg"):
+            continue  # charts are drawn by the pages workflow and never checked in (owner 12-08, B6)
         if not os.path.isfile(path):
             problems.append(f"proving: {os.path.relpath(path, root)} is missing; run tools/analytics/proving.py page")
         else:

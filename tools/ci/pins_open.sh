@@ -13,6 +13,9 @@
 # bench was not due wiped the bench rewrite a run a minute older had pushed) are carried onto the tip first,
 # and this run's own patches then win for their kind. A carry that does not apply is dropped.
 #
+# Charts (*.svg) are never committed (owner 12-08, B6): the pages workflow draws them at publish. Every patch,
+# carry and `git add` here leaves them out.
+#
 # Unchanged rules: never push over the bot's pull request while it is in the merge queue (a push takes
 # it out); push with the App's token (a push with the workflow's own token starts no checks); while
 # GX_QUEUE_HOLD is set, push and open but leave auto-merge off.
@@ -29,7 +32,7 @@ carry() {
 	local patch=$1 part=$2
 	shift 2
 	[ ! -f "$patch" ] && [ -n "$base" ] || return 0
-	git diff --binary --no-renames "$base" "$pending" -- "$@" >carry.patch
+	git diff --binary --no-renames "$base" "$pending" -- "$@" ':(exclude)*.svg' >carry.patch
 	if [ -s carry.patch ]; then
 		if git apply --3way carry.patch; then
 			what="${what:+$what and }$part (carried)"
@@ -84,12 +87,12 @@ main() {
 		pending=$(git rev-parse FETCH_HEAD)
 		base=$(git merge-base "$tip" "$pending" || true)
 		carry pins.patch "the census floors" crates/gx-compile/tests/census.counts crates/gx-compile/tests/census.ids \
-			crates/gx-bench/tests/m1/m1.floors docs/hld/spec/strength.json docs/proving.md 'docs/img/proving-*.svg'
+			crates/gx-bench/tests/m1/m1.floors docs/hld/spec/strength.json docs/proving.md
 		carry bench.patch "the bench baseline and pages" docs/hld/spec/bench-baseline.json docs/hld/spec/bench-manifest.json \
-			docs/bench docs/blog docs/hld/17-wire-protocol.md docs/hld/img/17-answer.svg
-		carry coverage.patch "the coverage row" docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
-		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md 'docs/img/analytics-*.svg' \
-			'docs/analytics/*.md' docs/hld/img/16-ledger.svg docs/roadmap.md docs/img/roadmap.svg \
+			docs/bench docs/blog docs/hld/17-wire-protocol.md
+		carry coverage.patch "the coverage row" docs/hld/spec/coverage.json docs/coverage.md
+		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md \
+			'docs/analytics/*.md' docs/roadmap.md \
 			README.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
 		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md
 		carry parity.patch "the parity summary" docs/hld/spec/parity-latest.json
@@ -99,7 +102,7 @@ main() {
 		# A patch that does not apply is undone and skipped: it must not drop the patches after it (12-06: a
 		# conflicting coverage.patch dropped a fresh bench re-pin). The tree is snapshotted before each apply
 		# because a failed three-way apply leaves conflict markers and index stages behind.
-		git add -A -- crates docs
+		git add -A -- crates docs ':(exclude)*.svg'
 		snap=$(git write-tree)
 		if ! git apply --3way "$f"; then
 			git read-tree --reset -u "$snap"
@@ -124,7 +127,7 @@ main() {
 		python3 -I tools/bench/article_charts.py >/dev/null
 		python3 -I tools/bench/page.py >/dev/null
 	fi
-	git add -A -- crates docs
+	git add -A -- crates docs ':(exclude)*.svg'
 	if git diff --cached --quiet; then
 		echo "pins: main's tip ${tip::10} already holds $what; nothing to push"
 		exit 0

@@ -293,7 +293,8 @@ class CarryCoversEveryPin(unittest.TestCase):
                     return True
             return False
 
-        missing = [p for p in pins.PINNED + pins.GENERATED if not covered(p)]
+        # charts (*.svg) are never committed (owner 12-08, B6), so none is carried
+        missing = [p for p in pins.PINNED + pins.GENERATED if not p.endswith(".svg") and not covered(p)]
         self.assertEqual(missing, [], "add these to a carry line in pins_open.sh")
 
 

@@ -525,6 +525,8 @@ def check():
     out, entries = generate()
     for path, want in out.items():
         rel = os.path.relpath(path, ROOT)
+        if path.endswith(".svg"):
+            continue  # charts are drawn by the pages workflow and never checked in (owner 12-08, B6)
         if not os.path.exists(path) or open(path, encoding="utf-8").read() != want:
             what = "disagrees with the bench JSON" if path.endswith(".md") else "disagrees with the bench JSON"
             return f"{rel} {what}: run tools/bench/article_charts.py"

@@ -850,6 +850,8 @@ def check():
         problems.append(figure.stdout.splitlines()[0].replace("ledger_figure:", "analytics:", 1))
     out, entries = generate(data)
     for path, want in out.items():
+        if path.endswith(".svg"):
+            continue  # charts are drawn by the pages workflow and never checked in (owner 12-08, B6)
         if not os.path.exists(path) or open(path).read() != want:
             problems.append(f"analytics: {os.path.relpath(path, ROOT)} is stale; run tools/analytics/analytics.py page")
     problems += [f"analytics: {x}" for x in manifest.stale(entries)]
