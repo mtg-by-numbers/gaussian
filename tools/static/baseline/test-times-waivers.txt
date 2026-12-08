@@ -4,4 +4,3 @@
 # Above MAX_SECONDS it fails again, so a slowdown of a waived test is still caught. Remove a line once
 # the test is split or sped up below 60%; never raise a ceiling to let a slowdown through.
 //crates/gx-policy:game 250 180-232s executed on CI runners at origin/main 33f9c8df, over 60% of 300s before this check existed; split it (the 12-04 slowdown to 261s was reverted, #1693)
-//crates/gx-search:tree 290 219s on main's full gate (47945381192, origin/main 0f0410fb) and 284s on a loaded spot box (#3268), over 60% of 300s on main itself, so every PR reaching gx-search failed; split it (issue below), then remove this line
