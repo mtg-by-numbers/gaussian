@@ -147,6 +147,7 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
             Some(sacrifice::moved_reg(*k, t)?),
         ),
         ObjSet::MovedWhere(..) => return Err(sacrifice::THIS_WAY.into()),
+        ObjSet::Held => return Err("engine:held set".into()),
         _ => return Err("engine:choose cards set".into()),
     };
     let grave = match zone {

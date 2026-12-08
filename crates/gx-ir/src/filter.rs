@@ -350,6 +350,10 @@ pub enum ObjSet {
     /// The objects the body's effect at index `.0` moved that pass `.1`, as they
     /// are now ("a land card was milled this way"; CR 400.7j, 608.2c).
     MovedWhere(u8, Box<Filter>),
+    /// The objects this delayed trigger holds that are still the objects they
+    /// were when it was created (CR 603.7c, 400.7); valid only in the body of
+    /// a `DelayedTrigger` whose `hold` is `Some`.
+    Held,
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

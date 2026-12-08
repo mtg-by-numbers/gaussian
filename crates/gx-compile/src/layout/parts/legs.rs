@@ -157,6 +157,7 @@ fn sacrifice_leg(set: &ObjSet, count: u16, st: &Subtypes) -> Result<spell::Leg, 
     match set {
         ObjSet::One(ObjRef::Target(_)) => return Err("engine:cost sacrifice target".into()),
         ObjSet::EventGroup => return Err("engine:cost sacrifice event group".into()),
+        ObjSet::Held => return Err("engine:held set".into()),
         _ => {}
     }
     let ObjSet::Zone {
