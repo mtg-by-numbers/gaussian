@@ -103,7 +103,8 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     else {
         return Err(exec_error(e, last));
     };
-    let Some((filter, source_obj, ctl, x)) = super::posed_filter(cx, f, last, Opcode::ChooseObjs)
+    let Some((filter, source_obj, ctl, x)) =
+        super::library::posed_filter(cx, f, last, Opcode::ChooseObjs)
     else {
         return Err(exec_error(e, last));
     };
@@ -162,8 +163,8 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     else {
         return Err(exec_error(e, last));
     };
-    let posed = super::posed_filter(cx, f, last, Opcode::ChooseObj)
-        .or_else(|| super::posed_filter(cx, f, last, Opcode::ChooseHand));
+    let posed = super::library::posed_filter(cx, f, last, Opcode::ChooseObj)
+        .or_else(|| super::library::posed_filter(cx, f, last, Opcode::ChooseHand));
     let Some((filter, source, ctl, x)) = posed else {
         return Err(exec_error(e, last));
     };
