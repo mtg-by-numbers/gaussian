@@ -50,7 +50,7 @@ mod parts;
 mod rewrite;
 use key::{key0, mark_seat_facts, positions};
 use parts::{Parts, PartsMut};
-pub use parts::{n4, n8};
+pub use parts::{n2, n4, n8};
 use rewrite::{decode_link_tag, rewrite_pools, rewrite_rest, rewrite_slots};
 pub use rewrite::{is_tag_valued_link, link_tag};
 

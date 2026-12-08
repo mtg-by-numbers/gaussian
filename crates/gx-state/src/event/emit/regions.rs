@@ -171,6 +171,7 @@ macro_rules! layout {
         }
     };
 }
+layout!(n2);
 layout!(n4);
 layout!(n8);
 

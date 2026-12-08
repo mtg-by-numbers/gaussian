@@ -184,5 +184,6 @@ macro_rules! layout {
         }
     };
 }
+layout!(n2, n2);
 layout!(n4, n4);
 layout!(n8, n8);

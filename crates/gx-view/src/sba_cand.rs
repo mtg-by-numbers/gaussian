@@ -72,6 +72,10 @@ impl Layout {
 }
 
 const _: () = {
+    assert!(match Layout::of(gx_state::store::n2::SBA_CAND) {
+        Some(l) => l.set_bytes == gx_state::store::n2::S / 8,
+        None => false,
+    });
     assert!(Layout::of(gx_state::store::n4::SBA_CAND).is_some());
     assert!(Layout::of(gx_state::store::n8::SBA_CAND).is_some());
     assert!(match Layout::of(gx_state::store::n4::SBA_CAND) {

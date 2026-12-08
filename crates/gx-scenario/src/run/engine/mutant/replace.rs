@@ -398,7 +398,7 @@ impl<G: Layout> Game<G> {
             if f.kind != FrameKind::Replace {
                 return Ok(());
             }
-            let sets = s / 4 / 8;
+            let sets = gx_core::control::replace_set(s);
             let tail = offset_of!(ReplaceFrame, applied) + 2 * sets;
             let base = f.at as usize;
             let k = cx.read(base + tail + rel(offset_of!(ReplaceFrame, count)), 2) as usize;

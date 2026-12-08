@@ -62,6 +62,13 @@ pub struct Layout {
     pub seats: u8,
 }
 
+/// The two-seat store's blob (D30).
+pub const N2: Layout = Layout {
+    sections: &crate::schema::n2::SECTIONS,
+    schema: crate::schema::n2::SCHEMA,
+    seats: crate::schema::n2::SEATS,
+};
+
 /// The four-seat store's blob.
 pub const N4: Layout = Layout {
     sections: &crate::schema::n4::SECTIONS,

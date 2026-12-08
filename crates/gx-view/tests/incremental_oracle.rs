@@ -697,6 +697,12 @@ macro_rules! oracle {
 }
 
 oracle!(
+    n2,
+    incremental_views_equal_a_rebuild_at_two_seats,
+    1..=2u64,
+    500
+);
+oracle!(
     n4,
     incremental_views_equal_a_rebuild_at_four_seats,
     1..=3u64,
@@ -709,6 +715,14 @@ oracle!(
     500
 );
 
+oracle!(
+    n2,
+    layered2,
+    layered_views_equal_a_rebuild_at_two_seats,
+    1..=6u64,
+    600,
+    true
+);
 oracle!(
     n4,
     layered4,

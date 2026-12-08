@@ -97,6 +97,7 @@ impl CoreEngine {
     /// Reads the whole current game; `None` before a setup.
     pub fn read(&mut self) -> Option<Result<GameRead, Refusal>> {
         match &mut self.game {
+            Some(Either::N2(g)) => Some(g.read()),
             Some(Either::N4(g)) => Some(g.read()),
             Some(Either::N8(g)) => Some(g.read()),
             None => None,

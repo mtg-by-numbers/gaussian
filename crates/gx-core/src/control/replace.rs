@@ -97,7 +97,7 @@ const RUN_SET: usize = offset_of!(ReplaceFrame, run_applied) - offset_of!(Replac
 
 impl Off {
     const fn at(s: usize) -> Self {
-        let sets = s / 4 / 8;
+        let sets = super::replace_set(s);
         Self {
             s,
             sets,
