@@ -54,8 +54,38 @@ const PRIMARY: [(&str, u16, &str); 8] = [
     ("Sorcery", types::SORCERY, "sorcery"),
 ];
 
+/// Coarse functional and structural role bits used to prefer like-for-like
+/// stand-ins (e.g. fixing land for fixing land, removal for removal, non-Aura
+/// enchantment for non-Aura enchantment).
+pub mod role {
+    /// Land that produces 2+ colours, any colour, or fetches basic lands.
+    pub const FIXING_LAND: u16 = 1 << 0;
+    /// Non-land mana producer (mana rock or mana dork).
+    pub const MANA_ROCK: u16 = 1 << 1;
+    /// Land-search or extra-land-drop ramp.
+    pub const RAMP: u16 = 1 << 2;
+    /// Card draw.
+    pub const DRAW: u16 = 1 << 3;
+    /// Single-target removal (destroy, exile, damage, bounce, -X/-X).
+    pub const REMOVAL: u16 = 1 << 4;
+    /// Board wipe / mass removal.
+    pub const WIPE: u16 = 1 << 5;
+    /// Counterspell.
+    pub const COUNTER: u16 = 1 << 6;
+    /// Token creation.
+    pub const TOKEN: u16 = 1 << 7;
+    /// Enchantment subtype `Aura`.
+    pub const AURA: u16 = 1 << 8;
+    /// Artifact subtype `Equipment`.
+    pub const EQUIPMENT: u16 = 1 << 9;
+    /// Functional roles matched across non-commander cards.
+    pub const FUNCTIONAL: u16 = MANA_ROCK | RAMP | DRAW | REMOVAL | WIPE | COUNTER | TOKEN;
+}
+
 /// A card's facts from the release record (for a card that does not
-/// compile): primary type index into [`PRIMARY`], mana value, identity.
+/// compile): primary type index into [`PRIMARY`], mana value, identity,
+/// coarse role mask, and whether it is a narrow tribal/symmetrical-hate card
+/// to avoid as a generic stand-in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Facts {
     /// Index into the primary type table, `None` for a type outside it.
@@ -64,6 +94,10 @@ pub struct Facts {
     pub mana_value: u8,
     /// Colour identity, WUBRG in bits 0 to 4.
     pub identity: u8,
+    /// Coarse functional/structural role bitmask (`role::*`).
+    pub role: u16,
+    /// Narrow parasitic tribal payoff or symmetrical colour/land hate card.
+    pub avoid: bool,
 }
 
 /// One compiling pool card as a candidate.
@@ -80,6 +114,8 @@ struct Cand {
     basic: bool,
     legend: bool,
     legal: bool,
+    role: u16,
+    avoid: bool,
 }
 
 /// The candidates and the release's facts, loaded once.
@@ -92,14 +128,141 @@ fn primary_of_row(r: &Row) -> Option<usize> {
     PRIMARY.iter().position(|&(_, bit, _)| r.types & bit != 0)
 }
 
+/// Symmetrical land/colour/multicolour hate and narrow parasitic tribal
+/// patterns that make a card a poor generic stand-in.
+const AVOID_PATTERNS: &[&str] = &[
+    // Symmetrical land / colour / multicolour hate
+    "islands don't untap",
+    "plains don't untap",
+    "swamps don't untap",
+    "mountains don't untap",
+    "forests don't untap",
+    "destroy all islands",
+    "destroy all plains",
+    "destroy all swamps",
+    "destroy all mountains",
+    "destroy all forests",
+    "exile all multicolored",
+    "destroy all multicolored",
+    "all lands are ",
+    "nonbasic lands are ",
+    // Narrow parasitic tribal payoffs
+    "sliver",
+    "dinosaur",
+    "villain",
+    "hero spells",
+    "for a hero",
+    "tyvar",
+    "elf card",
+    "elves you control",
+    "goblins you control",
+    "zombies you control",
+    "merfolk you control",
+    "vampires you control",
+    "shrines you control",
+    "gates you control",
+    "allies you control",
+    "rebels you control",
+    "mercenaries you control",
+    "samurai you control",
+    "ninjas you control",
+    "pirates you control",
+    "rats you control",
+    "squirrels you control",
+];
+
+fn classify_role_and_avoid(
+    primary: Option<usize>,
+    subtypes: &str,
+    oracle_text: &str,
+    produced_colors: usize,
+) -> (u16, bool) {
+    let mut r = 0u16;
+    if subtypes.split_whitespace().any(|w| w == "Aura") {
+        r |= role::AURA;
+    }
+    if subtypes.split_whitespace().any(|w| w == "Equipment") {
+        r |= role::EQUIPMENT;
+    }
+    let lower = oracle_text.to_ascii_lowercase();
+    if primary == Some(0) {
+        if produced_colors >= 2
+            || lower.contains("mana of any color")
+            || lower.contains("mana of any one color")
+            || lower.contains("search your library for a basic land")
+            || lower.contains("search your library for a plains")
+            || lower.contains("search your library for an island")
+            || lower.contains("search your library for a swamp")
+            || lower.contains("search your library for a mountain")
+            || lower.contains("search your library for a forest")
+        {
+            r |= role::FIXING_LAND;
+        }
+    } else if produced_colors >= 1
+        || lower.contains("add {")
+        || lower.contains("add one mana")
+        || lower.contains("add two mana")
+        || lower.contains("add three mana")
+    {
+        r |= role::MANA_ROCK;
+    }
+    if lower.contains("search your library for a") && lower.contains("land")
+        || lower.contains("play an additional land")
+        || (lower.contains("put a land card") && lower.contains("onto the battlefield"))
+    {
+        r |= role::RAMP;
+    }
+    if lower.contains("draw a card")
+        || lower.contains("draw two cards")
+        || lower.contains("draw three cards")
+        || lower.contains("draw x cards")
+        || lower.contains("draws a card")
+        || lower.contains("draw cards equal")
+    {
+        r |= role::DRAW;
+    }
+    if lower.contains("destroy all")
+        || lower.contains("exile all")
+        || lower.contains("damage to each creature")
+        || lower.contains("all creatures get -")
+        || lower.contains("return all creatures")
+    {
+        r |= role::WIPE;
+    }
+    if lower.contains("destroy target")
+        || lower.contains("exile target")
+        || lower.contains("damage to target")
+        || lower.contains("damage to any target")
+        || lower.contains("return target")
+        || (lower.contains("target creature gets -") && !lower.contains("all creatures"))
+    {
+        r |= role::REMOVAL;
+    }
+    if lower.contains("counter target") {
+        r |= role::COUNTER;
+    }
+    if lower.contains("create a ")
+        || lower.contains("create two ")
+        || lower.contains("create three ")
+        || lower.contains("create x ")
+        || lower.contains("create that many ")
+    {
+        r |= role::TOKEN;
+    }
+    let avoid = AVOID_PATTERNS.iter().any(|p| lower.contains(p));
+    (r, avoid)
+}
+
 /// The facts of a release record's `source` (type line, `cmc`, colour
-/// identity).
+/// identity, coarse role, and narrow-hate/tribal avoidance flag).
 fn facts_of(line: &[u8]) -> Option<Facts> {
     let v = gx_front::json::parse(line).ok()?;
     let src = v.get("source")?;
     let tl = src.get("type_line")?.str()?;
     let front = tl.split("//").next().unwrap_or("");
-    let main = front.split('\u{2014}').next().unwrap_or("");
+    let mut parts = front.split('\u{2014}');
+    let main = parts.next().unwrap_or("");
+    let subtypes = parts.next().unwrap_or("");
     let primary = PRIMARY
         .iter()
         .position(|&(w, _, _)| main.split_whitespace().any(|x| x == w));
@@ -115,10 +278,23 @@ fn facts_of(line: &[u8]) -> Option<Facts> {
         .iter()
         .filter_map(|c| c.str())
         .fold(0u8, |b, c| b | "WUBRG".find(c).map_or(0, |i| 1u8 << i));
+    let oracle_text = src.get("oracle_text").and_then(|t| t.str()).unwrap_or("");
+    let produced_colors = src
+        .get("produced_mana")
+        .and_then(|a| a.arr())
+        .map_or(0, |arr| {
+            arr.iter()
+                .filter_map(|c| c.str())
+                .filter(|c| matches!(*c, "W" | "U" | "B" | "R" | "G"))
+                .count()
+        });
+    let (role, avoid) = classify_role_and_avoid(primary, subtypes, oracle_text, produced_colors);
     Some(Facts {
         primary,
         mana_value: u8::try_from(mv.clamp(0, 255)).unwrap_or(0),
         identity,
+        role,
+        avoid,
     })
 }
 
@@ -152,21 +328,33 @@ impl Stock {
             let Ok(row) = compile(&l.card, &st) else {
                 continue;
             };
-            let facts = gx_compile::layout::deck_facts(NameId(0), &[&l.card]);
+            let deck_f = gx_compile::layout::deck_facts(NameId(0), &[&l.card]);
             let word = crate::real::legality_of(legal.get(&l.oracle_id));
             let status = word.get(LegalityField::Commander);
+            let produces = deck_f.produces.or(deck_f.land_types.mana()).bits();
+            let primary = primary_of_row(&row);
+            let (mut cand_role, avoid) = facts
+                .get(&l.oracle_id)
+                .map_or((0, false), |f| (f.role, f.avoid));
+            if primary == Some(0) && produces.count_ones() >= 2 {
+                cand_role |= role::FIXING_LAND;
+            } else if primary != Some(0) && produces != 0 {
+                cand_role |= role::MANA_ROCK;
+            }
             cands.push(Cand {
                 id: l.oracle_id.clone(),
                 name: l.name.clone(),
-                primary: primary_of_row(&row),
+                primary,
                 mana_value: row.mana_value,
                 identity: gx_compile::layout::identity_of(&[&l.card]),
-                produces: facts.produces.or(facts.land_types.mana()).bits(),
-                typed: !facts.land_types.is_empty(),
+                produces,
+                typed: !deck_f.land_types.is_empty(),
                 basic: row.supertypes & 1 != 0,
                 legend: row.types & types::CREATURE != 0 && row.supertypes & 2 != 0,
                 legal: !legal.contains_key(&l.oracle_id)
                     || matches!(status, Status::Legal | Status::Restricted),
+                role: cand_role,
+                avoid,
             });
         }
         Ok(Stock { cands, facts })
@@ -260,10 +448,28 @@ fn type_name(p: Option<usize>) -> &'static str {
         .map_or("other", |&(_, _, n)| n)
 }
 
+/// Structural subtype/kind mismatch for lands, artifacts, and enchantments.
+fn structural_mismatch(primary: Option<usize>, cand_role: u16, want_role: u16) -> u8 {
+    match primary {
+        // Land: match fixing land vs mono/utility land.
+        Some(0) => u8::from((cand_role & role::FIXING_LAND) != (want_role & role::FIXING_LAND)),
+        // Artifact: match Equipment and mana rock structure.
+        Some(4) => {
+            u8::from((cand_role & role::EQUIPMENT) != (want_role & role::EQUIPMENT))
+                + u8::from((cand_role & role::MANA_ROCK) != (want_role & role::MANA_ROCK))
+        }
+        // Enchantment: match Aura vs non-Aura (critical for Bello and avoids stranded Auras).
+        Some(5) => u8::from((cand_role & role::AURA) != (want_role & role::AURA)),
+        _ => 0,
+    }
+}
+
 /// The compiling card standing in for a card of `facts` inside `bound`
-/// (exactly `bound` for a commander), not in `used`: closest mana value,
-/// then lowest Oracle id. `stock.cands` is in Oracle-id order, so the first
-/// minimum wins the tie.
+/// (exactly `bound` for a commander), not in `used`: prefers clean generic
+/// cards over narrow tribal/hate (`avoid`), preserves structural kind
+/// (Aura/Equipment/ManaRock/FixingLand), matches coarse functional roles
+/// within ±2 MV, then minimizes mana-value distance, ties to lowest Oracle id.
+/// `stock.cands` is in Oracle-id order, so the first minimum wins the tie.
 fn pick<'a>(
     stock: &'a Stock,
     facts: Facts,
@@ -271,6 +477,7 @@ fn pick<'a>(
     commander: bool,
     used: &BTreeSet<String>,
 ) -> Option<&'a Cand> {
+    let want_fn = facts.role & role::FUNCTIONAL;
     stock
         .cands
         .iter()
@@ -285,7 +492,29 @@ fn pick<'a>(
             }
         })
         .filter(|c| (c.basic && !commander) || !used.contains(&c.id))
-        .min_by_key(|c| c.mana_value.abs_diff(facts.mana_value))
+        .min_by_key(|c| {
+            let mv_diff = c.mana_value.abs_diff(facts.mana_value);
+            let struct_miss = if commander {
+                0
+            } else {
+                structural_mismatch(facts.primary, c.role, facts.role)
+            };
+            let overlap = (c.role & want_fn).count_ones() as u8;
+            let role_tier = if commander || want_fn == 0 || (overlap > 0 && mv_diff <= 2) {
+                0u8
+            } else if overlap > 0 {
+                1u8
+            } else {
+                2u8
+            };
+            (
+                c.avoid,
+                struct_miss,
+                role_tier,
+                mv_diff,
+                16u8.saturating_sub(overlap),
+            )
+        })
 }
 
 /// A stand-in's line: the card by Oracle id, one copy, where `at` was.
@@ -396,4 +625,124 @@ pub fn stand_in(lines: &[Resolved], pool: &Pool, stock: &Stock) -> StoodIn {
     }
     out.lines = slot.into_iter().flatten().collect();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cand(id: &str, primary: usize, mv: u8, id_bits: u8, role: u16, avoid: bool) -> Cand {
+        Cand {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            primary: Some(primary),
+            mana_value: mv,
+            identity: id_bits,
+            produces: 0,
+            typed: false,
+            basic: false,
+            legend: primary == 1,
+            legal: true,
+            role,
+            avoid,
+        }
+    }
+
+    #[test]
+    fn classifies_functional_roles_and_avoids_hate_and_parasitic_tribal() {
+        let (r, av) = classify_role_and_avoid(Some(6), "", "Exile target creature.", 0);
+        assert_ne!(r & role::REMOVAL, 0);
+        assert!(!av);
+
+        let (r, av) = classify_role_and_avoid(
+            Some(5),
+            "",
+            "Islands don't untap during their controllers' untap steps.",
+            0,
+        );
+        assert_eq!(r & role::AURA, 0);
+        assert!(av);
+
+        let (r, av) = classify_role_and_avoid(Some(7), "", "Exile all multicolored permanents.", 0);
+        assert_ne!(r & role::WIPE, 0);
+        assert!(av);
+
+        let (r, av) = classify_role_and_avoid(Some(1), "Sliver", "All Slivers have haste.", 0);
+        assert!(av);
+        assert_eq!(r, 0);
+
+        let (r, av) = classify_role_and_avoid(Some(5), "Aura", "Enchant creature", 0);
+        assert_ne!(r & role::AURA, 0);
+        assert!(!av);
+
+        let (r, av) = classify_role_and_avoid(Some(0), "", "{T}: Add one mana of any color.", 5);
+        assert_ne!(r & role::FIXING_LAND, 0);
+        assert!(!av);
+    }
+
+    #[test]
+    fn pick_prefers_clean_role_matched_stand_in_over_lower_uuid_hate_or_wrong_role() {
+        let stock = Stock {
+            cands: vec![
+                // Lowest UUID: symmetrical hate enchantment at exact MV 3
+                cand("0001-hate", 5, 3, 0b10000, 0, true),
+                // Next lowest UUID: Aura enchantment at exact MV 3
+                cand("0002-aura", 5, 3, 0b10000, role::AURA, false),
+                // Clean non-Aura enchantment at MV 4
+                cand("0003-clean-ench", 5, 4, 0b10000, 0, false),
+                // Lowest UUID instant: 1MV pump (no role)
+                cand("0004-pump", 6, 1, 0b00001, 0, false),
+                // 2MV targeted removal instant
+                cand("0005-removal", 6, 2, 0b00001, role::REMOVAL, false),
+            ],
+            facts: BTreeMap::new(),
+        };
+        let used = BTreeSet::new();
+
+        // Non-Aura 3MV enchantment avoids hate (0001) and Aura (0002) -> picks 0003.
+        let want_ench = Facts {
+            primary: Some(5),
+            mana_value: 3,
+            identity: 0b10000,
+            role: 0,
+            avoid: false,
+        };
+        assert_eq!(
+            pick(&stock, want_ench, 0b10000, false, &used).map(|c| c.id.as_str()),
+            Some("0003-clean-ench")
+        );
+
+        // 1MV targeted removal prefers 2MV removal (0005) over 1MV pump (0004).
+        let want_rem = Facts {
+            primary: Some(6),
+            mana_value: 1,
+            identity: 0b00001,
+            role: role::REMOVAL,
+            avoid: false,
+        };
+        assert_eq!(
+            pick(&stock, want_rem, 0b00001, false, &used).map(|c| c.id.as_str()),
+            Some("0005-removal")
+        );
+    }
+
+    #[test]
+    fn pick_falls_back_to_avoid_candidate_when_no_clean_alternative_exists() {
+        let stock = Stock {
+            cands: vec![cand("0001-only-option", 1, 3, 0b00111, 0, true)],
+            facts: BTreeMap::new(),
+        };
+        let used = BTreeSet::new();
+        let want = Facts {
+            primary: Some(1),
+            mana_value: 3,
+            identity: 0b00111,
+            role: 0,
+            avoid: false,
+        };
+        assert_eq!(
+            pick(&stock, want, 0b00111, true, &used).map(|c| c.id.as_str()),
+            Some("0001-only-option")
+        );
+    }
 }
