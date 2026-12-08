@@ -215,6 +215,12 @@ pub struct Row {
     /// The morph or disguise cost's hybrid and Phyrexian symbols as `FLEX_PIP`
     /// legs, printed order (CR 107.4e, 602.2b; `Program::morph_flex`).
     pub morph_legs: Vec<spell::Leg>,
+    /// The plot cost's hybrid and Phyrexian symbols as `FLEX_PIP` legs
+    /// (CR 107.4e, 602.2b; `Program::plot_flex`).
+    pub plot_legs: Vec<spell::Leg>,
+    /// The suspend cost's hybrid and Phyrexian symbols as `FLEX_PIP` legs
+    /// (CR 107.4e, 602.2b; `Program::suspend_flex`).
+    pub suspend_legs: Vec<spell::Leg>,
     /// Its cost has `{X}` (CR 107.3).
     pub x: bool,
     /// Gift: the spell may promise a gift at 601.2b (CR 702.174a).

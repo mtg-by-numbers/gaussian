@@ -87,9 +87,7 @@ pub struct RealBook {
     triggers: bool,
     /// The static abilities (`Program::statics`, `Program::part`).
     statics: statics::Statics,
-    /// The Class level gates (`Program::has_class_levels`,
-    /// `Program::static_min_level`, `Program::trigger_min_level`,
-    /// `Program::ability_level_req`).
+    /// The Class level gates (`Program::has_class_levels` and its readers).
     class: class::Levels,
     /// The Saga chapter facts (`Program::has_sagas` and its readers).
     sagas: saga::Sagas,
@@ -99,8 +97,7 @@ pub struct RealBook {
     tokens: usize,
     /// Two-faced cards: their back-face rows, after the tokens ([`faces`]).
     dfc: faces::Faces,
-    /// Each row's layer-0 face, built once (a card's name id is its card
-    /// id, a token's by its name, [`tokens`]): `Program::face` is one copy.
+    /// Each row's layer-0 face, built once (`Program::face` is one copy).
     faces: Vec<Face>,
     /// Some row has two or more cost-free mana abilities (`Program::has_flex_mana`).
     flex: bool,
@@ -108,8 +105,7 @@ pub struct RealBook {
     flex_pips: bool,
     /// Some row has a "tapped for mana" trigger (`Program::has_mana_trigger`).
     mana_trigger: bool,
-    /// The keyword mechanics' program facts (`Program::has_landwalk`,
-    /// `Program::basic_land_subtypes`).
+    /// The keyword mechanics' program facts (`Program::has_landwalk`).
     mech: mech::Facts,
     /// How faces enter (`Program::has_entries`, `Program::entry`).
     enter: enter::Entries,
@@ -134,11 +130,9 @@ pub struct RealBook {
     rules: rule::Rules,
     /// Combat checks (`Program::has_combat_checks`, `Program::combat_checks`).
     combat: rule::Combat,
-    /// Player rules and can't be countered (`Program::has_player_rules`,
-    /// `Program::player_rules`, `Program::cant_be_countered`).
+    /// Player rules and can't be countered (`Program::player_rules`).
     players: rule::Players,
-    /// Replacement and prevention definitions (`Program::has_repl_defs`,
-    /// `Program::repl_defs`).
+    /// Replacement and prevention definitions (`Program::repl_defs`).
     replace: replace::Replaces,
     /// The loop fingerprint's tally caps (`Program::tally_clamp`).
     tally: gx_prog::spell::tally::Clamp,
@@ -470,6 +464,12 @@ impl Program for RealBook {
     }
     fn morph_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
         self.casting.morph(self.dfc.row_of(card, 0))
+    }
+    fn plot_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
+        self.casting.plot_flex(self.dfc.row_of(card, 0))
+    }
+    fn suspend_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
+        self.casting.suspend_flex(self.dfc.row_of(card, 0))
     }
     fn has_plot(&self) -> bool {
         self.casting.any_plot()

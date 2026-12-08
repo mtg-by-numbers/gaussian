@@ -48,10 +48,12 @@
 //!
 //! - Foretell (702.143a): the cost in [`Mech::foretell`] ([`foretell`]).
 //!
-//! - Plot (702.170a): the cost in [`Mech::plot`] ([`plot`]).
+//! - Plot (702.170a): the cost in [`Mech::plot`] ([`plot`]); its hybrid and
+//!   Phyrexian symbols ride in `Row::plot_legs` (`Program::plot_flex`).
 //!
 //! - Suspend (702.62a): the time counters and the cost in [`Mech::suspend`]
-//!   ([`suspend`]).
+//!   ([`suspend`]); its symbols ride in `Row::suspend_legs`
+//!   (`Program::suspend_flex`).
 //!
 //! Every other keyword is a bit ([`crate::layout::keyword_bit`]).
 //!

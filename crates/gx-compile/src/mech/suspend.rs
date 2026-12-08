@@ -7,8 +7,10 @@
 //! (`gx-core::control::special::suspend`), and the upkeep and last-counter
 //! triggers that function in exile (`gx-core::trigger::suspend`).
 //!
-//! Refused: `engine:flex pip in ability cost` (a hybrid or Phyrexian pip),
-//! `engine:suspend cost` (`{X}`), `engine:suspend count` (more than
+//! A hybrid or Phyrexian pip rides in `Row::suspend_legs` (CR 107.4e, 602.2b);
+//! more than eight refuse `engine:flex pip in ability cost`.
+//!
+//! Refused: `engine:suspend cost` (`{X}`), `engine:suspend count` (more than
 //! [`MAX`] time counters), `engine:suspend twice` (a second suspend on one
 //! face).
 
@@ -22,9 +24,6 @@ pub const MAX: u8 = 15;
 
 /// Compiles `Keyword::Suspend(n, m)` into `row` (CR 702.62a).
 pub(super) fn keyword(n: u8, m: &ManaCost, row: &mut Row) -> Result<(), Refusal> {
-    if !m.flex.is_empty() {
-        return Err("engine:flex pip in ability cost".into());
-    }
     if m.x > 0 {
         return Err("engine:suspend cost".into());
     }
@@ -40,6 +39,8 @@ pub(super) fn keyword(n: u8, m: &ManaCost, row: &mut Row) -> Result<(), Refusal>
     } else {
         n
     };
+    // CR 107.4e, 107.4f, 602.2b: each symbol is announced as an ability's.
+    row.suspend_legs = super::flex_legs(m)?;
     row.mech.suspend = Some((n, pips(m)));
     Ok(())
 }

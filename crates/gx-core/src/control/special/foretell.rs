@@ -137,5 +137,5 @@ pub(in crate::control) fn act<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         slot,
         incarnation: inc,
     };
-    super::push_cost_frame(cx, seat, src, COST_KEY_FORETELL)
+    super::push_cost_frame(cx, seat, src, (COST_KEY_FORETELL, &[]))
 }

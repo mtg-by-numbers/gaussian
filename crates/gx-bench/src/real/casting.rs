@@ -12,7 +12,7 @@
 
 use gx_compile::layout::Row;
 use gx_prog::casting::{Casting, flag};
-use gx_prog::spell::Pips;
+use gx_prog::spell::{Leg, Pips};
 
 /// The casting records of every card, by card id - 1.
 pub struct Castings {
@@ -25,6 +25,8 @@ pub struct Castings {
     /// Each card's morph, megamorph or disguise turn-up cost (CR 702.37e, 702.168a).
     /// and whether some card has one.
     morph: (Vec<Option<Pips>>, bool),
+    /// Each card's plot and suspend cost symbols as `FLEX_PIP` legs (CR 107.4e, 602.2b).
+    legs: [Vec<Vec<Leg>>; 2],
     by_card: Vec<Vec<Casting>>,
     /// The required additional mana cost of each card (`Spell::additional`).
     additional: Vec<Pips>,
@@ -64,6 +66,10 @@ impl Castings {
             foretell: (foretell.clone(), foretell.iter().any(Option::is_some)),
             plot: (plot.clone(), plot.iter().any(Option::is_some)),
             suspend: (suspend.clone(), suspend.iter().any(Option::is_some)),
+            legs: [
+                rows.iter().map(|r| r.plot_legs.clone()).collect(),
+                rows.iter().map(|r| r.suspend_legs.clone()).collect(),
+            ],
             by_card,
             additional,
             any,
@@ -102,6 +108,22 @@ impl Castings {
             .and_then(|k| self.plot.0.get(k))
             .copied()
             .flatten()
+    }
+
+    /// The plot cost symbols of card id `card` (`Program::plot_flex`).
+    pub fn plot_flex(&self, card: u16) -> &[Leg] {
+        self.flex_of(0, card)
+    }
+
+    /// The suspend cost symbols of card id `card` (`Program::suspend_flex`).
+    pub fn suspend_flex(&self, card: u16) -> &[Leg] {
+        self.flex_of(1, card)
+    }
+
+    fn flex_of(&self, which: usize, card: u16) -> &[Leg] {
+        let at = usize::from(card).checked_sub(1);
+        at.and_then(|k| self.legs.get(which)?.get(k))
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Whether some card has a morph or disguise cost (`Program::has_faces`).

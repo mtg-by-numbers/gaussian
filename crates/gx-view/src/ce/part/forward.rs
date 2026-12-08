@@ -226,6 +226,12 @@ macro_rules! forward_program {
         fn morph_flex(&$s, card: u16) -> &[gx_prog::spell::Leg] {
             $inner.morph_flex(card)
         }
+        fn plot_flex(&$s, card: u16) -> &[gx_prog::spell::Leg] {
+            $inner.plot_flex(card)
+        }
+        fn suspend_flex(&$s, card: u16) -> &[gx_prog::spell::Leg] {
+            $inner.suspend_flex(card)
+        }
         fn has_madness(&$s) -> bool {
             $inner.has_madness()
         }

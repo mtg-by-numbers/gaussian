@@ -239,6 +239,18 @@ fn turn_up_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (slot, cost, legs): (u16, Pips, &[Leg]),
     pot: &mut Option<Supply>,
 ) -> Result<bool, StepError> {
+    affordable_legs(cx, seat, (slot, cost, legs), pot)
+}
+
+/// [`affordable`] for a special action's cost with hybrid or Phyrexian
+/// symbols (`legs`: plot's, suspend's, a turn-up's): payable when some
+/// assignment of them pays (CR 107.4e, 602.2b, 118.3).
+fn affordable_legs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, cost, legs): (u16, Pips, &[Leg]),
+    pot: &mut Option<Supply>,
+) -> Result<bool, StepError> {
     if legs.is_empty() {
         return affordable(cx, seat, cost, pot);
     }
@@ -398,22 +410,23 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         incarnation: inc,
     };
     // CR 601.2b, 602.2b: a cost with symbols to announce starts at `ANNOUNCE`.
+    push_cost_frame(cx, seat, src, (key, legs))
+}
+
+/// [`push_cost_frame_at`] at stage `TOTAL`, or at `ANNOUNCE` when `legs` has
+/// hybrid or Phyrexian symbols to announce (CR 601.2b, 602.2b).
+fn push_cost_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    src: ObjRef,
+    (key, legs): (u16, &[Leg]),
+) -> Result<(), StepError> {
     let first = if legs.is_empty() {
         stage::TOTAL
     } else {
         stage::ANNOUNCE
     };
     push_cost_frame_at(cx, seat, src, (key, first))
-}
-
-/// [`push_cost_frame_at`] at stage `TOTAL`.
-fn push_cost_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    src: ObjRef,
-    key: u16,
-) -> Result<(), StepError> {
-    push_cost_frame_at(cx, seat, src, (key, stage::TOTAL))
 }
 
 /// Pushes the cost-only `Activate` frame of a special action on `src` for
