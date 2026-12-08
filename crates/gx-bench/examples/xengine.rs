@@ -8,8 +8,8 @@
 //!
 //! ```text
 //! xengine --seats 4 --decks DIR --games G --seed-list FILE \
-//!         --policy canon-heuristic --start-out start.jsonl \
-//!         --facts-out facts.tsv --trace gaussian.trace
+//!         --policy canon-heuristic [--deal shuffle|ordered] \
+//!         --start-out start.jsonl --facts-out facts.tsv --trace gaussian.trace
 //! xengine --seats 2 --decks DIR --games G --seed-list FILE --digest FILE
 //! xengine --seats 2 ... --policy canon-fixed --only FILE [--ops 25,50,75 [--ops-reps N]]
 //! xengine --self-check
@@ -28,6 +28,8 @@ mod canon_state;
 mod canon_view;
 #[path = "xengine/card_facts.rs"]
 mod card_facts;
+#[path = "xengine/deal.rs"]
+mod deal;
 #[path = "xengine/native.rs"]
 mod native;
 #[path = "xengine/out.rs"]
@@ -56,10 +58,11 @@ use gx_prog::format::FormatId;
 use gx_state::scratch::n4::Scratch;
 
 use canon_adapter::PayScript;
-use canon_adapter::{CanonKind, CanonRunCfg, Script, play_canon};
+use canon_adapter::{CanonKind, CanonRunCfg, Script, play_canon_with};
 use canon_state::SeatDeck;
 use canon_view::FactsTable;
-pub(crate) use native::{Kinds, NativeRunCfg, play_native_game};
+use deal::{DealMode, list_cards};
+pub(crate) use native::{Kinds, NativeRunCfg, play_native_game, play_native_game_with};
 use out::{RunLog, write_outputs};
 use self_check::{run_self_check, sha256_hex};
 
@@ -131,6 +134,7 @@ pub(crate) struct Args {
     pub lslog: Option<PathBuf>,
     pub policy: PolicyChoice,
     pub view: ViewMode,
+    pub deal: DealMode,
     pub check: bool,
     pub format: Option<&'static gx_prog::format::Format>,
     pub min_deck_size: Option<u16>,
@@ -186,6 +190,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
                 a.view = ViewMode::parse(&v)
                     .ok_or_else(|| format!("unknown --view {v}: expected masked or clairvoyant"))?;
             }
+            "deal" => a.deal = DealMode::parse(&val()?)?,
             "check" => a.check = true,
             "format" => a.format = Some(card_facts::parse_format(&val()?)?),
             "min-deck-size" => {
@@ -329,27 +334,6 @@ fn pool() -> Result<(Pool, Names), String> {
         Pool::load().map_err(missing)?,
         Names::load().map_err(missing)?,
     ))
-}
-
-/// `--list-cards`: every lowered card that compiles, with the facts a deck
-/// builder sorts by.
-fn list_cards() -> Result<(), String> {
-    let dir = gx_front::ogram::default_dir().ok_or(gx_front::ogram::ABSENT)?;
-    let rel = gx_front::ogram::Release::open(&dir).map_err(|e| format!("{e:?}"))?;
-    let all = gx_front::lower::cached(&rel).map_err(|e| format!("{e:?}"))?;
-    let st = gx_compile::filter::Subtypes::default();
-    let mut out = String::new();
-    for l in &all {
-        if let Ok(row) = gx_compile::layout::compile(&l.card, &st) {
-            let id = gx_compile::layout::identity_of(&[&l.card]);
-            out += &format!(
-                "{}\t{}\t{id}\t{}\t{}\n",
-                l.name, row.mana_value, row.types, row.supertypes
-            );
-        }
-    }
-    print!("{out}");
-    Ok(())
 }
 
 struct LoadedDeck {
@@ -650,10 +634,10 @@ fn run_one_game(
             if xe_ops::installed() {
                 // An unmeasured first play counts the game's canonical decisions.
                 xe_ops::set_stops(None);
-                let n = play_canon(g, d, x, book, &cfg, None)?.canon;
+                let n = play_canon_with(g, d, x, book, &cfg, a.deal, None)?.canon;
                 xe_ops::set_stops(Some(n));
             }
-            let r = play_canon(g, d, x, book, &cfg, out.kinds.as_deref_mut())?;
+            let r = play_canon_with(g, d, x, book, &cfg, a.deal, out.kinds.as_deref_mut())?;
             out.tot.turns += u64::from(r.turns);
             out.tot.decisions += u64::from(r.canon);
             out.tot.canon += u64::from(r.canon);
@@ -698,7 +682,7 @@ fn run_one_game(
                 view: a.view,
                 seats: seat_decks,
             };
-            let r = play_native_game(g, d, x, book, &cfg, out.kinds.as_deref_mut())?;
+            let r = play_native_game_with(g, d, x, book, &cfg, a.deal, out.kinds.as_deref_mut())?;
             out.tot.turns += u64::from(r.turns);
             out.tot.decisions += r.decisions;
             out.tot.native += r.decisions;
@@ -738,6 +722,10 @@ gx_alloc::install!();
 #[cfg(test)]
 #[path = "xengine/card_facts_tests.rs"]
 mod card_facts_tests;
+
+#[cfg(test)]
+#[path = "xengine/deal_tests.rs"]
+mod deal_tests;
 
 #[cfg(test)]
 mod tests {

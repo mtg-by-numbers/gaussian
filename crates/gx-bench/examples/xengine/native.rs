@@ -1,10 +1,7 @@
 //! Native `gx-policy` runner and decision-kind histogram for `xengine`.
 
 use gx_bench::transition::n4::{Dv, N, St};
-use gx_core::control::game::{self, Options, Setup};
-use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, commander, step,
-};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply};
 use gx_core::legal::operand::{Action, decode};
 use gx_core::legal::{self, class, class_of};
 use gx_encode::{FullView, Pending};
@@ -14,12 +11,12 @@ use gx_policy::{
 };
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
-use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 use crate::canon_state::{SeatDeck, snapshot_deal};
+use crate::deal::{DealMode, start_native_game};
 use crate::{MAX_DECISIONS, MAX_TURNS};
 
 const KIND_NAMES: [&str; 15] = [
@@ -190,44 +187,6 @@ fn list_native_codes<P: Program>(
     n
 }
 
-fn start_native<P: Program>(
-    g: &mut St,
-    d: &mut Dv,
-    x: &mut Scratch,
-    book: &P,
-    cfg: &NativeRunCfg<'_>,
-) -> Result<Outcome, String> {
-    *g = St::EMPTY;
-    *d = Dv::ZERO;
-    *x = Scratch::ZERO;
-    g.set_rng(&Xoshiro256::from_seed(cfg.seed));
-    let decks: Vec<&[u16]> = cfg.seats.iter().map(|s| s.main).collect();
-    let cmds: Vec<&[u16]> = cfg.seats.iter().map(|s| s.commanders).collect();
-    let has_cmd = cfg.seats.len() > 2 || cmds.iter().any(|c| !c.is_empty());
-    {
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, book, x);
-        let mut log = ();
-        let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(g, d, &mut log, &mut env);
-        let setup = Setup {
-            decks: &decks,
-            life: cfg.life as u32,
-            format: cfg.format,
-        };
-        let opts = Options { autopay: true };
-        let res = if has_cmd {
-            commander::start_with(&mut cx, &setup, &cmds, opts)
-        } else {
-            game::start_with(&mut cx, &setup, opts)
-        };
-        res.map_err(|e| format!("start: {e:?}"))?;
-    }
-    let mut src = StoreRng;
-    let mut env = Env::new(&mut src, book, x);
-    step::<NoJournal, (), St, StoreRng>(g, d, &mut (), &mut env)
-        .map_err(|e| format!("first step: {e:?}"))
-}
-
 fn choose_native<P: Program>(
     state: (&mut St, &mut Dv, &mut Scratch),
     book: &P,
@@ -262,6 +221,18 @@ pub fn play_native_game<P: Program>(
     x: &mut Scratch,
     book: &P,
     cfg: &NativeRunCfg<'_>,
+    kinds: Option<&mut Kinds>,
+) -> Result<NativeGameOut, String> {
+    play_native_game_with(g, d, x, book, cfg, DealMode::Shuffle, kinds)
+}
+
+pub fn play_native_game_with<P: Program>(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    book: &P,
+    cfg: &NativeRunCfg<'_>,
+    deal: DealMode,
     mut kinds: Option<&mut Kinds>,
 ) -> Result<NativeGameOut, String> {
     let base_pol =
@@ -274,7 +245,7 @@ pub fn play_native_game<P: Program>(
         })
         .collect();
     let mut ords = [0u32; N];
-    let mut o = start_native(g, d, x, book, cfg)?;
+    let mut o = start_native_game((g, d, x), book, cfg, deal)?;
     let (sg, _) = snapshot_deal(g, cfg.game_idx, cfg.seed, cfg.seats, cfg.life)?;
     let mut start_line = String::new();
     let _ = sg.write(&mut start_line);
