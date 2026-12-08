@@ -1,0 +1,41 @@
+# Populate needs a creature token you control to copy (CR 701.36b): the
+# only token leaves the battlefield while the populate spell is on the
+# stack, so nothing is left to copy and no token is created.
+scenario populate-with-no-creature-token-makes-nothing
+cites 701.36b
+source cr-rule 701.36b
+seats 2
+format duel
+tag token
+def "Grave Muster" sorcery cost {B} token 1 "Shambler Piece"
+def "Shambler Piece" token-kind Walker
+def "Rally the Dead" instant cost {B} populate
+
+[setup]
+card p1 hand "Grave Muster" as @muster
+card p1 hand "Rally the Dead" as @rally
+mana p1 {B}{B}
+await @walker "Shambler Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 cast @rally target @walker
+p1 op EXILE @walker
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 0 creature
+tokens p2 0 creature
+zone @rally graveyard

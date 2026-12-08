@@ -44,6 +44,9 @@ group! {
     EmblemInert,
     /// Populate copies nothing (CR 701.36a).
     PopulateNone,
+    /// Populate never checks for a creature token to copy: it makes a
+    /// blank token even when the seat controls none (CR 701.36b).
+    PopulateWithoutToken,
     /// A legendary token is not legendary, so the legend rule never sees
     /// it (CR 111.9).
     LegendaryTokenNameLost,
@@ -189,6 +192,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EmblemHasColour, &["114.3"]),
     (M::EmblemInert, &["114.4", "113.6p"]),
     (M::PopulateNone, &["701.36", "701.36a"]),
+    (M::PopulateWithoutToken, &["701.36b"]),
     (M::LegendaryTokenNameLost, &["111.9"]),
     (M::TurnedUpStaysDown, &["708.8"]),
     (M::LeavingStaysHidden, &["708.9"]),

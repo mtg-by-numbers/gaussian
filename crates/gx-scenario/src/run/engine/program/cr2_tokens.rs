@@ -160,6 +160,11 @@ pub(super) fn row(
             _ => {}
         }
     }
+    // CR 701.36b broken: no token to choose, yet a blank token is made.
+    if w.populate && mutation == Mutation::Cr2Tokens(M::PopulateWithoutToken) {
+        row.targets.clear();
+        row.ops = super::routine(Some("CREATE_TOKEN r1, #0, ctx.controller; RET"))?;
+    }
     // CR 701.36a: populate copies the creature it targets.
     if w.populate && mutation == Mutation::Cr2Tokens(M::PopulateNone) {
         row.ops = super::routine(Some("RET"))?;
