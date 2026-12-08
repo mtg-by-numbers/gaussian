@@ -1181,7 +1181,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_SEAT` | 0x33 | `dst` | `filter` | `obj` chooser | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
 | `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
-| `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | - | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
+| `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | `obj` seat whose hand | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
 | `CHOOSE_OBJS` | 0x37 | `dst` seat mask | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL`, `SEAT_STATUS`, `COUNTERS`, `SEAT_COUNTERS` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `MODE` | 0x3A | `dst` | - | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `CHOOSE_HAND` | 0x3B | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | new |
@@ -1707,7 +1707,7 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.6 | counter | `COUNTER` |
 | 701.7 | create a token | `CREATE_TOKEN` |
 | 701.8 | destroy | `DESTROY` |
-| 701.9 | discard | `DISCARD seat, n, #0` for a player (the discarding player picks `min(n, hand)` cards through a `HAND` `Choose` frame, or the whole hand goes with no choice); `DISCARD o, #0, #0` for one card; at random through `CHOOSE_RANDOM` (not built) |
+| 701.9 | discard | `DISCARD seat, n, #0` for a player (the discarding player picks `min(n, hand)` cards through a `HAND` `Choose` frame, or the whole hand goes with no choice); `DISCARD o, #0, #0` for one card; at random through `CHOOSE_RANDOM` (the pick is built, one `Chance` row from the seeded generator; the discard at random is not) |
 | 701.10, 701.11 | double, triple | `GET`, `MUL`, then the op of the quantity |
 | 701.12 | exchange | `EXCHANGE_CONTROL`, `EXCHANGE_LIFE`; zones as `MOVE` pairs in one event batch |
 | 701.13 | exile | `EXILE` |

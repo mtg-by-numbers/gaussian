@@ -96,6 +96,9 @@ group! {
     /// no (naming no card) before the pick list, instead of posing the one
     /// "up to one" pick list alone (wrong, CR 608.2d).
     MaySetAsksYesNo,
+    /// A created combat-damage prevention shield drops its combat qualifier,
+    /// so noncombat damage is prevented too (wrong, CR 615.1, 510.2).
+    CreatedShieldDropsCombatOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -254,6 +257,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
             "a-real-may-put-from-hand-with-no-candidate-asks-nothing",
         ],
     ),
+    (
+        M::CreatedShieldDropsCombatOnly,
+        &["615.1"],
+        &["a-real-spell-prevents-all-combat-damage-this-turn"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -286,6 +294,10 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     ),
     (M::ChosenLibraryNoOrder, "gx-compile::routine::put_from_hand"),
     (M::MaySetAsksYesNo, "gx-compile::routine::flow"),
+    (
+        M::CreatedShieldDropsCombatOnly,
+        "gx-front::lower::lanes::m1_t8",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -318,5 +330,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::DamageMultiplyRecipientsRestricted => "damage-multiply-recipients-restricted",
         M::ChosenLibraryNoOrder => "chosen-library-no-order",
         M::MaySetAsksYesNo => "may-set-yes-no",
+        M::CreatedShieldDropsCombatOnly => "created-shield-drops-combat-only",
     }
 }

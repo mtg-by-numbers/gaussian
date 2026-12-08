@@ -10,8 +10,8 @@ gx_alloc::install!();
 
 use gx_front::census::Schema;
 use gx_front::ir::effect::Effect;
-use gx_front::ir::filter::{ObjRef, ObjSet};
-use gx_front::ir::shield::PreventToObject;
+use gx_front::ir::filter::{Filter, ObjRef, ObjSet};
+use gx_front::ir::shield::{CreatedShield, PreventToObject};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability};
 use gx_front::ogram;
@@ -41,25 +41,35 @@ fn replacements(card: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// Runs `each` over the faces whose Oracle id starts with `prefix`; false with
-/// no release.
-fn visit(prefix: &str, mut each: impl FnMut(&Schema, &ogram::FaceRec)) -> bool {
+/// Runs `each` over the faces whose Oracle id starts with one of `prefixes`;
+/// false with no release. One pass over the release for all prefixes.
+fn visit_many(prefixes: &[&str], mut each: impl FnMut(&str, &Schema, &ogram::FaceRec)) -> bool {
     let Some(dir) = ogram::default_dir() else {
         println!("created_replacements: SKIP: {}", ogram::ABSENT);
         return false;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema types");
-    let mut seen = 0;
+    let mut seen = vec![0usize; prefixes.len()];
     rel.faces(|f, _| {
-        if f.oracle_id.starts_with(prefix) {
-            seen += 1;
-            each(&schema, f);
+        for (i, prefix) in prefixes.iter().enumerate() {
+            if f.oracle_id.starts_with(prefix) {
+                seen[i] += 1;
+                each(prefix, &schema, f);
+            }
         }
     })
     .expect("faces read");
-    assert!(seen > 0, "{prefix} is in the release");
+    for (prefix, count) in prefixes.iter().zip(seen) {
+        assert!(count > 0, "{prefix} is in the release");
+    }
     true
+}
+
+/// Runs `each` over the faces whose Oracle id starts with `prefix`; false with
+/// no release.
+fn visit(prefix: &str, mut each: impl FnMut(&Schema, &ogram::FaceRec)) -> bool {
+    visit_many(&[prefix], |_, schema, f| each(schema, f))
 }
 
 /// The object the replacement names: the spell's first target.
@@ -111,6 +121,37 @@ fn the_prevention_spell_lowers() {
             }))
         );
     });
+}
+
+/// CR 615.1, 615.3, 510.2: "prevent all combat damage that would be dealt this
+/// turn" (`source_kind: Any`, `sources: Any`, `recipients: Any`) lowers whole
+/// on the release's spells.
+#[test]
+fn all_combat_damage_spells_lower() {
+    let want = Effect::CreateShield(Box::new(CreatedShield {
+        sources: Filter::Any,
+        combat_only: true,
+        gain_prevented: false,
+    }));
+    visit_many(
+        &["27e9db49", "932708ae", "98423a34", "cbf743a5"],
+        |id, schema, f| {
+            let ops = replacements(&f.card);
+            let [op] = ops.as_slice() else {
+                panic!("{id}: one replacement");
+            };
+            assert_eq!(ability::effect(op).expect("lowers"), want, "{id}");
+            let l = lower::judge(schema, f).unwrap_or_else(|r| panic!("{id}: {r:?}"));
+            let Some(Ability::Spell(body)) = l.card.abilities.first() else {
+                panic!("{id}: a spell");
+            };
+            assert_eq!(
+                body.effects.as_slice(),
+                core::slice::from_ref(&want),
+                "{id}"
+            );
+        },
+    );
 }
 
 const TARGET: &str =
