@@ -19,11 +19,24 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::ColourSetKeepsOld,
-    &["202.2f"],
-    &["a-new-colour-replaces-the-old"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ColourSetKeepsOld,
+        &["202.2f"],
+        &[
+            "a-new-colour-replaces-the-old",
+            "a-real-spell-sets-the-colour-of-a-spell-or-permanent",
+        ],
+    ),
+    (
+        M::ColourSetKeepsOld,
+        &["613.1e"],
+        &[
+            "a-real-spell-sets-the-colour-of-a-spell-or-permanent",
+            "a-copy-of-an-either-zone-spell-may-switch-target-kind",
+        ],
+    ),
+];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[(M::ColourSetKeepsOld, "gx-view::chars")];

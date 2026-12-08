@@ -57,6 +57,8 @@ pub enum TargetKind {
     Permanent,
     /// A spell or ability on the stack (CR 115.1a).
     Spell,
+    /// A spell on the stack or a permanent on the battlefield (CR 115.1, 707.10c).
+    SpellOrPermanent,
     /// A player, or a creature, planeswalker or battle permanent (CR 115.4).
     Any,
     /// A player or a planeswalker permanent.

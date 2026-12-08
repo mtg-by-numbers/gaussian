@@ -252,6 +252,13 @@ compare. Three readings of the design above:
   names only an opponent of the controller; it is `Target::OPPONENTS`, bit 15 of the
   spec's `types` (the signature's spare card-type bit, read by no spec), which
   `target::legal` and the candidate listing test and the card-type test ignores.
+- **Either-zone object** (`TargetKind::Either(Zone, Zone)`, "target spell or
+  permanent"; CR 115.1, 601.2c, 707.10c): an object in either of two zones
+  (`zones = 1 << zone_code(a) | 1 << zone_code(b)`), filtered as usual
+  (`AnyOf(Spell, Permanent)` for a spell or permanent). Lowered by
+  `gx-front::lower::lanes::m1p_implied` from a `ModeMechanism::Implied` spell
+  whose options each target one object in different zones and apply the same
+  colour-setting change to that target.
 
 - **Event group** (`ObjSet::EventGroup`, `Filter::EVENT_GROUP`, `atom::EVENT_GROUP`;
   CR 603.2, 603.2c, 603.10a): valid in a triggered ability whose event names an

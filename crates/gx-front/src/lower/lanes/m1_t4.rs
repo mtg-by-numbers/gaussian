@@ -304,7 +304,8 @@ pub fn mark(ts: &mut [gx_ir::effect::Target], places: &[Option<u8>]) -> Result<(
             ) {
                 return Err(shape("up to target"));
             }
-            t.kind = TargetKind::UpTo(super::super::gift::base(t.kind), *p);
+            let b = super::super::gift::base(t.kind).ok_or_else(|| shape("up to target"))?;
+            t.kind = TargetKind::UpTo(b, *p);
         }
     }
     Ok(())

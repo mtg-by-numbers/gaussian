@@ -52,7 +52,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/4";
+pub const VERSION: &str = "modal/5";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -122,6 +122,9 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     };
     if min < 1 || min > max || (!allow_pick && (min != 1 || max != 1)) {
         return Err(shape("modes count"));
+    }
+    if let Some(body) = lanes::m1p_implied::lower(x, modes, min, max, allow_pick) {
+        return body;
     }
     let announced = modes
         .get("mechanism")

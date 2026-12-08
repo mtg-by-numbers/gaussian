@@ -1,0 +1,79 @@
+# Real colour-setting instant targeting a spell or permanent (CR 613.1e,
+# 202.2f, 400.7a, 702.16b, 608.2b): replaces a permanent's colour, makes a
+# spell fizzle against protection from white, and carries from a creature
+# spell to the permanent (400.7a) until it moves to a graveyard (400.7).
+scenario a-real-spell-sets-the-colour-of-a-spell-or-permanent
+cites 613.1e 202.2f 400.7a 702.16b
+source cr-rule 613.1e
+seats 2
+format duel
+tag colour layer stack oracle
+def "White Tint" oracle 3773001a-8868-49ec-a406-298cf72359c2
+def "Ash Knight" oracle 3cc99034-6eaf-4e45-9bff-57b74847343e
+def "Ember Imp" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Ember Imp" as @imp
+card p2 battlefield "Ash Knight" as @knight
+card p1 hand "White Tint" as @tint1
+card p1 hand "White Tint" as @tint2
+card p1 hand "White Tint" as @tint3
+card p1 hand "Red Bolt" as @bolt
+card p1 hand "Ember Imp" as @spell_imp
+mana p1 {W}{W}{W}{R}{R}
+card p1 library "Ember Imp" x 5
+card p2 library "Ember Imp" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colour @imp R
+
+[actions]
+p1 cast @tint1 target @imp
+p1 pass
+p2 pass
+[expect]
+zone @tint1 graveyard
+colour @imp W
+
+[actions]
+p1 cast @bolt target @knight
+p1 cast @tint2 target @bolt
+p1 pass
+p2 pass
+[expect]
+zone @tint2 graveyard
+zone @bolt stack
+colour @bolt W
+
+[actions]
+p1 pass
+p2 pass
+[expect]
+zone @bolt graveyard
+zone @knight battlefield
+
+[actions]
+p1 cast @spell_imp
+p1 cast @tint3 target @spell_imp
+p1 pass
+p2 pass
+[expect]
+zone @tint3 graveyard
+zone @spell_imp stack
+colour @spell_imp W
+
+[actions]
+p1 pass
+p2 pass
+[expect]
+zone @spell_imp battlefield
+colour @spell_imp W
+
+[actions]
+p1 op MOVE @spell_imp graveyard
+[expect]
+zone @spell_imp graveyard
+colour @spell_imp R

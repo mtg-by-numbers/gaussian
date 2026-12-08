@@ -123,8 +123,9 @@ fn targets(promised: &[Target], unpromised: &[Target]) -> Result<Vec<Target>, Re
     let mut out = Vec::with_capacity(promised.len());
     out.extend_from_slice(unpromised);
     for t in &promised[unpromised.len()..] {
+        let b = base(t.kind).ok_or_else(|| shape("gift targets"))?;
         out.push(Target {
-            kind: TargetKind::GiftOnly(base(t.kind)),
+            kind: TargetKind::GiftOnly(b),
             ..t.clone()
         });
     }
@@ -132,12 +133,13 @@ fn targets(promised: &[Target], unpromised: &[Target]) -> Result<Vec<Target>, Re
 }
 
 /// The plain target kind of a target (CR 115.1).
-pub(super) fn base(k: TargetKind) -> TargetBase {
+pub(super) fn base(k: TargetKind) -> Option<TargetBase> {
     match k {
-        TargetKind::Player => TargetBase::Player,
-        TargetKind::Object(z) => TargetBase::Object(z),
-        TargetKind::Any => TargetBase::Any,
+        TargetKind::Player => Some(TargetBase::Player),
+        TargetKind::Object(z) => Some(TargetBase::Object(z)),
+        TargetKind::Any => Some(TargetBase::Any),
         // The parser never nests a conditional target; keep its base.
-        TargetKind::GiftOnly(b) | TargetKind::KickedOnly(b) | TargetKind::UpTo(b, _) => b,
+        TargetKind::GiftOnly(b) | TargetKind::KickedOnly(b) | TargetKind::UpTo(b, _) => Some(b),
+        TargetKind::Either(..) => None,
     }
 }

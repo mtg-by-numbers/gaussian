@@ -368,3 +368,62 @@ fn a_dependency_decided_outside_the_dirty_slot_still_orders_the_pair() {
     );
     assert!(x.rebuilt_same());
 }
+
+/// CR 105.3, 613.1e, 400.7a, 400.7: a layer-5 `CeRecord` scoped to a spell on
+/// the stack sets its colours, carries to the permanent when it resolves onto
+/// the battlefield (400.7a), and ends when that permanent moves to a graveyard
+/// (400.7); each incremental pull matches a rebuild with zero allocations.
+#[test]
+fn layer_five_record_applies_on_stack_carries_to_battlefield_and_ends_in_graveyard() {
+    use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
+    use gx_state::store::d06_layers::CeRecord;
+    let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let mut x = Game::new();
+    x.g.header.seat_fields[0] = N as u8;
+    let spell = x.em(
+        Event::zone_move(0, 0, pack_dest(zone::stack(N), Pos::Top), Cause::Create).with_b(1),
+        &[],
+    );
+    x.pull();
+    assert_eq!(x.colours(0) & 0x1f, RED);
+    let mut rec = CeRecord {
+        src: spell,
+        scope: spell,
+        routine: 7,
+        layer: layer::L5,
+        dur_kind: dur::INDEFINITE,
+        ..CeRecord::ZERO
+    };
+    rec.set_controller(0);
+    rec.set_flags(ce_flag::LOCKED);
+    let mut payload = [0u16; RECORD_WORDS];
+    assert!(record_to_words(&rec, &mut payload));
+    x.em(Event::new(EventKind::CeAdd, 0).with_c(0), &payload);
+    x.pull();
+    assert_eq!(x.colours(0) & 0x1f, WHITE);
+    assert!(x.rebuilt_same());
+    let perm = x.em(
+        Event::zone_move(
+            0,
+            spell,
+            pack_dest(zone::battlefield(N), Pos::Bottom),
+            Cause::Resolve,
+        ),
+        &[],
+    );
+    x.pull();
+    assert_eq!(x.colours(0) & 0x1f, WHITE);
+    assert!(x.rebuilt_same());
+    x.em(
+        Event::zone_move(
+            0,
+            perm,
+            pack_dest(zone::graveyard(0), Pos::Top),
+            Cause::Destroy,
+        ),
+        &[],
+    );
+    x.pull();
+    assert_eq!(x.colours(0) & 0x1f, RED);
+    assert!(x.rebuilt_same());
+}

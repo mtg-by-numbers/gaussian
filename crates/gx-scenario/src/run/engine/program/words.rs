@@ -439,15 +439,34 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
         TargetKind::PlayerOrPlaneswalker => (bf, PLANESWALKER, true),
         // A spell or ability on the stack (CR 115.1a).
         TargetKind::Spell => (zone_bit::STACK, 0, false),
+        // A spell on the stack or a permanent on the battlefield (CR 115.1, 707.10c).
+        TargetKind::SpellOrPermanent => (zone_bit::STACK | bf, 0, false),
         // A card in its owner's graveyard: `where` words name its owner, type
         // and the rest (CR 400.1, 404.1).
         TargetKind::GraveyardCard => (zone_bit::GRAVEYARD, 0, false),
     };
+    let mut filter = Filter::ANY;
+    if k == TargetKind::SpellOrPermanent {
+        let spell = 1u128 << (sig::STATUS + gx_prog::filter::status::SPELL);
+        let perm = 1u128 << (sig::STATUS + gx_prog::filter::status::PERMANENT);
+        filter.n = 2;
+        filter.clauses[0] = Clause {
+            mask: spell,
+            want: spell,
+            ..Clause::default()
+        };
+        filter.clauses[1] = Clause {
+            mask: perm,
+            want: perm,
+            ..Clause::default()
+        };
+        filter = filter.with_reads();
+    }
     Target {
         zones,
         types,
         players,
-        filter: Filter::ANY,
+        filter,
         gift_only: false,
         kicked_only: false,
     }
