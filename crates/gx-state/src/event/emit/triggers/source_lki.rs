@@ -61,6 +61,11 @@ impl<B: MarkOps> Regions<'_, B> {
             self.spills_counters(&mut spills, slot.stack_source)?;
         }
         self.spills_save(&mut spills, Some((row, fresh)), facts, ev.batch)?;
+        self.patch_hold_save(
+            lki::lki_img_patch_fresh(fresh, &img),
+            K::SourceLki,
+            ev.batch,
+        )?;
         self.lki_save(row, fresh, ev.batch)?;
         self.save_slot(si, slot_at::CAST_FLAGS, 2, ev.batch)?;
         // Then write.

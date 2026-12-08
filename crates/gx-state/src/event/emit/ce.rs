@@ -282,7 +282,9 @@ impl<B: MarkOps> Regions<'_, B> {
         // lost count would skip a needed end, so it never saturates.
         let clock = dur::is_clock(rec.dur_kind);
         let live = self.ce_count(clock).checked_add(1).ok_or(bad)?;
+        let patch = patch::ce_patch(&rec);
         // Journal, then write (a failed emit changes nothing).
+        self.patch_hold_save(patch, K::CeAdd, ev.batch)?;
         self.save_ce(k, ev.batch)?;
         self.save_ce_word(CE_FREE_TARGET, k / 32, ev.batch)?;
         self.save_header(live_at(clock), 2, ev.batch)?;
@@ -319,6 +321,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         set_bit(self.ce_free, k, false);
         self.set_ce_count(clock, live);
+        self.patch_hold_put(patch);
         Ok((ObjRef::NONE, self.touched_src(src)))
     }
 
@@ -379,6 +382,8 @@ impl<B: MarkOps> Regions<'_, B> {
             .checked_sub(1)
             .ok_or(EmitError::BadOperand(K::CeEnd))?;
         let words = self.set_words();
+        let patch = patch::ce_patch(&rec);
+        self.patch_drop_save(patch, K::CeEnd, ev.batch)?;
         self.save_ce(k, ev.batch)?;
         self.save_ce_word(CE_FREE_TARGET, k / 32, ev.batch)?;
         self.save_header(live_at(clock), 2, ev.batch)?;
@@ -397,6 +402,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         set_bit(self.ce_free, k, true);
         self.set_ce_count(clock, live);
+        self.patch_drop_put(patch);
         Ok((ObjRef::NONE, self.touched_src(rec.src)))
     }
 }

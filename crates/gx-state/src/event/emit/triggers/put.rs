@@ -99,6 +99,13 @@ impl<B: MarkOps> Regions<'_, B> {
         let two = p.source_lki != p.subject_lki;
         let n = if two { 1 } else { 2 };
         if held.is_none() && group_plan.is_none() {
+            let p0 = self.lki_patch_drop(p.subject_lki, n);
+            let p1 = if two {
+                self.lki_patch_drop(p.source_lki, 1)
+            } else {
+                0
+            };
+            self.patch_drops_save(&[p0, p1], K::TriggerPut, ev.batch)?;
             self.lki_release_save(p.subject_lki, n, ev.batch)?;
             if two {
                 self.lki_release_save(p.source_lki, 1, ev.batch)?;

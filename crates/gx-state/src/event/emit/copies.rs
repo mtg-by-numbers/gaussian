@@ -95,7 +95,7 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             None => None,
         };
-        self.copy_lki_save(&lki, ev.batch)?;
+        self.copy_lki_save(&lki, o.base, ev.batch)?;
         let r = self
             .parts()
             .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
@@ -114,7 +114,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 *w = triggers::encode_group(stack_word::at(at, n), has_lki);
             }
         }
-        self.copy_lki_put(&lki);
+        self.copy_lki_put(&lki, o.base);
         self.facts_copy_put(si, facts);
         let ctl = self.copy_controller(src, s as u8);
         let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
@@ -213,16 +213,25 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(deltas)
     }
 
-    /// Journals the rows [`Self::copy_lki_deltas`] found, before any write.
-    fn copy_lki_save(&mut self, deltas: &triggers::LkiDeltas, ev: u16) -> Result<(), EmitError> {
+    /// Journals the rows [`Self::copy_lki_deltas`] found and the copied
+    /// `base`'s patch, before any write.
+    fn copy_lki_save(
+        &mut self,
+        deltas: &triggers::LkiDeltas,
+        base: u32,
+        ev: u16,
+    ) -> Result<(), EmitError> {
+        self.patch_hold_save(patch::copy_val::patch(base), K::CopyStack, ev)?;
         for &(row, _) in deltas.slice() {
             self.lki_save(usize::from(row), false, ev)?;
         }
         Ok(())
     }
 
-    /// The write half of [`Self::copy_lki_save`]: raises each row's `refs`.
-    fn copy_lki_put(&mut self, deltas: &triggers::LkiDeltas) {
+    /// The write half of [`Self::copy_lki_save`]: raises each row's `refs`
+    /// and the copied `base`'s patch's.
+    fn copy_lki_put(&mut self, deltas: &triggers::LkiDeltas, base: u32) {
+        self.patch_hold_put(patch::copy_val::patch(base));
         let mut spills = triggers::Spills::EMPTY;
         for &(row, n) in deltas.slice() {
             self.lki_hold(
