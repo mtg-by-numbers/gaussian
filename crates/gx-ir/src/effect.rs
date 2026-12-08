@@ -51,6 +51,10 @@ pub enum TargetKind {
     /// The `u8` is its place in the word, 0 for the first: a later place is
     /// a new target of the same word, never the same object again.
     UpTo(TargetBase, u8),
+    /// An object in either of two zones (CR 115.1, 601.2c, 707.10c): "target
+    /// spell or permanent", one target whose legal set is the union of both
+    /// zones rather than a mode announced first.
+    Either(Zone, Zone),
 }
 
 /// Which players a target that may name a player may name (CR 102.2, 115.1c).

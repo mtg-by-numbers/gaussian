@@ -56,6 +56,13 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
                 ..spell::Target::plain(1 << zone_code(z), types, false)
             }
         }
+        TargetKind::Either(a, b) => {
+            let (types, rem) = filter::peel_types(&t.filter);
+            spell::Target {
+                filter: filter::compile_with(&rem, site, st, filter::fills::TARGET)?,
+                ..spell::Target::plain(1 << zone_code(a) | 1 << zone_code(b), types, false)
+            }
+        }
         TargetKind::GiftOnly(_) | TargetKind::KickedOnly(_) | TargetKind::UpTo(..) => {
             unreachable!("unwrapped above")
         }

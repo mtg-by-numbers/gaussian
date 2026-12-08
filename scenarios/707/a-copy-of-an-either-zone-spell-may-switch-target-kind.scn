@@ -1,0 +1,55 @@
+# Copying an either-zone spell lets the copy switch target kind (CR 707.10c,
+# 115.1, 613.1e): originally targeting a spell, the copy retargets a permanent.
+scenario a-copy-of-an-either-zone-spell-may-switch-target-kind
+cites 707.10c 613.1e
+source cr-rule 707.10c
+seats 2
+format duel
+tag copy stack choose colour
+def "White Tint" instant cost {W} target spell-or-permanent colour-set W target eot
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+def "Ember Imp" creature 2/2 colour R cost {R}
+
+[setup]
+card p1 battlefield "Ember Imp" as @perm
+card p1 hand "Ember Imp" as @cspell
+card p1 hand "White Tint" as @tint
+card p1 hand "Echo Rite" as @echo
+mana p1 {R}{W}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cspell
+p1 cast @tint target @cspell
+p1 cast @echo target @tint
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+offered choose @perm
+offered choose @cspell
+
+[actions]
+p1 choose target @perm
+[expect]
+zone @echo graveyard
+zone @tint stack
+colour @perm R
+
+[actions]
+p1 pass
+p2 pass
+[expect]
+colour @perm W
+colour @cspell R
+zone @tint stack
+
+[actions]
+p1 pass
+p2 pass
+[expect]
+zone @tint graveyard
+colour @cspell W

@@ -20,11 +20,12 @@ pub(in crate::dsl) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Prob
         "player-or-planeswalker" => TargetKind::PlayerOrPlaneswalker,
         "graveyard-card" => TargetKind::GraveyardCard,
         "spell" => TargetKind::Spell,
+        "spell-or-permanent" => TargetKind::SpellOrPermanent,
         t => {
             return err(
                 line,
                 format!(
-                    "target {t:?}: player, opponent, creature, permanent, any, player-or-planeswalker, graveyard-card or spell"
+                    "target {t:?}: player, opponent, creature, permanent, any, player-or-planeswalker, graveyard-card, spell or spell-or-permanent"
                 ),
             );
         }

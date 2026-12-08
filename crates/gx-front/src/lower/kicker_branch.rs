@@ -170,8 +170,9 @@ fn targets(paid: &[Target], unpaid: &[Target]) -> Result<Vec<Target>, Refusal> {
     }
     let mut out = unpaid.to_vec();
     for t in &paid[unpaid.len()..] {
+        let b = base(t.kind).ok_or_else(|| shape("kicker branch targets"))?;
         out.push(Target {
-            kind: TargetKind::KickedOnly(base(t.kind)),
+            kind: TargetKind::KickedOnly(b),
             ..t.clone()
         });
     }

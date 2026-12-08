@@ -161,6 +161,20 @@ impl Program for OracleBook {
         }
     }
 
+    fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        let mut p = self.book.part(routine, part)?;
+        if self.mutation == Mutation::Cr2Layers(mutant::cr2_layers::M::ColoursDropped)
+            && matches!(
+                p.op,
+                gx_view::ce::part::Op::SetColors | gx_view::ce::part::Op::AddColors
+            )
+        {
+            p.op = gx_view::ce::part::Op::AddColors;
+            p.arg = 0;
+        }
+        Some(p)
+    }
+
     fn has_mana_spent(&self) -> bool {
         self.mana_spent
     }
@@ -176,7 +190,6 @@ impl Program for OracleBook {
         fn has_aftermath(&self) -> bool;
         fn tally_clamp(&self) -> &Clamp;
         fn has_faces(&self) -> bool;
-        fn part(&self, routine: u16, part: u8) -> Option<Part>;
         fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>>;
         fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_triggers(&self) -> bool;
