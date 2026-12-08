@@ -1,4 +1,4 @@
-//! `gx-core::control::cast::delve`: delve payment options in the mana window
+//! `gx-core::control::cast::delve`: delve payment in the mana window
 //! (CR 702.66a, 702.66b, 601.2h).
 //!
 //! A face with a [`gx_prog::casting::flag::DELVE`] casting record lets its
@@ -6,7 +6,17 @@
 //! (`{1}` per card exiled). It does not change the spell's mana value or pay
 //! coloured or `{C}` pips.
 //!
-//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#payment-order-6012h).
+//! The window lists one action, [`OPEN`], while the locked plan has a generic
+//! pip left and the caster's graveyard holds a card. Answering it poses one
+//! pick list: an `OBJECT` `Choose` frame ([`kind::GRAVE_ZONE`]) above the
+//! `Cast` frame whose candidates are the caster's graveyard cards (never a
+//! token or a copy, CR 111.7, nor a card a `CANT` exile replacement keeps),
+//! `0` to the generic part's picks, then `DONE` (`choose/object.rs`). When it
+//! closes, every picked card is exiled in one batch and each pays one generic
+//! ([`paid`]); the window is posed again. No choice is posed per card.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#payment-order-6012h),
+//! [04-control-stack.md](../../../../../docs/hld/04-control-stack.md) ("Decisions").
 
 use gx_prog::spell::GENERIC;
 use gx_state::event::{Event, EventKind};
@@ -18,37 +28,15 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program, ViewId};
 use gx_view::repl_index;
 
+use super::super::choose::{self, kind};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{PLAN, SlotWalk, convoke};
-use crate::act::Acted;
-use crate::legal::{Sink, class, class_of, code};
+use crate::legal::{Sink, arg_of, class, class_of, code};
 
-/// Bit 19 distinguishes a delve `CHOOSE` operand from a convoke/improvise one
-/// (bits `0..=18`), keeping `convoke::list` followed by `delve::list` strictly
-/// ascending in canonical order while [`convoke::decode`] still extracts
-/// `(slot, GENERIC)`.
-pub const BIT: u32 = 1 << 19;
-
-/// Encodes `slot` as the 24-bit operand of a `CHOOSE` delve action (ascending
-/// by slot, paying `GENERIC`).
-pub const fn encode(slot: u16) -> u32 {
-    BIT | ((slot as u32) << 3) | (GENERIC as u32)
-}
-
-/// Whether `action` (full action code or 24-bit operand) carries the delve bit.
-pub const fn is_code(action: u32) -> bool {
-    action & BIT != 0
-}
-
-/// Decodes a delve action operand (or full action code) into `slot`, or `None`
-/// if malformed.
-pub const fn decode(x: u32) -> Option<u16> {
-    let arg = x & 0x00ff_ffff;
-    if arg & BIT == 0 || arg >> 20 != 0 || (arg & 7) != GENERIC as u32 {
-        return None;
-    }
-    Some(((arg & !BIT) >> 3) as u16)
-}
+/// The window's one delve action, `CHOOSE | OPEN`: the largest operand, so
+/// it sorts after every convoke/improvise action (CR 702.66a). Read as a
+/// tap-pay operand it names no slot (`0xFFFF`) and the generic pip.
+pub const OPEN: u32 = 0x00ff_ffff;
 
 /// Whether `(card, face)` has an active `DELVE` casting record.
 #[inline]
@@ -125,7 +113,7 @@ fn visit_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     skip: Option<u16>,
-    mut f: impl FnMut(u16) -> bool,
+    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16) -> Result<bool, StepError>,
 ) -> Result<(), StepError> {
     let check_exile = pull_zone_repl(cx)?;
     if check_exile {
@@ -151,47 +139,35 @@ fn visit_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if check_exile && exile_prohibited(cx, slot) {
             continue;
         }
-        if !f(slot) {
+        if !f(cx, slot)? {
             break;
         }
     }
     Ok(())
 }
 
-/// Whether the payment window has at least one legal delve action for `seat`
-/// on frame `f` (CR 702.66a).
+/// Whether the window offers [`OPEN`] on frame `f`: a delve face, a generic
+/// pip left in the locked plan, and a card in `seat`'s graveyard. No per-card
+/// test: the pick list marks its candidates when it is posed (CR 702.66a).
 #[inline]
 pub(crate) fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
 ) -> Result<bool, StepError> {
-    if delve_face(cx, f).is_none() {
+    if !cx.env.has_casting || delve_face(cx, f).is_none() {
         return Ok(false);
     }
-    any_slow(cx, f, seat)
-}
-
-#[cold]
-#[inline(never)]
-fn any_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-) -> Result<bool, StepError> {
     if cx.read(f.at as usize + PLAN, 8).to_le_bytes()[GENERIC] == 0 {
         return Ok(false);
     }
-    let mut found = false;
-    visit_yard(cx, seat, None, |_| {
-        found = true;
-        false
-    })?;
-    Ok(found)
+    let r = cx.g.regions();
+    let gy = zone::graveyard(usize::from(seat));
+    Ok(!zone::segment(r.order, r.zones, r.index, gy).is_empty())
 }
 
-/// Appends `seat`'s legal delve actions for frame `f` to `sink`, ascending by
-/// slot (CR 702.66a).
+/// Appends the window's [`OPEN`] action for `seat` on frame `f` to `sink`
+/// when [`any`] holds (CR 702.66a).
 #[inline]
 pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -199,88 +175,69 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if delve_face(cx, f).is_none() {
-        return Ok(());
+    if any(cx, f, seat)? {
+        sink.push(code(class::CHOOSE, OPEN));
     }
-    list_slow(cx, f, seat, sink)
+    Ok(())
 }
 
-#[cold]
-#[inline(never)]
-fn list_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-    sink: &mut Sink,
-) -> Result<(), StepError> {
-    if cx.read(f.at as usize + PLAN, 8).to_le_bytes()[GENERIC] == 0 {
-        return Ok(());
-    }
-    visit_yard(cx, seat, None, |slot| {
-        sink.push(code(class::CHOOSE, encode(slot)))
-    })
+/// Whether `action` is the window's delve action.
+pub const fn is_code(action: u32) -> bool {
+    class_of(action) == class::CHOOSE && arg_of(action) == OPEN
 }
 
-/// Answers a delve `CHOOSE` action in the mana window: validates every
-/// condition `list` checks, exiles the chosen graveyard card through
-/// `act::act`, and lowers `PLAN[GENERIC]` by one (CR 702.66a, 601.2h).
+/// Answers [`OPEN`]: poses the pick list, a `Choose` frame above `f` whose
+/// candidates are `seat`'s exilable graveyard cards, `0` to the generic part's
+/// picks (CR 702.66a, 601.2h; module docs).
 pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
     action: u32,
 ) -> Result<(), StepError> {
-    if class_of(action) != class::CHOOSE || delve_face(cx, f).is_none() {
+    if !is_code(action) || !any(cx, f, seat)? {
         return Err(StepError::OutOfRange);
     }
-    let slot = decode(action).ok_or(StepError::OutOfRange)?;
-    if cx.read(f.at as usize + PLAN, 8).to_le_bytes()[GENERIC] == 0 {
-        return Err(StepError::OutOfRange);
-    }
-    let (obj, exile) = {
-        let r = cx.g.regions();
-        let gy = zone::graveyard(usize::from(seat));
-        let s = r
-            .slots
-            .get(usize::from(slot))
-            .ok_or(StepError::OutOfRange)?;
-        if s.zone != gy || s.status & (status::TOKEN | status::COPY) != 0 {
-            return Err(StepError::OutOfRange);
-        }
-        (
-            ObjRef {
-                slot,
-                incarnation: s.incarnation,
-            },
-            zone::exile(r.n),
-        )
+    let generic = cx.read(f.at as usize + PLAN, 8).to_le_bytes()[GENERIC];
+    let spec = choose::Spec {
+        kind: kind::OBJECT | kind::GRAVE_ZONE,
+        seat,
+        min: 0,
+        max: generic,
+        apnap: false,
+        dest: f.at,
+        reg: 0,
     };
-    if pull_zone_repl(cx)? {
-        cx.pull(ViewId::Chars)?;
-        if exile_prohibited(cx, slot) {
-            return Err(StepError::OutOfRange);
-        }
+    let at = choose::push(cx, &spec)?;
+    visit_yard(cx, seat, None, |cx, slot| {
+        choose::object::mark(cx, at, slot).map(|()| true)
+    })
+}
+
+/// The pick list closed with `n` cards picked: each pays one generic of the
+/// `Cast` frame at `dest` (CR 702.66a); their exile rows move in one batch
+/// (CR 601.2h).
+pub(crate) fn paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dest: u16,
+    n: u8,
+) -> Result<(), StepError> {
+    let at = usize::from(dest) + PLAN;
+    let mut plan = cx.read(at, 8).to_le_bytes();
+    if let Some(g) = plan.get_mut(GENERIC) {
+        *g = g.saturating_sub(n);
     }
-    let ev = [Event::zone_move(
+    cx.set(at, 8, u64::from_le_bytes(plan))
+}
+
+/// The exile row of a picked graveyard card `o` (CR 702.66a).
+pub(crate) fn exile_row(o: ObjRef, n: usize) -> Event {
+    Event::zone_move(
         0,
-        obj.to_u32(),
-        pack_dest(exile, Pos::Top),
+        o.to_u32(),
+        pack_dest(zone::exile(n), Pos::Top),
         Cause::Exile,
-    )];
-    let env = &mut *cx.env;
-    let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
-        .map_err(|e| super::super::replace::step_error(e, f))?;
-    match acted {
-        Acted::Done {
-            emitted, result, ..
-        } => {
-            if result & crate::replace::result::SKIPPED == 0 && emitted == 0 {
-                return Err(StepError::OutOfRange);
-            }
-            convoke::dec_plan_pip(cx, f, GENERIC as u8)
-        }
-        Acted::Suspended { .. } => convoke::set_pending_pip(cx, f, GENERIC as u8),
-    }
+    )
 }
 
 /// Counts exilable cards in `seat`'s graveyard (excluding optional `skip`, a
@@ -293,9 +250,9 @@ pub(super) fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     skip: Option<u16>,
 ) -> Result<u8, StepError> {
     let mut count = 0u8;
-    visit_yard(cx, seat, skip, |_| {
+    visit_yard(cx, seat, skip, |_, _| {
         count = count.saturating_add(1);
-        count < u8::MAX
+        Ok(count < u8::MAX)
     })?;
     Ok(count)
 }

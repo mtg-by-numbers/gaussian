@@ -418,7 +418,7 @@ fn printed_testable<
     let t = locked_total(spell, &red);
     Ok(memo.pays(&t, admit)
         || (cx.env.has_casting
-            && super::convoke::pays_slow(
+            && super::convoke::pays_slow_skip(
                 cx,
                 (seat, Some(slot)),
                 (card, face),

@@ -523,6 +523,7 @@ pub(super) fn pays_with<
     // card is in the graveyard (a delve copy there has one fewer card to exile
     // than a copy in hand), never share `memo.paid`.
     let in_yard = cx.env.has_casting
+        && super::delve::has_delve(prog, card, face)
         && cx
             .g
             .regions()
@@ -555,7 +556,7 @@ pub(super) fn pays_with<
     } else {
         memo.pays(&total, admit)
             || (cx.env.has_casting
-                && super::convoke::pays_slow(
+                && super::convoke::pays_slow_skip(
                     cx,
                     (seat, Some(slot)),
                     (card, face),

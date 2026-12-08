@@ -114,7 +114,8 @@ pub enum Verb {
     /// Tap an untapped permanent in the mana window for convoke or improvise
     /// (CR 702.51a, 702.126a).
     Convoke,
-    /// Exile a card from the caster's graveyard in the mana window for delve
+    /// Open delve's pick list in the mana window: the caster's graveyard
+    /// cards, picked with `choose @h` and closed with `choose done`
     /// (CR 702.66a).
     Delve,
     /// A verb no lane builds, so the engine always answers it not-impl: the

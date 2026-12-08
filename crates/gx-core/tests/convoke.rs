@@ -19,8 +19,9 @@ gx_alloc::install!();
 use gx_compile::layout::types::{ARTIFACT, CREATURE, SORCERY};
 use gx_core::control::cast::{self, convoke, delve};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, apply, step,
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, step,
 };
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{self, Sink, arg_of, class, class_of, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::op::assemble;
@@ -567,12 +568,37 @@ fn improvise_never_pays_colourless_pip() {
     );
 }
 
-/// (g) Delve pays generic pips by exiling caster's graveyard cards, stops at 0
-/// generic, refuses tokens/opponents/hand/malformed/no-record, rolls back on
-/// abandon, never pays `{C}`, excludes itself when cast from graveyard, and
-/// keeps canonical ascending order beside convoke (CR 702.66a, 702.66b, 601.2a).
+/// The window's delve action, `CHOOSE | delve::OPEN`.
+const OPEN: u32 = code(class::CHOOSE, delve::OPEN);
+
+/// A pick of graveyard card `slot` in delve's pick list.
+fn pick(slot: u16) -> u32 {
+    code(class::CHOOSE, OBJECT_BASE + u32::from(slot))
+}
+
+impl World {
+    fn frame_kind(&mut self, d: Decision) -> FrameKind {
+        self.with_cx(|cx| cx.frame(d.frame).expect("frame").kind)
+    }
+
+    fn choose_raw(&mut self, d: Decision, action: u32) -> Result<(), StepError> {
+        let armed = gx_alloc::check::arm();
+        let r = self.with_cx(|cx| {
+            let f = cx.frame(d.frame).expect("frame");
+            gx_core::control::choose::resume(cx, f, d, action)
+        });
+        assert_eq!(armed.disarm(), 0, "choose::resume allocated");
+        r
+    }
+}
+
+/// (g) Delve is one pick list, never one choice per card (CR 702.66a): with
+/// three graveyard cards the mana window lists one delve action, and answering
+/// it poses one `Choose` frame whose candidates are the caster's own non-token
+/// graveyard cards, capped at the generic part. Picks change nothing until the
+/// list closes; then the picked cards are exiled together, each paying `{1}`.
 #[test]
-fn delve_pays_generic_stops_at_zero_and_refuses_illegal() {
+fn delve_is_one_pick_list_not_a_choice_per_card() {
     let mut w = World::new();
     let spell = w.add_card(0, zone::hand(0), DELVE_2W);
     let g1 = w.add_card(0, zone::graveyard(0), PALE);
@@ -588,57 +614,62 @@ fn delve_pays_generic_stops_at_zero_and_refuses_illegal() {
     assert!(w.castable(0, spell));
     w.apply_code(prio, code(class::CAST, cast::operand(spell, 0, 0)));
     let win = w.step_dec();
-    let codes = w.list(win);
-    for &c in codes.iter().filter(|&&c| class_of(c) == class::CHOOSE) {
-        let slot = delve::decode(arg_of(c)).expect("delve decode");
-        assert_eq!(convoke::decode(arg_of(c)), (slot, GENERIC as u8));
-        assert_eq!(code(class::CHOOSE, delve::encode(slot)), c);
-    }
-    assert!(codes.contains(&code(class::CHOOSE, delve::encode(g1))));
-    for bad in [
-        code(class::CHOOSE, delve::encode(tok)),
-        code(class::CHOOSE, delve::encode(opp)),
-        code(class::CHOOSE, delve::encode(hand)),
-        code(class::CHOOSE, delve::BIT | (u32::from(g1) << 3)),
-        code(class::CHOOSE, delve::encode(g1) | (1 << 20)),
-    ] {
-        assert!(!codes.contains(&bad));
-        assert_eq!(w.pay_answer_raw(win, bad), Err(StepError::OutOfRange));
-    }
-    // Exile 2 -> generic hits 0; stone keeps window open and g3 is no longer offered.
-    w.apply_code(win, code(class::CHOOSE, delve::encode(g1)));
-    let win2 = w.step_dec();
-    w.apply_code(win2, code(class::CHOOSE, delve::encode(g2)));
-    let win3 = w.step_dec();
-    assert_eq!(win3.kind, DecisionKind::Choose);
-    assert!(
-        !w.list(win3)
-            .contains(&code(class::CHOOSE, delve::encode(g3)))
-    );
+    assert_eq!(w.frame_kind(win), FrameKind::Cast);
+    let chooses: Vec<u32> = w
+        .list(win)
+        .into_iter()
+        .filter(|&c| class_of(c) == class::CHOOSE)
+        .collect();
+    assert_eq!(chooses, [OPEN], "the window poses delve per card");
+
+    // Closing the list with no pick pays nothing and poses the window again.
+    w.apply_code(win, OPEN);
+    let list = w.step_dec();
+    assert_eq!(w.frame_kind(list), FrameKind::Choose);
     assert_eq!(
-        w.pay_answer_raw(win3, code(class::CHOOSE, delve::encode(g3))),
-        Err(StepError::OutOfRange)
+        w.list(list),
+        [pick(g1), pick(g2), pick(g3), code(class::DONE, 0)]
     );
+    for bad in [pick(tok), pick(opp), pick(hand), pick(spell)] {
+        assert_eq!(w.choose_raw(list, bad), Err(StepError::OutOfRange));
+    }
+    w.apply_code(list, code(class::DONE, 0));
+    let win = w.step_dec();
+    assert_eq!(w.frame_kind(win), FrameKind::Cast);
+    assert!(w.list(win).contains(&OPEN));
+
+    // A pick moves nothing; the second fills the generic part and the two
+    // cards leave together.
+    w.apply_code(win, OPEN);
+    let list = w.step_dec();
+    w.apply_code(list, pick(g1));
+    let list = w.step_dec();
+    assert_eq!(w.frame_kind(list), FrameKind::Choose);
+    assert_eq!(w.g.slots[usize::from(g1)].zone, zone::graveyard(0));
+    assert!(!w.list(list).contains(&pick(g1)));
+    w.apply_code(list, pick(g2));
+    let win = w.step_dec();
+    assert_eq!(w.frame_kind(win), FrameKind::Cast);
+    assert!(!w.list(win).contains(&OPEN), "no generic left to delve");
     assert_eq!(w.g.slots[usize::from(g1)].zone, zone::exile(4));
     assert_eq!(w.g.slots[usize::from(g2)].zone, zone::exile(4));
     assert_eq!(w.g.slots[usize::from(g3)].zone, zone::graveyard(0));
+    assert_eq!(w.pay_answer_raw(win, OPEN), Err(StepError::OutOfRange));
 }
 
 #[test]
 fn delve_rollback_plain_colourless_yard_self_and_convoke_order() {
-    // Plain spell never accepts delve.
+    // Plain spell never offers or accepts delve.
     let mut w0 = World::new();
     let plain = w0.add_card(0, zone::hand(0), PLAIN_SPELL);
-    let g0 = w0.add_card(0, zone::graveyard(0), PALE);
+    let _g0 = w0.add_card(0, zone::graveyard(0), PALE);
     let _s0 = w0.add_card(0, zone::battlefield(4), STONE);
     w0.add_mana(0, 0, 1);
     let p0 = w0.enter_main1();
     w0.apply_code(p0, code(class::CAST, cast::operand(plain, 0, 0)));
     let win0 = w0.step_dec();
-    assert_eq!(
-        w0.pay_answer_raw(win0, code(class::CHOOSE, delve::encode(g0))),
-        Err(StepError::OutOfRange)
-    );
+    assert!(!w0.list(win0).contains(&OPEN));
+    assert_eq!(w0.pay_answer_raw(win0, OPEN), Err(StepError::OutOfRange));
 
     // {C} cannot be paid by delve.
     let mut wc = World::new();
@@ -657,8 +688,8 @@ fn delve_rollback_plain_colourless_yard_self_and_convoke_order() {
     let _other = wfb.add_card(0, zone::graveyard(0), PALE);
     assert!(wfb.list(pfb).iter().any(|&c| class_of(c) == class::CAST));
 
-    // Convoke + delve: canonical order (gy slot < bf slot), combined affordability,
-    // and rollback restores exiled card to graveyard.
+    // Convoke + delve: canonical order (convoke codes, then the delve action),
+    // combined affordability, and rollback restores the exiled card.
     let mut w = World::new();
     let both = w.add_card(0, zone::hand(0), BOTH_2W);
     let gy = w.add_card(0, zone::graveyard(0), PALE);
@@ -670,10 +701,14 @@ fn delve_rollback_plain_colourless_yard_self_and_convoke_order() {
     let d1 = w.step_dec();
     let codes = w.list(d1); // asserts disorder == 0
     assert!(codes.contains(&code(class::CHOOSE, convoke::encode(cr, GENERIC as u8))));
-    assert!(codes.contains(&code(class::CHOOSE, delve::encode(gy))));
-    w.apply_code(d1, code(class::CHOOSE, delve::encode(gy)));
-    assert_eq!(w.g.slots[usize::from(gy)].zone, zone::exile(4));
+    assert!(codes.contains(&OPEN));
+    w.apply_code(d1, OPEN);
+    let list = w.step_dec();
+    // The only candidate picked: the list closes by itself.
+    w.apply_code(list, pick(gy));
     let d2 = w.step_dec();
+    assert_eq!(w.frame_kind(d2), FrameKind::Cast);
+    assert_eq!(w.g.slots[usize::from(gy)].zone, zone::exile(4));
     // Tapping cr for generic leaves {W} unpayable with {C} -> rolls back.
     w.apply_code(d2, code(class::CHOOSE, convoke::encode(cr, GENERIC as u8)));
     let after = w.step_dec();

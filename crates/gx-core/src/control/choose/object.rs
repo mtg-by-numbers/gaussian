@@ -210,6 +210,19 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
+/// Marks slot `i` a candidate of the frame at `at`: a pick list a rule poses
+/// itself, with no filter (delve's graveyard cards, CR 702.66a).
+pub(crate) fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    i: u16,
+) -> Result<(), StepError> {
+    let i = usize::from(i);
+    let b = usize::from(at) + SET + set_bytes(cx.g.regions().slots.len()) + i / 8;
+    let v = byte(cx.g, b);
+    cx.set(b, 1, u64::from(v | 1 << (i % 8)))
+}
+
 /// Keeps only the candidates of the frame at `at` that set register `reg` of
 /// the `Resolve` frame at `dest` holds (CR 608.2c: "from among the cards
 /// milled this way").
@@ -234,17 +247,39 @@ pub(crate) fn within_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 }
 
 /// Delivers every seat's picks at once into set register `reg` of the
-/// destination `Resolve` frame; any other destination is `Unbuilt`. A pick
+/// destination `Resolve` frame, or, to a `Cast` frame (delve's pick list,
+/// CR 702.66a), stages each picked card's exile row and returns how many, for
+/// one batch after the pop; any other destination is `Unbuilt`. A pick
 /// of a seat that left since (CR 800.4a) was never a permanent of a live
 /// seat: its cards left with it.
 pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> Result<(), StepError> {
+) -> Result<usize, StepError> {
     let at = f.at as usize;
     let dest = cx.read(at + DEST, 2) as u16;
     let reg = byte(cx.g, at + REG);
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
+    if kind == FrameKind::Cast {
+        let (s, n) = (cx.g.regions().slots.len(), cx.g.regions().n);
+        let mut rows = 0;
+        for i in 0..s {
+            if !super::picked_slot(cx.g, at, i) {
+                continue;
+            }
+            let Some(inc) = cx.g.regions().slots.get(i).map(|sl| sl.incarnation) else {
+                continue;
+            };
+            let o = ObjRef {
+                slot: i as u16,
+                incarnation: inc,
+            };
+            crate::control::step::stage(cx, rows, crate::control::cast::delve::exile_row(o, n))?;
+            rows += 1;
+        }
+        crate::control::cast::delve::paid(cx, dest, rows as u8)?;
+        return Ok(rows);
+    }
     if kind != FrameKind::Resolve {
         return Err(StepError::Unbuilt(kind));
     }
@@ -255,7 +290,7 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         if !super::mixed::is_seats_only(cx.g, at) {
             crate::control::resolve::put_set(cx, dest, super::mixed::SET_REG, Some(at + SET))?;
         }
-        return super::mixed::deliver_seats(cx, at, dest, reg);
+        return super::mixed::deliver_seats(cx, at, dest, reg).map(|()| 0);
     }
-    crate::control::resolve::put_set(cx, dest, reg, Some(at + SET))
+    crate::control::resolve::put_set(cx, dest, reg, Some(at + SET)).map(|()| 0)
 }

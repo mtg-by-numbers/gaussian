@@ -281,7 +281,7 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
         Verb::Convoke => {
             matches!(args.as_slice(), [Arg::Handle(_), Arg::Word(w)] if is_convoke_pip(w))
         }
-        Verb::Delve => matches!(args.as_slice(), [Arg::Handle(_)]),
+        Verb::Delve => args.is_empty(),
     };
     if !shape_ok {
         return err(
@@ -359,6 +359,10 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
         };
         return Ok(Expect::Offered(want, Verb::Choose, vec![arg]));
     }
+    // `delve`: the mana window's one delve action (CR 702.66a).
+    if verb == "delve" {
+        return Ok(Expect::Offered(want, Verb::Delve, Vec::new()));
+    }
     let h = c.handle()?;
     let (verb, rest) = match verb {
         "attack" => match c.peek_word() {
@@ -392,7 +396,6 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
             }
             (Verb::Convoke, Arg::Word(pip.to_string()))
         }
-        "delve" => return Ok(Expect::Offered(want, Verb::Delve, vec![Arg::Handle(h)])),
         v => {
             return err(
                 line,

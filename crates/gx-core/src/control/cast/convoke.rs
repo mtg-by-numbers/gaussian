@@ -155,7 +155,7 @@ pub(super) fn tap_prohibited<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 }
 
 /// Lowers `PLAN[k]` by one on `f` (saturating at zero).
-pub(super) fn dec_plan_pip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn dec_plan_pip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     k: u8,
@@ -165,16 +165,6 @@ pub(super) fn dec_plan_pip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         *p = p.saturating_sub(1);
     }
     cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(plan))
-}
-
-/// Records `k + 1` in `PENDING_TAP_PIP` while a convoke/delve payment
-/// replacement suspends (CR 118.11, 702.51a, 702.66a).
-pub(super) fn set_pending_pip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    k: u8,
-) -> Result<(), StepError> {
-    cx.set(f.at as usize + PENDING_TAP_PIP, 1, u64::from(k + 1))
 }
 
 /// Bitmask of pips `0..8` that a permanent of `types` and `colours` may pay
@@ -683,12 +673,28 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if !cx.env.has_casting {
         return Ok(false);
     }
-    pays_slow(cx, (seat, None), card_face, cells, total, admit)
+    pays_slow(cx, seat, card_face, cells, total, admit)
 }
 
 #[cold]
 #[inline(never)]
 pub(super) fn pays_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card_face: (u16, u8),
+    cells: &mana::Supply,
+    total: &Pips,
+    admit: u128,
+) -> Result<bool, StepError> {
+    pays_slow_skip(cx, (seat, None), card_face, cells, total, admit)
+}
+
+/// [`pays_slow`] for a spell in slot `skip`, which delve does not count among
+/// the graveyard cards it may exile (CR 601.2a). Separate so the hot listing
+/// path keeps [`pays_slow`]'s call shape.
+#[cold]
+#[inline(never)]
+pub(super) fn pays_slow_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, skip): (u8, Option<u16>),
     (card, face): (u16, u8),

@@ -140,10 +140,9 @@ impl<G: Layout> Game<G> {
                 );
                 Some([c, c])
             }
-            // A delve graveyard card candidate in the mana window (CR 702.66a).
-            (Verb::Delve, [Arg::Handle(h)]) => {
-                let slot = self.live_slot(h)? as u16;
-                let c = code(class::CHOOSE, gx_core::control::cast::delve::encode(slot));
+            // The mana window's delve action (CR 702.66a).
+            (Verb::Delve, []) => {
+                let c = code(class::CHOOSE, gx_core::control::cast::delve::OPEN);
                 Some([c, c])
             }
             _ => None,
