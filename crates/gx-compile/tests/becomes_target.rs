@@ -54,3 +54,28 @@ fn a_by_that_names_no_seat_relation_refuses() {
     };
     assert!(layout::trigger_row(&ev, &body(), &st).is_err());
 }
+
+/// CR 603.2, 115.1: a becomes-a-target row's event group is the one permanent
+/// that was targeted ("that creature"); a body that reads it compiles with the
+/// `GROUP` this-bit and without `BATCH`.
+#[test]
+fn a_body_reading_the_targeted_permanent_compiles() {
+    use gx_ir::filter::ObjSet;
+    use gx_prog::spell::this;
+    let st = Subtypes::default();
+    let ev = TriggerEvent::BecomesTarget {
+        objects: Filter::Any,
+        by: PlayerSet::All,
+    };
+    let body = Body {
+        effects: vec![Effect::GainLife(
+            PlayerSet::One(PlayerRef::You),
+            Value::Count(Box::new(ObjSet::EventGroup)),
+        )],
+        ..Default::default()
+    };
+    let row = layout::trigger_row(&ev, &body, &st).expect("the group read compiles");
+    assert_eq!(row.on, On::BecomesTarget);
+    assert_ne!(row.this & this::GROUP, 0);
+    assert_eq!(row.this & this::BATCH, 0);
+}

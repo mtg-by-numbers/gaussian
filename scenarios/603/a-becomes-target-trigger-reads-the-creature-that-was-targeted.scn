@@ -1,0 +1,75 @@
+# "Whenever this creature becomes the target of a spell or ability, put a -1/-1
+# counter on it" (CR 603.2, 115.1, 122.1a): the trigger's body reads the
+# targeted permanent, the one its event names. An opponent's spell on the
+# creature shrinks it; the same spell on another creature does nothing to it.
+scenario a-becomes-target-trigger-reads-the-creature-that-was-targeted
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Segmented Wurm" oracle eb1baf72-4ef6-4967-8a22-2022c633f3d3
+def "Grizzly Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Giant Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Segmented Wurm" as @wurm
+card p1 battlefield "Grizzly Bears" as @hound
+card p2 hand "Giant Growth" as @a
+card p2 hand "Giant Growth" as @b
+mana p2 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# A spell on another creature leaves the Wurm alone.
+[actions]
+p1 pass
+p2 cast @a target @hound
+
+[expect]
+power @wurm 5
+power @hound 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+power @wurm 5
+power @hound 5
+
+# A spell on the Wurm puts the counter on the Wurm: 5/5, minus one, plus the
+# spell's +3/+3 once it resolves.
+[actions]
+p1 pass
+p2 cast @b target @wurm
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @wurm 4
+zone @b stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @wurm 7
+zone @b graveyard
