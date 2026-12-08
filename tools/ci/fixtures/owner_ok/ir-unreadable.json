@@ -1,0 +1,18 @@
+{
+  "why": "an IR file whose text cannot be read: the exemption fails closed and the label is needed",
+  "merge_bases": {"b3603...h3603": "m3603"},
+  "contents": {
+    "crates/gx-ir/src/effect.rs@m3603": "ir/effect.base.rs.txt"
+  },
+  "pulls": {
+    "3603": {
+      "head": "ir-unreadable",
+      "author": "a-contributor",
+      "type": "User",
+      "labels": [],
+      "base_sha": "b3603",
+      "head_sha": "h3603",
+      "files": ["crates/gx-ir/src/effect.rs"]
+    }
+  }
+}

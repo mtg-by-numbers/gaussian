@@ -3,6 +3,7 @@ path list against the four places that name protected paths, and the script as a
 
     python3 -m unittest tools/ci/test_owner_ok.py
 """
+import base64
 import io
 import json
 import os
@@ -25,9 +26,11 @@ REPO = "o/r"
 class Hub:
     """`gh api` over a fixture file: its pull requests, its groups, and the paths that fail.
 
-    A fixture is {"pulls": {N: {head, author, type, labels, files}}, "groups": {"BASE...HEAD":
-    [N]}, "errors": ["path"]}. A read no fixture answers is an error too, so a check that reads
-    something unexpected fails here instead of quietly passing.
+    A fixture is {"pulls": {N: {head, author, type, labels, files, base_sha, head_sha}}, "groups":
+    {"BASE...HEAD": [N]}, "merge_bases": {"BASE...HEAD": SHA}, "contents": {"PATH@REF": fixture file},
+    "errors": ["path"]}. A file is its name (status `modified`) or {filename, status}. A read no
+    fixture answers is an error too, so a check that reads something unexpected fails here instead of
+    quietly passing.
     """
 
     def __init__(self, name, repo=REPO):
@@ -45,14 +48,22 @@ class Hub:
             if pull is None:
                 raise owner_ok.ApiError("gh api %s: HTTP 404 Not Found" % path)
             if m.group(2):
-                return [[{"filename": f} for f in pull["files"]]]
-            return [{"number": int(m.group(1)), "head": {"ref": pull["head"]},
+                return [[f if isinstance(f, dict) else {"filename": f, "status": "modified"}
+                         for f in pull["files"]]]
+            return [{"number": int(m.group(1)), "head": {"ref": pull["head"], "sha": pull.get("head_sha", "")},
+                     "base": {"sha": pull.get("base_sha", "")},
                      "user": {"login": pull["author"], "type": pull["type"]},
                      "labels": [{"name": n} for n in pull["labels"]]}]
         m = re.match(r"^repos/%s/compare/(.+)$" % re.escape(self.repo), path)
         if m and m.group(1) in self.doc.get("groups", {}):
             return [{"commits": [{"sha": "%039d1" % int(n), "commit": {"message": "a change (#%d)\n\nbody" % int(n)}}
                                  for n in self.doc["groups"][m.group(1)]]}]
+        if m and m.group(1) in self.doc.get("merge_bases", {}):
+            return [{"merge_base_commit": {"sha": self.doc["merge_bases"][m.group(1)]}, "commits": []}]
+        m = re.match(r"^repos/%s/contents/(.+)\?ref=(.+)$" % re.escape(self.repo), path)
+        if m and "%s@%s" % m.groups() in self.doc.get("contents", {}):
+            with open(os.path.join(FIXTURES, self.doc["contents"]["%s@%s" % m.groups()]), "rb") as fh:
+                return [{"encoding": "base64", "content": base64.b64encode(fh.read()).decode("ascii")}]
         raise owner_ok.ApiError("gh api %s: no such read in the fixture" % path)
 
 
@@ -225,6 +236,173 @@ class Decision(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("owner-ok: #1514 (agy-m1l-18b-counted-reductions) carries owner-ok", out)
         self.assertEqual(run("labelled.json", env={**env, "GITHUB_REF": "refs/heads/main"})[0], 1)
+
+
+class IrExemption(unittest.TestCase):
+    """Owner 12-08 (#3486): an unlabelled pull request whose protected changes only append to the IR passes;
+    any IR file the check cannot prove append-only, and every other protected path, still needs the label."""
+
+    def test_an_append_only_ir_change_passes_without_the_label(self):
+        hub = Hub("ir-append.json")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = owner_ok.main(["--pr", "3601"], {"GITHUB_REPOSITORY": REPO}, hub)
+        out = buf.getvalue()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("owner-ok: #3601 (ir-append) changes protected paths only by appending to the IR", out)
+        self.assertIn("owner-ok:   exempt crates/gx-ir/src/effect.rs: enum Effect: Lose; struct Body: player", out)
+        self.assertIn("owner-ok: ok", out)
+        self.assertEqual(hub.asked[2:], ["repos/o/r/compare/b3601...h3601",
+                                         "repos/o/r/contents/crates/gx-ir/src/effect.rs?ref=m3601",
+                                         "repos/o/r/contents/crates/gx-ir/src/effect.rs?ref=h3601"])
+
+    def test_a_rename_or_a_new_file_beside_an_append_still_needs_the_label(self):
+        rc, out = run("ir-mixed.json", "--pr", "3602")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("owner-ok: #3602 (ir-mixed) changes 2 protected paths", out)
+        self.assertIn("owner-ok:   crates/gx-ir/src/flow.rs\n", out)
+        self.assertIn("owner-ok:   crates/gx-ir/src/novel.rs\n", out)
+        self.assertNotIn("owner-ok:   crates/gx-ir/src/effect.rs\n", out)  # exempt: not named
+        self.assertIn("owner-ok:   exempt crates/gx-ir/src/effect.rs: enum Effect: Lose", out)
+        self.assertIn("owner-ok:   not exempt crates/gx-ir/src/flow.rs: enum Effect changes, reorders or removes "
+                      "variant Gain", out)
+        self.assertIn("owner-ok:   not exempt crates/gx-ir/src/novel.rs: it is added, not modified in place", out)
+        self.assertIn("owner-ok: FAIL #3602 needs the owner's sign-off", out)
+
+    def test_an_ir_file_that_cannot_be_read_fails_closed(self):
+        rc, out = run("ir-unreadable.json", "--pr", "3603")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("owner-ok:   not exempt crates/gx-ir/src/effect.rs: its text could not be read", out)
+        self.assertIn("re-run to retry", out)
+
+    def test_another_protected_path_needs_the_label_and_no_ir_file_is_read(self):
+        hub = Hub("ir-and-gate.json")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = owner_ok.main(["--pr", "3604"], {"GITHUB_REPOSITORY": REPO}, hub)
+        self.assertEqual(rc, 1, buf.getvalue())
+        self.assertIn("owner-ok:   crates/gx-ir/src/effect.rs", buf.getvalue())
+        self.assertEqual(len(hub.asked), 2)  # the pull request and its files: nothing more
+
+    def test_a_labelled_ir_change_reads_no_file(self):
+        hub = Hub("labelled.json")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(owner_ok.main(["--pr", "1514"], {"GITHUB_REPOSITORY": REPO}, hub), 0)
+        self.assertEqual(len(hub.asked), 2)
+
+    def test_only_files_under_the_ir_source_directory_are_ever_exempt(self):
+        pull = {"number": 9, "head": "x", "author": "a", "bot": False, "labels": [], "files": ["tools/gate.sh"],
+                "status": {"tools/gate.sh": "modified"}, "base_sha": "b", "head_sha": "h"}
+        self.assertEqual(owner_ok.ir_exemption(REPO, pull, lambda path: self.fail(path)), {})
+        pull["ir"] = {"tools/gate.sh": (True, "forged")}
+        self.assertEqual(owner_ok.verdict(pull)[0], "append")  # verdict trusts p["ir"]; main only fills it
+        self.assertTrue(all(f.startswith(owner_ok.IR_DIR) for f in owner_ok.ir_exemption(REPO, {
+            **pull, "status": {"crates/gx-ir/src/a.rs": "removed", "crates/gx-ir/Cargo.toml": "modified"}},
+            lambda path: self.fail(path))))
+
+
+ENUM = """/// Doc.
+#[derive(Clone, Debug, PartialEq)]
+pub enum E {
+    /// A.
+    A(u8),
+    /// B.
+    B { x: Vec<(u8, u8)> },
+}
+"""
+UNIT = """#[derive(Clone, Copy)]
+pub enum U {
+    A,
+    B,
+}
+"""
+STRUCT = """#[derive(Clone, Debug, Default)]
+pub struct S {
+    pub a: u8,
+    pub b: Map<u8, u16>,
+}
+"""
+
+
+class AppendOnly(unittest.TestCase):
+    """The proof on one file's text: only whole new variants, or new trailing fields of a struct that derives
+    Default; everything else is Unsure, with its reason."""
+
+    def ok(self, old, new):
+        return owner_ok.append_only(old, new)
+
+    def no(self, old, new, why):
+        with self.assertRaises(owner_ok.Unsure) as caught:
+            owner_ok.append_only(old, new)
+        self.assertIn(why, str(caught.exception))
+
+    def test_a_variant_at_the_end_with_its_doc_and_attributes(self):
+        new = ENUM.replace("> },\n}", "> },\n    /// C.\n    #[allow(dead_code)]\n    C(Option<u8>),\n}")
+        self.assertEqual(self.ok(ENUM, new), ["enum E: C"])
+
+    def test_a_variant_in_the_middle_of_an_enum_with_data_is_refused(self):
+        self.no(ENUM, ENUM.replace("    /// B.", "    Mid,\n    /// B."), "enum E gains Mid before B")
+
+    def test_a_variant_at_the_end_of_an_enum_with_data_is_exempt(self):
+        self.assertEqual(self.ok(ENUM, ENUM.replace("> },\n}", "> },\n    Last,\n}")), ["enum E: Last"])
+
+    def test_a_variant_in_the_middle_of_a_unit_enum_is_refused(self):
+        self.no(UNIT, UNIT.replace("    B,", "    Mid,\n    B,"), "enum U gains Mid before B")
+        self.assertEqual(self.ok(UNIT, UNIT.replace("    B,\n", "    B,\n    C,\n")), ["enum U: C"])
+
+    def test_named_discriminants_do_not_allow_a_variant_in_the_middle(self):
+        old = "#[repr(u8)]\npub enum L {\n    A = 0,\n    B = 1,\n}\n"
+        self.no(old, old.replace("    B = 1,", "    Mid = 5,\n    B = 1,"), "enum L gains Mid before B")
+
+    def test_a_one_line_enum_reflowed_by_the_append(self):
+        self.assertEqual(self.ok("pub enum P { A, B }\n", "pub enum P {\n    A,\n    B,\n    C,\n}\n"),
+                         ["enum P: C"])
+
+    def test_a_rename_a_removal_a_reorder_or_a_changed_payload_is_refused(self):
+        self.no(ENUM, ENUM.replace("A(u8)", "Aa(u8)"), "changes, reorders or removes variant A")
+        self.no(ENUM, ENUM.replace("    /// A.\n    A(u8),\n", ""), "changes, reorders or removes variant A")
+        self.no(UNIT, UNIT.replace("    A,\n    B,", "    B,\n    A,"), "enum U")
+        self.no(ENUM, ENUM.replace("A(u8)", "A(u16)"), "changes, reorders or removes variant A")
+        self.no(ENUM, ENUM.replace("/// A.", "/// The first."), "changes, reorders or removes variant A")
+
+    def test_a_trailing_field_of_a_struct_that_derives_default(self):
+        new = STRUCT.replace("u16>,\n}", "u16>,\n    /// New.\n    pub c: Option<Vec<u8>>,\n}")
+        self.assertEqual(self.ok(STRUCT, new), ["struct S: c"])
+
+    def test_a_field_anywhere_else_or_without_default_is_refused(self):
+        self.no(STRUCT, STRUCT.replace("    pub a: u8,", "    pub z: u8,\n    pub a: u8,"),
+                "struct S changes, reorders or removes a field")
+        self.no(STRUCT, STRUCT.replace("pub a: u8", "pub a: u16"), "struct S changes, reorders or removes a field")
+        bare = STRUCT.replace(", Default", "")
+        self.no(bare, bare.replace("u16>,\n}", "u16>,\n    pub c: u8,\n}"), "does not derive Default")
+
+    def test_a_derive_change_a_new_item_or_a_code_change_is_refused(self):
+        new = ENUM.replace("> },\n}", "> },\n    C,\n}")
+        self.no(ENUM, new.replace("PartialEq)]", "PartialEq, Eq)]"), "changes more than new variants")
+        self.no(ENUM, new + "\npub enum F { X }\n", "changes more than new variants")
+        code = ENUM + "\nfn f(e: &E) -> u8 {\n    match e {\n        _ => 0,\n    }\n}\n"
+        self.no(code, code.replace("> },\n}", "> },\n    C,\n}", 1).replace("_ => 0", "E::C => 1,\n        _ => 0"),
+                "changes more than new variants")
+        self.no(code, code.replace("_ => 0", "_ => 1"), "changes more than new variants")
+
+    def test_a_comment_or_whitespace_edit_alone_is_not_an_append(self):
+        self.no(ENUM, ENUM.replace("/// Doc.", "/// Docs."), "changes more than new variants")
+        self.no(ENUM, ENUM.replace("    A(u8),", "    A( u8 ),"), "appends no variant or field")
+        self.no(ENUM, ENUM + "// a note\n", "changes more than new variants")
+
+    def test_a_new_variant_in_a_second_same_named_enum_of_another_module(self):
+        old = "mod a {\n    pub enum E {\n        X,\n    }\n}\nmod b {\n    pub enum E {\n        X,\n    }\n}\n"
+        new = old[::-1].replace("        X,"[::-1], "        X,\n        Y,"[::-1], 1)[::-1]
+        self.assertEqual(self.ok(old, new), ["enum E: Y"])
+
+    def test_the_reader_is_not_fooled_by_strings_chars_lifetimes_or_comments(self):
+        old = ('pub enum T<\'a> {\n    A(&\'a str),\n    /* } nested /* } */ */\n    B,\n}\n'
+               'const S: &str = "enum Q { X }";\nconst R: &str = r#"}"#;\nconst C: char = \'}\';\n')
+        self.assertEqual(self.ok(old, old.replace("    B,\n", "    B,\n    C,\n")), ["enum T: C"])
+        self.no(old, old.replace("enum Q { X }", "enum Q { X, Y }"), "changes more than new variants")
+        self.no("/* open\n", "/* open\n", "unterminated block comment")
+        self.no("pub enum E { A }\n", "pub enum E { A, `B }\n", "does not know")
+        self.no("pub enum E { A }\n", "pub enum E { A, B = 1 < 2 }\n", "cannot balance")
 
 
 class Paths(unittest.TestCase):

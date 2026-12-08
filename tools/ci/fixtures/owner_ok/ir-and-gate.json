@@ -1,0 +1,14 @@
+{
+  "why": "an append-only IR file beside another protected path: the label is needed anyway, so no IR file is read",
+  "pulls": {
+    "3604": {
+      "head": "ir-and-gate",
+      "author": "a-contributor",
+      "type": "User",
+      "labels": [],
+      "base_sha": "b3604",
+      "head_sha": "h3604",
+      "files": ["crates/gx-ir/src/effect.rs", "tools/gate.sh"]
+    }
+  }
+}

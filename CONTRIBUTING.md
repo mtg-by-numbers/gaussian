@@ -93,6 +93,14 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
    pull request without it and say in the body that it needs it. The list lives in
    `tools/ci/owner_ok.py` (`--list`); `.github/CODEOWNERS` and this item name the same paths, and
    `tools/ci/test_owner_ok.py` fails when they drift.
+   One exemption (owner 12-08, #3486): a pull request whose protected changes are only appends to
+   `crates/gx-ir/src/` passes without the label. An append is a new enum variant at the end of an
+   enum (never in the middle: that shifts the order, hash and index encodings after it) or a new field at the
+   end of a struct that derives `Default`, with no other line changed. A rename, a removal, a
+   reorder, a changed type or attribute, a new item, a new match arm or any other code change in
+   `crates/gx-ir/src/`, and every other protected path, still need `owner-ok`; the `owner-ok` step
+   prints which IR files it exempted and why the others were not
+   ([23](docs/hld/23-merge-queue.md#ci-internals)).
 4. **Lanes.** Paths that parallel lanes work on are claimed in `tools/ci/lanes.toml` (under
    `tools/ci/`, so a claim needs `owner-ok`). The `lanes` step
    fails a pull request that changes a claimed path unless its branch matches the lane's globs (for

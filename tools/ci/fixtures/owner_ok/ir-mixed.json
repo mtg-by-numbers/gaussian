@@ -1,0 +1,25 @@
+{
+  "why": "an unlabelled pull request with one append-only IR file, one renamed variant and one new IR file: only the last two need the label",
+  "merge_bases": {"b3602...h3602": "m3602"},
+  "contents": {
+    "crates/gx-ir/src/effect.rs@m3602": "ir/effect.base.rs.txt",
+    "crates/gx-ir/src/effect.rs@h3602": "ir/effect.append.rs.txt",
+    "crates/gx-ir/src/flow.rs@m3602": "ir/effect.base.rs.txt",
+    "crates/gx-ir/src/flow.rs@h3602": "ir/effect.rename.rs.txt"
+  },
+  "pulls": {
+    "3602": {
+      "head": "ir-mixed",
+      "author": "a-contributor",
+      "type": "User",
+      "labels": [],
+      "base_sha": "b3602",
+      "head_sha": "h3602",
+      "files": [
+        "crates/gx-ir/src/effect.rs",
+        "crates/gx-ir/src/flow.rs",
+        {"filename": "crates/gx-ir/src/novel.rs", "status": "added"}
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "why": "an unlabelled pull request whose only protected change appends a variant and a defaulted field to the IR: exempt (owner 12-08, #3486)",
+  "merge_bases": {"b3601...h3601": "m3601"},
+  "contents": {
+    "crates/gx-ir/src/effect.rs@m3601": "ir/effect.base.rs.txt",
+    "crates/gx-ir/src/effect.rs@h3601": "ir/effect.append.rs.txt"
+  },
+  "pulls": {
+    "3601": {
+      "head": "ir-append",
+      "author": "a-contributor",
+      "type": "User",
+      "labels": [],
+      "base_sha": "b3601",
+      "head_sha": "h3601",
+      "files": ["crates/gx-ir/src/effect.rs", "crates/gx-front/src/lower/effect.rs"]
+    }
+  }
+}
