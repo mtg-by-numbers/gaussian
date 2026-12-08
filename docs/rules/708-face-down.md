@@ -17,7 +17,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 708.1 | Some cards allow face-down spells and permanents | `gx-prog::table` face-down profiles | `table` | follows |
 | 708.2 | A face-down object has only the characteristics its profile lists | `gx-view::chars` layer 1b | `view` | follows |
 | 708.2a | Turned face down with no profile stated: plain 2/2 nameless creature | `gx-prog::table` plain profile | `table` | follows |
-| 708.2b | A face-down permanent cannot be turned face down again | `gx-core::exec` `TurnFaceDown` check | `op` | follows |
+| 708.2b | A face-down permanent cannot be turned face down again | `gx-core::exec` `TurnFaceDown` check | `op` | follows; gx not-impl: no scenario cites it |
 | 708.3 | Put onto the battlefield face down: turned face down first, so no enters abilities of the card apply | `gx-state::zone` `ZoneMove` sets `down` before entry replacements and triggers | `event` | follows |
 | 708.4 | Cast face down: turned face down before it is put on the stack | `gx-core::control::cast` lists the cast (`cast_as::FACE_DOWN`) and prices it {3}; `PushSpell`'s fold sets `down`; keyword lowers and compiles (#1073a); the face-down cast is #1073b; real cards cast it only once `RealBook` serves the fact (owner question) | `frame` | partial |
 | 708.5 | You may look at your own face-down spells and permanents | `gx-view::seat_view` controller sees the face | `view` | follows |
@@ -26,7 +26,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 708.8 | Turned face up: copiable values revert; same object; no enters | `gx-state::event` `TurnFaceUp` clears `down`, restamps (613.7f); "when this creature is turned face up" is an `On::TurnedFaceUp` row heard on `TurnFaceUp`, producer `gx-front::lower::lanes::sb_trig` and `gx-compile::layout::targeting` (`scenarios/708/a-real-card-triggers-when-it-is-turned-face-up.scn`) | `event` | follows |
 | 708.9 | Face-down objects leaving the battlefield, or the stack, are revealed | `gx-state::zone` `ZoneMove` emits `Reveal` | `event` | follows: spell case unverified |
 | 708.10 | A face-down permanent that becomes a copy stays face down with copied values | `gx-view::chars` 1a then 1b (`chars::copy::apply` keeps a face-down member's profile); mutant `FaceDownCopyShowsCopiedValues` (`rules_r6`) | `view` | follows; gx partial: the copy producer is real (gx-front `lower/lanes/core_copy.rs`, gx-compile `layout/copy.rs`; scenario a-face-down-permanent-that-becomes-a-copy-stays-face-down covers the first two sentences), but no real card is put face down in play (the morph face-down cast and turn-up of a real row are not wired to `face_down_cast`), so the turned-up sentence is unproven |
-| 708.11 | "As this is turned face up" applies as it turns | `gx-core::replace` turn-face-up replacement | `index` | follows |
+| 708.11 | "As this is turned face up" applies as it turns | `gx-core::replace` turn-face-up replacement | `index` | follows; gx not-impl: no scenario cites it |
 | 708.12 | Revealing a face-down permanent uses its face-up characteristics | `gx-core::exec` reveal reads the `CHARS_BASE` face without layer 1b | `op` | unknown: not located; gx follows (a-face-down-permanent-is-revealed-as-it-leaves) |
 
 ## How the reference engines do it

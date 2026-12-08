@@ -70,8 +70,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 616 | Group title | none | `definition` | none |
 | 616.1 | Affected controller, owner or player chooses; APNAP | `gx-core::replace` decider; rows sorted APNAP before phase 1; two damage doublers, or a doubler and a prevention, on one `DamageDealt` are ordered by the damaged player or the damaged object's controller (test `gx-core/tests/damage_replacements`, scenario `two-damage-doublers-apply-in-order`, scoped mutant `DoublerHitsOwn`) | `decision` | follows; gx partial; open subrules: 616.1b, 616.1c, 616.1d, 616.1g |
 | 616.1a | Self-replacement first | `gx-front::lower::flow` `If` then/otherwise branch | `compile` | follows |
-| 616.1b | Then control-on-entering effects | `gx-view::repl_index` replacement class control | `index` | not-impl: never read |
-| 616.1c | Then copy-on-entering effects | `gx-view::repl_index` replacement class copy | `index` | not-impl: copy layer dropped |
+| 616.1b | Then control-on-entering effects | `gx-view::repl_index` replacement class control | `index` | not-impl: never read; gx not-impl: no scenario cites it |
+| 616.1c | Then copy-on-entering effects | `gx-view::repl_index` replacement class copy | `index` | not-impl: copy layer dropped; gx not-impl: no scenario cites it |
 | 616.1d | Then back-face-up entering effects | `gx-view::repl_index` replacement class back face | `index` | unknown: not reached; gx not-impl: `repl_index::class::BACK_FACE` is defined but no entry is assigned it; never read |
 | 616.1e | Then any applicable effect | `gx-core::control::replace` Choose over replacement class other | `decision` | follows |
 | 616.1f | Repeat over effects not yet applied | `gx-core::control::replace` re-probe with the applied set | `frame` | follows |

@@ -60,7 +60,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 103.1 | Who chooses the starting player | `gx-core::control::game` with `gx-state::rng` | `frame` | follows: the random result's winner chooses the starting seat through one `Choose` (`start_choosing`); `start` and `start_with` seat the random result itself; `commander::start_choosing` is its Commander twin, and gx-server tables ask it by default (`start_choice`, test `w11_deal`) |
 | 103.1a-103.1c | Starting team, archenemy, Power Play | `gx-core::control::game` | `frame` | n/a |
 | 103.2-103.2a | Extra steps; sideboards set aside | `gx-core::control::game` | `frame` | follows; gx partial: 103.2a follows (2 scn), the sideboard set aside at the deal; 103.2 needs 103.2b, a reveal of a card with a deck-condition ability from outside the game |
-| 103.2b | Revealing a card with a deck-condition ability from outside the game | `gx-core::control::game` reveal decision | `decision` | not-impl: no reveal |
+| 103.2b | Revealing a card with a deck-condition ability from outside the game | `gx-core::control::game` reveal decision | `decision` | not-impl: no reveal; gx not-impl: no scenario cites it |
 | 103.2c | Commanders to the command zone | `gx-core::control::game` | `frame` | follows |
 | 103.2d-103.2e | Sticker sheets, conspiracies | `gx-core::control::game` start: sticker sheets, face-down conspiracies; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 103.3-103.3a | Shuffle decks and supplementary decks | `gx-state::zone` `Shuffle` in the `Game` frame | `event` | follows |
@@ -68,10 +68,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 103.4a-103.4e | Starting life by variant | `gx-core::control::game` life table by variant | `frame` | n/a except 103.4c and 103.4d (follow) |
 | 103.5 | Opening hand and mulligans | `gx-core::control::game` mulligan decisions | `frame` | deviates: allowance cap; the bottoms wait until every live seat has kept, then go one `Choose` per seat in APNAP order from the starting seat |
 | 103.5a | Vanguard hand size | `gx-core::control::game` | `frame` | n/a |
-| 103.5b | Actions "any time you could mulligan" | `gx-core::control::game` mulligan decision lists them | `decision` | not-impl |
+| 103.5b | Actions "any time you could mulligan" | `gx-core::control::game` mulligan decision lists them | `decision` | not-impl; gx not-impl: no scenario cites it |
 | 103.5c | Free first mulligan in multiplayer and Brawl | `gx-core::control::game` | `frame` | follows |
 | 103.5d | Mulligans with shared team turns | `gx-core::control::game` | `frame` | n/a |
-| 103.6-103.6c | Opening-hand actions | `gx-core::control::game` | `frame` | follows |
+| 103.6-103.6c | Opening-hand actions | `gx-core::control::game` | `frame` | follows; gx partial: no scenario cites 103.6, 103.6a, 103.6b |
 | 103.7 | Planechase: starting plane | `gx-core::control::game` | `frame` | deviates: every seat reveals a plane |
 | 103.8 | The starting player takes the first turn | `gx-core::control::game` pushes `Turn` | `frame` | follows |
 | 103.8a | Two-player: first player skips the first draw | `gx-core::control::turn` | `frame` | follows |

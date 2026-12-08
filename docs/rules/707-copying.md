@@ -21,29 +21,29 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 707.2c | A copy effect from a static takes its values when it applies | `gx-view::chars` snapshot taken as the static's entry applies each walk | `view` | unknown: not located; gx not-impl: no copy-from-static layer-1 snapshot found (the copy layer is dropped, see 616.1c) |
 | 707.3 | The copy's values are the copied information as modified by its status; copies of a copy see the same | `gx-view::chars` `CopyVal` with patch chain | `view` | follows |
 | 707.4 | A permanent that copies something else changes values without changing zone | `gx-state::event` `CeAdd` layer 1a on the same ObjRef | `event` | follows; gx follows: gx-front `lower/lanes/core_copy.rs` lowers "becomes a copy of" for real cards (oracle ids 6a84eda1-7e72-4b5a-849f-b6e177565aeb, 026b7221-0caf-4c8b-8c1b-e7de836797b7), gx-compile `layout/copy.rs` emits the layer-1a part; scenarios a-permanent-that-becomes-a-copy-triggers-no-enters-ability, a-permanent-that-becomes-a-copy-keeps-its-noncopy-effects |
-| 707.5 | Entering "as a copy" means it is a copy as it enters | `gx-core::replace` enters-as-copy replacement sets the base before `ZoneMove` | `index` | follows |
+| 707.5 | Entering "as a copy" means it is a copy as it enters | `gx-core::replace` enters-as-copy replacement sets the base before `ZoneMove` | `index` | follows; gx not-impl: no scenario cites it |
 | 707.6 | Choices made for the original are not copied; as-enters choices are made again | `gx-core::control::choose` as-enters choice for the copy | `decision` | follows |
-| 707.7 | Copied linked abilities stay linked on the copy | `gx-compile::routine` links by ability index within a face | `compile` | partial: links per host object |
+| 707.7 | Copied linked abilities stay linked on the copy | `gx-compile::routine` links by ability index within a face | `compile` | partial: links per host object; gx not-impl: no scenario cites it |
 | 707.8 | Copying a double-faced or melded permanent uses the face currently up (meld now cited as its own group, 713) | `gx-view::chars` snapshot names the face up | `view` | follows |
 | 707.8a | A token copy of a double-faced object is double-faced too | `gx-core::exec` token base keeps the card and face | `op` | follows |
-| 707.9 | Copy effects may carry modifications or exceptions | `gx-state::store` patch pool | `table` | follows |
-| 707.9a | An ability gained in the copying is part of the copiable values | patch kind "abilities" | `table` | partial: limited kinds |
-| 707.9b | A modified characteristic becomes part of the copiable values | patch chain on `CopyVal` | `table` | partial: limited kinds |
-| 707.9c, 707.9d | Exceptions that keep original values, including CDAs tied to them | patch kind "keep", which drops the copied CDA for that characteristic | `table` | follows |
-| 707.9e | Additional effects that ride with a copy replacement | `gx-core::replace` rider routine after the copy is set | `index` | partial: no check for a later copy |
-| 707.9f | Conditional exceptions judged on the copy's values | `gx-view::chars` patch condition evaluated after the copy is applied | `view` | partial |
+| 707.9 | Copy effects may carry modifications or exceptions | `gx-state::store` patch pool | `table` | follows; gx not-impl: no scenario cites it |
+| 707.9a | An ability gained in the copying is part of the copiable values | patch kind "abilities" | `table` | partial: limited kinds; gx not-impl: no scenario cites it |
+| 707.9b | A modified characteristic becomes part of the copiable values | patch chain on `CopyVal` | `table` | partial: limited kinds; gx not-impl: no scenario cites it |
+| 707.9c, 707.9d | Exceptions that keep original values, including CDAs tied to them | patch kind "keep", which drops the copied CDA for that characteristic | `table` | follows; gx not-impl: no scenario cites them |
+| 707.9e | Additional effects that ride with a copy replacement | `gx-core::replace` rider routine after the copy is set | `index` | partial: no check for a later copy; gx not-impl: no scenario cites it |
+| 707.9f | Conditional exceptions judged on the copy's values | `gx-view::chars` patch condition evaluated after the copy is applied | `view` | partial; gx not-impl: no scenario cites it |
 | 707.9g | Copy replacements linked to triggers in the same paragraph | `gx-compile::routine` link the replacement and trigger (603.11) | `compile` | unknown: not located; gx not-impl: no linking of copy replacement to triggers in one paragraph |
 | 707.10 | Copying a spell or ability puts a copy on the stack; it is not cast or activated | `gx-core::exec` `COPY_STACK_OBJECT` | `op` | follows |
 | 707.10a | Spell copies outside the stack, and card copies outside the stack or battlefield, cease to exist | `gx-core::control::sba` (704.5d) | `check` | follows |
-| 707.10b | An ability copy has the original's source | `gx-core::exec` copy keeps the source ObjRef | `op` | follows |
+| 707.10b | An ability copy has the original's source | `gx-core::exec` copy keeps the source ObjRef | `op` | follows; gx not-impl: no scenario cites it |
 | 707.10c | The copy's controller may choose new targets | `gx-core::control::choose` new-targets decision during the copying resolution; `gx-core::exec` `restart_copy` (`copy_stack.rs`) | `decision` | follows: a target no longer legal cannot be kept |
-| 707.10d | A copy for each player or object the original could target | `gx-core::exec` loop over `gx-core::target` legal candidates | `op` | partial |
-| 707.10e | A copy with a specified new target | `gx-core::exec` copy with target operand | `op` | partial |
+| 707.10d | A copy for each player or object the original could target | `gx-core::exec` loop over `gx-core::target` legal candidates | `op` | partial; gx not-impl: no scenario cites it |
+| 707.10e | A copy with a specified new target | `gx-core::exec` copy with target operand | `op` | partial; gx not-impl: no scenario cites it |
 | 707.10f | A permanent spell copy becomes a token as it resolves | `gx-core::control::resolve` (608.3f) | `frame` | follows |
 | 707.10g | A copy of a double-faced permanent spell is double-faced | `gx-core::exec` copy keeps the card and face | `op` | follows |
-| 707.11 | Effects that refer to a permanent by name keep tracking it | `gx-compile::routine` self-reference by ObjRef, never by name | `compile` | follows |
+| 707.11 | Effects that refer to a permanent by name keep tracking it | `gx-compile::routine` self-reference by ObjRef, never by name | `compile` | follows; gx not-impl: no scenario cites it |
 | 707.12, 707.12a | Casting a copy follows casting rules; each of several copies chosen separately | none built: no effect casts a copy of a card (`gx-core::exec::sets` marks the copy cast unbuilt) | `frame` | partial: copy made in a holding zone; gx unbuilt: no effect casts a copy of a card |
-| 707.13 | Copy of a card defined by name | `gx-core::exec` token base from the program's card by name | `op` | not-impl |
+| 707.13 | Copy of a card defined by name | `gx-core::exec` token base from the program's card by name | `op` | not-impl; gx not-impl: no scenario cites it |
 | 707.14 | Note a card's name in a graveyard, create a copy later | `gx-core::exec` stores the card id in a `CeRecord` register | `op` | unknown; gx not-impl: no card-name note stored for a later copy |
 
 ## How the reference engines do it

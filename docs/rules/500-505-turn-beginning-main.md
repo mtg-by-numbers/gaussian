@@ -60,7 +60,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 501.1 | Beginning phase: untap, upkeep, draw | `gx-prog::table` base turn plan | `table` | follows |
 | 502 | Group title | none | `definition` | none |
 | 502.1 | Phasing happens first | `gx-core::control::step` untap TurnBased: `PhaseOut`, `PhaseIn` | `frame` | follows |
-| 502.2 | Day becomes night or night day | `gx-core::control::step` untap: reads the previous turn's cast `TALLY`, `Designate` | `frame` | not-impl: no day or night store write path |
+| 502.2 | Day becomes night or night day | `gx-core::control::step` untap: reads the previous turn's cast `TALLY`, `Designate` | `frame` | not-impl: no day or night store write path; gx unbuilt (#2378): the day and night change is refused (`gx-state::event::emit::faces`) |
 | 502.2a | Shared team turns day and night | `gx-core::control::step` team day and night check; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 502.3 | The active player untaps their permanents, simultaneously; one that says it does not untap stays tapped | `gx-core::control::step` untap: one `Untap` event batch, `gx-view::chars::cant_untap` (the spare bit `gx-compile::rule` sets) skips it, choice when restrictions apply; "does not untap during its controller's next untap step" is the per-seat skip mark (`gx-compile::routine::untap_next`, the exert mark) | `frame` | follows |
 | 502.4 | No priority in the untap step; triggers wait for upkeep | `gx-core::control::step` untap has no Priority stage | `frame` | follows |

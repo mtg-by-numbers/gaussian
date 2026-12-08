@@ -44,18 +44,18 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 201.2a | Same name: at least one name in common | residual op `NAME_SHARES` over each object's name set (split halves, faces) | `filter` | follows |
 | 201.2b | Different names: each has a name the others lack; no name counts as no name | residual op `NAMES_DISTINCT` | `filter` | follows: names compared by id; face-down by printed name |
 | 201.2c | One object has a different name from a group | residual op `NAME_DIFFERS` | `filter` | follows |
-| 201.3 | Interchangeable names | `gx-prog::table` name alias classes | `table` | not-impl |
-| 201.3a | Interchangeable names are the same name for every rule | `gx-prog::table` names compare by alias class id | `table` | not-impl |
-| 201.3b | Interchangeable names are the same for deck construction | `gx-core::control::game` deck check by alias class | `check` | follows: decklist alias lookup |
+| 201.3 | Interchangeable names | `gx-prog::table` name alias classes | `table` | not-impl; gx not-impl: no scenario cites it |
+| 201.3a | Interchangeable names are the same name for every rule | `gx-prog::table` names compare by alias class id | `table` | not-impl; gx not-impl: no scenario cites it |
+| 201.3b | Interchangeable names are the same for deck construction | `gx-core::control::game` deck check by alias class | `check` | follows: decklist alias lookup; gx not-impl: no scenario cites it |
 | 201.3c | The interchangeable names indicator | none: printed-card detail, no game effect | `definition` | n/a |
 | 201.4 | Choosing a card name: an Oracle card name | `gx-core::control::choose` (`choose::kind::NAME`, `CHOOSE_VALUE`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
-| 201.4a | Choosing a name with stated characteristics | `gx-core::control::choose` filtered by face characteristics in the name table | `decision` | follows |
+| 201.4a | Choosing a name with stated characteristics | `gx-core::control::choose` filtered by face characteristics in the name table | `decision` | follows; gx not-impl: no scenario cites it |
 | 201.4b | Split cards: one half's name | `gx-prog::table` one name entry per half | `table` | follows |
 | 201.4c | Flip cards: the alternative name may be chosen | `gx-prog::table` name entry per face | `table` | follows |
 | 201.4d | Back faces of double-faced cards may be named | `gx-prog::table` name entry per face | `table` | follows |
-| 201.4e | The melded back face may be named | `gx-prog::table` name entry for the melded card | `table` | follows |
+| 201.4e | The melded back face may be named | `gx-prog::table` name entry for the melded card | `table` | follows; gx unbuilt (#90): no meld card lowers |
 | 201.4f | Alternative names of adventurer, omen and preparation cards may be named (omen and preparation added at the 2026-11-06 pin) | `gx-prog::table` name entry per face | `table` | follows |
-| 201.4g | Choosing an interchangeable name names its whole class | `gx-core::control::choose` returns the alias class id | `decision` | not-impl |
+| 201.4g | Choosing an interchangeable name names its whole class | `gx-core::control::choose` returns the alias class id | `decision` | not-impl; gx not-impl: no scenario cites it |
 | 201.5 | Self-reference by name means this object | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-front::ogram` reads the resolved self reference as the IR self reference | `front` | follows: self-reference by name = this object |
 | 201.5a | A granted ability naming its granter's source names that source | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-front::ogram` takes the granting source from the resolved reference, `gx-compile::keyword` template parameter | `front` | unknown: not settled; gx n/a: naming rule; the release binds a granted ability's own-name reference to its source and the front end reads it at lowering |
 | 201.5b | An ability gained by another object: the name means the new object | release-side: the oracle-grammar release resolves a card's own-name references before gaussian reads the card; `gx-compile::routine` self reference is the ability's holder at run time | `compile` | unknown: not settled; gx n/a: naming rule; own-name references reach lowering already bound to the object, no runtime name lookup |
@@ -75,7 +75,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202.3 | Mana value | `gx-view::chars` mana value | `view` | partial: subrule gaps |
 | 202.3a | No mana cost: 0, except DFC back faces and melded permanents | `gx-view::chars` | `view` | follows |
 | 202.3b | A transforming back face uses its front face's cost | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the front face of the card definition | `view` | follows |
-| 202.3c | A melded permanent: the sum of its two front faces | `gx-view::chars` reads both pieces' card definitions | `view` | follows |
+| 202.3c | A melded permanent: the sum of its two front faces | `gx-view::chars` reads both pieces' card definitions | `view` | follows; gx unbuilt (#90): no meld card lowers |
 | 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the face per layout and zone | `view` | follows |
 | 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars::base` `stack_mana_value` (`base.rs:79`) adds `cast_x` for spells on the stack | `view` | follows |
 | 202.3f | Hybrid: the largest component | `gx-front::lower::ability::mana_cost` lowers `{2/c}` to a two-generic pip; `gx-compile::layout::colours::mana_value` precomputes the face mana value | `compile` | follows |
@@ -96,7 +96,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.2c | Tokens and copies have card types | `gx-view::chars` | `view` | follows |
 | 205.3 | Subtypes heading | none | `definition` | n/a |
 | 205.3a | A card can have subtypes | `gx-prog::card` face subtype span; a filter's one-of-these-types list is one `gx-prog::filter::atom::SUBTYPE_IN` run (changeling reads it in `gx-view::chars::subtype`, CR 702.73a) | `table` | follows |
-| 205.3b | Each word after the dash is a subtype (except creature and plane) | `gx-front::ogram` type line reader | `front` | follows |
+| 205.3b | Each word after the dash is a subtype (except creature and plane) | `gx-front::ogram` type line reader | `front` | follows; gx not-impl: no scenario cites it |
 | 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table; gx follows: scenario `a-land-cannot-gain-a-creature-type` against engine point `SubtypeKindsUnread` | `table` | follows |
 | 205.3d | An object cannot gain a subtype that does not match its types | `gx-view::chars::subtype::apply` (grants and per-kind `SetSubtypes`) and `retain_fitting` (type changes); scenarios `a-land-cannot-gain-a-creature-type` (grant) and `a-type-change-drops-the-subtypes-that-no-longer-fit` (type change), engine point `SubtypeKindsUnread` | `view` | follows |
 | 205.3e | Choosing a subtype: one existing subtype of the right kind | `gx-core::control::choose::chosen` over the subtype table; scenario `a-subtype-choice-offers-only-subtypes-of-the-right-kind`, engine point `TypeChoiceOffersAnySubtype` | `decision` | follows for a creature-type choice; partial: "Time Lord" handling |

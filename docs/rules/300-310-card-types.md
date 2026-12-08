@@ -83,10 +83,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 303.4h | A non-Aura put onto the battlefield attached enters unattached | `gx-core::exec::library::put_attached` (`PUT_ATTACHED o, seat, host`: an object whose face is no Aura, Equipment or Fortification gets no `Attach` row); scenario `a-non-aura-put-onto-the-battlefield-attached-enters-unattached`, mutant `PutAttachedNonAttachmentAttaches` (`rules_r7`) | `op` | follows; gx partial: the op is built and proven through a scenario word; no gx-front lowering emits `PUT_ATTACHED` for a printed "put onto the battlefield attached to" clause (the living-weapon token attach is `Effect::CreateTokenAndAttach`, not this path) |
 | 303.4i | An Aura put onto the battlefield attached illegally stays put | `gx-core::exec::library::put_attached` (`PUT_ATTACHED o, seat, host`: an Aura whose host is undefined, gone, or fails `gx-core::act::entering::aura::fits` stays where it is, or from the stack goes to its owner's graveyard; an Equipment or Fortification with such a host enters unattached, 301.5e); scenarios `an-aura-put-onto-the-battlefield-attached-to-an-illegal-host-stays-where-it-is` and `an-aura-put-onto-the-battlefield-attached-illegally-from-the-stack-goes-to-the-graveyard`, mutant `PutAttachedAuraIllegalHostEnters` (`rules_r7`) | `op` | follows; gx partial: the op is built and proven through a scenario word; no gx-front lowering emits `PUT_ATTACHED`; a token Aura is not created is unbuilt (no effect creates an Aura token attached) |
 | 303.4j | Attaching an Aura illegally: it does not move | `gx-core::exec` attach op legality check first | `check` | follows |
-| 303.4k | An Aura turned face up and attaching | `gx-core::exec` face-up op with attach check | `op` | n/a |
+| 303.4k | An Aura turned face up and attaching | `gx-core::exec` face-up op with attach check | `op` | n/a; gx not-impl: no scenario cites it |
 | 303.4m | "Enchanted" means whatever it is attached to | `gx-compile::filter` atom attached-to; a non-Aura source on a creature or a land host (`scenarios/303/a-static-attached-to-follows-a-non-aura.scn`, `a-static-attached-to-follows-a-non-creature-host.scn`) | `filter` | follows |
-| 303.5 | Saga subtype | `gx-compile::layout` Saga chapters (CR 715) | `compile` | n/a |
-| 303.6 | Class subtype | `gx-compile::layout` Class levels (CR 717) | `compile` | n/a |
+| 303.5 | Saga subtype | `gx-compile::layout` Saga chapters (CR 715) | `compile` | n/a; gx not-impl: no scenario cites it |
+| 303.6 | Class subtype | `gx-compile::layout` Class levels (CR 717) | `compile` | n/a; gx not-impl: no scenario cites it |
 | 303.7 | Role subtype | `gx-prog::table` | `table` | n/a |
 | 303.7a | Several Roles from one controller: only the newest stays | `gx-core::control::sba` (704.5z) | `check` | follows |
 | 304 | Group title | none | `definition` | none |
@@ -134,21 +134,21 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 308.3 | Tribal was renamed kindred | `gx-front::ogram` reads Oracle types | `front` | follows |
 | 309 | Group title | none | `definition` | none |
 | 309.1 | Dungeon is a nontraditional card type | `gx-prog::table` | `table` | follows |
-| 309.2 | Dungeons start outside the game; venture brings them in | `gx-core::exec` venture op (CR 701) | `op` | follows |
-| 309.2a | Venturing with no dungeon: choose one from outside the game | `gx-core::control::choose` | `decision` | follows |
-| 309.2b | The dungeon goes to the command zone | `gx-state::zone` | `event` | follows |
-| 309.2c | Dungeons are not permanents, cannot be cast, stay in the command zone | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | follows |
-| 309.2d | Only venture can bring a dungeon in | `gx-core::exec` move op refuses others | `op` | n/a |
-| 309.3 | One dungeon per player in the command zone | `gx-core::exec` venture op | `op` | follows |
-| 309.4 | Rooms and the venture marker | `gx-compile::layout` room graph table; `gx-state::store` marker per seat | `table` | follows |
-| 309.4a | The marker starts on the top room | `gx-core::exec` venture op | `op` | follows |
+| 309.2 | Dungeons start outside the game; venture brings them in | `gx-core::exec` venture op (CR 701) | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.2a | Venturing with no dungeon: choose one from outside the game | `gx-core::control::choose` | `decision` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.2b | The dungeon goes to the command zone | `gx-state::zone` | `event` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.2c | Dungeons are not permanents, cannot be cast, stay in the command zone | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.2d | Only venture can bring a dungeon in | `gx-core::exec` move op refuses others | `op` | n/a; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.3 | One dungeon per player in the command zone | `gx-core::exec` venture op | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.4 | Rooms and the venture marker | `gx-compile::layout` room graph table; `gx-state::store` marker per seat | `table` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.4a | The marker starts on the top room | `gx-core::exec` venture op | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
 | 309.4b | Room names are flavour | none | `definition` | follows |
-| 309.4c | Room abilities trigger when the marker enters the room | `gx-core::trigger` on `Designate` of the venture marker's room | `index` | follows |
-| 309.5 | Venture moves the marker | `gx-core::exec` venture op | `op` | follows |
-| 309.5a | Venture: move to the next room | `gx-core::exec` venture op, choice when the room branches | `op` | follows |
-| 309.5b | Venture at the bottom: start a new dungeon | `gx-core::exec` venture op | `op` | follows |
-| 309.6 | A completed dungeon is removed (a state-based action) | `gx-core::control::sba` (704.5t) | `check` | follows |
-| 309.7 | Completing a dungeon | `gx-state::event` `ZoneMove` of the dungeon out of the game, with a `Tally` of completed dungeons | `event` | follows |
+| 309.4c | Room abilities trigger when the marker enters the room | `gx-core::trigger` on `Designate` of the venture marker's room | `index` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.5 | Venture moves the marker | `gx-core::exec` venture op | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.5a | Venture: move to the next room | `gx-core::exec` venture op, choice when the room branches | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.5b | Venture at the bottom: start a new dungeon | `gx-core::exec` venture op | `op` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.6 | A completed dungeon is removed (a state-based action) | `gx-core::control::sba` (704.5t) | `check` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
+| 309.7 | Completing a dungeon | `gx-state::event` `ZoneMove` of the dungeon out of the game, with a `Tally` of completed dungeons | `event` | follows; gx unbuilt (#3495): no venture op or dungeon machinery |
 | 310 | Group title | none | `definition` | none |
 | 310.1 | Battles: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
 | 310.2 | Battle spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
