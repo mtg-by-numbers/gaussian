@@ -78,8 +78,8 @@ fn the_hideaway_land_judges() {
     assert!(shown.contains("PlayHidden"), "{shown}");
 }
 
-/// Into exile, two cards, and an `ExiledWith` outside a `PlayCards` each still
-/// refuse.
+/// Into exile and two cards each still refuse (the move of the exiled-with set
+/// out of exile lowers: `tests/exiled_with.rs`).
 #[test]
 fn other_either_shapes_still_refuse() {
     let into_exile = HIDDEN_CARD.replace(r#""into_exile": false"#, r#""into_exile": true"#);
@@ -87,8 +87,7 @@ fn other_either_shapes_still_refuse() {
         r#""args": 1, "kind": "Constant""#,
         r#""args": 2, "kind": "Constant""#,
     );
-    let moved = r#"{"args":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"objects":{"args":{"filter":{"args":{"kind":"Source"},"kind":"ExiledWith"},"kind":"Card","scope":{"Shared":"Exile"}},"kind":"Zone"},"qualifiers":[]},"kind":"Move"}"#;
-    for op in [play(&into_exile), play(&two), moved.to_owned()] {
+    for op in [play(&into_exile), play(&two)] {
         let Some(r) = judge(&op) else {
             return;
         };

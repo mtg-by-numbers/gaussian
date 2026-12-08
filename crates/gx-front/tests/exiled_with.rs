@@ -1,0 +1,85 @@
+//! "The cards exiled with this" (CR 607.1, 607.2a, 607.3), front half: the
+//! set `Zone { Card, Shared(Exile), ExiledWith(Source) }` lowers to
+//! `ObjSet::Zone { Exile, ExiledWith { link: 0 } }` (the face's first link id),
+//! so a move of it out of exile lowers. `ExiledWith` as a test of one object,
+//! another source, or another zone keeps its refusal. Invented bodies: no card
+//! text.
+
+gx_alloc::install!();
+
+use gx_front::json::parse;
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+use gx_ir::ability::Ability;
+use gx_ir::effect::{Destination, Effect};
+use gx_ir::filter::{Filter, ObjSet, Zone};
+
+const SET: &str = r#"{"kind":"Zone","args":{"kind":"Card","scope":{"Shared":"Exile"},"filter":{"kind":"ExiledWith","args":{"kind":"Source"}}}}"#;
+
+/// A sorcery whose one effect is `Move` of `objects` to its owner's hand.
+fn face(objects: &str) -> FaceRec {
+    let card = format!(
+        r#"{{"characteristics":{{"card_types":["Sorcery"],"supertypes":[],"subtypes":[],"mana_cost":[{{"Generic":1}}]}},
+        "abilities":[{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[]}},
+        "body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"Move","args":{{
+        "destination":{{"OwnersHand":{{"counters":[],"states":[]}}}},"objects":{objects},"qualifiers":[]}}}},
+        "result":4294967295}}}}]}}}}}}]}}"#
+    );
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub Warden".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: parse(card.as_bytes()).expect("sample JSON parses"),
+    }
+}
+
+/// CR 607.2a: the cards exiled with this, put into the hand, read link 0.
+#[test]
+fn the_exiled_with_set_lowers_to_link_zero() {
+    let card = lower::lower(&face(SET)).expect("the linked set lowers");
+    let Ability::Spell(body) = &card.abilities[0] else {
+        panic!("expected a spell ability");
+    };
+    let want = ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter: Filter::ExiledWith { link: 0 },
+    };
+    assert_eq!(
+        body.effects,
+        vec![Effect::Move(want, Destination::Hand)],
+        "{:?}",
+        body.effects
+    );
+}
+
+/// Another source, another zone and another kind of object are not "exiled
+/// with this": each keeps its refusal.
+#[test]
+fn other_exiled_with_shapes_still_refuse() {
+    for bad in [
+        SET.replace(
+            r#""args":{"kind":"Source"}"#,
+            r#""args":{"kind":"AbilityController"}"#,
+        ),
+        SET.replace(r#""Shared":"Exile""#, r#""Shared":"Graveyard""#),
+        SET.replace(r#""kind":"Card","scope""#, r#""kind":"Permanent","scope""#),
+    ] {
+        assert!(lower::lower(&face(&bad)).is_err(), "{bad}");
+    }
+}
+
+/// A test of one object (a filter atom) is the per-object use: refused.
+#[test]
+fn exiled_with_as_an_object_test_still_refuses() {
+    let per_object = SET.replace(
+        r#""filter":{"kind":"ExiledWith","args":{"kind":"Source"}}"#,
+        r#""filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ExiledWith","args":{"kind":"Source"}}]}"#,
+    );
+    assert!(lower::lower(&face(&per_object)).is_err());
+}
