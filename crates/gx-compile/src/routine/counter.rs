@@ -142,3 +142,51 @@ pub(super) fn add_counters(
         format!("ADD_COUNTERS {o}, #{id}, {n}")
     })
 }
+
+/// Move counters of kind `k` from `from` onto `to` (CR 122.5): `count` `None`
+/// moves every counter of that kind (`cap = 0`); `Some(Fixed(n))` with `n` in
+/// `1..=255` moves up to `n` counters (`cap = n` in operand `c`'s high byte).
+/// An `EventSubject` endpoint loops over the trigger's event group (CR 603.2).
+pub(super) fn move_counters(
+    from: gx_ir::filter::ObjRef,
+    to: gx_ir::filter::ObjRef,
+    k: gx_ir::effect::Counter,
+    count: Option<&gx_ir::value::Value>,
+    c: &mut super::Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), crate::filter::Refusal> {
+    use gx_ir::filter::ObjRef;
+    use gx_ir::value::Value;
+    let id = of(k)?;
+    let cap: u16 = match count {
+        None => 0,
+        Some(Value::Fixed(n)) if *n <= 0 => return Ok(()),
+        Some(Value::Fixed(n)) if *n <= 255 => *n as u16,
+        Some(_) => return Err("engine:move counters count".into()),
+    };
+    let word = (cap << 8) | u16::from(id);
+    if from != ObjRef::EventSubject && to != ObjRef::EventSubject {
+        let (a, b) = (super::resolve_obj(from, t)?, super::resolve_obj(to, t)?);
+        t.lines.push(format!("MOVE_COUNTERS {a}, {b}, #{word}"));
+        return Ok(());
+    }
+    if !t.trigger {
+        return Err("engine:event subject outside a trigger".into());
+    }
+    let group = super::event_group_filter_ref(c);
+    let member = t.reg()?;
+    let operand = |o: ObjRef, t: &mut super::Text<'_>| match o {
+        ObjRef::EventSubject => Ok(format!("r{member}")),
+        o => super::resolve_obj(o, t),
+    };
+    let (a, b) = (operand(from, t)?, operand(to, t)?);
+    let head = t.lines.len();
+    t.lines.push(String::new());
+    t.lines.push(format!("MOVE_COUNTERS {a}, {b}, #{word}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.lines.len();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{member}, {group}, #{end}");
+    }
+    Ok(())
+}

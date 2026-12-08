@@ -1,0 +1,110 @@
+# CR 702.58, 702.58a: "Graft N" means "This permanent enters with N +1/+1
+# counters on it" and "Whenever another creature enters, if this permanent has
+# a +1/+1 counter on it, you may move a +1/+1 counter from this permanent onto
+# that creature." A real land with graft 1 (Oracle id
+# 92acb789-0e42-465c-ac16-40fefec48805) enters with one counter, moves it onto
+# an entering 2/2, stays with zero counters, and does not trigger when a real
+# graft 2 creature (Oracle id cea79fa0-2a76-41f3-846f-4d1a6ff5f629) enters
+# (intervening "if", CR 603.4). That 0/0 enters 2/2 without triggering on
+# itself, moves one of its two counters onto the next entering creature (1/1
+# and 3/3), and declines on the third (stays 1/1 and 2/2).
+scenario a-real-graft-creature-moves-a-counter-to-an-entering-creature
+cites 702.58 702.58a
+source cr-rule 702.58a
+seats 4
+format commander
+tag keyword trigger counter oracle multiplayer
+def "Grafting Sprout" oracle cea79fa0-2a76-41f3-846f-4d1a6ff5f629
+def "Grafting Grove" oracle 92acb789-0e42-465c-ac16-40fefec48805
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grafting Grove" as @grove
+card p1 hand "Grafting Sprout" as @grafter
+card p1 hand "Plain Bear" as @bear
+card p1 hand "Plain Bear" as @scout
+card p1 hand "Plain Bear" as @third
+mana p1 {4}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @grove
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @grove battlefield
+stats @bear 3 3
+
+[actions]
+p1 cast @grafter
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @grafter 2 2
+count p1 stack 0
+
+[actions]
+p1 cast @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+count p1 stack 0
+stats @grafter 1 1
+stats @scout 3 3
+
+[actions]
+p1 cast @third
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+count p1 stack 0
+stats @grafter 1 1
+stats @third 2 2

@@ -552,6 +552,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_ref(*a, seen);
             obj_ref(*b, seen);
         }
+        Effect::MoveCounters {
+            from, to, count, ..
+        } => {
+            obj_ref(*from, seen);
+            obj_ref(*to, seen);
+            if let Some(n) = count {
+                value(n, seen);
+            }
+        }
         Effect::PutAttacking { from } => filter(from, seen),
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }

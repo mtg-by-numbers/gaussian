@@ -315,6 +315,40 @@ fn move_counters_onto_itself_is_nothing() {
     );
 }
 
+/// CR 122.5, 702.58a: high byte of operand c caps how many counters move (0 = all).
+#[test]
+fn move_counters_capped() {
+    let mut t = Game::new();
+    let (x, y) = (t.bf(0), t.bf(0));
+    // #257 = (1 << 8) | 1: move up to 1 +1/+1 counter from r0 to r1.
+    let (_, r) = t
+        .run(
+            "ADD_COUNTERS r0, #1, #3\n\
+             MOVE_COUNTERS r0, r1, #257\n\
+             COUNT_COUNTERS r2, r0, #1\n\
+             COUNT_COUNTERS r3, r1, #1\nRET",
+            &[x.to_u32(), y.to_u32()],
+        )
+        .unwrap();
+    assert_eq!((r[2], r[3]), (2, 1));
+    assert_eq!(t.log.batches[1], t.log.batches[2]);
+
+    // Capped above what is present moves only what is there; 0 present moves none.
+    let (a, b) = (t.bf(0), t.bf(0));
+    // #513 = (2 << 8) | 1: move up to 2 +1/+1 counters when only 1 is present.
+    let (_, r2) = t
+        .run(
+            "ADD_COUNTERS r0, #1, #1\n\
+             MOVE_COUNTERS r0, r1, #513\n\
+             MOVE_COUNTERS r0, r1, #257\n\
+             COUNT_COUNTERS r2, r0, #1\n\
+             COUNT_COUNTERS r3, r1, #1\nRET",
+            &[a.to_u32(), b.to_u32()],
+        )
+        .unwrap();
+    assert_eq!((r2[2], r2[3]), (0, 1));
+}
+
 /// CR 701.21a: a seat sacrifices only what it controls.
 #[test]
 fn sacrifice_checks_the_controller() {

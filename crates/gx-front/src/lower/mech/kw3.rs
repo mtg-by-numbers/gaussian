@@ -24,13 +24,14 @@ pub mod scavenge;
 pub mod unearth;
 
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 9] = [
+pub const MECHANICS: [&str; 10] = [
     "BattleCry",
     "ForMirrodin",
     "JobSelect",
     "Fabricate",
     "Mentor",
     "Bushido",
+    "Graft",
     "Riot",
     "Cascade",
     "Bloodthirst",
@@ -62,6 +63,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // CR 702.45a: two triggered abilities, which `bushido::abilities`
         // makes (`dedup::push_ability`); never one.
         "Bushido" => Err(refused()),
+        // CR 702.58a: entry counters and an enters trigger, which
+        // `graft::abilities` makes (`dedup::push_ability`); never one.
+        "Graft" => Err(refused()),
         // CR 702.136a: the face's own entry with the riot choice.
         "Riot" => return riot::mechanic(name, x),
         // CR 702.54a: the face's own entry with a conditional counter amount.
@@ -287,5 +291,6 @@ fn on_battlefield() -> Cond {
 pub mod bestow;
 pub mod bloodthirst;
 pub mod bushido;
+pub mod graft;
 pub mod riot;
 pub mod unleash;

@@ -46,6 +46,11 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         card.abilities.extend(abs?);
         return Ok(());
     }
+    // Graft: entry counters and an enters trigger (CR 702.58a).
+    if let Some(abs) = mech::kw3::graft::abilities(a) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
     // Evoke: an alternative cost and an enters trigger (CR 702.74a).
     if let Some(abs) = mech::kw2::evoke::abilities(a) {
         card.abilities.extend(abs?);

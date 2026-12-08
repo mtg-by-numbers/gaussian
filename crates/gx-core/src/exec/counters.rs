@@ -12,7 +12,7 @@
 //!
 //! Cost: up to three cell compares, then the slot's spill chain.
 
-use gx_prog::op::Instr;
+use gx_prog::op::{Ctx, Instr};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone;
 
@@ -63,8 +63,9 @@ pub(crate) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -
 }
 
 impl Exec<'_> {
-    /// `MOVE_COUNTERS`: CR 122.5 moves every counter of kind `c` from `a` to
-    /// `b` in one batch.
+    /// `MOVE_COUNTERS`: CR 122.5 moves counters of kind `c & 0xff` from `a` to
+    /// `b` in one batch. High byte `c >> 8` caps how many move (`0` = every
+    /// counter of that kind, `1..=255` = up to that many).
     pub(super) fn move_counters<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -78,8 +79,10 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        let id = Self::imm(c);
-        if id == 0 || id > 0xff {
+        let word = Self::imm(c);
+        let id = (word & 0xff) as u8;
+        let cap = u32::from(word >> 8);
+        if id == 0 {
             return Err(ExecError::Operand { pc, op });
         }
         let (Some(fs), Some(ts)) = (live_existing(g, from), live_existing(g, to)) else {
@@ -98,11 +101,19 @@ impl Exec<'_> {
         {
             return Ok(());
         }
-        let n = counters_on(g, fs, id as u8).min(0xFFFF);
+        let have = counters_on(g, fs, id).min(0xFFFF);
+        let n = if cap == 0 { have } else { have.min(cap) };
         if n > 0 {
-            let cw = id as u32 | n << 8;
+            let cw = u32::from(id) | n << 8;
             self.stage(Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw), pc)?;
-            self.stage(Event::new(K::AddCounters, 0).with_a(to).with_c(cw), pc)?;
+            self.stage(
+                Event::new(K::AddCounters, 0)
+                    .with_a(to)
+                    .with_b(self.ctx_of(Ctx::Source))
+                    .with_seat(self.ctx_of(Ctx::Controller) as u8)
+                    .with_c(cw),
+                pc,
+            )?;
         }
         Ok(())
     }
