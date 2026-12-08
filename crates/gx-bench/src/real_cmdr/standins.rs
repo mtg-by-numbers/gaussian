@@ -29,6 +29,7 @@
 //!
 //! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md) ("Real lists with stand-ins").
 
+pub mod read;
 use std::collections::{BTreeMap, BTreeSet};
 
 use gx_compile::layout::{Row, compile, types};
