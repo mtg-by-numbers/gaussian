@@ -3,7 +3,7 @@
 //! resolves at once, with no stack, before control returns to the cost being
 //! paid (CR 605.4a).
 //!
-//! The `Activate` frame's [`super::effect`] has just run a mana ability's
+//! The `Activate` frame's [`super::stages::effect`] has just run a mana ability's
 //! routine, so the mana it added is in the pool; the tap is the `{T}` in its
 //! cost. When the activation produced a mana type, every "tapped for mana"
 //! row of the activation's controller that hears that type runs its routine
