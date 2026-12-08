@@ -14,6 +14,9 @@ pub struct ObjectRead {
     pub slot: usize,
     /// The handles whose card this slot holds now (CR 400.7: the card's).
     pub handles: Vec<String>,
+    /// The object's current name after layer 1 (CR 201.2, 708.2), or `None`
+    /// when it has none (a face-down object or an emblem).
+    pub name: Option<String>,
     pub owner: u8,
     pub controller: u8,
     pub status: u16,
@@ -255,6 +258,9 @@ impl<G: Layout> Game<G> {
                 ..ObjectRead::default()
             };
             if let Some(e) = e {
+                o.name = (e.name != 0)
+                    .then(|| self.prog.name_of(e.name).map(str::to_string))
+                    .flatten();
                 o.types = gx_view::chars::types(&e);
                 o.supertypes = gx_view::sba_cand::supertypes(&e);
                 o.colours = gx_view::chars::colours(&e);

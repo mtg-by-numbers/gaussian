@@ -106,6 +106,17 @@ impl ScenarioProgram {
             .map(|r| r.face.name)
     }
 
+    /// The scenario name of `Face::name` id `id`, if any `def` holds it.
+    pub fn name_of(&self, id: u32) -> Option<&str> {
+        if id == 0 {
+            return None;
+        }
+        self.names
+            .iter()
+            .find(|&(_, &r)| self.rows.get(r).is_some_and(|row| row.face.name == id))
+            .map(|(n, _)| n.as_str())
+    }
+
     /// Populates `choosable_names` from the cards `[setup]` places in the game.
     pub(in crate::run::engine) fn collect_choosable_names(&mut self, setup: &[Lined<Setup>]) {
         let mut out = Vec::new();

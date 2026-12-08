@@ -25,6 +25,8 @@ pub struct Object {
     /// it has no controller or the engine keeps only "since before this turn".
     pub controlled_since: i64,
     pub counters: Vec<(String, u32)>,
+    /// The object's current name (CR 201.2), omitted when it has none (CR 708.2).
+    pub name: Option<String>,
     /// Colours (words), supertypes, card types and subtypes (strings), when
     /// the object has characteristics.
     pub chars: Option<[Vec<String>; 4]>,
@@ -237,6 +239,9 @@ impl Obs {
             f(&format!("{r}.counter[{}]", quote(k)), n.to_string());
         }
         f(&format!("{r}.components"), "[]".into());
+        if let Some(name) = &ob.name {
+            f(&format!("{r}.name"), quote(name));
+        }
         if let Some([colours, sup, types, sub]) = &ob.chars {
             f(&format!("{r}.colors"), list(sorted(colours.clone())));
             for (k, v) in [

@@ -71,5 +71,17 @@ fn an_observation_prints_every_required_fact() {
         !text.contains("$y.controller"),
         "an absent fact is not printed"
     );
+    assert!(!text.contains("$y.name"), "an absent name is not printed");
     assert!(!text.contains("priority.holder"));
+}
+
+#[test]
+fn object_name_prints_when_present_and_quotes_json() {
+    let mut obs = tiny();
+    obs.objects[0].name = Some("Name \"A\" \\ B".into());
+    let text = obs.render();
+    assert!(
+        text.contains("$y.name = \"Name \\\"A\\\" \\\\ B\";\n"),
+        "{text}"
+    );
 }
