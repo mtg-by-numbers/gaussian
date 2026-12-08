@@ -492,7 +492,12 @@ pub(super) fn move_this_way(
     }
     let reg = free_set(t, "move")?;
     t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    // The collecting loop's registers are dead once it closes, which leaves
+    // room for the reads of the set (a count of a filtered graveyard, then
+    // its tokens, fits the budget of 8).
+    let mark = t.next;
     each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
+    t.next = mark;
     capture(reg, t)?;
     t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
     record_this_way(t);

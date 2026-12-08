@@ -318,3 +318,18 @@ fn a_move_after_count_lowers_and_an_after_property_refuses() {
         .expect_err("a return stays refused");
     assert!(why.iter().any(|w| w == "shape:this way source"), "{why:?}");
 }
+
+/// "Exile target player's graveyard" (effect result 0).
+const GRAVEYARD_EXILE: &str = r#"{"args":{"operation":{"args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"},"qualifiers":[]},"kind":"Move"},"result":0},"kind":"Effect"}"#;
+
+/// CR 608.2c, 400.7j: "for each creature card exiled this way" over a
+/// graveyard exile counts the cards of the moved set that pass the filter.
+#[test]
+fn a_filtered_move_after_count_lowers_to_moved_where() {
+    let count = r#"{"args":{"args":{"filter":{"args":"Creature","kind":"CardType"},"objects":{"args":{"phase":"After","result":0},"kind":"Transition"}},"kind":"Matching"},"kind":"CountObjects"}"#;
+    let Some(r) = judge(&[GRAVEYARD_EXILE, &tokens(count)]) else {
+        return;
+    };
+    let l = r.expect("the filtered count of what the move made lowers");
+    assert!(shown(&l).contains("MovedWhere(0"), "{}", shown(&l));
+}

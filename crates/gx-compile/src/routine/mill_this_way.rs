@@ -6,6 +6,7 @@
 //! | `Mill(One(p), n)` effect `i` that a later `MovedWhere(i, f)` reads | `TAKE_TOP sN, seat, n`; `MOVE_SET sN, #(graveyard, in library order), #5`: one batch with cause mill, the top card first as `MILL` does, and `sN` then holds the cards that reached the graveyard | 701.17a, 400.7j |
 //! | `Count(MovedWhere(i, f))` after it | `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `TEST rT, #(graveyard and f), rO`; `ADD rA, rA, rT`; `NEXT`; the count is `rA` (a milled card a replacement sent elsewhere is not in the graveyard and is not counted) | 608.2c, 400.7j, 701.17a |
 //!
+//! | `Count(MovedWhere(i, f))` after a `Move` ("for each creature card exiled this way") | the same loop with `f` alone: the set `MOVE_SET` left holds only the cards that arrived | 608.2c, 400.7j, 614.1a |
 //! | `ChooseCards { set: MovedWhere(i, f), to }` after it | `CHOOSE_HAND sN, #f, rK` with the set bit of the count word (candidates: the milled cards in the chooser's graveyard that pass `f`; the picks replace `sN`); `MOVE_SET sN, #zone, #cause` (`put_from_hand::cards`) | 608.2c, 608.2d, 701.17a |
 //!
 //! `MovedWhere` anywhere but a count or a choice by the controller of cards they milled, a mill of several players, one in a
@@ -111,7 +112,14 @@ pub(super) fn count(
     } else {
         f
     };
-    let both = Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), f.clone()]);
+    // A mill's set can hold a card a replacement sent on, so its test adds
+    // the graveyard; a `MOVE_SET` of a `Move` (`sacrifice::move_this_way`)
+    // holds only what arrived, wherever that is (CR 614.1a).
+    let both = if t.this_way.is_milled(k) {
+        Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), f.clone()])
+    } else {
+        f.clone()
+    };
     let f = filter_ref(c, &both, t.st)?;
     let (acc, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
