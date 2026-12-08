@@ -393,3 +393,14 @@ fn arrange_bounds_scry_and_surveil() {
     assert_eq!(away_bounds(2, (3, 3), any), None);
     assert_eq!(decision_kind(act::NEXT_ON_TOP), kind::ARRANGE);
 }
+
+#[test]
+fn order_occurrence_renumbers_over_the_unplaced() {
+    let refs = [7u16, 7, 7, 9];
+    assert_eq!(order_occurrences(&refs, &[0, 1, 2, 3]), [0, 1, 2, 0]);
+    // the first of source 7 is placed: the other two are 0 and 1 now, not 1 and 2
+    assert_eq!(order_occurrences(&refs, &[1, 2, 3]), [0, 1, 0]);
+    // the middle one is placed: the rest count among themselves
+    assert_eq!(order_occurrences(&refs, &[0, 2, 3]), [0, 1, 0]);
+    assert_eq!(order_occurrences(&refs, &[2, 3]), [0, 0]);
+}

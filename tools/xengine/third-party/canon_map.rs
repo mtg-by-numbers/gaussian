@@ -602,3 +602,13 @@ pub fn hex16(v: u64) -> String {
     let _ = write!(s, "{v:016x}");
     s
 }
+
+/// Each still-unplaced trigger's occurrence among the same source's triggers in `left` (CR 603.3b), counted
+/// from 0 in `left` order: `refs[i]` is trigger `i`'s source ref, `left` the indexes not yet placed. gaussian
+/// renumbers from 0 at every `ORDER` decision, so this is recomputed after each placement.
+pub fn order_occurrences(refs: &[u16], left: &[u32]) -> Vec<u16> {
+    left.iter()
+        .enumerate()
+        .map(|(k, &i)| left[..k].iter().filter(|&&j| refs[j as usize] == refs[i as usize]).count() as u16)
+        .collect()
+}
