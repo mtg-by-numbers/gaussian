@@ -1,7 +1,7 @@
 # Articles
 
-Twenty-six articles for readers outside the project, in five sections. The first argues
-for the design against the alternatives; the second is *Building a bot*, a series in sixteen
+Twenty-seven articles for readers outside the project, in five sections. The first argues
+for the design against the alternatives; the second is *Building a bot*, a series in seventeen
 parts on how the bots are built: search, its cost, what a position is worth, and nets; the
 third is how the code gets built; the fourth is how the rules are proved, with pointers to the
 worked examples that moved into the design docs; the fifth is a series in three parts on talking to, using and
@@ -17,7 +17,7 @@ extending the engine.
 
 ## Bot development
 
-*Building a bot*, a series in sixteen parts: how a bot looks ahead, what that costs, what a
+*Building a bot*, a series in seventeen parts: how a bot looks ahead, what that costs, what a
 position is worth, and how a net plugs in.
 
 6. [How a search looks ahead](13-search-primer.md): a bot plays many futures in its head and keeps the best; here is how, in a four-player game.
@@ -36,14 +36,15 @@ position is worth, and how a net plugs in.
 19. [Nets that plug in](34-nets-plug-in.md): the interface a net implements, what goes in, and how its value is mixed with the hand-written signals.
 20. [First trained nets](35-first-trained-nets.md): three traps in play, a two-round Commander loop, and where the single-core CPU went.
 21. [Commander nets: a results log](36-commander-nets-results.md): five generations, deep search, a matrix of search types and 18 offline nets; a living page with a dated log.
+22. [Perceiver nets, value targets, and the mirror-pod ceiling](37-perceiver-and-value-targets.md): compiled-IR `CardFacts`, the first positive `prior=net` lift (`+6.0 pp`), placement vs TD($\lambda$) value targets, option cross-attention, and why 16-deck round-robin is next.
 
 ## How it is built
 
-22. [Building with agents](08-building-with-agents.md): the loop of briefs, gates, reviews and fix-forward, and what broke.
+23. [Building with agents](08-building-with-agents.md): the loop of briefs, gates, reviews and fix-forward, and what broke.
 
 ## How it works
 
-23. [Proving the rules](07-proving-the-rules.md): scenarios, the CR ledger and the static gate ([scenarios](../hld/16-scenarios.md), [compliance](../compliance.md)).
+24. [Proving the rules](07-proving-the-rules.md): scenarios, the CR ledger and the static gate ([scenarios](../hld/16-scenarios.md), [compliance](../compliance.md)).
 
 The other explainers of this section now live in their design docs, as worked examples:
 
@@ -58,9 +59,9 @@ The other explainers of this section now live in their design docs, as worked ex
 
 One way in per job, and the build profile each one uses.
 
-24. [Talking to the engine](31-talking-to-the-engine.md): what crosses the boundary (decisions, answers, seat views), sessions and seats, the messages, bots, nets and other engines.
-25. [Using the engine](32-using-the-engine.md): setup, the four build profiles, one command per job, run files and the repro kit.
-26. [Extending the engine](33-extending-the-engine.md): a card through the front end, a rule with a scenario and a mutant, the IR, a bot, and the pull request path.
+25. [Talking to the engine](31-talking-to-the-engine.md): what crosses the boundary (decisions, answers, seat views), sessions and seats, the messages, bots, nets and other engines.
+26. [Using the engine](32-using-the-engine.md): setup, the four build profiles, one command per job, run files and the repro kit.
+27. [Extending the engine](33-extending-the-engine.md): a card through the front end, a rule with a scenario and a mutant, the IR, a bot, and the pull request path.
 
 Articles link gaussian's docs and gorge's source at pinned commits, so a link shows the
 text the article was written against; numbers in them are as of those commits.
