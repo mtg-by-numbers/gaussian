@@ -98,9 +98,38 @@ impl<B: MarkOps> Regions<'_, B> {
     pub(super) fn fold_link_set(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let si = self.live(ev.a)?;
         let (link, value) = ((ev.b & 0xFFFF) as u16, (ev.b >> 16) as u16);
-        let same = |r: &Rec| r.owner == ev.a && r.link == link;
-        let found = (0..self.links.len())
-            .find(|&i| used(self.links_free, i) && self.links.get(i).is_some_and(same));
+        let len = self.links.len();
+        let words = len.div_ceil(32).min(self.links_free.len());
+        let (mut found, mut first_free) = (None, None);
+        for (w_idx, &word) in self.links_free.iter().take(words).enumerate() {
+            let base = w_idx * 32;
+            if first_free.is_none() && word != 0 {
+                let i = base + word.trailing_zeros() as usize;
+                if i < len {
+                    first_free = Some(i);
+                }
+            }
+            let mut live = !word;
+            while live != 0 {
+                let b = live.trailing_zeros() as usize;
+                live &= live - 1;
+                let i = base + b;
+                if i >= len {
+                    break;
+                }
+                if self
+                    .links
+                    .get(i)
+                    .is_some_and(|r| r.owner == ev.a && r.link == link)
+                {
+                    found = Some(i);
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
         let full = EmitError::Capacity(CapacityExceeded {
             what: Capacity::Record,
             need: 1,
@@ -108,7 +137,7 @@ impl<B: MarkOps> Regions<'_, B> {
         });
         let (row, fresh) = match found {
             Some(i) => (i, false),
-            None => match (0..self.links.len()).find(|&i| !used(self.links_free, i)) {
+            None => match first_free {
                 Some(i) => (i, true),
                 None => (self.reclaim_dead_mark().ok_or(full)?, false),
             },
