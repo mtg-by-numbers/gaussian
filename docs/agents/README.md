@@ -46,7 +46,7 @@ All live in [`tools/orch/`](../../tools/orch/); each has a usage header and `--h
 | `train.sh NAME:MSG ...` | land worktrees one after another; a failed item is skipped and reported |
 | `trainp.sh NAME:MSG ...` | the same train, pipelined: the next item is prepared while the last is in CI |
 | `reap.sh NAME ... \| --sweep` | remove merged worktrees with their build output and branch; keeps any with a reason |
-| `land.sh PR:WORKTREE ...` | wait for queued pull requests to merge, rebasing any that fall behind |
+| `land.sh PR:WORKTREE ...` | wait for open pull requests to be merged by the sweeper, rebasing any that fall behind |
 | `conflicts.py both\|main [FILE]` | resolve conflict hunks by keeping both sides, or main's side |
 | `collide.py BRIEF ...` | check that briefs running together own disjoint files |
 | `handoff_issues.py [--apply] HANDOFF.md...` | file the issues a handoff lists, without a junk issue or a duplicate |

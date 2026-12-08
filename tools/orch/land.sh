@@ -4,12 +4,13 @@
 #   tools/orch/land.sh PR:WORKTREE ...
 #   tools/orch/land.sh --help
 #
-#   PR        a pull request number already queued for auto-merge
+#   PR        an open pull request number whose `pr` check is running or green
 #   WORKTREE  the name of its worktree under $ORCH_WORKTREES (not a path)
 #
-# Auto-merge does the merging. This script polls every $ORCH_POLL seconds, up to $ORCH_TRIES
-# times. Under "branch must be up to date" protection every merge leaves the others BEHIND: a
-# BEHIND pull request is rebased onto $ORCH_BASE and force-pushed (with lease). It reads the
+# This script does not merge: the sweeper (opsd) merges a non-draft pull request once its own `pr`
+# check is green (docs/hld/23-merge-queue.md); there is no merge queue and no auto-merge. It polls
+# every $ORCH_POLL seconds, up to $ORCH_TRIES times, until each pull request is merged. A BEHIND
+# pull request is rebased onto $ORCH_BASE and force-pushed (with lease). It reads the
 # $ORCH_CHECK check of the pull request's CURRENT head commit only, so an older push never counts.
 #
 # Exit status: 0 all merged; 1 a check failed, a rebase conflicted (aborted, nothing pushed), the
