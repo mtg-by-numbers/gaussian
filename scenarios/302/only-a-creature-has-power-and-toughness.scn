@@ -1,0 +1,24 @@
+# CR 302.4: only a creature has power and toughness. An artifact whose card
+# prints a size reads none on the battlefield, while a creature reads its own.
+scenario only-a-creature-has-power-and-toughness
+cites 302.4
+source cr-rule 302.4
+seats 2
+format duel
+tag size
+def "Rolling Cart" artifact 3/3
+def "Stone Brute" creature 3/3
+
+[setup]
+card p1 battlefield "Rolling Cart" as @cart
+card p1 battlefield "Stone Brute" as @brute
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @cart 0
+toughness @cart 0
+power @brute 3
+toughness @brute 3

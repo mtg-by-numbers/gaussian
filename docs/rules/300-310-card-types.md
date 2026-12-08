@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 302.1 | Creatures: sorcery-speed cast | `gx-core::control::cast` (`Timing::Sorcery` gate, `cast.rs:268`); timing set in `gx-compile::layout` (`layout.rs:637`) | `check` | follows |
 | 302.2 | Creature spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
 | 302.3 | Creature subtypes | `gx-prog::table` | `table` | follows |
-| 302.4 | Only creatures have P/T | `gx-view::chars` | `view` | partial: as 208.3 |
+| 302.4 | Only creatures have P/T | `gx-view::chars` | `view` | partial: as 208.3; gx follows (1 scn: `scenarios/302/only-a-creature-has-power-and-toughness.scn`) |
 | 302.4a | Power is combat damage dealt | `gx-core::control::combat` | `frame` | follows |
 | 302.4b | Toughness is damage needed to destroy | `gx-core::control::sba` (704.5g) | `check` | follows |
 | 302.4c | P/T: printed, then continuous effects | `gx-view::chars` layer 7 | `view` | follows |
