@@ -114,3 +114,37 @@ fn static_grant_of_protection_carries_its_colours() {
     let black_red = kw::PROTECTION | 12 << gx_compile::layout::PROTECTION_ARG;
     assert_eq!(ops, [Op::AddKeywords(black_red)]);
 }
+
+/// CR 702.14a, 613.1f: spell and static grants of landwalk carry the landwalk
+/// mask / variant byte at `LANDWALK_ARG` beside `kw::LANDWALK`.
+#[test]
+fn spell_and_static_grants_of_landwalk_carry_their_byte() {
+    let row = compile(
+        &spell_grant(Keyword::Landwalk(1 << 4)),
+        &Subtypes::default(),
+    )
+    .expect("spell landwalk grant compiles");
+    let ops: Vec<Op> = row.effects.spell[0].iter().map(|p| p.op).collect();
+    let forest = kw::LANDWALK | (1u64 << 4) << gx_compile::layout::LANDWALK_ARG;
+    assert_eq!(ops, [Op::AddKeywords(forest)]);
+
+    let row = statics::row(
+        &static_grant(Keyword::Landwalk(1 << 1)),
+        &Subtypes::default(),
+        &mut Vec::new(),
+    )
+    .expect("static basic landwalk grant compiles");
+    let ops: Vec<Op> = row.parts.iter().map(|p| p.op).collect();
+    let island = kw::LANDWALK | (1u64 << 1) << gx_compile::layout::LANDWALK_ARG;
+    assert_eq!(ops, [Op::AddKeywords(island)]);
+
+    let row = statics::row(
+        &static_grant(Keyword::Landwalk(7 << 5)),
+        &Subtypes::default(),
+        &mut Vec::new(),
+    )
+    .expect("static nonbasic landwalk grant compiles");
+    let ops: Vec<Op> = row.parts.iter().map(|p| p.op).collect();
+    let artifact = kw::LANDWALK | (7u64 << 5) << gx_compile::layout::LANDWALK_ARG;
+    assert_eq!(ops, [Op::AddKeywords(artifact)]);
+}

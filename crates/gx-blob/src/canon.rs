@@ -19,7 +19,8 @@
 //!   pile, sticker, LKI) that names it, hashed without its references.
 //! - **Refinement.** At most four rounds over the reference edges (attached
 //!   to, stack source, snapshot host, targets, pending and delayed pairs,
-//!   shields, effect scopes and durations, attack targets, LKI old to new),
+//!   shields, effect scopes and durations, attack targets, LKI old to new,
+//!   tag-valued links),
 //!   both directions: `key[r+1](o) = mix(key[r](o), sum of mix(kind, key[r](p)))`.
 //!   The sum is a multiset hash, so no neighbour list is sorted. A store with
 //!   no edge runs no round.
@@ -50,7 +51,8 @@ mod rewrite;
 use key::{key0, mark_seat_facts, positions};
 use parts::{Parts, PartsMut};
 pub use parts::{n4, n8};
-use rewrite::{rewrite_pools, rewrite_rest, rewrite_slots};
+use rewrite::{decode_link_tag, rewrite_pools, rewrite_rest, rewrite_slots};
+pub use rewrite::{is_tag_valued_link, link_tag};
 
 /// Why a store has no canonical form here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -86,6 +88,7 @@ mod kind {
     pub const ATTACKS: u64 = 9;
     pub const DECLARED: u64 = 10;
     pub const LKI: u64 = 11;
+    pub const LINK: u64 = 12;
     /// Set on the incoming end of an edge.
     pub const IN: u64 = 0x80;
 }
@@ -300,19 +303,23 @@ impl W<'_> {
         }
     }
 
+    /// Records a directed reference edge `x -> y` of kind `k`.
+    fn push_edge(&mut self, x: usize, y: usize, k: u64) -> Result<(), CanonError> {
+        let cap = self.edges.len();
+        let e = self
+            .edges
+            .get_mut(self.n_edges)
+            .ok_or(CanonError::Edges { cap })?;
+        *e = k | (x as u64) << 16 | (y as u64) << 32;
+        self.n_edges += 1;
+        Ok(())
+    }
+
     /// An edge `a -> b` of kind `k`; a seat or set end becomes a mark on
     /// the other end.
     fn edge(&mut self, slots: &[Slot], a: u32, b: u32, k: u64) -> Result<(), CanonError> {
         match (obj(a, slots), obj(b, slots)) {
-            (Some((x, _)), Some((y, _))) => {
-                let cap = self.edges.len();
-                let e = self
-                    .edges
-                    .get_mut(self.n_edges)
-                    .ok_or(CanonError::Edges { cap })?;
-                *e = k | (x as u64) << 16 | (y as u64) << 32;
-                self.n_edges += 1;
-            }
+            (Some((x, _)), Some((y, _))) => self.push_edge(x, y, k)?,
             (Some(_), None) => self.mark(slots, a, mix(k, u64::from(b))),
             (None, Some(_)) => self.mark(slots, b, mix(k | kind::IN, u64::from(a))),
             (None, None) => {}
@@ -418,14 +425,40 @@ fn effect_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
         w.edge(sl, r.obj, r.target, kind::ATTACKS)?;
         w.edge(sl, r.obj, r.declared_target, kind::DECLARED)?;
     }
-    for (_, r) in rows(p.links) {
-        w.mark(sl, r.owner, digest(r, |x| x.owner = 0));
-    }
+    link_edges(p, w)?;
     for (_, r) in rows(p.piles) {
         w.mark(sl, r.obj, digest(r, |x| x.obj = 0));
     }
     for (_, r) in rows(p.stickers) {
         w.mark(sl, r.obj, digest(r, |x| (x.obj, x.ts) = (0, 0)));
+    }
+    Ok(())
+}
+
+/// Marks and edges from the linked-ability pool: tag-valued rows (`LINK`,
+/// `HIDEAWAY`; CR 607.2a) strip the pre-canon slot from their digest and add
+/// a reference edge to the tagged slot so canonical order ignores raw slots.
+fn link_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
+    let sl = p.slots;
+    for (_, r) in rows(p.links) {
+        if is_tag_valued_link(r.link)
+            && let Some((slot, inc)) = decode_link_tag(r.value)
+        {
+            let d = digest(r, |x| (x.owner, x.value) = (0, x.value & 0xF000));
+            w.mark(sl, r.owner, mix(d, 9));
+            let y = usize::from(slot);
+            if let Some(s) = sl.get(y) {
+                let live = s.zone != zone::NONE && (s.incarnation & 0x000F) == inc;
+                if let Some(k) = w.key.get_mut(y) {
+                    *k = k.wrapping_add(mix(mix(d, 10), u64::from(!live)));
+                }
+                if let Some((x, _)) = obj(r.owner, sl) {
+                    w.push_edge(x, y, kind::LINK)?;
+                }
+            }
+        } else {
+            w.mark(sl, r.owner, digest(r, |x| x.owner = 0));
+        }
     }
     Ok(())
 }
@@ -586,7 +619,7 @@ fn order(p: &Parts<'_>, w: &mut W<'_>) -> Result<usize, CanonError> {
 fn run(p: &Parts<'_>, w: &mut W<'_>, o: &mut PartsMut<'_>) -> Result<usize, CanonError> {
     let rounds = order(p, w)?;
     rewrite_slots(p, w, o);
-    rewrite_pools(w, o);
+    rewrite_pools(p, w, o);
     rewrite_rest(p, w, o);
     Ok(rounds)
 }

@@ -42,15 +42,23 @@ pub fn keyword_bit(k: Keyword) -> u64 {
 /// `gx_view::chars::PROTECTION_ARG`.
 pub const PROTECTION_ARG: u32 = 48;
 
+/// Where a granted landwalk's mask/variant byte rides in an `AddKeywords`
+/// part's argument: bits 48 to 55 (CR 702.14a, 702.14b, 613.1f). Equal to
+/// `gx_view::chars::LANDWALK_ARG`.
+pub const LANDWALK_ARG: u32 = 48;
+
 /// The `AddKeywords` argument that grants keyword `k` (CR 613.1f): its
-/// signature bit, and for protection from colours the colours at
-/// [`PROTECTION_ARG`] (CR 702.16a).
+/// signature bit, for protection from colours the colours at
+/// [`PROTECTION_ARG`] (CR 702.16a), and for landwalk its basic mask /
+/// non-basic variant byte at [`LANDWALK_ARG`] (CR 702.14a).
 pub fn granted_bits(k: Keyword) -> u64 {
     match k {
         Keyword::Protection(_) if crate::toggle::on("granted-protection-colourless") => {
             keyword_bit(k)
         }
         Keyword::Protection(m) => keyword_bit(k) | u64::from(m) << PROTECTION_ARG,
+        Keyword::Landwalk(0) => 0,
+        Keyword::Landwalk(m) => keyword_bit(k) | u64::from(m) << LANDWALK_ARG,
         k => keyword_bit(k),
     }
 }

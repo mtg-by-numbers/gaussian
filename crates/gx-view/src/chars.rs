@@ -112,8 +112,8 @@ mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
 mod granted;
-pub(crate) use granted::protections as granted_protections;
-pub(crate) use granted::{high_water as granted_high_water, routines as granted_routines};
+pub use granted::{high_water as granted_high_water, landwalks as granted_landwalks};
+pub(crate) use granted::{protections as granted_protections, routines as granted_routines};
 mod members;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
@@ -138,8 +138,9 @@ pub use colour::colour_byte;
 use commit::commit;
 use keyword::keyword_counters_pass;
 pub use keyword::{
-    PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING, PROTECTION_FILTERED,
-    PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG, granted_filter_id, has, kw, protection, with_keywords,
+    LANDWALK_ARG, LANDWALK_BASIC_MASK, LANDWALK_VARIANT_SHIFT, PROTECTION_ARG, PROTECTION_CHOSEN,
+    PROTECTION_EVERYTHING, PROTECTION_FILTERED, PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG,
+    granted_filter_id, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
 use seed::seed;
@@ -364,6 +365,8 @@ impl Walk<'_, '_> {
         };
         let prot =
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::PROTECTION != 0;
+        let walk =
+            matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::LANDWALK != 0;
         for o in derive::members(mem) {
             // CR 613.1d, 607.2: a layer-4 "is the chosen type" part adds what
             // its source chose; a source with no mark adds nothing.
@@ -386,7 +389,8 @@ impl Walk<'_, '_> {
             }
             // In this member's walk order, so a grant applied after a
             // removal stays and one before it is dropped (113.10b, 113.10c).
-            granted::record(self.grants, o, grants, prot.then_some((p.op, p.arg)))?;
+            let (pr, wk) = (prot.then_some((p.op, p.arg)), walk.then_some((p.op, p.arg)));
+            granted::record(self.grants, o, grants, pr, wk)?;
         }
         derive::put(self.started, e.effect as usize, true);
         Ok(())
