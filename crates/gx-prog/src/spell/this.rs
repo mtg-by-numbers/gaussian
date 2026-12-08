@@ -9,7 +9,12 @@ pub const SOURCE: u8 = 1;
 /// Any object but the source ("another").
 pub const OTHER: u8 = 2;
 /// Mask of the object relation (`ANY`, `SOURCE`, `OTHER`).
-pub const RELATION_MASK: u8 = 0x07;
+pub const RELATION_MASK: u8 = 0x03;
+/// An enter row (`On::Enter`) that hears only an object put onto the
+/// battlefield from a graveyard, "enters from a graveyard" (CR 603.6a). The
+/// engine reads the move's source zone; the subject's filter is tested as the
+/// object is on the battlefield.
+pub const FROM_GRAVEYARD: u8 = 0x04;
 /// "This ability triggers only once each turn" (CR 603.2h) on a row that
 /// is not a counters-put row (that row carries its own mark): once it
 /// has triggered in a turn, its later events that turn are spent, and

@@ -173,9 +173,14 @@ fn discard_filter_refused(t: &Triggered) -> Result<(), String> {
     Ok(())
 }
 
-/// CR 702.29c: "when you cycle this card" hears only a cycled discard.
+/// CR 702.29c: "when you cycle this card" hears only a cycled discard; CR 603.6a:
+/// "enters from a graveyard" hears only a move out of one.
 fn cycle_bit(word: &str) -> u8 {
-    if word == "cycle" { this::CYCLE } else { 0 }
+    match word {
+        "cycle" => this::CYCLE,
+        "enters-from-graveyard" => this::FROM_GRAVEYARD,
+        _ => 0,
+    }
 }
 
 /// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"

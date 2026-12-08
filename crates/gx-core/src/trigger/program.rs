@@ -199,6 +199,7 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 && (at.ev.cause == Cause::Sacrifice as u8
                     || gx_state::mutant::on("sacrifice-hears-any-leave"))
         }
+        gx_prog::spell::On::Enter => from_zone_ok(g, t, at),
         _ => true,
     }
 }
@@ -271,6 +272,21 @@ fn discard_ok<G: EmitStore + ?Sized>(
         .and_then(|si| g.regions().slots.get(si))
         .map(|s| s.owner());
     who.is_some_and(|w| seat_ok(t.seat & seat::RELATION, w, ctl))
+}
+
+/// CR 603.6a: an "enters from a graveyard" row hears only a move out of a
+/// graveyard, the zone the batch's row left; any other row passes.
+fn from_zone_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    t: &gx_prog::spell::Trigger<'_>,
+    at: &Seen<'_>,
+) -> bool {
+    t.on != gx_prog::spell::On::Enter
+        || t.this & this::FROM_GRAVEYARD == 0
+        || at.ev.event_kind() != Some(K::ZoneMove)
+        || zone::kind(at.from, g.regions().n) == zone::ZoneKind::Graveyard
+        // Engine point (CR 603.6a): an arrival from any zone counts.
+        || gx_state::mutant::on("enter-from-any-zone")
 }
 
 /// Whether seat `s` stands in relation `rel` to controller `ctl`.

@@ -301,6 +301,8 @@ pub(super) fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
     use Zone::{Battlefield, Exile, Graveyard, Hand, Library};
     Ok(match (from, to) {
         (None, Battlefield) => On::Enter,
+        // CR 603.6a: an enter row; `trigger_row` sets `this::FROM_GRAVEYARD`.
+        (Some(Graveyard), Battlefield) => On::Enter,
         (Some(Battlefield), Graveyard) => On::Die,
         (Some(Battlefield), Exile) => On::LeaveToExile,
         (Some(Battlefield), Hand) => On::LeaveToHand,

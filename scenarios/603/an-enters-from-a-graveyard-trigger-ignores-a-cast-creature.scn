@@ -1,0 +1,45 @@
+# An "enters from a graveyard" trigger tests the zone the object left (CR 603.6a):
+# a creature cast from a hand enters from the stack, so its watcher stays quiet;
+# a copy put onto the battlefield from the
+# graveyard enters from a graveyard, so it gains its controller 5.
+scenario an-enters-from-a-graveyard-trigger-ignores-a-cast-creature
+cites 603.6a
+source cr-rule 603.6a
+seats 2
+format duel
+tag trigger zone
+def "Stand-in Riser" creature cost {0} 2/2 triggered enters-from-graveyard this "GAIN_LIFE ctx.controller, #5; RET"
+def "Stand-in Claim" sorcery cost {0} target graveyard-card does "PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; RET"
+
+[setup]
+card p1 hand "Stand-in Riser" as @cast
+card p1 graveyard "Stand-in Riser" as @risen
+card p1 hand "Stand-in Claim" as @claim
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Cast from hand: it enters from the stack, no life.
+[actions]
+p1 cast @cast
+p1 pass
+p2 pass
+
+[expect]
+zone @cast battlefield
+count p1 stack 0
+life p1 20
+decision p1 priority main1
+
+# Put onto the battlefield from the graveyard: the watcher triggers.
+[actions]
+p1 cast @claim target @risen
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @risen battlefield
+life p1 25
