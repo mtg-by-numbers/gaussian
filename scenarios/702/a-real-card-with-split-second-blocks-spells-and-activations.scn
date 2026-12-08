@@ -1,0 +1,76 @@
+# A real card with split second stops players from casting spells and
+# activating non-mana abilities while it is on the stack, while special
+# actions (turning a face-down creature face up), triggered abilities, and
+# mana abilities stay allowed (CR 702.61, 702.61a, 702.61b).
+scenario a-real-card-with-split-second-blocks-spells-and-activations
+cites 702.61 702.61a 702.61b
+source cr-rule 702.61a
+seats 2
+format duel
+tag keyword priority stack oracle
+def "Hush Sundering" oracle 3e39224c-72ce-4ecc-aa17-12c071ea1f3e
+def "Quick Spark" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+def "Night Pool" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Idol" oracle e1afaef7-9fa3-4662-a95f-adfb0da9fd11
+def "Axe Liege" oracle d838969a-b219-4964-bc7e-df0348392bbe
+
+[setup]
+card p1 hand "Hush Sundering" as @sunder
+mana p1 {2}{G}
+card p2 hand "Quick Spark" as @spark
+card p2 battlefield "Night Pool" as @pool
+card p1 battlefield "Stand-in Idol" as @target
+card p2 battlefield "Stand-in Idol" as @idol
+card p2 battlefield "Axe Liege" as @down face-down tapped
+mana p2 {W}{W}{U}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sunder target @target
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p1 stack 1
+not-castable @spark
+not-offered activate @idol 0
+offered activate @pool
+playable @down up
+
+[actions]
+p2 activate @pool
+p2 play @down up
+
+[expect]
+tapped @pool
+face-up @down
+count p2 stack 1
+tapped @down
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+untapped @down
+count p1 stack 1
+count p2 stack 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @target graveyard
+count p1 stack 0
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+castable @spark
+offered activate @idol 0

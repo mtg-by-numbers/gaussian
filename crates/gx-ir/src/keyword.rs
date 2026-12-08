@@ -191,6 +191,8 @@ pub enum Keyword {
     Plot(ManaCost),
     /// 702.26: phasing.
     Phasing,
+    /// 702.61: split second.
+    SplitSecond,
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],
