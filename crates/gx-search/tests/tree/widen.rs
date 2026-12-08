@@ -83,7 +83,7 @@ fn width_rule() {
 /// edges, and nodes that earned the last candidate's visits have more than
 /// `k` edges. A hard cut to `k` fails the root.
 #[test]
-fn widening_reaches_the_tail() {
+fn widening_reaches_the_tail_shard_d() {
     let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
