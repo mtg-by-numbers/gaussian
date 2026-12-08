@@ -142,6 +142,9 @@ pub struct Object {
     pub mana_value: u8,
 }
 
+mod scan;
+pub use scan::{BoardObj, PriorityObj};
+
 /// One seat's public numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SeatFacts {
