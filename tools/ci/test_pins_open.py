@@ -223,6 +223,22 @@ class PinsOpen(unittest.TestCase):
         self.assertEqual(git("rev-parse", self.bot_pins() + "^", cwd=self.remote), self.measured)
         self.assertEqual(self.gh_verbs(), ["pr list", "api graphql", "run list", "pr edit", "pr list"])
 
+    def test_held_rows_are_listed_in_the_commit_and_the_pull_request_body(self):
+        self.measure("row3 3\n", "row3 4\n")
+        write(os.path.join(self.run_dir, "held.md"), "Held at the old pin, over tolerance and needing the owner:\n\n- row x@4 is +9.00% over baseline\n")
+        self.run_open()
+        msg = git("log", "-1", "--format=%B", self.bot_pins(), cwd=self.remote)
+        self.assertIn("row x@4 is +9.00%", msg)
+        self.assertFalse(os.path.exists(os.path.join(self.remote, "held.md")))
+        create = [c for c in self.calls() if c[:2] == ["pr", "create"]][0]
+        self.assertIn("row x@4 is +9.00%", create[create.index("--body") + 1])
+
+    def test_no_held_rows_leave_the_body_unchanged(self):
+        self.measure("row3 3\n", "row3 4\n")
+        self.run_open()
+        create = [c for c in self.calls() if c[:2] == ["pr", "create"]][0]
+        self.assertNotIn("Held at", create[create.index("--body") + 1])
+
     def test_a_queued_pull_request_is_never_pushed_over(self):
         self.measure("row3 3\n", "row3 4\n")
         out = self.run_open(state={"open": "12", "queued": "QUEUED"})

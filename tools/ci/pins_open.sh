@@ -20,7 +20,8 @@
 # Env: GH_TOKEN (the App's token), REPO (owner/name), GITHUB_SHA (the commit the run measured),
 # HOLD (the queue hold's reason, or empty), PINS_REMOTE (default https://github.com/$REPO.git; the
 # test points it at a local repository). The patches are in the working directory:
-# pins.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch.
+# pins.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch; held.md, when present, lists the
+# bench rows kept at their old pin (over tolerance, owner 12-08 A5) and goes into the commit and pull request body.
 set -euo pipefail
 
 # carry PATCH PART PATH...: when this run has no PATCH, the open bot/pins's change to PATH... (since its base on
@@ -129,8 +130,12 @@ main() {
 		echo "pins: main's tip ${tip::10} already holds $what; nothing to push"
 		exit 0
 	fi
+	held=""
+	[ ! -s held.md ] || held=$(cat held.md)
+	set -- -m "pins: re-pin $what to main at ${tip::10} (measured at ${measured::10})"
+	[ -z "$held" ] || set -- "$@" -m "$held"
 	git -c user.name="gaussian-pins[bot]" -c user.email="gaussian-pins[bot]@users.noreply.github.com" \
-		commit -qm "pins: re-pin $what to main at ${tip::10} (measured at ${measured::10})"
+		commit -q "$@"
 
 	now=$(git ls-remote "$remote" refs/heads/main | cut -f1)
 	if [ "$now" != "$tip" ]; then
@@ -140,6 +145,9 @@ main() {
 	git push -q --force "$remote" HEAD:refs/heads/bot/pins
 	title="pins: re-pin $what"
 	body="The pins workflow re-pinned $what, measured at ${measured}, on main at ${tip}. Only this workflow writes them (tools/ci/pins.py)."
+	[ -z "$held" ] || body="$body
+
+$held"
 	if [ -n "$pr" ]; then
 		gh pr edit "$pr" -R "$REPO" --title "$title" --body "$body"
 	else

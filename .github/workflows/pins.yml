@@ -13,9 +13,9 @@
 #           for its share of the baseline's rows (tools/ci/shard.py bench-all) and uploads its run.
 #           A full run is far over the 10 minute cap, so no job runs it whole.
 #   bench-merge  self-hosted, no secrets: merges the shard runs (tools/bench/merge.py), and when a
-#           count moved, rewrites the baseline (`regress.py --refresh --force --from`: it always
-#           publishes the measured numbers, flagging rows past tolerance; formerly a regression never became the
-#           baseline), the bench pages and the article figures, and uploads that diff as a second
+#           count moved, rewrites the baseline (`regress.py --refresh --within-tolerance --from`: rows
+#           within tolerance re-pin; a row over tolerance keeps its old pin, is listed in the pull request body
+#           and turns this job red until the owner acts; owner 12-08, A5), the bench pages and the article figures, and uploads that diff as a second
 #           patch artifact. Owner 12-01: the bot may write the baseline.
 #   coverage  self-hosted, no secrets: restores the ever-covered cache (`coverage-ever-<sha>`),
 #           measures corpus line coverage (`tools/coverage/coverage.py measure`, `report`, `ever`,
@@ -244,9 +244,12 @@ jobs:
             if [ -s bench.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "changed=0" >> "$GITHUB_OUTPUT"; fi
             exit 0
           fi
-          # Always writes the measured numbers (owner 12-05: "disable the tracking... just publish the
-          # numbers"): a row past its tolerance is printed in the summary as REGRESSED, never a refusal.
-          python3 tools/bench/regress.py --refresh --force --from .spike/merged.json | tee .spike/refresh.out
+          # Always writes the rows within tolerance (owner 12-08, A5): a row over tolerance keeps its old pin, is
+          # listed in held.md (the pull request body) and the `held` step below fails the job, so the
+          # regression stays red until the owner acts. Exit 4 = written, with rows held.
+          rc=0
+          python3 tools/bench/regress.py --refresh --within-tolerance --held-out held.md --from .spike/merged.json | tee .spike/refresh.out || rc=$?
+          if [ "$rc" = 4 ]; then echo "held=1" >> "$GITHUB_OUTPUT"; elif [ "$rc" != 0 ]; then exit "$rc"; fi
           { echo '## bench baseline re-measured'; echo '```'; cat .spike/refresh.out; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           python3 tools/bench/article_charts.py
           git add -N -- docs
@@ -259,8 +262,17 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pins-patch-bench
-          path: bench.patch
+          path: |
+            bench.patch
+            held.md
+          if-no-files-found: ignore
           retention-days: 1
+      - name: held rows need the owner
+        if: steps.d.outputs.held == '1'
+        run: |
+          echo "::error title=bench rows held::a gated row is over tolerance and kept its old pin; the owner must approve it"
+          cat held.md
+          exit 1
 
   coverage:
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
