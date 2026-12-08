@@ -272,6 +272,9 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
         if let pool::LINKS | pool::LINKS_FREE = pool_id {
             return super::link::restore(self.r, self.d, &mut self.facets, pool_id, off, p);
         }
+        if let pool::PATCHES | pool::PATCHES_FREE = pool_id {
+            return super::patch::restore(self.r, &mut self.facets, pool_id, off, p);
+        }
         let &[b0, b1, b2, b3] = p else {
             return false;
         };

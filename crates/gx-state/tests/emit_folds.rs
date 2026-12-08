@@ -425,7 +425,7 @@ fn unsupported_and_undefined_kinds_change_nothing() {
     let (mut g, mut d) = game();
     let armed = gx_alloc::check::arm();
     for k in EventKind::ALL {
-        if event::FOLDED & k.mask() == 0 {
+        if !k.is_internal() && event::FOLDED & k.mask() == 0 {
             let a = obj(&g, 48);
             let r = checked(&mut g, &mut d, Event::new(k, 1).with_a(a), &[]);
             assert_eq!(r, Err(event::EmitError::Unsupported(k)), "{k:?}");

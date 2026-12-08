@@ -45,6 +45,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             choices_free,
             links,
             links_free,
+            patches,
+            patches_free,
             history,
             control,
             turn_plan,
@@ -90,6 +92,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             choices_free,
             links,
             links_free,
+            patches,
+            patches_free,
             history,
             control,
             turn_plan,
@@ -146,6 +150,8 @@ macro_rules! layout {
                     choices_free: &mut self.choices_free,
                     links: &mut self.links,
                     links_free: &mut self.links_free,
+                    patches: &mut self.patches,
+                    patches_free: &mut self.patches_free,
                     history: &mut self.history,
                     control: &mut self.control,
                     turn_plan: &mut self.turn_plan,
@@ -178,6 +184,7 @@ layout!(n8);
 
 /// Splits the mark buffer out of `r`: the buffer, and the same regions over
 /// a stand-in buffer (`stub`) that `Restore` never reads.
+#[inline]
 pub(super) fn split_marks<'x, B: ?Sized>(
     r: &'x mut Regions<'_, B>,
     stub: &'x mut MarkBuffer<STUB_BYTES>,
@@ -218,6 +225,8 @@ pub(super) fn split_marks<'x, B: ?Sized>(
         choices_free,
         links,
         links_free,
+        patches,
+        patches_free,
         history,
         control,
         turn_plan,
@@ -263,6 +272,8 @@ pub(super) fn split_marks<'x, B: ?Sized>(
         choices_free,
         links,
         links_free,
+        patches,
+        patches_free,
         history,
         control,
         turn_plan,

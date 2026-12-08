@@ -126,11 +126,13 @@ class Events(unittest.TestCase):
         ords = [k["ordinal"] for k in self.ev["kind"]]
         self.assertEqual(len(ords), len(set(ords)))
         self.assertTrue(all(0 <= o < 256 for o in ords))
-        ordinary = [k["ordinal"] for k in self.ev["kind"] if not k.get("deferred")]
+        ordinary = [k["ordinal"] for k in self.ev["kind"] if not k.get("deferred") and not k.get("internal")]
         self.assertLessEqual(len(ordinary), self.ev["row"]["max_used"])
         row = self.ev["row"]
         self.assertTrue(all(o < row["reserved_from"] or row["ordinary_from"] <= o <= row["ordinary_to"] for o in ordinary))
-        self.assertTrue(all(k.get("deferred") for k in self.ev["kind"] if 96 <= k["ordinal"] < row["ordinary_from"] or k["ordinal"] > row["ordinary_to"]))
+        self.assertTrue(all(k.get("deferred") for k in self.ev["kind"] if 96 <= k["ordinal"] < row["ordinary_from"] or row["ordinary_to"] < k["ordinal"] < 128))
+        # D5: 128 up holds internal kinds only.
+        self.assertTrue(all(k.get("internal") for k in self.ev["kind"] if k["ordinal"] >= 128))
         self.assertLessEqual(len(self.fa["facet"]), 64)
         self.assertLessEqual(len(self.cf["field"]), 16)
 
@@ -141,7 +143,7 @@ class Events(unittest.TestCase):
         events.check_kinds(self.ev["kind"], row)
         allowed = set(range(row["reserved_from"])) | set(range(row["ordinary_from"], row["ordinary_to"] + 1))
         free = sorted(allowed - {k["ordinal"] for k in self.ev["kind"]})
-        ordinary = [k for k in self.ev["kind"] if not k.get("deferred")]
+        ordinary = [k for k in self.ev["kind"] if not k.get("deferred") and not k.get("internal")]
         extra = [dict(name=f"X{o}", ordinal=o) for o in free]
         over = ordinary + extra + [dict(name="Y", ordinal=200 + i) for i in range(row["max_used"] + 1 - len(ordinary) - len(extra))]
         self.assertGreater(len(over), row["max_used"])
@@ -194,7 +196,9 @@ class Events(unittest.TestCase):
             shutil.rmtree(spec)
         self.assertIn("pub const WRITES: [facet::FacetSet; 256]", text)
         self.assertIn("w[130] = facet::TALLY; // TestMark", text)
-        self.assertIn("pub const INTERNAL_USED: u128 = 0x4;", text)
+        # TestMark's bit (130) beside the live internal kinds' (D5: bit i is ordinal 128 + i).
+        used = 1 << 2 | sum(1 << (k["ordinal"] - 128) for k in self.ev["kind"] if k.get("internal"))
+        self.assertIn(f"pub const INTERNAL_USED: u128 = {used:#x};", text)
         self.assertIn("None => 0,", text)
         self.assertIn("checked_shl(self as u32)", text)
         self.assertIn("TestMark = 130,", text)
