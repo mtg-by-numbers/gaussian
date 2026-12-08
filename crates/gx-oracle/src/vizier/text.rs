@@ -62,6 +62,15 @@ pub fn lex(src: &str) -> Result<Vec<Tok>, Refusal> {
         i += 1;
         let tok = match c {
             ' ' | '\t' | '\r' | '\n' => continue,
+            // A comment runs from `#` to the end of its line; a string's `#`
+            // is lexed by `string` and never reaches here.
+            '#' => {
+                i = b[i..]
+                    .iter()
+                    .position(|&x| x == b'\n')
+                    .map_or(b.len(), |k| i + k);
+                continue;
+            }
             '{' | '[' | '(' => {
                 stack.push((c, Vec::new()));
                 continue;
@@ -208,4 +217,27 @@ pub fn items(toks: &[Tok]) -> Vec<&[Tok]> {
         return Vec::new();
     }
     toks.split(|t| *t == Tok::Sym(",")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lex;
+
+    #[test]
+    fn comments_run_to_the_end_of_their_line() {
+        let plain = lex("id = \"x\";\nrules = \"r\";").expect("lexes");
+        assert_eq!(
+            lex("# note\nid = \"x\";\nrules = \"r\";").expect("lexes"),
+            plain
+        );
+        assert_eq!(
+            lex("id = \"x\"; # trailing\nrules = \"r\"; #").expect("lexes"),
+            plain
+        );
+        assert_eq!(
+            lex("id = \"a # b\";").expect("lexes"),
+            lex("id = \"a # b\"; # c").expect("lexes"),
+            "a `#` inside a string is text"
+        );
+    }
 }

@@ -21,7 +21,7 @@ use gx_front::ogram::{self, Release};
 use gx_prog::card::{DeckFacts, Kinds};
 use gx_prog::table::NameId;
 use gx_view::ce::part::Program;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 /// The game's card table.
@@ -58,9 +58,50 @@ pub struct OracleBook {
     facts: Vec<DeckFacts>,
     /// The subtype id of each subtype name the defs use ([`subtype_ids`]).
     subtypes: BTreeMap<String, u16>,
+    /// Per def row and face, the activated rows each printed ability
+    /// compiles to (`gx_compile::layout::ability_rows`); `None` when the
+    /// face does not compile alone.
+    printed: Vec<Vec<Option<Vec<core::ops::Range<usize>>>>>,
+}
+
+/// What the printed ability at a position of a face is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Printed {
+    /// An activated ability: its index among the face's activated abilities.
+    Activated(u8),
+    /// A printed ability that is not activated (a keyword with no
+    /// activation, a static, a trigger).
+    Other,
+    /// Past the face's printed lines: `k` more than its printed rows, an
+    /// ability the face has without printing it (a basic land's, CR 305.6)
+    /// or a granted one (CR 113.10a).
+    Past(u8),
+    /// No map for the face: no game, a scenario `def` card, no object.
+    Missing,
 }
 
 impl OracleBook {
+    /// The printed ability `n` (from 0) of `face` of card id `card`
+    /// (CR 113.1): the activated index it compiles to, if any.
+    pub fn printed(&self, card: u16, face: u8, n: usize) -> Printed {
+        let Some(all) = usize::from(card)
+            .checked_sub(1)
+            .and_then(|r| self.printed.get(r))
+            .and_then(|f| f.get(usize::from(face)))
+            .and_then(Option::as_ref)
+        else {
+            return Printed::Missing;
+        };
+        match all.get(n) {
+            None => {
+                let end = all.iter().map(|r| r.end).max().unwrap_or(0);
+                u8::try_from(end + n - all.len()).map_or(Printed::Missing, Printed::Past)
+            }
+            Some(r) if r.is_empty() => Printed::Other,
+            Some(r) => u8::try_from(r.start).map_or(Printed::Missing, Printed::Activated),
+        }
+    }
+
     /// The card id of the one token face of printed size `"P/T"` the real
     /// cards make (a real table has no def for a token to name; `await`
     /// names it by its size), or of `"P/T Subtype"` when two faces share a
@@ -194,12 +235,71 @@ impl Prog {
     }
 }
 
+/// Refusal reasons when `Index::lower_one` returns `Ok(None)`.
+pub(crate) const NOT_IN_RELEASE: &str = "not in the card-data release";
+pub(crate) const OUTSIDE_POOL: &str = "outside the census pool";
+pub(crate) const NOT_LOWERED: &str = "not lowered";
+
+/// The release's Oracle-id sets used to classify a missing index entry.
+struct Membership {
+    /// Every Oracle id present in the pinned release's snapshot.
+    snapshot: BTreeSet<String>,
+    /// Every Oracle id in the census pool.
+    pool: BTreeSet<String>,
+}
+
+/// The opened release and its lowered-faces index.
+struct Opened {
+    release: Release,
+    index: Index,
+    /// Loaded lazily on the first `lower_one` miss (`Ok(None)`) so passing
+    /// runs never inflate `oracle-source.jsonl.gz`.
+    membership: OnceLock<Result<Membership, String>>,
+}
+
+impl Opened {
+    fn membership(&self) -> Result<&Membership, &str> {
+        self.membership
+            .get_or_init(|| {
+                let err = |e| format!("oracle release at {}: {e:?}", self.release.dir().display());
+                let snapshot = self
+                    .release
+                    .legalities()
+                    .map_err(err)?
+                    .into_keys()
+                    .collect();
+                let pool = self.release.pool().map_err(err)?;
+                Ok(Membership { snapshot, pool })
+            })
+            .as_ref()
+            .map_err(String::as_str)
+    }
+
+    fn missing_reason(&self, id: &str) -> String {
+        match self.membership() {
+            Ok(m) => classify_missing(id, &m.snapshot, &m.pool),
+            Err(e) => format!("oracle id {id}: {e}"),
+        }
+    }
+}
+
+fn classify_missing(id: &str, snapshot: &BTreeSet<String>, pool: &BTreeSet<String>) -> String {
+    let reason = if !snapshot.contains(id) {
+        NOT_IN_RELEASE
+    } else if !pool.contains(id) {
+        OUTSIDE_POOL
+    } else {
+        NOT_LOWERED
+    };
+    format!("oracle id {id}: {reason}")
+}
+
 /// What opening the release gave, once per process.
 enum Gate {
     /// No release (the reason names where it should be).
     Missing(String),
     Failed(String),
-    Open(Index),
+    Open(Box<Opened>),
 }
 
 fn gate() -> &'static Gate {
@@ -211,8 +311,15 @@ fn gate() -> &'static Gate {
             Ok(None) => return Gate::Missing(MISSING.into()),
             Err(_) => return Gate::Failed(format!("{MISSING} (GX_ORACLE_REQUIRE is set)")),
         };
-        match Release::open(&dir).and_then(|rel| Index::open(&rel)) {
-            Ok(i) => Gate::Open(i),
+        match Release::open(&dir).and_then(|release| {
+            let index = Index::open(&release)?;
+            Ok(Opened {
+                release,
+                index,
+                membership: OnceLock::new(),
+            })
+        }) {
+            Ok(o) => Gate::Open(Box::new(o)),
             Err(e) => Gate::Failed(format!("oracle release at {}: {e:?}", dir.display())),
         }
     })
@@ -237,8 +344,8 @@ pub(super) fn build(
         line: defs.get(i).map_or(0, |d| d.line),
         item: r,
     };
-    let index = match gate() {
-        Gate::Open(i) => i,
+    let opened = match gate() {
+        Gate::Open(o) => o,
         Gate::Missing(m) if ogram::required(std::env::var_os("GX_ORACLE_REQUIRE").as_deref()) => {
             return Err(at(0, refused(m.clone())));
         }
@@ -249,14 +356,9 @@ pub(super) fn build(
         let mut cards: Vec<Lowered> = Vec::with_capacity(defs.len());
         for (i, d) in defs.iter().enumerate() {
             let id = d.item.oracle.as_deref().unwrap_or_default();
-            match index.lower_one(id) {
+            match opened.index.lower_one(id) {
                 Ok(Some(l)) => cards.push(l),
-                Ok(None) => {
-                    return Err(at(
-                        i,
-                        refused(format!("oracle id {id}: not in the lowered index")),
-                    ));
-                }
+                Ok(None) => return Err(at(i, refused(opened.missing_reason(id)))),
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
         }
@@ -297,6 +399,19 @@ pub(super) fn build(
             })
             .collect();
         let subtypes = subtype_ids(&refs);
+        let printed = cards
+            .iter()
+            .map(|l| {
+                std::iter::once(&l.card)
+                    .chain(&l.faces)
+                    .map(|c| {
+                        let st = gx_compile::filter::Subtypes::default();
+                        let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
+                        Some(printed_lines(c, &rows))
+                    })
+                    .collect()
+            })
+            .collect();
         let vehicle_subtype = subtypes.get("Vehicle").copied();
         let facts = cards
             .iter()
@@ -305,6 +420,7 @@ pub(super) fn build(
             .collect();
         Ok(OracleBook {
             facts,
+            printed,
             book,
             names,
             def_names,
@@ -315,6 +431,30 @@ pub(super) fn build(
             subtypes,
         })
     })
+}
+
+/// The printed lines of face `c`, each the activated rows it compiled to
+/// (`rows`, one per `c.abilities` entry). A colour indicator and the
+/// commander permission print no ability line; a run of keywords with no
+/// activation is one line ("Flying, first strike"), as a fixture counts
+/// `ability printed N`.
+fn printed_lines(
+    c: &gx_front::ir::card::Card,
+    rows: &[core::ops::Range<usize>],
+) -> Vec<core::ops::Range<usize>> {
+    use gx_front::ir::ability::Ability;
+    let mut out: Vec<core::ops::Range<usize>> = Vec::new();
+    let mut keywords = false;
+    for (a, r) in c.abilities.iter().zip(rows) {
+        let plain = matches!(a, Ability::Keyword(_)) && r.is_empty();
+        match a {
+            Ability::ColourIndicator(_) | Ability::CanBeCommander => continue,
+            _ if plain && keywords => {}
+            _ => out.push(r.clone()),
+        }
+        keywords = plain;
+    }
+    out
 }
 
 /// The subtype id of each subtype name `cards` use, as the real program numbers
@@ -358,7 +498,8 @@ fn facts_of(i: usize, l: &Lowered) -> DeckFacts {
 
 #[cfg(test)]
 mod tests {
-    use super::toggled;
+    use super::{classify_missing, toggled};
+    use std::collections::BTreeSet;
 
     /// The wrong-compile name reaches both producer crates, and only inside.
     #[test]
@@ -369,5 +510,27 @@ mod tests {
         assert_eq!(seen, (true, true));
         assert!(!gx_front::toggle::on("x") && !gx_compile::toggle::on("x"));
         assert!(!toggled(None, || gx_front::toggle::on("x")));
+    }
+
+    #[test]
+    fn classify_missing_separates_unknown_outside_pool_and_not_lowered() {
+        let snapshot: BTreeSet<String> = ["in-pool", "out-of-pool"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let pool: BTreeSet<String> = ["in-pool"].into_iter().map(str::to_owned).collect();
+
+        assert_eq!(
+            classify_missing("absent", &snapshot, &pool),
+            "oracle id absent: not in the card-data release"
+        );
+        assert_eq!(
+            classify_missing("out-of-pool", &snapshot, &pool),
+            "oracle id out-of-pool: outside the census pool"
+        );
+        assert_eq!(
+            classify_missing("in-pool", &snapshot, &pool),
+            "oracle id in-pool: not lowered"
+        );
     }
 }

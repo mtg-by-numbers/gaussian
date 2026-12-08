@@ -27,7 +27,12 @@
 
 /// The links-pool namespace of `LinkedAbilityRecord.link` (05).
 pub mod link {
-    /// CR 607 card-ability link ids, from the program's `LINK` op immediate.
+    /// The 16-bit link-tag codec (`slot & 0x0FFF | (incarnation & 0x000F) << 12`).
+    pub use crate::trigger::link::tag;
+
+    /// CR 607 card-ability link ids, from the program's `LINK` and `HIDEAWAY`
+    /// op immediates (CR 607.2a, 702.75a); both store a 16-bit object tag in
+    /// `LinkedAbilityRecord.value` (`crate::trigger::link::tag`).
     pub const CARD: (u16, u16) = (0x0000, 0x00FF);
     /// Engine marks that live as long as the object they name (CR 400.7).
     pub const ENGINE: (u16, u16) = (0x7F00, 0x7FFF);
@@ -103,6 +108,11 @@ pub mod link {
     /// The same for a modal trigger that remembers them this turn only.
     /// Per-turn. M1P-12b's.
     pub const MODES_TURN: u16 = 0x7E06;
+    /// How many times this object was declared as an attacker this turn,
+    /// saturating at `u16::MAX` (CR 603.2, 508.1, 508.4, 514.2, 400.7).
+    /// Put-attacking entries and reselects do not increment it. Per-turn:
+    /// freed when the next turn begins.
+    pub const ATTACKS_TURN: u16 = 0x7E07;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
@@ -153,6 +163,11 @@ pub mod link {
     /// indefinite haste while on the battlefield. Read as the permanent enters
     /// (`mana::rider::entering`). An object-lifetime mark (CR 400.7).
     pub const MANA_RIDER: u16 = 0x7F68;
+    /// Id on an object held by a delayed trigger record (CR 603.7c, 400.7):
+    /// `owner` is the held object's `ObjRef`, `value` is the delayed record's
+    /// row index. Written in `DELAY`'s batch and cleared when the record ends
+    /// (`trigger::held`). An object-lifetime mark (CR 400.7).
+    pub const HELD: u16 = 0x7F69;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -171,6 +186,7 @@ pub mod link {
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
+        (ATTACKS_TURN, "ATTACKS_TURN"),
         (RIOT, "RIOT"),
         (REVEAL, "REVEAL"),
         (UNLEASH, "UNLEASH"),
@@ -181,13 +197,71 @@ pub mod link {
         (ALT_HASTE, "ALT_HASTE"),
         (ACT_ONCE, "ACT_ONCE"),
         (MANA_RIDER, "MANA_RIDER"),
+        (HELD, "HELD"),
         (LOYALTY, "LOYALTY"),
+    ];
+
+    /// Link-id ranges whose `LinkedAbilityRecord.value` holds a 16-bit object
+    /// tag (`crate::trigger::link::tag`: 12-bit slot plus low 4 incarnation
+    /// bits), as `(first, last)` inclusive: `LINK` and `HIDEAWAY` both use
+    /// [`CARD`]. `gx-blob::canon` mirrors this predicate (pinned equal by
+    /// `crates/gx-scenario/tests/blob_link_tag.rs`) and rewrites `value`'s
+    /// slot during canonical order.
+    pub const TAG_VALUED: &[(u16, u16)] = &[CARD];
+
+    /// Every named link id in [`ALL`] whose `value` is not an object tag
+    /// (seat masks, choice indices, counters, modes, permits, delayed row
+    /// indices, activation limits). `tests/marks_registry.rs` requires every
+    /// id in [`ALL`] to be classified here or in [`TAG_VALUED`].
+    pub const NON_TAG_VALUED: &[u16] = &[
+        EXERT,
+        UNEARTHED,
+        ECHO,
+        CHOSEN_TYPE,
+        CHOSEN_COLOUR,
+        CHOSEN_WORD,
+        CHOSEN_SIZE,
+        RING_LEVEL,
+        DAMAGE_SEAT,
+        CAST_THIS_TURN,
+        READ_AHEAD,
+        EXILE_PERMIT,
+        PERMIT_TYPES,
+        MODES_GAME,
+        MODES_TURN,
+        ATTACKS_TURN,
+        RIOT,
+        REVEAL,
+        UNLEASH,
+        MADNESS,
+        SUSPEND_HASTE,
+        FORETOLD,
+        PLOTTED,
+        ALT_HASTE,
+        ACT_ONCE,
+        MANA_RIDER,
+        HELD,
+        LOYALTY,
     ];
 
     /// Whether `id` is a per-turn mark, freed when any turn begins.
     #[inline]
     pub const fn is_per_turn(id: u16) -> bool {
         id >= PER_TURN.0 && id <= PER_TURN.1
+    }
+
+    /// Whether a link row with id `id` stores a 16-bit object tag in `value`
+    /// (`crate::trigger::link::tag`).
+    #[inline]
+    pub const fn is_tag_valued(id: u16) -> bool {
+        let mut s = TAG_VALUED;
+        while let Some((&(lo, hi), rest)) = s.split_first() {
+            if id >= lo && id <= hi {
+                return true;
+            }
+            s = rest;
+        }
+        false
     }
 }
 

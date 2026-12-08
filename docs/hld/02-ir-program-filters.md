@@ -1181,7 +1181,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_SEAT` | 0x33 | `dst` | `filter` | `obj` chooser | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
 | `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
-| `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | - | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
+| `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | `obj` seat whose hand | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
 | `CHOOSE_OBJS` | 0x37 | `dst` seat mask | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL`, `SEAT_STATUS`, `COUNTERS`, `SEAT_COUNTERS` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `MODE` | 0x3A | `dst` | - | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `CHOOSE_HAND` | 0x3B | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | new |
@@ -1211,6 +1211,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `PUT_ATTACHED` | 0x57 | `obj` card | `obj` seat it enters under | `obj` host | `ZONE`, `ORDER`, `ATTACH` | `ZoneMove`, `Attach` | [303](../rules/300-310-card-types.md) | new |
 | `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`, `FrameSet`, `PushSpell` | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
 | `DRAWN` | 0x59 | `dst` the card the last `DRAW` drew, left dead when that draw was replaced, drew nothing or has not run | - | - | none | none | [121](../rules/121-drawing.md) | [121](../rules/121-drawing.md) |
+| `CREATE_TOKEN_COPY_TAPPED` | 0x5A | `dst` | `obj` copied | `obj` controller | `LKI`, `CHARS_BASE`, `CHARS_COPY` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
 | `TAP` | 0x60 | `obj` | - | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
 | `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |
 | `PHASE_OUT` | 0x62 | `obj` | - | - | `PHASING`, `ATTACH` | `PhaseOut` | [702](../rules/702-b-statics.md) | new |
@@ -1287,11 +1288,11 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
-  y-axis "ops" 0 --> 26
-  bar [13, 16, 15, 10, 26, 12, 14, 16, 13, 14]
+  y-axis "ops" 0 --> 27
+  bar [13, 16, 15, 10, 27, 12, 14, 16, 13, 14]
 ```
 
-149 ops, against the 120 target of the vocabulary chart below. Every op that
+150 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1706,7 +1707,7 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.6 | counter | `COUNTER` |
 | 701.7 | create a token | `CREATE_TOKEN` |
 | 701.8 | destroy | `DESTROY` |
-| 701.9 | discard | `DISCARD seat, n, #0` for a player (the discarding player picks `min(n, hand)` cards through a `HAND` `Choose` frame, or the whole hand goes with no choice); `DISCARD o, #0, #0` for one card; at random through `CHOOSE_RANDOM` (not built) |
+| 701.9 | discard | `DISCARD seat, n, #0` for a player (the discarding player picks `min(n, hand)` cards through a `HAND` `Choose` frame, or the whole hand goes with no choice); `DISCARD o, #0, #0` for one card; at random through `CHOOSE_RANDOM` (the pick is built, one `Chance` row from the seeded generator; the discard at random is not) |
 | 701.10, 701.11 | double, triple | `GET`, `MUL`, then the op of the quantity |
 | 701.12 | exchange | `EXCHANGE_CONTROL`, `EXCHANGE_LIFE`; zones as `MOVE` pairs in one event batch |
 | 701.13 | exile | `EXILE` |

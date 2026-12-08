@@ -13,12 +13,24 @@ mod drive;
 mod observe;
 
 use crate::dsl::{self, Action, Arg, Seat, Verb};
-use crate::run::engine::GameRead;
+use crate::run::engine::{GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
 use crate::run::{CoreEngine, Engine, Refusal as RunRefusal};
 use gx_oracle::vizier::case::{self, Case, Zone};
 use gx_oracle::vizier::{Code, Refusal};
 use std::collections::BTreeMap;
 use std::fmt::Write;
+
+/// The `capabilities` line: the corpus pin's release names
+/// ([`gx_oracle::vizier::CORPUS_RULES`],
+/// [`gx_oracle::vizier::CORPUS_ORACLE`]) unless
+/// `GX_VIZIER_RULES` or `GX_VIZIER_ORACLE` overrides them.
+pub fn capabilities() -> String {
+    let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
+    gx_oracle::vizier::capabilities(
+        &env("GX_VIZIER_RULES", gx_oracle::vizier::CORPUS_RULES),
+        &env("GX_VIZIER_ORACLE", gx_oracle::vizier::CORPUS_ORACLE),
+    )
+}
 
 /// Runs one case: its observation text, or why there is none.
 pub fn run(src: &str) -> Result<String, Refusal> {
@@ -192,7 +204,7 @@ impl<'a> Driver<'a> {
         let mut eng = CoreEngine::new();
         eng.setup(&sc).map_err(|l| match l.item {
             RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
-            RunRefusal::Refused(m) => Refusal::unsupported("setup:refused", m),
+            RunRefusal::Refused(m) => Refusal::unsupported(setup_refusal_kind(&m), m),
         })?;
         let n = case.labels.len();
         Ok(Self {
@@ -231,5 +243,39 @@ impl<'a> Driver<'a> {
             RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
             RunRefusal::Refused(m) => Refusal::illegal(m),
         })
+    }
+}
+
+/// Maps a setup refusal message to its counted refusal kind so an unknown or
+/// out-of-pool Oracle id is never counted as a lowering gap.
+fn setup_refusal_kind(msg: &str) -> &'static str {
+    if msg.starts_with("oracle id ") && msg.ends_with(NOT_IN_RELEASE) {
+        "setup:unknown-oracle-id"
+    } else if msg.starts_with("oracle id ") && msg.ends_with(OUTSIDE_POOL) {
+        "setup:outside-pool"
+    } else {
+        "setup:refused"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::setup_refusal_kind;
+
+    #[test]
+    fn setup_refusal_kind_separates_unknown_and_outside_pool() {
+        assert_eq!(
+            setup_refusal_kind("oracle id abc: not in the card-data release"),
+            "setup:unknown-oracle-id"
+        );
+        assert_eq!(
+            setup_refusal_kind("oracle id abc: outside the census pool"),
+            "setup:outside-pool"
+        );
+        assert_eq!(
+            setup_refusal_kind("oracle id abc: not lowered"),
+            "setup:refused"
+        );
+        assert_eq!(setup_refusal_kind("some other refusal"), "setup:refused");
     }
 }

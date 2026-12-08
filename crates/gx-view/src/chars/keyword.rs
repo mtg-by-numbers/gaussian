@@ -33,6 +33,46 @@ pub fn with_keywords(e: &ChEntry, bits: u64) -> ChEntry {
 /// holds its quality: `arg` bits 48 to 55, a colours mask (CR 702.16a).
 pub const PROTECTION_ARG: u32 = 48;
 
+/// Where an [`crate::ce::part::Op::AddKeywords`] part that grants landwalk
+/// holds its landwalk byte: `arg` bits 48 to 55 (CR 702.14a, 702.14b, 613.1f).
+/// Bits 0..=4 hold the basic land types (WUBRG order) and bits 5..=7 hold a
+/// [`landwalk_variant`] code (0 for none).
+pub const LANDWALK_ARG: u32 = 48;
+
+/// Low 5 bits of a landwalk byte: Plains, Island, Swamp, Mountain, Forest.
+pub const LANDWALK_BASIC_MASK: u8 = 0x1f;
+
+/// Bit shift of the 3-bit non-basic landwalk variant code inside a landwalk byte.
+pub const LANDWALK_VARIANT_SHIFT: u32 = 5;
+
+/// Non-basic landwalk variant codes carried in bits 5..=7 of `Face::landwalk`
+/// and of a layer-6 granted landwalk byte (CR 702.14a, 702.14b).
+pub mod landwalk_variant {
+    /// No non-basic landwalk variant (basic land types only).
+    pub const NONE: u8 = 0;
+    /// Nonbasic landwalk (land without the Basic supertype).
+    pub const NONBASIC: u8 = 1;
+    /// Legendary landwalk.
+    pub const LEGENDARY: u8 = 2;
+    /// Snow landwalk.
+    pub const SNOW: u8 = 3;
+    /// Desertwalk (land with the Desert subtype).
+    pub const DESERT: u8 = 4;
+    /// Snow forestwalk (Snow Forest land).
+    pub const SNOW_FOREST: u8 = 5;
+    /// Snow swampwalk (Snow Swamp land).
+    pub const SNOW_SWAMP: u8 = 6;
+    /// Artifact landwalk (Artifact Land).
+    pub const ARTIFACT: u8 = 7;
+}
+
+/// The landwalk byte a layer-6 `AddKeywords` part with `arg` grants, if it
+/// grants landwalk (CR 702.14a, 613.1f).
+pub fn granted_landwalk_byte(arg: u64) -> Option<u8> {
+    let byte = (arg >> LANDWALK_ARG) as u8;
+    (arg & kw::LANDWALK != 0 && byte != 0).then_some(byte)
+}
+
 /// Where an [`crate::ce::part::Op::AddKeywords`] part that grants ward holds
 /// its compact ward code byte: `arg` bits 56 to 63 (CR 702.21a), disjoint from
 /// [`PROTECTION_ARG`] (bits 48 to 55).

@@ -239,3 +239,65 @@ fn real_bloodthirst_entries_compile() {
     }
     assert!(seen > 0, "a lowered card prints bloodthirst N");
 }
+
+/// The scavenge scenario card by Oracle id (a 2/1 with swampwalk and scavenge
+/// `{2}{B}`).
+const SCAVENGE_CARD: &str = "5d111adc-a91a-437d-8aac-3b246e980bd8";
+
+/// CR 702.97a, 608.2h: every lowered card printing scavenge carries a
+/// graveyard-scoped sorcery ability whose cost exiles the source and whose
+/// routine reads the source's power (LKI after self-exile) to add +1/+1
+/// counters to target creature, and the scenario card compiles whole.
+#[test]
+fn real_scavenge_cards_compile() {
+    use gx_ir::ability::Ability;
+    use gx_ir::scoped::ScopeZone;
+    let Some(dir) = ogram::default_dir() else {
+        panic!("{}", ogram::ABSENT);
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    let mut seen = 0;
+    for l in cards
+        .iter()
+        .filter(|l| l.kinds.contains("Mechanic::Scavenge"))
+    {
+        let mut only = l.card.clone();
+        only.abilities.retain(|a| {
+            matches!(
+                a,
+                Ability::Scoped(s)
+                    if s.zone == ScopeZone::Graveyard
+                        && matches!(s.ability, Ability::Activated { .. })
+            )
+        });
+        if only.abilities.is_empty() {
+            continue;
+        }
+        seen += 1;
+        let rows = compile_card(&[&only], l.layout, &st)
+            .unwrap_or_else(|e| panic!("{} scavenge ability compiles: {e}", l.oracle_id));
+        let ab = rows
+            .first()
+            .and_then(|r| r.abilities.first())
+            .expect("one scavenge ability row");
+        assert_eq!(ab.zone, gx_compile::cycling::GRAVEYARD, "{}", l.oracle_id);
+        assert!(ab.sorcery, "{}", l.oracle_id);
+        assert!(
+            ab.legs
+                .iter()
+                .any(|leg| leg.kind == gx_prog::spell_legs::MOVE_SELF_EXILE),
+            "{} has self-exile cost leg",
+            l.oracle_id
+        );
+        assert_eq!(ab.targets.len(), 1, "{}", l.oracle_id);
+    }
+    assert!(seen > 0, "a lowered card prints scavenge");
+    let l = cards
+        .iter()
+        .find(|l| l.oracle_id == SCAVENGE_CARD)
+        .unwrap_or_else(|| panic!("{SCAVENGE_CARD} lowers"));
+    let faces: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+    compile_card(&faces, l.layout, &st).unwrap_or_else(|e| panic!("{SCAVENGE_CARD} compiles: {e}"));
+}

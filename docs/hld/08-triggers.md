@@ -261,6 +261,7 @@ apart.
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
 | `TALLY_NTH` | the controller's this-turn tally whose id its filter slot carries, counted after the event, equals its value: the cards drawn this turn (CR 121.2, one per card, so the card that makes the count fires it) or the life gained this turn (CR 119.9, its points, so `1` — "the first time" — holds when the tally is the gain's own amount); "the Nth time each turn", built by `spell::tally_nth` |
+| `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth` |
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
 
 </details>
@@ -271,6 +272,17 @@ event's amount); false, the ability does not trigger.
 A look-back event counts the pre-batch state (603.10a). An intervening "if"
 is also the routine's first test, so it is checked again on resolution
 (608.2a); an event's own condition is not.
+
+**Per-object this-turn counts** (CR 603.2, 508.1, 508.4, 400.7, 514.2). A
+per-object this-turn count lives in the store's links pool under a per-turn
+link id (`marks::link::PER_TURN`, freed by the turn sweep when the next turn
+begins) with the object's incarnation-exact `ObjRef` as owner (so a zone
+change starts a new object at 0). `marks::link::ATTACKS_TURN` counts how
+many times a creature was declared as an attacker this turn, staged in the
+declaration's batch (`control::combat::attack_count`, skipping put-attacking
+entries and reselects). A `cond::OBJ_TURN_NTH` row carries the link id in
+its filter slot (`spell::obj_turn_nth`) and compares the event object's
+count (0 when absent) against `value` (`trigger::cond::turn_count`).
 
 Cost: one condition lookup and one kind compare per program entry whose
 subject passed; a count reads every slot once.
@@ -406,6 +418,23 @@ kind in bits 0 to 6, `once` in bit 7 and the qualifier row in bits 8 to 15) emit
 ability's controller and source (CR 603.7d, 603.7e). Its `named` ObjRef keeps
 naming the object across characteristic changes and fails once the object
 changes zones (CR 603.7c by incarnation, CR 400.7).
+
+A compiled card's delayed trigger (`filter == gx_prog::delayed::PROGRAM`) with
+`gx_prog::delayed::HELD` owns its own held-object set in the store's links pool
+(`gx-core::trigger::held`; CR 603.7c, 400.7): `DELAY` reads the live objects of
+the key's set register (`0..=5`, at most `stack_word::MAX_RUN` = 32; more fails
+by name with `ExecError::Staging`), sets `Delayed.flags` bit 4 (`link::HELD`),
+and writes one `LinkSet` row (`marks::link::HELD`, `value = delayed_row`, cause
+`LINK_BY_VALUE`) per member in the `DelayedAdd` batch. Each resolution owns its
+own delayed row and link rows, so two pending triggers of one source never share
+objects. When the record fires, `trigger::held::pend` carries only the rows of
+its row whose `owner` still resolves to the same object (CR 400.7) as a live
+event group with no LKI images (zero live members emits a plain `TriggerPend`).
+When the record ends (fire-once in `trigger::pend`, cleanup expiry in
+`control::trigger::expire_delayed`, or controller departure in
+`control::leave::pending`), `trigger::held::end_rows` stages `LinkClear` for
+every held row of that record in the same batch; a repeating record keeps its
+rows.
 
 **Lifetimes.** Each store record has one owner that frees it:
 

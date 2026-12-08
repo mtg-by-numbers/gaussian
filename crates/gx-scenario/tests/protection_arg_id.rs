@@ -11,3 +11,11 @@ fn protection_arg_is_the_view_one() {
         gx_view::chars::PROTECTION_ARG
     );
 }
+
+#[test]
+fn landwalk_arg_is_the_view_one() {
+    assert_eq!(
+        gx_compile::layout::LANDWALK_ARG,
+        gx_view::chars::LANDWALK_ARG
+    );
+}

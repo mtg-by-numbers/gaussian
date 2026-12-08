@@ -1,0 +1,218 @@
+//! The compliance-corpus adapter's engine side (docs/compliance.md) on
+//! fixtures of our own, with real cards by the Oracle ids our scenarios
+//! already use. Needs the pinned release (`.cards/oracle-grammar`): without
+//! it each test prints why and passes, as `oracle_face` does.
+
+gx_alloc::install!();
+
+use gx_oracle::vizier::Code;
+use gx_scenario::vizier::answer;
+
+/// A one-mana red instant that deals damage (the 614 doubler scenario's).
+const JAB: &str = "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d";
+/// An equipment printed with a static line, then equip {1}.
+const KIT: &str = "452e3f5f-ce17-4682-966b-5cc100210aee";
+/// A 1/1 flier printed "keyword, keyword" on one line, then a self-pump.
+const PUMP: &str = "dbdf076c-18ce-45e3-8f70-0a32391ea4b6";
+/// A vanilla 2/2 green creature (the 608 scenario's).
+const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+
+fn have_release() -> bool {
+    if gx_front::ogram::default_dir().is_some() {
+        return true;
+    }
+    eprintln!("vizier: no .cards/oracle-grammar; skipped");
+    false
+}
+
+fn run(state: &str, actions: &str) -> (Code, String) {
+    let src = format!(
+        "compliance = 5;\nid = \"gx.t\";\ncase = \"t\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\nstate {{\n{state}\n}}\nactions {{\n{actions}\n}}\n"
+    );
+    let (code, out) = answer(src.as_bytes());
+    (code, String::from_utf8(out).expect("UTF-8"))
+}
+
+fn bear(alias: &str, seat: &str) -> String {
+    format!(
+        "card oracle \"{BEAR}\" as ${alias} {{ owner = {seat}; controller = {seat}; zone = battlefield; \
+         controlled_since = before_current_turn; }}"
+    )
+}
+
+fn has(out: &str, facts: &[&str]) {
+    for f in facts {
+        assert!(out.contains(&format!("{f};\n")), "{f} missing from\n{out}");
+    }
+}
+
+#[test]
+fn a_cast_without_hold_resolves() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        &format!("mana A = {{ red: 1 }};\n{}", bear("theirs", "B")),
+        &format!("A cast oracle \"{JAB}\" as $jab targeting B;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 18",
+            "A.spells_cast = 1",
+            "$jab.zone = A.graveyard",
+            "A.graveyard.objects = [$jab]",
+        ],
+    );
+    has(
+        &out,
+        &[
+            "$theirs.card_types = [\"Creature\"]",
+            "$theirs.colors = [green]",
+            "$theirs.power = 2",
+        ],
+    );
+    has(
+        &out,
+        &[
+            "stack.objects = []",
+            "priority.holder = A",
+            "action[0].result = committed",
+        ],
+    );
+}
+
+#[test]
+fn a_held_cast_stays_on_the_stack() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        "mana A = { red: 1 };",
+        &format!("A cast oracle \"{JAB}\" as $jab targeting B hold;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 20",
+            "$jab.zone = stack",
+            "$jab.role = spell",
+            "stack.objects = [$jab]",
+        ],
+    );
+}
+
+#[test]
+fn combat_runs_to_its_end_unless_held() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(&bear("mine", "A"), "A attack [$mine] at B;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 18",
+            "A.attacks_declared = 1",
+            "turn.step = end_of_combat",
+            "combat.defending_players = [B]",
+        ],
+    );
+    let (code, out) = run(
+        &format!("{}\n{}", bear("mine", "A"), bear("theirs", "B")),
+        "A attack [$mine] at B hold;\nB block [$theirs -> $mine];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 20",
+            "$mine.zone = A.graveyard",
+            "$theirs.zone = B.graveyard",
+        ],
+    );
+}
+
+#[test]
+fn refusals_carry_their_codes() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run("", &format!("A cast oracle \"{JAB}\" as $jab targeting B;"));
+    assert_eq!(code, Code::Illegal, "no mana to pay with: {out}");
+    let (code, out) = run(
+        "mana A = { red: 2 };",
+        &format!("A cast oracle \"{JAB}\" as $jab targeting B;"),
+    );
+    assert_eq!(
+        (code, out.as_str()),
+        (
+            Code::Unsupported,
+            "unsupported fact:mana: mana left in a pool\n"
+        )
+    );
+    let (code, _) = run("", "A payment commit;");
+    assert_eq!(code, Code::Unsupported);
+    let (code, _) = answer(b"\xff");
+    assert_eq!(code, Code::Invalid);
+}
+
+#[test]
+fn capabilities_name_the_corpus_pin_by_default() {
+    let caps = gx_scenario::vizier::capabilities();
+    if std::env::var_os("GX_VIZIER_RULES").is_none() {
+        let rules = gx_oracle::vizier::CORPUS_RULES;
+        assert!(
+            caps.contains(&format!("\"rules_release\":\"{rules}\"")),
+            "{caps}"
+        );
+    }
+    if std::env::var_os("GX_VIZIER_ORACLE").is_none() {
+        let oracle = gx_oracle::vizier::CORPUS_ORACLE;
+        assert!(
+            caps.contains(&format!("\"oracle_release\":\"{oracle}\"")),
+            "{caps}"
+        );
+    }
+}
+
+#[test]
+fn ability_printed_counts_every_printed_ability() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ colorless: 1 }};\ncard oracle \"{KIT}\" as $kit {{ owner = A; controller = A; \
+         zone = battlefield; }}\n{}",
+        bear("wearer", "A")
+    );
+    let (code, out) = run(
+        &state,
+        "A activate $kit ability printed 2 targeting $wearer;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$wearer.power = 4"]);
+    let (code, out) = run(
+        &state,
+        "A activate $kit ability printed 1 targeting $wearer;",
+    );
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("action:ability-kind"), "{out}");
+}
+
+#[test]
+fn a_line_of_keywords_is_one_printed_line() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ white: 2 }};\ncard oracle \"{PUMP}\" as $bird {{ owner = A; controller = A; \
+         zone = battlefield; }}"
+    );
+    let (code, out) = run(&state, "A activate $bird ability printed 2;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$bird.power = 3"]);
+}

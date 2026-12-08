@@ -1,0 +1,41 @@
+# CR 603.4, 508.1: a real creature (Oracle id
+# 058062c7-071b-4b14-903d-ae8d2876b37f, 0/1): "Whenever this creature attacks,
+# if you attacked with creatures with total power 6 or greater this combat,
+# you may put a Dragon creature card from your hand onto the battlefield tapped
+# and attacking." p1 controls Pack Runner (0/1), Small Hound (2/2) and two Big
+# Hounds (4/4 each), with Hand Drake (4/4 Dragon) in hand. Only Pack Runner and
+# Small Hound are declared as attackers (declared total power 2, below 6); the
+# creatures staying home do not count, so the intervening "if" is false at the
+# declaration and the ability does not trigger.
+scenario pack-tactics-reads-only-the-declared-attackers-power
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag combat attack trigger oracle
+def "Pack Runner" oracle 058062c7-071b-4b14-903d-ae8d2876b37f
+def "Big Hound" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Small Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hand Drake" oracle 0bf1f2c1-2148-4302-a6e7-d509a005a85f
+
+[setup]
+card p1 battlefield "Pack Runner" as @runner
+card p1 battlefield "Small Hound" as @small
+card p1 battlefield "Big Hound" as @big1
+card p1 battlefield "Big Hound" as @big2
+card p1 hand "Hand Drake" as @drake
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 attack @small p2
+p1 attack done
+
+[expect]
+events TriggerPend 0
+decision p1 priority attackers
+zone @drake hand

@@ -1,0 +1,59 @@
+# Four seats. "Scavenge [cost]" means "[Cost], Exile this card from your
+# graveyard: Put a number of +1/+1 counters equal to the power of the card you
+# exiled on target creature. Activate only as a sorcery." (CR 702.97a). An
+# ability that functions only from a graveyard works only there (CR 113.6b),
+# and the exiled card's power is read as it last existed in the graveyard
+# (CR 608.2h). A real 2/1 creature card with scavenge {2}{B} (Oracle id
+# 5d111adc-a91a-437d-8aac-3b246e980bd8) is offered from p1's graveyard, not
+# from the battlefield or the hand; activating it exiles the card as a cost
+# immediately, blocks a second scavenge while the stack is non-empty (sorcery
+# timing), and on resolution puts two +1/+1 counters (matching its power 2,
+# not its toughness 1) on a 2/1 target creature (Oracle id
+# 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b).
+scenario a-real-scavenge-card-exiles-itself-to-add-counters
+cites 702.97 702.97a 113.6b 608.2h
+source cr-rule 702.97a
+seats 4
+format commander
+tag keyword scavenge oracle zone counter
+def "Bog Crawler" oracle 5d111adc-a91a-437d-8aac-3b246e980bd8
+def "Field Hound" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+
+[setup]
+card p1 graveyard "Bog Crawler" as @scav
+card p1 graveyard "Bog Crawler" as @scav_b
+card p1 battlefield "Bog Crawler" as @live
+card p1 hand "Bog Crawler" as @held
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @scav 0
+not-offered activate @live 0
+not-offered activate @held 0
+
+[actions]
+p1 activate @scav target @hound
+
+[expect]
+zone @scav exile
+not-offered activate @scav_b 0
+counter @hound +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @scav exile
+counter @hound +1/+1 2
+stats @hound 4 3
+offered activate @scav_b 0

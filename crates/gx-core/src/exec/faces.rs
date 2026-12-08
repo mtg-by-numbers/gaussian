@@ -1,12 +1,13 @@
 //! `gx-core::exec` token, copy and face ops (11 "Algorithms", "Legality
 //! checks on face events"): `CREATE_TOKEN`, `CREATE_TOKEN_COPY`,
-//! `TURN_FACE_UP` and `SET_FACE`. A refused face change emits nothing.
+//! `CREATE_TOKEN_COPY_TAPPED`, `TURN_FACE_UP` and `SET_FACE`. A refused face
+//! change emits nothing.
 //!
 //! Cost: these ops run only when a routine names them; a game without
 //! tokens or faces never enters this module.
 
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_state::event::emit::{CREATE_TOKEN, face_change};
+use gx_state::event::emit::{CREATE_TOKEN, enter_face, face_change};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
@@ -58,9 +59,16 @@ impl Exec<'_> {
                 };
                 let seat = Self::seat(g, who, pc, op)?;
                 let card = u16::try_from(card).map_err(|_| bad)?;
-                self.create_token::<J, L, G>(g, d, log, a, (copy_val::pack(card, 0, 0), seat), pc)
+                self.create_token::<J, L, G>(
+                    g,
+                    d,
+                    log,
+                    a,
+                    (copy_val::pack(card, 0, 0), seat, false),
+                    pc,
+                )
             }
-            Opcode::CreateTokenCopy => {
+            Opcode::CreateTokenCopy | Opcode::CreateTokenCopyTapped => {
                 self.create_token_copy::<J, L, G>(g, d, log, routine, ins, pc)
             }
             Opcode::CopyStackObject => self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc),
@@ -98,9 +106,11 @@ impl Exec<'_> {
         }
     }
 
-    /// `CREATE_TOKEN_COPY dst, src, who` (CR 111.12, 608.2h, 707.2, 707.2b):
-    /// a token copy of `src` under `who`, reading copiable values from `chars`
-    /// when `src` is live or from held LKI once it has left its zone.
+    /// `CREATE_TOKEN_COPY dst, src, who` and `CREATE_TOKEN_COPY_TAPPED dst, src, who`
+    /// (11; CR 111.1, 111.12, 608.2h, 614.1d, 707.2, 707.2b): a token copy of
+    /// `src` under `who` (tapped without a `Tap` event for the tapped op),
+    /// carrying `src`'s full `CopyVal` (card, face and patch byte unchanged)
+    /// from `chars` when live or from held LKI once it has left its zone.
     fn create_token_copy<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -147,7 +157,8 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         }
-        self.create_token::<J, L, G>(g, d, log, a, (v, seat), pc)
+        let tapped = op == Opcode::CreateTokenCopyTapped;
+        self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped), pc)
     }
 
     /// `COPY_STACK_OBJECT dst, src, who` (CR 707.10): a copy of stack
@@ -272,9 +283,9 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// Resumes `CREATE_TOKEN`, `CREATE_TOKEN_COPY`, or `COPY_STACK_OBJECT`
-    /// after its batch waited in a `Replace` frame (CR 111.1, 400.7, 707.10,
-    /// 707.10c, 616.1).
+    /// Resumes `CREATE_TOKEN`, `CREATE_TOKEN_COPY`, `CREATE_TOKEN_COPY_TAPPED`,
+    /// or `COPY_STACK_OBJECT` after its batch waited in a `Replace` frame
+    /// (CR 111.1, 400.7, 707.10, 707.10c, 616.1).
     pub(super) fn restart_copy<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -386,18 +397,18 @@ impl Exec<'_> {
         self.work.derive.prog.face(card, face)
     }
 
-    /// A token with copiable values `v` (its card and face; CR 111.4,
-    /// 707.2), owned and controlled by `seat` (111.2), onto the
-    /// battlefield; register `a` holds it after (400.7). No token made: `a`
-    /// is dead (608.2b: an op that reads it skips). No free slot is a
-    /// capacity refusal.
+    /// A token with copiable values `v` (its card, face and patch; 11; CR 111.1,
+    /// 111.4, 707.2), owned and controlled by `seat` (111.2), onto the
+    /// battlefield (tapped with no `Tap` event when `tapped` is set, CR 614.1d);
+    /// register `a` holds it after (400.7). No token made: `a` is dead (608.2b:
+    /// an op that reads it skips). No free slot is a capacity refusal.
     fn create_token<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
         a: Arg,
-        (v, seat): (u32, u8),
+        (v, seat, tapped): (u32, u8, bool),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -428,6 +439,7 @@ impl Exec<'_> {
             let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
             (slot, inc, zone::battlefield(r.n))
         };
+        let flags = CREATE_TOKEN | if tapped { enter_face::CREATE_TAPPED } else { 0 };
         let ev = Event::zone_move(
             0,
             slot as u32 | u32::from(card) << 16,
@@ -435,7 +447,7 @@ impl Exec<'_> {
             Cause::Create,
         )
         .with_b(u32::from(card) | u32::from(face) << 16 | u32::from(seat) << 24)
-        .with_flags(CREATE_TOKEN);
+        .with_flags(flags);
         self.kill(a);
         self.stage(ev, pc)?;
         if self.open {

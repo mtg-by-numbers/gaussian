@@ -341,7 +341,7 @@ pub mod seat;
 pub mod this;
 
 mod cond_row;
-pub use cond_row::{Cond, tally_nth, turn_history};
+pub use cond_row::{Cond, obj_turn_nth, tally_nth, turn_history};
 
 pub mod tally;
 

@@ -392,7 +392,7 @@ ops! {
     ChooseSeat = 0x33 "CHOOSE_SEAT" Choice [Dst Filter Obj] reads [SEAT_STATUS CONTROL] chars [] emits [ChoiceMade];
     ChooseNumber = 0x34 "CHOOSE_NUMBER" Choice [Dst Val Obj] reads [CONTROL] chars [] emits [ChoiceMade];
     ChooseValue = 0x35 "CHOOSE_VALUE" Choice [Dst Choice Obj] reads [CONTROL] chars [] emits [ChoiceMade];
-    ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter None] reads [ZONE ORDER RNG] chars [] emits [Chance];
+    ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter Obj] reads [ZONE ORDER RNG] chars [] emits [Chance];
     ChooseObjs = 0x37 "CHOOSE_OBJS" Choice [Dst Filter Obj]
         reads [ZONE ORDER CONTROL SEAT_STATUS COUNTERS SEAT_COUNTERS] chars [] emits [ChoiceMade];
     Mode = 0x3A "MODE" Choice [Dst None None] reads [STACK] chars [] emits [];
@@ -431,6 +431,8 @@ ops! {
     Cast = 0x58 "CAST" Zone [Set Index Val] reads [ZONE STACK CONTROL] chars []
         emits [ChoiceMade FrameSet PushSpell];
     Drawn = 0x59 "DRAWN" Zone [Dst None None] reads [] chars [] emits [];
+    CreateTokenCopyTapped = 0x5A "CREATE_TOKEN_COPY_TAPPED" Zone [Dst Obj Obj]
+        reads [LKI CHARS_BASE] chars [CHARS_COPY] emits [ZoneMove];
 
     Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
     Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];

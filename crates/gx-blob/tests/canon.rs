@@ -458,6 +458,171 @@ macro_rules! suite {
                     Err(gx_blob::CodecError::Order { .. })
                 ));
             }
+
+            /// CR 607.2a, 400.7: `LINK` (owner = exiled card, value = source tag)
+            /// and `HIDEAWAY` (owner = source, value = exiled card tag) rows must
+            /// rewrite the 12-bit slot inside `value` through canonical order while
+            /// keeping its 4-bit incarnation; non-tag link rows and zero tags stay
+            /// untouched.
+            #[test]
+            fn a_link_rows_source_tag_follows_canonical_renumbering() {
+                use gx_blob::canon::link_tag;
+                let exile = zone::exile(N);
+                let (mut g, mut d) = base();
+                // Place exiled cards in lower slots than battlefield permanents:
+                // battlefield sorts before exile in canonical order, so both `src`
+                // and `card_b` are guaranteed to move to different CIx slots.
+                let (card_b, card_a, src, filler) = (FIRST, FIRST + 1, FIRST + 2, FIRST + 3);
+                create(&mut g, &mut d, card_b, exile, 601, 1);
+                create(&mut g, &mut d, card_a, exile, 600, 1);
+                create(&mut g, &mut d, src, BF, 500, 0);
+                create(&mut g, &mut d, filler, BF, 900, 0);
+                // Also exercise incarnation 16 (low 4 bits == 0, non-zero slot).
+                g.slots[src as usize].incarnation = 16;
+                let filler_ref = obj(&g, filler);
+                let src_ref = obj(&g, src);
+                let card_a_ref = obj(&g, card_a);
+                let card_b_ref = obj(&g, card_b);
+                // Row 0: LINK orientation (card-link id 0) -> value holds src's tag.
+                em(
+                    &mut g,
+                    &mut d,
+                    Event::new(EventKind::LinkSet, 1)
+                        .with_a(card_a_ref)
+                        .with_b(0u32 | u32::from(link_tag(src_ref)) << 16),
+                );
+                // Row 1: HIDEAWAY orientation (card-link id 1) -> value holds card_b's tag.
+                em(
+                    &mut g,
+                    &mut d,
+                    Event::new(EventKind::LinkSet, 1)
+                        .with_a(src_ref)
+                        .with_b(1u32 | u32::from(link_tag(card_b_ref)) << 16),
+                );
+                // Row 2: tag-valued link id with zero tag -> stays 0.
+                em(
+                    &mut g,
+                    &mut d,
+                    Event::new(EventKind::LinkSet, 1)
+                        .with_a(filler_ref)
+                        .with_b(2u32),
+                );
+                // Rows 3..=6: non-tag link ids (per-turn DAMAGE_SEAT, engine EXERT,
+                // once-per-turn activation key, LOYALTY) -> value must not be rewritten.
+                let raw_val = link_tag(src_ref);
+                for (id, val) in [
+                    (0x7E02u16, 0x102A),
+                    (0x7F43u16, raw_val),
+                    (0x8003u16, 0x0042),
+                    (0xFFFFu16, 0x0007),
+                ] {
+                    em(
+                        &mut g,
+                        &mut d,
+                        Event::new(EventKind::LinkSet, 1)
+                            .with_a(src_ref)
+                            .with_b(u32::from(id) | u32::from(val) << 16),
+                    );
+                }
+
+                let (blob, cix) = export(&g);
+                assert_ne!(cix[src as usize], src as usize, "source moved to a new CIx");
+                assert_ne!(
+                    cix[card_b as usize], card_b as usize,
+                    "hidden card moved to a new CIx"
+                );
+                let mut f = Box::new(St::EMPTY);
+                f.decode(&blob).unwrap();
+
+                let want_src_tag = link_tag(
+                    ObjRef {
+                        slot: cix[src as usize] as u16,
+                        incarnation: ObjRef::from_u32(src_ref).incarnation,
+                    }
+                    .to_u32(),
+                );
+                let want_card_b_tag = link_tag(
+                    ObjRef {
+                        slot: cix[card_b as usize] as u16,
+                        incarnation: ObjRef::from_u32(card_b_ref).incarnation,
+                    }
+                    .to_u32(),
+                );
+                // Row 0: LINK
+                assert_eq!(
+                    ObjRef::from_u32(f.links[0].owner).slot as usize,
+                    cix[card_a as usize]
+                );
+                assert_eq!(
+                    f.links[0].value, want_src_tag,
+                    "LINK row value names source's canonical slot and incarnation"
+                );
+                // Row 1: HIDEAWAY
+                assert_eq!(
+                    ObjRef::from_u32(f.links[1].owner).slot as usize,
+                    cix[src as usize]
+                );
+                assert_eq!(
+                    f.links[1].value, want_card_b_tag,
+                    "HIDEAWAY row value names exiled card's canonical slot and incarnation"
+                );
+                // Row 2: zero tag stays zero
+                assert_eq!(f.links[2].value, 0, "zero tag stays zero");
+                // Rows 3..=6: non-tag ids keep their exact values
+                assert_eq!(f.links[3].value, 0x102A);
+                assert_eq!(f.links[4].value, raw_val);
+                assert_eq!(f.links[5].value, 0x0042);
+                assert_eq!(f.links[6].value, 0x0007);
+            }
+
+            /// CR 607.2a: two slot layouts of one linked state (both `LINK` and
+            /// `HIDEAWAY` orientations, plus a twin permanent distinguished only by
+            /// its link) export byte-for-byte identical canonical blobs.
+            #[test]
+            fn canonical_bytes_equal_for_two_slot_layouts_of_one_linked_state() {
+                use gx_blob::canon::link_tag;
+                let exile = zone::exile(N);
+                let build = |src: u32, twin: u32, card_a: u32, card_b: u32| {
+                    let (mut g, mut d) = base();
+                    create(&mut g, &mut d, src, BF, 500, 0);
+                    create(&mut g, &mut d, twin, BF, 500, 0);
+                    g.slots[src as usize].timestamp = 50;
+                    g.slots[twin as usize].timestamp = 50;
+                    create(&mut g, &mut d, card_a, exile, 600, 1);
+                    create(&mut g, &mut d, card_b, exile, 600, 1);
+                    g.slots[card_a as usize].timestamp = 60;
+                    g.slots[card_b as usize].timestamp = 60;
+                    let src_ref = obj(&g, src);
+                    let card_a_ref = obj(&g, card_a);
+                    let card_b_ref = obj(&g, card_b);
+                    // LINK row: card_a -> src
+                    em(
+                        &mut g,
+                        &mut d,
+                        Event::new(EventKind::LinkSet, 1)
+                            .with_a(card_a_ref)
+                            .with_b(0u32 | u32::from(link_tag(src_ref)) << 16),
+                    );
+                    // HIDEAWAY row: src -> card_b
+                    em(
+                        &mut g,
+                        &mut d,
+                        Event::new(EventKind::LinkSet, 1)
+                            .with_a(src_ref)
+                            .with_b(1u32 | u32::from(link_tag(card_b_ref)) << 16),
+                    );
+                    export(&g).0
+                };
+                let a = build(FIRST, FIRST + 1, FIRST + 2, FIRST + 3);
+                let b = build(FIRST + 3, FIRST + 2, FIRST + 1, FIRST);
+                assert!(
+                    a == b,
+                    "two slot layouts of one linked state export the same canonical bytes"
+                );
+                let mut f = Box::new(St::EMPTY);
+                f.decode(&a).unwrap();
+                assert!(export(&f).0 == a, "canonical linked blob round-trips");
+            }
         }
     };
 }

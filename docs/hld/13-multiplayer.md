@@ -5,7 +5,7 @@ Commander in four-seat pods is the headline format, and the store is sized for u
 <div class="stats"><div class="stat"><span class="stat-q">Seats, at most</span><span class="stat-v">8</span><span class="stat-u">one left bit each</span></div><div class="stat"><span class="stat-q">Commander bookkeeping</span><span class="stat-v">12</span><span class="stat-u">bytes in each seat record</span></div><div class="stat"><span class="stat-q">Damage matrix</span><span class="stat-v">N x 2N</span><span class="stat-u">commander damage</span></div><div class="stat"><span class="stat-q">Leaving the game</span><span class="stat-v">1</span><span class="stat-u">event batch when it fits (see Split departure)</span></div></div>
 
 Commander in four-seat pods is the headline format, and the store is sized for
-it: a const seat count `N` up to 8, one `left` bit per seat, APNAP as a rotate
+it: a const seat count `N` of 2, 4 or 8, one layout each ([D30](00-decisions.md)), one `left` bit per seat, APNAP as a rotate
 over a u8 seat mask, one pass counter in the `Priority` frame
 ([04](04-control-stack.md)), and Commander bookkeeping in a 12-byte part of each
 seat record plus an `N x 2N` commander damage matrix.
@@ -89,7 +89,7 @@ remains (104.2a, 104.4a).
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Seat count | const generic `N` (up to 8), one build per `N` used: built for 4 seats (S = 640) and 8 (S = 1,280) (`crates/gx-state/src/store.rs:693-694`); no 2-seat build; `gx-server` sessions seat four | runtime `Vec` of seats | store stays `Copy` and fixed; 4-seat Commander is the headline (CR 903.2) |
+| Seat count | const generic `N`, one layout per `N` used: 4 seats (S = 640) and 8 (S = 1,280) built (`crates/gx-state/src/store.rs`), 2 seats (320 slots) planned ([D30](00-decisions.md)); `gx-server` sessions seat four, or two under the two-seat build | runtime `Vec` of seats; a Cargo feature that sets `N` | store stays `Copy` and fixed; 4-seat Commander is the headline (CR 903.2); a feature would unify across the build, so the four- and eight-seat layouts could not build beside a two-seat one |
 | Seat order | turn order = seat order fixed at game start; seating chosen by the table (CR 800.5, 806.3) | engine shuffles seats | seating is outside the game's rules; a random seating is a random result carried by the replay |
 | Departed seat | seat record kept with the `left` bit; it is the player's LKI (CR 800.4i) | delete the seat | 800.4i reads the last information about a departed player; seat indexes stay stable for the blob |
 | Leaving | one `Leave` procedure in `control::leave`, CR 800.4a steps in order, simultaneous leavers in one mask | per-player sequential removal | phase.rs departs simultaneous leavers together ([`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199)); sequential removal lets one leaver's exile trigger see another's objects |
@@ -107,6 +107,32 @@ remains (104.2a, 104.4a).
 | Other team variants | deferred (D23), on the same `team` field | team records | landing plans in [15](15-everything-in.md) |
 
 </details>
+
+### Two-seat build
+
+**Planned** ([D30](00-decisions.md)). The two-seat layout `n2` (N = 2, 320 slots) is
+the game's seat count, not a ceiling over it: the store's `SEATS` const is 2 and
+exact, so a loop to the game's seats has a const bound, and the two-seat build
+points the play layout at it. A two-seat game on `n4` stays legal and plays the
+same game; the layout changes what a fork copies and what a loop walks, never a
+rule.
+
+What folds at two seats, as a const test of `G::SEATS` and only where the duel
+rows measure it:
+
+- APNAP is the active player, then the one other seat (CR 101.4, 603.3b).
+- The pass round ends at two passes (CR 117.4).
+- One defending player a combat, so the attack-target walk and the block
+  declaration each cover one seat (CR 506.2, 509.1a).
+- A seat leaving ends the game: the other seat wins (CR 104.2a), so the
+  departure procedure of CR 800.4a never needs a later batch.
+- The format rows' two-player columns: the starting player skips the first draw
+  (CR 103.8a) and the free multiplayer mulligan is not offered.
+
+What stays: the command zone, the commander tax, commander damage and the
+monarch and initiative designations, which two-seat Commander variants play
+(CR 903). Range of influence and teams are deferred as at any seat count
+([D23](00-decisions.md)).
 
 ## LLD
 

@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 pub use words::ability::{Aim, FilterWords, LegWord, Owner};
 pub use words::cr2_combat::{Cant, Restriction};
-pub use words::cr2_delayed::{Lasting, Until, UntilAction, UntilOneShot, UntilWhen};
+pub use words::cr2_delayed::{Lasting, Later, Until, UntilAction, UntilOneShot, UntilWhen};
 pub use words::cr2_layers::{Cr2LayersWords, LayerOp, LayerPart, LayerScope};
 pub use words::cr2_pwbattle::GrantOn;
 pub use words::effects::{EffectScope, EffectWords, SubEffect};
