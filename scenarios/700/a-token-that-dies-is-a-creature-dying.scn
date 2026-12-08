@@ -1,0 +1,35 @@
+# A creature token that is destroyed dies: it is put into a graveyard from the
+# battlefield (CR 700.4) before it ceases to exist, so a watcher of another
+# creature dying triggers once (not for an exiled one) and resolves.
+scenario a-token-that-dies-is-a-creature-dying
+cites 700.4
+source cr-rule 700.4
+seats 2
+def "Bleeding Hound" creature 1/1 triggered dies another "GAIN_LIFE ctx.controller, #1; RET"
+def "Ash Sprite" creature 1/1
+
+[setup]
+card p1 battlefield "Bleeding Hound" as @hound
+card p2 battlefield "Ash Sprite" as @sprite token
+card p2 battlefield "Ash Sprite" as @gone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @gone
+p1 op DESTROY @sprite
+p1 pass
+
+[expect]
+count p2 graveyard 0
+count p1 stack 1
+decision p2 priority main1
+
+[actions]
+p2 pass
+
+[expect]
+count p1 stack 0
+life p1 21

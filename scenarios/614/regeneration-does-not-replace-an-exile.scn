@@ -1,0 +1,31 @@
+# Regeneration replaces only a destruction (CR 614.8): a shielded creature
+# that is exiled goes to exile and the shield is not used; a shielded one
+# that is destroyed stays.
+scenario regeneration-does-not-replace-an-exile
+cites 614.8
+source cr-rule 614.8
+seats 2
+def "Moss Cub" creature 2/2
+
+[setup]
+card p2 battlefield "Moss Cub" as @cub
+regen @cub
+card p2 battlefield "Moss Cub" as @kept
+regen @kept
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @cub
+
+[expect]
+zone @cub exile
+events ShieldUse 0
+
+[actions]
+p1 op DESTROY @kept
+
+[expect]
+zone @kept battlefield

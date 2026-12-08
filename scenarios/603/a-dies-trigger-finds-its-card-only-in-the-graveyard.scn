@@ -1,0 +1,58 @@
+# "When this dies, return this card to its owner's hand" looks for the card
+# only in the zone it went to, the graveyard (CR 603.6c): one copy returns;
+# one exiled and one put on its library while their triggers wait stay
+# there. A watcher of creatures dying triggers on each death.
+scenario a-dies-trigger-finds-its-card-only-in-the-graveyard
+cites 603.6c
+source cr-rule 603.6c
+seats 2
+def "Homing Wisp" creature 1/1 triggered dies this "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; MOVE r0, #1, #0; NEXT #1; BATCH_CLOSE; RET" filter "in-graveyard source-card"
+def "Gravewatch Heron" creature 1/1 ability "Stub Death Watch"
+
+[setup]
+card p1 battlefield "Homing Wisp" as @back
+card p1 battlefield "Homing Wisp" as @lost
+card p1 battlefield "Homing Wisp" as @shelved
+card p2 battlefield "Gravewatch Heron" as @heron
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @back
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @back hand
+count p1 stack 0
+events TriggerPend 2
+
+[actions]
+p1 op DESTROY @lost
+p1 pass
+p2 op EXILE @lost
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+zone @lost exile
+count p1 hand 1
+
+[actions]
+p1 op DESTROY @shelved
+p1 pass
+p2 op MOVE @shelved library
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+zone @shelved library
+count p1 hand 1

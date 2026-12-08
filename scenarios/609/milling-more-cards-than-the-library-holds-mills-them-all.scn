@@ -1,0 +1,32 @@
+# An effect does as much of the impossible as it can (CR 609.3): a seat told
+# to mill three cards with two in its library mills both, and stays in the
+# game (milling is not drawing); one told to discard two with one card in
+# hand discards it.
+scenario milling-more-cards-than-the-library-holds-mills-them-all
+cites 609.3
+source cr-rule 609.3
+seats 2
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 2
+card p1 hand "Filler Card"
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MILL p2 3
+p1 op DISCARD p1 2 0
+
+[expect]
+count p2 library 0
+count p2 graveyard 2
+count p1 hand 0
+count p1 graveyard 1
+
+[actions]
+p1 pass
+
+[expect]
+alive p2
+decision p2 priority main1

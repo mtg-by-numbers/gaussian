@@ -1,0 +1,32 @@
+# Creatures p2 owns and p1 controls, moved by p1's effects, go to their
+# owner's hand, library and graveyard, never their controller's (CR 400.3).
+scenario a-borrowed-card-goes-to-its-owners-hand-library-or-graveyard
+cites 400.3
+source cr-rule 400.3
+seats 2
+def "Reed Stag" creature 2/2
+
+[setup]
+card p2 battlefield "Reed Stag" as @sent controller p1
+card p2 battlefield "Reed Stag" as @buried controller p1
+card p2 battlefield "Reed Stag" as @slain controller p1
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" as @old
+card p2 library "Filler Card" x 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @sent hand
+p1 op MOVE @buried library
+p1 op DESTROY @slain
+
+[expect]
+zone @sent hand
+count p2 hand 1
+count p1 hand 0
+library p2 @buried @old
+count p1 library 3
+zone @slain graveyard
+count p2 graveyard 1
+count p1 graveyard 0
