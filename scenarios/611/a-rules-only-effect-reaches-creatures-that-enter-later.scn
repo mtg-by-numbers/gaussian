@@ -1,0 +1,67 @@
+# A continuous effect that only changes the rules does not lock the set it
+# affects (CR 611.2c): "creatures your opponents control attack this turn if
+# able", made by an activated ability of a real artifact (Oracle id
+# e1afaef7-9fa3-4662-a95f-adfb0da9fd11), applies to whatever matches when the
+# declaration is checked. p1 activates it in p2's first main phase; a creature
+# with haste that p2 casts afterwards is reached too, so the declaration cannot
+# end once the creature already there has attacked. The effect's controller's
+# own creature is not reached.
+scenario a-rules-only-effect-reaches-creatures-that-enter-later
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag effect combat oracle multiplayer
+def "Stand-in Goad Idol" oracle e1afaef7-9fa3-4662-a95f-adfb0da9fd11
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Late Hound" oracle 5d45fa1f-110c-4bc8-a0fc-ed04556cf639
+
+[setup]
+card p1 battlefield "Stand-in Goad Idol" as @idol
+card p1 battlefield "Field Hound" as @mine
+card p2 battlefield "Field Hound" as @first
+card p2 hand "Late Hound" as @late
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{U}
+mana p2 {R}{G}
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @idol ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 cast @late
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @late battlefield
+has-keyword @late haste
+decision p2 attackers attackers
+done-not-offered
+offered attack @first p1
+not-offered attack @mine p1
+
+[actions]
+p2 attack @first p1
+
+[expect]
+decision p2 attackers attackers
+attacking @first
+done-not-offered

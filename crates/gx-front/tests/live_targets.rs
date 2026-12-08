@@ -68,13 +68,37 @@ fn live_union_of_targets_lowers_as_a_snapshot() {
 #[test]
 fn a_live_set_that_is_not_designated_still_refuses() {
     let refusal = "EffectEvaluation::LiveObjects".to_string();
-    for set in [
-        ALL_CREATURES.to_string(),
-        union(&[T0, ALL_CREATURES]),
-        union(&[]),
-    ] {
+    for set in [union(&[T0, ALL_CREATURES]), union(&[])] {
         let live = cant_block(&set, "LiveObjects");
         assert_eq!(effects_of(&live), Err(refusal.clone()), "{set}");
         assert_eq!(effect(&live), Err(refusal.clone()), "{set}");
     }
+}
+
+/// A rules-only effect over a filtered battlefield set, live, is read at each
+/// check, not locked as it resolves (CR 611.2c): it lowers to
+/// `Recipient::Live`, and the snapshot reading of the same text stays locked.
+#[test]
+fn a_live_rules_effect_over_a_filtered_set_is_live() {
+    let live = cant_block(ALL_CREATURES, "LiveObjects");
+    let want = |on| {
+        Effect::Continuous(Continuous {
+            duration: gx_ir::continuous::Duration::EndOfTurn,
+            changes: vec![Change::Rule(Box::new(Rule::CantBlock))],
+            on,
+        })
+    };
+    let set = || match effect(&cant_block(ALL_CREATURES, "Snapshot")) {
+        Ok(Effect::Continuous(Continuous {
+            on: Recipient::Objects(s),
+            ..
+        })) => s,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(effect(&live), Ok(want(Recipient::Live(set()))));
+    assert_eq!(effects_of(&live), Ok(vec![want(Recipient::Live(set()))]));
+    assert_eq!(
+        effect(&cant_block(ALL_CREATURES, "Snapshot")),
+        Ok(want(Recipient::Objects(set())))
+    );
 }

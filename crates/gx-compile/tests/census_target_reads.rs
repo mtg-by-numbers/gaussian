@@ -174,7 +174,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
 fn recipient(r: &Recipient, seen: &mut Seen) {
     match r {
         Recipient::Target(i) => seen.note(*i, |_| {}),
-        Recipient::Objects(s) => obj_set(s, seen),
+        Recipient::Objects(s) | Recipient::Live(s) => obj_set(s, seen),
         Recipient::Players(p) => player_set(p, seen),
         Recipient::AttackedBy(o) => obj_ref(*o, seen),
     }

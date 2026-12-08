@@ -60,6 +60,7 @@ fn a_copy_change_compiles_to_copy_value_and_a_part() {
         Some(EffectPart {
             op: Op::Copy { p: 6, t: 7 },
             from_regs: true,
+            live: None,
         })
     );
     // The part's two registers are live at the effect: eight scalar registers.

@@ -63,10 +63,20 @@ fn live_source_lowers_as_a_snapshot() {
     assert_eq!(effects_of(&live), Ok(vec![want]));
 }
 
-/// A live effect on a set (not one designated object) still refuses.
+/// A live effect on a set (not one designated object) that changes a
+/// characteristic still refuses: CR 611.2c locks its set.
 #[test]
-fn live_set_still_refuses() {
-    let live = cant_be_blocked(ALL_CREATURES, "LiveObjects");
+fn live_set_with_a_pump_still_refuses() {
+    let live = parse(
+        format!(
+            r#"{{"source":{{"kind":"Source"}},"duration":"EndOfTurn","evaluation":"LiveObjects",
+            "affected":{{"Objects":{ALL_CREATURES}}},
+            "changes":[{{"kind":"Pump","args":{{"power":{{"kind":"Constant","args":1}},
+                "toughness":{{"kind":"Constant","args":1}}}}}}]}}"#
+        )
+        .as_bytes(),
+    )
+    .expect("sample JSON parses");
     let refusal = "EffectEvaluation::LiveObjects".to_string();
     assert_eq!(effect(&live), Err(refusal.clone()));
     assert_eq!(effects_of(&live), Err(refusal));

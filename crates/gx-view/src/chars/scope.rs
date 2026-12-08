@@ -74,6 +74,15 @@ impl Cx<'_, '_> {
         if e.scope != ce_scope::NONE {
             return f.resolve(e.scope) == Some(o);
         }
+        // CR 611.2c wrong engine: a live effect (a record with no scope: a
+        // rules-only effect read at each walk) is locked as it is made, so an
+        // object that came later is outside it.
+        if e.record != NO_RECORD
+            && gx_state::mutant::on("live-effect-locked")
+            && f.slots.get(o).is_some_and(|x| x.timestamp > e.ts)
+        {
+            return false;
+        }
         let src = e.src as u16 as usize;
         let fl = &p.filter;
         // "Enchanted" or "equipped": the object the source is attached to

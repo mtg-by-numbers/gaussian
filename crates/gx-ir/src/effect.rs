@@ -179,6 +179,11 @@ pub enum Recipient {
     Target(u8),
     /// Each object of a set.
     Objects(ObjSet),
+    /// Each object of a set as it stands whenever the effect is read: a
+    /// rules-only continuous effect over a live set ("creatures your
+    /// opponents control attack this turn if able"), which CR 611.2c does
+    /// not lock. Only [`Continuous`](crate::continuous::Continuous) uses it.
+    Live(ObjSet),
     /// Each player of a set.
     Players(PlayerSet),
     // M1Z-10 (seam M1Z-3)

@@ -161,6 +161,8 @@ fn deal(
         Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,
         Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
         Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
+        // A live set is a continuous effect's recipient, never a damage one.
+        Recipient::Live(_) => return Err("engine:live damage".to_owned()),
         Recipient::Players(p) => each_seat(p, alone, t, op)?,
         Recipient::AttackedBy(o) => super::m1z_10::damage_to(*o, alone, c, t, op)?,
     }

@@ -51,6 +51,10 @@ const LOCKED_WORDS_MAX: usize = 32;
 /// `a`'s bits naming the set register (plus one).
 const SET_SHIFT: u16 = 8;
 
+/// `a`'s bit for a live scope (`gx_compile::effects::LIVE_SCOPE`): the record
+/// has no locked scope and its part's filter is read at each walk (CR 611.2c).
+const LIVE_SCOPE: u16 = 1 << 12;
+
 /// Whether bit `i` of a free mask is set (free).
 fn free(words: &[u32], i: usize) -> bool {
     words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
@@ -398,6 +402,7 @@ impl Exec<'_> {
         let (a, kind) = (Self::imm(a), Self::imm(c));
         let part = a as u8;
         let set = usize::from(a >> SET_SHIFT & 0xF);
+        let live_scope = a & LIVE_SCOPE != 0;
         let dur_kind = match u8::try_from(kind) {
             Ok(
                 d @ (dur::INDEFINITE
@@ -409,7 +414,9 @@ impl Exec<'_> {
             ) => d,
             _ => return Err(bad),
         };
-        let scope = if set == 0 {
+        let scope = if live_scope {
+            0
+        } else if set == 0 {
             let Some(si) = self
                 .val(routine, b, pc, op)?
                 .and_then(|v| live_existing(g, v))
@@ -484,7 +491,7 @@ impl Exec<'_> {
             regs,
             ..CeRecord::ZERO
         };
-        if set == 0 && !suspect && !ring && dur_kind == dur::INDEFINITE {
+        if set == 0 && !live_scope && !suspect && !ring && dur_kind == dur::INDEFINITE {
             self.end_superseded(g, &rec, pc)?;
         }
         self.stage_record(g, rec, set, pc)
@@ -686,7 +693,10 @@ impl Exec<'_> {
                 .get(Ctx::Controller as usize)
                 .map_or(0, |&s| s as u8),
         );
-        rec.set_flags(ce_flag::LOCKED);
+        // CR 611.2c: a live scope (no locked set, no object) is not locked.
+        if set != 0 || rec.scope != ce_scope::NONE {
+            rec.set_flags(ce_flag::LOCKED);
+        }
         let words = if locked.is_some() {
             g.regions().slots.len() / 16
         } else {
