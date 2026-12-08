@@ -658,6 +658,9 @@ pub enum Effect {
     /// The permanents of the set become renowned (CR 702.112b): a designation
     /// that stays while the permanent stays on the battlefield.
     BecomeRenowned(ObjSet),
+    // M1P-14 (D-LABEL append)
+    /// Mana that may be spent on anything and grants a keyword when spent on a matching spell (CR 106.6; `crate::mana`).
+    AddManaRider(Box<crate::mana::ManaRider>),
 }
 
 /// An ability's announced targets and its effects in order.

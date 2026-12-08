@@ -50,6 +50,7 @@ fn produced(c: &Card, choices: bool) -> u8 {
                     // 106.6, 903.4): "{T}: add {W}, spend only on Angel
                     // spells" puts W in its commander's identity.
                     Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
+                    Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
                     _ => continue,
                 };

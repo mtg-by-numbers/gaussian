@@ -12,7 +12,8 @@ use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::CardType;
-use gx_ir::mana::{ManaMore, Use};
+use gx_ir::keyword::Keyword;
+use gx_ir::mana::{ManaMore, ManaRider, RiderUntil, Use};
 
 /// An artifact with "`{T}`: add one {W}, spend it only to cast a spell of
 /// `subtype`" (CR 106.6; the subtype-name-as-string form the front lowers).
@@ -245,4 +246,28 @@ fn a_subtype_that_pays_abilities_is_its_own_flagged_class() {
         compile(&with("Angel", "Soldier"), &st).err(),
         Some("compile:mana ability subtype".to_owned())
     );
+}
+
+/// CR 106.6, 702.10, 903.4: `Effect::AddManaRider` refuses by name until the
+/// M1P-14 compile path lands, and its printed mana symbol counts for colour
+/// identity.
+#[test]
+fn add_mana_rider_refuses_by_name_and_counts_for_identity() {
+    let st = Subtypes::default();
+    let rider = Effect::AddManaRider(Box::new(ManaRider {
+        mana: vec![(Mana::R, 1)],
+        spell: Use::Creature,
+        spell_subtype: None,
+        keyword: Keyword::Haste,
+        until: RiderUntil::EndOfTurn,
+    }));
+    let mut card = well(None);
+    if let Ability::Activated { body, .. } = &mut card.abilities[0] {
+        body.effects = vec![rider];
+    }
+    assert_eq!(
+        compile(&card, &st).err(),
+        Some("engine:m1p mana not built".to_owned())
+    );
+    assert_eq!(identity(&card), 1 << 3, "R is bit 3");
 }

@@ -447,7 +447,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_set(p, seen);
             value(n, seen);
         }
-        Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
+        Effect::AddMana(_)
+        | Effect::AddManaChoice { .. }
+        | Effect::AddManaMore(_)
+        | Effect::AddManaRider(_) => {}
         Effect::AddManaCounted { count, .. } => value(count, seen),
         Effect::CreateTokens(k)
         | Effect::CreateTokenAndAttach(k)

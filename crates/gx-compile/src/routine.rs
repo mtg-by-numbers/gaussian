@@ -338,8 +338,11 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         // A mana ability splits into one ability per type first
         // ([`mana_choices`]); anywhere else the type is chosen on resolution.
-        Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
-        Effect::AddMana(list) => add_mana(list, c, t),
+        Effect::AddManaChoice { .. }
+        | Effect::AddMana(_)
+        | Effect::AddManaMore(_)
+        | Effect::AddManaRider(_)
+        | Effect::AddManaCounted { .. } => mana_line(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, t)?,
@@ -356,12 +359,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::PayPerCounter(x, k) => pay::line_per(x, *k, c, t)?,
         Effect::ChooseAmong(lists) => choose_among::line(lists, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
-        Effect::AddManaMore(x) => mana::line(x, c, t)?,
-        Effect::AddManaCounted {
-            mana: m,
-            per,
-            count,
-        } => mana::counted(*m, *per, count, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Reveal(s) => reveal_line(s, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
@@ -398,6 +395,23 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } => attach::later(e, c, t)?,
+    }
+    Ok(())
+}
+
+/// Mana-producing effects (CR 106.1, 106.3, 106.6).
+fn mana_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
+        Effect::AddMana(list) => add_mana(list, c, t),
+        Effect::AddManaMore(x) => mana::line(x, c, t)?,
+        Effect::AddManaRider(_) => m1p::mana::not_built()?,
+        Effect::AddManaCounted {
+            mana: m,
+            per,
+            count,
+        } => mana::counted(*m, *per, count, c, t)?,
+        _ => return Err("compile:not a mana line".into()),
     }
     Ok(())
 }
