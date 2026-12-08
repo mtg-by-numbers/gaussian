@@ -58,7 +58,11 @@ class FakeGit:
             base, head = args[sep - 2], args[sep - 1]
             glob = args[sep + 1]
             entry = self.diffs_by_pair.get((base, head), {})
-            if glob == redfirst.SCENARIO_GLOB:
+            if glob == redfirst.MUTANT_DIR:
+                return done(0, entry.get("mutant_diff", ""))
+            if glob == redfirst.SCENARIO_GLOB and "--diff-filter=A" in args:
+                files = entry.get("added", [])
+            elif glob == redfirst.SCENARIO_GLOB:
                 files = entry.get("scenarios", [])
             elif glob == redfirst.PROD_GLOB:
                 files = entry.get("prod", [])
@@ -446,6 +450,116 @@ class Flow(unittest.TestCase):
         git_no_prod = FakeGit({("BASE", "HEAD"): {"scenarios": ["scenarios/700/a.scn"], "prod": []}})
         rc_skip2, _, _, _ = self.run_cli(["--base", "BASE", "--strict"], git_no_prod)
         self.assertEqual(rc_skip2, 0)
+
+
+
+MUTANT_DIFF = """\
+diff --git a/crates/gx-scenario/src/run/engine/mutant/cr2_x.rs b/crates/gx-scenario/src/run/engine/mutant/cr2_x.rs
+--- a/crates/gx-scenario/src/run/engine/mutant/cr2_x.rs
++++ b/crates/gx-scenario/src/run/engine/mutant/cr2_x.rs
+@@ -10,3 +10,5 @@ group! {
+     ShuffleIgnored,
++    /// A clash keeps the revealed card on top (CR 701.30a).
++    ClashKeepsTop,
+     ClashBottomIgnored,
+"""
+
+
+class Guard(unittest.TestCase):
+    """The guard: each added scenario is red on the base engine or killed by a mutant of the change."""
+
+    def setUp(self):
+        self.root = scratch()
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def run_cli(self, argv, fake_git, ledger_out="", kills=None):
+        """`kills`: {mutant name: [scenario paths it fails on an expectation]}; other names exit 2."""
+        kills = kills or {}
+
+        def mutant(binary, tree, name, scenarios):
+            if name not in kills:
+                return done(2, stderr=f"gx-ledger: no mutant row names {name!r}")
+            out = "".join(
+                f"{sc}\tfail\texpectation\tline 9: differs\n" if sc in kills[name] else f"{sc}\tpass\t-\t-\n"
+                for sc in scenarios
+            )
+            return done(0, out)
+
+        buf = io.StringIO()
+        build_mock = mock.Mock(return_value=done(0))
+        mutant_mock = mock.Mock(side_effect=mutant)
+        with (
+            mock.patch.object(redfirst, "run_git", side_effect=fake_git),
+            mock.patch.object(redfirst, "run_build", build_mock),
+            mock.patch.object(redfirst, "run_ledger", mock.Mock(return_value=done(0, ledger_out))),
+            mock.patch.object(redfirst, "run_mutant", mutant_mock),
+            contextlib.redirect_stdout(buf),
+        ):
+            rc = redfirst.main(["--root", self.root, *argv])
+        return rc, buf.getvalue(), build_mock, mutant_mock
+
+    def test_candidates_put_added_names_first(self):
+        git = FakeGit({("BASE", "HEAD"): {"mutant_diff": MUTANT_DIFF}})
+        with mock.patch.object(redfirst, "run_git", side_effect=git):
+            names = redfirst.mutant_candidates("BASE", "HEAD", self.root)
+        self.assertEqual(names, ["ClashKeepsTop", "ClashBottomIgnored", "ShuffleIgnored"])
+
+    def test_red_or_killed_new_scenarios_pass_strict(self):
+        red, vac = "scenarios/701/clash-red.scn", "scenarios/701/clash-kept.scn"
+        git = FakeGit({("BASE", "HEAD"): {
+            "scenarios": [red, vac], "added": [red, vac],
+            "prod": ["crates/gx-core/src/exec.rs"], "mutant_diff": MUTANT_DIFF,
+        }}, ls_tree_by_base={"BASE": ["crates/gx-core/src/exec.rs"]})
+        base = f"{red}\tfail\texpectation\tline 4: differs\n{vac}\tpass\t-\t-\n"
+        json_path = os.path.join(self.root, "out.json")
+        rc, out, build_m, mutant_m = self.run_cli(
+            ["--base", "BASE", "--strict", "--json", json_path], git, base, {"ClashKeepsTop": [vac]})
+        self.assertEqual(rc, 0)
+        self.assertEqual(build_m.call_count, 2)  # head, then the reverted base
+        self.assertEqual(
+            out.strip().splitlines()[-1],
+            "red-first: GUARD 2 of 2 new scenarios guarded (1 red on base, 1 killed by a mutant "
+            "of this change, 0 unrevertable); verdict ok",
+        )
+        with open(json_path, encoding="utf-8") as fh:
+            g = json.load(fh)["guard"]
+        self.assertEqual([(r["guard"], r["mutant"]) for r in g["rows"]], [("mutant", "ClashKeepsTop"), ("red", "-")])
+
+    def test_vacuous_new_scenario_fails_strict_even_with_a_red_one(self):
+        red, vac = "scenarios/701/clash-red.scn", "scenarios/701/clash-kept.scn"
+        git = FakeGit({("BASE", "HEAD"): {
+            "scenarios": [red, vac], "added": [red, vac], "prod": ["crates/gx-core/src/exec.rs"],
+        }}, ls_tree_by_base={"BASE": ["crates/gx-core/src/exec.rs"]})
+        base = f"{red}\tfail\texpectation\tline 4: differs\n{vac}\tpass\t-\t-\n"
+        rc, out, build_m, mutant_m = self.run_cli(["--base", "BASE", "--strict"], git, base)
+        self.assertEqual(rc, 1)
+        self.assertEqual(build_m.call_count, 1)  # no candidate: no head build
+        mutant_m.assert_not_called()
+        self.assertIn("verdict unguarded; unguarded: scenarios/701/clash-kept.scn (the change names no mutant)",
+                      out)
+        rc_report, _, _, _ = self.run_cli(["--base", "BASE"], git, base)
+        self.assertEqual(rc_report, 0)
+
+    def test_scenario_only_change_needs_a_kill(self):
+        new = "scenarios/701/clash-kept.scn"
+        git = FakeGit({("BASE", "HEAD"): {
+            "scenarios": [new], "added": [new], "prod": [], "mutant_diff": MUTANT_DIFF,
+        }})
+        rc, out, _, mutant_m = self.run_cli(["--base", "BASE", "--strict"], git, kills={"ClashKeepsTop": [new]})
+        self.assertEqual(rc, 0)
+        self.assertTrue(out.startswith("red-first: SKIP no production change"))
+        self.assertIn("1 killed by a mutant of this change", out)
+        rc, out, _, _ = self.run_cli(["--base", "BASE", "--strict"], git, kills={"Other": [new]})
+        self.assertEqual(rc, 1)
+        self.assertIn("unguarded: scenarios/701/clash-kept.scn", out)
+
+    def test_history_runs_no_guard(self):
+        new = "scenarios/701/clash-kept.scn"
+        git = FakeGit({("P", "C"): {"scenarios": [new], "added": [new], "prod": []}}, history_lines="C P\n")
+        rc, out, build_m, _ = self.run_cli(["--history", "1", "--strict"], git)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("GUARD", out)
+        build_m.assert_not_called()
 
 
 if __name__ == "__main__":
