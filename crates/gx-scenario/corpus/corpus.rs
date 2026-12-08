@@ -650,6 +650,35 @@ fn untap_before_phase_in_fails_703_4a_at_untapped_expectation() {
     );
 }
 
+/// CR 400.4a: `SpellTypesUnread` lets an instant card move from a hand onto
+/// the battlefield, the first expectation of the any-zone scenario (line 29).
+#[test]
+fn spell_types_unread_kills_the_any_zone_entry_scenario() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let rel =
+        "scenarios/400/an-instant-or-sorcery-card-from-any-zone-cannot-enter-the-battlefield.scn";
+    let path = root.join(rel);
+    let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, run::Outcome::Pass, "{rel}");
+    let (bad, why) = run::run_file_traced(
+        &root,
+        &path,
+        &inputs.pin,
+        &mut run::CoreEngine::mutant(M::SpellTypesUnread),
+    );
+    assert_eq!(why, Some(run::Failure::Expectation), "{rel}: {bad:?}");
+    let run::Outcome::Fail(fails) = &bad.outcome else {
+        panic!("{rel}: expected Fail, got {:?}", bad.outcome);
+    };
+    assert_eq!(fails[0].line, 29, "{rel}: {fails:?}");
+    assert_eq!(
+        fails[0].msg, "expected Zone(\"bolt\", Hand), engine has zone Some(Battlefield)",
+        "{rel}: {fails:?}"
+    );
+}
+
 /// #1105: `SpellTypesUnread` kills the 304.4 and 307.4 scenarios at the `MOVE`
 /// expectation (line 26), and `SpellCopyTokenCreates` kills both at the token
 /// expectation (line 33).

@@ -1,0 +1,51 @@
+# An instant or sorcery card can't enter the battlefield from any zone (CR
+# 400.4a): moving one from a hand, a library or exile onto the battlefield
+# leaves it where it was, while a creature card moved from the same zone
+# enters. A move of several cards at once drops only the spell cards.
+scenario an-instant-or-sorcery-card-from-any-zone-cannot-enter-the-battlefield
+cites 400.4 400.4a
+source cr-rule 400.4a
+seats 2
+format duel
+tag zones
+def "Ember Bolt" instant cost {R} does "RET"
+def "Quiet Rite" sorcery cost {U} does "RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 hand "Ember Bolt" as @bolt
+card p1 library "Quiet Rite" as @rite
+card p1 exile "Quiet Rite" as @exiled
+card p1 hand "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @bolt battlefield
+
+[expect]
+zone @bolt hand
+count p1 battlefield 0
+
+[actions]
+p1 op MOVE @rite battlefield
+
+[expect]
+zone @rite library
+count p1 battlefield 0
+
+[actions]
+p1 op MOVE @exiled battlefield
+
+[expect]
+zone @exiled exile
+count p1 battlefield 0
+
+[actions]
+p1 op MOVE @vole battlefield
+
+[expect]
+zone @vole battlefield
+count p1 battlefield 1
