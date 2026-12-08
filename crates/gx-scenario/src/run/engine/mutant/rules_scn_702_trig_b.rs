@@ -9,7 +9,7 @@ group! {
     RulesScn702TrigB;
     /// A card lists only its first triggered ability, so a creature with
     /// several instances of one keyword triggers once (wrong, CR 702.43b, 702.45b,
-    /// 702.70b, 702.86b, 702.91b, 702.115b, 702.123b, 702.135b).
+    /// 702.70b, 702.86b, 702.91b, 702.115b, 702.123b, 702.130b, 702.135b).
     OnlyFirstInstanceTriggers,
     /// Triggers on damage dealt are never listed (wrong, CR 702.70a, 702.115a).
     DamageTriggersNeverListed,
@@ -33,8 +33,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OnlyFirstInstanceTriggers,
         &[
-            "702.43b", "702.45b", "702.70b", "702.86b", "702.91", "702.91b", "702.115b", "702.123", "702.123b",
-            "702.135", "702.135b",
+            "702.43b", "702.45b", "702.70b", "702.86b", "702.91", "702.91b", "702.115b", "702.123",
+            "702.123b", "702.130b", "702.135", "702.135b",
         ],
         &[
             "two-bushido-instances-each-trigger-separately",
@@ -45,6 +45,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-ingest-instances-each-trigger-separately",
             "two-fabricate-instances-each-trigger-separately",
             "two-afterlife-instances-each-trigger-separately",
+            "two-afflict-instances-each-trigger-separately",
         ],
     ),
     (
