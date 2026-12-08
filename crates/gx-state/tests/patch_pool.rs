@@ -2,7 +2,8 @@
 //! `PatchAdd` takes a record and links its parent, a batch whose patch has
 //! no holder is refused (`PatchWithoutHolder`), the holders (`CeRecord`,
 //! token and copy `base`, `CopyStack`, LKI images, child patches) count in
-//! `refs`, the last one's end frees the chain, and undo restores the pool.
+//! `refs`, the last one's end frees the chain, undo restores the pool, and
+//! `verify::PatchRefs` finds every live patch's `refs` equal to its holders.
 
 gx_alloc::install!();
 
@@ -11,11 +12,12 @@ use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, copy_val, lki_to_bytes, patch_to_words,
     pend, pending_to_bytes, record_to_words, trig_put,
 };
-use gx_state::event::verify::StoreFacets;
+use gx_state::event::verify::{PatchError, PatchRefs, StoreFacets};
 use gx_state::event::{
     EmitError, Event, EventKind as K, WRITES, emit, emit_batch, facet, open_mark, rollback,
 };
 use gx_state::journal::{Capacity, NoJournal, Undo};
+use gx_state::rng::Xoshiro256;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
@@ -123,6 +125,7 @@ fn patch_add_takes_a_record_and_links_its_parent() {
     assert_eq!(taken_patches(&g), 2);
     assert!(!bit(&g.patches_free, 0));
     assert!(!bit(&g.patches_free, 1));
+    assert_eq!(g.check_patches(), Ok(()));
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -144,6 +147,7 @@ fn patch_add_refuses_a_taken_record_or_a_free_parent() {
     let (e, n) = patch_add(2, 3, 6, &mut w);
     assert_eq!(em(&mut g, &mut d, e, &w[..n]), bad);
     assert!(*g == *before, "a refused PatchAdd changes nothing");
+    assert_eq!(g.check_patches(), Ok(()));
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -166,6 +170,7 @@ fn undo_restores_the_pool() {
     assert_eq!(g.patches, at_mark.patches);
     assert_eq!(g.patches_free, at_mark.patches_free);
     assert!(*g == *at_mark);
+    assert_eq!(g.check_patches(), Ok(()));
 }
 
 #[test]
@@ -188,6 +193,7 @@ fn a_patch_without_holder_is_an_error() {
     let res = emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut []);
     assert_eq!(res, Err((1, EmitError::PatchWithoutHolder)));
     assert!(*g == *before, "failed batch leaves store unchanged");
+    assert_eq!(g.check_patches(), Ok(()));
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -208,12 +214,14 @@ fn a_copy_record_holds_its_patch_and_its_end_frees_it() {
     assert_eq!(g.patches[0].refs, 1);
     assert_eq!(g.patches[1].refs, 1);
     assert_eq!(taken_patches(&g), 2);
+    assert_eq!(g.check_patches(), Ok(()));
 
     em(&mut g, &mut d, Event::new(K::CeEnd, 2).with_c(0), &[]).unwrap();
 
     assert_eq!(taken_patches(&g), 0);
     assert_eq!(g.patches[0], Patch::ZERO);
     assert_eq!(g.patches[1], Patch::ZERO);
+    assert_eq!(g.check_patches(), Ok(()));
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -237,6 +245,7 @@ fn a_token_base_holds_its_patch_until_the_token_ceases() {
 
     assert_eq!(copy_val::patch(g.slots[tok.slot as usize].base), 1);
     assert_eq!(g.patches[0].refs, 1);
+    assert_eq!(g.check_patches(), Ok(()));
 
     // Move out of battlefield to graveyard: token still carries its base until cease (CR 111.7).
     let moved = em(
@@ -248,6 +257,7 @@ fn a_token_base_holds_its_patch_until_the_token_ceases() {
     .unwrap();
     assert_eq!(g.patches[0].refs, 1, "still held before cease");
     assert_eq!(taken_patches(&g), 1);
+    assert_eq!(g.check_patches(), Ok(()));
 
     // Cease to exist frees the slot and drops the patch.
     em(
@@ -264,6 +274,7 @@ fn a_token_base_holds_its_patch_until_the_token_ceases() {
     .unwrap();
     assert_eq!(taken_patches(&g), 0, "freed at cease");
     assert_eq!(g.patches[0], Patch::ZERO);
+    assert_eq!(g.check_patches(), Ok(()));
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -303,6 +314,7 @@ fn copy_stack_holds_its_copied_patch_until_cease() {
     .unwrap();
     assert_eq!(copy_val::patch(g.slots[copied.slot as usize].base), 1);
     assert_eq!(g.patches[0].refs, 2);
+    assert_eq!(g.check_patches(), Ok(()));
 
     // Cease original -> refs drops to 1; cease copy -> patch frees.
     em(
@@ -318,6 +330,7 @@ fn copy_stack_holds_its_copied_patch_until_cease() {
     )
     .unwrap();
     assert_eq!(g.patches[0].refs, 1);
+    assert_eq!(g.check_patches(), Ok(()));
 
     em(
         &mut g,
@@ -333,6 +346,7 @@ fn copy_stack_holds_its_copied_patch_until_cease() {
     .unwrap();
     assert_eq!(taken_patches(&g), 0);
     assert_eq!(g.patches[0], Patch::ZERO);
+    assert_eq!(g.check_patches(), Ok(()));
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -363,6 +377,7 @@ fn an_lki_image_keeps_the_patch_after_the_copy_ends() {
     em(&mut g, &mut d, Event::new(K::CeEnd, 3).with_c(0), &[]).unwrap();
     assert_eq!(taken_patches(&g), 1, "LKI image must keep the patch live");
     assert_eq!(g.patches[0].refs, 1, "one live LKI row holds one ref");
+    assert_eq!(g.check_patches(), Ok(()));
 
     // Drop first pending trigger: LKI row still live (refs = 1), patch still live.
     em(
@@ -376,6 +391,7 @@ fn an_lki_image_keeps_the_patch_after_the_copy_ends() {
     .unwrap();
     assert_eq!(g.lki[lki_row].refs, 1);
     assert_eq!(g.patches[0].refs, 1);
+    assert_eq!(g.check_patches(), Ok(()));
 
     // Drop second pending trigger: LKI row frees and frees the patch.
     em(
@@ -389,6 +405,7 @@ fn an_lki_image_keeps_the_patch_after_the_copy_ends() {
     .unwrap();
     assert_eq!(taken_patches(&g), 0);
     assert_eq!(g.patches[0], Patch::ZERO);
+    assert_eq!(g.check_patches(), Ok(()));
 }
 
 #[test]
@@ -428,6 +445,7 @@ fn undo_restores_a_freed_chain() {
     assert_eq!(g.patches, at_mark.patches);
     assert_eq!(g.patches_free, at_mark.patches_free);
     assert!(*g == *at_mark);
+    assert_eq!(g.check_patches(), Ok(()));
 }
 
 #[test]
@@ -446,5 +464,189 @@ fn patch_ref_overflow_is_a_named_capacity_stall() {
     assert!(
         matches!(err, EmitError::Capacity(c) if c.what == Capacity::Patch),
         "got {err:?}"
+    );
+}
+
+#[test]
+fn refs_scan_matches_holders() {
+    let (mut g, mut d, perm) = board();
+    let bf = zone::battlefield(N);
+    let mut rng = Xoshiro256::from_seed(0x54_7079);
+    let mut w = [0u16; 128];
+
+    let mut live_ce: Vec<u32> = Vec::new();
+    let mut live_tok: Vec<ObjRef> = Vec::new();
+    let mut live_pend: Vec<u32> = Vec::new();
+    let mut next_slot = 2u32;
+
+    for step in 0..80u16 {
+        let roll = (rng.next_u64() % 6) as u8;
+        match roll {
+            // Allocate a new patch (optionally chained to a live patch) held by a new CeRecord.
+            0 if live_ce.len() < 16 => {
+                let Some(id) =
+                    (1..=g.patches.len() as u8).find(|&id| bit(&g.patches_free, (id - 1) as usize))
+                else {
+                    continue;
+                };
+                let parent = (1..=g.patches.len() as u8)
+                    .find(|&p| !bit(&g.patches_free, (p - 1) as usize))
+                    .unwrap_or(0);
+                let Some(ce_row) = (0..g.ce.len()).find(|&k| bit(&g.ce_free, k)) else {
+                    continue;
+                };
+                let (e1, _) = patch_add(id, parent, step + 1, &mut w[0..]);
+                let (e2, _) = l1a_ce(ce_row as u32, perm.to_u32(), id, &mut w[2..]);
+                let e2 = e2.with_a(2);
+                let mut rows = [e1, e2];
+                emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut [])
+                    .unwrap();
+                live_ce.push(ce_row as u32);
+            }
+            // End a CeRecord.
+            1 if !live_ce.is_empty() => {
+                let idx = (rng.next_u64() as usize) % live_ce.len();
+                let ce_row = live_ce.swap_remove(idx);
+                em(
+                    &mut g,
+                    &mut d,
+                    Event::new(K::CeEnd, step).with_c(ce_row),
+                    &[],
+                )
+                .unwrap();
+            }
+            // Create a token holding an existing live patch.
+            2 if next_slot < 120 => {
+                let Some(id) =
+                    (1..=g.patches.len() as u8).find(|&p| !bit(&g.patches_free, (p - 1) as usize))
+                else {
+                    continue;
+                };
+                let slot = next_slot;
+                next_slot += 1;
+                let create = Event::zone_move(
+                    step,
+                    slot | (90u32 << 16),
+                    pack_dest(bf, Pos::Top),
+                    Cause::Create,
+                )
+                .with_b(copy_val::pack(90, 0, id))
+                .with_seat(0)
+                .with_flags(CREATE_TOKEN | CREATE_PATCH);
+                let tok = em(&mut g, &mut d, create, &[]).unwrap();
+                live_tok.push(tok);
+            }
+            // Cease a token.
+            3 if !live_tok.is_empty() => {
+                let idx = (rng.next_u64() as usize) % live_tok.len();
+                let tok = live_tok.swap_remove(idx);
+                em(
+                    &mut g,
+                    &mut d,
+                    Event::zone_move(
+                        step,
+                        tok.to_u32(),
+                        pack_dest(zone::NONE, Pos::Top),
+                        Cause::Cease,
+                    ),
+                    &[],
+                )
+                .unwrap();
+            }
+            // Pend a trigger whose LKI image holds a live patch.
+            4 if live_pend.len() < 16 => {
+                let Some(id) =
+                    (1..=g.patches.len() as u8).find(|&p| !bit(&g.patches_free, (p - 1) as usize))
+                else {
+                    continue;
+                };
+                let Some(row) = (0..g.pending.len()).find(|&k| bit(&g.pending_free, k)) else {
+                    continue;
+                };
+                let n = lki_payload(perm.to_u32(), perm.to_u32() + u32::from(step), id, &mut w);
+                let ev = Event::new(K::TriggerPend, step)
+                    .with_a(0)
+                    .with_cause(pend::SUBJECT_LKI);
+                em(&mut g, &mut d, ev, &w[..n]).unwrap();
+                live_pend.push(row as u32);
+            }
+            // Drop a pending trigger.
+            _ if !live_pend.is_empty() => {
+                let idx = (rng.next_u64() as usize) % live_pend.len();
+                let row = live_pend.swap_remove(idx);
+                em(
+                    &mut g,
+                    &mut d,
+                    Event::new(K::TriggerPut, step)
+                        .with_c(row)
+                        .with_cause(trig_put::DROP),
+                    &[],
+                )
+                .unwrap();
+            }
+            _ => {}
+        }
+        assert_eq!(g.check_patches(), Ok(()), "step {step}");
+    }
+
+    // Negative checks on the verify scan.
+    let mut bad = g.clone();
+    if let Some(free_idx) = (0..bad.patches.len()).find(|&i| bit(&bad.patches_free, i)) {
+        bad.patches[free_idx].template = 1;
+        assert_eq!(
+            bad.check_patches(),
+            Err(PatchError::FreeNotZero((free_idx + 1) as u8))
+        );
+    }
+    let mut bad2 = g.clone();
+    if let Some(live_idx) = (0..bad2.patches.len()).find(|&i| !bit(&bad2.patches_free, i)) {
+        let was = bad2.patches[live_idx].refs;
+        bad2.patches[live_idx].refs = was.wrapping_add(1);
+        assert_eq!(
+            bad2.check_patches(),
+            Err(PatchError::RefMismatch {
+                id: (live_idx + 1) as u8,
+                stored: was.wrapping_add(1),
+                counted: u16::from(was),
+            })
+        );
+    }
+}
+
+/// The scan covers the two-seat layout (`n2`, the `Either::N2` game): a patch
+/// held by a ce record scans clean, a wrong `refs` is the first fault.
+#[test]
+fn refs_scan_covers_the_two_seat_layout() {
+    type S2 = gx_state::store::n2::Store;
+    type D2 = gx_state::store::n2::Derived;
+    let mut g = Box::new(S2::EMPTY);
+    let mut d = Box::new(D2::ZERO);
+    let bf = zone::battlefield(gx_state::store::n2::N);
+    let perm = emit::<NoJournal, (), S2>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::zone_move(0, 0, pack_dest(bf, Pos::Bottom), Cause::Create).with_b(10),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(g.check_patches(), Ok(()));
+
+    let mut w = [0u16; 128];
+    let (e1, _) = patch_add(1, 0, 7, &mut w[0..]);
+    let (e2, _) = l1a_ce(0, perm.to_u32(), 1, &mut w[2..]);
+    let mut rows = [e1, e2.with_a(2)];
+    emit_batch::<NoJournal, (), S2>(&mut g, &mut d, &mut (), &mut rows, &w, &mut []).unwrap();
+    assert_eq!(g.patches[0].refs, 1);
+    assert_eq!(g.check_patches(), Ok(()));
+
+    g.patches[0].refs = 2;
+    assert_eq!(
+        g.check_patches(),
+        Err(PatchError::RefMismatch {
+            id: 1,
+            stored: 2,
+            counted: 1
+        })
     );
 }

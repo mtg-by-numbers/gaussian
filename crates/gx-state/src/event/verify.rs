@@ -547,3 +547,120 @@ macro_rules! damaged {
 damaged!(n2);
 damaged!(n4);
 damaged!(n8);
+
+/// Why the store's patch pool breaks 11's invariant ("a patch's refs equals
+/// the count of its holders (LKI records included) found by a scan", and free
+/// patches are zero).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PatchError {
+    /// A free patch row is not all zero (`id` is 1-based).
+    FreeNotZero(u8),
+    /// A holder names a patch id that is out of range or free (`id` is 1-based).
+    Dangling(u8),
+    /// A live patch's `refs` differs from its counted holders (`id` is 1-based).
+    RefMismatch {
+        /// 1-based patch id.
+        id: u8,
+        /// `Patch::refs` stored in the pool.
+        stored: u8,
+        /// Holders found by scanning CE records, slot bases, LKI rows and children.
+        counted: u16,
+    },
+}
+
+/// Scans every patch holder (`ce`, `slots`, `lki`, child `patches`) and verifies
+/// 11's patch-lifetime invariant: every live patch's `refs` equals its holder
+/// count, every holder names a live patch, and every free patch row is zero.
+pub fn check_patches(
+    slots: &[Slot],
+    ce: &[CeRecord],
+    ce_free: &[u32],
+    lki: &[crate::store::d01_store_identity_zones::Lki],
+    lki_free: &[u32],
+    patches: &[crate::store::d11_copy_faces::Patch],
+    patches_free: &[u32],
+) -> Result<(), PatchError> {
+    let is_free =
+        |words: &[u32], i: usize| words.get(i / 32).is_none_or(|w| w & (1 << (i % 32)) != 0);
+    let mut counts = [0u16; 80];
+    let mut bump = |id: u8| -> Result<(), PatchError> {
+        if id == 0 {
+            return Ok(());
+        }
+        let row = usize::from(id - 1);
+        if row >= patches.len() || is_free(patches_free, row) {
+            return Err(PatchError::Dangling(id));
+        }
+        if let Some(c) = counts.get_mut(row) {
+            *c = c.saturating_add(1);
+        }
+        Ok(())
+    };
+    for (k, r) in ce.iter().enumerate() {
+        if !is_free(ce_free, k) {
+            bump(super::emit::patch::ce_patch(r))?;
+        }
+    }
+    for s in slots {
+        if s.zone != zone::NONE && s.status & status::CARRIED != 0 {
+            bump(super::emit::copy_val::patch(s.base))?;
+        }
+    }
+    for (k, l) in lki.iter().enumerate() {
+        if !is_free(lki_free, k) {
+            bump(super::emit::patch::lki_patch(&l.chars_copy))?;
+        }
+    }
+    for (k, p) in patches.iter().enumerate() {
+        let id = (k + 1) as u8;
+        if is_free(patches_free, k) {
+            if *p != crate::store::d11_copy_faces::Patch::ZERO {
+                return Err(PatchError::FreeNotZero(id));
+            }
+        } else {
+            bump(p.parent)?;
+        }
+    }
+    for (k, p) in patches.iter().enumerate() {
+        if !is_free(patches_free, k) {
+            let counted = counts.get(k).copied().unwrap_or(0);
+            if u16::from(p.refs) != counted {
+                return Err(PatchError::RefMismatch {
+                    id: (k + 1) as u8,
+                    stored: p.refs,
+                    counted,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The store's patch-pool refcount invariant (11 "Invariants and verify").
+pub trait PatchRefs {
+    /// `Ok` when every live patch's `refs` equals its scanned holders and every
+    /// free patch row is zero; otherwise the first fault.
+    fn check_patches(&self) -> Result<(), PatchError>;
+}
+
+macro_rules! patch_refs {
+    ($m:ident) => {
+        impl PatchRefs for crate::store::$m::Store {
+            fn check_patches(&self) -> Result<(), PatchError> {
+                check_patches(
+                    &self.slots,
+                    &self.ce,
+                    &self.ce_free,
+                    &self.lki,
+                    &self.lki_free,
+                    &self.patches,
+                    &self.patches_free,
+                )
+            }
+        }
+    };
+}
+
+patch_refs!(n2);
+patch_refs!(n4);
+patch_refs!(n8);
