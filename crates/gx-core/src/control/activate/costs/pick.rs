@@ -83,6 +83,13 @@ pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     {
         return false;
     }
+    // Engine point (CR 614.17b): a cost holding a discard that can't happen is payable.
+    if l.kind == leg::DISCARD
+        && tap::cant_discard(cx, si, seat)
+        && !gx_state::mutant::on("cant-discard-cost-payable")
+    {
+        return false;
+    }
     let v = cx.d.view();
     let Some(e) = gx_view::chars::get(&v, si) else {
         return false;
