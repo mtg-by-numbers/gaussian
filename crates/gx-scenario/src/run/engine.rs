@@ -38,6 +38,7 @@ mod program;
 mod seams;
 mod seatview;
 mod setup;
+mod snapshot;
 mod tape;
 mod verbs;
 mod views;
@@ -46,6 +47,7 @@ pub use counts::Counts;
 pub use mutant::Mutation;
 pub use oracle::Prog;
 pub use program::ScenarioProgram;
+pub use snapshot::{GameRead, ObjectRead, SeatRead};
 pub use tape::ScenarioTape;
 
 use super::{Engine, Observed, Refusal};
