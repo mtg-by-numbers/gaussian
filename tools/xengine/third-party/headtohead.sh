@@ -26,6 +26,7 @@ SEEDS=$(readlink -f "${3:?SEEDS}")
 OUT=$(readlink -m "${4:?OUT}")
 W="$OUT.work"
 CORE=${XE_CORE:-8}
+NCPU=$(nproc) # the eight-process check pins CORE..CORE+7, wrapped onto the cores there are
 ROUNDS=${XE_ROUNDS:-6}
 GAMES=${XE_GAMES:-200}
 MIN=${XE_MIN:-20}
@@ -172,7 +173,7 @@ for e in "${ENGINES[@]}"; do
 	run "$e" fixed --only "$S" >"$W/$e.S.free.json"
 	check "$e" S "$W/$e.S.free.json" unpinned
 	for i in $(seq 0 7); do
-		pinned $((CORE + i)) "$e" fixed --only "$S" >"$W/$e.S.p$i.json" &
+		pinned $(((CORE + i) % NCPU)) "$e" fixed --only "$S" >"$W/$e.S.p$i.json" &
 	done
 	wait
 	for i in $(seq 0 7); do check "$e" S "$W/$e.S.p$i.json" "eight-processes-$i"; done

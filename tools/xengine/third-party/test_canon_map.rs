@@ -140,19 +140,19 @@ fn per_creature_declarations() {
     // A lone creature with nobody to attack: one option, elided.
     assert!(elides(attack_recs(dealt_ref(0, 2), Some(0), &[]).len()));
     let b = block_recs(dealt_ref(1, 0), Some(1), &[(dealt_ref(0, 2), Some(0))]);
-    assert_eq!((b[0].kind, b[0].target, b[1].kind), (act::BLOCK, dealt_ref(0, 2), act::NO_BLOCK));
+    assert_eq!((b[0].kind, b[0].target, b[1].kind), (act::BLOCK, dealt_ref(0, 2), act::DONE));
     // The fixed policy attacks the lowest live opponent and never blocks, one creature at a time.
     let at = At { turn: 2, step: step::DECLARE_ATTACKERS, active: 0, stack_empty: true };
     let mut s = Session::new(PolicyName::Fixed, 0, 1, 3, false);
     let pick = s.decide(0, kind::ATTACK, purpose(act::ATTACK, 0), &a, &at).unwrap();
     assert_eq!((a[pick].kind, a[pick].target), (act::ATTACK, seat_ref(1)));
     let pick = s.decide(1, kind::BLOCK, 0, &[block_recs(dealt_ref(1, 0), Some(1), &[(dealt_ref(0, 2), Some(0))])].concat(), &at).unwrap();
-    assert_eq!(b[pick].kind, act::NO_BLOCK);
+    assert_eq!(b[pick].kind, act::DONE);
 }
 
 /// The contract's declaration codes, as `parity/golden/policy.tsv` writes them: an `ATTACK` carries only the
 /// defender's owner flag (`7000950119000003`, `7000950000000000` against a seat), a `NO_ATTACK` carries none
-/// (`7100950000000000`), and a `NO_BLOCK` carries the blocker's (`8101130000000003`).
+/// (`7100950000000000`), and a block list closes with a bare `DONE` (`f000000000000000`; `NO_BLOCK` is retired).
 #[test]
 fn declaration_flags_match_the_contract() {
     let creature = dealt_ref(1, 5);
@@ -169,7 +169,7 @@ fn declaration_flags_match_the_contract() {
     let obj = attack_recs(creature, Some(1), &[(dealt_ref(2, 9), Some(2))]);
     assert_eq!(obj[0].encode(), 0x7000_9501_1900_0003, "the golden ATTACK-on-an-object code");
     let b = block_recs(dealt_ref(2, 3), Some(2), &[(creature, Some(1))]);
-    assert_eq!(b.last().map(OptRec::encode), Some(0x8101_1300_0000_0003), "the golden NO_BLOCK code");
+    assert_eq!(b.last().map(OptRec::encode), Some(0xF000_0000_0000_0000), "the golden block-list DONE code");
 }
 
 /// Grain rule 10: an attack's purpose is `0`; a cast or activation in progress carries its own act, its

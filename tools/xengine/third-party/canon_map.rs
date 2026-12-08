@@ -244,13 +244,14 @@ pub fn attack_recs(creature: u16, _owner: Option<u8>, defenders: &[(u16, Option<
     v
 }
 
-/// Block declaration of one creature: a `BLOCK` per attacker it may block, then `NO_BLOCK`.
+/// The block declaration's pick list for one blocker (grain rule 4): a `BLOCK` per attacker it may block, then
+/// `DONE` while the declaration may close. `NO_BLOCK` is retired: no block decision lists it (#3167).
 pub fn block_recs(blocker: u16, owner: Option<u8>, attackers: &[(u16, Option<u8>)]) -> Vec<OptRec> {
     let mut v: Vec<OptRec> = attackers
         .iter()
         .map(|&(a, _)| OptRec { kind: act::BLOCK, source: blocker, target: a, owner, ..OptRec::default() })
         .collect();
-    v.push(OptRec { kind: act::NO_BLOCK, source: blocker, owner, ..OptRec::default() });
+    v.push(OptRec::new(act::DONE));
     v
 }
 

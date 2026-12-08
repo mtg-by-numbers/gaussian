@@ -26,7 +26,7 @@ fn bit(i: usize) -> u8 {
 
 /// ASSUMPTION A5: `Obj::owner` is the owner's `PlayerId`. The one place an owner is read.
 fn owner_of(game: &Game, id: ObjectId) -> Option<u8> {
-    Some(game.state.obj(id).owner.0)
+    game.state.objects.get(id.index()).map(|o| o.owner.0)
 }
 
 /// The mana one tap of a mana ability can make: one bit per color, and `COLORLESS` for `{C}`. A source that
@@ -94,15 +94,14 @@ fn mana_action(o: &ActionOption, want: Option<usize>) -> Action {
     a
 }
 
-/// One game's canonical state: the session (policies, `k`, trace), the refs and the deal.
+/// One game's canonical state: the session (policies, `k`, trace) and the refs the deal gave.
 pub struct Canon {
     pub sess: Session,
     refs: RefMap<ObjectId>,
-    pub deal: Deal,
 }
 
 impl Canon {
-    pub fn new(game: &Game, deal: Deal, policy: PolicyName, verbose: bool) -> Canon {
+    pub fn new(game: &Game, deal: &Deal, policy: PolicyName, verbose: bool) -> Canon {
         let mut refs = RefMap::default();
         for seat in 0..deal.seats.len() {
             let s = PlayerId(seat as u8);
@@ -113,11 +112,13 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, deal }
+        Canon { sess, refs }
     }
 
+    /// A link to an object the engine has since taken back (an object made only to be asked about is popped
+    /// again) is not followed: the lookup is checked, never indexed.
     fn follow(&mut self, game: &Game) {
-        self.refs.follow(|id| game.state.obj(id).became);
+        self.refs.follow(|id| game.state.objects.get(id.index()).and_then(|o| o.became));
     }
 
     /// ASSUMPTION A6: a created object gets its ref the first time a request shows it (its true creation
@@ -129,16 +130,25 @@ impl Canon {
     fn pool_and_sources<'a>(&mut self, game: &Game, me: PlayerId, options: &'a [ActionOption]) -> (Vec<PaySource>, Vec<Option<&'a ActionOption>>) {
         let mut srcs = Vec::new();
         let mut opts = Vec::new();
-        for (i, n) in game.state.player(me).pool.0.iter().enumerate() {
+        // Floating mana is spent through the engine's `AssignMana` option for its kind: each unit in the pool is
+        // one source that answers with that option, and an option is not counted again as a source of its own.
+        // A unit the engine offers no option for cannot pay this cost there, so it is no source.
+        let pool = game.state.player(me).pool.0;
+        let assign = |i: usize| options.iter().find(|o| o.kind == ActionKind::AssignMana && o.mana.is_some_and(|m| m as usize == i));
+        for (i, n) in pool.iter().enumerate() {
+            let Some(o) = assign(i) else { continue };
             for _ in 0..(*n as usize) {
                 srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: false });
-                opts.push(None);
+                opts.push(Some(o));
             }
         }
         for o in options {
             match o.kind {
                 ActionKind::AssignMana => {
-                    if let Some(m) = o.mana {
+                    if let Some(m) = o.mana
+                        && pool.get(m as usize).is_none_or(|&n| n == 0)
+                    {
+                        // An option for mana the pool row does not show (the row is per kind; this is the rest).
                         srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize), opt: true });
                         opts.push(Some(o));
                     }
@@ -317,6 +327,10 @@ impl Canon {
                     // A bare pool entry carries no action: the rule cannot pay through it, so stop rather
                     // than give the cast up as unaffordable.
                     self.sess.exception(ExceptionClass::Error, "payment source has no option");
+                    // Given up like an unaffordable cast, so the policy does not pose it again this turn.
+                    if let Some(s) = p.paying.take() {
+                        p.given_up.push((turn, s));
+                    }
                     return Answer::Cancel;
                 }
             }
@@ -366,6 +380,51 @@ impl Canon {
         Answer::Attack(kept)
     }
 
+    /// The block declaration as one pick list, as gaussian poses it: a `BLOCK` (blocker, attacker) for every pair
+    /// the engine allows that is still open (a blocker blocks once; an attacker takes no more than its most), then
+    /// `DONE` unless an attacker is blocked by fewer than its fewest (menace). Each pick is posed again from what is
+    /// left until `DONE`, and the engine gets the whole declaration at once. `None` where a block is required
+    /// (CR 509.1c: gaussian withholds `DONE` then, by the engine's own listing) or the list cannot close: the
+    /// caller answers natively.
+    fn blockers(&mut self, game: &Game, me: PlayerId, allowed: &[(ObjectId, ObjectId)], requirements: &BlockRequirements) -> Option<Answer> {
+        if requirements.most > 0 {
+            self.sess.exception(ExceptionClass::Unencodable, "block requirement owed");
+            return None;
+        }
+        self.follow(game);
+        let at = at(game);
+        let limit = |a: ObjectId| requirements.limits.iter().find(|l| l.0 == a).map_or((1, u32::MAX), |l| (l.1, l.2));
+        let mut chosen: Vec<(ObjectId, ObjectId)> = Vec::new();
+        loop {
+            let on = |a: ObjectId, chosen: &[(ObjectId, ObjectId)]| chosen.iter().filter(|c| c.1 == a).count() as u32;
+            let mut pairs = Vec::new();
+            let mut recs = Vec::new();
+            for &(b, a) in allowed {
+                if chosen.iter().any(|c| c.0 == b) || on(a, &chosen) >= limit(a).1 {
+                    continue;
+                }
+                let blocker = self.r(Some(b));
+                let attacker = self.r(Some(a));
+                let owner = owner_of(game, b);
+                recs.push(OptRec { kind: act::BLOCK, source: blocker, target: attacker, owner, ..OptRec::default() });
+                pairs.push((b, a));
+            }
+            let closes = chosen.iter().all(|c| on(c.1, &chosen) >= limit(c.1).0);
+            if closes {
+                recs.push(OptRec::new(act::DONE));
+            }
+            if recs.is_empty() {
+                self.sess.exception(ExceptionClass::Unencodable, "block list cannot close");
+                return None;
+            }
+            let i = self.sess.decide(me.0, kind::BLOCK, 0, &recs, &at).unwrap_or(0);
+            if recs[i].kind == act::DONE {
+                return Some(Answer::Block(chosen));
+            }
+            chosen.push(pairs[i]);
+        }
+    }
+
     /// The canonical answer to `request`; a request outside the canonical grain gets the native answer.
     pub fn answer(&mut self, game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) -> Answer {
         let me = request.player;
@@ -383,6 +442,13 @@ impl Canon {
                     st,
                 )
             }
+            RequestKind::DeclareBlockers { allowed, requirements, .. } => match self.blockers(game, me, allowed, requirements) {
+                Some(a) => a,
+                None => {
+                    self.sess.native += 1;
+                    crate::decide(game, p, request, st)
+                }
+            },
             RequestKind::ChooseTarget { candidates, least, count, optional, together, .. } if together.is_none() => {
                 // `least` is the minimum and `count` the maximum, so a variable count can decline the rest.
                 let n = (*count as usize).min(candidates.len());
