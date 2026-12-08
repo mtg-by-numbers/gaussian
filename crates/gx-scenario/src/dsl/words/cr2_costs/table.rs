@@ -150,4 +150,9 @@ pub const WORDS: &[Word] = &[
         parse: improvise,
         help: "improvise: tap untapped artifacts to help pay generic mana of this spell (CR 702.126a)",
     },
+    Word {
+        name: "delve",
+        parse: delve,
+        help: "delve: exile cards from your graveyard to help pay generic mana of this spell (CR 702.66a)",
+    },
 ];

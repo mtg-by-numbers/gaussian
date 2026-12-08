@@ -80,9 +80,13 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             autopay::Auto::Ask => {}
         }
     }
-    // 601.2g: with a mana ability to activate or a permanent to tap-pay
-    // (CR 702.51a, 702.126a) the payer decides; with none the pool pays as it is.
-    if activate::try_any_mana_bar(cx, seat, bar)? || super::cast::convoke::any(cx, f, seat)? {
+    // 601.2g: with a mana ability to activate, a permanent to tap-pay
+    // (CR 702.51a, 702.126a), or a graveyard card to delve (CR 702.66a) the
+    // payer decides; with none the pool pays as it is.
+    if activate::try_any_mana_bar(cx, seat, bar)?
+        || super::cast::convoke::any(cx, f, seat)?
+        || super::cast::delve::any(cx, f, seat)?
+    {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -109,6 +113,7 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
     activate::try_list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), sink)?;
     super::cast::convoke::list(cx, f, seat, sink)?;
+    super::cast::delve::list(cx, f, seat, sink)?;
     if pool_pays(cx, f, seat)? {
         sink.push(code(class::DONE, 0));
     } else if stuck(cx, f, seat, &bar)? {
@@ -179,6 +184,9 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Err(StepError::OutOfRange);
             }
             activate::begin(cx, seat, slot, i)
+        }
+        class::CHOOSE if super::cast::delve::is_code(action) => {
+            super::cast::delve::answer(cx, f, seat, action)
         }
         class::CHOOSE => super::cast::convoke::answer(cx, f, seat, action),
         // `DONE` only as `window` lists it: once the pool pays (F23), or

@@ -91,6 +91,11 @@ group! {
     /// Convoke and improvise tap-pay records are dropped from card tables
     /// (CR 702.51a, 702.126a).
     ConvokeIgnored,
+    /// Delve records are dropped from card tables (CR 702.66, 702.66a).
+    DelveIgnored,
+    /// Delve is read as a cost reduction applied while the total cost is
+    /// determined, not a payment after it (CR 702.66b).
+    DelveAsReduction,
     /// A life payment for the commanders' colour identity pays 1 whatever
     /// the identity (CR 903.4f broken).
     IdentityLifeIsFixed,
@@ -173,6 +178,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SurchargeFree, &["702.120", "702.120a"]),
     (M::ConvokeIgnored, &["702.51a", "702.126", "702.126a"]),
     (M::ConvokeAsReduction, &["702.51b", "702.126b"]),
+    (M::DelveIgnored, &["702.66", "702.66a"]),
+    (M::DelveAsReduction, &["702.66b"]),
     (M::GiftOnlyAlwaysChosen, &["702.174m"]),
     (M::HideawayIgnored, &["702.75"]),
     (M::IdentityLifeIsFixed, &["903.4f"]),

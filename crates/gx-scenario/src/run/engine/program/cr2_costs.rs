@@ -150,6 +150,13 @@ fn push_casting(d: &Def, ids: &mut Ids, mutation: Mutation, row: &mut Row) -> Re
             ..Default::default()
         });
     }
+    if w.delve {
+        row.casting.push(Casting {
+            flags: casting::flag::DELVE,
+            pips: [0, 0, 0, 0, 0, 0, 0, 1],
+            ..Default::default()
+        });
+    }
     Ok(())
 }
 

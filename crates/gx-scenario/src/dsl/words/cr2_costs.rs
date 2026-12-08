@@ -145,6 +145,8 @@ pub struct Cr2CostsWords {
     pub convoke: bool,
     /// `improvise`: tap untapped artifacts to help pay generic mana (CR 702.126a).
     pub improvise: bool,
+    /// `delve`: exile graveyard cards to help pay generic mana (CR 702.66a).
+    pub delve: bool,
 }
 
 /// A quoted mana string, checked.
@@ -544,6 +546,11 @@ fn improvise(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn delve(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.delve = true;
+    Ok(())
+}
+
 pub use table::WORDS;
 
 /// Trigger event words (`triggered WORD ...`) the `costs` lane adds; the
@@ -572,7 +579,8 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         + w.reduce_by_power.len()
         + w.reduce_by_count.len()
         + usize::from(w.convoke)
-        + usize::from(w.improvise);
+        + usize::from(w.improvise)
+        + usize::from(w.delve);
     if records > gx_prog::casting::MAX_PER_FACE {
         return err(line, "too many casting records on one def");
     }

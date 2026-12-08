@@ -447,11 +447,17 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let life = spare_life(cx, seat, have);
     let mut with_convoke;
     let (supply, gen_only) = if prog.has_casting()
-        && gx_view::chars::casting_active(prog, card, face).any(|c| c.tap_pay())
+        && gx_view::chars::casting_active(prog, card, face).any(|c| c.tap_pay() || c.delve())
     {
         with_convoke = *cells;
-        let g =
-            super::convoke::units(cx, (card, face), seat, admit, &mut with_convoke).unwrap_or(0);
+        let g = super::convoke::units_without(
+            cx,
+            (card, face),
+            (seat, admit),
+            Some(slot),
+            &mut with_convoke,
+        )
+        .unwrap_or(0);
         (&with_convoke, g)
     } else {
         (cells, 0)

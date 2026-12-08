@@ -120,6 +120,17 @@ fn reduction_mutants(m: M, row: &mut Row) {
                 row.cost[GENERIC] = 0;
             }
         }
+        // CR 702.66, 702.66a broken: delve records are dropped.
+        M::DelveIgnored => {
+            row.casting.retain(|c| !c.delve());
+        }
+        // CR 702.66b broken: delve is read as a cost reduction while the total
+        // is determined, not a payment made after it is locked.
+        M::DelveAsReduction => {
+            if row.casting.iter().any(|c| c.delve()) {
+                row.cost[GENERIC] = 0;
+            }
+        }
         // CR 702.174m broken: a gift-only target is chosen whether or not
         // the gift was promised.
         M::GiftOnlyAlwaysChosen => row.targets.iter_mut().for_each(|t| t.gift_only = false),
@@ -180,6 +191,8 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::PowerReductionCountsNothing
         | M::ConvokeIgnored
         | M::ConvokeAsReduction
+        | M::DelveIgnored
+        | M::DelveAsReduction
         | M::GiftOnlyAlwaysChosen => reduction_mutants(m, row),
         // CR 702.75 broken: `HIDEAWAY` is an op the engine never runs (see
         // the group's `text` hook).

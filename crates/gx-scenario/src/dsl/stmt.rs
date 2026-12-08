@@ -281,6 +281,7 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
         Verb::Convoke => {
             matches!(args.as_slice(), [Arg::Handle(_), Arg::Word(w)] if is_convoke_pip(w))
         }
+        Verb::Delve => matches!(args.as_slice(), [Arg::Handle(_)]),
     };
     if !shape_ok {
         return err(
@@ -391,10 +392,11 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
             }
             (Verb::Convoke, Arg::Word(pip.to_string()))
         }
+        "delve" => return Ok(Expect::Offered(want, Verb::Delve, vec![Arg::Handle(h)])),
         v => {
             return err(
                 line,
-                format!("offered {v:?}: attack, block, activate, cast, convoke or target"),
+                format!("offered {v:?}: attack, block, activate, cast, convoke, delve or target"),
             );
         }
     };

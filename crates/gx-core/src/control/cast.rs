@@ -52,6 +52,7 @@ pub mod candidates;
 pub mod convoke;
 mod costmods;
 pub(crate) mod costs;
+pub mod delve;
 mod divide;
 mod facedown;
 pub(in crate::control) mod faces;

@@ -310,7 +310,7 @@ pub(super) fn pays_plain<
     let t = super::locked_total(spell, red);
     let ok = memo.pays(&t, admit)
         || (cx.env.has_casting
-            && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?);
+            && convoke::pays_slow(cx, (seat, None), (card, face), memo.supply(), &t, admit)?);
     memo.paid = Some((card, face, ok));
     Ok(ok)
 }

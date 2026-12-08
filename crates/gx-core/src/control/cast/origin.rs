@@ -418,7 +418,14 @@ fn printed_testable<
     let t = locked_total(spell, &red);
     Ok(memo.pays(&t, admit)
         || (cx.env.has_casting
-            && super::convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?))
+            && super::convoke::pays_slow(
+                cx,
+                (seat, Some(slot)),
+                (card, face),
+                memo.supply(),
+                &t,
+                admit,
+            )?))
 }
 
 /// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,
