@@ -118,7 +118,9 @@ impl Fnv {
         }
         if !rem.is_empty() {
             let mut buf = [0u8; 8];
-            buf[..rem.len()].copy_from_slice(rem);
+            for (d, &b) in buf.iter_mut().zip(rem) {
+                *d = b;
+            }
             self.w(u64::from_le_bytes(buf) ^ ((rem.len() as u64) << 56));
         }
     }
