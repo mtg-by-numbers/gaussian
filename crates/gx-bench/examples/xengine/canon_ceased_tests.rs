@@ -331,3 +331,34 @@ fn a_sourceless_trigger_orders_as_ref_none() {
         );
     });
 }
+
+/// `#3720` (CR 111.1, 113): an ability waiting on the stack has a slot but no
+/// ref in the contract, so it must not use up a created ref. The first token
+/// made after it is the first created object, `0x4000`.
+#[test]
+fn a_stack_ability_takes_no_created_ref() {
+    let book = DiesBook::new();
+    with_session(&book, |sess, _o| {
+        // An ability object: a slot with no card, not a token or a copy.
+        let mut env = Env::new(&mut sess.rng, sess.book, &mut *sess.x);
+        let mut log = ();
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(sess.g, sess.d, &mut log, &mut env);
+        let b = cx.batch().expect("batch");
+        let to = pack_dest(zone::stack(usize::from(SEATS)), Pos::Bottom);
+        let ev = Event::zone_move(b, 299, to, Cause::Create).with_b(2 << 24);
+        let ab = cx.emit_with(&ev, &[]).expect("ability slot").slot;
+        {
+            let sl = &EmitStore::regions(sess.g).slots[usize::from(ab)];
+            assert_eq!(sl.card, 0, "an ability has no card");
+            assert_eq!(sl.status & (status::TOKEN | status::COPY), 0);
+        }
+        let token = create_token(sess, CARD_DYER, 2, 300);
+        sess.refs.sync_created(sess.g);
+        assert_eq!(sess.refs.ref_of(sess.g, ab), None, "an ability has no ref");
+        assert_eq!(
+            sess.refs.ref_of(sess.g, token),
+            Some(0x4000),
+            "the first token is the first created object"
+        );
+    });
+}

@@ -66,6 +66,14 @@ pub struct RefTable {
     next_created: u16,
 }
 
+/// A triggered or activated ability on the stack (CR 113): a slot with no card
+/// that is neither a token (CR 111.1) nor a copy (CR 707.10). Spell copies keep
+/// their card and a token or copy of a card keeps its status bit, so both still
+/// take a created ref.
+fn is_ability_slot(st: u16, card: u16) -> bool {
+    card == 0 && st & (status::TOKEN | status::COPY) == 0
+}
+
 impl RefTable {
     pub fn new(n_slots: usize) -> Self {
         Self {
@@ -85,7 +93,9 @@ impl RefTable {
                 let Some(sl) = r.slots.get(usize::from(slot)) else {
                     continue;
                 };
-                if self.is_dealt_slot(slot, sl.status, sl.card) {
+                if is_ability_slot(sl.status, sl.card)
+                    || self.is_dealt_slot(slot, sl.status, sl.card)
+                {
                     continue;
                 }
                 let key = (slot, sl.incarnation);
@@ -121,6 +131,11 @@ impl RefTable {
         };
         if self.is_dealt_slot(slot, st, card) {
             return Some(self.dealt[usize::from(slot)]);
+        }
+        // An ability on the stack has no ref in the contract (it encodes as
+        // REF_NONE) and must not use up a created ref (CR 113, #3720).
+        if is_ability_slot(st, card) {
+            return None;
         }
         let key = (slot, inc);
         if let Some(&(r, _)) = self.created.get(&key) {
@@ -185,7 +200,7 @@ impl RefTable {
                 continue;
             };
             let slot = i as u16;
-            if sl.card == 0 && sl.status & status::TOKEN == 0 {
+            if is_ability_slot(sl.status, sl.card) {
                 continue;
             }
             if self.ref_of(g, slot) == Some(r) {

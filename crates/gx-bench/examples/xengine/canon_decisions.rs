@@ -403,10 +403,9 @@ impl<P: Program> CanonSession<'_, P> {
             let code = match target(n) {
                 Ref::Seat(s) => pack(act::TARGET, 0, seat_ref(s), 0, 0),
                 Ref::Object(sl) => {
-                    let Some(r) = self.refs.ref_of(self.g, sl) else {
-                        self.stop_with(ExceptionClass::Unencodable, "target has no ref");
-                        return None;
-                    };
+                    // A target that is an ability on the stack has no ref in the
+                    // contract: it encodes as REF_NONE (CR 113, #3720).
+                    let r = self.refs.ref_of(self.g, sl).unwrap_or(REF_NONE);
                     pack(act::TARGET, 0, r, 0, owner_flag(self.owner_of(sl)))
                 }
             };
