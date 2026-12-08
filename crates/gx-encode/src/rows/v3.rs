@@ -331,43 +331,51 @@ pub(super) fn write_object_ext(
     keywords: u64,
 ) {
     let eff = ff.map_or(0, |f| f.effects);
-    o[48] = on(eff & effect::REMOVAL != 0);
-    o[49] = on(eff & effect::COUNTER != 0);
-    o[50] = on(eff & effect::TRICK != 0);
-    o[51] = on(eff & effect::DRAW != 0);
-    o[52] = on(eff & effect::RAMP != 0);
-    o[53] = on(eff & effect::WIPE != 0);
-    o[54] = on(eff & effect::TUTOR != 0);
-    o[55] = on(eff & effect::TOKEN != 0);
-    o[56] = on(eff & effect::LIFE_GAIN != 0);
-    o[57] = on(eff & effect::LIFE_DRAIN != 0);
-    o[58] = on(eff & effect::BUFF_PUMP != 0);
-    o[59] = on(eff & effect::DISCARD_MILL != 0);
-    o[60] = on(eff & effect::RECURSION != 0);
-    o[61] = on(eff & effect::HAS_TRIGGER != 0);
-    o[62] = on(eff & effect::HAS_ETB != 0);
-    o[63] = on(eff & effect::HAS_STATIC != 0);
+    if eff == 0 {
+        o[48..64].fill(0);
+    } else {
+        o[48] = on(eff & effect::REMOVAL != 0);
+        o[49] = on(eff & effect::COUNTER != 0);
+        o[50] = on(eff & effect::TRICK != 0);
+        o[51] = on(eff & effect::DRAW != 0);
+        o[52] = on(eff & effect::RAMP != 0);
+        o[53] = on(eff & effect::WIPE != 0);
+        o[54] = on(eff & effect::TUTOR != 0);
+        o[55] = on(eff & effect::TOKEN != 0);
+        o[56] = on(eff & effect::LIFE_GAIN != 0);
+        o[57] = on(eff & effect::LIFE_DRAIN != 0);
+        o[58] = on(eff & effect::BUFF_PUMP != 0);
+        o[59] = on(eff & effect::DISCARD_MILL != 0);
+        o[60] = on(eff & effect::RECURSION != 0);
+        o[61] = on(eff & effect::HAS_TRIGGER != 0);
+        o[62] = on(eff & effect::HAS_ETB != 0);
+        o[63] = on(eff & effect::HAS_STATIC != 0);
+    }
 
     o[64] = on(ff.is_some_and(|f| f.produces_any));
     o[65] = clamp7(i64::from(ff.map_or(0, |f| f.produces.count_ones())) * 25);
 
-    let (mut plus1, mut minus1, mut loyalty, mut other) = (0i64, 0i64, 0i64, 0i64);
-    for (k, n) in counters {
-        let n = i64::from(n);
-        if n == 0 {
-            continue;
+    if (counters[0].1 | counters[1].1 | counters[2].1) == 0 {
+        o[66..70].fill(0);
+    } else {
+        let (mut plus1, mut minus1, mut loyalty, mut other) = (0i64, 0i64, 0i64, 0i64);
+        for (k, n) in counters {
+            let n = i64::from(n);
+            if n == 0 {
+                continue;
+            }
+            match k {
+                counter::PLUS_ONE => plus1 += n,
+                counter::MINUS_ONE => minus1 += n,
+                counter::LOYALTY => loyalty += n,
+                _ => other += n,
+            }
         }
-        match k {
-            counter::PLUS_ONE => plus1 += n,
-            counter::MINUS_ONE => minus1 += n,
-            counter::LOYALTY => loyalty += n,
-            _ => other += n,
-        }
+        o[66] = clamp7(plus1 * 16);
+        o[67] = clamp7(minus1 * 16);
+        o[68] = clamp7(loyalty * 16);
+        o[69] = clamp7(other * 16);
     }
-    o[66] = clamp7(plus1 * 16);
-    o[67] = clamp7(minus1 * 16);
-    o[68] = clamp7(loyalty * 16);
-    o[69] = clamp7(other * 16);
 
     o[70] = on(keywords & KW_EVASION != 0);
     o[71] = on(keywords & KW_PROTECTION != 0);
