@@ -1,0 +1,337 @@
+//! `gx-core::trigger::observe`: the matching half of the observe step.
+//!
+//! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md) ("Observe").
+//! One phase's matching over a batch: the candidate bucket, the entry tests
+//! (qualifier, subject filter, "one or more", the intervening "if") and the
+//! match list they fill. Moved out of `trigger.rs` unchanged.
+
+use super::group::{EntryMatch, batch_in_matches, batch_in_pending};
+use super::subject::subject_of;
+use super::{
+    Match, Matches, TrigError, bits, carry, dmgtrig, group, last_turn, link, program, slot_of,
+    subject, turn_no,
+};
+use gx_state::event::emit::kind_of;
+use gx_state::event::{EmitStore, Event, EventKind as K, bucket};
+use gx_state::store::d08_triggers::TrigEntry;
+use gx_state::zone::{self, ZoneClass, unpack_dest};
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, Source};
+use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
+
+/// The candidate entries for `ev`: one AND of the kind bit, the class
+/// bit for a `ZoneMove`, then its bucket (08 "Per-event cost").
+pub(super) fn candidates<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &TrigIndex<'_>,
+    ev: &Event,
+    from: u8,
+) -> Option<Bits> {
+    let kind = kind_of(ev.kind)?;
+    if idx.kinds() & kind.mask() == 0 {
+        return None;
+    }
+    let cl = if kind == K::ZoneMove {
+        let n = g.regions().n;
+        let c = zone::zone_class(ev.cause, from, unpack_dest(ev.c()).0, n);
+        if idx.zq() & (1 << c as u16) == 0 {
+            return None;
+        }
+        c
+    } else {
+        ZoneClass::Enter
+    };
+    Some(idx.bucket(bucket::id(kind, cl)))
+}
+
+/// The controller of an entry's source (CR 603.3a): the delayed record's
+/// controller, or on the battlefield the source's layer-2 controller from
+/// `chars` (D12, CR 613.1b; pre-batch in phase 2), else the slot's.
+pub(super) fn controller_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    e: &TrigEntry,
+) -> u8 {
+    if e.flags & flags::DELAYED != 0 {
+        return g
+            .facts()
+            .delayed
+            .get(e.row as usize)
+            .map_or(0, |d| d.controller);
+    }
+    let Some(si) = slot_of(g, e.source) else {
+        return 0;
+    };
+    let r = g.regions();
+    let bf = zone::battlefield(r.n);
+    r.slots.get(si).map_or(0, |s| {
+        if s.zone == bf {
+            chars::get(&d.view(), si).map_or(s.controller(), |c| c.controller())
+        } else {
+            s.controller()
+        }
+    })
+}
+
+/// The seat an event names: its seat operand, else the active seat (a
+/// `StepBegin` names the active seat's step, CR 503).
+pub(super) fn event_seat<G: Source + ?Sized>(g: &G, ev: &Event) -> u8 {
+    match ev.seat() {
+        15 => g.facts().active,
+        s => s,
+    }
+}
+
+/// An event as observed: the row and its object (08 "Observe": `subject(E)`).
+pub(super) struct Seen<'a> {
+    pub(super) ev: &'a Event,
+    /// The events of the batch after `ev`: their folds are already in the
+    /// seat tallies (CR 603.2, 119.9).
+    pub(super) later: &'a [Event],
+    pub(super) subject: u32,
+    pub(super) from: u8, // `Match::from`
+    /// The row's place in the batch (its `Matches::before` slot).
+    pub(super) ri: usize,
+}
+
+/// Whether delayed entry `e`'s event names the object its record follows,
+/// when it follows one (CR 603.7c; `link::NAMED`).
+pub(super) fn named_ok<G: Source + ?Sized>(g: &G, e: &TrigEntry, at: &Seen<'_>) -> bool {
+    g.facts().delayed.get(e.row as usize).is_none_or(|r| {
+        r.flags & link::NAMED == 0
+                || r.named == at.subject
+                // Engine point (CR 603.7c): any object's event triggers it.
+                || gx_state::mutant::on("delayed-named-ignored")
+    })
+}
+
+/// The subject filter (08 "Observe": `sig_test` and the residual ops).
+pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    ctl: u8,
+) -> bool {
+    let ev = at.ev;
+    let f = e.subject_filter;
+    if f & filter::PROGRAM != 0 {
+        // A delayed record's entry names its row's routine past `ABILITY_RECORD`.
+        let row = TrigEntry {
+            ability: e.ability & !ABILITY_RECORD,
+            ..*e
+        };
+        return program::subject_ok(g, d, prog, &row, at, ctl);
+    }
+    if f & filter::YOUR_SEAT != 0 && event_seat(g, ev) != ctl {
+        return false;
+    }
+    if f & (filter::CREATURE | filter::YOURS | filter::OTHER | filter::SELF) == 0 {
+        return true;
+    }
+    if kind_of(ev.kind) != Some(K::ZoneMove) {
+        return false;
+    }
+    let same = at.subject == e.source;
+    if (f & filter::OTHER != 0 && same) || (f & filter::SELF != 0 && !same) {
+        return false;
+    }
+    if f & filter::SELF != 0 && f & (filter::CREATURE | filter::YOURS) == 0 {
+        return true;
+    }
+    let v = d.view();
+    let Some(ch) = slot_of(g, at.subject).and_then(|si| chars::get(&v, si)) else {
+        return false;
+    };
+    (f & filter::CREATURE == 0 || chars::types(&ch) & trig_index::TYPE_CREATURE != 0)
+        && (f & filter::YOURS == 0 || ch.controller() == ctl)
+}
+
+/// Runs condition `c` for controller `ctl` (CR 603.4, 603.8).
+pub fn condition_holds<G: Source + ?Sized, D: Buffer + ?Sized>(
+    g: &G,
+    d: &D,
+    c: u16,
+    ctl: u8,
+) -> bool {
+    let f = g.facts();
+    match c {
+        condition::NONE => true,
+        condition::LIFE_10 => f.seats.get(ctl as usize).is_some_and(|s| s.life >= 10),
+        condition::NO_CREATURES => {
+            // The battlefield's segment, not every slot (W4B-7); a
+            // phased-out creature does not exist (CR 702.26b, F15).
+            let v = d.view();
+            let bf = zone::battlefield(f.n);
+            !zone::segment(f.order, f.zones, f.index, bf)
+                .iter()
+                .any(|&si| {
+                    let si = usize::from(si);
+                    f.slots
+                        .get(si)
+                        .is_some_and(|s| s.status & zone::status::PHASED_OUT == 0)
+                        && chars::get(&v, si).is_some_and(|ch| {
+                            ch.controller() == ctl
+                                && chars::types(&ch) & trig_index::TYPE_CREATURE != 0
+                        })
+                })
+        }
+        // The stack's segment, not every slot (W4B-7, CR 603.8).
+        condition::STACK_EMPTY => {
+            zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).is_empty()
+        }
+        _ => false,
+    }
+}
+
+/// One phase's matching over `rows` (08 "Observe"); `back` selects phase 2.
+pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    rows: &[Event],
+    batch: u16,
+    back: bool,
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    let idx = trig_index::read(d).map_err(TrigError::Derive)?;
+    for (ri, ev) in rows.iter().enumerate() {
+        let from = out.before().get(ri).map_or(zone::NONE, |b| b.zone());
+        let Some(c) = candidates(g, &idx, ev, from) else {
+            continue;
+        };
+        let at = Seen {
+            ev,
+            later: rows.get(ri + 1..).unwrap_or(&[]),
+            subject: subject_of(g, ev, back),
+            from,
+            ri,
+        };
+        for i in bits(&c) {
+            let e = idx.entry(i);
+            if (e.flags & flags::LOOK_BACK != 0) != back {
+                continue;
+            }
+            match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
+                EntryMatch::Leader(ctl) => {
+                    // CR 603.2, 510.2: a per-recipient damage row's later
+                    // occurrence to the same recipient joins its leader, and a
+                    // damage row's "that creature" is the object its entry tests
+                    // (CR 603.2, 120.3).
+                    let (cont, subject) = if ev.kind == K::DamageDealt as u8 {
+                        (
+                            dmgtrig::continues(prog, (&e, i as u16), rows, ev, out),
+                            if e.flags & flags::GROUP != 0 {
+                                dmgtrig::subject(prog, &e, ev)
+                            } else {
+                                at.subject
+                            },
+                        )
+                    } else if e.flags & flags::GROUP != 0
+                        && ev.cause == gx_state::event::emit::act_kind::BLOCKERS_DECLARED
+                        && gx_state::mutant::on("blocked-group-unnamed")
+                    {
+                        // Engine point (CR 509.3c, 603.2): the declaration of blockers
+                        // names no attacker for its group.
+                        (false, 0)
+                    } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
+                        // CR 303.4, 603.2: a step row about the controller of the
+                        // enchanted object reads that object as "that creature".
+                        (false, subject::step_host(g, &e))
+                    } else {
+                        (false, at.subject)
+                    };
+                    let m = Match {
+                        entry: i as u16,
+                        row: ri as u16,
+                        from,
+                        ctl: if cont { ctl | group::BATCH_CONT } else { ctl },
+                        subject,
+                        amount: if back { carry::amount(g, &e, &at) } else { 0 },
+                    };
+                    out.push(m)?;
+                    // Engine point (CR 702.29d): a cycled card's discard matches twice.
+                    if gx_state::mutant::on("cycled-discard-triggers-twice")
+                        && ev.flags() & gx_state::event::emit::CYCLED != 0
+                    {
+                        out.push(m)?;
+                    }
+                }
+                EntryMatch::GroupMember(ctl) => {
+                    group::append_continuation(
+                        &idx, out, i as u16, ri as u16, from, ctl, at.subject,
+                    )?;
+                }
+                EntryMatch::None => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The tests after the bucket: qualifier, subject filter, "one or more",
+/// a once-only delayed trigger, and the intervening "if" (CR 603.4).
+pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (idx, e): (&TrigIndex<'_>, &TrigEntry),
+    at: &Seen<'_>,
+    batch: u16,
+    m: &Matches,
+) -> EntryMatch {
+    let ev = at.ev;
+    if kind_of(ev.kind) == Some(K::StepBegin)
+        && e.qualifier != 0
+        && ev.c() + 1 != u32::from(e.qualifier)
+    {
+        return EntryMatch::None;
+    }
+    // CR 121.4: a draw from an empty library draws no card, so
+    // nothing triggers; the row itself stays for 704.5b and draw replacements.
+    if kind_of(ev.kind) == Some(K::Draw) && m.before().get(at.ri).is_some_and(|b| b.no_card()) {
+        return EntryMatch::None;
+    }
+    // CR 122.1a: a counters row's qualifier is the counter kind it hears
+    // (`gx-view::trig_index::program_entry`), never a step id.
+    if kind_of(ev.kind) == Some(K::AddCounters)
+        && e.qualifier != 0
+        && ev.c() & 0xff != u32::from(e.qualifier)
+    {
+        return EntryMatch::None;
+    }
+    // CR 603.2h: a once-each-turn row that fired this turn is spent (once a batch below).
+    if e.flags & flags::ONCE_EACH_TURN != 0 {
+        let turn = turn_no(g);
+        if turn != 0 && last_turn(g, e.source, e.ability) == Some(turn) {
+            return EntryMatch::None;
+        }
+    }
+    if e.flags & flags::DELAYED != 0 && !named_ok(g, e, at) {
+        return EntryMatch::None;
+    }
+    let ctl = controller_of(g, d, e);
+    if !subject_ok(g, d, prog, e, at, ctl) {
+        return EntryMatch::None;
+    }
+    let is_batch = e.flags & flags::BATCH != 0 && !gx_state::mutant::on("batch-trigger-per-event");
+    let is_once = e.flags & flags::ONCE != 0;
+    if is_batch || is_once || e.flags & flags::ONCE_EACH_TURN != 0 {
+        if batch_in_pending(g, e, batch) {
+            return EntryMatch::None;
+        }
+        if batch_in_matches(idx, e, m) {
+            return if e.flags & flags::GROUP != 0 && !is_once {
+                EntryMatch::GroupMember(ctl)
+            } else {
+                EntryMatch::None
+            };
+        }
+    }
+    if condition_holds(g, d, e.condition, ctl) {
+        EntryMatch::Leader(ctl)
+    } else {
+        EntryMatch::None
+    }
+}
