@@ -69,8 +69,10 @@ pub(crate) fn print_report(
     } else {
         String::new()
     };
+    // `--ops`: the copy, fork and undo totals (`xe_ops.rs`); empty without it.
+    let ops = crate::xe_ops::json();
     println!(
-        "{{\"engine\":\"gaussian\",\"policy\":\"{}\"{view_json},\"games\":{games},\"turns\":{},\"decisions\":{}{cpu},\"stalls\":{},\"lands\":{},\"casts\":{},\"attackers\":{}{canon_json}{kinds_json}{pay_json}{diff_json}}}",
+        "{{\"engine\":\"gaussian\",\"policy\":\"{}\"{view_json},\"games\":{games},\"turns\":{},\"decisions\":{}{cpu}{ops},\"stalls\":{},\"lands\":{},\"casts\":{},\"attackers\":{}{canon_json}{kinds_json}{pay_json}{diff_json}}}",
         a.policy.name(),
         tot.turns,
         tot.decisions,
