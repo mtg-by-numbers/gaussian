@@ -98,6 +98,27 @@ fn a_subtype_counts_by_its_id() {
     assert_eq!(rec.at_least, 1);
 }
 
+/// CR 601.2f, 118.7a: "if there are N or more creature cards in your
+/// graveyard" is a `FROM_YARD` `AT_LEAST` record of the caster's own yard.
+#[test]
+fn own_graveyard_count_is_a_from_yard_at_least_record() {
+    let yard = Value::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Type(CardType::Creature),
+    }));
+    let row = compiled(at_least(yard, 4), one_less()).expect("compiles");
+    let rec = row.casting.records[0];
+    assert_eq!(
+        rec.flags,
+        flag::REDUCE | flag::PER_TYPE | flag::AT_LEAST | flag::FROM_YARD
+    );
+    assert_eq!(
+        (rec.per_types, rec.subtype, rec.at_least),
+        (types::CREATURE, 0, 4)
+    );
+}
+
 #[test]
 fn other_shapes_are_refused_by_name() {
     let wizard = || at_least(count(yours(Filter::Subtype("Wizard".into()))), 1);
@@ -115,13 +136,34 @@ fn other_shapes_are_refused_by_name() {
         compiled(zero, one_less()).err().as_deref(),
         Some("engine:conditional cast cost condition")
     );
-    let yard = Value::Count(Box::new(ObjSet::Zone {
-        zone: Zone::Graveyard,
-        players: Some(PlayerSet::One(PlayerRef::You)),
-        filter: Filter::Type(CardType::Instant),
-    }));
+    let yard = |players, filter| {
+        Value::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players,
+            filter,
+        }))
+    };
+    let own = Some(PlayerSet::One(PlayerRef::You));
+    // A subtype, another player's and every graveyard stay refused.
+    for v in [
+        yard(own, Filter::Subtype("Wizard".into())),
+        yard(None, Filter::Type(CardType::Instant)),
+        yard(
+            Some(PlayerSet::Opponents(PlayerRef::You)),
+            Filter::Type(CardType::Instant),
+        ),
+    ] {
+        assert_eq!(
+            compiled(at_least(v, 1), one_less()).err().as_deref(),
+            Some("engine:conditional cast cost count")
+        );
+    }
+    // Under an alternative cost the yard count refuses too.
+    let alt = pay_black();
     assert_eq!(
-        compiled(at_least(yard, 1), one_less()).err().as_deref(),
+        compiled(at_least(yard(own, Filter::Type(CardType::Instant)), 1), alt)
+            .err()
+            .as_deref(),
         Some("engine:conditional cast cost count")
     );
     // A count of another zone stays refused.
