@@ -430,3 +430,172 @@ fn objects_state_their_current_name() {
         ],
     );
 }
+
+/// An artifact creature with a graveyard trigger: whenever a Gate you control
+/// enters, you may put this card on top of your library (the 113.6b scenario's).
+const GATE_HULK: &str = "386c5895-9713-4c28-9ba8-8ca0caa06c13";
+/// A Gate land (the 113.6b scenario's).
+const GATE: &str = "ad1712d8-809f-410c-8b91-ffe6fb8a69a1";
+/// An artifact creature with an enters trigger: you may pay 2 life
+/// (the 601.2c reflexive-payment scenario's).
+const MAY_PAY_ETB: &str = "b46351cf-73c7-493c-b8a7-5d7bedc8b205";
+/// A creature with an enters trigger: you may exile target creature card from
+/// a graveyard; if you do, gain 2 life (the 601.2c may-exile scenario's).
+const MAY_EXILE_ETB: &str = "bba44fad-b3ca-4892-b7d1-2d03478062af";
+/// A 2/2 artifact creature with cascade, mana value 3 (the 702.85a scenario's).
+const CASCADE: &str = "2afbaa9a-c171-4a8b-90f3-5250d8498356";
+/// A vanilla mana value 3 creature (the 702.85a scenario's).
+const ELK: &str = "03ce2235-50d9-4f67-b588-166b9b37c664";
+/// A vanilla mana value 2 creature (the 702.85a scenario's).
+const FOX: &str = "008290c2-499d-425b-9a6c-c4aeb47c33ff";
+
+#[test]
+fn a_yes_no_trigger_accepts_boolean_or_its_source() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "card oracle \"{GATE_HULK}\" as $yard {{ owner = A; zone = A.graveyard; }}\n\
+         card oracle \"{GATE}\" as $gate {{ owner = A; zone = A.hand; }}"
+    );
+    let trigger = "A play $gate;\nA pass priority;\nB pass priority;";
+
+    // CR 603.5: boolean true accepts and false declines.
+    let (code, out) = run(
+        &state,
+        &format!("{trigger}\nA choose for $yard choice 0 = true;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$yard.zone = A.library"]);
+
+    let (code, out) = run(
+        &state,
+        &format!("{trigger}\nA choose for $yard choice 0 = false;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$yard.zone = A.graveyard"]);
+
+    // CR 603.5: naming the decision's own source maps to yes.
+    let (code, out) = run(
+        &state,
+        &format!("{trigger}\nA choose for $yard choice 0 = $yard;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$yard.zone = A.library"]);
+
+    let (code, out) = run(
+        &state,
+        &format!("{trigger}\nA choose for $yard choice 0 = [$yard];"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$yard.zone = A.library"]);
+
+    // An unrelated object is not accepted at a yes/no decision.
+    let (code, out) = run(
+        &state,
+        &format!("{trigger}\nA choose for $yard choice 0 = $gate;"),
+    );
+    assert_eq!(code, Code::Illegal, "{out}");
+
+    // CR 603.5: an enters trigger with an optional payment accepts its source or boolean,
+    // and the following target choice (not a yes/no decision) still takes its target object.
+    let etb_state = format!(
+        "mana A = {{ black: 3 }};\n\
+         card oracle \"{MAY_PAY_ETB}\" as $c {{ owner = A; zone = A.hand; }}\n{}",
+        bear("b", "B")
+    );
+    let finish = "A choose for $c choice 1 = $b;\nA pass priority;\nB pass priority;";
+    let (code, out) = run(
+        &etb_state,
+        &format!("A cast $c;\nA choose for $c choice 0 = $c;\n{finish}"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.life = 18", "$b.power = 1"]);
+
+    let (code, out) = run(
+        &etb_state,
+        &format!("A cast $c;\nA choose for $c choice 0 = true;\n{finish}"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.life = 18", "$b.power = 1"]);
+
+    let (code, out) = run(&etb_state, "A cast $c;\nA choose for $c choice 0 = false;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.life = 20", "$b.power = 2"]);
+
+    let (code, out) = run(&etb_state, "A cast $c;\nA choose for $c choice 0 = $b;");
+    assert_eq!(code, Code::Illegal, "{out}");
+
+    // CR 603.5: a targeted "you may" trigger accepts its source or its sole
+    // target, and refuses another graveyard card.
+    let exile_state = format!(
+        "mana A = {{ black: 4 }};\n\
+         card oracle \"{MAY_EXILE_ETB}\" as $imp {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BEAR}\" as $h1 {{ owner = B; zone = B.graveyard; }}\n\
+         card oracle \"{BEAR}\" as $h2 {{ owner = B; zone = B.graveyard; }}"
+    );
+    let targeted = "A cast $imp;\nA choose for $imp choice 0 = $h1;\n\
+                    A pass priority;\nB pass priority;";
+    let (code, out) = run(
+        &exile_state,
+        &format!("{targeted}\nA choose for $imp choice 1 = $h1;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$h1.zone = exile", "A.life = 22"]);
+
+    let (code, out) = run(
+        &exile_state,
+        &format!("{targeted}\nA choose for $imp choice 1 = $imp;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$h1.zone = exile", "A.life = 22"]);
+
+    let (code, out) = run(
+        &exile_state,
+        &format!("{targeted}\nA choose for $imp choice 1 = $h2;"),
+    );
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+#[test]
+fn a_cascade_yes_no_accepts_the_only_offered_object() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ green: 1, blue: 1, colorless: 1 }};\n\
+         card oracle \"{CASCADE}\" as $c {{ owner = A; zone = A.hand; }}\n\
+         zone A.library bottom_to_top {{\n\
+           card oracle \"{FOX}\" as $fox;\n\
+           card oracle \"{ELK}\" as $elk;\n\
+         }}"
+    );
+
+    // CR 702.85a: naming the single exiled card offered to cast maps to yes.
+    let (code, out) = run(&state, "A cast $c;\nA choose for $c choice 0 = $fox;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$fox.zone = stack", "$elk.zone = A.library"]);
+
+    let (code, out) = run(&state, "A cast $c;\nA choose for $c choice 0 = [$fox];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$fox.zone = stack", "$elk.zone = A.library"]);
+
+    // Boolean true still works.
+    let (code, out) = run(&state, "A cast $c;\nA choose for $c choice 0 = true;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$fox.zone = stack", "$elk.zone = A.library"]);
+
+    // A passed-over exiled card (not offered to cast) is refused.
+    let (code, out) = run(&state, "A cast $c;\nA choose for $c choice 0 = $elk;");
+    assert_eq!(code, Code::Illegal, "{out}");
+
+    // Boolean false declines (single library card so random bottom needs no draw).
+    let one = format!(
+        "mana A = {{ green: 1, blue: 1, colorless: 1 }};\n\
+         card oracle \"{CASCADE}\" as $c {{ owner = A; zone = A.hand; }}\n\
+         zone A.library bottom_to_top {{ card oracle \"{FOX}\" as $fox; }}"
+    );
+    let (code, out) = run(&one, "A cast $c;\nA choose for $c choice 0 = false;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$fox.zone = A.library"]);
+}

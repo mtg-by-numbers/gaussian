@@ -179,6 +179,11 @@ impl Driver<'_> {
             }
             Act::Choose { by, value } => {
                 let v = self.target(value)?;
+                if let Arg::Handle(h) = &v
+                    && self.yes_no_accepts(h)?
+                {
+                    return self.apply(*by, Verb::Choose, vec![Arg::Word("yes".into())]);
+                }
                 self.apply(*by, Verb::Choose, vec![v])
             }
             Act::ChooseNumber { by, n } => self.apply(*by, Verb::Choose, vec![Arg::Int(*n)]),

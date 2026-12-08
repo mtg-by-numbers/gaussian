@@ -108,6 +108,18 @@ impl CoreEngine {
         }
     }
 
+    /// Whether the pending decision is a yes/no choice (`Topic::YesNo`,
+    /// CR 603.5, 702.85a) whose own source or sole offered object is
+    /// `handle`. `None` before a setup.
+    pub fn yes_no_accepts(&mut self, handle: &str) -> Option<Result<bool, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.yes_no_accepts(handle)),
+            Some(Either::N4(g)) => Some(g.yes_no_accepts(handle)),
+            Some(Either::N8(g)) => Some(g.yes_no_accepts(handle)),
+            None => None,
+        }
+    }
+
     /// The current store as its canonical blob (12-state-blob); `None`
     /// before a setup.
     pub fn state_blob(&mut self) -> Option<Result<Vec<u8>, Refusal>> {
@@ -176,6 +188,31 @@ impl<G: Layout> Game<G> {
         self.g = restored;
         *self.d = *G::fresh_derived();
         super::views::pull_all(self).map_err(refused)
+    }
+
+    /// Whether the pending decision is a yes/no choice (`Topic::YesNo`,
+    /// CR 603.5, 702.85a) whose own source or sole offered object is `handle`.
+    fn yes_no_accepts(&mut self, handle: &str) -> Result<bool, Refusal> {
+        use gx_core::control::{DecisionKind, Topic};
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        if dec.kind != DecisionKind::Choose || dec.topic != Topic::YesNo {
+            return Ok(false);
+        }
+        let Some(slot) = self.live_slot(handle).or_else(|| self.follow(handle)) else {
+            return Ok(false);
+        };
+        let r = self.g.regions();
+        let Some(res) = resolve_dest(r.frames, r.control.used, dec.frame) else {
+            return Ok(false);
+        };
+        let Some(obj) = resolve_obj(r.frames, res) else {
+            return Ok(false);
+        };
+        Ok(source_slot(r.slots, obj) == Some(slot)
+            || sole_object_target(r.slots, r.targets, obj) == Some(slot)
+            || sole_set0_slot(r.frames, r.free, r.slots.len(), res) == Some(slot))
     }
 
     fn read(&mut self) -> Result<GameRead, Refusal> {
@@ -305,4 +342,94 @@ impl<G: Layout> Game<G> {
         }
         Ok(out)
     }
+}
+
+/// The `Resolve` frame that a `Choose` frame at `choose_at` delivers to.
+fn resolve_dest(frames: &[u8], used: u16, choose_at: u16) -> Option<gx_core::control::FrameRef> {
+    use gx_core::control::{FrameKind, frame_at};
+    use gx_state::store::d04_control_stack::FrameChoose;
+    let choose = frame_at(frames, used, choose_at)?;
+    if choose.kind != FrameKind::Choose {
+        return None;
+    }
+    let at = usize::from(choose.at) + core::mem::offset_of!(FrameChoose, dest);
+    let dest = u16::from_le_bytes(frames.get(at..at + 2)?.try_into().ok()?);
+    let res = frame_at(frames, used, dest)?;
+    (res.kind == FrameKind::Resolve).then_some(res)
+}
+
+/// The resolving stack object stored in a `Resolve` frame.
+fn resolve_obj(frames: &[u8], res: gx_core::control::FrameRef) -> Option<ObjRef> {
+    use gx_state::store::d04_control_stack::FrameResolve;
+    let at = usize::from(res.at) + core::mem::offset_of!(FrameResolve, obj);
+    let raw = u32::from_le_bytes(frames.get(at..at + 4)?.try_into().ok()?);
+    Some(ObjRef::from_u32(raw))
+}
+
+/// The source slot of the resolving stack object `obj`: the spell's own slot
+/// when it is a spell, or its ability source's slot when it is an ability.
+fn source_slot(slots: &[StoreSlot], obj: ObjRef) -> Option<usize> {
+    let s = slots.get(usize::from(obj.slot))?;
+    if s.stack_source == 0 {
+        Some(usize::from(obj.slot))
+    } else if s.stack_source != gx_state::event::emit::SOURCELESS {
+        Some(usize::from(ObjRef::from_u32(s.stack_source).slot))
+    } else {
+        None
+    }
+}
+
+/// The sole live object target of stack object `obj`, when it has exactly one.
+fn sole_object_target(slots: &[StoreSlot], targets: &[ObjRef], obj: ObjRef) -> Option<usize> {
+    use gx_state::event::stack_word;
+    let (first, n) = stack_word::run(slots.get(usize::from(obj.slot))?.targets_at)?;
+    let mut sole = None;
+    for &t in targets.get(first..first + n.min(8))? {
+        let raw = t.to_u32();
+        if raw < gx_core::exec::SEAT_LIMIT || raw == stack_word::UNCHOSEN {
+            continue;
+        }
+        let Some(si) = store::resolve(slots, t) else {
+            continue;
+        };
+        if sole.replace(usize::from(si)).is_some() {
+            return None;
+        }
+    }
+    sole
+}
+
+/// The sole live slot in `s0` of `res`'s set tail (cascade, discover, explore,
+/// madness, rebound, suspend, siege), when `s0` holds exactly one live object.
+fn sole_set0_slot(
+    frames: &[u8],
+    free: &[u32],
+    slot_count: usize,
+    res: gx_core::control::FrameRef,
+) -> Option<usize> {
+    use gx_state::event::emit::set_tail;
+    use gx_state::store::d04_control_stack::FrameResolve;
+    if !gx_core::control::resolve::has_tail(res) {
+        return None;
+    }
+    let tail = usize::from(res.at) + FrameResolve::SIZE;
+    let k = *frames.get(tail + set_tail::K)?;
+    if k == 0 {
+        return None;
+    }
+    let len = slot_count / 8;
+    let s0 = frames.get(tail + set_tail::SETS..tail + set_tail::SETS + len)?;
+    let mut sole = None;
+    for (bi, &byte) in s0.iter().enumerate() {
+        let mut m = byte;
+        while m != 0 {
+            let bit = m.trailing_zeros() as usize;
+            m &= m - 1;
+            let si = bi * 8 + bit;
+            if si < slot_count && !zone::bit(free, si) && sole.replace(si).is_some() {
+                return None;
+            }
+        }
+    }
+    sole
 }
