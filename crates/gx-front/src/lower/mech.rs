@@ -32,19 +32,16 @@ use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{
     Body, Counter, Destination, Effect, Mana, Players, Recipient, Target, TargetKind,
 };
-use gx_ir::filter::{
-    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone,
-};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::keyword::{Hosts, Keyword};
-use gx_ir::library::Library;
-use gx_ir::scoped::{ScopeZone, Scoped};
-use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
 
+mod arms;
 pub mod kw2;
 pub mod kw3;
 pub mod renown;
 mod unit;
+use arms::{affinity, afterlife, hideaway, living_weapon, reinforce};
 use unit::{unit_casting, unit_keyword};
 
 /// The kinds this module lowers (added to the lowering's own list).
@@ -501,32 +498,6 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
     }
 }
 
-/// The `Hideaway` arm of [`mechanic`] (CR 702.75a): a constant 0 to 255, no
-/// cost or filter.
-fn hideaway(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
-    if !null(x.get("cost")) || !null(x.get("filter")) {
-        return Err(refused());
-    }
-    let n = x
-        .get("amount")
-        .filter(|v| kind(v) == Some("Constant"))
-        .and_then(|v| args(v).int())
-        .and_then(|v| u8::try_from(v).ok())
-        .ok_or_else(refused)?;
-    Ok(Ability::Triggered {
-        event: TriggerEvent::ZoneChange {
-            from: None,
-            to: Zone::Battlefield,
-            objects: Filter::SameObject(ObjRef::Source),
-        },
-        body: Body {
-            targets: Vec::new(),
-            effects: vec![Effect::Library(Box::new(Library::Hideaway { n, link: 0 }))],
-            ..Default::default()
-        },
-    })
-}
-
 /// The cost of the `Kicker` and `Multikicker` arms of [`mechanic`] (CR
 /// 702.33a, 702.33b, 702.33c): mana-only, fixed-pip cost without `{X}` or
 /// hybrid/Phyrexian symbols, coloured pips first and generic last.
@@ -597,147 +568,4 @@ pub(crate) fn kicker_costs(abs: &[Value]) -> Vec<Pips> {
         out.push(kicker_cost(x, &refused, &c).unwrap_or_default());
     }
     out
-}
-
-/// The `LivingWeapon` arm of [`mechanic`] (CR 702.92a).
-fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
-    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
-        return Err(refused());
-    }
-    let face = TokenFace {
-        types: vec![CardType::Creature],
-        subtypes: vec!["Phyrexian".to_owned(), "Germ".to_owned()],
-        colours: vec![Colour::B],
-        pt: Some((0, 0)),
-        ..TokenFace::default()
-    };
-    Ok(Ability::Triggered {
-        event: TriggerEvent::ZoneChange {
-            from: None,
-            to: Zone::Battlefield,
-            objects: Filter::SameObject(ObjRef::Source),
-        },
-        body: Body {
-            targets: Vec::new(),
-            effects: vec![kw2::living_weapon_effect(CreateTokens {
-                count: Num::Fixed(1),
-                who: PlayerRef::You,
-                face,
-            })],
-            ..Default::default()
-        },
-    })
-}
-
-/// The `Afterlife` arm of [`mechanic`].
-fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
-    if !null(x.get("cost")) || !null(x.get("filter")) {
-        return Err(refused());
-    }
-    let n = x
-        .get("amount")
-        .filter(|v| kind(v) == Some("Constant"))
-        .and_then(|v| args(v).int())
-        .and_then(|v| i32::try_from(v).ok())
-        .filter(|&v| v > 0)
-        .ok_or_else(refused)?;
-    let face = TokenFace {
-        types: vec![CardType::Creature],
-        subtypes: vec!["Spirit".to_owned()],
-        colours: vec![Colour::W, Colour::B],
-        pt: Some((1, 1)),
-        abilities: kw2::afterlife_token_abilities(),
-        ..TokenFace::default()
-    };
-    Ok(Ability::Triggered {
-        event: TriggerEvent::ZoneChange {
-            from: Some(Zone::Battlefield),
-            to: Zone::Graveyard,
-            objects: Filter::SameObject(ObjRef::Source),
-        },
-        body: Body {
-            targets: Vec::new(),
-            effects: vec![Effect::CreateTokens(Box::new(CreateTokens {
-                count: Num::Fixed(n),
-                who: PlayerRef::You,
-                face,
-            }))],
-            ..Default::default()
-        },
-    })
-}
-
-/// The `Reinforce` arm of [`mechanic`].
-fn reinforce(
-    x: &Value,
-    refused: &dyn Fn() -> Refusal,
-    c: &dyn Fn() -> Result<ManaCost, Refusal>,
-) -> Result<Ability, Refusal> {
-    if !null(x.get("filter")) {
-        return Err(refused());
-    }
-    let n = x
-        .get("amount")
-        .filter(|v| kind(v) == Some("Constant"))
-        .and_then(|v| args(v).int())
-        .and_then(|v| i32::try_from(v).ok())
-        .filter(|&v| v > 0)
-        .ok_or_else(refused)?;
-    let n = kw2::reinforce_count(n);
-    Ok(Ability::Scoped(Box::new(Scoped {
-        zone: ScopeZone::Hand,
-        cycling: false,
-        ability: Ability::Activated {
-            cost: Cost {
-                parts: vec![
-                    CostPart::Mana(c()?),
-                    CostPart::Discard {
-                        count: 1,
-                        filter: Filter::SameObject(ObjRef::Source),
-                        random: false,
-                    },
-                ],
-            },
-            limits: Limits::default(),
-            body: Body {
-                targets: vec![Target {
-                    kind: TargetKind::Object(Zone::Battlefield),
-                    filter: Filter::Type(CardType::Creature),
-                    players: Players::All,
-                }],
-                effects: vec![Effect::AddCounters {
-                    on: ObjSet::One(ObjRef::Target(0)),
-                    counter: Counter::PlusOne,
-                    count: Num::Fixed(n),
-                }],
-                ..Default::default()
-            },
-        },
-    })))
-}
-
-/// The `Affinity` arm of [`mechanic`] (CR 702.41a): card type or subtype.
-fn affinity(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
-    if !null(x.get("cost")) || !null(x.get("amount")) {
-        return Err(refused());
-    }
-    let f = x.get("filter").ok_or_else(refused)?;
-    let c = match kind(f) {
-        Some("CardType") => {
-            let t = args(f)
-                .str()
-                .and_then(|s| super::filter::card_type(s).ok())
-                .ok_or_else(refused)?;
-            Casting::Affinity(t)
-        }
-        Some("Subtype") => {
-            let s = args(f)
-                .str()
-                .filter(|s| !s.is_empty())
-                .ok_or_else(refused)?;
-            Casting::AffinitySubtype(s.to_owned())
-        }
-        _ => return Err(refused()),
-    };
-    Ok(Ability::Casting(Box::new(c)))
 }
