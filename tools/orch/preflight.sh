@@ -22,7 +22,8 @@
 #   protected   .github/CODEOWNERS paths (+ docs/hld/spec/events.toml); FAIL unless GX_PROTECTED_OK=<reason>
 #
 # Optional checks:
-#   --compile  cargo check --workspace --all-targets (nice -n 19, job budget)
+#   --compile  cargo check --workspace --all-targets (nice -n 19, job budget); runs without the flag
+#              when the diff touches crates/gx-ir/src or adds a field to an existing pub struct
 #   --bench    tools/bench/regress.py --report --changed-since BASE; FAIL rows over +0.25%
 #   --capped   print every crates/**/*.rs over 710 lines on BASE (`path lines`) and exit
 #   --base REF base ref to compare against (default $ORCH_BASE, origin/main)
@@ -479,18 +480,90 @@ prot_status=${prot_out%%$'\t'*}
 prot_msg=${prot_out#*$'\t'}
 report protected "$prot_status" $((SECONDS - t0)) "$prot_msg"
 
-# 12. compile (--compile)
+# 12. compile (--compile, or when the diff touches crates/gx-ir/src or adds a field to a pub struct)
+# A crate that names a shared struct breaks when a PR adds a field and does not update the user
+# (#3195, #3197, #2315, #2651); `cargo check --workspace --all-targets` (no tests run) finds it.
+compile_why=""
 if [ "$compile" = 1 ]; then
+	compile_why="--compile"
+elif [ -s "$changed_file" ] && [ -n "${mb:-}" ] && [ -n "${wt_commit:-}" ]; then
+	compile_why=$(python3 - "$mb" "$wt_commit" "$changed_file" <<'PY'
+import re, subprocess, sys
+mb, head, changed_file = sys.argv[1:4]
+with open(changed_file) as fh:
+    paths = [p.strip() for p in fh if p.strip()]
+ir = [p for p in paths if p.startswith("crates/gx-ir/src/")]
+if ir:
+    print("diff touches crates/gx-ir/src (" + ir[0] + ")")
+    sys.exit(0)
+
+def blob(rev, path):
+    r = subprocess.run(["git", "cat-file", "-p", f"{rev}:{path}"], capture_output=True)
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+def strip(text):
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
+HEAD = re.compile(r"\bpub(?:\([^)]*\))?\s+struct\s+(\w+)[^;{(]*?([{(])")
+
+def structs(text):
+    """name -> set of field names (tuple structs: positions) for every pub struct."""
+    text = strip(text)
+    out = {}
+    for m in HEAD.finditer(text):
+        open_c = m.group(2)
+        depth, i = 1, m.end()
+        start = i
+        while i < len(text) and depth:
+            if text[i] in "{([":
+                depth += 1
+            elif text[i] in "})]":
+                depth -= 1
+            i += 1
+        top, depth = [], 0
+        for c in text[start:i - 1]:
+            if c in "{([":
+                depth += 1
+            elif c in "})]":
+                depth -= 1
+            elif depth == 0:
+                top.append(c)
+        flat = "".join(top)
+        if open_c == "{":
+            fields = set(re.findall(r"(?:^|[,\s])(?:pub(?:\([^)]*\))?\s+)?(\w+)\s*:(?!:)", flat))
+        else:
+            fields = {f"#{n}" for n, part in enumerate(x for x in flat.split(",") if x.strip())}
+        out[m.group(1)] = fields
+    return out
+
+for path in paths:
+    if not (path.startswith("crates/") and path.endswith(".rs")):
+        continue
+    old = blob(mb, path)
+    new = blob(head, path)
+    if old is None or new is None:
+        continue
+    before, after = structs(old), structs(new)
+    for name, fields in after.items():
+        if name in before and fields - before[name]:
+            added = ", ".join(sorted(fields - before[name]))
+            print(f"diff adds field {added} to pub struct {name} ({path})")
+            sys.exit(0)
+PY
+	)
+fi
+if [ -n "$compile_why" ]; then
 	t0=$SECONDS
 	if [ ! -f Cargo.toml ]; then
 		report compile SKIP $((SECONDS - t0)) "no Cargo.toml"
 	else
 		if comp_out=$(nice -n 19 env CARGO_BUILD_JOBS="$JOBS" cargo check --workspace --all-targets 2>&1); then
-			report compile PASS $((SECONDS - t0)) "cargo check --workspace --all-targets ok"
+			report compile PASS $((SECONDS - t0)) "cargo check --workspace --all-targets ok ($compile_why)"
 		else
 			err=$(printf '%s\n' "$comp_out" | grep -E '^error' | head -3 | paste -sd '; ' -)
 			[ -n "$err" ] || err=$(printf '%s\n' "$comp_out" | tail -3 | paste -sd '; ' -)
-			report compile FAIL $((SECONDS - t0)) "$err"
+			report compile FAIL $((SECONDS - t0)) "$err ($compile_why)"
 		fi
 	fi
 fi
