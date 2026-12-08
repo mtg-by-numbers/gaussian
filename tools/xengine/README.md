@@ -174,13 +174,18 @@ then every row that matched nothing as `stale, remove me`. The labels never chan
 ## The standing run
 
 `parity/standing.sh` is the standing run (#2909, #3436): it builds this checkout's xengine driver,
-takes the sister driver from `standing-driver.sh path` and the decks from `GX_PARITY_DECKS`, and runs
+takes the sister driver from `standing-driver.sh path` (on the runner box, `current` is the
+lockstep follower pin built as in "The lockstep follower pin" above, with a `STAMP` and an
+`env.sh` naming `GORGE_CARDS`) and the decks from `GX_PARITY_DECKS`, and runs
 `lockstep.py run` over `pairs15.toml` under all three policies with `--publish
 docs/hld/spec/parity-latest.json`. The pins workflow runs it on its scheduled runs and ships the
 changed file in its patch; a runner without the decks or the driver prints `parity: not measured`
 and ships nothing. The file it replaces is the previous standing number, which carries the state
 between runs:
 
+- known rows are scoped by the table's `corpus` column: the run reads only the rows of the corpus
+  it plays, so a row seen on another corpus (the twelve `results-1204c` rows) keeps its evidence
+  for `classes.py m2` but never explains, nor goes stale in, a standing run.
 - `stale_runs`: for each known row that matched nothing, the consecutive runs it has done so. A
   row stale for 3 runs fails the run with `PARITY STALE <class> <fields>`: remove the row. A run in
   which a driver failed on a pair holds the counts (it could not have seen the row), as the sister

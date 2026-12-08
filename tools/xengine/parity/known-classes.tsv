@@ -1,19 +1,20 @@
 # known-classes.tsv: the first-difference sub-classes a named finding already explains, for `classes.py m2`.
 # Columns: class, fields (a sub-class key; `*` matches a varying seat index), issue, rule, owner,
-# note. Seeded only from the classes that `xengine-results-1204c.md` ties to a named finding (section 2
+# note, corpus (the runs that showed it; `results-1204c` is the 12-04 farm and lockstep runs). Seeded only from the classes that `xengine-results-1204c.md` ties to a named finding (section 2
 # and section 4); the note names the finding and its section. `issue` and `rule` stay empty where that
-# document names no issue number or no CR rule, and no row names a card. A row that matches nothing
-# in 3 complete standing runs fails the run (`PARITY STALE`, standing.py): remove it when its finding is fixed.
-class	fields	issue	rule	owner	note
-projection	battlefield			adapter	created-ref numbering, G6 (results 12-04c 2, 4.2)
-projection	stack			adapter	created-ref numbering, G6 (results 12-04c 2, 4.2)
-projection	battlefield,graveyard,seat*.hand,seat*.library		800.4a	gaussian	D1: a departed seat's cards stay one priority window; * is the seat index (results 12-04c 2, 4.1)
-payment	battlefield.tapped		601.2g	adapter	payment residue: G5 both plans legal, D2 the driver's own fallback (results 12-04c 2, 4.1, 4.2)
-sequence	seat			adapter	asker order, G9/N8 (results 12-04c 2, 4.2)
-sequence	purpose	#1538		adapter	XPA1 purpose-tagging residue; the XPA1 brief is #1538 (results 12-04c 0, 2, 4.2)
-options	options_hash		107.1b	gorge	a cast not offered, G7, and the XPA3 option-set sweep (results 12-04c 2, 4.2)
-botview	perm.combat,perm.status		511.3	gorge	N3 end-of-combat combat state (results 12-04c 2, 4.2)
-botview	command,graveyard		903.9a	gorge	N4 commander zone while a decision is pending (results 12-04c 2, 4.2)
-botview	stack			adapter	created-ref numbering, G6 (results 12-04c 2)
-botview	hand,priority,seat			adapter	N8 asker seat label (results 12-04c 2, 4.2)
-botview	battlefield			adapter	N7 attack ref order in the driver (results 12-04c 2, 4.2)
+# document names no issue number or no CR rule, and no row names a card. The standing run reads only
+# its corpus's rows: one that matches nothing in 3 complete standing runs fails the run (`PARITY STALE`,
+# standing.py); remove it when its finding is fixed.
+class	fields	issue	rule	owner	note	corpus
+projection	battlefield			adapter	created-ref numbering, G6 (results 12-04c 2, 4.2)	results-1204c
+projection	stack			adapter	created-ref numbering, G6 (results 12-04c 2, 4.2)	results-1204c
+projection	battlefield,graveyard,seat*.hand,seat*.library		800.4a	gaussian	D1: a departed seat's cards stay one priority window; * is the seat index (results 12-04c 2, 4.1)	results-1204c
+payment	battlefield.tapped		601.2g	adapter	payment residue: G5 both plans legal, D2 the driver's own fallback (results 12-04c 2, 4.1, 4.2)	results-1204c
+sequence	seat			adapter	asker order, G9/N8 (results 12-04c 2, 4.2)	results-1204c
+sequence	purpose	#1538		adapter	XPA1 purpose-tagging residue; the XPA1 brief is #1538 (results 12-04c 0, 2, 4.2)	results-1204c
+options	options_hash		107.1b	gorge	a cast not offered, G7, and the XPA3 option-set sweep (results 12-04c 2, 4.2)	results-1204c
+botview	perm.combat,perm.status		511.3	gorge	N3 end-of-combat combat state (results 12-04c 2, 4.2)	results-1204c
+botview	command,graveyard		903.9a	gorge	N4 commander zone while a decision is pending (results 12-04c 2, 4.2)	results-1204c
+botview	stack			adapter	created-ref numbering, G6 (results 12-04c 2)	results-1204c
+botview	hand,priority,seat			adapter	N8 asker seat label (results 12-04c 2, 4.2)	results-1204c
+botview	battlefield			adapter	N7 attack ref order in the driver (results 12-04c 2, 4.2)	results-1204c

@@ -161,9 +161,9 @@ class Lockstep(Run):
 
 
 # A known-classes table: the fake follower's one sub-class (start:projection_hash) and one that never occurs.
-KNOWN = ("class\tfields\tissue\trule\towner\tnote\n"
-         "start\tprojection_hash\t#1\t\tadapter\tthe fake's start projection\n"
-         "options\toptions_hash\t#2\t\tgorge\tnever in a fake run\n")
+KNOWN = ("class\tfields\tissue\trule\towner\tnote\tcorpus\n"
+         "start\tprojection_hash\t#1\t\tadapter\tthe fake's start projection\ttiny\n"
+         "options\toptions_hash\t#2\t\tgorge\tnever in a fake run\ttiny\n")
 
 
 class Standing(Run):
@@ -213,6 +213,15 @@ class Standing(Run):
         self.assertEqual((rc, got["stale_runs"]), (lockstep.ALERT, {"options options_hash": 3}))
         self.assertIn("PARITY STALE options options_hash: matched nothing for 3 standing runs", out)
         self.assertEqual(got["all"], {"games_compared": 6, "identical": 5, "games_excluded": 0})
+
+    def test_a_row_from_another_corpus_is_never_stale(self):
+        other = os.path.join(self.tmp.name, "other.tsv")
+        _write(other, KNOWN.replace("\ttiny\n", "\tresults-1204c\n"))
+        prev = {"corpus": "tiny", "stale_runs": {"options options_hash": 2}}
+        rc, out, got = self.standing(prev, known=other, env={"FAKE_DIVERGE": "5"})
+        self.assertEqual((rc, got["stale_runs"]), (0, {}))
+        self.assertIn("classes: 1 unexplained first differences, 0 known, 0 known rows stale", out)
+        self.assertNotIn("PARITY", out)
 
     def test_a_row_that_matches_again_is_no_longer_stale(self):
         prev = {"corpus": "tiny", "stale_runs": {"start projection_hash": 2, "options options_hash": 1}}

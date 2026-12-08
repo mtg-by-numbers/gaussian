@@ -306,8 +306,9 @@ class KnownFile(unittest.TestCase):
         for row in rows:
             self.assertIn(row["owner"], ("gaussian", "gorge", "adapter"), row)
             self.assertTrue(row["note"].strip(), row)
-            # never a card, person or machine name; only the six columns
-            self.assertEqual(len(row), 6, row)
+            # never a card, person or machine name; only the seven columns, each row with its corpus
+            self.assertEqual(len(row), 7, row)
+            self.assertTrue(row["corpus"], row)
 
     def test_a_bad_line_names_the_line(self):
         with tempfile.TemporaryDirectory(dir=HERE) as tmp:
