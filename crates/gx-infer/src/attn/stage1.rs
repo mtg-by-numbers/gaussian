@@ -9,7 +9,45 @@ use crate::attn::model::Layers;
 use crate::attn::requant_i8;
 use crate::model::{EvalError, OBJ_CACHE_DIM, OBJ_CACHE_SCORES, ObjCache};
 
-pub(super) const MAX_OBJS: usize = ROWS_2.blocks[2].rows.max();
+pub(crate) const MAX_OBJS: usize = ROWS_2.blocks[2].rows.max();
+
+const SCORE_TILE: usize = 8;
+
+/// Flushes `len` contiguous hit rows starting at `run_start` from `tile` into
+/// `scores_hk` (`[kh][n_obj]`), turning `len * kh` strided 4-byte stores into
+/// contiguous `len`-element stores per `(h, k)` row.
+#[inline]
+fn flush_scores_tile(
+    tile: &[[i32; OBJ_CACHE_SCORES]; SCORE_TILE],
+    run_start: usize,
+    len: usize,
+    kh: usize,
+    n_obj: usize,
+    scores_hk: &mut [i32],
+) {
+    for hk in 0..kh {
+        let dst = &mut scores_hk[hk * n_obj + run_start..hk * n_obj + run_start + len];
+        for (dst_el, row) in dst.iter_mut().zip(&tile[..len]) {
+            *dst_el = row[hk];
+        }
+    }
+}
+
+/// Copies a 32-byte `v` row into `v_obj` either head-major (`[4][n_obj][8]`)
+/// when `head_major` is true, or row-major (`[n_obj][32]`) otherwise.
+#[inline]
+fn store_v_row(v_obj: &mut [u8], v: &[u8], i: usize, n_obj: usize, head_major: bool) {
+    if head_major {
+        let head_stride = n_obj * 8;
+        let base = i * 8;
+        for h in 0..4 {
+            v_obj[h * head_stride + base..h * head_stride + base + 8]
+                .copy_from_slice(&v[h * 8..h * 8 + 8]);
+        }
+    } else {
+        v_obj[i * OBJ_CACHE_DIM..(i + 1) * OBJ_CACHE_DIM].copy_from_slice(v);
+    }
+}
 
 #[inline]
 fn take<'a>(rest: &mut &'a mut [u8], n: usize) -> &'a mut [u8] {
@@ -107,28 +145,43 @@ impl<'s> Stage1Bufs<'s> {
             return Ok(false);
         };
         cache.ensure_digest(digest);
+        let head_major = c.n_heads == 4;
 
-        let (mut miss_idx, mut miss_slot, mut miss_tag) =
-            ([0u16; MAX_OBJS], [0u16; MAX_OBJS], [0u64; MAX_OBJS]);
+        let mut tile = [[0i32; OBJ_CACHE_SCORES]; SCORE_TILE];
+        let mut run_start = 0usize;
+        let mut run_len = 0usize;
         let mut n_miss = 0usize;
         for i in 0..n_obj {
             let row = &self.objs_u7[i * OBJ3_DIM..(i + 1) * OBJ3_DIM];
-            let dst = i * OBJ_CACHE_DIM..(i + 1) * OBJ_CACHE_DIM;
-            let dst_emb = want_emb.then(|| &mut self.obj_emb[dst.clone()]);
-            match cache.probe(row, dst_emb, &mut self.v_obj[dst]) {
-                Ok(sc) => {
-                    for (hk, &s) in sc[..kh].iter().enumerate() {
-                        scores_hk[hk * n_obj + i] = s;
+            let dst_emb =
+                want_emb.then(|| &mut self.obj_emb[i * OBJ_CACHE_DIM..(i + 1) * OBJ_CACHE_DIM]);
+            match cache.probe(row, dst_emb) {
+                Ok((sc, v)) => {
+                    store_v_row(self.v_obj, v, i, n_obj, head_major);
+                    tile[run_len] = *sc;
+                    run_len += 1;
+                    if run_len == SCORE_TILE {
+                        flush_scores_tile(&tile, run_start, SCORE_TILE, kh, n_obj, scores_hk);
+                        run_start = i + 1;
+                        run_len = 0;
                     }
                 }
                 Err((slot, tag)) => {
+                    if run_len > 0 {
+                        flush_scores_tile(&tile, run_start, run_len, kh, n_obj, scores_hk);
+                        run_len = 0;
+                    }
+                    run_start = i + 1;
                     self.miss_rows[n_miss * OBJ3_DIM..(n_miss + 1) * OBJ3_DIM].copy_from_slice(row);
-                    miss_idx[n_miss] = i as u16;
-                    miss_slot[n_miss] = slot;
-                    miss_tag[n_miss] = tag;
+                    cache.miss_idx[n_miss] = i as u16;
+                    cache.miss_slot[n_miss] = slot;
+                    cache.miss_tag[n_miss] = tag;
                     n_miss += 1;
                 }
             }
+        }
+        if run_len > 0 {
+            flush_scores_tile(&tile, run_start, run_len, kh, n_obj, scores_hk);
         }
         if n_miss == 0 {
             return Ok(true);
@@ -148,7 +201,9 @@ impl<'s> Stage1Bufs<'s> {
             ),
         )?;
         for m in 0..n_miss {
-            let i = usize::from(miss_idx[m]);
+            let i = usize::from(cache.miss_idx[m]);
+            let slot = cache.miss_slot[m];
+            let tag = cache.miss_tag[m];
             let src = m * OBJ_CACHE_DIM..(m + 1) * OBJ_CACHE_DIM;
             let dst = i * OBJ_CACHE_DIM..(i + 1) * OBJ_CACHE_DIM;
             let (emb, k_row, v) = (
@@ -161,12 +216,12 @@ impl<'s> Stage1Bufs<'s> {
                 scores_hk[hk * n_obj + i] = s;
             }
             if want_emb {
-                self.obj_emb[dst.clone()].copy_from_slice(emb);
+                self.obj_emb[dst].copy_from_slice(emb);
             }
-            self.v_obj[dst].copy_from_slice(v);
+            store_v_row(self.v_obj, v, i, n_obj, head_major);
             cache.store(
-                miss_slot[m],
-                miss_tag[m],
+                slot,
+                tag,
                 &self.miss_rows[m * OBJ3_DIM..(m + 1) * OBJ3_DIM],
                 emb,
                 &sc,
@@ -212,4 +267,43 @@ fn project_objects(
     k_err(l.k_proj.acc(level, emb, n, acc))?;
     requant_i8(acc, l.k_proj.mult, l.k_proj.shift, k);
     k_err(l.v_proj.act(level, emb, n, acc, v))
+}
+
+/// Fixed-width `d_head == 8` weighted sum over row-major `v_obj` into an
+/// 8-element `u7` slice, keeping the 8 `i32` accumulators in registers.
+#[inline]
+pub(super) fn weighted_sum_8(weights: &[i32], v_obj: &[u8], d: usize, off: usize, dst: &mut [u8]) {
+    let mut acc = [0i32; 8];
+    let mut base = off;
+    for &wn in weights {
+        if wn != 0 {
+            let v: &[u8; 8] = v_obj[base..base + 8].try_into().unwrap();
+            for j in 0..8 {
+                acc[j] += wn * i32::from(v[j]);
+            }
+        }
+        base += d;
+    }
+    for (o, &s) in dst.iter_mut().zip(acc.iter()) {
+        *o = ((s + 32_768) >> 16).clamp(0, 127) as u8;
+    }
+}
+
+/// Fixed-width `d_head == 8` weighted sum over head-major packed `v_head`
+/// (`[n_obj][8]`) into an 8-element `u7` slice: sequential 8-byte reads with
+/// 8 `i32` register accumulators, bit-exact with [`weighted_sum_8`].
+#[inline]
+pub(super) fn weighted_sum_8_packed(weights: &[i32], v_head: &[u8], dst: &mut [u8]) {
+    let mut acc = [0i32; 8];
+    let (chunks, _) = v_head.as_chunks::<8>();
+    for (&wn, v) in weights.iter().zip(chunks) {
+        if wn != 0 {
+            for j in 0..8 {
+                acc[j] += wn * i32::from(v[j]);
+            }
+        }
+    }
+    for (o, &s) in dst.iter_mut().zip(acc.iter()) {
+        *o = ((s + 32_768) >> 16).clamp(0, 127) as u8;
+    }
 }
