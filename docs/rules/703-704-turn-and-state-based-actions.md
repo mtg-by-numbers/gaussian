@@ -77,7 +77,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.6d | Commander in graveyard or exile may go to the command zone | `gx-view::sba_cand` SBA check on `ZONE`; owner choice | `check` | follows; gx follows (1 scn) |
 | 704.6e | Archenemy: abandon a non-ongoing scheme | `gx-view::sba_cand` command-zone SBA check ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
 | 704.6f | Planechase: phenomenon leaves | `gx-view::sba_cand` command-zone SBA check, planar deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | not-impl: Planechase phenomenon planeswalk SBA absent; gx unbuilt |
-| 704.7 | Several SBAs with the same result: once | `gx-core::control::sba` dedupe of the action list | `frame` | partial: can't-lose losses only; gx unbuilt |
+| 704.7 | Several SBAs with the same result: once | `gx-core::control::sba` dedupe of the action list (scenario `a-seat-with-two-losing-reasons-loses-once`, mutant `SameResultTwice`, `cr_703_7`) | `frame` | partial: can't-lose losses only; gx follows (1 scn) |
 | 704.8 | Leaving permanents and look-back triggers see one state | `gx-core::control::sba` one event-batch id for the pass (`scenarios/704/all-state-based-actions-happen-at-once.scn`, `OneDeathPerCheck`) | `frame` | follows |
 
 ## How the reference engines do it

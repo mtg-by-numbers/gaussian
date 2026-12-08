@@ -1,0 +1,32 @@
+# A seat at 0 life that also holds ten poison counters meets two state-based
+# actions with the same result, losing the game; they are treated as one, so
+# the seat leaves once (CR 704.7, 704.5a, 704.5c).
+scenario a-seat-with-two-losing-reasons-loses-once
+cites 704.7
+source cr-rule 704.7
+seats 3
+format duel
+tag sba poison
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 10
+p1 op SET_LIFE p2 0
+
+[expect]
+alive p2
+
+[actions]
+p1 pass
+
+[expect]
+lost p2
+alive p1
+alive p3
+events SeatLeaves 1
