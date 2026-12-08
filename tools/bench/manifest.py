@@ -226,6 +226,7 @@ ESTIMATE = re.compile(r"\b(?:about|roughly|around|an estimate|estimated?|by desi
 SENTENCE = re.compile(r"[.;!?](?=\s|$)")
 MEASURED_AT = re.compile(r"measured at\s*(?:`|<code>)?[0-9a-f]{7,40}\b", re.I)
 PIN = re.compile(r"<!-- pin \S+ \S+(?: \S+)? -->[^<]*<!-- /pin -->")
+HEXID = re.compile(r"(?<![0-9A-Za-z-])(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{7,64})(?![0-9A-Za-z-])")
 SUFFIX = re.compile(r"^(?:\s?(KB|MB|GB|B)\b|(k|M|G|x|%))")
 
 
@@ -298,7 +299,8 @@ def _strip(text):
 def tokens(text):
     """The counted numbers in `text`: (printed, unit, flags). A number counts when it is 100 or more,
     has a decimal point or carries a unit suffix (k, M, G, x, %, B)."""
-    s = _strip(text)
+    s = HEXID.sub(lambda m: " " * len(m.group(0)) if re.search(r"[a-fA-F]", m.group(0)) or "-" in m.group(0) else m.group(0),
+                  _strip(text))  # an oracle id or commit hash quoted in prose is no number
     out = []
     for m in TOKEN.finditer(s):
         raw = m.group(0)

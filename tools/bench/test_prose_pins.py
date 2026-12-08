@@ -62,6 +62,11 @@ class Pins(unittest.TestCase):
         units = manifest.units("It read <!-- pin legal@8 aaaaaaa -->2,300<!-- /pin --> instructions.\n")
         self.assertEqual(manifest.tokens(units[0][1]), [])
 
+    def test_digits_inside_an_oracle_id_are_not_a_number(self):
+        t = "Row legal reads card 4945f03b-ff99-4923-8a1c-0123456789ab here, and 12 instructions."
+        self.assertEqual(manifest.tokens(t), [])
+        self.assertEqual(len(manifest.tokens("It took 4923 instructions.")), 1)
+
     def test_the_committed_pages_pass(self):
         self.assertIsNone(pins.check())
 
