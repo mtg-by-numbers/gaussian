@@ -7,6 +7,10 @@ DIR holds the release `pair` and `leaf_screen` binaries. The three processes (th
 three hbot seats, the arm against three champion seats) run side by side at nice 19; a process still
 running at the deadline is stopped and its part of the document is left empty, so the job ends with a
 message and never at the runner's kill. Rows and logs stay under target/eval/ on the runner.
+
+The deck lists are stage.toml's `lists` directory and, with `decks`, the four stems of it to play (passed as
+`--decks`). The document is written either way; the exit is 1 when the panel is empty (no pair result and no
+screened position), so a stage that cannot play fails its job instead of uploading nothing.
 """
 import os, subprocess, sys, time, tomllib
 
@@ -27,6 +31,8 @@ def main(argv):
     os.makedirs(work, exist_ok=True)
     common = ["--commit", commit, "--cap", str(st["cap"]), "--lists", st["lists"],
               "--standins", "true" if st.get("standins") else "false"]
+    if st.get("decks"):
+        common += ["--decks", ",".join(st["decks"])]
     a, b = st["pair_seeds"]
     sa, sb = st["screen_seeds"]
     jobs = {
@@ -59,7 +65,15 @@ def main(argv):
     import json
     json.dump(doc, open(out, "w", encoding="utf-8"), indent=1)
     print(f"eval: {st['stage']} at {commit}: " + ", ".join(f"{n} {'ok' if ok else 'missing'}" for n, ok in done.items()))
+    if empty(doc):
+        print(f"eval: the panel is empty; read the logs under {work}/")
+        return 1
     return 0
+
+
+def empty(doc):
+    """No part of the panel holds a measure: no pair result and no screened position."""
+    return doc["pair_hbot"] is None and doc["pair_champion"] is None and not doc["screen"]["positions"]
 
 
 if __name__ == "__main__":

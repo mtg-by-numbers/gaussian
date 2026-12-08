@@ -95,7 +95,8 @@ A flag is `--seq-` and its key with `-` for `_`, but `--seq` (`delta`), `--tried
 
 The `eval` workflow plays the current stage on the report runners on a schedule: a small screen and
 paired runs of the stage's arm against the default bot and against the champion, as
-`tools/eval/stage.toml` names them. `tools/eval/panel.py` turns their output into one run document,
+`tools/eval/stage.toml` names them, with the four deck lists it plays (`lists` and `decks`).
+`tools/eval/run.py` fails the job when no part of the panel was produced. `tools/eval/panel.py` turns their output into one run document,
 adds it to the stages the previous run carried, and uploads the set as the run's artifact. The pages build
 downloads the newest one and draws this page from it; with none, each tile says there is no run yet.
 Position sets, playouts and any trained weights stay on the runner: only the summary travels, and no

@@ -607,3 +607,44 @@ fn rotations_flag_validation_and_game_count() {
     );
     assert!(default_rot.contains("\"games\": 8,"), "{default_rot}");
 }
+
+/// `--decks A,B,C,D` picks four stems of a `--lists` directory that holds
+/// more than four; the refusals come before the card release is read.
+#[test]
+fn decks_pick_four_stems_of_a_larger_directory() {
+    let parse = |args: &[&str]| {
+        let argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        crate::pair::parse(&argv)
+    };
+    let base = ["--candidate", "a", "--field", "b", "--seeds", "1..1"];
+    let base = [&base[..], &["--commit", "x"]].concat();
+    let ok = parse(&[&base[..], &["--lists", "d", "--decks", "001,002,004,005"]].concat())
+        .expect("four stems parse");
+    assert_eq!(
+        ok.decks.as_deref().expect("decks").join(","),
+        "001,002,004,005"
+    );
+    for bad in [
+        &["--decks", "001,002,004,005"][..],
+        &["--lists", "d", "--decks", "001,002,004"],
+        &["--lists", "d", "--decks", "001,,004,005"],
+        &["--lists", "d", "--decks", "001,002,004,005,006"],
+    ] {
+        assert!(parse(&[&base[..], bad].concat()).is_err(), "{bad:?}");
+    }
+    let dir = std::path::Path::new("target/pair-tests/decks-five");
+    std::fs::create_dir_all(dir).expect("a test directory");
+    for stem in ["001", "002", "004", "005", "093"] {
+        std::fs::write(dir.join(format!("{stem}.ids.tsv")), "").expect("a list file");
+    }
+    let refused = |decks: Option<&[&str]>| {
+        let decks: Option<Vec<String>> = decks.map(|d| d.iter().map(|s| (*s).to_owned()).collect());
+        match game::lists(dir, decks.as_deref(), false) {
+            Ok(_) => panic!("{decks:?}: refused before the link"),
+            Err(e) => e,
+        }
+    };
+    assert!(refused(None).contains("found 5; name four with --decks"));
+    assert!(refused(Some(&["001", "002", "004", "006"])).contains("006.ids.tsv is not a file"));
+    assert!(refused(Some(&["001", "002", "004", "001"])).contains("named twice"));
+}

@@ -1,6 +1,6 @@
 //! Replays a `pair --record` file and checks every turn hash:
 //! `cargo run --release -p gx-run --example replay -- FILE --commit SHA
-//! [--lists DIR [--standins true]]`. Exits 1 at a refusal or the first game
+//! [--lists DIR [--decks A,B,C,D] [--standins true]]`. Exits 1 at a refusal or the first game
 //! that differs, naming it.
 
 gx_alloc::install!();
@@ -24,6 +24,10 @@ fn run(argv: &[String]) -> Result<String, String> {
     let t = match flag("--lists") {
         Some(dir) => game::lists(
             dir.as_ref(),
+            flag("--decks")
+                .map(|d| game::parse_decks(d))
+                .transpose()?
+                .as_deref(),
             flag("--standins").is_some_and(|s| s == "true"),
         )?,
         None => game::fixed()?,
