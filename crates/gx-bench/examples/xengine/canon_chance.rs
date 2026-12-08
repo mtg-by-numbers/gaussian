@@ -101,6 +101,10 @@ pub struct ChanceLog {
     /// Rows taken out by [`Self::take_shuffles`] (the mark positions count them).
     base: u64,
     staged: Option<Vec<u16>>,
+    /// Order buffers handed back ([`Self::recycle_order`], a rollback, a flush):
+    /// `stage` fills one instead of allocating, so a steady-state game allocates
+    /// nothing under the engine frame.
+    spare: Vec<Vec<u16>>,
     /// Shuffles ever seen and not rolled back.
     shuffles: u64,
     /// Non-shuffle `Chance` rows ever seen and not rolled back, bottom draws
@@ -116,6 +120,32 @@ pub struct ChanceLog {
     libs: Vec<Vec<u16>>,
 }
 
+thread_local! {
+    /// The log the last finished game left, with its capacity.
+    static SPARE_LOG: std::cell::RefCell<Option<ChanceLog>> = const { std::cell::RefCell::new(None) };
+}
+
+impl ChanceLog {
+    /// The log a game starts with: the one the last game on this thread left
+    /// ([`Self::park`]), cleared, else a new one. Its row and order buffers
+    /// keep their capacity, so steady-state games allocate nothing under the
+    /// engine frame.
+    pub fn pooled() -> Self {
+        let mut log = SPARE_LOG
+            .with(|s| s.borrow_mut().take())
+            .unwrap_or_default();
+        log.clear();
+        log.share = true;
+        log.base = 0;
+        log
+    }
+
+    /// Leaves this log for the thread's next game.
+    pub fn park(self) {
+        SPARE_LOG.with(|s| *s.borrow_mut() = Some(self));
+    }
+}
+
 impl Default for ChanceLog {
     fn default() -> Self {
         Self {
@@ -123,6 +153,7 @@ impl Default for ChanceLog {
             rows: Vec::new(),
             base: 0,
             staged: None,
+            spare: Vec::new(),
             shuffles: 0,
             chances: 0,
             bottoms: 0,
@@ -166,14 +197,46 @@ impl ChanceLog {
     /// the start record).
     pub fn clear(&mut self) {
         self.base += self.rows.len() as u64;
-        self.rows.clear();
+        let mut rows = std::mem::take(&mut self.rows);
+        for r in rows.drain(..) {
+            self.recycle_row(r);
+        }
+        self.rows = rows;
         self.libs.clear();
-        self.staged = None;
+        self.drop_staged();
         self.shuffles = 0;
         self.chances = 0;
         self.bottoms = 0;
         self.bottom_draws = 0;
         self.taken.clear();
+    }
+
+    /// Keeps the order buffers of a dropped row.
+    fn recycle_row(&mut self, r: Row) {
+        match r {
+            Row::Shuffle(s) => self.recycle_order(s.order),
+            Row::Bottom(_, order, _) => self.recycle_order(order),
+            Row::Chance(_) | Row::Lib(_) => {}
+        }
+    }
+
+    fn drop_staged(&mut self) {
+        if let Some(v) = self.staged.take() {
+            self.recycle_order(v);
+        }
+    }
+
+    /// Hands an order buffer back for `stage` to refill.
+    pub fn recycle_order(&mut self, mut v: Vec<u16>) {
+        v.clear();
+        self.spare.push(v);
+    }
+
+    /// A buffer holding `words`: a recycled one when there is one.
+    fn order_of(&mut self, words: &[u16]) -> Vec<u16> {
+        let mut v = self.spare.pop().unwrap_or_default();
+        v.extend_from_slice(words);
+        v
     }
 
     /// Shuffles seen since the last [`Self::clear`], flushed or not.
@@ -219,7 +282,8 @@ impl ChanceLog {
     pub fn take_shuffles(&mut self) -> Vec<ShuffleRec> {
         let mut out = Vec::new();
         let mut keep = Vec::new();
-        for r in self.rows.drain(..) {
+        let mut rows = std::mem::take(&mut self.rows);
+        for r in rows.drain(..) {
             match r {
                 Row::Shuffle(mut s) => {
                     self.base += 1;
@@ -238,6 +302,7 @@ impl ChanceLog {
                         l.extend_from_slice(&order);
                     }
                     self.taken.extend(rec);
+                    self.recycle_order(order);
                 }
                 Row::Lib(op) => {
                     self.base += 1;
@@ -248,7 +313,7 @@ impl ChanceLog {
         // Marks refer to positions, so a kept row would shift them: a flush
         // only happens with no mark open (the caller checks), where none do.
         self.base += keep.len() as u64;
-        self.rows = Vec::new();
+        self.rows = rows;
         out
     }
 
@@ -353,8 +418,9 @@ impl FullLog for ChanceLog {
     fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
         self.check(mark)?;
         let keep = mark.ring_tail.saturating_sub(self.base) as usize;
-        for r in self.rows.drain(keep.min(self.rows.len())..) {
-            match r {
+        while self.rows.len() > keep {
+            let Some(r) = self.rows.pop() else { break };
+            match &r {
                 Row::Shuffle(_) => self.shuffles -= 1,
                 Row::Chance(_) => self.chances -= 1,
                 Row::Bottom(_, _, Some(b)) => {
@@ -363,8 +429,9 @@ impl FullLog for ChanceLog {
                 }
                 Row::Bottom(..) | Row::Lib(_) => {}
             }
+            self.recycle_row(r);
         }
-        self.staged = None;
+        self.drop_staged();
         Ok(())
     }
 }
@@ -374,10 +441,14 @@ impl StagedLog for ChanceLog {
         // Only a `Shuffle`'s order matters here; the other staged payloads
         // (frame bodies, records) are not copied.
         match ev.event_kind() {
-            Some(EventKind::Shuffle) => self.staged = Some(words.to_vec()),
+            Some(EventKind::Shuffle) => {
+                self.drop_staged();
+                self.staged = Some(self.order_of(words));
+            }
             // The count word, then the slots.
             Some(EventKind::LibraryRandomBottom) => {
-                self.staged = Some(words.get(1..).unwrap_or_default().to_vec());
+                self.drop_staged();
+                self.staged = Some(self.order_of(words.get(1..).unwrap_or_default()));
             }
             _ => {}
         }

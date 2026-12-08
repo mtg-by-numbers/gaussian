@@ -40,6 +40,7 @@ impl<P: Program> CanonSession<'_, P> {
                 });
                 let line = r_line(self.out.game_idx, self.k, &rec, refs.as_deref());
                 self.out.pay_line(&line);
+                self.out.chance.recycle_order(rec.order);
             }
             let mut unnamed = false;
             for rec in self.out.chance.take_bottoms() {

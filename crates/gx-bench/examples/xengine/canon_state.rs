@@ -335,7 +335,7 @@ impl TraceOut {
             trace: String::new(),
             line: String::with_capacity(256),
             pbuf: Vec::with_capacity(512),
-            chance: Default::default(),
+            chance: crate::canon_chance::ChanceLog::pooled(),
         }
     }
 
