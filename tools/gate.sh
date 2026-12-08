@@ -539,8 +539,10 @@ static_ci() {
 	[ "${GX_RED_FIRST_TIER:-}" != hard ] || rf_strict=(--strict)
 	[ "$PR" != 1 ] || TIER=${GX_RED_FIRST_TIER:-report} step red-first python3 -I tools/ci/redfirst.py --base "$BASE" "${rf_strict[@]}"
 	step pins-tests python3 -m unittest tools/ci/test_pins.py tools/ci/test_pins_open.py
-	# The auto-rebase bot (.github/workflows/autorebase.yml), on a fake git and gh.
-	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py tools/ci/test_workflows.py
+	# The workflow files' structure (pins.yml, pages.yml, the plan job of gate.yml).
+	step workflows-tests python3 -m unittest tools/ci/test_workflows.py
+	# The auto-rebase script is retired (D29) and its workflows are gone: its test stays until the script goes.
+	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py
 	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py
 }
 
@@ -549,7 +551,7 @@ static_ci_more() {
 	step solo-tests python3 -m unittest tools/ci/test_solo.py tools/ci/test_group_base.py
 	# Python suites that had no step (#1576). Same-named files (test_lab, test_workflows) get separate steps:
 	# unittest loads each by its file name, so two in one run would shadow each other.
-	# tools/ci/test_workflows.py runs in autorebase-tests, and tools/orch/test_preflight.py inside the
+	# tools/ci/test_workflows.py runs in workflows-tests, and tools/orch/test_preflight.py inside the
 	# stamped orch-tests step (test_orch.py runs it), so neither has a step of its own here.
 	step lab-tests python3 -m unittest tools/ci/test_lab.py
 	step labkit-tests python3 -m unittest tools/ci/labkit/test_lab.py
