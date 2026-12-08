@@ -1,7 +1,7 @@
 # Articles
 
-Twenty-seven articles for readers outside the project, in five sections. The first argues
-for the design against the alternatives; the second is *Building a bot*, a series in seventeen
+Twenty-eight articles for readers outside the project, in five sections. The first argues
+for the design against the alternatives; the second is *Building a bot*, a series in nineteen
 parts on how the bots are built: search, its cost, what a position is worth, and nets; the
 third is how the code gets built; the fourth is how the rules are proved, with pointers to the
 worked examples that moved into the design docs; the fifth is a series in three parts on talking to, using and
@@ -17,7 +17,7 @@ extending the engine.
 
 ## Bot development
 
-*Building a bot*, a series in seventeen parts: how a bot looks ahead, what that costs, what a
+*Building a bot*, a series in nineteen parts: how a bot looks ahead, what that costs, what a
 position is worth, and how a net plugs in.
 
 6. [How a search looks ahead](13-search-primer.md): a bot plays many futures in its head and keeps the best; here is how, in a four-player game.
@@ -38,6 +38,7 @@ position is worth, and how a net plugs in.
 21. [Commander nets: a results log](36-commander-nets-results.md): five generations, deep search, a matrix of search types and 18 offline nets; a living page with a dated log.
 22. [Perceiver nets, value targets, and the mirror-pod ceiling](37-perceiver-and-value-targets.md): compiled-IR `CardFacts`, the first positive `prior=net` lift (`+6.0 pp`), placement vs TD($\lambda$) value targets, option cross-attention, and why 16-deck round-robin is next.
 23. [Richer self-play, variable search depths, and testing a fast-crush risk signal](38-selfplay-diversity-and-risk.md): four zero-allocation self-play knobs (`--rotations`, `temp`, `noise`, `sims_pool`), `512` unique `iter5` games in `29` minutes, `768`-game Blackwell scaling, and live `max_n` findings on simplex compression and playout-cap policy gating.
+24. [Playout-cap gating, adaptive 1,000-sim search, GPU pattern mining, and `iter6`](39-playout-cap-gating-adaptive-search-and-iter6.md): breaking the `42.0%` ceiling to `44.0%` at `200` sims (`+9.0 pp` from non-muting MTG auxiliary heads) and `54.0%` under adaptive `1,000`-sim budgeting, Blackwell GPU delusion & Q-leverage mining, and `-14.8%` to `-19.1%` bit-exact engine speedups.
 
 ## How it is built
 
