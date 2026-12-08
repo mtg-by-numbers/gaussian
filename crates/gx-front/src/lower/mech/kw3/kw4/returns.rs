@@ -39,11 +39,14 @@ fn returns(counter: Counter, wrong: &'static str) -> Ability {
     };
     let mut effects = Vec::with_capacity(2);
     if !toggle::on(wrong) {
-        effects.push(Effect::Intervening(Cond::SubjectCounters(
-            counter,
-            Cmp::Eq,
-            0,
-        )));
+        // The wrong compile (`persist-reads-plus-counters`) tests the other
+        // kind: persist's "if it had no -1/-1 counters" read as +1/+1.
+        let read = if counter == Counter::MinusOne && toggle::on("persist-reads-plus-counters") {
+            Counter::PlusOne
+        } else {
+            counter
+        };
+        effects.push(Effect::Intervening(Cond::SubjectCounters(read, Cmp::Eq, 0)));
     }
     effects.push(back);
     Ability::Triggered {

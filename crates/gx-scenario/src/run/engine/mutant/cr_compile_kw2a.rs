@@ -47,6 +47,9 @@ group! {
     /// Persist returns the creature even when it had a -1/-1 counter (wrong,
     /// CR 702.79a).
     PersistIgnoresCounters,
+    /// Persist's "if it had no -1/-1 counters" tests +1/+1 counters instead
+    /// (wrong, CR 702.79a).
+    PersistReadsPlusCounters,
     /// Suspend exiles the card with one time counter, whatever its N (wrong,
     /// CR 702.62a).
     SuspendOneCounter,
@@ -133,6 +136,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::UndyingIgnoresCounters, &["702.93a"], &["a-real-undying-creature-returns-once-with-a-counter"]),
     (M::PersistIgnoresCounters, &["702.79a"], &["a-real-persist-creature-returns-once-with-a-counter"]),
     (
+        M::PersistReadsPlusCounters,
+        &["702.79a"],
+        &["a-real-persist-creature-with-a-plus-counter-still-returns"],
+    ),
+    (
         M::SuspendOneCounter,
         &["702.62a"],
         &["a-real-suspend-card-is-exiled-with-its-time-counters"],
@@ -188,6 +196,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EvolveNoResolutionTest, "gx-front::lower::mech::kw3::kw4"),
     (M::UndyingIgnoresCounters, "gx-front::lower::mech::kw3::kw4::returns"),
     (M::PersistIgnoresCounters, "gx-front::lower::mech::kw3::kw4::returns"),
+    (M::PersistReadsPlusCounters, "gx-front::lower::mech::kw3::kw4::returns"),
     (M::SuspendOneCounter, "gx-compile::mech::suspend"),
     (M::CumulativeUpkeepPaysOnce, "gx-front::lower::mech::kw3::cumulative"),
     (M::CumulativeUpkeepNoAge, "gx-front::lower::mech::kw3::cumulative"),
@@ -212,6 +221,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::EvolveNoResolutionTest => "evolve-no-resolution-test",
         M::UndyingIgnoresCounters => "undying-ignores-counters",
         M::PersistIgnoresCounters => "persist-ignores-counters",
+        M::PersistReadsPlusCounters => "persist-reads-plus-counters",
         M::SuspendOneCounter => "suspend-one-counter",
         M::CumulativeUpkeepPaysOnce => "cumulative-upkeep-pays-once",
         M::CumulativeUpkeepNoAge => "cumulative-upkeep-no-age",
