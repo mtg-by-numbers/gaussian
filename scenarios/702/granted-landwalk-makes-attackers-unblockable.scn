@@ -1,0 +1,41 @@
+# Real cards: a creature whose static ability grants other Merfolk +1/+1 and
+# islandwalk (Oracle id cc7f290f-ca00-4285-9bdb-4b4402444f30; CR 702.14a,
+# 702.14c, 613.1f). While the defending player controls an Island, the other
+# Merfolk can't be blocked; the lord itself does not grant itself islandwalk
+# and can still be blocked.
+scenario granted-landwalk-makes-attackers-unblockable
+cites 702.14a
+source cr-rule 702.14a
+seats 2
+format duel
+tag combat keyword layer6 oracle
+def "Tide Lord" oracle cc7f290f-ca00-4285-9bdb-4b4402444f30
+def "River Scout" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Shore Cub" oracle 0acb070b-6e81-4e0e-925d-14da9b931355
+def "Plain Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Tide Lord" as @lord
+card p1 battlefield "River Scout" as @merfolk
+card p1 battlefield "Shore Cub" as @printed
+card p2 battlefield "Blue Shore" as @island
+card p2 battlefield "Plain Cub" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @lord p2
+p1 attack @merfolk p2
+p1 attack @printed p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @bear @merfolk
+not-offered block @bear @printed
+offered block @bear @lord

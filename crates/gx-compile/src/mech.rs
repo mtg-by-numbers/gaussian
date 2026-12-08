@@ -456,6 +456,14 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         }
         Keyword::ProtectionFrom(f) => return protection_from(f, row, st),
         Keyword::Landwalk(m) => {
+            if *m == 0 {
+                return Err("engine:landwalk variant".into());
+            }
+            let cur = row.mech.landwalk >> 5;
+            let new = *m >> 5;
+            if cur != 0 && new != 0 && cur != new {
+                return Err("engine:landwalk variant".into());
+            }
             row.mech.landwalk |= *m;
             return Ok(());
         }

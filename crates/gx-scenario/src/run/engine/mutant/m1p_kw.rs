@@ -20,12 +20,22 @@ group! {
     /// only the face's own filters count (CR 702.16a, 613.1f). Engine point
     /// `granted-protection-ignored` in `gx-view::chars::protect`.
     GrantedProtectionIgnored,
+    /// A layer-6 grant of landwalk is ignored by the block check, so only
+    /// printed `Face::landwalk` counts (CR 702.14a, 702.14c, 613.1f). Engine
+    /// point `granted-landwalk-ignored` in `gx-core::control::combat::block::landwalk`.
+    GrantedLandwalkIgnored,
+    /// Non-basic landwalk variants (bits 5..=7 of the landwalk byte) are
+    /// ignored by the block check (CR 702.14a, 702.14b, 702.14c). Engine point
+    /// `nonbasic-landwalk-ignored` in `gx-core::control::combat::block::landwalk`.
+    NonbasicLandwalkIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::HexproofFromIgnoresController, "hexproof-from-ignores-controller"),
     (M::GrantedProtectionIgnored, "granted-protection-ignored"),
+    (M::GrantedLandwalkIgnored, "granted-landwalk-ignored"),
+    (M::NonbasicLandwalkIgnored, "nonbasic-landwalk-ignored"),
     (
     M::ChangelingBattlefieldOnly,
     "changeling-battlefield-only",
@@ -53,6 +63,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.16a", "613.1f"],
         &["a-granted-protection-from-a-quality-blocks-targeting-and-damage"],
     ),
+    (
+        M::GrantedLandwalkIgnored,
+        &["702.14a"],
+        &["granted-landwalk-makes-attackers-unblockable"],
+    ),
+    (
+        M::NonbasicLandwalkIgnored,
+        &["702.14b"],
+        &["nonbasic-landwalk-makes-attacker-unblockable"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -60,6 +80,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChangelingBattlefieldOnly, "gx-view::chars::base"),
     (M::HexproofFromIgnoresController, "gx-core::target"),
     (M::GrantedProtectionIgnored, "gx-view::chars::protect"),
+    (
+        M::GrantedLandwalkIgnored,
+        "gx-core::control::combat::block::landwalk",
+    ),
+    (
+        M::NonbasicLandwalkIgnored,
+        "gx-core::control::combat::block::landwalk",
+    ),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

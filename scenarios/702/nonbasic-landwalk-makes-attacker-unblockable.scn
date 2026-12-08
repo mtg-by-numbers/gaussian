@@ -1,0 +1,35 @@
+# Real cards: a creature with nonbasic landwalk (Oracle id
+# 7cf59255-0ad7-4ca8-bc95-f3a8cc2643d5; CR 702.14a, 702.14b, 702.14c). While
+# the defending player controls a nonbasic land, the attacker with nonbasic
+# landwalk can't be blocked; a vanilla attacker still can be.
+scenario nonbasic-landwalk-makes-attacker-unblockable
+cites 702.14b
+source cr-rule 702.14b
+seats 2
+format duel
+tag combat keyword oracle
+def "Wild Walker" oracle 7cf59255-0ad7-4ca8-bc95-f3a8cc2643d5
+def "Plain Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Nonbasic Site" oracle 0895c9b7-ae7d-4bb3-af17-3b75deb50a25
+
+[setup]
+card p1 battlefield "Wild Walker" as @walker
+card p1 battlefield "Plain Cub" as @cub
+card p2 battlefield "Nonbasic Site" as @nonbasic
+card p2 battlefield "Plain Cub" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @walker p2
+p1 attack @cub p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @bear @walker
+offered block @bear @cub

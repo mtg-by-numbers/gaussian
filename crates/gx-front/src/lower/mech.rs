@@ -239,13 +239,58 @@ pub(crate) fn protection(p: &Value) -> Result<Keyword, Refusal> {
 /// The basic land types, landwalk mask order (CR 205.3i).
 const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
-fn landwalk(f: &Value) -> Result<Keyword, Refusal> {
-    let t = (kind(f) == Some("Subtype"))
-        .then(|| args(f).str())
-        .flatten()
-        .and_then(|s| BASICS.iter().position(|b| *b == s));
-    t.map(|i| Keyword::Landwalk(1 << i))
-        .ok_or_else(|| "engine:landwalk variant".into())
+/// Non-basic landwalk variant bytes carried in bits 5..=7 of
+/// `Keyword::Landwalk(u8)` (CR 702.14a, 702.14b; bits 0..=4 hold basic land
+/// types in WUBRG order). Equal to `gx_view::chars::landwalk_variant::* << 5`.
+pub const LANDWALK_NONBASIC: u8 = 1 << 5;
+/// Legendary landwalk (`Supertype::Legendary`).
+pub const LANDWALK_LEGENDARY: u8 = 2 << 5;
+/// Snow landwalk (`Supertype::Snow`).
+pub const LANDWALK_SNOW: u8 = 3 << 5;
+/// Desertwalk (`Subtype("Desert")`).
+pub const LANDWALK_DESERT: u8 = 4 << 5;
+/// Snow forestwalk (`AllOf([Snow, Forest])`).
+pub const LANDWALK_SNOW_FOREST: u8 = 5 << 5;
+/// Snow swampwalk (`AllOf([Snow, Swamp])`).
+pub const LANDWALK_SNOW_SWAMP: u8 = 6 << 5;
+/// Artifact landwalk (`CardType::Artifact`).
+pub const LANDWALK_ARTIFACT: u8 = 7 << 5;
+
+pub(crate) fn landwalk(f: &Value) -> Result<Keyword, Refusal> {
+    use gx_ir::filter::{CardType, Supertype};
+    let refused = || "engine:landwalk variant".to_owned();
+    let parsed = filter(f).map_err(|_| refused())?;
+    let byte = match &parsed {
+        Filter::Subtype(s) => match BASICS.iter().position(|b| b == s) {
+            Some(i) => 1u8 << i,
+            None if s == "Desert" => LANDWALK_DESERT,
+            None => return Err(refused()),
+        },
+        Filter::Supertype(Supertype::Legendary) => LANDWALK_LEGENDARY,
+        Filter::Supertype(Supertype::Snow) => LANDWALK_SNOW,
+        Filter::Type(CardType::Artifact) => LANDWALK_ARTIFACT,
+        Filter::Not(inner) if matches!(inner.as_ref(), Filter::Supertype(Supertype::Basic)) => {
+            LANDWALK_NONBASIC
+        }
+        Filter::AllOf(xs) if xs.len() == 2 => {
+            let snow = xs.contains(&Filter::Supertype(Supertype::Snow));
+            let forest = xs
+                .iter()
+                .any(|x| matches!(x, Filter::Subtype(s) if s == "Forest"));
+            let swamp = xs
+                .iter()
+                .any(|x| matches!(x, Filter::Subtype(s) if s == "Swamp"));
+            if snow && forest {
+                LANDWALK_SNOW_FOREST
+            } else if snow && swamp {
+                LANDWALK_SNOW_SWAMP
+            } else {
+                return Err(refused());
+            }
+        }
+        _ => return Err(refused()),
+    };
+    Ok(Keyword::Landwalk(byte))
 }
 
 /// Card types of a host filter: one type, any of several, or any permanent.
