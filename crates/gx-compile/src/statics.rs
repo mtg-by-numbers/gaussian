@@ -375,6 +375,7 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
         IrScope::Objects(ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::Found(_)) => {
             return Err(atom("moved objects"));
         }
+        IrScope::Objects(ObjSet::Held) => return Err("engine:held set".into()),
         // A seat subject is not a layer scope: it compiles to a player rule
         // (`crate::player_rule`) or, under this path, refuses.
         IrScope::Players(_) => return Err("engine:player rule scope".to_owned()),

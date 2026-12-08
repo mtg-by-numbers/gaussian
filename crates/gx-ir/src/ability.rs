@@ -545,11 +545,12 @@ pub struct CounterBand {
 }
 
 /// A delayed triggered ability an effect creates as it resolves, lasting
-/// until end of turn (CR 603.7a, 603.7b: it has a stated duration, so it
-/// triggers each time its event occurs this turn unless `once`). Its source
-/// is the creating ability's source and its controller that ability's
-/// controller (CR 603.7d, 603.7e). Used only by
-/// [`Effect::DelayedTrigger`](crate::effect::Effect::DelayedTrigger).
+/// until end of turn unless `next` is set (CR 603.7a, 603.7b: it has a
+/// stated duration, so it triggers each time its event occurs this turn
+/// unless `once`, or waits for its event's next occurrence with no turn
+/// limit when `next` is set). Its source is the creating ability's source
+/// and its controller that ability's controller (CR 603.7d, 603.7e). Used
+/// only by [`Effect::DelayedTrigger`](crate::effect::Effect::DelayedTrigger).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DelayedTrigger {
     /// The event it waits for.
@@ -562,4 +563,13 @@ pub struct DelayedTrigger {
     pub subject: Option<u8>,
     /// It triggers only the first time its event occurs (CR 603.7b).
     pub once: bool,
+    /// The trigger has no turn limit and waits for its event's next
+    /// occurrence, as in "at the beginning of your next end step"
+    /// (CR 603.7a, 603.7b); `false` keeps the end-of-turn duration.
+    pub next: bool,
+    /// The creating body's set the trigger holds (`ObjSet::Moved(k)` or
+    /// `ObjSet::Created(k)`, CR 603.7c): the objects that effect `k` of the
+    /// creating resolution moved or made, kept for this trigger; `None`
+    /// holds nothing.
+    pub hold: Option<crate::filter::ObjSet>,
 }

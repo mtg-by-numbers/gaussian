@@ -22,6 +22,12 @@ use gx_prog::delayed;
 
 /// Compiles the creation of delayed trigger `d` into `t`.
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if d.next {
+        return Err("engine:delayed trigger next occurrence".into());
+    }
+    if d.hold.is_some() {
+        return Err("engine:held set".into());
+    }
     let part = crate::effects::next_part(t)?;
     if let Some(i) = d.subject {
         c.targets = c.targets.max(i + 1);

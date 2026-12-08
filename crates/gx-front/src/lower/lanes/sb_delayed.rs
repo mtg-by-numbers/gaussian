@@ -156,6 +156,8 @@ fn lower(a: &Value) -> Result<Effect, Refusal> {
                 body,
                 subject,
                 once,
+                next: false,
+                hold: None,
             })))
         }
         _ => Err(shape("delayed trigger ability")),

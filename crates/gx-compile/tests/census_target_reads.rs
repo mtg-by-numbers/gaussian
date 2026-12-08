@@ -165,7 +165,11 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
                 obj_set(a, seen);
             }
         }
-        ObjSet::EventGroup | ObjSet::Created(_) | ObjSet::Moved(_) | ObjSet::Found(_) => {}
+        ObjSet::EventGroup
+        | ObjSet::Created(_)
+        | ObjSet::Moved(_)
+        | ObjSet::Found(_)
+        | ObjSet::Held => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
     }

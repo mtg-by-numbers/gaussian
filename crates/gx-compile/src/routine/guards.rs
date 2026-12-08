@@ -308,6 +308,9 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
             event_group: true,
         });
     }
+    if matches!(s, ObjSet::Held) {
+        return Err("engine:held set".into());
+    }
     // CR 608.2c: a moved set is counted (`routine::this_way`), never an effect's
     // set or a filter's.
     if matches!(s, ObjSet::Moved(_) | ObjSet::MovedWhere(..)) {
