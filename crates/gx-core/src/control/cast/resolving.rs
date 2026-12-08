@@ -190,7 +190,9 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     seat: u8,
     copy: ObjRef,
 ) -> Result<(), StepError> {
-    if gx_state::store::resolve(cx.g.regions().slots, copy).is_none() {
+    if gx_state::store::resolve(cx.g.regions().slots, copy).is_none()
+        || gx_state::mutant::on("new-targets-skipped")
+    {
         return Ok(());
     }
     let prog = cx.env.derive.prog;

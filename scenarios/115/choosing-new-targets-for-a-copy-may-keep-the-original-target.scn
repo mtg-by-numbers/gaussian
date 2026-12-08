@@ -1,0 +1,43 @@
+# "Choose new targets" for an object lets the player leave each target as it
+# is (CR 115.7d). p1 casts a spell that costs a target player 3 life, then
+# copies it; the copy asks for its targets again and the original target is
+# among the offered, so p1 keeps it. Both the copy and the original hit p2.
+scenario choosing-new-targets-for-a-copy-may-keep-the-original-target
+cites 115.7d
+source cr-rule 115.7d
+seats 2
+format duel
+tag copy stack target choose
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 hand "Spark Jab" as @jab
+card p1 hand "Echo Rite" as @echo
+mana p1 {R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jab target p2
+p1 cast @echo target @jab
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+life p2 14
+zone @jab graveyard
