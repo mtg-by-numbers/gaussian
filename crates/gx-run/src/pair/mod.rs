@@ -82,6 +82,8 @@ struct Args {
     out: Option<PathBuf>,
     commit: String,
     lists: Option<PathBuf>,
+    /// `--decks A,B,C,D`: the four stems of `lists` to play, in seat order.
+    decks: Option<Vec<String>>,
     self_check: Option<String>,
     /// `--standins true`: stand in for a listed card that does not compile.
     standins: bool,
@@ -263,7 +265,7 @@ fn by_seat(rows: &[Row]) -> Vec<SeatRow> {
 
 fn table(a: &Args) -> Result<game::Tables, String> {
     match &a.lists {
-        Some(dir) => game::lists(Path::new(dir), a.standins),
+        Some(dir) => game::lists(Path::new(dir), a.decks.as_deref(), a.standins),
         None => game::fixed(),
     }
 }

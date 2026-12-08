@@ -7,7 +7,9 @@ arm = "search-tree-100-settle"
 champion = "search-tree-100"
 # the same leaf as a leaf_screen arm
 screen_arm = "played+settle"
+# the directory holds more than four lists: `decks` names the four played (`--decks`), seat 0 first
 lists = "crates/gx-bench/tests/m1"
+decks = ["001", "002", "004", "005"]
 standins = true
 cap = 8000
 # seeds, as first and last; each pair plays four games a seed, the candidate in every seat

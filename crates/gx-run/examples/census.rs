@@ -1,7 +1,7 @@
 //! The behaviour census of `pair --record` files (nets G2):
 //!
 //! ```sh
-//! census FILE... --commit SHA [--lists DIR [--standins true]] --out target/.../census.json
+//! census FILE... --commit SHA [--lists DIR [--decks A,B,C,D] [--standins true]] --out target/.../census.json
 //! census reduce CENSUS.json... [--diff ARM_A ARM_B] [--detail]
 //! ```
 //!
@@ -52,7 +52,7 @@ fn plain(argv: &[String], pairs: &[&str]) -> Vec<String> {
 }
 
 fn count(argv: &[String]) -> Result<String, String> {
-    let usage = "usage: census FILE... --commit SHA [--lists DIR [--standins true]] --out PATH";
+    let usage = "usage: census FILE... --commit SHA [--lists DIR [--decks A,B,C,D] [--standins true]] --out PATH";
     let commit = flag(argv, "--commit").ok_or("--commit SHA is required")?;
     let out = flag(argv, "--out").ok_or(usage)?;
     if !std::path::Path::new(out)
@@ -61,13 +61,20 @@ fn count(argv: &[String]) -> Result<String, String> {
     {
         return Err(format!("--out {out}: a result file lives under target/"));
     }
-    let files = plain(argv, &["--commit", "--out", "--lists", "--standins"]);
+    let files = plain(
+        argv,
+        &["--commit", "--out", "--lists", "--decks", "--standins"],
+    );
     if files.is_empty() {
         return Err(usage.to_owned());
     }
     let t = match flag(argv, "--lists") {
         Some(dir) => game::lists(
             dir.as_ref(),
+            flag(argv, "--decks")
+                .map(|d| game::parse_decks(d))
+                .transpose()?
+                .as_deref(),
             flag(argv, "--standins").is_some_and(|s| s == "true"),
         )?,
         None => game::fixed()?,

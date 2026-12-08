@@ -118,14 +118,25 @@ pub fn fixed() -> Result<Tables, String> {
     })
 }
 
-/// The four `.ids.tsv` deck lists under `dir`, sorted by file name and linked
-/// into one program the way `gx-bench`'s M1 verdict links them.
+/// The four `.ids.tsv` deck lists under `dir`, linked into one program the
+/// way `gx-bench`'s M1 verdict links them: with `decks`, the four named
+/// stems in that order (seat 0 first); without it, every list in `dir`,
+/// sorted by file name, which must be four.
 ///
 /// With `standins`, a card that does not compile is replaced by a stand-in
 /// from the pool before the link, as the `play` runner's `standins = true`
 /// does (`gx_bench::real_cmdr::standins`); a card with no stand-in is still a
 /// refusal. Without it the lists link as written or not at all.
-pub fn lists(dir: &Path, standins: bool) -> Result<Tables, String> {
+pub fn lists(dir: &Path, decks: Option<&[String]>, standins: bool) -> Result<Tables, String> {
+    let found = match decks {
+        Some(stems) => named(dir, stems)?,
+        None => every(dir)?,
+    };
+    link_found(found, standins)
+}
+
+/// Every `.ids.tsv` list under `dir`, sorted by file name; four of them.
+fn every(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     let mut found: Vec<(String, PathBuf)> = Vec::new();
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
@@ -141,11 +152,49 @@ pub fn lists(dir: &Path, standins: bool) -> Result<Tables, String> {
     found.sort();
     if found.len() != N {
         return Err(format!(
-            "{}: {N} `.ids.tsv` deck lists are needed, found {}",
+            "{}: {N} `.ids.tsv` deck lists are needed, found {}; name four with --decks",
             dir.display(),
             found.len()
         ));
     }
+    Ok(found)
+}
+
+/// The lists `decks` names under `dir`, in the order named.
+fn named(dir: &Path, stems: &[String]) -> Result<Vec<(String, PathBuf)>, String> {
+    if stems.len() != N {
+        return Err(format!(
+            "--decks: {N} deck stems are needed, found {}",
+            stems.len()
+        ));
+    }
+    let mut found: Vec<(String, PathBuf)> = Vec::with_capacity(N);
+    for stem in stems {
+        if found.iter().any(|(s, _)| s == stem) {
+            return Err(format!("--decks: {stem} is named twice"));
+        }
+        let path = dir.join(format!("{stem}.ids.tsv"));
+        if !path.is_file() {
+            return Err(format!("--decks: {} is not a file", path.display()));
+        }
+        found.push((stem.clone(), path));
+    }
+    Ok(found)
+}
+
+/// `--decks A,B,C,D`: four deck stems, in seat order.
+pub fn parse_decks(text: &str) -> Result<Vec<String>, String> {
+    let stems: Vec<String> = text.split(',').map(|s| s.trim().to_owned()).collect();
+    if stems.len() != N || stems.iter().any(String::is_empty) {
+        return Err(format!(
+            "--decks {text}: {N} comma-separated stems expected"
+        ));
+    }
+    Ok(stems)
+}
+
+/// One deck pass over `found` (stem, path), then the link.
+fn link_found(found: Vec<(String, PathBuf)>, standins: bool) -> Result<Tables, String> {
     let pool = Pool::load().map_err(|m| missing(&m))?;
     let stock = if standins {
         Some(Stock::load(&pool).map_err(|m| missing(&m))?)

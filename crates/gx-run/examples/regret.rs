@@ -1,7 +1,7 @@
 //! Regret over `pair --record` files (regret R1b):
 //!
 //! ```sh
-//! regret FILE... --commit SHA --out target/.../regret.json [--lists DIR [--standins true]]
+//! regret FILE... --commit SHA --out target/.../regret.json [--lists DIR [--decks A,B,C,D] [--standins true]]
 //!        [--judge playouts:64[:hbot]] [--playout-cap 6000] [--reference hbot|none]
 //!        [--propose ARM[,ARM...]] [--seats all|0,1,..] [--rotations all|0,..]
 //!        [--kinds all|priority,target,attack,block] [--every 12] [--max 12] [--salt 0]
@@ -44,16 +44,17 @@ use gx_run::judge::{Playouts, Search, Searcher, signals};
 use gx_run::pair::game::{self, N};
 use gx_run::pair::record;
 
-const USAGE: &str = "usage: regret FILE... --commit SHA --out PATH [--lists DIR [--standins true]] \
+const USAGE: &str = "usage: regret FILE... --commit SHA --out PATH [--lists DIR [--decks A,B,C,D] [--standins true]] \
      [--judge playouts:R[:POLICY]] [--playout-cap N] [--reference NAME|none] [--propose ARM,...] \
      [--seats all|I,...] [--rotations all|R,...] [--kinds all|K,...] [--every N] [--max N] \
      [--salt N] [--signals true]\n       regret reduce DOC... [--by all|kind|pick|best|key]";
 
 /// The flags that take a value.
-const FLAGS: [&str; 16] = [
+const FLAGS: [&str; 17] = [
     "--commit",
     "--out",
     "--lists",
+    "--decks",
     "--standins",
     "--judge",
     "--playout-cap",
@@ -136,6 +137,16 @@ fn select(argv: &[String]) -> Result<Select, String> {
     })
 }
 
+/// `--lists DIR [--decks A,B,C,D] [--standins true]`, else the fixed decks.
+fn tables(argv: &[String]) -> Result<game::Tables, String> {
+    let Some(dir) = flag(argv, "--lists") else {
+        return game::fixed();
+    };
+    let decks = flag(argv, "--decks").map(game::parse_decks).transpose()?;
+    let standins = flag(argv, "--standins") == Some("true");
+    game::lists(dir.as_ref(), decks.as_deref(), standins)
+}
+
 fn judge(argv: &[String]) -> Result<String, String> {
     let commit = flag(argv, "--commit").ok_or("--commit SHA is required")?;
     let out = flag(argv, "--out").ok_or(USAGE)?;
@@ -149,10 +160,7 @@ fn judge(argv: &[String]) -> Result<String, String> {
     if files.is_empty() {
         return Err(USAGE.to_owned());
     }
-    let t = match flag(argv, "--lists") {
-        Some(dir) => game::lists(dir.as_ref(), flag(argv, "--standins") == Some("true"))?,
-        None => game::fixed()?,
-    };
+    let t = tables(argv)?;
     let (worlds, policy) = judge_of(flag(argv, "--judge").unwrap_or("playouts:64"))?;
     let reference = match flag(argv, "--reference").unwrap_or("hbot") {
         "none" => None,

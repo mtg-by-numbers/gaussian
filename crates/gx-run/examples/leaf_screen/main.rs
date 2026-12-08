@@ -15,7 +15,7 @@
 //! ```sh
 //! leaf_screen --seeds 1..10 --arms plain,played,w1.0.3.1.2,played+settle --commit SHA
 //!             [--policy hbot] [--every 25] [--sib-every 12] [--sib-max 8] [--playouts 8]
-//!             [--playout-cap 6000] [--cap 20000] [--lists DIR] [--standins true] [--out PATH]
+//!             [--playout-cap 6000] [--cap 20000] [--lists DIR [--decks A,B,C,D]] [--standins true] [--out PATH]
 //!             [--signals true] [--playout-policy NAME] [--search ARM[,ARM...]]
 //! ```
 //!
@@ -86,7 +86,7 @@ const SETTLE_CAP: u32 = 256;
 const USAGE: &str = "\
 usage: leaf_screen --seeds A..B --arms ARM[,ARM...] --commit SHA
                    [--policy NAME] [--every N] [--sib-every N] [--sib-max N] [--playouts R]
-                   [--playout-cap N] [--cap N] [--lists DIR] [--standins true] [--out PATH]
+                   [--playout-cap N] [--cap N] [--lists DIR [--decks A,B,C,D]] [--standins true] [--out PATH]
                    [--signals true] [--playout-policy NAME] [--search ARM[,ARM...]]
 
   --arms      plain, played or w<life>.<hand>.<permanents>.<stats>.<commander>, each optionally +settle
@@ -144,6 +144,7 @@ struct Args {
     playout_cap: u64,
     cap: u64,
     lists: Option<PathBuf>,
+    decks: Option<Vec<String>>,
     standins: bool,
     signals: bool,
     out: Option<PathBuf>,
@@ -178,6 +179,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         playout_cap: 6000,
         cap: 20_000,
         lists: None,
+        decks: None,
         standins: false,
         signals: false,
         out: None,
@@ -212,6 +214,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--playout-cap" => a.playout_cap = count(flag, value)?,
             "--cap" => a.cap = count(flag, value)?,
             "--lists" => a.lists = Some(PathBuf::from(value)),
+            "--decks" => a.decks = Some(game::parse_decks(value)?),
             "--standins" => a.standins = value == "true",
             "--signals" => a.signals = value == "true",
             "--out" => a.out = Some(PathBuf::from(value)),
@@ -423,7 +426,7 @@ fn show(m: &Mean) -> String {
 
 fn run(a: &Args) -> Result<(), String> {
     let t = match &a.lists {
-        Some(dir) => game::lists(Path::new(dir), a.standins)?,
+        Some(dir) => game::lists(Path::new(dir), a.decks.as_deref(), a.standins)?,
         None => game::fixed()?,
     };
     let mut rows = String::new();

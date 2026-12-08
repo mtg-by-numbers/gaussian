@@ -7,3 +7,13 @@ gx_py_test(
     src = "test_core_seconds.py",
     data = ["core_seconds.py"],
 )
+
+gx_py_test(
+    name = "run_test",
+    src = "test_run.py",
+    data = [
+        "panel.py",
+        "run.py",
+        "stage.toml",
+    ],
+)

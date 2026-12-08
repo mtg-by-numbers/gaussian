@@ -7,11 +7,11 @@ use super::{Args, arm, seq, train};
 
 const USAGE: &str = "\
 usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
+            [--cap N] [--out PATH] [--lists DIR [--decks A,B,C,D]] [--standins true] [SETTINGS]
        pair --seats W,X,Y,Z --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR] [--standins true] [SETTINGS]
+            [--cap N] [--out PATH] [--lists DIR [--decks A,B,C,D]] [--standins true] [SETTINGS]
        pair --self-check NAME --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR]
+            [--cap N] [--out PATH] [--lists DIR [--decks A,B,C,D]]
        each form also takes [--defaults K=V;...] [--report qgap]
 
   --candidate NAME  the arm the scores are about
@@ -26,6 +26,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json,
                     with --seats target/pair/seats-<W>-<X>-<Y>-<Z>-<A>-<B>.json)
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
+  --decks A,B,C,D   with --lists: the four stems to play, in seat order (a DIR
+                    of more than four lists needs it)
   --standins true   with --lists: stand in for cards that do not compile
   --self-check NAME run NAME against itself and check the pairing
   --defaults K=V;.. keys every search arm reads before its own [K=V;...] block
@@ -147,6 +149,7 @@ struct RawFlags {
     out: Option<PathBuf>,
     commit: Option<String>,
     lists: Option<PathBuf>,
+    decks: Option<Vec<String>>,
     self_check: Option<String>,
     standins: bool,
     seats: Option<[String; N]>,
@@ -172,6 +175,7 @@ impl Default for RawFlags {
             out: None,
             commit: None,
             lists: None,
+            decks: None,
             self_check: None,
             standins: false,
             seats: None,
@@ -222,6 +226,7 @@ fn parse_flag_value(flag: &str, value: &String, raw: &mut RawFlags) -> Result<()
         "--out" => raw.out = Some(PathBuf::from(value)),
         "--defaults" => raw.defaults = Some(value.clone()),
         "--lists" => raw.lists = Some(PathBuf::from(value)),
+        "--decks" => raw.decks = Some(super::game::parse_decks(value)?),
         "--record" => raw.record = Some(PathBuf::from(value)),
         "--train-record" => raw.train = Some(PathBuf::from(value)),
         "--train-encoder" => raw.encoder = Some(value.clone()),
@@ -281,6 +286,9 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         raw.seats,
         raw.defaults.as_deref(),
     )?;
+    if raw.decks.is_some() && raw.lists.is_none() {
+        return Err("--decks names four lists of --lists DIR".to_owned());
+    }
     if raw.encoder.is_some() && raw.train.is_none() {
         return Err("--train-encoder names the encoder of --train-record DIR".to_owned());
     }
@@ -307,6 +315,7 @@ pub(super) fn parse(args: &[String]) -> Result<Args, String> {
         out: raw.out,
         commit,
         lists: raw.lists,
+        decks: raw.decks,
         self_check,
         standins: raw.standins,
         seq: if checking { None } else { read.delta },
