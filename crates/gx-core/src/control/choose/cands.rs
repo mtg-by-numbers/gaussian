@@ -1,0 +1,120 @@
+//! `gx-core::control::choose::cands`: which slots a `Choose` frame may still offer.
+//!
+//! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md). Split out of
+//! `choose.rs` (a pure move, #2739).
+
+use gx_state::event::EmitStore;
+use gx_state::zone::{self, status};
+
+use super::{SET, chosen, damage, flow, library, modal, name, object, option, pay, player, set};
+use super::{byte, kind, mixed, slots};
+use gx_view::chars;
+use gx_view::derive::View;
+
+/// Whether slot `i` is in the pick set of the frame at `at`.
+pub(super) fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
+    byte(g, at + SET + i / 8) & (1 << (i % 8)) != 0
+}
+
+/// Whether slot `i` is a candidate of `k` for `seat`: in its hand, or a
+/// permanent it controls that is phased in (CR 702.26b). The controller is
+/// layer 2's, from `chars` (`v`, pulled by the caller; D12, CR 613.1b).
+/// A `LIBRARY` choice has its own test ([`open`]): its
+/// candidate set is in the frame.
+fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -> bool {
+    if k > kind::YES_NO {
+        return family!(k, m => m::candidate(g, v, seat, i), false);
+    }
+    let r = g.regions();
+    let Some(s) = r.slots.get(i) else {
+        return false;
+    };
+    match k {
+        kind::HAND => s.zone == zone::hand(seat as usize),
+        kind::PERMANENT => {
+            s.zone == zone::battlefield(r.n)
+                && s.status & status::PHASED_OUT == 0
+                && chars::get(v, i).is_some_and(|e| e.controller() == seat)
+        }
+        _ => false,
+    }
+}
+
+/// A candidate not yet picked.
+pub(super) fn open<G: EmitStore>(
+    g: &mut G,
+    v: &View<'_>,
+    at: usize,
+    k: u8,
+    seat: u8,
+    i: usize,
+) -> bool {
+    candidate(g, v, k, seat, i) && !picked_slot(g, at, i)
+}
+
+/// Whether kind `k` keeps a second bitset, its candidates, marked when the
+/// choice is posed (`LIBRARY`, `OBJECT`, `SET`).
+pub(super) const fn framed(k: u8) -> bool {
+    k == kind::LIBRARY || k == kind::OBJECT || k == kind::SET
+}
+
+/// What a `Choose` frame of kind `k` keeps after its record: whether its picks
+/// are objects (not answers), and whether it has a candidate set. A seat blob's
+/// redaction (`gx_state::event::emit::choose_pick`) is pinned to this.
+pub fn pick_shape(k: u8) -> (bool, bool) {
+    (!answers(k), framed(k))
+}
+
+/// A marked candidate of kind `k` (`framed`) not yet picked: the frame's own
+/// candidate set. The per-slot loops choose between this and [`open`] once,
+/// before the loop, so the hand and permanent choices pay nothing for it.
+pub(super) fn open_marked<G: EmitStore>(
+    g: &mut G,
+    v: &View<'_>,
+    at: usize,
+    k: u8,
+    seat: u8,
+    i: usize,
+) -> bool {
+    let member = if k == kind::LIBRARY {
+        library::member(g, at, seat, i)
+    } else if k == kind::SET {
+        set::member(g, at, i)
+    } else {
+        object::member(g, v, at, seat, i)
+    };
+    member && !picked_slot(g, at, i)
+}
+
+/// [`open`] or [`open_marked`] by the kind, for a single slot.
+pub(super) fn open_one<G: EmitStore>(
+    g: &mut G,
+    v: &View<'_>,
+    at: usize,
+    k: u8,
+    seat: u8,
+    i: usize,
+) -> bool {
+    if framed(k) {
+        open_marked(g, v, at, k, seat, i)
+    } else {
+        open(g, v, at, k, seat, i)
+    }
+}
+
+/// Whether kind `k`'s picks are answers (yes or no, a seat, an index) rather
+/// than objects: `YES_NO`, or a family kind whose file says so.
+pub(super) fn answers(k: u8) -> bool {
+    k == kind::YES_NO || family!(k, m => m::ANSWERS, false)
+}
+
+/// Whether the seat has anything left to choose.
+pub(super) fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -> bool {
+    if answers(k) {
+        return true;
+    }
+    if framed(k) {
+        return (0..slots(g)).any(|i| open_marked(g, v, at, k, seat, i)) || mixed::seat_left(g, at);
+    }
+    (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
+}
