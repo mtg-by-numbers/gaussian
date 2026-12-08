@@ -7,7 +7,7 @@ use gx_simd::{Level, ShapeError};
 
 use crate::attn::model::Layers;
 use crate::attn::requant_i8;
-use crate::model::{EvalError, OBJ_CACHE_DIM, ObjCache};
+use crate::model::{EvalError, OBJ_CACHE_DIM, OBJ_CACHE_SCORES, ObjCache};
 
 pub(super) const MAX_OBJS: usize = ROWS_2.blocks[2].rows.max();
 
@@ -69,19 +69,30 @@ impl<'s> Stage1Bufs<'s> {
     }
 
     /// Runs Stage 1 object projections (`obj_in`, `k_proj`, `v_proj`), accelerated
-    /// by the bit-exact direct-mapped entity cache when `d_model == 32`.
+    /// by the bit-exact direct-mapped entity cache when `d_model == 32` and
+    /// `k_latents * n_heads <= OBJ_CACHE_SCORES`.
+    ///
+    /// Returns `Ok(true)` when the cache path populated `scores_hk` (transposed
+    /// as `(h * k + ki) * n_obj + i`) directly, or `Ok(false)` when the fallback
+    /// path populated `k_obj` instead.
     pub(super) fn encode(
         &mut self,
         level: Level,
         digest: u64,
         l: &Layers,
-        n_obj: usize,
-        acc: &mut [i32],
-    ) -> Result<(), EvalError> {
-        let d = l.cfg.d_model;
+        (n_obj, want_emb): (usize, bool),
+        (acc, scores_hk): (&mut [i32], &mut [i32]),
+    ) -> Result<bool, EvalError> {
+        let c = l.cfg;
+        let d = c.d_model;
+        let kh = c.k_latents * c.n_heads;
         let obj_len = n_obj * d;
-        let Some(cache) = self.obj_cache.as_deref_mut().filter(|_| d == OBJ_CACHE_DIM) else {
-            return project_objects(
+        let Some(cache) = self
+            .obj_cache
+            .as_deref_mut()
+            .filter(|_| d == OBJ_CACHE_DIM && kh <= OBJ_CACHE_SCORES)
+        else {
+            project_objects(
                 level,
                 l,
                 &self.objs_u7[..n_obj * OBJ3_DIM],
@@ -92,7 +103,8 @@ impl<'s> Stage1Bufs<'s> {
                     &mut self.k_obj[..obj_len],
                     &mut self.v_obj[..obj_len],
                 ),
-            );
+            )?;
+            return Ok(false);
         };
         cache.ensure_digest(digest);
 
@@ -102,21 +114,24 @@ impl<'s> Stage1Bufs<'s> {
         for i in 0..n_obj {
             let row = &self.objs_u7[i * OBJ3_DIM..(i + 1) * OBJ3_DIM];
             let dst = i * OBJ_CACHE_DIM..(i + 1) * OBJ_CACHE_DIM;
-            if let Some((slot, tag)) = cache.probe(
-                row,
-                &mut self.obj_emb[dst.clone()],
-                &mut self.k_obj[dst.clone()],
-                &mut self.v_obj[dst],
-            ) {
-                self.miss_rows[n_miss * OBJ3_DIM..(n_miss + 1) * OBJ3_DIM].copy_from_slice(row);
-                miss_idx[n_miss] = i as u16;
-                miss_slot[n_miss] = slot;
-                miss_tag[n_miss] = tag;
-                n_miss += 1;
+            let dst_emb = want_emb.then(|| &mut self.obj_emb[dst.clone()]);
+            match cache.probe(row, dst_emb, &mut self.v_obj[dst]) {
+                Ok(sc) => {
+                    for (hk, &s) in sc[..kh].iter().enumerate() {
+                        scores_hk[hk * n_obj + i] = s;
+                    }
+                }
+                Err((slot, tag)) => {
+                    self.miss_rows[n_miss * OBJ3_DIM..(n_miss + 1) * OBJ3_DIM].copy_from_slice(row);
+                    miss_idx[n_miss] = i as u16;
+                    miss_slot[n_miss] = slot;
+                    miss_tag[n_miss] = tag;
+                    n_miss += 1;
+                }
             }
         }
         if n_miss == 0 {
-            return Ok(());
+            return Ok(true);
         }
 
         let miss_len = n_miss * OBJ_CACHE_DIM;
@@ -136,25 +151,52 @@ impl<'s> Stage1Bufs<'s> {
             let i = usize::from(miss_idx[m]);
             let src = m * OBJ_CACHE_DIM..(m + 1) * OBJ_CACHE_DIM;
             let dst = i * OBJ_CACHE_DIM..(i + 1) * OBJ_CACHE_DIM;
-            let (emb, k, v) = (
+            let (emb, k_row, v) = (
                 &self.miss_emb[src.clone()],
                 &self.miss_k[src.clone()],
                 &self.miss_v[src],
             );
-            self.obj_emb[dst.clone()].copy_from_slice(emb);
-            self.k_obj[dst.clone()].copy_from_slice(k);
+            let sc = compute_qk_scores(l, k_row);
+            for (hk, &s) in sc[..kh].iter().enumerate() {
+                scores_hk[hk * n_obj + i] = s;
+            }
+            if want_emb {
+                self.obj_emb[dst.clone()].copy_from_slice(emb);
+            }
             self.v_obj[dst].copy_from_slice(v);
             cache.store(
                 miss_slot[m],
                 miss_tag[m],
                 &self.miss_rows[m * OBJ3_DIM..(m + 1) * OBJ3_DIM],
                 emb,
-                k,
+                &sc,
                 v,
             );
         }
-        Ok(())
+        Ok(true)
     }
+}
+
+/// Computes all `n_heads * k_latents` `Q · K^T` attention scores for one
+/// projected object key row `k_row` (`d_model` signed `i8` bytes stored as `u8`).
+#[inline]
+fn compute_qk_scores(l: &Layers, k_row: &[u8]) -> [i32; OBJ_CACHE_SCORES] {
+    let c = l.cfg;
+    let (k, d, heads, d_head) = (c.k_latents, c.d_model, c.n_heads, c.d_head());
+    let mut sc = [0i32; OBJ_CACHE_SCORES];
+    for h in 0..heads {
+        let off = h * d_head;
+        let k_slice = &k_row[off..off + d_head];
+        for ki in 0..k {
+            let q_slice = &l.latents[ki * d + off..ki * d + off + d_head];
+            let mut dot: i32 = 0;
+            for j in 0..d_head {
+                dot += i32::from(q_slice[j]) * i32::from(k_slice[j] as i8);
+            }
+            sc[h * k + ki] = dot;
+        }
+    }
+    sc
 }
 
 /// Runs `obj_in`, `k_proj` (+ signed requant), and `v_proj` over `n` rows.

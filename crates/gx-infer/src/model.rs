@@ -256,10 +256,14 @@ pub(crate) const OBJ_CACHE_CAP: usize = 1024;
 pub(crate) const OBJ_CACHE_KEY_LEN: usize = OBJ3_DIM;
 /// Model width (`d_model`) accelerated by [`ObjCache`].
 pub(crate) const OBJ_CACHE_DIM: usize = 32;
+/// Maximum `k_latents * n_heads` attention scores cached per object in [`ObjCache`].
+pub(crate) const OBJ_CACHE_SCORES: usize = 16;
 
-/// One direct-mapped Stage 1 entity cache entry (`obj_in + k_proj + v_proj`).
+/// One direct-mapped Stage 1 entity cache entry (`obj_in + Q·K^T + v_proj`).
 ///
-/// Stores the full 72-byte input row (`key`) for 100% collision-free bit-exactness.
+/// Stores the full 72-byte input row (`key`) for 100% collision-free bit-exactness,
+/// plus precomputed `Q · K^T` attention scores (a pure function of the row and
+/// model weights, invalidated on `digest` change).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ObjCacheEntry {
@@ -267,8 +271,8 @@ pub(crate) struct ObjCacheEntry {
     pub tag: u64,
     pub key: [u8; OBJ_CACHE_KEY_LEN],
     pub emb: [u8; OBJ_CACHE_DIM],
-    pub k: [u8; OBJ_CACHE_DIM],
     pub v: [u8; OBJ_CACHE_DIM],
+    pub scores: [i32; OBJ_CACHE_SCORES],
 }
 
 impl ObjCacheEntry {
@@ -276,8 +280,8 @@ impl ObjCacheEntry {
         tag: 0,
         key: [0; OBJ_CACHE_KEY_LEN],
         emb: [0; OBJ_CACHE_DIM],
-        k: [0; OBJ_CACHE_DIM],
         v: [0; OBJ_CACHE_DIM],
+        scores: [0; OBJ_CACHE_SCORES],
     };
 }
 
@@ -306,29 +310,30 @@ impl ObjCache {
         }
     }
 
-    /// Probes the cache for `row`. On hit, copies `(emb, k, v)` into the
-    /// destination slices and returns `None`; on miss, returns `Some((slot, tag))`.
+    /// Probes the cache for `row`. On hit, copies `v` (and `emb` when
+    /// `dst_emb` is `Some`) and returns `Ok(&entry.scores)`; on miss, returns
+    /// `Err((slot, tag))`.
     #[inline]
     pub(crate) fn probe(
         &mut self,
         row: &[u8],
-        dst_emb: &mut [u8],
-        dst_k: &mut [u8],
+        dst_emb: Option<&mut [u8]>,
         dst_v: &mut [u8],
-    ) -> Option<(u16, u64)> {
+    ) -> Result<&[i32; OBJ_CACHE_SCORES], (u16, u64)> {
         let h = hash_obj_row(row);
         let tag = h | 1;
         let slot = (h as usize) & (OBJ_CACHE_CAP - 1);
         let entry = &self.entries[slot];
         if entry.tag == tag && entry.key == row {
-            dst_emb.copy_from_slice(&entry.emb);
-            dst_k.copy_from_slice(&entry.k);
+            if let Some(emb) = dst_emb {
+                emb.copy_from_slice(&entry.emb);
+            }
             dst_v.copy_from_slice(&entry.v);
             self.hits += 1;
-            None
+            Ok(&self.entries[slot].scores)
         } else {
             self.misses += 1;
-            Some((slot as u16, tag))
+            Err((slot as u16, tag))
         }
     }
 
@@ -339,15 +344,15 @@ impl ObjCache {
         tag: u64,
         row: &[u8],
         emb: &[u8],
-        k: &[u8],
+        scores: &[i32; OBJ_CACHE_SCORES],
         v: &[u8],
     ) {
         let entry = &mut self.entries[usize::from(slot)];
         entry.tag = tag;
         entry.key.copy_from_slice(row);
         entry.emb.copy_from_slice(emb);
-        entry.k.copy_from_slice(k);
         entry.v.copy_from_slice(v);
+        entry.scores = *scores;
     }
 
     pub(crate) fn clear(&mut self, digest: Option<u64>) {
