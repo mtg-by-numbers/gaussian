@@ -223,6 +223,7 @@ pub mod link {
         PERMIT_TYPES,
         MODES_GAME,
         MODES_TURN,
+        ATTACKS_TURN,
         RIOT,
         REVEAL,
         UNLEASH,
