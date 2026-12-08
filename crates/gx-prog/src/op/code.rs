@@ -437,6 +437,7 @@ ops! {
     Drawn = 0x59 "DRAWN" Zone [Dst None None] reads [] chars [] emits [];
     CreateTokenCopyTapped = 0x5A "CREATE_TOKEN_COPY_TAPPED" Zone [Dst Obj Obj]
         reads [LKI CHARS_BASE] chars [CHARS_COPY] emits [ZoneMove];
+    ChangeTargets = 0x5B "CHANGE_TARGETS" Zone [Obj None None] reads [STACK] chars [] emits [];
 
     Tap = 0x60 "TAP" Status [Obj None None] reads [TAPPED] chars [] emits [Tap];
     Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];

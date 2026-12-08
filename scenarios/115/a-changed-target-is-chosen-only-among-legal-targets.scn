@@ -1,0 +1,52 @@
+# An effect that changes a spell's target lets the target become only another
+# object the spell could have targeted (CR 115.7a). p1's removal spell aims at
+# one of p2's creatures. In response p2 casts a spell that changes the target.
+# The decision p2 gets offers every creature the removal spell may target, p1's
+# included, and never the creature with shroud, which nothing can target. p2
+# picks p1's creature, and that creature is the one destroyed.
+scenario a-changed-target-is-chosen-only-among-legal-targets
+cites 115.7a
+source cr-rule 115.7a
+seats 2
+format duel
+tag target stack choose
+def "Dusk Edict" instant cost {B} target creature does "DESTROY r0; RET"
+def "Turn Aside" instant cost {U} target spell does "CHANGE_TARGETS r0; RET"
+def "Stone Ox" creature 2/4
+def "Mist Lynx" creature 2/2 keywords shroud
+
+[setup]
+card p1 hand "Dusk Edict" as @edict
+card p1 battlefield "Stone Ox" as @mine
+card p2 hand "Turn Aside" as @aside
+card p2 battlefield "Stone Ox" as @ox
+card p2 battlefield "Mist Lynx" as @lynx
+mana p1 {B}
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @edict target @ox
+p1 pass
+p2 cast @aside target @edict
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @ox
+offered choose @mine
+not-offered choose @lynx
+
+[actions]
+p2 choose target @mine
+p1 pass
+p2 pass
+
+[expect]
+zone @mine graveyard
+zone @ox battlefield
+zone @lynx battlefield

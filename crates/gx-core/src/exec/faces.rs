@@ -30,6 +30,10 @@ pub(crate) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
 /// slots fit `u16`).
 const COPY_HAS_TARGETS: u32 = 1 << 31;
 
+/// [`Exec::aux`] while `CHANGE_TARGETS` waits for the `Cast` frame that poses
+/// the new targets: the run comes back to the same op, which then goes on.
+const CHANGE_ASKED: u32 = 1 << 30;
+
 impl Exec<'_> {
     /// Runs one op of this module.
     pub(super) fn face_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -72,6 +76,7 @@ impl Exec<'_> {
                 self.create_token_copy::<J, L, G>(g, d, log, routine, ins, pc)
             }
             Opcode::CopyStackObject => self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc),
+            Opcode::ChangeTargets => self.change_targets(g, routine, ins, pc),
             Opcode::TurnFaceUp => {
                 let Some(si) = self
                     .val(routine, a, pc, op)?
@@ -164,7 +169,7 @@ impl Exec<'_> {
     /// `COPY_STACK_OBJECT dst, src, who` (CR 707.10): a copy of stack
     /// object `src` on top of the stack, controlled by seat `who`; `dst`
     /// holds it after. With a target, its controller may choose new
-    /// targets (707.10c; `CHANGE_TARGETS` is not built): [`ExecError::Cast`]
+    /// targets (707.10c): [`ExecError::Cast`]
     /// with `NEW_TARGETS` asks the `Resolve` frame for a `Cast` frame at
     /// 601.2c. If `CopyStack` suspends in a `Replace` frame, `aux` carries
     /// `(slot + 1)` and [`COPY_HAS_TARGETS`] into [`Self::restart_copy`];
@@ -231,6 +236,56 @@ impl Exec<'_> {
         self.flush::<J, L, G>(g, d, log, pc)?;
         self.aux = 0;
         self.finish_copy(g, a, o.slot, tgts, pc)
+    }
+
+    /// `CHANGE_TARGETS spell` (CR 115.7a): the resolving ability's controller
+    /// changes the targets of stack object `spell`. [`ExecError::Cast`] with
+    /// `NEW_TARGETS` asks the `Resolve` frame for the 601.2c target decisions
+    /// over the spell's own run, so only objects that meet its restrictions
+    /// are offered (a target left illegal is rolled back to the old one). A
+    /// spell that is gone, off the stack or has no target is left alone.
+    fn change_targets<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        self.need_flush(pc)?;
+        // Engine point (CR 115.7a): the effect changes nothing.
+        if gx_state::mutant::on("change-targets-ignored") {
+            return Ok(());
+        }
+        if self.aux == CHANGE_ASKED {
+            self.aux = 0;
+            return Ok(());
+        }
+        let v = self
+            .val(routine, ins.args[0], pc, op)?
+            .and_then(|v| live(g, v));
+        let Some(si) = v else {
+            return Ok(());
+        };
+        let r = g.regions();
+        let Some(s) = r.slots.get(si).filter(|s| s.zone == zone::stack(r.n)) else {
+            return Ok(());
+        };
+        if s.targets_at == 0 {
+            return Ok(());
+        }
+        let card = ObjRef {
+            slot: si as u16,
+            incarnation: s.incarnation,
+        };
+        self.aux = CHANGE_ASKED;
+        Err(ExecError::Cast {
+            pc,
+            card: card.to_u32(),
+            flags: super::cast_flag::NEW_TARGETS,
+            face: 0,
+            mode: 0,
+        })
     }
 
     /// Marks register `dst` dead (CR 101.3, 111.12, 609.3: an op that reads it
