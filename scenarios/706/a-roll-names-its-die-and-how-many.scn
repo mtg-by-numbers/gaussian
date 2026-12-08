@@ -1,0 +1,43 @@
+# A roll names the die it rolls and how many: "roll two d6" draws two natural
+# results each in 1..=6, "roll a d4" draws one in 1..=4 (CR 706.1, 706.1a: an
+# N-sided die is a dN). The tape fixes each natural result, so the life gained
+# is the sum of exactly the dice the effect named: 4 + 3, then a lone 2.
+scenario a-roll-names-its-die-and-how-many
+cites 706.1 706.1a
+source cr-rule 706.1
+seats 2
+format duel
+tag dice
+def "Pair of Dice" sorcery cost {R} does "ROLL r1, #6, ctx.controller; ROLL r2, #6, ctx.controller; ADD r3, r1, r2; GAIN_LIFE ctx.controller, r3; RET"
+def "Lone Die" sorcery cost {R} does "ROLL r1, #4, ctx.controller; GAIN_LIFE ctx.controller, r1; RET"
+
+[setup]
+card p1 hand "Pair of Dice" as @pair
+card p1 hand "Lone Die" as @lone
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+tape die 6 4
+tape die 6 3
+tape die 4 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pair
+p1 pass
+p2 pass
+
+[expect]
+life p1 27
+events Chance 2
+
+[actions]
+p1 cast @lone
+p1 pass
+p2 pass
+
+[expect]
+life p1 29
+events Chance 3
+tape-empty

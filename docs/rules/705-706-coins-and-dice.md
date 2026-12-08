@@ -37,8 +37,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 705.2 | Effects that care only about heads or tails | `gx-compile::routine` branch on the flip result | `compile` | follows |
 | 705.3 | An effect states a flip's result or its winner | `gx-core::replace` instead routine on `Chance` (coin) | `index` | follows |
 | 706 | Group title | none | `definition` | none |
-| 706.1 | The effect names the die and how many | `gx-core::exec` `ROLL` operands | `op` | follows |
-| 706.1a | "N-sided die" and "dN" | `gx-ir::value` die kind | `front` | follows |
+| 706.1 | The effect names the die and how many | `gx-core::exec` `ROLL` operands (`scenarios/706/a-roll-names-its-die-and-how-many.scn`, `DieResultMisread`) | `op` | follows |
+| 706.1a | "N-sided die" and "dN" | `gx-ir::value` die kind (same scenario, `DieResultMisread`) | `front` | follows |
 | 706.1b | An agreed alternate method is allowed | `gx-state::rng` the seeded stream is the method | `op` | follows |
 | 706.2 | The natural result and modified result | `gx-state::event` `Chance` (die) carries both | `event` | follows |
 | 706.2a | Optional modifiers and their costs | `gx-core::control::replace` optional entry with a cost | `decision` | unknown; gx not-impl: no optional die-result modifier entries with costs found |
