@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORKER = os.path.join(HERE, "worker.sh")
 # Throwaway boxes live under the checkout's untracked .spike/, never in a shared temp dir.
 SCRATCH = os.path.join(os.path.dirname(os.path.dirname(HERE)), ".spike", "runner-test")
-REAL = "bash cat sed awk grep df nproc stat head tail sort cut tr ls mkdir rm touch dirname basename id date env sleep wc tee uniq true chmod mv cp".split()
+REAL = "bash cat sed awk grep nproc head tail sort cut tr ls mkdir rm touch dirname basename id date env sleep wc tee uniq true chmod mv cp".split()
 
 LOG = 'echo "$(basename "$0") $*" >> "$FAKE/argv.log"\n'
 STUBS = {
@@ -24,6 +24,15 @@ STUBS = {
     "curl": 'echo "curl 8.5.0"',
     "cc": 'echo "cc (fake) 13.2.0"',
     "rustup": 'case "$1" in --version) echo "rustup 1.28.0";; toolchain) echo "1.98.0-x86_64-unknown-linux-gnu (default)";; esac',
+    # df and stat answer from the fixture, never from the host: a test that read the runner's real
+    # disk went red when the box had 17 GB free. $FAKE/df holds "work_gb tmp_gb tmp_total_gb".
+    "df": 'read w t tt < "$FAKE/df"\n'
+          'case "$*" in\n'
+          '*--output=avail*) echo Avail; echo "${w}G";;\n'
+          '*" /tmp") echo Header; echo "fake $((tt * 1048576)) 1 $((t * 1048576)) 1% /tmp";;\n'
+          '*) echo Header; echo "fake $((w * 1048576)) 1 $((w * 1048576)) 1% /";;\n'
+          'esac',
+    "stat": 'cat "$FAKE/tmpfs_type"',
     "valgrind": 'echo "valgrind-3.22.0"',
     "sudo": '[ ! -e "$FAKE/nosudo" ] || exit 1\nshift\nexec "$@"',
     "apt-get": 'case "$*" in *install*valgrind*) cp "$(dirname "$0")/.valgrind" "$(dirname "$0")/valgrind";; esac',
@@ -80,6 +89,8 @@ class Box(unittest.TestCase):
         shutil.copy(os.path.join(self.fb, "valgrind"), os.path.join(self.fb, ".valgrind"))
         write(os.path.join(self.root, "py"), "3.12\n")
         write(os.path.join(self.root, "linger"), "yes\n")
+        self.disk(200, 100, 100)
+        write(os.path.join(self.root, "tmpfs_type"), "ext4\n")
         write(os.path.join(self.root, "org"), "", 0o644)
         write(os.path.join(self.root, "gh"), GH)
         write(os.path.join(self.root, "ssh"), SSH)
@@ -100,6 +111,9 @@ class Box(unittest.TestCase):
     def worker(self, *args):
         p = subprocess.run(["bash", WORKER, *args], env=self.env, capture_output=True, text=True, timeout=60)
         return p.returncode, p.stdout + p.stderr
+
+    def disk(self, work_gb, tmp_gb, tmp_total_gb):
+        write(os.path.join(self.root, "df"), f"{work_gb} {tmp_gb} {tmp_total_gb}\n", 0o644)
 
     def no_valgrind(self):
         os.remove(os.path.join(self.fb, "valgrind"))
@@ -138,6 +152,22 @@ class Check(Box):
         self.assertEqual(rc, 0, out)
         self.assertNotIn("MISSING", out)
         self.assertIn("python3", out)
+
+    def test_disk_above_threshold_passes(self):
+        self.disk(200, 100, 100)
+        rc, out = self.worker("check", "local")
+        self.assertEqual(rc, 0, out)
+        self.assertRegex(out, r"disk work\s+200G free\s+.*ok")
+
+    def test_disk_below_threshold_fails_whatever_the_host_has(self):
+        self.disk(17, 100, 100)
+        rc, out = self.worker("check", "local")
+        self.assertEqual(rc, 1, out)
+        self.assertRegex(out, r"disk work\s+17G free.*MISSING")
+        self.disk(200, 0, 100)
+        rc, out = self.worker("check", "local")
+        self.assertEqual(rc, 1, out)
+        self.assertRegex(out, r"disk /tmp\s+0G free.*MISSING")
 
     def test_missing_tool_is_named_and_fails(self):
         self.no_valgrind()
