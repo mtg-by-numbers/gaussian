@@ -77,6 +77,7 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         _ => {
             return kw4::mechanic(name, x)
                 .or_else(|| unearth::mechanic(name, x))
+                .or_else(|| unleash::mechanic(name, x))
                 .or_else(|| bestow::mechanic(name, x))
                 .or_else(|| cumulative::mechanic(name, x));
         }
@@ -88,6 +89,7 @@ pub fn lowers(m: &str) -> bool {
     MECHANICS.contains(&m)
         || kw4::MECHANICS.contains(&m)
         || unearth::MECHANICS.contains(&m)
+        || unleash::MECHANICS.contains(&m)
         || bestow::MECHANICS.contains(&m)
         || cumulative::MECHANICS.contains(&m)
 }
@@ -283,3 +285,4 @@ pub mod bestow;
 pub mod bloodthirst;
 pub mod bushido;
 pub mod riot;
+pub mod unleash;

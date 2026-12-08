@@ -112,6 +112,12 @@ pub mod link {
     /// controller chose as it entered: 0 reveal a card from hand, 1 enter
     /// tapped. Asked only when a card can be revealed. An object-lifetime mark.
     pub const REVEAL: u16 = 0x7F66;
+    /// Id on an entering permanent with unleash holding the index its
+    /// controller chose as it entered: 0 the additional +1/+1 counter, 1 none
+    /// (CR 702.98a). Kept either way: it records that the permanent has the
+    /// restriction ("can't block as long as it has a +1/+1 counter"), which
+    /// `control::combat::block` reads. An object-lifetime mark (CR 400.7).
+    pub const UNLEASH: u16 = 0x7F67;
     /// Id on a card a discard exiled by its own madness (CR 702.35a): the
     /// batch's `LinkSet` of it pends the madness trigger
     /// (`trigger::madness`). An object-lifetime mark, so CR 400.7 ends it
@@ -162,6 +168,7 @@ pub mod link {
         (MODES_TURN, "MODES_TURN"),
         (RIOT, "RIOT"),
         (REVEAL, "REVEAL"),
+        (UNLEASH, "UNLEASH"),
         (MADNESS, "MADNESS"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (FORETOLD, "FORETOLD"),

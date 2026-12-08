@@ -60,7 +60,9 @@ pub(super) fn may_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     !has(cx, u, ch_flag::CANT_ATTACK) && !unless_restricts(cx, u, ch_flag::CANT_ATTACK, cache)
 }
 
-/// Whether creature `u`, which `seat` controls, may block (CR 509.1).
+/// Whether creature `u`, which `seat` controls, may block (CR 509.1): not with
+/// a "can't block" bit, nor while it has unleash and a +1/+1 counter
+/// (CR 702.98a).
 #[inline]
 pub(super) fn may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -69,7 +71,9 @@ pub(super) fn may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cache: &mut UnlessCache,
 ) -> bool {
     let _ = seat;
-    !has(cx, u, ch_flag::CANT_BLOCK) && !unless_restricts(cx, u, ch_flag::CANT_BLOCK, cache)
+    !has(cx, u, ch_flag::CANT_BLOCK)
+        && !unless_restricts(cx, u, ch_flag::CANT_BLOCK, cache)
+        && !crate::chosen::unleash_bars_block(cx.g, usize::from(u.obj.slot))
 }
 
 /// Whether a "can't ... unless" static on `u` restricts `bit` now (CR 508.1c,

@@ -1,0 +1,54 @@
+# CR 702.98a: "Unleash" means "You may have this permanent enter with an
+# additional +1/+1 counter on it." The real creature (Oracle id
+# 39d4373b-35b4-4ceb-b4d5-9ca474365eb0, a 5/3 with unleash) is cast twice. As
+# the first enters its controller takes the counter: a 6/4. As the second
+# enters they decline: a 5/3 with no counter.
+scenario a-real-unleash-creature-enters-with-a-counter-or-not
+cites 702.98a
+source cr-rule 702.98a
+seats 2
+format duel
+tag keyword counter oracle
+def "Unleash Horror" oracle 39d4373b-35b4-4ceb-b4d5-9ca474365eb0
+
+[setup]
+card p1 hand "Unleash Horror" as @first
+card p1 hand "Unleash Horror" as @second
+mana p1 {3}{B}{R}{3}{B}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+zone @first stack
+
+# Answer 0 is the additional +1/+1 counter.
+[actions]
+p1 choose 0
+
+[expect]
+zone @first battlefield
+stats @first 6 4
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+# Answer 1 declines it.
+[actions]
+p1 choose 1
+
+[expect]
+zone @second battlefield
+stats @second 5 3

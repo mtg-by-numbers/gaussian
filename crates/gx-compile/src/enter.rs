@@ -112,7 +112,7 @@ impl Rows {
             Some(Choose::CreatureType) => f |= flags::CHOOSE_TYPE,
             Some(Choose::Colour) => f |= flags::CHOOSE_COLOUR,
             Some(Choose::Word(_)) => f |= flags::CHOOSE_WORD,
-            Some(Choose::Riot) | None => {}
+            Some(Choose::Riot | Choose::Unleash) | None => {}
         }
         // A counted pair 0 is marked by `conds[1]` (`Entry::counted`).
         let mut conds = conds;
@@ -127,6 +127,7 @@ impl Rows {
             sizes: [None; 2],
             riot: self.choose == Some(Choose::Riot),
             reveal: self.reveal.unwrap_or(Cond::NONE),
+            unleash: self.choose == Some(Choose::Unleash),
             pair1_if: self.pair1_if.unwrap_or(Cond::NONE),
         }
     }

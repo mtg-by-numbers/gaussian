@@ -55,6 +55,14 @@ pub use crate::marks::link::REVEAL as REVEAL_LINK;
 /// The reveal-land answer that declines the reveal: it enters tapped.
 pub const REVEAL_DECLINE: u16 = 1;
 
+/// `LinkSet` link id on an entering permanent with unleash holding the index
+/// its controller chose (0 the +1/+1 counter, 1 none; CR 702.98a), from the
+/// engine mark registry.
+pub use crate::marks::link::UNLEASH as UNLEASH_LINK;
+
+/// The unleash answer that declines the counter (CR 702.98a).
+pub const UNLEASH_DECLINED: u16 = 1;
+
 /// The riot answer that gives haste instead of the counter (CR 702.136a).
 pub const RIOT_HASTE: u16 = 1;
 
@@ -165,6 +173,23 @@ pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> 
     let r = g.regions();
     let v = mark(r.links, r.links_free, obj, CHOSEN_WORD_LINK)?;
     u8::try_from(v).ok().filter(|&i| i < WORD_COUNT)
+}
+
+/// Whether the permanent in `slot` entered with unleash (CR 702.98a) and has a
+/// +1/+1 counter on it now: it can't block ("as long as it has a +1/+1
+/// counter", so the counter is read live, not what its controller chose).
+/// O(1) with no link row live.
+pub fn unleash_bars_block<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool {
+    let Some(obj) = obj_of(g, slot) else {
+        return false;
+    };
+    if gx_state::mutant::on("unleash-can-block") {
+        return false;
+    }
+    let r = g.regions();
+    mark(r.links, r.links_free, obj, UNLEASH_LINK).is_some_and(|v| v < MARK_NONE)
+        && (crate::exec::counters::counters_on(g, slot, gx_view::sba_cand::counter::PLUS_ONE) > 0
+            || gx_state::mutant::on("unleash-blocks-without-counter"))
 }
 
 /// The chapter number the Saga `obj` (an `ObjRef::to_u32`) chose as it entered
@@ -301,4 +326,5 @@ pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
         || rec.link == CHOSEN_WORD_LINK
         || rec.link == RIOT_LINK
         || rec.link == REVEAL_LINK
+        || rec.link == UNLEASH_LINK
 }

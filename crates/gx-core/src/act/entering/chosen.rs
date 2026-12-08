@@ -27,7 +27,7 @@ use gx_state::zone;
 
 use crate::chosen::{
     CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, MARK_PENDING,
-    REVEAL_LINK, RIOT_LINK,
+    REVEAL_LINK, RIOT_LINK, UNLEASH_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in flag order
@@ -68,6 +68,7 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | super::chapter::READ_AHEAD_LINK
             | RIOT_LINK
             | REVEAL_LINK
+            | UNLEASH_LINK
     )
     .then_some(ev.b as u16)
 }
@@ -89,6 +90,7 @@ pub(crate) fn ahead_pending(ev: &Event) -> bool {
 /// Whether mark `link` is asked before phase 1 runs (see [`ahead_pending`]).
 pub(crate) fn is_ahead(link: u16) -> bool {
     link == super::chapter::READ_AHEAD_LINK
+        || link == UNLEASH_LINK
         || (link == RIOT_LINK && !gx_state::mutant::on("riot-asked-after-replacements"))
 }
 

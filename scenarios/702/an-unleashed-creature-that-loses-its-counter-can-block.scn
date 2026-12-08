@@ -1,0 +1,43 @@
+# CR 702.98a: the block restriction lasts only "as long as it has a +1/+1
+# counter on it". The defending seat casts the real unleash creature (Oracle id
+# 39d4373b-35b4-4ceb-b4d5-9ca474365eb0) and takes the counter; the counter is
+# then removed, and the defending seat is given a block decision.
+scenario an-unleashed-creature-that-loses-its-counter-can-block
+cites 702.98a
+source cr-rule 702.98a
+seats 2
+format duel
+tag combat keyword counter oracle
+def "Riot Goblin" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Unleash Horror" oracle 39d4373b-35b4-4ceb-b4d5-9ca474365eb0
+
+[setup]
+card p1 battlefield "Riot Goblin" as @a
+card p2 hand "Unleash Horror" as @h
+mana p2 {3}{B}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @h
+p2 pass
+p1 pass
+p2 choose 0
+
+[expect]
+stats @h 6 4
+
+[actions]
+p2 op REMOVE_COUNTERS @h +1/+1 1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+stats @h 5 3
+decision p2 blockers blockers
