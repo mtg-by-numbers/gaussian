@@ -13,7 +13,7 @@
 # - third party (optional; quarantine box only): DIR is a checkout of its repository
 #   (cloned at THIRD_PARTY_REV when absent). The adapter sources
 #   (DIR_GAUSSIAN/tools/xengine/third-party/{xengine,canon_glue,canon_map,xe_ops,xe_files}.rs) and
-#   gaussian's crates/gx-oracle/src/{canon,trace}.rs (plus canon/*.rs) are copied in
+#   gaussian's crates/gx-oracle/src/{canon,trace}.rs (plus canon/*.rs and trace/*.rs) are copied in
 #   as an example of its bench crate and built with its own release profile;
 #   --third-party-lto adds a fat-LTO, one-codegen-unit second binary.
 #
@@ -143,7 +143,7 @@ build_third_party() {
 	local tp_src="$gx/tools/xengine/third-party"
 	local oracle_src="$gx/crates/gx-oracle/src"
 	local ex_dir="$tp/crates/$THIRD_PARTY_PKG/examples"
-	mkdir -p "$ex_dir/canon"
+	mkdir -p "$ex_dir/canon" "$ex_dir/trace"
 	local f
 	for f in xengine.rs canon_glue.rs xe_ops.rs; do
 		sed "s/third_party_engine/$THIRD_PARTY_CRATE/" "$tp_src/$f" >"$ex_dir/$f"
@@ -155,6 +155,7 @@ build_third_party() {
 	cp "$tp_src/canon_map.rs" "$tp_src/xe_files.rs" "$ex_dir/"
 	cp "$oracle_src/canon.rs" "$oracle_src/trace.rs" "$ex_dir/"
 	cp "$oracle_src"/canon/*.rs "$ex_dir/canon/"
+	cp "$oracle_src"/trace/*.rs "$ex_dir/trace/"
 	# Its cards crate overflows rustc's default stack in LLVM; a larger one is needed.
 	(cd "$tp" && CARGO_HOME="$tp.cargo-home" RUST_MIN_STACK=536870912 \
 		nice -n 19 cargo "+$RUST_TOOLCHAIN" build --release --locked -p "$THIRD_PARTY_PKG" --example xengine &&

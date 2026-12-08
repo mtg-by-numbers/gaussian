@@ -22,17 +22,18 @@ for v in THIRD_PARTY_URL THIRD_PARTY_PKG; do
 done
 # Stage the driver: THIRD_PARTY_EXAMPLES (a directory in the clone's bench crate where its examples live; an
 # assumption the quarantine run confirms) gets xengine.rs, canon_glue.rs, canon_map.rs, xe_ops.rs and xe_files.rs from here and
-# canon.rs, canon/ and trace.rs from the gaussian checkout GAUSSIAN_DIR, so both Rust engines compile one
+# canon.rs, canon/, trace.rs and trace/ from the gaussian checkout GAUSSIAN_DIR, so both Rust engines compile one
 # copy of the policy code. Unset: nothing is staged.
 stage_driver() {
   local here gdir dst
   here=$(dirname "$(readlink -f "$0")")
   gdir=$(readlink -m "${GAUSSIAN_DIR:?GAUSSIAN_DIR (the gaussian checkout) is needed to stage the driver}")
   dst="$CLONE/${THIRD_PARTY_EXAMPLES:?}"
-  mkdir -p "$dst/canon"
+  mkdir -p "$dst/canon" "$dst/trace"
   cp "$here/xengine.rs" "$here/canon_glue.rs" "$here/canon_map.rs" "$here/xe_ops.rs" "$here/xe_files.rs" "$dst/"
   cp "$gdir/crates/gx-oracle/src/canon.rs" "$gdir/crates/gx-oracle/src/trace.rs" "$dst/"
   cp "$gdir"/crates/gx-oracle/src/canon/*.rs "$dst/canon/"
+  cp "$gdir"/crates/gx-oracle/src/trace/*.rs "$dst/trace/"
   echo "staged the driver and the canonical policy code in $dst"
 }
 CLONE=$(readlink -m "${1:?clone dir}"); OUT=$(readlink -m "${2:?out dir}")
