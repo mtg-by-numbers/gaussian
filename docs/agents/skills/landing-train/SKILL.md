@@ -18,7 +18,7 @@ tools/orch/prep.sh NAME origin/main "Commit subject: what changed"
 nohup tools/orch/train.sh 'w-one:Subject one' 'w-two:Subject two' > "$ORCH_STATE/logs/train-N.log" 2>&1 &
 # The same, pipelined: item two is prepared while item one waits on CI.
 nohup tools/orch/trainp.sh 'w-one:Subject one' 'w-two:Subject two' > "$ORCH_STATE/logs/train-N.log" 2>&1 &
-# Wait for already-queued pull requests, rebasing any that fall behind.
+# Wait for open pull requests to be merged by the sweeper, rebasing any that fall behind.
 tools/orch/land.sh 412:w-one 413:w-two
 # Remove merged worktrees (and their build output and local branch): by name, or all of them.
 tools/orch/reap.sh --dry --sweep

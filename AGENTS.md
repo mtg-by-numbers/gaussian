@@ -75,7 +75,9 @@ There is no merge queue (off by owner decision, D29; do not propose it). A chang
 3. **The backstop on main**: every 2 hours (and by hand, `gh workflow run gate --ref main`) `gate.yml`
    runs all four groups, every crate's tests and every gated bench row, with no commit status; a red
    run (`gh run list --workflow gate --event schedule --branch main --limit 1`) is the orchestrator's
-   first priority. A push to main runs nothing.
+   first priority. A push to main runs no gate and posts no status; it starts only `pins.yml` (when the
+   diff touches the bench's inputs), `pages.yml` (the docs site), `autorebase.yml` and `image.yml` (when
+   `deploy/docker/**` changes).
 
 Every job has `timeout-minutes: 10` and ends with a `gate:` verdict line. A timeout is not a red test:
 it ends `gate: TIMEOUT <what>` and `retry.yml` re-runs it once; any other failure ends `gate: FAIL` and
