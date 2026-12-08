@@ -15,6 +15,8 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::status;
 use std::any::Any;
 
+// The generated registry gives this file a `#[path]`, so its child names its own path.
+#[path = "cr2_status/helpers.rs"]
 mod helpers;
 use helpers::{
     clamp_ring_level, copy_ce, grant_ascend_after, live_phased_out_ce, live_ring_bearers,

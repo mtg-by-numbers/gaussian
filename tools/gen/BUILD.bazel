@@ -6,4 +6,5 @@ exports_files([
     "events.py",
     "sources.py",
     "lanes.py",
+    "mutant_groups.py",
 ])
