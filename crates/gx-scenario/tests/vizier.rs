@@ -243,3 +243,33 @@ fn a_creature_type_word_answers_a_choice() {
         &["$elf.zone = B.graveyard", "$bear.zone = battlefield"],
     );
 }
+
+/// A creature whose enters trigger mills three, then lets its controller
+/// put a land card from among them into hand, else it gets a +1/+1 counter
+/// (the 118 scenario's).
+const MILLER: &str = "8d1a367a-542e-4b94-b466-c922c5fb717b";
+/// A land (the 118 scenario's).
+const SHORE: &str = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
+
+fn miller(answer: &str) -> (Code, String) {
+    run(
+        &format!(
+            "mana A = {{ green: 2 }};\ncard oracle \"{MILLER}\" as $elem {{ owner = A; zone = hand; }}\n\
+             zone A.library bottom_to_top {{ card oracle \"{BEAR}\" as $low; card oracle \"{SHORE}\" as $shore; }}"
+        ),
+        &format!("A cast $elem;\nA choose for $elem choice 0 = {answer};"),
+    )
+}
+
+#[test]
+fn a_list_answers_one_pick_list() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = miller("[$shore]");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$shore.zone = A.hand", "$low.zone = A.graveyard"]);
+    let (code, out) = miller("[]");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$shore.zone = A.graveyard"]);
+}

@@ -99,9 +99,9 @@ fn choices_combat_and_activations_read() {
     assert!(matches!(&c.actions[3], Act::Block { pairs, hold: true, .. } if pairs.len() == 1));
     assert_eq!(
         c.actions[4],
-        Act::Choose {
+        Act::ChooseList {
             by: 0,
-            value: Target::Object("a".into())
+            picks: vec![Target::Object("a".into())]
         }
     );
 }
@@ -129,6 +129,24 @@ fn number_and_word_answers_read() {
             Act::Choose {
                 by: 0,
                 value: Target::Player(1)
+            },
+        ]
+    );
+    let c = read(&case(
+        "",
+        "A choose for $x choice 0 = [];\nA choose for $x choice 0 = [$a, B];",
+    ))
+    .expect("reads");
+    assert_eq!(
+        c.actions,
+        [
+            Act::ChooseList {
+                by: 0,
+                picks: vec![]
+            },
+            Act::ChooseList {
+                by: 0,
+                picks: vec![Target::Object("a".into()), Target::Player(1)]
             },
         ]
     );

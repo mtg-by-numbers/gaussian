@@ -84,7 +84,8 @@ impl Reader<'_> {
                 _ => return Err(uns("action:block-form", s)),
             },
             Some("choose") => match rest {
-                // `choose for $anchor choice N = VALUE`: one object or player.
+                // `choose for $anchor choice N = VALUE`: an object or player,
+                // a list of them, a number or a word.
                 [
                     Tok::Word(f),
                     Tok::Alias(_),
@@ -93,9 +94,13 @@ impl Reader<'_> {
                     Tok::Sym("="),
                     v,
                 ] if f == "for" && c == "choice" => match v {
-                    Tok::Group('[', l) if l.len() == 1 => Act::Choose {
+                    Tok::Group('[', l) => Act::ChooseList {
                         by,
-                        value: self.target(l)?,
+                        picks: items(l)
+                            .into_iter()
+                            .map(|t| self.target(t))
+                            .collect::<Result<_, _>>()
+                            .map_err(|_| uns("action:choose-value", s))?,
                     },
                     Tok::Int(n) => Act::ChooseNumber { by, n: *n },
                     v => match (self.target(std::slice::from_ref(v)), v) {

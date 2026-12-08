@@ -85,6 +85,12 @@ pub enum Act {
         by: usize,
         value: Target,
     },
+    /// A list answer: one pick list (`CHOOSE_OBJS`), the objects or players
+    /// picked, none for an empty list.
+    ChooseList {
+        by: usize,
+        picks: Vec<Target>,
+    },
     /// A number answer: an announced value, a count, a number to name.
     ChooseNumber {
         by: usize,

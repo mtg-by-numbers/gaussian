@@ -13,6 +13,7 @@
 
 use super::{Driver, STEPS};
 use crate::dsl::{Arg, Verb};
+use crate::run::Engine;
 use crate::run::engine::Printed;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, Target};
@@ -80,6 +81,20 @@ impl Driver<'_> {
         }
     }
 
+    /// A list answer as one pick list: each pick, then `done` while the
+    /// same seat's choice is still open (an empty list is `done` alone).
+    fn choose_list(&mut self, by: usize, picks: &[Target]) -> Result<(), Refusal> {
+        for p in picks {
+            let v = self.target(p)?;
+            self.apply(by, Verb::Choose, vec![v])?;
+        }
+        let open = format!("p{} choose", by + 1);
+        if self.eng.open_decision().as_deref() == Some(open.as_str()) {
+            self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])?;
+        }
+        Ok(())
+    }
+
     pub(super) fn act(&mut self, a: &Act) -> Result<(), Refusal> {
         match a {
             Act::Pass(p) => self.apply(*p, Verb::Pass, Vec::new()),
@@ -95,6 +110,7 @@ impl Driver<'_> {
                 let v = self.target(value)?;
                 self.apply(*by, Verb::Choose, vec![v])
             }
+            Act::ChooseList { by, picks } => self.choose_list(*by, picks),
             Act::ChooseNumber { by, n } => self.apply(*by, Verb::Choose, vec![Arg::Int(*n)]),
             Act::ChooseWord { by, word } => {
                 self.apply(*by, Verb::Choose, vec![Arg::Word(answer_word(word))])
