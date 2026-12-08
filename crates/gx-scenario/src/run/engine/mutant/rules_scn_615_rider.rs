@@ -33,6 +33,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-prevention-rider-gains-life-equal-to-the-damage-prevented",
             "a-prevention-rider-reads-only-the-part-prevented",
+            "a-real-prevention-with-a-life-gain-rider-gains-what-it-prevented",
         ],
     ),
     (

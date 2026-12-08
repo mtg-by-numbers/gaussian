@@ -131,6 +131,9 @@ pub mod routine {
     /// clause's subtype id for [`filter::NON_SUBTYPE_CREATURE`], and unused
     /// otherwise (the row's `remaining` is the amount).
     pub const SHIELD: u8 = 8;
+    /// A [`SHIELD`] whose prevention carries the rider "you gain life equal to
+    /// the damage prevented this way" (CR 615.5).
+    pub const SHIELD_GAIN: u8 = 14;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -184,34 +187,45 @@ pub fn created(x: &CreatedShield, st: &Subtypes) -> Result<ReplDef, Refusal> {
     if matches!(&x.sources, Filter::SameObject(ObjRef::Target(_))) {
         return Ok(ReplDef {
             source: filter::SELF,
-            ..created_row(x.combat_only, 0)
+            ..created_row(x, 0)
         });
     }
-    let source = match &x.sources {
-        Filter::Any => 0,
-        Filter::AllOf(parts) => not_subtype(parts, st)?,
+    let (source, arg) = match &x.sources {
+        Filter::Any => (filter::ANY, 0),
+        // "Damage dealt by creatures" (CR 615.2).
+        Filter::Type(CardType::Creature) => (filter::CREATURE, 0),
+        Filter::AllOf(parts) => (filter::NON_SUBTYPE_CREATURE, not_subtype(parts, st)?),
         _ => return Err("engine:created shield sources".into()),
     };
     Ok(ReplDef {
-        source: if source == 0 {
+        source: if arg == 0 && source == filter::NON_SUBTYPE_CREATURE {
             filter::ANY
         } else {
-            filter::NON_SUBTYPE_CREATURE
+            source
         },
-        ..created_row(x.combat_only, source)
+        ..created_row(x, arg)
     })
 }
 
 /// The definition of a created damage shield with every source (`filter::ANY`);
-/// `arg` is the routine's 12-bit argument.
-fn created_row(combat_only: bool, arg: u16) -> ReplDef {
+/// `arg` is the routine's 12-bit argument. Its rider (CR 615.5) makes the
+/// routine `SHIELD_GAIN`: its controller gains life equal to what it prevents.
+fn created_row(x: &CreatedShield, arg: u16) -> ReplDef {
+    let combat_only = x.combat_only;
+    // Wrong compile (scenario mutant `PreventRiderDropped`): the rider is
+    // dropped, so the prevention gains nothing.
+    let form = if x.gain_prevented && !crate::toggle::on("prevent-rider-dropped") {
+        routine::SHIELD_GAIN
+    } else {
+        routine::SHIELD
+    };
     ReplDef {
         kind: kind::DAMAGE_DEALT,
         zq: 0,
         qualifier: if combat_only { qual::COMBAT } else { qual::ANY },
         class: class::OTHER,
         flags: flags::PREVENTION,
-        routine: routine::code(routine::SHIELD, arg),
+        routine: routine::code(form, arg),
         affected: filter::ANY,
         source: filter::ANY,
     }

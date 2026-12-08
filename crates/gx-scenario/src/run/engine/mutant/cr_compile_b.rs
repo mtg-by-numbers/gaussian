@@ -39,6 +39,10 @@ group! {
     /// A static "prevent `n` of that damage" drops its source clause, so
     /// damage from every source is prevented (wrong, CR 609.7, 615.10).
     PreventAmountSourceDropped,
+    /// A created prevention's rider "you gain life equal to the damage
+    /// prevented this way" is dropped, so the damage is prevented and nothing
+    /// is gained (wrong, CR 615.5).
+    PreventRiderDropped,
     /// "Unless its controller pays" asks the ability's controller instead
     /// of the named player, so the other player never pays (wrong, CR
     /// 118.12a).
@@ -147,6 +151,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::PreventAmountDropped,
     &["615.10"],
     &["a-real-static-prevention-of-one-applies-to-each-damage-event"],
+),
+(
+    M::PreventRiderDropped,
+    &["615.5"],
+    &["a-real-prevention-with-a-life-gain-rider-gains-what-it-prevented"],
 ),
 (
     M::PreventAmountSourceDropped,
@@ -258,6 +267,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::RegenerateSelfDropped, "gx-compile::routine::m1p_zonerepl"),
     (M::PreventAmountDropped, "gx-compile::routine::m1p_dmgrepl"),
     (M::PreventAmountSourceDropped, "gx-compile::routine::m1p_dmgrepl"),
+    (M::PreventRiderDropped, "gx-compile::replace"),
     (M::PayOtherPlayerIsYou, "gx-front::lower::pay"),
     (M::MayMoveEffectAlways, "gx-front::lower::lanes::m1_movetarget"),
     (M::ChosenColourIsWhite, "gx-compile::routine::choose_among"),
@@ -292,6 +302,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::RegenerateSelfDropped => "regenerate-self-dropped",
         M::PreventAmountDropped => "prevent-amount-dropped",
         M::PreventAmountSourceDropped => "prevent-amount-source-dropped",
+        M::PreventRiderDropped => "prevent-rider-dropped",
         M::PayOtherPlayerIsYou => "pay-other-player-is-you",
         M::MayMoveEffectAlways => "may-move-effect-always",
         M::ChosenColourIsWhite => "chosen-colour-is-white",

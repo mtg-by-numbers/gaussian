@@ -79,6 +79,7 @@ fn the_release_shield_lowers_to_a_created_shield() {
         Effect::CreateShield(Box::new(CreatedShield {
             sources: non_spiders(),
             combat_only: true,
+            gain_prevented: false,
         }))
     );
 }
@@ -232,4 +233,36 @@ fn the_token_count_is_the_creatures_attacking_you() {
         }))
     );
     let _ = PlayerSet::One(PlayerRef::You);
+}
+
+/// "Prevent all damage that would be dealt by creatures this turn. You gain
+/// life equal to the damage prevented this way." (CR 615.5): the body's
+/// `GainLife` of the prevented amount is the shield's rider.
+#[test]
+fn a_prevention_with_a_life_gain_rider_lowers_to_a_rider_shield() {
+    let gain = r#"{"kind":"Effect","args":{"operation":{"args":{"amount":{"args":0,"kind":"Performed"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":4294967295}}"#;
+    let event = damage(
+        r#"{"args":"Creature","kind":"CardType"}"#,
+        "Any",
+        "Any",
+        "Permanent",
+    );
+    let body = format!("{PREVENT},{gain}");
+    let got = ability::effect(&created(&event, &body, "EndOfTurn", "UntilExpired"))
+        .expect("the shield lowers");
+    assert_eq!(
+        got,
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: Filter::Type(CardType::Creature),
+            combat_only: false,
+            gain_prevented: true,
+        }))
+    );
+    // A rider that is not the prevented amount keeps today's refusal.
+    let other = gain.replace(
+        r#""args":0,"kind":"Performed""#,
+        r#""args":3,"kind":"Constant""#,
+    );
+    let body = format!("{PREVENT},{other}");
+    assert!(ability::effect(&created(&event, &body, "EndOfTurn", "UntilExpired")).is_err());
 }

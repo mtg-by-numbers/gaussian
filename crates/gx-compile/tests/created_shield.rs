@@ -25,6 +25,7 @@ fn shield(combat_only: bool) -> Effect {
             Filter::Not(Box::new(Filter::Subtype("Spider".to_owned()))),
         ]),
         combat_only,
+        gain_prevented: false,
     }))
 }
 
@@ -81,6 +82,7 @@ fn every_damage_and_every_source_is_the_plain_row() {
         &spell(vec![Effect::CreateShield(Box::new(CreatedShield {
             sources: Filter::Any,
             combat_only: false,
+            gain_prevented: false,
         }))]),
         &Subtypes::default(),
     )
@@ -143,6 +145,7 @@ fn targeted(sources: Filter) -> Card {
     let mut card = spell(vec![Effect::CreateShield(Box::new(CreatedShield {
         sources,
         combat_only: true,
+        gain_prevented: false,
     }))]);
     if let Some(Ability::Spell(b)) = card.abilities.first_mut() {
         b.targets = vec![creature_target()];
