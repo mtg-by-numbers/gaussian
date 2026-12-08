@@ -1,7 +1,7 @@
 //! `gx-scenario::run::engine::mutant::rules_scn_107_115b`: engine points for
 //! the CR 107 to 115 rules slice (undetermined number is 0, snow mana symbol,
 //! permanent losing all permanent types, zero-target optional spell, modal
-//! spell retargeting keeping mode). Each variant is a one-line wrong branch
+//! spell retargeting keeping mode, a copy's new targets). Each variant is a one-line wrong branch
 //! behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name
 //! on for each engine call (docs/hld/16-scenarios.md, "Engine points").
 //! Compiled in a debug build only.
@@ -23,6 +23,9 @@ group! {
     /// Choosing new targets for a copy of a modal spell jumps back to mode
     /// announcement instead of keeping the copied mode (CR 115.8 broken).
     NewTargetsAsksMode,
+    /// A copy's controller is never asked for new targets: the copy keeps the
+    /// copied ones with no choice posed (CR 115.7d broken).
+    NewTargetsSkipped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -32,6 +35,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TypelessPermanentLeaves, "typeless-permanent-leaves"),
     (M::ZeroTargetsNotAllowed, "zero-targets-not-allowed"),
     (M::NewTargetsAsksMode, "new-targets-asks-mode"),
+    (M::NewTargetsSkipped, "new-targets-skipped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -65,6 +69,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["115.8"],
         &["a-modal-spell-targets-only-its-chosen-mode-and-retargeting-keeps-it"],
     ),
+    (
+        M::NewTargetsSkipped,
+        &["115.7d"],
+        &["choosing-new-targets-for-a-copy-may-keep-the-original-target"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -74,4 +83,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TypelessPermanentLeaves, "gx-view::sba_cand"),
     (M::ZeroTargetsNotAllowed, "gx-core::control::cast::candidates"),
     (M::NewTargetsAsksMode, "gx-core::control::cast::resolving"),
+    (M::NewTargetsSkipped, "gx-core::control::cast::resolving"),
 ];
