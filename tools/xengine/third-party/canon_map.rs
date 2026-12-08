@@ -255,6 +255,23 @@ pub fn block_recs(blocker: u16, owner: Option<u8>, attackers: &[(u16, Option<u8>
     v
 }
 
+/// How many of `n` looked-at cards an `ARRANGE` may send away (to the bottom or the graveyard), from the
+/// bounds the engine gives each end: `(top_min, top_max)` for the library top and `(away_min, away_max)` for
+/// the other end, either max `u32::MAX` for "the rest". `None` when no split satisfies both.
+pub fn away_bounds(n: usize, top: (u32, u32), away: (u32, u32)) -> Option<(usize, usize)> {
+    let cap = |v: u32| (v as usize).min(n);
+    let lo = (away.0 as usize).max(n - cap(top.1));
+    let hi = cap(away.1).min(n.checked_sub(top.0 as usize)?);
+    (lo <= hi).then_some((lo, hi))
+}
+
+/// Which destinations the card with `rest` cards still to ask after it may take, when `away` cards already
+/// leave and `lo..=hi` of them must leave in all: `(top, leave)`. A destination the bounds force is the only
+/// one true, and is then elided (grain rule 3; gaussian's `canon_arrange.rs` asks the same).
+pub fn arrange_destinations(away: usize, rest: usize, lo: usize, hi: usize) -> (bool, bool) {
+    (away + rest >= lo, away < hi)
+}
+
 /// The canonical `ACTIVATE` ordinal of the ability at printed `index`: the number of activated, non-mana
 /// abilities printed before it. `kinds` is one entry per printed ability, `true` for one the contract lists
 /// as an option. `None` when the ability at `index` is not one (a static, triggered or mana ability), or
@@ -574,6 +591,7 @@ pub fn decision_kind(asking: u8) -> u8 {
         act::BLOCK | act::NO_BLOCK => kind::BLOCK,
         act::TARGET | act::MODE | act::NUMBER | act::YES | act::NO | act::PICK | act::DONE => kind::CHOOSE,
         act::ORDER => kind::ORDER,
+        act::TOP | act::BOTTOM | act::GRAVEYARD | act::NEXT_ON_TOP => kind::ARRANGE,
         _ => kind::PRIORITY,
     }
 }

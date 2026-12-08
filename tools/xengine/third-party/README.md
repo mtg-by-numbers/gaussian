@@ -64,9 +64,10 @@ is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_fla
 source ref and its owner seat — and every other decision carries `0`, an attack declaration included.
 
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
-keep every hand), blocks, modes, colors, numbers, yes/no, triggers' order, searches, discards, replacement
-choices, and the `S` sync-point lines (no projection yet). `canon-random` therefore randomises only priority,
-payment steps, attackers and targets.
+keep every hand), modes, colors, numbers, yes/no, triggers' order, a distribution of looked-at cards other than
+a scry's or surveil's, replacement choices, and the `S` sync-point lines (no projection yet). Blocks are the
+pick list, a choice of cards (a discard, a search, a sacrifice) is one `PICK` per card, and a scry or surveil
+is an `ARRANGE`; `canon-random` randomises those, priority, payment steps, attackers and targets.
 
 ### Assumptions the quarantine run must confirm
 
