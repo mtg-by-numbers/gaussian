@@ -46,7 +46,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 706.3 | Results tables | `gx-compile::routine` branch on the final result | `compile` | partial: results tables only |
 | 706.3a | Striations and their ranges | `gx-compile::routine` range table (`scenarios/706/a-die-roll-result-is-read-by-a-results-table.scn`, `DieResultMisread`) | `compile` | partial; gx follows (1 scn) |
 | 706.3b | The roll, its modifiers and the table are one ability | `gx-compile::routine` one routine | `compile` | partial |
-| 706.3c | "Roll again" uses the same kind and number of dice | `gx-compile::routine` loop back to `ROLL` | `compile` | partial |
+| 706.3c | "Roll again" uses the same kind and number of dice | `gx-compile::routine` loop back to `ROLL` (`scenarios/706/a-roll-again-rolls-the-same-die-again.scn`, `RollAgainIgnored`) | `compile` | partial; gx follows (1 scn) |
 | 706.4 | Rolls with no results table | `gx-compile::routine` result register read by the routine | `compile` | follows |
 | 706.5 | Celebr-8000: two dice with an added effect on a match | `gx-compile::routine` card-specific branch | `compile` | unknown; gx not-impl: no two-dice match effect |
 | 706.6 | An ignored roll never happened | `gx-core::control::replace` instead routine drops `Chance` (die) | `frame` | partial: drops results |
