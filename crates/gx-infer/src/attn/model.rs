@@ -322,13 +322,24 @@ impl Attn {
                     c.attn_shift,
                     &mut w.weights[..n_obj],
                 ))?;
-                for j in 0..d_head {
-                    let mut sum: i64 = 0;
-                    let col = off + j;
-                    for n in 0..n_obj {
-                        sum += i64::from(w.weights[n]) * i64::from(w.s1.v_obj[n * d + col]);
+                // Row-major i32 accumulation over `v_obj` (contiguous reads,
+                // skips zero-weight objects; `sum(weights) == 65_536` and
+                // `v_obj: u8` so `sum <= 16.7M < 2^24`, bit-exact with i64).
+                let acc_h = &mut w.acc[..d_head];
+                acc_h.fill(0);
+                for n in 0..n_obj {
+                    let wn = w.weights[n];
+                    if wn == 0 {
+                        continue;
                     }
-                    w.attn_out[ki * d + col] = ((sum + 32_768) >> 16).clamp(0, 127) as u8;
+                    let v_row = &w.s1.v_obj[n * d + off..n * d + off + d_head];
+                    for (a, &v) in acc_h.iter_mut().zip(v_row) {
+                        *a += wn * i32::from(v);
+                    }
+                }
+                let dst = &mut w.attn_out[ki * d + off..ki * d + off + d_head];
+                for (o, &s) in dst.iter_mut().zip(acc_h.iter()) {
+                    *o = ((s + 32_768) >> 16).clamp(0, 127) as u8;
                 }
             }
         }

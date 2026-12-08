@@ -517,8 +517,8 @@ impl Board {
     /// [`SeatView::objects`].
     pub(super) fn combat(v: &SeatView<'_>, _p: &Pending<'_>) -> Board {
         let mut b = Board::EMPTY;
-        for o in v.objects() {
-            if o.place != Place::Battlefield || o.types & CREATURE == 0 {
+        for o in v.objects().take_while(|o| o.place == Place::Battlefield) {
+            if o.types & CREATURE == 0 {
                 continue;
             }
             b.push_creature(&o);
@@ -606,12 +606,11 @@ impl Board {
         if b.n_ord == 0 {
             return b;
         }
-        for (pos, o) in v.objects().enumerate() {
-            let pos = pos as u16;
-            for (i, &want) in at.iter().take(b.n_ord).enumerate() {
-                if want == pos {
-                    b.ord[i] = worth(v, p, &o);
-                }
+        for (i, &want) in at.iter().take(b.n_ord).enumerate() {
+            if want != u16::MAX
+                && let Some(o) = v.object_at(want)
+            {
+                b.ord[i] = worth(v, p, &o);
             }
         }
         b

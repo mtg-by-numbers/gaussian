@@ -72,6 +72,7 @@ impl SeatView<'_> {
     /// The object in `slot`, listed at position `at`. `reveal` is the
     /// [`super::FullView`]'s one difference: the object counts as known to
     /// the viewer whatever `seat_view::sees` says.
+    #[inline]
     pub(super) fn object(
         &self,
         at: u16,
