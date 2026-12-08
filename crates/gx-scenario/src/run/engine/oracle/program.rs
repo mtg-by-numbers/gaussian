@@ -142,6 +142,17 @@ impl Program for OracleBook {
         }
     }
 
+    fn repl_routine(&self, routine: u16) -> Option<ReplDef> {
+        let def = self.book.repl_routine(routine)?;
+        if self.mutation == Mutation::BodyDefIgnored
+            || (self.mutation == Mutation::PreventionIgnored
+                && def.flags & gx_view::repl_index::flags::PREVENTION != 0)
+        {
+            return None;
+        }
+        Some(def)
+    }
+
     fwd! {
         fn subtypes(&self, card: u16, face: u8) -> Subtypes;
         fn subtype_types(&self, id: u16) -> u16;
@@ -256,7 +267,6 @@ impl Program for OracleBook {
         fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef];
         fn repl_token(&self, card: u16, rider: u16) -> u16;
         fn has_repl_routines(&self) -> bool;
-        fn repl_routine(&self, routine: u16) -> Option<ReplDef>;
         fn has_sagas(&self) -> bool;
         fn saga_subtype(&self) -> u16;
         fn final_chapter(&self, card: u16, face: u8) -> u8;
