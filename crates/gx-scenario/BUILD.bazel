@@ -26,6 +26,7 @@ rust_library(
         "//crates/gx-bench:gx_bench",
         "//crates/gx-compile:gx_compile",
         "//crates/gx-front:gx_front",
+        "//crates/gx-oracle:gx_oracle",
     ],
     visibility = ["//visibility:public"],
 )

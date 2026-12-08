@@ -199,6 +199,7 @@ dependencies = [
  "gx-compile",
  "gx-core",
  "gx-front",
+ "gx-oracle",
  "gx-prog",
  "gx-state",
  "gx-view",
