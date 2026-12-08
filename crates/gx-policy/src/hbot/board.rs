@@ -169,21 +169,40 @@ impl Board {
         overflow: false,
     };
 
+    /// Resets the scalar headers and table lengths in-place without zeroing the
+    /// fixed-size backing arrays (each table is read only up to its `n_*` length;
+    /// `target` clears `own` and `trigger` clears `ord`).
+    fn reset(&mut self) {
+        self.pool = [0; 5];
+        self.producible = 0;
+        self.reserve = 0;
+        self.foreign_spell = false;
+        self.n_hand = 0;
+        self.n_cast = 0;
+        self.n_prod = 0;
+        self.n_src = 0;
+        self.n_own = 0;
+        self.n_cre = 0;
+        self.dmg = 0;
+        self.n_ord = 0;
+        self.overflow = false;
+    }
+
     /// The priority fill: the seat's pool and producible mana, its hand cards' printed facts,
     /// the mana reserve, the known cards a cast may be offered from, the
     /// battlefield permanents that produce mana, the stack's foreign-spell
     /// census, and the battlefield permanents that print an activated ability,
     /// with the creature census rules A1 and A7 read, in one pass over
     /// [`SeatView::objects`].
-    pub(super) fn priority(v: &SeatView<'_>, p: &Pending<'_>) -> Board {
-        let mut b = Board::EMPTY;
+    pub(super) fn priority(&mut self, v: &SeatView<'_>, p: &Pending<'_>) {
+        self.reset();
         let f = v.seat_facts(0);
-        for (cell, &n) in b.pool.iter_mut().zip(f.mana.iter()) {
+        for (cell, &n) in self.pool.iter_mut().zip(f.mana.iter()) {
             *cell = n;
         }
         // The pool, in every type including colourless and any type past the
         // six cells: generic mana pays any generic cost (CR 107.4b).
-        b.producible = f
+        self.producible = f
             .mana
             .iter()
             .fold(f.mana_other, |a, &n| a.saturating_add(n));
@@ -193,13 +212,13 @@ impl Board {
                     let Some(ff) = v.facts_of(&o, p) else {
                         continue;
                     };
-                    b.note_reserve(ff);
-                    b.note_cast(&o, ff);
-                    if b.n_hand >= HAND_CARDS {
-                        b.overflow = true;
+                    self.note_reserve(ff);
+                    self.note_cast(&o, ff);
+                    if self.n_hand >= HAND_CARDS {
+                        self.overflow = true;
                         continue;
                     }
-                    b.hand[b.n_hand] = Card {
+                    self.hand[self.n_hand] = Card {
                         at: o.at,
                         mv: ff.mv,
                         pips: ff.pips,
@@ -207,26 +226,26 @@ impl Board {
                         produces: ff.produces & produce::COLOURS,
                         any_mana: ff.produces_any,
                     };
-                    b.n_hand += 1;
+                    self.n_hand += 1;
                 }
                 Place::Command if o.known && o.owner == 0 => {
                     let Some(ff) = v.facts_of(&o, p) else {
                         continue;
                     };
-                    b.note_reserve(ff);
-                    b.note_cast(&o, ff);
+                    self.note_reserve(ff);
+                    self.note_cast(&o, ff);
                 }
                 Place::Graveyard if o.known && o.zone_seat == Some(0) => {
                     if let Some(ff) = v.facts_of(&o, p) {
-                        b.note_cast(&o, ff);
+                        self.note_cast(&o, ff);
                     }
                 }
                 Place::Exile if o.known && o.owner == 0 => {
                     if let Some(ff) = v.facts_of(&o, p) {
-                        b.note_cast(&o, ff);
+                        self.note_cast(&o, ff);
                     }
                 }
-                Place::Battlefield => b.note_battlefield(v, p, &o),
+                Place::Battlefield => self.note_battlefield(v, p, &o),
                 Place::Stack => {
                     // CR 405.1: an object on the stack another seat controls.
                     // A spell is a card; an ability is a stack object with no
@@ -235,7 +254,7 @@ impl Board {
                     // (CR 708.2), which its public status says.
                     let spell = o.card != 0 || o.status & status::FACE_DOWN != 0;
                     if spell && o.controller != 0 {
-                        b.foreign_spell = true;
+                        self.foreign_spell = true;
                     }
                 }
                 _ => {}
@@ -244,13 +263,12 @@ impl Board {
         // A1: an attachment's bearer is a creature of the seat's when its
         // position is one of the seat's own creatures. Read after the pass,
         // because the bearer may be listed before or after the attachment.
-        for i in 0..b.n_src {
-            let Some(at) = b.src[i].attached else {
+        for i in 0..self.n_src {
+            let Some(at) = self.src[i].attached else {
                 continue;
             };
-            b.src[i].bearer_own = b.own_cre[..b.n_own].contains(&at);
+            self.src[i].bearer_own = self.own_cre[..self.n_own].contains(&at);
         }
-        b
     }
 
     /// Keeps what the priority fill reads of one battlefield permanent `o`:
@@ -349,15 +367,14 @@ impl Board {
 
     /// The combat fill: battlefield creatures only, in one pass over
     /// [`SeatView::objects`].
-    pub(super) fn combat(v: &SeatView<'_>, _p: &Pending<'_>) -> Board {
-        let mut b = Board::EMPTY;
+    pub(super) fn combat(&mut self, v: &SeatView<'_>, _p: &Pending<'_>) {
+        self.reset();
         for o in v.objects().take_while(|o| o.place == Place::Battlefield) {
             if o.types & CREATURE == 0 {
                 continue;
             }
-            b.push_creature(&o);
+            self.push_creature(&o);
         }
-        b
     }
 
     /// The source listed at `at`, if the fill kept it.
@@ -396,32 +413,32 @@ impl Board {
     /// [`SeatView::objects`]. The stack is read for its printed amount only:
     /// an ability object carries no card, so its amount is 0 (`None` from
     /// [`SeatView::facts_of`]) and the plain ranking runs.
-    pub(super) fn target(v: &SeatView<'_>, p: &Pending<'_>) -> Board {
-        let mut b = Board::EMPTY;
+    pub(super) fn target(&mut self, v: &SeatView<'_>, p: &Pending<'_>) {
+        self.reset();
+        self.own.fill(0);
         for o in v.objects() {
             if o.controller == 0 {
-                b.mark_own(o.at);
+                self.mark_own(o.at);
             }
             match o.place {
-                Place::Battlefield if o.types & CREATURE != 0 => b.push_creature(&o),
+                Place::Battlefield if o.types & CREATURE != 0 => self.push_creature(&o),
                 Place::Stack => {
                     if let Some(f) = v.facts_of(&o, p) {
-                        b.dmg = b.dmg.max(i32::from(f.face_damage));
+                        self.dmg = self.dmg.max(i32::from(f.face_damage));
                     }
                 }
                 _ => {}
             }
         }
-        b
     }
 
     /// The trigger-order fill (CR 603.3b): the worth of each listed `ORDER`
     /// code's source, by option index, in one pass over
     /// [`SeatView::objects`].
-    pub(super) fn trigger(v: &SeatView<'_>, p: &Pending<'_>) -> Board {
-        let mut b = Board::EMPTY;
+    pub(super) fn trigger(&mut self, v: &SeatView<'_>, p: &Pending<'_>) {
+        self.reset();
         let Ok(opts) = v.options(p) else {
-            return b;
+            return;
         };
         let mut at = [u16::MAX; TRIGGERS];
         for (i, a) in opts.iter().enumerate() {
@@ -429,25 +446,25 @@ impl Board {
                 continue;
             }
             if i >= TRIGGERS {
-                b.overflow = true;
-                return b;
+                self.overflow = true;
+                return;
             }
             if let Named::Object(pos) = a.subject {
                 at[i] = pos;
             }
-            b.n_ord = i + 1;
+            self.n_ord = i + 1;
         }
-        if b.n_ord == 0 {
-            return b;
+        if self.n_ord == 0 {
+            return;
         }
-        for (i, &want) in at.iter().take(b.n_ord).enumerate() {
+        self.ord[..self.n_ord].fill(0);
+        for (i, &want) in at.iter().take(self.n_ord).enumerate() {
             if want != u16::MAX
                 && let Some(o) = v.object_at(want)
             {
-                b.ord[i] = worth(v, p, &o);
+                self.ord[i] = worth(v, p, &o);
             }
         }
-        b
     }
 
     /// Mark the listed position `at` as the deciding seat's own.
