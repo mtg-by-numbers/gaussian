@@ -77,3 +77,20 @@ fn a_step_trigger_that_adds_mana_compiles_as_an_ordinary_trigger() {
     assert_eq!(t.adds, vec![(4, 2)], "two green: WUBRG index 4");
     assert!(t.words.is_empty(), "no filter words in the routine");
 }
+
+/// "At the beginning of each of your main phases" (CR 505.1): the one printed
+/// ability is two trigger rows, one on each main phase's step and no other
+/// (not upkeep, draw, combat or the end step), with the same routine.
+#[test]
+fn each_main_phase_compiles_to_a_row_on_each_main_step() {
+    let card_json = CARD.replace("FirstMainPhaseBegins", "MainPhaseBegins");
+    let card = lower::lower(&face_rec(&card_json)).expect("the trigger lowers");
+    let row = layout::compile(&card, &Subtypes::default()).expect("the trigger compiles");
+    let ons: Vec<On> = row.triggers.iter().map(|t| t.on).collect();
+    assert_eq!(ons, vec![On::Step(3), On::Step(9)], "precombat, postcombat");
+    assert_eq!(
+        format!("{:?}", row.triggers[0].ops),
+        format!("{:?}", row.triggers[1].ops),
+        "one body"
+    );
+}

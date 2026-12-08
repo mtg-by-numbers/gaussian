@@ -126,6 +126,8 @@ pub const LOWERED: &[&str] = &[
     "TurnPoint::CombatBegins",
     "TurnPoint::SecondMainPhaseBegins",
     "TurnPoint::PostcombatMainPhaseBegins",
+    // "Each of your main phases" (CR 505.1), `anyof`: both main phases.
+    "TurnPoint::MainPhaseBegins",
     "TurnPoint::EndStepBegins",
     "ObjectEvent::Attacks",
     "ObjectEvent::Blocks",

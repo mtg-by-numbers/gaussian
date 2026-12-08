@@ -17,7 +17,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/2";
+pub const VERSION: &str = "anyof/3";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -35,8 +35,38 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     let [(k, alts)] = x.get("event")?.obj()? else {
         return None;
     };
+    if k == "Turn" {
+        return main_phases(alts).map(|alts| split(x, &alts));
+    }
     let alts = alts.arr().filter(|v| k == "AnyOf" && !v.is_empty())?;
     Some(split(x, alts))
+}
+
+/// "At the beginning of each of your main phases" (CR 505.1, 603.2): the turn
+/// event `t` at `MainPhaseBegins` as two alternatives, the precombat and the
+/// postcombat main phase (`None` for any other turn point). The steps are
+/// different classes, so the split is disjoint (CR 603.2c).
+fn main_phases(t: &Value) -> Option<Vec<Value>> {
+    let Value::Obj(members) = t else {
+        return None;
+    };
+    if t.get("point")?.str() != Some("MainPhaseBegins") {
+        return None;
+    }
+    let with = |point: &str| {
+        let m = members
+            .iter()
+            .map(|(k, v)| match k.as_str() {
+                "point" => (k.clone(), Value::Str(point.into())),
+                _ => (k.clone(), v.clone()),
+            })
+            .collect();
+        Value::Obj(vec![("Turn".into(), Value::Obj(m))])
+    };
+    Some(vec![
+        with("FirstMainPhaseBegins"),
+        with("SecondMainPhaseBegins"),
+    ])
 }
 
 /// One ability per alternative of `alts`, each lowered with the printed
