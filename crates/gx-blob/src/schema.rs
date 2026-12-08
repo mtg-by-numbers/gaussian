@@ -424,4 +424,4 @@ macro_rules! store_layouts {
     )+};
 }
 
-store_layouts!(n4, n8);
+store_layouts!(n2, n4, n8);

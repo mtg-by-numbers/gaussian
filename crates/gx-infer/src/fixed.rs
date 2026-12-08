@@ -49,13 +49,14 @@ pub const EXP2: [u32; 256] = {
 
 /// The weight of a logit `q` steps under the largest: `EXP2` at the
 /// fraction, shifted down by whole doublings (0 past 16).
+///
+/// Branchless: `EXP2[j] <= 65_536 = 1 << 16`, so clamping the shift count to
+/// `31` zeroes every entry once `t >> 8 >= 17`.
 #[inline]
 fn weight_u32(q: i64, shift: u8) -> u32 {
-    let t = (q << 8) >> shift;
-    if t >= (17 << 8) {
-        return 0;
-    }
-    EXP2[(t & 255) as usize] >> (t >> 8)
+    let t = ((q as u64) << 8) >> shift;
+    let whole = (t >> 8).min(31) as u32;
+    EXP2[(t & 255) as usize] >> whole
 }
 
 #[inline]
@@ -63,26 +64,29 @@ fn weight(q: i64, shift: u8) -> i64 {
     i64::from(weight_u32(q, shift))
 }
 
-/// Breaks ties inside the single split bucket when `1 < rem < bucket_count`.
-#[inline(never)]
-fn finish_split_bucket<const N: usize>(
-    rems: &[u32],
+const HIST_BITS: u32 = 7;
+const HIST_LEN: usize = 1 << HIST_BITS;
+
+/// Selects the top `rem` indices inside `b_split` when remainders in that
+/// bucket are not all equal, using a stack buffer sized to `K >= b_count`.
+fn select_split<const K: usize>(
+    tail: &[i32],
+    first_i: usize,
     out: &mut [i32],
-    sh: u32,
-    b_split: u32,
-    total_m1: u64,
+    lo: i32,
+    hi: i32,
     rem: usize,
+    b_count: usize,
 ) {
-    let mut keys = [0u64; N];
+    let mut keys = [0u64; K];
     let mut k = 0usize;
-    for (i, &r) in rems.iter().enumerate() {
-        if r > 0 {
-            let b = r >> sh;
-            if b > b_split {
-                out[i] += 1;
-            } else if b == b_split {
-                keys[k] = ((total_m1 - u64::from(r)) << 16) | (i as u64);
-                k += 1;
+    for (off, &r) in tail.iter().enumerate() {
+        if r >= lo && r < hi {
+            let i = first_i + off;
+            keys[k] = (u64::from((i32::MAX - r) as u32) << 16) | (i as u64);
+            k += 1;
+            if k == b_count {
+                break;
             }
         }
     }
@@ -93,15 +97,60 @@ fn finish_split_bucket<const N: usize>(
     out[(*nth & 0xFFFF) as usize] += 1;
 }
 
+/// Breaks ties inside the single split bucket when `1 < rem < b_count - 1`.
+#[inline(never)]
+fn finish_split_bucket(
+    rems: &[i32],
+    out: &mut [i32],
+    lo: i32,
+    hi: i32,
+    rem: usize,
+    b_count: usize,
+) {
+    let mut first_r = 0i32;
+    let mut first_i = 0usize;
+    let mut all_same = true;
+    for (i, &r) in rems.iter().enumerate() {
+        out[i] += i32::from(r >= hi);
+        if r >= lo && r < hi {
+            if first_r == 0 {
+                first_r = r;
+                first_i = i;
+            } else if r != first_r {
+                all_same = false;
+            }
+        }
+    }
+    if all_same {
+        // Identical remainders break ties to the lowest index, which is the
+        // natural scan order.
+        let mut left = rem;
+        for (i, &r) in rems.iter().enumerate().skip(first_i) {
+            if r == first_r {
+                out[i] += 1;
+                left -= 1;
+                if left == 0 {
+                    break;
+                }
+            }
+        }
+        return;
+    }
+    match b_count {
+        0..=16 => select_split::<16>(&rems[first_i..], first_i, out, lo, hi, rem, b_count),
+        17..=64 => select_split::<64>(&rems[first_i..], first_i, out, lo, hi, rem, b_count),
+        _ => select_split::<512>(&rems[first_i..], first_i, out, lo, hi, rem, b_count),
+    }
+}
+
 /// Distributes the remaining `need` units across the largest remainders using
-/// the 64-bucket histogram `hist`.
-#[inline(always)]
-fn distribute_remainders<const N: usize>(
-    rems: &[u32],
-    hist: &[u16; 64],
+/// the 128-bucket histogram `hist`.
+#[inline]
+fn distribute_remainders(
+    rems: &[i32],
+    hist: &[u16; HIST_LEN],
     out: &mut [i32],
     sh: u32,
-    total_m1: u64,
     need: usize,
 ) {
     // `sum_{r > 0} r == need * total` with each `r < total` implies `n_pos > need`,
@@ -109,7 +158,7 @@ fn distribute_remainders<const N: usize>(
     let mut above = 0usize;
     let mut b_split = 0u32;
     let mut b_count = 0usize;
-    for b in (0..64).rev() {
+    for b in (0..HIST_LEN).rev() {
         let c = usize::from(hist[b]);
         if above + c >= need {
             b_split = b as u32;
@@ -119,41 +168,50 @@ fn distribute_remainders<const N: usize>(
         above += c;
     }
     let rem = need - above;
+    let lo = ((b_split << sh) as i32).max(1);
     if rem == b_count {
-        for (i, &r) in rems.iter().enumerate() {
-            if r > 0 && (r >> sh) >= b_split {
-                out[i] += 1;
-            }
+        for (o, &r) in out.iter_mut().zip(rems) {
+            *o += i32::from(r >= lo);
         }
         return;
     }
+    let hi = ((b_split + 1) << sh) as i32;
     if rem == 1 {
-        let mut best_key = u64::MAX;
+        let mut best_r = 0i32;
+        let mut best_i = 0usize;
         for (i, &r) in rems.iter().enumerate() {
-            if r > 0 {
-                let b = r >> sh;
-                if b > b_split {
-                    out[i] += 1;
-                } else if b == b_split {
-                    let key = ((total_m1 - u64::from(r)) << 16) | (i as u64);
-                    if key < best_key {
-                        best_key = key;
-                    }
-                }
+            out[i] += i32::from(r >= hi);
+            if r >= lo && r < hi && r > best_r {
+                best_r = r;
+                best_i = i;
             }
         }
-        out[(best_key & 0xFFFF) as usize] += 1;
+        out[best_i] += 1;
         return;
     }
-    finish_split_bucket::<N>(rems, out, sh, b_split, total_m1, rem);
+    if rem == b_count - 1 {
+        // Only the single smallest remainder (highest index on ties) in
+        // `b_split` misses out; give +1 to every `r >= lo` then subtract it.
+        let mut worst_r = i32::MAX;
+        let mut worst_i = 0usize;
+        for (i, &r) in rems.iter().enumerate() {
+            out[i] += i32::from(r >= lo);
+            if r >= lo && r < hi && r <= worst_r {
+                worst_r = r;
+                worst_i = i;
+            }
+        }
+        out[worst_i] -= 1;
+        return;
+    }
+    finish_split_bucket(rems, out, lo, hi, rem, b_count);
 }
 
-/// Fast stack-allocated path for `x.len() <= N`: computes weights directly into
-/// `out`, uses a single Q63 reciprocal multiplication per call instead of
-/// `2 * n` divisions, and partitions positive remainders with a 64-bucket
-/// radix histogram so only the single split bucket (if any) needs selection.
-#[inline]
-fn softmax_stack<const N: usize>(x: &[i32], max: i32, shift: u8, out: &mut [i32]) {
+/// Fast path for `1 <= x.len() <= 512` using caller-supplied `rems` scratch
+/// (length `>= x.len()`): computes weights directly into `out`, uses a single
+/// 64-bit Q47 reciprocal multiplication per call (no `u128`, branchless loop),
+/// and partitions positive remainders with a 128-bucket radix histogram.
+fn softmax_core(x: &[i32], max: i32, shift: u8, out: &mut [i32], rems: &mut [i32]) {
     let n = x.len();
     let mut total = 0u64;
     for (dst, &v) in out[..n].iter_mut().zip(x) {
@@ -162,39 +220,62 @@ fn softmax_stack<const N: usize>(x: &[i32], max: i32, shift: u8, out: &mut [i32]
         total += u64::from(w);
     }
     let pot = POT as u64;
-    // `total` is in `65_536 ..= 512 * 65_536`, `num <= 2^32`, so a Q63
-    // reciprocal gives `q` within 1 of exact `num / total`.
-    let inv = (1u64 << 63) / total;
-    let total_m1 = total - 1;
+    // `total` is in `65_536 ..= 512 * 65_536`, `w <= 65_536`, so
+    // `inv = floor(2^47 / total) <= 2^31`, `w * inv <= 2^47` fits in `u64`,
+    // and `(w * inv) >> 31` is within 1 of exact `(w << 16) / total`.
+    let inv = (1u64 << 47) / total;
     // `total >= 65_536`, so `bits = 64 - leading_zeros` is in `17..=26` and
-    // `sh = bits - 6` maps every `r < total` into `0..64`.
-    let sh = (64 - total.leading_zeros()) - 6;
-    let mut hist = [0u16; 64];
-    let mut rems = [0u32; N];
+    // `sh = bits - HIST_BITS` maps every `r < total` into `0..HIST_LEN`.
+    let sh = (64 - total.leading_zeros()) - HIST_BITS;
+    let mut hist = [0u16; HIST_LEN];
     let mut given = 0u64;
+    let rems = &mut rems[..n];
     for i in 0..n {
         let w = out[i] as u64;
-        if w == 0 {
-            continue;
-        }
-        let num = w * pot;
-        let mut q = ((u128::from(num) * u128::from(inv)) >> 63) as u64;
+        let num = w << 16;
+        let mut q = (w * inv) >> 31;
         let mut r = num - q * total;
-        if r >= total {
-            q += 1;
-            r -= total;
-        }
+        let over = u64::from(r >= total);
+        q += over;
+        r -= over * total;
         out[i] = q as i32;
         given += q;
-        if r > 0 {
-            rems[i] = r as u32;
-            hist[(r >> sh) as usize] += 1;
-        }
+        rems[i] = r as i32;
+        hist[(r >> sh) as usize] += u16::from(r != 0);
     }
     let need = (pot - given) as usize;
     if need > 0 {
-        distribute_remainders::<N>(&rems[..n], &hist, out, sh, total_m1, need);
+        distribute_remainders(rems, &hist, &mut out[..n], sh, need);
     }
+}
+
+/// Like [`softmax_q16`], reusing caller-provided `rems` scratch (`len >= x.len()`)
+/// when `x.len() <= 512` to avoid stack zero-initialization on hot call sites.
+pub(crate) fn softmax_q16_with_scratch(
+    x: &[i32],
+    shift: u8,
+    out: &mut [i32],
+    rems: &mut [i32],
+) -> Result<(), ShapeError> {
+    if shift > 24 {
+        return Err(ShapeError::Shift(shift));
+    }
+    if out.len() != x.len() {
+        return Err(ShapeError::Len {
+            what: "out",
+            want: x.len(),
+            got: out.len(),
+        });
+    }
+    let Some(&max) = x.iter().max() else {
+        return Ok(());
+    };
+    if x.len() <= 512 && rems.len() >= x.len() {
+        softmax_core(x, max, shift, out, rems);
+        return Ok(());
+    }
+    softmax_q16_large(x, max, shift, out);
+    Ok(())
 }
 
 /// Shares of [`POT`] in proportion to `2^((x[i] - max) / 2^shift)`: each the
@@ -217,23 +298,34 @@ pub fn softmax_q16(x: &[i32], shift: u8, out: &mut [i32]) -> Result<(), ShapeErr
     };
     match x.len() {
         0..=64 => {
-            softmax_stack::<64>(x, max, shift, out);
+            let mut rems = [0i32; 64];
+            softmax_core(x, max, shift, out, &mut rems);
             return Ok(());
         }
         65..=128 => {
-            softmax_stack::<128>(x, max, shift, out);
+            let mut rems = [0i32; 128];
+            softmax_core(x, max, shift, out, &mut rems);
             return Ok(());
         }
         129..=256 => {
-            softmax_stack::<256>(x, max, shift, out);
+            let mut rems = [0i32; 256];
+            softmax_core(x, max, shift, out, &mut rems);
             return Ok(());
         }
         257..=512 => {
-            softmax_stack::<512>(x, max, shift, out);
+            let mut rems = [0i32; 512];
+            softmax_core(x, max, shift, out, &mut rems);
             return Ok(());
         }
         _ => {}
     }
+    softmax_q16_large(x, max, shift, out);
+    Ok(())
+}
+
+/// Allocation-free fallback for `x.len() > 512`.
+#[inline(never)]
+fn softmax_q16_large(x: &[i32], max: i32, shift: u8, out: &mut [i32]) {
     let w = |v: i32| weight(i64::from(max) - i64::from(v), shift);
     let total: i64 = x.iter().map(|&v| w(v)).sum();
     let pot = i64::from(POT);
@@ -244,7 +336,7 @@ pub fn softmax_q16(x: &[i32], shift: u8, out: &mut [i32]) -> Result<(), ShapeErr
     }
     let need = (pot - given) as usize;
     if need == 0 {
-        return Ok(());
+        return;
     }
     // No allocation: binary search for the largest threshold `lo` in `0..total`
     // with at least `need` remainders `>= lo`.
@@ -275,7 +367,6 @@ pub fn softmax_q16(x: &[i32], shift: u8, out: &mut [i32]) -> Result<(), ShapeErr
             ties -= 1;
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -345,14 +436,43 @@ mod tests {
                 x.push(v);
             }
             let mut got = vec![0i32; n];
+            let mut got_scratch = vec![0i32; n];
+            let mut dirty_rems = vec![0x5555_5555i32; n];
             let mut want = vec![0i32; n];
             softmax_q16(&x, 16, &mut got).unwrap();
+            softmax_q16_with_scratch(&x, 16, &mut got_scratch, &mut dirty_rems).unwrap();
             reference_softmax_q16(&x, 16, &mut want);
             assert_eq!(got, want, "mismatch at n={n}");
+            assert_eq!(got_scratch, want, "scratch mismatch at n={n}");
             assert_eq!(
                 got.iter().map(|&v| i64::from(v)).sum::<i64>(),
                 i64::from(POT)
             );
+        }
+        // Stress all tie-break and split-bucket shapes across shifts and sizes,
+        // including heavy tie clusters (all_same), near-full buckets (rem == b_count - 1),
+        // and distinct clusters (select_split).
+        for &(n, shift) in &[(7usize, 0u8), (33, 8), (129, 12), (197, 12), (256, 16)] {
+            for mode in 0..4u32 {
+                let mut s = 0x517c_c1b7_2722_0a95u64 ^ ((n as u64) << 8) ^ u64::from(mode);
+                let mut x = Vec::with_capacity(n);
+                for i in 0..n {
+                    s = s.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    let v = match mode {
+                        0 => ((s >> 56) as i32) & 3,         // heavy ties
+                        1 => (i as i32) & 7,                 // periodic ties
+                        2 => ((s >> 40) as i32) & 0x3ff,     // dense cluster
+                        _ => (((s >> 32) as i32) >> 14) * 3, // wide spread with zeros
+                    };
+                    x.push(v);
+                }
+                let mut got = vec![0i32; n];
+                let mut dirty_rems = vec![-1i32; n];
+                let mut want = vec![0i32; n];
+                softmax_q16_with_scratch(&x, shift, &mut got, &mut dirty_rems).unwrap();
+                reference_softmax_q16(&x, shift, &mut want);
+                assert_eq!(got, want, "mismatch n={n} shift={shift} mode={mode}");
+            }
         }
     }
 }

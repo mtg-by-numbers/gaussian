@@ -14,7 +14,7 @@ use gx_simd::{Level, ShapeError, pool_max, pool_sum};
 
 use crate::attn::stage1::{MAX_OBJS, Stage1Bufs};
 use crate::attn::{Cfg, LayerNorm, requant_i8};
-use crate::fixed::softmax_q16;
+use crate::fixed::{softmax_q16, softmax_q16_with_scratch};
 use crate::mlp::Dense;
 use crate::model::{
     EvalError, Heads, LOGIT_SHIFT, Model, ModelInfo, OBJ_CACHE_SCORES, Obs, Out, Scratch,
@@ -364,7 +364,12 @@ impl Attn {
                     }
                     &w.scores[..n_obj]
                 };
-                k_err(softmax_q16(sc, c.attn_shift, &mut w.weights[..n_obj]))?;
+                k_err(softmax_q16_with_scratch(
+                    sc,
+                    c.attn_shift,
+                    &mut w.weights[..n_obj],
+                    &mut w.acc[..n_obj],
+                ))?;
                 let dst = &mut w.attn_out[ki * d + off..ki * d + off + d_head];
                 if d_head == 8 {
                     weighted_sum_8(&w.weights[..n_obj], w.s1.v_obj, d, off, dst);

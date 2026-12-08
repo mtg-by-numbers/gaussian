@@ -193,9 +193,9 @@ macro_rules! suite {
                     let (mut g, mut d) = base();
                     let (x, y, aura) = (FIRST, FIRST + 1, FIRST + 2);
                     for s in [x, y] {
-                        create(&mut g, &mut d, s, BF, 7, 2);
+                        create(&mut g, &mut d, s, BF, 7, 2 % N);
                     }
-                    create(&mut g, &mut d, aura, BF, 9, 2);
+                    create(&mut g, &mut d, aura, BF, 9, 2 % N);
                     for s in [x, y] {
                         g.slots[s as usize].timestamp = 50;
                     }
@@ -627,6 +627,7 @@ macro_rules! suite {
     };
 }
 
+suite!(n2, 2);
 suite!(n4, 4);
 suite!(n8, 8);
 

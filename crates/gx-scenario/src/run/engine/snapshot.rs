@@ -88,6 +88,7 @@ impl CoreEngine {
     /// setup, for a scenario `def` card, or for a handle with no object.
     pub fn printed_ability(&mut self, handle: &str, n: usize) -> super::Printed {
         match &mut self.game {
+            Some(Either::N2(g)) => g.printed_ability(handle, n),
             Some(Either::N4(g)) => g.printed_ability(handle, n),
             Some(Either::N8(g)) => g.printed_ability(handle, n),
             None => super::Printed::Missing,
@@ -97,6 +98,7 @@ impl CoreEngine {
     /// Reads the whole current game; `None` before a setup.
     pub fn read(&mut self) -> Option<Result<GameRead, Refusal>> {
         match &mut self.game {
+            Some(Either::N2(g)) => Some(g.read()),
             Some(Either::N4(g)) => Some(g.read()),
             Some(Either::N8(g)) => Some(g.read()),
             None => None,
@@ -107,6 +109,7 @@ impl CoreEngine {
     /// before a setup.
     pub fn state_blob(&mut self) -> Option<Result<Vec<u8>, Refusal>> {
         match &mut self.game {
+            Some(Either::N2(g)) => Some(g.blob()),
             Some(Either::N4(g)) => Some(g.blob()),
             Some(Either::N8(g)) => Some(g.blob()),
             None => None,
@@ -121,6 +124,7 @@ impl CoreEngine {
     /// differs. `None` before a setup.
     pub fn checkpoint(&mut self) -> Option<Result<(), Refusal>> {
         gx_state::mutant::with(self.mutation.engine_point(), || match &mut self.game {
+            Some(Either::N2(g)) => Some(g.checkpoint()),
             Some(Either::N4(g)) => Some(g.checkpoint()),
             Some(Either::N8(g)) => Some(g.checkpoint()),
             None => None,

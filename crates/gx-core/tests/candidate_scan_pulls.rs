@@ -87,6 +87,7 @@ impl CountingStore {
 impl EmitStore for CountingStore {
     type Derived = CountingDerived;
     type Marks = <n4::Store as EmitStore>::Marks;
+    const SLOTS: usize = n4::S;
 
     fn regions(&mut self) -> Regions<'_, Self::Marks> {
         self.inner.regions()

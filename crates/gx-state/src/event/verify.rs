@@ -448,6 +448,7 @@ macro_rules! touched {
     };
 }
 
+touched!(n2);
 touched!(n4);
 touched!(n8);
 
@@ -494,6 +495,7 @@ macro_rules! ce_counts {
     };
 }
 
+ce_counts!(n2);
 ce_counts!(n4);
 ce_counts!(n8);
 
@@ -542,5 +544,6 @@ macro_rules! damaged {
     };
 }
 
+damaged!(n2);
 damaged!(n4);
 damaged!(n8);

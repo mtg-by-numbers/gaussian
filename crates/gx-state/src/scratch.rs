@@ -112,5 +112,6 @@ macro_rules! scratch {
     };
 }
 
+scratch!(n2, 320);
 scratch!(n4, 640);
 scratch!(n8, 1280);

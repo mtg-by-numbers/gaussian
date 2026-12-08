@@ -632,4 +632,4 @@ macro_rules! codec {
     )+};
 }
 
-codec!(n4, n8);
+codec!(n2, n4, n8);

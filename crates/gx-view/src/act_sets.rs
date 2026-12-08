@@ -50,7 +50,11 @@ pub const fn bytes(n: usize, s: usize) -> usize {
 // ledger), with the Hall planes' bytes past them still reserved.
 const _: () = {
     use core::mem::offset_of;
-    use gx_state::store::{n4, n8};
+    use gx_state::store::{n2, n4, n8};
+    assert!(
+        bytes(n2::N, n2::S)
+            <= offset_of!(n2::Derived, cast_cand) - offset_of!(n2::Derived, mana_potential)
+    );
     assert!(
         bytes(n4::N, n4::S)
             <= offset_of!(n4::Derived, cast_cand) - offset_of!(n4::Derived, mana_potential)
