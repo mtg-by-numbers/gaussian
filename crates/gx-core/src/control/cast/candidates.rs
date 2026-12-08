@@ -148,7 +148,8 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             Some(want) => z == want,
             None => target::code_of(z, layout).is_some_and(|c| spec.zones & (1 << c) != 0),
         };
-        if !named || i as u16 == me {
+        // CR 115.5: never the spell or ability itself (`mutant`: `SelfTargetOffered`).
+        if !named || (i as u16 == me && !gx_state::mutant::on("self-target-offered")) {
             continue;
         }
         let (colours, q, fx, quick) = match &resolved {
