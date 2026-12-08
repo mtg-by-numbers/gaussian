@@ -211,3 +211,44 @@ the server serves Native only. The overlay's `e2e/gaussian.spec.ts` drives a rea
 and takes the screenshots, at 1280x720 and 390x844; the narrow run holds the hand to
 eight cards and checks the last card's controls. It runs against a `gx-web` with the card
 release, not `--demo`, which serves one table and no lobby.
+
+## Decision-kind census
+
+Every decision the engine poses reaches the client as a numbered option list (the six
+engine kinds, `Choose` split by topic and operand: [27](27-decision-api.md)), so a kind
+the client has no label for is still answerable. What was open was proof, and wording.
+`crates/gx-web/tests/web_census.rs` plays four whole four-seat games on the real-card
+decks over HTTP the way the client does, the person's seat answered by a script that
+takes a legal option at every prompt, and tallies each decision by the `kind` and ask
+the client was shown. It fails on an unanswerable decision (an empty option list where
+the answer needs one, or an intent the adapter refuses) and on a game that does not end.
+It skips, saying so, without the card release.
+
+Where the labels stand: `Library`, `Replacement` and `StateBased` picks have their own
+prompt text and a cast's kick, X and share asks read as what they answer, each pinned by
+`crates/gx-web/tests/choose_topic_label.rs`. A plain pick still reads "choose one".
+
+<details>
+<summary>Full numbers: the census, measured at main <code>fe161cf9</code></summary>
+
+| `kind` shown | Ask | First option | Decisions |
+|---|---|---|---|
+| `priority` | your priority | pass | 743 |
+| `choose` | pay mana | mana | 45 |
+| `blockers` | declare blockers | block | 32 |
+| `attackers` | declare attackers | attacker | 12 |
+| `mulligan` | keep or mulligan | keep | 4 |
+
+836 decisions over 4 games, 5 kinds, 0 unanswerable. The scripted games reach only
+these five. The harness requires `priority`, `mulligan`, `attackers` and `blockers`, and
+prints every other kind it meets, so a new one shows up in the table.
+
+</details>
+
+**Not yet shown by a played game:** the topics above that the scripted games did not reach
+(library, replacement, state-based, kick, X, share, trigger order, targets, a damage
+division) are covered by label tests, not by a game that poses them. The bar this leaves
+is the owner's: one recorded full four-seat game by a person, or the overlay's browser
+e2e (`e2e/gaussian.spec.ts`, which needs `GX_WEB_URL` and a running `gx-web`, so it runs
+outside the gate), on one of the eight M3 decks. A person's game cannot be scripted, and
+this section is not that record ([#2918](https://github.com/mtg-by-numbers/gaussian/issues/2918)).
