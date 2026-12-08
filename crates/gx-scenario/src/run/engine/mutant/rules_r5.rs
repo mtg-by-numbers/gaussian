@@ -21,6 +21,9 @@ group! {
     /// A cost whose untap (`{Q}`) is one that can't happen is still payable:
     /// the ability is offered (CR 614.17b).
     CantUntapCostPayable,
+    /// A cost that sacrifices its source as "this" is still payable when the
+    /// sacrifice is one that can't happen: the ability is offered (CR 614.17b).
+    CantSacrificeCostPayable,
     /// A "can't" effect is not read for a permanent entering the
     /// battlefield: a creature card enters under "permanents can't enter"
     /// (CR 614.17d).
@@ -51,6 +54,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CantLoseCostPayable, "cant-lose-cost-payable"),
     (M::CantTapCostPayable, "cant-tap-cost-payable"),
     (M::CantUntapCostPayable, "cant-untap-cost-payable"),
+    (M::CantSacrificeCostPayable, "cant-sacrifice-cost-payable"),
     (M::ReselectChecksRestrictions, "reselect-checks-restrictions"),
     (M::CantEnterIgnored, "cant-enter-ignored"),
     (M::PreventAmountWhole, "prevent-amount-whole"),
@@ -86,6 +90,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CantUntapCostPayable,
         &["614.17b"],
         &["an-untap-cost-cannot-use-a-permanent-that-cant-become-untapped"],
+    ),
+    (
+        M::CantSacrificeCostPayable,
+        &["614.17b"],
+        &["a-sacrifice-cost-cannot-use-a-permanent-that-cant-be-sacrificed"],
     ),
     (
         M::CantEnterIgnored,
@@ -135,6 +144,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CantLoseCostPayable, "gx-core::control::pay"),
     (M::CantTapCostPayable, "gx-core::control::activate::costs"),
     (M::CantUntapCostPayable, "gx-core::control::activate::costs"),
+    (M::CantSacrificeCostPayable, "gx-core::control::activate::costs"),
     (M::ReselectChecksRestrictions, "gx-core::exec"),
     (M::CantEnterIgnored, "gx-core::replace::qual"),
     (M::PreventAmountWhole, "gx-core::replace"),

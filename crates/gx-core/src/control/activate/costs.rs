@@ -142,6 +142,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     None => return false,
                 }
             }
+            // CR 614.17b: a sacrifice that can't happen is no cost to pay.
+            leg::SACRIFICE_SELF if !moved::sacrifice_payable(cx, slot) => return false,
             leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {}
             // CR 606.4, 107.3a: `-X` may announce 0, so it needs no counter yet.
             leg::LOYALTY_ADD | spell_legs::LOYALTY_REMOVE_X => has_loyalty = true,
