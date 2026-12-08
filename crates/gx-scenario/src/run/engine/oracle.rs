@@ -58,6 +58,8 @@ pub struct OracleBook {
     facts: Vec<DeckFacts>,
     /// The subtype id of each subtype name the defs use ([`subtype_ids`]).
     subtypes: BTreeMap<String, u16>,
+    /// Printed face and token names by `Face::name` id (CR 201.2, 111.4).
+    face_names: BTreeMap<u32, String>,
     /// Per def row and face, the activated rows each printed ability
     /// compiles to (`gx_compile::layout::ability_rows`); `None` when the
     /// face does not compile alone.
@@ -102,6 +104,14 @@ impl OracleBook {
             Some(r) if r.is_empty() => Printed::Other,
             Some(r) => u8::try_from(r.start).map_or(Printed::Missing, Printed::Activated),
         }
+    }
+
+    /// The printed name of `Face::name` id `id` (a face's or token's name,
+    /// CR 201.2, 111.4).
+    pub fn name_of(&self, id: u32) -> Option<&str> {
+        (id != 0)
+            .then(|| self.face_names.get(&id).map(String::as_str))
+            .flatten()
     }
 
     /// The card id of the one token face of printed size `"P/T"` the real
@@ -163,6 +173,15 @@ impl Prog {
         match self {
             Prog::Scen(p) => p.name_id(name),
             Prog::Real(b) => b.names.get(name).map(|&r| r as u32 + 1),
+        }
+    }
+
+    /// The printed name of `Face::name` id `id`, if the table knows one
+    /// (CR 201.2, 111.4).
+    pub fn name_of(&self, id: u32) -> Option<&str> {
+        match self {
+            Prog::Scen(p) => p.name_of(id),
+            Prog::Real(b) => b.name_of(id),
         }
     }
 
@@ -420,6 +439,7 @@ pub(super) fn build(
             .enumerate()
             .map(|(i, l)| facts_of(i, l))
             .collect();
+        let face_names = face_names(&cards, &book, rows as u16);
         Ok(OracleBook {
             facts,
             printed,
@@ -432,8 +452,65 @@ pub(super) fn build(
             rows: rows as u16,
             subtypes,
             mana_spent,
+            face_names,
         })
     })
+}
+
+/// Maps every card face and token `Face::name` id in `book` to its printed
+/// name (CR 201.2, 111.4): front faces from `cards`, split halves from their
+/// `" // "` name, Prototype and Bestow extra faces from their front name, and
+/// token faces in the exact deduplication order `gx_bench::real::tokens::link`
+/// numbered them across `1..=rows`.
+fn face_names(cards: &[Lowered], book: &RealBook, rows: u16) -> BTreeMap<u32, String> {
+    use gx_front::ir::card::Layout;
+    let mut out = BTreeMap::new();
+    for (i, l) in cards.iter().enumerate() {
+        let card = i as u16 + 1;
+        out.insert(book.face(card, 0).name, l.name.clone());
+        match l.layout {
+            Layout::Split => {
+                if let Some((left, right)) = l.name.split_once(" // ") {
+                    out.insert(book.face(card, 1).name, left.to_owned());
+                    out.insert(book.face(card, 2).name, right.to_owned());
+                }
+            }
+            Layout::Prototype | Layout::Bestow => {
+                out.insert(book.face(card, 1).name, l.name.clone());
+            }
+            _ => {}
+        }
+    }
+    let mut seen: BTreeMap<(gx_front::ir::tokens::TokenFace, bool), u16> = BTreeMap::new();
+    let mut next = cards.len() as u16;
+    let mut record = |faces: &[gx_compile::tokens::Face]| {
+        for f in faces {
+            let key = (f.key.clone(), f.tapped);
+            if let std::collections::btree_map::Entry::Vacant(e) = seen.entry(key) {
+                next += 1;
+                e.insert(next);
+                let name_id = book.face(next, 0).name;
+                out.entry(name_id).or_insert_with(|| f.name.clone());
+            }
+        }
+    };
+    for id in 1..=rows {
+        let Some(r) = book.row(id) else {
+            continue;
+        };
+        if r.tokens.is_empty() {
+            continue;
+        }
+        record(&r.tokens.spell);
+        for (_, faces) in r.abilities.iter().zip(&r.tokens.abilities) {
+            record(faces);
+        }
+        for (_, faces) in r.triggers.iter().zip(&r.tokens.triggers) {
+            record(faces);
+        }
+        record(&r.tokens.repl);
+    }
+    out
 }
 
 /// The printed lines of face `c`, each the activated rows it compiled to

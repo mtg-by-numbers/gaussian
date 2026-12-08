@@ -16,6 +16,8 @@ const KIT: &str = "452e3f5f-ce17-4682-966b-5cc100210aee";
 const PUMP: &str = "dbdf076c-18ce-45e3-8f70-0a32391ea4b6";
 /// A vanilla 2/2 green creature (the 608 scenario's).
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+/// An equipment that creates a 1/1 Thopter token on entry (the 701 scenario's).
+const RIG: &str = "28b22709-3e69-4eb7-8a3d-b75b6e65f30e";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -395,5 +397,36 @@ fn an_open_decision_reports_suspended() {
     assert!(
         !out.contains("= pending;"),
         "observation must not report pending:\n{out}"
+    );
+}
+
+#[test]
+fn objects_state_their_current_name() {
+    if !have_release() {
+        return;
+    }
+    let dir = gx_front::ogram::default_dir().expect("release dir");
+    let rel = gx_front::ogram::Release::open(&dir).expect("release");
+    let idx = gx_front::lower::index::Index::open(&rel).expect("index");
+    let bear_name = idx.name_of(BEAR).expect("bear in release");
+    let rig_name = idx.name_of(RIG).expect("rig in release");
+
+    let (code, out) = run(&bear("b", "A"), "A pass priority;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$b.name = \""), "{out}");
+    has(&out, &[&format!("$b.name = \"{bear_name}\"")]);
+
+    // A created token states its CR 111.4 name alongside the permanent that made it.
+    let (code, out) = run(
+        "mana A = { colorless: 1, white: 1 };",
+        &format!("A cast oracle \"{RIG}\" as $rig;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            &format!("$rig.name = \"{rig_name}\""),
+            "$created_token_1.name = \"Thopter Token\"",
+        ],
     );
 }

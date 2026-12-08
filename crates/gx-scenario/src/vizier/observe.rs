@@ -242,6 +242,7 @@ fn object(
             _ => -1,
         },
         counters: o.counters.clone(),
+        name: (!o.face_down()).then(|| o.name.clone()).flatten(),
         chars: (!o.face_down()).then(|| {
             [
                 bits(u32::from(o.colours), &COLOURS),
@@ -254,5 +255,68 @@ fn object(
         toughness: creature.then_some(i64::from(o.toughness)),
         loyalty: None,
         defense: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dsl;
+    use crate::run::{CoreEngine, Engine};
+    use gx_state::zone::status;
+
+    #[test]
+    fn face_up_object_states_name_and_face_down_omits_it() {
+        let labels = vec!["A".into(), "B".into()];
+        let up = ObjectRead {
+            owner: 0,
+            controller: 0,
+            name: Some("Sample Bear".into()),
+            ..ObjectRead::default()
+        };
+        let ob_up = object("b", &up, Zone::Battlefield, None, &labels, 1);
+        assert_eq!(ob_up.name.as_deref(), Some("Sample Bear"));
+
+        let down = ObjectRead {
+            status: status::FACE_DOWN,
+            ..up
+        };
+        let ob_down = object("d", &down, Zone::Battlefield, None, &labels, 1);
+        assert_eq!(ob_down.name, None);
+    }
+
+    #[test]
+    fn engine_snapshot_omits_name_for_face_down_permanent() {
+        let sc = dsl::parse(
+            "scenario face-down-name\ncites 708.2\nsource cr-rule 708.2\nseats 2\n\
+             def \"Test Cub\" creature 2/2\n\
+             [setup]\n\
+             card p1 battlefield \"Test Cub\" as @up\n\
+             card p1 battlefield \"Test Cub\" as @down face-down\n\
+             turn p1 main1\npriority p1\n",
+        )
+        .expect("scenario");
+        let mut eng = CoreEngine::new();
+        eng.setup(&sc).expect("setup");
+        let read = eng.read().expect("game").expect("read");
+        let bf = read
+            .zones
+            .iter()
+            .find(|z| z.0 == Zone::Battlefield)
+            .expect("battlefield");
+        let up =
+            bf.2.iter()
+                .find(|o| o.handles.iter().any(|h| h == "up"))
+                .expect("up");
+        let down =
+            bf.2.iter()
+                .find(|o| o.handles.iter().any(|h| h == "down"))
+                .expect("down");
+        assert_eq!(up.name.as_deref(), Some("Test Cub"));
+        assert!(down.face_down());
+        assert_eq!(down.name, None);
+        let labels = vec!["A".into(), "B".into()];
+        let ob_down = object("down", down, Zone::Battlefield, None, &labels, read.turn);
+        assert_eq!(ob_down.name, None);
     }
 }
