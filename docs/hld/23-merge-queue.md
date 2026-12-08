@@ -125,6 +125,17 @@ Callgrind and fails a row over its tolerance against `docs/hld/spec/bench-baseli
 one-sided; the baseline is owner-review only, `--refresh` writes a new one; `gate.mode = "report"`
 passes while the baseline is stale; without valgrind it skips locally, never in CI).
 
+**Policy checks run from the base.** `owner-ok`, `lanes`, `benched`, the `ratchet` with its
+baseline, and the verdict job's `verdict.py` run the base commit's copy, not the pull request's
+(#3492, tracker A3): `tools/gate.sh`'s `policy-base` step builds `.spike/policy-base/<base sha>/`,
+this checkout as symlinks with the base's `tools/ci/` and `tools/static/`, and the verdict job checks
+out the base. A pull request that edits a check is judged by the one it replaces; its own runs once
+it merges. A check the base lacks does not run until then; a base that does not resolve fails the
+step; a run with no base (the backstop on main) runs its own commit's. `tools/gate.sh` and
+`gate.yml` themselves still come from the pull request: they are protected paths, and the
+`owner-ok` that guards them runs from the base, but a pull request that rewrites `gate.sh` decides
+whether that check runs at all.
+
 **Ratchet.** `tools/static/ratchet.py`: clippy complexity at `clippy.toml`'s thresholds, panic
 lints in core lib code, files over 800 lines, cargo-machete's unused dependencies.
 
