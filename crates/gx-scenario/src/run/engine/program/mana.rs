@@ -147,6 +147,43 @@ pub(super) fn abilities(
     Ok(())
 }
 
+/// CR 305.6: a land with a basic land type has `{T}`: add that type's colour,
+/// one ability per such subtype, after the def's other abilities; a def whose
+/// subtype is not on a land has none. Under `IntrinsicManaDropped` a basic
+/// land type grants nothing (305.6 broken).
+pub(super) fn basic_abilities(
+    d: &crate::dsl::Def,
+    m: Mutation,
+    out: &mut Vec<AbilityRow>,
+) -> Result<(), String> {
+    // The land card type bit (`gx_compile::layout::types::LAND`).
+    const LAND: u16 = 1 << 8;
+    if m == Mutation::IntrinsicManaDropped || d.types & LAND == 0 {
+        return Ok(());
+    }
+    const BASICS: [(&str, &str); 5] = [
+        ("Plains", "{W}"),
+        ("Island", "{U}"),
+        ("Swamp", "{B}"),
+        ("Mountain", "{R}"),
+        ("Forest", "{G}"),
+    ];
+    for (name, word) in BASICS {
+        if d.statics.subtypes.iter().any(|s| s == name) {
+            let ops = routine(Some("ADD_MANA ctx.controller, k0; RET"))?;
+            out.push(AbilityRow {
+                tap: true,
+                mana: mana_ability(&ops, false, m),
+                consts: vec![mana_word(word)?],
+                regs: 1,
+                ops,
+                ..AbilityRow::default()
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Whether any row has two or more cost-free mana abilities.
 pub(super) fn flex(p: &ScenarioProgram, m: Mutation) -> bool {
     !matches!(

@@ -1,0 +1,32 @@
+# A land with a basic land type has that type's intrinsic mana ability
+# ("{T}: Add {G}" for a Forest) though it prints none (CR 305.6): the land
+# taps for green, and that one unit pays a {G} spell.
+scenario a-basic-land-type-gives-its-mana-ability
+cites 305.6
+source cr-rule 305.6
+seats 2
+format duel
+tag land mana
+def "Mossy Flat" land subtype Forest
+def "Green Jab" instant cost {G} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Mossy Flat" as @flat
+card p1 hand "Green Jab" as @jab
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+turn p1 main1
+priority p1
+
+# The land's only source of mana is its basic land type.
+[expect]
+castable @jab
+
+[actions]
+p1 cast @jab target p2 pay @flat 0
+
+[expect]
+tapped @flat
+zone @jab stack
