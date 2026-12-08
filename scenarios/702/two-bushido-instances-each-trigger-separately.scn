@@ -1,0 +1,48 @@
+# A creature with two instances of bushido has two "whenever this creature
+# blocks" triggers; each goes on the stack on its own, so the blocker's
+# controller sees both (CR 702.45b). The stand-in spells each instance out as
+# a block trigger that gains life (1 and 2), so the two resolve to 3 in all.
+scenario two-bushido-instances-each-trigger-separately
+cites 702.45b
+source cr-rule 702.45b
+seats 2
+format duel
+tag keyword combat trigger
+def "Filler Bear" creature 2/2
+def "Twin Vow Guard" creature 2/3 triggered blocks this "GAIN_LIFE ctx.controller, #1; RET" triggered blocks this "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Twin Vow Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @guard @bear
+
+[expect]
+blocking @guard
+events TriggerPend 2
+decision p2 trigger-order
+
+[actions]
+p2 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 23
+count p2 stack 0
