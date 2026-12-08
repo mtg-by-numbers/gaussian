@@ -222,10 +222,10 @@ class GateScheduleTests(unittest.TestCase):
 
     def test_an_empty_base_is_not_fetched_and_reaches_the_gate_as_no_base(self):
         text = self.GATE.read_text(encoding="utf-8")
-        for job in ("static", "test", "bench"):
+        for job in ("static", "lint", "test", "bench"):
             self.assertIn('--base "$BASE"', job_block(text, job), job)
-        self.assertEqual(text.count('git fetch -q --depth=1 origin "$BASE"'), 3)
-        self.assertEqual(text.count('[ -z "$BASE" ] || git fetch -q --depth=1 origin "$BASE"'), 3)
+        self.assertEqual(text.count('git fetch -q --depth=1 origin "$BASE"'), 4)
+        self.assertEqual(text.count('[ -z "$BASE" ] || git fetch -q --depth=1 origin "$BASE"'), 4)
 
 
 class AutorebaseTriggerTests(unittest.TestCase):

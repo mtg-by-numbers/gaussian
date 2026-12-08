@@ -188,7 +188,8 @@ jobs:
       - name: card data
         run: |
           tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum). See the step log."
-      # The base commit: on a pull request, tools/ci/pins.py and tools/ci/lanes.py read the diff since it.
+      # The base commit: on a pull request, tools/ci/pins.py and tools/ci/lanes.py read the diff since it, and
+      # the policy checks (owner-ok, lanes, benched) run from its copy (tools/gate.sh, policy_tree).
       - name: base commit
         env:
           BASE: ${{ needs.plan.outputs.base }}
@@ -233,12 +234,18 @@ jobs:
       - name: card data
         run: |
           tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum). See the step log."
+      # The base commit: the ratchet and its baseline run from the base's copy (tools/gate.sh, policy_tree).
+      - name: base commit
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+        run: '[ -z "$BASE" ] || git fetch -q --depth=1 origin "$BASE"'
       - name: lint
         id: g
         env:
           MODE: ${{ needs.plan.outputs.mode }}
+          BASE: ${{ needs.plan.outputs.base }}
         run: |
-          args=(--group lint)
+          args=(--group lint --base "$BASE")
           [ "$MODE" != pr ] || args+=(--pr)
           timeout --signal=TERM --kill-after=20 540 tools/gate.sh "${args[@]}"
 
@@ -369,10 +376,13 @@ jobs:
       statuses: write
       contents: read
     steps:
+      # The base commit's verdict.py, not the pull request's: a pull request must not rewrite the rule that
+      # joins its own jobs (tracker A3). A full run on main has no base and runs its own commit's.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: tools/ci
+          ref: ${{ needs.plan.outputs.base || github.sha }}
       - name: verdict
         env:
           GH_TOKEN: ${{ github.token }}

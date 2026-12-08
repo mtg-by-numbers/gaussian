@@ -104,6 +104,67 @@ on_term() {
 }
 trap on_term TERM
 
+# The policy checks (owner-ok, lanes, benched, the ratchet and its baseline; tracker A3) run from the
+# base commit's copy, so a pull request that edits one is judged by the check it replaces, and its new
+# check runs only once it has merged. policy_tree builds .spike/policy-base/<base sha>/: this checkout,
+# entry by entry as symlinks, except tools/ci/ and tools/static/, which are the base's (git archive), so
+# a check that finds the repository from its own path reads this tree's crates and the base's checks.
+# `policy CMD...` runs CMD with its tools/ci/ or tools/static/ path arguments moved into that tree.
+# No base (a full run on main) runs this tree's copies; a base that does not resolve fails, closed.
+POLICY=""
+policy_tree() {
+	local sha dir tmp e n have
+	POLICY=$PWD
+	if [ -z "$BASE" ]; then
+		echo "policy: no base; the policy checks run from this tree"
+		return 0
+	fi
+	if ! sha=$(git rev-parse --verify -q "$BASE^{commit}"); then
+		echo "policy: cannot resolve the base $BASE: the policy checks cannot run from it"
+		return 1
+	fi
+	have=$(git ls-tree --name-only "$sha" tools/ci tools/static) || return 1
+	if [ -z "$have" ]; then
+		echo "policy: the base ${sha:0:9} has no tools/ci or tools/static; the policy checks run from this tree"
+		return 0
+	fi
+	dir=$PWD/.spike/policy-base/$sha
+	if [ ! -e "$dir/.done" ]; then
+		tmp=$dir.tmp.$$
+		rm -rf "$tmp"
+		mkdir -p "$tmp/tools" || return 1
+		# shellcheck disable=SC2086 # $have: the base's top-level tools entries, one per word
+		git archive "$sha" $have | tar -x -C "$tmp" || return 1
+		for e in "$PWD"/* "$PWD"/.[!.]*; do
+			n=${e##*/}
+			case $n in tools | .spike | '*' | '.[!.]*') continue ;; esac
+			ln -s "$e" "$tmp/$n" || return 1
+		done
+		for e in "$PWD"/tools/*; do
+			n=${e##*/}
+			[ -e "$tmp/tools/$n" ] || ln -s "$e" "$tmp/tools/$n" || return 1
+		done
+		: >"$tmp/.done"
+		rm -rf "$dir"
+		mv -T "$tmp" "$dir" 2>/dev/null || rm -rf "$tmp"
+	fi
+	POLICY=$dir
+	echo "policy: tools/ci and tools/static from the base ${sha:0:9} ($POLICY)"
+	git diff --quiet "$sha" HEAD -- tools/ci tools/static 2>/dev/null ||
+		echo "policy: this change edits tools/ci or tools/static: the base's checks judge it; its own run once it merges"
+}
+
+policy() {
+	local a out=()
+	for a in "$@"; do
+		case $a in
+		tools/ci/* | tools/static/*) out+=("${POLICY:?policy_tree first}/$a") ;;
+		*) out+=("$a") ;;
+		esac
+	done
+	"${out[@]}"
+}
+
 # Fetch, put on PATH, check: every later python3, node and npm is the manifest's.
 toolchain_pin() {
 	tools/toolchain.sh fetch && eval "$(tools/toolchain.sh env)" && tools/toolchain.sh check
@@ -468,6 +529,7 @@ bench_regress() {
 # scratch paths; one lane per family. static-tools runs first, alone: shell, python and the lint
 # group use the pinned tools it fetches.
 group_static() {
+	FG=1 step policy-base policy_tree
 	step static-tools tools/static/tools.sh gate
 	lanes static_pages static_orch static_runner static_ci static_ci_more static_site static_checks
 }
@@ -522,15 +584,16 @@ static_ci() {
 	# The issue lifecycle script (.github/workflows/issues.yml), on fake events and a fake API.
 	step issue-state-tests python3 -m unittest tools/ci/test_issue_state.py
 	# Lane claims (tools/ci/lanes.toml): a pull request outside a lane may not edit the lane's paths.
-	[ "$PR" != 1 ] || step lanes python3 tools/ci/lanes.py --base "$BASE"
+	# lanes, owner-ok and benched run from the base's copy (policy_tree, above).
+	[ "$PR" != 1 ] || step lanes policy python3 tools/ci/lanes.py --base "$BASE"
 	step lanes-tests python3 -m unittest tools/ci/test_lanes.py
 	# A protected path (AGENTS.md) lands only with the owner's sign-off, the label owner-ok. It reads the
 	# pull requests themselves: on a pull request its own, in a merge group every entry of the group.
-	step owner-ok python3 tools/ci/owner_ok.py --base "$BASE"
+	step owner-ok policy python3 tools/ci/owner_ok.py --base "$BASE"
 	step owner-ok-tests python3 -m unittest tools/ci/test_owner_ok.py
 	# A pull request that touches what the gated bench rows read (tools/ci/benched.py) needs the label
 	# benched=true, read live. Pull request set only: the merge group and main's full gate run the bench.
-	[ "$PR" != 1 ] || step benched python3 tools/ci/benched.py --base "$BASE"
+	[ "$PR" != 1 ] || step benched policy python3 tools/ci/benched.py --base "$BASE"
 	step benched-tests python3 -m unittest tools/ci/test_benched.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
@@ -594,6 +657,7 @@ group_lint() {
 	# The pinned static tools (.bin/shellcheck and the cargo tools): static-fixtures and ratchet use
 	# them, and a clean checkout in this job has not fetched them yet.
 	step static-tools tools/static/tools.sh gate
+	FG=1 step policy-base policy_tree
 	lanes lint_clippy lint_jemalloc lint_static lint_fixtures
 }
 
@@ -614,7 +678,9 @@ lint_jemalloc() {
 
 lint_static() {
 	# Complexity, panic freedom in core, file length, unused deps (clippy.toml thresholds).
-	TIER=ratchet step ratchet python3 tools/static/ratchet.py
+	# The base's ratchet and baseline (policy_tree) over this tree's code and target directory.
+	TIER=ratchet step ratchet policy python3 tools/static/ratchet.py --root "$PWD" \
+		--baseline tools/static/baseline/ratchet.txt --target-dir "$PWD/target/static"
 	# Free opcodes, listened kinds, internal kinds and count bits with weeks left (engine headroom; the hard
 	# floors are gx-prog's and gx-state's headroom tests). Report only: it warns, never fails.
 	TIER=report step engine-headroom python3 -I tools/static/engine_headroom.py --report
