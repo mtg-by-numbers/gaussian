@@ -217,10 +217,6 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self.tt = Some(Box::new(Tt::new(entries)));
     }
 
-    /// Searches `root`. Allocates only when the tree slabs or the held-world
-    /// ring grow (inside `alloc_scope!(search.node)` and
-    /// `alloc_scope!(search.fork)`); reads no clock. The exact gap stop
-    /// (`cfg.stop_early`) may end it before the budget, in which case
     /// Seat bitmask for `OpponentFocus::Leader`: `seat` plus the highest-valued
     /// live opponent according to `cfg.leaf`.
     fn leader_stop_mask(&mut self, cfg: &Config, seat: u8) -> u8 {
@@ -256,6 +252,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         (1u8 << seat) | best.map_or(0, |(l, _)| 1u8 << l)
     }
 
+    /// Searches `root`. Allocates only when the tree slabs or the held-world
+    /// ring grow (inside `alloc_scope!(search.node)` and
+    /// `alloc_scope!(search.fork)`); reads no clock. The exact gap stop
+    /// (`cfg.stop_early`) may end it before the budget, in which case
     /// `stopped_early` says so and the choice is the tree's.
     pub fn run(
         &mut self,
@@ -314,13 +314,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         }
         let root_turn = self.seat_root.store().turn_plan.turn_no;
         let root_live = crate::sim::leaf::live(self.seat_root.store()).count_ones() as u8;
-        let mut stop_at: Option<u8> = if !cfg.opponent_nodes {
-            Some(1 << seat)
-        } else if cfg.opponent_focus == crate::sim::OpponentFocus::All {
-            Some(ALL_SEATS)
-        } else {
-            None
-        };
+        let mut stop_at = first_stop_mask(cfg, seat);
         for j in 0..sim_budget {
             if cfg.stop_early && cfg.temp == 0 && j > 0 && self.gap_holds(r0, sim_budget, j) {
                 out.stopped_early = true;
@@ -654,6 +648,19 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             p.clone_from(&self.pol);
             p.reset(seed, s as u8);
         }
+    }
+}
+
+/// The stop mask a run starts with: the searching seat alone without opponent
+/// nodes, every seat when all opponents get nodes, and `None` when the leader
+/// is picked from the root's values on the first simulation.
+fn first_stop_mask(cfg: &Config, seat: u8) -> Option<u8> {
+    if !cfg.opponent_nodes {
+        Some(1 << seat)
+    } else if cfg.opponent_focus == crate::sim::OpponentFocus::All {
+        Some(ALL_SEATS)
+    } else {
+        None
     }
 }
 
