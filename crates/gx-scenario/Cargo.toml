@@ -18,6 +18,8 @@ gx-alloc = { path = "../gx-alloc" }
 gx-front = { path = "../gx-front", features = ["toggles"] }
 gx-compile = { path = "../gx-compile", features = ["toggles"] }
 gx-bench = { path = "../gx-bench" }
+# The compliance-corpus adapter: its protocol side (docs/compliance.md).
+gx-oracle = { path = "../gx-oracle" }
 
 # The ledger report (docs/hld/16-scenarios.md, Data).
 [[bin]]

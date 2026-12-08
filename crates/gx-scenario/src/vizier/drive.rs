@@ -1,0 +1,227 @@
+//! `gx-scenario::vizier::drive`: each fixture action as scenario actions,
+//! and the passes that carry it to the profile's resting point
+//! ([docs/compliance.md](../../../../docs/compliance.md#driving)).
+//!
+//! - A cast or an activation without `hold` resolves: priority passes until
+//!   the stack is no taller than before it.
+//! - An attack or a block first passes priority on to the actor's
+//!   declare-attackers or declare-blockers decision. Without `hold` the
+//!   combat then runs to its end: no blockers are declared for an
+//!   attack, and priority passes until the end-of-combat step.
+//! - A decision other than priority stops the passing and is left to the
+//!   case's next action.
+
+use super::{Driver, STEPS};
+use crate::dsl::{Arg, Verb};
+use gx_oracle::vizier::Refusal;
+use gx_oracle::vizier::case::{Act, Target};
+
+/// The most passes one fixture action may drive.
+const PASSES: usize = 256;
+
+/// The index of a scenario step word in turn order.
+fn step_index(w: &str) -> usize {
+    STEPS.iter().position(|s| s.2 == w).unwrap_or(0)
+}
+
+impl Driver<'_> {
+    fn target_args(&self, ts: &[Target]) -> Result<Vec<Arg>, Refusal> {
+        let mut out = Vec::new();
+        for t in ts {
+            out.push(Arg::Word("target".into()));
+            out.push(self.target(t)?);
+        }
+        Ok(out)
+    }
+
+    fn target(&self, t: &Target) -> Result<Arg, Refusal> {
+        match t {
+            Target::Player(p) => Ok(Arg::Seat(super::seat(*p))),
+            Target::Object(a) => self.handle(a),
+        }
+    }
+
+    pub(super) fn act(&mut self, a: &Act) -> Result<(), Refusal> {
+        match a {
+            Act::Pass(p) => self.apply(*p, Verb::Pass, Vec::new()),
+            Act::Concede(p) => {
+                self.conceded[*p] = true;
+                self.apply(*p, Verb::Concede, Vec::new())
+            }
+            Act::Play { by, card } => {
+                let h = self.handle(card)?;
+                self.apply(*by, Verb::Play, vec![h])
+            }
+            Act::Choose { by, value } => {
+                let v = self.target(value)?;
+                self.apply(*by, Verb::Choose, vec![v])
+            }
+            Act::Cast {
+                by,
+                card,
+                targets,
+                modes,
+                x,
+                hold,
+            } => {
+                let before = self.stack_len()?;
+                let mut args = vec![self.handle(card)?];
+                for m in modes {
+                    args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
+                }
+                if let Some(x) = x {
+                    args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
+                }
+                args.extend(self.target_args(targets)?);
+                self.apply(*by, Verb::Cast, args)?;
+                if *hold { Ok(()) } else { self.resolve(before) }
+            }
+            Act::Activate {
+                by,
+                source,
+                ability,
+                targets,
+                costs,
+                x,
+                hold,
+            } => {
+                if x.is_some() {
+                    return Err(Refusal::unsupported(
+                        "action:activate-x",
+                        "an activation's X",
+                    ));
+                }
+                let before = self.stack_len()?;
+                let mut args = vec![
+                    self.handle(source)?,
+                    Arg::Word("ability".into()),
+                    Arg::Int(i64::from(*ability) - 1),
+                ];
+                args.extend(self.target_args(targets)?);
+                for (k, o) in costs {
+                    args.extend([Arg::Word((*k).into()), self.handle(o)?]);
+                }
+                self.apply(*by, Verb::Activate, args)?;
+                if *hold { Ok(()) } else { self.resolve(before) }
+            }
+            Act::Attack {
+                by,
+                attackers,
+                at,
+                hold,
+            } => {
+                self.pass_until(*by, "attackers")?;
+                let at_arg = self.target(at)?;
+                for x in attackers {
+                    let h = self.handle(x)?;
+                    self.apply(*by, Verb::Attack, vec![h, at_arg.clone()])?;
+                }
+                self.done(*by, "attackers", Verb::Attack)?;
+                if !attackers.is_empty() {
+                    self.attacks[*by] += 1;
+                    if let Target::Player(p) = at {
+                        self.defending = vec![*p];
+                    }
+                }
+                if *hold { Ok(()) } else { self.finish_combat() }
+            }
+            Act::Block { by, pairs, hold } => {
+                self.pass_until(*by, "blockers")?;
+                for (b, at) in pairs {
+                    let args = vec![self.handle(b)?, self.handle(at)?];
+                    self.apply(*by, Verb::Block, args)?;
+                }
+                self.done(*by, "blockers", Verb::Block)?;
+                if *hold { Ok(()) } else { self.finish_combat() }
+            }
+        }
+    }
+
+    /// Ends a declaration the engine has not closed itself (it closes one
+    /// when no other creature can join it).
+    fn done(&mut self, by: usize, kind: &str, verb: Verb) -> Result<(), Refusal> {
+        match self.read()?.decision {
+            Some((p, k)) if usize::from(p) == by && k == kind => {
+                self.apply(by, verb, vec![Arg::Word("done".into())])
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn stack_len(&mut self) -> Result<usize, Refusal> {
+        let r = self.read()?;
+        Ok(r.zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Stack)
+            .map_or(0, |z| z.2.len()))
+    }
+
+    /// Passes priority until the stack is back to `before` objects.
+    fn resolve(&mut self, before: usize) -> Result<(), Refusal> {
+        for _ in 0..PASSES {
+            let r = self.read()?;
+            let stack = r
+                .zones
+                .iter()
+                .find(|z| z.0 == crate::dsl::Zone::Stack)
+                .map_or(0, |z| z.2.len());
+            match r.decision {
+                Some((p, "priority")) if stack > before => {
+                    self.apply(usize::from(p), Verb::Pass, Vec::new())?
+                }
+                _ => return Ok(()),
+            }
+        }
+        Err(Refusal::unsupported(
+            "drive:no-rest",
+            "the stack did not settle",
+        ))
+    }
+
+    /// Passes priority until `by` is asked for its `kind` combat declaration.
+    fn pass_until(&mut self, by: usize, kind: &str) -> Result<(), Refusal> {
+        for _ in 0..PASSES {
+            match self.read()?.decision {
+                Some((p, k)) if usize::from(p) == by && k == kind => return Ok(()),
+                Some((p, "priority")) => self.apply(usize::from(p), Verb::Pass, Vec::new())?,
+                // The other side's empty declaration on the way (a block step with no blocks).
+                Some((p, "blockers")) if kind == "attackers" => {
+                    self.apply(usize::from(p), Verb::Block, vec![Arg::Word("done".into())])?;
+                }
+                Some((_, k)) => {
+                    return Err(Refusal::unsupported(
+                        "drive:open-decision",
+                        format!("{k} before {kind}"),
+                    ));
+                }
+                None => return Err(Refusal::illegal("the game is over")),
+            }
+        }
+        Err(Refusal::illegal(format!(
+            "no {kind} declaration for that player"
+        )))
+    }
+
+    /// Runs the combat on to its end-of-combat step (or past it).
+    fn finish_combat(&mut self) -> Result<(), Refusal> {
+        let end = step_index("end-combat");
+        for _ in 0..PASSES {
+            let r = self.read()?;
+            let at = step_index(r.step);
+            let in_combat = (step_index("begin-combat")..end).contains(&at);
+            match r.decision {
+                Some((p, "blockers")) => {
+                    self.apply(usize::from(p), Verb::Block, vec![Arg::Word("done".into())])?
+                }
+                Some((p, "priority")) if in_combat => {
+                    self.apply(usize::from(p), Verb::Pass, Vec::new())?
+                }
+                _ => return Ok(()),
+            }
+        }
+        Err(Refusal::unsupported(
+            "drive:no-rest",
+            "the combat did not end",
+        ))
+    }
+}

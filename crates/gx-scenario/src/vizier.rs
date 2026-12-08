@@ -1,0 +1,235 @@
+//! `gx-scenario::vizier`: the engine side of the compliance-corpus adapter
+//! ([docs/compliance.md](../../../docs/compliance.md); module map in
+//! [00-overview](../../../docs/hld/00-overview.md#module-map)).
+//!
+//! A case read by `gx_oracle::vizier::case` becomes an all-`oracle` scenario
+//! set up on [`CoreEngine`]; its actions are answered as scenario actions and
+//! driven on to the points the isolated profile names ("Driving" in the
+//! doc); the game read once at the end becomes the observation. A fact the
+//! engine cannot state is an `unsupported` refusal under a counted kind,
+//! never a guessed value.
+
+mod drive;
+mod observe;
+
+use crate::dsl::{self, Action, Arg, Seat, Verb};
+use crate::run::engine::GameRead;
+use crate::run::{CoreEngine, Engine, Refusal as RunRefusal};
+use gx_oracle::vizier::case::{self, Case, Zone};
+use gx_oracle::vizier::{Code, Refusal};
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+/// Runs one case: its observation text, or why there is none.
+pub fn run(src: &str) -> Result<String, Refusal> {
+    let case = case::read(src)?;
+    let mut d = Driver::new(&case)?;
+    for a in &case.actions {
+        d.act(a)?;
+    }
+    d.observe()
+}
+
+/// Runs one case for a transport: the result code and the bytes to send.
+pub fn answer(src: &[u8]) -> (Code, Vec<u8>) {
+    let r = std::str::from_utf8(src)
+        .map_err(|_| Refusal::invalid("a case that is not UTF-8"))
+        .and_then(|s| {
+            std::panic::catch_unwind(|| run(s))
+                .unwrap_or_else(|_| Err(Refusal::fault("the engine panicked")))
+        });
+    match r {
+        Ok(o) => (Code::Legal, o.into_bytes()),
+        Err(e) => (e.code, e.diagnostic().into_bytes()),
+    }
+}
+
+/// The scenario step word of a profile phase and step.
+const STEPS: [(&str, &str, &str); 12] = [
+    ("beginning", "untap", "untap"),
+    ("beginning", "upkeep", "upkeep"),
+    ("beginning", "draw", "draw"),
+    ("precombat_main", "none", "main1"),
+    ("combat", "beginning_of_combat", "begin-combat"),
+    ("combat", "declare_attackers", "attackers"),
+    ("combat", "declare_blockers", "blockers"),
+    ("combat", "combat_damage", "damage"),
+    ("combat", "end_of_combat", "end-combat"),
+    ("postcombat_main", "none", "main2"),
+    ("ending", "end", "end"),
+    ("ending", "cleanup", "cleanup"),
+];
+
+fn seat(p: usize) -> Seat {
+    Seat(p as u8)
+}
+
+/// The scenario text of a case's starting state: one `def` per Oracle id,
+/// a handle `@vN` per alias (aliases may hold capitals, handles may not).
+fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, Refusal> {
+    let mut defs: Vec<&str> = case.cards.iter().map(|c| c.oracle.as_str()).collect();
+    defs.sort_unstable();
+    defs.dedup();
+    let mut t = format!(
+        "scenario corpus-case\ncites 100.1\nsource import \"corpus\"\nseats {}\n",
+        case.labels.len()
+    );
+    for (i, id) in defs.iter().enumerate() {
+        let _ = writeln!(t, "def \"c{i}\" oracle {id}");
+    }
+    t.push_str("[setup]\n");
+    for p in 0..case.labels.len() {
+        let life = case
+            .life
+            .iter()
+            .rev()
+            .find(|l| l.0 == p)
+            .map_or(20, |l| l.1);
+        let _ = writeln!(t, "life {} {life}", seat(p));
+    }
+    for c in &case.cards {
+        let zone = match c.zone {
+            Zone::Library => "library",
+            Zone::Hand => "hand",
+            Zone::Graveyard => "graveyard",
+            Zone::Battlefield => "battlefield",
+            Zone::Exile => "exile",
+            Zone::Command => "command",
+        };
+        let def = defs.binary_search(&c.oracle.as_str()).unwrap_or(0);
+        let _ = write!(
+            t,
+            "card {} {zone} \"c{def}\" as @{}",
+            seat(c.owner),
+            handles[&c.alias]
+        );
+        if let Some(ctl) = c.controller.filter(|&p| p != c.owner) {
+            let _ = write!(t, " controller {}", seat(ctl));
+        }
+        for (on, w) in [(c.tapped, " tapped"), (c.sick, " sick")] {
+            if on {
+                t.push_str(w);
+            }
+        }
+        if c.damage > 0 {
+            let _ = write!(t, " damage {}", c.damage);
+        }
+        for (k, n) in &c.counters {
+            if k.contains(char::is_whitespace) || k.contains('"') {
+                return Err(Refusal::unsupported("state:counter-kind", k.clone()));
+            }
+            let _ = write!(t, " counter {} {n}", k.to_lowercase());
+        }
+        t.push('\n');
+    }
+    for (p, units) in &case.mana {
+        let mut m = String::new();
+        for (c, n) in units {
+            let sym = ["W", "U", "B", "R", "G"]
+                .get(case::COLOURS.iter().position(|k| k == c).unwrap_or(5));
+            match sym {
+                Some(s) => (0..*n).for_each(|_| {
+                    let _ = write!(m, "{{{s}}}");
+                }),
+                None if *n > 0 => {
+                    let _ = write!(m, "{{{n}}}");
+                }
+                None => {}
+            }
+        }
+        if !m.is_empty() {
+            let _ = writeln!(t, "mana {} {m}", seat(*p));
+        }
+    }
+    let step = STEPS
+        .iter()
+        .find(|s| s.0 == case.phase && s.1 == case.step)
+        .ok_or_else(|| {
+            Refusal::unsupported("state:turn-step", format!("{} {}", case.phase, case.step))
+        })?;
+    let _ = writeln!(
+        t,
+        "turn {} {} number {}",
+        seat(case.active),
+        step.2,
+        case.turn_number
+    );
+    let _ = writeln!(t, "priority {}", seat(case.priority));
+    Ok(t)
+}
+
+/// One case's game and what the driver remembers about it.
+struct Driver<'a> {
+    case: &'a Case,
+    eng: CoreEngine,
+    handles: BTreeMap<String, String>,
+    /// Attack declarations with at least one attacker, per seat.
+    attacks: Vec<u32>,
+    conceded: Vec<bool>,
+    /// The players the last declared attack went at.
+    defending: Vec<usize>,
+}
+
+impl<'a> Driver<'a> {
+    fn new(case: &'a Case) -> Result<Self, Refusal> {
+        let handles = case
+            .cards
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.alias.clone(), format!("v{i}")))
+            .collect::<BTreeMap<_, _>>();
+        if handles.len() != case.cards.len() {
+            return Err(Refusal::invalid("an alias declared twice"));
+        }
+        if case.labels.len() > 8 {
+            return Err(Refusal::unsupported(
+                "state:players",
+                "more than eight players",
+            ));
+        }
+        let text = scenario(case, &handles)?;
+        let sc = dsl::parse(&text).map_err(|p| Refusal::fault(format!("scenario text: {p}")))?;
+        let mut eng = CoreEngine::new();
+        eng.setup(&sc).map_err(|l| match l.item {
+            RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
+            RunRefusal::Refused(m) => Refusal::unsupported("setup:refused", m),
+        })?;
+        let n = case.labels.len();
+        Ok(Self {
+            case,
+            eng,
+            handles,
+            attacks: vec![0; n],
+            conceded: vec![false; n],
+            defending: Vec::new(),
+        })
+    }
+
+    fn read(&mut self) -> Result<GameRead, Refusal> {
+        match self.eng.read() {
+            Some(Ok(r)) => Ok(r),
+            Some(Err(e)) => Err(Refusal::fault(format!("reading the game: {e}"))),
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
+    fn handle(&self, alias: &str) -> Result<Arg, Refusal> {
+        self.handles
+            .get(alias)
+            .map(|h| Arg::Handle(h.clone()))
+            .ok_or_else(|| Refusal::unsupported("action:unknown-alias", format!("${alias}")))
+    }
+
+    /// Answers one decision with a scenario action.
+    fn apply(&mut self, by: usize, verb: Verb, args: Vec<Arg>) -> Result<(), Refusal> {
+        let a = Action {
+            seat: seat(by),
+            verb,
+            args,
+        };
+        self.eng.apply(&a).map(|_| ()).map_err(|e| match e {
+            RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
+            RunRefusal::Refused(m) => Refusal::illegal(m),
+        })
+    }
+}
