@@ -5,7 +5,7 @@
 //!
 //! Canonical decisions: priority (pass, play land, cast, activate), each mana payment step, each creature's
 //! attack declaration, the block pick list, each target (and the `DONE` record that declines the rest of a
-//! variable count), each card of a choice of cards (`PICK`, then `DONE`) and a scry's or surveil's `ARRANGE`. Every
+//! variable count); a choice of cards, a scry or surveil, trigger order and a "you may" (`canon_choose.rs`). Every
 //! other request is answered by the fixed policy's native answer and counted native (README, "Not yet
 //! canonical").
 
@@ -26,7 +26,7 @@ fn bit(i: usize) -> u8 {
 }
 
 /// ASSUMPTION A5: `Obj::owner` is the owner's `PlayerId`. The one place an owner is read.
-fn owner_of(game: &Game, id: ObjectId) -> Option<u8> {
+pub(crate) fn owner_of(game: &Game, id: ObjectId) -> Option<u8> {
     game.state.objects.get(id.index()).map(|o| o.owner.0)
 }
 
@@ -87,7 +87,7 @@ fn canon_step(s: Step) -> u8 {
     }
 }
 
-fn at(game: &Game) -> At {
+pub(crate) fn at(game: &Game) -> At {
     At {
         turn: game.state.turn.number as u16,
         step: canon_step(game.state.turn.step()),
@@ -131,13 +131,13 @@ impl Canon {
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
     /// again) is not followed: the lookup is checked, never indexed.
-    fn follow(&mut self, game: &Game) {
+    pub(crate) fn follow(&mut self, game: &Game) {
         self.refs.follow(|id| game.state.objects.get(id.index()).and_then(|o| o.became));
     }
 
     /// ASSUMPTION A6: a created object gets its ref the first time a request shows it (its true creation
     /// order needs an engine event hook).
-    fn r(&mut self, id: Option<ObjectId>) -> u16 {
+    pub(crate) fn r(&mut self, id: Option<ObjectId>) -> u16 {
         id.map_or(REF_NONE, |i| self.refs.get_or_create(i, 0))
     }
 
@@ -463,107 +463,6 @@ impl Canon {
         }
     }
 
-    /// A choice of cards as gaussian's pick list: one `PICK` decision per card, its options every card that
-    /// may be added now (the engine's own rule says which) and `DONE` once the cards chosen are an answer;
-    /// it ends at `DONE` or when nothing more may be added. `None` (an `X` written) when the list can
-    /// neither grow nor close.
-    fn picks(&mut self, game: &Game, me: PlayerId, purpose: u64, request: &Request) -> Option<Answer> {
-        self.follow(game);
-        let at = at(game);
-        let mut chosen: Vec<ObjectId> = Vec::new();
-        loop {
-            let (cards, addable, complete): (Vec<ObjectId>, Vec<bool>, bool) = match &request.kind {
-                RequestKind::DiscardToHandSize { count, hand } => {
-                    let room = chosen.len() < *count as usize;
-                    (hand.clone(), hand.iter().map(|c| room && !chosen.contains(c)).collect(), !room)
-                }
-                _ => {
-                    let (cards, v) = selection_verdict(game, request, &chosen)?;
-                    let add = (0..cards.len()).map(|i| v.addable.get(i)).collect();
-                    (cards, add, v.complete)
-                }
-            };
-            let mut recs = Vec::new();
-            let mut ids = Vec::new();
-            for (i, &c) in cards.iter().enumerate() {
-                if addable[i] {
-                    recs.push(OptRec { kind: act::PICK, source: self.r(Some(c)), owner: owner_of(game, c), ..OptRec::default() });
-                    ids.push(c);
-                }
-            }
-            if recs.is_empty() {
-                if complete {
-                    return Some(Answer::Cards(chosen));
-                }
-                self.sess.exception(ExceptionClass::Unencodable, "pick list cannot close");
-                return None;
-            }
-            if complete {
-                recs.push(OptRec::new(act::DONE));
-            }
-            let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at).unwrap_or(0);
-            if recs[i].kind == act::DONE {
-                return Some(Answer::Cards(chosen));
-            }
-            chosen.push(ids[i]);
-        }
-    }
-
-    /// A scry or surveil (CR 701.22, 701.25) as the contract's `ARRANGE`: one decision per card in ascending
-    /// ref (`TOP`, or `BOTTOM` / `GRAVEYARD`, a forced one elided), then one `NEXT_ON_TOP` per position of the
-    /// cards kept on top, the last elided. The cards sent to the bottom keep their order from the top, as
-    /// gaussian's adapter leaves them. `None` (answered natively) for any other distribution of looked-at cards.
-    fn arrange(&mut self, game: &Game, me: PlayerId, cards: &[ObjectId], dests: &[Destination]) -> Option<Answer> {
-        if dests.len() != 2 {
-            return None;
-        }
-        let top = dests.iter().position(|d| d.kind == DestinationKind::LibraryTop)?;
-        let away = 1 - top;
-        let leave = match dests[away].kind {
-            DestinationKind::LibraryBottom => act::BOTTOM,
-            DestinationKind::Graveyard => act::GRAVEYARD,
-            _ => return None,
-        };
-        if !dests.iter().all(|d| cards.iter().all(|c| d.eligible.contains(c))) {
-            return None;
-        }
-        let n = cards.len();
-        let Some((lo, hi)) = away_bounds(n, (dests[top].min, dests[top].max), (dests[away].min, dests[away].max)) else {
-            self.sess.exception(ExceptionClass::Unencodable, "arrange bounds");
-            return None;
-        };
-        self.follow(game);
-        let at = at(game);
-        let mut rows: Vec<(u16, ObjectId, Option<u8>)> = cards.iter().map(|&c| (self.r(Some(c)), c, owner_of(game, c))).collect();
-        rows.sort_by_key(|row| row.0);
-        let (mut kept, mut gone) = (Vec::new(), Vec::new());
-        for (i, &(r, c, owner)) in rows.iter().enumerate() {
-            let (stay, out) = arrange_destinations(gone.len(), n - i - 1, lo, hi);
-            let mut recs = Vec::new();
-            if stay {
-                recs.push(OptRec { kind: act::TOP, source: r, owner, ..OptRec::default() });
-            }
-            if out {
-                recs.push(OptRec { kind: leave, source: r, owner, ..OptRec::default() });
-            }
-            let j = self.sess.decide(me.0, kind::ARRANGE, 0, &recs, &at).unwrap_or(0);
-            if recs[j].kind == act::TOP { kept.push(i) } else { gone.push(c) }
-        }
-        let mut order = Vec::with_capacity(kept.len());
-        while kept.len() > 1 {
-            let recs: Vec<OptRec> =
-                kept.iter().map(|&i| OptRec { kind: act::NEXT_ON_TOP, source: rows[i].0, owner: rows[i].2, ..OptRec::default() }).collect();
-            let j = self.sess.decide(me.0, kind::ARRANGE, 0, &recs, &at).unwrap_or(0);
-            order.push(rows[kept.remove(j)].1);
-        }
-        order.extend(kept.iter().map(|&i| rows[i].1));
-        gone.sort_by_key(|c| cards.iter().position(|x| x == c));
-        let mut placements = vec![Vec::new(), Vec::new()];
-        placements[top] = order;
-        placements[away] = gone;
-        Some(Answer::Placements { placements, shuffle: false })
-    }
-
     /// The canonical answer to `request`; a request outside the canonical grain gets the native answer.
     pub fn answer(&mut self, game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) -> Answer {
         let me = request.player;
@@ -595,6 +494,11 @@ impl Canon {
             RequestKind::DiscardToHandSize { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request)),
             RequestKind::DistributeCards { cards, destinations, .. } => {
                 self.native_unless(game, p, request, st, |c| c.arrange(game, me, cards, destinations))
+            }
+            RequestKind::OrderTriggers { sources, .. } => self.native_unless(game, p, request, st, |c| c.order(game, me, sources)),
+            RequestKind::May { source, .. } => {
+                let purpose = self.asked_purpose(game, p, *source);
+                self.native_unless(game, p, request, st, |c| c.may(game, me, purpose))
             }
             RequestKind::ChooseTarget { candidates, least, count, optional, together, source, purpose: why, .. } if together.is_none() => {
                 // `least` is the minimum and `count` the maximum, so a variable count can decline the rest.
