@@ -1,0 +1,37 @@
+# A creature with two instances of modular has two "when this creature dies"
+# triggers; each goes on the stack on its own (CR 702.43b). The stand-in spells
+# each instance's dies trigger out as a life gain (1 and 2), so the two resolve
+# to 3 in all when it is destroyed.
+scenario two-modular-instances-each-trigger-separately
+cites 702.43b
+source cr-rule 702.43b
+seats 2
+format duel
+tag keyword trigger
+def "Twin Hull Golem" artifact creature 1/1 triggered dies this "GAIN_LIFE ctx.controller, #1; RET" triggered dies this "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Twin Hull Golem" as @golem
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @golem
+
+[expect]
+zone @golem graveyard
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+count p1 stack 0
