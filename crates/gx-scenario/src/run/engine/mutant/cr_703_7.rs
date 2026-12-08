@@ -1,7 +1,7 @@
 //! `gx-scenario::run::engine::mutant::cr_703_7`: the mutations of the
 //! turn-based actions and of random results (CR 703.1, 703.4c, 703.4d,
-//! 703.4n, 703.4p, 705.1, 705.2, 706.2, 706.4). Each leaves the store as
-//! the broken rule would, after the action ran. A fixture, never a game.
+//! 703.4n, 703.4p, 705.1, 705.2, 706.1, 706.1a, 706.2, 706.4). Each leaves
+//! the store as the broken rule would, after the action ran. A fixture, never a game.
 
 use super::super::{Game, Layout};
 use super::{Before, Mutation};
@@ -44,7 +44,8 @@ group! {
     CoinSidesSwapped,
     /// A die's result is read wrongly: the effect takes the wrong row of its
     /// results table, so a life change after a roll goes the other way (CR
-    /// 706.2, 706.3a: the table's striations, 706.4).
+    /// 706.1, 706.1a: the dice rolled, 706.2, 706.3a: the table's striations,
+    /// 706.4).
     DieResultMisread,
     /// A step-begin watcher resolves at once as the step begins, like a
     /// turn-based action: no `TriggerPend`, nothing on the stack (CR 703.1a).
@@ -75,7 +76,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FlipBranchLost, &["705.2"]),
     (M::CopyKeptAsCard, &["704.5e", "707.10a"]),
     (M::CoinSidesSwapped, &["705.1"]),
-    (M::DieResultMisread, &["706.2", "706.3a", "706.4"]),
+    (M::DieResultMisread, &["706.1", "706.1a", "706.2", "706.3a", "706.4"]),
     (M::StepWatcherResolvesAtOnce, &["703.1a"]),
     (M::OneDeathPerCheck, &["704.1", "704.8"]),
     (M::StateWatcherActsAtOnce, &["704.1a"]),
@@ -291,5 +292,20 @@ mod tests {
             panic!("expected Fail, got {:?}", bad.outcome);
         };
         assert_eq!((ps[0].line, ps[0].msg.as_str()), (33, "expected Life(Seat(0), 25), engine has life 15"));
+    }
+
+    /// CR 706.1, 706.1a: a roll names its die and how many, so the life an
+    /// effect gains from the dice it rolled changes when the result is misread.
+    #[test]
+    fn a_roll_names_its_die_and_how_many() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let file = "706/a-roll-names-its-die-and-how-many.scn";
+        let path = root.join("scenarios").join(file);
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
+        let m = Mutation::by_name("DieResultMisread").expect("registered");
+        let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
     }
 }
