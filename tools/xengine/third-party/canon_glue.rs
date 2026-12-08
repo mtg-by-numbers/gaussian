@@ -19,6 +19,9 @@ use crate::canon_map::*;
 use crate::trace::ExceptionClass;
 use crate::{GameStats, Policy, cost_of, find, first_filled, mana_ability};
 
+/// The most `X` the glue offers; far beyond what any hand pays.
+const MAX_X: u32 = 30;
+
 /// The `produces` bit of a mana's index (`W, U, B, R, G`, then colorless); ASSUMPTION A4: `Mana`'s
 /// discriminants run that way.
 fn bit(i: usize) -> u8 {
@@ -47,15 +50,15 @@ fn produces(a: &ActivatedDef) -> u8 {
 }
 
 /// The cost as the rule's `Owed`; `None` for any symbol the canonical rule does not pay (F1): hybrid, twobrid,
-/// Phyrexian, hybrid Phyrexian, `{X}` and snow. Read as plain colored and generic mana, each of those would be
-/// mispaid without a word. `symbols` is indexed `W, U, B, R, G, colorless` (ASSUMPTION A4), so a `{C}` symbol is
+/// Phyrexian, hybrid Phyrexian, `{X}` (unless `x` gives its number) and snow. Read as plain colored and generic
+/// mana, each of those would be mispaid without a word. `symbols` is indexed `W, U, B, R, G, colorless` (ASSUMPTION A4), so a `{C}` symbol is
 /// the cost's sixth and is never dropped.
-fn owed(cost: &ManaCost) -> Option<Owed> {
+fn owed(cost: &ManaCost, x: Option<u32>) -> Option<Owed> {
     let odd = !cost.hybrid.is_empty()
         || cost.twobrid.iter().any(|&n| n > 0)
         || cost.phyrexian.iter().any(|&n| n > 0)
         || cost.hybrid_phyrexian.iter().any(|&n| n > 0)
-        || cost.x > 0
+        || (cost.x > 0 && x.is_none())
         || cost.snow > 0;
     if odd {
         return None;
@@ -64,7 +67,7 @@ fn owed(cost: &ManaCost) -> Option<Owed> {
     for (i, c) in colored.iter_mut().enumerate() {
         *c = cost.symbols[i] as u8;
     }
-    Some(Owed { colored, colorless: cost.symbols[5] as u8, generic: cost.generic as u32 })
+    Some(Owed { colored, colorless: cost.symbols[5] as u8, generic: cost.generic as u32 + u32::from(cost.x) * x.unwrap_or(0) })
 }
 
 /// A cast's `x`: the engine's way number, except that a printed way cast from a zone other than the hand
@@ -112,6 +115,8 @@ fn mana_action(o: &ActionOption, want: Option<usize>) -> Action {
 pub struct Canon {
     pub sess: Session,
     refs: RefMap<ObjectId>,
+    /// The largest `X` the seat can pay for the cast it has just chosen, for the announcement that follows.
+    x_max: Option<u32>,
 }
 
 impl Canon {
@@ -126,7 +131,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs }
+        Canon { sess, refs, x_max: None }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -190,12 +195,37 @@ impl Canon {
     /// Whether the canonical rule pays the option's cost from the pool and the mana abilities on offer.
     fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
         let Some(cost) = cost_of(game, o) else { return false };
-        let Some(ow) = owed(&cost) else {
+        // A spell with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f).
+        let Some(ow) = owed(&cost, Some(0)) else {
             self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
             return false;
         };
         let (srcs, _) = self.pool_and_sources(game, me, options);
         plan_payment(&ow, &srcs).is_some()
+    }
+
+    /// The largest `X` the pool and the mana abilities on offer can pay for the option's cost; `None` when the
+    /// cost has no `{X}` or is outside the rule.
+    fn max_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Option<u32> {
+        let cost = cost_of(game, o).filter(|c| c.x > 0)?;
+        let (srcs, _) = self.pool_and_sources(game, me, options);
+        let mut best = None;
+        for x in 0..=MAX_X {
+            if plan_payment(&owed(&cost, Some(x))?, &srcs).is_none() {
+                break;
+            }
+            best = Some(x);
+        }
+        best
+    }
+
+    /// The announcement of a cast's `X` as gaussian poses it: a `NUMBER` pick over 0 to the most the seat can
+    /// pay. `None` (answered natively) when no cast with an `{X}` was chosen.
+    fn announce_x(&mut self, game: &Game, purpose: u64, me: PlayerId) -> Option<Answer> {
+        let max = self.x_max.take()?;
+        let recs: Vec<OptRec> = (0..=max).map(|x| OptRec { kind: act::NUMBER, mode: x as u16, ..OptRec::default() }).collect();
+        let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game)).unwrap_or(0);
+        Some(Answer::Announce(u32::from(recs[i].mode)))
     }
 
     /// A target as a record; `None` for `Target::None` and `Target::Ability` (F4), which the contract has no ref
@@ -263,6 +293,7 @@ impl Canon {
 
     fn priority(&mut self, game: &Game, p: &mut Policy, me: PlayerId, options: &[ActionOption], st: &mut GameStats) -> Answer {
         p.paying = None;
+        self.x_max = None;
         self.follow(game);
         let turn = game.state.turn.number;
         let at = at(game);
@@ -326,6 +357,7 @@ impl Canon {
                 p.paying_act = k;
             }
         }
+        self.x_max = if recs[i].kind == act::CAST { self.max_x(game, me, options, o) } else { None };
         let purpose = self.paying_purpose(game, p);
         Answer::Act(self.filled(game, me, o, purpose, &at))
     }
@@ -338,7 +370,8 @@ impl Canon {
             return Answer::Act(Action::of(o));
         }
         self.follow(game);
-        match owed(remaining) {
+        // An announced `{X}` is already in `generic`; the symbol stays in the engine's remaining cost.
+        match owed(remaining, Some(0)) {
             Some(ow) => {
                 let (srcs, opts) = self.pool_and_sources(game, me, options);
                 if let Pick::Source(i, sym) = next_payment(&ow, &srcs, &vec![false; srcs.len()]) {
@@ -355,7 +388,7 @@ impl Canon {
                     return Answer::Cancel;
                 }
             }
-            None => self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule"),
+            None => self.sess.exception(ExceptionClass::Unencodable, "remaining cost outside the payment rule"),
         }
         if let Some(s) = p.paying.take() {
             p.given_up.push((turn, s));
@@ -475,6 +508,10 @@ impl Canon {
         let me = request.player;
         match &request.kind {
             RequestKind::Priority { options } => self.priority(game, p, me, options, st),
+            RequestKind::PayCosts { announcing: true, .. } if self.x_max.is_some() => {
+                let purpose = self.paying_purpose(game, p);
+                self.native_unless(game, p, request, st, |c| c.announce_x(game, purpose, me))
+            }
             RequestKind::PayCosts { announcing: false, remaining, options, .. } => self.pay(game, p, me, remaining, options),
             RequestKind::DeclareAttackers { eligible, players, requirements, .. } => {
                 self.attackers(
