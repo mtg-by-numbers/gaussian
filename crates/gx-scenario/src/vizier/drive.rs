@@ -13,8 +13,8 @@
 
 use super::{Driver, STEPS};
 use crate::dsl::{Arg, Verb};
-use crate::run::engine::Printed;
 use crate::run::Refusal as RunRefusal;
+use crate::run::engine::Printed;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, Target};
 
