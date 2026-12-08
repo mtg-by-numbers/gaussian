@@ -29,9 +29,10 @@ impl Cond {
         value: 0,
     };
 
-    /// The tally id a [`cond::TALLY_NTH`] or [`cond::TURN_HISTORY`] row
-    /// carries in its filter slot;
-    /// `None` for any other condition or a filter that carries no id.
+    /// The tally or per-turn link id a [`cond::TALLY_NTH`],
+    /// [`cond::TURN_HISTORY`] or [`cond::OBJ_TURN_NTH`] row carries in its
+    /// filter slot; `None` for any other condition or a filter that carries no
+    /// id.
     pub const fn tally_id(&self) -> Option<u16> {
         let c = &self.filter.clauses[0];
         if self.filter.n == 1 && c.mask == 0 && c.want <= u16::MAX as u128 {
@@ -55,6 +56,13 @@ pub const fn tally_nth(id: u16, n: i16) -> Cond {
 /// `cmp` (a `crate::filter::cmp` code) with `n` when the event occurs.
 pub const fn turn_history(id: u16, cmp: u8, n: i16) -> Cond {
     tally_row(cond::TURN_HISTORY, id, cmp, n)
+}
+
+/// "The Nth time this turn [this object] ..." (CR 603.2): per-turn link id
+/// `link` on the event's object, compared by `cmp` (a `crate::filter::cmp`
+/// code) with `n`, read after the event.
+pub const fn obj_turn_nth(link: u16, cmp: u8, n: i16) -> Cond {
+    tally_row(cond::OBJ_TURN_NTH, link, cmp, n)
 }
 
 /// A row of kind `kind` carrying tally `id` in its filter slot.

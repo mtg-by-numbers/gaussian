@@ -177,17 +177,22 @@ not collected at all, so it neither forbids, requires nor charges.
 
 </details>
 
-**Landwalk** (built, w7-mech; CR 702.14a, 702.14c). Printed landwalk for a
-basic land type is a `BlockForbid` whose blocker side is the defending player:
-the face carries `Face::landwalk` (Plains, Island, Swamp, Mountain, Forest at
-bits 0 to 4) beside the landwalk bit, and `combat::block::can_block` refuses
-every blocker of an attacker that has the bit, has not lost all abilities
-(613.1f), and whose ability face ([11](11-copy-faces.md)) walks a type the
-defending player controls a land of. The lands' subtypes are read from `chars`
-(613.1d), so a type-changing effect counts; the program maps the five types to
-its subtype ids (`Program::basic_land_subtypes`). Not built: landwalk granted
-by an effect (it waits for keyword grants with a parameter), nonbasic and
-supertype landwalk (702.14b, refused `engine:landwalk variant`).
+**Landwalk** (built, w7-mech; extended for layer-6 grants and non-basic
+variants, CR 702.14a, 702.14b, 702.14c, 613.1f). Landwalk is a `BlockForbid`
+whose blocker side is the defending player: a landwalk byte packs basic land
+types (Plains, Island, Swamp, Mountain, Forest) in bits 0 to 4 and a non-basic
+variant code in bits 5 to 7 (1 nonbasic, 2 legendary, 3 snow, 4 Desert, 5 snow
+forest, 6 snow swamp, 7 artifact). Printed landwalk sits in `Face::landwalk`
+beside `kw::LANDWALK` (read when the attacker has not lost all abilities,
+613.1f), and layer-6 grants ride in `Op::AddKeywords` (`LANDWALK_ARG`, bits 48
+to 55) and are recorded in `chars_spill` (`chars_spill_kind::GRANTED_LANDWALK`,
+surviving an earlier `RemoveAll` per 113.10c and revoked by a later
+`RemoveAll` or `RemoveKeywords(LANDWALK)`). `combat::block::can_block` refuses
+every blocker of an attacker whose printed or granted landwalk matches a
+phased-in land the defending player controls. The lands' types, supertypes and
+subtypes are read from `chars` (205.3, 205.4, 613.1d), so type-changing effects
+count. Not built: dynamic chosen-land-type and shared-land-type landwalk
+(refused `engine:landwalk variant`).
 
 ![The landwalk check in blocker legality](img/10-combat-landwalk.svg)
 

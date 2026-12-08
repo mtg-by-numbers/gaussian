@@ -261,6 +261,7 @@ apart.
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
 | `TALLY_NTH` | the controller's this-turn tally whose id its filter slot carries, counted after the event, equals its value: the cards drawn this turn (CR 121.2, one per card, so the card that makes the count fires it) or the life gained this turn (CR 119.9, its points, so `1` — "the first time" — holds when the tally is the gain's own amount); "the Nth time each turn", built by `spell::tally_nth` |
+| `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth` |
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
 
 </details>
@@ -271,6 +272,17 @@ event's amount); false, the ability does not trigger.
 A look-back event counts the pre-batch state (603.10a). An intervening "if"
 is also the routine's first test, so it is checked again on resolution
 (608.2a); an event's own condition is not.
+
+**Per-object this-turn counts** (CR 603.2, 508.1, 508.4, 400.7, 514.2). A
+per-object this-turn count lives in the store's links pool under a per-turn
+link id (`marks::link::PER_TURN`, freed by the turn sweep when the next turn
+begins) with the object's incarnation-exact `ObjRef` as owner (so a zone
+change starts a new object at 0). `marks::link::ATTACKS_TURN` counts how
+many times a creature was declared as an attacker this turn, staged in the
+declaration's batch (`control::combat::attack_count`, skipping put-attacking
+entries and reselects). A `cond::OBJ_TURN_NTH` row carries the link id in
+its filter slot (`spell::obj_turn_nth`) and compares the event object's
+count (0 when absent) against `value` (`trigger::cond::turn_count`).
 
 Cost: one condition lookup and one kind compare per program entry whose
 subject passed; a count reads every slot once.

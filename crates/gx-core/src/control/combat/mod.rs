@@ -47,6 +47,7 @@ pub(crate) use defended::defender_code;
 
 pub mod assign;
 pub mod attack;
+mod attack_count;
 mod attack_ext;
 pub mod block;
 mod checks;

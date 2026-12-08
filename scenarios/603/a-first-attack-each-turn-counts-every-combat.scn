@@ -1,0 +1,127 @@
+# "Whenever this creature attacks for the first time each turn" counts each
+# declared attack on that object across combat phases of the same turn, resets
+# when a new turn begins, and ignores a creature put onto the battlefield
+# attacking (CR 603.2, 508.1, 508.4, 506.1, 400.7, 514.2).
+#
+# Combat 2 of the same turn: no trigger. Next turn both trigger.
+scenario a-first-attack-each-turn-counts-every-combat
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag combat attack trigger multiplayer
+def "Count Hawk" creature 2/2 triggered nth-each-turn 1 attacks this "GAIN_LIFE ctx.controller, #1; RET"
+# 33410 = the combat phase (0x82) added after the combat phase (0x82).
+def "Extra Battle" instant cost {0} target creature does "UNTAP r0; ADD_STEP #33410, ctx.controller; RET"
+def "Muster Horn" artifact activated {T} "LOAD r1, #2; ENTER_ATTACKING r0, r1; RET" target creature
+
+[setup]
+card p1 battlefield "Count Hawk" as @hawk
+card p1 battlefield "Count Hawk" as @put tapped
+card p1 battlefield "Muster Horn" as @horn
+card p1 hand "Extra Battle" as @extra
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+# Combat 1: @hawk declares an attack -> trigger fires once (+1 life).
+# @put enters attacking via @horn -> CR 508.4 never declared, no trigger.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hawk p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 activate @horn target @put
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @put
+events TriggerPend 1
+
+[actions]
+p1 cast @extra target @hawk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @hawk
+
+# Resolve @hawk's attack trigger.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+events TriggerPend 1
+
+# Move to the added combat phase of the same turn.
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+# Combat 2 (same turn): @hawk attacks a second time -> count is 2, no trigger.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hawk p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 main2
+
+# Next turn of p1: the turn sweep freed @hawk's count, and @put untaps to make
+# its first declared attack. Both trigger (+2 life total).
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hawk p2
+p1 attack @put p3
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+events TriggerPend 3

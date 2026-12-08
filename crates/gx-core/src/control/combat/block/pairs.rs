@@ -17,13 +17,14 @@ use super::landwalk;
 use crate::control::{Ctx, GameStore, StepError};
 use gx_prog::spell::Pips;
 
-/// Defending seat's candidate blockers, controlled basic land types (bits
-/// 0..=4; 0 when no landwalk applies), and live Ring-bearers (CR 701.54a,
-/// 701.54c) for one declaration check.
+/// Defending seat's candidate blockers, controlled landwalk land predicates
+/// (bits 0..=4 basic land types, bits 5..=11 non-basic variants; 0 when no
+/// landwalk applies), and live Ring-bearers (CR 701.54a, 701.54c) for one
+/// declaration check.
 pub(super) struct Blockers {
     pub(super) seat: u8,
     pub(super) slots: SlotSet,
-    pub(super) lands: u8,
+    pub(super) lands: u16,
     pub(super) bearers: super::super::require::RingBearers,
 }
 
@@ -233,22 +234,25 @@ pub(super) fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 }
 
 /// The creatures on the battlefield that may block for `seat` now (CR 509.1a),
-/// the 5-bit mask of basic land types `seat` controls when landwalk applies
-/// (CR 702.14c), and the live Ring-bearer set when rules exist (CR 701.54c),
-/// collected once per declaration pass.
+/// the mask of landwalk land predicates `seat` controls when landwalk applies
+/// (CR 702.14a-c, 613.1f), and the live Ring-bearer set when rules exist
+/// (CR 701.54c), collected once per declaration pass.
 #[inline(never)]
 pub(super) fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Blockers {
+    use gx_view::derive::Buffer as _;
     let field = super::super::field(cx);
     let mut slots = [0u32; super::super::super::activate::SLOT_WORDS];
-    let (basic, want_mask) = if cx.env.derive.prog.has_landwalk() && any_landwalker(cx, seat) {
-        landwalk::basic_land_filter(cx.env.derive.prog)
+    let may_walk = cx.env.derive.prog.has_landwalk()
+        || gx_view::chars::granted_high_water(cx.d.view().chars_spill) != 0;
+    let (basic, want_mask) = if may_walk {
+        landwalk::needed_lands(cx, seat)
     } else {
         ([0; 5], 0)
     };
-    let mut lands = 0u8;
+    let mut lands = 0u16;
     let mut unless = super::super::rule::UnlessCache::EMPTY;
     for p in super::super::members(&field, 0) {
         if super::super::unit(cx, p).is_some_and(|u| {
@@ -257,8 +261,8 @@ pub(super) fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         {
             *w |= 1 << (p % 32);
         }
-        if lands != want_mask {
-            lands |= landwalk::land_mask(cx, p, seat, &basic);
+        if lands & want_mask != want_mask {
+            lands |= landwalk::land_mask(cx, p, seat, &basic, want_mask & !lands);
         }
     }
     let bearers = if cx.env.derive.prog.has_rules() {
@@ -272,16 +276,6 @@ pub(super) fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         lands,
         bearers,
     }
-}
-
-/// Whether any live attacker row attacking `seat` (or a permanent `seat`
-/// controls) has the landwalk keyword (CR 702.14c).
-pub(super) fn any_landwalker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-) -> bool {
-    (0..super::super::n_rows(cx.g))
-        .any(|row| attacker_unit(cx, row, seat).is_some_and(|a| a.any(kw::LANDWALK)))
 }
 
 /// Row `row`'s attacker when it is live and attacks `seat` or a permanent
