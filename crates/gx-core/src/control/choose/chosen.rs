@@ -100,7 +100,10 @@ pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
     }
     // CR 702.155b: a Saga with read ahead has a final chapter number of 1 or
     // more (staging checks it), so 1 to that number is never empty.
-    if link == READ_AHEAD_LINK || link == crate::chosen::RIOT_LINK {
+    if link == READ_AHEAD_LINK
+        || link == crate::chosen::RIOT_LINK
+        || link == crate::chosen::REVEAL_LINK
+    {
         return true;
     }
     (1..type_end(prog)).any(|id| is_type(prog, id))

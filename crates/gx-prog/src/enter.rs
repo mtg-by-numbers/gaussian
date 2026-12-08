@@ -99,6 +99,12 @@ pub struct Entry {
     /// attacked this turn", CR 508.1; CR 614.1c, 614.12, 608.2c).
     /// [`Cond::NONE`] for an unconditional pair 1.
     pub pair1_if: Cond,
+    /// A reveal land (CR 614.1c, 614.12, 701.20a, 118.12): the test that its
+    /// controller holds a card to reveal, read as it would enter.
+    /// [`Cond::NONE`] for no reveal. With a card to reveal, its controller
+    /// chooses whether to reveal one (every player sees it) or have it enter
+    /// tapped; with none, it enters tapped and nothing is asked.
+    pub reveal: Cond,
 }
 
 impl Default for Entry {
@@ -116,6 +122,7 @@ impl Entry {
         sizes: [None; 2],
         riot: false,
         pair1_if: Cond::NONE,
+        reveal: Cond::NONE,
     };
 
     /// Whether anything changes as it enters.
@@ -127,6 +134,7 @@ impl Entry {
             || self.sizes[0].is_some()
             || self.counted().is_some()
             || self.riot
+            || self.reveal.kind != cond::NONE
     }
 
     /// The test counter pair 0's amount counts (CR 122.6, 614.1c): the

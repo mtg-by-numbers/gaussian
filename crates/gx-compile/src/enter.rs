@@ -47,6 +47,9 @@ pub struct Rows {
     pub tapped: bool,
     /// It enters tapped when both hold (CR 614.1c, 614.12).
     pub tapped_if: Option<[Cond; 2]>,
+    /// A reveal land's test that a card can be revealed (CR 614.1c, 614.12,
+    /// 701.20a; `gx_prog::enter::Entry::reveal`).
+    pub reveal: Option<Cond>,
     /// Up to two counter pairs (CR 122.6); id 0 is an empty pair.
     pub counters: [(u8, u8, bool); 2],
     /// Counter pair 0's amount is the number of cards passing this test as it
@@ -123,6 +126,7 @@ impl Rows {
             // CR 208.2b: no gx_ir entry carries a size choice yet.
             sizes: [None; 2],
             riot: self.choose == Some(Choose::Riot),
+            reveal: self.reveal.unwrap_or(Cond::NONE),
             pair1_if: self.pair1_if.unwrap_or(Cond::NONE),
         }
     }
@@ -141,6 +145,16 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             return Err("engine:enter choices".into());
         }
         rows.choose = Some(c);
+    }
+    if let Some(c) = &e.reveal {
+        let [k, rest] = tests(c, st)?;
+        if rest.kind != cond::NONE || k.kind != cond::COUNT {
+            return Err("engine:enter reveal".into());
+        }
+        if rows.reveal.is_some() {
+            return Err("engine:enter reveal twice".into());
+        }
+        rows.reveal = Some(k);
     }
     if let Some(c) = &e.tapped_if {
         let k = tests(c, st)?;
