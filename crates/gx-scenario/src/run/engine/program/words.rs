@@ -625,7 +625,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::Sacrifice(n, fw) => object_leg(leg::SACRIFICE, *n, fw, ids, m),
             LegWord::RecordPaid(k, p) => Ok(super::cr2_costs::record_leg(*k, *p)),
             LegWord::Discard(n, fw) => object_leg(leg::DISCARD, *n, fw, ids, m),
-            LegWord::DiscardRandom(n) => Ok(random_leg(*n, m)),
+            LegWord::DiscardRandom(n, fw) => random_leg(*n, fw, ids, m),
             LegWord::SacrificeAnotherAsX(fw) => {
                 object_leg(leg::SACRIFICE_OTHER_POWER, 1, fw, ids, m)
             }
@@ -716,15 +716,11 @@ pub(super) fn filtered(
 
 /// `cost discard-random N` (CR 701.9b), a chosen discard under
 /// `RandomDiscardChosen` (the player picks: 701.9b broken).
-fn random_leg(n: u16, m: Mutation) -> Leg {
+fn random_leg(n: u16, fw: &FilterWords, ids: &mut Ids, m: Mutation) -> Result<Leg, String> {
     let kind = if m == Mutation::RandomDiscardChosen {
         leg::DISCARD
     } else {
         leg::DISCARD_RANDOM
     };
-    Leg {
-        kind,
-        n,
-        filter: Filter::ANY,
-    }
+    object_leg(kind, n, fw, ids, m)
 }

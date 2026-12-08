@@ -81,10 +81,9 @@ pub enum LegWord {
     SacrificeAsX(u8, FilterWords),
     /// `cost record-paid LEG PROP`: X is that paid object's number (CR 400.7j).
     RecordPaid(u8, u8),
-    /// `cost discard N ["FILTER"]` (CR 701.9a).
+    /// `cost discard N ["FILTER"]` (CR 701.9a), or `discard-random` (701.9b).
     Discard(u16, FilterWords),
-    /// `cost discard-random N`: N cards at random (CR 701.9b).
-    DiscardRandom(u16),
+    DiscardRandom(u16, FilterWords),
     /// `cost tap N "FILTER"`: tap N untapped permanents its controller
     /// controls that pass the filter, the source too if it does (CR 602.2b).
     Tap(u16, FilterWords),
@@ -659,6 +658,7 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::SacrificeAnotherAsX(f)
             | LegWord::SacrificeAsX(_, f)
             | LegWord::Discard(_, f)
+            | LegWord::DiscardRandom(_, f)
             | LegWord::Tap(_, f)
             | LegWord::TapPower(_, f)
             | LegWord::MoveToHand(_, f)

@@ -242,7 +242,7 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         },
         CostPart::Discard {
             count, filter: f, ..
-        } => random_discard(*count, f)?,
+        } => random_discard(*count, f, st)?,
         CostPart::PayLife(v) => life_leg(v)?,
         // CR 602.2b: a tap of other permanents the activator controls, and
         // CR 702.122a: crew's any-number tap whose power sums to `n`.
@@ -420,16 +420,14 @@ pub(crate) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Re
     Ok(())
 }
 
-/// "Discard `count` cards at random" (CR 701.9b): any cards, picked at
-/// random by the engine; a random discard of only some cards is not built.
-fn random_discard(count: u8, f: &Filter) -> Result<spell::Leg, Refusal> {
-    if *f != Filter::Any {
-        return Err("engine:cost discard at random".into());
-    }
+/// "Discard `count` cards at random" (CR 701.9b): cards of the filter, picked
+/// at random by the engine from the hand's passing cards (`gx-core`
+/// `activate::costs::random`).
+pub(crate) fn random_discard(count: u8, f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     Ok(spell::Leg {
         kind: spell::leg::DISCARD_RANDOM,
         n: u16::from(count),
-        filter: gx_prog::filter::Filter::ANY,
+        filter: filter::compile_with(f, Site::Cost, st, filter::fills::COST)?,
     })
 }
 

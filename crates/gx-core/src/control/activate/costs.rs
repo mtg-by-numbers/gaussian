@@ -443,7 +443,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     {
         return false;
     }
-    if !random::payable(cx, seat, ab.costs) {
+    if !random::payable(cx, (seat, slot), ab.costs) {
         return false;
     }
     match picks {

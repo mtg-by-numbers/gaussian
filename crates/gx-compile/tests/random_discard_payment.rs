@@ -1,6 +1,6 @@
 //! "Discard a card at random" in a resolving payment (CR 701.9b, 118.3): the
 //! activation's `DISCARD_RANDOM` leg in the payment's cost entry; a filtered
-//! random discard stays refused by name. Hand-built IR only.
+//! random discard carries its filter. Hand-built IR only.
 
 gx_alloc::install!();
 
@@ -53,11 +53,12 @@ fn a_random_discard_is_a_payment_leg() {
     );
 }
 
-/// A random discard of only some cards is not built.
+/// CR 701.9b: a filtered random discard is the same leg with the filter's
+/// words, picked among the hand's passing cards by the engine.
 #[test]
-fn a_filtered_random_discard_stays_refused() {
-    assert_eq!(
-        paid(Filter::Type(CardType::Creature)),
-        Err("engine:cost discard at random".to_owned())
-    );
+fn a_filtered_random_discard_is_a_payment_leg() {
+    let any = paid(Filter::Any).expect("compiles");
+    let w = paid(Filter::Type(CardType::Creature)).expect("compiles");
+    assert_eq!(w.get(3), any.get(3), "{w:?}");
+    assert_ne!(w, any, "the filter's words ride in the entry: {w:?}");
 }
