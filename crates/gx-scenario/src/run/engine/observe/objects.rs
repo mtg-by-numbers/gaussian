@@ -151,7 +151,7 @@ impl<G: Layout> Game<G> {
 
     /// COUNT_COUNTERS through exec, so the reader is the interpreter's; its
     /// log and tape are throwaways, so observing changes nothing the run reads.
-    pub(super) fn count_counters(&mut self, o: ObjRef, id: u8) -> Option<u32> {
+    pub(in crate::run::engine) fn count_counters(&mut self, o: ObjRef, id: u8) -> Option<u32> {
         let ins = Instr::new(
             Opcode::CountCounters,
             OpArg::Reg(0),
