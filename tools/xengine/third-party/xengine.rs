@@ -1,7 +1,7 @@
 //! `xengine`: the cross-engine comparison's two-seat driver for the third-party engine.
 //!
 //! Written against that engine's public API only; nothing of it is copied here. `run.sh` copies this
-//! file, `canon_glue.rs`, `canon_map.rs` and gaussian's `canon.rs`, `canon/` and `trace.rs` into the
+//! file, `canon_glue.rs`, `canon_choose.rs`, `canon_map.rs` and gaussian's `canon.rs`, `canon/` and `trace.rs` into the
 //! engine's checkout as an example of its bench crate and builds it there (quarantine box only), so the
 //! driver is never compiled in this repository; `test_canon_map.rs` tests the engine-neutral part here.
 //!
@@ -47,6 +47,8 @@ use third_party_engine::*;
 #[allow(dead_code, unused_imports)]
 #[path = "canon.rs"]
 mod canon;
+#[path = "canon_choose.rs"]
+mod canon_choose;
 #[path = "canon_glue.rs"]
 mod canon_glue;
 #[allow(dead_code)]

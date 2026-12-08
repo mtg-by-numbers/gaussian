@@ -25,6 +25,7 @@ writes the same trace the other engines write. **The driver is built and run onl
 |---|---|---|
 | `canon_map.rs` | engine-neutral: start line to per-seat card order, refs, plain option records to sorted canonical options and back, the canonical payment rule, elision, per-creature declarations, the decision session and trace lines | anywhere (`test_canon_map.rs`) |
 | `canon_glue.rs` | engine requests to those records, the chosen record to an answer | the engine's checkout only |
+| `canon_choose.rs` | the choice posers: a choice of cards, a scry or surveil, trigger order, a "you may" | the engine's checkout only |
 | `xengine.rs` | flags, the request loop, the fixed policy | the engine's checkout only |
 | `xe_ops.rs` | `xe_engine_step` and the `--ops` copy, fork and undo wrappers (B3) | the engine's checkout only |
 | `xe_files.rs` | deck, seed and `--only` list readers | anywhere (`test_canon_map.rs` includes it) |
@@ -42,7 +43,7 @@ the stdout JSON (an FNV-1a digest over every game's rolling digest of its `D` an
 answer runs inside `xe_engine_step`, the frame Callgrind's toggle and the DHAT split count as the engine.
 
 Staging: with `THIRD_PARTY_EXAMPLES` (a directory of the clone's bench crate) and `GAUSSIAN_DIR` set, `run.sh`
-copies `xengine.rs`, `canon_glue.rs`, `canon_map.rs`, `xe_ops.rs`, `xe_files.rs` from here and `canon.rs`, `canon/`, `trace.rs` from
+copies `xengine.rs`, `canon_glue.rs`, `canon_choose.rs`, `canon_map.rs`, `xe_ops.rs`, `xe_files.rs` from here and `canon.rs`, `canon/`, `trace.rs` from
 `$GAUSSIAN_DIR/crates/gx-oracle/src/` into it (`canon.rs` includes `canon/policy.rs` and `canon/start.rs`).
 
 Test the engine-neutral part on any machine:
@@ -64,10 +65,10 @@ is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_fla
 source ref and its owner seat — and every other decision carries `0`, an attack declaration included.
 
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
-keep every hand), modes, colors, numbers, yes/no, triggers' order, a distribution of looked-at cards other than
+keep every hand), modes, colors, numbers, a distribution of looked-at cards other than
 a scry's or surveil's, replacement choices, and the `S` sync-point lines (no projection yet). Blocks are the
 pick list, a choice of cards (a discard, a search, a sacrifice) is one `PICK` per card, and a scry or surveil
-is an `ARRANGE`; `canon-random` randomises those, priority, payment steps, attackers and targets.
+is an `ARRANGE`, triggers' order is one `ORDER` per trigger and a "you may" is `YES` / `NO`; `canon-random` randomises those, priority, payment steps, attackers and targets.
 
 ### Assumptions the quarantine run must confirm
 
