@@ -79,7 +79,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.57-702.57b | Forecast: reveal from hand during your upkeep, once each turn | `gx-core::control::activate` hand-zone ability with an upkeep and once-per-turn check | `check` | not-impl: SILENT: upkeep/once/hand gate unmodelled; gx unbuilt |
 | 702.59-702.59a | Recover: when a creature goes to your graveyard, pay to return this card or exile it | `gx-core::trigger` graveyard-zone entry in `trig_index` | `index` | follows; gx unbuilt |
 | 702.62-702.62b | Suspend: three abilities; what "suspended" means | `gx-front::lower::mech::kw3::kw4::suspend` lowers real cards to `Keyword::Suspend`; `gx-compile::mech::suspend` records N and the cost (`Program::suspend`); `gx-core::control::special::suspend` lists and takes the special action (a cost-only frame: `EXILE`, then `ADD_COUNTERS` time); `gx-core::trigger::suspend` pends the upkeep tick for each suspended card and the last-counter cast (`CAST` free and may); `gx-core::control::cast::suspend` casts it with cast-as mode `SUSPEND`, whose creature spell enters with the suspend mark (`gx-view::ce::riot` haste), cleared by a control change (`control::follow`); scenarios `a-real-suspend-card-is-exiled-with-its-time-counters` (mutants `SuspendNoCounters`, `SuspendOneCounter`), `a-real-suspend-card-waits-for-its-owners-main-phase` (`SuspendAnyTime`), `a-real-suspended-creature-is-cast-with-haste` (`SuspendUpkeepIgnored`, `SuspendLastCounterIgnored`, `SuspendHasteIgnored`), `a-real-suspended-card-not-cast-stays-in-exile` (`SuspendTicksWithoutCounters`), `a-suspended-creature-loses-haste-when-another-player-takes-it` (`SuspendHasteKept`: `cast::suspend::haste_lost`, four seats) | `compile` | deviates: the action, the upkeep tick and the final-counter cast are turn...; gx follows: real suspend cards are exiled with their time counters, tick down at their owner's upkeep and are cast free, a creature with haste |
-| 702.62c | Suspend: prohibitions on casting checked as you suspend | `gx-core::control::cast::suspend::could_begin`: the card's timing, split second and the legend rule for a legendary instant or sorcery | `check` | deviates: the action, the upkeep tick and the final-counter cast are turn...; gx unproven: split second is read; no scenario yet |
+| 702.62c | Suspend: prohibitions on casting checked as you suspend | `gx-core::control::cast::suspend::could_begin`: the card's timing, split second and the legend rule for a legendary instant or sorcery; scenarios `a-split-second-spell-on-the-stack-stops-a-suspend` (mutant `SuspendIgnoresSplitSecond`) and `a-legendary-sorcery-is-suspended-only-with-a-legend` (`SuspendIgnoresLegendRule`), on stand-in cards with the scenario word `suspend N MANA` | `check` | deviates: the action, the upkeep tick and the final-counter cast are turn...; gx follows (2 scn), on stand-in cards: no real card lowers split second (`engine:mechanic SplitSecond`) and none is a legendary instant or sorcery with suspend |
 | 702.62d | Suspend: casting it follows alternative cost rules | `gx-core::trigger::suspend` `CAST` with `FREE`, `gx-core::control::cast::suspend::begin_resolving` (601.2b, 601.2f-h); scenario `a-real-suspended-creature-is-cast-with-haste`, mutant `SuspendCastPaysManaCost` | `frame` | deviates: the action, the upkeep tick and the final-counter cast are turn...; gx follows: the cast pays no mana cost |
 | 702.65-702.65b | Aura Swap: exchange this Aura with an Aura card in your hand | `gx-core::control::activate` activated ability; an exchange routine: two `ZoneMove` events in one event batch | `op` | not-impl: LOUD (1); gx unbuilt |
 | 702.67-702.67b | Fortify: attach to a land you control, sorcery speed | `gx-core::control::activate` activated ability; `Attach` op; the title is proved by scenario `a-fortification-with-two-fortify-abilities-activates-each-on-its-own`, mutant `FortifyFirstOnly` (`attach`) | `op` | follows; gx follows (1 scn) |
@@ -108,7 +108,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 9 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -117,6 +117,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Ninjutsu: the new creature attacks the planeswalker the returned creature attacked and is unblocked | 702.49a, 508.4 |
 | Dredge with fewer cards in the library than N: not offered | 702.52b |
 | Suspend: last time counter removed, cast without paying; a creature gains haste | 702.62a |
+| Suspend with a split-second spell on the stack: not offered; offered once it resolves (`a-split-second-spell-on-the-stack-stops-a-suspend`) | 702.62c |
+| Suspend of a legendary sorcery: offered only once its owner controls a legendary creature (`a-legendary-sorcery-is-suspended-only-with-a-legend`) | 702.62c |
 | Unearthed creature would be bounced: exiled instead | 702.84a |
 | Rebound spell cast from a hand: exiled as it resolves, cast free at its controller's next upkeep, else it stays in exile | 702.88a, 702.88b |
 | Miracle: second card drawn this turn cannot be revealed | 702.94a |

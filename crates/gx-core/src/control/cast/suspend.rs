@@ -60,10 +60,17 @@ pub(in crate::control) fn could_begin<
     };
     let printed = prog.face(card, 0);
     // CR 702.61a, 702.62c: split second forbids the cast, so the suspend too.
-    if printed.types & UNCASTABLE != 0 || crate::control::priority::split_second(cx) {
+    // The wrong engine (scoped point `SuspendIgnoresSplitSecond`) skips it.
+    if printed.types & UNCASTABLE != 0
+        || (crate::control::priority::split_second(cx)
+            && !gx_state::mutant::on("suspend-ignores-split-second"))
+    {
         return Ok(None);
     }
-    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
+    // CR 205.4e, 702.62c. The wrong engine (`SuspendIgnoresLegendRule`) skips it.
+    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)?
+        && !gx_state::mutant::on("suspend-ignores-legend-rule")
+    {
         return Ok(None);
     }
     let sorcery = spell.timing == Timing::Sorcery
