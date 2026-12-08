@@ -73,6 +73,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Sunburst creature cast with three colours: three +1/+1 counters | 702.44a |
 | Sunburst creature put onto the battlefield without being cast: no counters | 702.44c |
 | Bloodthirst 2 after damage to an opponent this turn: two counters | 702.54a |
+| Bloodthirst creature cast on a later turn than the damage to an opponent: no counters | 702.54a |
 | Absorb 2 against a 3-damage source: 1 dealt | 702.64a |
 | Devour 2, three creatures sacrificed: six counters; "devoured" counts three | 702.82a |
 | Two umbras on one creature that would be destroyed: its controller picks which umbra is destroyed | 702.89a, 616.1 |

@@ -1,0 +1,63 @@
+# CR 702.54a: bloodthirst asks whether an opponent was dealt damage *this
+# turn*. An opponent dealt damage on an earlier turn does not count: p1 hits
+# p3 in its own main phase, then p2's turn begins and p2 casts the creature.
+# It enters with no counter.
+scenario a-bloodthirst-creature-ignores-damage-from-an-earlier-turn
+cites 702.54a
+source cr-rule 702.54a
+seats 4
+format commander
+tag keyword counter damage entry oracle
+def "Bloodthirst Wurm" oracle 007161cb-a44b-4443-a53a-dfaacc6cfb86
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ash Bear" as @bear
+card p2 hand "Bloodthirst Wurm" as @late
+card p2 battlefield "Plain Forest" as @w1
+card p2 battlefield "Plain Forest" as @w2
+card p2 battlefield "Plain Forest" as @w3
+card p2 battlefield "Plain Forest" as @w4
+card p2 battlefield "Plain Forest" as @w5
+card p2 battlefield "Plain Forest" as @w6
+card p2 battlefield "Plain Forest" as @w7
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @bear p3 2
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+life p3 38
+
+[actions]
+p2 activate @w1
+p2 activate @w2
+p2 activate @w3
+p2 activate @w4
+p2 activate @w5
+p2 activate @w6
+p2 activate @w7
+p2 cast @late
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @late battlefield
+new-object @late
+counter @late +1/+1 0
+stats @late 6 6
