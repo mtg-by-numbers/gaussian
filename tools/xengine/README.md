@@ -10,9 +10,9 @@ Rust engine (the third-party engine). One runner reports wall ns per game and pe
 | `runbook.md` | The 13-minute run on a quiet 32-vCPU box (about 30 minutes login to results), step by step. |
 | `plan.md` | Design background: workload, metrics, what is and is not comparable. |
 | `gaussian/` | How to build the gaussian two-seat driver. The source is `crates/gx-bench/examples/xengine.rs`. |
-| `third-party/` | Scripts, the driver source and notes for the third-party engine. Nothing of its source is copied. |
+| `third-party/` | Scripts, the driver source and notes for the third-party engine. Nothing of its source is copied. `headtohead.sh` is the quarantine box's head-to-head run (#3441). |
 | `gorge-side/` | The gorge half: runner scripts, the gorge and dirac drivers, the docs page, as plain files under `files/`, plus `gorge-perf-compare.patch` (`git diff origin/main...HEAD` of the local gorge branch `perf-compare`) to re-apply with `git apply`. |
-| `parity/` | The trace comparison: `parity.py` names each game's first difference and its class; `classes.py` is the uncapped class census and the roadmap M2 measure over a run directory, with the sub-classes a named finding already explains in `known-classes.tsv`. No run data is committed, so its tests build traces in a temp dir. |
+| `parity/` | The trace comparison: `parity.py` names each game's first difference and its class; `classes.py` is the uncapped class census and the roadmap M2 measure over a run directory, with the sub-classes a named finding already explains in `known-classes.tsv`; `matched.py` is the two-engine head-to-head's matched set and per-engine run hash (header, `D`, `E`, `X` only across engines; each engine's own trace within it) and its Callgrind and DHAT readers. No run data is committed, so its tests build traces in a temp dir. |
 
 Quarantine-box flow: the third-party clone and build are untrusted code. Run the whole runbook on a
 throwaway quarantine spot box (the `gx-spot` skill, quarantine mode: no IAM role, no agent forwarding,
