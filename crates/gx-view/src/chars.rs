@@ -112,6 +112,7 @@ mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
 mod granted;
+pub(crate) use granted::protections as granted_protections;
 pub(crate) use granted::{high_water as granted_high_water, routines as granted_routines};
 mod members;
 #[cfg(debug_assertions)]
@@ -137,8 +138,8 @@ pub use colour::colour_byte;
 use commit::commit;
 use keyword::keyword_counters_pass;
 pub use keyword::{
-    PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING, PROTECTION_FILTERED, TOXIC_ARG,
-    WARD_ARG, has, kw, protection, with_keywords,
+    PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING, PROTECTION_FILTERED,
+    PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG, granted_filter_id, has, kw, protection, with_keywords,
 };
 use patch::{diff, patch_status};
 use seed::seed;
@@ -361,6 +362,8 @@ impl Walk<'_, '_> {
             Op::RemoveAll => Some(None),
             _ => None,
         };
+        let prot =
+            matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::PROTECTION != 0;
         for o in derive::members(mem) {
             // CR 613.1d, 607.2: a layer-4 "is the chosen type" part adds what
             // its source chose; a source with no mark adds nothing.
@@ -383,11 +386,7 @@ impl Walk<'_, '_> {
             }
             // In this member's walk order, so a grant applied after a
             // removal stays and one before it is dropped (113.10b, 113.10c).
-            match grants {
-                Some(Some(routine)) => granted::grant(self.grants, o, routine)?,
-                Some(None) => granted::revoke(self.grants, o),
-                None => {}
-            }
+            granted::record(self.grants, o, grants, prot.then_some((p.op, p.arg)))?;
         }
         derive::put(self.started, e.effect as usize, true);
         Ok(())

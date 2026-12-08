@@ -21,6 +21,7 @@ pub mod effects;
 pub mod enter;
 pub mod family;
 pub mod filter;
+pub mod granted_protection;
 pub mod keyword;
 pub mod layout;
 pub mod link;

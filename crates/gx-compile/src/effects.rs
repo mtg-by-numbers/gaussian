@@ -211,7 +211,7 @@ fn parts(
                         from_regs: true,
                     }
                 }
-                Change::GrantKeyword(k) => granted_keyword(k)?,
+                Change::GrantKeyword(k) => granted_keyword(k, st)?,
                 Change::Control => EffectPart {
                     op: Op::Control,
                     from_regs: false,
@@ -324,14 +324,16 @@ fn with_more(
 
 /// The layer-6 part of an effect's keyword grant (CR 613.1f): a keyword
 /// with no signature bit, or one the part cannot carry, refuses by name.
-fn granted_keyword(k: Keyword) -> Result<EffectPart, Refusal> {
+fn granted_keyword(k: Keyword, st: &Subtypes) -> Result<EffectPart, Refusal> {
     match k {
         Keyword::Devoid => return Err("engine:granted devoid".to_owned()),
         Keyword::Toxic(_) => return Err("engine:granted toxic".to_owned()),
-        // A layer-6 part carries a colours mask, not a filter: a granted
-        // non-colour protection quality has no home yet.
-        Keyword::ProtectionFrom(_) => {
-            return Err("engine:granted protection quality".to_owned());
+        // CR 702.16a, 613.1f: a quality's filter id rides in the part.
+        Keyword::ProtectionFrom(ref q) => {
+            return Ok(EffectPart {
+                op: Op::AddKeywords(crate::granted_protection::bits(q, st)?),
+                from_regs: false,
+            });
         }
         _ => {}
     }

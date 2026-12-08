@@ -337,6 +337,9 @@ macro_rules! forward_program {
         fn protection_filters(&$s, card: u16, face: u8) -> &[gx_prog::filter::Filter] {
             $inner.protection_filters(card, face)
         }
+        fn granted_protection_filter(&$s, id: u8) -> Option<&gx_prog::filter::Filter> {
+            $inner.granted_protection_filter(id)
+        }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)
         }

@@ -15,11 +15,17 @@ group! {
     /// controller too, not only an opponent's (CR 702.11d). Engine point
     /// `hexproof-from-ignores-controller` in `gx-core::target`.
     HexproofFromIgnoresController,
+    /// A layer-6 grant of protection from a quality (an Aura's "enchanted
+    /// creature has protection from artifacts") protects from nothing, so
+    /// only the face's own filters count (CR 702.16a, 613.1f). Engine point
+    /// `granted-protection-ignored` in `gx-view::chars::protect`.
+    GrantedProtectionIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::HexproofFromIgnoresController, "hexproof-from-ignores-controller"),
+    (M::GrantedProtectionIgnored, "granted-protection-ignored"),
     (
     M::ChangelingBattlefieldOnly,
     "changeling-battlefield-only",
@@ -42,12 +48,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.11d"],
         &["hexproof-from-blocks-matching-opponent-spells"],
     ),
+    (
+        M::GrantedProtectionIgnored,
+        &["702.16a", "613.1f"],
+        &["a-granted-protection-from-a-quality-blocks-targeting-and-damage"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ChangelingBattlefieldOnly, "gx-view::chars::base"),
     (M::HexproofFromIgnoresController, "gx-core::target"),
+    (M::GrantedProtectionIgnored, "gx-view::chars::protect"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

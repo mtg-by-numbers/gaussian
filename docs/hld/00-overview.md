@@ -61,6 +61,7 @@ not listed here does not exist.
 | `gx-compile` | `filter` | filter to signature clauses + residual; read-sets | `compile` |
 | | `routine` | effects, costs, conditions to routines | `compile` |
 | | `mech` | the parameterised keywords of a face expanded into its row: protection, landwalk, enchant, equip, fortify, devoid | `compile` |
+| | `granted_protection` | a layer-6 grant of protection from a quality: the filter's id in the part (CR 702.16a, 613.1f) | `compile` |
 | | `keyword` | empty module; keywords are expanded in `mech` and `layout` | `compile` |
 | | `layout` | card definition layout, face tables | `compile` |
 | | `class` | Class enchantment level ranges and level-up bars (CR 717.2a, 717.3) | `compile` |

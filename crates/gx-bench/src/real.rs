@@ -1,15 +1,12 @@
-//! `gx-bench::real`: a program of real cards, compiled from the pinned
-//! oracle-grammar release through the front-end proof of concept
-//! (`gx-front::lower`, `gx-compile::poc`), and the four decks the
-//! `real_game` bench and test play.
+//! `gx-bench::real`: a program of real cards, compiled from the pinned oracle-grammar release
+//! through the front-end proof of concept (`gx-front::lower`, `gx-compile::poc`), and the four
+//! decks the `real_game` bench and test play.
 //!
-//! Decks are picked deterministically from the lowerable pool: the four
-//! colours with the most lowerable mono-coloured nonland cards (ties in
-//! WUBRG order) each give one deck of that colour's basic land plus its
-//! lowerable mono-coloured and colourless nonland cards, one copy each, in
-//! (mana value, Oracle id) order, up to [`SPELLS`] cards; the rest of the
-//! 100 are that basic land. Card names stay in memory (and in an optional
-//! gitignored deck list); nothing here is card text.
+//! Decks are picked deterministically from the lowerable pool: the four colours with the most
+//! lowerable mono-coloured nonland cards (ties in WUBRG order) each give one deck of that colour's
+//! basic land plus its lowerable mono-coloured and colourless nonland cards, one copy each, in
+//! (mana value, Oracle id) order, up to [`SPELLS`] cards; the rest of the 100 are that basic land.
+//! Card names stay in memory (and in an optional gitignored deck list); nothing here is card text.
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -336,6 +333,9 @@ impl Program for RealBook {
     }
     fn rebound(&self, card: u16, f: u8) -> bool {
         mech::rebound(&self.rows, self.dfc.row_of(card, f))
+    }
+    fn granted_protection_filter(&self, id: u8) -> Option<&gx_prog::filter::Filter> {
+        self.mech.granted_protection_filter(id)
     }
     fn protection_filters(&self, card: u16, f: u8) -> &[gx_prog::filter::Filter] {
         protection::filters(&self.rows, self.dfc.row_of(card, f))

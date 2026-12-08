@@ -4,7 +4,10 @@
 //! The colour and everything bits are tested inline; a face with
 //! `PROTECTION_FILTERED` also reads the filters `Program::protection_filters`
 //! serves, on a cold path, so a game with no filtered protection pays one bit
-//! test. Design: [10-combat](../../../../docs/hld/10-combat.md).
+//! test. A grant of protection from a quality (an Aura's "enchanted creature
+//! has protection from artifacts", CR 613.1f) sits in the object's grant
+//! chain of the `chars` spill pool, and the same cold path tests its filters
+//! (`Program::granted_protection_filter`). Design: [10-combat](../../../../docs/hld/10-combat.md).
 
 use super::sig::{self, set_field};
 use super::{
@@ -16,12 +19,14 @@ use gx_state::store::d06_layers::ChEntry;
 
 /// Whether `protected` has protection from the object `source` (its `chars`
 /// entry, or a last-known-information image; `source_obj` is its object
-/// reference): from everything (CR 702.16j), from one of its colours, or from
+/// reference; `spill` is the `chars_spill` region, where `protected`'s granted
+/// protection filters are held): from everything (CR 702.16j), from one of its colours, or from
 /// a quality a printed filter names (CR 702.16a). `cx.controller` is the
 /// protected permanent's controller.
 #[inline]
 pub fn protected_from(
     prog: &dyn Program,
+    spill: &[u8],
     protected: &ChEntry,
     source: &ChEntry,
     source_obj: u32,
@@ -31,7 +36,7 @@ pub fn protected_from(
     if p & (PROTECTION_EVERYTHING | colours(source) & 0x1f) != 0 {
         return true;
     }
-    p & PROTECTION_FILTERED != 0 && filtered(prog, protected, source, source_obj, cx)
+    p & PROTECTION_FILTERED != 0 && filtered(prog, spill, protected, source, source_obj, cx)
 }
 
 /// The filter half of [`protected_from`].
@@ -39,18 +44,30 @@ pub fn protected_from(
 #[inline(never)]
 fn filtered(
     prog: &dyn Program,
+    spill: &[u8],
     protected: &ChEntry,
     source: &ChEntry,
     source_obj: u32,
     cx: &FilterCx,
 ) -> bool {
+    let test =
+        |f: &filter::Filter| filter::test(f, &candidate(prog, source, source_obj, f, None), cx);
     let face = copy_val::face(protected.copy);
-    if face & copy_val::PROFILE != 0 {
+    if face & copy_val::PROFILE == 0
+        && prog
+            .protection_filters(copy_val::card(protected.copy), face)
+            .iter()
+            .any(test)
+    {
+        return true;
+    }
+    // CR 702.16a, 613.1f: a quality a layer-6 grant names.
+    if gx_state::mutant::on("granted-protection-ignored") {
         return false;
     }
-    prog.protection_filters(copy_val::card(protected.copy), face)
-        .iter()
-        .any(|f| filter::test(f, &candidate(prog, source, source_obj, f, None), cx))
+    super::granted_protections(spill, protected.spill, protected.granted)
+        .filter_map(|id| prog.granted_protection_filter(id))
+        .any(test)
 }
 
 /// The entry of a card with no `chars` entry (one in a hand, about to be

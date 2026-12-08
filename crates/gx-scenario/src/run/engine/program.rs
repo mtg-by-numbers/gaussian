@@ -274,17 +274,6 @@ impl ScenarioProgram {
         p.tally = ability::tally_of(&p.conds);
         Ok(p)
     }
-
-    /// Binds card id `card` to row `row`; a second binding to another row
-    /// is refused (two defs sharing one stub ability's id).
-    pub fn bind(&mut self, card: u16, row: usize) -> Result<(), String> {
-        match self.bound.insert(card, row) {
-            Some(old) if old != row => Err(format!(
-                "card id {card:#x} is two defs: one stub ability per def"
-            )),
-            _ => Ok(()),
-        }
-    }
 }
 
 impl Program for ScenarioProgram {
@@ -456,6 +445,9 @@ impl Program for ScenarioProgram {
         self.face_row(card, face)
             .and_then(|r| self.rows.get(r))
             .map_or((0, 0), |r| r.hexproof_from)
+    }
+    fn granted_protection_filter(&self, id: u8) -> Option<&gx_prog::filter::Filter> {
+        self.ids.granted_filter(id)
     }
     fn protection_filters(&self, card: u16, face: u8) -> &[gx_prog::filter::Filter] {
         self.face_row(card, face)

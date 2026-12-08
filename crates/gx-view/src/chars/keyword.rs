@@ -44,6 +44,21 @@ pub const WARD_ARG: u32 = 56;
 /// meet (CR 702.164a, 613.1f).
 pub const TOXIC_ARG: u32 = 56;
 
+/// Where an [`crate::ce::part::Op::AddKeywords`] part that grants protection
+/// from a quality holds its filter id (1 to 255, `Program::granted_protection_filter`):
+/// `arg` bits 56 to 63, the byte [`WARD_ARG`] and [`TOXIC_ARG`] share. The part
+/// grants no other valued keyword, and holds [`PROTECTION_FILTERED`] in its
+/// protection byte (CR 702.16a, 613.1f).
+pub const PROTECTION_ID_ARG: u32 = 56;
+
+/// The filter id a layer-6 `AddKeywords` part with `arg` grants, if it grants
+/// protection from a quality (CR 702.16a).
+pub fn granted_filter_id(arg: u64) -> Option<u8> {
+    let filtered = (arg >> PROTECTION_ARG) as u8 & PROTECTION_FILTERED != 0;
+    let id = (arg >> PROTECTION_ID_ARG) as u8;
+    (arg & kw::PROTECTION != 0 && filtered && id != 0).then_some(id)
+}
+
 /// Bit 5 of `protection: u8`: protection from everything (CR 702.16j).
 pub const PROTECTION_EVERYTHING: u8 = 1 << 5;
 

@@ -39,6 +39,8 @@ pub struct Facts {
     names: Vec<String>,
     /// The ward table (`Program::ward_costs`, [`ward_table`]).
     ward: Vec<Pips>,
+    /// The protection qualities layer-6 grants name (`Program::granted_protection_filter`).
+    granted_protection: Vec<gx_prog::filter::Filter>,
     /// Some row has rebound (`Program::has_rebound`, CR 702.88a).
     rebound: bool,
     /// Some row has an enchant filter (`Program::has_enchant_filters`, CR 702.5a).
@@ -156,6 +158,7 @@ impl Facts {
             kinds,
             names,
             ward: ward_table(rows)?,
+            granted_protection: st.granted_protections(),
             rebound: rows.iter().any(|r| r.mech.rebound),
             enchant_filters: rows.iter().any(|r| r.enchant_filter.is_some()),
         })
@@ -194,6 +197,13 @@ impl Facts {
     /// The ward table, built once ([`ward_table`]).
     pub fn ward_costs(&self) -> &[Pips] {
         &self.ward
+    }
+
+    /// The quality of layer-6 protection grant `id` (1 to 255; CR 702.16a, 613.1f).
+    pub fn granted_protection_filter(&self, id: u8) -> Option<&gx_prog::filter::Filter> {
+        usize::from(id)
+            .checked_sub(1)
+            .and_then(|i| self.granted_protection.get(i))
     }
 
     /// Whether some row has an enchant filter (CR 702.5a).

@@ -1,0 +1,81 @@
+# A layer-6 grant of protection from a quality that is not a colour (an Aura's
+# "enchanted creature has protection from artifacts"): the enchanted creature
+# cannot be targeted by an artifact's ability and takes no damage from an
+# artifact source, while a plain creature's ability can target it and its
+# damage is dealt (CR 702.16a, 613.1f).
+scenario a-granted-protection-from-a-quality-blocks-targeting-and-damage
+cites 702.16a 613.1f
+source cr-rule 702.16a
+seats 2
+format duel
+tag keyword target layer
+def "Plain Bear" creature 2/2
+def "Tin Gadget" artifact creature 2/2 activated {0} "GAIN_LIFE ctx.controller, #1; RET" target creature
+def "Plain Elf" creature 2/2 activated {0} "GAIN_LIFE ctx.controller, #1; RET" target creature
+def "Spirit Veil" enchantment aura cost {0} target creature static pump +1/+1 attached static grants-protection-from "artifact" attached
+def "Ash Knight" creature 2/2 protection R
+def "Ember Brute" creature 3/3 colour R
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Spirit Veil" attached @bear as @veil
+card p1 battlefield "Tin Gadget" as @gadget
+card p1 battlefield "Plain Elf" as @elf
+card p2 battlefield "Plain Elf" as @spare
+card p2 battlefield "Ash Knight" as @knight
+card p2 battlefield "Ember Brute" as @brute
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# An artifact's ability cannot target the enchanted creature.
+[actions]
+p1 activate @gadget
+
+[expect]
+attached @veil @bear
+not-offered target @bear
+offered target @spare
+
+[actions]
+p1 choose target @spare
+p1 pass
+p2 pass
+
+# A creature that is no artifact can (CR 702.16a).
+[actions]
+p1 activate @elf
+
+[expect]
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+
+# An artifact source's damage to it is prevented, another source's is not.
+[actions]
+p1 op DEAL_DAMAGE @gadget @bear 2
+
+[expect]
+damage @bear 0
+
+[actions]
+p1 op DEAL_DAMAGE @elf @bear 1
+
+[expect]
+damage @bear 1
+
+# The same layer holds a printed protection and the pump beside the grant
+# (CR 702.16a, 613.1f): the Aura's pump applies, and the printed protection
+# from red still prevents a red source's damage.
+[expect]
+power @bear 3
+
+[actions]
+p1 op DEAL_DAMAGE @brute @knight 2
+
+[expect]
+damage @knight 0

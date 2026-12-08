@@ -576,6 +576,7 @@ fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
     Ok(chars::protected_from(
         cx.env.derive.prog,
+        cx.d.view().chars_spill,
         prot,
         &src,
         obj,

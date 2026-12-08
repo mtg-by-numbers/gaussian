@@ -45,6 +45,9 @@ pub struct StaticWords {
     pub subtypes: Vec<String>,
     /// `static ...`: its statics (layer 4 subtypes, 7c pump, 6 grant).
     pub list: Vec<SubStatic>,
+    /// The quality filters of its `grants-protection-from` statics, by the
+    /// index [`SubOp::GrantProtectionFrom`] holds (CR 702.16a).
+    pub qualities: Vec<super::ability::FilterWords>,
 }
 
 /// What a `static` word changes: a layer-4 subtype (CR 613.1d, 205.3),
@@ -75,6 +78,10 @@ pub enum SubOp {
     /// Layer 6: the affected objects lose these keywords (`lose-keyword`,
     /// CR 613.1f, 702.11e).
     Lose(u64),
+    /// Layer 6: grant protection from the `K`th quality of
+    /// [`StaticWords::qualities`] (`grants-protection-from "FILTER"`; CR
+    /// 702.16a, 613.1f).
+    GrantProtectionFrom(u8),
     /// Layer 6: grant the `K`th granted trigger of the card's
     /// [`Def::granted_triggers`] to the affected object (CR 113.10, 613.1f).
     /// The engine numbers its routine after the card's own triggers.
@@ -299,10 +306,13 @@ fn link(c: &mut Cur<'_>) -> Result<u8, Problem> {
     u8::try_from(n).or_else(|_| err(line, format!("link {n}: at most 255")))
 }
 
-fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
+fn sub_static(
+    c: &mut Cur<'_>,
+    qualities: &mut Vec<super::ability::FilterWords>,
+) -> Result<SubStatic, Problem> {
     let line = c.line;
     let first = c.word(
-        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, set-pt-linked, add-types-linked, pump, pump-per, grant, lose-keyword, grants-toxic, cant-untap, cant-lose or cant-win-opponents",
+        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, set-pt-linked, add-types-linked, pump, pump-per, grant, lose-keyword, grants-toxic, grants-protection-from, cant-untap, cant-lose or cant-win-opponents",
     )?;
     if let Some(op) = player_op(first) {
         return Ok(SubStatic {
@@ -342,6 +352,15 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
                 "toxic".to_string(),
             )
         }
+        // CR 702.16a, 613.1f: protection from a non-colour quality.
+        "grants-protection-from" => {
+            let f = super::ability::filter_words(line, &c.string("protection filter words")?)?;
+            let Ok(k) = u8::try_from(qualities.len()) else {
+                return err(line, "at most 255 grants-protection-from statics");
+            };
+            qualities.push(f);
+            (SubOp::GrantProtectionFrom(k), String::new())
+        }
         // CR 502.3, 613.11: a rules-layer part, which applies after the
         // layers, so a `where power>=3` scope reads the final power.
         "cant-untap" => (SubOp::CantUntap, String::new()),
@@ -379,7 +398,7 @@ fn subtype(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 }
 
 fn static_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    let s = sub_static(c)?;
+    let s = sub_static(c, &mut d.statics.qualities)?;
     if let Some(def) = player_def(s.op) {
         d.repl.defs.push(def);
     }
