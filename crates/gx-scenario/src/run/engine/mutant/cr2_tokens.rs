@@ -214,7 +214,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DreadNoGraveyard, &["701.62", "701.62a"]),
     (M::DreadTriggerSilent, &["701.62b"]),
     (M::ShardDrawsFirst, &["111.10e"]),
-    (M::RestrictionIgnored, &["111.10h", "106.6", "106.6a"]),
     (M::RoleStaticDropped, &["111.10j", "111.10k"]),
     (M::RoleBonusLost, &["111.10m", "111.10n", "111.10p", "111.10q"]),
     (M::WickedNoDrain, &["111.10q"]),
@@ -249,6 +248,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-role-token-is-created-attached-to-a-creature",
             "a-monster-role-gives-plus-one-trample",
             "a-cursed-role-sets-base-one-one",
+        ],
+    ),
+    // Spending restrictions only: CR 106.6 also covers rider mana that pays
+    // any cost and adds an effect to a matching spell (`RiderIgnored`,
+    // `RiderAnySpell`).
+    (
+        M::RestrictionIgnored,
+        &["111.10h", "106.6", "106.6a"],
+        &[
+            "a-powerstone-token-mana-still-pays-for-an-ability",
+            "a-powerstone-token-cannot-pay-for-a-nonartifact-spell",
+            "a-vibranium-token-is-indestructible-and-makes-restricted-mana",
+            "mana-spent-only-on-a-subtype-spell",
+            "mana-spent-on-a-subtype-spell-or-its-sources-ability",
+            "a-real-red-mana-pays-only-a-creature-spell",
+            "a-real-dragon-creature-mana-pays-no-kindred-spell",
         ],
     ),
 ];

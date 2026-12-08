@@ -13,15 +13,10 @@
 //!
 //! Cost: one comparison per resolved permanent spell.
 
-use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
-use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, status};
-use gx_view::ce::BUILTIN_RIOT_HASTE_ROUTINE;
-use gx_view::ce::part::layer;
 
 use super::TOP_GRANT;
 use crate::control::{Ctx, GameStore, StepError};
@@ -62,37 +57,5 @@ pub(in crate::control) fn entering<
     {
         return Ok(());
     }
-    let k = {
-        let r = cx.g.regions();
-        (0..r.ce.len()).find(|&k| {
-            r.ce_free
-                .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0)
-        })
-    };
-    // A full record pool grants nothing.
-    let Some(k) = k else { return Ok(()) };
-    // CR 400.7: the permanent the move makes.
-    let me = ObjRef {
-        slot: o.slot,
-        incarnation: zone::next_incarnation(o.incarnation),
-    }
-    .to_u32();
-    let mut rec = CeRecord {
-        src: me,
-        until: 0,
-        scope: me,
-        routine: BUILTIN_RIOT_HASTE_ROUTINE,
-        part: 0,
-        layer: layer::L6,
-        dur_kind: dur::END_OF_TURN,
-        ..CeRecord::ZERO
-    };
-    rec.set_controller(s.controller());
-    rec.set_flags(ce_flag::LOCKED);
-    let mut words = [0u16; RECORD_WORDS];
-    record_to_words(&rec, &mut words);
-    let b = cx.batch()?;
-    cx.emit_with(&Event::new(K::CeAdd, b).with_c(k as u32), &words)?;
-    Ok(())
+    crate::mana::rider::grant_haste(cx, o, s.controller(), false)
 }

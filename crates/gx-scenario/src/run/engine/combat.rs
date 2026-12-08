@@ -145,7 +145,16 @@ impl<G: Layout> Game<G> {
     }
 
     fn combat_slot(&mut self, h: &str) -> Result<u16, Refusal> {
+        let n = self.g.regions().n;
+        let on_bf = self.follow(h).filter(|&i| {
+            self.g
+                .regions()
+                .slots
+                .get(i)
+                .is_some_and(|s| s.zone == gx_state::zone::battlefield(n))
+        });
         self.live_slot(h)
+            .or(on_bf)
             .map(|s| s as u16)
             .ok_or_else(|| refused(format!("@{h} is gone")))
     }
