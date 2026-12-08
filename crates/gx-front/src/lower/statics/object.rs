@@ -1,0 +1,34 @@
+//! `lower::statics::object`: a static's `ObjectMatches` condition (CR 611.3a).
+//! The source's own state ("as long as this is untapped", CR 110.5; "as long
+//! as this is attacking", CR 506.4) and the characteristics of the object the
+//! source is attached to ("as long as enchanted creature is red", "as long as
+//! equipped creature is legendary", CR 303.4, 301.5), which lower to
+//! `StaticCond::HostMatches` over the host's filter.
+
+use super::super::filter::filter;
+use super::super::{Refusal, args, kind};
+use super::cond_keys;
+use crate::json::Value;
+use gx_ir::statics::StaticCond;
+
+/// The condition the arguments `a` of an `ObjectMatches` lower to, `None` for
+/// a shape no reading here covers (the caller keeps the kind refusal). A
+/// filter part the shared filter lowering does not read keeps that part's
+/// refusal.
+pub(super) fn matches(a: &Value) -> Result<Option<StaticCond>, Refusal> {
+    cond_keys(a, &["object", "filter"])?;
+    let f = a.get("filter").unwrap_or(&Value::Null);
+    let o = a.get("object").unwrap_or(&Value::Null);
+    let source = kind(o) == Some("Source");
+    if source && kind(f) == Some("Not") && kind(args(f)) == Some("Tapped") {
+        return Ok(Some(StaticCond::SourceUntapped));
+    }
+    if source && kind(f) == Some("Attacking") {
+        return Ok(Some(StaticCond::SourceAttacking));
+    }
+    // CR 303.4, 301.5: the host of the static's source.
+    if kind(o) == Some("AttachedTo") && kind(args(o)) == Some("Source") {
+        return Ok(Some(StaticCond::HostMatches(Box::new(filter(f)?))));
+    }
+    Ok(None)
+}

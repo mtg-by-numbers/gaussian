@@ -58,6 +58,10 @@ pub struct Cr2StatusWords {
     /// on some card exiled with their source under link `N` being a creature
     /// card (CR 607.2a, 611.3a).
     pub linked_statics: Vec<(usize, u8)>,
+    /// `while-host-colour C`: `(static index, colour bit)` of statics
+    /// gated on the object their source is attached to being one of the
+    /// colours (CR 611.3a, 303.4, 105.1).
+    pub host_colour_statics: Vec<(usize, u8)>,
     /// `ascend`: permanent static ability granting the city's blessing at ten
     /// or more permanents (CR 702.131b).
     pub ascend: bool,
@@ -249,6 +253,19 @@ fn while_linked_creature_card(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Proble
     Ok(())
 }
 
+fn while_host_colour(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-host-colour must follow a static word");
+    };
+    let line = c.line;
+    let bits = super::face::colour_words(c, "while-host-colour")?;
+    if bits.count_ones() != 1 {
+        return crate::dsl::err(line, "while-host-colour: exactly one of W U B R G");
+    }
+    d.cr2_status.host_colour_statics.push((idx, bits));
+    Ok(())
+}
+
 fn while_host_monarch(c: &mut Cur<'_>, d: &mut Def, is: bool) -> Result<(), Problem> {
     let Some(idx) = d.statics.list.len().checked_sub(1) else {
         return crate::dsl::err(c.line, "while-host-controller-* must follow a static word");
@@ -408,6 +425,11 @@ pub const WORDS: &[Word] = &[
         name: "while-host-controller-not-monarch",
         parse: while_host_controller_not_monarch,
         help: "while-host-controller-not-monarch: gates the preceding static ability on the controller of its host not being the monarch (CR 726.2, 611.3a)",
+    },
+    Word {
+        name: "while-host-colour",
+        parse: while_host_colour,
+        help: "while-host-colour C: gates the preceding static ability on the object its source is attached to being colour C (CR 611.3a, 303.4, 105.1)",
     },
     Word {
         name: "if-opponent-more-life",

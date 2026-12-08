@@ -51,6 +51,7 @@ use gx_ir::value::Value as Num;
 use std::cell::RefCell;
 
 mod gate;
+mod object;
 pub(super) mod yard;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
@@ -450,21 +451,9 @@ fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
         return controls(&v);
     }
     match kind(c) {
-        // "As long as this is untapped" (CR 110.5) or "as long as this is
-        // attacking" (CR 506.4, 611.3a): a source-state condition the engine
-        // reads at each declaration.
-        Some("ObjectMatches") => {
-            cond_keys(a, &["object", "filter"])?;
-            let f = a.get("filter").unwrap_or(&Value::Null);
-            let source = kind(a.get("object").unwrap_or(&Value::Null)) == Some("Source");
-            if source && kind(f) == Some("Not") && kind(args(f)) == Some("Tapped") {
-                Ok(StaticCond::SourceUntapped)
-            } else if source && kind(f) == Some("Attacking") {
-                Ok(StaticCond::SourceAttacking)
-            } else {
-                Err(refuse())
-            }
-        }
+        // A condition on an object: the source's own state, or the object it
+        // is attached to (`object`).
+        Some("ObjectMatches") => object::matches(a)?.ok_or_else(refuse),
         // "During your turn" (CR 102.1, 500.1, 611.3a): the static's controller
         // is the active player. Another player's turn is no lowering here.
         Some("PlayerIsActive") if kind(a) == Some("AbilityController") => {

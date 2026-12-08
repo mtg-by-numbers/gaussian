@@ -45,15 +45,19 @@ fn late(op: Op) -> bool {
     )
 }
 
-/// The compiled gate filter of a `ControlsWhere` static whose parts are
-/// `parts`, or its refusal (CR 611.3a, 109.4, 613.8).
+/// The compiled gate filter of a `ControlsWhere` static (`what` is
+/// "controls where") or a `HostMatches` one ("host matches", the filter the
+/// host passes, CR 611.3a, 303.4) whose parts are `parts`, or its refusal
+/// `engine:static <what> layer` or `engine:static <what> reads` (CR 109.4,
+/// 613.8).
 pub(super) fn filter(
     filter: &Filter,
     parts: &[PartRow],
     st: &Subtypes,
+    what: &str,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
     if !parts.iter().all(|p| late(p.op)) {
-        return Err("engine:static controls where layer".into());
+        return Err(format!("engine:static {what} layer"));
     }
     let pf = crate::filter::compile_with(filter, Site::Static, st, 0)?;
     let reads_ok = pf.chars_reads & !CHARS == 0
@@ -63,7 +67,7 @@ pub(super) fn filter(
         && !pf.reads_chosen()
         && !pf.reads_counters();
     if !reads_ok {
-        return Err("engine:static controls where reads".into());
+        return Err(format!("engine:static {what} reads"));
     }
     Ok(pf)
 }
