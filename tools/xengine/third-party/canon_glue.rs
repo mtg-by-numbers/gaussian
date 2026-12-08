@@ -50,16 +50,10 @@ fn produces(a: &ActivatedDef) -> u8 {
 }
 
 /// The cost as the rule's `Owed`; `None` for any symbol the canonical rule does not pay (F1): hybrid, twobrid,
-/// Phyrexian, hybrid Phyrexian, `{X}` and snow. An `{X}` is paid only once announced: `owed_with` reads it as a
-/// given number. Read as plain colored and generic mana, each of those would be
-/// mispaid without a word. `symbols` is indexed `W, U, B, R, G, colorless` (ASSUMPTION A4), so a `{C}` symbol is
+/// Phyrexian, hybrid Phyrexian, `{X}` (unless `x` gives its number) and snow. Read as plain colored and generic
+/// mana, each of those would be mispaid without a word. `symbols` is indexed `W, U, B, R, G, colorless` (ASSUMPTION A4), so a `{C}` symbol is
 /// the cost's sixth and is never dropped.
-fn owed(cost: &ManaCost) -> Option<Owed> {
-    owed_with(cost, None)
-}
-
-/// `owed` with each `{X}` read as `x` (CR 107.3, 601.2f); `None` for `x` leaves any `{X}` unencodable.
-fn owed_with(cost: &ManaCost, x: Option<u32>) -> Option<Owed> {
+fn owed(cost: &ManaCost, x: Option<u32>) -> Option<Owed> {
     let odd = !cost.hybrid.is_empty()
         || cost.twobrid.iter().any(|&n| n > 0)
         || cost.phyrexian.iter().any(|&n| n > 0)
@@ -202,7 +196,7 @@ impl Canon {
     fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
         let Some(cost) = cost_of(game, o) else { return false };
         // A spell with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f).
-        let Some(ow) = owed_with(&cost, Some(0)) else {
+        let Some(ow) = owed(&cost, Some(0)) else {
             self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
             return false;
         };
@@ -217,7 +211,7 @@ impl Canon {
         let (srcs, _) = self.pool_and_sources(game, me, options);
         let mut best = None;
         for x in 0..=MAX_X {
-            if plan_payment(&owed_with(&cost, Some(x))?, &srcs).is_none() {
+            if plan_payment(&owed(&cost, Some(x))?, &srcs).is_none() {
                 break;
             }
             best = Some(x);
@@ -377,7 +371,7 @@ impl Canon {
         }
         self.follow(game);
         // An announced `{X}` is already in `generic`; the symbol stays in the engine's remaining cost.
-        match owed_with(remaining, Some(0)) {
+        match owed(remaining, Some(0)) {
             Some(ow) => {
                 let (srcs, opts) = self.pool_and_sources(game, me, options);
                 if let Pick::Source(i, sym) = next_payment(&ow, &srcs, &vec![false; srcs.len()]) {
