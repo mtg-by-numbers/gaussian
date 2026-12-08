@@ -358,6 +358,12 @@ stubs! {
         class: class::CANT,
         ..def(K::Tap, routine::code(routine::DROP, 0), filter::ANY)
     }];
+    /// "Permanents can't become untapped" (an `Untap` drop, class "can't", CR 614.17b,
+    /// 614.17c; test card set only).
+    CANT_UNTAP = 0xF604, "Stub Cant Untap" => [ReplDef {
+        class: class::CANT,
+        ..def(K::Untap, routine::code(routine::DROP, 0), filter::ANY)
+    }];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [

@@ -10,12 +10,12 @@
 //! Cost: only an ability with the leg reaches this module; it reads the
 //! source's status and, when sick, its types once.
 
-use gx_state::event::Event;
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::status;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PART, Paid, emit};
@@ -35,6 +35,13 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return false;
     };
     if st & status::TAPPED == 0 {
+        return false;
+    }
+    // CR 614.17b: an untap that can't happen is no cost to pay.
+    if cx.pull(ViewId::Chars).is_ok()
+        && super::tap::cant_event(cx, usize::from(slot), EventKind::Untap, Event::untap)
+        && !gx_state::mutant::on("cant-untap-cost-payable")
+    {
         return false;
     }
     if st & status::SICK == 0 {
