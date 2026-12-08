@@ -145,6 +145,26 @@ impl CoreEngine {
             None => None,
         })
     }
+
+    /// Adds the exact unique normal mana cost of `handle`'s face-0 spell to
+    /// `seat`'s pool when that pool is empty (CR 601.2f, 601.2h; compliance
+    /// profile `exact_unique_normal_cost`). Does nothing when the pool is
+    /// non-empty or the spell has no unique normal mana cost. `None` before
+    /// a setup.
+    pub fn complete_cast_mana(
+        &mut self,
+        seat: u8,
+        handle: &str,
+        modes: usize,
+        x: Option<u32>,
+    ) -> Option<Result<(), Refusal>> {
+        gx_state::mutant::with(self.mutation.engine_point(), || match &mut self.game {
+            Some(Either::N2(g)) => Some(g.complete_cast_mana(seat, handle, modes, x)),
+            Some(Either::N4(g)) => Some(g.complete_cast_mana(seat, handle, modes, x)),
+            Some(Either::N8(g)) => Some(g.complete_cast_mana(seat, handle, modes, x)),
+            None => None,
+        })
+    }
 }
 
 impl<G: Layout> Game<G> {
@@ -157,6 +177,56 @@ impl<G: Layout> Game<G> {
             (super::Prog::Real(book), Some((card, f))) => book.printed(card, f, n),
             _ => super::Printed::Missing,
         }
+    }
+
+    fn complete_cast_mana(
+        &mut self,
+        seat: u8,
+        handle: &str,
+        modes: usize,
+        x: Option<u32>,
+    ) -> Result<(), Refusal> {
+        use gx_view::ce::part::Program;
+        if self.pool_units(usize::from(seat)) > 0 {
+            return Ok(());
+        }
+        let Ok(slot) = self.slot_of(handle) else {
+            return Ok(());
+        };
+        let Some(s) = self.g.regions().slots.get(slot as usize).copied() else {
+            return Ok(());
+        };
+        if s.status & status::FACE_DOWN != 0 {
+            return Ok(());
+        }
+        let card = s.card;
+        if self.prog.face(card, 0).no_cost {
+            return Ok(());
+        }
+        let Some(spell) = self.prog.spell(card, 0) else {
+            return Ok(());
+        };
+        if !self.prog.flex_pips(card, 0).is_empty() {
+            return Ok(());
+        }
+        let extra_modes = modes.saturating_sub(1);
+        let surcharge = if extra_modes > 0 {
+            Some(self.prog.mode_pick(spell.routine).surcharge)
+        } else {
+            None
+        };
+        let Some(units) = unique_normal_mana(&spell, extra_modes, surcharge, x) else {
+            return Ok(());
+        };
+        if units.iter().all(|&n| n == 0) {
+            return Ok(());
+        }
+        self.add_mana_units(seat, units)?;
+        self.control(|g, d, log, env| {
+            let mut cx =
+                gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            gx_core::control::priority::after_injected(&mut cx)
+        })
     }
 
     fn blob(&mut self) -> Result<Vec<u8>, Refusal> {
@@ -432,4 +502,112 @@ fn sole_set0_slot(
         }
     }
     sole
+}
+
+/// Exact mana pool units (`[W, U, B, R, G, C]`) for a spell's normal cost when
+/// it has one unique mana breakdown (CR 601.2f, 601.2h): WUBRG pips, colourless
+/// for `{C}` and generic pips (plus announced `x` when `spell.x`), mandatory
+/// additional mana and multi-mode surcharges. `None` for snow pips, unannounced
+/// `{X}`, or overflow past one `AddMana` event's u8 cap.
+fn unique_normal_mana(
+    spell: &gx_prog::spell::Spell<'_>,
+    extra_modes: usize,
+    surcharge: Option<gx_prog::spell::Pips>,
+    x: Option<u32>,
+) -> Option<[u8; gx_state::event::mana::TYPES]> {
+    use gx_prog::spell::{GENERIC, SNOW};
+    if spell.x && x.is_none() {
+        return None;
+    }
+    let mut sum = [0u32; 8];
+    for (s, (&c, &a)) in sum.iter_mut().zip(spell.cost.iter().zip(&spell.additional)) {
+        *s = u32::from(c) + u32::from(a);
+    }
+    if let Some(sur) = surcharge {
+        let k = u32::try_from(extra_modes).ok()?;
+        for (s, &p) in sum.iter_mut().zip(&sur) {
+            *s = s.checked_add(u32::from(p).checked_mul(k)?)?;
+        }
+    }
+    if sum[SNOW] > 0 {
+        return None;
+    }
+    let mut c = sum[5].checked_add(sum[GENERIC])?;
+    if spell.x
+        && let Some(xv) = x
+    {
+        c = c.checked_add(xv)?;
+    }
+    Some([
+        u8::try_from(sum[0]).ok()?,
+        u8::try_from(sum[1]).ok()?,
+        u8::try_from(sum[2]).ok()?,
+        u8::try_from(sum[3]).ok()?,
+        u8::try_from(sum[4]).ok()?,
+        u8::try_from(c).ok()?,
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unique_normal_mana;
+    use gx_prog::spell::Spell;
+
+    #[test]
+    fn unique_normal_mana_maps_pips_and_rejects_ambiguous_costs() {
+        let jab = Spell {
+            cost: [0, 0, 0, 1, 0, 0, 0, 0],
+            ..Spell::EMPTY
+        };
+        assert_eq!(
+            unique_normal_mana(&jab, 0, None, None),
+            Some([0, 0, 0, 1, 0, 0])
+        );
+
+        let bear = Spell {
+            cost: [0, 0, 0, 0, 1, 0, 0, 1],
+            ..Spell::EMPTY
+        };
+        assert_eq!(
+            unique_normal_mana(&bear, 0, None, None),
+            Some([0, 0, 0, 0, 1, 1])
+        );
+
+        let colourless_and_addl = Spell {
+            cost: [0, 0, 0, 0, 0, 1, 0, 2],
+            additional: [1, 0, 0, 0, 0, 0, 0, 1],
+            ..Spell::EMPTY
+        };
+        assert_eq!(
+            unique_normal_mana(&colourless_and_addl, 0, None, None),
+            Some([1, 0, 0, 0, 0, 4])
+        );
+
+        let snow = Spell {
+            cost: [0, 0, 0, 0, 0, 0, 1, 0],
+            ..Spell::EMPTY
+        };
+        assert_eq!(unique_normal_mana(&snow, 0, None, None), None);
+
+        let x_spell = Spell {
+            cost: [0, 0, 0, 1, 0, 0, 0, 0],
+            x: true,
+            ..Spell::EMPTY
+        };
+        assert_eq!(unique_normal_mana(&x_spell, 0, None, None), None);
+        assert_eq!(
+            unique_normal_mana(&x_spell, 0, None, Some(3)),
+            Some([0, 0, 0, 1, 0, 3])
+        );
+
+        let modal = Spell {
+            cost: [0, 0, 1, 0, 0, 0, 0, 1],
+            ..Spell::EMPTY
+        };
+        let sur = [0, 0, 1, 0, 0, 0, 0, 1];
+        assert_eq!(
+            unique_normal_mana(&modal, 2, Some(sur), None),
+            Some([0, 0, 3, 0, 0, 3])
+        );
+    }
 }

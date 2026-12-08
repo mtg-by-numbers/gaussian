@@ -163,6 +163,31 @@ impl Driver<'_> {
         }
     }
 
+    /// Completes mana for a cast when the case declared no `mana` for `by`
+    /// (`isolated_action_v3`: `exact_unique_normal_cost`, CR 601.2f, 601.2h).
+    fn complete_mana(
+        &mut self,
+        by: usize,
+        card: &str,
+        modes: usize,
+        x: Option<u32>,
+    ) -> Result<(), Refusal> {
+        if self.case.mana.iter().any(|(p, _)| *p == by) {
+            return Ok(());
+        }
+        let Arg::Handle(h) = self.handle(card)? else {
+            return Err(Refusal::fault("a handle"));
+        };
+        match self.eng.complete_cast_mana(by as u8, &h, modes, x) {
+            Some(Ok(())) => Ok(()),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("completion mana: {m}")))
+            }
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
     pub(super) fn act(&mut self, a: &Act) -> Result<(), Refusal> {
         match a {
             Act::Pass(p) => self.apply(*p, Verb::Pass, Vec::new()),
@@ -198,6 +223,7 @@ impl Driver<'_> {
                 x,
                 hold,
             } => {
+                self.complete_mana(*by, card, modes.len(), *x)?;
                 let before = self.stack_len()?;
                 let mut args = vec![self.handle(card)?];
                 for m in modes {

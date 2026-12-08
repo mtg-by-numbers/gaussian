@@ -188,6 +188,12 @@ declared player seated in label order. Anything else is refused before a game is
 Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack`, `block`,
 `choose`, `pass`, `concede`), then passes to the profile's resting point:
 
+- before a cast by a player who declared no `mana` in `state` and holds an empty pool, the
+  adapter supplies the profile's completion mana (`exact_unique_normal_cost`, CR 601.2f, 601.2h):
+  the spell's exact normal mana cost when it has one unique mana breakdown (coloured pips,
+  colourless for `{C}`, generic pips and announced `{X}`, excluding hybrid, Phyrexian, snow and
+  no-cost faces); a player who declared `mana` in `state` pays from that pool alone, including on
+  direct casts;
 - a cast or an activation without `hold` resolves: priority passes until the stack is no taller than before it;
 - an attack or a block first passes on to the actor's declaration; without `hold` the combat runs to
   its end-of-combat step, with no blockers declared for an unanswered attack;
