@@ -164,7 +164,7 @@ in its own fold (506.4). `RemoveFromCombat` is only for explicit removals: an
 effect, type loss (the combat check), phasing and regeneration.
 
 <details>
-<summary>Every kind with its payload and write-set: 79 rows</summary>
+<summary>Every kind with its payload and write-set: 80 rows</summary>
 
 | # | Event group | Kind | Payload (a, b, c, cause, flags) | Write-set | CR actions and names used elsewhere |
 |---:|---|---|---|---|---|
@@ -265,6 +265,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 103 | deferred | `MarkerDrop` | b seat | `MARKERS` | reserved for Grand Melee (807.4e, 807.4g) |
 | 104 to 119 | none | free | | | ordinary growth (D24 amended) |
 | 120 to 127 | none | reserved, free | | | slack for a deferred group; claimed only by amending [15](15-everything-in.md) (D23, D24) |
+| 128 | effect | `PatchAdd` | c patch record id (1-based; 0 none), a payload offset of the staged {parent u8, template u16} | `CHARS_BASE` | 707.9b; internal (D5) |
 
 </details>
 

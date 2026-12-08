@@ -111,8 +111,36 @@ const COND_STACK: u128 = EventKind::TriggerPend.mask();
 /// 704.6d): bytes only `sba_cand` reads ([`Event::marks_only`]).
 const COND_MARKS: u128 = EventKind::Designate.mask() | EventKind::Undesignate.mask();
 
-/// Write-set narrowing: one test per event for the rare kinds above.
-const NARROWED: u128 = SWEEP_FREE_CONTROL | COND_COMBAT | COND_STACK | COND_MARKS;
+/// Write-set narrowing tags, indexed by ordinal (one byte load per event,
+/// avoiding a 128-bit shift and internal-kind check on the hot path).
+const TAG_NONE: u8 = 0;
+const TAG_SWEEP: u8 = 1;
+const TAG_COMBAT: u8 = 2;
+const TAG_STACK: u8 = 3;
+const TAG_MARKS: u8 = 4;
+
+const NARROW_TAG: [u8; 256] = {
+    let mut t = [TAG_NONE; 256];
+    let mut out: &mut [u8] = &mut t;
+    let mut i = 0u32;
+    while let [o, tail @ ..] = out {
+        if i < 128 {
+            let bit = 1u128 << i;
+            if SWEEP_FREE_CONTROL & bit != 0 {
+                *o = TAG_SWEEP;
+            } else if COND_COMBAT & bit != 0 {
+                *o = TAG_COMBAT;
+            } else if COND_STACK & bit != 0 {
+                *o = TAG_STACK;
+            } else if COND_MARKS & bit != 0 {
+                *o = TAG_MARKS;
+            }
+        }
+        i += 1;
+        out = tail;
+    }
+    t
+};
 
 /// `StepBegin`'s stale views with no header clear.
 const STEP_QUIET_STALE: u32 = stale_of(EventKind::StepBegin.writes() & !facet::COMBAT);
@@ -143,26 +171,20 @@ pub(super) fn narrow(
     marks: bool,
 ) -> (FacetSet, u32) {
     let stale = STALES.get(kind as usize).copied().unwrap_or(u32::MAX);
-    if NARROWED & kind.mask() == 0 {
-        return (w, stale);
+    match NARROW_TAG.get(kind as usize).copied().unwrap_or(TAG_NONE) {
+        TAG_NONE => (w, stale),
+        TAG_SWEEP => {
+            // `CONTROL` is no view's input, and `SEAT_MARKS` only `sba_cand`'s,
+            // which every move's `ZONE` already stales, so the kind's `STALES`
+            // row is exact for the stripped write-set too (asserted below).
+            let w = if swept { w } else { w & !facet::CONTROL };
+            (if marks { w } else { w & !facet::SEAT_MARKS }, stale)
+        }
+        TAG_COMBAT if !combat => (w & !facet::COMBAT, STEP_QUIET_STALE),
+        TAG_STACK if !group => (w & !facet::STACK, PEND_QUIET_STALE),
+        TAG_MARKS if marks => (facet::SEAT_MARKS, MARKS_STALE),
+        _ => (w, stale),
     }
-    if SWEEP_FREE_CONTROL & kind.mask() != 0 {
-        // `CONTROL` is no view's input, and `SEAT_MARKS` only `sba_cand`'s,
-        // which every move's `ZONE` already stales, so the kind's `STALES`
-        // row is exact for the stripped write-set too (asserted below).
-        let w = if swept { w } else { w & !facet::CONTROL };
-        return (if marks { w } else { w & !facet::SEAT_MARKS }, stale);
-    }
-    if !combat && COND_COMBAT & kind.mask() != 0 {
-        return (w & !facet::COMBAT, STEP_QUIET_STALE);
-    }
-    if !group && COND_STACK & kind.mask() != 0 {
-        return (w & !facet::STACK, PEND_QUIET_STALE);
-    }
-    if marks && COND_MARKS & kind.mask() != 0 {
-        return (facet::SEAT_MARKS, MARKS_STALE);
-    }
-    (w, stale)
 }
 
 // No view reads `CONTROL`, so `emit` dropping it from a write-set (no set

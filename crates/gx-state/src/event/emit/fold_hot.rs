@@ -42,3 +42,22 @@ fn fold_cold<G: EmitStore + ?Sized>(
 ) -> Result<(ObjRef, Touched), EmitError> {
     g.regions().fold(kind, ev, payload)
 }
+
+/// [`EventKind::from_u8`] for each byte, built from it at compile time.
+const KIND_OF: [Option<K>; 256] = {
+    let mut t = [None; 256];
+    let (mut rest, mut b): (&mut [Option<K>], u8) = (&mut t, 0);
+    while let [o, tail @ ..] = rest {
+        *o = K::from_u8(b);
+        b = b.wrapping_add(1);
+        rest = tail;
+    }
+    t
+};
+
+/// The kind of kind byte `b`: [`Event::event_kind`]'s answer as one table
+/// read, inlined, where that call goes out of line (P5).
+#[inline(always)]
+pub fn kind_of(b: u8) -> Option<K> {
+    KIND_OF.get(usize::from(b)).copied().flatten()
+}

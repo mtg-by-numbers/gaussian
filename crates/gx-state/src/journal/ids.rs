@@ -82,4 +82,8 @@ pub mod pool {
     pub const LINKS: u16 = 12;
     /// The linked-ability free mask (u32 words).
     pub const LINKS_FREE: u16 = 13;
+    /// The patch pool rows (24 bytes each, at `24 x row`; 11, CR 707.9b).
+    pub const PATCHES: u16 = 14;
+    /// The patch pool free mask (u32 words).
+    pub const PATCHES_FREE: u16 = 15;
 }

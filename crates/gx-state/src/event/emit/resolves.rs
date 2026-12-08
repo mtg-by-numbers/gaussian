@@ -114,7 +114,9 @@ impl<B: MarkOps> Regions<'_, B> {
             // - `CeAdd`: `rec.src` is read as LKI (CR 611.2a: the effect
             //   outlives its source) and its locked set holds slot bits, not
             //   `ObjRef`s; a `Replace` frame does not carry its payload.
-            K::PushAbility | K::TriggerPend | K::DelayedAdd | K::CeAdd => true,
+            // - `PatchAdd`: internal kind (D5), carries no `ObjRef` and is never
+            //   staged in a `Replace` frame.
+            K::PushAbility | K::TriggerPend | K::DelayedAdd | K::CeAdd | K::PatchAdd => true,
             // No object or pool operand: nothing to resolve. Listed by name so
             // a new kind does not compile until it is classified above or here.
             K::Draw

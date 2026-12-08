@@ -48,6 +48,7 @@ mod link;
 mod marks;
 mod moves;
 mod objects;
+pub mod patch;
 mod phase;
 mod random;
 mod regions;
@@ -86,6 +87,7 @@ pub use marks::{
 };
 pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, NO_REGEN, SOURCELESS, enter_face};
 pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
+pub use patch::{PATCH_WORDS, alloc_patch, patch_to_words};
 pub use sets::{
     CHOOSE_KIND, COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, choose_pick,
     tail as set_tail,
@@ -106,24 +108,7 @@ pub use triggers::{
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).
 pub mod act_kind;
 
-/// [`EventKind::from_u8`] for each byte, built from it at compile time.
-const KIND_OF: [Option<K>; 256] = {
-    let mut t = [None; 256];
-    let (mut rest, mut b): (&mut [Option<K>], u8) = (&mut t, 0);
-    while let [o, tail @ ..] = rest {
-        *o = K::from_u8(b);
-        b = b.wrapping_add(1);
-        rest = tail;
-    }
-    t
-};
-
-/// The kind of kind byte `b`: [`Event::event_kind`]'s answer as one table
-/// read, inlined, where that call goes out of line (P5).
-#[inline(always)]
-pub fn kind_of(b: u8) -> Option<K> {
-    KIND_OF.get(usize::from(b)).copied().flatten()
-}
+pub use fold_hot::kind_of;
 
 // ---------------------------------------------------------------- errors
 
@@ -151,6 +136,8 @@ pub enum EmitError {
     Divergence(K),
     /// A rollback or close that cannot run.
     Mark(MarkError),
+    /// A `PatchAdd` whose patch had no holder when its batch committed (11).
+    PatchWithoutHolder,
 }
 
 impl From<CapacityExceeded> for EmitError {
@@ -244,6 +231,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub links: &'a mut [crate::store::d05_cast_resolve::LinkedAbilityRecord],
     /// The linked-ability free mask (set = free).
     pub links_free: &'a mut [u32],
+    /// The patch pool: copy exceptions (11, CR 707.9b).
+    pub patches: &'a mut [crate::store::d11_copy_faces::Patch],
+    /// The patch pool free mask (set = free).
+    pub patches_free: &'a mut [u32],
     /// This-turn tallies per seat.
     pub history: &'a mut [[u16; 64]],
     /// The control header and decision record.
@@ -484,6 +475,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Reveal | K::LookAt => self.fold_known(kind, ev),
             K::LinkSet => self.fold_link_set(ev),
             K::LinkClear => self.fold_link_clear(ev),
+            K::PatchAdd => self.fold_patch_add(ev, payload),
             // 03 `EmptyBatch` (#486): the row names an id already taken.
             K::EmptyBatch => Ok((ObjRef::NONE, Touched::default())),
             // 03 `Act`: notification with no store state of its own (CR 701.62b).
@@ -574,9 +566,6 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
 
 // ---------------------------------------------------------------- emit
 
-/// The kinds whose fold writes a `ce` record or locked set (06).
-const RECORD_WRITERS: u128 = K::CeAdd.mask() | K::CeEnd.mask();
-
 /// The beginning of combat step's id, for [`Event::may_write`].
 pub(crate) const fn combat_begin_step() -> u32 {
     combat::BEGIN_COMBAT
@@ -630,7 +619,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     // The record folds are the only forward writers of the `ce` records and
     // locked sets, a zone move's locked-set clear aside (gx-view's `ce`
     // reads that from the slot's dirty bits).
-    if RECORD_WRITERS & kind.mask() != 0 || t.rekeyed {
+    if matches!(kind, K::CeAdd | K::CeEnd) || t.rekeyed {
         dr.bump_ce_records();
     }
     if let Some(s) = t.slot {
@@ -726,12 +715,17 @@ fn batch_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     out: &mut [ObjRef],
 ) -> Result<u16, (usize, EmitError)> {
     let id = next_batch(g).map_err(|e| (0, e))?;
+    let mut has_patch = false;
     for (i, row) in rows.iter_mut().enumerate() {
         row.batch = id;
+        has_patch |= row.kind == K::PatchAdd as u8;
         let r = emit::<J, L, G>(g, d, log, row, payload).map_err(|e| (i, e))?;
         if let Some(o) = out.get_mut(i) {
             *o = r;
         }
+    }
+    if has_patch {
+        patch::check_batch_patches(g, rows)?;
     }
     Ok(id)
 }
