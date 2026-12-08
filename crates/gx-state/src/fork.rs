@@ -252,17 +252,12 @@ fn copy_slice(to: &mut [u8], from: &[u8], a: usize, b: usize) {
 /// and `by_object`/`next` bounded to `hi`/`live_rows` when both buffers share
 /// the same sentinel (`0xFF` built or `0x00` zero). Falls back to full copy if
 /// either buffer owes a rebuild of that view.
-#[allow(clippy::too_many_arguments)]
 fn copy_index(
     dd: &mut [u8],
     d: &[u8],
-    dd_gen: &[u8],
-    d_gen: &[u8],
-    e: usize,
-    s: usize,
-    hi: usize,
-    view: usize,
-    is_trig: bool,
+    (dd_gen, d_gen): (&[u8], &[u8]),
+    (e, s, hi): (usize, usize, usize),
+    (view, is_trig): (usize, bool),
 ) {
     if view_owed(d_gen, view) || view_owed(dd_gen, view) {
         dd.copy_from_slice(d);
@@ -286,7 +281,7 @@ fn copy_index(
     while kinds != 0 {
         let k = kinds.trailing_zeros() as usize;
         kinds &= kinds - 1;
-        let base = crate::event::bucket::BASE[k];
+        let base = crate::zone::pick(&crate::event::bucket::BASE, k, crate::event::bucket::NONE);
         if base == crate::event::bucket::NONE {
             continue;
         }
@@ -354,15 +349,11 @@ fn copy_sba_cand(dd: &mut [u8], d: &[u8], dd_gen: &[u8], d_gen: &[u8], s: usize)
 /// Bounded copy of `mana_potential[..ACT_SETS]`: copies the `3 * n` word masks,
 /// only the active prefix of each `S/8`-byte set named by `mask(d) | mask(dd)`,
 /// the `3 * dh` per-slot ability masks, and the face-down set only when non-empty.
-#[allow(clippy::too_many_arguments)]
 fn copy_act_sets(
     dd: &mut [u8],
     d: &[u8],
-    dd_gen: &[u8],
-    d_gen: &[u8],
-    n: usize,
-    s: usize,
-    dh: usize,
+    (dd_gen, d_gen): (&[u8], &[u8]),
+    (n, s, dh): (usize, usize, usize),
     act_sets: usize,
 ) {
     if view_owed(d_gen, SBA_VIEW) || view_owed(dd_gen, SBA_VIEW) {
@@ -585,24 +576,16 @@ macro_rules! layout {
                 copy_index(
                     &mut dd.repl_index,
                     &d.repl_index,
-                    &dd.generations,
-                    &d.generations,
-                    REPL_E,
-                    S,
-                    hi.max(dh),
-                    REPL_VIEW,
-                    false,
+                    (&dd.generations, &d.generations),
+                    (REPL_E, S, hi.max(dh)),
+                    (REPL_VIEW, false),
                 );
                 copy_index(
                     &mut dd.trig_index,
                     &d.trig_index,
-                    &dd.generations,
-                    &d.generations,
-                    TRIG_E,
-                    S,
-                    hi.max(dh),
-                    TRIG_VIEW,
-                    true,
+                    (&dd.generations, &d.generations),
+                    (TRIG_E, S, hi.max(dh)),
+                    (TRIG_VIEW, true),
                 );
                 // `derived`'s slot regions up to both of its marks.
                 copy_to(&mut dd.chars, &d.chars, 0, ChEntry::SIZE * dh);
@@ -628,11 +611,8 @@ macro_rules! layout {
                 copy_act_sets(
                     &mut dd.mana_potential,
                     &d.mana_potential,
-                    &dd.generations,
-                    &d.generations,
-                    N,
-                    S,
-                    dh,
+                    (&dd.generations, &d.generations),
+                    (N, S, dh),
                     ACT_SETS,
                 );
                 derived_fields!(copy!(dd, d;));

@@ -83,20 +83,18 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             .sim_codes
             .take()
             .unwrap_or_else(|| Box::new([0u32; CODES]));
-        let ok = self.simulate_with(root, r0, rp, sim, out, resumes, &mut codes);
+        let ok = self.simulate_with(root, (r0, resumes), rp, sim, out, &mut codes);
         self.sim_codes = Some(codes);
         ok
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn simulate_with(
         &mut self,
         root: &Root<'_>,
-        r0: u32,
+        (r0, resumes): (u32, bool),
         rp: &RootPoint,
         sim: &mut Sim,
         out: &mut Outcome,
-        resumes: bool,
         codes: &mut [u32; CODES],
     ) -> bool {
         let mut pt = Point {
@@ -516,21 +514,17 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             .play_codes
             .take()
             .unwrap_or_else(|| Box::new([0u32; CODES]));
-        let res = self.play_variant(dec, codes, c, v, plan, sim, out, &mut buf);
+        let res = self.play_variant((dec, codes), (c, v), plan, (sim, out), &mut buf);
         self.play_codes = Some(buf);
         res
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn play_variant(
         &mut self,
-        dec: &Decision,
-        codes: &[u32],
-        c: Cand,
-        v: Variant,
+        (dec, codes): (&Decision, &[u32]),
+        (c, v): (Cand, Variant),
         plan: Option<&Plan>,
-        sim: &mut Sim,
-        out: &mut Outcome,
+        (sim, out): (&mut Sim, &mut Outcome),
         buf: &mut [u32; CODES],
     ) -> Option<(Step, u32)> {
         let mut n = codes.len();
