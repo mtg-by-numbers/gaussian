@@ -38,7 +38,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.7 | Timestamp order within a layer | `gx-view::ce` layer order | `view` | follows; gx partial (open: 613.7m); the title's own part follows (1 scn) |
 | 613.7a | A static's effect takes the later of its object's and its granting effect's stamps | `gx-view::ce` entry stamp; restamp keeps relative order | `view` | partial: grant's own stamp ignored; gx follows (1 scn) |
 | 613.7b | A resolution effect is stamped when created | `gx-state::event` `CeAdd` | `event` | follows; gx follows (1 scn) |
-| 613.7c | Counters are stamped; a new counter of a kind already present shares its stamp | `gx-state::event` `AddCounters` keyword-counter restamp (`a-new-keyword-counter-restamps-the-old-ones`, engine point `keyword-counter-keeps-stamp`) | `event` | partial: keyword counters at base; gx unproven |
+| 613.7c | Counters are stamped; a new counter of a kind already present shares its stamp | `gx-state::event` `AddCounters` keyword-counter restamp (`a-new-keyword-counter-restamps-the-old-ones`, engine point `keyword-counter-keeps-stamp`) | `event` | partial: keyword counters at base; gx follows (1 scn) |
 | 613.7d | Entering a zone stamps the object | `gx-state::event` `ZoneMove` | `event` | follows; gx follows (1 scn) |
 | 613.7e | Attaching stamps the Aura, Equipment or Fortification | `gx-state::event` `Attach` (`fold_attach` assigns a fresh timestamp) | `event` | follows; gx follows (1 scn) |
 | 613.7f | Turning face up or down stamps the permanent | `gx-state::event` `TurnFaceUp`, `TurnFaceDown` (`fold_turn_face_up`, `fold_turn_face_down` assign a fresh timestamp) | `event` | follows; gx follows (1 scn) |
