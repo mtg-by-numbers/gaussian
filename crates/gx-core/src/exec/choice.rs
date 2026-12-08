@@ -43,6 +43,7 @@ mod library;
 mod name;
 mod objs;
 pub mod option;
+mod random;
 
 impl Exec<'_> {
     /// Runs `TEST` or `CHOOSE_MAY`.

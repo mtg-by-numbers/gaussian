@@ -9,8 +9,10 @@
 //!   you" (CR 508.1b): the creature is attacking the ability's controller,
 //!   not merely attacking, and not a planeswalker that seat controls. Any
 //!   other defender set keeps today's refusal, by shape.
-//! - `Operation::CreateReplacement` whose event is a combat damage event of
-//!   `source_kind` `Permanent` to `recipients` `Any`, whose body is one
+//! - `Operation::CreateReplacement` whose event is a damage event to
+//!   `recipients` `Any` — either `source_kind` `Permanent` with any lowered
+//!   `sources` filter, or `source_kind` `Any` with `sources` `Any` ("prevent
+//!   all combat damage that would be dealt this turn") — whose body is one
 //!   `ModifyEvent` `PreventDamage`, and whose `duration`/`limit` are
 //!   `EndOfTurn`/`UntilExpired` is a *created* shield (CR 615.1, 615.3): it
 //!   prevents the damage its `sources` filter passes, for the rest of the
@@ -71,28 +73,36 @@ pub(crate) fn created(a: &Value) -> Option<Result<CreatedShield, Refusal>> {
     // The event is exactly one `Damage` (a shield covers that one event
     // kind), and the body is exactly one prevention of the whole event.
     let damage = field(a, "event").get("Damage")?;
+    let sources = field(damage, "sources");
+    let source_ok = match field(damage, "source_kind").str() {
+        Some("Permanent") => true,
+        // CR 615.1, 615.3, 510.2: "prevent all [combat] damage that would be
+        // dealt this turn" arrives with `source_kind: Any` and `sources: Any`.
+        Some("Any") => kind(sources) == Some("Any"),
+        _ => false,
+    };
     if field(damage, "grouping").str() != Some("SourceRecipient")
         || field(damage, "subject").str() != Some("Recipient")
         || field(damage, "recipients").str() != Some("Any")
-        || field(damage, "source_kind").str() != Some("Permanent")
+        || !source_ok
     {
         return None;
     }
     let combat_only = match field(damage, "kind").str() {
-        // CR 510.2: combat damage only.
-        Some("Combat") => true,
+        // CR 510.2: combat damage only. Wrong lowering (scenario mutant
+        // `CreatedShieldDropsCombatOnly`): drops the combat qualifier so
+        // noncombat damage is prevented too.
+        Some("Combat") => !crate::toggle::on("created-shield-drops-combat-only"),
         // Every damage, combat included.
         Some("Any") => false,
         _ => return None,
     };
     let gain_prevented = prevent_damage(a)?;
-    Some(
-        filter::filter(field(damage, "sources")).map(|sources| CreatedShield {
-            sources,
-            combat_only,
-            gain_prevented,
-        }),
-    )
+    Some(filter::filter(sources).map(|sources| CreatedShield {
+        sources,
+        combat_only,
+        gain_prevented,
+    }))
 }
 
 /// The operation of one body instruction, when it is an `Effect`.
