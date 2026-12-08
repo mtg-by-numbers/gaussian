@@ -123,11 +123,9 @@ impl<B: MarkOps> Regions<'_, B> {
                 if i >= len {
                     break;
                 }
-                if self
-                    .links
-                    .get(i)
-                    .is_some_and(|r| r.owner == ev.a && r.link == link && (!by_val || r.value == value))
-                {
+                if self.links.get(i).is_some_and(|r| {
+                    r.owner == ev.a && r.link == link && (!by_val || r.value == value)
+                }) {
                     found = Some(i);
                     break;
                 }

@@ -233,6 +233,7 @@ pub mod link {
         ALT_HASTE,
         ACT_ONCE,
         MANA_RIDER,
+        HELD,
         LOYALTY,
     ];
 
