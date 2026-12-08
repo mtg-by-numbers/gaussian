@@ -203,6 +203,9 @@ pub mod routine {
     pub const EXALTED_PUMP: u16 = 0x7F34;
     /// Flanking debuff (CR 702.25a).
     pub const FLANKING_DEBUFF: u16 = 0x7F35;
+    /// Decayed's attack trigger (CR 702.147a): `stack_source` is the attacker;
+    /// resolving it makes the delayed end-of-combat sacrifice.
+    pub const DECAYED_ATTACK: u16 = 0x7F43;
     /// The delayed end-step exile `UNEARTH` creates (CR 702.84a, 603.7);
     /// CEN-4b's.
     pub const UNEARTH_EXILE: u16 = 0x7F36;
@@ -265,6 +268,7 @@ pub mod routine {
         (RING_EOC_SAC, RING_EOC_SAC, "RING_EOC_SAC"),
         (EXALTED_PUMP, EXALTED_PUMP, "EXALTED_PUMP"),
         (FLANKING_DEBUFF, FLANKING_DEBUFF, "FLANKING_DEBUFF"),
+        (DECAYED_ATTACK, DECAYED_ATTACK, "DECAYED_ATTACK"),
         (UNEARTH_EXILE, UNEARTH_EXILE, "UNEARTH_EXILE"),
         (RAD_MILL, RAD_MILL, "RAD_MILL"),
         (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),

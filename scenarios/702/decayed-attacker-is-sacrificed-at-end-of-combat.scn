@@ -1,0 +1,36 @@
+# When a creature with decayed attacks, sacrifice it at end of combat (CR 702.147a):
+# it deals its combat damage first and stays on the battlefield through the
+# damage step, then goes to its owner's graveyard when the end of combat step
+# begins.
+scenario decayed-attacker-is-sacrificed-at-end-of-combat
+cites 702.147a
+source cr-rule 702.147a
+seats 2
+format duel
+tag combat keyword trigger
+def "Rotted Hand" creature 2/2 keywords decayed
+
+[setup]
+card p1 battlefield "Rotted Hand" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @d p2
+p1 pass
+p2 pass
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 18
+zone @d battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @d graveyard

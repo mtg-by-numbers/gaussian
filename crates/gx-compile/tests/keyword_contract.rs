@@ -12,7 +12,7 @@ use gx_ir::keyword::Keyword;
 
 /// Every keyword the front end accepts, once: the unit variants of
 /// `gx_ir::keyword::Keyword` (`front_name` names each).
-const ALL_UNIT: [Keyword; 27] = [
+const ALL_UNIT: [Keyword; 28] = [
     Keyword::Flying,
     Keyword::Reach,
     Keyword::FirstStrike,
@@ -32,6 +32,7 @@ const ALL_UNIT: [Keyword; 27] = [
     Keyword::Shadow,
     Keyword::Horsemanship,
     Keyword::Skulk,
+    Keyword::Decayed,
     Keyword::Flash,
     Keyword::Hexproof,
     Keyword::Shroud,
@@ -70,6 +71,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Shadow => Some("Shadow"),
         K::Horsemanship => Some("Horsemanship"),
         K::Skulk => Some("Skulk"),
+        K::Decayed => Some("Decayed"),
         K::Flash => Some("Flash"),
         K::Hexproof => Some("Hexproof"),
         K::Shroud => Some("Shroud"),

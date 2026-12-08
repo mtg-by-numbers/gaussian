@@ -669,6 +669,13 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         crate::trigger::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows)
             .map_err(crate::trigger::step_error)?;
     }
+    for j in 0..k {
+        let Some(obj) = cx.env.staged.get(j).map(|e| e.a) else {
+            continue;
+        };
+        crate::trigger::keyword::decayed_attacks::<J, L, G>(cx.g, cx.d, cx.log, seat, obj)
+            .map_err(crate::trigger::step_error)?;
+    }
     if k == 1 {
         crate::trigger::keyword::exalted_attacks_alone::<J, L, G>(
             cx.g,

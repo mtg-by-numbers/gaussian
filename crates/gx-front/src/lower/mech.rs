@@ -44,6 +44,8 @@ use gx_ir::value::{Cmp, Value as Num};
 pub mod kw2;
 pub mod kw3;
 pub mod renown;
+mod unit;
+use unit::{unit_casting, unit_keyword};
 
 /// The kinds this module lowers (added to the lowering's own list).
 pub const LOWERED: &[&str] = &[
@@ -61,7 +63,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 22] = [
+pub const MECHANICS: [&str; 23] = [
     renown::NAME,
     "Outlast",
     "Fortify",
@@ -84,6 +86,7 @@ pub const MECHANICS: [&str; 22] = [
     "Fuse",
     "Aftermath",
     "Phasing",
+    "Decayed",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -474,6 +477,9 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
         // CR 702.26: phasing.
         "Phasing" => unit_keyword(x, Keyword::Phasing, &refused),
+        // CR 702.147a: decayed (a second instance is dropped as redundant by
+        // `dedup::keyword_redundant`; 702.147 has no instances rule).
+        "Decayed" => unit_keyword(x, Keyword::Decayed, &refused),
         // CR 702.102a: fuse (a split card's two halves cast together from hand).
         "Fuse" => unit_keyword(x, Keyword::Fuse, &refused),
         // CR 702.127a: aftermath (cast only from the graveyard; the right half).
@@ -516,24 +522,6 @@ fn hideaway(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal
             divided: None,
         },
     })
-}
-
-/// A parameterless `Ability::Mechanic` that lowers to a bare [`Keyword`]
-/// when cost, filter and amount are all null.
-fn unit_keyword(x: &Value, k: Keyword, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
-    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
-        return Err(refused());
-    }
-    Ok(Ability::Keyword(k))
-}
-
-/// A parameterless `Ability::Mechanic` that lowers to a [`Casting`] variant
-/// when cost, filter and amount are all null.
-fn unit_casting(x: &Value, c: Casting, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
-    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
-        return Err(refused());
-    }
-    Ok(Ability::Casting(Box::new(c)))
 }
 
 /// The cost of the `Kicker` and `Multikicker` arms of [`mechanic`] (CR

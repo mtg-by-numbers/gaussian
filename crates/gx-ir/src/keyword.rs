@@ -66,6 +66,8 @@ pub enum Keyword {
     Horsemanship,
     /// 702.118.
     Skulk,
+    /// 702.147.
+    Decayed,
     /// 702.8.
     Flash,
     /// 702.11.
@@ -228,6 +230,7 @@ impl Keyword {
             "Shadow" => K::Shadow,
             "Horsemanship" => K::Horsemanship,
             "Skulk" => K::Skulk,
+            "Decayed" => K::Decayed,
             "Flash" => K::Flash,
             "Hexproof" => K::Hexproof,
             "Shroud" => K::Shroud,
