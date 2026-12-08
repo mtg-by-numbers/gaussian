@@ -333,13 +333,102 @@ fn add_delayed(
 pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
     let (facts, prog) = (r.facts, r.prog);
     let s = facts.slots.len();
-    r.parts.trig_index.fill(0);
     // Every per-object head and entry link starts at NIL (0xFFFF: both bytes
-    // 0xFF), filled a range at a time.
+    // 0xFF). When the index was already built (sentinel 0xFF at the tail of
+    // `next`), clear only previously-live entries, set buckets, and `next`
+    // prefix instead of zeroing the full 12+ KB region.
     const _: () = assert!(NIL == 0xFFFF);
-    for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
-        if let Some(x) = r.parts.trig_index.get_mut(at..at + 2 * n) {
+    let already_built = r.parts.trig_index.get(lay.next() + 2 * lay.e - 1).copied() == Some(0xFF);
+    if already_built {
+        let old_live = {
+            let set = r
+                .parts
+                .trig_index
+                .get(lay.live()..lay.live() + lay.set_bytes())
+                .unwrap_or(&[]);
+            let mut hi = 0usize;
+            for (w, chunk) in set.chunks(8).enumerate().rev() {
+                let mut b = [0u8; 8];
+                if let Some(d) = b.get_mut(..chunk.len()) {
+                    d.copy_from_slice(chunk);
+                }
+                let v = u64::from_le_bytes(b);
+                if v != 0 {
+                    hi = (w * 64 + 64 - v.leading_zeros() as usize).min(lay.e);
+                    break;
+                }
+            }
+            hi
+        };
+        let mut old_kinds = r
+            .parts
+            .trig_index
+            .get(lay.kinds()..lay.kinds() + 16)
+            .and_then(|b| <[u8; 16]>::try_from(b).ok())
+            .map_or(u128::MAX, u128::from_le_bytes);
+        let old_zq = u16_at(r.parts.trig_index, lay.zq());
+        if let Some(x) = r.parts.trig_index.get_mut(..TrigEntry::SIZE * old_live) {
+            x.fill(0);
+        }
+        if let Some(x) = r
+            .parts
+            .trig_index
+            .get_mut(lay.live()..lay.live() + lay.set_bytes())
+        {
+            x.fill(0);
+        }
+        while old_kinds != 0 {
+            let k = old_kinds.trailing_zeros() as usize;
+            old_kinds &= old_kinds - 1;
+            let base = bucket::BASE[k];
+            if base == bucket::NONE {
+                continue;
+            }
+            if k == EventKind::ZoneMove as usize {
+                let mut m = old_zq;
+                while m != 0 {
+                    let c = m.trailing_zeros() as usize;
+                    m &= m - 1;
+                    if c < ZoneClass::COUNT {
+                        let at = lay.bucket(usize::from(base) + c);
+                        if let Some(x) = r.parts.trig_index.get_mut(at..at + lay.set_bytes()) {
+                            x.fill(0);
+                        }
+                    }
+                }
+            } else {
+                let at = lay.bucket(usize::from(base));
+                if let Some(x) = r.parts.trig_index.get_mut(at..at + lay.set_bytes()) {
+                    x.fill(0);
+                }
+            }
+        }
+        if let Some(x) = r.parts.trig_index.get_mut(lay.kinds()..lay.by_object()) {
+            x.fill(0);
+        }
+        if let Some(x) = r
+            .parts
+            .trig_index
+            .get_mut(lay.by_object()..lay.by_object() + 2 * s)
+        {
             x.fill(0xFF);
+        }
+        if let Some(x) = r
+            .parts
+            .trig_index
+            .get_mut(lay.next()..lay.next() + 2 * old_live)
+        {
+            x.fill(0xFF);
+        }
+        if let Some(x) = r.parts.trig_index.get_mut(lay.state()..) {
+            x.fill(0);
+        }
+    } else {
+        r.parts.trig_index.fill(0);
+        for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
+            if let Some(x) = r.parts.trig_index.get_mut(at..at + 2 * n) {
+                x.fill(0xFF);
+            }
         }
     }
     let mut b = Build {

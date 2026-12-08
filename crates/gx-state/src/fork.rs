@@ -61,7 +61,7 @@ macro_rules! store_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
             header, seats, seat_facts, cmd_damage, pad_slots, pad_order, zones,
-            lki_free, lki_spill_pool, lki_spill, pad_control, control, turn_plan,
+            lki_free, lki_spill_pool, pad_control, control, turn_plan,
             pending_free, delayed_free, trig_free, shields_free, ce_free,
             locked_free, combat, targets_free, counter_spill, counter_free,
             choices_free, links_free, patches_free, piles_free, stickers_free,
@@ -72,7 +72,7 @@ macro_rules! store_fields {
 macro_rules! derived_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
-            generations, pad_repl, pad_trig, sba_cand, pad_sba,
+            generations, pad_repl, pad_trig, pad_sba,
         )
     };
 }
@@ -98,11 +98,11 @@ macro_rules! store_pools {
     };
 }
 /// The store's regions copied to a count the region itself holds: the zone
-/// order (the zone headers' total) and the two combat tables (the combat
-/// header's counts).
+/// order (the zone headers' total), the two combat tables (the combat
+/// header's counts) and `lki_spill` (`lki_spill_pool.high`).
 macro_rules! extent_fields {
     ($mac:ident!($($pre:tt)*)) => {
-        $mac!($($pre)* free, order, combatants, block_pairs,)
+        $mac!($($pre)* free, order, combatants, block_pairs, lki_spill,)
     };
 }
 macro_rules! pool_eq {
@@ -141,6 +141,12 @@ pub const CE_ENTRY_BYTES: usize = 32;
 pub const CE_BITMAPS_AT: usize = 16;
 /// The view number of `ce` in the fresh word (mirrors gx-view `ViewId::Ce`).
 pub const CE_VIEW: usize = 0;
+/// The view number of `trig_index` (mirrors gx-view `ViewId::TrigIndex`).
+pub const TRIG_VIEW: usize = 2;
+/// The view number of `repl_index` (mirrors gx-view `ViewId::ReplIndex`).
+pub const REPL_VIEW: usize = 3;
+/// The view number of `sba_cand` (mirrors gx-view `ViewId::SbaCand`).
+pub const SBA_VIEW: usize = 4;
 /// Bytes of one `chars_spill` entry (mirrors gx-view `chars::granted::ENTRY`).
 pub const SPILL_ENTRY_BYTES: usize = 16;
 /// Byte of `chars_spill` holding the pool's high-water mark, a little-endian
@@ -198,14 +204,197 @@ fn u16_at(b: &[u8], at: usize) -> usize {
         .map_or(0, |b| usize::from(u16::from_le_bytes(b)))
 }
 
-/// Whether `ce` owes a rebuild in `generations` (`DerivedRegions::rebuild_owed`):
-/// a refresh that failed may have half written `ce_entries` past its count.
-fn ce_owed(generations: &[u8]) -> bool {
+/// A little-endian u32 at `at`, 0 past the end.
+fn u32_at(b: &[u8], at: usize) -> u32 {
+    b.get(at..at + 4)
+        .and_then(|b| <[u8; 4]>::try_from(b).ok())
+        .map_or(0, u32::from_le_bytes)
+}
+
+/// A little-endian u64 at `at`, 0 past the end.
+fn u64_at(b: &[u8], at: usize) -> u64 {
+    b.get(at..at + 8)
+        .and_then(|b| <[u8; 8]>::try_from(b).ok())
+        .map_or(0, u64::from_le_bytes)
+}
+
+/// A little-endian u128 at `at`, 0 past the end.
+fn u128_at(b: &[u8], at: usize) -> u128 {
+    b.get(at..at + 16)
+        .and_then(|b| <[u8; 16]>::try_from(b).ok())
+        .map_or(0, u128::from_le_bytes)
+}
+
+/// Whether view `view` owes a rebuild in `generations` (`DerivedRegions::rebuild_owed`).
+fn view_owed(generations: &[u8], view: usize) -> bool {
     let at = 4 * (64 + crate::event::emit::FRESH_WORD);
     generations
         .get(at..at + 4)
         .and_then(|b| <[u8; 4]>::try_from(b).ok())
-        .is_none_or(|b| u32::from_le_bytes(b) & (0x100 << CE_VIEW) != 0)
+        .is_none_or(|b| u32::from_le_bytes(b) & (0x100 << view) != 0)
+}
+
+/// Whether `ce` owes a rebuild in `generations` (`DerivedRegions::rebuild_owed`):
+/// a refresh that failed may have half written `ce_entries` past its count.
+fn ce_owed(generations: &[u8]) -> bool {
+    view_owed(generations, CE_VIEW)
+}
+
+#[inline]
+fn copy_slice(to: &mut [u8], from: &[u8], a: usize, b: usize) {
+    if let (Some(t), Some(f)) = (to.get_mut(a..b), from.get(a..b)) {
+        t.copy_from_slice(f);
+    }
+}
+
+/// Sparse copy of `repl_index` or `trig_index`: copies entry rows up to
+/// `max(live_rows)`, only the non-empty buckets named by `kinds(d) | kinds(dd)`,
+/// and `by_object`/`next` bounded to `hi`/`live_rows` when both buffers share
+/// the same sentinel (`0xFF` built or `0x00` zero). Falls back to full copy if
+/// either buffer owes a rebuild of that view.
+#[allow(clippy::too_many_arguments)]
+fn copy_index(
+    dd: &mut [u8],
+    d: &[u8],
+    dd_gen: &[u8],
+    d_gen: &[u8],
+    e: usize,
+    s: usize,
+    hi: usize,
+    view: usize,
+    is_trig: bool,
+) {
+    if view_owed(d_gen, view) || view_owed(dd_gen, view) {
+        dd.copy_from_slice(d);
+        return;
+    }
+    let live_at = INDEX_ENTRY_BYTES * e;
+    let set_bytes = e / 8;
+    let buckets_at = live_at + set_bytes;
+    let kinds_at = buckets_at + crate::event::bucket::MAX * set_bytes;
+    // `repl_index` has `kinds (16) + zq (2) + cant_lose (1)`; `trig_index` has `kinds (16) + zq (2)`.
+    let by_obj_at = kinds_at + 16 + 2 + usize::from(!is_trig);
+    let next_at = by_obj_at + 2 * s;
+    let tail_at = next_at + 2 * e;
+
+    let n_rows = live_rows(d, live_at, e).max(live_rows(dd, live_at, e));
+    copy_slice(dd, d, 0, INDEX_ENTRY_BYTES * n_rows);
+    copy_slice(dd, d, live_at, live_at + set_bytes);
+
+    let mut kinds = u128_at(d, kinds_at) | u128_at(dd, kinds_at);
+    let zq = (u16_at(d, kinds_at + 16) | u16_at(dd, kinds_at + 16)) as u16;
+    while kinds != 0 {
+        let k = kinds.trailing_zeros() as usize;
+        kinds &= kinds - 1;
+        let base = crate::event::bucket::BASE[k];
+        if base == crate::event::bucket::NONE {
+            continue;
+        }
+        if k == crate::event::EventKind::ZoneMove as usize {
+            let mut m = zq;
+            while m != 0 {
+                let c = m.trailing_zeros() as usize;
+                m &= m - 1;
+                if c < crate::zone::ZoneClass::COUNT {
+                    let at = buckets_at + (usize::from(base) + c) * set_bytes;
+                    copy_slice(dd, d, at, at + set_bytes);
+                }
+            }
+        } else {
+            let at = buckets_at + usize::from(base) * set_bytes;
+            copy_slice(dd, d, at, at + set_bytes);
+        }
+    }
+    if !is_trig {
+        // `repl_index` stores 5 kept sets (`sources` + `counts`) at the top of
+        // the bucket array (`bucket::MAX - 5 .. bucket::MAX`).
+        let kept_at = buckets_at + (crate::event::bucket::MAX - 5) * set_bytes;
+        copy_slice(dd, d, kept_at, kinds_at);
+    }
+    copy_slice(dd, d, kinds_at, by_obj_at);
+
+    let same_by_obj = d.get(next_at - 1) == dd.get(next_at - 1);
+    let same_next = d.get(tail_at - 1) == dd.get(tail_at - 1);
+    if same_by_obj {
+        copy_slice(dd, d, by_obj_at, by_obj_at + 2 * hi);
+    } else {
+        copy_slice(dd, d, by_obj_at, next_at);
+    }
+    if same_next {
+        copy_slice(dd, d, next_at, next_at + 2 * n_rows);
+    } else {
+        copy_slice(dd, d, next_at, tail_at);
+    }
+    if tail_at < d.len() {
+        copy_slice(dd, d, tail_at, d.len());
+    }
+}
+
+/// Sparse copy of `sba_cand`: copies the 4-byte `summary`, only the 24 object
+/// check sets whose bit is set in `(summary(d) | summary(dd)) & 0x00FF_FFFF`,
+/// and the fixed tail (seat checks, legend groups, follow_seen).
+fn copy_sba_cand(dd: &mut [u8], d: &[u8], dd_gen: &[u8], d_gen: &[u8], s: usize) {
+    if view_owed(d_gen, SBA_VIEW) || view_owed(dd_gen, SBA_VIEW) {
+        dd.copy_from_slice(d);
+        return;
+    }
+    let set_bytes = s / 8;
+    let tail_at = 4 + 24 * set_bytes;
+    let mut sum = (u32_at(d, 0) | u32_at(dd, 0)) & 0x00FF_FFFF;
+    copy_slice(dd, d, 0, 4);
+    while sum != 0 {
+        let c = sum.trailing_zeros() as usize;
+        sum &= sum - 1;
+        let at = 4 + c * set_bytes;
+        copy_slice(dd, d, at, at + set_bytes);
+    }
+    copy_slice(dd, d, tail_at, d.len());
+}
+
+/// Bounded copy of `mana_potential[..ACT_SETS]`: copies the `3 * n` word masks,
+/// only the active prefix of each `S/8`-byte set named by `mask(d) | mask(dd)`,
+/// the `3 * dh` per-slot ability masks, and the face-down set only when non-empty.
+#[allow(clippy::too_many_arguments)]
+fn copy_act_sets(
+    dd: &mut [u8],
+    d: &[u8],
+    dd_gen: &[u8],
+    d_gen: &[u8],
+    n: usize,
+    s: usize,
+    dh: usize,
+    act_sets: usize,
+) {
+    if view_owed(d_gen, SBA_VIEW) || view_owed(dd_gen, SBA_VIEW) {
+        copy_slice(dd, d, 0, act_sets);
+        return;
+    }
+    let n_sets = 3 * n;
+    let masks_len = n_sets * 8;
+    let set_bytes = s / 8;
+    let sets_at = masks_len;
+    let ab_at = sets_at + n_sets * set_bytes;
+    let fd_mask_at = ab_at + 3 * s;
+
+    for i in 0..n_sets {
+        let m = u64_at(d, 8 * i) | u64_at(dd, 8 * i);
+        if m != 0 {
+            let words = 64 - m.leading_zeros() as usize;
+            let bytes = (words * 4).min(set_bytes);
+            let at = sets_at + i * set_bytes;
+            copy_slice(dd, d, at, at + bytes);
+        }
+    }
+    copy_slice(dd, d, 0, masks_len);
+    copy_slice(dd, d, ab_at, ab_at + 3 * dh);
+    let fd_m = u64_at(d, fd_mask_at) | u64_at(dd, fd_mask_at);
+    copy_slice(dd, d, fd_mask_at, fd_mask_at + 8);
+    if fd_m != 0 {
+        let words = 64 - fd_m.leading_zeros() as usize;
+        let bytes = (words * 4).min(set_bytes);
+        let at = fd_mask_at + 8;
+        copy_slice(dd, d, at, at + bytes);
+    }
 }
 
 /// The bytes of `ce_entries` a fork copies: every row below the larger of the
@@ -270,8 +459,9 @@ macro_rules! layout {
         /// The fork of this layout.
         pub mod $m {
             use super::{
-                CE_BITMAPS_AT, COMBAT_PAIRS, COMBAT_ROWS, ce_bytes, combat_count, copy_rows,
-                extent, size, spill_bytes, words, INDEX_ENTRY_BYTES, live_rows,
+                CE_BITMAPS_AT, COMBAT_PAIRS, COMBAT_ROWS, INDEX_ENTRY_BYTES, REPL_VIEW,
+                TRIG_VIEW, ce_bytes, combat_count, copy_act_sets, copy_index, copy_rows,
+                copy_sba_cand, extent, size, spill_bytes, words,
             };
             use crate::store::$m::{Derived, N, S, Store};
             use crate::zone;
@@ -310,6 +500,7 @@ macro_rules! layout {
                 derived_fields!(sum!(Derived;))
                     + size(|x: &Derived| &x.repl_index)
                     + size(|x: &Derived| &x.trig_index)
+                    + size(|x: &Derived| &x.sba_cand)
                     + counted_fields!(sum!(Derived;))
                     + size(|x: &Derived| &x.ce_members)
                     + size(|x: &Derived| &x.dirty)
@@ -369,6 +560,11 @@ macro_rules! layout {
                 let pairs = combat_count(&g.combat, COMBAT_PAIRS, g.block_pairs.len());
                 let pairs = pairs.max(combat_count(&dg.combat, COMBAT_PAIRS, dg.block_pairs.len()));
                 copy_rows(&mut dg.block_pairs, &g.block_pairs, pairs);
+                // `lki_spill` up to the larger of both high-water marks (read
+                // before `lki_spill_pool` is copied).
+                let lki_sp = usize::from(g.lki_spill_pool.high.max(dg.lki_spill_pool.high))
+                    .min(g.lki_spill.len());
+                copy_rows(&mut dg.lki_spill, &g.lki_spill, lki_sp);
                 // The pools' rows to their own marks, read from the free masks
                 // before they are copied.
                 store_pools!(pool_copy!(dg, g;));
@@ -381,31 +577,34 @@ macro_rules! layout {
             /// `used` zero, unbuilt views zero), as every buffer that held a
             /// game or `ZERO` is.
             pub fn fork(g: &Store, d: &Derived, dg: &mut Store, dd: &mut Derived) {
+                let hi = usize::from(g.header.slot_high.max(dg.header.slot_high)).min(S);
                 copy_store(g, dg);
-                // The two indexes' entry rows below the larger of both live sets,
-                // read before the live sets are copied.
-                let rn = INDEX_ENTRY_BYTES
-                    * live_rows(&d.repl_index, INDEX_ENTRY_BYTES * REPL_E, REPL_E)
-                        .max(live_rows(&dd.repl_index, INDEX_ENTRY_BYTES * REPL_E, REPL_E));
-                let tn = INDEX_ENTRY_BYTES
-                    * live_rows(&d.trig_index, INDEX_ENTRY_BYTES * TRIG_E, TRIG_E)
-                        .max(live_rows(&dd.trig_index, INDEX_ENTRY_BYTES * TRIG_E, TRIG_E));
-                copy_to(&mut dd.repl_index, &d.repl_index, 0, rn);
-                copy_to(
+                let dh = derived_high(d).max(derived_high(dd)).min(S);
+                // The two indexes: sparse buckets by `kinds`, entries up to
+                // `live_rows`, and `by_object`/`next` bounded when sentinels match.
+                copy_index(
                     &mut dd.repl_index,
                     &d.repl_index,
-                    INDEX_ENTRY_BYTES * REPL_E,
-                    d.repl_index.len(),
+                    &dd.generations,
+                    &d.generations,
+                    REPL_E,
+                    S,
+                    hi.max(dh),
+                    REPL_VIEW,
+                    false,
                 );
-                copy_to(&mut dd.trig_index, &d.trig_index, 0, tn);
-                copy_to(
+                copy_index(
                     &mut dd.trig_index,
                     &d.trig_index,
-                    INDEX_ENTRY_BYTES * TRIG_E,
-                    d.trig_index.len(),
+                    &dd.generations,
+                    &d.generations,
+                    TRIG_E,
+                    S,
+                    hi.max(dh),
+                    TRIG_VIEW,
+                    true,
                 );
                 // `derived`'s slot regions up to both of its marks.
-                let dh = derived_high(d).max(derived_high(dd)).min(S);
                 copy_to(&mut dd.chars, &d.chars, 0, ChEntry::SIZE * dh);
                 copy_to(&mut dd.dirty, &d.dirty, 0, 8 * dh);
                 copy_to(&mut dd.dirty, &d.dirty, 8 * S, d.dirty.len());
@@ -425,13 +624,18 @@ macro_rules! layout {
                 copy_to(&mut dd.ce_orders, &d.ce_orders, 0, CE_ORDERS_LIVE);
                 let sp = spill_bytes(&d.chars_spill, &dd.chars_spill, d.chars_spill.len());
                 copy_to(&mut dd.chars_spill, &d.chars_spill, 0, sp);
+                copy_sba_cand(&mut dd.sba_cand, &d.sba_cand, &dd.generations, &d.generations, S);
+                copy_act_sets(
+                    &mut dd.mana_potential,
+                    &d.mana_potential,
+                    &dd.generations,
+                    &d.generations,
+                    N,
+                    S,
+                    dh,
+                    ACT_SETS,
+                );
                 derived_fields!(copy!(dd, d;));
-                if let (Some(to), Some(from)) = (
-                    dd.mana_potential.get_mut(..ACT_SETS),
-                    d.mana_potential.get(..ACT_SETS),
-                ) {
-                    to.copy_from_slice(from);
-                }
             }
 
             /// `derived`'s slot high-water mark (gx-state `SLOT_HIGH`).
