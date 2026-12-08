@@ -1,0 +1,75 @@
+//! The compliance-corpus observation writer (docs/compliance.md): every
+//! required fact printed, absent facts left out.
+
+gx_alloc::install!();
+
+use gx_oracle::vizier::obs::{Object, Obs, Player};
+
+fn tiny() -> Obs {
+    Obs {
+        labels: vec!["A".into()],
+        players: vec![Player {
+            life: 20,
+            participation: "playing",
+            hand: vec!["z".into(), "y".into()],
+            ..Player::default()
+        }],
+        objects: vec![Object {
+            alias: "y".into(),
+            zone: "A.hand".into(),
+            role: "zone_card",
+            controlled_since: -1,
+            ..Object::default()
+        }],
+        phase: "precombat_main",
+        step: "none",
+        active: Some(0),
+        actions: vec!["committed"],
+        ..Obs::default()
+    }
+}
+
+#[test]
+fn an_observation_prints_every_required_fact() {
+    let text = tiny().render();
+    assert!(text.starts_with("observation = 1;\nlegal;\n"));
+    for path in [
+        "topology.players = [A]",
+        "topology.teams = []",
+        "A.life = 20",
+        "A.participation = playing",
+        "A.decision_authority = A",
+        "A.outside_game = []",
+        "A.attacks_declared = 0",
+        "A.library.order = bottom_to_top",
+        "A.hand.visibility = owner_only",
+        "A.hand.objects = [$y, $z]",
+        "battlefield.identity_epoch = 0",
+        "ante.objects = []",
+        "stack.order = bottom_to_top",
+        "$y.owner = A",
+        "$y.role = zone_card",
+        "$y.components = []",
+        "turn.active_player = A",
+        "turn.cleanup_iteration = 0",
+        "priority.passed = []",
+        "stack.pending_triggers = []",
+        "combat.present = false",
+        "result.ended = false",
+        "action[0].result = committed",
+    ] {
+        assert!(
+            text.contains(&format!("{path};\n")),
+            "{path} missing from\n{text}"
+        );
+    }
+    assert!(
+        !text.contains("stack.objects = [];\nexile"),
+        "the stack zone lists no objects of its own"
+    );
+    assert!(
+        !text.contains("$y.controller"),
+        "an absent fact is not printed"
+    );
+    assert!(!text.contains("priority.holder"));
+}
