@@ -18,7 +18,7 @@
 //! | `Of(p, o)` | `GET v, o, #p`, through the target's copy register when the body reads its information (CR 608.2h) | 608.2h, 208.1, 202.3 |
 //! | `Devotion(mask)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end` over the permanents you control, `GET v, o, #PIPS`, `ADD acc, acc, v`, `NEXT` (`GET`'s operand carries the colour mask above [`PIPS`]) | 700.5 |
 //! | `Performed(CARRIED)` in a reflexive trigger's body (`reflexive::CARRIED`) | `ctx.event_n`, the amount the payment of any amount it follows paid, carried by `REFLEX` (`routine::pay_any`) | 603.12, 107.1c |
-//! | `Performed(i)`, effect `i` a life loss or gain or a draw | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
+//! | `Performed(i)`, effect `i` a life loss or gain, a draw, or damage to players (the life it took) | the effect's own ops between a read of every seat's life total (a draw: the cards in every hand) before and after; the reader is the difference, never below 0 | 608.2c, 119.3, 121.1 |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
 //! | `SubjectCountersLki(PlusOne)` | `ctx.event_n`, the +1/+1 counters the source had as its own leaves-the-battlefield event occurred (the pending row's amount) | 603.10a, 702.43a |
 //! | `CountersOn(k, o)` | `routine::counters_on`: `COUNT_COUNTERS` of a lone target, or `ctx.event_n` for the source's own +1/+1 counters on its leave | 122.1, 603.10a |
@@ -33,7 +33,7 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{Expr, Round};
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
@@ -351,6 +351,14 @@ fn measure(e: &Effect) -> Result<bool, Refusal> {
     match e {
         Effect::LoseLife(..) => Ok(false),
         Effect::GainLife(..) | Effect::Draw(..) => Ok(true),
+        // CR 120.3a: damage to a player lowers their life (marked damage on an
+        // object is no life, so any other recipient refuses).
+        Effect::Damage { to, .. } | Effect::DamageFrom { to, .. }
+            if matches!(to, Recipient::Players(_)) =>
+        {
+            Ok(false)
+        }
+        Effect::Unpreventable(inner) => measure(inner),
         _ => Err("compile:performed amount".into()),
     }
 }

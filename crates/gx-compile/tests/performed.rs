@@ -146,3 +146,39 @@ fn a_read_of_no_amount_refuses() {
         );
     }
 }
+
+/// "Deals 1 damage to each opponent; you gain life equal to the damage dealt
+/// this way": a player's damage lowers life, so the drop in every seat's life
+/// total is the amount (CR 120.3a, 608.2c).
+#[test]
+fn damage_to_players_reads_as_the_life_it_took() {
+    let hit = Effect::Damage {
+        to: gx_ir::effect::Recipient::Players(opponents()),
+        amount: Value::Fixed(1),
+    };
+    let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
+    let got = compile(vec![hit, gain]).expect("compiles");
+    let ops: Vec<&str> = got.lines().collect();
+    assert_eq!(ops[0], "LOAD r0, #0", "{got}");
+    assert!(got.contains("DEAL_DAMAGE ctx.self"), "{got}");
+    assert!(got.contains("MAX r0, r0, #0"), "{got}");
+    assert!(
+        got.ends_with("GAIN_LIFE ctx.controller, r0\nRET\n")
+            || got.contains("GAIN_LIFE ctx.controller, r0"),
+        "{got}"
+    );
+}
+
+/// Damage to an object is marked damage, not life: its read still refuses.
+#[test]
+fn damage_to_a_target_refuses_the_read() {
+    let hit = Effect::Damage {
+        to: gx_ir::effect::Recipient::Target(0),
+        amount: Value::Fixed(1),
+    };
+    let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
+    assert_eq!(
+        compile(vec![hit, gain]).expect_err("refuses"),
+        "compile:performed amount"
+    );
+}

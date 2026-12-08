@@ -11,7 +11,7 @@
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
 //! | `Transition { phase: Before or After, result: r }` over a `Discard`, bare or in a `Matching { filter, .. }` | `ObjSet::Moved(i)`, or `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.9a |
-//! | `Performed(r)` of a life loss, a life gain or a draw | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
+//! | `Performed(r)` of a life loss, a life gain, a draw or damage | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
 //! | `CountManaSymbols { colors, permanents you control }` | `Expr::Devotion(mask)`, bits W U B R G | 700.5 |
 //!
 //! The release names the earlier instruction by its `result` id; the IR names
@@ -604,8 +604,8 @@ fn exiles(op_args: &Value) -> bool {
         .is_some_and(|d| d.get("Exile").is_some())
 }
 
-/// The operations whose amount a `Performed` names.
-const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost"];
+/// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a).
+const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "DealDamage"];
 
 /// The instruction before `j` whose `result` id is `r` when its operation is
 /// one of `kinds` and lowers to exactly one effect (so its effect index names
