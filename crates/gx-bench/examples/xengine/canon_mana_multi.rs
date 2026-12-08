@@ -113,6 +113,13 @@ impl Multi {
     }
 }
 
+impl Multi {
+    /// Whether no source of the window has alternatives to try.
+    pub(super) const fn is_empty(&self) -> bool {
+        self.n == 0
+    }
+}
+
 /// How good a chosen set is: the canonical rank, lower is better.
 struct Rank {
     creatures: usize,
