@@ -1,0 +1,43 @@
+# A sacrifice moves only a permanent the sacrificing seat controls (CR 701.21a):
+# a spell that sacrifices its target does nothing to another seat's permanent,
+# and sends the caster's own to its owner's graveyard.
+scenario a-seat-sacrifices-only-a-permanent-it-controls
+cites 701.21a
+source cr-rule 701.21a
+seats 2
+format duel
+tag zone
+
+def "Field Hound" creature 2/2
+def "Quick Cull" instant cost {B} target creature does "SACRIFICE r0; RET"
+
+[setup]
+card p1 battlefield "Field Hound" as @mine
+card p2 battlefield "Field Hound" as @theirs
+card p1 hand "Quick Cull" as @cull1
+card p1 hand "Quick Cull" as @cull2
+mana p1 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cull1 target @theirs
+p1 pass
+p2 pass
+
+[expect]
+zone @theirs battlefield
+zone @cull1 graveyard
+count p2 graveyard 0
+
+[actions]
+p1 cast @cull2 target @mine
+p1 pass
+p2 pass
+
+[expect]
+zone @mine graveyard
+zone @theirs battlefield
+count p1 graveyard 3
