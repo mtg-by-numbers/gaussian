@@ -20,6 +20,8 @@ pub(super) struct Has {
     pub(super) play_permits: bool,
     /// Any def's retained-mana rule (`Program::has_retain_mana`, CR 500.5).
     pub(super) retain_mana: bool,
+    /// Any def reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
+    pub(super) mana_spent: bool,
     pub(super) cost_mods: bool,
     pub(super) casting: bool,
     pub(super) entries: bool,
@@ -66,6 +68,28 @@ impl ScenarioProgram {
                     .iter()
                     .any(|p| p.kind == gx_prog::player_rule::kind::RETAIN_MANA)
             }),
+            mana_spent: {
+                fn cond_ms(c: &gx_prog::spell::Cond) -> bool {
+                    c.kind == gx_prog::spell::cond::MANA_SPENT
+                }
+                fn has_get(ops: &[gx_prog::op::d02_ir_program_filters::Op]) -> bool {
+                    ops.iter().any(|op| {
+                        op.opcode == gx_prog::op::Opcode::Get as u8
+                            && (op.c as u8) == gx_prog::filter::prop::MANA_SPENT
+                    })
+                }
+                self.conds.values().any(cond_ms)
+                    || rows.iter().any(|r| {
+                        has_get(&r.ops)
+                            || r.abilities.iter().any(|a| has_get(&a.ops))
+                            || r.triggers.iter().any(|t| has_get(&t.ops))
+                            || r.entry
+                                .counted()
+                                .is_some_and(|c| c.cmp == gx_prog::enter::counted::MANA_SPENT)
+                            || cond_ms(&r.entry.pair1_if)
+                            || r.entry.conds.iter().any(cond_ms)
+                    })
+            },
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
             entries: any(|r| r.entry != Entry::NONE || r.saga.read_ahead),
