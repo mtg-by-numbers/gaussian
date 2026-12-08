@@ -205,8 +205,8 @@ pub(super) fn execute(
         rule: a.rule.as_ref(),
         seats: N,
         decks: match &t.source {
-            game::Source::Fixed => Decks::Fixed,
-            game::Source::Lists(stems) => Decks::Lists(stems),
+            game::Source::Fixed => Decks::Fixed(&t.standins),
+            game::Source::Lists(stems) => Decks::Lists(stems, &t.standins),
         },
         seeds: a.seeds,
         cap: a.cap,

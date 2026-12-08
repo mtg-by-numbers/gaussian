@@ -1,0 +1,25 @@
+{
+  "schema": 2,
+  "commit": "test",
+  "command": ["--self-check", "search-tree-12[sims_pool=2/12;temp=0.5]", "--seeds", "1..1", "--cap", "200", "--train-record", "target/pair-tests", "--train-all-seats", "--train-pol-min-sims", "10", "--commit", "test", "--out", "target/pair-tests/train-pol-gated.json"],
+  "seats": 4,
+  "decks": {"source": "fixed", "standins": {"picker": 1, "per_deck": [0, 0, 0, 0], "commander": [false, false, false, false], "digest": "0000000000000000"}},
+  "candidate": "search-tree-12[sims_pool=2/12;temp=0.5]",
+  "field": "search-tree-12[sims_pool=2/12;temp=0.5]",
+  "seeds": [1, 1],
+  "cap": 200,
+  "games": 4,
+  "capped": 4,
+  "stalled": 0,
+  "decisions": 800,
+  "win_share": {"mean": 0.25, "lo": 0.25, "hi": 0.25, "null": 0.25, "blocks": 1, "block_sd": 0.0, "t_lo": null, "t_hi": null, "detectable": null},
+  "place": {"mean": 2.5, "lo": 2.5, "hi": 2.5, "null": 2.5, "blocks": 1, "block_sd": 0.0, "t_lo": null, "t_hi": null, "detectable": null},
+  "by_seat": [
+    {"seat": 0, "games": 1, "win_share": 0.25},
+    {"seat": 1, "games": 1, "win_share": 0.25},
+    {"seat": 2, "games": 1, "win_share": 0.25},
+    {"seat": 3, "games": 1, "win_share": 0.25}
+  ],
+  "seq": null,
+  "blocks": {"win_share": [0.25], "place": [2.5]}
+}

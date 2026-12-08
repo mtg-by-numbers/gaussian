@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "kind": "seats",
+  "commit": "test",
+  "command": ["--seats", "hbot,hbot,hbot,hbot", "--seeds", "1..2", "--cap", "400", "--rotations", "1", "--commit", "test", "--out", "target/pair-tests/rotations-1-seats.json"],
+  "seats": 4,
+  "decks": {"source": "fixed", "standins": {"picker": 1, "per_deck": [0, 0, 0, 0], "commander": [false, false, false, false], "digest": "0000000000000000"}},
+  "seeds": [1, 2],
+  "cap": 400,
+  "games": 2,
+  "capped": 2,
+  "stalled": 0,
+  "decisions": 800,
+  "arms": [
+    {
+      "listed": 0,
+      "arm": "hbot",
+      "win_share": {"mean": 0.25, "lo": 0.25, "hi": 0.25, "null": 0.25, "blocks": 2, "block_sd": 0.0, "t_lo": 0.25, "t_hi": 0.25, "detectable": 0.25},
+      "place": {"mean": 2.5, "lo": 2.5, "hi": 2.5, "null": 2.5, "blocks": 2, "block_sd": 0.0, "t_lo": 2.5, "t_hi": 2.5, "detectable": 2.5},
+      "by_seat": [0.25, null, null, null],
+      "seq": null,
+      "blocks": {"win_share": [0.25, 0.25], "place": [2.5, 2.5]}
+    },
+    {
+      "listed": 1,
+      "arm": "hbot",
+      "win_share": {"mean": 0.25, "lo": 0.25, "hi": 0.25, "null": 0.25, "blocks": 2, "block_sd": 0.0, "t_lo": 0.25, "t_hi": 0.25, "detectable": 0.25},
+      "place": {"mean": 2.5, "lo": 2.5, "hi": 2.5, "null": 2.5, "blocks": 2, "block_sd": 0.0, "t_lo": 2.5, "t_hi": 2.5, "detectable": 2.5},
+      "by_seat": [null, 0.25, null, null],
+      "seq": null,
+      "blocks": {"win_share": [0.25, 0.25], "place": [2.5, 2.5]}
+    },
+    {
+      "listed": 2,
+      "arm": "hbot",
+      "win_share": {"mean": 0.25, "lo": 0.25, "hi": 0.25, "null": 0.25, "blocks": 2, "block_sd": 0.0, "t_lo": 0.25, "t_hi": 0.25, "detectable": 0.25},
+      "place": {"mean": 2.5, "lo": 2.5, "hi": 2.5, "null": 2.5, "blocks": 2, "block_sd": 0.0, "t_lo": 2.5, "t_hi": 2.5, "detectable": 2.5},
+      "by_seat": [null, null, 0.25, null],
+      "seq": null,
+      "blocks": {"win_share": [0.25, 0.25], "place": [2.5, 2.5]}
+    },
+    {
+      "listed": 3,
+      "arm": "hbot",
+      "win_share": {"mean": 0.25, "lo": 0.25, "hi": 0.25, "null": 0.25, "blocks": 2, "block_sd": 0.0, "t_lo": 0.25, "t_hi": 0.25, "detectable": 0.25},
+      "place": {"mean": 2.5, "lo": 2.5, "hi": 2.5, "null": 2.5, "blocks": 2, "block_sd": 0.0, "t_lo": 2.5, "t_hi": 2.5, "detectable": 2.5},
+      "by_seat": [null, null, null, 0.25],
+      "seq": null,
+      "blocks": {"win_share": [0.25, 0.25], "place": [2.5, 2.5]}
+    }
+  ]
+}

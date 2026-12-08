@@ -170,6 +170,15 @@ fn smoke_suite_plays_and_every_expectation_holds_shard_c() {
     assert_eq!(d.rows.len(), 64);
     assert!(d.summary.contains("\"stalled\":"), "{}", d.summary);
     assert!(d.summary.contains("\"held\":true"), "{}", d.summary);
+    // The stand-in stamp is in the header: the picker, four counts, four
+    // commander flags and the digest.
+    assert!(
+        d.summary
+            .contains("\"standins\":{\"picker\": 1, \"per_deck\": ["),
+        "{}",
+        d.summary
+    );
+    assert!(d.summary.contains("\"digest\": \""), "{}", d.summary);
 }
 
 /// Seeds 1..40 of one order at four workers, played once for the tests that

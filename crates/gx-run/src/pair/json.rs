@@ -5,6 +5,8 @@
 //! `commit`, its `command` and its `seats`, and a clock or a machine name
 //! would make two runs of the same commit look different.
 
+use gx_bench::real_cmdr::stamp::Stamp;
+
 use crate::pair::seq::rule::Source;
 use crate::pair::seq::{Bounds, Seq, Shape, Verdict};
 use crate::pair::stats::{self, Estimate};
@@ -12,13 +14,14 @@ use crate::pair::stats::{self, Estimate};
 /// The document's schema version. A field's meaning changing bumps it.
 pub const SCHEMA: u32 = 2;
 
-/// Where a run's decks came from, as the document prints it.
+/// Where a run's decks came from, as the document prints it, with the
+/// run's stand-in stamp (always written; zeros when nothing was stood in).
 #[derive(Clone, Copy, Debug)]
 pub enum Decks<'a> {
     /// `gx-bench`'s fixed decks.
-    Fixed,
+    Fixed(&'a Stamp),
     /// Deck lists by file stem.
-    Lists(&'a [String]),
+    Lists(&'a [String], &'a Stamp),
 }
 
 /// One seat's share of the candidate's games (rotation `seat`).
@@ -213,8 +216,12 @@ fn settings_b(b: &Bounds) -> String {
 /// Where the decks came from, as its object.
 fn decks(d: Decks<'_>) -> String {
     match d {
-        Decks::Fixed => "{\"source\": \"fixed\"}".to_owned(),
-        Decks::Lists(stems) => format!("{{\"source\": \"lists\", \"stems\": {}}}", strings(stems)),
+        Decks::Fixed(st) => format!("{{\"source\": \"fixed\", \"standins\": {}}}", st.json()),
+        Decks::Lists(stems, st) => format!(
+            "{{\"source\": \"lists\", \"stems\": {}, \"standins\": {}}}",
+            strings(stems),
+            st.json()
+        ),
     }
 }
 
@@ -399,7 +406,7 @@ mod tests {
             command: &command,
             rule: None,
             seats: 4,
-            decks: Decks::Fixed,
+            decks: Decks::Fixed(&Stamp::none(4)),
             candidate: "heuristic",
             field: "random",
             seeds: (1, 50),
@@ -566,6 +573,19 @@ mod tests {
     }
 
     #[test]
+    fn a_run_with_no_stand_ins_still_stamps_zeros() {
+        let text = sample();
+        assert!(
+            text.contains(
+                "\"decks\": {\"source\": \"fixed\", \"standins\": {\"picker\": 1, \
+                 \"per_deck\": [0, 0, 0, 0], \"commander\": [false, false, false, false], \
+                 \"digest\": \"0000000000000000\"}}"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn the_document_is_one_object_with_no_trailing_comma() {
         let text = sample();
         assert!(text.starts_with("{\n"));
@@ -590,12 +610,18 @@ mod tests {
                 place_blocks: vec![2.0, 3.0],
             })
             .collect();
+        let stamp = Stamp {
+            picker: 1,
+            per_deck: vec![2, 0, 0, 0],
+            commander: vec![true, false, false, false],
+            digest: 0x00ab_cdef_0123_4567,
+        };
         let text = render_seats(&SeatsReport {
             commit: "c0ffee",
             command: &command,
             rule: None,
             seats: 4,
-            decks: Decks::Lists(&["001".to_owned()]),
+            decks: Decks::Lists(&["001".to_owned()], &stamp),
             seeds: (1, 2),
             cap: 20_000,
             games: 8,
@@ -630,7 +656,11 @@ mod tests {
         );
         assert!(text.contains("  \"kind\": \"seats\",\n"), "{text}");
         assert!(
-            text.contains("\"decks\": {\"source\": \"lists\", \"stems\": [\"001\"]}"),
+            text.contains(
+                "\"decks\": {\"source\": \"lists\", \"stems\": [\"001\"], \"standins\": \
+                 {\"picker\": 1, \"per_deck\": [2, 0, 0, 0], \"commander\": [true, false, false, false], \
+                 \"digest\": \"00abcdef01234567\"}}"
+            ),
             "{text}"
         );
         assert_eq!(text.matches("\"listed\": ").count(), 4, "{text}");

@@ -233,6 +233,7 @@ def read_play(out_path, text, seeds):
         "errors": summary.get("errors", 0),
         "wall_ms": summary.get("wall_ms", 0),
         "commit": summary.get("commit", ""),
+        "standins": summary.get("standins"),
     }
 
 
@@ -497,6 +498,18 @@ def symbol_table(rows, prefix):
     return out
 
 
+def standins_sentence(play):
+    """The play run's stand-in stamp as the page states it: the picker version, the stand-ins per
+    deck, which commanders were stood in and the digest of the Oracle id pairs."""
+    st = ((play or {}).get("high") or {}).get("standins")
+    if not st:
+        return "Stand-ins: not recorded by this build."
+    per = ", ".join(str(n) for n in st.get("per_deck", []))
+    cmd = sum(1 for c in st.get("commander", []) if c)
+    return (f"Stand-ins (picker `{st.get('picker')}`): `{per}` per deck, `{cmd}` commanders, "
+            f"digest `{st.get('digest')}`.")
+
+
 def render(doc):
     """The page as text; every measured number traces to the manifest."""
     commit_ = doc.get("commit") or "unknown"
@@ -509,7 +522,8 @@ def render(doc):
     tiles, out = [], ["# Commander game profiles", "",
                       f"One four-seat Commander table of the committed M1 id lists, stood in with cards every "
                       f"engine supports, played to its end or its cap. Numbers from: gaussian commit "
-                      f"`{commit_}`, {build}, one worker on {machine}. The command: `{command}`.", ""]
+                      f"`{commit_}`, {build}, one worker on {machine}. The command: `{command}`. "
+                      f"{standins_sentence(play)}", ""]
 
     if play:
         high = play["high"]
