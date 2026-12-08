@@ -13,6 +13,7 @@
 //! | `ObjectProperty` `CurrentOrLastKnown` of `ColorCount` of `EventSubject` ("the number of that spell's colors"; no other object) | `Expr::Sum(Prop::ColorCount, EventGroup)` | 603.2, 105.2, 202.2 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
+//! | `ManaSpent` (`Count`, `DistinctColors`, `MaximumPerColor`) of `Source`, `Target` or `EventSubject` | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -60,10 +61,14 @@ pub const KINDS: &[&str] = &[
     "PaymentRef::Activation",
     "ObjectPhase::Before",
     "Expr::TimesKicked",
+    "Expr::ManaSpent",
+    "SpentManaAggregation::Count",
+    "SpentManaAggregation::DistinctColors",
+    "SpentManaAggregation::MaximumPerColor",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/10";
+pub const VERSION: &str = "arith/11";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -130,6 +135,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             }
         }
         "ObjectProperty" => Ok(object_property(args(v))?),
+        "ManaSpent" => mana_spent(args(v)),
         _ => return None,
     };
     Some(e.and_then(|e| {
@@ -253,6 +259,66 @@ fn moved_one(v: &Value) -> Option<ObjSet> {
     match set(objects) {
         Ok(s @ ObjSet::Moved(_)) => Some(s),
         _ => None,
+    }
+}
+
+/// `ManaSpent`: mana spent to cast an object (CR 601.2h, 207.2c, 105.4).
+fn mana_spent(a: &Value) -> Result<Expr, Refusal> {
+    let obj_v = a.get("object").unwrap_or(&Value::Null);
+    let obj = if kind(obj_v) == Some("EventSubject") {
+        ObjRef::EventSubject
+    } else {
+        match obj_ref(obj_v)? {
+            o @ (ObjRef::Source | ObjRef::Target(_)) => o,
+            _ => return Err(shape("mana spent object")),
+        }
+    };
+    let flt = a.get("filter").unwrap_or(&Value::Null);
+    let snow = match flt.get("snow") {
+        Some(Value::Bool(b)) => *b,
+        _ => return Err(shape("mana spent filter")),
+    };
+    let colors = match flt.get("colors").unwrap_or(&Value::Null) {
+        Value::Null => None,
+        Value::Arr(list) => {
+            let mut mask = 0u8;
+            for c in list {
+                let bit = match c.str() {
+                    Some("White") => 1 << 0,
+                    Some("Blue") => 1 << 1,
+                    Some("Black") => 1 << 2,
+                    Some("Red") => 1 << 3,
+                    Some("Green") => 1 << 4,
+                    Some("Colorless") => 1 << 5,
+                    _ => return Err(shape("mana spent color")),
+                };
+                mask |= bit;
+            }
+            Some(mask)
+        }
+        _ => return Err(shape("mana spent filter")),
+    };
+    match a.get("aggregation").and_then(Value::str) {
+        Some("Count") => {
+            if snow && colors.is_some() {
+                return Err(shape("mana spent snow color"));
+            }
+            let mask = colors.unwrap_or(0x3F) | if snow { 0x40 } else { 0 };
+            Ok(Expr::ManaSpent(obj, mask))
+        }
+        Some("DistinctColors") => {
+            if snow || colors.is_some() {
+                return Err(shape("mana spent filter"));
+            }
+            Ok(Expr::ManaSpentColours(obj))
+        }
+        Some("MaximumPerColor") => {
+            if snow || colors.is_some() {
+                return Err(shape("mana spent filter"));
+            }
+            Ok(Expr::ManaSpentMaxColour(obj))
+        }
+        other => Err(format!("SpentManaAggregation::{}", other.unwrap_or("?"))),
     }
 }
 

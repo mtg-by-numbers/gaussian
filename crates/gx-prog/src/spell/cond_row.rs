@@ -57,6 +57,14 @@ pub const fn turn_history(id: u16, cmp: u8, n: i16) -> Cond {
     tally_row(cond::TURN_HISTORY, id, cmp, n)
 }
 
+/// Mana spent to cast the source (or with `mana_spent::EVENT_SUBJECT`, the
+/// triggering event's subject) compared by `cmp` with `n` (CR 601.2h, 207.2c,
+/// 603.4): `id` carries the `mana_spent` query byte in its low byte and
+/// `EVENT_SUBJECT` in bit 8.
+pub const fn mana_spent(id: u16, cmp: u8, n: i16) -> Cond {
+    tally_row(cond::MANA_SPENT, id, cmp, n)
+}
+
 /// A row of kind `kind` carrying tally `id` in its filter slot.
 const fn tally_row(kind: u8, id: u16, cmp: u8, n: i16) -> Cond {
     let none = crate::filter::Clause {

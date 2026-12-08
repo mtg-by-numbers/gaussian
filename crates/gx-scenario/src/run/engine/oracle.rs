@@ -58,6 +58,8 @@ pub struct OracleBook {
     facts: Vec<DeckFacts>,
     /// The subtype id of each subtype name the defs use ([`subtype_ids`]).
     subtypes: BTreeMap<String, u16>,
+    /// Whether any def reads mana spent to cast a spell (`Program::has_mana_spent`).
+    mana_spent: bool,
 }
 
 impl OracleBook {
@@ -296,7 +298,7 @@ pub(super) fn build(
                     .collect()
             })
             .collect();
-        let subtypes = subtype_ids(&refs);
+        let (subtypes, mana_spent) = subtype_ids(&refs);
         let vehicle_subtype = subtypes.get("Vehicle").copied();
         let facts = cards
             .iter()
@@ -313,20 +315,21 @@ pub(super) fn build(
             mutation,
             rows: rows as u16,
             subtypes,
+            mana_spent,
         })
     })
 }
 
 /// The subtype id of each subtype name `cards` use, as the real program numbers
-/// them: `RealBook::of` compiles the cards first into a fresh table that
-/// numbers names on first use, so compiling them again into a fresh table
-/// gives every name they use the same id (CR 205.3m: a scenario names a
-/// creature type by its word).
-fn subtype_ids(cards: &[&Lowered]) -> BTreeMap<String, u16> {
+/// them, and whether any compiled row reads mana spent (`Program::has_mana_spent`).
+fn subtype_ids(cards: &[&Lowered]) -> (BTreeMap<String, u16>, bool) {
     let st = gx_compile::filter::Subtypes::default();
     match gx_bench::real::case::compile_all(cards, &st) {
-        Ok(_) => st.names().into_iter().collect(),
-        Err(_) => BTreeMap::new(),
+        Ok((rows, _)) => (
+            st.names().into_iter().collect(),
+            rows.iter().any(gx_compile::layout::Row::reads_mana_spent),
+        ),
+        Err(_) => (BTreeMap::new(), false),
     }
 }
 

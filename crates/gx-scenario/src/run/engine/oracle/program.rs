@@ -142,6 +142,10 @@ impl Program for OracleBook {
         }
     }
 
+    fn has_mana_spent(&self) -> bool {
+        self.mana_spent
+    }
+
     fwd! {
         fn subtypes(&self, card: u16, face: u8) -> Subtypes;
         fn subtype_types(&self, id: u16) -> u16;

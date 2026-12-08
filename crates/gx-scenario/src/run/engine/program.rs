@@ -521,6 +521,9 @@ impl Program for ScenarioProgram {
     fn has_retain_mana(&self) -> bool {
         self.has.retain_mana && self.has_player_rules()
     }
+    fn has_mana_spent(&self) -> bool {
+        self.has.mana_spent
+    }
     fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
         self.face_at(card, face)
             .map_or(&[], |r| r.player_rules.as_slice())

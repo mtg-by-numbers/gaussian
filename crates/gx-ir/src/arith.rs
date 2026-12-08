@@ -126,4 +126,15 @@ pub enum Expr {
     /// than the controller (CR 603.4): "for each player who controls fewer
     /// creatures than you".
     OpponentsWithFewer(crate::flow::Measure),
+    // #3613 (compliance: Expr::ManaSpent)
+    /// Total units of mana spent to cast the object matching `mask`
+    /// (CR 601.2h, 207.2c): bits 0-4 WUBRG, bit 5 colourless (`0x3F` any),
+    /// bit 6 snow-only (`0x40`).
+    ManaSpent(ObjRef, u8),
+    /// Number of distinct colours (WUBRG, 0 to 5) of mana spent to cast the
+    /// object (CR 601.2h, 105.4: converge, sunburst).
+    ManaSpentColours(ObjRef),
+    /// Greatest number of mana of any single colour (WUBRG) spent to cast
+    /// the object (CR 601.2h, 207.2c: colourless adamant).
+    ManaSpentMaxColour(ObjRef),
 }

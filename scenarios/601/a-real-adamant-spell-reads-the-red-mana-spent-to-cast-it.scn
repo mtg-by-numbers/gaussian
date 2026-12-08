@@ -1,0 +1,49 @@
+# Four seats. A real {2}{R} instant (Oracle id
+# 1e94e647-9150-4b22-aa9f-d195f64fb20a): deals 3 damage to any target, or 4
+# instead if at least three red mana was spent to cast it (CR 601.2h, 207.2c).
+# Cast by p1 with {R}{R}{R} it deals 4 to p2; cast by p2 with {G}{G}{R} (only
+# one red spent) it deals 3 to p3.
+scenario a-real-adamant-spell-reads-the-red-mana-spent-to-cast-it
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast mana oracle multiplayer
+def "Stand-in Flame" oracle 1e94e647-9150-4b22-aa9f-d195f64fb20a
+
+[setup]
+card p1 hand "Stand-in Flame" as @red_cast
+card p2 hand "Stand-in Flame" as @mixed_cast
+mana p1 {R}{R}{R}
+mana p2 {G}{G}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @red_cast target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+life p2 36
+life p3 40
+
+[actions]
+p1 pass
+p2 cast @mixed_cast target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 0
+life p2 36
+life p3 37

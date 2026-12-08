@@ -504,6 +504,12 @@ pub trait Program {
     fn has_retain_mana(&self) -> bool {
         false
     }
+    /// Whether any card reads the mana spent to cast a spell (CR 601.2h,
+    /// 207.2c): a program with none records nothing at `stage::PAY`. False by
+    /// default.
+    fn has_mana_spent(&self) -> bool {
+        false
+    }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,
     /// 601.3e, 702.11c). Empty by default.
     fn player_rules(&self, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {

@@ -83,7 +83,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/7";
+pub const VERSION: &str = "enter/8";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -563,6 +563,21 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
         // control", read as it enters (the permanent is not yet among them).
         Some("Aggregate") => match filter::number(v) {
             Ok(n @ Num::Expr(_)) if on_battlefield(&n) => Ok(n),
+            _ => Err(shape("enter counter amount")),
+        },
+        // CR 601.2h, 614.1c, 702.44a: counters equal to mana or distinct
+        // colours spent to cast this spell (sunburst).
+        Some("ManaSpent") => match filter::number(v) {
+            Ok(Num::Expr(e))
+                if matches!(
+                    &*e,
+                    Expr::ManaSpent(gx_ir::filter::ObjRef::Source, _)
+                        | Expr::ManaSpentColours(gx_ir::filter::ObjRef::Source)
+                        | Expr::ManaSpentMaxColour(gx_ir::filter::ObjRef::Source)
+                ) =>
+            {
+                Ok(Num::Expr(e))
+            }
             _ => Err(shape("enter counter amount")),
         },
         _ => Err(shape("enter counter amount")),

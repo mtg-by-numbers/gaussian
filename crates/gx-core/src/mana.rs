@@ -20,6 +20,7 @@ pub mod multi;
 pub use coupled::{COUPLED, Coupled};
 pub use multi::{ALTS, MULTI, Multi};
 pub mod rider;
+pub(crate) mod spent;
 
 /// A seat's pool cells (zero for a seat past the layout).
 pub fn pool<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> [u32; mana::CELLS] {

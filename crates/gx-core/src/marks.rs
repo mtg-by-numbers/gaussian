@@ -153,6 +153,16 @@ pub mod link {
     /// indefinite haste while on the battlefield. Read as the permanent enters
     /// (`mana::rider::entering`). An object-lifetime mark (CR 400.7).
     pub const MANA_RIDER: u16 = 0x7F68;
+    /// Id on a cast spell (carried to the permanent it becomes) holding the
+    /// White (low byte) and Blue (high byte) mana spent to cast it (CR 601.2h,
+    /// 207.2c; `mana::spent`).
+    pub const SPENT_WU: u16 = 0x7F69;
+    /// Black (low byte) and Red (high byte) mana spent to cast it (`mana::spent`).
+    pub const SPENT_BR: u16 = 0x7F6A;
+    /// Green (low byte) and Colourless (high byte) mana spent to cast it (`mana::spent`).
+    pub const SPENT_GC: u16 = 0x7F6B;
+    /// Snow mana spent to cast it (`mana::spent`).
+    pub const SPENT_SNOW: u16 = 0x7F6C;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -181,6 +191,10 @@ pub mod link {
         (ALT_HASTE, "ALT_HASTE"),
         (ACT_ONCE, "ACT_ONCE"),
         (MANA_RIDER, "MANA_RIDER"),
+        (SPENT_WU, "SPENT_WU"),
+        (SPENT_BR, "SPENT_BR"),
+        (SPENT_GC, "SPENT_GC"),
+        (SPENT_SNOW, "SPENT_SNOW"),
         (LOYALTY, "LOYALTY"),
     ];
 

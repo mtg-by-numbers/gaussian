@@ -1,0 +1,156 @@
+//! Compilation of `Expr::ManaSpent`, `Expr::ManaSpentColours` and
+//! `Expr::ManaSpentMaxColour` (CR 601.2h, 207.2c, 105.4) in spell routines,
+//! triggered routines, trigger intervening-"if" rows, and entering counters.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_compile::routine::{compile, compile_trigger, trigger_cond};
+use gx_front::lower::index::Index;
+use gx_front::ogram::{self, Release};
+use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
+use gx_ir::card::Card;
+use gx_ir::cost::ManaCost;
+use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::enter::Entry;
+use gx_ir::filter::{CardType, ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value};
+use gx_prog::enter::counted;
+use gx_prog::filter::{mana_spent as q, prop};
+use gx_prog::op::Opcode;
+use gx_prog::spell::cond;
+
+fn gain(v: Value) -> Effect {
+    Effect::GainLife(PlayerSet::One(PlayerRef::You), v)
+}
+
+#[test]
+fn spell_and_trigger_mana_spent_compile_to_get() {
+    for (expr, want_arg) in [
+        (Expr::ManaSpent(ObjRef::Source, q::ANY), q::ANY),
+        (Expr::ManaSpent(ObjRef::Source, 1 << 3), 1 << 3),
+        (Expr::ManaSpentColours(ObjRef::Source), q::COLOURS),
+        (Expr::ManaSpentMaxColour(ObjRef::Source), q::MAX_COLOUR),
+    ] {
+        let body = Body {
+            effects: vec![gain(Value::Expr(Box::new(expr)))],
+            ..Default::default()
+        };
+        let got = compile(&body, &Subtypes::default()).expect("compiles");
+        let want_c = u16::from(prop::MANA_SPENT) | (u16::from(want_arg) << 8);
+        assert!(
+            got.ops
+                .iter()
+                .any(|op| op.opcode == Opcode::Get as u8 && op.c == want_c),
+            "expected GET #{want_c:#x} in {:?}",
+            got.ops
+        );
+    }
+
+    // EventSubject in a trigger body compiles via the event-group loop.
+    let body = Body {
+        effects: vec![gain(Value::Expr(Box::new(Expr::ManaSpent(
+            ObjRef::EventSubject,
+            q::ANY,
+        ))))],
+        ..Default::default()
+    };
+    let got = compile_trigger(&body, &Subtypes::default(), Zone::Stack).expect("trigger compiles");
+    let want_c = u16::from(prop::MANA_SPENT) | (u16::from(q::ANY) << 8);
+    assert!(
+        got.ops
+            .iter()
+            .any(|op| op.opcode == Opcode::Get as u8 && op.c == want_c),
+        "expected GET #{want_c:#x} in {:?}",
+        got.ops
+    );
+}
+
+#[test]
+fn intervening_if_and_enter_mana_spent_compile() {
+    let body = Body {
+        effects: vec![Effect::Intervening(Cond::Compare(
+            Value::Expr(Box::new(Expr::ManaSpent(ObjRef::EventSubject, q::ANY))),
+            Cmp::Ge,
+            Value::Fixed(4),
+        ))],
+        ..Default::default()
+    };
+    let c = trigger_cond(&body, &Subtypes::default()).expect("intervening cond compiles");
+    assert_eq!(c.kind, cond::MANA_SPENT);
+    assert_eq!(c.tally_id(), Some(u16::from(q::ANY) | q::EVENT_SUBJECT));
+    assert_eq!(c.value, 4);
+
+    // Sunburst-like entering counter count + adamant conditional counter.
+    let card = Card {
+        types: vec![CardType::Creature],
+        cost: Some(ManaCost {
+            pips: [0, 0, 0, 1, 0, 0],
+            generic: 2,
+            x: 0,
+            flex: Default::default(),
+        }),
+        pt: Some((2, 2)),
+        abilities: vec![Ability::Enter(Box::new(Entry {
+            counters: vec![
+                (
+                    Counter::PlusOne,
+                    Value::Expr(Box::new(Expr::ManaSpentColours(ObjRef::Source))),
+                ),
+                (
+                    Counter::Charge,
+                    Value::When(
+                        Box::new(Cond::Compare(
+                            Value::Expr(Box::new(Expr::ManaSpent(ObjRef::Source, 1 << 3))),
+                            Cmp::Ge,
+                            Value::Fixed(3),
+                        )),
+                        Box::new(Value::Fixed(1)),
+                    ),
+                ),
+            ],
+            ..Entry::default()
+        }))],
+        ..Default::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("card compiles");
+    assert!(row.reads_mana_spent());
+    let entry = row.enter.entry();
+    assert_eq!(entry.counted().map(|c| c.cmp), Some(counted::MANA_SPENT));
+    assert_eq!(
+        entry.counted().map(|c| c.value),
+        Some(i16::from(q::COLOURS))
+    );
+    assert_eq!(entry.pair1_if.kind, cond::MANA_SPENT);
+    assert_eq!(entry.pair1_if.tally_id(), Some(1 << 3));
+    assert_eq!(entry.pair1_if.value, 3);
+}
+
+#[test]
+fn real_mana_spent_cards_compile() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("mana_spent: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    for id in [
+        "1f514b02-7827-4087-a6b7-bd6a3f520a64",
+        "1e94e647-9150-4b22-aa9f-d195f64fb20a",
+        "5ea3e672-ae14-49a4-badb-f713497dd126",
+        "088acd15-029b-4091-960a-d5060a364ca9",
+        "67dae813-907e-456d-9e91-2d7c85f1d574",
+    ] {
+        let lowered = ix
+            .lower_one(id)
+            .expect("index read")
+            .unwrap_or_else(|| panic!("{id}: should lower"));
+        let st = Subtypes::default();
+        let row = layout::compile(&lowered.card, &st)
+            .unwrap_or_else(|e| panic!("{id}: should compile: {e}"));
+        assert!(row.reads_mana_spent(), "{id}: should flag reads_mana_spent");
+    }
+}

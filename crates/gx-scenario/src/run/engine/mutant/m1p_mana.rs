@@ -55,6 +55,10 @@ group! {
     /// paid with it gains haste too (wrong, CR 106.6, 205.3). Engine point
     /// `mana-rider-any-spell` in `gx-core::mana::rider`.
     RiderAnySpell,
+    /// Mana spent to cast a spell is not recorded at `stage::PAY`, so adamant,
+    /// converge and mana-spent triggers read 0 (wrong, CR 601.2h, 207.2c).
+    /// Engine point `mana-spent-unrecorded` in `gx-core::mana::spent`.
+    ManaSpentUnrecorded,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -70,6 +74,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PayXIgnored, "pay-x-ignored"),
     (M::RiderIgnored, "mana-rider-ignored"),
     (M::RiderAnySpell, "mana-rider-any-spell"),
+    (M::ManaSpentUnrecorded, "mana-spent-unrecorded"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -134,6 +139,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["106.6"],
         &["mana-spent-on-a-creature-spell-gives-it-haste"],
     ),
+    (
+        M::ManaSpentUnrecorded,
+        &["601.2h"],
+        &[
+            "a-real-adamant-spell-reads-the-red-mana-spent-to-cast-it",
+            "a-real-converge-creature-enters-with-a-counter-per-colour-spent",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -155,6 +168,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ColouredManaPaysAnySpell, "gx-compile::routine::mana"),
     (M::RiderIgnored, "gx-core::mana::rider"),
     (M::RiderAnySpell, "gx-core::mana::rider"),
+    (M::ManaSpentUnrecorded, "gx-core::mana::spent"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -170,7 +184,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::PayAnyOffersNone
         | M::PayXIgnored
         | M::RiderIgnored
-        | M::RiderAnySpell => None,
+        | M::RiderAnySpell
+        | M::ManaSpentUnrecorded => None,
     }
 }
 

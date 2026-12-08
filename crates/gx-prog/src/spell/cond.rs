@@ -135,3 +135,8 @@ pub const COUNT_VS_COUNTERS: u8 = 33;
 /// players still in the game, or is tied for it (CR 702.105a, 119.1). It
 /// holds only while the source attacks a player's side.
 pub const DEFENDER_MOST_LIFE: u8 = 34;
+/// Mana spent to cast the source (or with `mana_spent::EVENT_SUBJECT`, the
+/// event's subject) compares by `cmp` with `value` (CR 601.2h, 207.2c, 603.4):
+/// the query byte and subject flag sit in the filter slot (`tally_id`); build
+/// it with [`super::mana_spent`].
+pub const MANA_SPENT: u8 = 35;

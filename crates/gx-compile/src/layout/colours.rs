@@ -53,21 +53,32 @@ pub(super) fn parts_colours(parts: &[CostPart]) -> u8 {
 /// The colours of the mana symbols in an ability's cost and inline pays (CR 903.4).
 pub(super) fn ability_colours(a: &Ability) -> u8 {
     let pay = |b: &Body| {
-        crate::walk::all(&b.effects)
-            .iter()
-            .fold(0, |id, e| match e {
-                gx_ir::effect::Effect::Pay(p) => id | parts_colours(&p.cost.parts),
-                gx_ir::effect::Effect::PayMust(p) => id | parts_colours(&p.cost.parts),
-                gx_ir::effect::Effect::PayPerCounter(p, _) => id | parts_colours(&p.cost.parts),
-                gx_ir::effect::Effect::PayBy(p) => id | parts_colours(&p.pay.cost.parts),
-                gx_ir::effect::Effect::ModalPick(p) => id | cost_colours(&p.surcharge),
-                gx_ir::effect::Effect::Continuous(x) => id | granted_colours(&x.changes),
-                _ => id,
-            })
+        crate::walk::all(&b.effects).iter().fold(0, |id, e| {
+            let extra = match e {
+                gx_ir::effect::Effect::Pay(p) => parts_colours(&p.cost.parts),
+                gx_ir::effect::Effect::PayMust(p) => parts_colours(&p.cost.parts),
+                gx_ir::effect::Effect::PayPerCounter(p, _) => parts_colours(&p.cost.parts),
+                gx_ir::effect::Effect::PayBy(p) => parts_colours(&p.pay.cost.parts),
+                gx_ir::effect::Effect::ModalPick(p) => cost_colours(&p.surcharge),
+                gx_ir::effect::Effect::Continuous(x) => granted_colours(&x.changes),
+                _ => 0,
+            };
+            id | extra | effect_mana_spent_colours(e)
+        })
     };
     match a {
         Ability::Activated { cost, body, .. } => parts_colours(&cost.parts) | pay(body),
         Ability::Spell(body) | Ability::Triggered { body, .. } => pay(body),
+        Ability::Enter(e) => {
+            let mut bits = 0u8;
+            for (_, v) in &e.counters {
+                bits |= value_mana_spent_colours(v);
+            }
+            if let Some(c) = &e.tapped_if {
+                bits |= cond_mana_spent_colours(c);
+            }
+            bits
+        }
         Ability::Keyword(
             Keyword::Equip(m)
             | Keyword::Fortify(m)
@@ -87,6 +98,65 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
         // CR 204.2, 903.4: a colour indicator's colours count.
         Ability::ColourIndicator(bits) => *bits & 0x1F,
         Ability::Static(s) => granted_colours(&s.changes),
+        _ => 0,
+    }
+}
+
+/// The colours of single-colour mana-spent symbols in an effect (CR 903.4:
+/// "if {U} was spent to cast this spell").
+fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
+    use gx_ir::effect::Effect as E;
+    match e {
+        E::If { cond, .. } | E::Intervening(cond) => cond_mana_spent_colours(cond),
+        E::Damage { amount, .. }
+        | E::DamageFrom { amount, .. }
+        | E::DamageExcess { amount, .. }
+        | E::GainLife(_, amount)
+        | E::LoseLife(_, amount)
+        | E::Draw(_, amount)
+        | E::Mill(_, amount)
+        | E::BindValue(_, amount)
+        | E::AddCounters { count: amount, .. }
+        | E::RemoveCounters(_, _, amount) => value_mana_spent_colours(amount),
+        E::Discard(d) => match &**d {
+            gx_ir::discard::Discard::Cards { count, .. } => value_mana_spent_colours(count),
+            _ => 0,
+        },
+        E::CreateTokens(t) | E::CreateTokensTapped(t) => value_mana_spent_colours(&t.count),
+        E::Continuous(x) => x.changes.iter().fold(0, |b, c| match c {
+            gx_ir::change::Change::PumpExpr { power, toughness } => {
+                b | value_mana_spent_colours(power) | value_mana_spent_colours(toughness)
+            }
+            _ => b,
+        }),
+        _ => 0,
+    }
+}
+
+fn cond_mana_spent_colours(c: &gx_ir::flow::Cond) -> u8 {
+    use gx_ir::flow::Cond as C;
+    match c {
+        C::Compare(a, _, b) => value_mana_spent_colours(a) | value_mana_spent_colours(b),
+        C::Not(x) | C::OnEvent(x) => cond_mana_spent_colours(x),
+        C::All(v) | C::Any(v) => v.iter().fold(0, |b, x| b | cond_mana_spent_colours(x)),
+        _ => 0,
+    }
+}
+
+fn value_mana_spent_colours(v: &gx_ir::value::Value) -> u8 {
+    use gx_ir::arith::Expr;
+    use gx_ir::value::Value as V;
+    match v {
+        V::When(c, n) => cond_mana_spent_colours(c) | value_mana_spent_colours(n),
+        V::Expr(e) => match &**e {
+            Expr::ManaSpent(_, mask) if mask & !0x1F == 0 && (mask & 0x1F).count_ones() == 1 => {
+                mask & 0x1F
+            }
+            Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
+                value_mana_spent_colours(a) | value_mana_spent_colours(b)
+            }
+            _ => 0,
+        },
         _ => 0,
     }
 }
