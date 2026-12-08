@@ -101,24 +101,43 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 const PRIME: u64 = 0x0000_0100_0000_01b3;
 
-/// FNV-1a over little-endian bytes of each word fed.
+/// Fast word-at-a-time multiplicative hash (FNV-1a word mix, finalized with
+/// a splitmix shift-xor for full low-bit avalanche in hash tables).
 struct Fnv(u64);
 
 impl Fnv {
+    #[inline(always)]
     fn w(&mut self, v: u64) {
-        for b in v.to_le_bytes() {
-            self.0 = (self.0 ^ u64::from(b)).wrapping_mul(PRIME);
+        self.0 = (self.0 ^ v).wrapping_mul(PRIME);
+    }
+    #[inline(always)]
+    fn bytes(&mut self, v: &[u8]) {
+        let (chunks, rem) = v.as_chunks::<8>();
+        for c in chunks {
+            self.w(u64::from_le_bytes(*c));
+        }
+        if !rem.is_empty() {
+            let mut buf = [0u8; 8];
+            buf[..rem.len()].copy_from_slice(rem);
+            self.w(u64::from_le_bytes(buf) ^ ((rem.len() as u64) << 56));
         }
     }
-    fn bytes(&mut self, v: &[u8]) {
-        v.iter().for_each(|&b| self.w(u64::from(b)));
+    #[inline(always)]
+    fn finish(mut self) -> u64 {
+        self.0 ^= self.0 >> 32;
+        self.0 = self.0.wrapping_mul(PRIME);
+        self.0 ^ (self.0 >> 32)
     }
 }
 
 /// An object reference as where it is: its zone and place in the zone's
 /// order, never its slot or incarnation; a gone one is one value. A value
 /// with no incarnation (a seat) is itself.
+#[inline(always)]
 fn pos<B: MarkOps>(r: &Regions<'_, B>, v: u32) -> u64 {
+    if v == 0 {
+        return 0;
+    }
     let slot = resolve(r.slots, ObjRef::from_u32(v));
     let at = slot.and_then(|s| {
         let z = r.slots.get(s as usize)?.zone;
@@ -176,7 +195,7 @@ pub fn fingerprint<G: EmitStore>(g: &mut G, clamp: &Clamp) -> u64 {
         h.w(u64::from(f.kind as u8) << 16 | u64::from(f.pc));
         at += f.size;
     }
-    h.0
+    h.finish()
 }
 
 /// Per seat: its record, facts (commander bytes raw) and this-turn tallies.

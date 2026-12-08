@@ -58,6 +58,62 @@ fn weight(q: i64, shift: u8) -> i64 {
     i64::from(EXP2[(t & 255) as usize] >> whole)
 }
 
+/// Fast stack-allocated path for `x.len() <= N`: computes weights once, uses a
+/// single reciprocal multiplication per call instead of `2 * n` divisions, and
+/// packs `(remainder, index)` into a single `u64` sort key (bit-exact with the
+/// reference largest-remainder tie-breaker).
+#[inline]
+fn softmax_stack<const N: usize>(x: &[i32], max: i32, shift: u8, out: &mut [i32]) {
+    let n = x.len();
+    let mut ws = [0u32; N];
+    let mut total = 0u64;
+    for (dst, &v) in ws[..n].iter_mut().zip(x) {
+        let w = weight(i64::from(max) - i64::from(v), shift) as u32;
+        *dst = w;
+        total += u64::from(w);
+    }
+    let pot = POT as u64;
+    // `total` is in `65_536 ..= 512 * 65_536`, `num <= 2^32`, so a Q63
+    // reciprocal gives `q` within 1 of exact `num / total`.
+    let inv = (1u64 << 63) / total;
+    let total_m1 = total - 1;
+    let mut keys = [0u64; N];
+    let mut given = 0u64;
+    for i in 0..n {
+        let w = u64::from(ws[i]);
+        if w == 0 {
+            out[i] = 0;
+            keys[i] = (total_m1 << 16) | (i as u64);
+            continue;
+        }
+        let num = w * pot;
+        let mut q = ((u128::from(num) * u128::from(inv)) >> 63) as u64;
+        let mut r = num - q * total;
+        if r >= total {
+            q += 1;
+            r -= total;
+        }
+        out[i] = q as i32;
+        given += q;
+        // Smaller key wins: larger remainder first, then smaller index.
+        keys[i] = ((total_m1 - r) << 16) | (i as u64);
+    }
+    let need = (pot - given) as usize;
+    if need == 0 {
+        return;
+    }
+    if need == 1 {
+        let best = keys[..n].iter().copied().min().unwrap_or(0);
+        out[(best & 0xFFFF) as usize] += 1;
+        return;
+    }
+    let (top, nth, _) = keys[..n].select_nth_unstable(need - 1);
+    for &k in top.iter() {
+        out[(k & 0xFFFF) as usize] += 1;
+    }
+    out[(*nth & 0xFFFF) as usize] += 1;
+}
+
 /// Shares of [`POT`] in proportion to `2^((x[i] - max) / 2^shift)`: each the
 /// floor of its exact share, then one more to each of the cells with the
 /// largest remainders (ties to the lowest index) until they sum to [`POT`].
@@ -76,30 +132,29 @@ pub fn softmax_q16(x: &[i32], shift: u8, out: &mut [i32]) -> Result<(), ShapeErr
     let Some(&max) = x.iter().max() else {
         return Ok(());
     };
+    match x.len() {
+        0..=64 => {
+            softmax_stack::<64>(x, max, shift, out);
+            return Ok(());
+        }
+        65..=128 => {
+            softmax_stack::<128>(x, max, shift, out);
+            return Ok(());
+        }
+        129..=256 => {
+            softmax_stack::<256>(x, max, shift, out);
+            return Ok(());
+        }
+        257..=512 => {
+            softmax_stack::<512>(x, max, shift, out);
+            return Ok(());
+        }
+        _ => {}
+    }
     let w = |v: i32| weight(i64::from(max) - i64::from(v), shift);
     let total: i64 = x.iter().map(|&v| w(v)).sum();
     let pot = i64::from(POT);
     let mut given = 0;
-    const STACK: usize = 512;
-    if x.len() <= STACK {
-        let mut rem = [(0i64, 0u32); STACK];
-        for (i, ((o, &v), slot)) in out.iter_mut().zip(x).zip(&mut rem).enumerate() {
-            let num = w(v) * pot;
-            *o = (num / total) as i32;
-            given += i64::from(*o);
-            *slot = (num % total, i as u32);
-        }
-        let need = (pot - given) as usize;
-        if need > 0 {
-            let (top, nth, _) = rem[..x.len()]
-                .select_nth_unstable_by(need - 1, |a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-            for &(_, i) in top.iter() {
-                out[i as usize] += 1;
-            }
-            out[nth.1 as usize] += 1;
-        }
-        return Ok(());
-    }
     for (o, &v) in out.iter_mut().zip(x) {
         *o = (w(v) * pot / total) as i32;
         given += i64::from(*o);
