@@ -61,6 +61,67 @@
     "tried": 21
    },
    "parity": null
+  },
+  {
+   "bench": {
+    "against": "8a6fad5b92cb",
+    "baseline": "6eae72be58c5",
+    "drift_pct": {
+     "blob@4": 0.0,
+     "cast_resolve@4": 0.658,
+     "derive_dirty1@4": 0.469,
+     "derive_dirty1@8": 0.461,
+     "fork@4": 0.0,
+     "legal@4": 0.095,
+     "legal@8": 0.048,
+     "real_cmdr_game@4": 1.365,
+     "replace_choice@4": 1.042,
+     "search_mark@4": 0.384,
+     "search_mark@8": 0.323,
+     "transition@4": 0.524,
+     "transition@8": 0.204,
+     "trigger_wipe@4": 0.896,
+     "undo_1@4": 0.0
+    },
+    "rows": {
+     "blob@4": 2273526.0,
+     "cast_resolve@4": 199171.2,
+     "derive_dirty1@4": 1071.5,
+     "derive_dirty1@8": 1089.5,
+     "fork@4": 52332.0,
+     "legal@4": 2113.0,
+     "legal@8": 2098.0,
+     "real_cmdr_game@4": 18562.4,
+     "replace_choice@4": 8925.0,
+     "search_mark@4": 16700.8,
+     "search_mark@8": 18670.8,
+     "transition@4": 6804.2,
+     "transition@8": 5757.1,
+     "trigger_wipe@4": 656057.2,
+     "undo_1@4": 1019.0
+    },
+    "tolerance_pct": 2.0
+   },
+   "census": {
+    "cards": 31593,
+    "compiled": 15701
+   },
+   "commit": "2ea9d84b1c5294121c49513216c326541fb99d07",
+   "date": "2026-12-07T22:22:52-07:00",
+   "four_seat": {
+    "deccap": 0,
+    "games": 1600,
+    "stalled": 0
+   },
+   "ledger": {
+    "ids": 3329,
+    "proven": 1548
+   },
+   "mutants": {
+    "killed": 16,
+    "tried": 18
+   },
+   "parity": null
   }
  ],
  "schema": 1
