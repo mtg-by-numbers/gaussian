@@ -336,6 +336,34 @@ impl Row {
         self.triggers.iter().for_each(|t| all.merge(&t.tally));
         all
     }
+
+    /// Whether any routine, trigger condition or entry modifier of this face
+    /// reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
+    pub fn reads_mana_spent(&self) -> bool {
+        let has_get = |ops: &[Op]| {
+            ops.iter().any(|op| {
+                op.opcode == gx_prog::op::Opcode::Get as u8
+                    && (op.c as u8) == gx_prog::filter::prop::MANA_SPENT
+            })
+        };
+        let cond_ms = |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT;
+        has_get(&self.ops)
+            || self.abilities.iter().any(|a| has_get(&a.ops))
+            || self
+                .triggers
+                .iter()
+                .any(|t| has_get(&t.ops) || cond_ms(&t.cond) || t.members.iter().any(cond_ms))
+            || self
+                .enter
+                .counted
+                .is_some_and(|c| c.cmp == gx_prog::enter::counted::MANA_SPENT)
+            || self.enter.pair1_if.as_ref().is_some_and(cond_ms)
+            || self
+                .enter
+                .tapped_if
+                .as_ref()
+                .is_some_and(|pair| pair.iter().any(cond_ms))
+    }
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {

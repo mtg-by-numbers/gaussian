@@ -62,6 +62,9 @@ pub(super) enum Fold {
     HadCounters,
     /// The source's renowned designation is set (`true`) or not (CR 702.112b).
     Renowned(bool),
+    /// Mana spent to cast the source (`false`) or the event's subject (`true`),
+    /// query byte `arg`, compared with a number (CR 601.2h, 207.2c, 603.4).
+    ManaSpent(bool, u8, Cmp, i32),
 }
 
 /// The resolution re-test of a source-state condition: echo due (CR 702.30a),
@@ -91,6 +94,22 @@ pub(super) fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Players(PlayerSet::Opponents(PlayerRef::You)) => Fold::Opponents(op, n),
         // CR 603.4, 500.4: a this-turn tally, the history lane's row.
         Expr::TurnHistory(..) => Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n))),
+        // CR 601.2h, 207.2c, 603.4: mana spent to cast the source or the event's subject.
+        Expr::ManaSpent(o @ (ObjRef::Source | ObjRef::EventSubject), mask) => {
+            Fold::ManaSpent(*o == ObjRef::EventSubject, *mask, op, n)
+        }
+        Expr::ManaSpentColours(o @ (ObjRef::Source | ObjRef::EventSubject)) => Fold::ManaSpent(
+            *o == ObjRef::EventSubject,
+            gx_prog::filter::mana_spent::COLOURS,
+            op,
+            n,
+        ),
+        Expr::ManaSpentMaxColour(o @ (ObjRef::Source | ObjRef::EventSubject)) => Fold::ManaSpent(
+            *o == ObjRef::EventSubject,
+            gx_prog::filter::mana_spent::MAX_COLOUR,
+            op,
+            n,
+        ),
         _ => return None,
     })
 }
@@ -148,6 +167,7 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::Not(x) if matches!(**x, C::ActivePlayerIs(_)) => Fold::Versus(k.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Renowned(on) => Fold::Renowned(!on),
+            Fold::ManaSpent(ev, arg, op, n) => Fold::ManaSpent(ev, arg, negate(op), n),
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
             Fold::CountVsCounters(s, op, c) => Fold::CountVsCounters(s, negate(op), c),
@@ -175,7 +195,8 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Step(_)
                         | Fold::Versus(_)
                         | Fold::HadCounters
-                        | Fold::Renowned(_),
+                        | Fold::Renowned(_)
+                        | Fold::ManaSpent(..),
                     )
                     | Err(_) => refuse(k),
                     ok => ok,
@@ -336,6 +357,19 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             value: i16::from(id),
             ..Cond::NONE
         },
+        Fold::ManaSpent(ev, arg, op, n) => {
+            let id = u16::from(arg)
+                | if ev {
+                    gx_prog::filter::mana_spent::EVENT_SUBJECT
+                } else {
+                    0
+                };
+            gx_prog::spell::mana_spent(
+                id,
+                code(op),
+                i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+            )
+        }
     })
 }
 

@@ -388,6 +388,12 @@ fn value(v: &Value, seen: &mut Seen) {
                     }
                 }
             }
+            Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => {
+                obj_ref(*o, seen);
+                if let ObjRef::Target(i) = *o {
+                    note_info(i, seen);
+                }
+            }
             Expr::Of(p, o) => match *o {
                 // CR 400.7j, 608.2h: the power, toughness or mana value of
                 // the object a cost paid; two different ones have no form.

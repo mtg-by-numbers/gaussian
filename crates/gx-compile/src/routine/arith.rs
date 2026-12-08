@@ -103,6 +103,50 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         }
         Expr::SubjectCountersLki(k) => Err(format!("engine:counters as it last existed {k:?}")),
         Expr::CountersOn(k, o) => super::counters_on::read(*k, *o, c, t),
+        Expr::ManaSpent(o, mask) => mana_spent(*o, *mask, c, t),
+        Expr::ManaSpentColours(o) => mana_spent(*o, gx_prog::filter::mana_spent::COLOURS, c, t),
+        Expr::ManaSpentMaxColour(o) => {
+            mana_spent(*o, gx_prog::filter::mana_spent::MAX_COLOUR, c, t)
+        }
+    }
+}
+
+/// Mana spent to cast `o` (CR 601.2h, 207.2c, 105.4): `GET` of
+/// `prop::MANA_SPENT` with `arg` in its high byte. For `EventSubject` in a
+/// trigger body, reads the one-member event group.
+fn mana_spent(o: ObjRef, arg: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let code = u16::from(prop::MANA_SPENT) | (u16::from(arg) << 8);
+    match o {
+        ObjRef::Source => {
+            let d = t.reg()?;
+            t.lines.push(format!("GET r{d}, ctx.self, #{code}"));
+            Ok(format!("r{d}"))
+        }
+        ObjRef::Target(i) => {
+            let src = format!("r{}", t.copy(i));
+            let d = t.reg()?;
+            t.lines.push(format!("GET r{d}, {src}, #{code}"));
+            Ok(format!("r{d}"))
+        }
+        ObjRef::EventSubject if t.trigger => {
+            let group = event_group_filter_ref(c);
+            let acc = t.reg()?;
+            let mark = t.next;
+            let m = t.reg()?;
+            t.lines.push(format!("LOAD r{acc}, #0"));
+            let head = t.pc();
+            t.lines.push(String::new());
+            t.lines.push(format!("GET r{acc}, r{m}, #{code}"));
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_OBJ r{m}, {group}, #{end}");
+            }
+            t.next = mark;
+            Ok(format!("r{acc}"))
+        }
+        ObjRef::EventSubject => Err("engine:event subject outside a trigger".into()),
+        _ => Err("engine:mana spent object".into()),
     }
 }
 

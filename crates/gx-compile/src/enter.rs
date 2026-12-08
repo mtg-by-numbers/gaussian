@@ -184,6 +184,23 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             counted(rows, id, set, st, gx_prog::enter::counted::MAX_POWER)?;
             continue;
         }
+        // CR 601.2h, 614.1c, 702.44a: counters equal to mana or colours spent.
+        if let Value::Expr(x) = n {
+            let arg = match &**x {
+                gx_ir::arith::Expr::ManaSpent(ObjRef::Source, mask) => Some(*mask),
+                gx_ir::arith::Expr::ManaSpentColours(ObjRef::Source) => {
+                    Some(gx_prog::filter::mana_spent::COLOURS)
+                }
+                gx_ir::arith::Expr::ManaSpentMaxColour(ObjRef::Source) => {
+                    Some(gx_prog::filter::mana_spent::MAX_COLOUR)
+                }
+                _ => None,
+            };
+            if let Some(arg) = arg {
+                mana_spent_counted(rows, id, arg)?;
+                continue;
+            }
+        }
         let (n, x) = match n {
             Value::Fixed(n) => (
                 u8::try_from(*n)
@@ -244,6 +261,22 @@ fn counted(rows: &mut Rows, id: u8, set: &ObjSet, st: &Subtypes, mode: u8) -> Re
         filter,
         cmp: mode,
         ..Cond::NONE
+    });
+    Ok(())
+}
+
+/// Counter pair 0 of `rows` reads mana spent to cast the entering permanent's
+/// spell (`gx_prog::enter::counted::MANA_SPENT`, CR 601.2h, 614.1c, 702.44a).
+fn mana_spent_counted(rows: &mut Rows, id: u8, arg: u8) -> Result<(), Refusal> {
+    if rows.counted.is_some() || rows.counters[0].0 != 0 || rows.tapped_if.is_some() {
+        return Err("engine:enter counted twice".into());
+    }
+    rows.counters[0] = (id, 0, false);
+    rows.counted = Some(Cond {
+        kind: cond::COUNT,
+        filter: gx_prog::filter::Filter::ANY,
+        cmp: gx_prog::enter::counted::MANA_SPENT,
+        value: i16::from(arg),
     });
     Ok(())
 }
