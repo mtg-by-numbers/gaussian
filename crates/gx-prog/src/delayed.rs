@@ -13,6 +13,8 @@
 //! |---|---|
 //! | 0 | [`THIS_TURN`]: the trigger ends at the turn's cleanup (CR 603.7b, 514.2) |
 //! | 1 | [`NAMED`]: only an event whose object is the one linked under the key's link id triggers it (CR 603.7c) |
+//! | 2 | [`HELD`]: the record owns the live objects in the set register bits 3 to 5 name ([`held`], [`held_of`]; CR 603.7c, 400.7); invalid with [`NAMED`] |
+//! | 3 to 5 | the set register `0..=5` when [`HELD`] is set ([`HELD_SHIFT`]) |
 //! | 7 | [`ONCE`]: it triggers only once (CR 603.7b) |
 //! | 8 to 15 | the link id `LINK` wrote the named object under ([`link_of`]) |
 //!
@@ -38,6 +40,12 @@ pub const AMOUNT_SHIFT: u16 = 8;
 pub const THIS_TURN: u16 = 1;
 /// Key bit: the trigger follows one object (CR 603.7c).
 pub const NAMED: u16 = 2;
+/// Key bit: the trigger owns the objects in the set register named by bits
+/// [`HELD_SHIFT`] to [`HELD_SHIFT`] + 2 (CR 603.7c, 400.7). Invalid with
+/// [`NAMED`].
+pub const HELD: u16 = 4;
+/// Where the held set register number (`0..=5`) sits in a [`HELD`] key.
+pub const HELD_SHIFT: u16 = 3;
 /// Key bit: the trigger fires once (CR 603.7b).
 pub const ONCE: u16 = 0x80;
 /// The card-ability link id (CR 607 range) the compiled routine writes the
@@ -63,4 +71,39 @@ pub const fn key(this_turn: bool, named: bool, once: bool) -> u16 {
 /// The link id of key `k`.
 pub const fn link_of(k: u16) -> u16 {
     k >> 8
+}
+
+/// Key bits naming set register `s` (`0..=5`) as the delayed trigger's
+/// held-object set (CR 603.7c, 400.7).
+pub const fn held(s: u8) -> u16 {
+    HELD | ((s as u16 & 7) << HELD_SHIFT)
+}
+
+/// The set register (`0..=5`) a [`HELD`] key names; `None` when [`HELD`] is
+/// clear, paired with [`NAMED`], or out of range (`> 5`).
+pub const fn held_of(k: u16) -> Option<u8> {
+    if k & HELD == 0 || k & NAMED != 0 {
+        return None;
+    }
+    let s = ((k >> HELD_SHIFT) & 7) as u8;
+    if s <= 5 { Some(s) } else { None }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn held_key_round_trips_and_rejects_invalid_combinations() {
+        assert_eq!(held_of(0), None);
+        assert_eq!(held_of(key(true, false, true)), None);
+        assert_eq!(held_of(key(false, true, true)), None);
+        for s in 0..=5 {
+            assert_eq!(held_of(held(s)), Some(s));
+            assert_eq!(held_of(held(s) | ONCE | THIS_TURN), Some(s));
+            assert_eq!(held_of(held(s) | NAMED), None);
+        }
+        assert_eq!(held_of(HELD | (6 << HELD_SHIFT)), None);
+        assert_eq!(held_of(HELD | (7 << HELD_SHIFT)), None);
+    }
 }

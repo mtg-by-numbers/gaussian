@@ -11,6 +11,11 @@ use crate::store::d05_cast_resolve::LinkedAbilityRecord as Rec;
 
 const SIZE: usize = 8;
 
+/// `LinkSet` cause bit 0: key the row by `(owner, link, value)` rather than
+/// `(owner, link)`, so two owners of one link id (such as two delayed records
+/// holding the same live object, CR 603.7c) keep distinct rows.
+pub const LINK_BY_VALUE: u8 = 1;
+
 /// Lowest link id reserved for engine marks (`gx_core::marks::link`'s
 /// `ENGINE` range: chosen type/colour, unearth, echo, exert, ring level, and
 /// the once-each-turn key at `>= 0x8000`). A per-turn mark (`PER_TURN`, below
@@ -98,6 +103,7 @@ impl<B: MarkOps> Regions<'_, B> {
     pub(super) fn fold_link_set(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let si = self.live(ev.a)?;
         let (link, value) = ((ev.b & 0xFFFF) as u16, (ev.b >> 16) as u16);
+        let by_val = ev.cause & LINK_BY_VALUE != 0;
         let len = self.links.len();
         let words = len.div_ceil(32).min(self.links_free.len());
         let (mut found, mut first_free) = (None, None);
@@ -120,7 +126,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 if self
                     .links
                     .get(i)
-                    .is_some_and(|r| r.owner == ev.a && r.link == link)
+                    .is_some_and(|r| r.owner == ev.a && r.link == link && (!by_val || r.value == value))
                 {
                     found = Some(i);
                     break;

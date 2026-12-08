@@ -407,6 +407,23 @@ ability's controller and source (CR 603.7d, 603.7e). Its `named` ObjRef keeps
 naming the object across characteristic changes and fails once the object
 changes zones (CR 603.7c by incarnation, CR 400.7).
 
+A compiled card's delayed trigger (`filter == gx_prog::delayed::PROGRAM`) with
+`gx_prog::delayed::HELD` owns its own held-object set in the store's links pool
+(`gx-core::trigger::held`; CR 603.7c, 400.7): `DELAY` reads the live objects of
+the key's set register (`0..=5`, at most `stack_word::MAX_RUN` = 32; more fails
+by name with `ExecError::Staging`), sets `Delayed.flags` bit 4 (`link::HELD`),
+and writes one `LinkSet` row (`marks::link::HELD`, `value = delayed_row`, cause
+`LINK_BY_VALUE`) per member in the `DelayedAdd` batch. Each resolution owns its
+own delayed row and link rows, so two pending triggers of one source never share
+objects. When the record fires, `trigger::held::pend` carries only the rows of
+its row whose `owner` still resolves to the same object (CR 400.7) as a live
+event group with no LKI images (zero live members emits a plain `TriggerPend`).
+When the record ends (fire-once in `trigger::pend`, cleanup expiry in
+`control::trigger::expire_delayed`, or controller departure in
+`control::leave::pending`), `trigger::held::end_rows` stages `LinkClear` for
+every held row of that record in the same batch; a repeating record keeps its
+rows.
+
 **Lifetimes.** Each store record has one owner that frees it:
 
 <details>

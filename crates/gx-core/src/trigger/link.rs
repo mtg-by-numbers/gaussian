@@ -34,6 +34,12 @@ pub const UNTIL: u8 = 4;
 /// Only an event whose object is the record's `named` triggers it: a compiled
 /// card's "when that creature dies this turn" (CR 603.7c; `gx_prog::delayed::NAMED`).
 pub const NAMED: u8 = 8;
+/// `Delayed.flags` bit 4: the record owns held-object rows in the links pool
+/// under [`HELD_ID`] with `value == row` (CR 603.7c, 400.7; `trigger::held`).
+pub const HELD: u8 = 16;
+/// The engine link id under which a [`HELD`] delayed record stores each owned
+/// object in the links pool (`marks::link::HELD`).
+pub const HELD_ID: u16 = crate::marks::link::HELD;
 
 /// Packs a source `ObjRef` into the 16-bit `value` field of a link record:
 /// all 12 bits of the slot (up to 4,095; eight-seat S is 1,280) and the low 4

@@ -44,7 +44,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.7 | Delayed triggered abilities | `gx-core::exec` `DELAY` op | `op` | follows |
 | 603.7a | Created during resolution only | `gx-core::exec` `DELAY` op legal only in routines that resolve | `op` | follows |
 | 603.7b | Triggers once unless it has a stated duration | `gx-view::trig_index` once flag | `index` | follows |
-| 603.7c | Still affects the object across characteristic changes | `gx-state::store` ObjRef incarnation | `table` | partial: new-object check on some bodies |
+| 603.7c | Still affects the object across characteristic changes | `gx-state::store` ObjRef incarnation; `gx-core::trigger::held` owns per-resolution held-object link rows (`marks::link::HELD`, `value = delayed_row`, up to 32 live members, cleared on fire-once, expiry, and seat leave; scenarios `a-delayed-trigger-holds-only-what-its-own-resolution-exiled` and `a-held-delayed-trigger-of-a-seat-that-left-ends-with-its-objects`, mutants `HeldBySource`, `HeldDepartedKept`, `HeldRowsKept`, `HeldNotOnce`) | `table` | partial: new-object check on some bodies |
 | 603.7d | A spell's delayed trigger: source the spell, its controller | `gx-core::exec` `DELAY` copies source and controller | `op` | follows |
 | 603.7e | An ability's delayed trigger: same source and controller | `gx-core::exec` `DELAY` copies source and controller; scenario `a-delayed-trigger-of-another-seats-ability-pays-that-seat`, mutant `DelayedControllerActive` | `op` | follows |
 | 603.7f | Created by a static's replacement: controller of the static | `gx-core::replace` `DELAY` inside a replacement routine | `op` | unknown: not verified; gx not-impl: DELAY is made only by resolving abilities, not by a static's replacement |
