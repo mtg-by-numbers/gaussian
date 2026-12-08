@@ -515,9 +515,19 @@ fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
 /// captures a property as the object last existed (CR 608.2h), not the new
 /// object's (CR 400.7j), so any other "after" read keeps the refusal.
 fn counted_after(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
-    let t = args(n);
-    if kind(n) != Some("CountObjects")
-        || kind(t) != Some("Transition")
+    let a = args(n);
+    if kind(n) != Some("CountObjects") {
+        return Ok(None);
+    }
+    // "for each creature card exiled this way": a `Matching` keeps its filter
+    // (the set hook reads it as `MovedWhere`, CR 608.2c).
+    if kind(a) == Some("Matching") {
+        let inner = args(a).get("objects").unwrap_or(&Value::Null);
+        return Ok(counted_after(ins, j, &with(n, "args", inner.clone()))?
+            .map(|m| with(n, "args", with(a, "args", with(args(a), "objects", args(&m).clone())))));
+    }
+    let t = a;
+    if kind(t) != Some("Transition")
         || t.get(EFFECT).is_some()
         || args(t).get("phase").and_then(Value::str) != Some("After")
     {

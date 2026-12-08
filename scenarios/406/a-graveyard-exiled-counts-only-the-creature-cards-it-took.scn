@@ -1,0 +1,37 @@
+# A real instant: "Exile target opponent's graveyard. For each creature card
+# exiled this way, create a 1/1 colorless Spirit creature token." p2's
+# graveyard holds two real creature cards and one real basic land, so all three
+# reach exile (CR 406.1) but only the two creature cards are counted: p1
+# makes two tokens (CR 608.2c; the exiled cards are the ones in the set,
+# CR 400.7j).
+scenario a-graveyard-exiled-counts-only-the-creature-cards-it-took
+cites 406.1
+source cr-rule 406.1
+seats 2
+format duel
+tag resolve exile oracle
+def "Stub Remembrance" oracle 3ae456e4-cb35-47be-b654-051e288622fe
+def "Stub Scout" oracle ec3911c0-686f-4c78-838d-a683eed6c01c
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stub Remembrance" as @rem
+card p2 graveyard "Stub Scout" as @c1
+card p2 graveyard "Stub Scout" as @c2
+card p2 graveyard "Plain Forest" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {3}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rem target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 exile
+zone @c2 exile
+zone @land exile
+tokens p1 2 creature

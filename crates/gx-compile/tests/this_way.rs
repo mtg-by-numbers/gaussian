@@ -324,3 +324,31 @@ fn a_property_of_several_or_no_sacrifices_refuses() {
         assert_eq!(e.expect_err("refuses"), "compile:this way set");
     }
 }
+
+/// CR 608.2c, 400.7j: "for each creature card exiled this way" over a
+/// graveyard exile moves the graveyard through `MOVE_SET` and then tests the
+/// set's cards against the filter alone (they are in exile, not the graveyard).
+#[test]
+fn a_filtered_count_of_an_exiled_graveyard_reads_the_set() {
+    let yard = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    let count = Value::Count(Box::new(ObjSet::MovedWhere(
+        0,
+        Box::new(Filter::Type(CardType::Creature)),
+    )));
+    let got =
+        compile(vec![Effect::Move(yard, Destination::Exile), tokens(count)]).expect("compiles");
+    let kinds = codes(&got);
+    let mv = kinds.iter().position(|&k| k == 0x56).expect("a MOVE_SET");
+    let each = assemble_text("FOR_EACH_IN r0, s0, #1").expect("assembles")[0].code();
+    let at = kinds
+        .iter()
+        .position(|&k| k == each)
+        .expect("a FOR_EACH_IN");
+    assert!(mv < at, "{}", text(&got));
+    let want = assemble_text("MOVE_SET s0, #5, #3").expect("assembles");
+    assert_eq!(format!("{:?}", got.ops[mv]), format!("{:?}", want[0]));
+}
