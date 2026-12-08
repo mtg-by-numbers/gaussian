@@ -108,6 +108,11 @@ pub mod link {
     /// The same for a modal trigger that remembers them this turn only.
     /// Per-turn. M1P-12b's.
     pub const MODES_TURN: u16 = 0x7E06;
+    /// How many times this object was declared as an attacker this turn,
+    /// saturating at `u16::MAX` (CR 603.2, 508.1, 508.4, 514.2, 400.7).
+    /// Put-attacking entries and reselects do not increment it. Per-turn:
+    /// freed when the next turn begins.
+    pub const ATTACKS_TURN: u16 = 0x7E07;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
@@ -176,6 +181,7 @@ pub mod link {
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
+        (ATTACKS_TURN, "ATTACKS_TURN"),
         (RIOT, "RIOT"),
         (REVEAL, "REVEAL"),
         (UNLEASH, "UNLEASH"),
@@ -217,6 +223,7 @@ pub mod link {
         PERMIT_TYPES,
         MODES_GAME,
         MODES_TURN,
+        ATTACKS_TURN,
         RIOT,
         REVEAL,
         UNLEASH,

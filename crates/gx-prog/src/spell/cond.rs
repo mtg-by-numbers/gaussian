@@ -135,3 +135,7 @@ pub const COUNT_VS_COUNTERS: u8 = 33;
 /// players still in the game, or is tied for it (CR 702.105a, 119.1). It
 /// holds only while the source attacks a player's side.
 pub const DEFENDER_MOST_LIFE: u8 = 34;
+/// The event's object's per-turn count, under the link id in the filter slot,
+/// compares by `cmp` with `value`, read after the event (CR 603.2); build it
+/// with [`super::obj_turn_nth`].
+pub const OBJ_TURN_NTH: u8 = 35;
