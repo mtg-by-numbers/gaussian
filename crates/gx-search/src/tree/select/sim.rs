@@ -147,7 +147,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 return false;
             };
             // Only snapshot revisited internal edges (`replay`): 1-visit leaves
-            // never waste a 220 KB fork copy or burn a PER_WORLD slot.
+            // never waste a 220 KB fork copy or burn a world's quota.
             if replay
                 && cur != NO_SNAP
                 && let At::Searched(d) = at
@@ -229,6 +229,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             &self.pols,
             (d, &pt.codes[..pt.n], &pt.cands, &pt.plans),
             (sim.ord, sim.spent),
+            |e| self.tree.edge(e).n,
         ) {
             Some(s) => {
                 out.snapshots += 1;
