@@ -11,4 +11,5 @@ pub mod gorge;
 pub mod harness;
 pub mod phase;
 pub mod trace;
+pub mod vizier;
 pub mod xmage;
