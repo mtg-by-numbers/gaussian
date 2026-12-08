@@ -48,6 +48,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
@@ -198,13 +199,27 @@ pub(super) fn cant_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cant_event(cx, si, EventKind::Tap, Event::tap)
 }
 
+/// Whether a `class::CANT` replacement stops the discard of the hand card in
+/// `si` (CR 614.17b, 701.9a): a discard cost holding it cannot be paid with
+/// that card. Expects `chars` pulled, as [`cant_tap`].
+pub(super) fn cant_discard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+    seat: u8,
+) -> bool {
+    let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
+    cant_event(cx, si, EventKind::ZoneMove, |src, obj| {
+        Event::zone_move(src, obj, to, Cause::Discard)
+    })
+}
+
 /// Whether a `class::CANT` replacement drops the event `make` builds for the
-/// permanent in `si` (CR 614.17b, 614.17c). Expects `chars` pulled.
+/// object in `si` (CR 614.17b, 614.17c). Expects `chars` pulled.
 pub(super) fn cant_event<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
     kind: EventKind,
-    make: fn(u16, u32) -> Event,
+    make: impl FnOnce(u16, u32) -> Event,
 ) -> bool {
     if cx.pull(ViewId::ReplIndex).is_err() {
         return false;

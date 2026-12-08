@@ -372,6 +372,14 @@ stubs! {
         class: class::CANT,
         ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
     }];
+    /// "Cards can't be discarded" (a `ZoneMove` `CANT` drop with the discard
+    /// qualifier, CR 614.17b, 701.9a; test card set only).
+    CANT_DISCARD = 0xF606, "Stub Cant Discard" => [ReplDef {
+        zq: 1 << ZoneClass::ToGraveyard as u16,
+        class: class::CANT,
+        qualifier: qual::DISCARDED,
+        ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
+    }];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [

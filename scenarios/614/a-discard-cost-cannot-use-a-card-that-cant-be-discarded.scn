@@ -1,0 +1,30 @@
+# "If an event can't happen, a player can't choose to pay a cost that
+# includes that event" (CR 614.17b). "Discard a card" as a cost is a discard;
+# under "cards can't be discarded" the only card in hand cannot pay it, so the
+# ability is not offered; once the effect is gone it is.
+scenario a-discard-cost-cannot-use-a-card-that-cant-be-discarded
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag activate cost discard replace
+def "Scrap Engine" artifact activated {0} "GAIN_LIFE ctx.controller, #2; RET" cost discard 1
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p2 battlefield "Stub Cant Discard" as @guard
+card p1 battlefield "Scrap Engine" as @engine
+card p1 hand "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @engine
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @engine
