@@ -131,20 +131,14 @@ fn a_third_payment_in_a_routine_refuses() {
     );
 }
 
-/// `{X}`, `{T}` and counters are not payments the engine makes.
+/// `{T}` is not a payment the engine makes.
 #[test]
-fn x_tap_and_counters_refuse() {
-    let x = CostPart::Mana(ManaCost {
-        x: 1,
-        ..ManaCost::default()
-    });
-    for (part, why) in [(x, "engine:pay X"), (CostPart::Tap, "engine:pay tap")] {
-        let b = body(vec![pay(vec![part])]);
-        assert_eq!(
-            compile(&b, &Subtypes::default()).err().as_deref(),
-            Some(why)
-        );
-    }
+fn tap_refuses() {
+    let b = body(vec![pay(vec![CostPart::Tap])]);
+    assert_eq!(
+        compile(&b, &Subtypes::default()).err().as_deref(),
+        Some("engine:pay tap")
+    );
 }
 
 /// A condition naming a payment the routine does not make refuses.
