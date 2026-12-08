@@ -1,0 +1,78 @@
+# A real spell's "Prevent all combat damage that would be dealt this turn"
+# (Oracle id 27e9db49-7af7-4bef-ad4c-bf5dfb92030d; CR 615.1, 615.3, 510.2):
+# the created shield prevents combat damage from any source to any recipient
+# (both an unblocked attacker hitting a player and both directions of a block),
+# leaves noncombat damage alone, and ends at that turn's cleanup (CR 514.2),
+# so the next turn's combat damage is dealt in full.
+scenario a-real-spell-prevents-all-combat-damage-this-turn
+cites 615.1 615.3
+source cr-rule 615.1
+seats 2
+format duel
+tag replace combat damage oracle
+def "Grey Mist" oracle 27e9db49-7af7-4bef-ad4c-bf5dfb92030d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grey Mist" as @mist
+mana p1 {G}
+card p1 battlefield "Moss Bear" as @bear1
+card p2 battlefield "Moss Bear" as @bear2a
+card p2 battlefield "Moss Bear" as @bear2b
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p2 main1
+priority p2
+
+[actions]
+# p1 casts the prevention spell at instant speed on p2's turn.
+p2 pass
+p1 cast @mist
+p1 pass
+p2 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+
+# One bear attacks unblocked; the second is blocked by p1's bear.
+p2 attack @bear2a p1
+p2 attack @bear2b p1
+p2 pass
+p1 pass
+p1 block @bear1 @bear2a
+p2 pass-to p2 main2
+
+[expect]
+# Both combat damage to p1 and both sides of the block are prevented.
+life p1 20
+damage @bear1 0
+damage @bear2a 0
+events ShieldUse 3
+
+[actions]
+# Noncombat damage is untouched by the combat-only shield.
+p2 op DEAL_DAMAGE @bear2a p1 2
+
+[expect]
+life p1 18
+events ShieldUse 3
+
+[actions]
+# Cleanup ends the shield (CR 514.2); on p2's next turn, combat damage lands.
+p2 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @bear2b p1
+p2 pass
+p1 pass
+p1 block done
+p2 pass-to p2 main2
+
+[expect]
+life p1 16

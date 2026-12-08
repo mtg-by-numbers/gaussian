@@ -392,7 +392,7 @@ ops! {
     ChooseSeat = 0x33 "CHOOSE_SEAT" Choice [Dst Filter Obj] reads [SEAT_STATUS CONTROL] chars [] emits [ChoiceMade];
     ChooseNumber = 0x34 "CHOOSE_NUMBER" Choice [Dst Val Obj] reads [CONTROL] chars [] emits [ChoiceMade];
     ChooseValue = 0x35 "CHOOSE_VALUE" Choice [Dst Choice Obj] reads [CONTROL] chars [] emits [ChoiceMade];
-    ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter None] reads [ZONE ORDER RNG] chars [] emits [Chance];
+    ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter Obj] reads [ZONE ORDER RNG] chars [] emits [Chance];
     ChooseObjs = 0x37 "CHOOSE_OBJS" Choice [Dst Filter Obj]
         reads [ZONE ORDER CONTROL SEAT_STATUS COUNTERS SEAT_COUNTERS] chars [] emits [ChoiceMade];
     Mode = 0x3A "MODE" Choice [Dst None None] reads [STACK] chars [] emits [];

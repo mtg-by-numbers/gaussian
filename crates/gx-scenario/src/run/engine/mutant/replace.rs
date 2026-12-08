@@ -117,7 +117,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BodyDefIgnored,
         &["615.1"],
-        &["a-created-shield-prevents-combat-damage-only"],
+        &[
+            "a-created-shield-prevents-combat-damage-only",
+            "a-real-spell-prevents-all-combat-damage-this-turn",
+        ],
     ),
     (
         M::RegenNeverOnce,

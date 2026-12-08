@@ -327,7 +327,7 @@ impl SlotPot {
                     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                         break;
                     };
-                    if !coupled::free_or_note(cx, &ab)
+                    if !coupled::free_or_note(cx, slot, &ab)
                         || lost_ab(lost, slot, &ab)
                         || !try_ready(cx, seat, slot, &ab, true)?
                     {
@@ -671,7 +671,7 @@ pub(crate) fn try_potential_into_without<
                         break;
                     };
                     let Some(w) = cells::plain_word(prog, &ab).filter(|_| own) else {
-                        if !coupled::free_or_note(cx, &ab)
+                        if !coupled::free_or_note(cx, slot, &ab)
                             || lost_ab(lost, slot, &ab)
                             || !try_ready(cx, seat, slot, &ab, true)?
                         {
