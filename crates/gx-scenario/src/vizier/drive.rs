@@ -189,6 +189,7 @@ impl Driver<'_> {
     }
 
     pub(super) fn act(&mut self, a: &Act) -> Result<(), Refusal> {
+        self.eng.rebind_handles();
         match a {
             Act::Pass(p) => self.apply(*p, Verb::Pass, Vec::new()),
             Act::Checkpoint => self.checkpoint(),

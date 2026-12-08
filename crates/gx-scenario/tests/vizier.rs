@@ -666,3 +666,110 @@ fn a_cascade_yes_no_accepts_the_only_offered_object() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$fox.zone = A.library"]);
 }
+
+/// A one-mana blue instant that returns a target creature to its owner's hand.
+const BOUNCE: &str = "837182db-1bf3-4a2c-bd01-1af9d9873561";
+/// A four-mana black sorcery that returns a target creature card from its
+/// caster's graveyard to the battlefield.
+const YARD_RISE: &str = "bb95db4d-5017-4121-bf79-d68476602d8c";
+/// A two-mana green sorcery that returns a target card from its caster's
+/// graveyard to its owner's hand.
+const YARD_PICK: &str = "e6e4a8bd-5c40-4654-8de1-0da9afed90fd";
+
+#[test]
+fn a_fixture_alias_follows_its_card_through_zone_changes() {
+    if !have_release() {
+        return;
+    }
+    // CR 400.7: cast a creature, bounce it, cast it again under the same alias.
+    let (code, out) = run(
+        &format!(
+            "mana A = {{ green: 2, colorless: 2, blue: 1 }};\n\
+             card oracle \"{BEAR}\" as $b {{ owner = A; zone = A.hand; }}"
+        ),
+        &format!("A cast $b;\nA cast oracle \"{BOUNCE}\" as $bounce targeting $b;\nA cast $b;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$b.zone = battlefield",
+            "$b.role = permanent",
+            "$b.controlled_since = 1",
+            "$bounce.zone = A.graveyard",
+            "A.spells_cast = 3",
+            "battlefield.identity_epoch = 0",
+            "A.hand.identity_epoch = 0",
+        ],
+    );
+
+    // CR 400.7a: bouncing and recasting a damaged, tapped permanent resets its
+    // object state while zone identity epochs remain readable as separate facts.
+    let (code, out) = run(
+        &format!(
+            "mana A = {{ green: 1, colorless: 1, blue: 1 }};\n\
+             card oracle \"{BEAR}\" as $b {{ owner = A; controller = A; zone = battlefield; \
+             tapped = true; damage = 1; controlled_since = before_current_turn; }}"
+        ),
+        &format!("A cast oracle \"{BOUNCE}\" as $bounce targeting $b;\nA cast $b;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$b.zone = battlefield",
+            "$b.tapped = false",
+            "$b.damage = 0",
+            "$b.controlled_since = 1",
+            "battlefield.identity_epoch = 0",
+        ],
+    );
+
+    // Killed to the graveyard, returned to the battlefield, and targeted again.
+    let (code, out) = run(
+        &format!(
+            "mana A = {{ red: 1, black: 1, colorless: 3, blue: 1 }};\n{}",
+            bear("b", "A")
+        ),
+        &format!(
+            "A cast oracle \"{JAB}\" as $jab targeting $b;\n\
+             A cast oracle \"{YARD_RISE}\" as $rise targeting $b;\n\
+             A cast oracle \"{BOUNCE}\" as $bounce targeting $b;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$b.zone = A.hand",
+            "$jab.zone = A.graveyard",
+            "$rise.zone = A.graveyard",
+            "$bounce.zone = A.graveyard",
+            "A.graveyard.identity_epoch = 0",
+        ],
+    );
+
+    // Spell card moved hand -> stack -> graveyard, returned to hand, and recast.
+    let (code, out) = run(
+        &format!(
+            "mana A = {{ red: 2, green: 1, colorless: 1 }};\n\
+             card oracle \"{JAB}\" as $jab {{ owner = A; zone = A.hand; }}"
+        ),
+        &format!(
+            "A cast $jab targeting B;\n\
+             A cast oracle \"{YARD_PICK}\" as $pick targeting $jab;\n\
+             A cast $jab targeting B;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 16",
+            "A.spells_cast = 3",
+            "$jab.zone = A.graveyard",
+            "$pick.zone = A.graveyard",
+            "A.graveyard.identity_epoch = 0",
+        ],
+    );
+}

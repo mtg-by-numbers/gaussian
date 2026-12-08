@@ -86,6 +86,17 @@ pub struct GameRead {
 }
 
 impl CoreEngine {
+    /// Re-binds every handle to its card's current object across zone changes
+    /// (CR 400.7), for harnesses whose aliases name the physical card.
+    pub fn rebind_handles(&mut self) {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.rebind_handles(),
+            Some(Either::N4(g)) => g.rebind_handles(),
+            Some(Either::N8(g)) => g.rebind_handles(),
+            None => {}
+        }
+    }
+
     /// What printed ability `n` (from 0) of the object `handle` names is,
     /// on the face the engine reads (CR 113.1, 602.1): `Missing` before a
     /// setup, for a scenario `def` card, or for a handle with no object.
