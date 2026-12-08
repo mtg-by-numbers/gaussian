@@ -22,7 +22,7 @@ its policy's row. `--mode stock` reads the `stock-<engine>.trace` files instead 
 
 and then every unexplained sub-class with its count, most frequent first. A first difference is
 *known* when its class and field set match a row of the `--known` table
-(`known-classes.tsv`: class, fields, issue, rule, owner, note), which is the list of sub-classes a
+(`known-classes.tsv`: class, fields, issue, rule, owner, note, corpus), which is the list of sub-classes a
 named finding already explains; a row's `fields` cell may use `*` (fnmatch) where a field name
 holds a seat index that varies between games. `m2` never fails on its numbers: the counts are a
 report, not a gate. It exits 2 only when it cannot read its inputs, and 0 otherwise.
@@ -51,7 +51,7 @@ SCHEMA = "parity/census/1"
 MODES = ("lockstep", "stock")
 STOCK = "stock-"
 TRACE = ".trace"
-KNOWN_COLUMNS = ("class", "fields", "issue", "rule", "owner", "note")
+KNOWN_COLUMNS = ("class", "fields", "issue", "rule", "owner", "note", "corpus")
 OWNERS = ("gaussian", "gorge", "adapter")
 # The uncapped tally: parity.py keeps KEEP records per class, which loses sub-class counts.
 UNCAPPED = 10 ** 9
@@ -174,7 +174,10 @@ def format_census(doc):
 # ---------------------------------------------------------------- the known classes
 
 def read_known(path):
-    """The known-classes rows: class, fields (fnmatch pattern), issue, rule, owner, note."""
+    """The known-classes rows: class, fields (fnmatch pattern), issue, rule, owner, note, corpus.
+
+    `corpus` names the corpus whose runs showed the row (the standing run judges only its own
+    corpus's rows); a table without the column reads every row's corpus as empty."""
     rows = []
     with open(path, encoding="utf-8") as fh:
         for no, line in enumerate(fh, 1):
@@ -184,10 +187,10 @@ def read_known(path):
             cells = line.split("\t")
             if cells[0] == KNOWN_COLUMNS[0]:
                 continue
-            if len(cells) != len(KNOWN_COLUMNS):
+            if len(cells) not in (len(KNOWN_COLUMNS) - 1, len(KNOWN_COLUMNS)):
                 raise ValueError(f"{os.path.basename(path)}:{no}: want {len(KNOWN_COLUMNS)} "
                                  f"tab-separated columns ({', '.join(KNOWN_COLUMNS)})")
-            row = dict(zip(KNOWN_COLUMNS, cells))
+            row = dict(zip(KNOWN_COLUMNS, cells + [""]))
             if row["owner"] not in OWNERS:
                 raise ValueError(f"{os.path.basename(path)}:{no}: owner {row['owner']!r} is not one "
                                  f"of {', '.join(OWNERS)}")

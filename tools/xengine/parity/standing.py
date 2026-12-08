@@ -12,6 +12,13 @@ nothing in the run is *stale* ("stale, remove me"). The labels never touch the c
 published compared, identical and excluded numbers are computed before this module sees the run,
 so a known row can never take a game out of the denominator.
 
+Rows are scoped by corpus (the table's `corpus` column). The run reads only the rows of the corpus
+it plays: those alone label a difference known and those alone can go stale. A row seen on another
+corpus (the twelve 12-04 rows, `results-1204c`) keeps its evidence in the table for `classes.py m2`
+over those runs, but never explains a difference here (a row the run cannot check would be a
+suppression that never expires) and never counts stale here, so changing or adding a corpus never
+fails a run.
+
 Stale rows expire. The published summary carries `stale_runs`, for each stale row the number of
 consecutive standing runs it has matched nothing in; a row that matches again drops out. A row
 stale for STALE_RUNS runs fails the run. The counting borrows the sister farm's cordon release
@@ -56,10 +63,15 @@ def complete(docs):
     return all(not doc.get("failed") for _, doc in docs)
 
 
+def for_corpus(rows, corpus):
+    """The known rows of one corpus: the only rows a standing run over it matches or judges stale."""
+    return [r for r in rows if r.get("corpus") == corpus]
+
+
 def known_report(rows, counts, prev_stale, run_complete):
     """The known-class report of one run.
 
-    rows: known-classes.tsv rows (classes.read_known); counts: subclasses(); prev_stale: the
+    rows: the run's corpus's known-classes.tsv rows (for_corpus); counts: subclasses(); prev_stale: the
     previous summary's `stale_runs`. Returns {"unexplained": [((cls, fields), n)], "known": n,
     "matched": {row key: n}, "stale_runs": {row key: runs}, "expired": [row key]}.
     """

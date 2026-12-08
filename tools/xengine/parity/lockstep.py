@@ -239,7 +239,7 @@ def read_previous(path):
 def cmd_run(a):
     corpus = load_corpus(a.corpus)
     check_decks(corpus, a.decks)
-    known = classes.read_known(a.known)
+    known = standing.for_corpus(classes.read_known(a.known), corpus["name"])
     # Every first difference, not parity.py's first KEEP per class: the known-class report counts them.
     parity.KEEP = classes.UNCAPPED
     cards = a.cards or os.environ.get("GORGE_CARDS", "")
