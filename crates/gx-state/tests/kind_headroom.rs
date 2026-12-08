@@ -52,6 +52,7 @@ fn free_ordinals_are_unused() {
 
 #[test]
 fn free_internal_kinds_stay_above_the_floor() {
+    assert_eq!(EventKind::INTERNAL_COUNT, 1);
     let free = 256 - u32::from(EventKind::INTERNAL_FROM) - EventKind::INTERNAL_COUNT as u32;
     assert!(
         free >= INTERNAL_FLOOR,

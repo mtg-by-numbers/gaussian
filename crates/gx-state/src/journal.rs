@@ -249,6 +249,8 @@ pub enum Capacity {
     /// A derived view's pool ran out (06 "Cost and allocation"); `need` is
     /// the view's id.
     View,
+    /// The patch pool ran out or a patch's `refs` count reached 255 (11 "Patch lifetime").
+    Patch,
     /// A transition's staged rows (`Scratch`'s event batch or the
     /// replacement staging) are full (03 "Event batches", 07).
     Staging,

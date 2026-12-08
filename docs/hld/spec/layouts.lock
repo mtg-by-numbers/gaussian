@@ -555,19 +555,9 @@ F 11-face-state cast_as off=32 bits=8 kind=stack
 F 11-face-state down off=40 bits=8 kind=status
 R 11-patch size=24
 F 11-patch parent off=0 bits=8 kind=link
-F 11-patch kinds off=8 bits=8 kind=status
-F 11-patch refs off=16 bits=8 kind=status
-F 11-patch colours off=24 bits=8 kind=chars
-F 11-patch name off=32 bits=32 kind=chars
-F 11-patch cost off=64 bits=32 kind=chars
-F 11-patch types off=96 bits=16 kind=chars
-F 11-patch supertypes off=112 bits=8 kind=chars
-F 11-patch power off=120 bits=8 kind=chars
-F 11-patch toughness off=128 bits=8 kind=chars
-F 11-patch reserve off=136 bits=8 kind=reserve
-F 11-patch subtype off=144 bits=16 kind=chars
-F 11-patch ability off=160 bits=16 kind=chars
-F 11-patch ability2 off=176 bits=16 kind=chars
+F 11-patch refs off=8 bits=8 kind=status
+F 11-patch template off=16 bits=16 kind=chars
+F 11-patch reserve off=32 bits=160 kind=reserve
 R 11-pile size=48
 F 11-pile obj off=0 bits=32 kind=identity
 F 11-pile len off=32 bits=8 kind=link
@@ -1015,3 +1005,4 @@ F 05-seat-supply multi_alt_mask off=2640 bits=256 kind=index
 F 05-seat-supply reserve off=2896 bits=48 kind=reserve
 E event_kind ReselectAttack 94
 E facet_bit SEAT_MARKS 46
+E event_kind PatchAdd 128

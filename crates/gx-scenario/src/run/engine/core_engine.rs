@@ -3,6 +3,21 @@
 //! docs/hld/16-scenarios.md, "Engine points") is on for that call only.
 
 use super::*;
+use gx_state::event::verify::PatchRefs;
+
+impl CoreEngine {
+    fn check_counts(&mut self) {
+        if let Some(Err(c)) = each!(self, g => Some(g.g.ce_counts()), None) {
+            panic!("ce_clock and ce_watch disagree with the records: recount {c:?}");
+        }
+        if let Some(Err(c)) = each!(self, g => Some(g.g.damaged()), None) {
+            panic!("damaged disagrees with the slots: recount {c}");
+        }
+        if let Some(Err(e)) = each!(self, g => Some(g.g.check_patches()), None) {
+            panic!("patch pool refs disagree with holders: {e:?}");
+        }
+    }
+}
 
 impl Engine for CoreEngine {
     fn setup(&mut self, sc: &Scenario) -> Result<(), Lined<Refusal>> {
@@ -42,15 +57,10 @@ impl Engine for CoreEngine {
             if n > 0 && self.mutation == Mutation::None {
                 each!(self, g => seatview::check(g).map_err(refused), Ok(()))?;
             }
-            // Every transition of the real engine keeps both counts equal to a
-            // recount (06 "Durations", D-P3).
+            // Every transition of the real engine keeps counts equal to a
+            // recount (06 "Durations", D-P3; 11 "Patch lifetime").
             if self.mutation == Mutation::None {
-                if let Some(Err(c)) = each!(self, g => Some(g.g.ce_counts()), None) {
-                    panic!("ce_clock and ce_watch disagree with the records: recount {c:?}");
-                }
-                if let Some(Err(c)) = each!(self, g => Some(g.g.damaged()), None) {
-                    panic!("damaged disagrees with the slots: recount {c}");
-                }
+                self.check_counts();
             }
             Ok(n)
         })

@@ -198,3 +198,34 @@ fn store_alloc_slot_matches_oracle() {
 
     assert_eq!(armed.disarm(), 0);
 }
+
+#[test]
+fn patch_pool_free_mask_scans_1_based_ids() {
+    let mut st = Box::new(Store::EMPTY);
+    let armed = gx_alloc::check::arm();
+    let len = st.patches.len();
+    assert_eq!(
+        gx_state::event::emit::alloc_patch(&st.patches_free, len),
+        Some(1)
+    );
+    // Fill every patch up to word boundary 32 and past it to `len`.
+    for i in 0..len {
+        zone::set_bit(&mut st.patches_free, i, false);
+    }
+    assert_eq!(
+        gx_state::event::emit::alloc_patch(&st.patches_free, len),
+        None
+    );
+    // Open a hole at bit 32 (id 33), then an earlier hole at bit 31 (id 32).
+    zone::set_bit(&mut st.patches_free, 32, true);
+    assert_eq!(
+        gx_state::event::emit::alloc_patch(&st.patches_free, len),
+        Some(33)
+    );
+    zone::set_bit(&mut st.patches_free, 31, true);
+    assert_eq!(
+        gx_state::event::emit::alloc_patch(&st.patches_free, len),
+        Some(32)
+    );
+    assert_eq!(armed.disarm(), 0);
+}

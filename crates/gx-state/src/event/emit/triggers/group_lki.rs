@@ -112,6 +112,7 @@ impl<B: MarkOps> Regions<'_, B> {
     fn group_lki_save(
         &mut self,
         hold: &mut Hold,
+        img: &[u8; Lki::SIZE],
         positions: &[usize],
         batch: u16,
         holder: GroupHolder,
@@ -120,6 +121,11 @@ impl<B: MarkOps> Regions<'_, B> {
             &mut hold.spills,
             Some((hold.row, hold.fresh)),
             hold.facts,
+            batch,
+        )?;
+        self.patch_hold_save(
+            lki::lki_img_patch_fresh(hold.fresh, img),
+            K::GroupLki,
             batch,
         )?;
         self.lki_save(hold.row, hold.fresh, batch)?;
@@ -239,7 +245,7 @@ impl<B: MarkOps> Regions<'_, B> {
             spills: Spills::EMPTY,
         };
         let positions = match_pos.get(..hits).unwrap_or(&[]);
-        self.group_lki_save(&mut hold, positions, ev.batch, holder)?;
+        self.group_lki_save(&mut hold, &img, positions, ev.batch, holder)?;
         self.group_lki_write(holder, &img, positions, &mut hold);
         Ok((ObjRef::NONE, Touched::default()))
     }

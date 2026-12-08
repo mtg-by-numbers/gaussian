@@ -53,6 +53,12 @@ fn lki_event_counter_and_zone_records_are_pinned() {
     assert_eq!(size_of::<Event>(), 16);
     assert_eq!(size_of::<CounterCell>(), 12);
     assert_eq!(size_of::<ZoneHeader>(), 4);
+    use gx_state::store::d11_copy_faces::Patch;
+    assert_eq!(size_of::<Patch>(), 24);
+    assert_eq!(offset_of!(Patch, parent), 0);
+    assert_eq!(offset_of!(Patch, refs), 1);
+    assert_eq!(offset_of!(Patch, template), 2);
+    assert_eq!(offset_of!(Patch, reserve), 4);
 }
 
 /// An ObjRef is 4 bytes, slot then incarnation, the same bytes as its u32

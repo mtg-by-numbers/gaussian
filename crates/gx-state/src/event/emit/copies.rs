@@ -96,6 +96,8 @@ impl<B: MarkOps> Regions<'_, B> {
             None => None,
         };
         self.copy_lki_save(&lki, ev.batch)?;
+        let copy_patch = patch::copy_val::patch(o.base);
+        self.patch_hold_save(copy_patch, k, ev.batch)?;
         let r = self
             .parts()
             .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
@@ -115,9 +117,31 @@ impl<B: MarkOps> Regions<'_, B> {
             }
         }
         self.copy_lki_put(&lki);
+        self.patch_hold_put(copy_patch);
         self.facts_copy_put(si, facts);
-        let ctl = self.copy_controller(src, s as u8);
-        let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
+        self.copy_slot_put(si, src, s as u8, &o)?;
+        Ok((
+            r,
+            Touched {
+                slot: Some(si as u16),
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// Writes the copied fields from `o` into the new stack slot `si`.
+    fn copy_slot_put(
+        &mut self,
+        si: usize,
+        src: usize,
+        seat: u8,
+        o: &Original,
+    ) -> Result<(), EmitError> {
+        let ctl = self.copy_controller(src, seat);
+        let sl = self
+            .slots
+            .get_mut(si)
+            .ok_or(EmitError::BadOperand(K::CopyStack))?;
         sl.card = o.card;
         sl.face = match crate::mutant::on("copy-spell-face-dropped") {
             true => 0,
@@ -134,15 +158,9 @@ impl<B: MarkOps> Regions<'_, B> {
         sl.stack_ability = o.stack_ability;
         sl.base = o.base;
         sl.status |= status::COPY;
-        sl.set_owner(s as u8);
+        sl.set_owner(seat);
         sl.set_controller(ctl);
-        Ok((
-            r,
-            Touched {
-                slot: Some(si as u16),
-                ..Touched::default()
-            },
-        ))
+        Ok(())
     }
 
     /// The controller of a copy seat `seat` puts on the stack: that seat

@@ -814,3 +814,12 @@ group = "combat"
 writes = ["COMBAT"]
 payload = [{ operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "the new target (a seat index, or a planeswalker's or battle's ObjRef)" }, { operand = "c", width = 24, means = "a permanent target's layer-2 controller plus one (0: the store's)" }]
 names = "508.7a: rewrites one attacker row's `target` (what it attacks now); `declared_target`, the header's `attacked_seats` and every history tally stay, since the creature is not considered to have attacked again; `defending` gains the new defender (506.2), and an attacked planeswalker or battle gets its `ATTACKED` row"
+
+[[kind]]
+ordinal = 128
+name = "PatchAdd"
+group = "effect"
+internal = true
+writes = ["CHARS_BASE"]
+payload = [{ operand = "c", width = 24, means = "patch record id (1-based; 0 none)" }, { operand = "a", width = 32, means = "payload offset of the staged {parent u8, template u16}" }]
+names = "707.9b"

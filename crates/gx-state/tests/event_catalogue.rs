@@ -12,7 +12,7 @@ use gx_state::event::{
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
 /// renaming or inserting a kind fails here (03 "Kind numbering").
-const GOLDEN: [(u8, &str); 91] = [
+const GOLDEN: [(u8, &str); 92] = [
     (0, "ZoneMove"),
     (1, "Draw"),
     (2, "Shuffle"),
@@ -104,6 +104,7 @@ const GOLDEN: [(u8, &str); 91] = [
     (101, "SubgameEnd"),
     (102, "MarkerPass"),
     (103, "MarkerDrop"),
+    (128, "PatchAdd"),
 ];
 
 /// Every ordinal names the kind 03 gives it, and nothing else is defined.
@@ -217,6 +218,11 @@ fn writes_for(used: u128) -> [u64; 256] {
             *x = facet::TALLY;
         }
     }
+    for i in 0..128 {
+        if INTERNAL_USED & (1u128 << i) != 0 {
+            w[128 + i] = WRITES[128 + i];
+        }
+    }
     w
 }
 
@@ -253,25 +259,33 @@ fn internal_kinds_follow_the_write_set_rules() {
     let armed = gx_alloc::check::arm();
     let mut w = WRITES;
     w[200] = facet::TALLY;
-    assert_eq!(check_catalogue(USED, DEFERRED, 1u128 << 72, &w), Ok(()));
     assert_eq!(
-        check_catalogue(USED, DEFERRED, 0, &w),
+        check_catalogue(USED, DEFERRED, INTERNAL_USED | (1u128 << 72), &w),
+        Ok(())
+    );
+    assert_eq!(
+        check_catalogue(USED, DEFERRED, INTERNAL_USED, &w),
         Err(CatalogueError::WritesAtFree(200))
     );
     assert_eq!(
-        check_catalogue(USED, DEFERRED, 1u128 << 72, &WRITES),
+        check_catalogue(USED, DEFERRED, INTERNAL_USED | (1u128 << 72), &WRITES),
         Err(CatalogueError::EmptyWriteSet(200))
     );
     w[200] = facet::ZONE;
     assert_eq!(
-        check_catalogue(USED, DEFERRED, 1u128 << 72, &w),
+        check_catalogue(USED, DEFERRED, INTERNAL_USED | (1u128 << 72), &w),
         Err(CatalogueError::ZoneWithoutIncarnation(200))
     );
-    // No kind mask names an ordinal at or above 128: a shift of 130 never becomes 2.
+    // PatchAdd (128) is the first internal kind: empty mask, writes CHARS_BASE, no bucket.
     assert_eq!(EventKind::INTERNAL_FROM, 128);
+    assert_eq!(EventKind::INTERNAL_COUNT, 1);
+    assert_eq!(INTERNAL_USED, 1);
+    assert!(EventKind::PatchAdd.is_internal());
+    assert_eq!(EventKind::PatchAdd.mask(), 0);
+    assert_eq!(EventKind::PatchAdd.writes(), facet::CHARS_BASE);
     assert_eq!(
-        EventKind::INTERNAL_COUNT,
-        INTERNAL_USED.count_ones() as usize
+        gx_state::event::bucket::id(EventKind::PatchAdd, gx_state::zone::ZoneClass::Other),
+        gx_state::event::bucket::NONE
     );
     for k in EventKind::ALL {
         assert_eq!(k.is_internal(), k.ordinal() >= 128, "{}", k.name());

@@ -61,12 +61,26 @@ staged_kinds!(
 // One bit per listed kind: no kind is listed twice.
 const _: () = assert!(STAGED_KINDS.count_ones() as usize == STAGED.len());
 
+/// Staged lookup table indexed by ordinal (avoids a 128-bit shift per `emit`).
+const STAGED_TABLE: [bool; 256] = {
+    let mut t = [false; 256];
+    let mut out: &mut [bool] = &mut t;
+    let mut i = 0u32;
+    while let [o, tail @ ..] = out {
+        *o = (i < 128 && STAGED_KINDS & (1u128 << i) != 0) || i == K::PatchAdd as u32;
+        i += 1;
+        out = tail;
+    }
+    t
+};
+
 /// Whether row `ev` of kind `kind` hands the log a staged payload: a kind in
-/// [`STAGED_KINDS`], and a `FramePush` only with a body. A constant test
-/// `emit` and `emit_control` make before calling [`stage`].
+/// [`STAGED_KINDS`] (or internal `PatchAdd`), and a `FramePush` only with a
+/// body. A constant test `emit` and `emit_control` make before calling [`stage`].
 #[inline]
-pub(super) const fn stages(kind: K, ev: &Event) -> bool {
-    STAGED_KINDS & kind.mask() != 0 && !(kind as u8 == K::FramePush as u8 && ev.a == NO_BODY)
+pub(super) fn stages(kind: K, ev: &Event) -> bool {
+    STAGED_TABLE.get(kind as usize).copied().unwrap_or(false)
+        && !(kind == K::FramePush && ev.a == NO_BODY)
 }
 
 /// The generator an `Rng` `Shuffle` folds from, taken before its fold
@@ -156,6 +170,7 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
         K::TargetLki => Some(TRIG_LKI_WORDS),
         K::DelayedAdd => Some(TRIG_RECORD_WORDS),
         K::ShieldAdd => Some(super::shields::SHIELD_WORDS),
+        K::PatchAdd => Some(super::patch::PATCH_WORDS),
         K::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
         K::LibraryRandomBottom => staged.first().map(|&c| 1 + usize::from(c)),
         _ => None,

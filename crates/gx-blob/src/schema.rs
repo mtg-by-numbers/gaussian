@@ -260,8 +260,7 @@ record! {
     CounterCell = CounterCell::ZERO => { cell, stamp, next, slot }
     LinkedAbilityRecord = LinkedAbilityRecord::ZERO => { owner, link, value }
     Patch = Patch::ZERO => {
-        parent, kinds, refs, colours, name, cost, types, supertypes, power, toughness,
-        reserve, subtype, ability, ability2
+        parent, refs, template, reserve
     }
     Pile = Pile::ZERO => {
         obj, len, flags, refs, comp_0_top, comp_1, comp_2, comp_3, comp_4, comp_5,

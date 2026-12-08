@@ -180,3 +180,24 @@ fn a_face_down_permanent_has_no_abilities() {
     w.copy(bear, SAGE);
     assert_eq!(w.abilities(1), (None, NIL), "a face-down copy");
 }
+
+#[test]
+fn gx_state_copy_val_and_l1a_mirror_agrees_with_gx_view() {
+    use gx_state::event::emit::{LAYER_L1A, copy_val as st_cv};
+    use gx_view::ce::part::{copy_val as vw_cv, layer};
+
+    assert_eq!(LAYER_L1A, layer::L1A);
+    for &(card, face, patch) in &[
+        (0u16, 0u8, 0u8),
+        (1, 0, 1),
+        (65026, 2, 40),
+        (u16::MAX, 0x80, u8::MAX),
+    ] {
+        let v = vw_cv::pack(card, face, patch);
+        assert_eq!(st_cv::pack(card, face, patch), v);
+        assert_eq!(st_cv::patch(v), vw_cv::patch(v));
+        let regs = vw_cv::to_regs(v);
+        assert_eq!(st_cv::to_regs(v), regs);
+        assert_eq!(st_cv::from_regs(regs), vw_cv::from_regs(regs));
+    }
+}

@@ -3,6 +3,15 @@
 use super::*;
 use crate::event::verify::is_damaged;
 
+#[derive(Clone, Copy)]
+struct CreateOperands {
+    card: u16,
+    face: u8,
+    owner: u8,
+    patch: u8,
+    made: (bool, bool),
+}
+
 impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ zone moves
 
@@ -171,10 +180,8 @@ impl<B: MarkOps> Regions<'_, B> {
         if (from == zone::NONE) != create || (to == zone::NONE) != (cause == Cause::Cease) {
             return Err(MoveError::BadCause.into());
         }
-        let (card, face, owner) = (ev.b as u16, (ev.b >> 16) as u8, (ev.b >> 24) as u8);
-        if create && owner as usize >= self.n {
-            return Err(EmitError::BadOperand(k));
-        }
+        let cr = self.create_operands(ev, create)?;
+        let cease_patch = Self::cease_patch(to, cur);
         // The link before the move: the host it leaves goes dirty (attach.rs).
         let was = self.slots.get(si).map_or(0, |s| s.attached);
         let plan = self.plan_move(si as u16, from, to, pos)?;
@@ -187,13 +194,6 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             None
         };
-        let made = (
-            ev.flags() & CREATE_TOKEN != 0,
-            ev.flags() & CREATE_COPY != 0,
-        );
-        if !create && (made.0 || made.1 || ev.flags() & enter_face::CREATE_TAPPED != 0) {
-            return Err(EmitError::BadOperand(k));
-        }
         let carry = self.face_carry(si, (from, to, cause), ev.batch)?;
         let facts = self.facts_move_save(si, (from, to), ev.batch)?;
         // CR 506.4: a combatant that moves leaves combat in this fold (10).
@@ -216,13 +216,11 @@ impl<B: MarkOps> Regions<'_, B> {
         // freed with it (08 "Lifetimes").
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
+        self.patch_hold_save(cr.patch, k, ev.batch)?;
+        self.patch_drop_save(cease_patch, k, ev.batch)?;
         // Write physical fields only after every fallible journal save has
         // succeeded so an error leaves `slots[si]` untouched (all or nothing).
-        if create && let Some(sl) = self.slots.get_mut(si) {
-            sl.card = card;
-            sl.face = face;
-            sl.set_owner(owner);
-        }
+        self.init_created(si, create, cr);
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
         self.enter_under(ev, (si, from, to), cause);
         self.header.damaged = damaged;
@@ -237,20 +235,17 @@ impl<B: MarkOps> Regions<'_, B> {
         self.release_put(si, release);
         self.combat_leave_put(combat);
         let owner_seat = self.commander_move_put(cmdr);
-        // CR 302.6: a permanent that enters is not yet under its controller's
-        // control since that seat's most recent turn began. Before the first
-        // `TurnBegin` no turn has begun, and each seat's first one clears it,
-        // so the bit is set only once a turn is under way (10 "Summoning sickness").
-        if to == zone::battlefield(self.n)
-            && self.turn_plan.turn_no != 0
-            && let Some(sl) = self.slots.get_mut(si)
-        {
-            sl.status |= status::SICK;
-        }
+        self.mark_entering_sick(si, to);
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);
         self.enter_face_put(si, ev.b, ev.flags(), to, create);
-        self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16);
+        self.made_put(
+            si,
+            cr.made,
+            (ev.a >> 16) | (cr.face as u32) << 16 | u32::from(cr.patch) << 24,
+        );
+        self.patch_hold_put(cr.patch);
+        self.patch_drop_put(cease_patch);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
         Ok((
             r,
@@ -266,6 +261,69 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// Decodes create operands and validates create flags.
+    #[inline]
+    fn create_operands(&self, ev: &Event, create: bool) -> Result<CreateOperands, EmitError> {
+        let (card, face) = (ev.b as u16, (ev.b >> 16) as u8);
+        let made = (
+            ev.flags() & CREATE_TOKEN != 0,
+            ev.flags() & CREATE_COPY != 0,
+        );
+        if !create && (made.0 || made.1 || ev.flags() & enter_face::CREATE_TAPPED != 0) {
+            return Err(EmitError::BadOperand(K::ZoneMove));
+        }
+        if create && ev.flags() & CREATE_PATCH != 0 && !(made.0 || made.1) {
+            return Err(EmitError::BadOperand(K::ZoneMove));
+        }
+        let (owner, patch) = if create && ev.flags() & CREATE_PATCH != 0 {
+            (ev.seat(), (ev.b >> 24) as u8)
+        } else {
+            ((ev.b >> 24) as u8, 0)
+        };
+        if create && owner as usize >= self.n {
+            return Err(EmitError::BadOperand(K::ZoneMove));
+        }
+        Ok(CreateOperands {
+            card,
+            face,
+            owner,
+            patch,
+            made,
+        })
+    }
+
+    #[inline]
+    fn cease_patch(to: u8, cur: &Slot) -> u8 {
+        if to == zone::NONE && cur.status & status::CARRIED != 0 {
+            patch::copy_val::patch(cur.base)
+        } else {
+            0
+        }
+    }
+
+    #[inline]
+    fn init_created(&mut self, si: usize, create: bool, cr: CreateOperands) {
+        if create && let Some(sl) = self.slots.get_mut(si) {
+            sl.card = cr.card;
+            sl.face = cr.face;
+            sl.set_owner(cr.owner);
+        }
+    }
+
+    /// CR 302.6: a permanent that enters is not yet under its controller's
+    /// control since that seat's most recent turn began. Before the first
+    /// `TurnBegin` no turn has begun, and each seat's first one clears it,
+    /// so the bit is set only once a turn is under way (10 "Summoning sickness").
+    #[inline]
+    fn mark_entering_sick(&mut self, si: usize, to: u8) {
+        if to == zone::battlefield(self.n)
+            && self.turn_plan.turn_no != 0
+            && let Some(sl) = self.slots.get_mut(si)
+        {
+            sl.status |= status::SICK;
+        }
     }
 
     /// CR 110.2a, 400.6: an effect that puts a card onto the battlefield under
@@ -524,6 +582,11 @@ impl<B: MarkOps> Regions<'_, B> {
         // original is still on the stack.
         let skip_mark = sl.cast_flags & crate::event::push_ability::ACTIVATED != 0
             || sl.status & status::COPY != 0;
+        let pop_patch = if sl.status & status::CARRIED != 0 {
+            patch::copy_val::patch(sl.base)
+        } else {
+            0
+        };
         let src = if src == SOURCELESS { 0 } else { src };
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
@@ -541,9 +604,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let lki = self.ability_lki(si);
         let group = triggers::ability_group(self.slots, self.choices, si);
         let group_plan = match group {
-            Some(g) => Some(self.pop_stack_group_save(si, lki, g, ev.batch)?),
+            Some(g) => Some(self.pop_stack_group_save(si, lki, g, pop_patch, ev.batch)?),
             None => {
-                self.ability_lki_save(lki, ev.batch)?;
+                self.ability_lki_save(lki, pop_patch, ev.batch)?;
                 None
             }
         };
@@ -558,6 +621,7 @@ impl<B: MarkOps> Regions<'_, B> {
             None => self.ability_lki_put(lki),
         }
         self.release_put(si, release);
+        self.patch_drop_put(pop_patch);
         self.mark_put(mark, src, ability, false);
         self.facts_move_put(si, facts);
         Ok((
@@ -588,6 +652,9 @@ pub const CREATE_TOKEN: u8 = 1;
 /// `ZoneMove` cause `Create`, `flags` bit 1: the new object is a copy of a
 /// card or spell (CR 707.10); `base` as for a token.
 pub const CREATE_COPY: u8 = 2;
+/// `ZoneMove` cause `Create`, `flags` bit 2: `b` bits 24..31 carry a 1-based
+/// patch id (CR 707.9b) and `seat` carries the owner.
+pub const CREATE_PATCH: u8 = 4;
 /// `ZoneMove` cause `Discard`, `flags` bit 2: the card was discarded as the
 /// cost of its own cycling (CR 702.29a, 702.29c, 702.29d), so "when you
 /// cycle" and "whenever you cycle or discard" tell it from any discard.
