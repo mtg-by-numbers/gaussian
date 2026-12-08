@@ -168,6 +168,15 @@ second timeout fails it); never a `gate: FAIL`, a second attempt or a run a newe
 (`tools/ci/retry_decide.py` decides and writes its reason to the job summary). Drain a runner
 before restarting it.
 
+**Two-seat build** (planned, D30). The `lint` group gains a clippy lane over the workspace with
+`--features gx-state/two-seat` in its own target directory, and the `test` group a
+`two_seat_test` target for each of `gx-search`, `gx-run`, `gx-policy` and one `gx-core` game,
+built under a Bazel transition that sets the `two_seat` flag, so one `bazel test` runs both
+modes. The `pr` check runs those targets when the diff touches `gx-state`, `gx-view`, `gx-core`,
+`gx-search`, `gx-run` or `gx-policy`. A static check fails any `Cargo.toml` or `BUILD.bazel` that
+enables `two-seat` as a dependency feature. The second configuration's runner minutes are
+measured when the lane lands; a shard near 60% of its timeout is split, never given more time.
+
 **Variables.** `GX_BATCH_RUNS_ON` (the backstop run's pool), `GX_PR_RUNS_ON`, `GX_TEST_SHARDS`
 (1 to 8), `GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`, `GX_REPORT_RUNS_ON` (`report`, `pages`, `pins`
 and `eval`; default `GX_PR_RUNS_ON`), `GX_COVERAGE_RATCHET` (`report` or `fail`, `pins.yml`).

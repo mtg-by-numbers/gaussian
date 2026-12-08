@@ -154,7 +154,7 @@ flowchart LR
 | **planar controller** | The seat that controls face-up planes and phenomena (CR 311.5), in the store header. | | [311](rules/311-315-nontraditional-card-types.md) |
 
 | **padding row** | A byte-ledger row of named zero bytes that starts the next region aligned (a 64-byte line for a hot region) or rounds a buffer's total. | | [01](hld/01-store-identity-zones.md) |
-| **byte ledger** | The one table of every store, `derived` and `Scratch` record with its owner doc and bytes at four and eight seats ([D8](hld/00-decisions.md)). | | [01](hld/01-store-identity-zones.md) |
+| **byte ledger** | The one table of every store, `derived` and `Scratch` record with its owner doc and bytes at four and eight seats, and at two for the two-seat layout ([D8](hld/00-decisions.md), [D30](hld/00-decisions.md)). | | [01](hld/01-store-identity-zones.md) |
 | **transient field** | A slot field that belongs to the object and resets on a zone move; the opposite of a physical field ([D20](hld/00-decisions.md)). | | [01](hld/01-store-identity-zones.md) |
 | **store header** | The store's first 64-byte line. | | [01](hld/01-store-identity-zones.md) |
 | **seat record** | The 96-byte per-seat record of the store. | | [01](hld/01-store-identity-zones.md) |
@@ -171,18 +171,20 @@ flowchart LR
 ## Seats and players
 
 <details>
-<summary>Full numbers: seats and players, 10 rows</summary>
+<summary>Full numbers: seats and players, 14 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
 | **player** | CR 102. Stored at a seat. | seat | [13](hld/13-multiplayer.md) |
-| **seat** | A player's index in the store (`N` up to 8), and the decision-maker attached to it (a human, a bot, a test). | player | [13](hld/13-multiplayer.md) |
+| **seat** | A player's index in the store (`N` 2, 4 or 8, one layout each), and the decision-maker attached to it (a human, a bot, a test). | player | [13](hld/13-multiplayer.md) |
 | **APNAP order** | The seats from a starting seat in turn order, minus the left mask (CR 101.4). | | [13](hld/13-multiplayer.md) |
 | **left mask** | The u8 of seats that have left the game. | | [13](hld/13-multiplayer.md) |
 | **tail-owed bit** | Bit 3 of the seat header's `flags`: a split departure's rest is owed (CR 800.4a). `TailOwed` 1 in the departure's first batch sets it, `TailOwed` 0 in its last clears it; while it is set the rest runs before any decision. | a held-back card | [13](hld/13-multiplayer.md) |
 | **answering seat** | The seat that answers a decision; differs from the decision's seat while one player controls another (CR 724). | | [04](hld/04-control-stack.md) |
 | **commander marker** | The slot's 2-bit physical `cmdr` field (none, commander 0, commander 1), set at setup from the seat's `cmd_card`; it travels through `ZoneMove` and `Shuffle` with the card, and a token or copy never has it (CR 903.3, [D20](hld/00-decisions.md)). | a seat's `cmd_card` id alone | [13](hld/13-multiplayer.md) |
 | **commander index** | 0 or 1: which of a seat's commanders; indexes the damage matrix and the tax. | | [13](hld/13-multiplayer.md) |
+| **two-seat build** | The build mode in which the play layout is the two-seat layout `n2` (N = 2, 320 slots): the Cargo feature `two-seat` on `gx-state`, or the Bazel flag that selects it; never enabled by a manifest ([D30](hld/00-decisions.md)). | one binary that hosts both table sizes; a two-seat game on `n4` | [13](hld/13-multiplayer.md#two-seat-build) |
+| **play layout** | `gx_state::play`, the one layout the crates outside the core name: `n4` by default, `n2` under the two-seat build ([D30](hld/00-decisions.md)). | the core's layouts, which build all at once | [13](hld/13-multiplayer.md#two-seat-build) |
 
 | **team field** | The seat record's reserved `team` byte for Two-Headed Giant (CR 810), not yet used ([D23](hld/00-decisions.md), [D24](hld/00-decisions.md)). | | [13](hld/13-multiplayer.md) |
 | **facts word** | The 8-byte word each slot has beside its slot record (`facts[slot]`): alternative cost, cast-from zone, spell options, mana spent, a seat and permanent designations, written only by `Designate` and `Undesignate`; bits 0 to 27 carry from the stack to the battlefield, any other move clears it. The registry is `gx-state::facts`. | a spare slot field; a designation in `status` | [01](hld/01-store-identity-zones.md#facts-word) |
