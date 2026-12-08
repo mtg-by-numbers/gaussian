@@ -31,7 +31,7 @@ const BASIC_SUBTYPE_BITS: u16 = 0x1f | BIT_SNOW_FOREST | BIT_SNOW_SWAMP;
 fn byte_to_mask(b: u8) -> u16 {
     let basic = u16::from(b & chars::LANDWALK_BASIC_MASK);
     let variant = b >> chars::LANDWALK_VARIANT_SHIFT;
-    let extra = if variant == lv::NONE {
+    let extra = if variant == lv::NONE || gx_state::mutant::on("nonbasic-landwalk-ignored") {
         0
     } else {
         1u16 << (4 + u32::from(variant))
@@ -64,7 +64,7 @@ fn attacker_walks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     } else {
         0
     };
-    if e.granted != 0 {
+    if e.granted != 0 && !gx_state::mutant::on("granted-landwalk-ignored") {
         for b in chars::granted_landwalks(v.chars_spill, e.spill, e.granted) {
             walks |= byte_to_mask(b);
         }

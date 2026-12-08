@@ -148,3 +148,29 @@ fn spell_and_static_grants_of_landwalk_carry_their_byte() {
     let artifact = kw::LANDWALK | (7u64 << 5) << gx_compile::layout::LANDWALK_ARG;
     assert_eq!(ops, [Op::AddKeywords(artifact)]);
 }
+
+/// CR 702.14a, 702.14e: printed basic and non-basic landwalk combine in
+/// `Mech::landwalk`, duplicate non-basic instances are idempotent, and two
+/// distinct printed non-basic variants refuse.
+#[test]
+fn printed_landwalk_variant_packing() {
+    let mut card = Card {
+        types: vec![CardType::Creature],
+        pt: Some((2, 2)),
+        abilities: vec![
+            Ability::Keyword(Keyword::Landwalk(1 << 1)),
+            Ability::Keyword(Keyword::Landwalk(1 << 5)),
+            Ability::Keyword(Keyword::Landwalk(1 << 5)),
+        ],
+        ..Card::default()
+    };
+    let row = compile(&card, &Subtypes::default()).expect("basic + nonbasic compiles");
+    assert_eq!(row.mech.landwalk, (1 << 1) | (1 << 5));
+
+    card.abilities
+        .push(Ability::Keyword(Keyword::Landwalk(2 << 5)));
+    assert_eq!(
+        compile(&card, &Subtypes::default()).unwrap_err(),
+        "engine:landwalk variant"
+    );
+}
