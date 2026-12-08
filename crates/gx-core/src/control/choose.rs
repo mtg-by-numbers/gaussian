@@ -43,12 +43,11 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameChoose, FrameHeader};
-use gx_state::zone::{self, status};
 
 use super::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
@@ -56,8 +55,7 @@ use super::{
 };
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
-use gx_view::chars;
-use gx_view::derive::{Buffer, View, ViewId};
+use gx_view::derive::{Buffer, ViewId};
 
 // The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`,
 // `DAMAGE`, `PLAYER`), and the kind table itself (`kind`).
@@ -141,6 +139,13 @@ macro_rules! family {
         }
     };
 }
+
+mod cands;
+mod delivery;
+pub use cands::pick_shape;
+use cands::{answers, any_left, framed, open, open_marked, open_one, picked_slot};
+pub use delivery::deliver;
+use delivery::deliver_all;
 
 const H: usize = FrameHeader::SIZE;
 const CKIND: usize = offset_of!(FrameChoose, ckind);
@@ -273,83 +278,6 @@ fn byte<G: EmitStore>(g: &mut G, at: usize) -> u8 {
     g.regions().frames.get(at).copied().unwrap_or(0)
 }
 
-/// Whether slot `i` is in the pick set of the frame at `at`.
-fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
-    byte(g, at + SET + i / 8) & (1 << (i % 8)) != 0
-}
-
-/// Whether slot `i` is a candidate of `k` for `seat`: in its hand, or a
-/// permanent it controls that is phased in (CR 702.26b). The controller is
-/// layer 2's, from `chars` (`v`, pulled by the caller; D12, CR 613.1b).
-/// A `LIBRARY` choice has its own test ([`open`]): its
-/// candidate set is in the frame.
-fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -> bool {
-    if k > kind::YES_NO {
-        return family!(k, m => m::candidate(g, v, seat, i), false);
-    }
-    let r = g.regions();
-    let Some(s) = r.slots.get(i) else {
-        return false;
-    };
-    match k {
-        kind::HAND => s.zone == zone::hand(seat as usize),
-        kind::PERMANENT => {
-            s.zone == zone::battlefield(r.n)
-                && s.status & status::PHASED_OUT == 0
-                && chars::get(v, i).is_some_and(|e| e.controller() == seat)
-        }
-        _ => false,
-    }
-}
-
-/// A candidate not yet picked.
-fn open<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8, i: usize) -> bool {
-    candidate(g, v, k, seat, i) && !picked_slot(g, at, i)
-}
-
-/// Whether kind `k` keeps a second bitset, its candidates, marked when the
-/// choice is posed (`LIBRARY`, `OBJECT`, `SET`).
-const fn framed(k: u8) -> bool {
-    k == kind::LIBRARY || k == kind::OBJECT || k == kind::SET
-}
-
-/// What a `Choose` frame of kind `k` keeps after its record: whether its picks
-/// are objects (not answers), and whether it has a candidate set. A seat blob's
-/// redaction (`gx_state::event::emit::choose_pick`) is pinned to this.
-pub fn pick_shape(k: u8) -> (bool, bool) {
-    (!answers(k), framed(k))
-}
-
-/// A marked candidate of kind `k` (`framed`) not yet picked: the frame's own
-/// candidate set. The per-slot loops choose between this and [`open`] once,
-/// before the loop, so the hand and permanent choices pay nothing for it.
-fn open_marked<G: EmitStore>(
-    g: &mut G,
-    v: &View<'_>,
-    at: usize,
-    k: u8,
-    seat: u8,
-    i: usize,
-) -> bool {
-    let member = if k == kind::LIBRARY {
-        library::member(g, at, seat, i)
-    } else if k == kind::SET {
-        set::member(g, at, i)
-    } else {
-        object::member(g, v, at, seat, i)
-    };
-    member && !picked_slot(g, at, i)
-}
-
-/// [`open`] or [`open_marked`] by the kind, for a single slot.
-fn open_one<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8, i: usize) -> bool {
-    if framed(k) {
-        open_marked(g, v, at, k, seat, i)
-    } else {
-        open(g, v, at, k, seat, i)
-    }
-}
-
 /// Pulls `chars` for the candidate checks (a refused pull is a derive error).
 fn pull_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -359,23 +287,6 @@ fn pull_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 fn slots<G: EmitStore>(g: &mut G) -> usize {
     g.regions().slots.len()
-}
-
-/// Whether kind `k`'s picks are answers (yes or no, a seat, an index) rather
-/// than objects: `YES_NO`, or a family kind whose file says so.
-fn answers(k: u8) -> bool {
-    k == kind::YES_NO || family!(k, m => m::ANSWERS, false)
-}
-
-/// Whether the seat has anything left to choose.
-fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -> bool {
-    if answers(k) {
-        return true;
-    }
-    if framed(k) {
-        return (0..slots(g)).any(|i| open_marked(g, v, at, k, seat, i)) || mixed::seat_left(g, at);
-    }
-    (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
 }
 
 /// The frame's choice byte: a [`kind`] constant, [`APNAP`] in the top bit.
@@ -477,116 +388,6 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // (CR 514.1, 101.4; D4, W4-2).
     step::propose(cx, f.at, n)?;
     Ok(Flow::Continue)
-}
-
-/// Delivers every collected pick at once: object picks, in ascending slot
-/// order, become the destination's rows in `env.staged` (returns how many,
-/// for one `act` batch); yes or no answers go to the destination in APNAP
-/// order from the first seat. A pick that no longer names a live seat's
-/// object (its card ceased, left the hand or battlefield, or its seat
-/// conceded after picking, CR 800.4a, 101.4) is skipped, never an error.
-fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-) -> Result<usize, StepError> {
-    let at = f.at as usize;
-    let k = byte(cx.g, at + CKIND) & 0x0f;
-    let dest = cx.read(at + DEST, 2) as u16;
-    let reg = byte(cx.g, at + REG);
-    let n = cx.seats();
-    if k == kind::DAMAGE {
-        return damage::deliver_amount(cx, f).map(|()| 0);
-    }
-    if k == kind::LIBRARY {
-        return library::deliver_picks(cx, f).map(|()| 0);
-    }
-    if k == kind::OBJECT {
-        return object::deliver_picks(cx, f).map(|()| 0);
-    }
-    if k == kind::SET {
-        return set::deliver_picks(cx, f).map(|()| 0);
-    }
-    if k == kind::NAME {
-        return name::deliver_picks(cx, f).map(|()| 0);
-    }
-    if k == kind::OPTION {
-        return option::deliver_picks(cx, f).map(|()| 0);
-    }
-    if k == kind::PLAYER {
-        return player::deliver_picks(cx, f).map(|()| 0);
-    }
-    if answers(k) {
-        let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
-        let start = byte(cx.g, at + START);
-        let live = round::round_mask(cx, at);
-        for s in priority::apnap(start, asked, n) {
-            if !has(live, s) {
-                continue;
-            }
-            let pick = Pick::YesNo(has(yes, s));
-            family!(k, m => m::deliver(cx, dest, s, reg, pick), deliver(cx, dest, s, reg, pick))?;
-        }
-        return Ok(0);
-    }
-    let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
-    let mut rows = 0;
-    let live = round::round_mask(cx, at);
-    pull_chars(cx)?;
-    for i in 0..slots(cx.g) {
-        if !picked_slot(cx.g, at, i) {
-            continue;
-        }
-        let (o, seat) = {
-            let v = cx.d.view();
-            let r = cx.g.regions();
-            let Some(s) = r.slots.get(i) else { continue };
-            // A permanent's pick is its layer-2 controller's (D12, F7). A
-            // pick whose card left its zone since (a seat that conceded:
-            // CR 800.4a) has no seat and is dropped.
-            let seat = match k {
-                kind::HAND => round::hand_seat(s.zone, n),
-                _ if s.zone == zone::battlefield(n) => chars::get(&v, i).map(|e| e.controller()),
-                _ => None,
-            };
-            let o = ObjRef {
-                slot: i as u16,
-                incarnation: s.incarnation,
-            };
-            (o, seat)
-        };
-        let Some(seat) = seat.filter(|&s| has(live, s)) else {
-            continue;
-        };
-        let row = family!(k, m => m::pick_row(kind, seat, o), pick_row(kind, seat, o))?;
-        step::stage(cx, rows, row)?;
-        rows += 1;
-    }
-    Ok(rows)
-}
-
-/// The row an object pick becomes at its destination: the `Step` frame's
-/// cleanup discard, a `Resolve` frame's discard instruction (CR 701.9b: the
-/// cards a player chose from their hand) or the `Game` frame's mulligan
-/// bottoming; every other destination is `Unbuilt`.
-fn pick_row(dest: FrameKind, seat: u8, o: ObjRef) -> Result<Event, StepError> {
-    match dest {
-        FrameKind::Step | FrameKind::Resolve => Ok(step::discard_row(seat, o)),
-        FrameKind::Game => Ok(super::game::bottom_row(seat, o)),
-        other => Err(StepError::Unbuilt(other)),
-    }
-}
-
-/// Hands a yes or no answer to the destination frame. No destination takes
-/// one yet: every destination is `Unbuilt`.
-pub fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    dest: u16,
-    _seat: u8,
-    _reg: u8,
-    _pick: Pick,
-) -> Result<(), StepError> {
-    let d = cx.frame(dest).ok_or(StepError::BadFrame(dest))?;
-    Err(StepError::Unbuilt(d.kind))
 }
 
 /// Base added to a slot operand for kind `k`: [`OBJECT_BASE`] for object
