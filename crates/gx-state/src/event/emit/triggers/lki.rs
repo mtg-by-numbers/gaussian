@@ -19,7 +19,33 @@ fn lki_row(v: u16) -> u16 {
     v.checked_sub(1).unwrap_or(NO_LKI)
 }
 
+/// Patch id a fresh LKI image will hold (`0` when shared or none).
+#[inline(always)]
+pub(super) fn lki_img_patch_fresh(fresh: bool, img: &[u8; Lki::SIZE]) -> u8 {
+    if fresh { patch::lki_img_patch(img) } else { 0 }
+}
+
 impl<B: MarkOps> Regions<'_, B> {
+    /// Journals the patch holds of up to two fresh LKI images in `TriggerPend`.
+    #[inline(always)]
+    pub(super) fn pend_patch_holds_save(
+        &mut self,
+        sub: (Option<(usize, bool)>, Option<&[u8; Lki::SIZE]>),
+        src: (Option<(usize, bool)>, Option<&[u8; Lki::SIZE]>),
+        one_row: bool,
+        batch: u16,
+    ) -> Result<(), EmitError> {
+        let p0 = match sub {
+            (Some((_, f)), Some(img)) => lki_img_patch_fresh(f, img),
+            _ => 0,
+        };
+        let p1 = match (src, one_row) {
+            ((Some((_, f)), Some(img)), false) => lki_img_patch_fresh(f, img),
+            _ => 0,
+        };
+        self.patch_holds_save(&[p0, p1], K::TriggerPend, batch)
+    }
+
     /// Journals LKI row `row`, and for a free row its free word, before
     /// [`Self::lki_hold`]. A hold that finds a live row adds holders and
     /// changes only its `refs` byte, so that hold journals the one byte (16 B
@@ -112,6 +138,26 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(x) = self.lki.get_mut(row) {
             *x = rec;
         }
+        self.patch_hold_put(patch::lki_patch(&rec.chars_copy));
+    }
+
+    /// Patch id that freeing LKI row `row` by `n` refs will release (`0` if kept or none).
+    #[inline(always)]
+    pub(super) fn lki_patch_drop(&self, row: u16, n: u8) -> u8 {
+        if row == NO_LKI {
+            return 0;
+        }
+        // Most rows hold no patch: test the image's patch byte first.
+        match self.lki.get(row as usize) {
+            Some(prior)
+                if patch::lki_patch(&prior.chars_copy) != 0
+                    && prior.refs <= n
+                    && !is_free(self.lki_free, row as usize) =>
+            {
+                patch::lki_patch(&prior.chars_copy)
+            }
+            _ => 0,
+        }
     }
 
     /// Journals what [`Self::lki_release_put`] writes for row `row`: the
@@ -158,13 +204,21 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    /// Journals what [`Self::ability_lki_put`] writes for `rows`.
+    /// Journals what [`Self::ability_lki_put`] writes for `rows`, plus any
+    /// patch held by the ability slot's `base` (`pop_patch`).
     pub(in crate::event::emit) fn ability_lki_save(
         &mut self,
         rows: [u16; 2],
+        pop_patch: u8,
         ev: u16,
     ) -> Result<(), EmitError> {
         let [a, b] = rows;
+        let (p0, p1) = if a == b {
+            (self.lki_patch_drop(a, 2), 0)
+        } else {
+            (self.lki_patch_drop(a, 1), self.lki_patch_drop(b, 1))
+        };
+        self.patch_drops_save(&[pop_patch, p0, p1], K::PopStack, ev)?;
         if a == b {
             return self.lki_release_save(a, 2, ev);
         }
@@ -198,6 +252,7 @@ impl<B: MarkOps> Regions<'_, B> {
             if let Some(x) = self.lki.get_mut(k) {
                 *x = Lki::ZERO;
             }
+            self.patch_drop_put(patch::lki_patch(&prior.chars_copy));
         } else if let Some(x) = self.lki.get_mut(k) {
             x.refs -= n;
         }
@@ -241,6 +296,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.spills_counters(&mut spills, lki_from_bytes(&img).old)?;
         }
         self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
+        self.patch_hold_save(lki_img_patch_fresh(fresh, &img), K::PendingLki, ev.batch)?;
         self.lki_save(lki_row, fresh, ev.batch)?;
         self.save_row::<{ region::PENDING }>(
             target::PENDING,

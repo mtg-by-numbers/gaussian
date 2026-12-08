@@ -606,6 +606,12 @@ impl<B: MarkOps> Regions<'_, B> {
             self.spills_save(&mut spills, src_plan, src_facts, ev.batch)?;
         }
         // Journal everything first.
+        self.pend_patch_holds_save(
+            (sub_plan, subject.as_ref()),
+            (src_plan, source.as_ref()),
+            one_row,
+            ev.batch,
+        )?;
         if let Some((r, fresh)) = sub_plan {
             self.lki_save(r, fresh, ev.batch)?;
         }
@@ -713,6 +719,11 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.batch,
         )?;
         self.free_word::<{ region::PENDING }>(target::DELAYED_FREE, row / 32, ev.batch)?;
+        self.patch_drop_save(
+            self.lki_patch_drop(rec.named_lki, 1),
+            K::DelayedEnd,
+            ev.batch,
+        )?;
         self.lki_release_save(rec.named_lki, 1, ev.batch)?;
         self.lki_release_put(rec.named_lki, 1);
         self.set_bit(region::PENDING, target::DELAYED_FREE, row, true);

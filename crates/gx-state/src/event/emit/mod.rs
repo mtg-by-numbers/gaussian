@@ -86,9 +86,11 @@ pub use marks::{
     Guard, close_mark, close_mark_logged, commit_guard, guard, keep, mark_state, open_mark,
     open_mark_logged, rollback, undo_guard,
 };
-pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, NO_REGEN, SOURCELESS, enter_face};
+pub use moves::{
+    CREATE_COPY, CREATE_PATCH, CREATE_TOKEN, CYCLED, NO_REGEN, SOURCELESS, enter_face,
+};
 pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
-pub use patch::{PATCH_WORDS, alloc_patch, patch_to_words};
+pub use patch::{LAYER_L1A, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
 pub use sets::{
     CHOOSE_KIND, COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, choose_pick,
     tail as set_tail,

@@ -58,14 +58,22 @@ fn full_scan(lki: &[Lki], free: &[u32], img: &Lki, skip: Option<usize>) -> Optio
 
 /// Image words for departed object `obj`: its `old` reference words carry
 /// `obj % 7` so that objects with one `old` but a different record exist,
-/// and the rest carry `obj`.
+/// and the rest carry `obj` (with patch id 0 in `ChEntry::copy`, since no
+/// patches are allocated here).
 fn image(obj: u16, out: &mut [u16]) {
+    const PATCH_WORD: usize = (core::mem::offset_of!(Lki, chars_copy)
+        + core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, copy)
+        + 2)
+        / 2;
     for (k, w) in out.iter_mut().enumerate() {
         *w = if k < 2 {
             obj % 7
         } else {
             obj.wrapping_mul(31) | 1
         };
+        if k == PATCH_WORD {
+            *w &= 0x00FF;
+        }
     }
 }
 

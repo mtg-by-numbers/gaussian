@@ -171,10 +171,8 @@ impl<B: MarkOps> Regions<'_, B> {
         if (from == zone::NONE) != create || (to == zone::NONE) != (cause == Cause::Cease) {
             return Err(MoveError::BadCause.into());
         }
-        let (card, face, owner) = (ev.b as u16, (ev.b >> 16) as u8, (ev.b >> 24) as u8);
-        if create && owner as usize >= self.n {
-            return Err(EmitError::BadOperand(k));
-        }
+        let (card, face, owner, patch) = self.create_operands(ev, create)?;
+        let cease = Self::cease_patch(to, cur);
         // The link before the move: the host it leaves goes dirty (attach.rs).
         let was = self.slots.get(si).map_or(0, |s| s.attached);
         let plan = self.plan_move(si as u16, from, to, pos)?;
@@ -216,6 +214,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // freed with it (08 "Lifetimes").
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
+        self.patch_move_save(patch, cease, k, ev.batch)?;
         // Write physical fields only after every fallible journal save has
         // succeeded so an error leaves `slots[si]` untouched (all or nothing).
         if create && let Some(sl) = self.slots.get_mut(si) {
@@ -250,7 +249,8 @@ impl<B: MarkOps> Regions<'_, B> {
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);
         self.enter_face_put(si, ev.b, ev.flags(), to, create);
-        self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16);
+        self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16, patch);
+        self.patch_move_put(patch, cease);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
         Ok((
             r,
@@ -266,6 +266,28 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// A move's card, face, owner and patch operands (`b`; with `CREATE_PATCH`,
+    /// `b`'s top byte is the patch id and `seat` the owner, CR 707.9b).
+    fn create_operands(&self, ev: &Event, create: bool) -> Result<(u16, u8, u8, u8), EmitError> {
+        let (card, face, top) = (ev.b as u16, (ev.b >> 16) as u8, (ev.b >> 24) as u8);
+        let patched = create && ev.flags() & CREATE_PATCH != 0;
+        let (owner, patch) = if patched { (ev.seat(), top) } else { (top, 0) };
+        let made = ev.flags() & (CREATE_TOKEN | CREATE_COPY) != 0;
+        if create && owner as usize >= self.n || patched && !made {
+            return Err(EmitError::BadOperand(K::ZoneMove));
+        }
+        Ok((card, face, owner, patch))
+    }
+
+    /// The patch a token's or copy's `base` holds, dropped when it ceases (CR 111.7).
+    fn cease_patch(to: u8, cur: &Slot) -> u8 {
+        if to == zone::NONE && cur.status & status::CARRIED != 0 {
+            patch::copy_val::patch(cur.base)
+        } else {
+            0
+        }
     }
 
     /// CR 110.2a, 400.6: an effect that puts a card onto the battlefield under
@@ -285,13 +307,13 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// D20, CR 111.4, 707.10: what a made object is (`made`: token, copy),
     /// with its `base`; a zone move carries both.
-    fn made_put(&mut self, si: usize, made: (bool, bool), base: u32) {
+    fn made_put(&mut self, si: usize, made: (bool, bool), base: u32, patch: u8) {
         if let Some(sl) = self.slots.get_mut(si)
             && (made.0 || made.1)
         {
             sl.status |=
                 if made.0 { status::TOKEN } else { 0 } | if made.1 { status::COPY } else { 0 };
-            sl.base = base;
+            sl.base = base | u32::from(patch) << 24;
         }
     }
 
@@ -524,6 +546,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // original is still on the stack.
         let skip_mark = sl.cast_flags & crate::event::push_ability::ACTIVATED != 0
             || sl.status & status::COPY != 0;
+        let pop_patch = Self::cease_patch(zone::NONE, sl);
         let src = if src == SOURCELESS { 0 } else { src };
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
@@ -541,9 +564,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let lki = self.ability_lki(si);
         let group = triggers::ability_group(self.slots, self.choices, si);
         let group_plan = match group {
-            Some(g) => Some(self.pop_stack_group_save(si, lki, g, ev.batch)?),
+            Some(g) => Some(self.pop_stack_group_save(si, lki, g, pop_patch, ev.batch)?),
             None => {
-                self.ability_lki_save(lki, ev.batch)?;
+                self.ability_lki_save(lki, pop_patch, ev.batch)?;
                 None
             }
         };
@@ -558,6 +581,7 @@ impl<B: MarkOps> Regions<'_, B> {
             None => self.ability_lki_put(lki),
         }
         self.release_put(si, release);
+        self.patch_drop_put(pop_patch);
         self.mark_put(mark, src, ability, false);
         self.facts_move_put(si, facts);
         Ok((
@@ -588,6 +612,9 @@ pub const CREATE_TOKEN: u8 = 1;
 /// `ZoneMove` cause `Create`, `flags` bit 1: the new object is a copy of a
 /// card or spell (CR 707.10); `base` as for a token.
 pub const CREATE_COPY: u8 = 2;
+/// `ZoneMove` cause `Create`, `flags` bit 2: `b` bits 24..31 carry a 1-based
+/// patch id (CR 707.9b) and `seat` carries the owner.
+pub const CREATE_PATCH: u8 = 4;
 /// `ZoneMove` cause `Discard`, `flags` bit 2: the card was discarded as the
 /// cost of its own cycling (CR 702.29a, 702.29c, 702.29d), so "when you
 /// cycle" and "whenever you cycle or discard" tell it from any discard.

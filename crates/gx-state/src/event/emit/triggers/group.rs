@@ -321,16 +321,33 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    /// Journals all aggregated LKI drops in `deltas`.
+    /// Journals all aggregated LKI drops in `deltas` and their freed patches.
     pub(in crate::event::emit) fn lki_deltas_release_save(
         &mut self,
         deltas: &LkiDeltas,
+        extra_patch: u8,
+        k: K,
         ev: u16,
     ) -> Result<(), EmitError> {
-        for &(row, n) in deltas.slice() {
-            self.lki_release_save(row, n, ev)?;
+        let mut p_ids = [0u8; MAX_LKI + 1];
+        let mut n = 0;
+        if extra_patch != 0
+            && let Some(dst) = p_ids.first_mut()
+        {
+            *dst = extra_patch;
+            n = 1;
         }
-        Ok(())
+        for &(row, cnt) in deltas.slice() {
+            let p = self.lki_patch_drop(row, cnt);
+            if p != 0
+                && let Some(dst) = p_ids.get_mut(n)
+            {
+                *dst = p;
+                n += 1;
+            }
+            self.lki_release_save(row, cnt, ev)?;
+        }
+        self.patch_drops_save(p_ids.get(..n).unwrap_or(&[]), k, ev)
     }
 
     /// Applies all aggregated LKI drops in `deltas`.
@@ -460,6 +477,15 @@ impl<B: MarkOps> Regions<'_, B> {
         // Journal everything before writing anything.
         let mut spills = Spills::EMPTY;
         self.spill_reserve(&mut spills, plan.spill_need(), ev.batch)?;
+        let mut p_ids = [0u8; MAX_LKI];
+        for (dst, s) in p_ids.iter_mut().zip(plan.slots.iter().take(plan.len)) {
+            *dst = lki::lki_img_patch_fresh(s.fresh, &s.img);
+        }
+        self.patch_holds_save(
+            p_ids.get(..plan.len).unwrap_or(&[]),
+            K::TriggerPend,
+            ev.batch,
+        )?;
         for s in plan.slots.iter().take(plan.len) {
             self.lki_save(s.row, s.fresh, ev.batch)?;
         }
@@ -547,7 +573,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if has_lki {
             self.push_group_lki(p.group_at, &mut lki_drops, None)?;
         }
-        self.lki_deltas_release_save(&lki_drops, ev)?;
+        self.lki_deltas_release_save(&lki_drops, 0, K::TriggerPut, ev)?;
         Ok(PutGroupPlan {
             choice_at: None,
             group_word: 0,
@@ -583,6 +609,7 @@ impl<B: MarkOps> Regions<'_, B> {
         si: usize,
         lki: [u16; 2],
         group: (u16, bool),
+        pop_patch: u8,
         ev: u16,
     ) -> Result<(GroupRelease, LkiDeltas), EmitError> {
         let _ = si;
@@ -594,7 +621,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if has_lki {
             self.push_group_lki(group_at, &mut drops, None)?;
         }
-        self.lki_deltas_release_save(&drops, ev)?;
+        self.lki_deltas_release_save(&drops, pop_patch, K::PopStack, ev)?;
         Ok((free_run, drops))
     }
 
