@@ -88,6 +88,13 @@ impl Exec<'_> {
             .derive
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
+        // Engine point (CR 508.7b): a creature that can't attack is not reselected.
+        if gx_state::mutant::on("reselect-checks-restrictions")
+            && gx_view::chars::get(&d.view(), si)
+                .is_some_and(|e| e.flags & gx_view::chars::ch_flag::CANT_ATTACK != 0)
+        {
+            return Ok(());
+        }
         let active = g.regions().turn_plan.active;
         let (total, _) = reselect::defenders(g, &*d, active, usize::MAX);
         let index = match pick {

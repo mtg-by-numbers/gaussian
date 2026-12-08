@@ -1,0 +1,57 @@
+# Reselecting what a creature attacks ignores the restrictions on attacking
+# (CR 508.7b): a creature is already attacking the second seat when a static
+# "creatures you control can't attack" enters. A lens then reselects it to the
+# third seat; the restriction does not stop the new defender, and the creature's
+# combat damage goes to the third seat.
+scenario a-reselection-ignores-an-attack-restriction
+cites 508.7b
+source cr-rule 508.7b
+seats 4
+format commander
+tag combat attack multiplayer
+def "Field Hound" creature 2/2
+def "Calm Banner" enchantment cant-attack yours
+def "Turncoat Lens" artifact activated {T} "RESELECT r0; RET" target creature
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Turncoat Lens" as @lens
+card p1 hand "Calm Banner" as @banner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 op MOVE @banner battlefield
+p1 activate @lens target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @hound
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+life p3 38
