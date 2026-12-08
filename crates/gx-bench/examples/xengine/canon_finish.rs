@@ -24,6 +24,7 @@ impl<P: Program> CanonSession<'_, P> {
         };
         self.out
             .end(winner, turns, self.canon, self.native, self.elided);
+        std::mem::take(&mut self.out.chance).park();
         let (pay, pay_unknown) = self.pay.counts();
         let pay_policy_diff = self.follow.policy_diff();
         let pay_offer_diff = self.follow.offer_diff();
