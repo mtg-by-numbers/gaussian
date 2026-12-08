@@ -1,0 +1,38 @@
+# CR 702.64a: "Absorb N" means "If a source would deal damage to this creature,
+# prevent N of that damage." A creature with absorb 2 takes 3 from one source
+# and keeps 1 damage; a 1-damage event is prevented whole; and each event is
+# its own, so a second 3-damage event leaves 1 more (damage 2 in all).
+scenario an-absorb-prevents-a-fixed-amount-of-each-damage-event
+cites 702.64a 615.10
+source cr-rule 702.64a
+seats 2
+format duel
+tag keyword replace damage
+def "Tin Hide" creature 2/9 replacement damage prevent 2 affected=source
+def "Ash Urn" artifact
+
+[setup]
+card p1 battlefield "Tin Hide" as @hide
+card p2 battlefield "Ash Urn" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DEAL_DAMAGE @urn @hide 3
+
+[expect]
+damage @hide 1
+
+[actions]
+p2 op DEAL_DAMAGE @urn @hide 1
+
+[expect]
+damage @hide 1
+
+[actions]
+p2 op DEAL_DAMAGE @urn @hide 3
+
+[expect]
+damage @hide 2

@@ -85,8 +85,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PreventAmountWhole,
-        &["615.10"],
-        &["a-static-prevention-of-one-applies-to-each-damage-event"],
+        &["615.10", "702.64a"],
+        &[
+            "a-static-prevention-of-one-applies-to-each-damage-event",
+            "an-absorb-prevents-a-fixed-amount-of-each-damage-event",
+        ],
     ),
     (
         M::ContainedLossOffered,
