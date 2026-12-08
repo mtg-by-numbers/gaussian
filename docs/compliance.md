@@ -130,7 +130,7 @@ blob** is what a confirmed divergence is reduced to ([State blob](hld/12-state-b
 | the standing run that publishes the corpus number every day | planned |
 | a driver for the two Java reference engines (window lowering to their followers) | planned |
 | the third-party Rust engine's adapter | not compiling at that engine's current API; fixes planned |
-| an adapter for the engine-neutral compliance suite (expected outcomes) | planned |
+| an adapter for the engine-neutral compliance suite (expected outcomes): `gx-vizier`, [below](#the-engine-neutral-compliance-suite) | built; its first run on a quarantine box is pending |
 | certification: a result counts as A when two engines outside gaussian's lineage agree with it | planned; no rule certified A yet |
 
 </details>
@@ -148,5 +148,148 @@ two-seat deck pairs, 8 seeds each). Excluded games count against the number.
 
 No independent engine has agreed with gaussian on a game yet. The protocol, the classes, the phases
 and what each phase must measure are in [Cross-engine parity](hld/12-state-blob.md#cross-engine-parity).
+
+## The engine-neutral compliance suite
+
+An outside corpus of expected outcomes (Apache-2.0; each case a starting state, a few actions
+and the facts that must hold after them) runs against gaussian through
+`gx-vizier`, an adapter that speaks the corpus's adapter protocol, version 2. The corpus is never
+vendored and never run on a development machine: it is pinned below and run on a quarantine box.
+
+![One corpus case through the adapter: the case file, pinned outside the repository, is read by gx-oracle, built as a game by gx-scenario, driven to the profile's resting points and read whole into an observation for the corpus runner; a case or fact gaussian cannot state is refused as unsupported under a kind](img/compliance-corpus-adapter.svg)
+
+| Part | Where |
+|---|---|
+| the protocol: reading a case, the batch frames, the observation's facts | `gx-oracle::vizier` (`case`, `text`, `frame`, `obs`) |
+| the engine side: the case as an all-`oracle` scenario, the driving, the whole-game read | `gx-scenario::vizier`, `run::engine::snapshot` |
+| the binary: `gx-vizier capabilities`, `run`, `batch` | `crates/gx-scenario/bin/vizier.rs` |
+| the corpus pin | its commit in `tools/spike/pins.toml`, outside the repository |
+| the release names the adapter reports | `mcr-2026-08-07` and `oracle-2026-08-22` (`gx_oracle::vizier::CORPUS_RULES`, `CORPUS_ORACLE`); `GX_VIZIER_RULES`, `GX_VIZIER_ORACLE` override them |
+
+Nothing of the corpus is in the repository: no case, no card name, no runner code. The adapter
+was written from the protocol's description, and its tests use fixtures of our own with Oracle
+ids our scenarios already use.
+
+The runner refuses every case of an adapter whose rules or Oracle release differs from the
+corpus pin's, so the adapter reports the pin's names. gaussian implements a newer rules release;
+the names say which corpus edition the run answered, not which rules text gaussian implements,
+and they move with the pin.
+
+### Reading a case
+
+gaussian serves fixture language 5 only (cards by Oracle id) under the isolated default profile;
+the runner's `--oracle-ids` turns the corpus's named-card cases into that form. Defaults: life 20,
+turn 1 in the precombat main phase, the first acting player active and holding priority, every
+declared player seated in label order. Anything else is refused before a game is built.
+
+### Driving
+
+Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack`, `block`,
+`choose`, `pass`, `concede`), then passes to the profile's resting point:
+
+- a cast or an activation without `hold` resolves: priority passes until the stack is no taller than before it;
+- an attack or a block first passes on to the actor's declaration; without `hold` the combat runs to
+  its end-of-combat step, with no blockers declared for an unanswered attack;
+- a decision other than priority stops the passing and is left to the next action.
+
+A refused scenario action is an illegal case (code 1); a statement the engine has no frame for is
+`unsupported engine:not-impl`.
+
+### Observations
+
+The observation is read once, at the end, from every zone and seat; each required fact is a field
+of `gx_oracle::vizier::obs::Obs`, so none can be left out.
+
+<details>
+<summary>Full numbers: how each fact family is stated, 9 rows</summary>
+
+| Facts | From | Note |
+|---|---|---|
+| life, zones and their objects, owner, controller, tapped, damage, counters | the store and `chars` | exact |
+| colours, supertypes, card types, subtypes, power, toughness | `chars` after the layers (CR 613) | omitted for a face-down object |
+| lands played, cards drawn, spells cast | the seat's this-turn tallies (CR 305.2) | this turn only |
+| attacks declared, defending players | what the driver declared | one count per non-empty declaration |
+| turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` is seat order from the active player |
+| controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
+| identity epochs, cleanup iteration, passed players, teams | not kept | printed 0 or empty; a shuffled library refuses the case instead |
+| mana pool units | not printed | a pool left with mana refuses the case |
+| the match result | the seats that left | only an empty-library loss is named; any other ending refuses the case |
+
+</details>
+
+### What is refused
+
+A case gets `unsupported KIND: detail` (code 3) for the first thing gaussian cannot set up, drive
+or state. The kinds below are found before a game is built.
+
+<details>
+<summary>Full numbers: refusal kinds found before a game is built, 22 rows</summary>
+
+| Kind | What it is |
+|---|---|---|
+| `action:choose-value` | an answer that is a number, an ordinal list, a word or yes/no |
+| `directive:checkpoint` | a save-and-restore round trip of the state |
+| `action:payment` | a payment answered step by step |
+| `action:producing` | the colour a mana ability makes |
+| `action:assign` | combat damage assignment by hand |
+| `action:choosing-choice` | a numbered choice inside a cast |
+| `state:priority` | players who already passed |
+| `action:creating` | an alias for an object an activation creates |
+| `lang:definitions` | local card definitions |
+| `state:card` | face, phasing, commander, a numbered `controlled_since` |
+| `action:choosing-exile` | an exile cost chosen in a cast |
+| `action:cancel` | backing out of a decision |
+| `state:player` | counters, tallies, outside-game cards, companions |
+| `action:cast-as` | a second alias for the spell |
+| `action:face` | casting or playing a back face |
+| `action:attack-band` | a band |
+| `action:begin_cast` | a cast begun and finished in steps |
+| `action:variables` | a variable answered outside a cast |
+| `action:take` | a special action |
+| `state:zone` | a card starting in the ante zone or on the stack |
+| `action:keep`, `action:mulligan` | opening hands |
+| `action:choosing-divisions` | divided damage |
+
+</details>
+
+The run adds the kinds only a game shows: `setup:refused` (a card the census does not compile),
+`engine:not-impl`, `drive:open-decision`, `drive:no-rest`, `fact:mana`, `fact:identity_epoch`,
+`fact:pending_triggers`, `fact:phased_out`, `fact:unnamed-object` and `fact:result.reason`.
+
+### Running it in quarantine
+
+The corpus's runner is third-party code, so it runs only on a throwaway quarantine box (the
+`gx-spot` quarantine mode: no IAM role, no agent forwarding, a non-sudo user, outbound cut after
+the fetches), as the [cross-engine runbook](../tools/xengine/README.md) does. On the box,
+with `<commit>` and `<corpus-sha>` from `tools/spike/pins.toml` and `<corpus-url>` beside it:
+
+```sh
+git clone https://github.com/mtg-by-numbers/gaussian && cd gaussian && git checkout <commit>
+tools/cards/fetch.sh                                     # the pinned card-data release
+cargo build --release -p gx-scenario --bin gx-vizier
+git clone <corpus-url> "$HOME/corpus" && git -C "$HOME/corpus" checkout <corpus-sha>
+export GX_ORACLE_DIR="$PWD/.cards/oracle-grammar" VZ="$PWD/target/release/gx-vizier"
+cd "$HOME/corpus"
+python3 scripts/prepare-compliance-corpus.py --output-root "$HOME/portable"   # offline
+cd "$HOME/portable/compliance"
+python3 run.py test comprehensive --adapter "$VZ" --transport batch --oracle-ids \
+  --jobs 32 --timeout 60 --json-report "$HOME/vz-report.json"
+```
+
+The prepare step writes a portable copy with the corpus's templates expanded; the runner reads
+it, never the checkout. The suites at the pin are `foundation`, `comprehensive`, `portability`
+and one per set; `comprehensive` selects every case. No environment variable names a release:
+the adapter's defaults are the pin's. Every stock suite appends the `checkpoint` and
+`assert_replay` directives, which the adapter refuses until it supports them. Only the report
+comes back, and the box is deleted.
+
+### Publishing the pass rate
+
+The number is passes over every case of the `comprehensive` suite, with the corpus commit and
+gaussian's commit beside it; refused cases count against it. A case whose card the census does
+not compile is refused per case (`setup:refused`), so no case is left out of the denominator.
+It goes in the parts table above and in a row of [Agreement today](#agreement-today), with the
+refused cases tallied by kind from the diagnostic lines, so the next support work is chosen by
+the largest kind.
 
 Cross-engine state comparison on the [roadmap](roadmap.md)<!-- roadmap:Cross-engine state comparison -->.

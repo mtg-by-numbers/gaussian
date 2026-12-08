@@ -8,6 +8,56 @@ use gx_state::facts;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, END};
 
+/// Highest CR 607 card-ability link id (`gx_core::marks::link::CARD`,
+/// `0x0000..=0x00FF`): `LINK` (CR 607.1) and `HIDEAWAY` (CR 702.75a) both
+/// store a 16-bit object tag in `LinkedAbilityRecord.value`.
+const CARD_LINK_MAX: u16 = 0x00FF;
+
+/// Whether a link row with id `link` carries a 16-bit object tag in `value`
+/// (mirror of `gx_core::marks::link::is_tag_valued`, pinned equal by
+/// `crates/gx-scenario/tests/blob_link_tag.rs`).
+#[inline]
+pub const fn is_tag_valued_link(link: u16) -> bool {
+    link <= CARD_LINK_MAX
+}
+
+/// Packs an `ObjRef` into the 16-bit link tag held in `LinkedAbilityRecord.value`:
+/// slot in bits 0..12, low four incarnation bits in 12..16; `0` encodes to `0`
+/// (mirror of `gx_core::trigger::link::tag`, pinned equal by
+/// `crates/gx-scenario/tests/blob_link_tag.rs`).
+#[inline]
+pub const fn link_tag(obj: u32) -> u16 {
+    if obj == 0 {
+        return 0;
+    }
+    let o = ObjRef::from_u32(obj);
+    (o.slot & 0x0FFF) | ((o.incarnation & 0x000F) << 12)
+}
+
+/// Decodes a non-zero 16-bit link tag into `(slot, low_4_incarnation_bits)`.
+/// `0` means no tagged object (`None`).
+#[inline]
+pub(super) const fn decode_link_tag(tag: u16) -> Option<(u16, u16)> {
+    if tag == 0 {
+        None
+    } else {
+        Some((tag & 0x0FFF, tag >> 12))
+    }
+}
+
+/// A 16-bit link tag with its 12-bit slot replaced by that slot's CIx,
+/// keeping its 4-bit incarnation; `0` and out-of-range slots are unchanged.
+#[inline]
+fn re_tag(v: u16, inv: &[u16]) -> u16 {
+    let Some((slot, inc)) = decode_link_tag(v) else {
+        return 0;
+    };
+    match inv.get(usize::from(slot)) {
+        Some(&c) => (c & 0x0FFF) | (inc << 12),
+        None => v,
+    }
+}
+
 /// An ObjRef-form value with its slot replaced by that slot's CIx;
 /// incarnation-0 values (none, a seat, a set id) unchanged.
 fn re(v: u32, inv: &[u16]) -> u32 {
@@ -94,7 +144,7 @@ macro_rules! rw {
 }
 
 /// Rewrites every pool's references to CIx.
-pub(super) fn rewrite_pools(w: &W<'_>, o: &mut PartsMut<'_>) {
+pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     let inv = &*w.inv;
     rw!(o.lki, inv: old, new_ref, attached);
     rw!(o.pending, inv: source, subject);
@@ -102,7 +152,12 @@ pub(super) fn rewrite_pools(w: &W<'_>, o: &mut PartsMut<'_>) {
     rw!(o.trig, inv: source);
     rw!(o.shields, inv: source, recipient);
     rw!(o.combatants, inv: obj, target, declared_target);
-    rw!(o.links, inv: owner);
+    for (i, r) in o.links.iter_mut().enumerate() {
+        r.owner = re(r.owner, inv);
+        if used(p.links.1, i) && is_tag_valued_link(r.link) {
+            r.value = re_tag(r.value, inv);
+        }
+    }
     rw!(o.piles, inv: obj);
     rw!(o.stickers, inv: obj);
     for r in o.ce.iter_mut() {
