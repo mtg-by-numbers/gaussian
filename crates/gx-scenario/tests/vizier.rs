@@ -259,3 +259,88 @@ fn a_line_of_keywords_is_one_printed_line() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$bird.power = 3"]);
 }
+
+#[test]
+fn empty_attack_and_block_pass_when_no_declaration_is_offered() {
+    if !have_release() {
+        return;
+    }
+    // CR 509.1: defender has no creature able to block, so the engine poses no declaration.
+    let (code, out) = run(&bear("b", "A"), "A attack [$b] at B hold;\nB block [];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["B.life = 18", "turn.step = end_of_combat"]);
+
+    let (code, out) = run(
+        &bear("b", "A"),
+        "A attack [$b] at B hold;\nB block [] hold;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 20",
+            "turn.step = declare_blockers",
+            "priority.holder = A",
+        ],
+    );
+
+    // Non-empty block when no creature can block is illegal (and stops at the step, not game over).
+    let tapped_b = format!(
+        "card oracle \"{BEAR}\" as $c {{ owner = B; controller = B; zone = battlefield; \
+         tapped = true; controlled_since = before_current_turn; }}"
+    );
+    let (code, out) = run(
+        &format!("{}\n{tapped_b}", bear("b", "A")),
+        "A attack [$b] at B hold;\nB block [$c -> $b];",
+    );
+    assert_eq!(code, Code::Illegal, "{out}");
+    assert!(
+        out.contains("no blockers declaration"),
+        "expected step stop, got: {out}"
+    );
+
+    // CR 508.8: no attackers declared skips declare blockers; empty block passes, non-empty fails.
+    let (code, out) = run(&bear("b", "A"), "A attack [] at B hold;\nB block [];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["B.life = 20", "turn.step = end_of_combat"]);
+
+    let (code, out) = run(
+        &format!("{}\n{}", bear("b", "A"), bear("c", "B")),
+        "A attack [] at B hold;\nB block [$c -> $b];",
+    );
+    assert_eq!(code, Code::Illegal, "{out}");
+    assert!(
+        out.contains("no blockers declaration"),
+        "expected step stop, got: {out}"
+    );
+
+    // Active player has no creature able to attack: empty attack passes, non-empty fails.
+    let (code, out) = run("", "A attack [] at B;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 20",
+            "A.attacks_declared = 0",
+            "turn.step = end_of_combat",
+        ],
+    );
+
+    let (code, out) = run("", "A attack [] at B hold;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &["turn.step = declare_attackers", "priority.holder = A"],
+    );
+
+    let sick_a = format!(
+        "card oracle \"{BEAR}\" as $b {{ owner = A; controller = A; zone = battlefield; \
+         controlled_since = current_turn; }}"
+    );
+    let (code, out) = run(&sick_a, "A attack [$b] at B;");
+    assert_eq!(code, Code::Illegal, "{out}");
+    assert!(
+        out.contains("no attackers declaration"),
+        "expected step stop, got: {out}"
+    );
+}

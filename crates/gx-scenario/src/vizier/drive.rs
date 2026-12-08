@@ -26,6 +26,53 @@ fn step_index(w: &str) -> usize {
     STEPS.iter().position(|s| s.2 == w).unwrap_or(0)
 }
 
+/// Tracks whether the turn's declare step for a combat declaration has passed.
+struct DeclareStep<'a> {
+    by: usize,
+    kind: &'a str,
+    target: usize,
+    turn: Option<u32>,
+    armed: bool,
+}
+
+impl<'a> DeclareStep<'a> {
+    fn new(by: usize, kind: &'a str) -> Self {
+        Self {
+            by,
+            kind,
+            target: step_index(kind),
+            turn: None,
+            armed: false,
+        }
+    }
+
+    fn observe(&mut self, turn: u32, active: u8, step: &str) {
+        if self.kind == "blockers" || usize::from(active) == self.by {
+            self.turn.get_or_insert(turn);
+            if self.turn == Some(turn) && step_index(step) <= self.target {
+                self.armed = true;
+            }
+        }
+    }
+
+    fn passed(&self, turn: u32, step: &str) -> Result<bool, Refusal> {
+        let Some(t) = self.turn else {
+            return Ok(false);
+        };
+        if turn != t {
+            return if self.armed {
+                Ok(true)
+            } else {
+                Err(Refusal::illegal(format!(
+                    "no {} declaration for that player",
+                    self.kind
+                )))
+            };
+        }
+        Ok(self.armed && step_index(step) >= self.target)
+    }
+}
+
 impl Driver<'_> {
     /// `ability printed N`: N counts the printed lines of the face from 1
     /// (CR 113.1), and names the activated ability on that line; past them
@@ -169,32 +216,48 @@ impl Driver<'_> {
                 attackers,
                 at,
                 hold,
-            } => {
-                self.pass_until(*by, "attackers")?;
-                let at_arg = self.target(at)?;
-                for x in attackers {
-                    let h = self.handle(x)?;
-                    self.apply(*by, Verb::Attack, vec![h, at_arg.clone()])?;
-                }
-                self.done(*by, "attackers", Verb::Attack)?;
-                if !attackers.is_empty() {
-                    self.attacks[*by] += 1;
-                    if let Target::Player(p) = at {
-                        self.defending = vec![*p];
-                    }
-                }
-                if *hold { Ok(()) } else { self.finish_combat() }
-            }
-            Act::Block { by, pairs, hold } => {
-                self.pass_until(*by, "blockers")?;
-                for (b, at) in pairs {
-                    let args = vec![self.handle(b)?, self.handle(at)?];
-                    self.apply(*by, Verb::Block, args)?;
-                }
-                self.done(*by, "blockers", Verb::Block)?;
-                if *hold { Ok(()) } else { self.finish_combat() }
-            }
+            } => self.attack(*by, attackers, at, *hold),
+            Act::Block { by, pairs, hold } => self.block(*by, pairs, *hold),
         }
+    }
+
+    fn attack(
+        &mut self,
+        by: usize,
+        attackers: &[String],
+        at: &Target,
+        hold: bool,
+    ) -> Result<(), Refusal> {
+        if self.pass_until(by, "attackers")? {
+            let at_arg = self.target(at)?;
+            for x in attackers {
+                let h = self.handle(x)?;
+                self.apply(by, Verb::Attack, vec![h, at_arg.clone()])?;
+            }
+            self.done(by, "attackers", Verb::Attack)?;
+            if !attackers.is_empty() {
+                self.attacks[by] += 1;
+                if let Target::Player(p) = at {
+                    self.defending = vec![*p];
+                }
+            }
+        } else if !attackers.is_empty() {
+            return Err(Refusal::illegal("no attackers declaration for that player"));
+        }
+        if hold { Ok(()) } else { self.finish_combat() }
+    }
+
+    fn block(&mut self, by: usize, pairs: &[(String, String)], hold: bool) -> Result<(), Refusal> {
+        if self.pass_until(by, "blockers")? {
+            for (b, at) in pairs {
+                let args = vec![self.handle(b)?, self.handle(at)?];
+                self.apply(by, Verb::Block, args)?;
+            }
+            self.done(by, "blockers", Verb::Block)?;
+        } else if !pairs.is_empty() {
+            return Err(Refusal::illegal("no blockers declaration for that player"));
+        }
+        if hold { Ok(()) } else { self.finish_combat() }
     }
 
     /// Ends a declaration the engine has not closed itself (it closes one
@@ -239,11 +302,21 @@ impl Driver<'_> {
     }
 
     /// Passes priority until `by` is asked for its `kind` combat declaration.
-    fn pass_until(&mut self, by: usize, kind: &str) -> Result<(), Refusal> {
+    /// Returns `Ok(true)` when that decision is posed, or `Ok(false)` once the
+    /// declare step passes without offering it (CR 508.8, 509.1).
+    fn pass_until(&mut self, by: usize, kind: &str) -> Result<bool, Refusal> {
+        let mut window = DeclareStep::new(by, kind);
         for _ in 0..PASSES {
-            match self.read()?.decision {
-                Some((p, k)) if usize::from(p) == by && k == kind => return Ok(()),
-                Some((p, "priority")) => self.apply(usize::from(p), Verb::Pass, Vec::new())?,
+            let r = self.read()?;
+            window.observe(r.turn, r.active, r.step);
+            match r.decision {
+                Some((p, k)) if usize::from(p) == by && k == kind => return Ok(true),
+                Some((p, "priority")) => {
+                    if window.passed(r.turn, r.step)? {
+                        return Ok(false);
+                    }
+                    self.apply(usize::from(p), Verb::Pass, Vec::new())?;
+                }
                 // The other side's empty declaration on the way (a block step with no blocks).
                 Some((p, "blockers")) if kind == "attackers" => {
                     self.apply(usize::from(p), Verb::Block, vec![Arg::Word("done".into())])?;

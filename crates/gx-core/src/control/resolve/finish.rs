@@ -117,6 +117,9 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             crate::control::step::stage(cx, staged, ev)?;
             staged += 1;
         }
+        if !ability && !removed && cx.env.derive.prog.has_mana_spent() {
+            crate::mana::spent::carry(cx, o, dest, &mut staged)?;
+        }
         if shuffled && !gx_state::mutant::on("omen-no-shuffle") {
             // CR 721.3d: the library it joined is shuffled (the row after the move).
             let marker = crate::act::shuffle::marker(0, owner, o.to_u32());
