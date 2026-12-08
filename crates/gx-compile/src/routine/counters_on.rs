@@ -7,6 +7,10 @@
 //! | `CountersOn(Some(k), Target(i))`, the body's lone target, read before any op that can move an object | `COUNT_COUNTERS d, ri, #k` | 122.1, 608.2b |
 //! | `CountersOn(Some(PlusOne), Source)` in a trigger | `ctx.event_n`, as `SubjectCountersLki(PlusOne)`: only the source's own leaves-the-battlefield row compiles it (`routine::counters_lki`) | 603.10a, 608.2h |
 //!
+//! A lone target the body moves is counted before its first effect
+//! ([`pre_count`]): "destroy target creature; gain life equal to the +1/+1
+//! counters on it" reads what it had, since a gone object has none (CR 122.2).
+//!
 //! `CountersOn(Some(k), Source)` is `COUNT_COUNTERS d, ctx.self, #k`: the live
 //! count while the source is there and, once it left, the count its ability's
 //! last-known row keeps (a `COUNTERS` entry of the LKI spill pool, CR 608.2h,
@@ -79,11 +83,54 @@ fn add_counters(
     })
 }
 
+/// The counts of a moved lone target (CR 122.1, 608.2h, 122.2): a target the
+/// body moves has no counters once it left, so each `CountersOn` of it is
+/// counted by `COUNT_COUNTERS` before the first effect (the target is legal
+/// there, CR 608.2b) and the read after the move is that register. A target
+/// the body never moves is counted where it is read.
+pub(super) fn pre_count(b: &gx_ir::effect::Body, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.targets.len() != 1 || super::targets::moved_mask(b) & 1 == 0 {
+        return Ok(());
+    }
+    for (k, i) in super::targets::counted(b) {
+        if i != 0 {
+            continue;
+        }
+        let id = match k {
+            None => 0,
+            Some(k) => counter::of(match k {
+                // Mutant: the other kind of the `±1/±1` pair is counted.
+                Counter::PlusOne if crate::toggle::on("counters-on-reads-other-kind") => {
+                    Counter::MinusOne
+                }
+                k => k,
+            })?,
+        };
+        let d = t.reg()?;
+        t.lines.push(format!("COUNT_COUNTERS r{d}, r{i}, #{id}"));
+        t.pre_counts.push((k, i, d));
+    }
+    Ok(())
+}
+
+/// The register [`pre_count`] counted `k` of target `i` into, if it did.
+fn pre_counted(k: Option<Counter>, i: u8, t: &Text<'_>) -> Option<String> {
+    t.pre_counts
+        .iter()
+        .find(|&&(kk, ii, _)| kk == k && ii == i)
+        .map(|&(_, _, d)| format!("r{d}"))
+}
+
 /// `CountersOn(None, o)`: the counters of every kind on `o` (CR 122.1) as one
 /// `COUNT_COUNTERS` of kind 0. The source reads live, or from its ability's
 /// last-known row once it left (CR 608.2h, 122.2); the body's lone target
 /// reads before any op that can move it (CR 608.2b); any other read refuses.
 fn all_kinds(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if let ObjRef::Target(i) = o
+        && let Some(r) = pre_counted(None, i, t)
+    {
+        return Ok(r);
+    }
     let from = match o {
         ObjRef::Target(i)
             if t.targets.len() == 1 && !t.lines.iter().any(|l| counter_test::moves(l)) =>
@@ -115,6 +162,11 @@ pub(super) fn read(
     let Some(k) = k else {
         return all_kinds(o, c, t);
     };
+    if let ObjRef::Target(i) = o
+        && let Some(r) = pre_counted(Some(k), i, t)
+    {
+        return Ok(r);
+    }
     match o {
         // CR 608.2b: a lone target that is illegal stops the whole body, so
         // a legal one is on the battlefield until an op moves it.
