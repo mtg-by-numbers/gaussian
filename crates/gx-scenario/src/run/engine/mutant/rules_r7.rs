@@ -132,7 +132,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PutAttachedAuraIllegalHostEnters,
         &["303.4i"],
-        &["an-aura-put-onto-the-battlefield-attached-to-an-illegal-host-stays-where-it-is"],
+        &[
+            "an-aura-put-onto-the-battlefield-attached-to-an-illegal-host-stays-where-it-is",
+            "an-aura-put-onto-the-battlefield-attached-illegally-from-the-stack-goes-to-the-graveyard",
+        ],
     ),
     (
         M::LoyaltyXUncapped,

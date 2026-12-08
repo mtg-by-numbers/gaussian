@@ -1,0 +1,50 @@
+# An Aura spell on the stack is put onto the battlefield attached to a host
+# it can't legally enchant (the creature has protection from green, and the
+# Aura is green). It doesn't enter, and from the stack it is put into its
+# owner's graveyard (CR 303.4i). The same effect with a legal host (a white
+# Aura, same creature) enters it attached.
+scenario an-aura-put-onto-the-battlefield-attached-illegally-from-the-stack-goes-to-the-graveyard
+cites 303.4i
+source cr-rule 303.4i
+seats 2
+format duel
+tag attach zone stack
+def "Thorn Ward" enchantment aura cost {G} target creature
+def "Kin Charm" enchantment aura cost {W} target creature
+def "Ash Knight" creature 2/2 protection G
+def "Plain Squire" creature 2/2
+def "Claim the Plot" instant cost {0} target spell target permanent does "PUT_ATTACHED r0, ctx.controller, r1; RET"
+
+[setup]
+card p1 battlefield "Ash Knight" as @knight
+card p1 battlefield "Plain Squire" as @squire
+card p1 hand "Thorn Ward" as @thorn
+card p1 hand "Kin Charm" as @kin
+card p1 hand "Claim the Plot" as @claim
+card p1 hand "Claim the Plot" as @claim2
+mana p1 {G}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @thorn target @squire
+p1 cast @claim target @thorn target @knight
+p1 pass
+p2 pass
+
+[expect]
+zone @thorn graveyard
+count p1 stack 0
+events Attach 0
+
+[actions]
+p1 cast @kin target @squire
+p1 cast @claim2 target @kin target @knight
+p1 pass
+p2 pass
+
+[expect]
+zone @kin battlefield
+attached @kin @knight
