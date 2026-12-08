@@ -325,6 +325,11 @@ fn ops(t: &Text<'_>) -> Vec<(u8, bool, u16)> {
         .collect()
 }
 
+/// The number `Cond::Paid` gives the next payment compiled (the payments before it in order).
+pub(super) fn ordinal(t: &Text<'_>) -> usize {
+    t.chosen_pays.len() + ops(t).iter().filter(|o| !o.1).count()
+}
+
 /// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if super::pay_any::is(x) {

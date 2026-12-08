@@ -188,7 +188,7 @@ fn unsupported_one_of_shapes_refuse() {
         effects: vec![
             Effect::Pay(Box::new(Pay {
                 cost: Cost {
-                    parts: vec![discard_one()],
+                    parts: vec![sac_artifact()],
                 },
             })),
             Effect::Pay(Box::new(Pay {

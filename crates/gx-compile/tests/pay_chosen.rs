@@ -102,3 +102,40 @@ fn the_other_shapes_still_refuse() {
         assert!(e.is_err(), "refuses");
     }
 }
+
+/// CR 118.12, 608.2d, 701.9a: "you may discard a card. If you do, ...": one
+/// pick list of the hand and a decline, then the discard; no `PAY_COST` ask.
+#[test]
+fn an_optional_discard_is_one_pick_list() {
+    let got = compile(vec![
+        Effect::Pay(Box::new(Pay {
+            cost: Cost {
+                parts: vec![CostPart::Discard {
+                    count: 1,
+                    filter: Filter::Any,
+                    random: false,
+                }],
+            },
+        })),
+        Effect::If {
+            cond: Cond::Paid(0),
+            then: vec![Effect::Draw(
+                PlayerSet::One(PlayerRef::You),
+                Value::Fixed(1),
+            )],
+            otherwise: vec![],
+        },
+    ])
+    .expect("compiles");
+    let k = codes(&got);
+    for op in [
+        "CHOOSE_HAND r0, #0, r0",
+        "MOVE_SET s0, #3, #4",
+        "COUNT_SET r0, s0, #0",
+    ] {
+        let code = assemble_text(op).expect("assembles")[0].code();
+        assert!(k.contains(&code), "{op} in {k:?}");
+    }
+    let ask = assemble_text("PAY_COST r0, #0, #0").expect("assembles")[0].code();
+    assert!(!k.contains(&ask), "no yes-or-no is asked: {k:?}");
+}

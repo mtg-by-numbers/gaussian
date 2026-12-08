@@ -214,13 +214,17 @@ impl World {
         panic!("the spell is never offered");
     }
     /// Whether `d` is a payment's question: no, then yes (`CHOOSE | 0`,
-    /// `CHOOSE | 1`).
+    /// `CHOOSE | 1`), or a discard's pick list: a pick per card in hand, then
+    /// `DONE` to decline.
     fn is_question(&mut self, d: &Decision) -> bool {
         let (l, n) = self.list(d);
         d.kind == DecisionKind::Choose
-            && n == 2
-            && l[0] == legal::code(class::CHOOSE, 0)
-            && l[1] == legal::code(class::CHOOSE, 1)
+            && ((n == 2
+                && l[0] == legal::code(class::CHOOSE, 0)
+                && l[1] == legal::code(class::CHOOSE, 1))
+                || (n >= 2
+                    && class_of(l[n - 1]) == class::DONE
+                    && l[..n - 1].iter().all(|&x| class_of(x) == class::CHOOSE)))
     }
     /// Plays from `o` until the stack is empty at a priority decision; each
     /// payment question posed meanwhile goes to `ask` for its entry.
@@ -231,7 +235,15 @@ impl World {
                 return;
             }
             let at = if self.is_question(&d) {
-                ask(self, &d)
+                let (l, n) = self.list(&d);
+                // A pick list reads "yes" as the first pick, "no" as `DONE` (last).
+                let pick_list = class_of(l[n - 1]) == class::DONE;
+                let a = ask(self, &d);
+                if pick_list {
+                    (n as u16 - 1) * (1 - a)
+                } else {
+                    a
+                }
             } else {
                 self.plain(&d)
             };
@@ -373,6 +385,8 @@ fn play_pay(pool: &[Lowered], card: &Lowered, yes: bool) -> ((i32, i32, i32, i32
     let d = w.first_priority();
     for s in 0..4u8 {
         w.lands(s, 2, 10);
+        w.put(s, 1, zone::hand(usize::from(s)));
+        // A second card, so a discard has one to pick after the cast.
         w.put(s, 1, zone::hand(usize::from(s)));
     }
     let (d, at) = w.until_cast(d);
