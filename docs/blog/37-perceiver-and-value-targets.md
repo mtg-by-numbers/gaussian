@@ -55,7 +55,7 @@ discovering why every strong model now hits the same `40%–42%` mirror-pod ceil
 - **Verification:** Every `.gxn` (`gxnet/2` container) passed `gx-train gxnet kit` (`Rotation`,
   `PastRows`, `Pot`, `Batch`, `Alloc`, `Gold`), and `SeatView::with_facts` is verified zero-alloc
   under `gx_alloc::check::arm()`. Full source report:
-  [track2-perceiver-results.md](../reports/commander-bot-iterations/track2-perceiver-results.md).
+  [track2-perceiver-results.md](https://github.com/mtg-by-numbers/gaussian/blob/0666fe065d7196e88e8b73ad33e4d0669c33cae0/docs/reports/commander-bot-iterations/track2-perceiver-results.md).
 
 </details>
 
