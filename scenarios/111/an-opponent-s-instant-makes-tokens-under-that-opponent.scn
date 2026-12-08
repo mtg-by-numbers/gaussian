@@ -1,0 +1,45 @@
+# At four seats, an opponent who is not the active player casts an instant
+# that creates two creature tokens: both are new permanents, owned and
+# controlled by that opponent who created them, and no other seat gets any
+# (CR 111.1, 111.2).
+scenario an-opponent-s-instant-makes-tokens-under-that-opponent
+cites 111.1 111.2
+source cr-rule 111.2
+seats 4
+format commander
+tag token multiplayer
+def "Call the Wardens" instant cost {G} token 2 "Warden Elk"
+def "Warden Elk" creature 2/2 subtype Elk
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p3 hand "Call the Wardens" as @call
+mana p3 {G}
+await @elk "Warden Elk"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @call
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @call graveyard
+tokens p3 2 creature
+tokens p1 0
+tokens p2 0
+tokens p4 0
+controller @elk p3
+decision p1 priority main1

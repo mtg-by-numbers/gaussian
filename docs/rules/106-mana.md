@@ -36,7 +36,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 106.1a | Five colours of mana | `gx-prog::table` mana types | `table` | follows |
 | 106.1b | Six types of mana, colourless included | `gx-prog::table` mana types (3-bit type) | `table` | follows |
 | 106.2 | Mana symbols represent mana and costs | `gx-ir::cost` pip kinds | `front` | follows |
-| 106.3 | Mana is produced by mana abilities and other effects | `gx-core::exec` `ADD_MANA` op (`scenarios/106/an-effect-and-a-mana-ability-each-produce-mana.scn`, `ManaProducedNowhere`) | `op` | follows |
+| 106.3 | Mana is produced by mana abilities and other effects | `gx-core::exec` `ADD_MANA` op (`scenarios/106/an-effect-and-a-mana-ability-each-produce-mana.scn`, `ManaProducedNowhere`; the mana goes to the player the effect names, from a spell at four seats and from a targeted ability that uses the stack: `scenarios/106/an-effect-adds-mana-to-the-player-it-names.scn`, `scenarios/106/a-targeted-ability-adds-its-mana-as-it-resolves.scn`, `EffectManaToController`) | `op` | follows |
 | 106.4 | Added mana goes to the pool; pools empty between steps | `gx-core::mana` pool; `EmptyPool` from `control::step` | `event` | follows |
 | 106.4a | Mana left after paying a cost is announced | `gx-core::control::cast` stage 7 reports the pool in its decision | `decision` | follows; gx n/a: `scenarios/unobservable.txt` (D-PB3) |
 | 106.4b | Mana in the pool is announced on passing priority | `gx-core::control::priority` pass decision shows the pool | `decision` | follows; gx n/a: `scenarios/unobservable.txt` (D-PB3) |

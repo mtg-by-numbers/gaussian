@@ -1,0 +1,36 @@
+# The effect that creates a token defines its characteristics, and the token
+# has none it does not define (CR 111.3): a colourless artifact creature
+# token with power 3, toughness 1 and one subtype is that, and is not an
+# enchantment, a land or a creature of another subtype.
+scenario a-token-has-only-the-characteristics-its-effect-defines
+cites 111.3
+source cr-rule 111.3
+seats 2
+format duel
+tag token
+def "Forge a Sentry" sorcery cost {R} token 1 "Brass Sentry"
+def "Brass Sentry" artifact creature 3/1 subtype Construct
+
+[setup]
+card p1 hand "Forge a Sentry" as @forge
+mana p1 {R}
+await @sentry "Brass Sentry"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @forge
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+stats @sentry 3 1
+has-type @sentry creature
+not-type @sentry enchantment
+not-type @sentry land
+subtype @sentry Construct
+not-subtype @sentry Elk
+colourless @sentry

@@ -101,7 +101,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 ), (
     M::UntapCostDropped,
     &["107.6", "302.6"],
-    &["an-untap-cost-needs-a-tapped-source"],
+    &[
+        "an-untap-cost-needs-a-tapped-source",
+        "an-untap-cost-is-paid-again-only-after-the-source-taps",
+    ],
 ), (
     M::YardExileFromBattlefield,
     &["406.2"],
