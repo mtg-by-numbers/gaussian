@@ -42,6 +42,7 @@
 //! | `NO` | `0xA1` | — |
 //! | `PICK` | `0xB0` | `a` = card |
 //! | `DONE` | `0xF0` | — |
+//! | `REPLACE` | `0xC7` | `a` = the replacement effect's source, `b` = the affected object or player |
 //!
 //! `flags` bits `0..=3` carry `owner_seat + 1` of the object in `a` (or `b`
 //! for `TARGET`, `ATTACK` and `ASSIGN`), and `0` when not an object. Options of
@@ -96,6 +97,23 @@
 //! replace: `pack(CAST or ACTIVATE, ...)` for a `DIVISION` that is part of
 //! announcing a cast or an activation (CR 601.2d), and `0` for an `ARRANGE`,
 //! a combat `DIVISION` and an `UNLESS`.
+//!
+//! ## Replacement order
+//!
+//! `REPLACE` (`kind::REPLACE`, CR 616.1) is the choice of which replacement
+//! or prevention effect applies next to one event, made by the affected player
+//! or the controller of the affected object. It is one decision per
+//! application, like trigger order (rule 6): each option is one applicable
+//! effect, `act::REPLACE` with the effect's source in `a` (its owner in
+//! `flags`) and the event's affected object or player in `b` (a seat ref for a
+//! player, the object's ref, the creating seat for an object the event creates,
+//! `REF_NONE` when the event affects nothing), so the options come in ascending
+//! source ref. After the chosen effect applies, the effects that still apply
+//! to the modified event (CR 616.1f) are posed again, and a lone one is elided
+//! (rule 3). Its `purpose` is `0`. Two applicable effects of one source, an
+//! optional effect's decline (CR 614.1) and a prevention amount split
+//! (CR 615.7) have no form yet: the adapter stops with `X unencodable`. The
+//! commander's return (CR 903.9a) stays the `YES` / `NO` choose.
 //!
 //! ## Grain rules (adapters' obligations)
 //!
@@ -326,6 +344,9 @@ pub mod act {
     pub const PAY: u8 = 0xC5;
     /// An `UNLESS` election: decline.
     pub const DECLINE: u8 = 0xC6;
+    /// A `REPLACE` choice: the effect whose source is `a` applies next to
+    /// the event affecting `b` (CR 616.1).
+    pub const REPLACE: u8 = 0xC7;
 }
 
 /// Canonical decision kinds.
@@ -339,6 +360,8 @@ pub mod kind {
     pub const ARRANGE: u8 = 6;
     pub const DIVISION: u8 = 7;
     pub const UNLESS: u8 = 8;
+    /// Which replacement effect applies next to one event (CR 616.1).
+    pub const REPLACE: u8 = 9;
 }
 
 /// Canonical turn steps (matching CR 500–514).

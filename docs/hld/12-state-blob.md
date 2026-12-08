@@ -446,7 +446,7 @@ has yet agreed with gaussian on one game, so no rule is certified A by this rout
 ### Decisions
 
 <details>
-<summary>Full numbers: decisions, 11 rows</summary>
+<summary>Full numbers: decisions, 12 rows</summary>
 
 | # | Decision | Why |
 |---|---|---|
@@ -461,6 +461,7 @@ has yet agreed with gaussian on one game, so no rule is certified A by this rout
 | X9 | The two Java reference engines are reached through the sister project's follower drivers, run as unmodified programs over a scenario-window protocol (one JSON line in, one snapshot line out). gaussian lowers its own trace into that protocol. The six placeholder modules in `gx-oracle` (`gorge`, `forge`, `xmage`, `phase`, `differ`, `harness`) are removed until one has code (#3442). | Those drivers already replay windows on those engines at scale; a second exporter of our own would repeat that work. Running a program is not copying its code (rule 8). |
 | X10 | The engine-neutral compliance suite is a fourth partner of a different kind: an oracle with expected outcomes. gaussian gets an adapter for its adapter protocol (v2), the suite stays outside the tree, pinned by commit in `tools/spike/pins.toml`, and the published number is the pass rate over the cases whose cards are all in our compiled census. Its CR ids are translated to our pin (713-733 at its edition are 714-734 at ours). | It checks outcomes, not agreement, so it is independent of any engine's reading. Its cases name real cards, so we run them and copy none (rule 8). |
 | X11 | The third-party Rust engine is one track: its adapter's fixes and the `--ops` and `xe_engine_step` wrappers land first, and it runs only on a quarantine box. | Its adapter does not compile at the engine's current API, and its build runs untrusted code. |
+| X12 | Addendum (#3464): the CR 616.1 choice of which replacement or prevention effect applies next is the contract's `REPLACE` decision (kind 9, action `0xC7`): one option per applicable effect, the effect's source in `a`, the event's affected object or player in `b`, ascending by source, purpose 0, posed again after each application while two or more effects still apply. A decline of an optional effect, a prevention amount split and two effects of one source have no form yet and stop the game `unencodable`; the commander's return stays `YES` / `NO`. | Both engines already pose the choice at the same point and only the contract lacked a form, so both sides stopped there. Naming each effect by its source and the event by what it affects is what both engines can read without the other's internals, and the decider is already the decision's seat. |
 
 </details>
 
@@ -478,6 +479,7 @@ obligations:
 - attackers are posed one creature at a time, blocks as one pick list closed by `DONE`;
 - cast choices follow CR 601.2 order; trigger order is one placement per decision;
 - scry, surveil, damage division and "unless" are sequences of small decisions, never one large list.
+- the order of replacement effects on one event is one `REPLACE` pick per application (X12).
 
 ### The lockstep protocol
 

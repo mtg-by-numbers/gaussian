@@ -31,6 +31,7 @@ var conformanceKinds = map[string]uint8{
 	"PRIORITY": xcanon.KindPriority, "MULLIGAN": xcanon.KindMulligan, "ATTACK": xcanon.KindAttack,
 	"BLOCK": xcanon.KindBlock, "CHOOSE": xcanon.KindChoose, "ORDER": xcanon.KindOrder,
 	"ARRANGE": xcanon.KindArrange, "DIVISION": xcanon.KindDivision, "UNLESS": xcanon.KindUnless,
+	"REPLACE": xcanon.KindReplace,
 }
 
 func conformancePath(t *testing.T) string {

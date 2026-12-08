@@ -77,6 +77,8 @@ func (c *canonGame) handle(d *decision.Decision) {
 		c.choosing(d)
 	case decision.KArrange:
 		c.arrange(d)
+	case decision.KReplacement:
+		c.replacementOrder(d)
 	default:
 		c.unencodable("%s decision has no canonical form", d.Kind)
 	}
@@ -125,6 +127,9 @@ func (c *canonGame) unless(d *decision.Decision) {
 		}
 	}
 	if ch, ok := c.pose(d, xcanon.KindUnless, c.purpose(d), cands); ok {
+		if d.Options[ch.idx].Kind == "unless" {
+			c.resPayArmUnless(d)
+		}
 		c.choose(d, ch.idx)
 	}
 }
@@ -177,6 +182,8 @@ func (c *canonGame) choosing(d *decision.Decision) {
 			}
 			return xcanon.Pack(xcanon.ActPick, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), true
 		})
+	case "done":
+		c.loneDone(d)
 	case "activate":
 		if !c.shapeWindow(d) {
 			c.unencodable("choose decision of kind %q", kind)
@@ -186,6 +193,21 @@ func (c *canonGame) choosing(d *decision.Decision) {
 			c.unencodable("choose decision of kind %q", kind)
 		}
 	}
+}
+
+// loneDone answers the mana window of an elected ward or "unless" cost
+// (CR 702.21a, 118.12) once it offers only Done: gorge lists sources only
+// while the pool cannot pay the cost, so Done is then the paying player's one
+// action, and it pays from the pool. gaussian pays the elected cost with no
+// further decision, so this one-option ask is elided (grain rule 3) and posed
+// to nobody, as a kicker and the sacrifice-or-pay way are. Any other ask led
+// by Done has no canonical form.
+func (c *canonGame) loneDone(d *decision.Decision) {
+	if len(d.Options) != 1 || (d.ResumeKind != "ward_mana" && d.ResumeKind != "unless_mana") {
+		c.unencodable("choose decision of kind %q", "done")
+		return
+	}
+	c.choose(d, 0)
 }
 
 // giftPromise poses CR 702.174a's gift promise as a spell is cast: DECLINE for

@@ -390,6 +390,34 @@ func TestChooseUnlessIsPayOrDecline(t *testing.T) {
 	}
 }
 
+// TestElectedWardWindowWithOnlyDoneIsAnswered feeds the mana window of an
+// elected ward cost once the pool pays it (CR 702.21a, 118.12): only Done is
+// offered, and the adapter answers it unposed instead of stopping. The test
+// engine has no pending ask, so it refuses the answer; the refusal is the
+// proof the adapter submitted one. Any other lone Done ask still stops.
+func TestElectedWardWindowWithOnlyDoneIsAnswered(t *testing.T) {
+	for _, resume := range []string{"ward_mana", "unless_mana", "other"} {
+		c, buf := newTestCanonGame(1)
+		d := &decision.Decision{
+			Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, ResumeKind: resume,
+			Options: []decision.Option{{Index: 0, Kind: "done", Label: "Done"}},
+		}
+		c.choosing(d)
+		_ = c.sink.w.Flush()
+		if decs := parseCanonDecisionsWithOpts(t, buf.String()); len(decs) != 0 {
+			t.Fatalf("%s: posed %d canonical decisions, want 0", resume, len(decs))
+		}
+		detail := strings.Join(c.st.StopDetails, "; ")
+		unenc := strings.Contains(detail, `choose decision of kind "done"`)
+		if want := resume == "other"; unenc != want {
+			t.Fatalf("%s: stops %q, want the done stop %v", resume, detail, want)
+		}
+		if resume != "other" && !strings.Contains(detail, "gorge refused the choose answer") {
+			t.Fatalf("%s: stops %q, want the submitted answer", resume, detail)
+		}
+	}
+}
+
 // TestChooseGiftPromiseIsDeclineAndOneTargetPerOpponent feeds CR 702.174a's
 // gift promise as it is cast: a decline and one promise per opponent. The
 // contract poses DECLINE and one TARGET of the opponent's seat, the same list
