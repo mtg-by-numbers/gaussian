@@ -24,7 +24,7 @@ fn any_shield<G: gx_view::derive::Source + ?Sized>(g: &G) -> bool {
 
 pub(super) fn cand_of<G: EmitStore>(g: &mut G, f: FrameRef) -> Bits {
     let r = g.regions();
-    let o = Off::at(r.slots.len());
+    let o = Off::at(G::SLOTS);
     let at = f.at as usize + o.cand();
     r.frames
         .get(at..at + o.sets)

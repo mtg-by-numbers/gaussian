@@ -15,7 +15,7 @@ mod observe;
 use crate::dsl::{self, Action, Arg, Seat, Verb};
 use crate::run::engine::{GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
 use crate::run::{CoreEngine, Engine, Refusal as RunRefusal};
-use gx_oracle::vizier::case::{self, Case, Zone};
+use gx_oracle::vizier::case::{self, Act, Case, Zone};
 use gx_oracle::vizier::{Code, Refusal};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -36,8 +36,12 @@ pub fn capabilities() -> String {
 pub fn run(src: &str) -> Result<String, Refusal> {
     let case = case::read(src)?;
     let mut d = Driver::new(&case)?;
-    for a in &case.actions {
-        d.act(a)?;
+    for (i, a) in case.actions.iter().enumerate() {
+        if *a == Act::AssertReplay {
+            d.assert_replay(i)?;
+        } else {
+            d.act(a)?;
+        }
     }
     d.observe()
 }

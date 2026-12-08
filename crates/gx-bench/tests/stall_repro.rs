@@ -44,6 +44,8 @@ gx_alloc::install!();
 
 #[path = "stall_repro/blob.rs"]
 mod blob;
+#[path = "stall_repro/cut.rs"]
+mod cut;
 #[path = "stall_repro/loops.rs"]
 mod loops;
 #[path = "../examples/play/mod.rs"]
@@ -378,7 +380,8 @@ impl Report {
 struct Cut {
     blob: Vec<u8>,
     decision: (u8, u8, u16),
-    index: u16,
+    /// Its index, or why it has none ([`cut::cut_of`]).
+    index: Result<u16, String>,
 }
 
 /// Replays `c`, measuring every pool at each decision; with `cut`, also
@@ -405,11 +408,11 @@ fn replay(cards: &CardPool, lists: &[List], c: &Case, cut: Option<u64>) -> (Repo
         }
         let o = w.play_j::<Full>(&d);
         if at_cut {
-            let index = posed.0[..posed.1].iter().position(|&x| x == w.stats.chosen);
-            let index = index.expect("the answer is listed") as u16;
+            let decision = (d.seat, d.kind as u8, d.count);
+            let index = cut::cut_of(&posed.0[..posed.1], w.stats.chosen);
             kept = Some(Cut {
                 blob,
-                decision: (d.seat, d.kind as u8, d.count),
+                decision,
                 index,
             });
         }
@@ -663,11 +666,15 @@ fn the_sweeps_seeds_replay() {
         }
         if record {
             if let Some(k) = kept {
+                if let Err(u) = &k.index {
+                    println!("expect: {name}: {u} (no blob written)");
+                    continue;
+                }
                 let ids = blob::card_ids(&prep.pool, &four);
                 let file = blob::write(&blob::Repro {
                     ir: gx_front::ir::IR_VERSION,
                     decision: k.decision,
-                    index: k.index,
+                    index: k.index.unwrap_or(0),
                     ids,
                     blob: k.blob,
                 });

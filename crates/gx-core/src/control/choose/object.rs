@@ -249,9 +249,12 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         return Err(StepError::Unbuilt(kind));
     }
     // A mixed choice (`CHOOSE_OBJS`) keeps its permanents in set register 0
-    // and delivers its seats as a mask into `reg`.
+    // and delivers its seats as a mask into `reg`; a seats-only mixed choice
+    // (`CHOOSE_SEAT`) skips set register 0 and delivers only the seat mask.
     if super::mixed::is(cx.g, at) {
-        crate::control::resolve::put_set(cx, dest, super::mixed::SET_REG, Some(at + SET))?;
+        if !super::mixed::is_seats_only(cx.g, at) {
+            crate::control::resolve::put_set(cx, dest, super::mixed::SET_REG, Some(at + SET))?;
+        }
         return super::mixed::deliver_seats(cx, at, dest, reg);
     }
     crate::control::resolve::put_set(cx, dest, reg, Some(at + SET))

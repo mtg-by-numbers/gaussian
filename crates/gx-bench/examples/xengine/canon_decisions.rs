@@ -26,6 +26,7 @@ use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d09_sba::SbaFrame;
+use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 use gx_view::ce::part::Program;
@@ -438,11 +439,27 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
+    fn live_seat_pick(&mut self, n: u32) -> Option<u8> {
+        let s = u8::try_from(n).ok()?;
+        if usize::from(s) >= self.seats {
+            return None;
+        }
+        let left = EmitStore::regions(self.g).header.seat_fields[offset_of!(SeatHeader, left)];
+        (left & (1 << s) == 0).then_some(s)
+    }
+
     fn encode_picks(&mut self, codes: &[u32], base: u32) -> Option<()> {
         self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
             let code = match decode(c) {
                 Action::Done => pack(act::DONE, 0, 0, 0, 0),
+                Action::Choose { n } if n < base => {
+                    let Some(s) = self.live_seat_pick(n) else {
+                        self.stop_with(ExceptionClass::Unencodable, "pick slot out of range");
+                        return None;
+                    };
+                    pack(act::PICK, seat_ref(s), 0, 0, 0)
+                }
                 Action::Choose { n } => {
                     let Some(sl) = n.checked_sub(base).and_then(|v| u16::try_from(v).ok()) else {
                         self.stop_with(ExceptionClass::Unencodable, "pick slot out of range");
