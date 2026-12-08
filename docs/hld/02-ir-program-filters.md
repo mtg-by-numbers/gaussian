@@ -1347,7 +1347,10 @@ appear elsewhere and mean a catalogue op.
 
 **`ADD_EFFECT` operands (built, w7-effect).** `effect` is an immediate: bits 0
 to 7 the first part in the running routine's part list, bits 8 to 11 a set
-register plus one (0: the scope is the `obj` operand). `index` is a `ce::dur`
+register plus one (0: the scope is the `obj` operand), bit 12 a live scope
+(`LIVE_SCOPE`: no locked set and no object, the record's scope is none and its
+part's filter, the five tests of `ce::part::Filter`, is read at each walk; a
+rules-only effect over a live set, 611.2c). `index` is a `ce::dur`
 code. The op emits one `CeAdd`; the control change follows from layer 2
 ([06 "Records from a resolution"](06-layers.md#records-from-a-resolution)).
 `SET_FILTER` is still planned: a routine fills the set with `FOR_EACH_OBJ` and

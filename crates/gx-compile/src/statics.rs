@@ -418,7 +418,7 @@ fn blocker_rules_only(s: &StaticAbility) -> bool {
 /// The scope of a static on the battlefield (CR 611.3a). `rules_only` says
 /// every change is a rules-layer part, which may narrow by a power or
 /// toughness compare ([`program_scope`]).
-fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scope, Refusal> {
+pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scope, Refusal> {
     Ok(match s {
         IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => Scope {
             self_only: true,

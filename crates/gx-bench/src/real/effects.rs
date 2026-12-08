@@ -5,15 +5,16 @@
 //! A record names the routine that made it: the spell's (the card id), an
 //! activated ability's (`ABILITIES + card * 8 + i`) or a triggered
 //! ability's (`TRIGGERS + card * 8 + i`); its part index is the effect's
-//! slot in that routine's `gx_compile::effects::Table`. Every part is
-//! scoped by its record (a locked object or set, CR 611.2c), so the
-//! filter is the source's and never read. Nothing here runs per event:
+//! slot in that routine's `gx_compile::effects::Table`. A part is scoped by
+//! its record (a locked object or set, CR 611.2c), so its filter is the
+//! source's and never read; a live part (a rules-only effect over a set read
+//! at each walk) carries its scope's five tests. Nothing here runs per event:
 //! the walk asks for a record's parts when `ce` is rebuilt.
 
 use gx_compile::effects::{EffectPart, Rows, Table};
 use gx_compile::layout::Row;
-use gx_compile::statics::Op as COp;
-use gx_view::ce::part::{Filter, Op, Part, layer, linked};
+use gx_compile::statics::{Op as COp, Rel as CRel, Scope};
+use gx_view::ce::part::{Filter, Op, Part, Rel, layer, linked};
 
 use super::{ABILITIES, TRIGGERS, statics::BASE};
 
@@ -85,7 +86,7 @@ fn part_of(e: EffectPart, routine: u16) -> Part {
         t,
         from_regs: e.from_regs,
         cda: false,
-        filter: Filter::SELF,
+        filter: e.live.map_or(Filter::SELF, filter),
     }
 }
 
@@ -123,5 +124,21 @@ fn card_of(routine: u16) -> u16 {
         (routine - TRIGGERS) / 8
     } else {
         routine.saturating_sub(ABILITIES) / 8
+    }
+}
+
+/// The five tests of a live effect's scope (CR 611.2c): the layer walk reads
+/// them at each refresh, as for a static's part.
+fn filter(s: Scope) -> Filter {
+    Filter {
+        self_only: s.self_only,
+        types_any: s.types_any,
+        ctl: match s.ctl {
+            CRel::Any => Rel::Any,
+            CRel::You => Rel::You,
+            CRel::Opponent => Rel::Opponent,
+        },
+        other: s.other,
+        attached: s.attached,
     }
 }

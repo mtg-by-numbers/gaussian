@@ -255,6 +255,16 @@ before each state-based check, so the second ends at once. A full record
 table or locked-set pool is a counted staging stall. Cost: only routines that
 hold the op pay; one record is one `CeAdd` and the set is copied once.
 
+A rules-only effect over a live set (`Recipient::Live`, `ADD_EFFECT` with the
+`LIVE_SCOPE` bit; 611.2c) makes an unlocked record instead: `scope` none, the
+`locked` flag clear, no set copied, and the part carries the five tests of
+`Part::filter` (its scope's types and controller relation, read from the
+effect's controller). The walk tests each object against them at every refresh
+until the end of the turn, as for a static, so an object that starts to match
+later is reached and one that stops is not. A set that needs a program filter
+beside the five tests ("creatures without flying") is not built:
+`gx-compile::effects::live` refuses it by name.
+
 ### Algorithms
 
 **Built-in control part (`EXCHANGE_CONTROL`, CR 701.12b).** `EXCHANGE_CONTROL`

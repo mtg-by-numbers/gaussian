@@ -5,7 +5,8 @@
 //! end (`Duration::Indefinite`, CR 611.2a-b) whose
 //! evaluation is a snapshot (its set is fixed when it is made, CR 611.2c),
 //! or live on exactly one designated object (the source or one target: both
-//! readings name that object, so it lowers as the snapshot), made by the
+//! readings name that object, so it lowers as the snapshot) or, when it only
+//! changes the rules, on a battlefield set read live (`Recipient::Live`), made by the
 //! ability's source, on objects: one target, the source, or an object set.
 //! Its changes are power and toughness by fixed numbers or X (layer 7c,
 //! CR 613.4c, 611.2d), grants of the keywords `gx-ir` has (layer 6,
@@ -213,7 +214,40 @@ pub(crate) fn evaluation(a: &Value) -> Result<(), Refusal> {
     match e.str() {
         Some("Snapshot") => Ok(()),
         Some("LiveObjects") if live_designated(a.get("affected").unwrap_or(&Value::Null)) => Ok(()),
+        Some("LiveObjects") if live_rules(a) => Ok(()),
         _ => Err(format!("EffectEvaluation::{}", tag(e))),
+    }
+}
+
+/// Whether `a` is a live evaluation over a battlefield set whose every change
+/// only changes the rules ("creatures your opponents control attack this turn
+/// if able"). CR 611.2c locks the affected set of an effect that changes
+/// characteristics, abilities or control; a rules-only one applies to whatever
+/// matches when it is checked, so it is not lowered as a snapshot
+/// ([`Recipient::Live`]). A live set with any other change refuses.
+fn live_rules(a: &Value) -> bool {
+    let Some([(k, objs)]) = a.get("affected").unwrap_or(&Value::Null).obj() else {
+        return false;
+    };
+    let rules_only = a
+        .get("changes")
+        .and_then(Value::arr)
+        .is_some_and(|cs| !cs.is_empty() && cs.iter().all(|c| kind(c) == Some("Rule")));
+    k == "Objects" && kind(objs) == Some("Zone") && rules_only
+}
+
+/// `on` read under the effect's evaluation: a rules-only live set is
+/// [`Recipient::Live`], every other recipient is as [`on`] gives.
+fn read_as(a: &Value, on: Recipient) -> Recipient {
+    match on {
+        Recipient::Objects(s)
+            if a.get("evaluation").and_then(Value::str) == Some("LiveObjects")
+                && !live_designated(a.get("affected").unwrap_or(&Value::Null))
+                && live_rules(a) =>
+        {
+            Recipient::Live(s)
+        }
+        on => on,
     }
 }
 
@@ -263,7 +297,7 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
             Effect::Continuous(Continuous {
                 duration,
                 changes: changes.clone(),
-                on: recipient(s),
+                on: read_as(a, recipient(s)),
             })
         })
         .collect())
@@ -272,7 +306,7 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// The arguments of one `CreateContinuousEffect`.
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let duration = check_effect(a)?;
-    let on = on(a.get("affected").unwrap_or(&Value::Null))?;
+    let on = read_as(a, on(a.get("affected").unwrap_or(&Value::Null))?);
     let changes = a
         .get("changes")
         .and_then(Value::arr)

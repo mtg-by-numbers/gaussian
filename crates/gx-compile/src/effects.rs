@@ -30,6 +30,8 @@
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+mod live;
+
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::granted::Granted;
 use crate::layout::granted_bits;
@@ -37,7 +39,7 @@ use crate::routine::{
     Compiled, Text, amount as routine_amount, emit_guards, emit_skips, eval_guards,
     event_group_filter_ref, filter_ref_regs, patch_skips, set_filter, set_filter_seats,
 };
-use crate::statics::Op;
+use crate::statics::{Op, Scope};
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
@@ -62,6 +64,9 @@ pub const END_OF_TURN: u16 = 1;
 pub const INDEFINITE: u16 = 0;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
+/// `ADD_EFFECT`'s `a` bit: no locked scope; the part's filter is read at each
+/// walk (`gx_core::exec::effect`, CR 611.2c).
+pub const LIVE_SCOPE: u16 = 1 << 12;
 /// `CAST`'s `b` bit: cast without paying its mana cost
 /// (`gx_core::exec::cast_flag::FREE`, CR 118.9).
 pub const CAST_FREE: u16 = 1;
@@ -83,6 +88,10 @@ pub struct EffectPart {
     pub op: Op,
     /// Its numbers are read from the registers (CR 611.2d).
     pub from_regs: bool,
+    /// The part's scope when its effect is read live, as the layer walk
+    /// tests it each refresh (CR 611.2c, [`live`]); `None`: the record's
+    /// locked scope.
+    pub live: Option<Scope>,
 }
 
 /// One routine's effects: effect `k`'s parts are part indices `k * 8 + i`.
@@ -97,6 +106,17 @@ pub struct Rows {
     pub abilities: Vec<Table>,
     /// Each triggered ability's, in order.
     pub triggers: Vec<Table>,
+}
+
+impl EffectPart {
+    /// A part of a locked effect.
+    pub const fn new(op: Op, from_regs: bool) -> Self {
+        Self {
+            op,
+            from_regs,
+            live: None,
+        }
+    }
 }
 
 impl Rows {
@@ -197,50 +217,44 @@ fn parts(
                 Change::Pump {
                     power: Amount::Fixed(p),
                     toughness: Amount::Fixed(t),
-                } => EffectPart {
-                    op: Op::ModPt { p, t },
-                    from_regs: false,
-                },
+                } => EffectPart::new(Op::ModPt { p, t }, false),
                 Change::Pump { .. } | Change::PumpExpr { .. } => {
                     let (p, t) = regs.ok_or("engine:effect two X pumps")?;
-                    EffectPart {
-                        op: Op::ModPt {
+                    EffectPart::new(
+                        Op::ModPt {
                             p: i16::from(p),
                             t: i16::from(t),
                         },
-                        from_regs: true,
-                    }
+                        true,
+                    )
                 }
                 Change::GrantKeyword(k) => granted_keyword(k, st)?,
-                Change::Control => EffectPart {
-                    op: Op::Control,
-                    from_regs: false,
-                },
+                Change::Control => EffectPart::new(Op::Control, false),
                 // Layer 7c: each affected object gets +X/+Y, X and Y its power
                 // and toughness as the effect begins (CR 701.10b, 611.2c), read
                 // into the registers by `line` for each object.
                 Change::Double => {
                     let (p, t) = regs.ok_or("engine:effect two X pumps")?;
-                    EffectPart {
-                        op: Op::ModPt {
+                    EffectPart::new(
+                        Op::ModPt {
                             p: i16::from(p),
                             t: i16::from(t),
                         },
-                        from_regs: true,
-                    }
+                        true,
+                    )
                 }
                 // A combat tax is a check of a face's statics, not a layer
                 // part: an effect that made one has no home (`crate::combat`).
-                Change::Rule(ref x) => EffectPart {
-                    op: crate::rule::op(x).ok_or_else(|| {
+                Change::Rule(ref x) => EffectPart::new(
+                    crate::rule::op(x).ok_or_else(|| {
                         if crate::player_rule::is_seat_rule(x) {
                             "engine:player rule effect"
                         } else {
                             "engine:combat tax effect"
                         }
                     })?,
-                    from_regs: false,
-                },
+                    false,
+                ),
                 // A flash grant's subject is a seat: an effect's recipient is
                 // an object, so the change has no home (CR 601.3e). A player
                 // prohibition of the game's end is a seat's rule too
@@ -265,10 +279,7 @@ fn parts(
                     return Err("engine:add types from linked not built".to_owned());
                 }
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
-                Change::CopyOf(o) => EffectPart {
-                    op: crate::layout::copy::copy_of(o)?,
-                    from_regs: true,
-                },
+                Change::CopyOf(o) => EffectPart::new(crate::layout::copy::copy_of(o)?, true),
                 // M1P-0b (seam M1P): the permit, mana and small lanes build these.
                 Change::PlayFromTop { .. }
                 | Change::PlayFromTopGrant { .. }
@@ -278,10 +289,10 @@ fn parts(
                 }
                 Change::RetainMana(_) => return crate::routine::m1p::mana::not_built(),
                 Change::NoLifeGain => return crate::routine::m1p::small::not_built(),
-                Change::Cda(ref x) => EffectPart {
-                    op: crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
-                    from_regs: false,
-                },
+                Change::Cda(ref x) => EffectPart::new(
+                    crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
+                    false,
+                ),
             })
         })
         .collect::<Result<_, Refusal>>()?;
@@ -303,10 +314,12 @@ fn grant_part(
     more.extend(ops.map(|op| EffectPart {
         op,
         from_regs: false,
+        live: None,
     }));
     Ok(EffectPart {
         op,
         from_regs: false,
+        live: None,
     })
 }
 
@@ -330,10 +343,10 @@ fn granted_keyword(k: Keyword, st: &Subtypes) -> Result<EffectPart, Refusal> {
         Keyword::Toxic(_) => return Err("engine:granted toxic".to_owned()),
         // CR 702.16a, 613.1f: a quality's filter id rides in the part.
         Keyword::ProtectionFrom(ref q) => {
-            return Ok(EffectPart {
-                op: Op::AddKeywords(crate::granted_protection::bits(q, st)?),
-                from_regs: false,
-            });
+            return Ok(EffectPart::new(
+                Op::AddKeywords(crate::granted_protection::bits(q, st)?),
+                false,
+            ));
         }
         _ => {}
     }
@@ -341,10 +354,7 @@ fn granted_keyword(k: Keyword, st: &Subtypes) -> Result<EffectPart, Refusal> {
     if m == 0 {
         return Err("engine:keyword bit".to_owned());
     }
-    Ok(EffectPart {
-        op: Op::AddKeywords(m),
-        from_regs: false,
-    })
+    Ok(EffectPart::new(Op::AddKeywords(m), false))
 }
 
 #[derive(PartialEq, Eq)]
@@ -467,7 +477,7 @@ pub(crate) fn table_with(
                 return Err("engine:effect two X pumps".into());
             }
             let regs = (doubles || x_pump(x)?.is_some()).then_some(X_REGS);
-            t.push(parts(x, regs, st, granted)?);
+            t.push(live::scope(x, st, parts(x, regs, st, granted)?)?);
         }
         // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype
         // (`routine::seam::amass`'s `ADD_EFFECT`).
@@ -482,18 +492,12 @@ pub(crate) fn table_with(
                 body: d.body.clone(),
             };
             let k = crate::layout::granted::compile(&a, st, granted)?;
-            t.push(vec![EffectPart {
-                op: Op::GrantTrigger(k),
-                from_regs: false,
-            }]);
+            t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
         // CR 603.12: a reflexive trigger's row, put by `REFLEX` alone.
         if let Effect::Reflexive { body, .. } = e {
             let k = crate::routine::reflexive::row(body, st, granted)?;
-            t.push(vec![EffectPart {
-                op: Op::GrantTrigger(k),
-                from_regs: false,
-            }]);
+            t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
     }
     Ok(t)
@@ -700,6 +704,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             let a = part as u16 | SET_SCOPE;
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
+        Recipient::Live(_) => live::line(part, dur, t),
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
         Recipient::AttackedBy(_) => crate::routine::m1z_10::attacked_by()?,
     }

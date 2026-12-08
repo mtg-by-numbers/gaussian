@@ -28,10 +28,17 @@ group! {
     /// marker on the new stack object, so the rest of that effect cannot
     /// find it on the stack (CR 400.7g broken).
     CastPermissionDroppedOnStack,
+    /// A rules-only effect over a live set is locked as it is made, so a
+    /// creature that enters later is outside it (CR 611.2c broken; engine
+    /// point).
+    LiveEffectLocked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::StaticWaitsForStack, "static-waits-for-stack")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::StaticWaitsForStack, "static-waits-for-stack"),
+    (M::LiveEffectLocked, "live-effect-locked"),
+];
 
 /// This group declares no rule-wide row: each wrong engine is scoped.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -64,6 +71,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["400.7g"],
         &["a-granted-cast-permission-follows-the-card-to-the-stack"],
     ),
+    (
+        M::LiveEffectLocked,
+        &["611.1"],
+        &["a-rules-only-effect-reaches-creatures-that-enter-later"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -72,6 +84,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CostChangeRepricesStack, "gx-core::cost"),
     (M::EffectReachesSideboard, "gx-core::exec"),
     (M::CastPermissionDroppedOnStack, "gx-state::event::emit"),
+    (M::LiveEffectLocked, "gx-view::chars::scope"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines: the
@@ -168,7 +181,7 @@ impl Hooks for M {
                     g.write_slot(si, |s| s.cast_as = 0);
                 }
             }
-            M::StaticWaitsForStack => {}
+            M::StaticWaitsForStack | M::LiveEffectLocked => {}
         }
         Ok(())
     }

@@ -43,7 +43,10 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             Effect::Damage { to, .. } | Effect::DamageFrom { to, .. } => match to {
                 Recipient::Target(i) if names_player(*i, targets) => *player_arms += 1,
                 Recipient::Players(p) => classify_player_set(p, multi, player_arms),
-                Recipient::Target(_) | Recipient::Objects(_) | Recipient::AttackedBy(_) => {}
+                Recipient::Target(_)
+                | Recipient::Objects(_)
+                | Recipient::Live(_)
+                | Recipient::AttackedBy(_) => {}
             },
             Effect::GainLife(p, _)
             | Effect::LoseLife(p, _)
