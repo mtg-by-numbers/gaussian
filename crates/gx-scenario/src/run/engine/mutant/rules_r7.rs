@@ -86,7 +86,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttachedFollowsHostControl,
         &["303.4e"],
-        &["an-aura-keeps-its-controller-when-its-host-is-stolen"],
+        &[
+            "an-aura-keeps-its-controller-when-its-host-is-stolen",
+            "an-auras-ability-is-activated-by-the-aura-controller-not-the-hosts",
+        ],
     ),
     (
         M::MultiplayerByLiveSeats,
