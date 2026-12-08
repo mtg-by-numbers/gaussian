@@ -4,7 +4,7 @@
 gx_alloc::install!();
 
 use gx_oracle::vizier::Code;
-use gx_oracle::vizier::case::{Act, Target, Zone, read};
+use gx_oracle::vizier::case::{Act, PickList, Target, Zone, read};
 
 const ID1: &str = "00000000-0000-4000-8000-000000000001";
 const ID2: &str = "00000000-0000-4000-8000-000000000002";
@@ -108,10 +108,62 @@ fn choices_combat_and_activations_read() {
     assert!(matches!(&c.actions[3], Act::Block { pairs, hold: true, .. } if pairs.len() == 1));
     assert_eq!(
         c.actions[4],
-        Act::Choose {
+        Act::ChooseMany {
             by: 0,
-            value: Target::Object("a".into())
+            picks: PickList::Targets(vec![Target::Object("a".into())]),
         }
+    );
+}
+
+#[test]
+fn list_answers_read_empty_targets_and_ordinals() {
+    let c = read(&case(
+        "",
+        "A choose for $x choice 0 = [];\n\
+         A choose for $x choice 0 = [$a, $b];\n\
+         A choose for $x choice 0 = [$a, B];\n\
+         A choose for $x choice 0 = [1, 3];",
+    ))
+    .expect("reads");
+    assert_eq!(
+        c.actions,
+        [
+            Act::ChooseMany {
+                by: 0,
+                picks: PickList::Targets(vec![]),
+            },
+            Act::ChooseMany {
+                by: 0,
+                picks: PickList::Targets(vec![
+                    Target::Object("a".into()),
+                    Target::Object("b".into()),
+                ]),
+            },
+            Act::ChooseMany {
+                by: 0,
+                picks: PickList::Targets(vec![Target::Object("a".into()), Target::Player(1)]),
+            },
+            Act::ChooseMany {
+                by: 0,
+                picks: PickList::Ordinals(vec![1, 3]),
+            },
+        ]
+    );
+    assert_eq!(
+        refused("", "A choose for $x choice 0 = [$a, 1];"),
+        (Code::Unsupported, "action:choose-value")
+    );
+    assert_eq!(
+        refused("", "A choose for $x choice 0 = [\"text\"];"),
+        (Code::Unsupported, "action:choose-value")
+    );
+    assert_eq!(
+        refused("", "A choose for $x choice 0 = [0];").0,
+        Code::Invalid
+    );
+    assert_eq!(
+        refused("", "A choose for $x choice 0 = [-1];").0,
+        Code::Invalid
     );
 }
 

@@ -1,7 +1,7 @@
 //! `gx-oracle::vizier::case::act`: the fixture actions gaussian drives
 //! ([docs/compliance.md](../../../../../docs/compliance.md#driving)).
 
-use super::{Act, Card, Reader, Zone, check_uuid, uns};
+use super::{Act, Card, PickList, Reader, Zone, check_uuid, uns};
 use crate::vizier::Refusal;
 use crate::vizier::text::{Stmt, Tok, items, statements};
 
@@ -84,7 +84,7 @@ impl Reader<'_> {
                 _ => return Err(uns("action:block-form", s)),
             },
             Some("choose") => match rest {
-                // `choose for $anchor choice N = VALUE`: one object or player.
+                // `choose for $anchor choice N = VALUE`: one value or a pick list.
                 [
                     Tok::Word(f),
                     Tok::Alias(_),
@@ -93,9 +93,9 @@ impl Reader<'_> {
                     Tok::Sym("="),
                     v,
                 ] if f == "for" && c == "choice" => match v {
-                    Tok::Group('[', l) if l.len() == 1 => Act::Choose {
+                    Tok::Group('[', l) => Act::ChooseMany {
                         by,
-                        value: self.target(l)?,
+                        picks: self.choose_list(l, s)?,
                     },
                     Tok::Int(n) => Act::ChooseNumber { by, n: *n },
                     v => match (self.target(std::slice::from_ref(v)), v) {
@@ -119,6 +119,31 @@ impl Reader<'_> {
         };
         self.case.actions.push(act);
         Ok(())
+    }
+
+    /// `[]`, `[$a, $b]` (objects or players) or `[1, 3]` (one-based ordinals).
+    fn choose_list(&self, l: &[Tok], s: &Stmt) -> Result<PickList, Refusal> {
+        let entries = items(l);
+        if entries.is_empty() {
+            return Ok(PickList::Targets(Vec::new()));
+        }
+        if entries.iter().all(|it| matches!(it, [Tok::Int(_)])) {
+            let mut ordinals = Vec::with_capacity(entries.len());
+            for it in entries {
+                if let [Tok::Int(n)] = it {
+                    if *n < 1 {
+                        return Err(Refusal::invalid(format!("choose ordinal {n}")));
+                    }
+                    ordinals.push(small(*n, "ordinal")?);
+                }
+            }
+            return Ok(PickList::Ordinals(ordinals));
+        }
+        let mut targets = Vec::with_capacity(entries.len());
+        for it in entries {
+            targets.push(self.target(it).map_err(|_| uns("action:choose-value", s))?);
+        }
+        Ok(PickList::Targets(targets))
     }
 
     fn cast(&mut self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {

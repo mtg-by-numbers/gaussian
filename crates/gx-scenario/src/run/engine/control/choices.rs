@@ -2,11 +2,25 @@
 //! card names) and the bare-`DISCARD` hand choice, split from
 //! [`super`] (docs/hld/16-scenarios.md, 04).
 
+use super::super::verbs::{Answer, Kind};
 use super::super::{Counts, Game, Layout, ScenarioTape, refused};
+use crate::dsl::{Action, Arg};
 use crate::run::Refusal;
 use gx_core::control::{self as ctl, Ctx, FrameKind, StepError};
-use gx_core::legal::{class, code};
+use gx_core::legal::operand::OBJECT_BASE;
+use gx_core::legal::{self, class, class_of, code};
 use gx_state::journal::Full;
+use gx_state::store::d04_control_stack::FrameChoose;
+
+/// Whether a `Verb::Choose` action uses a pick-list form: `choose list ...`,
+/// `choose ordinals ...`, or a multi-handle/seat list `choose @h1 @h2 ...`.
+pub(super) fn is_choose_list(args: &[Arg]) -> bool {
+    match args {
+        [Arg::Word(w), ..] if w == "list" || w == "ordinals" => true,
+        a if a.len() >= 2 && a.iter().all(|x| matches!(x, Arg::Handle(_) | Arg::Seat(_))) => true,
+        _ => false,
+    }
+}
 
 impl<G: Layout> Game<G> {
     /// The pending decision when it is a `Choose` frame of an entry-choice
@@ -157,5 +171,201 @@ impl<G: Layout> Game<G> {
             };
             ctl::choose::push(&mut cx, &spec).map(|_| ())
         })
+    }
+
+    /// All legal action codes of the pending decision `dec`, in canonical order.
+    fn legal_codes(&mut self, dec: &ctl::Decision) -> Result<Vec<u32>, Refusal> {
+        if let Some(codes) = self.posed(dec) {
+            return Ok(codes.to_vec());
+        }
+        let n = usize::from(dec.count);
+        let mut out = vec![0u32; n];
+        let mut len = 0usize;
+        self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
+            for i in 0..u32::from(dec.count) {
+                if let Some(c) = legal::nth(&mut cx, posing, dec.kind, i)
+                    && let Some(dst) = out.get_mut(len)
+                {
+                    *dst = c;
+                    len += 1;
+                }
+            }
+            Ok(())
+        })?;
+        out.truncate(len);
+        Ok(out)
+    }
+
+    /// The `CHOOSE` code for the candidate of a pending `Replace` frame whose
+    /// source is `slot` (CR 616.1).
+    fn replacement_code(&mut self, dec: &ctl::Decision, slot: usize) -> Result<u32, Refusal> {
+        let entry = self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
+            super::entry_of_source(&mut cx, posing, slot)
+        })?;
+        entry
+            .map(|i| code(class::CHOOSE, i as u32))
+            .ok_or_else(|| refused("replacement source is not offered"))
+    }
+
+    /// `(min, max, picked)` when `dec`'s posing frame is `FrameKind::Choose`.
+    fn choose_frame_bounds(&mut self, dec: &ctl::Decision) -> Option<(u8, u8, u8)> {
+        let r = self.g.regions();
+        let f = ctl::frame_at(r.frames, r.control.used, dec.frame)?;
+        if f.kind != FrameKind::Choose {
+            return None;
+        }
+        let at = usize::from(f.at);
+        let byte = |off: usize| r.frames.get(at + off).copied().unwrap_or(0);
+        Some((
+            byte(core::mem::offset_of!(FrameChoose, min)),
+            byte(core::mem::offset_of!(FrameChoose, max)),
+            byte(core::mem::offset_of!(FrameChoose, picked)),
+        ))
+    }
+
+    /// Resolves one item of a pick list (ordinal or target) to its `CHOOSE` code.
+    fn resolve_list_item(
+        &mut self,
+        dec: &ctl::Decision,
+        offered: &[u32],
+        ordinals: bool,
+        item: &Arg,
+    ) -> Result<u32, Refusal> {
+        if ordinals {
+            let Arg::Int(n) = item else {
+                return Err(refused(format!("choose ordinal {item:?}")));
+            };
+            let idx = usize::try_from(*n)
+                .ok()
+                .and_then(|v| v.checked_sub(1))
+                .ok_or_else(|| refused(format!("choose ordinal {n} out of range")))?;
+            return offered.get(idx).copied().ok_or_else(|| {
+                refused(format!("choose ordinal {n} past {} offered", offered.len()))
+            });
+        }
+        let c = match item {
+            Arg::Seat(s) => code(class::CHOOSE, u32::from(s.0)),
+            Arg::Handle(h) => {
+                let slot = self
+                    .live_slot(h)
+                    .or_else(|| self.follow(h))
+                    .ok_or_else(|| refused(format!("@{h} is gone")))?;
+                match dec.topic {
+                    ctl::Topic::Library => code(class::CHOOSE, slot as u32),
+                    ctl::Topic::Replacement => self.replacement_code(dec, slot)?,
+                    _ => code(class::CHOOSE, OBJECT_BASE + slot as u32),
+                }
+            }
+            other => return Err(refused(format!("choose list item {other:?}"))),
+        };
+        if !offered.contains(&c) {
+            return Err(refused(format!(
+                "choose list item {item:?} is not legal at this decision"
+            )));
+        }
+        Ok(c)
+    }
+
+    /// Resolves one pick-list `Verb::Choose` action into the sequence of
+    /// single-pick answers (and trailing `DONE` when the frame stays open)
+    /// that completes that single decision (CR 608.2d, 700.2). Never answers
+    /// a yes/no or mana decision, and never spills into a second decision.
+    pub(super) fn choose_list_answers(&mut self, a: &Action) -> Result<Vec<Answer>, Refusal> {
+        let (ordinals, items) = match a.args.as_slice() {
+            [Arg::Word(w), rest @ ..] if w == "list" => (false, rest),
+            [Arg::Word(w), rest @ ..] if w == "ordinals" => (true, rest),
+            rest => (false, rest),
+        };
+        let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
+        if dec.answerer != a.seat.0 {
+            return Err(refused(format!(
+                "p{} acts but p{} decides",
+                a.seat.0 + 1,
+                dec.answerer + 1
+            )));
+        }
+        if dec.kind != ctl::DecisionKind::Choose
+            || matches!(dec.topic, ctl::Topic::YesNo | ctl::Topic::Mana)
+        {
+            return Err(refused(format!(
+                "choose list is not legal at this {:?}/{:?} decision",
+                dec.kind, dec.topic
+            )));
+        }
+        let legal = self.legal_codes(&dec)?;
+        let done_legal = legal.contains(&code(class::DONE, 0));
+        let offered: Vec<u32> = legal
+            .into_iter()
+            .filter(|&c| class_of(c) == class::CHOOSE)
+            .collect();
+        if items.is_empty() {
+            return if done_legal {
+                Ok(vec![Answer::done()])
+            } else {
+                Err(refused("empty choose list is not legal at this decision"))
+            };
+        }
+        let need_done =
+            check_list_count(self.choose_frame_bounds(&dec), items.len(), offered.len())?;
+        let mut codes = Vec::with_capacity(items.len());
+        for item in items {
+            let c = self.resolve_list_item(&dec, &offered, ordinals, item)?;
+            if codes.contains(&c) {
+                return Err(refused(format!("duplicate choose list item {item:?}")));
+            }
+            codes.push(c);
+        }
+        let kind = if dec.topic == ctl::Topic::Target {
+            Kind::Target
+        } else {
+            Kind::Verb
+        };
+        let mut out: Vec<Answer> = codes
+            .into_iter()
+            .map(|want| Answer {
+                want,
+                alt: None,
+                kind,
+            })
+            .collect();
+        if need_done {
+            out.push(Answer::done());
+        }
+        Ok(out)
+    }
+}
+
+/// Validates pick count `k` against frame bounds `(min, max, picked)` and
+/// `offered`, returning whether a trailing `DONE` is needed to close the frame.
+fn check_list_count(
+    bounds: Option<(u8, u8, u8)>,
+    k: usize,
+    offered: usize,
+) -> Result<bool, Refusal> {
+    match bounds {
+        Some((min, max, picked)) => {
+            let rem_max = usize::from(max.saturating_sub(picked));
+            let rem_min = usize::from(min.saturating_sub(picked));
+            if k > rem_max {
+                return Err(refused(format!(
+                    "choose list has {k} picks, at most {rem_max} allowed"
+                )));
+            }
+            let need = k < rem_max && k < offered;
+            if need && k < rem_min {
+                return Err(refused(format!(
+                    "choose list has {k} picks, at least {rem_min} required"
+                )));
+            }
+            Ok(need)
+        }
+        None if k > 1 => Err(refused(format!(
+            "choose list of {k} is not legal at this decision"
+        ))),
+        None => Ok(false),
     }
 }

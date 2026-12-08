@@ -45,6 +45,14 @@ pub enum Target {
     Object(String),
 }
 
+/// What a list answer to `choose` names: zero or more objects or players, or
+/// one-based positions in the offered list (CR 608.2d, 700.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickList {
+    Targets(Vec<Target>),
+    Ordinals(Vec<u32>),
+}
+
 /// One fixture action.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
@@ -84,6 +92,12 @@ pub enum Act {
     Choose {
         by: usize,
         value: Target,
+    },
+    /// A list answer (`[]`, `[$a, $b]`, `[1, 3]`): one pick-list choice, never
+    /// a run of yes/no answers (CR 608.2d, 700.2).
+    ChooseMany {
+        by: usize,
+        picks: PickList,
     },
     /// A number answer: an announced value, a count, a number to name.
     ChooseNumber {
