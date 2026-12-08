@@ -17,11 +17,15 @@
 # The merge queue's rules: who may enter, the batch size, what merges
 /.mergify.yml                       @mtg-by-numbers/maintainers
 /tools/gate.sh                      @mtg-by-numbers/maintainers
+# The gate's policy checks and their baselines (owner_ok, benched, lanes, verdict, the ratchet):
+# a pull request must not weaken the check that judges it (tracker A3)
+/tools/ci/                          @mtg-by-numbers/maintainers
+/tools/static/                      @mtg-by-numbers/maintainers
 /crates/gx-bench/src/               @mtg-by-numbers/maintainers
 # The bench baseline the merge gate compares against (tools/bench/regress.py): a pull
 # request never edits a number to pass, so a new baseline, a tolerance, the gated row
 # list or the report/enforce switch changes only with the owner's approval.
 /docs/hld/spec/bench-baseline.json  @mtg-by-numbers/maintainers
 /tools/bench/regress.py             @mtg-by-numbers/maintainers
-/tools/bench/run.py               @mtg-by-numbers/maintainers
-/tools/bench/gate-rows.json        @mtg-by-numbers/maintainers
+/tools/bench/run.py                 @mtg-by-numbers/maintainers
+/tools/bench/gate-rows.json         @mtg-by-numbers/maintainers

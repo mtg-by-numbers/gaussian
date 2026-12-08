@@ -17,10 +17,14 @@ own branch (`bot/pins`, authored by a bot) changing the derived pins and nothing
 buys nothing there: a file that is not a derived pin fails whichever labels it carries). The
 labels are read live, so adding the label and re-running the job passes. Nothing else is exempt.
 
-PROTECTED is the one list, and the union of the four places that name protected paths: the
-"Protected paths" list in AGENTS.md, .github/CODEOWNERS, the list tools/ci/queue.sh reads
-(CODEOWNERS plus .mergify.yml) and the queue condition in .mergify.yml. test_owner_ok.py fails
-when any of them names a path this list lacks; nothing else reads the list.
+PROTECTED is the one list. .github/CODEOWNERS and CONTRIBUTING.md section 4 item 3 name exactly its
+entries, and test_owner_ok.py fails when either names one it lacks or lacks one it names. The other
+places that name protected paths (the list tools/ci/queue.sh reads, CODEOWNERS plus .mergify.yml; the
+queue condition in .mergify.yml; AGENTS.md's "Protected paths") may name fewer, never one it lacks.
+
+The gate's own checks are protected (tools/ci/, tools/static/: tracker A3): the policy scripts that
+judge a pull request (this one, benched.py, lanes.py, verdict.py, the ratchet and its baselines) must
+not change unreviewed in the pull request they judge.
 
 Each failure names every path that needs the sign-off, so the pull request says what to fix.
 
@@ -61,6 +65,8 @@ PROTECTED = (
     ".github/",
     ".mergify.yml",
     "tools/gate.sh",
+    "tools/ci/",
+    "tools/static/",
     "crates/gx-bench/src/",
     "docs/hld/spec/bench-baseline.json",
     "tools/bench/regress.py",
