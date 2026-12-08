@@ -101,24 +101,45 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 const PRIME: u64 = 0x0000_0100_0000_01b3;
 
-/// FNV-1a over little-endian bytes of each word fed.
+/// Fast word-at-a-time multiplicative hash (FNV-1a word mix, finalized with
+/// a splitmix shift-xor for full low-bit avalanche in hash tables).
 struct Fnv(u64);
 
 impl Fnv {
+    #[inline(always)]
     fn w(&mut self, v: u64) {
-        for b in v.to_le_bytes() {
-            self.0 = (self.0 ^ u64::from(b)).wrapping_mul(PRIME);
+        self.0 = (self.0 ^ v).wrapping_mul(PRIME);
+    }
+    #[inline(always)]
+    fn bytes(&mut self, v: &[u8]) {
+        let (chunks, rem) = v.as_chunks::<8>();
+        for c in chunks {
+            self.w(u64::from_le_bytes(*c));
+        }
+        if !rem.is_empty() {
+            let mut buf = [0u8; 8];
+            for (d, &b) in buf.iter_mut().zip(rem) {
+                *d = b;
+            }
+            self.w(u64::from_le_bytes(buf) ^ ((rem.len() as u64) << 56));
         }
     }
-    fn bytes(&mut self, v: &[u8]) {
-        v.iter().for_each(|&b| self.w(u64::from(b)));
+    #[inline(always)]
+    fn finish(mut self) -> u64 {
+        self.0 ^= self.0 >> 32;
+        self.0 = self.0.wrapping_mul(PRIME);
+        self.0 ^ (self.0 >> 32)
     }
 }
 
 /// An object reference as where it is: its zone and place in the zone's
 /// order, never its slot or incarnation; a gone one is one value. A value
 /// with no incarnation (a seat) is itself.
+#[inline(always)]
 fn pos<B: MarkOps>(r: &Regions<'_, B>, v: u32) -> u64 {
+    if v == 0 {
+        return 0;
+    }
     let slot = resolve(r.slots, ObjRef::from_u32(v));
     let at = slot.and_then(|s| {
         let z = r.slots.get(s as usize)?.zone;
@@ -137,10 +158,33 @@ fn pos<B: MarkOps>(r: &Regions<'_, B>, v: u32) -> u64 {
 /// positions, effects by timestamp rank; incarnations and timestamps never.
 /// Each this-turn tally is hashed capped at `clamp` ([`Clamp`]; masked at 0).
 pub fn fingerprint<G: EmitStore>(g: &mut G, clamp: &Clamp) -> u64 {
+    fingerprint_inner::<false, G>(g, clamp, 0, 0)
+}
+
+/// Zero-copy seat-redacted canonical fingerprint for transposition tables:
+/// identical to copying `g`, redacting every slot hidden from `searching`
+/// (`gx_view::seat_view::redact_slots`), zeroing the RNG header, and hashing.
+pub fn fingerprint_redacted<G: EmitStore>(
+    g: &mut G,
+    clamp: &Clamp,
+    searching: u8,
+    n_seats: usize,
+) -> u64 {
+    fingerprint_inner::<true, G>(g, clamp, searching, n_seats)
+}
+
+fn fingerprint_inner<const REDACT: bool, G: EmitStore>(
+    g: &mut G,
+    clamp: &Clamp,
+    searching: u8,
+    n_seats: usize,
+) -> u64 {
     let r = g.regions();
     let mut h = Fnv(0xcbf2_9ce4_8422_2325);
     h.bytes(&r.header.seat_fields);
-    h.bytes(&r.header.rng);
+    if !REDACT {
+        h.bytes(&r.header.rng);
+    }
     for b in [r.header.day_night, r.header.options, r.header.planar_ctl] {
         h.w(u64::from(b));
     }
@@ -164,7 +208,7 @@ pub fn fingerprint<G: EmitStore>(g: &mut G, clamp: &Clamp) -> u64 {
             let Some(s) = r.slots.get(si as usize) else {
                 continue;
             };
-            slot_walk(&r, &mut h, si, s);
+            slot_walk::<REDACT, _>(&r, &mut h, si, s, searching, n_seats);
         }
     }
     ce_walk(&r, &mut h);
@@ -176,7 +220,7 @@ pub fn fingerprint<G: EmitStore>(g: &mut G, clamp: &Clamp) -> u64 {
         h.w(u64::from(f.kind as u8) << 16 | u64::from(f.pc));
         at += f.size;
     }
-    h.0
+    h.finish()
 }
 
 /// Per seat: its record, facts (commander bytes raw) and this-turn tallies.
@@ -208,12 +252,33 @@ fn seats_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, clamp: &Clamp) {
 }
 
 /// One object: identity, status, counters, facts, links and stack words.
-fn slot_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, si: u16, s: &Slot) {
-    h.w(u64::from(s.card) << 24
-        | u64::from(s.face) << 16
+fn slot_walk<const REDACT: bool, B: MarkOps>(
+    r: &Regions<'_, B>,
+    h: &mut Fnv,
+    si: u16,
+    s: &Slot,
+    searching: u8,
+    n_seats: usize,
+) {
+    let hid = REDACT && gx_view::seat_view::hidden(s, searching, n_seats);
+    let card = if hid {
+        gx_view::seat_view::UNKNOWN_CARD
+    } else {
+        s.card
+    };
+    let face = if hid { 0 } else { s.face };
+    let status = if hid {
+        s.status & gx_view::seat_view::PUBLIC_STATUS
+    } else {
+        s.status
+    };
+    let cmdr = if hid { 0 } else { s.cmdr };
+    let base = if hid { 0 } else { s.base };
+    h.w(u64::from(card) << 24
+        | u64::from(face) << 16
         | u64::from(s.zone) << 8
         | u64::from(s.bits_owner));
-    h.w(u64::from(s.status) << 32 | u64::from(s.damage) << 16 | u64::from(s.known));
+    h.w(u64::from(status) << 32 | u64::from(s.damage) << 16 | u64::from(s.known));
     for c in [s.counters_0, s.counters_1, s.counters_2] {
         h.w(u64::from(c));
     }
@@ -232,9 +297,9 @@ fn slot_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, si: u16, s: &Slot) {
     h.w(u64::from(s.cast_x) << 32 | u64::from(s.cast_flags) << 16 | u64::from(s.stack_ability));
     h.w(u64::from(s.cast_as) << 24
         | u64::from(s.down) << 16
-        | u64::from(s.cmdr) << 8
+        | u64::from(cmdr) << 8
         | u64::from(s.ctl_base));
-    h.w(u64::from(s.base) << 16 | u64::from(s.pile));
+    h.w(u64::from(base) << 16 | u64::from(s.pile));
     use gx_state::event::stack_word::run;
     if let Some((f, c)) = run(s.targets_at) {
         for t in r.targets.iter().skip(f).take(c) {

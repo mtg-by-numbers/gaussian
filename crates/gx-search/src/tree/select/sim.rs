@@ -146,7 +146,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let Some(at) = self.advance(o, sim, out, &mut pt) else {
                 return false;
             };
-            if cur != NO_SNAP
+            // Only snapshot revisited internal edges (`replay`): 1-visit leaves
+            // never waste a 220 KB fork copy or burn a PER_WORLD slot.
+            if replay
+                && cur != NO_SNAP
                 && let At::Searched(d) = at
             {
                 cur = self.save_point((cur, e), d, &pt, sim, out);

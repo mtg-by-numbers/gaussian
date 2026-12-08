@@ -566,7 +566,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let Some(tt) = self.tt.as_mut() else {
             return Transposed::Off;
         };
-        let key = tt.key(&self.world.g, sim.searching);
+        let key = tt.key_mut(&mut self.world.g, sim.searching);
         out.tt_probes += 1;
         let Some(h) = tt.find(key) else {
             return Transposed::Miss(key);
