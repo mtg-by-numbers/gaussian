@@ -135,6 +135,27 @@ fn k_err<T>(r: Result<T, ShapeError>) -> Result<T, EvalError> {
     r.map_err(|_| EvalError::Obs)
 }
 
+/// Fixed-width `d_head == 8` weighted sum over `v_obj` into an 8-element `u7`
+/// slice: keeps the 8 `i32` accumulators in registers (single 256-bit SIMD
+/// vector on AVX2) with zero scratch traffic, bit-exact with the generic loop.
+#[inline]
+fn weighted_sum_8(weights: &[i32], v_obj: &[u8], d: usize, off: usize, dst: &mut [u8]) {
+    let mut acc = [0i32; 8];
+    let mut base = off;
+    for &wn in weights {
+        if wn != 0 {
+            let v: &[u8; 8] = v_obj[base..base + 8].try_into().unwrap();
+            for j in 0..8 {
+                acc[j] += wn * i32::from(v[j]);
+            }
+        }
+        base += d;
+    }
+    for (o, &s) in dst.iter_mut().zip(acc.iter()) {
+        *o = ((s + 32_768) >> 16).clamp(0, 127) as u8;
+    }
+}
+
 struct Work<'s> {
     seats_u7: &'s mut [u8],
     s1: Stage1Bufs<'s>,
@@ -344,24 +365,28 @@ impl Attn {
                     &w.scores[..n_obj]
                 };
                 k_err(softmax_q16(sc, c.attn_shift, &mut w.weights[..n_obj]))?;
-                // Row-major i32 accumulation over `v_obj` (contiguous reads,
-                // skips zero-weight objects; `sum(weights) == 65_536` and
-                // `v_obj: u8` so `sum <= 16.7M < 2^24`, bit-exact with i64).
-                let acc_h = &mut w.acc[..d_head];
-                acc_h.fill(0);
-                for n in 0..n_obj {
-                    let wn = w.weights[n];
-                    if wn == 0 {
-                        continue;
-                    }
-                    let v_row = &w.s1.v_obj[n * d + off..n * d + off + d_head];
-                    for (a, &v) in acc_h.iter_mut().zip(v_row) {
-                        *a += wn * i32::from(v);
-                    }
-                }
                 let dst = &mut w.attn_out[ki * d + off..ki * d + off + d_head];
-                for (o, &s) in dst.iter_mut().zip(acc_h.iter()) {
-                    *o = ((s + 32_768) >> 16).clamp(0, 127) as u8;
+                if d_head == 8 {
+                    weighted_sum_8(&w.weights[..n_obj], w.s1.v_obj, d, off, dst);
+                } else {
+                    // Row-major i32 accumulation over `v_obj` (contiguous reads,
+                    // skips zero-weight objects; `sum(weights) == 65_536` and
+                    // `v_obj: u8` so `sum <= 16.7M < 2^24`, bit-exact with i64).
+                    let acc_h = &mut w.acc[..d_head];
+                    acc_h.fill(0);
+                    for n in 0..n_obj {
+                        let wn = w.weights[n];
+                        if wn == 0 {
+                            continue;
+                        }
+                        let v_row = &w.s1.v_obj[n * d + off..n * d + off + d_head];
+                        for (a, &v) in acc_h.iter_mut().zip(v_row) {
+                            *a += wn * i32::from(v);
+                        }
+                    }
+                    for (o, &s) in dst.iter_mut().zip(acc_h.iter()) {
+                        *o = ((s + 32_768) >> 16).clamp(0, 127) as u8;
+                    }
                 }
             }
         }
