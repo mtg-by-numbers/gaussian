@@ -266,12 +266,15 @@ pub struct Config {
     /// Snapshot slots of a search (`tree::select::resume`, S2 layer (c)): a
     /// simulation in a held world resumes from the state an earlier one saved
     /// at the deepest point of its path that world has reached, instead of
-    /// replaying the path from the root. Clamped to `min(node_cache, 64 x
-    /// worlds, tree::MAX_SNAPS)`, and 64 a world. Never changes the tree or
-    /// the choice against the same search without it (with a `Stop` that
-    /// counts simulations, as [`Never`] does); armed only with `world_seeds`
-    /// and `worlds` in `1..=64` (else `Outcome::resume_unarmed`). `0` is off
-    /// (the default). The flat strategy ignores it.
+    /// replaying the path from the root. Clamped to `min(node_cache,
+    /// tree::MAX_SNAPS)`, shared over the held worlds (`node_cache / worlds`
+    /// a world, rounded up); a world at its share replaces its least-visited
+    /// childless snapshot when the new point's edge has more visits. Never
+    /// changes the tree or the choice against the same search without it
+    /// (with a `Stop` that counts simulations, as [`Never`] does); armed only
+    /// with `world_seeds` and `worlds` in `1..=64` (else
+    /// `Outcome::resume_unarmed`). `0` is off (the default). The flat
+    /// strategy ignores it.
     pub node_cache: u16,
     /// Root visit-sampling temperature in Q16 (`0` = greedy argmax, default).
     /// When positive, bypasses `stop_early` and samples the chosen root edge

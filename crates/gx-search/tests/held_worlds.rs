@@ -14,6 +14,7 @@
 //! - the control: world seeds change play at held worlds;
 //! - resume without world seeds or held worlds is refused (`resume_unarmed`)
 //!   and plays as without it;
+//! - a pool smaller than the search replaces snapshots and stays exact;
 //! - the pool allocates only when a search starts, inside `search.fork`.
 //!
 //! Every test takes [`GATE`] for reading; the allocation test takes it for
@@ -271,6 +272,54 @@ fn resume_is_exact_under_a_walk_with_memory_and_draws() {
         }
     }
     assert!(resumed > 0, "no simulation resumed");
+}
+
+/// A pool smaller than the search replaces its least-visited childless
+/// snapshots (more saves than slots, at one world and shared over three), and
+/// the search stays the same tree as without resume.
+#[test]
+fn a_full_pool_replaces_and_stays_exact() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = fixture() else {
+        return;
+    };
+    let mut off = Searcher::new(fx.program());
+    let mut on = Searcher::new(fx.program());
+    for (worlds, cap) in [(1u32, 4u16), (3, 6)] {
+        let cfg = Config {
+            sims: 96,
+            stop_early: false,
+            ..held(Config::DEFAULT, worlds, cap)
+        };
+        let off_cfg = Config {
+            node_cache: 0,
+            ..cfg
+        };
+        let (mut resumed, mut saved) = (0, 0);
+        for (i, r) in fx.all().enumerate() {
+            let root = Root::new(&r.g, &r.d, fx.program(), r.dec, &r.codes);
+            let cx = SearchCtx { seed: SEED };
+            let a = off.run(&root, &cx, &off_cfg, &mut Never);
+            let b = on.run(&root, &cx, &cfg, &mut Never);
+            assert_eq!(
+                result(&a),
+                result(&b),
+                "worlds {worlds}: root {i}: the outcome"
+            );
+            assert_eq!(
+                tree_rows(&off),
+                tree_rows(&on),
+                "worlds {worlds}: root {i}: the tree"
+            );
+            resumed += b.resumed;
+            saved = saved.max(b.snapshots);
+        }
+        assert!(resumed > 0, "worlds {worlds}: no simulation resumed");
+        assert!(
+            saved > u32::from(cap),
+            "worlds {worlds}: no root saved more than its {cap} slots ({saved})"
+        );
+    }
 }
 
 /// The control for the seed: with held worlds, per-simulation seeds and world

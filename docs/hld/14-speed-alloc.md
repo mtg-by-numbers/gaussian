@@ -251,7 +251,7 @@ The bench budgets below follow this rule:
 | Path | Allocation | Scope id | Pool |
 |---|---|---|---|
 | `step`, `apply`, derive | none: `no_std` without `alloc` | none | none |
-| fork for search | one store + derived block per live fork | `search.fork` | store slab |
+| fork for search | one store + derived block per live fork; resume snapshots (`Config::node_cache`): at most 256 forks a search, shared over the held worlds, a full world replacing its least-visited childless snapshot so the pool follows the search's hot paths instead of the first points reached (#3582) | `search.fork` | store slab |
 | search tree nodes | one node per expansion, amortised over chunks | `search.node` | node slab |
 | `Scratch` | one buffer per thread, at thread start | `exec.scratch` | jemalloc default arena |
 | encode a batch | one buffer per batch driver, allocated once | `encode.batch` | driver buffer |

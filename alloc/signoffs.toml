@@ -88,4 +88,4 @@ owner = "operator"
 pool = "store-slab"
 max_allocs_per_transition = 0
 max_bytes_per_transition = 0
-reason = "search worlds: one store + derived block per held world plus one child, and from stage 4 a snapshot ring of at most 64 forks per held world (about 14 MB at four seats); allocated when a search starts, freed at its end or with the searcher; nothing per transition and nothing inside a simulation (D-SEARCH5 (a))"
+reason = "search worlds: one store + derived block per held world plus one child, and from stage 4 at most 256 snapshot forks a search (`MAX_SNAPS`, about 58 MB at four seats), shared over the held worlds; allocated when a search starts, freed at its end or with the searcher; nothing per transition and nothing inside a simulation (D-SEARCH5 (a))"
