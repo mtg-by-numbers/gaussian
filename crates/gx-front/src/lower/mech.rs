@@ -520,25 +520,6 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed toxic N (granted toxic stays refused).
         "Toxic" => kw2::toxic(x, &refused),
-        // CR 702.83a: exalted.
-        "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
-        // CR 702.105a: dethrone (each instance triggers separately, 702.105b).
-        "Dethrone" => unit_keyword(x, Keyword::Dethrone, &refused),
-        // CR 702.26: phasing.
-        "Phasing" => unit_keyword(x, Keyword::Phasing, &refused),
-        // CR 702.61a: split second (a second instance is dropped as redundant,
-        // CR 702.61c, by `dedup::keyword_redundant`).
-        "SplitSecond" => unit_keyword(x, Keyword::SplitSecond, &refused),
-        // CR 702.147a: decayed (a second instance is dropped as redundant by
-        // `dedup::keyword_redundant`; 702.147 has no instances rule).
-        "Decayed" => unit_keyword(x, Keyword::Decayed, &refused),
-        // CR 702.102a: fuse (a split card's two halves cast together from hand).
-        "Fuse" => unit_keyword(x, Keyword::Fuse, &refused),
-        // CR 702.127a: aftermath (cast only from the graveyard; the right half).
-        "Aftermath" => unit_keyword(x, Keyword::Aftermath, &refused),
-        // CR 702.155a: read ahead (a second instance is dropped as redundant,
-        // CR 702.155c, by `dedup::keyword_redundant`).
-        "ReadAhead" => unit_keyword(x, Keyword::ReadAhead, &refused),
         // CR 702.75a: "When this permanent enters, look at the top N cards
         // of your library, exile one of them face down, put the rest on the
         // bottom in a random order." The first link id is 0: the face's own
@@ -546,8 +527,36 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Hideaway" => hideaway(x, &refused),
         // CR 702.112a: renown N.
         renown::NAME => renown::renown(x, &refused),
-        _ => kw2::echo::mechanic(name, x).unwrap_or_else(|| Err(refused())),
+        _ => match plain_keyword(name) {
+            Some(k) => unit_keyword(x, k, &refused),
+            None => kw2::echo::mechanic(name, x).unwrap_or_else(|| Err(refused())),
+        },
     }
+}
+
+/// The mechanics that lower to a unit [`Keyword`] with no cost, amount or
+/// filter. Redundant second instances are dropped by
+/// `dedup::keyword_redundant`.
+fn plain_keyword(name: &str) -> Option<Keyword> {
+    Some(match name {
+        // CR 702.83a: exalted.
+        "Exalted" => Keyword::Exalted,
+        // CR 702.105a: dethrone (each instance triggers separately, 702.105b).
+        "Dethrone" => Keyword::Dethrone,
+        // CR 702.26: phasing.
+        "Phasing" => Keyword::Phasing,
+        // CR 702.61a: split second (CR 702.61c: a second instance is redundant).
+        "SplitSecond" => Keyword::SplitSecond,
+        // CR 702.147a: decayed.
+        "Decayed" => Keyword::Decayed,
+        // CR 702.102a: fuse (a split card's two halves cast together from hand).
+        "Fuse" => Keyword::Fuse,
+        // CR 702.127a: aftermath (cast only from the graveyard; the right half).
+        "Aftermath" => Keyword::Aftermath,
+        // CR 702.155a: read ahead (CR 702.155c: a second instance is redundant).
+        "ReadAhead" => Keyword::ReadAhead,
+        _ => return None,
+    })
 }
 
 /// The cost of the `Kicker` and `Multikicker` arms of [`mechanic`] (CR
