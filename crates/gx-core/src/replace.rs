@@ -12,11 +12,9 @@
 //! they run before any probe (CR 616.1a by construction). Nothing here writes
 //! the store or allocates.
 
-use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
-use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, unpack_dest};
-use gx_view::chars;
+use gx_state::zone::{Cause, Pos, ZoneClass, pack_dest, unpack_dest};
 use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, WorkParts};
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
@@ -24,6 +22,7 @@ mod apnap;
 mod counters;
 mod damage_amount;
 mod entering;
+mod filters;
 pub(crate) mod lifelink;
 mod numbering;
 mod phase1;
@@ -37,6 +36,9 @@ pub(crate) mod unearth;
 mod values;
 mod zone_redirect;
 pub use apnap::apnap_order;
+pub(crate) use filters::zone_class_of;
+pub use filters::{Affected, affected, decider, decider_in, source};
+use filters::{affected_ok, controller_of, owner_of, slot_of, source_ok, you_of};
 pub use numbering::numbering_ok;
 pub use phase1::phase1;
 use qual::qual_ok;
@@ -213,241 +215,6 @@ pub(crate) fn take_rows<'a>(work: &mut WorkParts<'a>) -> Result<Rows<'a>, ReplEr
     }
     debug_assert!(false, "nested Rows");
     Err(ReplError::Staging)
-}
-
-/// What an event affects (07 "Decider"): a player, an object, or nothing.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Affected {
-    /// A player.
-    Seat(u8),
-    /// An object, by ObjRef.
-    Obj(u32),
-    /// An object a `ZoneMove` with cause `Create` brings into the game: it
-    /// has no ObjRef yet; its owner, from the row's `b` (03 catalogue).
-    Created(u8),
-    /// Nothing a filter can name.
-    Nothing,
-}
-
-/// The affected player or object of `ev`.
-pub fn affected(ev: &Event) -> Affected {
-    match ev.event_kind() {
-        Some(K::Draw | K::GainLife | K::LoseLife | K::TurnBegin | K::StepBegin | K::Shuffle) => {
-            if ev.seat() == SEAT_NONE {
-                Affected::Nothing
-            } else {
-                Affected::Seat(ev.seat())
-            }
-        }
-        Some(K::SeatLeaves) if ev.b.count_ones() == 1 => {
-            Affected::Seat(ev.b.trailing_zeros() as u8)
-        }
-        Some(K::AddCounters | K::RemoveCounters) if ev.a == 0 => Affected::Seat(ev.seat()),
-        Some(K::ZoneMove) if ev.cause == Cause::Create as u8 => {
-            Affected::Created((ev.b >> 24) as u8)
-        }
-        Some(K::DamageDealt) => match u8::try_from(ev.b) {
-            Ok(seat) if ev.b < crate::exec::SEAT_LIMIT => Affected::Seat(seat),
-            _ => Affected::Obj(ev.b),
-        },
-        Some(
-            K::ZoneMove
-            | K::MarkDamage
-            | K::TurnFaceUp
-            | K::TurnFaceDown
-            | K::SetFace
-            | K::PhaseOut
-            | K::PhaseIn
-            | K::Attach
-            | K::Unattach
-            | K::ControlChange
-            | K::Tap
-            | K::Untap
-            | K::AddCounters
-            | K::RemoveCounters
-            | K::ClearDamage,
-        ) => Affected::Obj(ev.a),
-        _ => Affected::Nothing,
-    }
-}
-
-fn slot_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
-    store::resolve(g.regions().slots, ObjRef::from_u32(v)).map(|s| s as usize)
-}
-
-/// The controller of a live object: on the battlefield its layer-2
-/// controller from `chars` (D12, CR 613.1b), on the stack its controller
-/// (CR 108.4, 109.4), else its owner (CR 108.4a, 616.1). A spell entering
-/// the battlefield as it resolves keeps its controller, the entering
-/// controller (07 "Decider"). `ch` is a current `chars` view.
-fn controller_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, v: u32) -> Option<u8> {
-    if v < crate::exec::SEAT_LIMIT {
-        return u8::try_from(v).ok();
-    }
-    let si = slot_of(g, v)?;
-    let r = g.regions();
-    let (bf, stack) = (zone::battlefield(r.n), zone::stack(r.n));
-    let s = r.slots.get(si)?;
-    Some(if s.zone == bf {
-        chars::get(ch, si).map_or(s.controller(), |e| e.controller())
-    } else if s.zone == stack {
-        s.controller()
-    } else {
-        s.owner()
-    })
-}
-
-/// The owner of live object `v`, if it is one (CR 108.3).
-fn owner_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u8> {
-    let r = g.regions();
-    let si = store::resolve(r.slots, ObjRef::from_u32(v))?;
-    r.slots.get(usize::from(si)).map(|s| s.owner())
-}
-
-/// The seat that orders the replacements of `ev` (CR 616.1; 07 "Decider"):
-/// the affected player, an object's controller (its owner off the
-/// battlefield), or the active player for an event that affects nothing.
-/// `ch` is a current `chars` view (the layer-2 controller, D12).
-pub fn decider<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> u8 {
-    decider_in(g, ch, ev, &[])
-}
-
-/// [`decider`] for a row of the batch `staged`: an object the batch's own move
-/// makes (an entering permanent's counters) is decided by the controller it
-/// will have (CR 614.1c, 616.1).
-pub fn decider_in<G: EmitStore + ?Sized>(
-    g: &mut G,
-    ch: &View<'_>,
-    ev: &Event,
-    staged: &[Event],
-) -> u8 {
-    match affected(ev) {
-        Affected::Seat(s) | Affected::Created(s) => s,
-        Affected::Obj(v) => {
-            match controller_of(g, ch, v).or_else(|| entering::made_seat(g, staged, v)) {
-                Some(c) => c,
-                None => g.regions().turn_plan.active,
-            }
-        }
-        Affected::Nothing => g.regions().turn_plan.active,
-    }
-}
-
-/// The seat a filter's "you" names for entry `e`: its source's controller,
-/// or for a rules-sourced entry on a seat, that seat.
-fn you_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) -> Option<u8> {
-    if e.source < crate::exec::SEAT_LIMIT {
-        return u8::try_from(e.source).ok();
-    }
-    controller_of(g, ch, e.source)
-}
-
-/// Whether a thing whose seat is `seat` (its own seat, or its controller)
-/// and which is `itself` the entry's source passes filter `f` (stub
-/// relations until `gx-prog::filter` reads `chars`).
-fn relation_ok(f: u16, itself: bool, seat: Option<u8>, you: Option<u8>) -> bool {
-    match f {
-        filter::ANY => true,
-        filter::SELF => itself,
-        filter::YOU | filter::YOUR_OBJECT => seat.is_some() && seat == you,
-        filter::OPPONENT => seat.is_some() && you.is_some() && seat != you,
-        _ => false,
-    }
-}
-
-/// Whether `ev` passes entry `e`'s affected filter. `SELF` names the
-/// source object, or for a shield row its recipient, an object or a seat
-/// (CR 615.7). A "would win" entry ([`qual::WON`]) names seats too: the
-/// event's winner mask must intersect them (CR 104.2b, 101.2).
-fn affected_ok<G: EmitStore + ?Sized>(
-    g: &mut G,
-    ch: &View<'_>,
-    e: &ReplEntry,
-    (ev, staged): (&Event, &[Event]),
-) -> bool {
-    if e.qualifier == gx_view::repl_index::qual::WON {
-        return qual::win_ok(g, ch, e, ev);
-    }
-    if let Some(r) = damage_amount::affected_obj(g, ch, e, ev) {
-        return r;
-    }
-    let you = you_of(g, ch, e);
-    if e.affected_filter == filter::OPPONENT_NONTOKEN_CREATURE {
-        return matches!(affected(ev), Affected::Obj(v) if rider::nontoken_opponent_creature(g, ch, v, you));
-    }
-    let (itself, seat) = match affected(ev) {
-        Affected::Seat(s) => (e.source == u32::from(s), Some(s)),
-        // An entering permanent's own counters name the object its move
-        // makes: it is "a permanent you control" as it enters (CR 614.1c).
-        Affected::Obj(v) => (
-            v == e.source,
-            entering::obj_seat(g, ch, staged, ev, (v, e.affected_filter)),
-        ),
-        Affected::Created(s) => (false, Some(s)),
-        Affected::Nothing => (false, None),
-    };
-    relation_ok(e.affected_filter, itself, seat, you)
-}
-
-/// The source of `ev`: the object or seat dealing the damage or causing the
-/// life change (03 catalogue), if the kind names one.
-pub fn source(ev: &Event) -> Option<u32> {
-    match ev.event_kind()? {
-        K::MarkDamage => Some(ev.b),
-        K::DamageDealt | K::GainLife | K::LoseLife => Some(ev.a),
-        _ => None,
-    }
-}
-
-/// Whether `ev`'s source passes entry `e`'s source filter (CR 614.2, 615.2;
-/// 07 "Algorithms"). A kind with no source passes only `ANY`.
-fn source_ok<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::ce::part::Program,
-    ch: &View<'_>,
-    e: &ReplEntry,
-    ev: &Event,
-) -> bool {
-    if e.source_filter == filter::ANY {
-        return true;
-    }
-    let Some(src) = source(ev) else {
-        return false;
-    };
-    // The source clause of a created prevention (CR 615.2): every creature
-    // but the one subtype its routine names.
-    if e.source_filter == filter::NON_SUBTYPE_CREATURE {
-        return source::non_subtype_creature(g, prog, ch, src, routine::arg(e.routine));
-    }
-    if source::recorded_ignored(e) {
-        return true;
-    }
-    if let Some(r) = damage_amount::source(g, ch, e, src) {
-        return r;
-    }
-    let you = you_of(g, ch, e);
-    let seat = controller_of(g, ch, src);
-    if gx_state::mutant::on("source-filter-battlefield-only") && !source::on_battlefield(g, src) {
-        return false;
-    }
-    if e.source_filter == filter::CREATURE {
-        return source::creature(g, ch, src);
-    }
-    if let Some(r) = source::quality(g, ch, e.source_filter, src) {
-        return r;
-    }
-    relation_ok(e.source_filter, src == e.source, seat, you)
-}
-
-/// The zone-move class of a `ZoneMove` row (03 "Bucket keys").
-/// The zone-move class of `ev` (03 "Bucket keys"), from the moving slot's zone now.
-pub(crate) fn zone_class_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> ZoneClass {
-    let from = slot_of(g, ev.a).map_or(zone::NONE, |si| {
-        g.regions().slots.get(si).map_or(zone::NONE, |s| s.zone)
-    });
-    let to = unpack_dest(ev.c()).0;
-    let n = g.regions().n;
-    zone::zone_class(ev.cause, from, to, n)
 }
 
 /// A shield's "prevent all" amount (07-shield.toml).
