@@ -11,7 +11,8 @@
 # Checks (default):
 #   conflict    git merge-tree --write-tree against BASE (after fetching BASE's remote branch)
 #   cap         changed/added crates/**/*.rs vs 750-line cap and BASE count (WARN >= 710, FAIL > 750 & grew)
-#   lane        tools/ci/lanes.py --base BASE --head-ref BRANCH; WARN if branch matches no lane glob
+#   lane        tools/ci/lanes.py --base BASE --head-ref BRANCH; WARN if branch matches no lane glob;
+#               a FAIL names the label to add (`add label lane:<name>`)
 #   pins        tools/ci/pins.py --base BASE (plus working-tree diff)
 #   typebits    tools/static/typebits.py
 #   bazel-data  tools/static/bazel_test_data.py
@@ -19,7 +20,17 @@
 #   fmt         cargo fmt --all --check
 #   ratchet     tools/static/ratchet.py (nice -n 19, job budget)
 #   docs        tools/spike/check.py
-#   protected   .github/CODEOWNERS paths (+ docs/hld/spec/events.toml); FAIL unless GX_PROTECTED_OK=<reason>
+#   protected   .github/CODEOWNERS paths (+ docs/hld/spec/events.toml); FAIL: the PR needs the owner's
+#               `owner-ok` label (send SIGN to the root). GX_PROTECTED_OK=<reason> is the root's alone; when
+#               set, the step WARNs with an OVERRIDE line, repeated in the summary (seats never set it)
+#   gen-tests   python3 -m unittest tools/gen/test_gen.py, when the diff touches docs/hld/spec/*.toml,
+#               docs/hld/layouts/**, docs/hld/spec/layouts.lock or tools/gen/**; SKIP otherwise
+#   registry    cargo test -p gx-core --test marks_registry (nice -n 10, job budget), plus
+#               gx-state's event_catalogue or gx-prog's op_catalogue, when the diff touches the link-id
+#               registry (gx-core/src/marks), event kinds (spec/events.toml, gx-state/src/event) or the
+#               op table (gx-prog/src/op); SKIP otherwise
+#   downstream  WARN listing the crates that depend on touched gx-ir/front/compile/core/view/prog/state
+#               src (tools/ci/scope.py, as `tools/gate.sh --group test --pr` picks them); prints only
 #
 # Optional checks:
 #   --compile  cargo check --workspace --all-targets (nice -n 19, job budget); runs without the flag
@@ -133,6 +144,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 t_all=$SECONDS
 FAILS=()
 WARNS=()
+OVERRIDES=()
 
 report() {
 	local name=$1 status=$2 dt=$3 msg=$4
@@ -285,6 +297,8 @@ if bad:
     if len(bad) > 4:
         summary += f" (+{len(bad) - 4} more)"
     notes.append(f"touches claimed paths: {summary}")
+    need = sorted({o for _, owners in bad for o in owners})
+    notes.append(" or ".join(f"add label lane:{n}" for n in need))
 if bad:
     print("FAIL\t" + "; ".join(notes))
 elif notes:
@@ -471,14 +485,85 @@ else:
     ok = os.environ.get("GX_PROTECTED_OK", "").strip()
     listed = ", ".join(hits)
     if ok:
-        print(f"WARN\tallowed by GX_PROTECTED_OK ({ok}): {listed}")
+        print(f"WARN\tOVERRIDE GX_PROTECTED_OK={ok} set by this caller; seats and helpers never set it (R52): {listed}")
     else:
-        print(f"FAIL\tprotected path(s) touched: {listed} (set GX_PROTECTED_OK=<reason> if owner-approved)")
+        print(f"FAIL\tprotected path(s) touched: {listed}; the PR needs the owner's owner-ok label: "
+              "send SIGN to the root (never set GX_PROTECTED_OK)")
 PY
 )
 prot_status=${prot_out%%$'\t'*}
 prot_msg=${prot_out#*$'\t'}
 report protected "$prot_status" $((SECONDS - t0)) "$prot_msg"
+case "$prot_msg" in OVERRIDE*) OVERRIDES+=("${prot_msg%%: *}") ;; esac
+
+# 11b. gen-tests: a spec TOML, layout or generator change can break tools/gen/test_gen.py, which
+# only the gate's static group ran (R54: a PR called clean from cargo tests went red on gen-tests).
+t0=$SECONDS
+if ! grep -qE '^(docs/hld/spec/[^/]*\.toml$|docs/hld/spec/layouts\.lock$|docs/hld/layouts/|tools/gen/)' "$changed_file"; then
+	report gen-tests SKIP $((SECONDS - t0)) "no spec TOML, layout or tools/gen change"
+elif [ ! -f tools/gen/test_gen.py ]; then
+	report gen-tests SKIP $((SECONDS - t0)) "tools/gen/test_gen.py absent"
+elif gen_out=$(python3 -m unittest tools/gen/test_gen.py 2>&1); then
+	report gen-tests PASS $((SECONDS - t0)) "python3 -m unittest tools/gen/test_gen.py ok"
+else
+	bad=$(printf '%s\n' "$gen_out" | grep -E '^(FAIL|ERROR):' | head -3 | paste -sd '; ' -)
+	[ -n "$bad" ] || bad=$(printf '%s\n' "$gen_out" | tail -2 | paste -sd '; ' -)
+	report gen-tests FAIL $((SECONDS - t0)) "$bad"
+fi
+
+# 11c. registry: a new link id, event kind or op must pass the registries' tests, which main may
+# have gained since the branch was cut (R59: two PRs went red on marks_registry after a rebase).
+t0=$SECONDS
+reg=()
+if grep -qE '^(crates/gx-core/src/marks(\.rs$|/)|docs/hld/spec/events\.toml$|crates/gx-state/src/event(\.rs$|/)|crates/gx-prog/src/op(\.rs$|/))' "$changed_file"; then
+	reg+=(gx-core:marks_registry)
+fi
+grep -qE '^(docs/hld/spec/events\.toml$|crates/gx-state/src/event(\.rs$|/))' "$changed_file" && reg+=(gx-state:event_catalogue)
+grep -qE '^crates/gx-prog/src/op(\.rs$|/)' "$changed_file" && reg+=(gx-prog:op_catalogue)
+if [ "${#reg[@]}" -eq 0 ]; then
+	report registry SKIP $((SECONDS - t0)) "no link id, event kind or op change"
+else
+	reg_ran=() reg_bad=()
+	for ct in "${reg[@]}"; do
+		c=${ct%%:*} t=${ct#*:}
+		[ -f "crates/$c/tests/$t.rs" ] || continue
+		reg_ran+=("$c/$t")
+		if ! reg_out=$(nice -n 10 env CARGO_BUILD_JOBS="$JOBS" cargo test -q -p "$c" --test "$t" 2>&1); then
+			first=$(printf '%s\n' "$reg_out" | grep -m1 -E "panicked at|^error" || printf '%s\n' "$reg_out" | tail -1)
+			reg_bad+=("$c/$t: $first")
+		fi
+	done
+	if [ "${#reg_ran[@]}" -eq 0 ]; then
+		report registry SKIP $((SECONDS - t0)) "registry tests absent"
+	elif [ "${#reg_bad[@]}" -gt 0 ]; then
+		report registry FAIL $((SECONDS - t0)) "$(printf '%s; ' "${reg_bad[@]}")"
+	else
+		report registry PASS $((SECONDS - t0)) "${reg_ran[*]} ok"
+	fi
+fi
+
+# 11d. downstream: a change to engine, IR or compile behaviour can break a crate that depends on it
+# (R62: a PR green on its touched crates broke a downstream end-to-end game). Prints only.
+t0=$SECONDS
+if grep -qE '^crates/gx-(ir|front|compile|core|view|prog|state)/src/' "$changed_file"; then
+	down=$(python3 - "$changed_file" <<'PY' 2>&1
+import os, re, sys
+sys.path.insert(0, os.path.abspath("tools/ci"))
+with open(sys.argv[1]) as fh:
+    files = [p.strip() for p in fh if p.strip()]
+touched = sorted({f.split("/")[1] for f in files if re.match(r"crates/gx-(ir|front|compile|core|view|prog|state)/src/", f)})
+try:
+    import scope, paths  # the crate picker `tools/gate.sh --group test --pr` uses
+    res = scope.classify(files, scope.build(paths.load_meta()))
+    deps = [c for c in res["affected"] if c not in res["own"]]
+    listed = ", ".join(deps) if deps else "none"
+except Exception as err:  # no workspace metadata: still say what to run
+    listed = f"unknown ({str(err).splitlines()[-1] if str(err) else type(err).__name__})"
+print(f"{', '.join(touched)} touched; crates that depend on them: {listed}")
+PY
+	)
+	report downstream WARN $((SECONDS - t0)) "$down; run tools/gate.sh --group test --pr before calling the work clean"
+fi
 
 # 12. compile (--compile, or when the diff touches crates/gx-ir/src or adds a field to a pub struct)
 # A crate that names a shared struct breaks when a PR adds a field and does not update the user
@@ -634,6 +719,9 @@ PY
 fi
 
 total=$((SECONDS - t_all))
+for o in ${OVERRIDES[@]+"${OVERRIDES[@]}"}; do
+	echo "preflight: $o"
+done
 if [ "${#FAILS[@]}" -gt 0 ]; then
 	echo "preflight: FAIL (${FAILS[*]}) (${total}s)"
 	exit 1

@@ -174,10 +174,16 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("preflight: protected  FAIL", r.stdout)
         self.assertIn("crates/gx-ir/src/op.rs", r.stdout)
 
+        # R52: the FAIL names the owner-ok path, never the override.
+        self.assertIn("owner-ok label: send SIGN to the root", r.stdout)
+        self.assertNotIn("set GX_PROTECTED_OK=<reason>", r.stdout)
+
         ok = self.run_preflight(GX_PROTECTED_OK="owner sign-off #42")
         self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
         self.assertIn("preflight: protected  WARN", ok.stdout)
-        self.assertIn("GX_PROTECTED_OK", ok.stdout)
+        loud = "OVERRIDE GX_PROTECTED_OK=owner sign-off #42 set by this caller; seats and helpers never set it (R52)"
+        self.assertEqual(ok.stdout.count(loud), 2, ok.stdout)
+        self.assertIn("preflight: " + loud + "\n", ok.stdout)
 
     def test_branch_matching_no_lane_warns(self):
         self.git(self.wt, "checkout", "-q", "-b", "misc-work")
@@ -201,6 +207,7 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("preflight: lane       FAIL", r.stdout)
         self.assertIn("crates/cr-only/src/lib.rs", r.stdout)
+        self.assertIn("add label lane:cr", r.stdout)  # R60
         self.assertIn("preflight: FAIL (lane)", r.stdout)
 
     def test_unmatched_branch_with_claimed_path_fails_with_both_notes(self):
@@ -276,6 +283,63 @@ class PreflightTests(unittest.TestCase):
         r = self.run_preflight()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("preflight: compile", r.stdout)
+
+    # R54: the generator tests run when a spec TOML, layout or tools/gen changes.
+    def test_spec_toml_change_runs_gen_tests(self):
+        write_file(os.path.join(self.wt, "tools", "gen", "test_gen.py"),
+                   "import unittest\n\nclass T(unittest.TestCase):\n    def test_mask(self):\n"
+                   "        self.fail('kind mask moved')\n")
+        r = self.run_preflight()
+        self.assertIn("preflight: gen-tests  FAIL", r.stdout)
+        self.assertIn("test_mask", r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_unrelated_diff_skips_gen_tests_and_registry(self):
+        write_file(os.path.join(self.wt, "crates", "a", "src", "extra.rs"), "pub fn ok() {}\n")
+        r = self.run_preflight()
+        self.assertIn("preflight: gen-tests  SKIP", r.stdout)
+        self.assertIn("preflight: registry   SKIP", r.stdout)
+        self.assertNotIn("preflight: downstream", r.stdout)
+
+    def add_registry_workspace(self):
+        """A one-crate workspace: gx-core with a marks registry and its marks_registry test."""
+        files = {
+            "Cargo.toml": '[workspace]\nmembers = ["crates/gx-core"]\nresolver = "2"\n',
+            "crates/gx-core/Cargo.toml": '[package]\nname = "gx-core"\nversion = "0.0.0"\nedition = "2021"\n',
+            "crates/gx-core/src/lib.rs": "pub mod marks;\n",
+            "crates/gx-core/src/marks.rs": "pub const CLASSIFIED: bool = true;\n",
+            "crates/gx-core/tests/marks_registry.rs":
+                "#[test]\nfn every_link_id_is_classified() {\n    assert!(gx_core::marks::CLASSIFIED);\n}\n",
+        }
+        for rel, text in files.items():
+            write_file(os.path.join(self.seed, rel), text)
+        self.git(self.seed, "add", "-A")
+        self.git(self.seed, "commit", "-q", "-m", "registry")
+        self.git(self.seed, "push", "-q", "origin", "main")
+        self.git(self.wt, "pull", "-q", "--ff-only", "origin", "main")
+
+    # R59: a link-id change runs marks_registry.
+    def test_link_id_change_runs_marks_registry(self):
+        self.add_registry_workspace()
+        marks = os.path.join(self.wt, "crates", "gx-core", "src", "marks.rs")
+        write_file(marks, "pub const CLASSIFIED: bool = false;\n")
+        r = self.run_preflight()
+        self.assertIn("preflight: registry   FAIL", r.stdout)
+        self.assertIn("gx-core/marks_registry", r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        write_file(marks, "pub const CLASSIFIED: bool = true;\npub const NEW: u16 = 1;\n")
+        ok = self.run_preflight()
+        self.assertIn("preflight: registry   PASS", ok.stdout)
+
+    # R62: an engine crate change names the crates downstream of it and the --pr test set.
+    def test_engine_change_lists_downstream_crates(self):
+        self.add_workspace()
+        write_file(os.path.join(self.wt, "crates", "gx-ir", "src", "lib.rs"),
+                   "pub struct Body {\n    pub a: u32,\n}\n\npub fn more() {}\n")
+        r = self.run_preflight()
+        self.assertIn("preflight: downstream WARN", r.stdout)
+        self.assertIn("gx-ir touched; crates that depend on them: user;", r.stdout)
+        self.assertIn("run tools/gate.sh --group test --pr", r.stdout)
 
 
 if __name__ == "__main__":
