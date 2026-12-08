@@ -241,6 +241,15 @@ pub(super) fn row(
         t.kicked_only = true;
     }
     echo_entry(d, row);
+    suspend_entry(d, row)
+}
+
+/// CR 702.62a: a `suspend N MANA` def's time counters and cost
+/// (`Program::suspend`).
+fn suspend_entry(d: &Def, row: &mut Row) -> Result<(), String> {
+    if let Some((n, cost)) = &d.cr2_keywords.suspend {
+        row.suspend = Some((*n, pips(cost, false)?));
+    }
     Ok(())
 }
 

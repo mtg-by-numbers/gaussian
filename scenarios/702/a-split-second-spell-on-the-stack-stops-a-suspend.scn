@@ -1,0 +1,48 @@
+# CR 702.62c: whether a card with suspend could begin to be cast takes in any
+# effect that would prohibit casting it. An instant with suspend 2 may be
+# suspended with a spell on the stack, but not while a spell with split second
+# is there (CR 702.61a forbids the cast; suspend's special action itself is
+# not forbidden, 702.61b). Once the split-second spell resolves, the same
+# card can be suspended again.
+scenario a-split-second-spell-on-the-stack-stops-a-suspend
+cites 702.62c
+source cr-rule 702.62c
+seats 2
+format duel
+tag keyword suspend stack
+def "Hushing Word" instant cost {0} keywords split-second does "GAIN_LIFE ctx.controller, #2; RET"
+def "Slow Current" instant cost {3}{U} suspend 2 {U} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Hushing Word" as @word
+card p1 hand "Slow Current" as @current
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @word
+
+[expect]
+decision p1 priority main1
+count p1 stack 1
+not-playable @current suspend
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 stack 0
+playable @current suspend
+
+[actions]
+p1 play @current suspend
+
+[expect]
+zone @current exile
+now-counter @current time 2
+pool p1 0

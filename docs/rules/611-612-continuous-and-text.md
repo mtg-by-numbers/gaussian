@@ -45,8 +45,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 611.3c | Characteristic changes apply as a permanent enters, not after | `gx-view::derive` walk before any read of the entered object; gx follows: scenario `an-enters-trigger-sees-the-types-a-static-gives-as-it-enters`, mutant `AfterWriteStaleView` (the trigger probe reads the view from before the entry) | `view` | follows |
 | 611.3d | Statics that permit casting or playing and grant battlefield abilities, with their own durations | `gx-state::event` `CeAdd` for the granted part when the permitted spell is cast | `event` | unknown; gx not-impl: `gx-compile::routine::cast_permit` is a stub; `MayCastThisTurn` refuses `engine:may cast this turn not built` |
 | 612 | Group title | none | `definition` | none |
-| 612.1 | Text-changing effects change words and symbols in rules text | `gx-view::chars` text map (layer 3) | `view` | follows |
-| 612.2 | Only words used in their rules role change | `gx-compile::routine` and `gx-compile::filter` text slots | `compile` | follows: whole words; names kept |
+| 612.1 | Text-changing effects change words and symbols in rules text | `gx-view::chars` text map (layer 3) | `view` | follows; gx not-impl: `gx-view::chars` has no layer 3 yet, no op makes a text change, and no real text-changing card lowers |
+| 612.2 | Only words used in their rules role change | `gx-compile::routine` and `gx-compile::filter` text slots | `compile` | follows: whole words; names kept; gx not-impl: no text slot is compiled and `gx-view::chars` has no layer 3 yet |
 | 612.2a | Token-making text uses creature types as name and type | `gx-compile::routine` token routine tags both as slots | `compile` | unknown: not audited; gx n/a: definition of how token text names its creature types; no distinct observable behaviour |
 | 612.3 | Granted abilities are not text and do not change | `gx-view::chars` map applies to printed and copied text only | `view` | follows |
 | 612.4 | A token's text is the creating effect's; text changes to it work as for cards | `gx-view::chars` same walk for tokens | `view` | partial: not separately tested |

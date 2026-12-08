@@ -27,6 +27,9 @@
 //! NAME; then choose an Army creature you control and put N +1/+1 counters on
 //! it (CR 701.47, 701.47a, 701.47b). A hand-written routine, not compiled from
 //! IR.
+//!
+//! `suspend N MANA`: the card has suspend N with that cost (CR 702.62a), served
+//! as `Program::suspend`, so the engine lists suspend's special action for it.
 
 use super::ability::Owner;
 use super::{Def, Problem, Word};
@@ -86,6 +89,8 @@ pub struct Cr2KeywordsWords {
     /// `kicked-target`: the index of the spell target before it, chosen only
     /// when the spell was kicked (CR 702.33g).
     pub kicked_target: Option<u8>,
+    /// `suspend N MANA`: its time counters and suspend cost (CR 702.62a).
+    pub suspend: Option<(u8, String)>,
 }
 
 fn scales(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -128,6 +133,22 @@ fn cycling(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, "a def has at most one cycling word");
     }
     d.cr2_keywords.cycling = Some(m.to_string());
+    Ok(())
+}
+
+fn suspend(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = c.uint("a time counter count")?;
+    let Some(n) = u8::try_from(n).ok().filter(|&n| (1..=15).contains(&n)) else {
+        return err(line, "suspend takes 1 to 15 time counters");
+    };
+    let m = c.word("a suspend cost")?;
+    if !is_mana(m) {
+        return err(line, format!("bad suspend cost {m:?}"));
+    }
+    if d.cr2_keywords.suspend.replace((n, m.to_string())).is_some() {
+        return err(line, "a def has at most one suspend word");
+    }
     Ok(())
 }
 
@@ -181,6 +202,11 @@ pub const WORDS: &[Word] = &[
         name: "cycling",
         parse: cycling,
         help: "cycling MANA: [cost], discard this card: draw a card, only from a hand (CR 702.29a)",
+    },
+    Word {
+        name: "suspend",
+        parse: suspend,
+        help: "suspend N MANA: the card has suspend N with that cost, so its owner may exile it from hand with N time counters (CR 702.62a)",
     },
     Word {
         name: "amass",

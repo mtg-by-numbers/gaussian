@@ -103,6 +103,8 @@ pub(super) struct Row {
     pub(super) ascend: bool,
     /// Hand-zone activated abilities mask (bit per index; CR 702.29a).
     pub(super) hand_abilities: u8,
+    /// Its suspend: time counters and cost (CR 702.62a; `Program::suspend`).
+    pub(super) suspend: Option<(u8, Pips)>,
     /// How many modes it chooses (`Program::mode_pick`); `cr2_costs` fills it.
     pub(super) mode_pick: gx_prog::spell::ModePick,
     /// Its replacement definitions (`Program::repl_defs`, 07 "Data").
