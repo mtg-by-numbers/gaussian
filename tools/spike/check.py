@@ -61,6 +61,14 @@ def ids_in(cell):
     return out
 
 
+def glob_files(pattern, root=None):
+    """(sorted paths, failures) for a glob under root. A glob that matches nothing is a failure:
+    the check over it would pass on no input (slip rule R9)."""
+    root = ROOT if root is None else root
+    paths = sorted(glob.glob(os.path.join(root, pattern), recursive=True))
+    return paths, ([] if paths else [f"{pattern}: matches no files, so the check over it ran on nothing"])
+
+
 def rule_maps(path):
     rows, in_map = [], False
     for n, line in enumerate(open(path), 1):
@@ -114,8 +122,9 @@ CR_REVIEWED_IDS = {"718", "724.5", "725.1a", "726", "727", "728", "728.6", "730"
 
 def cr_cites():
     """(failures, renumbered-group cites) for CR ids cited in crates/**/*.rs."""
-    fails, old, seen = [], [], set()
-    for path in sorted(glob.glob(os.path.join(ROOT, "crates/**/*.rs"), recursive=True)):
+    old, seen = [], set()
+    paths, fails = glob_files("crates/**/*.rs")
+    for path in paths:
         rel = os.path.relpath(path, ROOT)
         for n, line in enumerate(open(path, encoding="utf-8"), 1):
             for m in CR_CITE.finditer(line):
@@ -145,11 +154,13 @@ def doc_cite_problems(texts):
 
 def doc_cites():
     """doc_cite_problems over docs/hld/**/*.md and docs/rules/**/*.md."""
-    texts = {}
+    texts, fails = {}, []
     for sub in ("hld", "rules"):
-        for path in glob.glob(os.path.join(ROOT, "docs", sub, "**", "*.md"), recursive=True):
+        paths, empty = glob_files(f"docs/{sub}/**/*.md")
+        fails += empty
+        for path in paths:
             texts[os.path.relpath(path, ROOT)] = open(path, encoding="utf-8").read()
-    return doc_cite_problems(texts)
+    return fails + doc_cite_problems(texts)
 
 
 def main():
@@ -157,7 +168,9 @@ def main():
     fails, warns = [], []
     seen = {}
     mods = module_map()
-    for path in sorted(glob.glob(os.path.join(ROOT, "docs/rules/*.md"))):
+    rule_pages, empty = glob_files("docs/rules/*.md")
+    fails += empty
+    for path in rule_pages:
         rel = os.path.relpath(path, ROOT)
         for line_no, line in enumerate(open(path), 1):
             if line.startswith("| ") and re.match(r"\| *`?\d{3}", line):
@@ -180,7 +193,9 @@ def main():
     for g, rs in groups.items():
         fails.append(f"group {g}: {len(rs)} ids without a home (first: {', '.join(rs[:6])})")
     pinned = {P[k]["url"].split("github.com/")[1]: P[k]["sha"] for k in P if "url" in P[k] and "github.com" in P[k]["url"]}
-    for path in sorted(glob.glob(os.path.join(ROOT, "docs/**/*.md"), recursive=True)):
+    doc_pages, empty = glob_files("docs/**/*.md")
+    fails += empty
+    for path in doc_pages:
         rel = os.path.relpath(path, ROOT)
         text = open(path).read()
         for m in re.finditer(r"https://github\.com/([^/\s]+/[^/\s]+)/blob/([0-9a-f]+)/", text):
@@ -206,7 +221,7 @@ def main():
                     if words > 6:
                         warns.append(f"{rel}: diagram label of {words} words (rule 2): {lab.strip()[:60]!r}")
     total = len(ORDER)
-    for path in sorted(glob.glob(os.path.join(ROOT, "docs/rules/*.md"))):
+    for path in rule_pages:
         for line_no, line in enumerate(open(path), 1):
             if line.startswith("| ") and "`out-of-scope`" in line:
                 fails.append(f"{os.path.relpath(path, ROOT)}:{line_no}: `out-of-scope` is gone (D23): use `deferred` with a landing in hld/15")

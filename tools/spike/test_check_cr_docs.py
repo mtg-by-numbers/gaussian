@@ -28,5 +28,23 @@ class DocCites(unittest.TestCase):
         self.assertEqual(check.doc_cites(), [])
 
 
+class EmptyGlob(unittest.TestCase):
+    def test_a_glob_matching_nothing_fails_and_names_it(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            paths, fails = check.glob_files("docs/rules/*.md", d)
+        self.assertEqual(paths, [])
+        self.assertEqual(len(fails), 1)
+        self.assertIn("docs/rules/*.md", fails[0])
+
+    def test_a_glob_with_a_match_passes(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "docs/rules"))
+            open(os.path.join(d, "docs/rules/a.md"), "w").close()
+            paths, fails = check.glob_files("docs/rules/*.md", d)
+        self.assertEqual((len(paths), fails), (1, []))
+
+
 if __name__ == "__main__":
     unittest.main()
