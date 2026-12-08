@@ -325,6 +325,28 @@ impl Hbot {
         i
     }
 
+    /// Whether a priority decision needs [`Board::priority`] at all; when
+    /// `false`, both [`Hbot::priority`] and [`Heuristic::priority`] answer with
+    /// `pass(p)` (index 0) regardless of board contents.
+    #[inline]
+    fn priority_needs_board(&self, v: &SeatView<'_>, p: &Pending<'_>) -> bool {
+        let t = v.turn();
+        if v.active() != 0 {
+            return v.stack_len() == 0
+                && v.step() == stepid::END
+                && self.m.no_cast != t
+                && cast_listed(v, p, true);
+        }
+        if v.stack_len() != 0 {
+            return self.m.no_cast != t && cast_listed(v, p, false);
+        }
+        let step = v.step();
+        if step != stepid::MAIN1 && step != stepid::MAIN2 {
+            return false;
+        }
+        play_land_listed(p) || (self.m.no_cast != t && cast_code_listed(p)) || activate_listed(p)
+    }
+
     /// Priority (CR 117): land, cast, ability, pass, in gorge's order
     /// (`policy.go:518-633`).
     fn priority(&mut self, v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
@@ -418,9 +440,24 @@ fn object(v: &SeatView<'_>, n: Named) -> Option<Object> {
     }
 }
 
+/// Whether the list holds any `CAST` code.
+fn cast_code_listed(p: &Pending<'_>) -> bool {
+    p.codes.iter().any(|&c| class_of(c) == class::CAST)
+}
+
+/// Whether the list holds any `PlayLand` action.
+fn play_land_listed(p: &Pending<'_>) -> bool {
+    p.codes
+        .iter()
+        .any(|&c| matches!(decode(c), Action::PlayLand { .. }))
+}
+
 /// Whether the list holds a cast the gate takes: an instant while
 /// `instants_only`, else any cast.
 fn cast_listed(v: &SeatView<'_>, p: &Pending<'_>, instants_only: bool) -> bool {
+    if !cast_code_listed(p) {
+        return false;
+    }
     let Ok(o) = v.options(p) else {
         return false;
     };
@@ -433,6 +470,16 @@ fn cast_listed(v: &SeatView<'_>, p: &Pending<'_>, instants_only: bool) -> bool {
 /// Whether the list holds an activated ability.
 fn activate_listed(p: &Pending<'_>) -> bool {
     p.codes.iter().any(|&c| class_of(c) == class::ACTIVATE)
+}
+
+/// Whether `Heuristic::choose` mutates memory beyond `blocked` / `attacking`
+/// for `p`, requiring an eager call even when `Hbot` answers the decision.
+#[inline]
+fn fallback_mutates_state(p: &Pending<'_>) -> bool {
+    matches!(
+        p.kind,
+        DecisionKind::Mulligan | DecisionKind::DeclareBlockers
+    ) || (p.kind == DecisionKind::Choose && p.topic == Topic::Mana)
 }
 
 impl Policy for Hbot {
@@ -461,16 +508,16 @@ impl Policy for Hbot {
     }
 
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
-        // `heuristic-v0` answers every decision, not only the ones a stage
-        // leaves `None`: its memory holds the mulligan, the abandoned cast
-        // and the combat's block rows, so skipping a decision would leave it
-        // stale at the next one. The answer is used whenever a stage says
-        // `None` (and on a table overflow).
-        let fallback = self.fallback.choose(v, p, cx);
+        // Keep `heuristic-v0`'s memory in sync: eager only for the three kinds
+        // whose stages write `mulled`, `no_cast`/`no_attack`, or `blocked*`;
+        // every other kind only updates `blocked`/`attacking`, synced cheaply
+        // when `Hbot` answers directly and evaluated lazily on fallback.
+        let fallback = fallback_mutates_state(p).then(|| self.fallback.choose(v, p, cx));
         self.m.overflow = false;
         self.m.acts.spill = false;
         let i = match p.kind {
             DecisionKind::Mulligan => self.mulligan(v, p),
+            DecisionKind::Priority if !self.priority_needs_board(v, p) => pass(p),
             DecisionKind::DeclareAttackers if self.m.no_attack == v.turn() => first(p, class::DONE),
             DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
             DecisionKind::Choose if p.topic != Topic::Target => choose::choose(v, p, &EMPTY_BOARD),
@@ -500,7 +547,7 @@ impl Policy for Hbot {
             }),
         };
         if self.m.overflow {
-            return fallback;
+            return fallback.unwrap_or_else(|| self.fallback.choose(v, p, cx));
         }
         self.m.overflow |= self.m.acts.spill;
         match p.kind {
@@ -508,7 +555,14 @@ impl Policy for Hbot {
             DecisionKind::Priority | DecisionKind::DeclareBlockers => self.m.attacking = false,
             _ => {}
         }
-        i.and_then(|i| u16::try_from(i).ok()).unwrap_or(fallback)
+        if let Some(ans) = i.and_then(|i| u16::try_from(i).ok()) {
+            if fallback.is_none() {
+                self.fallback.sync_without_choose(p.kind);
+            }
+            ans
+        } else {
+            fallback.unwrap_or_else(|| self.fallback.choose(v, p, cx))
+        }
     }
 
     fn note(&self) -> Note {

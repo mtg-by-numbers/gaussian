@@ -97,6 +97,24 @@ impl Heuristic {
         Heuristic { m: Memory::NEW }
     }
 
+    /// Syncs [`Heuristic`]'s memory for a decision kind whose stage does not
+    /// mutate `Memory` beyond the common `blocked` / `attacking` updates
+    /// (`Priority`, `DeclareAttackers`, `TriggerOrder`, and non-`Mana`
+    /// `Choose`), avoiding a redundant [`Heuristic::choose`] call when a
+    /// wrapper policy (such as [`crate::Hbot`]) handles the decision itself.
+    #[inline]
+    pub(crate) fn sync_without_choose(&mut self, kind: DecisionKind) {
+        if combat::row_resets(kind == DecisionKind::DeclareBlockers) {
+            self.m.blocked = 0;
+            self.m.blocked_atk = 0;
+        }
+        match kind {
+            DecisionKind::DeclareAttackers => self.m.attacking = true,
+            DecisionKind::Priority | DecisionKind::DeclareBlockers => self.m.attacking = false,
+            _ => {}
+        }
+    }
+
     /// CR 103.5: keep 2 to 5 lands, else mulligan once.
     fn mulligan(&self, v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
         let lands = v
