@@ -78,11 +78,23 @@ fn the_shapes_not_built_refuse_by_name() {
         )),
         "engine:choose move shape"
     );
+    let exile = routine::compile(
+        &body(vec![choose_move(
+            PlayerRef::You,
+            lands_you_control(),
+            Destination::Exile,
+        )]),
+        &Subtypes::default(),
+    )
+    .expect("exile compiles");
+    let want_exile = assemble_text("CHOOSE_OBJ r0, #0, ctx.controller\nMOVE_SET s0, #5, #3\nRET")
+        .expect("expected text assembles");
+    assert_eq!(format!("{:?}", exile.ops), format!("{want_exile:?}"));
     assert_eq!(
         refused(choose_move(
             PlayerRef::You,
             lands_you_control(),
-            Destination::Exile
+            Destination::LibraryShuffled
         )),
         "engine:choose move shape"
     );

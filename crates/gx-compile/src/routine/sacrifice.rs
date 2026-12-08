@@ -286,10 +286,10 @@ fn source_at(players: &PlayerSet, counted: bool, t: &mut Text<'_>) -> Result<Opt
 }
 
 /// Compiles an `Effect::ChooseMove` instruction `e` into `t` (CR 608.2d,
-/// 400.3): the player picks one permanent of `set` they control with
-/// `CHOOSE_OBJ`, and `MOVE_SET` sends the pick to its owner's hand. Only the
-/// ability's controller chooses, only to the hand, and only among a shared
-/// battlefield set; any other shape refuses by name.
+/// 400.3): `player` picks one permanent of `set` they control with
+/// `CHOOSE_OBJ`, and `MOVE_SET` sends the pick to `to`. `PlayerRef::Bound(_)`
+/// refuses (CR 101.4 simultaneous APNAP choice), as does a filter whose
+/// controller relation disagrees with `player` or an unsupported destination.
 pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // A choice of cards of a hand or graveyard (`put_from_hand::cards`).
     if let Effect::ChooseCards(x) = e {
@@ -304,9 +304,25 @@ pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Res
     if t.batched {
         return Err("engine:choose move in a batch".into());
     }
-    if *player != PlayerRef::You || *to != Destination::Hand {
+    if matches!(player, PlayerRef::Bound(_)) {
         return Err("engine:choose move shape".into());
     }
+    let (zone, cause) = match *to {
+        Destination::Hand => (1u16, 0u8),
+        Destination::Graveyard => (3, 0),
+        Destination::Exile => (5, 3),
+        Destination::LibraryTop => {
+            c.library = true;
+            (0, 0)
+        }
+        Destination::LibraryBottom => {
+            c.library = true;
+            (256, 0)
+        }
+        Destination::LibraryFromTop(_) | Destination::LibraryShuffled => {
+            return Err("engine:choose move shape".into());
+        }
+    };
     let ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
@@ -315,11 +331,56 @@ pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Res
     else {
         return Err("engine:choose move set".into());
     };
+    let want_rel = match *player {
+        PlayerRef::You => Relation::You,
+        PlayerRef::Target(k) => Relation::TargetPlayer(k),
+        PlayerRef::EventSubject => Relation::EventSubject,
+        _ => return Err("engine:choose move shape".into()),
+    };
+    fn has_rel(f: &Filter, want: Relation) -> bool {
+        match f {
+            Filter::Controller(r) => *r == want,
+            Filter::AllOf(v) => v.iter().any(|x| has_rel(x, want)),
+            _ => false,
+        }
+    }
+    fn strip_rel(f: &Filter, want: Relation) -> Filter {
+        match f {
+            Filter::Controller(r) if *r == want => Filter::Any,
+            Filter::AllOf(v) => {
+                let parts: Vec<Filter> = v
+                    .iter()
+                    .map(|x| strip_rel(x, want))
+                    .filter(|x| *x != Filter::Any)
+                    .collect();
+                match parts.len() {
+                    0 => Filter::Any,
+                    1 => parts.into_iter().next().unwrap_or(Filter::Any),
+                    _ => Filter::AllOf(parts),
+                }
+            }
+            other => other.clone(),
+        }
+    }
+    if !has_rel(filter, want_rel) {
+        return Err("engine:choose move shape".into());
+    }
+    // `CHOOSE_OBJ` already restricts candidates to permanents `seat` controls
+    // (`gx-core::control::choose::object::member`), so a dynamic controller
+    // relation matching `player` is dropped before filter encoding while
+    // `Not(SameObject(Source))` stays in the filter for `filter_ref_regs`.
+    let eff = if want_rel == Relation::You {
+        filter.clone()
+    } else {
+        strip_rel(filter, want_rel)
+    };
     let set_reg = free_set(t, "choose move")?;
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref_regs(c, &eff, t)?;
     let seat = super::player(player, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
-    t.lines.push(format!("MOVE_SET s{set_reg}, #1, #0"));
+    t.lines
+        .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
+    record_this_way(t);
     Ok(())
 }
 
@@ -360,14 +421,30 @@ pub(super) struct ThisWay {
 impl ThisWay {
     /// The state for compiling `b`.
     pub(super) fn new(b: &Body) -> ThisWay {
-        let ends = super::m1p::delayed::mask(b);
+        Self::for_effects(&b.effects)
+    }
+
+    /// The state for compiling an independent effect list (a body or a modal
+    /// option's body, CR 700.2).
+    pub(super) fn for_effects(effects: &[Effect]) -> ThisWay {
+        let body = Body {
+            effects: effects.to_vec(),
+            ..Default::default()
+        };
+        let ends = super::m1p::delayed::mask(&body);
         ThisWay {
-            reads: targets::this_way_mask(b),
-            returns: super::until::mask(b) | ends,
+            reads: targets::this_way_mask(&body),
+            returns: super::until::mask(&body) | ends,
             ends,
-            props: prop_reads(b),
+            props: prop_reads(&body),
             ..ThisWay::default()
         }
+    }
+
+    /// Whether an earlier effect in this body left a move in a set register
+    /// for a later `Moved(k)` read.
+    pub(crate) fn has_moves(&self) -> bool {
+        !self.moves.is_empty()
     }
 
     /// Whether a later return reads the exile of the effect being compiled.

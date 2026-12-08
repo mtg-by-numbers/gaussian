@@ -49,9 +49,19 @@ pub(super) fn line(
     }
     let f = filter_ref_regs(c, filter, t)?;
     let (k, mask, n, o) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
-    t.lines
-        .push(format!("ADD r{k}, ctx.controller, #{}", 255u32 << 8));
-    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
+    // CR 608.2d (`MayForced`): skip the resolution choice altogether.
+    if crate::toggle::on("split-found-choice-skipped") {
+        t.lines.push("SET_OP s0, s0, #0".into());
+    } else {
+        let max = if crate::toggle::on("tap-any-one") {
+            1u32
+        } else {
+            255u32
+        };
+        t.lines
+            .push(format!("ADD r{k}, ctx.controller, #{}", max << 8));
+        t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
+    }
     // CR 107.3f: the value the controller chooses is the number tapped.
     if crate::toggle::on("chosen-x-not-counted") {
         t.lines.push(format!("LOAD r{n}, #0"));

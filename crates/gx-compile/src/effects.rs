@@ -538,6 +538,12 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             if doubles {
                 return double_each(x, c, t, (r, &f, &excluded), (part, dur));
             }
+            let early_pump = t.has_this_way_moves()
+                && x_pump(x)?.is_some()
+                && crate::layout::copy::one(x)?.is_none();
+            if early_pump {
+                emit_pump(x, c, t)?;
+            }
             t.lines.push("SET_OP s0, s0, #0".into());
             let head = t.lines.len();
             t.lines.push(String::new());
@@ -552,7 +558,13 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             }
             patch_skips(&mut t.lines, &skips, nx);
             crate::layout::copy::line(x, c, t)?;
-            emit_pump(x, c, t)?;
+            if early_pump {
+                if t.next > X_REGS.0 {
+                    return Err("engine:effect X registers".into());
+                }
+            } else {
+                emit_pump(x, c, t)?;
+            }
             let a = part as u16 | SET_SCOPE;
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }

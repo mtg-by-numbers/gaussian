@@ -1,0 +1,66 @@
+# A real instant (Oracle id cd76e1a4-d6ff-419a-a881-1b77eb6ae581; stand-in
+# name here): "Return any number of Plains you control to their owner's hand.
+# Creatures you control get +1/+1 until end of turn for each Plains returned
+# this way." As the spell resolves (CR 608.2d), its controller is offered one
+# pick list (`CHOOSE_OBJS`) of the Plains they control — never a non-Plains or
+# an opponent's Plains — and chooses two of three before ending with done. The
+# two chosen Plains return to hand, the third stays on the battlefield, and
+# their creature gets +2/+2 (CR 608.2c).
+scenario a-real-spell-returns-any-number-of-lands-and-pumps-by-that-many
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag decision oracle
+def "Sweep Rally" oracle cd76e1a4-d6ff-419a-a881-1b77eb6ae581
+def "Plain Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Sweep Rally" as @rally
+card p1 battlefield "Plain Meadow" as @pl1
+card p1 battlefield "Plain Meadow" as @pl2
+card p1 battlefield "Plain Meadow" as @pl3
+card p1 battlefield "Plain Forest" as @fo1
+card p1 battlefield "Plain Cub" as @cub
+card p2 battlefield "Plain Meadow" as @opp_pl
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {W}{4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rally
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @pl1
+offered choose @pl2
+offered choose @pl3
+not-offered choose @fo1
+not-offered choose @opp_pl
+
+[actions]
+p1 choose @pl1
+
+[expect]
+decision p1 choose
+offered choose @pl2
+offered choose @pl3
+
+[actions]
+p1 choose @pl2
+p1 choose done
+
+[expect]
+zone @pl1 hand
+zone @pl2 hand
+zone @pl3 battlefield
+zone @fo1 battlefield
+zone @opp_pl battlefield
+power @cub 4
+toughness @cub 4

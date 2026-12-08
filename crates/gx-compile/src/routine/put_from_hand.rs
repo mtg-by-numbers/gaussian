@@ -63,20 +63,31 @@ const fn choose_word(n: u8, upto: bool, grave: bool) -> u32 {
     (n as u32) << 8 | if upto { UPTO } else { 0 } | if grave { GRAVEYARD } else { 0 }
 }
 
-/// The `MOVE_SET` zone and cause operands of `d` (gx-core `exec::codes`), and
-/// whether `n > 1` requires the owner's library-order loop (CR 401.4).
-fn set_move(d: Destination, n: u8, c: &mut Compiled) -> Result<(u16, u8, bool), Refusal> {
+/// The `MOVE_SET` zone and cause operands of `d` (gx-core `exec::codes`),
+/// whether multiple cards require the owner's library-order loop (CR 401.4),
+/// and whether the owner's library is shuffled after the move (CR 701.24a).
+fn set_move(
+    d: Destination,
+    n: u8,
+    upto: bool,
+    c: &mut Compiled,
+) -> Result<(u16, u8, bool, bool), Refusal> {
+    let multi = n > 1 || (n == 0 && upto);
     Ok(match d {
-        Destination::Hand => (1, 0, false),
-        Destination::Graveyard => (3, 0, false),
-        Destination::Exile => (5, 3, false),
+        Destination::Hand => (1, 0, false, false),
+        Destination::Graveyard => (3, 0, false, false),
+        Destination::Exile => (5, 3, false, false),
         Destination::LibraryTop => {
             c.library = true;
-            (0, 0, n > 1)
+            (0, 0, multi, false)
         }
         Destination::LibraryBottom => {
             c.library = true;
-            (256, 0, n > 1)
+            (256, 0, multi, false)
+        }
+        Destination::LibraryShuffled => {
+            c.library = true;
+            (0, 0, false, true)
         }
         _ => return Err("engine:choose cards destination".into()),
     })
@@ -155,7 +166,7 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         Zone::Graveyard => true,
         _ => return Err("engine:choose cards set".into()),
     };
-    if x.n > CHOOSE_N_MAX {
+    if x.n > CHOOSE_N_MAX || (x.n == 0 && !x.upto) {
         return Err("engine:choose cards count".into());
     }
     // CR 101.4: "each player" chooses in turn order and then the cards move
@@ -164,12 +175,12 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     if matches!(x.player, PlayerRef::Bound(_)) {
         return Err("engine:each player chooses cards".into());
     }
-    let to = x.to.map(|d| set_move(d, x.n, c)).transpose()?;
+    let to = x.to.map(|d| set_move(d, x.n, x.upto, c)).transpose()?;
     let set_reg = match milled {
         // Copy into a fresh set register so `CHOOSE_HAND` does not overwrite
         // the mill's set register when a later instruction reads it too
         // (unless multi-card library ordering requires `s0`).
-        Some(reg) if !matches!(to, Some((_, _, true))) => {
+        Some(reg) if !matches!(to, Some((_, _, true, _))) => {
             let pick = sacrifice::free_set(t, "choose cards")?;
             t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
             pick
@@ -177,7 +188,7 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         Some(reg) => reg,
         None => sacrifice::free_set(t, "choose cards")?,
     };
-    if matches!(to, Some((_, _, true))) && (set_reg != 0 || sacrifice::names_set(t, 1)) {
+    if matches!(to, Some((_, _, true, _))) && (set_reg != 0 || sacrifice::names_set(t, 1)) {
         return Err("engine:order of chosen cards beside a set register".into());
     }
     let f = filter_ref_regs(c, filter, t)?;
@@ -200,13 +211,27 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     match to {
-        Some((zone, cause, order)) => {
+        Some((zone, cause, order, shuffle)) => {
             t.lines
                 .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
+            if shuffle {
+                t.lines.push(format!("SHUFFLE {seat}"));
+            }
             // Test-only wrong compile (CR 401.4): skip the owner's order
             // choice and leave the cards in slot order.
             if order && !crate::toggle::on("chosen-library-no-order") {
+                // `order_in_library` reuses `s0` and `s1`; preserve the moved
+                // set in `s2` when a later instruction reads `Moved(i)`.
+                if t.this_way.read() {
+                    if sacrifice::names_set(t, 2) {
+                        return Err("engine:order of chosen cards beside a set register".into());
+                    }
+                    t.lines.push("SET_OP s2, s0, #1".into());
+                    sacrifice::record_this_way_reg(t, 2);
+                }
                 order_in_library(zone, cause, &seat, k, c, t)?;
+            } else {
+                sacrifice::record_this_way_reg(t, set_reg);
             }
             Ok(())
         }

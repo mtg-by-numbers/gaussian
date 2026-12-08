@@ -31,7 +31,7 @@ use crate::json::Value;
 use crate::lower::ability::destination;
 use crate::lower::filter::{player_ref, set};
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::effect::{ChooseCards, Destination, Effect};
+use gx_ir::effect::{ChooseCards, Effect};
 use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none, the
@@ -82,8 +82,6 @@ struct Pair<'a> {
 
 /// What the pair's `Move` names.
 enum To<'a> {
-    /// `OwnersHand`.
-    Hand,
     /// `Battlefield`, entering tapped when `true`.
     Battlefield { tapped: bool },
     /// `Battlefield`, tapped and attacking (CR 508.4): [`attacking_arrival`].
@@ -250,7 +248,9 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             to,
         });
     }
-    if players_cards(objects) && !(you && one && players_hand(objects)) {
+    if players_cards(objects)
+        && !(you && one && players_hand(objects) && dest.get("Battlefield").is_some())
+    {
         let to = match plain_arrival(dest) {
             Some(tapped) if you => To::Battlefield { tapped },
             Some(_) => return None,
@@ -265,31 +265,26 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             to,
         });
     }
-    if !(you && one) {
+    if !one {
         return None;
     }
-    let to = match dest.get("OwnersHand") {
-        Some(h) => {
-            if !empty(h.get("counters"))
-                || !empty(h.get("states"))
-                || !shared_zone(objects, "Battlefield")
-            {
-                return None;
-            }
-            To::Hand
-        }
-        None => {
-            if !players_hand(objects) {
-                return None;
-            }
-            if attacking_arrival(dest) {
-                To::Attacking
-            } else {
-                To::Battlefield {
-                    tapped: plain_arrival(dest)?,
-                }
+    let to = if shared_zone(objects, "Battlefield")
+        && dest.get("Battlefield").is_none()
+        && matches!(
+            kind(player),
+            Some("AbilityController" | "Target" | "EventSubject")
+        ) {
+        To::Zone(dest)
+    } else if you && players_hand(objects) {
+        if attacking_arrival(dest) {
+            To::Attacking
+        } else {
+            To::Battlefield {
+                tapped: plain_arrival(dest)?,
             }
         }
+    } else {
+        return None;
     };
     Some(Pair {
         objects,
@@ -300,14 +295,23 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     })
 }
 
-/// Whether `f` holds only of permanents the ability's controller controls:
-/// it is, or conjoins, `Controller(You)`.
-fn you_control(f: &Filter) -> bool {
-    match f {
-        Filter::Controller(Relation::You) => true,
-        Filter::AllOf(v) => v.iter().any(you_control),
-        _ => false,
+/// Whether `f` holds only of permanents `p` controls: it is, or conjoins,
+/// the `Controller` relation matching `p` (CR 608.2d, 109.5).
+fn controlled_by(f: &Filter, p: PlayerRef) -> bool {
+    let want = match p {
+        PlayerRef::You => Relation::You,
+        PlayerRef::Target(k) => Relation::TargetPlayer(k),
+        PlayerRef::EventSubject => Relation::EventSubject,
+        _ => return false,
+    };
+    fn has(f: &Filter, want: Relation) -> bool {
+        match f {
+            Filter::Controller(r) => *r == want,
+            Filter::AllOf(v) => v.iter().any(|x| has(x, want)),
+            _ => false,
+        }
     }
+    has(f, want)
 }
 
 /// Whether `ins[at..at + 3]` is "create a token, then attach this to it":
@@ -437,12 +441,18 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
                 players: None,
                 filter,
             },
-            To::Hand,
-        ) if you_control(filter) => Ok(Effect::ChooseMove {
-            player: PlayerRef::You,
-            set: s.clone(),
-            to: Destination::Hand,
-        }),
+            To::Zone(dest),
+        ) => {
+            let player = player_ref(p.player)?;
+            if !controlled_by(filter, player) {
+                return Err(shape("choose objects set"));
+            }
+            Ok(Effect::ChooseMove {
+                player,
+                set: s.clone(),
+                to: destination(dest)?,
+            })
+        }
         // CR 608.2d: the chooser picks one card of their own hand; CR 614.1d:
         // it enters tapped when the move says so.
         (
@@ -494,7 +504,7 @@ fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     let (to, tapped) = match p.to {
         To::Battlefield { tapped } => (None, tapped),
         To::Zone(d) => (Some(destination(d)?), false),
-        To::Hand | To::Attacking => return Err(shape("choose cards set")),
+        To::Attacking => return Err(shape("choose cards set")),
     };
     let (n, upto) = p.count;
     Ok(Effect::ChooseCards(Box::new(ChooseCards {

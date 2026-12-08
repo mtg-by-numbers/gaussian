@@ -76,6 +76,12 @@ pub(super) fn exile(
             REFUSED.into()
         }
     };
+    if let ObjSet::ChosenUpTo(x) = s
+        && d == Destination::Exile
+        && !end
+    {
+        return exile_chosen(x, c, t);
+    }
     let objs: Vec<ObjRef> = match (s, d) {
         (ObjSet::One(o), Destination::Exile) => vec![*o],
         (ObjSet::Union(xs), Destination::Exile) if !xs.is_empty() => xs
@@ -134,6 +140,51 @@ pub(super) fn exile(
         }
         let next = t.pc();
         t.lines[missing] = format!("JUMP_IF_NOT r{a}, #{next}");
+    }
+    let after = t.pc();
+    if let Some(at) = left {
+        t.lines[at] = format!("JUMP #{after}");
+    }
+    t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+    Ok(())
+}
+
+/// Compiles `Move(ChosenUpTo(x), Exile)` followed by `ReturnAfter { Moved(k),
+/// until: Source }` (CR 610.3a, 608.2d): guards that the source is still on
+/// the battlefield, poses one `CHOOSE_OBJS` pick list, exiles the picked
+/// permanents in one `MOVE_SET`, records `s0` for any later `Moved` read, and
+/// links each exiled permanent to a return-when-source-leaves delayed trigger.
+fn exile_chosen(
+    x: &gx_ir::filter::ChosenUpTo,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() || t.batched {
+        return Err(REFUSED.into());
+    }
+    let a = t.reg()?;
+    let left = if crate::toggle::on("until-exile-unguarded") {
+        None
+    } else {
+        t.lines.push(format!("BASE_PT r{a}, ctx.self, #0"));
+        t.lines.push(format!("ADD r{a}, r{a}, #1"));
+        let at = t.pc();
+        t.lines.push(format!("JUMP_IF r{a}, #{}", at + 2));
+        t.lines.push(String::new());
+        Some(at + 1)
+    };
+    super::chosen::choose(x, c, t)?;
+    t.lines.push("MOVE_SET s0, #5, #3".into());
+    super::sacrifice::record_this_way_reg(t, 0);
+    if !crate::toggle::on("until-return-dropped") {
+        let o = t.reg()?;
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("LINK r{o}, #{ROUTINE}"));
+        t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+        t.lines.push(format!("NEXT #{head}"));
+        let done = t.pc();
+        t.lines[head] = format!("FOR_EACH_IN r{o}, s0, #{done}");
     }
     let after = t.pc();
     if let Some(at) = left {

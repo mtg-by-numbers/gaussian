@@ -36,6 +36,9 @@ pub(super) fn line(
     if t.this_way.returns() {
         return super::until::exile(s, d, c, t);
     }
+    if let ObjSet::ChosenUpTo(x) = s {
+        return super::chosen::move_to(x, d, c, t);
+    }
     if let ObjSet::MovedWhere(k, f) = s {
         return super::mill_this_way::move_matching(*k, f, d, c, t);
     }

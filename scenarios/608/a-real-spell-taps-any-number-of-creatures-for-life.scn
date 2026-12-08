@@ -1,0 +1,61 @@
+# A real sorcery (Oracle id 6c943c9d-090b-41c1-9003-24c91601e589; stand-in
+# name here): "Tap any number of untapped creatures you control. You gain 4
+# life for each creature tapped this way." As the spell resolves (CR 608.2d),
+# its controller is offered one pick list (`CHOOSE_OBJS`) of their untapped
+# creatures — never an already-tapped creature or an opponent's creature — and
+# chooses two of three before ending with done. Those two become tapped, the
+# third stays untapped, and the controller gains 8 life (CR 608.2c, 701.26a).
+scenario a-real-spell-taps-any-number-of-creatures-for-life
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag decision oracle
+def "Verdant Gathering" oracle 6c943c9d-090b-41c1-9003-24c91601e589
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Verdant Gathering" as @gather
+card p1 battlefield "Plain Cub" as @c1
+card p1 battlefield "Plain Cub" as @c2
+card p1 battlefield "Plain Cub" as @c3
+card p1 battlefield "Plain Cub" tapped as @spent
+card p2 battlefield "Plain Cub" as @opp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {G}{2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gather
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @c1
+offered choose @c2
+offered choose @c3
+not-offered choose @spent
+not-offered choose @opp
+
+[actions]
+p1 choose @c1
+
+[expect]
+decision p1 choose
+offered choose @c2
+offered choose @c3
+
+[actions]
+p1 choose @c2
+p1 choose done
+
+[expect]
+tapped @c1
+tapped @c2
+untapped @c3
+tapped @spent
+untapped @opp
+life p1 28

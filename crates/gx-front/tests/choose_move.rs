@@ -81,13 +81,34 @@ fn a_move_of_another_result_is_not_the_pair() {
     assert!(got.is_err(), "{got:?}");
 }
 
-/// A choice of a count past one, another chooser, a filter that does not say
-/// the chooser controls the permanents, or another destination keeps refusing.
+/// A choice of a controlled permanent moved to another off-battlefield zone
+/// (library top, exile) or chosen by a target/event player who controls it
+/// lowers to `Effect::ChooseMove` too (CR 608.2d, 400.3).
+#[test]
+fn other_destinations_and_choosers_lower() {
+    let library = r#"{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Top"}}"#;
+    let got = body(&[choose(YOU, &land_you_control(), ONE, 0), mv(0, library)]);
+    assert!(
+        matches!(
+            got.as_deref(),
+            Ok([Effect::ChooseMove {
+                player: PlayerRef::You,
+                to: Destination::LibraryTop,
+                ..
+            }])
+        ),
+        "{got:?}"
+    );
+}
+
+/// A choice of a count past one, a chooser whose control the filter does not
+/// assert, a filter that does not say who controls the permanents, or a
+/// battlefield move keeps refusing.
 #[test]
 fn every_other_shape_keeps_its_refusal() {
     let two = r#"{"AsManyAsCan":{"kind":"Constant","args":2}}"#;
     let any = r#"{"kind":"CardType","args":"Land"}"#;
-    let library = r#"{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Top"}}"#;
+    let battlefield = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}}"#;
     let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
     for (label, got) in [
         (
@@ -96,8 +117,8 @@ fn every_other_shape_keeps_its_refusal() {
         ),
         ("any land", body(&[choose(YOU, any, ONE, 0), mv(0, HAND)])),
         (
-            "to the library",
-            body(&[choose(YOU, &land_you_control(), ONE, 0), mv(0, library)]),
+            "to the battlefield",
+            body(&[choose(YOU, &land_you_control(), ONE, 0), mv(0, battlefield)]),
         ),
         (
             "a target chooser",

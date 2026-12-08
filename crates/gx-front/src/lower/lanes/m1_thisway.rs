@@ -106,7 +106,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
 
 /// A modal spell's options, each mapped by `f` over its own `body.instructions`
 /// (each mode is an independent body starting at effect index 0, CR 700.2).
-fn modal_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
+pub(super) fn modal_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
     let x = args(a);
     match kind(a) {
         Some("WithPresentation") => {
@@ -626,7 +626,10 @@ fn mover<'a>(
         return Ok(None);
     }
     // Checked before the prefix lowers: a refusal there is not this read's.
-    if kinds == MOVERS && enters(args(op)) {
+    if (kinds == MOVERS && enters(args(op)))
+        || (kinds == EXILERS
+            && kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Selected"))
+    {
         return Ok(None);
     }
     let before = instructions(&ins[..i])?.len();

@@ -38,7 +38,22 @@ pub(super) fn line(x: &Modal, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         t.lines.push(format!("NE r{test}, r{word}, r{test}"));
         let skip = t.pc();
         t.lines.push(String::new());
-        super::created::lines(effects, c, t)?;
+        let saved = std::mem::replace(
+            &mut t.this_way,
+            super::sacrifice::ThisWay::for_effects(effects),
+        );
+        let res = (|| -> Result<(), Refusal> {
+            for i in 0..effects.len() {
+                t.this_way.at = i;
+                if super::created::collects(effects, i) {
+                    t.lines.push("COLLECT_NEXT s0".into());
+                }
+                super::reflexive::step(effects, i, c, t)?;
+            }
+            Ok(())
+        })();
+        t.this_way = saved;
+        res?;
         let next = t.pc();
         if let Some(l) = t.lines.get_mut(skip) {
             *l = format!("JUMP_IF_NOT r{test}, #{next}");

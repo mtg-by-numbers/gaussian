@@ -18,6 +18,13 @@ group! {
     /// discard cause, so no discard replacement or trigger sees it (wrong,
     /// CR 701.9a).
     DiscardThisWayNoCause,
+    /// Returning any number of permanents via `CHOOSE_OBJS` caps the pick list
+    /// at one permanent instead of letting the controller pick as many as they
+    /// choose (wrong, CR 608.2d).
+    ChosenMovePicksOne,
+    /// Tapping any number of untapped permanents via `CHOOSE_OBJS` caps the
+    /// pick list at one permanent instead of any number (wrong, CR 608.2d).
+    TapAnyChoosePicksOne,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -42,6 +49,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.9a"],
         &["a-spell-reads-the-cards-it-discarded-this-way"],
     ),
+    (
+        M::ChosenMovePicksOne,
+        &["608.2d"],
+        &["a-real-spell-returns-any-number-of-lands-and-pumps-by-that-many"],
+    ),
+    (
+        M::TapAnyChoosePicksOne,
+        &["608.2d"],
+        &["a-real-spell-taps-any-number-of-creatures-for-life"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -49,6 +66,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DiscardAnyToExile, "gx-compile::routine::m1p_choose"),
     (M::SacrificeAnyPicksOne, "gx-compile::routine::sacrifice_any"),
     (M::DiscardThisWayNoCause, "gx-compile::routine::discard_this_way"),
+    (M::ChosenMovePicksOne, "gx-compile::routine::chosen"),
+    (M::TapAnyChoosePicksOne, "gx-compile::routine::m1z_9"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -58,6 +77,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::DiscardAnyToExile => "discard-any-to-exile",
         M::SacrificeAnyPicksOne => "sacrifice-any-one",
         M::DiscardThisWayNoCause => "discard-this-way-no-cause",
+        M::ChosenMovePicksOne => "chosen-move-one",
+        M::TapAnyChoosePicksOne => "tap-any-one",
     }
 }
 
