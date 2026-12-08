@@ -1,0 +1,208 @@
+//! The seat SBA checks of `sba_cand`: [`SeatCheck`], its read-sets, the predicate
+//! [`seat_bits`], the full recompute [`recompute`] and the per-seat re-test
+//! [`seat_masks`].
+//!
+//! Design: [09-sba.md](../../../../docs/hld/09-sba.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::{OBJ_CHECKS, SEAT_CHECKS};
+use crate::derive::{Facts, Refresh, Source, seat_bit};
+use gx_state::event::facet::{self, FacetSet};
+use gx_state::zone::DREW_EMPTY;
+
+/// A seat SBA check: its index among the seat masks, in 09's order.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SeatCheck {
+    /// CR 704.5a: life 0 or less.
+    Life = 0,
+    /// CR 704.5b: drew from an empty library since the last check.
+    DrewEmpty = 1,
+    /// CR 704.5c: ten or more poison counters.
+    Poison = 2,
+    /// CR 704.6a: not built (team life, two-headed giant).
+    TeamLife = 3,
+    /// CR 704.6b: not built (team poison, two-headed giant).
+    TeamPoison = 4,
+    /// CR 704.6c, 903.10a: 21 or more combat damage from one commander.
+    CommanderDamage = 5,
+}
+
+impl SeatCheck {
+    /// Every seat check, in mask order.
+    pub const ALL: [SeatCheck; SEAT_CHECKS] = [
+        SeatCheck::Life,
+        SeatCheck::DrewEmpty,
+        SeatCheck::Poison,
+        SeatCheck::TeamLife,
+        SeatCheck::TeamPoison,
+        SeatCheck::CommanderDamage,
+    ];
+
+    /// Its bit in the summary word.
+    pub const fn summary_bit(self) -> u32 {
+        1 << (OBJ_CHECKS as u32 + self as u32)
+    }
+
+    /// Its read-set (09 "Read-sets and write-sets"). Every check reads
+    /// `SEAT_STATUS` (a seat that has left the game takes no action); every
+    /// built check also reads `GAME` (`seat_bits` reads `n_seats`, and
+    /// `CommanderDamage` also reads the format row's threshold, 903.12h; F15):
+    /// `Life` reads `LIFE | GAME`, `DrewEmpty` reads `GAME | SEAT_MARKS`, `Poison` reads
+    /// `SEAT_COUNTERS | GAME`, `CommanderDamage` reads `CMDR_DAMAGE | GAME`;
+    /// `TeamLife` and `TeamPoison` are not built.
+    pub const fn reads(self) -> FacetSet {
+        facet::SEAT_STATUS
+            | match self {
+                SeatCheck::Life => facet::LIFE | facet::GAME,
+                SeatCheck::DrewEmpty => facet::GAME | facet::SEAT_MARKS,
+                SeatCheck::Poison => facet::SEAT_COUNTERS | facet::GAME,
+                // The threshold is the format row's (903.12h; F15).
+                SeatCheck::CommanderDamage => facet::CMDR_DAMAGE | facet::GAME,
+                SeatCheck::TeamLife | SeatCheck::TeamPoison => 0,
+            }
+    }
+
+    /// Whether the check is built.
+    pub const fn built(self) -> bool {
+        !matches!(self, SeatCheck::TeamLife | SeatCheck::TeamPoison)
+    }
+}
+
+/// Every seat facet the built seat checks read.
+/// `GAME` holds the format row the commander damage threshold reads (F37).
+/// `DESIGNATION` holds the commander pending-return bits 704.6d reads (13).
+pub const SEAT_INPUTS: FacetSet = facet::LIFE
+    | facet::SEAT_COUNTERS
+    | facet::SEAT_STATUS
+    | facet::CMDR_DAMAGE
+    | facet::GAME
+    | facet::DESIGNATION
+    | facet::SEAT_MARKS;
+
+/// Poison counters at which a player loses (CR 704.5c).
+pub const POISON_LOSS: u16 = 10;
+
+/// The commander damage threshold of format row `format` (CR 704.6c,
+/// 903.10a, 903.12h), or `None` when the row has no 704.6c check.
+pub fn commander_threshold(format: u8) -> Option<u8> {
+    gx_prog::format::format(format).and_then(|f| f.damage_threshold())
+}
+
+/// The seat checks of one seat that hold now, as a bit per [`SeatCheck`]
+/// (09 "Refresh": the predicate, a pure function of the store).
+pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
+    if seat >= f.n_seats || seat >= f.n || seat >= 8 || f.left & seat_bit(seat) != 0 {
+        return 0;
+    }
+    let Some(s) = f.seats.get(seat) else {
+        return 0;
+    };
+    let mut b = 0u8;
+    if s.life <= 0 {
+        b |= 1 << SeatCheck::Life as u8;
+    }
+    if s.flags & DREW_EMPTY != 0 {
+        b |= 1 << SeatCheck::DrewEmpty as u8;
+    }
+    if s.poison >= POISON_LOSS {
+        b |= 1 << SeatCheck::Poison as u8;
+    }
+    let row = 2 * f.n;
+    if let Some(t) = commander_threshold(f.format)
+        && let Some(cells) = f.cmd_damage.get(seat * row..seat * row + row)
+        && cells.iter().any(|&c| c >= t)
+    {
+        b |= 1 << SeatCheck::CommanderDamage as u8;
+    }
+    b
+}
+
+/// The seat masks and summary of a full recompute from the store alone
+/// (09 "Invariants and verify"): no `derived` read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct SeatSets {
+    /// One seat mask per [`SeatCheck`].
+    pub masks: [u8; SEAT_CHECKS],
+    /// The seat bits of the summary word.
+    pub summary: u32,
+}
+
+impl SeatSets {
+    /// The sets whose summary bits come from the masks.
+    const fn with_summary(masks: [u8; SEAT_CHECKS]) -> Self {
+        let mut summary = 0;
+        let (mut ms, mut chks): (&[u8], &[SeatCheck]) = (&masks, &SeatCheck::ALL);
+        while let ([m, ms_tail @ ..], [chk, chks_tail @ ..]) = (ms, chks) {
+            if *m != 0 {
+                summary |= chk.summary_bit();
+            }
+            ms = ms_tail;
+            chks = chks_tail;
+        }
+        Self { masks, summary }
+    }
+}
+
+/// Recomputes every seat check from the store (`verify`'s full recompute).
+pub fn recompute<G: Source + ?Sized>(g: &G) -> SeatSets {
+    let f = g.facts();
+    let mut masks = [0u8; SEAT_CHECKS];
+    for seat in 0..f.n {
+        let b = seat_bits(&f, seat);
+        for (c, m) in masks.iter_mut().enumerate() {
+            if b & (1 << c) != 0 {
+                *m |= seat_bit(seat);
+            }
+        }
+    }
+    SeatSets::with_summary(masks)
+}
+
+/// The seat checks of seats `0..n` whose dirty facets meet a check's
+/// read-set, re-tested into `masks`; the dirty bits each seat may give up
+/// go to `taken`, taken by the caller only once the object refresh has
+/// succeeded (REVIEW F15). Returns the seats re-tested.
+pub(super) fn seat_masks(
+    r: &mut Refresh<'_, '_, '_>,
+    n: usize,
+    masks: &mut [u8; SEAT_CHECKS],
+    taken: &mut [FacetSet; 8],
+) -> (u32, bool) {
+    let mut entries = 0;
+    let mut status_dirty = false;
+    for seat in 0..n {
+        let dirty = if r.full {
+            SEAT_INPUTS
+        } else {
+            r.parts.dr.dirty_seat(seat) & SEAT_INPUTS
+        };
+        if dirty == 0 {
+            continue;
+        }
+        if dirty & facet::SEAT_STATUS != 0 {
+            status_dirty = true;
+        }
+        let bits = seat_bits(r.facts, seat);
+        for chk in SeatCheck::ALL {
+            if chk.built() && chk.reads() & dirty != 0 {
+                let c = chk as usize;
+                if let Some(m) = masks.get_mut(c) {
+                    if bits & (1 << c) != 0 {
+                        *m |= seat_bit(seat);
+                    } else {
+                        *m &= !seat_bit(seat);
+                    }
+                }
+            }
+        }
+        if let Some(t) = taken.get_mut(seat) {
+            *t = if r.full {
+                r.take_seat
+            } else {
+                dirty & r.take_seat
+            };
+        }
+        entries += 1;
+    }
+    (entries, status_dirty)
+}
