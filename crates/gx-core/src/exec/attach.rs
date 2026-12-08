@@ -75,6 +75,14 @@ impl Exec<'_> {
         };
         let same =
             store::resolve(g.regions().slots, ObjRef::from_u32(xs.attached)) == Some(h as u16);
+        if h == x && gx_state::mutant::on("aura-attaches-itself") {
+            // Mutant: the self-attach takes the object off its host; a real
+            // self-link would corrupt the attachment chain.
+            if xs.attached != ObjRef::NONE.to_u32() {
+                self.stage(Event::new(K::Unattach, 0).with_a(me.to_u32()), pc)?;
+            }
+            return Ok(());
+        }
         if h == x || same || xs.zone != bf || hs.zone != bf {
             return Ok(());
         }

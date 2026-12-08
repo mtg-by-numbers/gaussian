@@ -14,6 +14,8 @@ group! {
     EquipmentCreatureStays,
     /// An Aura stays on a host its enchant filter no longer matches (CR 704.5m).
     AuraEnchantFilterIgnored,
+    /// An attach effect aimed at its own Aura strips the Aura off its host (CR 303.4d).
+    AuraAttachesItself,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +24,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EquipmentCreatureEquips, "equipment-creature-equips"),
     (M::EquipmentCreatureStays, "equipment-creature-stays"),
     (M::AuraEnchantFilterIgnored, "enchant-filter-ignored"),
+    (M::AuraAttachesItself, "aura-attaches-itself"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -50,6 +53,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["704.5m"],
         &["an-aura-enchants-only-a-tapped-creature-and-falls-off-when-it-untaps"],
     ),
+    (
+        M::AuraAttachesItself,
+        &["303.4d"],
+        &["an-aura-cannot-enchant-itself"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -58,4 +66,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EquipmentCreatureEquips, "gx-view::sba_cand::attach"),
     (M::EquipmentCreatureStays, "gx-view::sba_cand::attach"),
     (M::AuraEnchantFilterIgnored, "gx-view::sba_cand::attach"),
+    // The point sits in the attach effect; the row names the rule's whole
+    // mechanism at the state-based action it ends in.
+    (M::AuraAttachesItself, "gx-core::exec::attach"),
+    (M::AuraAttachesItself, "gx-view::sba_cand::attach"),
 ];

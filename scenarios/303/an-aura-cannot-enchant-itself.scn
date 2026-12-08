@@ -1,0 +1,29 @@
+# An Aura cannot enchant itself (CR 303.4d): an effect that attaches an Aura
+# to itself, though its enchant ability would admit any permanent, does
+# nothing, and the Aura stays on its first host.
+scenario an-aura-cannot-enchant-itself
+cites 303.4d
+source cr-rule 303.4d
+seats 2
+format duel
+tag attach
+def "Loose Ward" enchantment aura cost {G} target permanent activated {1} "ATTACH_TO ctx.self, r0; RET" target permanent
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Field Hound" as @hound
+card p1 battlefield "Loose Ward" as @ward attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ward target @ward
+p1 pass
+p2 pass
+
+[expect]
+attached @ward @hound
+zone @ward battlefield
