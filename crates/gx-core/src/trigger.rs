@@ -345,7 +345,7 @@ where
             let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
             emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         }
-        if e.flags & flags::ONCE != 0 {
+        if e.flags & flags::ONCE != 0 && !is_free(g.regions().delayed_free, usize::from(e.row)) {
             let end = Event::new(K::DelayedEnd, batch).with_c(u32::from(e.row));
             emit::<J, L, G>(g, d, log, &end, &[])?;
         }

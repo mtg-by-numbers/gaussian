@@ -96,6 +96,11 @@ pub const EVENT_PLAYER: u8 = 21;
 /// every zone). Reads [`Candidate::printed`](super::Candidate::printed), which
 /// the tester fills from `Program::printed_abilities`.
 pub const PRINTED: u8 = 22;
+/// Its controller is seat `(controller + value) % seats` when `value < seats`,
+/// matching nothing when `value >= seats` (CR 115.1c: per-player targets):
+/// `EQ` is, `NE` is not. Read against [`FilterCx::controller`](super::FilterCx::controller)
+/// and [`FilterCx::seats`](super::FilterCx::seats).
+pub const SEAT_OFFSET: u8 = 23;
 
 /// Bits of a [`PRINTED`] atom's mask and of `Program::printed_abilities`.
 pub mod printed {

@@ -529,6 +529,9 @@ impl Filter {
                     chars |= cf::CHARS_CONTROLLER;
                     ctx |= f::STACK;
                 }
+                // CR 115.1c: the candidate's controller against a relative
+                // seat offset (`FilterCx::controller`, `FilterCx::seats`).
+                atom::SEAT_OFFSET => chars |= cf::CHARS_CONTROLLER,
                 // CR 122.1: the slot's counter cells.
                 atom::COUNTERS => own |= f::COUNTERS,
                 atom::EVENT_GROUP => ctx |= f::STACK,
@@ -637,6 +640,9 @@ pub struct FilterCx {
     /// [`NO_EVENT_PLAYER`]: filled only for a filter that
     /// [reads it](Filter::reads_event_player).
     pub event_player: u8,
+    /// Number of seats in the game (`0` when unset), read by
+    /// [`atom::SEAT_OFFSET`] (CR 115.1c).
+    pub seats: u8,
 }
 
 impl FilterCx {
@@ -656,6 +662,7 @@ impl FilterCx {
         mark: 0,
         defending: NO_DEFENDING,
         event_player: NO_EVENT_PLAYER,
+        seats: 0,
     };
 }
 

@@ -196,6 +196,24 @@ fn prop_atom(p: Prop) -> Result<u8, Refusal> {
     })
 }
 
+/// Compiles a `Controller(r)` or `Owner(r)` filter literal (CR 109.5, 115.1c,
+/// 506.2, 603.2).
+fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    match (owner, r) {
+        (_, Relation::TargetPlayer(_)) => Err("engine:target player not built".into()),
+        (false, Relation::DefendingPlayerOfSource) => Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, 1)),
+        (true, Relation::DefendingPlayerOfSource) => Err("engine:defending player owner".into()),
+        (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),
+        (true, Relation::EventSubject) => Err(EVENT_PLAYER_SITE.into()),
+        (false, Relation::OpponentSeat(i)) => {
+            Ok(Lit::Atom(atom::SEAT_OFFSET, op, i16::from(i) + 1))
+        }
+        (true, Relation::OpponentSeat(_)) => Err("engine:opponent seat relation".into()),
+        _ => Ok(Lit::Patch(relation_patch(r, owner, neg))),
+    }
+}
+
 fn relation_patch(r: Relation, owner: bool, neg: bool) -> u8 {
     let you = (r == Relation::You) != neg;
     match (owner, you) {
@@ -278,36 +296,8 @@ pub(super) fn literal(
             Lit::Atom(atom::CHOSEN_COLOUR, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
-        // CR 115.1: a relation to the player chosen as a target has no patch
-        // yet, and `relation_patch` reads only "you" and "an opponent".
-        Filter::Controller(Relation::TargetPlayer(_))
-        | Filter::Owner(Relation::TargetPlayer(_)) => {
-            return Err("engine:target player not built".into());
-        }
-        // CR 506.2: the controller is the defending player of the source, an
-        // attacking creature; only a target spec's engine fills it.
-        Filter::Controller(Relation::DefendingPlayerOfSource) => Lit::Atom(
-            atom::DEFENDING_PLAYER,
-            if neg { cmp::NE } else { cmp::EQ },
-            1,
-        ),
-        // A player's possessions are never "the defending player's" by owner.
-        Filter::Owner(Relation::DefendingPlayerOfSource) => {
-            return Err("engine:defending player owner".into());
-        }
-        // CR 603.2: "that player controls", the triggering event's
-        // player; only a triggered ability's target fills it.
-        Filter::Controller(Relation::EventSubject) => {
-            Lit::Atom(atom::EVENT_PLAYER, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
-        Filter::Owner(Relation::EventSubject) => return Err(EVENT_PLAYER_SITE.into()),
-        // CR 115.1c: the i-th opponent's seat is not a patch the layout has yet.
-        Filter::Controller(Relation::OpponentSeat(_))
-        | Filter::Owner(Relation::OpponentSeat(_)) => {
-            return Err("engine:opponent seat relation".into());
-        }
-        Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
-        Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
+        Filter::Controller(r) => relation_lit(false, *r, neg)?,
+        Filter::Owner(r) => relation_lit(true, *r, neg)?,
         Filter::Compare(p, c, Value::Fixed(n)) => {
             let k = prop_atom(*p)?;
             let c = if neg { invert(*c) } else { *c };

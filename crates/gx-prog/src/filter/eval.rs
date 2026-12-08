@@ -108,6 +108,21 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
+        // CR 115.1c: controlled by seat `(controller + offset) % seats` when
+        // `offset < seats`; matches nothing when `offset >= seats`.
+        atom::SEAT_OFFSET => (
+            i16::from(
+                cx.seats != 0
+                    && u8::try_from(a.value).is_ok_and(|off| {
+                        off < cx.seats && {
+                            let want = (cx.controller + off) % cx.seats;
+                            let ctl = (c.sig >> sig::CTL) as u8;
+                            ctl != 0 && ctl.trailing_zeros() == u32::from(want)
+                        }
+                    }),
+            ),
+            1,
+        ),
         // CR 510.2: one shift and one mask test of the controller's one-hot seat.
         atom::DEALT_TO_CONTROLLER => (
             i16::from((c.sig >> sig::CTL) as u8 as u16 & cx.mark != 0),

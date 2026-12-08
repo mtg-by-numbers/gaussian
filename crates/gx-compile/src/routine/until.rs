@@ -76,16 +76,31 @@ pub(super) fn exile(
             REFUSED.into()
         }
     };
-    let (ObjSet::One(o), Destination::Exile) = (s, d) else {
-        return Err(refused());
+    let objs: Vec<ObjRef> = match (s, d) {
+        (ObjSet::One(o), Destination::Exile) => vec![*o],
+        (ObjSet::Union(xs), Destination::Exile) if !xs.is_empty() => xs
+            .iter()
+            .map(|x| match x {
+                ObjSet::One(o) => Ok(*o),
+                _ => Err(refused()),
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => return Err(refused()),
     };
-    if t.batched || matches!(o, ObjRef::Source) {
+    if t.batched || objs.iter().any(|o| matches!(o, ObjRef::Source)) {
         return Err(refused());
     }
-    let o = super::resolve_obj(*o, t)?;
+    let resolved: Vec<String> = objs
+        .iter()
+        .map(|o| super::resolve_obj(*o, t))
+        .collect::<Result<Vec<_>, _>>()?;
     let in_exile = super::filter_ref_regs(c, &Filter::Zone(Zone::Exile), t)?;
     let a = t.reg()?;
-    let m = t.reg()?;
+    let m = if resolved.len() == 1 {
+        Some(t.reg()?)
+    } else {
+        None
+    };
     // Test-only wrong compile: the exile ignores that the source has left.
     let left = if end || crate::toggle::on("until-exile-unguarded") {
         None
@@ -97,29 +112,69 @@ pub(super) fn exile(
         t.lines.push(String::new());
         Some(at + 1)
     };
-    t.lines.push(format!("LOAD r{m}, {o}"));
-    t.lines.push(format!("EXILE r{m}"));
-    t.lines.push(format!("TEST r{a}, {in_exile}, r{m}"));
-    let missing = t.pc();
-    t.lines.push(String::new());
-    if end {
-        m1p::delayed::record(m, t);
-    } else if !crate::toggle::on("until-return-dropped") {
-        // Test-only wrong compile: the exile is never undone.
-        t.lines.push(format!("LINK r{m}, #{ROUTINE}"));
-        t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+    for o in resolved {
+        let reg = match m {
+            Some(r) => {
+                t.lines.push(format!("LOAD r{r}, {o}"));
+                format!("r{r}")
+            }
+            None => o,
+        };
+        t.lines.push(format!("EXILE {reg}"));
+        t.lines.push(format!("TEST r{a}, {in_exile}, {reg}"));
+        let missing = t.pc();
+        t.lines.push(String::new());
+        if end {
+            let r = m.ok_or_else(refused)?;
+            m1p::delayed::record(r, t);
+        } else if !crate::toggle::on("until-return-dropped") {
+            // Test-only wrong compile: the exile is never undone.
+            t.lines.push(format!("LINK {reg}, #{ROUTINE}"));
+            t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+        }
+        let next = t.pc();
+        t.lines[missing] = format!("JUMP_IF_NOT r{a}, #{next}");
     }
     let after = t.pc();
-    for (at, line) in [
-        (left, format!("JUMP #{after}")),
-        (Some(missing), format!("JUMP_IF_NOT r{a}, #{after}")),
-    ] {
-        if let Some(l) = at.and_then(|at| t.lines.get_mut(at)) {
-            *l = line;
-        }
+    if let Some(at) = left {
+        t.lines[at] = format!("JUMP #{after}");
     }
     t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
     Ok(())
+}
+
+/// If `t.this_way.returns()` and `e` is a sentinel union batch
+/// (`If { cond: OnEvent(All([])), then, otherwise: [] }`) whose arms are all
+/// `Move(One(o), Exile)`, compiles it as a guarded multi-object until-exile
+/// (CR 610.3a) and returns `Some(Ok(()))`.
+pub(super) fn try_exile_batch(
+    e: &Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    if !t.this_way.returns() {
+        return None;
+    }
+    let Effect::If {
+        cond: gx_ir::flow::Cond::OnEvent(inner),
+        then,
+        otherwise,
+    } = e
+    else {
+        return None;
+    };
+    if !otherwise.is_empty() || !matches!(inner.as_ref(), gx_ir::flow::Cond::All(v) if v.is_empty())
+    {
+        return None;
+    }
+    let mut union = Vec::with_capacity(then.len());
+    for arm in then {
+        let Effect::Move(ObjSet::One(o), Destination::Exile) = arm else {
+            return Some(Err(REFUSED.into()));
+        };
+        union.push(ObjSet::One(*o));
+    }
+    Some(exile(&ObjSet::Union(union), Destination::Exile, c, t))
 }
 
 /// `ReturnAfter { objects, until }`: nothing more when [`exile`] compiled

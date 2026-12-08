@@ -46,6 +46,9 @@ use union::{batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
 
 /// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(res) = super::until::try_exile_batch(e, c, t) {
+        return res;
+    }
     match e {
         Effect::If {
             cond: k,
