@@ -362,6 +362,8 @@ pub(super) fn row(k: &Cond, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refus
         Cond::OpponentHasMore(Measure::Life) => (cond::OPP_MORE_LIFE, None, 0),
         Cond::OpponentHasMore(Measure::Count(f)) => (cond::OPP_MORE_COUNT, Some(f), 0),
         Cond::HighestAmong(p, f) => (cond::HIGHEST_OF, Some(f), i16::from(code(*p))),
+        // CR 702.105a, 506.2: the source's defending player (dethrone).
+        Cond::DefenderHasMostLife => (cond::DEFENDER_MOST_LIFE, None, 0),
         // CR 603.4, 500.4: a this-turn tally (the history lane).
         Cond::Compare(..) | Cond::OpponentHistory(..) | Cond::ActivePlayerIs(_) | Cond::Not(_) => {
             return super::m1p::history::row(k);

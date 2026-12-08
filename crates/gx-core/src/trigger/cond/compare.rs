@@ -44,6 +44,26 @@ fn life<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> i32 {
         .map_or(0, |s| s.life)
 }
 
+/// Whether the seat `source` attacks has the most life of the seats still in
+/// the game, or is tied for it (CR 702.105a, 506.2, 119.1); false when it
+/// attacks no player. Engine point: a tie for the most life does not count.
+pub(super) fn defender_most_life<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    source: u32,
+) -> bool {
+    let s = crate::control::combat::defended::defending_of_source(g, v, source);
+    if s == pf::NO_DEFENDING {
+        return false;
+    }
+    let strict = gx_state::mutant::on("dethrone-needs-strictly-most");
+    let (n, gone) = seats_and_left(g);
+    let mine = life(g, s);
+    !(0..n).any(|o| {
+        o != s && gone >> o & 1 == 0 && (life(g, o) > mine || (strict && life(g, o) == mine))
+    })
+}
+
 /// The property `p` (a `filter::prop` code) of the entry in slot `si`.
 fn property(v: &View<'_>, si: usize, p: i16) -> Option<i32> {
     let p = u8::try_from(p).ok()?;

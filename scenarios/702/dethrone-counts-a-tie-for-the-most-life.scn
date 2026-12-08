@@ -1,0 +1,46 @@
+# Dethrone's player "with the most life or tied for most life" includes a tie: p2 and p3 both have 30, p4 has 15, so a creature attacking p3 gets its +1/+1 counter and one attacking p4 does not (CR 702.105a, 506.2).
+scenario dethrone-counts-a-tie-for-the-most-life
+cites 702.105a
+source cr-rule 702.105a
+seats 4
+format commander
+tag keyword combat trigger multiplayer oracle
+
+def "Usurper A" oracle 5dd54b2a-7d6a-44f5-8827-ff3660a4b12b
+def "Usurper B" oracle 5dd54b2a-7d6a-44f5-8827-ff3660a4b12b
+
+[setup]
+life p1 20
+life p2 30
+life p3 30
+life p4 15
+card p1 battlefield "Usurper A" as @a
+card p1 battlefield "Usurper B" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 attack @b p4
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 3
+toughness @a 3
+power @b 2
+toughness @b 2

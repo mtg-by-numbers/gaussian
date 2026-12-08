@@ -68,6 +68,7 @@ use crate::filter::{Refusal, Site, Subtypes, compile, zone_code};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
+mod dethrone;
 mod foretell;
 mod plot;
 mod suspend;
@@ -516,9 +517,8 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         // M1P-0b (seam M1P): the keywords lane builds the first three (no compile
         // stub of its own); myriad belongs to the combat lane.
         Keyword::HexproofFrom(f) => return hexproof_from(f, row),
-        Keyword::Dethrone => {
-            return Err("engine:m1p kw not built".into());
-        }
+        // CR 702.105a, 702.105b: one trigger row per instance.
+        Keyword::Dethrone => return dethrone::keyword(row, st),
         Keyword::Myriad => return crate::routine::m1p::combat::not_built(),
         Keyword::Rebound => return rebound(c, row),
         _ => return Ok(()),

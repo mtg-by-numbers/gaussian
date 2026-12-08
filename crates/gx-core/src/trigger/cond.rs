@@ -575,6 +575,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::COUNT_VS_EVENT => count_vs_event(g, &v, prog, c, &cx, ev),
         // CR 506.2, 603.4: the defending player against the controller.
         cond::COUNT_VS_DEFENDING => count_vs_defending(g, &v, prog, c, &cx),
+        // CR 702.105a, 506.2: the defending player's life against every seat.
+        cond::DEFENDER_MOST_LIFE => compare::defender_most_life(g, &v, cx.source),
         // CR 603.4, 122.1: a count against the source's counters of one kind.
         cond::COUNT_VS_COUNTERS => count_vs_counters(g, &v, prog, c, &cx),
         cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),

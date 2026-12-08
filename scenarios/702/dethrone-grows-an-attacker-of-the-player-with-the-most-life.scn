@@ -1,0 +1,46 @@
+# Dethrone triggers when its creature attacks the player with the most life, putting a +1/+1 counter on it; attacking a player with less life does not (CR 702.105a, 506.2). In a four-player game p2 has the most life and p3 less, so the attacker aimed at p3 stays 2/2 and the one aimed at p2 becomes 3/3.
+scenario dethrone-grows-an-attacker-of-the-player-with-the-most-life
+cites 702.105a
+source cr-rule 702.105a
+seats 4
+format commander
+tag keyword combat trigger multiplayer oracle
+
+def "Usurper A" oracle 5dd54b2a-7d6a-44f5-8827-ff3660a4b12b
+def "Usurper B" oracle 5dd54b2a-7d6a-44f5-8827-ff3660a4b12b
+
+[setup]
+life p1 20
+life p2 30
+life p3 15
+life p4 15
+card p1 battlefield "Usurper A" as @a
+card p1 battlefield "Usurper B" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 3
+toughness @a 3
+power @b 2
+toughness @b 2

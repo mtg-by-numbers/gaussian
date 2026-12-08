@@ -63,7 +63,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 23] = [
+pub const MECHANICS: [&str; 24] = [
     renown::NAME,
     "Outlast",
     "Fortify",
@@ -87,6 +87,7 @@ pub const MECHANICS: [&str; 23] = [
     "Aftermath",
     "Phasing",
     "Decayed",
+    "Dethrone",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -475,6 +476,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Toxic" => kw2::toxic(x, &refused),
         // CR 702.83a: exalted.
         "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
+        // CR 702.105a: dethrone (each instance triggers separately, 702.105b).
+        "Dethrone" => unit_keyword(x, Keyword::Dethrone, &refused),
         // CR 702.26: phasing.
         "Phasing" => unit_keyword(x, Keyword::Phasing, &refused),
         // CR 702.147a: decayed (a second instance is dropped as redundant by
