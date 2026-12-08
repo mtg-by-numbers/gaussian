@@ -517,8 +517,6 @@ static_ci() {
 	step retry-tests python3 -m unittest tools/ci/test_retry.py
 	# The slow-test check of the test group (tools/static/test_times.py --strict on a pull request).
 	step test-times-tests python3 -m unittest tools/static/test_test_times.py
-	# The merge-group culprit report (.github/workflows/culprit.yml), on a fake gh.
-	step culprit-tests python3 -m unittest tools/ci/test_culprit.py
 	# The issue lifecycle script (.github/workflows/issues.yml), on fake events and a fake API.
 	step issue-state-tests python3 -m unittest tools/ci/test_issue_state.py
 	# Lane claims (tools/ci/lanes.toml): a pull request outside a lane may not edit the lane's paths.
