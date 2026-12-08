@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod census;
+pub mod fields;
 pub mod inflate;
 pub mod json;
 pub mod lower;

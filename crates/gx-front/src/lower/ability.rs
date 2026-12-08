@@ -597,6 +597,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
 /// is a plain destroy, `false` ("It can't be regenerated") one no
 /// regeneration shield replaces (CR 701.19c, #2146).
 pub(super) fn destroy(a: &Value) -> Result<fn(ObjSet) -> Effect, Refusal> {
+    if crate::toggle::on("destroy-drops-regeneration") {
+        return Ok(Effect::Destroy);
+    }
     match a.get("regeneration") {
         None | Some(Value::Bool(true)) => Ok(Effect::Destroy),
         Some(Value::Bool(false)) => Ok(Effect::DestroyNoRegen),

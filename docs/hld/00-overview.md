@@ -51,12 +51,13 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 108 rows</summary>
+<summary>Full numbers: module map, 109 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
 | `gx-front` | `ogram` | Oracle text to IR through oracle-grammar | `front` |
 | | `readings` | the selection file and the refusal list | `front` |
+| | `fields` | every present field of a lowered face read or listed with a reason | `front` |
 | `gx-ir` | `card`, `ability`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics`, `arith`, `casting`, `cda`, `change`, `continuous`, `costred`, `discard`, `dmgtrig`, `enter`, `flow`, `library`, `mana`, `modal`, `pay`, `play`, `players`, `rule`, `scoped`, `tokens` | the typed IR | `front` |
 | `gx-compile` | `filter` | filter to signature clauses + residual; read-sets | `compile` |
 | | `routine` | effects, costs, conditions to routines | `compile` |
