@@ -23,7 +23,9 @@
 //! the battlefield under your control this turn" (celebration, CR 110.1) to
 //! the controller's `NonlandEntered`; "a creature died under your control this
 //! turn" (CR 700.4, a creature you control put into a graveyard from the
-//! battlefield) to the controller's `CreatureDiedControlled`. Any other zone change, object filter,
+//! battlefield) to the controller's `CreatureDiedControlled`, and "a creature
+//! entered the battlefield under your control this turn" (CR 603.6a) to the
+//! controller's `CreatureEntered`. Any other zone change, object filter,
 //! measure or window refuses by shape; another event keeps today's refusal.
 
 use super::{Answer, Hooks};
@@ -297,7 +299,8 @@ fn creature_yours(v: &Value) -> bool {
 /// This turn's count of the zone change `z` (CR 500.4): creatures put into a
 /// graveyard from the battlefield (CR 700.4), those that did so under the
 /// controller's control, or nonland permanents entering under the
-/// controller's control (CR 110.1).
+/// controller's control (CR 110.1), or creatures entering under it (CR
+/// 603.6a).
 fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
     is(h, "measure", "Occurrences", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
@@ -322,6 +325,9 @@ fn zone_change(h: &Value, z: &Value) -> Result<Expr, Refusal> {
         }
         (None, Some("Battlefield")) if at(z, "from").is_null() && nonland_yours(o) => Ok(
             Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::NonlandEntered),
+        ),
+        (None, Some("Battlefield")) if at(z, "from").is_null() && creature_yours(o) => Ok(
+            Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreatureEntered),
         ),
         _ => Err(shape("history zone change")),
     }

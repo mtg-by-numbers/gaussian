@@ -1,0 +1,55 @@
+# "At the beginning of your end step, if a creature entered the battlefield
+# under your control this turn, create a 1/1 flying token" (Oracle id 6d24fc3e),
+# an intervening "if" tested when the step begins (CR 603.4). A creature enters
+# under the control of the seat that controls it there (CR 110.1, 603.6a), so a
+# creature the other seat puts onto the battlefield during this seat's turn is
+# no such entry: no trigger. Then this seat casts one of its own: the trigger
+# is put on the stack.
+scenario an-end-step-trigger-reads-a-creature-that-entered-under-your-control
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger history oracle
+def "Gargoyle Flock" oracle 6d24fc3e-eaa9-4ac8-b271-7dc83b812acf
+def "Filler Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Flyer" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Gargoyle Flock" as @flock sick
+card p2 battlefield "Filler Bear" as @theirs sick
+card p1 hand "Quick Flyer" as @mem
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p2 op CREATE_TOKEN_COPY @theirs p2
+p1 pass-to p1 end
+
+# Another seat's creature entered: no entry under this seat's control.
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 cast @mem
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+
+# Its own creature entered this turn: the trigger is put on the stack.
+[expect]
+zone @mem battlefield
+events TriggerPend 1

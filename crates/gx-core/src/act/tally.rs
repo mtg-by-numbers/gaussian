@@ -23,6 +23,10 @@
 //!   `CREATURES_DIED`) counts once for the seat that controlled it on the
 //!   battlefield, not its owner (CR 700.4, 608.2h): "a creature died under your
 //!   control this turn".
+//! - [`CREATURE_ENTERED`] (11): a creature that enters the battlefield counts
+//!   once for the seat that controls it there, beside `NONLAND_ENTERED` (CR
+//!   110.1, 603.6a): "a creature entered the battlefield under your control
+//!   this turn".
 //!
 //! Cost: a batch with no `ZoneMove` pays one kind test per row; a batch whose
 //! moves neither die nor enter pays a slot lookup per move. `chars` is pulled
@@ -56,6 +60,11 @@ const _: () =
 pub(crate) const CREATURE_DIED_CONTROLLED: usize = tally::FIRST + 2;
 const _: () =
     assert!(CREATURE_DIED_CONTROLLED == gx_prog::spell::tally::CREATURE_DIED_CONTROLLED as usize);
+
+/// Creatures that entered under a seat's control this turn: the row's fourth
+/// open id (`gx_prog::spell::tally::CREATURE_ENTERED`).
+pub(crate) const CREATURE_ENTERED: usize = tally::FIRST + 3;
+const _: () = assert!(CREATURE_ENTERED == gx_prog::spell::tally::CREATURE_ENTERED as usize);
 
 /// Seats a tally row can name (the largest store layout's).
 const SEATS: usize = 8;
@@ -198,6 +207,7 @@ where
         return Ok(());
     }
     let mut entered = [0u16; SEATS];
+    let mut creatures = [0u16; SEATS];
     if pre.enter.iter().any(|&w| w != 0) {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         let bf = zone::battlefield(g.regions().n);
@@ -212,8 +222,16 @@ where
             let Some(e) = chars::get(&d.view(), si) else {
                 continue;
             };
+            let ctl = usize::from(e.controller());
             if chars::types(&e) & LAND == 0
-                && let Some(c) = entered.get_mut(usize::from(e.controller()))
+                && let Some(c) = entered.get_mut(ctl)
+            {
+                *c = c.saturating_add(1);
+            }
+            // Engine point: a creature's entry is not tallied (CR 603.6a).
+            if chars::types(&e) & CREATURE != 0
+                && !gx_state::mutant::on("creature-entered-untallied")
+                && let Some(c) = creatures.get_mut(ctl)
             {
                 *c = c.saturating_add(1);
             }
@@ -223,10 +241,12 @@ where
     for (s, ((&died, &came), &left)) in pre.died.iter().zip(&entered).zip(&pre.left).enumerate() {
         let creature_left = pre.creature_left.get(s).copied().unwrap_or(0);
         let died_ctl = pre.died_ctl.get(s).copied().unwrap_or(0);
+        let creature_came = creatures.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
             (CREATURE_DIED_CONTROLLED, died_ctl),
             (tally::NONLAND_ENTERED, came),
+            (CREATURE_ENTERED, creature_came),
             (LEFT_BATTLEFIELD, left),
             (CREATURE_LEFT_BATTLEFIELD, creature_left),
         ] {

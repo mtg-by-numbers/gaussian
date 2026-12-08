@@ -35,6 +35,10 @@ pub const CREATURE_LEFT_BATTLEFIELD: u16 = 9;
 /// included: the row's third open id, written beside [`CREATURES_DIED`], which
 /// counts by owner.
 pub const CREATURE_DIED_CONTROLLED: u16 = 10;
+/// Creatures that entered the battlefield under the seat's control this turn,
+/// one each (CR 110.1), a token included: the row's fourth open id, written
+/// beside [`NONLAND_ENTERED`].
+pub const CREATURE_ENTERED: u16 = 11;
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:
 /// the tally summed over every seat of the game, a seat that left included,
 /// in place of the named seat's ("a creature died this turn", CR 700.4).
