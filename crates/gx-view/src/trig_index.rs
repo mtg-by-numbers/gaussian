@@ -218,9 +218,22 @@ fn zone_classes(on: On) -> u16 {
                 | b(ZoneClass::ToHand)
                 | b(ZoneClass::ToLibrary)
         }
-        // CR 701.9a, 702.29c: a discard (a cycled card too) is a move to a graveyard;
-        // `gx-core`'s subject test keeps only the ones whose cause is a discard.
-        On::Discard => b(ZoneClass::ToGraveyard),
+        // CR 701.9a, 701.9c, 702.29c: a discard (a cycled card too) is a move from a
+        // hand, to a graveyard or, when a replacement redirects it, to exile, a
+        // library or a hand; `gx-core`'s subject test keeps only the moves whose
+        // cause is a discard.
+        On::Discard => {
+            // Engine point (CR 701.9c): only a move to a graveyard is heard.
+            if gx_state::mutant::on("discard-replaced-not-heard") {
+                return b(ZoneClass::ToGraveyard);
+            }
+            b(ZoneClass::ToGraveyard)
+                | b(ZoneClass::ToExile)
+                | b(ZoneClass::ToHand)
+                | b(ZoneClass::ToLibrary)
+                | b(ZoneClass::ToStack)
+                | b(ZoneClass::ToCommand)
+        }
         _ => 0,
     }
 }

@@ -241,7 +241,8 @@ fn seat_left_ok<G: EmitStore + ?Sized>(
 /// mark the cycling cost sets. A "cycles or discards" row (CR 702.29d) is the
 /// same row without the mark, so a cycled card, being one event, triggers it
 /// once. The discarded card is read where it lies now, in its owner's
-/// graveyard, whose seat is the discarder (a graveyard has no `chars` row).
+/// graveyard (or, when a replacement redirected it, the zone it went to,
+/// CR 701.9c), whose seat is the discarder (such a zone has no `chars` row).
 #[cold]
 #[inline(never)]
 fn discard_ok<G: EmitStore + ?Sized>(
