@@ -359,6 +359,21 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
     compile_with(c, st, &mut |_, _, _, _, _| {})
 }
 
+/// The activated-ability rows each of `c.abilities` compiles to: entry
+/// `idx` is the range of `row.abilities` that `c.abilities[idx]` added
+/// (empty for an ability that adds none: a static, a trigger, a keyword
+/// with no activation). A harness that names an ability by its printed
+/// position reads it here (CR 113.1, 602.1).
+pub fn ability_rows(c: &Card, st: &Subtypes) -> Result<Vec<core::ops::Range<usize>>, Refusal> {
+    let mut out = Vec::with_capacity(c.abilities.len());
+    compile_with(c, st, &mut |idx, _, _, a0, r: &Row| {
+        out.resize(idx, a0..a0);
+        out.push(a0..r.abilities.len());
+    })?;
+    out.resize(c.abilities.len(), out.last().map_or(0..0, |r| r.end..r.end));
+    Ok(out)
+}
+
 /// Compiles one lowered card and invokes `on_ability(idx, s0, t0, a0, row)`
 /// after each `c.abilities[idx]` expands, where `s0`, `t0`, `a0` are the
 /// lengths of `row.statics`, `row.triggers`, `row.abilities` before that

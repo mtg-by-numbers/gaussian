@@ -83,6 +83,17 @@ pub struct GameRead {
 }
 
 impl CoreEngine {
+    /// What printed ability `n` (from 0) of the object `handle` names is,
+    /// on the face the engine reads (CR 113.1, 602.1): `Missing` before a
+    /// setup, for a scenario `def` card, or for a handle with no object.
+    pub fn printed_ability(&mut self, handle: &str, n: usize) -> super::Printed {
+        match &mut self.game {
+            Some(Either::N4(g)) => g.printed_ability(handle, n),
+            Some(Either::N8(g)) => g.printed_ability(handle, n),
+            None => super::Printed::Missing,
+        }
+    }
+
     /// Reads the whole current game; `None` before a setup.
     pub fn read(&mut self) -> Option<Result<GameRead, Refusal>> {
         match &mut self.game {
@@ -94,6 +105,17 @@ impl CoreEngine {
 }
 
 impl<G: Layout> Game<G> {
+    fn printed_ability(&mut self, handle: &str, n: usize) -> super::Printed {
+        let face = self
+            .slot_of(handle)
+            .ok()
+            .and_then(|slot| self.ability_face(slot as usize));
+        match (&self.prog, face) {
+            (super::Prog::Real(book), Some((card, f))) => book.printed(card, f, n),
+            _ => super::Printed::Missing,
+        }
+    }
+
     fn read(&mut self) -> Result<GameRead, Refusal> {
         let decision = self
             .pending()?

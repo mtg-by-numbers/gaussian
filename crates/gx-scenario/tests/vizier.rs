@@ -10,6 +10,10 @@ use gx_scenario::vizier::answer;
 
 /// A one-mana red instant that deals damage (the 614 doubler scenario's).
 const JAB: &str = "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d";
+/// An equipment printed with a static line, then equip {1}.
+const KIT: &str = "452e3f5f-ce17-4682-966b-5cc100210aee";
+/// A 1/1 flier printed "keyword, keyword" on one line, then a self-pump.
+const PUMP: &str = "dbdf076c-18ce-45e3-8f70-0a32391ea4b6";
 /// A vanilla 2/2 green creature (the 608 scenario's).
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
 
@@ -173,4 +177,42 @@ fn capabilities_name_the_corpus_pin_by_default() {
             "{caps}"
         );
     }
+}
+
+#[test]
+fn ability_printed_counts_every_printed_ability() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ colorless: 1 }};\ncard oracle \"{KIT}\" as $kit {{ owner = A; controller = A; \
+         zone = battlefield; }}\n{}",
+        bear("wearer", "A")
+    );
+    let (code, out) = run(
+        &state,
+        "A activate $kit ability printed 2 targeting $wearer;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$wearer.power = 4"]);
+    let (code, out) = run(
+        &state,
+        "A activate $kit ability printed 1 targeting $wearer;",
+    );
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("action:ability-kind"), "{out}");
+}
+
+#[test]
+fn a_line_of_keywords_is_one_printed_line() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ white: 2 }};\ncard oracle \"{PUMP}\" as $bird {{ owner = A; controller = A; \
+         zone = battlefield; }}"
+    );
+    let (code, out) = run(&state, "A activate $bird ability printed 2;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$bird.power = 3"]);
 }
