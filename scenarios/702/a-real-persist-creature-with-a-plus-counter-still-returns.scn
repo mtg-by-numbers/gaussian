@@ -1,0 +1,51 @@
+# CR 702.79a: persist asks only about -1/-1 counters: "if it had no -1/-1
+# counters on it". The real creature (Oracle id 27faa94b-c7a7-45e7-8630-80126fab74ba,
+# a 2/2 with persist) carries a +1/+1 counter, a 3/3, when an opponent's
+# spell destroys it: it had no -1/-1 counter, so the trigger still returns it,
+# now with a -1/-1 counter and no +1/+1 counter (a new object, CR 400.7), a
+# 1/1. Four seats.
+scenario a-real-persist-creature-with-a-plus-counter-still-returns
+cites 702.79 702.79a
+source cr-rule 702.79a
+seats 4
+format commander
+tag keyword trigger counter oracle multiplayer
+def "Twice Ghoul" oracle 27faa94b-c7a7-45e7-8630-80126fab74ba
+def "Dark Verdict" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Twice Ghoul" as @ghoul counter +1/+1 1
+card p2 hand "Dark Verdict" as @verdict
+mana p2 {2}{2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+stats @ghoul 3 3
+
+[actions]
+p2 cast @verdict target @ghoul
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 graveyard 1
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+count p1 graveyard 0
+zone @ghoul battlefield
+stats @ghoul 1 1
