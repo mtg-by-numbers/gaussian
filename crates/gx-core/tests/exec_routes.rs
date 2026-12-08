@@ -114,13 +114,8 @@ fn query_ops_are_unsupported() {
 
 /// `exec/choice.rs`: the ops it has not built yet (`CHOOSE_OBJ` and
 /// `CHOOSE_VALUE` are built: the 101 scenarios and `tests/choose_name.rs` run
-/// them).
+/// them; `CHOOSE_RANDOM`: `tests/choose_random.rs`).
 #[test]
 fn choice_ops_are_unsupported() {
-    all_unsupported(&[
-        Opcode::Target,
-        Opcode::ChooseSeat,
-        Opcode::ChooseNumber,
-        Opcode::ChooseRandom,
-    ]);
+    all_unsupported(&[Opcode::Target, Opcode::ChooseSeat, Opcode::ChooseNumber]);
 }
