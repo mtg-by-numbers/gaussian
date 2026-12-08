@@ -26,17 +26,23 @@ writes the same trace the other engines write. **The driver is built and run onl
 | `canon_map.rs` | engine-neutral: start line to per-seat card order, refs, plain option records to sorted canonical options and back, the canonical payment rule, elision, per-creature declarations, the decision session and trace lines | anywhere (`test_canon_map.rs`) |
 | `canon_glue.rs` | engine requests to those records, the chosen record to an answer | the engine's checkout only |
 | `xengine.rs` | flags, the request loop, the fixed policy | the engine's checkout only |
+| `xe_ops.rs` | `xe_engine_step` and the `--ops` copy, fork and undo wrappers (B3) | the engine's checkout only |
+| `xe_files.rs` | deck, seed and `--only` list readers | anywhere (`test_canon_map.rs` includes it) |
 | `canon.rs`, `canon/`, `trace.rs` | gaussian's `crates/gx-oracle/src/` files, one copy of the policy code | copied by `run.sh` from `GAUSSIAN_DIR` |
 
 Flags: `--policy fixed|canon-fixed|canon-random` (default `fixed`, the policy above), `--start FILE` (one game per
-line; the engine deals nothing: each seat's hand then library, in start order, through the engine's no-shuffle
-deal; the first player from the line; `--games` caps the lines played), `--trace FILE`, `--trace-verbose`
-(adds the `O` line of sorted options per decision). A canonical policy needs `--start`; `trace_hash` joins
+line; the engine deals nothing: each seat's hand then library, in start order, top first, through the engine's
+unshuffled deal with the line's first seat as the opening chooser, which then answers itself; every hand is
+kept and its size checked against the line; `--games` caps the lines played), `--trace FILE`, `--trace-verbose`
+(adds the `O` line of sorted options per decision), `--only FILE` (the start lines of those game numbers, in
+that order, repeats included), `--ops 25,50,75 [--ops-reps N]` (copy, fork and undo at those shares of each
+game, `xe_ops.rs`). A canonical policy needs `--start`; `trace_hash` joins
 the stdout JSON (an FNV-1a digest over every game's rolling digest of its `D` and `E` lines).
-`XENGINE_ENGINE_COMMIT` and `XENGINE_START_SHA256` fill the trace header's `commit` and `start`.
+`XENGINE_ENGINE_COMMIT` and `XENGINE_START_SHA256` fill the trace header's `commit` and `start`. Every deal and
+answer runs inside `xe_engine_step`, the frame Callgrind's toggle and the DHAT split count as the engine.
 
 Staging: with `THIRD_PARTY_EXAMPLES` (a directory of the clone's bench crate) and `GAUSSIAN_DIR` set, `run.sh`
-copies `xengine.rs`, `canon_glue.rs`, `canon_map.rs` from here and `canon.rs`, `canon/`, `trace.rs` from
+copies `xengine.rs`, `canon_glue.rs`, `canon_map.rs`, `xe_ops.rs`, `xe_files.rs` from here and `canon.rs`, `canon/`, `trace.rs` from
 `$GAUSSIAN_DIR/crates/gx-oracle/src/` into it (`canon.rs` includes `canon/policy.rs` and `canon/start.rs`).
 
 Test the engine-neutral part on any machine:
@@ -49,7 +55,8 @@ mana-pool entry is paid ahead of any source, through the `AssignMana` option tha
 exists only for the affordability test and is never a payment step. A permanent pays once, and a source that
 makes two mana is modeled one tap at a time: a `PaySource` is one mana per tap, and `produces` lists every
 color one tap can make (colorless included), so nothing is truncated to a single color silently. A hybrid
-cost is not in the rule: `X unencodable`, the cast is not offered. A cast or ability the rule cannot pay is
+cost, and any twobrid, Phyrexian, hybrid Phyrexian, `{X}` or snow symbol, is not in the rule: `X unencodable`,
+the cast is not offered (F1). A cast or ability the rule cannot pay is
 not listed as an option (the engine lists unaffordable ones; gaussian does not).
 
 Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation
@@ -66,11 +73,12 @@ payment steps, attackers and targets.
 Everything below is about the engine's API and could not be checked here; `canon_glue.rs` and the `Scripted`
 path of `xengine.rs` have never been compiled.
 
-- **A1** `deal(&seated, seed, true, None)`, as used today, keeps each seat's list order (no shuffle) and the
-  opening hand is the first cards of the list; the library follows, top first. The driver checks each hand
-  size equals the start line's `hand` count and fails the game otherwise.
-- **A2** The first player arrives as `RequestKind::ChooseStartingPlayer`; the driver answers the line's
-  `first` seat. If the deal picks the first player itself, the quarantine run must find that hook.
+- **A1** An unshuffled deal (`shuffle = false`) keeps each seat's list order, top first, and the opening draw
+  takes the first cards of it (read in its source, 12-08). The driver checks, at the first request, that each
+  library holds the whole list and no hand is drawn, and after the draw that each hand size equals the start
+  line's `hand` count; it fails the game otherwise.
+- **A2** With an opening chooser, the first request is `RequestKind::ChooseStartingPlayer`, asked of it; the
+  driver makes the line's `first` seat the chooser and answers itself (without one, seat 0 starts unasked).
 - **A3** Commanders are not dealt (the engine seats two seats and drops `COMMANDER:` lines): a start line with
   commanders, or with other than two seats, is refused.
 - **A4** `Mana`'s discriminants run `W, U, B, R, G` (then colorless), as do `Color`'s, so `m as usize` is the
@@ -79,7 +87,9 @@ path of `xengine.rs` have never been compiled.
   (`canon_glue::owner_of` is the one place to change).
 - **A6** Created objects get their ref the first time a request shows them (source ref `0`); exact creation
   order (simultaneous creations by source ref) needs an engine event hook.
-- **A7** `Target` is `Player(PlayerId)` or `Object(ObjectId)`; `ActionOption::index` is the cast face or
+- **A7** `Target` is `Player(PlayerId)` or `Object(ObjectId)` (its `None` and `Ability` are `X unencodable`, F4;
+  an option's minimum is 0 when `targets_optional`, F5; an option that another object grants or pays for is
+  `X unencodable`, F6); `ActionOption::index` is the cast face or
   way ordinal and the activated ability's index in printed order (truncated to `u16`). The canonical
   `ACTIVATE` ordinal is not that index: `canon_map::ability_ordinal` maps it to the number of activated,
   non-mana abilities printed before it, so a static, triggered or mana ability never shifts it.

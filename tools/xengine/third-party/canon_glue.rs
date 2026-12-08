@@ -45,10 +45,18 @@ fn produces(a: &ActivatedDef) -> u8 {
     m
 }
 
-/// The cost as the rule's `Owed`; `None` for a hybrid cost (not in the canonical rule). `symbols` is indexed
-/// `W, U, B, R, G, colorless` (ASSUMPTION A4), so a `{C}` symbol is the cost's sixth and is never dropped.
+/// The cost as the rule's `Owed`; `None` for any symbol the canonical rule does not pay (F1): hybrid, twobrid,
+/// Phyrexian, hybrid Phyrexian, `{X}` and snow. Read as plain colored and generic mana, each of those would be
+/// mispaid without a word. `symbols` is indexed `W, U, B, R, G, colorless` (ASSUMPTION A4), so a `{C}` symbol is
+/// the cost's sixth and is never dropped.
 fn owed(cost: &ManaCost) -> Option<Owed> {
-    if cost.hybrid.iter().flatten().next().is_some() {
+    let odd = !cost.hybrid.is_empty()
+        || cost.twobrid.iter().any(|&n| n > 0)
+        || cost.phyrexian.iter().any(|&n| n > 0)
+        || cost.hybrid_phyrexian.iter().any(|&n| n > 0)
+        || cost.x > 0
+        || cost.snow > 0;
+    if odd {
         return None;
     }
     let mut colored = [0u8; 5];
@@ -152,21 +160,22 @@ impl Canon {
     fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
         let Some(cost) = cost_of(game, o) else { return false };
         let Some(ow) = owed(&cost) else {
-            self.sess.exception(ExceptionClass::Unencodable, "hybrid cost");
+            self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
             return false;
         };
         let (srcs, _) = self.pool_and_sources(game, me, options);
         plan_payment(&ow, &srcs).is_some()
     }
 
-    fn target_rec(&mut self, game: &Game, t: &Target) -> OptRec {
-        // ASSUMPTION A7: `Target` is `Player(PlayerId)` or `Object(ObjectId)`.
+    /// A target as a record; `None` for `Target::None` and `Target::Ability` (F4), which the contract has no ref
+    /// for: encoded as `REF_NONE`, two different targets would read alike.
+    fn target_rec(&mut self, game: &Game, t: &Target) -> Option<OptRec> {
         let (target, owner) = match t {
             Target::Player(q) => (seat_ref(q.0), None),
             Target::Object(id) => (self.r(Some(*id)), owner_of(game, *id)),
-            _ => (REF_NONE, None),
+            Target::None | Target::Ability(_) => return None,
         };
-        OptRec { kind: act::TARGET, target, owner, ..OptRec::default() }
+        Some(OptRec { kind: act::TARGET, target, owner, ..OptRec::default() })
     }
 
     /// The purpose of a target choice: the asking act of the cast or activation being paid for, its source
@@ -181,10 +190,14 @@ impl Canon {
     /// Picks `n` of `candidates` one decision each, the chosen one leaving the list. `least` is the engine's
     /// minimum: once that many are picked, the records gain a `DONE` that declines the rest, so a legal
     /// "fewer than the maximum" is encodable (the contract's decline record, `parity/golden/policy.tsv`).
-    fn pick_targets(&mut self, game: &Game, me: PlayerId, purpose: u64, mut left: Vec<Target>, least: usize, n: usize, at: &At) -> Vec<Target> {
+    /// `None` when a candidate has no record (F4): the `X` line is written and the caller answers natively.
+    fn pick_targets(&mut self, game: &Game, me: PlayerId, purpose: u64, mut left: Vec<Target>, least: usize, n: usize, at: &At) -> Option<Vec<Target>> {
         let mut chosen = Vec::new();
         for _ in 0..n.min(left.len()) {
-            let mut recs: Vec<OptRec> = left.iter().map(|t| self.target_rec(game, t)).collect();
+            let Some(mut recs) = left.iter().map(|t| self.target_rec(game, t)).collect::<Option<Vec<OptRec>>>() else {
+                self.sess.exception(ExceptionClass::Unencodable, "target with no ref");
+                return None;
+            };
             let may_decline = chosen.len() >= least;
             if may_decline {
                 recs.push(OptRec::new(act::DONE));
@@ -195,17 +208,21 @@ impl Canon {
             }
             chosen.push(left.remove(i));
         }
-        chosen
+        Some(chosen)
     }
 
     fn filled(&mut self, game: &Game, me: PlayerId, o: &ActionOption, purpose: u64, at: &At) -> Action {
         let mut a = Action::of(o);
         if o.targets_required > 0 && !o.target_candidates.is_empty() {
-            // An option's `targets_required` is both its minimum and its maximum (the option carries no
-            // separate minimum), so a cast's targets never offer the decline record.
+            // `targets_required` is the maximum; the minimum is the same, or 0 when `targets_optional` (F5), and
+            // then the records carry the decline record from the first pick on.
             let n = o.targets_required as usize;
+            let least = if o.targets_optional { 0 } else { n };
             let left: Vec<Target> = o.target_candidates.iter().copied().collect();
-            a.targets = self.pick_targets(game, me, purpose, left, n, n, at).into_iter().collect();
+            a.targets = match self.pick_targets(game, me, purpose, left, least, n, at) {
+                Some(t) => t.into_iter().collect(),
+                None => first_filled(o).targets,
+            };
         }
         if let Some(c) = o.color_choices.iter().next() {
             a.color = Some(c);
@@ -247,6 +264,12 @@ impl Canon {
                     continue;
                 }
             };
+            if o.granted_by.is_some() || o.paid_by.is_some() {
+                // F6: a permission or an alternative cost another object gives has no field in the record, so
+                // the option would encode like the card's own cast and two options would read alike.
+                self.sess.exception(ExceptionClass::Unencodable, "option granted or paid by another object");
+                continue;
+            }
             if o.source.is_some_and(|s| p.given_up.contains(&(turn, s))) {
                 continue;
             }
@@ -297,7 +320,7 @@ impl Canon {
                     return Answer::Cancel;
                 }
             }
-            None => self.sess.exception(ExceptionClass::Unencodable, "hybrid cost"),
+            None => self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule"),
         }
         if let Some(s) = p.paying.take() {
             p.given_up.push((turn, s));
@@ -360,13 +383,19 @@ impl Canon {
                     st,
                 )
             }
-            RequestKind::ChooseTarget { candidates, least, count, together, .. } if together.is_none() => {
+            RequestKind::ChooseTarget { candidates, least, count, optional, together, .. } if together.is_none() => {
                 // `least` is the minimum and `count` the maximum, so a variable count can decline the rest.
                 let n = (*count as usize).min(candidates.len());
-                let least = (*least as usize).min(n);
+                let least = if *optional { 0 } else { (*least as usize).min(n) };
                 let left: Vec<Target> = candidates.iter().copied().collect();
                 let purpose = self.paying_purpose(game, p);
-                Answer::Targets(self.pick_targets(game, me, purpose, left, least, n, &at(game)).into_iter().collect())
+                match self.pick_targets(game, me, purpose, left, least, n, &at(game)) {
+                    Some(t) => Answer::Targets(t.into_iter().collect()),
+                    None => {
+                        self.sess.native += 1;
+                        crate::decide(game, p, request, st)
+                    }
+                }
             }
             _ => {
                 self.sess.native += 1;
