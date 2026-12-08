@@ -185,7 +185,7 @@ impl Driver<'_> {
             obs.defending.clone_from(&self.defending);
         }
         let last = if matches!(r.decision, Some((_, k)) if k != "priority") {
-            "pending"
+            "suspended"
         } else {
             "committed"
         };
