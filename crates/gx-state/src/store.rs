@@ -159,6 +159,11 @@ macro_rules! layout {
             /// The undo mark buffer of this seat count (03, D6).
             pub type Marks = MarkBuffer<MARK_BYTES>;
 
+            /// The combat header's bytes: 16 plus a seat mask a seat, rounded
+            /// up to the four-seat form's 20 so the combatant rows after it
+            /// need no implicit padding at two seats (20 at two and four, 24 at
+            /// eight).
+            pub const COMBAT_BYTES: usize = (16 + N).next_multiple_of(4);
             /// Header, seat records and commander damage: the bytes before `pad_slots`.
             const BEFORE_SLOTS: usize = size_of::<Header>()
                 + size_of::<[Seat; N]>()
@@ -207,7 +212,7 @@ macro_rules! layout {
                 + 4 * mask_words(S / 4)
                 + 4 * SET_WORDS * 16
                 + 4 * mask_words(16)
-                + (16 + N)
+                + COMBAT_BYTES
                 + size_of::<[Combatant; S / 4]>()
                 + size_of::<[BlockPair; S / 4]>()
                 + size_of::<[ObjRef; S / 2]>()
@@ -302,9 +307,10 @@ macro_rules! layout {
                 /// Locked set free mask.
                 pub locked_free: [u32; mask_words(16)],
                 /// Combat header (10): 16 B plus one seat mask per seat (N
-                /// form). The `CombatHeader` record is the four-seat form
-                /// (20 B): the layout generator has no N-sized field.
-                pub combat: [u8; 16 + N],
+                /// form), at least the four-seat form. The `CombatHeader`
+                /// record is the four-seat form (20 B): the layout generator
+                /// has no N-sized field.
+                pub combat: [u8; COMBAT_BYTES],
                 /// Combatants (10): 16 B x S/4.
                 pub combatants: [Combatant; S / 4],
                 /// Block pairs (10): 4 B x S/4.
@@ -433,7 +439,7 @@ macro_rules! layout {
                         ce_free: free_mask(S / 4),
                         locked: [[0; SET_WORDS]; 16],
                         locked_free: free_mask(16),
-                        combat: [0; 16 + N],
+                        combat: [0; COMBAT_BYTES],
                         combatants: [Combatant::ZERO; S / 4],
                         block_pairs: [BlockPair::ZERO; S / 4],
                         targets: [ObjRef::NONE; S / 2],
@@ -682,13 +688,16 @@ macro_rules! layout {
 mod sizes;
 pub use sizes::*;
 
+layout!(n2, 2, 320);
 layout!(n4, 4, 640);
 layout!(n8, 8, 1280);
 
 const _: () = {
+    assert!(n2::S == SLOTS_PER_SEAT * 2);
     assert!(n4::S == SLOTS_PER_SEAT * 4 && n8::S == SLOTS_PER_SEAT * 8);
     assert!(n4::MARK_BYTES == crate::journal::MARK_BUFFER_BYTES);
     assert!(n4::MARK_BYTES == 45_504 && n8::MARK_BYTES == 90_624);
-    // D17: the four-seat store stays within 128 KB.
+    // D17: the four-seat store stays within 128 KB; the two-seat store (D30) is
+    // measured like the eight-seat one.
     assert!(core::mem::size_of::<n4::Store>() <= 131_072);
 };

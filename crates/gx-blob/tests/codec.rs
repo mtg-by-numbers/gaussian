@@ -435,6 +435,7 @@ macro_rules! suite {
     };
 }
 
+suite!(n2, 2);
 suite!(n4, 4);
 suite!(n8, 8);
 
@@ -451,5 +452,21 @@ fn one_schema_for_both_seat_counts() {
     assert_eq!(
         big.decode(&buf),
         Err(CodecError::Seats { found: 4, want: 8 })
+    );
+}
+
+/// The two-seat layout (D30) shares the schema version, and a four-seat
+/// blob never decodes into it.
+#[test]
+fn one_schema_for_two_seats() {
+    use gx_state::store::{n2, n4};
+    assert_eq!(n2::Store::SCHEMA, n4::Store::SCHEMA);
+    let four = Box::new(n4::Store::EMPTY);
+    let mut buf = vec![0u8; n4::Store::BYTES];
+    four.encode(&mut buf).unwrap();
+    let mut two = Box::new(n2::Store::EMPTY);
+    assert_eq!(
+        two.decode(&buf),
+        Err(CodecError::Seats { found: 4, want: 2 })
     );
 }
