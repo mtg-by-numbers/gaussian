@@ -149,6 +149,24 @@ A file of this tree that is older than the pin's breaks that build (`c.notePayMi
 undefined` was the symptom when `paymin.go`, `decks.go` and `main.go` lagged it); refresh such a
 file from the pin rather than dropping it.
 
+## The fixed-corpus lockstep run
+
+`parity/lockstep.py run` is the whole gaussian-leads lockstep comparison in one command: it checks
+the corpus's deck digests (`parity/corpus/pairs15.toml`: fifteen two-seat pairs, 8 seeds each, the
+deck files outside the repository), plays each pair under each policy with gaussian leading and the
+sister engine's standing driver following (`-script`, `-lslog`, `-pay-min`), compares with
+`parity.py`, and writes `parity-<policy>.json` and the counts-only `summary.json`
+(`--publish FILE` copies it for the pins path, which alone writes `docs/hld/spec/parity-latest.json`):
+
+```sh
+export GORGE_CARDS=CARDS GX_ORACLE_DIR=RELEASE   # the two engines' card data
+python3 -I tools/xengine/parity/lockstep.py run --corpus tools/xengine/parity/corpus/pairs15.toml \
+  --decks DECKS/pairs --gx BIN/gaussian-xengine --gorge BIN/enginebench --jobs 6 --out OUT --commit SHA
+```
+
+The headline is identical games over the corpus's games: a game a driver failed to play, or that
+`parity.py` excluded, counts against it. The run takes under a minute on 6 cores.
+
 ## The parity summary
 
 `parity/summary.py` turns `parity.py compare` JSON into the counts-only `docs/hld/spec/parity-latest.json` (date, commit, engines, per-policy counts); the standing run (#2909) writes it through the pins patch path, and the evidence report reads it and states its date. Absent, the row says "not yet measured".

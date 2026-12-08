@@ -1,0 +1,70 @@
+# pairs15: the first fixed lockstep corpus. Fifteen two-seat pairs of 40-card two-colour decks drawn
+# from one recent core set's cards that both engines support; each pair plays 8 seeds, so a policy is
+# 120 games. The deck files hold card names and live outside the repository (one directory per pair,
+# named by `id`); the digests below pin them, and lockstep.py stops on any other deck. Regenerate
+# the tables with `lockstep.py digest --decks DIR`; a changed deck is a new corpus name.
+name = "pairs15-120"
+seats = 2
+games_per_pair = 8
+policies = ["canon-fixed", "canon-random", "canon-heuristic"]
+
+[[pair]]
+id = "p00"
+decks = { "a-WG.txt" = "868114f0c6f3cc7e59ab57d449d556a8daf5cec7d8962391a698c78696926481", "b-UG.txt" = "6b81720e8a475ee42515fab83477bbcfdb9fc9b976a1d4b7459806aa27c1e81e" }
+
+[[pair]]
+id = "p01"
+decks = { "a-WR.txt" = "223dae642aa618d9d01949e342222d5667d2e574fcbab2b130f3d110f675bf01", "b-WR.txt" = "145b35db8d7bc04f57e49743afe3376a71e51d4cb5d078acd6cf435007421b14" }
+
+[[pair]]
+id = "p02"
+decks = { "a-WR.txt" = "15990ef3427a5284c4881976e35f7a58c683d04c778101ba4937956566448ebd", "b-WG.txt" = "1df86798bd4979ef9f79a0b3d4328b2bbfc48c738d655a8771d7ea3bcc893924" }
+
+[[pair]]
+id = "p03"
+decks = { "a-UG.txt" = "fc530ef5a8c4ae557342233b7e85c502ca588f7a7e666ff25d218ad2f6545bbf", "b-BG.txt" = "51ef176c341639990e965f3d28ad2fe80018d25f3d617e80e29b65e8bd73b977" }
+
+[[pair]]
+id = "p04"
+decks = { "a-RG.txt" = "e688b3173149b34832de7229172928381e4f8f0d24166b0ac7398cc0f833273d", "b-WG.txt" = "b4990863b4f67b7ebe5b2ccecfe37b399268627f373a376f5d3c36735e10f119" }
+
+[[pair]]
+id = "p05"
+decks = { "a-WR.txt" = "a98256b88e518204e733fd35fc0e30be757abbf509454f0e2b9a07ff9534ed59", "b-WU.txt" = "5dcea0b276a3df75f0c87e2d3737c240937755deb39f0d47481fad606dad5353" }
+
+[[pair]]
+id = "p06"
+decks = { "a-BR.txt" = "ebcb1a1096266e11050873a198a5f3534aa30050405220f40974948b55ab0312", "b-RG.txt" = "5d9ba94813bdbd5c6c784491efa1ea0d18ae12257ddfffe6ac0a683691633f2e" }
+
+[[pair]]
+id = "p07"
+decks = { "a-WU.txt" = "758d3779e3c947e5673592b67589910ba4c96e2ac017f6f401eefc9a72788588", "b-WU.txt" = "60dd7097c6f3be4c1d5e91a0f633cb889297726e8ed11c8b381670a248c8facd" }
+
+[[pair]]
+id = "p08"
+decks = { "a-WU.txt" = "92d584bd3a2cc270e8f20ec8ceae3e4bfccd90ebbdc636e597c5635580cd4d8c", "b-UB.txt" = "1e52d5148a9bed29ca6e6180f78ad1944acb9be3eaf0cc6e6e9d7e1313e37d31" }
+
+[[pair]]
+id = "p09"
+decks = { "a-WB.txt" = "81e3c248b01d6b44c1b53d9696379ece8a0d70e69fc822f8f699114308281519", "b-WG.txt" = "1c58c90dc64b0a2c6c0fa3e0fedc62b2580029de93bce05f7fad583be5ab0738" }
+
+[[pair]]
+id = "p10"
+decks = { "a-UR.txt" = "9a99a575f95753261e12e71b2876c6bdfc2ab5822c74443d0cb0c7296510d24d", "b-WB.txt" = "41bb7b993a1eb81b99c391fd33acdb3ef7852a36d4027b50bcdbd108396ca816" }
+
+[[pair]]
+id = "p11"
+decks = { "a-BR.txt" = "8eb076bdb7a8b3bd12ccabe2ff1968bb712d1635fb2226909e347c1f505852d1", "b-UR.txt" = "0f5b029177f1711f924dbd812e4abad265282d37e743efbf18813f99a2433f44" }
+
+[[pair]]
+id = "p12"
+decks = { "a-WR.txt" = "66d526f820379c61f05ca98851997dde29b0acd61d794f719578e2093674e577", "b-UB.txt" = "0d8e89582eeb6c3c9b4c7535cb1dc862189fddea13ef9f22e763a8ca627cb4a4" }
+
+[[pair]]
+id = "p13"
+decks = { "a-WU.txt" = "f31b7c70cd327b53ed198fb1ec4e8509b427918059d3a01066788e7150ac64d5", "b-WR.txt" = "91505195ab068f6b5585809dd61a313a8e5cac46f4528ac97653f9913f8014be" }
+
+[[pair]]
+id = "p14"
+decks = { "a-BG.txt" = "d94d2e12794002ddc4930fd21e6269ca7da3b3ae89a8c82ec7aa6799311a8c58", "b-WB.txt" = "c1f38ff09301086f46dbc3db42aee4b3694416faf43d6e53f426781dbad0059f" }
+
