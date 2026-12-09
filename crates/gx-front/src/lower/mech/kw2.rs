@@ -2,9 +2,10 @@
 //! (`gx_front::toggle`, test-only): Afterlife (CR 702.135a), Soulshift
 //! (CR 702.46a), Living weapon (CR 702.92a), Prowess (CR 702.108a)
 //! and Reinforce (CR 702.77a); in [`echo`] the echo lowering (CR 702.30a),
-//! in [`evoke`] the evoke lowering (CR 702.74a), in [`dash`] the dash
-//! and blitz lowerings (CR 702.109a, 702.152a), and in [`buyback`] the
-//! buyback lowering (CR 702.27a).
+//! in [`evoke`] the evoke lowering (CR 702.74a), in [`dash`] the dash,
+//! blitz and warp lowerings (CR 702.109a, 702.152a, 702.185a), in [`buyback`]
+//! the buyback lowering (CR 702.27a), and in [`spectacle`] the spectacle
+//! lowering (CR 702.137a).
 
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
@@ -18,6 +19,7 @@ pub mod buyback;
 pub mod dash;
 pub(super) mod echo;
 pub mod evoke;
+pub mod spectacle;
 
 /// The abilities of an Afterlife Spirit token: flying (CR 702.135a); the
 /// wrong compile makes the token without it.

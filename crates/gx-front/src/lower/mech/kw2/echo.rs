@@ -20,21 +20,23 @@ use gx_ir::pay::Pay;
 /// The mechanic name this module lowers.
 pub const NAME: &str = "Echo";
 
-/// Whether echo, evoke, dash, blitz, buyback or a `kw3` mechanic lowers
-/// mechanic `m`.
+/// Whether echo, evoke, dash, blitz, buyback, spectacle or a `kw3` mechanic
+/// lowers mechanic `m`.
 pub fn lowers(m: &str) -> bool {
     m == NAME
         || m == super::evoke::NAME
         || m == super::buyback::NAME
+        || m == super::spectacle::NAME
         || super::dash::lowers(m)
         || kw3::lowers(m)
 }
 
 /// The lowering of mechanic `name` (`x` is the node's `args`): echo here,
-/// any other name through `kw3`, `None` when neither lowers it.
+/// spectacle in `spectacle`, any other name through `kw3`, `None` when none
+/// lowers it.
 pub fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
     if name != NAME {
-        return kw3::mechanic(name, x);
+        return super::spectacle::mechanic(name, x).or_else(|| kw3::mechanic(name, x));
     }
     let refused = || format!("engine:mechanic {NAME}");
     let plain = null(x.get("filter")) && null(x.get("amount"));

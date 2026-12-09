@@ -237,7 +237,12 @@ pub(super) fn push<
     let Some(spell) = prog.spell(card, 0) else {
         return true;
     };
-    if !super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0).unwrap_or(false) {
+    let castable = super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
+        .unwrap_or(false)
+        || (prog.has_casting()
+            && super::alt_cast::alt_castable(cx, seat, slot, (card, true), 0, memo)
+                .unwrap_or(false));
+    if !castable {
         return true;
     }
     sink.push(code(class::CAST, operand(slot, 0, super::EXILE_PERMIT)))

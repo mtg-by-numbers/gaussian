@@ -13,10 +13,12 @@
 //! may pay {B} rather than pay this spell's mana cost if there are thirteen
 //! or more creatures on the battlefield", CR 118.9, 601.2b) becomes the
 //! alternative-cost record (`casting::alternative`) with `flag::AT_LEAST` and
-//! the same count fields: the engine offers it, in the listing and at the
-//! announce stage, only while the count reaches N
-//! (`gx-core::control::cast::origin::alt_cast`). One alternative cost and one
-//! leg a face, as an unconditional alternative cost.
+//! the same count fields, or with `flag::AT_LEAST | flag::TALLY` and the
+//! `gx_prog::spell::tally` id (with `ANY_OPPONENT`) in `subtype` for
+//! `Cond::OpponentHistory(h, Ge, n)` (CR 702.137a spectacle): the engine
+//! offers it, in the listing and at the announce stage, only while the count
+//! or tally reaches N (`gx-core::control::cast::origin::alt_cast`). One
+//! alternative cost and one leg a face, as an unconditional alternative cost.
 //!
 //! `Casting::If(Is(Target(0), F), ReduceSelf(pips))`, "costs {3} less if it
 //! targets a tapped creature" (CR 601.2c, 601.2f), becomes a `REDUCE` record
@@ -69,6 +71,30 @@ pub(crate) fn conditional(
             pips: pips_of(pips)?,
             alt,
             ..Default::default()
+        });
+    }
+    // CR 702.137a, 118.9, 601.2b: an alternative cost offered while some
+    // opponent still in the game reached a this-turn tally (spectacle:
+    // opponent lost life this turn).
+    if let (Cond::OpponentHistory(h, Cmp::Ge, Value::Fixed(n)), Casting::AlternativeCost(c)) =
+        (cond, rule)
+    {
+        let at_least =
+            u8::try_from(*n).map_err(|_| "engine:conditional cast cost condition".to_owned())?;
+        if at_least == 0 {
+            return Err("engine:conditional cast cost condition".into());
+        }
+        let tally = crate::routine::m1p::history::id(*h)?;
+        // CR 118.9a: one alternative cost; the stage pays one leg a cast.
+        if earlier.iter().any(|r| r.alternative() || r.alt.kind != 0) {
+            return Err("engine:alternative cost".into());
+        }
+        let base = crate::casting::alternative(c, st)?;
+        return Ok(prog::Casting {
+            flags: base.flags | flag::AT_LEAST | flag::TALLY,
+            subtype: tally | gx_prog::spell::tally::ANY_OPPONENT,
+            at_least,
+            ..base
         });
     }
     let Cond::Compare(Value::Count(set), Cmp::Ge, Value::Fixed(n)) = cond else {

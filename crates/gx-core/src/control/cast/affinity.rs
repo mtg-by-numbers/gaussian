@@ -70,10 +70,10 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Ok(pips_of(&records, &totals))
 }
 
-/// Whether the battlefield-count condition of an alternative cost `rec`
-/// (`flag::ALTERNATIVE | flag::AT_LEAST`: "if there are thirteen or more
-/// creatures on the battlefield") holds for `seat` casting the card in
-/// `slot` (CR 118.9, 601.2b): the count of [`reduction`]'s walk reaches
+/// Whether the condition of an alternative cost `rec` holds for `seat`
+/// casting the card in `slot` (CR 118.9, 601.2b, 702.137a): a battlefield
+/// count (`flag::ALTERNATIVE | flag::AT_LEAST`) reaches `rec.at_least`, or a
+/// this-turn tally (`flag::TALLY`, `rec.subtype` as tally id) reaches
 /// `rec.at_least`. A record with no condition holds with no walk.
 pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -84,9 +84,32 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !rec.at_least() || gx_state::mutant::on("alt-cost-condition-ignored") {
         return Ok(true);
     }
+    if rec.tally() {
+        return Ok(tally_holds(cx.g, seat, rec.subtype, rec.at_least));
+    }
     let mut total = [0i32; 1];
     count(cx, seat, slot, core::slice::from_ref(rec), &mut total)?;
     Ok(total[0] >= i32::from(rec.at_least))
+}
+
+/// Whether this-turn tally `id` (`gx_prog::spell::tally`, with
+/// [`gx_prog::spell::tally::ANY_OPPONENT`] for some opponent still in the game,
+/// CR 102.2, 800.4a) is at least `at_least` for `seat` (CR 702.137a, 500.4).
+fn tally_holds<G: GameStore>(g: &mut G, seat: u8, id: u16, at_least: u8) -> bool {
+    let need = u32::from(at_least);
+    if id & gx_prog::spell::tally::ANY_OPPONENT == 0 {
+        return crate::exec::tally::read(g, usize::from(seat), id).is_some_and(|n| n >= need);
+    }
+    let id = id & !gx_prog::spell::tally::ANY_OPPONENT;
+    if gx_state::mutant::on("spectacle-history-reads-controller") {
+        return crate::exec::tally::read(g, usize::from(seat), id).is_some_and(|n| n >= need);
+    }
+    let n = crate::exec::seats(g).min(8) as u8;
+    (0..n).any(|s| {
+        s != seat
+            && !crate::exec::each::left(g, s)
+            && crate::exec::tally::read(g, usize::from(s), id).is_some_and(|v| v >= need)
+    })
 }
 
 /// Adds to `totals[i]` the count of `records[i]` (CR 601.2f, 118.7a): its

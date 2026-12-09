@@ -29,7 +29,7 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
 }
 
 /// The id of the seat's tally `h`. "Attacked" is no tally: the raid lane's.
-fn id(h: History) -> Result<u16, Refusal> {
+pub(crate) fn id(h: History) -> Result<u16, Refusal> {
     match h {
         History::LifeGained => Ok(tally::LIFE_GAINED),
         History::LifeLost => Ok(tally::LIFE_LOST),

@@ -15,6 +15,9 @@ group! {
     /// "An opponent lost life this turn" reads the controller's own tally
     /// (wrong, CR 102.2).
     OpponentHistoryReadsController,
+    /// A spectacle cost's "an opponent lost life this turn" reads the
+    /// caster's own tally (wrong, CR 702.137a, 102.2).
+    SpectacleHistoryReadsController,
     /// "During an opponent's turn" always holds (wrong, CR 102.1).
     ActiveCondIgnored,
     /// "The first time during each of your turns" counts any turn's first
@@ -54,6 +57,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::DiedCountsOneSeat, "turn-history-one-seat"),
     (M::OpponentHistoryReadsController, "opponent-history-reads-controller"),
+    (M::SpectacleHistoryReadsController, "spectacle-history-reads-controller"),
     (M::ActiveCondIgnored, "active-cond-ignored"),
     (M::YourTurnFlagIgnored, "your-turn-flag-ignored"),
     (M::CompoundOrNeedsBoth, "compound-or-needs-both"),
@@ -87,6 +91,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::OpponentHistoryReadsController,
         &["119.3"],
         &["an-opponent-who-lost-life-this-turn-satisfies-the-end-step-if"],
+    ),
+    (
+        M::SpectacleHistoryReadsController,
+        &["702.137a"],
+        &["a-real-spectacle-spell-is-offered-only-after-an-opponent-loses-life"],
     ),
     (
         M::ActiveCondIgnored,
@@ -147,6 +156,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::DiedCountsOneSeat, "gx-core::exec::tally::read"),
     (M::OpponentHistoryReadsController, "gx-core::trigger::cond::turn_history"),
+    (M::SpectacleHistoryReadsController, "gx-core::control::cast::affinity::tally_holds"),
     (M::ActiveCondIgnored, "gx-core::trigger::cond::holds"),
     (M::YourTurnFlagIgnored, "gx-core::trigger::cond::tally_nth"),
     (M::CompoundOrNeedsBoth, "gx-core::trigger::program"),

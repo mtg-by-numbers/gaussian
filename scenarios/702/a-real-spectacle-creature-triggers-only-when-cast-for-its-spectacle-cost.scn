@@ -1,0 +1,83 @@
+# Four seats. A real 4/2 creature with mana cost {2}{B}{R}, spectacle
+# {3}{B}{R}, and "When this creature enters, if its spectacle cost was paid,
+# each opponent discards a card" (Oracle id
+# 2e7a03ac-44bb-45f1-b209-85fc3b6e90d3, CR 702.137a, 603.4). After an
+# opponent loses life this turn, both costs are offered. Casting the first
+# copy for its mana cost {2}{B}{R} leaves every opponent's hand untouched;
+# casting the second copy for its spectacle cost {3}{B}{R} triggers and makes
+# each opponent discard a card.
+scenario a-real-spectacle-creature-triggers-only-when-cast-for-its-spectacle-cost
+cites 702.137a
+source cr-rule 702.137a
+seats 4
+format commander
+tag keyword cost alternative trigger history life oracle multiplayer
+def "Circus Fiend" oracle 2e7a03ac-44bb-45f1-b209-85fc3b6e90d3
+
+[setup]
+card p1 hand "Circus Fiend" as @fiend1
+card p1 hand "Circus Fiend" as @fiend2
+card p2 hand "Filler Card"
+card p3 hand "Filler Card"
+card p4 hand "Filler Card"
+mana p1 {5}{B}{B}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 1
+p1 cast @fiend1
+
+[expect]
+decision p1 choose
+
+# Cast @fiend1 for its printed mana cost {2}{B}{R}: no trigger.
+[actions]
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fiend1 battlefield
+count p1 stack 0
+count p2 hand 1
+count p3 hand 1
+count p4 hand 1
+pool p1 5
+
+# Cast @fiend2 for its spectacle cost {3}{B}{R}: triggers and each opponent discards.
+[actions]
+p1 cast @fiend2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fiend2 battlefield
+count p1 stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p2 hand 0
+count p3 hand 0
+count p4 hand 0
