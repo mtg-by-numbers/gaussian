@@ -87,7 +87,7 @@ func mayHandPickObjs(player state.PlayerID, yes string, before, after []state.Ob
 	}
 	kind := d2.Options[0].Kind
 	switch kind {
-	case "hand_move":
+	case "hand_move", "hidden_pick":
 		if yes != "yes" || (d2.Min != 0 && d2.Min != 1) {
 			return nil
 		}
@@ -133,7 +133,8 @@ func (c *canonGame) mayHandPick(d *decision.Decision, yes, no string) bool {
 		return false
 	}
 	before := slices.Clone(c.e.G.Zone(state.ZHand, d.Player))
-	if len(before) == 0 {
+	beforeGy := slices.Clone(c.e.G.Zone(state.ZGraveyard, d.Player))
+	if len(before) == 0 && len(beforeGy) == 0 {
 		return false
 	}
 	beforeLife := c.e.G.Players[d.Player].Life
@@ -156,7 +157,12 @@ func (c *canonGame) mayHandPick(d *decision.Decision, yes, no string) bool {
 	var objs []state.ObjID
 	needInner := true
 	if ce.G.Players[d.Player].Life == beforeLife {
-		objs = mayHandPickObjs(d.Player, yes, before, after, ce.Pending())
+		if len(before) > 0 {
+			objs = mayHandPickObjs(d.Player, yes, before, after, ce.Pending())
+		}
+		if objs == nil && yes == "yes" && len(beforeGy) > 0 && slices.Equal(before, after) {
+			objs = mayHandPickObjs(d.Player, yes, beforeGy, ce.G.Zone(state.ZGraveyard, d.Player), ce.Pending())
+		}
 	}
 	if objs == nil && yes == "trigger_cost_pay" && isSingleDiscardLabel(d.Options[yesIdx].Label) {
 		// When only one hand card is eligible for a 1-card discard trigger

@@ -179,6 +179,13 @@ func TestMayHandPickObjsAndAnswer(t *testing.T) {
 	if got := mayHandPickObjs(0, "yes", hand, hand, handMove); len(got) != 2 {
 		t.Fatalf("hand_move objs = %v, want 2", got)
 	}
+	hidden := &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 0, Max: 1, Options: []decision.Option{
+		{Index: 0, Kind: "hidden_pick", Obj: state.ObjID(11), Player: 0},
+		{Index: 1, Kind: "hidden_pick", Obj: state.ObjID(12), Player: 0},
+	}}
+	if got := mayHandPickObjs(0, "yes", hand, hand, hidden); len(got) != 2 {
+		t.Fatalf("hidden_pick objs = %v, want 2", got)
+	}
 	discard := &decision.Decision{
 		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
 		Options: []decision.Option{

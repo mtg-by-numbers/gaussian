@@ -403,7 +403,7 @@ func (c *canonGame) isCastChoose(d *decision.Decision) bool {
 		return false
 	}
 	switch d.Options[0].Kind {
-	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no", "divide", "gift_decline", "gift_promise":
+	case "x", "discard", "sacrifice", "exile", "exilecost", "returncost", "tapcost", "type", "yes", "no", "divide", "gift_decline", "gift_promise":
 		return true
 	default:
 		return false

@@ -805,4 +805,13 @@ func TestChooseAddedKindsEncodeCanonically(t *testing.T) {
 			t.Fatalf("lone %s posed %d decisions, want 0", p[1], n)
 		}
 	}
+	// exilecost / returncost keep active CAST/ACTIVATE purpose (grain rule 10).
+	for _, k := range []string{"exilecost", "returncost"} {
+		c, _ := newTestCanonGame(1)
+		c.ctxAct, c.ctxSrc = xcanon.ActActivate, state.ObjID(1)
+		d := &decision.Decision{Player: 0, Kind: decision.KChoose, Source: state.ObjID(1), Options: []decision.Option{{Index: 0, Kind: k, Obj: 2}}}
+		if got := c.purpose(d); got == 0 {
+			t.Fatalf("%s purpose = 0, want non-zero ACTIVATE purpose", k)
+		}
+	}
 }
