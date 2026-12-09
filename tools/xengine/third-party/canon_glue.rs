@@ -195,6 +195,8 @@ pub struct Canon {
     kick_pending: bool,
     /// A land chose to reveal as it enters: which card it shows is no canonical decision (gaussian shows one).
     revealing: Option<ObjectId>,
+    /// The ref of the permanent whose chosen ability taps it: no source while that ability is paid.
+    own_tap: Option<u16>,
 }
 
 impl Canon {
@@ -209,7 +211,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None }
+        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -437,6 +439,7 @@ impl Canon {
         p.paying = None;
         self.x_max = None;
         self.kick_pending = false;
+        self.own_tap = None;
         self.follow(game);
         let turn = game.state.turn.number;
         let at = at(game);
@@ -508,6 +511,7 @@ impl Canon {
         let i = self.sess.decide(me.0, kind::PRIORITY, purpose(act::PASS, 0), &recs, &at).unwrap_or(0);
         let Some(o) = from[i] else { return Answer::Pass };
         self.kick_pending = recs[i].kicked;
+        self.own_tap = taps_itself(game, o).then(|| self.r(o.source));
         match recs[i].kind {
             act::PLAY_LAND => st.lands += 1,
             act::CAST => {
@@ -566,7 +570,15 @@ impl Canon {
         }
         self.follow(game);
         // An announced `{X}` is already in `generic`; the symbol stays in the engine's remaining cost.
-        let (srcs, opts) = self.pool_and_sources(game, me, options);
+        let (mut srcs, mut opts) = self.pool_and_sources(game, me, options);
+        // The permanent whose ability is being paid taps for its own `{T}`, not for mana (CR 602.2b).
+        if let Some(own) = self.own_tap {
+            let keep: Vec<bool> = srcs.iter().map(|s| s.source != own).collect();
+            let mut it = keep.iter();
+            srcs.retain(|_| *it.next().unwrap_or(&true));
+            let mut it = keep.iter();
+            opts.retain(|_| *it.next().unwrap_or(&true));
+        }
         match split(game, me, remaining, Some(0), &srcs) {
             Some(Some((ow, _))) => {
                 let step = next_payment(&ow, &srcs, &vec![false; srcs.len()]);
