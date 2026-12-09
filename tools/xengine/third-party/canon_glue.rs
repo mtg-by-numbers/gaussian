@@ -529,7 +529,19 @@ impl Canon {
     /// The purpose of a choice `source` asks: its cast's or activation's while that is being paid for, else 0
     /// (a choice made as a spell or ability resolves, grain rule 10).
     fn asked_purpose(&mut self, game: &Game, p: &Policy, source: ObjectId) -> u64 {
-        if p.paying == Some(source) { self.paying_purpose(game, p) } else { 0 }
+        if self.is_paying(game, p, source) { self.paying_purpose(game, p) } else { 0 }
+    }
+
+    /// Whether `source` is the object whose cast or activation is being made. A spell's object changes as it
+    /// moves to the stack (CR 601.2a), so the two are compared by canonical ref as well as by id.
+    fn is_paying(&mut self, game: &Game, p: &Policy, source: ObjectId) -> bool {
+        let Some(s) = p.paying else { return false };
+        if s == source {
+            return true;
+        }
+        self.follow(game);
+        let (a, b) = (self.refs.get(s), self.refs.get(source));
+        a.is_some() && a == b
     }
 
     /// `canonical`'s answer, or the native one (counted) when it gives none.
@@ -587,6 +599,25 @@ impl Canon {
                 self.native_unless(game, p, request, st, |c| c.arrange(game, me, cards, destinations))
             }
             RequestKind::OrderTriggers { sources, .. } => self.native_unless(game, p, request, st, |c| c.order(game, me, sources)),
+            RequestKind::ChooseColors { choices, count: 1, .. } => {
+                let choices: Vec<Color> = choices.iter().collect();
+                self.native_unless(game, p, request, st, |c| c.color(game, me, 0, &choices))
+            }
+            RequestKind::ChooseModes { eligible, count, source, .. } => {
+                // A trigger's modes are chosen as it is put on the stack (grain rule 10: `ORDER` with its source).
+                self.follow(game);
+                let purpose = if !self.is_paying(game, p, *source) {
+                    purpose_of(act::ORDER, self.r(Some(*source)), owner_of(game, *source))
+                } else {
+                    self.paying_purpose(game, p)
+                };
+                let eligible: Vec<u32> = eligible.iter().map(|&m| m as u32).collect();
+                self.native_unless(game, p, request, st, |c| c.modes(game, me, purpose, &eligible, *count as usize))
+            }
+            RequestKind::UnlessPays { options, .. } => self.native_unless(game, p, request, st, |c| c.unless(game, me, options)),
+            RequestKind::AssignCombatDamage { divisions } => {
+                self.native_unless(game, p, request, st, |c| c.combat_damage(game, me, divisions))
+            }
             RequestKind::May { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
                 self.native_unless(game, p, request, st, |c| c.may(game, me, purpose))
@@ -600,7 +631,7 @@ impl Canon {
                 // triggered ability's, put on the stack: `ORDER` with the trigger's source.
                 // The source may be a card that has just changed zones (an enters trigger): follow first.
                 self.follow(game);
-                let purpose = if matches!(why, Purpose::Targets) && p.paying != Some(*source) {
+                let purpose = if matches!(why, Purpose::Targets) && !self.is_paying(game, p, *source) {
                     purpose_of(act::ORDER, self.r(Some(*source)), owner_of(game, *source))
                 } else {
                     self.paying_purpose(game, p)
