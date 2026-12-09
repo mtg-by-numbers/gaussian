@@ -1,6 +1,6 @@
 # How fast is gaussian
 
-The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `8f3d16c57d`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
+The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `fa63720667`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
 
 <div class="stats"><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One Commander decision</span><span class="stat-v">18,501</span><span class="stat-u">instructions, four seats</span><span class="stat-c">32x fewer than dirac</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">Commander search sim, depth 8</span><span class="stat-v">338k</span><span class="stat-u">instructions, four-seat roots</span><span class="stat-c"></span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">12.8M</span><span class="stat-u">instructions, same real decks</span><span class="stat-c">1.0x more than dirac, 11x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">16,725</span><span class="stat-u">instructions, by undo</span><span class="stat-c">48x fewer than dirac, 111x fewer than gorge</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One whole Commander game</span><span class="stat-v">147.4M</span><span class="stat-u">instructions, four seats</span><span class="stat-c"></span></a></div>
 
@@ -12,7 +12,7 @@ Per decision gaussian sits below both reference engines, trying a move is the ch
 
 ![One Commander decision, four seats: gaussian 18,501; dirac (own pod) 584,002](img/one-commander-decision-four-seats.svg)
 
-![One whole Commander game: gaussian 147,399,575](img/one-whole-commander-game.svg)
+![One whole Commander game: gaussian 147,399,849](img/one-whole-commander-game.svg)
 
 <details>
 <summary>How it is measured: the Commander game, four seats</summary>
@@ -23,20 +23,20 @@ Four seats play a Commander game of real cards from a fixed Commander deck list,
 
 ## What does a search cost on four seats?
 
-**gaussian's depth-8 mark sim costs 338,077 instructions on Commander roots against 141,532 on plain roots: 2.4x more than plain roots.**
+**gaussian's depth-8 mark sim costs 338,077 instructions on Commander roots against 141,533 on plain roots: 2.4x more than plain roots.**
 
 A search explores moves without playing them. One search sim makes a child of the root, applies one action, plays D decisions on, reads the leaf and throws the child away.
 
 ![One search sim: from the root decision make a child (mark, or fork), apply the action, roll out D decisions, read the leaf, roll back or discard, then the next sim](img/flow-search-sim.svg)
 
-![One search sim by rollout depth: gaussian mark at D = 32 492,187; gaussian fork at D = 32 417,316; gaussian mark, Commander at D = 32 1,077,028; gaussian fork, Commander at D = 32 928,865; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
+![One search sim by rollout depth: gaussian mark at D = 32 492,198; gaussian fork at D = 32 417,318; gaussian mark, Commander at D = 32 1,077,038; gaussian fork, Commander at D = 32 928,828; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
 
-![One searched decision at a budget, depth 8: 100 sims gaussian 14,153,150, gaussian, Commander 33,807,720, dirac 10,826,700; 1,000 sims gaussian 141,531,500, gaussian, Commander 338,077,200, dirac 108,267,000](img/one-searched-decision-at-a-budget-depth-8.svg)
+![One searched decision at a budget, depth 8: 100 sims gaussian 14,153,330, gaussian, Commander 33,807,730, dirac 10,826,700; 1,000 sims gaussian 141,533,300, gaussian, Commander 338,077,300, dirac 108,267,000](img/one-searched-decision-at-a-budget-depth-8.svg)
 
 <details>
 <summary>How it is measured: roots, depth, payment</summary>
 
-![Explicit payment against automatic, mark child: D = 0 explicit 43,319, automatic 43,350; D = 8 explicit 141,532, automatic 141,551; D = 32 explicit 492,187, automatic 492,093](img/explicit-payment-against-automatic-mark-child.svg)
+![Explicit payment against automatic, mark child: D = 0 explicit 43,316, automatic 43,350; D = 8 explicit 141,533, automatic 141,554; D = 32 explicit 492,198, automatic 492,103](img/explicit-payment-against-automatic-mark-child.svg)
 
 Plain roots are the two-deck real game; Commander roots are the four-seat Commander game. Explicit payment poses one decision per mana ability; automatic payment lets the engine pay itself.
 
@@ -95,9 +95,9 @@ The bot re-measures against the committed baseline and publishes the result as t
 
 ![Gated rows over the bot's baselines, first release baseline = 100: search_mark@4 100 to 48.5; trigger_wipe@4 100 to 78.1; replace_choice@4 100 to 17.4; fork@4 100 to 70.8; blob@4 100 to 77.0; transition@8 100 to 66.1; legal@8 100 to 67.5; search_mark@8 100 to 42.8; derive_dirty1@8 100 to 24.2](img/gated-rows-over-the-bot-s-baselines-first-release-baseline-1.svg)
 
-Change against the previous baseline, `529a7a5`, on each gated row more than 2% away from it: Callgrind `Ir`, so a positive change is more instructions, which is worse.
+Change against the previous baseline, `8f3d16c`, on each gated row more than 2% away from it: Callgrind `Ir`, so a positive change is more instructions, which is worse.
 
-No row moved more than 2% since `529a7a5`.
+No row moved more than 2% since `8f3d16c`.
 
 <details>
 <summary>Full numbers: every baseline</summary>
@@ -125,6 +125,7 @@ No row moved more than 2% since `529a7a5`.
 | `4d46a6f6de` | 2026-12-08 23:35 UTC | 16,725.5 | 659,314.2 | 8,719.0 | 52,332.0 | 2,279,860.0 | 5,760.6 | 2,098.0 | 18,708.1 | 1,079.5 | 18,485.4 |
 | `529a7a5c01` | 2026-12-09 05:09 UTC | 16,724.8 | 647,335.2 | 8,690.0 | 52,377.0 | 2,279,858.0 | 5,760.0 | 2,098.0 | 18,706.6 | 1,079.5 | 18,492.5 |
 | `8f3d16c57d` | 2026-12-09 07:44 UTC | 16,724.8 | 647,337.2 | 8,690.0 | 52,377.0 | 2,279,858.0 | 5,760.1 | 2,098.0 | 18,706.6 | 1,079.5 | 18,500.7 |
+| `fa63720667` | 2026-12-09 17:37 UTC | 16,724.8 | 647,337.2 | 8,690.0 | 52,377.0 | 2,279,858.0 | 5,760.1 | 2,098.0 | 18,706.6 | 1,079.5 | 18,500.7 |
 
 </details>
 
@@ -243,4 +244,4 @@ python3 tools/site/build.py .spike/site
 
 ---
 
-*Provenance.* Measured at `8f3d16c57d` on 2026-12-09 07:44 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `270f38dde37f513a`. Counters and tools: Callgrind from valgrind-3.22.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.39; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
+*Provenance.* Measured at `fa63720667` on 2026-12-09 17:37 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `9021784a99ef1568`. Counters and tools: Callgrind from valgrind-3.22.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.39; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
