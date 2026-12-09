@@ -23,8 +23,8 @@ use super::{PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
 
 /// A searched point reached in the world: its legal list, candidates and the
 /// payment plans its lead cast's edges stand for.
-struct Point {
-    codes: [u32; CODES],
+struct Point<'c> {
+    codes: &'c mut [u32; CODES],
     n: usize,
     cands: Cands,
     /// The alternative plans computed at this point, in edge order.
@@ -36,7 +36,7 @@ struct Point {
     plan_len: u8,
 }
 
-impl Point {
+impl Point<'_> {
     /// The plan of the candidate at `key` in this world: its plan when the
     /// candidate is a plan edge and the plan's signature is listed here.
     fn chosen(&mut self, cand: Cand, key: EdgeKey) -> Option<Plan> {
@@ -79,8 +79,26 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         out: &mut Outcome,
         resumes: bool,
     ) -> bool {
+        let mut codes = self
+            .sim_codes
+            .take()
+            .unwrap_or_else(|| Box::new([0u32; CODES]));
+        let ok = self.simulate_with(root, (r0, resumes), rp, sim, out, &mut codes);
+        self.sim_codes = Some(codes);
+        ok
+    }
+
+    fn simulate_with(
+        &mut self,
+        root: &Root<'_>,
+        (r0, resumes): (u32, bool),
+        rp: &RootPoint,
+        sim: &mut Sim,
+        out: &mut Outcome,
+        codes: &mut [u32; CODES],
+    ) -> bool {
         let mut pt = Point {
-            codes: [0u32; CODES],
+            codes,
             n: root.codes.len(),
             cands: rp.cands,
             plans: rp.plans,
@@ -215,7 +233,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         &mut self,
         (parent, e): (u16, u32),
         d: Decision,
-        pt: &Point,
+        pt: &Point<'_>,
         sim: &Sim,
         out: &mut Outcome,
     ) -> u16 {
@@ -340,7 +358,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         mut o: Step,
         sim: &mut Sim,
         out: &mut Outcome,
-        pt: &mut Point,
+        pt: &mut Point<'_>,
     ) -> Option<At> {
         loop {
             let stop_at = sim.stop_at;
@@ -369,7 +387,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 &mut self.world.x,
                 self.program,
                 &d,
-                &mut pt.codes,
+                pt.codes,
             );
             let (cands, plans, base) = self.point(&d, &pt.codes[..pt.n], sim);
             pt.cands = cands;
@@ -492,7 +510,23 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             sim.ord += 1;
             return Some((o, 1));
         };
-        let mut buf = [0u32; CODES];
+        let mut buf = self
+            .play_codes
+            .take()
+            .unwrap_or_else(|| Box::new([0u32; CODES]));
+        let res = self.play_variant((dec, codes), (c, v), plan, (sim, out), &mut buf);
+        self.play_codes = Some(buf);
+        res
+    }
+
+    fn play_variant(
+        &mut self,
+        (dec, codes): (&Decision, &[u32]),
+        (c, v): (Cand, Variant),
+        plan: Option<&Plan>,
+        (sim, out): (&mut Sim, &mut Outcome),
+        buf: &mut [u32; CODES],
+    ) -> Option<(Step, u32)> {
         let mut n = codes.len();
         buf[..n].copy_from_slice(codes);
         let (mut d, mut steps, mut failed, mut counted) = (*dec, 0u32, false, false);
@@ -550,7 +584,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                         &mut self.world.x,
                         self.program,
                         &d,
-                        &mut buf,
+                        buf,
                     );
                 }
                 _ => return Some((o, steps)),

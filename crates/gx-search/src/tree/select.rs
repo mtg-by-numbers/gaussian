@@ -22,7 +22,9 @@ use crate::eval::Evaluator;
 use crate::seat::root::SeatRoot;
 use crate::sim::walk::{self, At};
 use crate::sim::world::{MAX_HELD, Refuse, World};
-use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_index, world_index};
+use crate::sim::{
+    CODES, Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, seed_index, world_index,
+};
 
 use super::Outcome;
 use super::key::Cands;
@@ -163,6 +165,9 @@ pub struct Searcher<'a, P = Heuristic> {
     oracle: Option<Box<clair::Oracle<P>>>,
     /// The evaluator `Leaf::Mix` scores with.
     eval: Evaluator,
+    /// Reusable legal-code buffers for `simulate` and `play` (avoids 4 KB stack `memset` per sim).
+    sim_codes: Option<Box<[u32; CODES]>>,
+    play_codes: Option<Box<[u32; CODES]>>,
     program: &'a dyn Program,
 }
 
@@ -190,6 +195,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             snaps: Box::new(Snaps::new()),
             oracle: None,
             eval: Evaluator::default(),
+            sim_codes: Some(Box::new([0u32; CODES])),
+            play_codes: Some(Box::new([0u32; CODES])),
             program,
         }
     }

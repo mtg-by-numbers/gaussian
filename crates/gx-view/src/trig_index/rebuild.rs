@@ -330,16 +330,91 @@ fn add_delayed(
     Ok(())
 }
 
+/// Clears an already-built `trig_index` back to its empty built state, touching
+/// only what the last build made live (its entries, set buckets and `next` prefix).
+fn clear_built(buf: &mut [u8], lay: &Layout, s: usize) {
+    let old_live = live_hi(buf, lay);
+    let old_kinds = buf
+        .get(lay.kinds()..lay.kinds() + 16)
+        .and_then(|b| <[u8; 16]>::try_from(b).ok())
+        .map_or(u128::MAX, u128::from_le_bytes);
+    let old_zq = u16_at(buf, lay.zq());
+    fill(buf, 0, TrigEntry::SIZE * old_live, 0);
+    fill(buf, lay.live(), lay.live() + lay.set_bytes(), 0);
+    clear_buckets(buf, lay, old_kinds, usize::from(old_zq));
+    fill(buf, lay.kinds(), lay.by_object(), 0);
+    fill(buf, lay.by_object(), lay.by_object() + 2 * s, 0xFF);
+    fill(buf, lay.next(), lay.next() + 2 * old_live, 0xFF);
+    if let Some(x) = buf.get_mut(lay.state()..) {
+        x.fill(0);
+    }
+}
+
+/// `buf[a..b]` set to `v`, when in range.
+fn fill(buf: &mut [u8], a: usize, b: usize, v: u8) {
+    if let Some(x) = buf.get_mut(a..b) {
+        x.fill(v);
+    }
+}
+
+/// One past the highest live entry row of a built index (0 when none).
+fn live_hi(buf: &[u8], lay: &Layout) -> usize {
+    let set = buf
+        .get(lay.live()..lay.live() + lay.set_bytes())
+        .unwrap_or(&[]);
+    for (w, chunk) in set.chunks(8).enumerate().rev() {
+        let mut b = [0u8; 8];
+        if let Some(d) = b.get_mut(..chunk.len()) {
+            d.copy_from_slice(chunk);
+        }
+        let v = u64::from_le_bytes(b);
+        if v != 0 {
+            return (w * 64 + 64 - v.leading_zeros() as usize).min(lay.e);
+        }
+    }
+    0
+}
+
+/// Zeroes the kind buckets named by `kinds` (and, for zone moves, the class
+/// buckets named by `zq`).
+fn clear_buckets(buf: &mut [u8], lay: &Layout, mut kinds: u128, zq: usize) {
+    let n = lay.set_bytes();
+    while kinds != 0 {
+        let k = kinds.trailing_zeros() as usize;
+        kinds &= kinds - 1;
+        let base = usize::from(bucket::BASE.get(k).copied().unwrap_or(bucket::NONE));
+        if base == usize::from(bucket::NONE) {
+            continue;
+        }
+        if k != EventKind::ZoneMove as usize {
+            let at = lay.bucket(base);
+            fill(buf, at, at + n, 0);
+            continue;
+        }
+        for c in (0..ZoneClass::COUNT).filter(|c| zq >> c & 1 != 0) {
+            let at = lay.bucket(base + c);
+            fill(buf, at, at + n, 0);
+        }
+    }
+}
+
 pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
     let (facts, prog) = (r.facts, r.prog);
     let s = facts.slots.len();
-    r.parts.trig_index.fill(0);
     // Every per-object head and entry link starts at NIL (0xFFFF: both bytes
-    // 0xFF), filled a range at a time.
+    // 0xFF). When the index was already built (sentinel 0xFF at the tail of
+    // `next`), clear only previously-live entries, set buckets, and `next`
+    // prefix instead of zeroing the full 12+ KB region.
     const _: () = assert!(NIL == 0xFFFF);
-    for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
-        if let Some(x) = r.parts.trig_index.get_mut(at..at + 2 * n) {
-            x.fill(0xFF);
+    let already_built = r.parts.trig_index.get(lay.next() + 2 * lay.e - 1).copied() == Some(0xFF);
+    if already_built {
+        clear_built(r.parts.trig_index, &lay, s);
+    } else {
+        r.parts.trig_index.fill(0);
+        for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
+            if let Some(x) = r.parts.trig_index.get_mut(at..at + 2 * n) {
+                x.fill(0xFF);
+            }
         }
     }
     let mut b = Build {
