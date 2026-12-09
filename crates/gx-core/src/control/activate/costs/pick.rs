@@ -26,90 +26,31 @@ use super::{POOL_LEGS, power_x, tap, yard};
 /// The last slot is one a mana ability has tapped: no candidate of a tap leg.
 pub(super) type Who = (u8, u16, bool, Option<u16>, Option<u16>);
 
-/// Whether the object in `si` may pay leg `l` for `seat` with source
-/// `me`: a permanent it controls (layer 2) for a sacrifice, never the
-/// source for "another", a card in its hand for a discard, that passes the
-/// leg's filter; never phased out (CR 702.26b). With `no_me` (the ability
-/// sacrifices or moves its source as "this") the source is no candidate for
-/// any leg.
-pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Loop-invariant filter context prepared once per leg walk ([`fit_ctx`]).
+struct FitCtx {
+    fx: FilterCx,
+    n: usize,
+    exclude_me: bool,
+    taps: bool,
+    exiles: bool,
+}
+
+fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-    (seat, me, no_me, gone, tapped): Who,
-    si: usize,
-) -> bool {
-    if gone.is_some_and(|g| usize::from(g) == si)
-        || (tapped.is_some_and(|t| usize::from(t) == si) && tap::taps(l.kind))
-    {
-        return false;
-    }
-    if (no_me
-        || matches!(l.kind, leg::SACRIFICE_OTHER | leg::TAP_POWER)
-        || power_x::records(l.kind).is_some_and(|(_, other)| other))
-        && si == usize::from(me)
-    {
-        return false;
-    }
-    let (z, st, obj, src) = {
+    (seat, me, no_me, _, _): Who,
+) -> FitCtx {
+    let (n, src) = {
         let r = cx.g.regions();
-        let at = |i: usize| {
-            r.slots.get(i).map_or(0, |s| {
-                ObjRef {
-                    slot: i as u16,
-                    incarnation: s.incarnation,
-                }
-                .to_u32()
-            })
-        };
-        match r.slots.get(si) {
-            Some(s) => (s.zone, s.status, at(si), at(usize::from(me))),
-            None => return false,
-        }
+        let src = r.slots.get(usize::from(me)).map_or(0, |s| {
+            ObjRef {
+                slot: me,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        });
+        (r.n, src)
     };
-    let n = cx.g.regions().n;
-    if !yard::in_zone(l.kind, z, seat, n) || st & status::PHASED_OUT != 0 {
-        return false;
-    }
-    // A tap cost needs an untapped permanent (CR 602.2b, 702.122a); no
-    // summoning sickness test applies, since the tap is not its own `{T}`
-    // (CR 302.6).
-    if tap::taps(l.kind) && st & status::TAPPED != 0 {
-        return false;
-    }
-    // CR 101.2, 614.17c: a replacement that keeps the permanent untapped makes
-    // the tap the cost would pay no tap at all, so it is no candidate and adds
-    // no power, as `cast::convoke` decides for its own taps.
-    // Engine point (CR 614.17b): a cost holding a tap that can't happen is payable.
-    if tap::taps(l.kind) && tap::cant_tap(cx, si) && !gx_state::mutant::on("cant-tap-cost-payable")
-    {
-        return false;
-    }
-    // Engine point (CR 614.17b): a cost holding a discard that can't happen is payable.
-    if l.kind == leg::DISCARD
-        && tap::cant_discard(cx, si, seat)
-        && !gx_state::mutant::on("cant-discard-cost-payable")
-    {
-        return false;
-    }
-    // CR 614.17b: an exile cost whose exile can't happen is no cost to pay with
-    // this object. Engine point: such a cost is still payable.
-    if exiles(l.kind) && cant_exile(cx, si) && !gx_state::mutant::on("cant-exile-cost-payable") {
-        return false;
-    }
-    let v = cx.d.view();
-    let Some(e) = gx_view::chars::get(&v, si) else {
-        return false;
-    };
-    if yard::controlled(l.kind, z, n) && e.controller() != seat {
-        return false;
-    }
-    let c = gx_view::chars::candidate(
-        cx.env.derive.prog,
-        &e,
-        obj,
-        &l.filter,
-        cx.g.regions().slots.get(si),
-    );
     let mut fx = FilterCx {
         controller: seat,
         // Engine point (CR 109.2, 602.2b): "another" reads no source.
@@ -132,7 +73,104 @@ pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if l.filter.reads_chosen() {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
-    pf::test(&l.filter, &c, &fx)
+    FitCtx {
+        fx,
+        n,
+        exclude_me: no_me
+            || matches!(l.kind, leg::SACRIFICE_OTHER | leg::TAP_POWER)
+            || power_x::records(l.kind).is_some_and(|(_, other)| other),
+        taps: tap::taps(l.kind),
+        exiles: exiles(l.kind),
+    }
+}
+
+/// Whether the object in `si` may pay leg `l` for `seat` with source
+/// `me`: a permanent it controls (layer 2) for a sacrifice, never the
+/// source for "another", a card in its hand for a discard, that passes the
+/// leg's filter; never phased out (CR 702.26b). With `no_me` (the ability
+/// sacrifices or moves its source as "this") the source is no candidate for
+/// any leg.
+pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: Who,
+    si: usize,
+) -> bool {
+    let fcx = fit_ctx(cx, l, who);
+    fits_in(cx, l, who, &fcx, si)
+}
+
+fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    (seat, me, _, gone, tapped): Who,
+    fcx: &FitCtx,
+    si: usize,
+) -> bool {
+    if gone.is_some_and(|g| usize::from(g) == si)
+        || (tapped.is_some_and(|t| usize::from(t) == si) && fcx.taps)
+        || (fcx.exclude_me && si == usize::from(me))
+    {
+        return false;
+    }
+    let (z, st, obj) = {
+        let r = cx.g.regions();
+        match r.slots.get(si) {
+            Some(s) => (
+                s.zone,
+                s.status,
+                ObjRef {
+                    slot: si as u16,
+                    incarnation: s.incarnation,
+                }
+                .to_u32(),
+            ),
+            None => return false,
+        }
+    };
+    if !yard::in_zone(l.kind, z, seat, fcx.n) || st & status::PHASED_OUT != 0 {
+        return false;
+    }
+    // A tap cost needs an untapped permanent (CR 602.2b, 702.122a); no
+    // summoning sickness test applies, since the tap is not its own `{T}`
+    // (CR 302.6).
+    if fcx.taps && st & status::TAPPED != 0 {
+        return false;
+    }
+    // CR 101.2, 614.17c: a replacement that keeps the permanent untapped makes
+    // the tap the cost would pay no tap at all, so it is no candidate and adds
+    // no power, as `cast::convoke` decides for its own taps.
+    // Engine point (CR 614.17b): a cost holding a tap that can't happen is payable.
+    if fcx.taps && tap::cant_tap(cx, si) && !gx_state::mutant::on("cant-tap-cost-payable") {
+        return false;
+    }
+    // Engine point (CR 614.17b): a cost holding a discard that can't happen is payable.
+    if l.kind == leg::DISCARD
+        && tap::cant_discard(cx, si, seat)
+        && !gx_state::mutant::on("cant-discard-cost-payable")
+    {
+        return false;
+    }
+    // CR 614.17b: an exile cost whose exile can't happen is no cost to pay with
+    // this object. Engine point: such a cost is still payable.
+    if fcx.exiles && cant_exile(cx, si) && !gx_state::mutant::on("cant-exile-cost-payable") {
+        return false;
+    }
+    let v = cx.d.view();
+    let Some(e) = gx_view::chars::get(&v, si) else {
+        return false;
+    };
+    if yard::controlled(l.kind, z, fcx.n) && e.controller() != seat {
+        return false;
+    }
+    let c = gx_view::chars::candidate(
+        cx.env.derive.prog,
+        &e,
+        obj,
+        &l.filter,
+        cx.g.regions().slots.get(si),
+    );
+    pf::test(&l.filter, &c, &fcx.fx)
 }
 
 /// Whether leg kind `k` pays by exiling the chosen object (CR 406.2).
@@ -194,9 +232,49 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return;
     }
     let set = pool(cx, l, who.0);
+    let fcx = fit_ctx(cx, l, who);
     for si in members(&set, 0) {
-        if fits(cx, l, who, si) && !f(si as u16) {
+        if fits_in(cx, l, who, &fcx, si) && !f(si as u16) {
             return;
+        }
+    }
+}
+
+/// Calls `f` with each slot that may pay leg `l` for `seat` in zone-segment
+/// order (no 160-byte [`SlotSet`] build/scan), for callers that count or fill
+/// a set without needing ascending order.
+pub(super) fn each_unordered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: Who,
+    mut f: impl FnMut(u16) -> bool,
+) {
+    if cx.pull(ViewId::Chars).is_err() {
+        debug_assert!(
+            false,
+            "costs::each_unordered: Chars not pulled by the caller"
+        );
+        return;
+    }
+    let fcx = fit_ctx(cx, l, who);
+    let z0 = yard::zone_of(l.kind, who.0, fcx.n);
+    let z1 = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(who.0)));
+    for z in core::iter::once(z0).chain(z1) {
+        let len = {
+            let r = cx.g.regions();
+            zone::segment(r.order, r.zones, r.index, z).len()
+        };
+        for idx in 0..len {
+            let slot = {
+                let r = cx.g.regions();
+                let Some(&slot) = zone::segment(r.order, r.zones, r.index, z).get(idx) else {
+                    break;
+                };
+                slot
+            };
+            if fits_in(cx, l, who, &fcx, usize::from(slot)) && !f(slot) {
+                return;
+            }
         }
     }
 }
@@ -231,7 +309,7 @@ pub(super) fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     who: Who,
 ) -> SlotSet {
     let mut set = [0u32; SLOT_WORDS];
-    each(cx, l, who, |si| {
+    each_unordered(cx, l, who, |si| {
         if let Some(w) = set.get_mut(usize::from(si) / 32) {
             *w |= 1 << (si % 32);
         }

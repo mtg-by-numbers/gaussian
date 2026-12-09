@@ -161,7 +161,11 @@ pub fn chosen_type<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u16>
 /// [`colour`] index; CR 614.1c, 614.12, 105.1), or `None` when it chose none.
 pub fn chosen_colour<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
     let obj = obj_of(g, slot)?;
-    marks(g, obj).col
+    let r = g.regions();
+    mark(r.links, r.links_free, obj, CHOSEN_COLOUR_LINK)
+        .filter(|&v| v < MARK_NONE)
+        .and_then(|v| u8::try_from(v).ok())
+        .filter(|&v| v < colour::COUNT)
 }
 
 /// The word the permanent in `slot` had chosen as it entered, as the index of

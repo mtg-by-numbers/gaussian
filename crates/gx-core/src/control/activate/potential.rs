@@ -13,7 +13,7 @@ mod slot;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
 pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
-use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked};
+use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked, source_with_want};
 
 pub(crate) use branch::counted_yield;
 use branch::{
@@ -25,9 +25,7 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{
-    Ctx, GameStore, MAX_ABILITIES, StepError, ability_of, each, mana_mask, try_ready, walk,
-};
+use super::{Ctx, GameStore, StepError, ability_of, each, mana_mask, try_ready, walk};
 use crate::mana::{self, Supply};
 
 /// The mana word an `ADD_MANA` op adds when its amount is a constant or an

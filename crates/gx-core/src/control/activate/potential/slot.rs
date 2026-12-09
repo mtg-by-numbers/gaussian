@@ -13,7 +13,7 @@ use gx_view::derive::Buffer;
 
 use super::alts::Alts;
 use super::branch::unmerge_units;
-use super::{Ctx, GameStore, MAX_ABILITIES, StepError, chosen_ty, mana_mask, merge_all};
+use super::{Ctx, GameStore, StepError, chosen_ty, mana_mask, merge_all};
 use crate::control::activate::bar::{self, Lost};
 use crate::control::activate::{costs, plain, try_ready};
 use crate::mana::{self, ALTS, Supply};
@@ -50,7 +50,20 @@ pub(super) fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     lost: Option<&Lost>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    let _ = source_tracked(cx, seat, slot, lost, s)?;
+    let _ = source_tracked_with_want(cx, seat, slot, None, lost, s)?;
+    Ok(())
+}
+
+/// [`source`] with the caller's precomputed `mana_mask` (`want`).
+pub(super) fn source_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    want: u8,
+    lost: Option<&Lost>,
+    s: &mut Supply,
+) -> Result<(), StepError> {
+    let _ = source_tracked_with_want(cx, seat, slot, Some(want), lost, s)?;
     Ok(())
 }
 
@@ -62,31 +75,35 @@ pub(super) enum SourceKind {
     Fixed { ab_idx: u8, single_sac: bool },
 }
 
+pub(super) type Scanned<'e> = (Ability<'e>, u8, u8, Alts, Option<u8>);
+
 /// Scans `slot`'s ready cost-free mana abilities, returning the first ready
-/// ability, its index, the count of ready cost-free abilities, and the
-/// single-unit alternatives accumulator.
+/// ability, its index, the count of ready cost-free abilities, the single-unit
+/// alternatives accumulator, and any lazily-read `chosen_ty`.
 pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'e, J, L, G, C>,
     seat: u8,
     slot: u16,
+    want: Option<u8>,
     lost: Option<&Lost>,
-) -> Result<Option<(Ability<'e>, u8, u8, Alts)>, StepError> {
+) -> Result<Option<Scanned<'e>>, StepError> {
     let prog = cx.env.derive.prog;
     // A face-down permanent has no face, only granted abilities (CR 708.2a).
     let at = face_of(cx.g, &*cx.d, prog, slot);
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
-    // CR 607.2, 106.1: the colour the source chose, which a `CHOSEN` mana
-    // word resolves to; `NO_TYPE` (no choice) makes such a word add nothing.
-    let chosen = chosen_ty(cx, slot);
-    let want = mana_mask(cx, slot)?;
+    // CR 607.2, 106.1: lazily read the colour the source chose at most once.
+    let mut chosen: Option<u8> = None;
+    let mut want = match want {
+        Some(w) => w,
+        None => mana_mask(cx, slot)?,
+    };
     let mut alt = Alts::new();
     // `try_ready` by `{T}` part: untapped-only and not.
     let mut ok: [Option<bool>; 2] = [None; 2];
     let mut saw = false;
-    for i in 0..MAX_ABILITIES {
-        if want & (1 << i) == 0 {
-            continue;
-        }
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
         // CR 605.1a: a granted mana ability is one too, past the printed.
         let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
             break;
@@ -131,14 +148,18 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 first_idx = i;
             }
             (2, Some(f)) => {
-                alt.note(cx, seat, &f, chosen);
-                alt.note(cx, seat, &ab, chosen);
+                let ch = *chosen.get_or_insert_with(|| chosen_ty(cx, slot));
+                alt.note(cx, seat, &f, ch);
+                alt.note(cx, seat, &ab, ch);
             }
-            _ => alt.note(cx, seat, &ab, chosen),
+            _ => {
+                let ch = *chosen.get_or_insert_with(|| chosen_ty(cx, slot));
+                alt.note(cx, seat, &ab, ch);
+            }
         }
     }
     super::coupled::note(cx, slot, first.is_none() && saw);
-    Ok(first.map(|f| (f, first_idx, n, alt)))
+    Ok(first.map(|f| (f, first_idx, n, alt, chosen)))
 }
 
 /// Pushes one source whose one-unit abilities fall in `nb` restriction classes
@@ -168,7 +189,7 @@ pub(super) fn flex_unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     slot: u16,
     lost: Option<&Lost>,
 ) -> Result<Option<(u16, u8)>, StepError> {
-    let Some((_, _, n, alt)) = scan_source(cx, seat, slot, lost)? else {
+    let Some((_, _, n, alt, _)) = scan_source(cx, seat, slot, None, lost)? else {
         return Ok(None);
     };
     let mut bk = [(0u16, 0u8); unit::TYPES];
@@ -186,11 +207,20 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     lost: Option<&Lost>,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
-    let Some((ab, first_idx, n, alt)) = scan_source(cx, seat, slot, lost)? else {
+    source_tracked_with_want(cx, seat, slot, None, lost, s)
+}
+
+fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    want: Option<u8>,
+    lost: Option<&Lost>,
+    s: &mut Supply,
+) -> Result<SourceKind, StepError> {
+    let Some((ab, first_idx, n, alt, chosen)) = scan_source(cx, seat, slot, want, lost)? else {
         return Ok(SourceKind::None);
     };
-    // CR 607.2, 106.1: the colour the source chose, for a `CHOSEN` mana word.
-    let chosen = chosen_ty(cx, slot);
     if n >= 2 {
         let mut bk = [(0u16, 0u8); unit::TYPES];
         let nb = alt.buckets(&mut bk);
@@ -239,6 +269,7 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
     }
+    let chosen = chosen.unwrap_or_else(|| chosen_ty(cx, slot));
     merge_all(cx, &mut s.cells, &ab, seat, chosen);
     Ok(SourceKind::Fixed {
         ab_idx: first_idx,
@@ -317,10 +348,11 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     slot: u16,
     admit: u128,
 ) -> Result<SlotMana, StepError> {
-    if mana_mask(cx, slot)? == 0 {
+    let want = mana_mask(cx, slot)?;
+    if want == 0 {
         return Ok(SlotMana::None);
     }
-    let Some((ab, _, n, alt)) = scan_source(cx, seat, slot, None)? else {
+    let Some((ab, _, n, alt, _)) = scan_source(cx, seat, slot, Some(want), None)? else {
         return Ok(SlotMana::None);
     };
     if n >= 2 {
