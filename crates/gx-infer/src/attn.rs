@@ -302,40 +302,50 @@ impl LayerNorm {
         debug_assert_eq!(out.len(), d);
         let d_i64 = d as i64;
         let sum: i64 = x.iter().map(|&v| i64::from(v)).sum();
-        let mean_q8 = (sum * LN_Q8) / d_i64;
+        let mean_q8 = if d.is_power_of_two() && d <= LN_Q8 as usize {
+            sum << (8 - d.trailing_zeros())
+        } else {
+            (sum * LN_Q8) / d_i64
+        };
         let mut sq_sum: i64 = 0;
         for &v in x {
-            let diff = i64::from(v) * LN_Q8 - mean_q8;
+            let diff = (i64::from(v) << 8) - mean_q8;
             sq_sum += diff * diff;
         }
-        let var_q16 = (sq_sum / d_i64).max(0) as u64;
-        let std_q8 = (var_q16.saturating_add(LN_EPS_Q16)).isqrt().max(1);
-        // Single Q64 reciprocal replaces `d` signed hardware `idiv`s: for any
-        // `std_q8 >= 2` and `mag: u64`, `(mag * floor(2^64 / std_q8)) >> 64`
-        // is either exact `mag / std_q8` or one below it (never above).
-        let inv = if std_q8 > 1 {
-            ((1u128 << 64) / u128::from(std_q8)) as u64
+        let var_q16 = if d.is_power_of_two() {
+            (sq_sum as u64) >> d.trailing_zeros()
         } else {
-            0
+            (sq_sum / d_i64).max(0) as u64
         };
+        let std_q8 = (var_q16.saturating_add(LN_EPS_Q16)).isqrt().max(1);
+        if std_q8 == 1 {
+            for ((&v, (&g, &b)), dst) in x
+                .iter()
+                .zip(self.gamma.iter().zip(&self.beta))
+                .zip(out.iter_mut())
+            {
+                let norm_q8 = ((i64::from(v) << 8) - mean_q8) << 8;
+                let y_q16 = norm_q8 * i64::from(g) + (i64::from(b) << 8);
+                *dst = ((y_q16 + 32_768) >> 16).clamp(0, 127) as u8;
+            }
+            return;
+        }
+        // Single 64-bit Q64 reciprocal (`u64::MAX / std_q8`, no 128-bit `__udivti3`)
+        // replaces `d` signed hardware `idiv`s: for any `std_q8 >= 2` and `mag: u64`,
+        // `floor((2^64 - 1) / std_q8) <= floor(2^64 / std_q8)` and
+        // `(mag * inv) >> 64` is either exact `mag / std_q8` or one below it.
+        let inv = u64::MAX / std_q8;
         for ((&v, (&g, &b)), dst) in x
             .iter()
             .zip(self.gamma.iter().zip(&self.beta))
             .zip(out.iter_mut())
         {
-            let diff_q8 = i64::from(v) * LN_Q8 - mean_q8;
-            let num = diff_q8 * LN_Q8;
-            let norm_q8 = if std_q8 == 1 {
-                num
-            } else {
-                let mag = num.unsigned_abs();
-                let mut q = ((u128::from(mag) * u128::from(inv)) >> 64) as u64;
-                if mag - q * std_q8 >= std_q8 {
-                    q += 1;
-                }
-                if num < 0 { -(q as i64) } else { q as i64 }
-            };
-            let y_q16 = norm_q8 * i64::from(g) + i64::from(b) * LN_Q8;
+            let num = ((i64::from(v) << 8) - mean_q8) << 8;
+            let mag = num.unsigned_abs();
+            let mut q = ((u128::from(mag) * u128::from(inv)) >> 64) as u64;
+            q += u64::from(mag - q * std_q8 >= std_q8);
+            let norm_q8 = if num < 0 { -(q as i64) } else { q as i64 };
+            let y_q16 = norm_q8 * i64::from(g) + (i64::from(b) << 8);
             *dst = ((y_q16 + 32_768) >> 16).clamp(0, 127) as u8;
         }
     }
@@ -352,5 +362,65 @@ pub fn requant_i8(acc: &[i32], mult: i32, shift: u8, out: &mut [u8]) {
     for (&a, dst) in acc.iter().zip(out.iter_mut()) {
         let v = ((i64::from(a) * m + round) >> shift).clamp(-127, 127) as i8;
         *dst = v as u8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn apply_reference(ln: &LayerNorm, x: &[i32], out: &mut [u8]) {
+        let d = ln.gamma.len() as i64;
+        let sum: i64 = x.iter().map(|&v| i64::from(v)).sum();
+        let mean_q8 = (sum * LN_Q8) / d;
+        let mut sq_sum: i64 = 0;
+        for &v in x {
+            let diff = i64::from(v) * LN_Q8 - mean_q8;
+            sq_sum += diff * diff;
+        }
+        let var_q16 = (sq_sum / d).max(0) as u64;
+        let std_q8 = (var_q16.saturating_add(LN_EPS_Q16)).isqrt().max(1) as i64;
+        for ((&v, (&g, &b)), dst) in x
+            .iter()
+            .zip(ln.gamma.iter().zip(&ln.beta))
+            .zip(out.iter_mut())
+        {
+            let diff_q8 = i64::from(v) * LN_Q8 - mean_q8;
+            let norm_q8 = (diff_q8 * LN_Q8) / std_q8;
+            let y_q16 = norm_q8 * i64::from(g) + i64::from(b) * LN_Q8;
+            *dst = ((y_q16 + 32_768) >> 16).clamp(0, 127) as u8;
+        }
+    }
+
+    #[test]
+    fn layernorm_apply_matches_reference_across_widths_and_ranges() {
+        let mut state: u64 = 0x517c_c1b7_2722_0a95;
+        let mut next = || -> i32 {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (state >> 32) as i32
+        };
+
+        for &d in &[1usize, 3, 4, 7, 13, 32, 64, 256, 300] {
+            let gamma: Vec<i32> = (0..d).map(|_| (next() % 1024) - 512).collect();
+            let beta: Vec<i32> = (0..d).map(|_| (next() % 32768) - 16384).collect();
+            let ln = LayerNorm { gamma, beta };
+            let cases: Vec<Vec<i32>> = vec![
+                vec![0; d],
+                vec![-127; d],
+                vec![254; d],
+                (0..d).map(|_| (next() % 511) - 255).collect(),
+                (0..d).map(|_| (next() % 200_001) - 100_000).collect(),
+                (0..d)
+                    .map(|i| if i % 2 == 0 { -200 } else { -199 })
+                    .collect(),
+            ];
+            let mut got = vec![0u8; d];
+            let mut want = vec![0u8; d];
+            for x in &cases {
+                ln.apply(x, &mut got);
+                apply_reference(&ln, x, &mut want);
+                assert_eq!(got, want, "mismatch for d={d}");
+            }
+        }
     }
 }

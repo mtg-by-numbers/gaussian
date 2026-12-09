@@ -12,7 +12,7 @@ use gx_encode::rows::v3::{
 use gx_encode::view::Pending;
 use gx_simd::{Level, ShapeError, pool_max, pool_sum};
 
-use crate::attn::stage1::{MAX_OBJS, Stage1Bufs};
+use crate::attn::stage1::{MAX_OBJS, Stage1Bufs, weighted_sum_8, weighted_sum_8_packed};
 use crate::attn::{Cfg, LayerNorm, requant_i8};
 use crate::fixed::{softmax_q16, softmax_q16_with_scratch};
 use crate::mlp::Dense;
@@ -135,27 +135,6 @@ fn k_err<T>(r: Result<T, ShapeError>) -> Result<T, EvalError> {
     r.map_err(|_| EvalError::Obs)
 }
 
-/// Fixed-width `d_head == 8` weighted sum over `v_obj` into an 8-element `u7`
-/// slice: keeps the 8 `i32` accumulators in registers (single 256-bit SIMD
-/// vector on AVX2) with zero scratch traffic, bit-exact with the generic loop.
-#[inline]
-fn weighted_sum_8(weights: &[i32], v_obj: &[u8], d: usize, off: usize, dst: &mut [u8]) {
-    let mut acc = [0i32; 8];
-    let mut base = off;
-    for &wn in weights {
-        if wn != 0 {
-            let v: &[u8; 8] = v_obj[base..base + 8].try_into().unwrap();
-            for j in 0..8 {
-                acc[j] += wn * i32::from(v[j]);
-            }
-        }
-        base += d;
-    }
-    for (o, &s) in dst.iter_mut().zip(acc.iter()) {
-        *o = ((s + 32_768) >> 16).clamp(0, 127) as u8;
-    }
-}
-
 struct Work<'s> {
     seats_u7: &'s mut [u8],
     s1: Stage1Bufs<'s>,
@@ -186,11 +165,13 @@ struct Work<'s> {
     seat_sum: &'s mut [i32],
     val_logits: &'s mut [i32],
     opt_sum: &'s mut [i32],
+    opt_refs: &'s mut [[u16; 3]],
+    opt_seats: &'s mut [[u8; 2]],
 }
 
 impl<'s> Work<'s> {
     fn new(s: &'s mut Scratch, c: &Cfg) -> Work<'s> {
-        let (mut cells, mut bytes, obj_cache) = s.parts_with_cache();
+        let (mut cells, mut bytes, obj_cache, opt_refs, opt_seats) = s.parts_with_cache();
         let d = c.d_model;
         let k = c.k_latents;
         let ds = c.d_seat;
@@ -233,6 +214,8 @@ impl<'s> Work<'s> {
             seat_sum: take(&mut cells, ds),
             val_logits: take(&mut cells, MAX_SEATS),
             opt_sum: take(&mut cells, do_),
+            opt_refs,
+            opt_seats,
         }
     }
 }
@@ -371,7 +354,10 @@ impl Attn {
                     &mut w.acc[..n_obj],
                 ))?;
                 let dst = &mut w.attn_out[ki * d + off..ki * d + off + d_head];
-                if d_head == 8 {
+                if cached && heads == 4 && d_head == 8 {
+                    let v_head = &w.s1.v_obj[h * n_obj * 8..(h + 1) * n_obj * 8];
+                    weighted_sum_8_packed(&w.weights[..n_obj], v_head, dst);
+                } else if d_head == 8 {
                     weighted_sum_8(&w.weights[..n_obj], w.s1.v_obj, d, off, dst);
                 } else {
                     // Row-major i32 accumulation over `v_obj` (contiguous reads,
@@ -544,12 +530,10 @@ impl Attn {
         &self,
         enc: EncodedV3,
         m_seats: usize,
-        refs: (&[[u16; 3]], &[[u8; 2]]),
         want: Heads,
         w: &mut Work<'_>,
         out: &mut Out<'_>,
     ) -> Result<(), EvalError> {
-        let (opt_refs, opt_seats) = refs;
         let Some(pol) = self.policy.filter(|&p| want.has(p)) else {
             return Ok(());
         };
@@ -564,7 +548,7 @@ impl Attn {
         let opt_in_w = c.opt_in();
         let pol1_in_w = c.pol1_in();
 
-        for (j, ref_row) in opt_refs.iter().enumerate().take(n_opts) {
+        for (j, ref_row) in w.opt_refs.iter().enumerate().take(n_opts) {
             let dst = &mut w.opt_in[j * opt_in_w..(j + 1) * opt_in_w];
             dst[..OPT3_DIM].copy_from_slice(&w.opts_u7[j * OPT3_DIM..(j + 1) * OPT3_DIM]);
             for (slot, &oi) in ref_row.iter().enumerate() {
@@ -607,7 +591,7 @@ impl Attn {
             w.opt_mean[j] = ((w.opt_sum[j] + half) / m_i32).clamp(0, 127) as u8;
         }
 
-        let viewer_row = opt_seats[0][1];
+        let viewer_row = w.opt_seats[0][1];
         let has_viewer = viewer_row != NO_SEAT && usize::from(viewer_row) < m_seats;
         let v_off = usize::from(viewer_row) * ht;
 
@@ -641,7 +625,6 @@ impl Attn {
         &self,
         game: &[u8; GAME3_DIM],
         enc: EncodedV3,
-        refs: (&[[u16; 3]], &[[u8; 2]]),
         want: Heads,
         w: &mut Work<'_>,
         out: &mut Out<'_>,
@@ -649,7 +632,7 @@ impl Attn {
         let want_emb = enc.options > 0 && self.policy.is_some_and(|pol| want.has(pol));
         self.encode_board(enc.objects, want_emb, w)?;
         let m_seats = self.eval_trunk_and_value(game, enc.seats, want, w, out)?;
-        self.eval_policy(enc, m_seats, refs, want, w, out)
+        self.eval_policy(enc, m_seats, want, w, out)
     }
 
     fn eval_view_impl(
@@ -663,8 +646,6 @@ impl Attn {
         self.info.check_call(want, s, out)?;
         let mut w = Work::new(s, &self.l.cfg);
         let mut game = [0u8; GAME3_DIM];
-        let mut opt_refs = [[NO_OBJ; 3]; MAX_OPTS];
-        let mut opt_seats = [[NO_SEAT; 2]; MAX_OPTS];
         let facts = v
             .facts()
             .or_else(|| p.and_then(|p| p.facts))
@@ -676,12 +657,12 @@ impl Attn {
                 objects: w.s1.objs_u7,
                 groups: w.groups,
                 options: w.opts_u7,
-                opt_refs: &mut opt_refs,
-                opt_seats: &mut opt_seats,
+                opt_refs: w.opt_refs,
+                opt_seats: w.opt_seats,
             };
             encode_view_v3(v, p, facts, &mut out_v3).map_err(|_| EvalError::Obs)?
         };
-        self.forward(&game, enc, (&opt_refs, &opt_seats), want, &mut w, out)?;
+        self.forward(&game, enc, want, &mut w, out)?;
         Ok(enc.options)
     }
 }
@@ -702,8 +683,6 @@ impl Model for Attn {
         x.check(&ROWS_2).map_err(|_| EvalError::Obs)?;
         let mut w = Work::new(s, &self.l.cfg);
         let mut game = [0u8; GAME3_DIM];
-        let mut opt_refs = [[NO_OBJ; 3]; MAX_OPTS];
-        let mut opt_seats = [[NO_SEAT; 2]; MAX_OPTS];
         let enc = {
             let mut out_v3 = OutV3 {
                 game: &mut game,
@@ -711,8 +690,8 @@ impl Model for Attn {
                 objects: w.s1.objs_u7,
                 groups: w.groups,
                 options: w.opts_u7,
-                opt_refs: &mut opt_refs,
-                opt_seats: &mut opt_seats,
+                opt_refs: w.opt_refs,
+                opt_seats: w.opt_seats,
             };
             encode_obs_v3(
                 x.cells,
@@ -724,7 +703,7 @@ impl Model for Attn {
             )
             .map_err(|_| EvalError::Obs)?
         };
-        self.forward(&game, enc, (&opt_refs, &opt_seats), want, &mut w, out)
+        self.forward(&game, enc, want, &mut w, out)
     }
 
     fn eval_view(

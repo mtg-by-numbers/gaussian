@@ -285,22 +285,34 @@ impl ObjCacheEntry {
     };
 }
 
-/// Direct-mapped cache of `attn/1` Stage 1 object projections (`d_model == 32`).
+/// Hit payload returned by [`ObjCache::probe`]: `(scores, v)`.
+pub(crate) type CacheHit<'a> = (&'a [i32; OBJ_CACHE_SCORES], &'a [u8; OBJ_CACHE_DIM]);
+
+/// Direct-mapped cache of `attn/1` Stage 1 object projections (`d_model == 32`),
+/// plus reusable miss-batching scratch arrays so `Stage1Bufs::encode` does zero
+/// stack initialisation on every call.
 #[derive(Clone, Debug)]
 pub(crate) struct ObjCache {
     pub digest: Option<u64>,
     pub hits: u64,
     pub misses: u64,
     pub entries: Box<[ObjCacheEntry]>,
+    pub miss_idx: Box<[u16]>,
+    pub miss_slot: Box<[u16]>,
+    pub miss_tag: Box<[u64]>,
 }
 
 impl ObjCache {
     fn new() -> ObjCache {
+        let max_objs = gx_encode::rows::ROWS_2.blocks[2].rows.max();
         ObjCache {
             digest: None,
             hits: 0,
             misses: 0,
             entries: vec![ObjCacheEntry::EMPTY; OBJ_CACHE_CAP].into_boxed_slice(),
+            miss_idx: vec![0; max_objs].into_boxed_slice(),
+            miss_slot: vec![0; max_objs].into_boxed_slice(),
+            miss_tag: vec![0; max_objs].into_boxed_slice(),
         }
     }
 
@@ -310,16 +322,15 @@ impl ObjCache {
         }
     }
 
-    /// Probes the cache for `row`. On hit, copies `v` (and `emb` when
-    /// `dst_emb` is `Some`) and returns `Ok(&entry.scores)`; on miss, returns
+    /// Probes the cache for `row`. On hit, copies `emb` when `dst_emb` is
+    /// `Some` and returns `Ok((&entry.scores, &entry.v))`; on miss, returns
     /// `Err((slot, tag))`.
     #[inline]
     pub(crate) fn probe(
         &mut self,
         row: &[u8],
         dst_emb: Option<&mut [u8]>,
-        dst_v: &mut [u8],
-    ) -> Result<&[i32; OBJ_CACHE_SCORES], (u16, u64)> {
+    ) -> Result<CacheHit<'_>, (u16, u64)> {
         let h = hash_obj_row(row);
         let tag = h | 1;
         let slot = (h as usize) & (OBJ_CACHE_CAP - 1);
@@ -328,9 +339,9 @@ impl ObjCache {
             if let Some(emb) = dst_emb {
                 emb.copy_from_slice(&entry.emb);
             }
-            dst_v.copy_from_slice(&entry.v);
             self.hits += 1;
-            Ok(&self.entries[slot].scores)
+            let e = &self.entries[slot];
+            Ok((&e.scores, &e.v))
         } else {
             self.misses += 1;
             Err((slot as u16, tag))
@@ -363,18 +374,25 @@ impl ObjCache {
     }
 }
 
-/// Deterministic 64-bit hash of a 72-byte `rows/3` object row.
+/// Deterministic 64-bit hash of a 72-byte `rows/3` object row (3-way parallel
+/// accumulation over the 9 `u64` words to shorten the multiply dependency chain).
 #[inline]
 pub(crate) fn hash_obj_row(row: &[u8]) -> u64 {
     debug_assert_eq!(row.len(), OBJ_CACHE_KEY_LEN);
     let (chunks, _) = row.as_chunks::<8>();
-    let mut h: u64 = 0x517c_c1b7_2722_0a95;
-    for c in chunks {
-        let w = u64::from_le_bytes(*c);
-        h = (h ^ w).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        h ^= h >> 30;
+    let mut h0: u64 = 0x517c_c1b7_2722_0a95;
+    let mut h1: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut h2: u64 = 0xbf58_476d_1ce4_e5b9;
+    for c in &chunks[0..3] {
+        h0 = (h0 ^ u64::from_le_bytes(*c)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     }
-    h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    for c in &chunks[3..6] {
+        h1 = (h1 ^ u64::from_le_bytes(*c)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    }
+    for c in &chunks[6..9] {
+        h2 = (h2 ^ u64::from_le_bytes(*c)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    }
+    let mut h = (h0 ^ h1.rotate_left(21) ^ h2.rotate_left(43)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     h ^= h >> 27;
     h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
     h ^ (h >> 31)
@@ -388,16 +406,26 @@ pub struct Scratch {
     cells: Vec<i32>,
     bytes: Vec<u8>,
     obj_cache: Option<Box<ObjCache>>,
+    opt_refs: Vec<[u16; 3]>,
+    opt_seats: Vec<[u8; 2]>,
 }
 
 impl Scratch {
     /// Scratch for `info`'s model.
     pub fn new(info: &ModelInfo) -> Scratch {
-        let obj_cache = (info.arch == crate::attn::NAME).then(|| Box::new(ObjCache::new()));
+        let is_attn = info.arch == crate::attn::NAME;
+        let obj_cache = is_attn.then(|| Box::new(ObjCache::new()));
+        let max_opts = if is_attn {
+            gx_encode::rows::ROWS_2.options.rows.max()
+        } else {
+            0
+        };
         Scratch {
             cells: vec![0; info.scratch as usize],
             bytes: vec![0; 4 * info.scratch as usize],
             obj_cache,
+            opt_refs: vec![[gx_encode::rows::v3::NO_OBJ; 3]; max_opts],
+            opt_seats: vec![[gx_encode::rows::v3::NO_SEAT; 2]; max_opts],
         }
     }
 
@@ -411,12 +439,23 @@ impl Scratch {
         (&mut self.cells, &mut self.bytes)
     }
 
-    /// Its cells, bytes, and optional Stage 1 entity cache.
-    pub(crate) fn parts_with_cache(&mut self) -> (&mut [i32], &mut [u8], Option<&mut ObjCache>) {
+    /// Its cells, bytes, optional Stage 1 entity cache, and option ref/seat scratch.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn parts_with_cache(
+        &mut self,
+    ) -> (
+        &mut [i32],
+        &mut [u8],
+        Option<&mut ObjCache>,
+        &mut [[u16; 3]],
+        &mut [[u8; 2]],
+    ) {
         (
             &mut self.cells,
             &mut self.bytes,
             self.obj_cache.as_deref_mut(),
+            &mut self.opt_refs,
+            &mut self.opt_seats,
         )
     }
 
