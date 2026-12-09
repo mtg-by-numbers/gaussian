@@ -159,19 +159,27 @@ pub const NAMES: &[Name] = &[
     },
 ];
 
+/// One `replacement-routine` entry attached to its owning routine (the spell,
+/// or the preceding `activated` or `triggered` ability; CR 614.1, 615.1,
+/// 602.2, 603.3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoutineRepl {
+    /// Which routine of the def serves this definition.
+    pub owner: super::ability::Owner,
+    /// The created replacement definition.
+    pub def: ReplDef,
+    /// `excludes SUBTYPE`: the subtype damage sources must lack (CR 615.2).
+    pub excludes: Option<String>,
+}
+
 /// A def's replacement definitions, in printed order.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct ReplWords {
     /// `replacement ...`: one definition per word (CR 614.1, 615.1).
     pub defs: Vec<ReplDef>,
-    /// `replacement-routine KIND ROUTINE ARG affected=WORD [combat]`: the one
-    /// replacement this card's resolution creates (D-M1S-3), served by
-    /// `Program::repl_routine` by the creating routine id.
-    pub routine: Option<ReplDef>,
-    /// `replacement-routine ... excludes=SUBTYPE`: the subtype the created
-    /// replacement's damage sources must lack (CR 615.2), numbered by the
-    /// program's subtype table when the definition is served.
-    pub routine_excludes: Option<String>,
+    /// `replacement-routine ...`: created replacements per owning routine
+    /// (D-M1S-3), served by `Program::repl_routine` by the creating routine id.
+    pub routines: Vec<RoutineRepl>,
     /// `replacement dies-exile-instead "TOKEN"`: the def each rider's token has,
     /// in rider order (`Program::repl_token`; CR 614.1a, 111.1).
     pub riders: Vec<String>,
@@ -217,15 +225,16 @@ fn replacement(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 /// `PREVENT` rewrite the general form serves.
 fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    if d.repl.routine.is_some() {
-        return err(line, "one created replacement a def");
+    let owner = d.last;
+    if d.repl.routines.iter().any(|r| r.owner == owner) {
+        return err(line, "one created replacement a routine");
     }
     let first = c.word("a replacement kind")?;
     if first == "die-exile" {
         // "If it would die this turn, exile it instead" (CR 614.1a, 614.6):
         // the recipient's battlefield-to-graveyard move goes to exile
         // (`gx_compile::replace`'s `DieExileThisTurn` definition).
-        d.repl.routine = Some(ReplDef {
+        let def = ReplDef {
             kind: EventKind::ZoneMove,
             zq: 1 << ZoneClass::Die as u16,
             qualifier: qual::ANY,
@@ -234,10 +243,16 @@ fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
             routine: routine::code(routine::REDIRECT, 5),
             affected: filter::SELF,
             source: filter::ANY,
+        };
+        d.repl.routines.push(RoutineRepl {
+            owner,
+            def,
+            excludes: None,
         });
         return Ok(());
     }
     let mut def = general(c, line, first)?;
+    let mut excludes = None;
     if c.peek_word() == Some("excludes") {
         c.i += 1;
         if def.flags & flags::PREVENTION == 0 {
@@ -246,13 +261,13 @@ fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 format!("replacement-routine {first:?} excludes (prevention only)"),
             );
         }
-        d.repl.routine_excludes = Some(c.word("a subtype")?.to_owned());
+        excludes = Some(c.word("a subtype")?.to_owned());
     }
     if c.peek_word() == Some("from-recorded") {
         // "Damage target creature would deal" (CR 615.1, 611.2c): the source
         // clause is the object the `SHIELD` op recorded, `filter::SELF`.
         c.i += 1;
-        if def.flags & flags::PREVENTION == 0 || d.repl.routine_excludes.is_some() {
+        if def.flags & flags::PREVENTION == 0 || excludes.is_some() {
             return err(
                 line,
                 format!("replacement-routine {first:?} from-recorded (prevention only)"),
@@ -267,7 +282,7 @@ fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         // "Prevent that damage. You gain life equal to the damage prevented":
         // the rider runs right after the prevention (CR 615.5).
         c.i += 1;
-        if def.flags & flags::PREVENTION == 0 || d.repl.routine_excludes.is_some() {
+        if def.flags & flags::PREVENTION == 0 || excludes.is_some() {
             return err(
                 line,
                 format!("replacement-routine {first:?} gains-prevented (prevention, no excludes)"),
@@ -275,7 +290,11 @@ fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         }
         def.routine = routine::code(routine::SHIELD_GAIN, 0);
     }
-    d.repl.routine = Some(def);
+    d.repl.routines.push(RoutineRepl {
+        owner,
+        def,
+        excludes,
+    });
     Ok(())
 }
 
@@ -332,10 +351,16 @@ fn general(c: &mut Cur<'_>, line: u32, first: &str) -> Result<ReplDef, Problem> 
     })
 }
 
-/// The group's check after the whole `def` line: a created replacement comes
-/// from a resolution, so its def must be castable (carry `cost`).
+/// The group's check after the whole `def` line: a spell's created replacement
+/// comes from casting the card, so its def must carry `cost`; an ability's
+/// follows its `activated` or `triggered` word.
 pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
-    if d.repl.routine.is_some() && d.cost.is_none() {
+    if d.repl
+        .routines
+        .iter()
+        .any(|r| r.owner == super::ability::Owner::Spell)
+        && d.cost.is_none()
+    {
         return err(line, "replacement-routine needs a castable def (cost)");
     }
     Ok(())

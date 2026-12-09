@@ -178,7 +178,7 @@ pub const DIE: u16 = 1 << 1;
 /// shield's `combat_only`, and the source clause is `sources`: creatures that
 /// are not `Spider` are `filter::NON_SUBTYPE_CREATURE` with the subtype id in
 /// the routine's argument, no source clause is `filter::ANY`, and one of the
-/// spell's targets is `filter::SELF` (the row's recorded object). Any other
+/// routine's targets is `filter::SELF` (the row's recorded object). Any other
 /// source filter has no code in the table yet, so the shield refuses.
 pub fn created(x: &CreatedShield, st: &Subtypes) -> Result<ReplDef, Refusal> {
     // CR 615.1, 611.2c: "damage target creature would deal": the row records
@@ -232,15 +232,36 @@ fn created_row(x: &CreatedShield, arg: u16) -> ReplDef {
 }
 
 /// Adds the definitions of the shields the body `b` creates, in instruction
-/// order, and refuses a body that creates one where the program cannot serve
-/// it: only a spell's routine is keyed by its card (`Program::repl_routine`),
-/// which is the one a face serves ([`created`]).
+/// order (CR 614.1, 615.1, 602.2, 603.3): served by the creating spell's,
+/// activated ability's or triggered ability's routine id
+/// (`Program::repl_routine`, D-M1S-3).
 pub fn created_body(
     b: &gx_ir::effect::Body,
     st: &Subtypes,
     out: &mut Vec<ReplDef>,
 ) -> Result<(), Refusal> {
     created_effects(&b.effects, st, out)
+}
+
+/// The definitions of the shields an activated or triggered ability body `b`
+/// creates (CR 614.1, 615.1, 602.2, 603.3). A mana ability never uses the
+/// stack (CR 605.3b, 605.4a), so one that creates a shield refuses.
+pub(crate) fn created_ability(
+    b: &gx_ir::effect::Body,
+    st: &Subtypes,
+    mana: bool,
+) -> Result<Vec<ReplDef>, Refusal> {
+    let mut out = Vec::new();
+    created_body(b, st, &mut out)?;
+    if mana && !out.is_empty() {
+        return Err("engine:created shield in a mana ability".into());
+    }
+    // Wrong compile (scenario mutant `AbilityCreatedShieldDropped`): drops
+    // ability-row definitions so the program serves none for ability shields.
+    if crate::toggle::on("ability-created-shield-dropped") {
+        out.clear();
+    }
+    Ok(out)
 }
 
 /// [`created_body`] over one instruction list, following the effects that
@@ -280,19 +301,6 @@ fn created_effects(
         }
     }
     Ok(())
-}
-
-/// Refuses ability body `b` that creates a shield: an activated or triggered
-/// ability's routine is not a card, so `Program::repl_routine` cannot serve
-/// its definition (`engine:created shield outside a spell`).
-pub fn no_created(b: &gx_ir::effect::Body, st: &Subtypes) -> Result<(), Refusal> {
-    let mut out = Vec::new();
-    created_effects(&b.effects, st, &mut out)?;
-    if out.is_empty() {
-        Ok(())
-    } else {
-        Err("engine:created shield outside a spell".into())
-    }
 }
 
 /// The subtype id of "creatures that are not `<subtype>`" (CR 205.3,

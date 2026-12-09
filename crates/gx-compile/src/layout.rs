@@ -111,6 +111,10 @@ pub struct AbilityRow {
     pub any_player: bool,
     /// The tallies its routine compares with a constant (`Compiled::tally`).
     pub tally: Box<gx_prog::spell::tally::Clamp>,
+    /// The shields this ability's resolution creates (CR 615.1, 615.3;
+    /// [`crate::replace::created`]), served by its routine id
+    /// (`Program::repl_routine`).
+    pub created: Vec<crate::replace::ReplDef>,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -159,6 +163,10 @@ pub struct TriggerRow {
     /// The tallies its routine and its intervening "if" compare with a
     /// constant (`Compiled::tally`, `Clamp::row`).
     pub tally: Box<gx_prog::spell::tally::Clamp>,
+    /// The shields this trigger's resolution creates (CR 615.1, 615.3;
+    /// [`crate::replace::created`]), served by its routine id
+    /// (`Program::repl_routine`).
+    pub created: Vec<crate::replace::ReplDef>,
 }
 
 impl Default for TriggerRow {
@@ -184,6 +192,7 @@ impl Default for TriggerRow {
             mode_history: 0,
             zone: 0,
             tally: Box::default(),
+            created: Vec::new(),
         }
     }
 }

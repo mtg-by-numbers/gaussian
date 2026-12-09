@@ -66,7 +66,6 @@ pub(crate) fn grant_all(
     if nested {
         return Err("engine:granted trigger nested".into());
     }
-    crate::replace::no_created(body, st)?;
     let rows = match a {
         Ability::Activated { cost, limits, body } => {
             match super::mana_split(cost, limits, body, st)? {

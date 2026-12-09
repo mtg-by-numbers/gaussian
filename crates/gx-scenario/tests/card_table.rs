@@ -234,3 +234,45 @@ fn a_replacement_word_parses() {
         assert!(dsl::parse(&t).is_err(), "{bad}");
     }
 }
+
+/// `replacement-routine` after `activated` or `triggered` binds to that
+/// ability's routine id in `ScenarioProgram` without requiring a spell `cost`
+/// (CR 615.1, 602.2, 603.3).
+#[test]
+fn replacement_routine_serves_activated_and_triggered_abilities() {
+    use gx_scenario::run::engine::{Mutation, ScenarioProgram};
+    use gx_view::ce::part::Program;
+    use gx_view::repl_index::{filter, flags, qual};
+    let head = "scenario t\ncites 615.1\nsource cr-rule 615.1\nseats 2\n";
+    let text = format!(
+        "{head}\
+         def \"Sage\" creature 1/1 \
+         activated {{0}} \"SHIELD #0, #65535; RET\" replacement-routine damage prevent all affected=any combat \
+         triggered enters this \"SHIELD #0, #65535; RET\" replacement-routine damage prevent all affected=any combat\n\
+         [setup]\n"
+    );
+    let sc = dsl::parse(&text).expect("ability replacement-routine parses");
+    let defs: Vec<_> = sc.defs.iter().map(|s| &s.item).collect();
+    let mut prog = ScenarioProgram::new(&defs, Mutation::None).expect("program builds");
+    prog.bind(1, 0).expect("binds");
+    assert!(prog.has_repl_routines());
+    let ab = prog.ability(1, 0, 0).expect("activated ability");
+    let tr = prog.trigger(1, 0, 0).expect("triggered ability");
+    for r in [ab.effect.routine, tr.effect.routine] {
+        let def = prog.repl_routine(r).expect("served by routine id");
+        assert_eq!(def.qualifier, qual::COMBAT);
+        assert_eq!(def.flags, flags::PREVENTION);
+        assert_eq!(def.affected, filter::ANY);
+        assert_eq!(def.source, filter::ANY);
+    }
+    assert!(prog.repl_routine(1).is_none(), "spell id has none");
+    let dup = format!(
+        "{head}def \"Dup\" creature 1/1 activated {{0}} \"RET\" \
+         replacement-routine damage prevent all affected=any combat \
+         replacement-routine damage prevent all affected=any combat\n[setup]\n"
+    );
+    assert!(
+        dsl::parse(&dup).is_err(),
+        "duplicate on one routine refuses"
+    );
+}

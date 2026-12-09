@@ -10,12 +10,14 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_compile::replace::{self, filter, flags, qual, routine};
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
+use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
-use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, Zone};
+use gx_ir::effect::{Body, Effect, Mana, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
 use gx_ir::shield::CreatedShield;
+use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::op::disassemble;
 
 fn shield(combat_only: bool) -> Effect {
@@ -107,30 +109,94 @@ fn a_spell_that_makes_two_shields_lists_both() {
     assert_eq!(row.created[1].qualifier, qual::ANY);
 }
 
-/// An ability's routine is not a card's, so `Program::repl_routine` cannot
-/// serve its definition: the shape refuses by name instead of staging a row
-/// nothing serves.
+/// CR 614.1, 615.1, 602.2, 603.3, 607.2m, 113.10: activated, triggered,
+/// anchored and granted abilities keep created shields on their rows; a mana
+/// ability creating a shield refuses (CR 605.3b).
 #[test]
-fn an_abilitys_shield_refuses() {
+fn ability_created_shields_compile_and_mana_refuses() {
+    let st = Subtypes::default();
+    st.id("Spider").unwrap();
+    let any_combat = || {
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: Filter::Any,
+            combat_only: true,
+            gain_prevented: false,
+        }))
+    };
+    let act = |effects| Ability::Activated {
+        cost: gx_ir::cost::Cost::default(),
+        limits: gx_ir::ability::Limits::default(),
+        body: Body {
+            effects,
+            ..Default::default()
+        },
+    };
+    let trig = |event| Ability::Triggered {
+        event,
+        body: Body {
+            effects: vec![any_combat()],
+            ..Default::default()
+        },
+    };
+    let src = Filter::SameObject(ObjRef::Source);
+    let etb = TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Battlefield,
+        objects: src.clone(),
+    };
+    let grant = Change::GrantAbility(Box::new(act(vec![any_combat()])));
+    let scope = Scope::Objects(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    });
     let card = Card {
-        types: vec![CardType::Artifact],
-        cost: Some(ManaCost {
-            generic: 0,
-            ..ManaCost::default()
-        }),
-        abilities: vec![Ability::Activated {
-            cost: gx_ir::cost::Cost::default(),
-            limits: gx_ir::ability::Limits::default(),
-            body: Body {
-                targets: Vec::new(),
-                effects: vec![shield(true)],
-                ..Default::default()
+        types: vec![CardType::Creature],
+        pt: Some((2, 2)),
+        abilities: vec![
+            act(vec![shield(true)]),
+            trig(TriggerEvent::BecomesBlocked(src)),
+            Ability::Anchored {
+                word: 0,
+                ability: Box::new(trig(etb)),
             },
-        }],
+            Ability::Static(StaticAbility {
+                scope,
+                changes: vec![grant],
+                cond: None,
+            }),
+        ],
         ..Card::default()
     };
-    let err = layout::compile(&card, &Subtypes::default()).expect_err("refused");
-    assert_eq!(err, "engine:created shield outside a spell");
+    let row = layout::compile(&card, &st).expect("abilities compile");
+    let mut text = String::new();
+    disassemble(&row.abilities[0].ops, &mut text).unwrap();
+    assert!(text.contains("SHIELD #0, #65535"), "{text}");
+    assert_eq!(
+        row.abilities[0].created[0].source,
+        filter::NON_SUBTYPE_CREATURE
+    );
+    assert_eq!(
+        row.abilities[0].created[0].routine & routine::ALL,
+        st.lookup("Spider")
+    );
+    assert_eq!(row.abilities[1].created[0].qualifier, qual::COMBAT);
+    assert_eq!(row.triggers.len(), 2);
+    for t in &row.triggers {
+        assert_eq!(
+            (t.created[0].qualifier, t.created[0].source),
+            (qual::COMBAT, filter::ANY)
+        );
+    }
+    let mana_card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![act(vec![Effect::AddMana(vec![(Mana::G, 1)]), any_combat()])],
+        ..Card::default()
+    };
+    assert_eq!(
+        layout::compile(&mana_card, &st).unwrap_err(),
+        "engine:created shield in a mana ability"
+    );
 }
 
 fn creature_target() -> Target {
