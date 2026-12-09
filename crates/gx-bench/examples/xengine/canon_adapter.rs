@@ -353,6 +353,7 @@ pub fn play_canon_with<P: Program>(
     o = sess.keep_all_mulligans(o)?;
     sess.rng.draws = 0;
     sess.out.chance.clear();
+    sess.out.chance.follow = crate::canon_shuffle_follow::armed(cfg.game_idx);
     let libs = sess.library_slots();
     sess.out.chance.set_baseline(libs);
     sess.rng_after_deal = EmitStore::regions(sess.g).header.rng;
@@ -719,3 +720,7 @@ mod departure_tests;
 #[cfg(test)]
 #[path = "canon_arrange_tests.rs"]
 mod arrange_tests;
+
+#[cfg(test)]
+#[path = "canon_shuffle_follow_tests.rs"]
+mod shuffle_follow_tests;

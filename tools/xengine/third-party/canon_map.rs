@@ -140,6 +140,35 @@ impl<K: Copy + Eq + Hash> RefMap<K> {
         self.create(&[(id, source)]);
         self.refs.get(&id).copied().unwrap_or(REF_NONE)
     }
+
+    /// Gives each of `ids` the ref beside it (a shuffled library: see [`observed_shuffle`]).
+    pub fn relabel(&mut self, ids: &[K], refs: &[u16]) {
+        for (&id, &r) in ids.iter().zip(refs) {
+            self.refs.insert(id, r);
+            if let Some(e) = self.live.iter_mut().find(|e| e.0 == id) {
+                e.1 = r;
+            }
+        }
+    }
+}
+
+/// The `R` line of a library shuffle the engine made (CR 701.24a), in gaussian's format (`canon_chance.rs`
+/// `r_line`), for gaussian to follow (`--shuffles`; #3733): `before` is the seat's library by ref, top first,
+/// before the answer that shuffled it, and `after` the same library after it. Cards that left in between (a
+/// search) are dropped from `before`. `None` when `after` holds a card `before` did not (or a ref twice).
+pub fn observed_shuffle(game: u32, k: u32, seat: u8, before: &[u16], after: &[u16]) -> Option<String> {
+    let old: Vec<u16> = before.iter().copied().filter(|r| after.contains(r)).collect();
+    let perm: Vec<String> = after.iter().map(|r| old.iter().position(|o| o == r).map(|i| i.to_string())).collect::<Option<_>>()?;
+    if old.len() != after.len() {
+        return None;
+    }
+    let mut line = format!("R\t{game}\t{k}\t{seat}\t{}\t{}", after.len(), perm.join(","));
+    if !old.is_empty() {
+        let refs: Vec<String> = old.iter().map(u16::to_string).collect();
+        line.push('\t');
+        line.push_str(&refs.join(","));
+    }
+    Some(line)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -494,6 +523,11 @@ impl Session {
             lines: String::new(),
             roll: ROLLING_INIT,
         }
+    }
+
+    /// A side line (an `R` record): in the trace, outside the rolling digest.
+    pub fn side(&mut self, line: &str) {
+        self.push(line, false);
     }
 
     fn push(&mut self, line: &str, digest: bool) {
