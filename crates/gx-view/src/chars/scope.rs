@@ -287,6 +287,50 @@ impl Walk<'_, '_> {
         self.filtered(e, p, (pf, you), r, out);
     }
 
+    /// `e`'s members in R within slot window `win`, decided for every slot
+    /// before any slot changes (613.6, F3): its fixed set once started, else
+    /// its scope now. Tests only slots in `win` so windowed trials stay O(N)
+    /// across all windows rather than re-scanning R on every window.
+    pub(super) fn members_in(
+        &self,
+        e: &CeEntry,
+        p: &Part,
+        fixed: Option<usize>,
+        win: (usize, usize),
+        out: &mut [u32],
+    ) {
+        let w = self.words;
+        let stride = self.stride;
+        let you = effect_controller(self.f, self.walk, e);
+        let pf = (self.pfs && e.record == crate::ce::NO_RECORD)
+            .then(|| self.prog.part_filter(e.routine, e.part))
+            .flatten();
+        let r = self.sets.get(..w).unwrap_or(&[]);
+        let set = match fixed {
+            Some(k) => self.sets.get(k * stride..k * stride + w),
+            None => ce_scope::set(e.scope)
+                .map(|k| self.f.locked.get(k * stride..k * stride + w).unwrap_or(&[])),
+        };
+        if let Some(set) = set {
+            let (lo_w, hi_w) = word_range(win, w);
+            for k in lo_w..hi_w {
+                if let (Some(o), Some(&a), Some(&b)) = (out.get_mut(k), set.get(k), r.get(k)) {
+                    *o = a & b & word_mask(k, win);
+                }
+            }
+            return;
+        }
+        if let Some(one) = self.one_object(e, p) {
+            if let Some(o) = one.filter(|&o| o >= win.0 && o < win.1 && derive::has(r, o))
+                && self.scoped(e, p, pf, you, o)
+            {
+                derive::put(out, o, true);
+            }
+            return;
+        }
+        self.filtered_in(e, p, (pf, you), r, win, out);
+    }
+
     /// The one object a scope can reach, when it names one: an ObjRef scope,
     /// the host of an "enchanted" or "equipped" part (CR 301.5f, 303.4m), or
     /// the source of a self-only part or a CDA. `Some(None)` when that object
@@ -327,6 +371,33 @@ impl Walk<'_, '_> {
         }
         for (k, (&rw, &bw)) in r.iter().zip(self.bf.iter()).enumerate() {
             let mut m = rw & bw;
+            while m != 0 {
+                let o = 32 * k + m.trailing_zeros() as usize;
+                m &= m - 1;
+                if self.scoped(e, p, pf, you, o) {
+                    derive::put(out, o, true);
+                }
+            }
+        }
+    }
+
+    /// Windowed form of [`Self::filtered`]: tests only R's battlefield members
+    /// inside slot window `win`.
+    fn filtered_in(
+        &self,
+        e: &CeEntry,
+        p: &Part,
+        (pf, you): (Option<&pf::Filter>, u8),
+        r: &[u32],
+        win: (usize, usize),
+        out: &mut [u32],
+    ) {
+        let (lo_w, hi_w) = word_range(win, self.words);
+        for k in lo_w..hi_w {
+            let (Some(&rw), Some(&bw)) = (r.get(k), self.bf.get(k)) else {
+                break;
+            };
+            let mut m = rw & bw & word_mask(k, win);
             while m != 0 {
                 let o = 32 * k + m.trailing_zeros() as usize;
                 m &= m - 1;
@@ -613,4 +684,26 @@ impl Walk<'_, '_> {
         };
         Some((have, i32::from(n)))
     }
+}
+
+/// Inclusive-exclusive bitset word range covering slot window `win` within
+/// `words` words.
+#[inline]
+fn word_range((lo, hi): (usize, usize), words: usize) -> (usize, usize) {
+    if lo >= hi {
+        return (0, 0);
+    }
+    ((lo / 32).min(words), hi.div_ceil(32).min(words))
+}
+
+/// Bitmask of slots in word `k` (`k*32..k*32+32`) that fall in `win`.
+#[inline]
+fn word_mask(k: usize, (lo, hi): (usize, usize)) -> u32 {
+    let base = k * 32;
+    if hi <= base || lo >= base + 32 {
+        return 0;
+    }
+    let start = lo.saturating_sub(base);
+    let end = (hi - base).min(32);
+    (u32::MAX << start) & (u32::MAX >> (32 - end))
 }

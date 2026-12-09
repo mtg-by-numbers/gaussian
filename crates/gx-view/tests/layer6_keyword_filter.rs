@@ -317,3 +317,68 @@ fn a_board_without_a_keyword_reading_scope_runs_no_trial() {
     assert_eq!(chars::trial_count() - before, 0);
     assert!(rebuilt_same(&g, &d, &p, &mut w));
 }
+
+/// CR 613.8a: a single-part layer-6 provider over more than 32 creatures
+/// streams one trial copy at a time instead of retrying through `windowed`,
+/// keeping both matching and non-matching probes to a single trial pass and
+/// zero allocations.
+#[test]
+fn more_than_thirty_two_creatures_streams_in_one_trial() {
+    let _g = TRIAL_LOCK.write().unwrap_or_else(|e| e.into_inner());
+    let (p, mut w) = (prog(), Box::new(Scratch::ZERO));
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    for i in 0..70u32 {
+        create(&mut g, &mut d, i, CARD_BEAR);
+    }
+    create(&mut g, &mut d, 70, CARD_LORD);
+    create(&mut g, &mut d, 71, CARD_GIVER);
+    #[cfg(debug_assertions)]
+    let before = chars::trial_count();
+    let armed = gx_alloc::check::arm();
+    let r = derive::pull(&*g, &mut *d, &p, &mut *w, ViewId::Chars);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(r.err(), None);
+    #[cfg(debug_assertions)]
+    assert_eq!(
+        chars::trial_count() - before,
+        1,
+        "single-part streaming trial must not retry across 32-slot windows"
+    );
+    for si in [0, 31, 32, 63, 64, 69] {
+        assert!(chars::has(&entry(&d, si), kw::FLYING), "bear {si}");
+        assert!(chars::has(&entry(&d, si), kw::INDESTRUCTIBLE), "bear {si}");
+    }
+    pull_all(&g, &mut d, &p, &mut w);
+    assert!(rebuilt_same(&g, &d, &p, &mut w));
+
+    // Non-matching case: 70 flyers already have flying, so the trial visits
+    // every member past slot 64 and still completes in one trial pass.
+    let mut g2 = Box::new(St::EMPTY);
+    let mut d2 = Box::new(Dv::ZERO);
+    for i in 0..70u32 {
+        create(&mut g2, &mut d2, i, CARD_FLYER);
+    }
+    create(&mut g2, &mut d2, 70, CARD_LORD);
+    create(&mut g2, &mut d2, 71, CARD_GIVER);
+    #[cfg(debug_assertions)]
+    let before_fly = chars::trial_count();
+    let armed_fly = gx_alloc::check::arm();
+    let r2 = derive::pull(&*g2, &mut *d2, &p, &mut *w, ViewId::Chars);
+    assert_eq!(armed_fly.disarm(), 0);
+    assert_eq!(r2.err(), None);
+    #[cfg(debug_assertions)]
+    assert_eq!(
+        chars::trial_count() - before_fly,
+        1,
+        "non-matching >32-member single-part trial must still run once"
+    );
+    for si in [0, 31, 32, 63, 64, 69] {
+        assert!(
+            chars::has(&entry(&d2, si), kw::INDESTRUCTIBLE),
+            "flyer {si}"
+        );
+    }
+    pull_all(&g2, &mut d2, &p, &mut w);
+    assert!(rebuilt_same(&g2, &d2, &p, &mut w));
+}
