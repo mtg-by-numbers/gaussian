@@ -82,6 +82,13 @@ pub mod flag {
     /// spell's total cost; each card exiled this way pays for `{1}` of its
     /// generic mana cost (CR 702.66a).
     pub const DELVE: u32 = 65536;
+    /// With [`AT_LEAST`] on an [`ALTERNATIVE`] record (CR 702.137a spectacle,
+    /// 118.9): the condition reads a this-turn tally (`gx_prog::spell::tally`
+    /// id in [`super::Casting::subtype`], with
+    /// [`crate::spell::tally::ANY_OPPONENT`] for some opponent still in the
+    /// game, CR 102.2, 800.4a) instead of counting permanents; the alternative
+    /// cost is offered only while that tally reaches [`super::Casting::at_least`].
+    pub const TALLY: u32 = 131072;
 }
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
@@ -238,6 +245,12 @@ impl Casting {
     /// ([`flag::AT_LEAST`]).
     pub const fn at_least(&self) -> bool {
         self.flags & flag::AT_LEAST != 0
+    }
+
+    /// Whether an [`flag::AT_LEAST`] condition reads a this-turn tally
+    /// ([`flag::TALLY`]) instead of counting permanents (CR 702.137a).
+    pub const fn tally(&self) -> bool {
+        self.flags & flag::TALLY != 0
     }
 
     /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost)

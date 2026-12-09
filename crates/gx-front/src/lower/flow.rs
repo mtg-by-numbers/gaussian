@@ -38,11 +38,13 @@ pub const KINDS: &[&str] = &[
     "EventSpec::Filtered",
     "ObjectFilter::State",
     "ObjectState::Kicked",
+    "ObjectState::CostPaid",
+    "CastCost::Spectacle",
     "ObjectFilter::KickedWith",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/6";
+pub const VERSION: &str = "flow/7";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -410,8 +412,14 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
         return Ok(Cond::SubjectHadCounters);
     }
     if kind(o) == Some("Source") {
-        if kind(f) == Some("State") && args(f).str() == Some("Kicked") {
-            return Ok(Cond::Kicked);
+        if kind(f) == Some("State") {
+            if args(f).str() == Some("Kicked") {
+                return Ok(Cond::Kicked);
+            }
+            // CR 702.137a: "if its spectacle cost was paid".
+            if args(f).get("CostPaid").and_then(Value::str) == Some("Spectacle") {
+                return Ok(Cond::AltCostPaid);
+            }
         }
         // CR 702.33f: kicked with one named kicker cost.
         if kind(f) == Some("KickedWith") {
@@ -419,8 +427,13 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
         }
         if kind(f) == Some("Not") {
             let inner = args(f);
-            if kind(inner) == Some("State") && args(inner).str() == Some("Kicked") {
-                return Ok(Cond::Not(Box::new(Cond::Kicked)));
+            if kind(inner) == Some("State") {
+                if args(inner).str() == Some("Kicked") {
+                    return Ok(Cond::Not(Box::new(Cond::Kicked)));
+                }
+                if args(inner).get("CostPaid").and_then(Value::str) == Some("Spectacle") {
+                    return Ok(Cond::Not(Box::new(Cond::AltCostPaid)));
+                }
             }
             if kind(inner) == Some("KickedWith") {
                 return Ok(Cond::Not(Box::new(Cond::KickedWith(kicked_with(inner)?))));

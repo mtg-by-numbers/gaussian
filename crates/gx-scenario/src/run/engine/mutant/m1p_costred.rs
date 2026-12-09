@@ -130,6 +130,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-conditional-alternative-cost-counts-the-battlefield"],
     ),
     (
+        M::AltCostConditionIgnored,
+        &["702.137a"],
+        &["a-real-spectacle-spell-is-offered-only-after-an-opponent-loses-life"],
+    ),
+    (
         M::AltListingTapIgnoresMana,
         &["601.2f"],
         &[

@@ -108,6 +108,9 @@ group! {
     /// Warp lowers the alternative cost only: a warped permanent is never
     /// exiled at the next end step (wrong, CR 702.185a).
     WarpRiderDropped,
+    /// Spectacle lowers as an unconditional alternative cost, ignoring whether
+    /// an opponent lost life this turn (wrong, CR 702.137a).
+    SpectacleUnconditional,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -285,6 +288,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.185", "702.185a"],
         &["a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn"],
     ),
+    (
+        M::SpectacleUnconditional,
+        &["702.137", "702.137a"],
+        &["a-real-spectacle-spell-is-offered-only-after-an-opponent-loses-life"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -323,6 +331,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GraftNotOptional, "gx-front::lower::mech::kw3::graft"),
     (M::GraftNoInterveningIf, "gx-front::lower::mech::kw3::graft"),
     (M::WarpRiderDropped, "gx-front::lower::mech::kw2::dash"),
+    (M::SpectacleUnconditional, "gx-front::lower::mech::kw2::spectacle"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -363,5 +372,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::GraftNotOptional => "graft-not-optional",
         M::GraftNoInterveningIf => "graft-no-intervening-if",
         M::WarpRiderDropped => "warp-rider-dropped",
+        M::SpectacleUnconditional => "spectacle-unconditional",
     }
 }

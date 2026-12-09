@@ -89,6 +89,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-opponent-who-lost-life-this-turn-satisfies-the-end-step-if"],
     ),
     (
+        M::OpponentHistoryReadsController,
+        &["702.137a"],
+        &["a-real-spectacle-spell-is-offered-only-after-an-opponent-loses-life"],
+    ),
+    (
         M::ActiveCondIgnored,
         &["102.1"],
         &[

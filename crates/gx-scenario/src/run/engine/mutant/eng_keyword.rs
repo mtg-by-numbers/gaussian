@@ -164,6 +164,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
     ),
     (M::AltPaidCondIgnored, &["702.152a"], &["a-real-blitz-creature-cast-for-its-mana-cost-dies-without-a-draw"]),
+    (M::AltPaidCondIgnored, &["702.137a"], &["a-real-spectacle-creature-triggers-only-when-cast-for-its-spectacle-cost"]),
     (M::AltRiderIgnoresPayment, &["702.109a"], &["a-real-dash-creature-cast-for-its-mana-cost-stays"]),
     (M::AltRiderIgnoresPayment, &["702.185a"], &["a-real-warp-creature-cast-for-its-mana-cost-stays"]),
     (

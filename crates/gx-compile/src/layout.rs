@@ -334,6 +334,11 @@ impl Row {
         let mut all = self.tally;
         self.abilities.iter().for_each(|a| all.merge(&a.tally));
         self.triggers.iter().for_each(|t| all.merge(&t.tally));
+        for c in &self.casting.records {
+            if c.tally() {
+                all.compares(c.subtype, i32::from(c.at_least));
+            }
+        }
         all
     }
 
