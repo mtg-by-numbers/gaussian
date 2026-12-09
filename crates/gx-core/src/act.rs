@@ -287,13 +287,14 @@ pub(crate) fn commit_done<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    rows: &Rows<'_>,
+    rows: &mut Rows<'_>,
     batch: u16,
     (payload, shuf): (&[u16], Option<&dyn ShuffleSource>),
 ) -> Result<Acted, ActError>
 where
     G::Derived: Buffer,
 {
+    prune_orphan_patches(rows, payload);
     let run = Run {
         payload,
         obs: &mut observe::NoObserve,
@@ -361,6 +362,7 @@ where
                         .map_err(ActError::Frame)?;
                 return Ok(Acted::Suspended { frame, batch });
             }
+            prune_orphan_patches(rows, run.payload);
             commit::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, run)?;
             Ok(Acted::Done {
                 batch,
@@ -368,6 +370,43 @@ where
                 result: rows.result,
             })
         }
+    }
+}
+
+/// Drops any `PatchAdd` row whose patch lost every holder during phase 1
+/// (e.g., a token creation replaced away) so `emit`'s holder check passes.
+fn prune_orphan_patches(rows: &mut Rows<'_>, payload: &[u16]) {
+    if !rows.rows().iter().any(|e| e.kind == K::PatchAdd as u8) {
+        return;
+    }
+    prune_orphan_patches_cold(rows, payload);
+}
+
+#[cold]
+#[inline(never)]
+fn prune_orphan_patches_cold(rows: &mut Rows<'_>, payload: &[u16]) {
+    use gx_state::event::emit::{CREATE_PATCH, LAYER_L1A, copy_val as cv, record_from_words};
+    while let Some(at) = rows.rows().iter().enumerate().position(|(i, ev)| {
+        let id = ev.c() as u8;
+        ev.kind == K::PatchAdd as u8
+            && !rows.rows().iter().enumerate().any(|(j, o)| {
+                j != i
+                    && match o.event_kind() {
+                        Some(K::ZoneMove) if o.cause == zone::Cause::Create as u8 => {
+                            o.flags() & CREATE_PATCH != 0 && (o.b >> 24) as u8 == id
+                        }
+                        Some(K::CeAdd) => payload
+                            .get(o.a as usize..)
+                            .and_then(record_from_words)
+                            .is_some_and(|r| {
+                                r.layer == LAYER_L1A && cv::patch(cv::from_regs(r.regs)) == id
+                            }),
+                        Some(K::PatchAdd) => payload.get(o.a as usize) == Some(&u16::from(id)),
+                        _ => false,
+                    }
+            })
+    }) {
+        rows.remove(at);
     }
 }
 

@@ -120,6 +120,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         up_to: upto::mask(&body.targets),
         mode_history,
         zone: 0,
+        copy_excepts: c.copy_excepts,
     })
 }
 

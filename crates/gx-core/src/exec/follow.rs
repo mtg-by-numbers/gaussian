@@ -377,6 +377,7 @@ impl Exec<'_> {
             Opcode::CreateToken
             | Opcode::CreateTokenCopy
             | Opcode::CreateTokenCopyTapped
+            | Opcode::CreateTokenCopyExcept
             | Opcode::CopyStackObject
                 if self.aux != 0 =>
             {

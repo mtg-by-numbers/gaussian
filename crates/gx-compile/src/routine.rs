@@ -100,6 +100,7 @@ pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, host_lki, owner_needs_live_guard, patch_guards,
     patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
+use m1p::copytok::line as copytok;
 pub use mana_choices::mana_choices;
 pub(crate) use operand::filter_ref_regs;
 use seats::each_seat;
@@ -128,6 +129,9 @@ pub struct Compiled {
     pub targets: u8,
     /// Scalar registers it uses: targets, then loop and value registers.
     pub regs: u8,
+    /// Copy-exception templates emitted by `CREATE_TOKEN_COPY_EXCEPT` ops in
+    /// this routine (1-based `#1`, `#2`, ...; CR 707.9b).
+    pub copy_excepts: Vec<gx_prog::copy_except::CopyExcept>,
     /// It reads the resolving batch trigger's event group (`ObjSet::EventGroup`).
     pub reads_group: bool,
     /// It reads the triggering event's player (`PlayerRef::EventSubject`,
@@ -313,7 +317,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Untap(ObjSet::ChosenUpTo(x)) => chosen::untap(x, c, t)?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, sacrifice::regenerate)?,
-        Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::Transform(s) => transform::line(s, false, alone, t, c)?,
         Effect::Convert(s) => transform::line(s, true, alone, t, c)?,
         Effect::UnlockDoor(_)
@@ -364,7 +367,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
-        Effect::Sacrifice { .. } => sacrifice::line(e, c, t)?,
+        Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
@@ -391,7 +394,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
         Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::line(e, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
-        Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
+        Effect::CreateTokenCopies(_) | Effect::CreateTokenCopiesExcept { .. } => copytok(e, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {

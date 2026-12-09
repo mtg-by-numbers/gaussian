@@ -587,6 +587,12 @@ pub trait Program {
         let _ = card;
         None
     }
+    /// Copy-exception template `id` (1-based; 0 is none, `11-patch.toml`,
+    /// CR 707.9b). [`gx_prog::copy_except::CopyExcept::NONE`] by default.
+    fn copy_except(&self, id: u16) -> gx_prog::copy_except::CopyExcept {
+        let _ = id;
+        gx_prog::copy_except::CopyExcept::NONE
+    }
     program::levels::items!();
     program::protection::items!();
     program::repl::items!();

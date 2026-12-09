@@ -98,7 +98,7 @@ mod commit;
 mod copy;
 pub mod count;
 mod dep;
-pub use copy::{ability_face, copies, face_of, printed_face};
+pub use copy::{ability_face, copies, face_of, face_patched, printed_face};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use dep::trial_count;
@@ -376,7 +376,9 @@ impl Walk<'_, '_> {
             };
             let p = &resolved;
             match (p.op, regs) {
-                (Op::Copy, Some(r)) => copy::apply(self.prog, x, copy_val::from_regs(r)),
+                (Op::Copy, Some(r)) => {
+                    copy::apply(self.f.patches, self.prog, x, copy_val::from_regs(r))
+                }
                 (Op::Copy, None) => {}
                 (Op::SetTypes | Op::RemoveTypes, _) => {
                     apply(p, x, (ctl, self.f.left), regs);

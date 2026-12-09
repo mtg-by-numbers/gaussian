@@ -44,7 +44,7 @@ pub fn affected(ev: &Event) -> Affected {
         }
         Some(K::AddCounters | K::RemoveCounters) if ev.a == 0 => Affected::Seat(ev.seat()),
         Some(K::ZoneMove) if ev.cause == Cause::Create as u8 => {
-            Affected::Created((ev.b >> 24) as u8)
+            Affected::Created(crate::act::entering::stamps::create_seat(ev))
         }
         Some(K::DamageDealt) => match u8::try_from(ev.b) {
             Ok(seat) if ev.b < crate::exec::SEAT_LIMIT => Affected::Seat(seat),

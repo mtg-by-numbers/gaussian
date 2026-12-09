@@ -6,8 +6,10 @@
 //! Cost: these ops run only when a routine names them; a game without
 //! tokens or faces never enters this module.
 
-use gx_prog::op::{Arg, Instr, Opcode};
-use gx_state::event::emit::{CREATE_TOKEN, enter_face, face_change};
+use gx_prog::op::{Arg, Ctx, Instr, Opcode};
+use gx_state::event::emit::{
+    CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face, face_change, patch_to_words,
+};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
@@ -68,11 +70,13 @@ impl Exec<'_> {
                     d,
                     log,
                     a,
-                    (copy_val::pack(card, 0, 0), seat, false),
+                    (copy_val::pack(card, 0, 0), seat, false, 0),
                     pc,
                 )
             }
-            Opcode::CreateTokenCopy | Opcode::CreateTokenCopyTapped => {
+            Opcode::CreateTokenCopy
+            | Opcode::CreateTokenCopyTapped
+            | Opcode::CreateTokenCopyExcept => {
                 self.create_token_copy::<J, L, G>(g, d, log, routine, ins, pc)
             }
             Opcode::CopyStackObject => self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc),
@@ -152,18 +156,28 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        let Some(who) = self.val(routine, c, pc, op)? else {
-            self.kill(a);
-            return Ok(());
+        let (seat, template) = if op == Opcode::CreateTokenCopyExcept {
+            let who = self
+                .ctx
+                .slots
+                .get(Ctx::Controller as usize)
+                .copied()
+                .unwrap_or(0);
+            (Self::seat(g, who, pc, op)?, Self::imm(c))
+        } else {
+            let Some(who) = self.val(routine, c, pc, op)? else {
+                self.kill(a);
+                return Ok(());
+            };
+            (Self::seat(g, who, pc, op)?, 0)
         };
-        let seat = Self::seat(g, who, pc, op)?;
-        // CR 800.4a, 101.3: a seat that left the game creates no stack copy.
+        // CR 800.4a, 101.3: a seat that left the game creates no token copy.
         if super::each::left(g, seat) {
             self.kill(a);
             return Ok(());
         }
         let tapped = op == Opcode::CreateTokenCopyTapped;
-        self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped), pc)
+        self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, template), pc)
     }
 
     /// `COPY_STACK_OBJECT dst, src, who` (CR 707.10): a copy of stack
@@ -463,7 +477,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         a: Arg,
-        (v, seat, tapped): (u32, u8, bool),
+        (v, seat, tapped, template): (u32, u8, bool, u16),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -471,6 +485,7 @@ impl Exec<'_> {
     {
         let card = copy_val::card(v);
         let face = copy_val::face(v);
+        let parent = copy_val::patch(v);
         // CR 111.5, 304.4, 307.4: an instant or sorcery can't enter the
         // battlefield, so a token copy of one is not created.
         if self.prog_face(card, face).types & SPELL_TYPES != 0 {
@@ -494,15 +509,26 @@ impl Exec<'_> {
             let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
             (slot, inc, zone::battlefield(r.n))
         };
-        let flags = CREATE_TOKEN | if tapped { enter_face::CREATE_TAPPED } else { 0 };
-        let ev = Event::zone_move(
+        let patch = if template != 0 {
+            self.stage_patch(g, parent, template, pc)?
+        } else {
+            parent
+        };
+        let flags = CREATE_TOKEN
+            | if tapped { enter_face::CREATE_TAPPED } else { 0 }
+            | if patch != 0 { CREATE_PATCH } else { 0 };
+        let top = if patch != 0 { patch } else { seat };
+        let mut ev = Event::zone_move(
             0,
             slot as u32 | u32::from(card) << 16,
             pack_dest(bf, Pos::Top),
             Cause::Create,
         )
-        .with_b(u32::from(card) | u32::from(face) << 16 | u32::from(seat) << 24)
+        .with_b(u32::from(card) | u32::from(face) << 16 | u32::from(top) << 24)
         .with_flags(flags);
+        if patch != 0 {
+            ev = ev.with_seat(seat);
+        }
         self.kill(a);
         self.stage(ev, pc)?;
         if self.open {
@@ -523,5 +549,52 @@ impl Exec<'_> {
         // state in `aux` (`SCRY`, `SURVEIL`) starts clean.
         self.aux = 0;
         Ok(())
+    }
+
+    fn stage_patch<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        parent: u8,
+        template: u16,
+        pc: u16,
+    ) -> Result<u8, ExecError> {
+        let want = [u16::from(parent), template];
+        let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        for ev in staged {
+            let at = ev.a as usize;
+            if ev.kind == K::PatchAdd as u8 && self.work.payload.get(at..at + 2) == Some(&want) {
+                return Ok(ev.c() as u8);
+            }
+        }
+        let id = {
+            let r = g.regions();
+            (0..r.patches.len()).find_map(|i| {
+                let free = r
+                    .patches_free
+                    .get(i / 32)
+                    .is_some_and(|w| w & (1 << (i % 32)) != 0);
+                let c = (i + 1) as u8;
+                let taken = staged
+                    .iter()
+                    .any(|e| e.kind == K::PatchAdd as u8 && e.c() as u8 == c);
+                (free && !taken).then_some(c)
+            })
+        }
+        .ok_or(ExecError::Staging(pc))?;
+        let at = self.payload;
+        let dst = self
+            .work
+            .payload
+            .get_mut(at..at + PATCH_WORDS)
+            .ok_or(ExecError::Staging(pc))?;
+        patch_to_words(parent, template, dst);
+        self.payload = at + PATCH_WORDS;
+        self.stage(
+            Event::new(K::PatchAdd, 0)
+                .with_a(at as u32)
+                .with_c(u32::from(id)),
+            pc,
+        )?;
+        Ok(id)
     }
 }

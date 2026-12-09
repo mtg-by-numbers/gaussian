@@ -690,6 +690,25 @@ pub enum Effect {
         /// How many cards to pick at random.
         n: u8,
     },
+    // #3631 eternalize / embalm (D-LABEL append)
+    /// Create tokens that are copies of an object with copiable exceptions
+    /// (CR 707.9b, 702.128a, 702.129a): `copy` names the count, creator and
+    /// copied object; `colours` (when `Some`) replaces its colours; `subtypes`
+    /// are added in addition to its other types; `pt` (when `Some`) sets its
+    /// base power and toughness; `no_mana_cost` strips its mana cost (mana
+    /// value 0, CR 202.3a).
+    CreateTokenCopiesExcept {
+        /// Count, creator and object copied.
+        copy: Box<crate::tokens::CopyTokens>,
+        /// Colours replacing the copied colours (empty = colourless), or `None`.
+        colours: Option<Vec<crate::filter::Colour>>,
+        /// Subtype names added in addition to the copied subtypes.
+        subtypes: Vec<String>,
+        /// Base power and toughness replacing the copied size, or `None`.
+        pt: Option<(i16, i16)>,
+        /// Strip the copied mana cost (mana value becomes 0).
+        no_mana_cost: bool,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

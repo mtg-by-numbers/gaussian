@@ -65,3 +65,60 @@ fn five_copies_loop_five_times() {
 fn zero_copies_compile_to_nothing() {
     assert_eq!(ops(&copies(0)), text("RET"));
 }
+
+/// CR 707.9b, 702.129a, 702.128a: `CreateTokenCopiesExcept` emits deduplicated
+/// `CREATE_TOKEN_COPY_EXCEPT`, falls back when empty, and refuses bad shapes.
+#[test]
+fn copy_exceptions_compile_dedup_fallback_and_refuse() {
+    use gx_ir::filter::Colour;
+    use gx_prog::copy_except::{CopyExcept as E, flag as f};
+
+    let st = Subtypes::default();
+    let z = st.id("Zombie").unwrap();
+    let mk = |n, who, colours, sub: &[&str], pt, no_mana_cost| {
+        let copy = Box::new(CopyTokens {
+            count: Value::Fixed(n),
+            who,
+            of: ObjRef::Source,
+        });
+        let subtypes = sub.iter().map(|s| (*s).to_owned()).collect();
+        Effect::CreateTokenCopiesExcept {
+            copy,
+            colours,
+            subtypes,
+            pt,
+            no_mana_cost,
+        }
+    };
+    let run = |effects| {
+        routine::compile(
+            &Body {
+                effects,
+                ..Default::default()
+            },
+            &st,
+        )
+    };
+    let u = PlayerRef::You;
+    let e1 = mk(1, u, Some(vec![Colour::B]), &["Zombie"], Some((4, 4)), true);
+    let e2 = mk(2, u, Some(vec![Colour::W]), &["Zombie"], None, true);
+    let got = run(vec![e1.clone(), e1, e2]).unwrap();
+    let s1 = "CREATE_TOKEN_COPY_EXCEPT r0, ctx.self, #1";
+    let s2 = "CREATE_TOKEN_COPY_EXCEPT r0, ctx.self, #2";
+    let want = format!("{s1}\n{s1}\nBATCH_OPEN\n{s2}\n{s2}\nBATCH_CLOSE\nRET");
+    assert_eq!(format!("{:?}", got.ops), text(&want));
+    let f1 = f::SET_COLOURS | f::SET_PT | f::NO_MANA_COST;
+    let t1 = E::new(f1, 4, (4, 4), [z, 0, 0, 0]);
+    let t2 = E::new(f::SET_COLOURS | f::NO_MANA_COST, 1, (0, 0), [z, 0, 0, 0]);
+    assert_eq!(got.copy_excepts, vec![t1, t2]);
+    let plain = run(vec![mk(1, u, None, &[], None, false)]).unwrap();
+    let plain_want = text("CREATE_TOKEN_COPY r0, ctx.self, ctx.controller\nRET");
+    assert!(plain.copy_excepts.is_empty() && format!("{:?}", plain.ops) == plain_want);
+    let e_who = run(vec![mk(1, PlayerRef::Target(0), None, &[], None, true)]);
+    assert_eq!(e_who.unwrap_err(), "engine:copy exception controller");
+    let five = &["A", "B", "C", "D", "E"];
+    assert_eq!(
+        run(vec![mk(1, u, None, five, None, false)]).unwrap_err(),
+        "engine:copy exception subtypes"
+    );
+}

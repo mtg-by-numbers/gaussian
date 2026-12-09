@@ -111,6 +111,8 @@ pub struct AbilityRow {
     pub any_player: bool,
     /// The tallies its routine compares with a constant (`Compiled::tally`).
     pub tally: Box<gx_prog::spell::tally::Clamp>,
+    /// Copy-exception templates emitted by its routine (1-based `#1`, ...; CR 707.9b).
+    pub copy_excepts: Vec<gx_prog::copy_except::CopyExcept>,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -159,6 +161,8 @@ pub struct TriggerRow {
     /// The tallies its routine and its intervening "if" compare with a
     /// constant (`Compiled::tally`, `Clamp::row`).
     pub tally: Box<gx_prog::spell::tally::Clamp>,
+    /// Copy-exception templates emitted by its routine (1-based `#1`, ...; CR 707.9b).
+    pub copy_excepts: Vec<gx_prog::copy_except::CopyExcept>,
 }
 
 impl Default for TriggerRow {
@@ -184,6 +188,7 @@ impl Default for TriggerRow {
             mode_history: 0,
             zone: 0,
             tally: Box::default(),
+            copy_excepts: Vec::new(),
         }
     }
 }
@@ -324,6 +329,8 @@ pub struct Row {
     pub bestow: Option<crate::bestow::Bestow>,
     /// The tallies its spell routine compares with a constant (`Compiled::tally`).
     pub tally: gx_prog::spell::tally::Clamp,
+    /// Copy-exception templates emitted by its spell routine (1-based `#1`, ...; CR 707.9b).
+    pub copy_excepts: Vec<gx_prog::copy_except::CopyExcept>,
 }
 
 impl Row {

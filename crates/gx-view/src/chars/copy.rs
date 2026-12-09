@@ -15,16 +15,23 @@
 
 use super::{ChEntry, colour_byte, field, set_field, sig, sig_of};
 use crate::ce::part::{Face, Program, copy_val, layout};
+use gx_prog::copy_except::flag as ex_flag;
+use gx_prog::filter::{ObjectSubtypes, object_subtypes};
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::status;
 
 /// Layer 0 and 1b of `slot`: the face values and the copy value. A token or
 /// copy names its `base` patch (CR 111.4, 707.10); a face-down permanent
 /// shows its profile (708.2), and copying it copies the profile (707.2).
-pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
+pub(super) fn layer0(
+    patches: &[Patch],
+    prog: &dyn Program,
+    slot: &Slot,
+) -> (Face, u32, Option<ObjectSubtypes>) {
     if slot.status & status::FACE_DOWN != 0 {
         let v = copy_val::pack(slot.card, copy_val::PROFILE | slot.down, 0);
-        return (prog.face_down(slot.down), v);
+        return (prog.face_down(slot.down), v, None);
     }
     let patch = if slot.status & (status::TOKEN | status::COPY) != 0 {
         copy_val::patch(slot.base)
@@ -35,13 +42,81 @@ pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     let mut f = face_of(prog, v);
     // CR 712.6d, 710.1c: a transformed or flipped permanent's mana value
     // comes from its front face's mana cost (a copy has its own values).
-    if slot.face != 0
-        && patch == 0
-        && matches!(prog.layout(slot.card), layout::TRANSFORMING | layout::FLIP)
-    {
+    if slot.face != 0 && matches!(prog.layout(slot.card), layout::TRANSFORMING | layout::FLIP) {
         f.mana_value = prog.face(slot.card, 0).mana_value;
     }
-    (f, v)
+    if patch == 0 {
+        return (f, v, None);
+    }
+    let (f, subs) = apply_patches(patches, prog, v, f);
+    (f, v, subs)
+}
+
+/// The face a copy value names, with its patch chain overlaid (CR 707.9b, 707.3).
+pub fn face_patched(p: &[Patch], prog: &dyn Program, v: u32) -> (Face, Option<ObjectSubtypes>) {
+    let f = face_of(prog, v);
+    if copy_val::patch(v) == 0 {
+        (f, None)
+    } else {
+        apply_patches(p, prog, v, f)
+    }
+}
+
+/// Overlays `v`'s patch chain oldest-to-newest onto `f` (CR 707.9b, 707.3).
+#[cold]
+#[inline(never)]
+fn apply_patches(
+    p: &[Patch],
+    prog: &dyn Program,
+    v: u32,
+    mut f: Face,
+) -> (Face, Option<ObjectSubtypes>) {
+    let (mut chain, mut n, mut cur, mut steps) = ([0u16; 80], 0, copy_val::patch(v), 0);
+    while cur != 0 && steps < p.len().min(80) {
+        let Some(row) = p.get(usize::from(cur - 1)) else {
+            break;
+        };
+        if row.template != 0
+            && let Some(dst) = chain.get_mut(n)
+        {
+            *dst = row.template;
+            n += 1;
+        }
+        (cur, steps) = (row.parent, steps + 1);
+    }
+    let mut subs: Option<ObjectSubtypes> = None;
+    for &tid in chain.get(..n).unwrap_or(&[]).iter().rev() {
+        let ex = prog.copy_except(tid);
+        if ex.flags & ex_flag::SET_COLOURS != 0 {
+            f.colours = ex.colours;
+        }
+        if ex.flags & ex_flag::SET_PT != 0 {
+            (f.power, f.toughness) = (ex.power, ex.toughness);
+        }
+        if ex.flags & ex_flag::NO_MANA_COST != 0 {
+            (f.no_cost, f.mana_value) = (true, 0);
+        }
+        for id in ex.add_subtypes.into_iter().filter(|&i| i != 0) {
+            let k = prog.subtype_types(id);
+            if k != 0 && k & f.types == 0 {
+                continue;
+            }
+            let cur = subs.get_or_insert_with(|| {
+                let face = copy_val::face(v);
+                if face & copy_val::PROFILE != 0 {
+                    [0; 8]
+                } else {
+                    object_subtypes(prog.subtypes(copy_val::card(v), face))
+                }
+            });
+            if !cur.contains(&id)
+                && let Some(c) = cur.iter_mut().find(|c| **c == 0)
+            {
+                *c = id;
+            }
+        }
+    }
+    (f, subs)
 }
 
 /// The face a copy value names: a face row, or a face-down profile.
@@ -58,14 +133,14 @@ pub fn face_of(prog: &dyn Program, v: u32) -> Face {
 /// zone, status, controller and owner stay. A face-down member keeps its
 /// profile, which 1b applies after 1a (708.10): it is the copy once turned
 /// face up.
-pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, v: u32) {
+pub(super) fn apply(patches: &[Patch], prog: &dyn Program, x: &mut ChEntry, v: u32) {
     let mut s = sig_of(x);
     if field(s, sig::STATUS, 16) as u16 & status::FACE_DOWN != 0
         && !gx_state::mutant::on("face-down-copy-shows-copied-values")
     {
         return;
     }
-    let f = face_of(prog, v);
+    let (f, subs) = face_patched(patches, prog, v);
     set_field(&mut s, sig::TYPES, 16, f.types as u64);
     set_field(&mut s, sig::SUPER, 8, f.supertypes as u64);
     set_field(&mut s, sig::COLOURS, 8, colour_byte(f.colours as u64));
@@ -83,6 +158,13 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, v: u32) {
         x.flags |= super::ch_flag::ALL_CREATURE_TYPES;
     } else {
         x.flags &= !super::ch_flag::ALL_CREATURE_TYPES;
+    }
+    if let Some(subs) = subs {
+        x.subtypes = subs;
+        x.flags |= super::ch_flag::SUBTYPES;
+    } else {
+        x.subtypes = [0; 8];
+        x.flags &= !super::ch_flag::SUBTYPES;
     }
     x.name = f.name;
     x.power = f.power;

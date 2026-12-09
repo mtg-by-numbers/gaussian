@@ -34,7 +34,7 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
         | Effect::SkipNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
-        Effect::CreateTokenCopies(k) => {
+        Effect::CreateTokenCopies(k) | Effect::CreateTokenCopiesExcept { copy: k, .. } => {
             obj_ref(k.of, seen);
             player_ref(k.who, seen);
             value(&k.count, seen);

@@ -356,7 +356,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn rebuilt_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    rows: &Rows<'_>,
+    rows: &mut Rows<'_>,
     batch: u16,
 ) -> Result<crate::act::Acted, StepError> {
     let pending = rows

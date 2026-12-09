@@ -15,8 +15,11 @@
 
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, amount, guards::resolve_obj, player};
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Colour, PlayerRef};
 use gx_ir::tokens::CopyTokens;
 use gx_ir::value::Value;
+use gx_prog::copy_except::{CopyExcept, flag as ex_flag};
 
 /// Fixed counts up to this are unrolled; past it, a loop.
 const UNROLL: u16 = crate::routine::tokens::UNROLL;
@@ -26,8 +29,58 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
     Err("engine:m1p copytok not built".into())
 }
 
-/// Compiles `Effect::CreateTokenCopies`.
-pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Compiles `Effect::CreateTokenCopies` and `Effect::CreateTokenCopiesExcept`
+/// (CR 707.9b, 702.128a, 702.129a).
+pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::CreateTokenCopies(k) => emit(k, None, c, t),
+        Effect::CreateTokenCopiesExcept {
+            copy,
+            colours,
+            subtypes,
+            pt,
+            no_mana_cost,
+        } => line_except(copy, colours.as_deref(), subtypes, *pt, *no_mana_cost, c, t),
+        _ => not_built(),
+    }
+}
+
+fn line_except(
+    k: &CopyTokens,
+    colours: Option<&[Colour]>,
+    subtypes: &[String],
+    pt: Option<(i16, i16)>,
+    no_mana_cost: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if subtypes.len() > 4 {
+        return Err("engine:copy exception subtypes".into());
+    }
+    let flags = (u8::from(colours.is_some()) * ex_flag::SET_COLOURS)
+        | (u8::from(pt.is_some()) * ex_flag::SET_PT)
+        | (u8::from(no_mana_cost) * ex_flag::NO_MANA_COST);
+    let col = colours.map_or(0, |cs| cs.iter().fold(0u8, |m, &x| m | 1 << (x as u8)));
+    let mut add = [0u16; 4];
+    for (dst, name) in add.iter_mut().zip(subtypes) {
+        *dst = t.st.id(name)?;
+    }
+    let ex = CopyExcept::new(flags, col, pt.unwrap_or((0, 0)), add);
+    if ex.is_empty() {
+        return emit(k, None, c, t);
+    }
+    if k.who != PlayerRef::You {
+        return Err("engine:copy exception controller".into());
+    }
+    emit(k, Some(ex), c, t)
+}
+
+fn emit(
+    k: &CopyTokens,
+    ex: Option<CopyExcept>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let fixed = match &k.count {
         Value::Fixed(n) => Some(u16::try_from(*n).map_err(|_| "compile:negative amount")?),
         _ => None,
@@ -46,7 +99,6 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
         _ => Some(amount(&k.count, c, t)?),
     };
     let of = resolve_obj(k.of, t)?;
-    let who = player(&k.who, t)?;
     let d = match t.token_dest {
         Some(d) => d,
         None => {
@@ -55,7 +107,23 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
             d
         }
     };
-    let op = format!("CREATE_TOKEN_COPY r{d}, {of}, {who}");
+    let op = match ex {
+        Some(ex) => {
+            let idx = match c.copy_excepts.iter().position(|e| *e == ex) {
+                Some(i) => i,
+                None => {
+                    c.copy_excepts.push(ex);
+                    c.copy_excepts.len() - 1
+                }
+            };
+            let tid = u16::try_from(idx + 1).map_err(|_| "compile:copy exception count")?;
+            format!("CREATE_TOKEN_COPY_EXCEPT r{d}, {of}, #{tid}")
+        }
+        None => {
+            let who = player(&k.who, t)?;
+            format!("CREATE_TOKEN_COPY r{d}, {of}, {who}")
+        }
+    };
     let alone = t.batched;
     let open = |t: &mut Text<'_>, s: &str| {
         if !alone {

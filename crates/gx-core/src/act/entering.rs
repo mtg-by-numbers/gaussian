@@ -500,7 +500,7 @@ where
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let controller = if ev.cause == Cause::Create as u8 {
-        (ev.b >> 24) as u8
+        stamps::create_seat(ev)
     } else {
         g.regions().slots.get(si).map_or(0, |s| s.controller())
     };
@@ -568,7 +568,7 @@ fn insert_counter(
 #[inline]
 fn entry_seat<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, si: usize, ev: &Event) -> u8 {
     if ev.cause == Cause::Create as u8 {
-        let ctl = (ev.b >> 24) as u8;
+        let ctl = stamps::create_seat(ev);
         return prog.entry_counter_seat(ctl, ctl);
     }
     let r = g.regions();

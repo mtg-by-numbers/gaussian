@@ -16,6 +16,17 @@ use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::zone::{self, Cause};
 use gx_view::ce::stamp::apnap_rank;
 
+/// The creator seat of a `Cause::Create` `ZoneMove`: `ev.seat()` when
+/// `CREATE_PATCH` moves the patch id into `ev.b`'s top byte, else `(ev.b >> 24)`.
+#[inline]
+pub(crate) fn create_seat(ev: &Event) -> u8 {
+    if ev.flags() & gx_state::event::emit::CREATE_PATCH != 0 {
+        ev.seat()
+    } else {
+        (ev.b >> 24) as u8
+    }
+}
+
 /// The seat the `ZoneMove` `ev` onto the battlefield enters under, `None` for
 /// any other row (CR 110.2a, 707.2).
 pub(crate) fn enters_seat<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Option<u8> {
@@ -30,7 +41,7 @@ pub(crate) fn enters_seat<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Optio
         return None;
     }
     if ev.cause == Cause::Create as u8 {
-        return Some((ev.b >> 24) as u8);
+        return Some(create_seat(ev));
     }
     if ev.seat() != SEAT_NONE && usize::from(ev.seat()) < n {
         return Some(ev.seat());

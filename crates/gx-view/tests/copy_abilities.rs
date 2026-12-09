@@ -30,12 +30,42 @@ struct Prog;
 
 impl Program for Prog {
     fn face(&self, card: u16, _: u8) -> Face {
+        if card == 3 {
+            let f = Face {
+                colours: 1,
+                power: 2,
+                toughness: 1,
+                mana_value: 3,
+                ..Face::default()
+            };
+            return Face {
+                types: 8,
+                name: 3,
+                ..f
+            };
+        }
         Face {
             types: 1 << 3,
             power: card as i16,
             toughness: 2,
             name: u32::from(card),
             ..Face::default()
+        }
+    }
+    fn subtypes(&self, c: u16, _: u8) -> gx_prog::filter::Subtypes {
+        if c == 3 { [10, 11, 0, 0] } else { [0; 4] }
+    }
+    fn copy_except(&self, id: u16) -> gx_prog::copy_except::CopyExcept {
+        use gx_prog::copy_except::{CopyExcept as E, flag as f};
+        match id {
+            1 => E::new(
+                f::SET_COLOURS | f::SET_PT | f::NO_MANA_COST,
+                4,
+                (4, 4),
+                [12, 0, 0, 0],
+            ),
+            2 => E::new(f::SET_COLOURS, 1, (0, 0), [13, 0, 0, 0]),
+            _ => E::NONE,
         }
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
@@ -111,13 +141,14 @@ impl World {
         );
         self.g.obj(slot as u16).expect("live").to_u32()
     }
-    /// Sublayer 1a: `obj` becomes a copy of `card` face 0 (record 0).
-    fn copy(&mut self, obj: u32, card: u16) {
+    /// Sublayer 1a: `obj` becomes a copy of `card` face 0 with `patch` (record 0).
+    fn copy_patched(&mut self, obj: u32, card: u16, patch: u8) {
         let mut r = CeRecord {
             src: obj,
             scope: obj,
             routine: COPY,
-            regs: copy_val::to_regs(copy_val::pack(card, 0, 0)),
+            regs: copy_val::to_regs(copy_val::pack(card, 0, patch)),
+            layer: layer::L1A,
             dur_kind: dur::END_OF_TURN,
             ..CeRecord::ZERO
         };
@@ -125,6 +156,9 @@ impl World {
         let mut payload = [0u16; RECORD_WORDS];
         assert!(record_to_words(&r, &mut payload));
         self.em(Event::new(EventKind::CeAdd, 0).with_c(0), &payload);
+    }
+    fn copy(&mut self, obj: u32, card: u16) {
+        self.copy_patched(obj, card, 0);
     }
     /// Pulls the activation sets and the trigger index, armed, and returns
     /// (the slot's activator class, its trigger head).
@@ -200,4 +234,45 @@ fn gx_state_copy_val_and_l1a_mirror_agrees_with_gx_view() {
         assert_eq!(st_cv::to_regs(v), regs);
         assert_eq!(st_cv::from_regs(regs), vw_cv::from_regs(regs));
     }
+}
+
+/// CR 707.9b, 707.3, 702.129a: patched tokens apply exceptions at layer 0,
+/// sublayer-1a copies inherit them, and parent->child chains apply oldest first.
+#[test]
+fn copy_patch_chain_applies_at_layer0_and_sublayer1a() {
+    use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, patch_to_words};
+
+    let mut w = World::new();
+    let to = pack_dest(zone::battlefield(N), Pos::Bottom);
+    let mut pay = [0u16; PATCH_WORDS * 2];
+    patch_to_words(0, 1, &mut pay[..PATCH_WORDS]);
+    patch_to_words(1, 2, &mut pay[PATCH_WORDS..]);
+    let tok = |s: u32, p: u32| {
+        Event::zone_move(0, s | 3 << 16, to, Cause::Create)
+            .with_b(3 | p << 24)
+            .with_seat(0)
+            .with_flags(CREATE_TOKEN | CREATE_PATCH)
+    };
+    let mut batch = [
+        Event::new(EventKind::PatchAdd, 0).with_a(0).with_c(1),
+        tok(0, 1),
+        Event::new(EventKind::PatchAdd, 0).with_a(2).with_c(2),
+        tok(1, 2),
+    ];
+    let mut out = [gx_state::store::ObjRef::NONE; 4];
+    let (g, d) = (&mut w.g, &mut w.d);
+    gx_state::event::emit_batch::<NoJournal, (), St>(g, d, &mut (), &mut batch, &pay, &mut out)
+        .unwrap();
+    let clone = w.create(2, BEAR);
+    w.copy_patched(clone, 3, 1);
+    chars::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    let v = w.d.view();
+    let subs: [u16; 4] = [10, 11, 12, 13];
+    for (s, col, want) in [(0, 4, &subs[..3]), (1, 1, &subs[..]), (2, 4, &subs[..3])] {
+        let e = chars::get(&v, s).unwrap();
+        let got = (e.power, e.toughness, e.mana_value, chars::colours(&e));
+        assert_eq!(got, (4, 4, 0, col));
+        assert!(want.iter().all(|&sub| chars::has_subtype(&Prog, &e, sub)));
+    }
+    assert!(!chars::has_subtype(&Prog, &chars::get(&v, 0).unwrap(), 13));
 }

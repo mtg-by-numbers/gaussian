@@ -22,6 +22,11 @@ use gx_view::derive::PullCx;
 /// Card 9: a 2/2 whose back face is a sorcery (02-signature bit 13).
 /// Card 10: a 2/2 whose back face is a phenomenon (bit 9): not an instant
 /// or sorcery, so not refused by 701.27e.
+/// Card 13: a 2/1 white Human creature with mana value 3 (for copy-exception tests).
+const HUMAN: u16 = 1;
+const ZOMBIE: u16 = 2;
+const WIZARD: u16 = 3;
+
 struct Faces;
 
 impl Program for Faces {
@@ -43,7 +48,25 @@ impl Program for Faces {
             (10, 1) => c(0, 0, 1 << 3 | 1 << 9),
             (11, 0) => c(0, 0, INSTANT),
             (12, 0) => c(0, 0, SORCERY),
+            (13, 0) => Face {
+                colours: 1 << 0,
+                mana_value: 3,
+                ..c(2, 1, 1 << 3)
+            },
             _ => Face::default(),
+        }
+    }
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+        if card == 13 { [HUMAN, 0, 0, 0] } else { [0; 4] }
+    }
+    fn copy_except(&self, id: u16) -> gx_prog::copy_except::CopyExcept {
+        use gx_prog::copy_except::{CopyExcept, flag};
+        let f1 = flag::SET_COLOURS | flag::SET_PT | flag::NO_MANA_COST;
+        let f2 = flag::SET_COLOURS | flag::NO_MANA_COST;
+        match id {
+            1 => CopyExcept::new(f1, 4, (4, 4), [ZOMBIE, 0, 0, 0]),
+            2 => CopyExcept::new(f2, 1, (0, 0), [WIZARD, 0, 0, 0]),
+            _ => CopyExcept::NONE,
         }
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
@@ -422,4 +445,72 @@ fn turn_face_up_reveals_and_leaves_instant_or_sorcery_face_down() {
             "card {card} emits no TurnFaceUp"
         );
     }
+}
+
+fn verify_patches(g: &St) {
+    let (s, c, cf) = (&g.slots, &g.ce, &g.ce_free);
+    let (l, lf, p, pf) = (&g.lki, &g.lki_free, &g.patches, &g.patches_free);
+    assert_eq!(
+        gx_state::event::verify::check_patches(s, c, cf, l, lf, p, pf),
+        Ok(())
+    );
+}
+
+fn assert_patched(t: &mut Game, tok: ObjRef, col: u8, subs: &[u16]) {
+    use gx_view::chars;
+    chars::pull(&*t.g, &mut *t.d, &Faces, &mut *t.x).unwrap();
+    let v = gx_view::derive::Buffer::view(&*t.d);
+    let e = chars::get(&v, tok.slot as usize).unwrap();
+    let got = (e.power, e.toughness, e.mana_value, chars::colours(&e));
+    assert_eq!(got, (4, 4, 0, col));
+    assert!(subs.iter().all(|&s| chars::has_subtype(&Faces, &e, s)));
+    verify_patches(&t.g);
+}
+
+/// CR 707.9b, 707.3, 111.7, 608.2h, 702.129a, 111.5: `CREATE_TOKEN_COPY_EXCEPT`
+/// allocates, inherits, chains, batch-shares, reads departed graveyard LKI,
+/// refuses instants with no orphan patch, and frees patches on cease.
+#[test]
+fn create_token_copy_except_lifecycle_and_lki() {
+    let mut t = Game::new();
+    t.card_id = 13;
+    let src = t.bf(0);
+    let mk = |t: &mut Game, op, o: ObjRef| ObjRef::from_u32(t.run(op, &[o.to_u32()]).unwrap().1[1]);
+    let ex1 = "CREATE_TOKEN_COPY_EXCEPT r1, r0, #1";
+    let tok1 = mk(&mut t, ex1, src);
+    assert_patched(&mut t, tok1, 4, &[HUMAN, ZOMBIE]);
+    let tok2 = mk(&mut t, "CREATE_TOKEN_COPY r1, r0, ctx.controller", tok1);
+    assert_patched(&mut t, tok2, 4, &[HUMAN, ZOMBIE]);
+    let tok3 = mk(&mut t, "CREATE_TOKEN_COPY_EXCEPT r1, r0, #2", tok1);
+    assert_patched(&mut t, tok3, 1, &[HUMAN, ZOMBIE, WIZARD]);
+    let p = &t.g.patches;
+    assert_eq!((p[0].refs, p[1].parent, p[1].refs), (3, 1, 1));
+    let b = format!("BATCH_OPEN\n{ex1}\nCREATE_TOKEN_COPY_EXCEPT r2, r0, #1\nBATCH_CLOSE");
+    let r = t.run(&b, &[src.to_u32()]).unwrap().1;
+    let (tok4, tok5) = (ObjRef::from_u32(r[1]), ObjRef::from_u32(r[2]));
+    verify_patches(&t.g);
+    assert_eq!(t.g.patches[2].refs, 2);
+    // Departed graveyard source via SourceLki + instant refusal.
+    t.next = 10;
+    let gy = t.card(0, zone::graveyard(0));
+    let push = Event::new(K::PushAbility, 0)
+        .with_seat(0)
+        .with_a(11)
+        .with_b(gy.to_u32())
+        .with_c(1);
+    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &push, &[]).unwrap();
+    t.run("EXILE r0", &[gy.to_u32()]).unwrap();
+    let tok6 = mk(&mut t, ex1, gy);
+    assert!(!t.live(gy) && t.live(tok6));
+    assert_patched(&mut t, tok6, 4, &[HUMAN, ZOMBIE]);
+    (t.card_id, t.next) = (11, 15);
+    let inst = t.card(0, zone::graveyard(0));
+    assert_eq!(t.run(ex1, &[inst.to_u32()]).unwrap().1[1], 0);
+    let none = pack_dest(zone::NONE, Pos::Top);
+    for tok in [tok1, tok2, tok3, tok4, tok5, tok6] {
+        let ev = Event::zone_move(0, tok.to_u32(), none, Cause::Cease);
+        emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &ev, &[]).unwrap();
+    }
+    verify_patches(&t.g);
+    assert!(t.g.patches[..4].iter().all(|p| p.refs == 0));
 }

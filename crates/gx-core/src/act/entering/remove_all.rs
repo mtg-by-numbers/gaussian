@@ -125,7 +125,11 @@ struct EnterInfo {
 
 fn enter_info<B: ?Sized>(r: &Regions<'_, B>, si: usize, ev: &Event) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
-        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, (ev.b >> 24) as u8);
+        let (card, face, ctl) = (
+            ev.b as u16,
+            (ev.b >> 16) as u8,
+            super::stamps::create_seat(ev),
+        );
         if face & copy_val::PROFILE != 0 {
             return None;
         }

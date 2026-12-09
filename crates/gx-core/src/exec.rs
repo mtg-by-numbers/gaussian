@@ -611,6 +611,7 @@ impl<'w> Exec<'w> {
             Opcode::CreateToken
             | Opcode::CreateTokenCopy
             | Opcode::CreateTokenCopyTapped
+            | Opcode::CreateTokenCopyExcept
             | Opcode::CopyStackObject
             | Opcode::ChangeTargets
             | Opcode::TurnFaceUp

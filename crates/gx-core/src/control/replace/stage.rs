@@ -13,7 +13,7 @@
 //! words it will write, so [`super::suspend_step`] sizes the frame on what it
 //! will hold rather than on the staging slice a batch may alias.
 
-use gx_state::event::emit::{RECORD_WORDS, SHIELD_WORDS, ce_scope, record_from_words};
+use gx_state::event::emit::{PATCH_WORDS, RECORD_WORDS, SHIELD_WORDS, ce_scope, record_from_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone;
 
@@ -93,6 +93,11 @@ fn row_payload<'a, G: EmitStore>(
                 .map(Some)
                 .ok_or(StepError::Derive)
         }
+        Some(K::PatchAdd) => at
+            .checked_add(PATCH_WORDS)
+            .and_then(|end| payload.get(at..end))
+            .map(Some)
+            .ok_or(StepError::Derive),
         _ => Ok(None),
     }
 }
@@ -125,7 +130,7 @@ pub(super) fn put_rows<G: EmitStore>(
                     None => ev.with_c(NO_ORDER),
                 };
             }
-            Some(K::ShieldAdd) | Some(K::CeAdd) => {
+            Some(K::ShieldAdd) | Some(K::CeAdd) | Some(K::PatchAdd) => {
                 let words = row_payload(g, &ev, payload)?.ok_or(StepError::Derive)?;
                 put_pay(body, pay_at, p, words)?;
                 ev = ev.with_a(p as u32);

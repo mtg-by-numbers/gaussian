@@ -125,7 +125,7 @@ where
 fn entering_ctl<G: EmitStore>(g: &mut G, (si, ev): (usize, &Event)) -> (u8, u32) {
     let create = ev.cause == Cause::Create as u8;
     let ctl = if create {
-        (ev.b >> 24) as u8
+        super::stamps::create_seat(ev)
     } else {
         let r = g.regions();
         let named = ev.cause == Cause::Effect as u8 && usize::from(ev.seat()) < r.n;

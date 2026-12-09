@@ -414,6 +414,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.ops = r.ops;
     row.adds = r.adds;
     row.words = r.words;
+    row.copy_excepts = r.copy_excepts;
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
     spell_modes(row, b)?;
     modal_check(row.modes, &row.targets)?;

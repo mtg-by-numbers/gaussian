@@ -1,7 +1,7 @@
 //! Status-only refreshes (06 "Incremental behaviour").
 
 use super::base::stack_mana_value;
-use super::{ChEntry, ce, cf, face_of, field, set_field, sig, sig_of};
+use super::{ChEntry, ce, cf, field, set_field, sig, sig_of};
 use crate::ce::part::{copy_val, zone_bit};
 use crate::derive::{self, Refresh};
 use gx_state::event::facet::{self, FacetSet};
@@ -46,12 +46,14 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
         // (read above) unless the copiable values name another.
         let mv = if zb == zone_bit::STACK {
             let copy = u32::from_le_bytes(read(x, COPY));
-            let face = if copy_val::pack(slot.card, slot.face, copy_val::patch(copy)) == copy
+            let face = if copy_val::pack(slot.card, slot.face, 0) == copy
                 && slot.face & copy_val::PROFILE == 0
             {
                 own.map_or(0, |f| f.mana_value)
             } else {
-                face_of(r.prog, copy).mana_value
+                super::copy::face_patched(r.facts.patches, r.prog, copy)
+                    .0
+                    .mana_value
             };
             stack_mana_value(face, slot, zb)
         } else {

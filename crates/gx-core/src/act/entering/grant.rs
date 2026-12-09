@@ -171,7 +171,11 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     down: Option<u8>,
 ) -> Option<Entering> {
     if ev.cause == Cause::Create as u8 {
-        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, (ev.b >> 24) as u8);
+        let (card, face, ctl) = (
+            ev.b as u16,
+            (ev.b >> 16) as u8,
+            super::stamps::create_seat(ev),
+        );
         if face & copy_val::PROFILE != 0 {
             return Some(Entering::face_down(prog, face & !copy_val::PROFILE, ctl));
         }

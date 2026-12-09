@@ -65,7 +65,7 @@ fn apply_one(
     regs: Option<[i16; 3]>,
 ) -> Result<(), DeriveError> {
     match (p.op, regs) {
-        (Op::Copy, Some(r)) => copy::apply(w.prog, x, copy_val::from_regs(r)),
+        (Op::Copy, Some(r)) => copy::apply(w.f.patches, w.prog, x, copy_val::from_regs(r)),
         (Op::Copy, None) => {}
         (Op::SetTypes | Op::RemoveTypes, _) => {
             apply(p, x, (ctl, w.f.left), regs);

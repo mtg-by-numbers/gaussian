@@ -117,6 +117,7 @@ pub(super) fn ability_row(
         identity,
         up_to: upto::mask(&body.targets),
         tally: Box::new(tally),
+        copy_excepts: c.copy_excepts,
         ..AbilityRow::default()
     })
 }

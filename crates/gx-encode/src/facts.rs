@@ -523,7 +523,8 @@ fn op_bits(op: Op, is_land: bool, pump_ok: bool) -> u32 {
         (
             op.is(Opcode::CreateToken)
                 || op.is(Opcode::CreateTokenCopy)
-                || op.is(Opcode::CreateTokenCopyTapped),
+                || op.is(Opcode::CreateTokenCopyTapped)
+                || op.is(Opcode::CreateTokenCopyExcept),
             effect::TOKEN,
         ),
         (op.is(Opcode::GainLife), effect::LIFE_GAIN),

@@ -268,6 +268,8 @@ pub struct Facts<'a> {
     /// The combatant rows (10): a static filter that tests whom an attacker
     /// attacks (CR 508.1b) reads the seat here.
     pub combatants: &'a [Combatant],
+    /// The copy-exception patch pool (11, CR 707.9b): `chars` walks patch chains here.
+    pub patches: &'a [gx_state::store::d11_copy_faces::Patch],
 }
 
 impl Facts<'_> {
