@@ -586,7 +586,7 @@ fn cost_pick(card: u16) -> (u64, u8, u16) {
 /// Item 2: flashback (`mode == 8`) encodes `x` as the face (0 for front face,
 /// 1 for non-front face) while preserving alternative-cost modes 1..=7.
 #[test]
-fn flashback_cast_encodes_face_as_x_and_preserves_modes_1_to_7() {
+fn flashback_cast_encodes_face_as_x_and_face_down_as_alt_ordinal_1() {
     let book = EncBook::new();
     let s0_main = vec![CARD_RUMMAGE; 20];
     let other_main = vec![CARD_FILLER; 20];
@@ -644,13 +644,13 @@ fn flashback_cast_encodes_face_as_x_and_preserves_modes_1_to_7() {
     }
 
     for m in 1u8..=7 {
+        let want = if m == 6 { 1 } else { u16::from(m) }; // face down (CR 702.37c): alt-cost ordinal 1
         let c0 = code(class::CAST, cast::operand(slot, 0, m));
         let um0 = unpack(sess.encode_priority_code(c0).expect("ok").expect("some"));
-        assert_eq!(um0.x, u16::from(m), "mode {m} face 0");
-
+        assert_eq!(um0.x, want, "mode {m} face 0");
         let c1 = code(class::CAST, cast::operand(slot, 1, m));
         let um1 = unpack(sess.encode_priority_code(c1).expect("ok").expect("some"));
-        assert_eq!(um1.x, (u16::from(m) << 4) | 1, "mode {m} face 1");
+        assert_eq!(um1.x, (want << 4) | 1, "mode {m} face 1");
     }
 }
 

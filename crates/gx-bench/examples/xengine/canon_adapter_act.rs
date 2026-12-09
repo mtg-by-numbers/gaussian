@@ -11,6 +11,9 @@ use super::{Cand, CanonSession};
 
 /// `gx_core::control::cast::origin::FREE_HAND` (that module is crate-private).
 const FREE_HAND: u8 = 14;
+/// `gx_state` `cast_as::FACE_DOWN`: a face-down cast (morph, disguise; CR
+/// 702.37c, 702.168a), the card's one alternative cost, ordinal 1.
+const FACE_DOWN: u8 = 6;
 
 impl<P: Program> CanonSession<'_, P> {
     fn ability_ordinal(&mut self, slot: u16, ab_idx: u8) -> u16 {
@@ -51,7 +54,7 @@ impl<P: Program> CanonSession<'_, P> {
                 // only) alternative cost is 1, as gorge's AltCostIndex.
                 let eff_mode = match mode {
                     8..=13 => 0,
-                    FREE_HAND => 1,
+                    FREE_HAND | FACE_DOWN => 1,
                     m => m,
                 };
                 let x = match (face, eff_mode) {

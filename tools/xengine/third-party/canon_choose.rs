@@ -1,10 +1,10 @@
 //! The third-party glue's choice posers (split from `canon_glue.rs`, at its line budget): a choice of cards,
-//! a scry or surveil, the order of one seat's triggers and a "you may", each posed as gaussian's adapter
-//! poses the same ask (`crates/gx-bench/examples/xengine`). Compiled only inside the engine's checkout.
+//! a scry or surveil, the order of one seat's triggers, a "you may", a chosen colour, a mode, an "unless you
+//! pay" election and a blocked attacker's combat damage, each posed as gaussian's adapter poses the same ask (`crates/gx-bench/examples/xengine`). Compiled only inside the engine's checkout.
 
 use third_party_engine::*;
 
-use crate::canon::{REF_NONE, act, kind};
+use crate::canon::{REF_NONE, act, kind, seat_ref};
 use crate::canon_glue::{Canon, at, owner_of};
 use crate::canon_map::*;
 use crate::trace::ExceptionClass;
@@ -149,5 +149,108 @@ impl Canon {
         let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
         let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game)).unwrap_or(0);
         Some(if recs[i].kind == act::YES { Answer::Yes } else { Answer::No })
+    }
+
+    /// One chosen colour (CR 105.1) as gaussian's `CHOOSE` of `MODE` options, `x` the colour's place in
+    /// W U B R G (`canon.rs`, `MODE`).
+    pub(crate) fn color(&mut self, game: &Game, me: PlayerId, purpose: u64, choices: &[Color]) -> Option<Answer> {
+        let mut cols: Vec<(u16, Color)> = choices.iter().map(|&c| (color_index(c), c)).collect();
+        cols.sort_by_key(|c| c.0);
+        cols.dedup_by_key(|c| c.0);
+        let recs: Vec<OptRec> = cols.iter().map(|c| OptRec { mode: c.0, ..OptRec::new(act::MODE) }).collect();
+        let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game))?;
+        Some(Answer::Colors(vec![cols[i].1]))
+    }
+
+    /// The modes of a modal spell or ability (CR 700.2) as gaussian's: one `CHOOSE` of `MODE` options per mode,
+    /// `x` the mode's printed ordinal, a mode already chosen not offered again.
+    pub(crate) fn modes(&mut self, game: &Game, me: PlayerId, purpose: u64, eligible: &[u32], count: usize) -> Option<Answer> {
+        let mut left: Vec<u32> = eligible.to_vec();
+        left.sort_unstable();
+        left.dedup();
+        let mut chosen = Vec::new();
+        for _ in 0..count.min(left.len()) {
+            let recs: Vec<OptRec> = left.iter().map(|&m| OptRec { mode: m as u16, ..OptRec::new(act::MODE) }).collect();
+            let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game))?;
+            chosen.push(left.remove(i));
+        }
+        Some(Answer::Modes(chosen.into_iter().map(|m| m as u8).collect()))
+    }
+
+    /// An "unless you pay" (CR 118.12) as the contract's `UNLESS` election, `PAY` or `DECLINE`, purpose 0. The
+    /// payment a `PAY` leads to is the ordinary payment ask. `None` (native) without both options.
+    pub(crate) fn unless(&mut self, game: &Game, me: PlayerId, options: &[ActionOption]) -> Option<Answer> {
+        let decline = options.iter().find(|o| o.kind == ActionKind::DeclineCost)?;
+        let pay = options.iter().find(|o| o.kind != ActionKind::DeclineCost)?;
+        let recs = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
+        let i = self.sess.decide(me.0, kind::UNLESS, 0, &recs, &at(game))?;
+        Some(Answer::Act(Action::of(if i == 0 { pay } else { decline })))
+    }
+
+    /// A trampler's defender as an `ASSIGN` option: a seat ref for a player, else the object's ref and owner.
+    fn defender_rec(&mut self, game: &Game, t: &Target) -> Option<OptRec> {
+        let (target, owner) = match t {
+            Target::Player(q) => (seat_ref(q.0), None),
+            Target::Object(id) => (self.r(Some(*id)), owner_of(game, *id)),
+            _ => return None,
+        };
+        Some(OptRec { kind: act::ASSIGN, target, owner, ..OptRec::default() })
+    }
+
+    /// A blocked attacker's combat damage (CR 510.1c) as the contract's `DIVISION`: one `ASSIGN` decision per
+    /// point, attacker by attacker in ascending ref, its options the attacker's blockers (ref in `b`, owner in
+    /// `flags`) with no lethal floor; a trampler's defender (CR 702.19b) is offered once every blocker holds its
+    /// lethal damage from the earlier points. `None` (native) for banding (CR 702.22j) or a recipient with no ref.
+    pub(crate) fn combat_damage(&mut self, game: &Game, me: PlayerId, divisions: &[DamageDivision]) -> Option<Answer> {
+        if divisions.iter().any(|d| d.banding) {
+            return None;
+        }
+        self.follow(game);
+        let at = at(game);
+        let mut order: Vec<(u16, usize)> = divisions.iter().enumerate().map(|(i, d)| (self.r(Some(d.source)), i)).collect();
+        order.sort_unstable();
+        // A trampler's defender with no ref is checked before any point is posed.
+        let mut walkers = Vec::with_capacity(divisions.len());
+        for d in divisions {
+            walkers.push(if d.may_assign_to_defender { Some(self.defender_rec(game, &d.defender)?) } else { None });
+        }
+        let mut shares = Vec::new();
+        for &(_, di) in &order {
+            let d = &divisions[di];
+            let mut recs: Vec<OptRec> = Vec::with_capacity(d.creatures.len() + 1);
+            for &c in &d.creatures {
+                recs.push(OptRec { kind: act::ASSIGN, target: self.r(Some(c)), owner: owner_of(game, c), ..OptRec::default() });
+            }
+            let walker = walkers[di];
+            let mut got = vec![0u32; d.creatures.len() + 1];
+            for _ in 0..d.damage {
+                let lethal_held = d.creatures.iter().enumerate().all(|(i, _)| got[i] >= d.lethal.get(i).copied().unwrap_or(0));
+                let mut offered = recs.clone();
+                if lethal_held && let Some(w) = walker {
+                    offered.push(w);
+                }
+                // Nothing to divide among (no live blocker, no defender): the engine's own amounts stand.
+                let Some(i) = self.sess.decide(me.0, kind::DIVISION, 0, &offered, &at) else { break };
+                got[i] += 1;
+            }
+            for (i, &c) in d.creatures.iter().enumerate() {
+                shares.push((d.source, Some(c), got[i]));
+            }
+            if got[d.creatures.len()] > 0 {
+                shares.push((d.source, None, got[d.creatures.len()]));
+            }
+        }
+        Some(Answer::Shares(shares))
+    }
+}
+
+/// A colour's place in W U B R G (`canon.rs`, `MODE`).
+fn color_index(c: Color) -> u16 {
+    match c {
+        Color::White => 0,
+        Color::Blue => 1,
+        Color::Black => 2,
+        Color::Red => 3,
+        Color::Green => 4,
     }
 }
