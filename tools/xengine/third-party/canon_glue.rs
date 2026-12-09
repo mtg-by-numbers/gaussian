@@ -112,16 +112,72 @@ fn reveal_types(text: &str) -> Option<Vec<&str>> {
     tail.contains("enters tapped").then(|| names.split(" or ").map(str::trim).collect())
 }
 
+/// The way of a non-modal card's either-or additional cost gaussian takes without asking: the first listed
+/// (`canon_may.rs`: "a leader takes ... the first way listed").
+const NO_EXTRA_MODE: u8 = 0;
+
+/// The first ref the units past the first of a multi-mana tap take (above every card and token ref).
+const EXTRA_REF: u16 = 0xE000;
+
+/// The mana mana ability `a` adds, and the mana its cost spends.
+fn mana_added(a: &ActivatedDef) -> u32 {
+    a.adds.0.iter().map(|&n| u32::from(n)).sum::<u32>() + u32::from(a.adds_any)
+}
+
+fn mana_spent(a: &ActivatedDef) -> u32 {
+    let m = &a.cost.mana;
+    m.generic + m.symbols.iter().sum::<u32>() + m.hybrid.iter().count() as u32 + m.twobrid.iter().sum::<u32>() + m.phyrexian.iter().sum::<u32>()
+}
+
+/// Whether the mana source option `q` may pay for option `o` (CR 106.6). Many restrictions are riders (the
+/// spell gains haste, cannot be countered) and limit nothing; a restriction is read as a limit only when its
+/// name says what it pays for: spells of a card type (artifact, instant or sorcery, creature), or abilities.
+fn restriction_admits(game: &Game, q: &ActionOption, o: &ActionOption) -> bool {
+    let Some(r) = q.restriction else { return true };
+    let r = format!("{r:?}");
+    let spells = r.contains("Spell");
+    let abilities = r.contains("Abilit");
+    match (o.kind, o.source) {
+        (ActionKind::CastSpell, Some(s)) => {
+            if abilities && !spells {
+                return false;
+            }
+            let t = game.chars(s).types;
+            let typed = [("rtifact", CardType::Artifact), ("Instant", CardType::Instant), ("Sorcery", CardType::Sorcery), ("Creature", CardType::Creature)];
+            let named: Vec<CardType> = typed.iter().filter(|(w, _)| r.contains(w)).map(|&(_, c)| c).collect();
+            named.is_empty() || named.iter().any(|&c| t.has(c))
+        }
+        (ActionKind::ActivateAbility, _) => !(spells && !abilities),
+        _ => true,
+    }
+}
+
+/// Whether option `o` is a mana ability that makes two or more mana in one activation.
+fn is_multi(game: &Game, o: &ActionOption) -> bool {
+    mana_ability(game, o).is_some_and(|a| multi_units(a) > 1)
+}
+
+/// The mana one activation of `a` surely adds net of its mana cost: its stated yield when no condition, yield
+/// function or sacrifice of another permanent stands between the activation and that yield (a land that adds
+/// two only beside two others, or one that sacrifices a creature, counts one).
+fn multi_units(a: &ActivatedDef) -> u32 {
+    let net = mana_added(a).saturating_sub(mana_spent(a));
+    if a.condition.is_some() || a.mana.is_some() || a.cost.permanents.is_some() { net.min(1) } else { net }
+}
+
 /// Whether mana ability `a` adds more mana than its cost spends.
 fn adds_more_than_it_costs(a: &ActivatedDef) -> bool {
-    let m = &a.cost.mana;
-    let spent = m.generic
-        + m.symbols.iter().sum::<u32>()
-        + m.hybrid.iter().count() as u32
-        + m.twobrid.iter().sum::<u32>()
-        + m.phyrexian.iter().sum::<u32>();
-    let added = a.adds.0.iter().map(|&n| u32::from(n)).sum::<u32>() + u32::from(a.adds_any);
-    spent == 0 || added > spent
+    let spent = mana_spent(a);
+    spent == 0 || mana_added(a) > spent
+}
+
+/// What tapping permanent `c` for convoke pays: a colour it has, or generic (CR 702.51a).
+fn tap_pays(game: &Game, c: ObjectId) -> u8 {
+    let mut m = 0u8;
+    for col in game.chars(c).colors.iter() {
+        m |= bit(col as usize);
+    }
+    if m == 0 { COLORLESS } else { m }
 }
 
 /// Whether `o` activates an ability whose cost includes `{T}` of its own permanent.
@@ -276,6 +332,7 @@ impl Canon {
     fn pool_and_sources<'a>(&mut self, game: &Game, me: PlayerId, options: &'a [ActionOption]) -> (Vec<PaySource>, Vec<Option<&'a ActionOption>>) {
         let mut srcs = Vec::new();
         let mut opts = Vec::new();
+        let mut extra = 0u16;
         // Floating mana is spent through the engine's `AssignMana` option for its kind: each unit in the pool is
         // one source that answers with that option, and an option is not counted again as a source of its own.
         // While a payment is in progress, a unit the engine offers no option for cannot pay there, so it is no
@@ -311,7 +368,38 @@ impl Canon {
                     // colour") adds nothing to what can be paid, so it is no source.
                     if let Some(a) = mana_ability(game, o).filter(|a| adds_more_than_it_costs(a)) {
                         let source = self.r(o.source);
-                        srcs.push(PaySource { source, produces: produces(a), opt: true });
+                        // A source whose colour was chosen as it entered (CR 105.4) offers only that colour:
+                        // the option lists the colours a tap can make.
+                        let mut made = produces(a);
+                        // A yield the definition does not state as a constant (more under a condition) is at
+                        // least one mana, colourless standing in for it; a counted one ("for each") may be none.
+                        if made == 0
+                            && o.source.is_some_and(|s| !game.cards.get(game.state.obj(s).card).text.contains("for each"))
+                        {
+                            made = COLORLESS;
+                        }
+                        if a.adds_any > 0 && !o.color_choices.is_empty() {
+                            made &= !0b1_1111;
+                            for c in o.color_choices.iter() {
+                                made |= bit(c as usize);
+                            }
+                        }
+                        srcs.push(PaySource { source, produces: made, opt: true });
+                        opts.push(Some(o));
+                        // A tap that adds two or more (a land sacrificed for two, CR 605.3a) is one unit per
+                        // mana: the units past the first take refs of their own, after every permanent's.
+                        for _ in 1..multi_units(a).max(1) {
+                            extra += 1;
+                            srcs.push(PaySource { source: EXTRA_REF + extra, produces: made, opt: true });
+                            opts.push(Some(o));
+                        }
+                    }
+                }
+                // A creature tapped for convoke or an artifact for improvise (CR 702.51a, 702.126a).
+                ActionKind::TapToPay => {
+                    if let Some(c) = o.source {
+                        let source = self.r(Some(c));
+                        srcs.push(PaySource { source, produces: tap_pays(game, c), opt: true });
                         opts.push(Some(o));
                     }
                 }
@@ -321,11 +409,38 @@ impl Canon {
         (srcs, opts)
     }
 
+    /// The untapped creatures (convoke) or artifacts (improvise) the seat could tap for cast `o`, as sources
+    /// for the affordability test (no option names them before the cast begins).
+    fn tap_sources(&mut self, game: &Game, me: PlayerId, o: &ActionOption) -> Vec<PaySource> {
+        let Some(s) = o.source.filter(|_| o.kind == ActionKind::CastSpell) else { return Vec::new() };
+        let with = game.cards.get(game.state.obj(s).card).pay_with;
+        let mut out = Vec::new();
+        for &c in game.state.zone(Zone::BATTLEFIELD) {
+            let obj = game.state.obj(c);
+            if obj.controller != me || obj.tapped {
+                continue;
+            }
+            let types = game.chars(c).types;
+            if with.convoke && types.has(CardType::Creature) {
+                let source = self.r(Some(c));
+                out.push(PaySource { source, produces: tap_pays(game, c), opt: false });
+            } else if with.improvise && types.has(CardType::Artifact) {
+                let source = self.r(Some(c));
+                out.push(PaySource { source, produces: COLORLESS, opt: false });
+            }
+        }
+        out
+    }
+
     /// Whether the canonical rule pays the option's cost from the pool and the mana abilities on offer.
     fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
         let Some(cost) = cost_of(game, o) else { return false };
         // A spell with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f).
-        let (mut srcs, _) = self.pool_and_sources(game, me, options);
+        let (srcs, opts) = self.pool_and_sources(game, me, options);
+        let mut srcs: Vec<PaySource> =
+            srcs.into_iter().zip(&opts).filter(|(_, q)| q.is_none_or(|q| restriction_admits(game, q, o))).map(|(s, _)| s).collect();
+        let taps = self.tap_sources(game, me, o);
+        srcs.extend(taps);
         // An ability whose cost taps its own permanent cannot also tap it for mana (CR 602.2b, 601.2h).
         if taps_itself(game, o) {
             let me_ref = self.r(o.source);
@@ -579,6 +694,25 @@ impl Canon {
             let mut it = keep.iter();
             opts.retain(|_| *it.next().unwrap_or(&true));
         }
+        // A source that makes two or more in one tap (a land sacrificed for two) is spent last, as gaussian's
+        // payment spends it: the plan without such taps when it pays, else with them in place of the same
+        // permanents' one-mana taps.
+        let multi: Vec<bool> = opts.iter().map(|o| o.is_some_and(|o| is_multi(game, o))).collect();
+        let lean: Vec<bool> = multi.iter().map(|m| !m).collect();
+        let lean_pays = {
+            let s: Vec<PaySource> = srcs.iter().zip(&lean).filter(|(_, k)| **k).map(|(s, _)| *s).collect();
+            matches!(split(game, me, remaining, Some(0), &s), Some(Some(_)))
+        };
+        let keep: Vec<bool> = if lean_pays {
+            lean
+        } else {
+            let with_multi: Vec<u16> = srcs.iter().zip(&multi).filter(|(_, m)| **m).map(|(s, _)| s.source).collect();
+            srcs.iter().zip(&multi).map(|(s, m)| *m || !with_multi.contains(&s.source)).collect()
+        };
+        let mut it = keep.iter();
+        srcs.retain(|_| *it.next().unwrap_or(&true));
+        let mut it = keep.iter();
+        opts.retain(|_| *it.next().unwrap_or(&true));
         match split(game, me, remaining, Some(0), &srcs) {
             Some(Some((ow, _))) => {
                 let step = next_payment(&ow, &srcs, &vec![false; srcs.len()]);
@@ -792,6 +926,11 @@ impl Canon {
                 let choices: Vec<Color> = choices.iter().collect();
                 self.native_unless(game, p, request, st, |c| c.color(game, me, 0, &choices))
             }
+            RequestKind::ChooseModes { additional_cost: true, source, eligible, .. }
+                if game.cards.get(game.state.obj(*source).card).modal.is_none() && eligible.contains(&NO_EXTRA_MODE) =>
+            {
+                Answer::Modes(vec![NO_EXTRA_MODE])
+            }
             RequestKind::ChooseModes { eligible, count, source, .. } => {
                 // A trigger's modes are chosen as it is put on the stack (grain rule 10: `ORDER` with its source).
                 self.follow(game);
@@ -835,6 +974,22 @@ impl Canon {
                 if game.cards.get(game.state.obj(*source).card).text.contains("Fabricate") =>
             {
                 self.two_modes(game, me)
+            }
+            // A gift (CR 702.174a) is gaussian's choice of the opponent to promise it to, or `DECLINE`, as the
+            // spell is cast; this engine asks it as a "may".
+            RequestKind::May { purpose: Purpose::PromiseGift(..), .. } if game.state.players.len() == 2 => {
+                self.follow(game);
+                let purpose = self.paying_purpose(game, p);
+                match self.target_rec(game, &Target::Player(PlayerId(1 - me.0))) {
+                    Some(t) => match self.sess.decide(me.0, kind::CHOOSE, purpose, &[t, OptRec::new(act::DECLINE)], &at(game)) {
+                        Some(0) => Answer::Yes,
+                        _ => Answer::No,
+                    },
+                    None => {
+                        self.sess.native += 1;
+                        crate::decide(game, p, request, st)
+                    }
+                }
             }
             // Unleash (CR 702.98a) is gaussian's entry choice: `MODE` 0 the counter, 1 none.
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "Unleash" => self.two_modes(game, me),

@@ -17,6 +17,13 @@ impl Canon {
     pub(crate) fn picks(&mut self, game: &Game, me: PlayerId, purpose: u64, request: &Request) -> Option<Answer> {
         self.follow(game);
         let at = at(game);
+        // A pick that must take every candidate has one outcome: no decision (grain rule 3, as gaussian elides
+        // it: "each player sacrifices N" with N on the battlefield, a cost that taps the only two).
+        if !matches!(request.kind, RequestKind::DiscardToHandSize { .. })
+            && let Some(all) = forced_pick(game, request)
+        {
+            return Some(Answer::Cards(all));
+        }
         let mut chosen: Vec<ObjectId> = Vec::new();
         loop {
             let (cards, addable, complete): (Vec<ObjectId>, Vec<bool>, bool) = match &request.kind {
@@ -285,6 +292,23 @@ impl Canon {
             }
         }
         Some(Answer::Shares(shares))
+    }
+}
+
+/// Every candidate of `request`, when the pick must take them all: each step can add every candidate not yet
+/// taken and the selection is complete only once all are taken.
+fn forced_pick(game: &Game, request: &Request) -> Option<Vec<ObjectId>> {
+    let mut chosen: Vec<ObjectId> = Vec::new();
+    loop {
+        let (cards, v) = selection_verdict(game, request, &chosen)?;
+        let left: Vec<usize> = (0..cards.len()).filter(|&i| !chosen.contains(&cards[i])).collect();
+        if left.is_empty() {
+            return v.complete.then_some(chosen);
+        }
+        if v.complete || !left.iter().all(|&i| v.addable.get(i)) {
+            return None;
+        }
+        chosen.push(cards[left[0]]);
     }
 }
 

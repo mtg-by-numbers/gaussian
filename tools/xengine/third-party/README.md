@@ -65,7 +65,13 @@ not listed as an option (the engine lists unaffordable ones; gaussian does not),
 its tapped permanent cannot pay; an ability that taps its own permanent does not count that permanent's mana,
 and a mana ability that spends as much mana as it adds is no source. A card with one plain mana kicker in a
 hand is listed twice where the kicked total is payable: the kicked twin carries `FLAG_KICKED` and is announced
-with one kick. A multi-mana ability (a land that sacrifices itself for two) still counts one unit.
+with one kick. A mana ability that surely adds two or more (a land
+that sacrifices itself for two; not one with a condition, a yield function or a sacrifice of another
+permanent) counts one unit per mana, and payment spends it last, as gaussian does: the plan without it when
+that pays, else it in place of the same land's one-mana tap. A source whose colour was chosen as it entered
+offers that colour only. Restricted mana counts toward a cast only when its restriction names the spell's
+card type, and toward an ability only when it names abilities. A convoke or improvise cast counts the seat's
+untapped creatures (their colours) or artifacts (generic), paid through the engine's `TapToPay` options.
 
 Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation
 is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)` — the asking act, its
@@ -77,7 +83,9 @@ keep every hand), colors with a count over one, numbers, the payment-free announ
 the contract's list (`canon_map::CREATURE_TYPES`, the golden file's copy); a look that sets some cards aside
 and puts the rest on the bottom is one `PICK` per card set aside, then `DONE`; fabricate, unleash and a land
 that may reveal a card as it enters are two `MODE`s (0 yes, 1 no), the land's asked only when the hand holds a
-card it could reveal, and which card it reveals is not a decision. Blocks are the
+card it could reveal, and which card it reveals is not a decision. A gift is `TARGET` of the opponent or
+`DECLINE`. A pick that must take every candidate is no decision. A non-modal card's either-or additional
+cost takes its first way without a decision, as gaussian does. Blocks are the
 pick list, a choice of cards (a discard, a search, a sacrifice) is one `PICK` per card, and a scry or surveil
 is an `ARRANGE`, triggers' order is one `ORDER` per trigger and a "you may" is `YES` / `NO`; `canon-random` randomises those, priority, payment steps, attackers and targets.
 
