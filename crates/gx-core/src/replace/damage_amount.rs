@@ -11,6 +11,7 @@
 //!   (CR 120.2, 510.2).
 //! - [`filter::HOST`], the affected side of "equipped creature" or
 //!   "enchanted creature": the object the entry's source is attached to.
+//!   Also the source side of "dealt by enchanted creature".
 //!
 //! Each is one early answer from the shared test it joins (`source_ok`,
 //! `affected_ok`, `qual_ok`); any other code answers `None`.
@@ -47,6 +48,9 @@ pub(super) fn source<G: EmitStore + ?Sized>(
     e: &ReplEntry,
     src: u32,
 ) -> Option<bool> {
+    if e.source_filter == filter::HOST {
+        return Some(is_host(g, e, src));
+    }
     (e.source_filter == filter::CREATURE_YOU).then(|| {
         let you = you_of(g, ch, e);
         creature_of(g, ch, src, you)
@@ -96,13 +100,19 @@ pub(super) fn scaled(amount: u32, factor: u32) -> u32 {
     }
 }
 
-/// Whether `ev`'s affected object is the object entry `e`'s source is
-/// attached to now (CR 301.5, 303.4): [`filter::HOST`], "equipped creature".
-/// A source attached to nothing, or that has left, names no host.
+/// Whether `ev`'s affected object is the host of entry `e` ([`is_host`]).
 fn host<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
     let Affected::Obj(v) = affected(ev) else {
         return false;
     };
+    is_host(g, e, v)
+}
+
+/// Whether `v` is the object entry `e`'s source is attached to now (CR 301.5,
+/// 303.4): [`filter::HOST`], "equipped creature", as the affected object or
+/// the damage source ("damage dealt by enchanted creature"). A source
+/// attached to nothing, or that has left, names no host.
+fn is_host<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, v: u32) -> bool {
     let Some(si) = slot_of(g, e.source) else {
         return false;
     };

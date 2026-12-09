@@ -36,6 +36,7 @@ const BIG_DOUBLER: u16 = 2;
 const TO_AND_BY: u16 = 3;
 const NONCOMBAT: u16 = 4;
 const UNIT: u16 = 5;
+const HOST_AURA: u16 = 6;
 
 /// The compiled code tables agree with the view's, for the codes this lane
 /// adds (the bench's own equality asserts are protected).
@@ -91,6 +92,7 @@ struct Prog {
     creature: Vec<ReplDef>,
     to_and_by: Vec<ReplDef>,
     noncombat: Vec<ReplDef>,
+    host: Vec<ReplDef>,
 }
 
 impl Prog {
@@ -111,6 +113,12 @@ impl Prog {
             to_and_by: defs_of(Repl::PreventDamage {
                 sources: me(),
                 objects: me(),
+                players: Some(PlayerSet::All),
+                kind: DamageClass::Combat,
+            }),
+            host: defs_of(Repl::PreventDamage {
+                sources: Filter::SameObject(IrRef::AttachedToSource),
+                objects: Filter::SameObject(IrRef::AttachedToSource),
                 players: Some(PlayerSet::All),
                 kind: DamageClass::Combat,
             }),
@@ -149,6 +157,7 @@ impl Program for Prog {
             BIG_DOUBLER => &self.creature,
             TO_AND_BY => &self.to_and_by,
             NONCOMBAT => &self.noncombat,
+            HOST_AURA => &self.host,
             _ => &[],
         }
     }
@@ -389,6 +398,48 @@ fn to_and_by_this_prevents_both_directions_of_combat_damage_only() {
         w.deal(other, third.to_u32(), 3, true, 0).amount,
         Some(3),
         "damage between others is dealt"
+    );
+}
+
+/// CR 615.1a, 303.4: "prevent all combat damage that would be dealt to and
+/// dealt by enchanted creature" (the `Either` of two events, two rows) stops
+/// combat damage to and by the creature the source is attached to, and nothing
+/// else.
+#[test]
+fn to_and_by_the_host_prevents_both_directions_of_combat_damage_only() {
+    let mut w = World::new();
+    let aura = w.create(0, HOST_AURA);
+    let host = w.create(1, UNIT);
+    let other = w.create(1, UNIT);
+    w.g.slots[usize::from(aura.slot)].attached = host.to_u32();
+    assert_eq!(w.deal(other, host.to_u32(), 3, true, 0).amount, None);
+    assert_eq!(w.deal(host, other.to_u32(), 3, true, 0).amount, None);
+    assert_eq!(w.deal(host, World::seat(0), 3, true, 0).amount, None);
+    assert_eq!(
+        w.deal(other, host.to_u32(), 3, false, 0).amount,
+        Some(3),
+        "noncombat damage to the host is dealt"
+    );
+    assert_eq!(
+        w.deal(host, other.to_u32(), 3, false, 0).amount,
+        Some(3),
+        "noncombat damage by the host is dealt"
+    );
+    assert_eq!(
+        w.deal(other, aura.to_u32(), 3, true, 0).amount,
+        Some(3),
+        "the aura itself is not the host"
+    );
+    assert_eq!(
+        w.deal(aura, other.to_u32(), 3, true, 0).amount,
+        Some(3),
+        "damage by the aura is not damage by the host"
+    );
+    w.g.slots[usize::from(aura.slot)].attached = ObjRef::NONE.to_u32();
+    assert_eq!(
+        w.deal(host, other.to_u32(), 3, true, 0).amount,
+        Some(3),
+        "unattached, it names no host"
     );
 }
 
