@@ -24,6 +24,17 @@ impl Canon {
         {
             return Some(Answer::Cards(all));
         }
+        // "You may sacrifice a ..." (up to one) is gaussian's YES / NO, then the pick without `DONE`.
+        let mut must = false;
+        if let RequestKind::ChooseCards { purpose: Purpose::Sacrifice, rule, .. } = &request.kind
+            && format!("{rule:?}").contains("count: UpTo(1)")
+        {
+            let yes = self.sess.decide(me.0, kind::CHOOSE, purpose, &[OptRec::new(act::YES), OptRec::new(act::NO)], &at)?;
+            if yes != 0 {
+                return Some(Answer::Cards(Vec::new()));
+            }
+            must = true;
+        }
         let mut chosen: Vec<ObjectId> = Vec::new();
         loop {
             let (cards, addable, complete): (Vec<ObjectId>, Vec<bool>, bool) = match &request.kind {
@@ -52,7 +63,7 @@ impl Canon {
                 self.sess.exception(ExceptionClass::Unencodable, "pick list cannot close");
                 return None;
             }
-            if complete {
+            if complete && !(must && chosen.is_empty()) {
                 recs.push(OptRec::new(act::DONE));
             }
             let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at).unwrap_or(0);
