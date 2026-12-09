@@ -190,7 +190,54 @@ fn is_multi(game: &Game, o: &ActionOption) -> bool {
 /// two only beside two others, or one that sacrifices a creature, counts one).
 fn multi_units(a: &ActivatedDef) -> u32 {
     let net = mana_added(a).saturating_sub(mana_spent(a));
-    if a.condition.is_some() || a.mana.is_some() || a.cost.permanents.is_some() { net.min(1) } else { net }
+    if a.condition.is_some() || a.cost.permanents.is_some() { net.min(1) } else { net }
+}
+
+/// What a counted yield ("Add {G} for each creature you control", CR 106.1) makes for `me` now: the units and
+/// the colour bit of its symbol. `None` when the card states no count this reads.
+fn counted_yield(game: &Game, me: PlayerId, text: &str) -> Option<(u32, u8)> {
+    let (head, rest) = text.split_once(" for each ")?;
+    let sym = head.rsplit_once("Add {")?.1.split('}').next()?;
+    let made = match sym {
+        "W" => bit(0),
+        "U" => bit(1),
+        "B" => bit(2),
+        "R" => bit(3),
+        "G" => bit(4),
+        "C" => COLORLESS,
+        _ => return None,
+    };
+    let noun = rest.strip_suffix_owned_or(" you control")?;
+    let ty = match noun {
+        "creature" => Some(CardType::Creature),
+        "artifact" => Some(CardType::Artifact),
+        "land" => Some(CardType::Land),
+        "enchantment" => Some(CardType::Enchantment),
+        _ => None,
+    };
+    let n = game
+        .state
+        .zone(Zone::BATTLEFIELD)
+        .iter()
+        .filter(|&&c| game.state.obj(c).controller == me)
+        .filter(|&&c| match ty {
+            Some(t) => game.chars(c).types.has(t),
+            None => format!("{:?}", game.cards.get(game.state.obj(c).card).subtypes).contains(noun),
+        })
+        .count() as u32;
+    Some((n, made))
+}
+
+/// The text before " you control" that ends the first clause of `rest`, e.g. "creature".
+trait UpTo {
+    fn strip_suffix_owned_or(&self, end: &str) -> Option<&str>;
+}
+
+impl UpTo for str {
+    fn strip_suffix_owned_or(&self, end: &str) -> Option<&str> {
+        let (noun, _) = self.split_once(end)?;
+        (!noun.contains(' ') && !noun.is_empty()).then_some(noun)
+    }
 }
 
 /// Whether mana ability `a` adds more mana than its cost spends.
@@ -414,6 +461,14 @@ impl Canon {
                         // A source whose colour was chosen as it entered (CR 105.4) offers only that colour:
                         // the option lists the colours a tap can make.
                         let mut made = produces(a);
+                        let card_text = o.source.map_or("", |s| game.cards.get(game.state.obj(s).card).text);
+                        let counted = if made == 0 && a.mana.is_some() { counted_yield(game, me, card_text) } else { None };
+                        if counted.is_some_and(|(n, _)| n == 0) {
+                            continue;
+                        }
+                        if let Some((_, m)) = counted {
+                            made = m;
+                        }
                         // A yield the definition does not state as a constant (more under a condition) is at
                         // least one mana, colourless standing in for it; a counted one ("for each") may be none.
                         if made == 0
@@ -431,7 +486,8 @@ impl Canon {
                         opts.push(Some(o));
                         // A tap that adds two or more (a land sacrificed for two, CR 605.3a) is one unit per
                         // mana: the units past the first take refs of their own, after every permanent's.
-                        for _ in 1..multi_units(a).max(1) {
+                        let units = counted.map_or(multi_units(a), |(n, _)| n);
+                        for _ in 1..units.max(1) {
                             extra += 1;
                             srcs.push(PaySource { source: EXTRA_REF + extra, produces: made, opt: true });
                             opts.push(Some(o));
@@ -634,7 +690,11 @@ impl Canon {
                     continue;
                 }
             };
-            if o.granted_by.is_some() || o.paid_by.is_some() {
+            // A permission to play a card from another zone (exiled to be played, a graveyard) encodes as the
+            // plain `LAND` or `CAST` (`canon.rs`, `CAST`: "a cast permitted from another zone ... is not an
+            // alternative cost").
+            let elsewhere = o.source.is_some_and(|s| !game.state.zone(Zone::hand(me)).contains(&s) && !game.state.zone(Zone::BATTLEFIELD).contains(&s));
+            if o.paid_by.is_some() || (o.granted_by.is_some() && !elsewhere) {
                 // F6: a permission or an alternative cost another object gives has no field in the record, so
                 // the option would encode like the card's own cast and two options would read alike.
                 self.sess.exception(ExceptionClass::Unencodable, "option granted or paid by another object");
@@ -714,7 +774,20 @@ impl Canon {
             return Answer::Act(Action::of(o));
         }
         self.follow(game);
-        let (srcs, opts) = self.pool_and_sources(game, me, options);
+        let (mut srcs, mut opts) = self.pool_and_sources(game, me, options);
+        // Mana already made for this payment has been taken off `remaining` while the pool still shows it: a
+        // bare pool entry is no source here.
+        let keep: Vec<bool> = srcs.iter().map(|s| s.opt).collect();
+        let mut it = keep.iter();
+        srcs.retain(|_| *it.next().unwrap_or(&true));
+        let mut it = keep.iter();
+        opts.retain(|_| *it.next().unwrap_or(&true));
+        if let Some(keep) = self.plan_set(game, me, remaining, &srcs, &opts) {
+            let mut it = keep.iter();
+            srcs.retain(|_| *it.next().unwrap_or(&true));
+            let mut it = keep.iter();
+            opts.retain(|_| *it.next().unwrap_or(&true));
+        }
         if let Some(Some((ow, _))) = split(game, me, remaining, Some(0), &srcs)
             && let Pick::Source(i, sym) = next_payment(&ow, &srcs, &vec![false; srcs.len()])
             && let Some(o) = opts[i]
