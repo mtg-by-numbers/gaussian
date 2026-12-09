@@ -1,0 +1,73 @@
+# Real activated ability: prevent all combat damage this turn (Oracle id
+# 49984248-4800-4f46-933a-fedd970ae910; CR 615.1, 615.3, 602.2, 514.2).
+scenario a-real-activated-ability-prevents-all-combat-damage-this-turn
+cites 615.1 615.3
+source cr-rule 615.1
+seats 2
+format duel
+tag replace combat damage oracle
+def "Mist Sage" oracle 49984248-4800-4f46-933a-fedd970ae910
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mist Sage" as @sage
+card p1 battlefield "Moss Bear" as @bear1
+card p2 battlefield "Moss Bear" as @bear2a
+card p2 battlefield "Moss Bear" as @bear2b
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p2 main1
+priority p2
+
+[actions]
+# p1 activates the prevention ability on p2's turn (sacrificing @sage).
+p2 pass
+p1 activate @sage ability 0
+p1 pass
+p2 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+
+# One bear attacks unblocked; the second is blocked by p1's bear.
+p2 attack @bear2a p1
+p2 attack @bear2b p1
+p2 pass
+p1 pass
+p1 block @bear1 @bear2a
+p2 pass-to p2 main2
+
+[expect]
+# Both combat damage to p1 and both sides of the block are prevented.
+life p1 20
+damage @bear1 0
+damage @bear2a 0
+events ShieldUse 3
+
+[actions]
+# Noncombat damage is untouched by the combat-only shield.
+p2 op DEAL_DAMAGE @bear2a p1 2
+
+[expect]
+life p1 18
+events ShieldUse 3
+
+[actions]
+# Cleanup ends the shield (CR 514.2); on p2's next turn, combat damage lands.
+p2 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @bear2b p1
+p2 pass
+p1 pass
+p1 block done
+p2 pass-to p2 main2
+
+[expect]
+life p1 16

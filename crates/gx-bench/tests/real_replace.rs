@@ -129,5 +129,173 @@ fn the_release_shapes_lower_and_compile() {
     }
     assert!(prevent >= 1, "the release has the combat prevention shape");
     assert!(gain >= 1, "the release has the gain-life plus shape");
+    let find = |id| all.iter().find(|l| l.oracle_id == id).expect("card lowers");
+    let ab_book = RealBook::of(&[
+        find("49984248-4800-4f46-933a-fedd970ae910"),
+        find("174dfb7f-fe1e-4089-80c4-1788a9307263"),
+    ])
+    .expect("real ability shield cards compile");
+    for r in [
+        ab_book.ability(1, 0, 0).expect("ab").effect.routine,
+        ab_book.trigger(2, 0, 0).expect("tr").effect.routine,
+    ] {
+        let d = ab_book.repl_routine(r).expect("real shield served");
+        assert_eq!(
+            (d.qualifier, d.source, d.affected),
+            (qual::COMBAT, filter::ANY, filter::ANY)
+        );
+    }
     println!("release shapes: cards={cards} prevention={prevent} gain={gain}");
+}
+
+/// CR 614.1, 615.1, 602.2, 603.3, 514.2: activated and triggered combat shields
+/// are served by routine id, prevent combat damage, end at cleanup, and undo on rollback.
+#[test]
+fn ability_and_trigger_created_shields_prevent_expire_and_rollback() {
+    use gx_core::act::{self, Acted};
+    use gx_core::control::leave::{Ends, shield_ends};
+    use gx_core::exec::{Context, Exec, Routine, Work};
+    use gx_core::replace::result::PREVENTED;
+    use gx_front::ir::{
+        ability::TriggerEvent, cost::Cost, effect::*, filter::*, shield::CreatedShield,
+    };
+    use gx_state::event::{
+        Event, emit,
+        emit::{DEALT_COMBAT, open_mark, rollback},
+    };
+    use gx_state::journal::Undo;
+    use gx_state::rng::{Rng, Xoshiro256};
+    use gx_state::store::n4::{Derived as Dv, N, Store as St};
+    use gx_state::zone::{self, Cause, Pos, pack_dest};
+
+    let sh = CreatedShield {
+        sources: Filter::Any,
+        combat_only: true,
+        gain_prevented: false,
+    };
+    let body = Body {
+        effects: vec![Effect::CreateShield(Box::new(sh))],
+        ..Default::default()
+    };
+    let mk = |a| Lowered {
+        card: Card {
+            types: vec![CardType::Creature],
+            pt: Some((2, 2)),
+            abilities: vec![a],
+            ..Card::default()
+        },
+        ..Lowered::default()
+    };
+    let b = book(&[
+        mk(Ability::Activated {
+            cost: Cost::default(),
+            limits: Default::default(),
+            body: body.clone(),
+        }),
+        mk(Ability::Triggered {
+            event: TriggerEvent::BecomesBlocked(Filter::SameObject(ObjRef::Source)),
+            body,
+        }),
+    ]);
+    let (ab, tr) = (b.ability(1, 0, 0).unwrap(), b.trigger(2, 0, 0).unwrap());
+    assert!(
+        b.has_repl_routines() && b.repl_routine(1).is_none() && b.repl_routine(0x7C00).is_none()
+    );
+
+    for sp in [&ab.effect, &tr.effect] {
+        let def = b.repl_routine(sp.routine).expect("served");
+        assert_eq!(
+            (def.kind, def.qualifier, def.flags),
+            (EventKind::DamageDealt, qual::COMBAT, flags::PREVENTION)
+        );
+
+        let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+        let mut x = Box::new(gx_state::scratch::n4::Scratch::ZERO);
+        g.header.seat_fields[0] = 2;
+        (g.seats[0].life, g.seats[1].life) = (20, 20);
+        let (bf, st) = (
+            pack_dest(zone::battlefield(N), Pos::Bottom),
+            pack_dest(zone::stack(N), Pos::Top),
+        );
+        let mut put = |s, dest, bb| {
+            emit::<Undo, (), St>(
+                &mut g,
+                &mut d,
+                &mut (),
+                &Event::zone_move(0, s, dest, Cause::Create).with_b(bb),
+                &[],
+            )
+            .unwrap()
+        };
+        let (atk, src, so) = (put(0, bf, 1), put(1, bf, 1), put(2, st, 1 | (1u32 << 24)));
+        (
+            g.slots[so.slot as usize].stack_ability,
+            g.slots[so.slot as usize].stack_source,
+        ) = (sp.routine, src.to_u32());
+
+        let snap = *g;
+        let armed = gx_alloc::check::arm();
+        let mark = open_mark::<Undo, (), St>(&mut *g, &()).unwrap();
+        let (mut staged, mut payload) = ([Event::ZERO; 16], [0u16; 64]);
+        let mut ctx = Context::seats(1, 0);
+        ctx.slots[gx_prog::op::Ctx::Source as usize] = src.to_u32();
+        let work = Work {
+            staged: &mut staged,
+            payload: &mut payload,
+            derive: gx_view::derive::PullCx::new(&b, &mut *x),
+        };
+        Exec::new(ctx, work)
+            .run::<Undo, (), St, Rng>(
+                &mut g,
+                &mut d,
+                &mut (),
+                &mut Rng::new(Xoshiro256::from_seed(1)),
+                &Routine {
+                    ops: sp.ops,
+                    consts: sp.consts,
+                },
+                100,
+            )
+            .unwrap();
+        assert_eq!(g.shields[0].rider, sp.routine);
+
+        let combat = Event::new(EventKind::DamageDealt, 0)
+            .with_a(atk.to_u32())
+            .with_b(1)
+            .with_c(4)
+            .with_flags(DEALT_COMBAT);
+        let nonc = Event::new(EventKind::DamageDealt, 0)
+            .with_a(atk.to_u32())
+            .with_b(1)
+            .with_c(3);
+        let mut pcx = gx_view::derive::PullCx::new(&b, &mut *x);
+        let hit = |g: &mut St, d: &mut Dv, pcx: &mut gx_view::derive::PullCx<'_>, e: &[Event]| {
+            let out = act::act::<Undo, (), St>(g, d, &mut (), pcx, e, &[], &[]).unwrap();
+            (out, g.seats[1].life)
+        };
+        assert!(
+            matches!(hit(&mut g, &mut d, &mut pcx, &[combat]), (Acted::Done { result: r, .. }, 20) if r & PREVENTED != 0)
+        );
+        assert!(
+            matches!(hit(&mut g, &mut d, &mut pcx, &[nonc]), (Acted::Done { result: r, .. }, 17) if r & PREVENTED == 0)
+        );
+
+        let (mut ends, mut n) = ([Event::ZERO; 8], 0);
+        shield_ends(&*g, Ends::Cleanup, |ev| {
+            ends[n] = ev;
+            n += 1;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(n, 1);
+        hit(&mut g, &mut d, &mut pcx, &ends[..n]);
+        assert!(
+            matches!(hit(&mut g, &mut d, &mut pcx, &[combat]), (Acted::Done { result: r, .. }, 13) if r & PREVENTED == 0)
+        );
+
+        rollback::<Undo, (), St>(&mut g, &mut d, &mut (), mark, &mut [Event::ZERO; 4], &[])
+            .unwrap();
+        assert_eq!(armed.disarm(), 0);
+        assert!(*g == snap);
+    }
 }

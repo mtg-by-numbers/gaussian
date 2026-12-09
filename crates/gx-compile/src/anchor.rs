@@ -67,7 +67,6 @@ pub fn row(word: u8, ability: &Ability, st: &Subtypes, row: &mut Row) -> Result<
     let Ability::Triggered { event, body } = ability else {
         return Err(format!("shape:anchor word on {}", kind_of(ability)));
     };
-    crate::replace::no_created(body, st)?;
     crate::layout::paid::none(body)?;
     if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
         return Err("engine:triggers per face".into());

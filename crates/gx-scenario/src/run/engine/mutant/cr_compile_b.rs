@@ -99,6 +99,10 @@ group! {
     /// A created combat-damage prevention shield drops its combat qualifier,
     /// so noncombat damage is prevented too (wrong, CR 615.1, 510.2).
     CreatedShieldDropsCombatOnly,
+    /// Created shield definitions compiled on activated and triggered ability
+    /// rows are dropped, so the program serves none for them (wrong, CR 615.1,
+    /// 602.2, 603.3).
+    AbilityCreatedShieldDropped,
     /// A compiled layer-6 keyword removal (`Change::LoseKeyword`) drops its
     /// keyword mask to 0, so the permanent keeps the keyword (wrong, CR 613.1f).
     LoseKeywordDropsBits,
@@ -263,7 +267,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     (
         M::CreatedShieldDropsCombatOnly,
         &["615.1"],
-        &["a-real-spell-prevents-all-combat-damage-this-turn"],
+        &[
+            "a-real-spell-prevents-all-combat-damage-this-turn",
+            "a-real-activated-ability-prevents-all-combat-damage-this-turn",
+            "a-real-triggered-ability-prevents-all-combat-damage-this-turn",
+        ],
+    ),
+    (
+        M::AbilityCreatedShieldDropped,
+        &["615.1"],
+        &[
+            "a-real-activated-ability-prevents-all-combat-damage-this-turn",
+            "a-real-triggered-ability-prevents-all-combat-damage-this-turn",
+        ],
     ),
     (
         M::LoseKeywordDropsBits,
@@ -306,6 +322,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::CreatedShieldDropsCombatOnly,
         "gx-front::lower::lanes::m1_t8",
     ),
+    (M::AbilityCreatedShieldDropped, "gx-compile::replace"),
     (M::LoseKeywordDropsBits, "gx-compile::statics"),
 ];
 
@@ -340,6 +357,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenLibraryNoOrder => "chosen-library-no-order",
         M::MaySetAsksYesNo => "may-set-yes-no",
         M::CreatedShieldDropsCombatOnly => "created-shield-drops-combat-only",
+        M::AbilityCreatedShieldDropped => "ability-created-shield-dropped",
         M::LoseKeywordDropsBits => "lose-keyword-drops-bits",
     }
 }

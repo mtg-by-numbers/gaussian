@@ -117,6 +117,7 @@ pub(super) fn ability_row(
         identity,
         up_to: upto::mask(&body.targets),
         tally: Box::new(tally),
+        created: crate::replace::created_ability(body, st, mana)?,
         ..AbilityRow::default()
     })
 }
@@ -149,9 +150,6 @@ pub(super) fn abilities<'a>(
                 spell_body = Some(b);
             }
             Ability::Activated { cost, limits, body } => {
-                // A created shield's definition is served by a spell routine
-                // id (`Program::repl_routine`); an ability's is not one.
-                crate::replace::no_created(body, st)?;
                 // A choice of mana types is one ability per type (106.1),
                 // but only a mana ability may be split: anywhere else the
                 // choice is made at resolution (CR 605.1a, 608.2d).
@@ -175,7 +173,6 @@ pub(super) fn abilities<'a>(
                 }
             }
             Ability::Triggered { event, body } => {
-                crate::replace::no_created(body, st)?;
                 paid::none(body)?;
                 if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
                     return Err("engine:triggers per face".into());
