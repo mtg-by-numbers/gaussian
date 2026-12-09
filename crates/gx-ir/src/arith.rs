@@ -57,6 +57,9 @@ pub enum History {
     /// turn, one each (CR 603.6a, 110.1: "a creature entered the battlefield
     /// under your control this turn").
     CreatureEntered,
+    /// Combat damage dealt to a player this turn by an Assassin or a commander
+    /// the player controlled (CR 702.173a, 510.2).
+    FreerunningDamage,
 }
 
 /// A number computed from other numbers (CR 107.1).

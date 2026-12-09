@@ -111,6 +111,9 @@ group! {
     /// Spectacle lowers as an unconditional alternative cost, ignoring whether
     /// an opponent lost life this turn (wrong, CR 702.137a).
     SpectacleUnconditional,
+    /// Freerunning drops its combat-damage condition, offering the alternative
+    /// cost unconditionally (wrong, CR 702.173a).
+    FreerunningConditionDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -293,6 +296,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.137", "702.137a"],
         &["a-real-spectacle-spell-is-offered-only-after-an-opponent-loses-life"],
     ),
+    (
+        M::FreerunningConditionDropped,
+        &["702.173", "702.173a"],
+        &[
+            "a-real-freerunning-spell-is-offered-only-after-assassin-combat-damage",
+            "a-real-freerunning-spell-is-enabled-by-commander-combat-damage",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -331,7 +342,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GraftNotOptional, "gx-front::lower::mech::kw3::graft"),
     (M::GraftNoInterveningIf, "gx-front::lower::mech::kw3::graft"),
     (M::WarpRiderDropped, "gx-front::lower::mech::kw2::dash"),
-    (M::SpectacleUnconditional, "gx-front::lower::mech::kw2::spectacle"),
+    (
+        M::SpectacleUnconditional,
+        "gx-front::lower::mech::kw2::spectacle",
+    ),
+    (
+        M::FreerunningConditionDropped,
+        "gx-front::lower::mech::kw2::freerunning",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -373,5 +391,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::GraftNoInterveningIf => "graft-no-intervening-if",
         M::WarpRiderDropped => "warp-rider-dropped",
         M::SpectacleUnconditional => "spectacle-unconditional",
+        M::FreerunningConditionDropped => "freerunning-condition-dropped",
     }
 }
