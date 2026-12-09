@@ -1,0 +1,81 @@
+# A real artifact (Oracle id 17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24): "{T},
+# Sacrifice this artifact: Look at a card at random in target player's hand.
+# You draw a card at the beginning of the next turn's upkeep." Four seats.
+# On p1's main phase, p2 activates it targeting p1 (two cards in hand; tape
+# picks index 1): the picked card becomes known to p2 only, the other card
+# stays hidden from p2, both stay in p1's hand (CR 701.20e), the source is in
+# p2's graveyard, no card is drawn this turn, and at the beginning of the next
+# upkeep (p2's) the delayed trigger fires once and p2 draws (CR 603.7a,
+# 603.7b, 603.7e). On p3's upkeep it does not fire again.
+scenario a-real-random-look-draws-at-the-next-upkeep
+cites 603.7d 603.7b 701.20e
+source cr-rule 603.7d
+seats 4
+format commander
+tag effect delayed oracle multiplayer
+def "Glass Trinket" oracle 17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Glass Trinket" as @x
+card p1 hand "Plain Cub" as @first
+card p1 hand "Plain Cub" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 1
+turn p1 main1
+priority p1
+
+[expect]
+not-known @first p2
+not-known @second p2
+not-known @second p3
+not-known @second p4
+
+[actions]
+p1 pass
+p2 activate @x target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @x graveyard
+zone @first hand
+zone @second hand
+count p1 hand 2
+count p2 hand 0
+count p1 stack 0
+not-known @first p2
+known @second p2
+not-known @second p3
+not-known @second p4
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+count p2 stack 1
+count p2 hand 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+count p2 hand 1
+count p1 hand 2
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+count p3 stack 0
+count p2 stack 0
+count p2 hand 2

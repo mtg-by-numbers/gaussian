@@ -71,7 +71,9 @@ fn planned(e: &Effect, seen: &mut Seen) {
         Effect::CreateShield(x) => filter(&x.sources, seen),
         // CR 610.3a (M1S-11, seam M1-IR2).
         Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
-        Effect::BecomeMonarch(p) => player_ref(*p, seen),
+        Effect::BecomeMonarch(p) | Effect::LookAtRandomInHand { player: p, .. } => {
+            player_ref(*p, seen)
+        }
         Effect::FightEach { fighters, others } => {
             obj_set(fighters, seen);
             obj_set(others, seen);

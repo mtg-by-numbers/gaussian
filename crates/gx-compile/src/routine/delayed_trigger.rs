@@ -17,23 +17,34 @@
 
 use super::{Compiled, Text};
 use crate::filter::Refusal;
-use gx_ir::ability::DelayedTrigger;
+use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
+use gx_ir::filter::PlayerSet;
 use gx_prog::delayed;
 
 /// Compiles the creation of delayed trigger `d` into `t`.
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if d.next {
-        return Err("engine:delayed trigger next occurrence".into());
-    }
     if d.hold.is_some() {
         return Err("engine:held set".into());
+    }
+    if d.next {
+        let next_upkeep = matches!(
+            d.event,
+            TriggerEvent::Step {
+                step: Step::Upkeep,
+                players: PlayerSet::All,
+            }
+        );
+        if !next_upkeep || !d.once || d.subject.is_some() {
+            return Err("engine:delayed trigger next occurrence".into());
+        }
     }
     let part = crate::effects::next_part(t)?;
     if let Some(i) = d.subject {
         c.targets = c.targets.max(i + 1);
         t.lines.push(format!("LINK r{i}, #{}", delayed::LINK));
     }
-    let key = delayed::key(true, d.subject.is_some(), d.once);
+    let once = d.once && !crate::toggle::on("delayed-fires-every-time");
+    let key = delayed::key(!d.next, d.subject.is_some(), once);
     t.lines
         .push(format!("DELAY #{part}, #{}, #{key}", delayed::PROGRAM));
     Ok(())

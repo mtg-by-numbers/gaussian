@@ -159,6 +159,10 @@ impl super::Mutation {
             Self::Cr2Delayed(super::cr2_delayed::M::DelayedRunsAtOnce) => {
                 Some("next-end-returns-at-once")
             }
+            Self::Cr2Delayed(super::cr2_delayed::M::DelayedFiresEveryTime) => {
+                Some("delayed-fires-every-time")
+            }
+            Self::Cr2Queries(super::cr2_queries::M::LookAtFirstSeat) => Some("look-at-first-seat"),
             Self::Cr2Delayed(super::cr2_delayed::M::UntilNamedMissing) => {
                 Some("until-return-dropped")
             }

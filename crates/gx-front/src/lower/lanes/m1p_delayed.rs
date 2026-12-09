@@ -25,7 +25,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::{ability as lower_ability, instructions};
 use crate::lower::{Refusal, args, kind, null, shape};
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, DelayedTrigger};
 use gx_ir::effect::Effect;
 use gx_ir::filter::ObjSet;
 
@@ -41,6 +41,7 @@ pub const KINDS: &[&str] = &[
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
+    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -66,8 +67,85 @@ fn ability(a: &Value) -> Answer<Ability> {
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     match k {
         OP => Some(lower(a)),
+        "CreateDelayedTrigger" if is_next_upkeep(a) => Some(lower_next_upkeep(a)),
         "CreateDelayedTrigger" => Some(Err(denied())),
         _ => None,
+    }
+}
+
+/// Whether `d` is a `CreateDelayedTrigger` starting next turn on any player's
+/// upkeep with no expiry and no intervening "if" (CR 603.7a, 603.7b).
+fn is_next_upkeep(d: &Value) -> bool {
+    let ev = d.get("event").unwrap_or(&Value::Null);
+    let Some(t) = ev.get("Turn") else {
+        return false;
+    };
+    only(d, &["body", "event", "expires", "intervening_if", "start"])
+        && d.get("start").and_then(Value::str) == Some("NextTurn")
+        && null(d.get("expires"))
+        && null(d.get("intervening_if"))
+        && ev.obj().is_some_and(|m| m.len() == 1)
+        && only(t, &["players", "point"])
+        && t.get("point").and_then(Value::str) == Some("UpkeepBegins")
+        && t.get("players").is_some_and(|p| kind(p) == Some("All"))
+}
+
+/// Whether `v` holds any `Target` or `Targets` reference (CR 603.7c).
+fn has_target_ref(v: &Value) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(has_target_ref),
+        Value::Obj(kv) => {
+            matches!(kind(v), Some("Target" | "Targets"))
+                || kv.iter().any(|(_, x)| has_target_ref(x))
+        }
+        _ => false,
+    }
+}
+
+/// Counts `NextTurn` `CreateDelayedTrigger` nodes in `v`: `(total, lowered)`.
+fn scan_next_turn(v: &Value, total: &mut usize, ok: &mut usize) {
+    if let Value::Obj(kv) = v {
+        if kind(v) == Some("CreateDelayedTrigger")
+            && args(v).get("start").and_then(Value::str) == Some("NextTurn")
+        {
+            *total += 1;
+            let d = args(v);
+            if is_next_upkeep(d) && !has_target_ref(d.get("body").unwrap_or(&Value::Null)) {
+                *ok += 1;
+            }
+        }
+        kv.iter().for_each(|(_, x)| scan_next_turn(x, total, ok));
+    } else if let Value::Arr(xs) = v {
+        xs.iter().for_each(|x| scan_next_turn(x, total, ok));
+    }
+}
+
+/// Exempts `DelayedStart::NextTurn` only when every `NextTurn` delayed trigger
+/// in `a` is a next-upkeep trigger whose body reads no creating target.
+fn exempt(a: &Value, k: &str) -> bool {
+    if k != "DelayedStart::NextTurn" {
+        return false;
+    }
+    let (mut total, mut ok) = (0, 0);
+    scan_next_turn(a, &mut total, &mut ok);
+    total > 0 && total == ok
+}
+
+fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {
+    if has_target_ref(d.get("body").unwrap_or(&Value::Null)) {
+        return Err(shape("delayed trigger reads the creating targets"));
+    }
+    let ev = d.get("event").unwrap_or(&Value::Null);
+    match crate::lower::ability::triggered(d, ev)? {
+        Ability::Triggered { event, body } => Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+            event,
+            body,
+            subject: None,
+            once: true,
+            next: true,
+            hold: None,
+        }))),
+        _ => Err(shape("delayed trigger ability")),
     }
 }
 
@@ -90,6 +168,9 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
     for (j, inst) in ins.iter().enumerate() {
         let op = args(inst).get("operation").unwrap_or(&Value::Null);
         if kind(inst) != Some("Effect") || kind(op) != Some("CreateDelayedTrigger") {
+            continue;
+        }
+        if is_next_upkeep(args(op)) {
             continue;
         }
         let new = one(ins, j, inst, args(op))?;

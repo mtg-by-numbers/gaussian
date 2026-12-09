@@ -394,7 +394,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
-        Effect::DelayedTrigger(_) | Effect::Attach { .. } => attach::later(e, c, t)?,
+        Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
+            attach::later(e, c, t)?
+        }
     }
     Ok(())
 }
