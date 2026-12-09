@@ -17,7 +17,7 @@ use gx_core::legal::{self, arg_of, class, class_of, code};
 use gx_prog::casting::{self, Casting};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Leg, Spell, Timing, leg, mana_bit};
+use gx_prog::spell::{Ability, Leg, Spell, Timing, mana_bit};
 use gx_state::event::{Event, EventKind as K, designation, emit, emit::EmitStore, mana};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
@@ -44,11 +44,11 @@ const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const KR: [u32; 1] = [RED];
 const KG: [u32; 1] = [GREEN];
-/// "Pay 1 life" (CR 119.4): the stone's green ability costs it, so a payment
-/// window lists that ability whatever the locked total needs.
+/// "Pay half your life" (CR 119.4): the stone's green ability costs it, so a
+/// payment window lists that ability whatever the locked total needs.
 const LIFE: [Leg; 1] = [Leg {
-    kind: leg::LIFE,
-    n: 1,
+    kind: gx_prog::spell_legs::LIFE_HALF,
+    n: 0,
     filter: gx_prog::filter::Filter::ANY,
 }];
 const FLASHBACK: [Casting; 1] = [Casting {

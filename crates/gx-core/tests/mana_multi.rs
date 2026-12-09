@@ -264,7 +264,7 @@ fn push_merges_equal_buckets_and_refuses_the_ninth() {
     assert_copy::<Multi>();
     assert_copy::<Supply>();
     assert_eq!(core::mem::size_of::<Multi>(), 146);
-    assert_eq!(core::mem::size_of::<Supply>(), 412);
+    assert_eq!(core::mem::size_of::<Supply>(), 428);
 }
 
 /// CR 601.2g, 106.1, 106.6: twelve cells of restricted mana the payment does

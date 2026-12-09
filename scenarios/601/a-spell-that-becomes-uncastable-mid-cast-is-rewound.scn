@@ -14,7 +14,7 @@ seats 2
 format duel
 tag cast mana rollback
 def "Ember Jab" instant cost {W}{R} target player does "LOSE_LIFE r0, #2; RET"
-def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life 1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
 
 [setup]
 card p1 hand "Ember Jab" as @jab

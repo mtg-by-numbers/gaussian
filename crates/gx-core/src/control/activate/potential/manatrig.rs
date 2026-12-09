@@ -127,10 +127,12 @@ pub(super) fn bonus<
     seat: u8,
     skip: S,
     lost: Option<&crate::control::activate::bar::Lost>,
+    extra_life: u32,
     cells: &mut [u32; unit::CELLS],
 ) -> Result<(), StepError> {
     let (rows, n) = for_mana_rows(cx, seat)?;
     let mut gain = [0u32; unit::CELLS];
+    let mut budget = super::LifeBudget::new(extra_life);
     each(cx, seat, true, |cx, slot| {
         if skip.skipped(slot) {
             return Ok(true);
@@ -144,13 +146,16 @@ pub(super) fn bonus<
                 break;
             };
             // CR 106.12a: a `{T}` in the cost is the tap the row hears.
+            let life = super::life_cost(&ab);
             if !free(&ab)
                 || !ab.tap
                 || lost_ab(lost, slot, &ab)
                 || !try_ready(cx, seat, slot, &ab, true)?
+                || !budget.fits(cx, seat, life)
             {
                 continue;
             }
+            budget.charge(life);
             let mut made = 0u16;
             for &op in ab.effect.ops {
                 if let Some(w) = yield_of(op, ab.effect.consts) {

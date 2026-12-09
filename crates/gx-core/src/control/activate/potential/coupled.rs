@@ -21,10 +21,10 @@ use gx_state::rng::ChanceSource;
 
 use super::super::{class, costs, flex, hand, identity, pay};
 use super::{
-    Ctx, GameStore, SingleAdd, SkipSlots, StepError, ability_of, chosen_ty, free, lost_ab,
-    single_add, try_ready, walk,
+    Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, free, is_flow_op, lost_ab,
+    try_ready, walk, yield_chosen,
 };
-use crate::mana::Supply;
+use crate::mana::{COUPLED_WORDS, Supply};
 
 /// Whether `ab` has the coupled shape: a `{T}` mana ability with a mana
 /// cost and no cost part past mana and `{T}`.
@@ -114,20 +114,47 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 }
                 continue;
             }
-            if found.is_none() && shaped(&ab) && ready_unpaid(cx, seat, slot, &ab) {
-                let chosen = chosen_ty(cx, slot);
-                if let SingleAdd::Const(k, n) = single_add(&ab, chosen) {
-                    found = Some((ab.cost, unit::word(k, n)));
-                }
+            if found.is_none()
+                && shaped(&ab)
+                && ready_unpaid(cx, seat, slot, &ab)
+                && let Some(words) = const_words(&ab, chosen_ty(cx, slot))
+            {
+                found = Some((ab.cost, words));
             }
         }
-        if let Some((cost, w)) = found
-            && !s.coupled.push(cost, w)
+        if let Some((cost, words)) = found
+            && !s.coupled.push_words(cost, words)
         {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
         Ok(true)
     })
+}
+
+/// Up to [`COUPLED_WORDS`] unbranched constant `ADD_MANA` words of `ab`
+/// (merging equal keys), or `None` for branched/non-constant/overflow yields.
+fn const_words(ab: &Ability<'_>, chosen: u8) -> Option<[u32; COUPLED_WORDS]> {
+    let (mut out, mut len) = ([0u32; COUPLED_WORDS], 0usize);
+    for &op in ab.effect.ops {
+        if let Some(w) = yield_chosen(op, ab.effect.consts, chosen) {
+            let (k, n) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
+            if n == 0 || usize::from(unit::ty(k)) >= unit::TYPES {
+                return None;
+            }
+            if let Some(s) = out
+                .get_mut(..len)
+                .and_then(|sl| sl.iter_mut().find(|&&mut c| unit::key_of(c) == k))
+            {
+                *s = unit::word(k, (((*s >> 16) & 0xff) as u8).checked_add(n)?);
+            } else {
+                *out.get_mut(len)? = unit::word(k, n);
+                len += 1;
+            }
+        } else if is_flow_op(&op) || op.is(gx_prog::op::Opcode::AddMana) {
+            return None;
+        }
+    }
+    (len > 0).then_some(out)
 }
 
 /// `try_ready` for a coupled ability less its mana cost, which the supply's

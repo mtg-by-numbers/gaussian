@@ -29,8 +29,8 @@ use gx_state::rng::ChanceSource;
 
 use super::{
     Afford, Bar, Ctx, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
-    potential::{SlotPot, chosen_ty, free, merge_all},
-    try_potential_into_without, try_ready, try_ready_in, walk,
+    potential::{SlotPot, chosen_ty, free, life_cost, merge_all},
+    try_potential_into_without, try_potential_into_without_life, try_ready, try_ready_in, walk,
 };
 use crate::legal::{Sink, class, code};
 use crate::mana::{self, Supply};
@@ -41,7 +41,7 @@ use crate::mana::{self, Supply};
 struct SacCache {
     pot: SlotPot,
     built: bool,
-    cached: Option<(u16, Supply)>,
+    cached: Option<(u16, u32, Supply)>,
     admit: u128,
     tap_pay: Option<(u16, u8)>,
 }
@@ -57,19 +57,30 @@ impl SacCache {
         }
     }
 
-    /// Supply without `slot`, computed once per slot from `self.pot` (O(1) for
-    /// flex and single-ability fixed sacrificing sources; exact fallback to
-    /// `try_potential_into_without` otherwise).
     fn without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         slot: u16,
         bar: &Bar,
+        extra_life: u32,
     ) -> Result<Supply, StepError> {
-        if let Some((s, sup)) = self.cached
+        if let Some((s, life, sup)) = self.cached
             && s == slot
+            && life == extra_life
         {
+            return Ok(sup);
+        }
+        if extra_life > 0 {
+            let mut sup = Supply::of([0; gx_state::event::mana::CELLS]);
+            try_potential_into_without_life(
+                cx,
+                seat,
+                ([Some(slot), bar.reserved()], bar.lost.as_ref()),
+                extra_life,
+                &mut sup,
+            )?;
+            self.cached = Some((slot, extra_life, sup));
             return Ok(sup);
         }
         if !self.built {
@@ -89,12 +100,13 @@ impl SacCache {
                 s
             }
         };
-        self.cached = Some((slot, sup));
+        self.cached = Some((slot, 0, sup));
         Ok(sup)
     }
 
     /// Whether the pool, what `ab` adds and the potential of every source
-    /// but `slot` pay `total`: the test of an ability that gives `slot` up.
+    /// but `slot` (with `ab`'s life cost subtracted) pay `total`: the test of
+    /// an ability that gives `slot` up.
     fn keeps_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -104,7 +116,7 @@ impl SacCache {
         ab: &gx_prog::spell::Ability<'_>,
         total: &[u8; 8],
     ) -> Result<bool, StepError> {
-        let mut s = self.without(cx, seat, slot, bar)?;
+        let mut s = self.without(cx, seat, slot, bar, life_cost(ab))?;
         let chosen = chosen_ty(cx, slot);
         merge_all(cx, &mut s.cells, ab, seat, chosen);
         if mana::pays(&s, total, self.admit) {
@@ -385,13 +397,40 @@ pub(crate) fn try_first_sacrificing<
     total: &[u8; 8],
     admit: u128,
 ) -> Result<Option<(u16, u8)>, StepError> {
+    try_first_extra(cx, seat, bar, total, admit, false)
+}
+
+/// Automatic payment's step after free mechanical sources and before
+/// self-sacrificing sources: a non-sacrificing fixed-life mana ability with
+/// constant `ADD_MANA` ops only, lowest slot and index first (CR 118.3, 119.4).
+pub(crate) fn try_first_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: Bar,
+    total: &[u8; 8],
+    admit: u128,
+) -> Result<Option<(u16, u8)>, StepError> {
+    try_first_extra(cx, seat, bar, total, admit, true)
+}
+
+fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: Bar,
+    total: &[u8; 8],
+    admit: u128,
+    life_only: bool,
+) -> Result<Option<(u16, u8)>, StepError> {
     let pool = mana::pool(cx.g, seat);
     // Every source's sacrificing abilities, no `{T}` ones.
     let mut all = [0u32; 2 * super::SLOT_WORDS];
     all[..super::SLOT_WORDS].fill(u32::MAX);
     let mut base = Supply::of([0; gx_state::event::mana::CELLS]);
-    try_potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base)?;
+    if !life_only {
+        try_potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base)?;
+    }
     let mut cache = SacCache::new(admit, None);
+    let mut free_slot: Option<(u16, Supply)> = None;
     let (mut closes, mut needed) = (None, None);
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
@@ -405,8 +444,14 @@ pub(crate) fn try_first_sacrificing<
                 break;
             };
             let mask = crate::control::cast::autopay::pure_ops_admit(&ab, admit);
+            let sac = super::costs::sacrifices_self(&ab);
+            let want_kind = if life_only {
+                !sac && life_cost(&ab) > 0
+            } else {
+                sac
+            };
             if !(ab.mana
-                && super::costs::sacrifices_self(&ab)
+                && want_kind
                 && free(&ab)
                 && mask != 0
                 && !bar.bars(slot, &ab)
@@ -414,11 +459,31 @@ pub(crate) fn try_first_sacrificing<
             {
                 continue;
             }
-            let kept = base.cells;
             let chosen = chosen_ty(cx, slot);
-            merge_all(cx, &mut base.cells, &ab, seat, chosen);
-            let pays = mana::pays(&base, total, admit);
-            base.cells = kept;
+            let pays = if life_only {
+                let mut s = match free_slot {
+                    Some((s, sup)) if s == slot => sup,
+                    _ => {
+                        let mut sup = Supply::of([0; gx_state::event::mana::CELLS]);
+                        try_potential_into_without_life(
+                            cx,
+                            seat,
+                            ([Some(slot), bar.reserved()], Some(&all)),
+                            u32::MAX,
+                            &mut sup,
+                        )?;
+                        free_slot.insert((slot, sup)).1
+                    }
+                };
+                merge_all(cx, &mut s.cells, &ab, seat, chosen);
+                mana::pays(&s, total, admit)
+            } else {
+                let kept = base.cells;
+                merge_all(cx, &mut base.cells, &ab, seat, chosen);
+                let ok = mana::pays(&base, total, admit);
+                base.cells = kept;
+                ok
+            };
             if pays {
                 closes = Some((slot, i));
                 return Ok(false);

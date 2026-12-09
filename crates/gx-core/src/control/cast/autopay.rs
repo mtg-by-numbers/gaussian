@@ -512,12 +512,15 @@ pub(crate) fn try_next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     admit: u128,
 ) -> Result<Auto, StepError> {
     match mechanical_step(cx, seat, pips, bar.reserved(), admit)? {
-        // Last resort (05 "Mana potential"): the mechanical sources cannot
-        // pay, so a self-sacrificing mana ability that leaves the total
-        // payable is activated, lowest slot first. A seat whose lands pay
-        // never gets here and keeps the artifact.
-        Auto::Ask => Ok(act_::try_first_sacrificing(cx, seat, bar, pips, admit)?
-            .map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i))),
+        // After free mechanical sources cannot pay alone, try life-cost mana
+        // sources (CR 118.3, 119.4) before sacrificing a permanent.
+        Auto::Ask => {
+            if let Some((s, i)) = act_::try_first_life(cx, seat, bar, pips, admit)? {
+                return Ok(Auto::Activate(s, i));
+            }
+            Ok(act_::try_first_sacrificing(cx, seat, bar, pips, admit)?
+                .map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)))
+        }
         a => Ok(a),
     }
 }

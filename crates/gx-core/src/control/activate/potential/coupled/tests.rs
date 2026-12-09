@@ -17,7 +17,7 @@ use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
 use super::super::cells::potential_cells_only;
-use super::super::slot::scan_source;
+use super::super::slot::{LifeBudget, scan_source};
 use super::super::{SlotPot, try_potential_into_without};
 use super::{begin, end, fill};
 use crate::control::activate::Bar;
@@ -193,7 +193,8 @@ fn filter_land_shaped_source_does_not_note_coupled_or_push() {
         // 1. `scan_source`: leaves `coupled_seen` false.
         with_source(card, true, |cx, _, slot| {
             let prev = begin(cx);
-            let scanned = scan_source(cx, 0, slot, None, None).unwrap();
+            let mut budget = LifeBudget::new(0);
+            let scanned = scan_source(cx, 0, slot, None, None, &mut budget).unwrap();
             assert!(scanned.is_some(), "card {card}: ready free ability found");
             assert!(
                 !end(cx, prev),
@@ -263,7 +264,8 @@ fn coupled_only_and_unready_free_sources_note_coupled_and_fill() {
         // 1. `scan_source`: sets `coupled_seen` true.
         with_source(card, true, |cx, _, slot| {
             let prev = begin(cx);
-            let scanned = scan_source(cx, 0, slot, None, None).unwrap();
+            let mut budget = LifeBudget::new(0);
+            let scanned = scan_source(cx, 0, slot, None, None, &mut budget).unwrap();
             assert!(scanned.is_none(), "card {card}: no ready free ability");
             assert!(
                 end(cx, prev),

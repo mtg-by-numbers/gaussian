@@ -70,8 +70,8 @@ const SACRIFICE_SELF: [Leg; 1] = [Leg {
 }];
 
 const LIFE: [Leg; 1] = [Leg {
-    kind: leg::LIFE,
-    n: 1,
+    kind: gx_prog::spell_legs::LIFE_HALF,
+    n: 0,
     filter: Filter::ANY,
 }];
 

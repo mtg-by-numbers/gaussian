@@ -107,7 +107,7 @@ the mana part (601.2h).
 | Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 734, 601.2e |
 | Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program (63 card-type pairs, 64 spell subtypes) and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
 | Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); the matching takes them as unit attributes | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
-| Coupled non-mana costs | Convoke and improvise candidates that are also mana sources become one `Multi` bucket of exclusive alternatives; a life-costed mana ability is a coupled source and is left out of the potential (no exact layer, retired 12-02) | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, and life paid by every leg together is bounded by the life total (119.4). CR 119.4, 702.51a, 702.126a |
+| Coupled non-mana costs | Convoke and improvise candidates that are also mana sources become one `Multi` bucket of exclusive alternatives; fixed `leg::LIFE` mana abilities count in the potential within the seat's life total (CR 119.4, 119.8), while variable life or chosen-object costs stay out (no exact layer, retired 12-02) | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, and life paid by every leg together is bounded by the life total (119.4). CR 119.4, 702.51a, 702.126a |
 | Target-dependent costs | The listing prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
 | Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack; since the 2026-11-06 pin only through another object's replacement effect, because 605.1a makes an ability whose own cost or effect does so a stack ability), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 734.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
@@ -301,18 +301,28 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   sacrificing source has one ability per colour; such a source (its first
   ready ability has a sacrifice leg) is read as alternatives all the same,
   one flexible unit, so it pays a coloured pip and not only a generic one.
+- **A fixed life payment counts while the seat has life to pay.** A mana
+  ability whose only extra cost past `{T}` (and optional self-sacrifice or
+  control restriction) is `leg::LIFE` (CR 118.3, 119.4, 119.8, 605.1a) counts
+  while the seat can lose life and the running total fits in `seat.life` (each
+  source charges its highest counted `leg::LIFE` sum; `SlotPot` marks itself
+  overflowed, `keeps_payable` subtracts the tested ability's life cost, and
+  automatic payment uses fixed-life sources after free ones and before
+  self-sacrificing ones).
 - **Payment agrees with the listing.** The window lists a sacrificing
   mana ability, and automatic payment activates one, only when the pool,
   what that ability adds and every other source's potential still pay the
   locked total, so a flexible gem offers the colours that pay and no other
-  (`activate::sacrifice`). Automatic payment tries it last, after the
-  mechanical sources cannot pay: a seat whose lands pay keeps the artifact.
+  (`activate::sacrifice`). Automatic payment tries life-cost sources after the
+  mechanical sources cannot pay and sacrificing sources last: a seat whose free
+  lands pay keeps both its life and its artifact.
 - **A tap gives up the source's other abilities.** Tapping a source for one
   of its `{T}` mana abilities spends the others, as a sacrifice spends the
   source. While the pool cannot pay, a source with two or more ready
-  cost-free `{T}` mana abilities (or one beside a `{T}` ability that
+  cost-free or fixed-life `{T}` mana abilities (or one beside a `{T}` ability that
   sacrifices it) lists only those that pass the same test: the pool, what
-  the ability adds and every other source's potential still pay the locked
+  the ability adds and every other source's potential (less the tested
+  ability's life cost) still pay the locked
   total. A land that adds one mana or, with a count met, two, lists only
   the second for a cast that needs both, and a land of two colours lists
   only the colour still owed. Without the rule the window offered an answer
@@ -322,7 +332,7 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   them all as before: the window is stuck and offers abandon, or the
   potential undercounts what the tap adds (a mana trigger, CR 106.12a), and
   the rule must never take away the only way to pay. A source with one
-  ability, an ability that costs more than `{T}`, and a window whose pool
+  ability, an ability that costs more than `{T}` and fixed life, and a window whose pool
   already pays are not tested (`activate::sacrifice`,
   `crates/gx-core/tests/mana_window_exact.rs`). The cast and activation
   window, the attack and block cost window and the answer path read the one
@@ -415,7 +425,8 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   whatever its cost (CR 605.1a), and the caster may activate one while paying,
   its cost paid from mana the other sources make (601.2g, 605.3a). Such a
   source is no unit: a `{T}` ability with a mana cost, no other cost part and
-  one constant `ADD_MANA` word is held in `s.coupled`
+  up to two unbranched constant `ADD_MANA` words (`mana::COUPLED_WORDS`, so a
+  two-colour filter land `{1}, {T}: Add {A}{B}` is exact) is held in `s.coupled`
   (`gx-core::mana::coupled`, up to `mana::COUPLED` entries, identical sources
   counted; past that `env.mana_approx`). The walks note a slot only when its
   own walk ends without a ready cost-free mana ability, it met a coupled-shaped
@@ -498,13 +509,13 @@ cost modifier pays one program read more.
 There is no bounded search over coupled sources: the exact layer (`EXACT`, 6
 sources per seat, 730 leaves) was retired on 12-02 with its epic (#51, #619
 closed), and the direct scans do its work. A mana ability counts in the
-potential only when it is free: no mana cost and no cost part past `{T}` but
-sacrificing its own source or an "activate only if" restriction
-(`crates/gx-core/src/control/activate/potential.rs:133-147`, `free`). A mana
-cost (a filter land), life, and a chosen sacrifice or discard make a coupled
-source, and it is left out of the potential. So a payable cast that needs one
-may go unlisted; nothing is ever paid wrongly, because payment runs the real
-abilities one decision at a time.
+potential when it is free: no mana cost and no cost part past `{T}` but
+sacrificing its own source, an "activate only if" restriction, or a fixed
+`leg::LIFE` payment within the seat's life (`potential.rs`, `free`), or a `{T}`
+mana-cost conversion of up to two constant `ADD_MANA` words (`mana::coupled`).
+Variable life and a chosen sacrifice or discard stay out of the potential. So a
+payable cast that needs one may go unlisted; nothing is ever paid wrongly,
+because payment runs the real abilities one decision at a time.
 
 The omission is reported, never a stall. A walk that has no room for a source,
 or counts it narrower than it is, bumps `env.mana_approx`
