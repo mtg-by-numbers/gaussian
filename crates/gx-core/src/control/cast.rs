@@ -81,7 +81,6 @@ pub use autopay::autopay_on;
 pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
-pub(crate) use list_help::list_with_pot;
 pub use targets::targets_of;
 use timing::{header_byte, main_phase, stack_empty};
 mod begin;
@@ -227,8 +226,6 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     cells: Option<[u32; gx_state::event::mana::CELLS]>,
     /// Full potential when flexible/multi sources or `supply()` need it.
     full: Option<mana::Supply>,
-    /// Whether the computed potential dropped no unit (`mana_approx` unchanged and free cell).
-    exact: bool,
     paid: Option<(u16, u8, bool)>,
     seats_only: Option<(u16, u8)>, // a card and face whose targets are players only
     /// The battlefield's cost modifiers for the seat, once a card needs them.
@@ -246,7 +243,6 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         Self {
             cells: None,
             full: None,
-            exact: true,
             paid: None,
             seats_only: None,
             active: None,
@@ -282,30 +278,10 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
     ) -> Result<(), StepError> {
-        let before = cx.env.mana_approx;
         let s = self
             .full
             .insert(mana::Supply::of([0; gx_state::event::mana::CELLS]));
-        let res = super::activate::try_potential_into(cx, seat, s);
-        self.exact = cx.env.mana_approx == before
-            && s.cells
-                .iter()
-                .any(|&c| gx_state::event::mana::count(c) == 0);
-        res
-    }
-
-    /// Extracts the computed potential and exactness flag for downstream
-    /// activation listing within the same priority enumeration.
-    #[inline(never)]
-    pub(super) fn take_pot(&mut self) -> Option<(mana::Supply, bool)> {
-        if let Some(s) = self.full.take() {
-            Some((s, self.exact))
-        } else {
-            self.cells.take().map(|c| {
-                let exact = c.iter().any(|&w| gx_state::event::mana::count(w) == 0);
-                (mana::Supply::of(c), exact)
-            })
-        }
+        super::activate::try_potential_into(cx, seat, s)
     }
 
     #[inline]

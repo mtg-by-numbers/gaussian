@@ -658,10 +658,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             if has_mana {
                 super::activate::try_list(cx, h, class::MANA, sink)?;
             }
+            super::cast::list(cx, h, sink);
             if has_act {
-                list_cast_and_activate(cx, h, sink)?;
-            } else {
-                super::cast::list(cx, h, sink);
+                super::activate::try_list(cx, h, class::ACTIVATE, sink)?;
             }
         } else {
             super::special::suspend::list(cx, h, false, sink)?;
@@ -669,27 +668,12 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 super::activate::try_list(cx, h, class::MANA, sink)?;
             }
             if !stack_has_split_second(cx) {
+                super::cast::list(cx, h, sink);
                 if has_act {
-                    list_cast_and_activate(cx, h, sink)?;
-                } else {
-                    super::cast::list(cx, h, sink);
+                    super::activate::try_list(cx, h, class::ACTIVATE, sink)?;
                 }
             }
         }
     }
     Ok(())
-}
-
-/// Lists casts and non-mana activations together when `has_act` is true,
-/// forwarding any mana potential computed by `cast::list` into `activate` so
-/// `priority::enumerate`'s no-activation path keeps zero `Supply` stack cost.
-#[inline(never)]
-fn list_cast_and_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    h: u8,
-    sink: &mut Sink,
-) -> Result<(), StepError> {
-    let mut pot = None;
-    super::cast::list_with_pot(cx, h, sink, &mut pot);
-    super::activate::try_list_with_pot(cx, h, class::ACTIVATE, &mut pot, sink)
 }

@@ -51,20 +51,6 @@ impl Afford {
             tried: false,
         }
     }
-
-    /// Seeds the cache from a potential already computed in the same priority
-    /// decision (e.g. `cast::list_with_pot`).
-    pub(super) fn from_pot(seeded: Option<(Supply, bool)>) -> Self {
-        match seeded {
-            Some((pot, exact)) => Self {
-                pot: Some(pot),
-                exact,
-                barrable: None,
-                tried: true,
-            },
-            None => Self::new(),
-        }
-    }
 }
 
 /// Whether `seat` pays `ab`'s mana cost for the permanent in `slot`: the
