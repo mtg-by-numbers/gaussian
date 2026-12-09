@@ -391,11 +391,18 @@ pub trait Program {
     fn has_face_down_cast(&self, _card: u16) -> bool {
         false
     }
-    /// The cost of turning card `card` face up when it is face down: its morph
-    /// or disguise cost (CR 702.37e, 702.168a). None by default: a face-down
-    /// card without one turns up for its mana cost (CR 701.40b, 701.58b).
+    /// The cost of turning card `card` face up when it is face down: its morph,
+    /// megamorph or disguise cost (CR 702.37e, 702.37b, 702.168a). None by
+    /// default: a face-down card without one turns up for its mana cost (CR
+    /// 701.40b, 701.58b).
     fn morph_cost(&self, _card: u16) -> Option<gx_prog::spell::Pips> {
         None
+    }
+    /// Whether card `card`'s morph ability is megamorph (CR 702.37b): turning
+    /// it face up by paying its megamorph cost puts a +1/+1 counter on it.
+    /// False by default.
+    fn is_megamorph(&self, _card: u16) -> bool {
+        false
     }
     /// The hybrid and Phyrexian symbols of `morph_cost`, as `FLEX_PIP` legs in
     /// printed order (CR 107.4e, 602.2b). Empty by default.

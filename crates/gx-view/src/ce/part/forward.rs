@@ -223,6 +223,9 @@ macro_rules! forward_program {
         fn morph_cost(&$s, card: u16) -> Option<gx_prog::spell::Pips> {
             $inner.morph_cost(card)
         }
+        fn is_megamorph(&$s, card: u16) -> bool {
+            $inner.is_megamorph(card)
+        }
         fn morph_flex(&$s, card: u16) -> &[gx_prog::spell::Leg] {
             $inner.morph_flex(card)
         }

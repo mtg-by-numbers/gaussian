@@ -94,8 +94,10 @@ pub(super) struct Row {
     pub(super) static_filters: Vec<Option<gx_prog::filter::Filter>>,
     /// May be cast face down for {3} (CR 708.4; `morph`).
     pub(super) face_down_cast: bool,
-    /// The `morph COST` turn-up cost (CR 702.37e).
+    /// The `morph COST` or `megamorph COST` turn-up cost (CR 702.37e, 702.37b).
     pub(super) morph_cost: Option<Pips>,
+    /// Whether the morph ability is megamorph (CR 702.37b).
+    pub(super) megamorph: bool,
     /// The turn-up cost's hybrid symbols as `FLEX_PIP` legs (CR 107.4e).
     pub(super) morph_legs: Vec<gx_prog::spell::Leg>,
     /// Def carries `ascend` (CR 702.131b; kept even when a mutant suppresses

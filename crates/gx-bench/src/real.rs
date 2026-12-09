@@ -168,8 +168,8 @@ impl RealBook {
 
 impl Program for RealBook {
     fn subtypes(&self, card: u16, f: u8) -> gx_prog::filter::Subtypes {
-        let card = self.dfc.row_of(card, f);
-        self.row(card).map_or([0; 4], |r| r.subtypes)
+        self.row(self.dfc.row_of(card, f))
+            .map_or([0; 4], |r| r.subtypes)
     }
     fn face(&self, card: u16, f: u8) -> Face {
         let card = self.dfc.row_of(card, f);
@@ -239,12 +239,11 @@ impl Program for RealBook {
         self.flex_pips
     }
     fn flex_pips(&self, card: u16, f: u8) -> &[gx_prog::spell::FlexPip] {
-        let card = self.dfc.row_of(card, f);
-        self.row(card).map_or(&[], |r| &r.flex)
+        self.row(self.dfc.row_of(card, f)).map_or(&[], |r| &r.flex)
     }
     fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
-        let row = self.dfc.row_of(card, 0);
-        self.row(row).map_or(&[], |r| &r.morph_legs)
+        self.row(self.dfc.row_of(card, 0))
+            .map_or(&[], |r| &r.morph_legs)
     }
     fn has_mana_trigger(&self) -> bool {
         self.mana_trigger
@@ -271,23 +270,19 @@ impl Program for RealBook {
         self.sagas.subtype()
     }
     fn final_chapter(&self, card: u16, f: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        self.sagas.final_chapter(card)
+        self.sagas.final_chapter(self.dfc.row_of(card, f))
     }
     fn trigger_chapter(&self, card: u16, f: u8, i: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        self.sagas.trigger_chapter(card, i)
+        self.sagas.trigger_chapter(self.dfc.row_of(card, f), i)
     }
     fn has_cases(&self) -> bool {
         self.cases.any()
     }
     fn static_requires_solved(&self, card: u16, f: u8, i: u8) -> bool {
-        let card = self.dfc.row_of(card, f);
-        self.cases.static_solved(card, i)
+        self.cases.static_solved(self.dfc.row_of(card, f), i)
     }
     fn trigger_case_gate(&self, card: u16, f: u8, i: u8) -> u8 {
-        let card = self.dfc.row_of(card, f);
-        self.cases.trigger_gate(card, i)
+        self.cases.trigger_gate(self.dfc.row_of(card, f), i)
     }
     fn ability_requires_solved(&self, routine: u16) -> bool {
         trig::printed_ability(routine).is_some_and(|(c, i)| self.cases.ability_solved(c, i))
@@ -465,6 +460,10 @@ impl Program for RealBook {
     fn morph_cost(&self, card: u16) -> Option<gx_prog::spell::Pips> {
         self.casting.morph(self.dfc.row_of(card, 0))
     }
+    fn is_megamorph(&self, card: u16) -> bool {
+        self.row(self.dfc.row_of(card, 0))
+            .is_some_and(|r| r.mech.megamorph)
+    }
     fn plot_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
         self.casting.plot_flex(self.dfc.row_of(card, 0))
     }
@@ -514,8 +513,7 @@ impl Program for RealBook {
         self.replace.token(card, rider)
     }
     fn repl_defs(&self, card: u16, f: u8) -> &[gx_view::repl_index::ReplDef] {
-        let card = self.dfc.row_of(card, f);
-        self.replace.of_card(card)
+        self.replace.of_card(self.dfc.row_of(card, f))
     }
     fn has_repl_routines(&self) -> bool {
         self.replace.routines()
@@ -524,8 +522,8 @@ impl Program for RealBook {
         self.replace.created(routine)
     }
     fn combat_checks(&self, card: u16, f: u8) -> &[gx_prog::combat::Check] {
-        let card = self.dfc.row_of(card, f);
-        self.row(card).map_or(&[], |r| &r.combat)
+        self.row(self.dfc.row_of(card, f))
+            .map_or(&[], |r| &r.combat)
     }
     fn has_player_rules(&self) -> bool {
         self.players.any()
@@ -537,12 +535,12 @@ impl Program for RealBook {
         self.players.retains()
     }
     fn player_rules(&self, card: u16, f: u8) -> &[gx_prog::player_rule::PlayerRule] {
-        let card = self.dfc.row_of(card, f);
-        self.row(card).map_or(&[], |r| &r.player_rules)
+        self.row(self.dfc.row_of(card, f))
+            .map_or(&[], |r| &r.player_rules)
     }
     fn cant_be_countered(&self, card: u16, f: u8) -> bool {
-        let card = self.dfc.row_of(card, f);
-        self.row(card).is_some_and(|r| r.cant_be_countered)
+        self.row(self.dfc.row_of(card, f))
+            .is_some_and(|r| r.cant_be_countered)
     }
     fn name_count(&self) -> u32 {
         self.len() as u32

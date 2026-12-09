@@ -559,6 +559,9 @@ impl Program for ScenarioProgram {
     fn morph_cost(&self, card: u16) -> Option<Pips> {
         self.at(card).and_then(|r| r.morph_cost)
     }
+    fn is_megamorph(&self, card: u16) -> bool {
+        self.at(card).is_some_and(|r| r.megamorph)
+    }
     fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
         self.at(card).map_or(&[], |r| &r.morph_legs)
     }
