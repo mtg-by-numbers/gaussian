@@ -66,8 +66,8 @@ its tapped permanent cannot pay; an ability that taps its own permanent does not
 and a mana ability that spends as much mana as it adds is no source. A card with one plain mana kicker in a
 hand is listed twice where the kicked total is payable: the kicked twin carries `FLAG_KICKED` and is announced
 with one kick. A mana ability that surely adds two or more (a land
-that sacrifices itself for two; not one with a condition, a yield function or a sacrifice of another
-permanent) counts one unit per mana, and payment spends it last, as gaussian does: the plan without it when
+that sacrifices itself for two, or that adds two with a rider; not one with a condition or a sacrifice of
+another permanent) counts one unit per mana, and payment spends it last, as gaussian does: the plan without it when
 that pays, else it in place of the same land's one-mana tap. A source whose colour was chosen as it entered
 offers that colour only. Restricted mana counts toward a cast only when its restriction names the spell's
 card type, and toward an ability only when it names abilities. A convoke or improvise cast counts the seat's
@@ -76,7 +76,9 @@ Before the steps run, the permanents that pay are chosen as gaussian's automatic
 (`autopay/plan.rs`): the paying set with the fewest creatures, then the fewest permanents, then the lowest
 refs (up to 14 permanents; more are paid by the steps alone). A cast's cost counts the cost changes known before
 its targets (the card's own and the battlefield's). A cast with `{X}` and targets announces `X` (`NUMBER`, 0 to
-the most payable) before its targets, as gaussian does (CR 601.2b).
+the most payable) before its targets, as gaussian does (CR 601.2b). A counted yield ("Add {G} for each
+creature you control") counts the permanents it names, and is no source when they are none. An unless payment
+spends through the same plan, and mana the engine has already taken off its remaining cost is no source there.
 
 Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation
 is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)` — the asking act, its
@@ -119,8 +121,9 @@ path of `xengine.rs` have never been compiled.
   objects get theirs the first time a request shows them (source ref `0`); exact creation order (simultaneous
   creations by source ref) needs an engine event hook.
 - **A7** `Target` is `Player(PlayerId)` or `Object(ObjectId)` (its `None` and `Ability` are `X unencodable`, F4;
-  an option's minimum is 0 when `targets_optional`, F5; an option that another object grants or pays for is
-  `X unencodable`, F6); `ActionOption::index` is the cast face or
+  an option's minimum is 0 when `targets_optional`, F5; an option that another object pays for, or grants to a
+  card in a hand, is `X unencodable`, F6; a permission to play a card from another zone, such as exile, is the
+  plain `LAND` or `CAST`, as `canon.rs` encodes it); `ActionOption::index` is the cast face or
   way ordinal and the activated ability's index in printed order (truncated to `u16`). The canonical
   `ACTIVATE` ordinal is not that index: `canon_map::ability_ordinal` maps it to the number of activated,
   non-mana abilities printed before it, so a static, triggered or mana ability never shifts it.
