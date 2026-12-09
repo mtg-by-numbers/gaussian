@@ -72,6 +72,11 @@ that pays, else it in place of the same land's one-mana tap. A source whose colo
 offers that colour only. Restricted mana counts toward a cast only when its restriction names the spell's
 card type, and toward an ability only when it names abilities. A convoke or improvise cast counts the seat's
 untapped creatures (their colours) or artifacts (generic), paid through the engine's `TapToPay` options.
+Before the steps run, the permanents that pay are chosen as gaussian's automatic payment chooses them
+(`autopay/plan.rs`): the paying set with the fewest creatures, then the fewest permanents, then the lowest
+refs (up to 14 permanents; more are paid by the steps alone). A cast's cost counts the cost changes known before
+its targets (the card's own and the battlefield's). A cast with `{X}` and targets announces `X` (`NUMBER`, 0 to
+the most payable) before its targets, as gaussian does (CR 601.2b).
 
 Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation
 is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)` — the asking act, its
@@ -85,7 +90,11 @@ and puts the rest on the bottom is one `PICK` per card set aside, then `DONE`; f
 that may reveal a card as it enters are two `MODE`s (0 yes, 1 no), the land's asked only when the hand holds a
 card it could reveal, and which card it reveals is not a decision. A gift is `TARGET` of the opponent or
 `DECLINE`. A pick that must take every candidate is no decision. A non-modal card's either-or additional
-cost takes its first way without a decision, as gaussian does. Blocks are the
+cost takes its first way without a decision, as gaussian does. A "you may sacrifice" of up to one card is
+`YES` / `NO`, then the pick without `DONE`. A payment asked through the engine's unless request is `YES` /
+`NO` when it reads "pay {cost} to <effect>?" and `PAY` / `DECLINE` otherwise (a bare "pay {cost}?", or
+"..., or ..."); it is not asked when it cannot be paid now (gaussian's `exec/pay.rs`), a ward's excepted. A
+creature that must attack is not offered `NO_ATTACK` when its attack has no cost. Blocks are the
 pick list, a choice of cards (a discard, a search, a sacrifice) is one `PICK` per card, and a scry or surveil
 is an `ARRANGE`, triggers' order is one `ORDER` per trigger and a "you may" is `YES` / `NO`; `canon-random` randomises those, priority, payment steps, attackers and targets.
 
@@ -106,8 +115,9 @@ path of `xengine.rs` have never been compiled.
   canonical color index; `ManaCost::symbols` is indexed the same way.
 - **A5** `Obj::owner` is the owner's `PlayerId`; it fills the owner nibble of an option's flags
   (`canon_glue::owner_of` is the one place to change).
-- **A6** Created objects get their ref the first time a request shows them (source ref `0`); exact creation
-  order (simultaneous creations by source ref) needs an engine event hook.
+- **A6** Permanents created during play get their refs at the next request, in object-id order; other created
+  objects get theirs the first time a request shows them (source ref `0`); exact creation order (simultaneous
+  creations by source ref) needs an engine event hook.
 - **A7** `Target` is `Player(PlayerId)` or `Object(ObjectId)` (its `None` and `Ability` are `X unencodable`, F4;
   an option's minimum is 0 when `targets_optional`, F5; an option that another object grants or pays for is
   `X unencodable`, F6); `ActionOption::index` is the cast face or
