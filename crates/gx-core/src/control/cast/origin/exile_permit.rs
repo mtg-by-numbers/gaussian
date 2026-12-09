@@ -113,7 +113,9 @@ fn warped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
 ) -> bool {
     let mut w = SlotWalk::empty();
-    super::foretell::marked(cx, seat, (WARPED, warped_later), &mut w);
+    if cx.env.derive.prog.has_alt_riders() {
+        super::foretell::marked(cx, seat, (WARPED, warped_later), &mut w);
+    }
     super::foretell::holds(w, slot)
 }
 
@@ -131,7 +133,10 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if !lands {
         super::foretell::slots(cx, seat, &mut walk);
         super::plot::slots(cx, seat, &mut walk);
-        super::foretell::marked(cx, seat, (WARPED, warped_later), &mut walk);
+        // Only a program with a rider on an alternative cost can warp.
+        if cx.env.derive.prog.has_alt_riders() {
+            super::foretell::marked(cx, seat, (WARPED, warped_later), &mut walk);
+        }
     }
     walk
 }
