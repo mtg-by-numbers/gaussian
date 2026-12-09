@@ -145,6 +145,13 @@ class TestPool(unittest.TestCase):
             for r in SYNTH_ROWS:
                 self.assertNotIn(r[1], blob)
 
+    def test_is_land_accepts_numeric_type_bitmask(self):
+        # Facts tables from xengine --list-cards --facts-table encode types as a bitmask (TYPE_LAND = 1 << 8).
+        self.assertTrue(pool.is_land({"types": "256"}))
+        self.assertTrue(pool.is_land({"types": str((1 << 8) | (1 << 0))}))
+        self.assertFalse(pool.is_land({"types": "8"}))
+        self.assertTrue(pool.is_land({"types": "Basic Land"}))
+
     def test_pool_hash_independent_of_input_order(self):
         partner_ids = [r[0] for r in SYNTH_ROWS if r[0] != _cid(11)]
         format_ids = [r[0] for r in SYNTH_ROWS if r[0] != _cid(10)]
