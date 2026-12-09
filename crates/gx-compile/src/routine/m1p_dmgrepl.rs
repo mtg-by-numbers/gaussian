@@ -13,7 +13,9 @@
 //!   Noncombat damage to other creatures you control is `OTHER_CREATURE_YOU`
 //!   with the `NONCOMBAT` qualifier; "to and by this" (the lowering's one
 //!   `PreventDamage` whose sources and objects are both the source) is two
-//!   `COMBAT` rows, one affected `SELF`, one sourced `SELF`. All damage to
+//!   `COMBAT` rows, one affected `SELF`, one sourced `SELF`; the same pair
+//!   over the object the source is attached to ("to and by enchanted
+//!   creature", combat or all damage) is a `HOST` row on each side. All damage to
 //!   this (kind `Any`) is one `SELF` row, its source `ANY` or, "by
 //!   creatures", [`filter::CREATURE`].
 //! - [`Repl::PreventDamageAmount`]: "prevent `n` of that damage" to you
@@ -135,13 +137,21 @@ fn prevent(
     let me = Filter::SameObject(ObjRef::Source);
     let all = routine::code(routine::PREVENT, routine::ALL);
     let row = |q, affected, source| def(q, flags::PREVENTION, all, affected, source);
-    if *sources == me && *objects == me && players == Some(&PlayerSet::All) {
-        if dk != DamageClass::Combat {
-            return Err("engine:damage prevention to and by".into());
+    // "To and by" an object (CR 615.1a): two rows, one affected the object,
+    // one sourced by it. The object is the source itself ([`filter::SELF`]) or
+    // the one it is attached to ([`filter::HOST`], on either side).
+    let host = Filter::SameObject(ObjRef::AttachedToSource);
+    for (obj, code) in [(&me, filter::SELF), (&host, filter::HOST)] {
+        if sources == obj && objects == obj && players == Some(&PlayerSet::All) {
+            let q = match dk {
+                DamageClass::Combat => qual::COMBAT,
+                DamageClass::Any if code == filter::HOST => qual::ANY,
+                _ => return Err("engine:damage prevention to and by".into()),
+            };
+            out.push(row(q, code, filter::ANY));
+            out.push(row(q, filter::ANY, code));
+            return Ok(());
         }
-        out.push(row(qual::COMBAT, filter::SELF, filter::ANY));
-        out.push(row(qual::COMBAT, filter::ANY, filter::SELF));
-        return Ok(());
     }
     if *objects == me && players.is_none() && dk == DamageClass::Any {
         return to_self(sources, out);

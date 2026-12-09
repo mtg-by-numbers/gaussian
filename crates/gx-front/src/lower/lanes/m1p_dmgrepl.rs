@@ -270,21 +270,27 @@ fn amount_sources(d: &Value) -> Option<Filter> {
     ok.then_some(f)
 }
 
-/// "Prevent all combat damage that would be dealt to and by this": the
-/// source as recipient, then the source as the source dealing to any
-/// recipient (CR 615.1a, 510.2).
+/// "Prevent all (combat) damage that would be dealt to and by this" or "by
+/// enchanted creature": the object as recipient, then the same object as the
+/// source dealing to any recipient (CR 615.1a, 510.2). The object is the
+/// source itself or the one it is attached to (CR 303.4); `Either` is two
+/// registrations that share the one body, so the two rows of the compile.
 fn to_and_by(either: &Value, change: &Value) -> Option<Repl> {
     let [to, by] = either.arr()? else { return None };
     if !prevents_all(change) {
         return None;
     }
     let (to, by) = (to.get("Damage")?, by.get("Damage")?);
-    let me = Filter::SameObject(ObjRef::Source);
-    if !plain(to)
-        || !plain(by)
-        || [to, by]
-            .iter()
-            .any(|d| field(d, "kind").str() != Some("Combat"))
+    if !plain(to) || !plain(by) || field(to, "kind") != field(by, "kind") {
+        return None;
+    }
+    let kind = match field(to, "kind").str()? {
+        "Any" => DamageClass::Any,
+        "Combat" => DamageClass::Combat,
+        _ => return None,
+    };
+    let me = filter::filter(field(to, "recipients").get("Objects")?).ok()?;
+    if me != Filter::SameObject(ObjRef::Source) && me != Filter::SameObject(ObjRef::AttachedToSource)
     {
         return None;
     }
@@ -312,6 +318,6 @@ fn to_and_by(either: &Value, change: &Value) -> Option<Repl> {
         sources: me.clone(),
         objects: me,
         players: Some(PlayerSet::All),
-        kind: DamageClass::Combat,
+        kind,
     })
 }

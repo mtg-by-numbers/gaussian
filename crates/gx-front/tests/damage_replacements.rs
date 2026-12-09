@@ -128,6 +128,32 @@ fn the_to_and_by_prevention_lowers() {
     );
 }
 
+/// CR 615.1a, 303.4: "prevent all (combat) damage that would be dealt to and
+/// dealt by enchanted creature" is the `Either` of two damage events over the
+/// attached object: one `PreventDamage` the compile reads as two rows.
+#[test]
+fn the_to_and_by_host_prevention_lowers() {
+    let host = Filter::SameObject(ObjRef::AttachedToSource);
+    for (prefix, kind) in [
+        ("13628636", DamageClass::Combat),
+        ("634d0256", DamageClass::Any),
+    ] {
+        let Some(got) = lowers(prefix) else {
+            return;
+        };
+        assert_eq!(
+            got,
+            Repl::PreventDamage {
+                sources: host.clone(),
+                objects: host.clone(),
+                players: Some(PlayerSet::All),
+                kind,
+            },
+            "{prefix}"
+        );
+    }
+}
+
 /// CR 615.1a, 120.2: "prevent all noncombat damage that would be dealt to
 /// other creatures you control".
 #[test]
