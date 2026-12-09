@@ -23,11 +23,11 @@
 //! order`, the same reason); the rest to exile (`engine:look arrange rest
 //! exile`: no lowering makes it).
 
-use super::super::{Compiled, Text, filter_ref_regs, player};
+use super::super::{Compiled, Text, filter_ref, filter_ref_regs, player};
 use crate::filter::Refusal;
 use crate::routine::library::look::{ALL, LOOK, TAKE_MAX, each_in, guard, random_bottom};
 use crate::routine::library::{put_found, searched};
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{Filter, PlayerRef};
 use gx_ir::library::{Library, Rest, Take};
 use gx_ir::value::Value;
 
@@ -146,5 +146,34 @@ pub(crate) fn found_on_top(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     c.library = true;
     t.lines.push(format!("MOVE_SET s0, #{LIBRARY_TOP}, #0"));
     t.found_live = false;
+    Ok(())
+}
+
+/// Compiles `Effect::LookAtRandomInHand { player, n }` (CR 701.20e, 608.2b):
+/// picks one card at random from `who`'s hand (`CHOOSE_RANDOM`) and makes it
+/// known to `ctx.controller` only (`LOOK_AT`). An empty hand or illegal target
+/// leaves the register dead and `LOOK_AT` is a no-op.
+pub(in crate::routine) fn random_hand(
+    who: &PlayerRef,
+    n: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if n == 0 {
+        return Ok(());
+    }
+    if n != 1 {
+        return Err("engine:look random count".into());
+    }
+    let seat = player(who, t)?;
+    let f = filter_ref(c, &Filter::Any, t.st)?;
+    let r = t.reg()?;
+    let viewer = if crate::toggle::on("look-at-first-seat") {
+        "#0"
+    } else {
+        "ctx.controller"
+    };
+    t.lines.push(format!("CHOOSE_RANDOM r{r}, {f}, {seat}"));
+    t.lines.push(format!("LOOK_AT r{r}, {viewer}"));
     Ok(())
 }

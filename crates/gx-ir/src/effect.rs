@@ -680,6 +680,16 @@ pub enum Effect {
         /// How many, or `None` for every counter of that kind.
         count: Option<Value>,
     },
+    // #3617 (D-LABEL append)
+    /// Look at `n` cards chosen at random from `player`'s hand (CR 701.20e):
+    /// each picked card becomes known to the ability's controller only and
+    /// stays in the hand.
+    LookAtRandomInHand {
+        /// The player whose hand is looked at.
+        player: crate::filter::PlayerRef,
+        /// How many cards to pick at random.
+        n: u8,
+    },
 }
 
 /// An ability's announced targets and its effects in order.
