@@ -156,15 +156,32 @@ fn restriction_admits(game: &Game, q: &ActionOption, o: &ActionOption) -> bool {
 /// ("costs {1} less for each artifact you control") and those of permanents on the battlefield. A change that
 /// reads the targets sees none.
 fn changed_cost(game: &Game, me: PlayerId, o: &ActionOption, mut cost: ManaCost) -> ManaCost {
-    let Some(s) = o.source.filter(|_| o.kind == ActionKind::CastSpell && o.index == 0) else { return cost };
+    let Some(s) = o.source.filter(|_| o.kind == ActionKind::CastSpell) else { return cost };
+    // A change that reads the targets ("costs {3} less if it targets a tapped creature") is read with each
+    // candidate target in turn; the cheapest total is the one a caster can reach (CR 601.2c, 601.2f).
+    let mut best = changed_with(game, me, s, cost, &[]);
+    for t in o.target_candidates.iter().take(32) {
+        let c = changed_with(game, me, s, cost, &[*t]);
+        if total_of(&c) < total_of(&best) {
+            best = c;
+        }
+    }
+    best
+}
+
+fn total_of(c: &ManaCost) -> u32 {
+    c.generic + c.symbols.iter().sum::<u32>()
+}
+
+fn changed_with(game: &Game, me: PlayerId, s: ObjectId, mut cost: ManaCost, targets: &[Target]) -> ManaCost {
     let q: &dyn Query = game;
     let mut deltas = Vec::new();
     for f in game.cards.get(game.state.obj(s).card).own_cost_changes {
-        deltas.push(f(q, s, me, Costed::Spell(s), &[]));
+        deltas.push(f(q, s, me, Costed::Spell(s), targets));
     }
     for &c in game.state.zone(Zone::BATTLEFIELD) {
         for f in game.cards.get(game.state.obj(c).card).cost_changes {
-            deltas.push(f(q, c, me, Costed::Spell(s), &[]));
+            deltas.push(f(q, c, me, Costed::Spell(s), targets));
         }
     }
     for d in deltas {
@@ -178,6 +195,15 @@ fn changed_cost(game: &Game, me: PlayerId, o: &ActionOption, mut cost: ManaCost)
         }
     }
     cost
+}
+
+/// The first step of the rule's whole plan for `owed` (`canon_map::plan_payment`): the rule's own pick unless
+/// it would leave a later symbol short.
+fn first_step(owed: &Owed, srcs: &[PaySource]) -> Pick {
+    match plan_payment(owed, srcs) {
+        Some(steps) => steps.first().map_or(Pick::Done, |&(i, sym)| Pick::Source(i, sym)),
+        None => Pick::Short,
+    }
 }
 
 /// Whether option `o` is a mana ability that makes two or more mana in one activation.
@@ -265,12 +291,43 @@ fn taps_itself(game: &Game, o: &ActionOption) -> bool {
 
 /// The mana cost of the card's one kicker (CR 702.33a), for its kicked cast; `None` for no kicker, a
 /// multikicker, a second kicker or a waterbend kicker (no `FLAG_KICKED` form).
-fn kicker_cost(game: &Game, o: &ActionOption) -> Option<ManaCost> {
-    let k = game.cards.get(game.state.obj(o.source?).card).kicker.as_ref()?;
-    if k.multi || k.extra.is_some() || k.waterbend {
+fn kicker_cost(game: &Game, me: PlayerId, o: &ActionOption) -> Option<ManaCost> {
+    let s = o.source?;
+    let card = game.cards.get(game.state.obj(s).card);
+    // A kicker whose cost is not mana alone ("Kicker—Sacrifice an artifact or creature") is the card's one
+    // optional kicker cost here.
+    let Some(k) = card.kicker.as_ref() else {
+        let oc = card.optional_cost.as_ref().filter(|oc| oc.kicker && !oc.repeatable && !oc.flash)?;
+        return sacrifice_payable(game, me, s, &oc.cost).then_some(oc.cost.mana);
+    };
+    if k.multi || k.waterbend {
         return None;
     }
-    Some(k.cost)
+    match &k.extra {
+        Some(c) if !sacrifice_payable(game, me, s, c) => None,
+        _ => Some(k.cost),
+    }
+}
+
+/// Whether `c`, a kicker's non-mana part, is a sacrifice of permanents the seat can make now: enough permanents
+/// it controls pass the cost's filter (CR 702.33a, 118.3), as gaussian lists the kicked cast (`canon_kick.rs`).
+/// Any other non-mana part is not followed.
+fn sacrifice_payable(game: &Game, me: PlayerId, s: ObjectId, c: &Cost) -> bool {
+    let Some(pc) = c.permanents.as_ref().filter(|_| c.components.is_empty() && !c.tap && !c.sacrifice_self && !c.discard_self) else {
+        return false;
+    };
+    if !matches!(pc.action, PermanentAction::Sacrifice) {
+        return false;
+    }
+    let asker = Asker { source: s, controller: me, instance: None, by: None, spell: true };
+    let q: &dyn Query = game;
+    let n = game
+        .state
+        .zone(Zone::BATTLEFIELD)
+        .iter()
+        .filter(|&&p| game.state.obj(p).controller == me && Some(p) != pc.excluded && (pc.filter)(q, &asker, p))
+        .count();
+    n >= pc.count.max(1) as usize
 }
 
 /// A cast's `x`: the engine's way number, except that a printed way cast from a zone other than the hand
@@ -502,6 +559,14 @@ impl Canon {
                         opts.push(Some(o));
                     }
                 }
+                // A card exiled from the graveyard for delve pays {1} (CR 702.66a).
+                ActionKind::ExileToPay => {
+                    if let Some(c) = o.source {
+                        let source = self.r(Some(c));
+                        srcs.push(PaySource { source, produces: COLORLESS, opt: true });
+                        opts.push(Some(o));
+                    }
+                }
                 _ => {}
             }
         }
@@ -526,6 +591,15 @@ impl Canon {
             } else if with.improvise && types.has(CardType::Artifact) {
                 let source = self.r(Some(c));
                 out.push(PaySource { source, produces: COLORLESS, opt: false });
+            }
+        }
+        // Delve (CR 702.66a): each card exiled from the graveyard pays {1}.
+        if with.delve {
+            for &c in game.state.zone(Zone::graveyard(me)) {
+                if c != s {
+                    let source = self.r(Some(c));
+                    out.push(PaySource { source, produces: COLORLESS, opt: false });
+                }
             }
         }
         out
@@ -694,7 +768,9 @@ impl Canon {
             // plain `LAND` or `CAST` (`canon.rs`, `CAST`: "a cast permitted from another zone ... is not an
             // alternative cost").
             let elsewhere = o.source.is_some_and(|s| !game.state.zone(Zone::hand(me)).contains(&s) && !game.state.zone(Zone::BATTLEFIELD).contains(&s));
-            if o.paid_by.is_some() || (o.granted_by.is_some() && !elsewhere) {
+            // An ability another object grants a permanent ("enchanted land has ...") is one of the permanent's
+            // own abilities by then (CR 113.10, 613.1f): its ordinal among them is its encoding, as gaussian's.
+            if o.paid_by.is_some() || (o.granted_by.is_some() && !elsewhere && k != act::ACTIVATE) {
                 // F6: a permission or an alternative cost another object gives has no field in the record, so
                 // the option would encode like the card's own cast and two options would read alike.
                 self.sess.exception(ExceptionClass::Unencodable, "option granted or paid by another object");
@@ -720,7 +796,7 @@ impl Canon {
             if k == act::CAST
                 && o.index == 0
                 && o.source.is_some_and(|s| game.state.zone(Zone::hand(me)).contains(&s))
-                && let Some(kc) = kicker_cost(game, o)
+                && let Some(kc) = kicker_cost(game, me, o)
                 && let Some(cost) = cost_of(game, o)
             {
                 let (srcs, _) = self.pool_and_sources(game, me, options);
@@ -789,7 +865,7 @@ impl Canon {
             opts.retain(|_| *it.next().unwrap_or(&true));
         }
         if let Some(Some((ow, _))) = split(game, me, remaining, Some(0), &srcs)
-            && let Pick::Source(i, sym) = next_payment(&ow, &srcs, &vec![false; srcs.len()])
+            && let Pick::Source(i, sym) = first_step(&ow, &srcs)
             && let Some(o) = opts[i]
         {
             return Answer::Act(mana_action(o, sym));
@@ -865,7 +941,7 @@ impl Canon {
         }
         match split(game, me, remaining, Some(0), &srcs) {
             Some(Some((ow, _))) => {
-                let step = next_payment(&ow, &srcs, &vec![false; srcs.len()]);
+                let step = first_step(&ow, &srcs);
                 // The mana is paid and what is left is the life the split locked (CR 119.4): confirm.
                 if step == Pick::Done
                     && let Some(o) = find(options, ActionKind::ConfirmCasting)
@@ -905,12 +981,12 @@ impl Canon {
         // Each source's permanent (an ability or tap of an object on the battlefield); `None` for a pool unit.
         let perm: Vec<Option<ObjectId>> = opts
             .iter()
-            .map(|o| o.filter(|o| matches!(o.kind, ActionKind::ActivateAbility | ActionKind::TapToPay)).and_then(|o| o.source))
+            .map(|o| o.filter(|o| matches!(o.kind, ActionKind::ActivateAbility | ActionKind::TapToPay | ActionKind::ExileToPay)).and_then(|o| o.source))
             .collect();
         let mut perms: Vec<(bool, u16, ObjectId)> = Vec::new();
         for &q in perm.iter().flatten() {
             if !perms.iter().any(|e| e.2 == q) {
-                let creature = game.chars(q).types.has(CardType::Creature);
+                let creature = game.state.zone(Zone::BATTLEFIELD).contains(&q) && game.chars(q).types.has(CardType::Creature);
                 perms.push((creature, self.r(Some(q)), q));
             }
         }

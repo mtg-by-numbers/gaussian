@@ -402,30 +402,72 @@ pub fn next_payment(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Pick {
 /// The whole payment of `owed` by the rule: `(source index, symbol paid)` in order, or `None` when a symbol
 /// finds no unused source. A permanent (a non-pool ref) pays once, however many abilities it lists.
 pub fn plan_payment(owed: &Owed, sources: &[PaySource]) -> Option<Vec<(usize, Option<usize>)>> {
-    let mut owed = *owed;
+    // The rule's own order first; where its lowest-ref pick for one symbol leaves a later symbol short (a
+    // two-colour land spent on the colour a basic also makes), the next source in the same order is tried, so
+    // a cost the sources can pay is always found (CR 601.2g, 106.1) and the rule's plan is kept when it pays.
     let mut used = vec![false; sources.len()];
     let mut steps = Vec::new();
-    loop {
-        match next_payment(&owed, sources, &used) {
-            Pick::Done => return Some(steps),
-            Pick::Short => return None,
-            Pick::Source(i, sym) => {
-                // `None` is the symbol next_payment found first: `{C}` before generic.
-                match sym {
-                    Some(c) => owed.colored[c] -= 1,
-                    None if owed.colorless > 0 => owed.colorless -= 1,
-                    None => owed.generic -= 1,
-                }
-                let r = sources[i].source;
-                for (j, s) in sources.iter().enumerate() {
-                    if j == i || (r != POOL_REF && s.source == r) {
-                        used[j] = true;
-                    }
-                }
-                steps.push((i, sym));
-            }
+    let mut budget = 20_000u32;
+    plan_from(*owed, sources, &mut used, &mut steps, &mut budget).then_some(steps)
+}
+
+fn plan_from(owed: Owed, sources: &[PaySource], used: &mut Vec<bool>, steps: &mut Vec<(usize, Option<usize>)>, budget: &mut u32) -> bool {
+    if *budget == 0 {
+        return false;
+    }
+    *budget -= 1;
+    // The next symbol the rule pays and what a source must make for it.
+    let (sym, want): (Option<usize>, u8) = if let Some(c) = (0..5).find(|&c| owed.colored[c] > 0) {
+        (Some(c), color_bit(c))
+    } else if owed.colorless > 0 {
+        (None, COLORLESS)
+    } else if owed.generic > 0 {
+        (None, 0)
+    } else {
+        return true;
+    };
+    // The rule's own pick first, and with it its symbol (it may pay `{C}` or generic in its own order).
+    let (first, sym) = match next_payment(&owed, sources, used) {
+        Pick::Done => return true,
+        Pick::Short => (None, sym),
+        Pick::Source(i, s) => (Some(i), s),
+    };
+    let want = match sym {
+        Some(c) => color_bit(c),
+        None if owed.colorless > 0 => COLORLESS,
+        None => want,
+    };
+    let mut cands: Vec<usize> =
+        (0..sources.len()).filter(|&i| !used[i] && if want == 0 { sources[i].produces != 0 } else { sources[i].produces & want != 0 }).collect();
+    cands.sort_by_key(|&i| (Some(i) != first, sources[i].source, !sources[i].opt, i));
+    let mut tried: Vec<u16> = Vec::new();
+    for i in cands {
+        // Two units of one permanent's kind are alike: try each permanent once.
+        let r = sources[i].source;
+        if r != POOL_REF && tried.contains(&r) {
+            continue;
+        }
+        tried.push(r);
+        let mut next = owed;
+        match sym {
+            Some(c) => next.colored[c] -= 1,
+            None if owed.colorless > 0 => next.colorless -= 1,
+            None => next.generic -= 1,
+        }
+        let marked: Vec<usize> = (0..sources.len()).filter(|&j| !used[j] && (j == i || (r != POOL_REF && sources[j].source == r))).collect();
+        for &j in &marked {
+            used[j] = true;
+        }
+        steps.push((i, sym));
+        if plan_from(next, sources, used, steps, budget) {
+            return true;
+        }
+        steps.pop();
+        for &j in &marked {
+            used[j] = false;
         }
     }
+    false
 }
 
 /// One hybrid, monocolored hybrid or Phyrexian symbol (CR 107.4e, 107.4f) as gaussian's flex pip
