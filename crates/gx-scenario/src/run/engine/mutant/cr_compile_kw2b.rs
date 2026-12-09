@@ -279,6 +279,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::GraftNoInterveningIf,
         &["702.58a"],
         &["a-real-graft-creature-moves-a-counter-to-an-entering-creature"],
+    ),
+    (
         M::WarpRiderDropped,
         &["702.185", "702.185a"],
         &["a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn"],
