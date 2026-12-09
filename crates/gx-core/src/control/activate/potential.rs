@@ -12,8 +12,11 @@ pub mod proved;
 mod slot;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
-pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
-use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked, source_with_want};
+use slot::{
+    LifeBudget, SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked,
+    source_with_want,
+};
+pub(crate) use slot::{SlotMana, life_cost, slot_mana, unmerge_unit};
 
 pub(crate) use branch::counted_yield;
 use branch::{
@@ -47,7 +50,7 @@ pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u3
 /// the source chose resolves to it, and a source that chose none
 /// ([`unit::NO_TYPE`]) adds no such word at all (CR 106.5).
 #[inline]
-fn yield_chosen(
+pub(super) fn yield_chosen(
     op: gx_prog::op::d02_ir_program_filters::Op,
     consts: &[u32],
     chosen: u8,
@@ -132,19 +135,18 @@ pub(super) fn single_add(ab: &Ability<'_>, chosen: u8) -> SingleAdd {
 }
 
 /// Whether `ab` is counted by the potential: no mana cost and no cost part
-/// past `{T}` but sacrificing its own source (CR 605.3a, 601.2g: the window
-/// activates it and the sacrifice is part of its cost, 602.2b). An
-/// "activate only if ..." leg is a restriction, not a payment, so it does
-/// not make a mana ability non-free (CR 605.1a); `ready` still checks it.
-/// Any other part (a mana cost, life, a chosen sacrifice or discard) makes
-/// a coupled source or needs a choice inside payment, and is left out.
+/// past `{T}` except self-sacrifice, an "activate only if" restriction, or a
+/// fixed life payment (`leg::LIFE`, bounded by the seat's life total; CR
+/// 118.3, 119.4, 601.2g, 605.1a).
 pub(super) fn free(ab: &Ability<'_>) -> bool {
     use gx_prog::spell::leg;
     ab.cost == [0; 8]
-        && ab
-            .costs
-            .iter()
-            .all(|l| matches!(l.kind, leg::SACRIFICE_SELF | leg::REQUIRES_CONTROL))
+        && ab.costs.iter().all(|l| {
+            matches!(
+                l.kind,
+                leg::SACRIFICE_SELF | leg::REQUIRES_CONTROL | leg::LIFE
+            )
+        })
 }
 
 /// Adds every guaranteed constant `ADD_MANA` of `ab` to `cells` (exact sum for
@@ -312,6 +314,7 @@ impl SlotPot {
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.features().flex_mana;
         let note = coupled::begin(cx);
+        let mut budget = LifeBudget::new(0);
         each(cx, seat, true, |cx, slot| {
             if skip == Some(slot) {
                 return Ok(true);
@@ -335,22 +338,23 @@ impl SlotPot {
                         let chosen = chosen_ty(cx, slot);
                         merge_all(cx, &mut self.full.cells, &ab, seat, chosen);
                     } else {
-                        self.add_source(cx, seat, slot, lost)?;
+                        self.add_source(cx, seat, slot, lost, &mut budget)?;
                     }
                     return Ok(true);
                 }
                 coupled::note(cx, slot, saw);
                 return Ok(true);
             }
-            self.add_source(cx, seat, slot, lost)?;
+            self.add_source(cx, seat, slot, lost, &mut budget)?;
             Ok(true)
         })?;
+        self.overflowed |= budget.touched;
         if coupled::end(cx, note) {
             coupled::fill(cx, seat, ([skip, None], lost), &mut self.full)?;
             self.overflowed |= self.full.coupled.len != 0;
         }
         if cx.env.derive.prog.has_mana_trigger() {
-            manatrig::bonus(cx, seat, [skip, None], lost, &mut self.full.cells)?;
+            manatrig::bonus(cx, seat, [skip, None], lost, 0, &mut self.full.cells)?;
         }
         Ok(())
     }
@@ -361,9 +365,10 @@ impl SlotPot {
         seat: u8,
         slot: u16,
         lost: Option<&super::bar::Lost>,
+        budget: &mut LifeBudget,
     ) -> Result<(), StepError> {
         let before_approx = cx.env.mana_approx;
-        let kind = source_tracked(cx, seat, slot, lost, &mut self.full)?;
+        let kind = source_tracked(cx, seat, slot, lost, budget, &mut self.full)?;
         if cx.env.mana_approx > before_approx {
             self.overflowed = true;
         }
@@ -635,7 +640,25 @@ pub(crate) fn try_potential_into_without<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    without: (S, Option<&super::bar::Lost>),
+    s: &mut Supply,
+) -> Result<(), StepError> {
+    try_potential_into_without_life(cx, seat, without, 0, s)
+}
+
+/// [`try_potential_into_without`] with `extra_life` already committed (CR 119.4).
+#[inline]
+pub(crate) fn try_potential_into_without_life<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    S: SkipSlots,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     (skip, lost): (S, Option<&super::bar::Lost>),
+    extra_life: u32,
     s: &mut Supply,
 ) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);
@@ -643,18 +666,14 @@ pub(crate) fn try_potential_into_without<
     s.multi.len = 0;
     s.coupled.len = 0;
     let note = coupled::begin(cx);
+    let mut budget = LifeBudget::new(extra_life);
     if !cx.env.derive.prog.features().flex_mana {
-        // `try_ready` refuses a slot `seat` does not control on the
-        // battlefield, so only the mana sources are asked for their
-        // abilities, in slot order.
         let mut memo = super::plain::Memo::new();
-        // The masked walk hands each source its `mana_mask` and skips one with none.
         walk(cx, seat, true, true, |cx, slot, mut want| {
             if skip.skipped(slot) {
                 return Ok(true);
             }
             let (prog, mut saw) = (cx.env.derive.prog, false);
-            // `ability_of` is `face_of` then `ability_at`; the face is read once.
             let at = super::plain::face_of(cx.g, &*cx.d, prog, slot);
             let (card, face) = at.unwrap_or((0, u8::MAX));
             while want != 0 {
@@ -681,7 +700,7 @@ pub(crate) fn try_potential_into_without<
                         } else {
                             // A sacrifice/restriction leg on this source: the flag may
                             // not count it, so read all alternatives, never just first.
-                            source(cx, seat, slot, lost, s)?;
+                            source(cx, seat, slot, lost, &mut budget, s)?;
                         }
                         return Ok(true);
                     };
@@ -698,7 +717,7 @@ pub(crate) fn try_potential_into_without<
                 if want == 0 || !has_legged_free(cx, slot, want) {
                     mana::merge(&mut s.cells, w);
                 } else {
-                    source(cx, seat, slot, lost, s)?;
+                    source(cx, seat, slot, lost, &mut budget, s)?;
                 }
                 return Ok(true);
             }
@@ -709,7 +728,7 @@ pub(crate) fn try_potential_into_without<
         let mut memo = super::plain::Memo::new();
         walk(cx, seat, true, true, |cx, slot, want| {
             if !skip.skipped(slot) {
-                cells::flex_source(cx, (seat, slot, want), lost, s, &mut memo)?;
+                cells::flex_source(cx, (seat, slot, want), lost, &mut budget, s, &mut memo)?;
             }
             Ok(true)
         })?;
@@ -721,28 +740,7 @@ pub(crate) fn try_potential_into_without<
     // mana" trigger of `seat` hears adds that row's mana again. Gated on the
     // program's flag, so a game with no such card pays one test.
     if cx.env.derive.prog.has_mana_trigger() {
-        manatrig::bonus(cx, seat, skip, lost, &mut s.cells)?;
+        manatrig::bonus(cx, seat, skip, lost, extra_life, &mut s.cells)?;
     }
     Ok(())
-}
-
-/// Whether any remaining ability bit in `want` on `slot` is a free mana
-/// ability carrying a leg (`SACRIFICE_SELF` or `REQUIRES_CONTROL`).
-fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-    mut want: u8,
-) -> bool {
-    let prog = cx.env.derive.prog;
-    while want != 0 {
-        let i = want.trailing_zeros() as u8;
-        want &= want - 1;
-        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
-            break;
-        };
-        if ab.mana && free(&ab) && !ab.costs.is_empty() {
-            return true;
-        }
-    }
-    false
 }

@@ -51,6 +51,9 @@ const LONE: u16 = 4;
 const PRISM: u16 = 5;
 const RAIDER: u16 = 6;
 const TOLL: u16 = 7;
+const CANOPY: u16 = 8; // `{T}, Pay 1 life: Add {W} or {G}`
+const FILTER: u16 = 9; // `{1}, {T}: Add {U}{B}`
+const PRISM_COST: u16 = 10; // `{1}: Add one mana of any colour`
 
 const SPELL_ROUTINE: u16 = 50;
 const ROUTINES: u16 = 100;
@@ -70,6 +73,12 @@ const COLOURS: [[u32; 1]; 5] = [
     [colour(3)],
     [colour(4)],
 ];
+const U_AND_B: [u32; 2] = [colour(1), colour(2)];
+const PAY_1_LIFE: [Leg; 1] = [Leg {
+    kind: leg::LIFE,
+    n: 1,
+    filter: Filter::ANY,
+}];
 
 /// "Activate only if you control a permanent": always true of its own source.
 const HOLDS: [Leg; 1] = [Leg {
@@ -106,6 +115,7 @@ const TOLL_2: [Check; 1] = [Check {
 struct Book {
     ret: [Op; 2],
     add: [Op; 3],
+    add2: [Op; 4],
     cost: Pips,
     flex: bool,
 }
@@ -116,9 +126,16 @@ impl Book {
         assemble("RET", &mut ret).unwrap();
         let mut add = [Op::ZERO; 3];
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
+        let mut add2 = [Op::ZERO; 4];
+        assemble(
+            "ADD_MANA ctx.controller, k0\nADD_MANA ctx.controller, k1\nRET",
+            &mut add2,
+        )
+        .unwrap();
         Self {
             ret,
             add,
+            add2,
             cost,
             flex,
         }
@@ -161,6 +178,24 @@ impl Book {
             (TWIN, 1) => Some(self.mana(r, &TWO_G, &HOLDS)),
             (LONE, 1) => Some(self.mana(r, &TWO_G, &FAILS)),
             (PRISM, 0..=4) => Some(self.mana(r, COLOURS.get(usize::from(i))?, &[])),
+            (CANOPY, 0 | 1) => {
+                Some(self.mana(r, &COLOURS[if i == 0 { 0 } else { 4 }], &PAY_1_LIFE))
+            }
+            (FILTER, 0) => Some(Ability {
+                cost: pips(1, 0, 0),
+                effect: Spell {
+                    ops: &self.add2,
+                    consts: &U_AND_B,
+                    routine: r,
+                    ..Spell::EMPTY
+                },
+                ..self.mana(r, &U_AND_B, &[])
+            }),
+            (PRISM_COST, 0..=4) => Some(Ability {
+                cost: pips(1, 0, 0),
+                tap: false,
+                ..self.mana(r, COLOURS.get(usize::from(i))?, &[])
+            }),
             _ => None,
         }
     }
@@ -169,8 +204,8 @@ impl Book {
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let types = match card {
-            GROVE => ty::LAND,
-            TWIN | LONE | PRISM => ty::ARTIFACT,
+            GROVE | CANOPY | FILTER => ty::LAND,
+            TWIN | LONE | PRISM | PRISM_COST => ty::ARTIFACT,
             RAIDER => ty::CREATURE,
             TOLL => ty::ENCHANTMENT,
             _ => return Face::default(),
@@ -605,4 +640,91 @@ fn the_attack_cost_window_omits_the_dead_end_ability() {
     );
     assert!(w.tapped(twin));
     assert!(w.tapped(raider), "the attacker is declared and tapped");
+}
+
+fn cast_listed(cost: Pips, flex: bool, life: Option<i32>, cards: &[u16]) -> bool {
+    let mut w = W::new(cost, flex);
+    let a = w.active();
+    for &c in cards {
+        w.create(c, a);
+    }
+    let d = w.priority();
+    if let Some(lp) = life {
+        w.g.seats[usize::from(a)].life = lp;
+    }
+    w.with(|cx| {
+        let (mut buf, f) = ([0u32; 32], cx.frame(d.frame).unwrap());
+        let mut sink = Sink::all(&mut buf);
+        gx_core::legal::enumerate(cx, f, d.kind, &mut sink);
+        let n = sink.count() as usize;
+        buf[..n].iter().any(|&c| class_of(c) == class::CAST)
+    })
+}
+
+/// CR 118.3, 119.4, 601.2g, 605.1a: basic + life land lists `{1}{W}` with life,
+/// omits it at 0 life, and at 1 life counts only one of two such lands.
+#[test]
+fn a_life_charging_two_colour_land_pays_a_two_mana_spell() {
+    let c = [1, 0, 0, 0, 0, 0, 0, 1];
+    for flex in [false, true] {
+        assert!(cast_listed(c, flex, None, &[GROVE, CANOPY]), "flex={flex}");
+    }
+    assert!(!cast_listed(c, true, Some(0), &[GROVE, CANOPY]), "0 life");
+    assert!(!cast_listed(c, true, Some(1), &[CANOPY, CANOPY]), "1 life");
+}
+
+/// CR 601.2g, 605.1a: two basics + `{1}, {T}: Add {U}{B}` lists `{B}` and `{2}{B}`, not `{3}{B}`.
+#[test]
+fn a_filter_land_adds_its_net_mana() {
+    let board = [GROVE, GROVE, FILTER];
+    for (c, want, label) in [
+        ([0, 0, 1, 0, 0, 0, 0, 0], true, "{B}"),
+        ([0, 0, 1, 0, 0, 0, 0, 2], true, "{2}{B}"),
+        ([0, 0, 1, 0, 0, 0, 0, 3], false, "{3}{B}"),
+    ] {
+        for flex in [false, true] {
+            assert_eq!(cast_listed(c, flex, None, &board), want, "{flex} {label}");
+        }
+    }
+}
+
+/// CR 601.2g, 605.1a: net-zero `{1}: Add one mana of any colour` + 1 basic cannot pay `{2}`.
+#[test]
+fn a_mana_ability_with_no_net_gain_adds_nothing() {
+    assert!(!cast_listed(
+        pips(2, 0, 0),
+        true,
+        None,
+        &[GROVE, PRISM_COST]
+    ));
+}
+
+/// Payment agrees with the listing for life lands and filter lands (no dead end or rollback).
+#[test]
+fn the_window_agrees_with_the_new_listing() {
+    let mut w = W::new([1, 0, 0, 0, 0, 0, 0, 1], true);
+    let a = w.active();
+    let (g, c) = (w.create(GROVE, a), w.create(CANOPY, a));
+    let win = w.cast_window();
+    assert_eq!(w.codes(&win), [mana(g, 0), mana(c, 0)]);
+    let win = w.pick(&win, mana(c, 0));
+    let p = w.pick(&win, mana(g, 0));
+    assert_eq!(
+        (p.kind, w.stack_len(), w.g.seats[a as usize].life),
+        (DecisionKind::Priority, 1, 19)
+    );
+
+    let mut w = W::new([0, 0, 1, 0, 0, 0, 0, 2], true);
+    let a = w.active();
+    let (g1, g2, flt) = (w.create(GROVE, a), w.create(GROVE, a), w.create(FILTER, a));
+    let mut win = w.cast_window();
+    for (want, pick) in [
+        (&[mana(g1, 0), mana(g2, 0)][..], mana(g1, 0)),
+        (&[mana(g2, 0), mana(flt, 0)][..], mana(flt, 0)),
+        (&[mana(g2, 0)][..], mana(g2, 0)),
+    ] {
+        assert_eq!(w.codes(&win), want);
+        win = w.pick(&win, pick);
+    }
+    assert_eq!((win.kind, w.stack_len()), (DecisionKind::Priority, 1));
 }

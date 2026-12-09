@@ -8,7 +8,8 @@
 //! mana cost from mana the other sources make. Such a source is not a unit
 //! of the supply but a conversion: some of the other units go into its cost
 //! and its yield comes out. [`Coupled`] holds those sources (a `{T}` ability
-//! with one constant `ADD_MANA` word and no cost part past mana and `{T}`),
+//! with up to [`COUPLED_WORDS`] constant `ADD_MANA` words and no cost part
+//! past mana and `{T}`),
 //! and [`pays`] decides a cost the plain supply cannot pay by trying each
 //! number of activations of each, and each way to pay their costs from the
 //! supply's cells and flexible units, then the exact matching on what is
@@ -26,19 +27,23 @@ use super::{FLEX, GROUPS, Supply, TYPE_BITS, accepts, pays_base, pip_of, type_ma
 /// Distinct coupled sources a supply holds (identical ones are counted).
 pub const COUPLED: usize = 4;
 
+/// Distinct constant `ADD_MANA` words one coupled entry holds (two covers
+/// two-colour filter lands `{1}, {T}: Add {A}{B}`).
+pub const COUPLED_WORDS: usize = 2;
+
 /// Search steps [`pays`] takes before it answers false.
 const BUDGET: u32 = 512;
 
-/// The coupled sources of a supply: per entry its mana cost, the one word it
-/// adds, and how many identical sources there are.
+/// The coupled sources of a supply: per entry its mana cost, the words it
+/// adds (sorted, zeros last), and how many identical sources there are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Coupled {
     /// Entries held.
     pub len: u8,
     /// Each entry's mana cost.
     pub cost: [Pips; COUPLED],
-    /// Each entry's yield, one mana word.
-    pub word: [u32; COUPLED],
+    /// Each entry's yield, up to [`COUPLED_WORDS`] mana words.
+    pub words: [[u32; COUPLED_WORDS]; COUPLED],
     /// Identical sources in each entry.
     pub count: [u8; COUPLED],
 }
@@ -50,17 +55,35 @@ impl Coupled {
         Self {
             len: 0,
             cost: [[0; 8]; COUPLED],
-            word: [0; COUPLED],
+            words: [[0; COUPLED_WORDS]; COUPLED],
             count: [0; COUPLED],
         }
     }
 
-    /// Adds one source that pays `cost` to add `word`: merged into an equal
-    /// entry, else a new one; `false`, nothing added, when there is no room.
+    /// Adds one source that pays `cost` to add one `word`.
     pub fn push(&mut self, cost: Pips, word: u32) -> bool {
+        self.push_words(cost, [word, 0])
+    }
+
+    /// Adds one source that pays `cost` to add `words` (up to [`COUPLED_WORDS`]);
+    /// merges into an equal entry, else appends; `false` when full.
+    pub fn push_words(&mut self, cost: Pips, mut words: [u32; COUPLED_WORDS]) -> bool {
+        let [a, b] = words;
+        if a == 0 {
+            words = [b, 0];
+        } else if b != 0 {
+            let (k0, k1) = (mana::key_of(a), mana::key_of(b));
+            if k0 == k1
+                && let Some(sum) = (((a >> 16) & 0xff) as u8).checked_add(((b >> 16) & 0xff) as u8)
+            {
+                words = [mana::word(k0, sum), 0];
+            } else if a > b {
+                words = [b, a];
+            }
+        }
         let n = usize::from(self.len).min(COUPLED);
         for i in 0..n {
-            if self.cost.get(i) == Some(&cost) && self.word.get(i) == Some(&word) {
+            if self.cost.get(i) == Some(&cost) && self.words.get(i) == Some(&words) {
                 return match self.count.get_mut(i) {
                     Some(c) if *c < u8::MAX => {
                         *c += 1;
@@ -72,11 +95,11 @@ impl Coupled {
         }
         match (
             self.cost.get_mut(n),
-            self.word.get_mut(n),
+            self.words.get_mut(n),
             self.count.get_mut(n),
         ) {
             (Some(c), Some(w), Some(k)) => {
-                (*c, *w, *k) = (cost, word, 1);
+                (*c, *w, *k) = (cost, words, 1);
                 self.len += 1;
                 true
             }
@@ -89,9 +112,9 @@ impl Coupled {
     pub(crate) fn units_upper(&self) -> u32 {
         let n = usize::from(self.len).min(COUPLED);
         let mut out = 0u32;
-        for ((c, &w), &k) in self.cost.iter().zip(&self.word).zip(&self.count).take(n) {
+        for ((c, ws), &k) in self.cost.iter().zip(&self.words).zip(&self.count).take(n) {
             let paid: u32 = c.iter().map(|&p| u32::from(p)).sum();
-            let added = (w >> 16) & 0xff;
+            let added: u32 = ws.iter().map(|&w| (w >> 16) & 0xff).sum();
             out = out.saturating_add(added.saturating_sub(paid).saturating_mul(u32::from(k)));
         }
         out
@@ -151,10 +174,14 @@ impl Search<'_> {
             return pays_base(&t, self.pips, self.admit);
         }
         if left > 0
-            && let (Some(&cost), Some(&w)) = (self.c.cost.get(i), self.c.word.get(i))
+            && let (Some(&cost), Some(&ws)) = (self.c.cost.get(i), self.c.words.get(i))
         {
             let mut y = *yields;
-            super::merge(&mut y, w);
+            for w in ws {
+                if mana::count(w) > 0 {
+                    super::merge(&mut y, w);
+                }
+            }
             if self.cost(i, left - 1, sup, cost, 0, &y) {
                 return true;
             }
@@ -282,5 +309,27 @@ mod tests {
             !super::super::pays(&s, &pips(0, 2), 0),
             "{{C}} pays no {{U}}"
         );
+    }
+
+    /// CR 601.2g, 605.1a: `{1}, {T}: Add {U}{B}` beside two `{G}` pays `{U}`,
+    /// `{2}{U}`, and `{1}{U}{B}`, not `{3}{U}`; beside one `{G}` it never pays `{G}{U}`.
+    #[test]
+    fn a_two_word_filter_land_pays_exact_costs() {
+        let mut one: Pips = [0; 8];
+        one[gx_prog::spell::GENERIC] = 1;
+        let ub = [mana::word(key(U), 1), mana::word(key(2), 1)];
+        let mk = |g: u8| {
+            let mut s = Supply::of([0; mana::CELLS]);
+            super::super::merge(&mut s.cells, mana::word(key(4), g));
+            assert!(s.coupled.push_words(one, ub));
+            s
+        };
+        let two_g = mk(2);
+        assert_eq!(two_g.units(), 3);
+        assert!(super::super::pays(&two_g, &pips(1, 0), 0));
+        assert!(super::super::pays(&two_g, &pips(1, 2), 0));
+        assert!(!super::super::pays(&two_g, &pips(1, 3), 0));
+        assert!(super::super::pays(&two_g, &[0, 1, 1, 0, 0, 0, 0, 1], 0));
+        assert!(!super::super::pays(&mk(1), &[0, 1, 0, 0, 1, 0, 0, 0], 0));
     }
 }

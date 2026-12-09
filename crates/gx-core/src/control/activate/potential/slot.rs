@@ -18,6 +18,76 @@ use crate::control::activate::bar::{self, Lost};
 use crate::control::activate::{costs, plain, try_ready};
 use crate::mana::{self, ALTS, Supply};
 
+/// Total life cost of `ab`'s fixed `leg::LIFE` legs (0 when none).
+#[inline]
+pub(crate) fn life_cost(ab: &Ability<'_>) -> u32 {
+    ab.costs
+        .iter()
+        .filter(|l| l.kind == gx_prog::spell::leg::LIFE)
+        .fold(0u32, |acc, l| acc.saturating_add(u32::from(l.n)))
+}
+
+/// Remaining life a walk may commit to `leg::LIFE` mana abilities (CR 119.4,
+/// 118.3, 119.8), initialized lazily on the first life-cost ability seen.
+#[derive(Clone, Copy)]
+pub(super) struct LifeBudget {
+    spent: u32,
+    init: Option<(u32, u32)>,
+    pub(super) touched: bool,
+}
+
+impl LifeBudget {
+    #[inline]
+    pub(super) const fn new(spent: u32) -> Self {
+        Self {
+            spent,
+            init: None,
+            touched: false,
+        }
+    }
+
+    #[inline]
+    pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        cost: u32,
+    ) -> bool {
+        if cost == 0 {
+            return true;
+        }
+        self.touched = true;
+        let (initial, rem) = *self.init.get_or_insert_with(|| {
+            let have =
+                cx.g.regions()
+                    .seats
+                    .get(seat as usize)
+                    .map_or(0, |s| s.life);
+            let r = u32::try_from(have).unwrap_or(0).saturating_sub(self.spent);
+            let a = if r > 0 && !crate::control::pay::can_pay_life(cx, seat, 1) {
+                0
+            } else {
+                r
+            };
+            (a, a)
+        });
+        if cost <= rem {
+            return true;
+        }
+        if cost <= initial {
+            cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+        }
+        false
+    }
+
+    #[inline]
+    pub(super) fn charge(&mut self, cost: u32) {
+        if let Some((_, rem)) = self.init.as_mut().filter(|_| cost > 0) {
+            *rem = rem.saturating_sub(cost);
+        }
+    }
+}
+
 /// The card and face whose abilities the permanent in `slot` has (as
 /// `activate::ability_of` reads them), read once per source.
 fn face_of<G: GameStore, D: Buffer + ?Sized>(
@@ -48,9 +118,10 @@ pub(super) fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     seat: u8,
     slot: u16,
     lost: Option<&Lost>,
+    budget: &mut LifeBudget,
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    let _ = source_tracked_with_want(cx, seat, slot, None, lost, s)?;
+    let _ = source_tracked_with_want(cx, seat, slot, None, lost, budget, s)?;
     Ok(())
 }
 
@@ -61,9 +132,10 @@ pub(super) fn source_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     slot: u16,
     want: u8,
     lost: Option<&Lost>,
+    budget: &mut LifeBudget,
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    let _ = source_tracked_with_want(cx, seat, slot, Some(want), lost, s)?;
+    let _ = source_tracked_with_want(cx, seat, slot, Some(want), lost, budget, s)?;
     Ok(())
 }
 
@@ -86,11 +158,13 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     slot: u16,
     want: Option<u8>,
     lost: Option<&Lost>,
+    budget: &mut LifeBudget,
 ) -> Result<Option<Scanned<'e>>, StepError> {
     let prog = cx.env.derive.prog;
     // A face-down permanent has no face, only granted abilities (CR 708.2a).
     let at = face_of(cx.g, &*cx.d, prog, slot);
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
+    let mut max_life = 0u32;
     // CR 607.2, 106.1: lazily read the colour the source chose at most once.
     let mut chosen: Option<u8> = None;
     let mut want = match want {
@@ -111,13 +185,15 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         if !ab.mana || lost_ab(lost, slot, &ab) || !super::coupled::free_or_mark(&ab, &mut saw) {
             continue;
         }
+        let life = life_cost(&ab);
         let k = usize::from(ab.tap);
         // The cache holds the answer for an instant-speed, targetless
         // ability only; any other ability neither reads nor writes it.
-        // An identity ability's answer is its own (CR 903.4), and a
-        // restriction reads the board, so it is asked on its own too
-        // (CR 602.5: a restricted mana ability is still a mana ability).
-        let plain = ab.effect.targets.is_empty()
+        // An identity ability's answer is its own (CR 903.4), a life cost
+        // reads life/replacements (CR 119.4, 119.8), and a restriction reads
+        // the board, so each is asked on its own too (CR 602.5).
+        let plain = life == 0
+            && ab.effect.targets.is_empty()
             && ab.effect.timing == gx_prog::spell::Timing::Instant
             && ab.identity == 0
             && !ab.costs.iter().any(|l| {
@@ -136,9 +212,10 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 r
             }
         };
-        if !r {
+        if !r || !budget.fits(cx, seat, life) {
             continue;
         }
+        max_life = max_life.max(life);
         n += 1;
         // A source's units are read only once it has a second ability, so
         // a one-ability source costs what it did before (no decode).
@@ -157,6 +234,9 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 alt.note(cx, seat, &ab, ch);
             }
         }
+    }
+    if first.is_some() {
+        budget.charge(max_life);
     }
     super::coupled::note(cx, slot, first.is_none() && saw);
     Ok(first.map(|f| (f, first_idx, n, alt, chosen)))
@@ -189,7 +269,8 @@ pub(super) fn flex_unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     slot: u16,
     lost: Option<&Lost>,
 ) -> Result<Option<(u16, u8)>, StepError> {
-    let Some((_, _, n, alt, _)) = scan_source(cx, seat, slot, None, lost)? else {
+    let mut budget = LifeBudget::new(0);
+    let Some((_, _, n, alt, _)) = scan_source(cx, seat, slot, None, lost, &mut budget)? else {
         return Ok(None);
     };
     let mut bk = [(0u16, 0u8); unit::TYPES];
@@ -205,9 +286,10 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     seat: u8,
     slot: u16,
     lost: Option<&Lost>,
+    budget: &mut LifeBudget,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
-    source_tracked_with_want(cx, seat, slot, None, lost, s)
+    source_tracked_with_want(cx, seat, slot, None, lost, budget, s)
 }
 
 fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -216,9 +298,11 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     slot: u16,
     want: Option<u8>,
     lost: Option<&Lost>,
+    budget: &mut LifeBudget,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
-    let Some((ab, first_idx, n, alt, chosen)) = scan_source(cx, seat, slot, want, lost)? else {
+    let Some((ab, first_idx, n, alt, chosen)) = scan_source(cx, seat, slot, want, lost, budget)?
+    else {
         return Ok(SourceKind::None);
     };
     if n >= 2 {
@@ -352,7 +436,9 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if want == 0 {
         return Ok(SlotMana::None);
     }
-    let Some((ab, _, n, alt, _)) = scan_source(cx, seat, slot, Some(want), None)? else {
+    let mut budget = LifeBudget::new(0);
+    let Some((ab, _, n, alt, _)) = scan_source(cx, seat, slot, Some(want), None, &mut budget)?
+    else {
         return Ok(SlotMana::None);
     };
     if n >= 2 {
@@ -432,4 +518,25 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// Subtracts one unit of `key` from `cells`, returning `false` if absent.
 pub(crate) fn unmerge_unit(cells: &mut [u32; unit::CELLS], key: u16) -> bool {
     unmerge_units(cells, key, 1)
+}
+
+/// Whether any remaining ability bit in `want` on `slot` is a free mana
+/// ability carrying a leg (`SACRIFICE_SELF`, `REQUIRES_CONTROL`, or `LIFE`).
+pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    mut want: u8,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some(ab) = super::ability_of(cx.g, &*cx.d, prog, slot, i) else {
+            break;
+        };
+        if ab.mana && super::free(&ab) && !ab.costs.is_empty() {
+            return true;
+        }
+    }
+    false
 }

@@ -14,7 +14,7 @@ use gx_core::control::{
 use gx_core::legal::{self, class, code};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
-use gx_prog::spell::{Ability, Leg, On, Pips, Spell, Timing, Trigger, leg};
+use gx_prog::spell::{Ability, Leg, On, Pips, Spell, Timing, Trigger};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
@@ -53,10 +53,10 @@ const RT_GROVE_R: u16 = 201;
 const RT_PEAK_R: u16 = 202;
 const RT_MIRE_G: u16 = 203;
 const RT_MIRE_R: u16 = 204;
-/// "Pay 1 life" (CR 119.4).
+/// "Pay half your life" (CR 119.4).
 const LIFE: [Leg; 1] = [Leg {
-    kind: leg::LIFE,
-    n: 1,
+    kind: gx_prog::spell_legs::LIFE_HALF,
+    n: 0,
     filter: gx_prog::filter::Filter::ANY,
 }];
 const RT_COLOSSUS: u16 = 210;

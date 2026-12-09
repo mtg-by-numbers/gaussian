@@ -73,8 +73,8 @@ const SELF_AND_LIFE: [Leg; 2] = [
         filter: Filter::ANY,
     },
     Leg {
-        kind: leg::LIFE,
-        n: 1,
+        kind: gx_prog::spell_legs::LIFE_HALF,
+        n: 0,
         filter: Filter::ANY,
     },
 ];

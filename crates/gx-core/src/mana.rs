@@ -17,7 +17,7 @@ use crate::control::{Ctx, GameStore, StepError};
 
 pub mod coupled;
 pub mod multi;
-pub use coupled::{COUPLED, Coupled};
+pub use coupled::{COUPLED, COUPLED_WORDS, Coupled};
 pub use multi::{ALTS, MULTI, Multi};
 pub mod rider;
 pub(crate) mod spent;

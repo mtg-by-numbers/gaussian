@@ -10,7 +10,7 @@ seats 4
 format duel
 tag combat mana multiplayer
 def "White Toll Boar" creature 3/3 attack-cost "{W}" self
-def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost pay life 1
+def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost pay life half
 
 [setup]
 card p1 battlefield "White Toll Boar" as @boar

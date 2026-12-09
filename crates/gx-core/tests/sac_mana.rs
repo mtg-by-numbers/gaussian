@@ -130,9 +130,20 @@ impl Book {
             }
             MOUNTAIN if i == 0 => self.mana(ROUTINES + 8 * MOUNTAIN, 3, &[]),
             PAIR if i == 0 => self.mana(ROUTINES + 8 * PAIR, 4, &OTHER),
-            // "{T}: add {G}" and "{T}, pay 1 life: add {R}".
+            // "{T}: add {G}" and "{T}, pay half your life: add {R}".
             MULTI if i == 0 => self.mana(ROUTINES + 8 * MULTI, 4, &[]),
-            MULTI if i == 1 => self.mana(ROUTINES + 8 * MULTI + 1, 3, &LIFE),
+            MULTI if i == 1 => self.mana(
+                ROUTINES + 8 * MULTI + 1,
+                3,
+                &[Leg {
+                    kind: gx_prog::spell_legs::LIFE_HALF,
+                    n: 0,
+                    filter: Filter::ANY,
+                }],
+            ),
+            // "{T}, pay 1 life: add {W}" or "{R}" (Card 11).
+            11 if i == 0 => self.mana(ROUTINES + 8 * 11, 0, &LIFE),
+            11 if i == 1 => self.mana(ROUTINES + 8 * 11 + 1, 3, &LIFE),
             // "Sacrifice this: add {W}" and "{1}, sacrifice this: draw".
             SELFSAC if i == 0 => self.mana(ROUTINES + 8 * SELFSAC, 0, &SELF).map(|mut a| {
                 a.tap = false;
@@ -667,6 +678,24 @@ fn autopay_uses_the_gem_after_the_mountain_falls_short() {
     assert!(w.tapped(mountain));
     assert!(w.in_graveyard(gem), "602.2b");
     assert_eq!(w.stack_len(), 1);
+}
+
+/// CR 118.3, 119.4, 601.2g: autopay uses free lands first, then fixed-life
+/// mana abilities before sacrificing a permanent.
+#[test]
+fn autopay_uses_life_land_after_free_lands_and_before_sacrifice() {
+    for (pips, want_life_tap, want_life) in [(red(1, 0), false, 20), (red(1, 1), true, 19)] {
+        let mut w = World::with_autopay(&[MOUNTAIN, 11, GEM], true, pips, true);
+        let d = w.priority();
+        let (mtn, life_land, gem) = (at(d.seat, 0), at(d.seat, 1), at(d.seat, 2));
+        let cast = w.find(&d, class::CAST).expect("listed");
+        assert_eq!(decision(w.apply(&d, cast)).kind, DecisionKind::Priority);
+        assert!(w.tapped(mtn) && w.tapped(life_land) == want_life_tap && !w.in_graveyard(gem));
+        assert_eq!(
+            (w.g.seats[usize::from(d.seat)].life, w.stack_len()),
+            (want_life, 1)
+        );
+    }
 }
 
 #[path = "sac_mana/sacrificing_source.rs"]

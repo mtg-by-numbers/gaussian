@@ -16,7 +16,7 @@ pub use gx_core::legal::{class, code};
 use gx_prog::combat::{Check, Kind, Scope, flags};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, mana_bit};
 pub use gx_state::event::{Event, EventKind, mana as emana};
 pub use gx_state::journal::{Full, FullLog, Journal, Undo};
 use gx_state::rng::Xoshiro256;
@@ -84,10 +84,10 @@ const MANA_ROUTINES: u16 = 200;
 const GREEN: [u32; 1] = [emana::word(emana::key(0, 4, emana::GENERIC), 1)];
 const WHITE: [u32; 1] = [emana::word(emana::key(0, 0, emana::GENERIC), 1)];
 const RED: [u32; 1] = [emana::word(emana::key(0, 3, emana::GENERIC), 1)];
-/// "Pay 1 life" (CR 119.4).
+/// "Pay half your life" (CR 119.4).
 const LIFE_1: [Leg; 1] = [Leg {
-    kind: leg::LIFE,
-    n: 1,
+    kind: gx_prog::spell_legs::LIFE_HALF,
+    n: 0,
     filter: gx_prog::filter::Filter::ANY,
 }];
 

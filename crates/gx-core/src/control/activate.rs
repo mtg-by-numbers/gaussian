@@ -87,7 +87,8 @@ pub(crate) use listing::{try_any_mana_bar, try_list};
 pub use potential::proved::proved_yield;
 pub(crate) use potential::{
     SlotMana, buckets, counted_yield, one_unit, potential_cells_only, slot_mana, try_potential,
-    try_potential_into, try_potential_into_bar, try_potential_into_without, unmerge_unit, yield_of,
+    try_potential_into, try_potential_into_bar, try_potential_into_without,
+    try_potential_into_without_life, unmerge_unit, yield_of,
 };
 pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
@@ -95,7 +96,8 @@ pub use potential::{
 };
 pub use sacrifice::{first_sacrificing, list_paying_for};
 pub(crate) use sacrifice::{
-    try_first_sacrificing, try_list_paying_for, try_list_paying_for_tap_pay, try_lists,
+    try_first_life, try_first_sacrificing, try_list_paying_for, try_list_paying_for_tap_pay,
+    try_lists,
 };
 use walk::walk;
 pub(crate) use walk::{controlled, each, mana_mask, try_controlled};
