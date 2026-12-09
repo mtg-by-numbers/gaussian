@@ -2,7 +2,7 @@
 //! 616.1, 702.12b): removes all damage from the enchanted permanent and
 //! destroys the Aura instead (without tapping or removing from combat),
 //! handles simultaneous destruction of both permanent and Aura, handles an
-//! indestructible Aura, and poses a CR 616.1 choice for two umbra Auras.
+//! indestructible Aura, and poses a CR 616.1 choice against a regeneration shield.
 
 gx_alloc::install!();
 
@@ -11,16 +11,16 @@ use gx_compile::layout::{self, types};
 use gx_compile::replace as c;
 use gx_core::act::{self, Acted};
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Env, StoreRng};
+use gx_core::control::{Ctx, Env, Outcome, StoreRng, replace as rframe, step};
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::card::Card;
 use gx_ir::filter::CardType;
-use gx_state::event::emit::{NO_REGEN, combat_role};
+use gx_state::event::emit::{NO_REGEN, SHIELD_WORDS, combat_role, shield_flag};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
-use gx_state::store::{ObjRef, n4};
+use gx_state::store::{ObjRef, d07_replacement::Shield, n4};
 use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, status};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::chars::kw;
@@ -302,17 +302,47 @@ fn simultaneous_destroy_of_host_and_aura_in_both_orders() {
     }
 }
 
-/// CR 702.89a + CR 616.1: two umbra Auras on one permanent suspend phase 1 so
-/// the enchanted permanent's controller chooses which applies.
+/// CR 616.1: the host's controller picks umbra armor or a regeneration shield.
 #[test]
-fn two_umbra_auras_suspend_for_host_controller_choice() {
-    let mut w = W::new();
-    let bear = w.put_bf(0, BEAR);
-    let a1 = w.put_bf(0, UMBRA);
-    let a2 = w.put_bf(0, UMBRA);
-    w.attach(a1, bear);
-    w.attach(a2, bear);
-
-    let acted = w.act(&[W::destroy_ev(bear, 0, 0)]);
-    assert!(matches!(acted, Acted::Suspended { .. }));
+fn umbra_armor_against_regeneration_shield_both_choices() {
+    let (mut w, mut lg, mut rng) = (W::new(), Log, StoreRng);
+    let (bear, aura) = (w.put_bf(0, BEAR), w.put_bf(1, UMBRA));
+    w.attach(aura, bear);
+    w.mark_damage(bear, 2);
+    let atk = Event::new(K::DeclareAttacker, 0).with_a(bear.to_u32());
+    emit::<Full, Log, St>(&mut w.g, &mut w.d, &mut lg, &atk.with_b(1), &[]).unwrap();
+    let mut sh = Shield::ZERO;
+    (sh.recipient, sh.remaining) = (bear.to_u32(), 1);
+    sh.flags = shield_flag::REGENERATION | shield_flag::ONCE;
+    let mut words = [0u16; SHIELD_WORDS];
+    let add = gx_core::replace::add_event(&*w.g, &sh, &mut words, 0, 0).unwrap();
+    let mut pcx = PullCx::new(&w.prog, &mut *w.x);
+    act::act::<Full, Log, St>(&mut w.g, &mut w.d, &mut lg, &mut pcx, &[add], &[], &words).unwrap();
+    w.act(&[W::destroy_ev(bear, 0, 0)]);
+    let mut env = Env::new(&mut rng, &w.prog, &mut *w.x);
+    let o = step::<Full, Log, St, StoreRng>(&mut w.g, &mut w.d, &mut lg, &mut env).unwrap();
+    assert!(matches!(o, Outcome::Decision(d) if (d.seat, d.answerer) == (0, 0)));
+    let mut got = vec![];
+    for e in 0..64 {
+        let (mut g, mut d) = (Box::new(*w.g), Box::new(*w.d));
+        let a = rframe::answer::<Full, Log, St, StoreRng>(&mut g, &mut d, &mut lg, &mut env, e);
+        let Ok(Acted::Done { .. }) = a else { continue };
+        let free = g.shields_free[usize::from(add.c() as u16 / 32)] & 1 << (add.c() % 32) != 0;
+        let (b, au) = (g.slots[bear.slot as usize], g.slots[aura.slot as usize]);
+        let t = |m| b.status & m != 0;
+        let (gone, tp, at) = (
+            au.zone == zone::graveyard(1),
+            t(status::TAPPED),
+            t(status::ATTACKING),
+        );
+        got.push([gone, tp, at, free, b.damage == 0]);
+    }
+    got.sort();
+    assert_eq!(
+        got,
+        [
+            [false, true, false, true, true],
+            [true, false, true, false, true]
+        ]
+    );
 }
