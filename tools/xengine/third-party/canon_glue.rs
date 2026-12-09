@@ -84,9 +84,62 @@ fn owed(cost: &ManaCost, x: Option<u32>) -> Option<(Owed, Vec<Flex>)> {
 /// The cost split as gaussian splits it (`flex_split`): the mana owed and the life, or `None` when outside the
 /// rule or no split pays from `srcs` and the seat's life.
 fn split(game: &Game, me: PlayerId, cost: &ManaCost, x: Option<u32>, srcs: &[PaySource]) -> Option<Option<(Owed, u32)>> {
-    let (base, flex) = owed(cost, x)?;
+    split_all(game, me, &[cost], x, srcs)
+}
+
+/// `split` of several costs paid together (a cast and its kicker, CR 601.2f).
+fn split_all(game: &Game, me: PlayerId, costs: &[&ManaCost], x: Option<u32>, srcs: &[PaySource]) -> Option<Option<(Owed, u32)>> {
+    let (mut base, mut flex) = (Owed { colored: [0; 5], colorless: 0, generic: 0 }, Vec::new());
+    for (i, cost) in costs.iter().enumerate() {
+        let (o, f) = owed(cost, if i == 0 { x } else { Some(0) })?;
+        for c in 0..5 {
+            base.colored[c] += o.colored[c];
+        }
+        base.colorless += o.colorless;
+        base.generic += o.generic;
+        flex.extend(f);
+    }
     let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
     Some(if flex.is_empty() { plan_payment(&base, srcs).map(|_| (base, 0)) } else { flex_split(&base, &flex, srcs, have) })
+}
+
+/// The land types a "you may reveal a ... card from your hand" entry names (`["Swamp", "Forest"]`), read off
+/// the card's text; `None` for any other text.
+fn reveal_types(text: &str) -> Option<Vec<&str>> {
+    let rest = text.split_once("you may reveal a")?.1;
+    let rest = rest.strip_prefix('n').unwrap_or(rest).trim_start();
+    let (names, tail) = rest.split_once(" card from your hand")?;
+    tail.contains("enters tapped").then(|| names.split(" or ").map(str::trim).collect())
+}
+
+/// Whether mana ability `a` adds more mana than its cost spends.
+fn adds_more_than_it_costs(a: &ActivatedDef) -> bool {
+    let m = &a.cost.mana;
+    let spent = m.generic
+        + m.symbols.iter().sum::<u32>()
+        + m.hybrid.iter().count() as u32
+        + m.twobrid.iter().sum::<u32>()
+        + m.phyrexian.iter().sum::<u32>();
+    let added = a.adds.0.iter().map(|&n| u32::from(n)).sum::<u32>() + u32::from(a.adds_any);
+    spent == 0 || added > spent
+}
+
+/// Whether `o` activates an ability whose cost includes `{T}` of its own permanent.
+fn taps_itself(game: &Game, o: &ActionOption) -> bool {
+    o.kind == ActionKind::ActivateAbility
+        && o.source.and_then(|s| game.chars(s).abilities().nth(o.index as usize)).is_some_and(|ab| {
+            matches!(game.cards.ability(ab), AbilityDef::Activated(a) if a.cost.tap)
+        })
+}
+
+/// The mana cost of the card's one kicker (CR 702.33a), for its kicked cast; `None` for no kicker, a
+/// multikicker, a second kicker or a waterbend kicker (no `FLAG_KICKED` form).
+fn kicker_cost(game: &Game, o: &ActionOption) -> Option<ManaCost> {
+    let k = game.cards.get(game.state.obj(o.source?).card).kicker.as_ref()?;
+    if k.multi || k.extra.is_some() || k.waterbend {
+        return None;
+    }
+    Some(k.cost)
 }
 
 /// A cast's `x`: the engine's way number, except that a printed way cast from a zone other than the hand
@@ -138,6 +191,12 @@ pub struct Canon {
     x_max: Option<u32>,
     /// The source of the unless-pays whose `PAY` was chosen: its re-asks are payment steps, not decisions.
     unless_paying: Option<ObjectId>,
+    /// The kicked cast was chosen: the announce that follows kicks it once (`canon::FLAG_KICKED`).
+    kick_pending: bool,
+    /// A land chose to reveal as it enters: which card it shows is no canonical decision (gaussian shows one).
+    revealing: Option<ObjectId>,
+    /// The ref of the permanent whose chosen ability taps it: no source while that ability is paid.
+    own_tap: Option<u16>,
 }
 
 impl Canon {
@@ -152,7 +211,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_max: None, unless_paying: None }
+        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -248,7 +307,9 @@ impl Canon {
                     }
                 }
                 ActionKind::ActivateAbility => {
-                    if let Some(a) = mana_ability(game, o) {
+                    // A mana ability that costs as much mana as it adds (CR 605.1a: "{1}: add one mana of any
+                    // colour") adds nothing to what can be paid, so it is no source.
+                    if let Some(a) = mana_ability(game, o).filter(|a| adds_more_than_it_costs(a)) {
                         let source = self.r(o.source);
                         srcs.push(PaySource { source, produces: produces(a), opt: true });
                         opts.push(Some(o));
@@ -264,7 +325,12 @@ impl Canon {
     fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
         let Some(cost) = cost_of(game, o) else { return false };
         // A spell with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f).
-        let (srcs, _) = self.pool_and_sources(game, me, options);
+        let (mut srcs, _) = self.pool_and_sources(game, me, options);
+        // An ability whose cost taps its own permanent cannot also tap it for mana (CR 602.2b, 601.2h).
+        if taps_itself(game, o) {
+            let me_ref = self.r(o.source);
+            srcs.retain(|s| s.source != me_ref);
+        }
         let Some(paid) = split(game, me, &cost, Some(0), &srcs) else {
             self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
             return false;
@@ -282,7 +348,11 @@ impl Canon {
     /// cost has no `{X}` or is outside the rule.
     fn max_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Option<u32> {
         let cost = cost_of(game, o).filter(|c| c.x > 0)?;
-        let (srcs, _) = self.pool_and_sources(game, me, options);
+        let (mut srcs, _) = self.pool_and_sources(game, me, options);
+        if taps_itself(game, o) {
+            let me_ref = self.r(o.source);
+            srcs.retain(|s| s.source != me_ref);
+        }
         let mut best = None;
         for x in 0..=MAX_X {
             if split(game, me, &cost, Some(x), &srcs)?.is_none() {
@@ -368,6 +438,8 @@ impl Canon {
     fn priority(&mut self, game: &Game, p: &mut Policy, me: PlayerId, options: &[ActionOption], st: &mut GameStats) -> Answer {
         p.paying = None;
         self.x_max = None;
+        self.kick_pending = false;
+        self.own_tap = None;
         self.follow(game);
         let turn = game.state.turn.number;
         let at = at(game);
@@ -409,6 +481,11 @@ impl Canon {
             if o.source.is_some_and(|s| p.given_up.contains(&(turn, s))) {
                 continue;
             }
+            // This engine lists an ability whose `{T}` its tapped permanent cannot pay (CR 602.2b, 701.26a);
+            // gaussian does not.
+            if taps_itself(game, o) && o.source.is_some_and(|s| game.state.obj(s).tapped) {
+                continue;
+            }
             if k != act::PLAY_LAND && !self.affordable(game, me, options, o) {
                 continue;
             }
@@ -416,9 +493,25 @@ impl Canon {
             let owner = o.source.and_then(|s| owner_of(game, s));
             recs.push(OptRec { kind: k, source, ability, owner, ..OptRec::default() });
             from.push(Some(o));
+            // The kicked cast is its own option where the kicker can be paid too (`canon.rs`, flags bit 4).
+            // Listed for a cast from a hand only, as gaussian lists it (`canon_kick.rs`).
+            if k == act::CAST
+                && o.index == 0
+                && o.source.is_some_and(|s| game.state.zone(Zone::hand(me)).contains(&s))
+                && let Some(kc) = kicker_cost(game, o)
+                && let Some(cost) = cost_of(game, o)
+            {
+                let (srcs, _) = self.pool_and_sources(game, me, options);
+                if matches!(split_all(game, me, &[&cost, &kc], Some(0), &srcs), Some(Some((_, 0)))) {
+                    recs.push(OptRec { kind: k, source, ability, owner, kicked: true, ..OptRec::default() });
+                    from.push(Some(o));
+                }
+            }
         }
         let i = self.sess.decide(me.0, kind::PRIORITY, purpose(act::PASS, 0), &recs, &at).unwrap_or(0);
         let Some(o) = from[i] else { return Answer::Pass };
+        self.kick_pending = recs[i].kicked;
+        self.own_tap = taps_itself(game, o).then(|| self.r(o.source));
         match recs[i].kind {
             act::PLAY_LAND => st.lands += 1,
             act::CAST => {
@@ -431,12 +524,21 @@ impl Canon {
                 p.paying_act = k;
             }
         }
-        self.x_max = if recs[i].kind == act::CAST { self.max_x(game, me, options, o) } else { None };
+        self.x_max = if matches!(recs[i].kind, act::CAST | act::ACTIVATE) { self.max_x(game, me, options, o) } else { None };
         let purpose = self.paying_purpose(game, p);
         Answer::Act(self.filled(game, me, o, purpose, &at))
     }
 
-/// One step of an unless-pays payment the seat chose to make: the engine's `PayCost` once the pool covers the
+/// An entry choice gaussian poses as two `MODE`s (0 yes, 1 no) where this engine asks a "may".
+    fn two_modes(&mut self, game: &Game, me: PlayerId) -> Answer {
+        let recs = [OptRec { mode: 0, ..OptRec::new(act::MODE) }, OptRec { mode: 1, ..OptRec::new(act::MODE) }];
+        match self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)) {
+            Some(0) => Answer::Yes,
+            _ => Answer::No,
+        }
+    }
+
+    /// One step of an unless-pays payment the seat chose to make: the engine's `PayCost` once the pool covers the
     /// cost, else the next source by the canonical rule (grain rule 2); declined when the rule finds none.
     fn unless_pay(&mut self, game: &Game, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> Answer {
         if let Some(o) = find(options, ActionKind::PayCost) {
@@ -468,7 +570,15 @@ impl Canon {
         }
         self.follow(game);
         // An announced `{X}` is already in `generic`; the symbol stays in the engine's remaining cost.
-        let (srcs, opts) = self.pool_and_sources(game, me, options);
+        let (mut srcs, mut opts) = self.pool_and_sources(game, me, options);
+        // The permanent whose ability is being paid taps for its own `{T}`, not for mana (CR 602.2b).
+        if let Some(own) = self.own_tap {
+            let keep: Vec<bool> = srcs.iter().map(|s| s.source != own).collect();
+            let mut it = keep.iter();
+            srcs.retain(|_| *it.next().unwrap_or(&true));
+            let mut it = keep.iter();
+            opts.retain(|_| *it.next().unwrap_or(&true));
+        }
         match split(game, me, remaining, Some(0), &srcs) {
             Some(Some((ow, _))) => {
                 let step = next_payment(&ow, &srcs, &vec![false; srcs.len()]);
@@ -628,6 +738,16 @@ impl Canon {
                 self.unless_paying = None;
                 self.priority(game, p, me, options, st)
             }
+            RequestKind::PayCosts { announcing: true, options, .. } if self.kick_pending => {
+                self.kick_pending = false;
+                match find(options, ActionKind::IncreaseX) {
+                    Some(o) => Answer::Act(Action::of(o)),
+                    None => {
+                        self.sess.exception(ExceptionClass::Error, "kicked cast with no kicker announce");
+                        crate::decide(game, p, request, st)
+                    }
+                }
+            }
             RequestKind::PayCosts { announcing: true, .. } if self.x_max.is_some() => {
                 let purpose = self.paying_purpose(game, p);
                 self.native_unless(game, p, request, st, |c| c.announce_x(game, purpose, me))
@@ -651,13 +771,21 @@ impl Canon {
                     crate::decide(game, p, request, st)
                 }
             },
+            RequestKind::ChooseCards { source, .. } if self.revealing.take() == Some(*source) => crate::decide(game, p, request, st),
             RequestKind::ChooseCards { source, .. } | RequestKind::SearchLibrary { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
                 self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
             }
             RequestKind::DiscardToHandSize { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request)),
-            RequestKind::DistributeCards { cards, destinations, .. } => {
-                self.native_unless(game, p, request, st, |c| c.arrange(game, me, cards, destinations))
+            RequestKind::DistributeCards { cards, destinations, source, .. } => {
+                let purpose = self.asked_purpose(game, p, *source);
+                self.native_unless(game, p, request, st, |c| {
+                    c.arrange(game, me, cards, destinations).or_else(|| c.set_aside(game, me, purpose, cards, destinations))
+                })
+            }
+            RequestKind::ChooseSubtype { choices, .. } => {
+                let names: Vec<String> = choices.iter().map(|t| format!("{t:?}")).collect();
+                self.native_unless(game, p, request, st, |c| c.subtype(game, me, &names).map(|i| Answer::Subtype(choices[i])))
             }
             RequestKind::OrderTriggers { sources, .. } => self.native_unless(game, p, request, st, |c| c.order(game, me, sources)),
             RequestKind::ChooseColors { choices, count: 1, .. } => {
@@ -700,6 +828,33 @@ impl Canon {
             }
             RequestKind::AssignCombatDamage { divisions } => {
                 self.native_unless(game, p, request, st, |c| c.combat_damage(game, me, divisions))
+            }
+            // Fabricate (CR 702.123a: counters or Servos) is gaussian's two-option `MODE` (0 counters, 1 Servos);
+            // this engine asks it as a "may" whose yes is the counters. Another "may put counters" stays YES / NO.
+            RequestKind::May { purpose: Purpose::PutCounters(..), source, .. }
+                if game.cards.get(game.state.obj(*source).card).text.contains("Fabricate") =>
+            {
+                self.two_modes(game, me)
+            }
+            // Unleash (CR 702.98a) is gaussian's entry choice: `MODE` 0 the counter, 1 none.
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "Unleash" => self.two_modes(game, me),
+            // A land that may reveal a card of its types as it enters (CR 614.1c): gaussian's entry choice,
+            // `MODE` 0 reveal, 1 enter tapped, asked only when the hand holds such a card.
+            RequestKind::May { purpose: Purpose::Optional, source, .. }
+                if let Some(types) = reveal_types(game.cards.get(game.state.obj(*source).card).text) =>
+            {
+                let held = game.state.zone(Zone::hand(me)).iter().any(|&c| {
+                    c != *source && {
+                        let sub = format!("{:?}", game.cards.get(game.state.obj(c).card).subtypes);
+                        sub.split(|ch: char| !ch.is_ascii_alphanumeric()).any(|w| types.contains(&w))
+                    }
+                });
+                if !held {
+                    return Answer::No;
+                }
+                let a = self.two_modes(game, me);
+                self.revealing = matches!(a, Answer::Yes).then_some(*source);
+                a
             }
             RequestKind::May { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);

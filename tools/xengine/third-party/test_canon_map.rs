@@ -460,3 +460,27 @@ fn flex_split_takes_each_symbols_first_payable_way() {
     let one = Owed { generic: 1, ..none };
     assert_eq!(flex_split(&one, &[Flex::hybrid(G, U)], &islands[..1], 20), None);
 }
+
+/// A kicked cast is its own option: the plain cast's code with `FLAG_KICKED` (`canon.rs`, flags bit 4).
+#[test]
+fn kicked_cast_record_carries_the_kicked_flag() {
+    let plain = OptRec { kind: act::CAST, source: 0x15, owner: Some(0), ..OptRec::default() };
+    let kicked = OptRec { kicked: true, ..plain };
+    assert_eq!(kicked.encode(), plain.encode() | u64::from(canon::FLAG_KICKED));
+    assert_eq!(OptRec::decode(kicked.encode()), kicked);
+    assert_eq!(OptRec::decode(plain.encode()), plain);
+}
+
+/// The glue's copy of the contract's creature-type list is the golden file's, and a name is found by its
+/// letters and digits.
+#[test]
+fn creature_type_list_matches_the_golden_file() {
+    let golden = include_str!("../parity/golden/creature_types.tsv").trim_end_matches('\n').replace('\t', "|");
+    assert_eq!(CREATURE_TYPES, golden);
+    assert_eq!(creature_type_rank("Advisor"), Some(0));
+    assert_eq!(creature_type_rank("AssemblyWorker"), creature_type_rank("Assembly-Worker"));
+    assert!(creature_type_rank("AssemblyWorker").is_some());
+    assert_eq!(creature_type_rank("TimeLord"), creature_type_rank("Time Lord"));
+    assert_eq!(creature_type_rank("Zubera"), Some(CREATURE_TYPES.split('|').count() as u16 - 1));
+    assert_eq!(creature_type_rank("Nonesuch"), None);
+}

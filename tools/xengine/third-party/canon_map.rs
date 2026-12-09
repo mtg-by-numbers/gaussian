@@ -15,7 +15,7 @@ use std::hash::Hash;
 use std::fmt::Write as _;
 
 use crate::canon::{
-    CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, REF_NONE, ROLLING_INIT, StartGame, act,
+    CanonCtx, CanonFixed, CanonPolicy, CanonRandom, FLAG_KICKED, MAX_SEATS, REF_NONE, ROLLING_INIT, StartGame, act,
     created_ref, dealt_ref, flag_owner, fnv1a64_update, kind, options_hash, owner_flag, pack, rolling,
     unpack,
 };
@@ -186,6 +186,8 @@ pub struct OptRec {
     /// Mode ordinal (`MODE`) or chosen number (`NUMBER`).
     pub mode: u16,
     pub owner: Option<u8>,
+    /// A `CAST` that pays its one kicker (`canon::FLAG_KICKED`).
+    pub kicked: bool,
 }
 
 impl OptRec {
@@ -199,7 +201,8 @@ impl OptRec {
 
     /// The canonical action code.
     pub fn encode(&self) -> u64 {
-        pack(self.kind, self.source, self.target, self.x(), owner_flag(self.owner))
+        let kicked = if self.kicked { FLAG_KICKED } else { 0 };
+        pack(self.kind, self.source, self.target, self.x(), owner_flag(self.owner) | kicked)
     }
 
     /// The record of a canonical action code.
@@ -213,6 +216,7 @@ impl OptRec {
             ability: if counted { 0 } else { u.x },
             mode: if counted { u.x } else { 0 },
             owner: flag_owner(u.flags),
+            kicked: u.flags & FLAG_KICKED != 0,
         }
     }
 }
@@ -481,6 +485,44 @@ pub fn flex_split(base: &Owed, pips: &[Flex], sources: &[PaySource], have: i64) 
         f.apply(way, &mut owed, &mut life);
     }
     Some((owed, life))
+}
+
+/// The contract's creature-type list (`tools/xengine/parity/golden/creature_types.tsv`, `|`-separated here; the
+/// engine-neutral test checks the two agree): a chosen creature type's `MODE` is its place in it.
+pub const CREATURE_TYPES: &str = "Advisor|Aenar|Aetherborn|Alien|Ally|Andorian|Android|Angel|Antelope|Ape|Archer|Archon|Armadillo|Army|\
+    Artificer|Assassin|Assembly-Worker|Astartes|Atog|Aurochs|Avatar|Azra|Badger|Bajoran|Balloon|Barbarian|\
+    Bard|Basilisk|Bat|Bear|Beast|Beaver|Beeble|Beholder|Berserker|Betazoid|Bird|Bison|Blinkmoth|Boar|Bolian|\
+    Borg|Brikar|Bringer|Brushwagg|C'tan|Caitian|Camarid|Camel|Capybara|Cardassian|Caribou|Carrier|Cat|\
+    Centaur|Child|Chimera|Citizen|Cleric|Clown|Cockatrice|Construct|Coward|Coyote|Crab|Crocodile|Custodes|\
+    Cyberman|Cyclops|Dalek|Dauthi|Demigod|Demon|Denobulan|Deserter|Detective|Devil|Dinosaur|Djinn|Doctor|\
+    Dog|Dragon|Drake|Dreadnought|Drix|Drone|Druid|Dryad|Dwarf|Echidna|Edosian|Efreet|Egg|El-Aurian|Elder|\
+    Eldrazi|Elemental|Elephant|Elf|Elk|Employee|Eternal|Excalbian|Eye|Faerie|Ferengi|Ferret|Fish|Flagbearer|\
+    Fox|Fractal|Frog|Fungus|Gamer|Gamma|Gargoyle|Germ|Giant|Giraffe|Gith|Glimmer|Gnoll|Gnome|Goat|Goblin|\
+    God|Golem|Gorgon|Gorn|Graveborn|Gremlin|Griffin|Guest|Hag|Halfling|Hamster|Harpy|Hedgehog|Hellion|Hero|\
+    Hippo|Hippogriff|Hirogen|Homarid|Homunculus|Horror|Horse|Human|Hydra|Hyena|Illusion|Illyrian|Imp|\
+    Incarnation|Inhuman|Inkling|Inquisitor|Insect|Jackal|Jellyfish|Jem'Hadar|Juggernaut|Kangaroo|Kavu|\
+    Kelpien|Kirin|Kithkin|Klingon|Knight|Kobold|Kor|Kraken|Kree|Kwejian|Lamia|Lammasu|Lanthanite|Leech|\
+    Lemur|Leviathan|Lhurgoyf|Licid|Lizard|Llama|Lobster|Manticore|Masticore|Medusan|Melkotian|Mercenary|\
+    Merfolk|Metathran|Minion|Minotaur|Mite|Mole|Monger|Mongoose|Monk|Monkey|Moogle|Moonfolk|Mount|Mouse|\
+    Mutant|Myr|Mystic|Na'kuhl|Nautilus|Necron|Nephilim|Nightmare|Nightstalker|Ninja|Noble|Noggle|Nomad|\
+    Nymph|Ocampa|Octopus|Officer|Ogre|Ooze|Orb|Orc|Orgg|Orion|Otter|Ouphe|Ox|Oyster|Pangolin|Peasant|\
+    Pegasus|Pentavite|Performer|Pest|Phelddagrif|Phoenix|Phyrexian|Pilot|Pincher|Pirate|Plant|Platypus|\
+    Porcupine|Possum|Praetor|Primarch|Prism|Processor|Q|Qu|Rabbit|Raccoon|Ranger|Rat|Rebel|Reflection|Rhino|\
+    Rigger|Robot|Rogue|Romulan|Sable|Salamander|Samurai|Sand|Saproling|Satyr|Scarecrow|Scientist|Scion|\
+    Scorpion|Scout|Sculpture|Seal|Serf|Serpent|Servo|Shade|Shaman|Shapeshifter|Shark|Sheep|Shi'ar|Siren|\
+    Skeleton|Skrull|Skunk|Slith|Sliver|Sloth|Slug|Snail|Snake|Soldier|Soltari|Sorcerer|Spawn|Specter|\
+    Spellshaper|Sphinx|Spider|Spike|Spirit|Splinter|Sponge|Spy|Squid|Squirrel|Starfish|Surrakar|Survivor|\
+    Symbiote|Synth|Talaxian|Talosian|Tamarian|Tellarite|Tentacle|Tetravite|Thalakos|Tholian|Thopter|Thrull|\
+    Tiefling|Time Lord|Tosk|Toy|Treefolk|Tribble|Trill|Trilobite|Triskelavite|Troll|Turtle|Tyranid|Unicorn|\
+    Utrom|Vampire|Varmint|Vau-N'Akat|Vedalken|Villain|Volver|Vorta|Vulcan|Wall|Walrus|Warlock|Warrior|\
+    Weasel|Weird|Werewolf|Whale|Wizard|Wolf|Wolverine|Wombat|Worm|Wraith|Wurm|Xindi|Yeti|Zombie|Zubera";
+
+/// A creature type's place in `CREATURE_TYPES`, its name compared by letters and digits only, case ignored
+/// (`AssemblyWorker` is `Assembly-Worker`); `None` off the list.
+pub fn creature_type_rank(name: &str) -> Option<u16> {
+    let key = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect::<String>();
+    let want = key(name);
+    CREATURE_TYPES.split('|').position(|n| key(n) == want).map(|i| i as u16)
 }
 
 // ---------------------------------------------------------------------------------------------
