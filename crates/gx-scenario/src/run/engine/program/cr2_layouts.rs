@@ -116,11 +116,12 @@ pub(super) fn row(
     // gives every card one.
     row.face_down_cast =
         d.cr2_layouts.morph.is_some() || mutation == Mutation::Cr2Layouts(M::FaceDownFromAnyCard);
-    // CR 702.37e: the turn-up cost is the morph cost.
+    // CR 702.37e, 702.37b: the turn-up cost is the morph or megamorph cost.
     if let Some(m) = &d.cr2_layouts.morph {
         // CR 107.4e, 602.2b: its hybrid and Phyrexian symbols are announced.
         let (fixed, flex) = super::pips::spell_cost(m)?;
         row.morph_cost = Some(fixed);
+        row.megamorph = d.cr2_layouts.megamorph;
         row.morph_legs = flex
             .iter()
             .map(|f| gx_prog::spell::Leg {

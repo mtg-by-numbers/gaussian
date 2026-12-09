@@ -483,6 +483,9 @@ impl Program for NonDefault {
     fn morph_cost(&self, _: u16) -> Option<gx_prog::spell::Pips> {
         Some([1, 2, 3, 4, 5, 6, 7, 8])
     }
+    fn is_megamorph(&self, _: u16) -> bool {
+        true
+    }
     fn morph_flex(&self, _: u16) -> &[gx_prog::spell::Leg] {
         &SAMPLE_MORPH_FLEX
     }
@@ -677,14 +680,12 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_graveyard_triggers());
     assert_eq!(p.trigger_zone(1, 0, 0), 2);
     assert!(p.has_cda());
-    assert!(p.has_casting());
-    assert!(p.has_suspend());
+    assert!(p.has_casting() && p.has_suspend() && p.has_foretell() && p.has_plot());
     assert_eq!(p.suspend(0), Some((4, [2, 1, 0, 0, 0, 0, 0, 0])));
-    assert!(p.has_foretell());
     assert_eq!(p.foretell_cost(0), Some([0, 1, 0, 0, 0, 0, 0, 3]));
-    assert!(p.has_plot());
     assert_eq!(p.plot_cost(0), Some([0, 0, 0, 1, 0, 0, 0, 2]));
     assert_eq!(p.morph_cost(0), Some([1, 2, 3, 4, 5, 6, 7, 8]));
+    assert!(p.is_megamorph(0));
     assert_eq!(p.morph_flex(0), &SAMPLE_MORPH_FLEX);
     assert_eq!(p.plot_flex(0), &SAMPLE_MORPH_FLEX);
     assert_eq!(p.suspend_flex(0), &SAMPLE_MORPH_FLEX);

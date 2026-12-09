@@ -60,7 +60,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 26] = [
+pub const MECHANICS: [&str; 27] = [
     renown::NAME,
     "Outlast",
     "Fortify",
@@ -69,6 +69,7 @@ pub const MECHANICS: [&str; 26] = [
     "Afterlife",
     "TrampleOverPlaneswalkers",
     "Morph",
+    "Megamorph",
     "Disguise",
     "Affinity",
     "Convoke",
@@ -483,21 +484,19 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Afterlife" => afterlife(x, &refused),
         // CR 702.19c: trample over planeswalkers.
         "TrampleOverPlaneswalkers" => unit_keyword(x, Keyword::TrampleOverPlaneswalkers, &refused),
-        // CR 702.37a, 708.4: morph — cast face down for {3}, turn face up
-        // for its morph cost.
-        "Morph" => {
+        // CR 702.37a, 702.37b, 702.168a, 708.4: morph, megamorph, disguise —
+        // cast face down for {3} (disguise with ward {2}), turn face up for
+        // the keyword's cost (megamorph adds a +1/+1 counter).
+        "Morph" | "Megamorph" | "Disguise" => {
             if !null(x.get("amount")) || !null(x.get("filter")) {
                 return Err(refused());
             }
-            Ok(Ability::Keyword(Keyword::Morph(c()?)))
-        }
-        // CR 702.168a, 708.4: disguise — cast face down for {3} with
-        // ward {2}, turn face up for its disguise cost.
-        "Disguise" => {
-            if !null(x.get("amount")) || !null(x.get("filter")) {
-                return Err(refused());
-            }
-            Ok(Ability::Keyword(Keyword::Disguise(c()?)))
+            let kw = match name {
+                "Morph" => Keyword::Morph(c()?),
+                "Megamorph" => Keyword::Megamorph(c()?),
+                _ => Keyword::Disguise(c()?),
+            };
+            Ok(Ability::Keyword(kw))
         }
         // CR 702.41a: affinity for a card type or subtype — costs {1} less to
         // cast for each matching permanent its caster controls.

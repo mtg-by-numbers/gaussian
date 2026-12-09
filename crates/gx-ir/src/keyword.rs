@@ -193,6 +193,9 @@ pub enum Keyword {
     Phasing,
     /// 702.61: split second.
     SplitSecond,
+    /// 702.37b: megamorph (turn-face-up mana cost; puts a +1/+1 counter on
+    /// the permanent as it is turned face up by its megamorph cost).
+    Megamorph(ManaCost),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

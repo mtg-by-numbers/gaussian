@@ -131,6 +131,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Bestow(_) => None, // 702.103a: the bestow mana cost
         // CR 702.61: split second arrives as a `Mechanic` node (`gx-front::lower::mech`).
         K::SplitSecond => None, // 702.61a
+        // CR 702.37b: megamorph arrives as a `Mechanic` node with its cost.
+        K::Megamorph(_) => None, // 702.37b: the turn-face-up mana cost
     }
 }
 
@@ -190,6 +192,7 @@ fn a_parameterised_keyword_has_no_front_name_and_no_row() {
         Keyword::Equip(gx_ir::cost::ManaCost::default()),
         Keyword::Fortify(gx_ir::cost::ManaCost::default()),
         Keyword::Morph(gx_ir::cost::ManaCost::default()),
+        Keyword::Megamorph(gx_ir::cost::ManaCost::default()),
         Keyword::Disguise(gx_ir::cost::ManaCost::default()),
         Keyword::Ward(gx_ir::cost::ManaCost::default()),
         Keyword::WardLife(1),

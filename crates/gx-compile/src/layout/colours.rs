@@ -83,6 +83,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             Keyword::Equip(m)
             | Keyword::Fortify(m)
             | Keyword::Morph(m)
+            | Keyword::Megamorph(m)
             | Keyword::Disguise(m)
             | Keyword::Ward(m)
             | Keyword::Mutate(m)

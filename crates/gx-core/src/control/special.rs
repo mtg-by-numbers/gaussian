@@ -66,10 +66,35 @@ const TURN_UP_OPS: [Op; 2] = [
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
-/// Synthetic cost-only `Ability` paying `cost` and turning `ctx.source` face up;
-/// `legs` are the cost's hybrid and Phyrexian symbols, announced as any
-/// ability's (CR 107.4e, 602.2b).
-fn ability_for<'p>(cost: Pips, routine: u16, legs: &'p [Leg]) -> Ability<'p> {
+/// Built-in 5-op routine for turning a face-down permanent with megamorph face
+/// up by paying its megamorph cost (CR 702.37b, 708.7): one batch turns
+/// `ctx.source` face up and puts a +1/+1 counter on it simultaneously, so
+/// replacements and `TurnFaceUp` triggers observe both together.
+const TURN_UP_MEGAMORPH_OPS: [Op; 5] = [
+    Op::new(Opcode::BatchOpen, 0, 0, 0, 0),
+    Op::new(
+        Opcode::TurnFaceUp,
+        Mode::Ctx as u8,
+        OpCtx::Source as u16,
+        0,
+        0,
+    ),
+    Op::new(
+        Opcode::AddCounters,
+        (Mode::Ctx as u8) | (Mode::Imm as u8) << 2 | (Mode::Imm as u8) << 4,
+        OpCtx::Source as u16,
+        gx_view::sba_cand::counter::PLUS_ONE as u16,
+        1,
+    ),
+    Op::new(Opcode::BatchClose, 0, 0, 0, 0),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
+];
+
+/// Synthetic cost-only `Ability` paying `cost` and turning `ctx.source` face up
+/// (with a +1/+1 counter when `megamorph` is true, CR 702.37b); `legs` are the
+/// cost's hybrid and Phyrexian symbols, announced as any ability's (CR 107.4e,
+/// 602.2b).
+fn ability_for<'p>(cost: Pips, routine: u16, legs: &'p [Leg], megamorph: bool) -> Ability<'p> {
     Ability {
         any_player: false,
         cost,
@@ -79,7 +104,11 @@ fn ability_for<'p>(cost: Pips, routine: u16, legs: &'p [Leg]) -> Ability<'p> {
             cost: [0; 8],
             additional: [0; 8],
             targets: &[],
-            ops: &TURN_UP_OPS,
+            ops: if megamorph {
+                &TURN_UP_MEGAMORPH_OPS
+            } else {
+                &TURN_UP_OPS
+            },
             consts: &[],
             regs: 0,
             timing: Timing::Instant,
@@ -106,11 +135,17 @@ pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let si = gx_state::store::resolve(cx.g.regions().slots, src)? as usize;
     let card = cx.g.regions().slots.get(si)?.card;
     let prog = cx.env.derive.prog;
-    let (cost, legs) = match morph_cost(prog, card) {
-        Some(c) if key == COST_KEY => (c, morph_legs(prog, card)),
-        _ => (prog.spell(card, 0)?.cost, &[][..]),
+    let (cost, legs, mega) = match morph_cost(prog, card) {
+        Some(c) if key == COST_KEY => (c, morph_legs(prog, card), is_megamorph(prog, card)),
+        _ => (
+            prog.spell(card, 0)?.cost,
+            &[][..],
+            // Engine point (CR 702.37b, 701.58c): turning a cloaked megamorph
+            // permanent up by its mana cost wrongly puts a +1/+1 counter on it.
+            gx_state::mutant::on("megamorph-mana-way-adds-counter") && prog.is_megamorph(card),
+        ),
     };
-    Some(ability_for(cost, key, legs))
+    Some(ability_for(cost, key, legs, mega))
 }
 
 /// The object a cost-only special-action frame `f` acts on.
@@ -121,13 +156,22 @@ fn frame_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ObjRef::from_u32(cx.read(f.at as usize + offset_of!(CastFrame, obj), 4) as u32)
 }
 
-/// The morph or disguise cost a face-down `card` turns up for (CR 702.37e,
-/// 702.168a), if it has one.
+/// The morph, megamorph or disguise cost a face-down `card` turns up for
+/// (CR 702.37e, 702.37b, 702.168a), if it has one.
 fn morph_cost(prog: &dyn gx_view::ce::part::Program, card: u16) -> Option<Pips> {
     if gx_state::mutant::on("morph-turns-up-for-mana-cost") {
         return None;
     }
     prog.morph_cost(card)
+}
+
+/// Whether `card`'s morph ability is megamorph (CR 702.37b): turning it face
+/// up by paying its megamorph cost puts a +1/+1 counter on it.
+fn is_megamorph(prog: &dyn gx_view::ce::part::Program, card: u16) -> bool {
+    if gx_state::mutant::on("megamorph-no-counter") {
+        return false;
+    }
+    prog.is_megamorph(card)
 }
 
 /// The hybrid and Phyrexian symbols of `card`'s morph or disguise cost, to be
@@ -254,7 +298,7 @@ fn affordable_legs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if legs.is_empty() {
         return affordable(cx, seat, cost, pot);
     }
-    let ab = ability_for(cost, COST_KEY, legs);
+    let ab = ability_for(cost, COST_KEY, legs, false);
     activate::cost_only::ready_flex(cx, seat, slot, &ab)
 }
 

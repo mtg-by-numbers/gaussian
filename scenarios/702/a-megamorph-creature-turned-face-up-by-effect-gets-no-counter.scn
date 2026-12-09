@@ -1,0 +1,92 @@
+# Turning a face-down megamorph creature face up by paying its megamorph cost
+# puts a +1/+1 counter on it (CR 702.37b), whereas turning it face up by an
+# effect or turning a cloaked copy face up by paying its mana cost (CR 701.58c)
+# puts no +1/+1 counter on it.
+scenario a-megamorph-creature-turned-face-up-by-effect-gets-no-counter
+cites 702.37b
+source cr-rule 702.37b
+seats 4
+format commander
+tag faces special multiplayer
+def "Ridgeback" creature 3/3 cost {3}{G} megamorph {1}{G}
+def "Reveal Pulse" instant cost {U} target creature does "TURN_FACE_UP r0; RET"
+def "Shadow Veil" sorcery cost {U} does "MANIFEST r0, ctx.controller, #1; RET"
+def "Green Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Blue Pool" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+
+[setup]
+card p1 hand "Ridgeback" as @a
+card p2 battlefield "Ridgeback" as @b face-down
+card p1 hand "Reveal Pulse" as @pulse
+card p1 hand "Shadow Veil" as @veil
+card p1 battlefield "Green Field" as @g1
+card p1 battlefield "Green Field" as @g2
+card p1 battlefield "Green Field" as @g3
+card p1 battlefield "Green Field" as @g4
+card p1 battlefield "Green Field" as @g5
+card p1 battlefield "Green Field" as @g6
+card p1 battlefield "Blue Pool" as @u1
+card p1 battlefield "Blue Pool" as @u2
+mana p1 {3}
+card p1 library "Ridgeback" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @g1
+p1 activate @g2
+p1 play @a up
+
+[expect]
+face-up @a
+now-counter @a +1/+1 1
+stats @a 4 4
+events TurnFaceUp 1
+
+[actions]
+p1 activate @u1
+p1 cast @pulse target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @b
+counter @b +1/+1 0
+stats @b 3 3
+events TurnFaceUp 2
+
+[actions]
+p1 activate @u2
+p1 cast @veil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @c
+playable @c up mana
+
+[actions]
+p1 activate @g3
+p1 activate @g4
+p1 activate @g5
+p1 activate @g6
+p1 play @c up mana
+
+[expect]
+face-up @c
+now-counter @c +1/+1 0
+stats @c 3 3
+events TurnFaceUp 3

@@ -200,3 +200,49 @@ fn plot_and_suspend_flex_pips_compile_to_legs() {
         "engine:flex pip in ability cost"
     );
 }
+
+/// CR 702.37b, 708.4, 903.4: a creature card with `Keyword::Megamorph({4}{W})`
+/// compiles with `mech.morph == Some(({4}{W} pips, false))` and
+/// `mech.megamorph == true`, contributes to colour identity, refuses
+/// noncreatures and duplicate morph keywords, and supports flex pips.
+#[test]
+fn megamorph_creature_sets_flag_identity_and_refuses_variants() {
+    let st = Subtypes::default();
+    let cast_cost = mana([0; 6], 4);
+    let mega_cost = mana([1, 0, 0, 0, 0, 0], 4);
+    let card = creature(
+        cast_cost,
+        vec![Ability::Keyword(Keyword::Megamorph(mega_cost))],
+    );
+    let row = compile(&card, &st).expect("megamorph creature compiles");
+    assert_eq!(row.mech.morph, Some(([1, 0, 0, 0, 0, 0, 0, 4], false)));
+    assert!(row.mech.megamorph);
+    assert_eq!(identity(&card), 0b0_0001, "W from the megamorph cost");
+
+    let plain_morph = compile(
+        &creature(cast_cost, vec![Ability::Keyword(Keyword::Morph(mega_cost))]),
+        &st,
+    )
+    .expect("plain morph compiles");
+    assert!(!plain_morph.mech.megamorph);
+
+    let noncreature = Card {
+        types: vec![CardType::Artifact],
+        cost: Some(mana([0; 6], 2)),
+        abilities: vec![Ability::Keyword(Keyword::Megamorph(mana([0; 6], 2)))],
+        ..Card::default()
+    };
+    assert_eq!(
+        compile(&noncreature, &st).unwrap_err(),
+        "engine:morph variant"
+    );
+
+    let dup = creature(
+        cast_cost,
+        vec![
+            Ability::Keyword(Keyword::Morph(mana([0; 6], 2))),
+            Ability::Keyword(Keyword::Megamorph(mana([0; 6], 3))),
+        ],
+    );
+    assert_eq!(compile(&dup, &st).unwrap_err(), "engine:morph variant");
+}
