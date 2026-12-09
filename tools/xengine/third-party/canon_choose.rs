@@ -190,6 +190,47 @@ impl Canon {
         Some(self.sess.decide(me.0, ask, 0, &recs, &at(game))? == 0)
     }
 
+    /// A look at some cards that sets up to `max` of them aside (to the hand, exile or the graveyard: CR 702.75a
+    /// hideaway, an impulse dig) and puts the rest on the bottom, as gaussian's pick list: one `PICK` per card set
+    /// aside, `DONE` once the fewest are chosen. The rest keep their order. `None` (native) for any other shape.
+    pub(crate) fn set_aside(&mut self, game: &Game, me: PlayerId, purpose: u64, cards: &[ObjectId], dests: &[Destination]) -> Option<Answer> {
+        if dests.len() != 2 {
+            return None;
+        }
+        let rest = dests.iter().position(|d| d.kind == DestinationKind::LibraryBottom && cards.iter().all(|c| d.eligible.contains(c)))?;
+        let pick = 1 - rest;
+        let (lo, hi) = (dests[pick].min as usize, dests[pick].max as usize);
+        self.follow(game);
+        let at = at(game);
+        let mut chosen: Vec<ObjectId> = Vec::new();
+        while chosen.len() < hi {
+            let left: Vec<ObjectId> = dests[pick].eligible.iter().copied().filter(|c| !chosen.contains(c)).collect();
+            let mut recs: Vec<OptRec> =
+                left.iter().map(|&c| OptRec { kind: act::PICK, source: self.r(Some(c)), owner: owner_of(game, c), ..OptRec::default() }).collect();
+            if chosen.len() >= lo {
+                recs.push(OptRec::new(act::DONE));
+            }
+            let Some(i) = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at) else { break };
+            if recs[i].kind == act::DONE {
+                break;
+            }
+            chosen.push(left[i]);
+        }
+        let mut placements = vec![Vec::new(), Vec::new()];
+        placements[rest] = cards.iter().copied().filter(|c| !chosen.contains(c)).collect();
+        placements[pick] = chosen;
+        Some(Answer::Placements { placements, shuffle: false })
+    }
+
+    /// A chosen creature type (CR 205.3m) as gaussian's `MODE` over its place in the contract's creature-type
+    /// list (`canon.rs`, `MODE`); `names` are the engine's names of the choices. The index of the choice taken,
+    /// `None` (native) when a choice is off the list.
+    pub(crate) fn subtype(&mut self, game: &Game, me: PlayerId, names: &[String]) -> Option<usize> {
+        let recs: Vec<OptRec> =
+            names.iter().map(|n| creature_type_rank(n).map(|r| OptRec { mode: r, ..OptRec::new(act::MODE) })).collect::<Option<_>>()?;
+        self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game))
+    }
+
     /// A trampler's defender as an `ASSIGN` option: a seat ref for a player, else the object's ref and owner.
     fn defender_rec(&mut self, game: &Game, t: &Target) -> Option<OptRec> {
         let (target, owner) = match t {

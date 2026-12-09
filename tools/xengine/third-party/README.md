@@ -61,15 +61,23 @@ color one tap can make (colorless included), so nothing is truncated to a single
 that split pays with life is `X unencodable` (this engine settles it as mana before the driver is asked). A
 hybrid Phyrexian or snow symbol, or an unannounced `{X}`, is not in the rule: `X unencodable`, the cast is not
 offered (F1). A cast or ability the rule cannot pay is
-not listed as an option (the engine lists unaffordable ones; gaussian does not).
+not listed as an option (the engine lists unaffordable ones; gaussian does not), nor is an ability whose `{T}`
+its tapped permanent cannot pay; an ability that taps its own permanent does not count that permanent's mana,
+and a mana ability that spends as much mana as it adds is no source. A card with one plain mana kicker in a
+hand is listed twice where the kicked total is payable: the kicked twin carries `FLAG_KICKED` and is announced
+with one kick. A multi-mana ability (a land that sacrifices itself for two) still counts one unit.
 
 Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation
 is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)` — the asking act, its
 source ref and its owner seat — and every other decision carries `0`, an attack declaration included.
 
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
-keep every hand), modes, colors, numbers, a distribution of looked-at cards other than
-a scry's or surveil's, replacement choices, and the `S` sync-point lines (no projection yet). Blocks are the
+keep every hand), colors with a count over one, numbers, the payment-free announce of an ability's
+`{X}`, replacement choices, and the `S` sync-point lines (no projection yet). A creature type is `MODE` over
+the contract's list (`canon_map::CREATURE_TYPES`, the golden file's copy); a look that sets some cards aside
+and puts the rest on the bottom is one `PICK` per card set aside, then `DONE`; fabricate, unleash and a land
+that may reveal a card as it enters are two `MODE`s (0 yes, 1 no), the land's asked only when the hand holds a
+card it could reveal, and which card it reveals is not a decision. Blocks are the
 pick list, a choice of cards (a discard, a search, a sacrifice) is one `PICK` per card, and a scry or surveil
 is an `ARRANGE`, triggers' order is one `ORDER` per trigger and a "you may" is `YES` / `NO`; `canon-random` randomises those, priority, payment steps, attackers and targets.
 
