@@ -217,7 +217,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
-        | Filter::Transformed => {}
+        | Filter::Transformed
+        | Filter::Unblocked => {}
     }
 }
 
@@ -564,6 +565,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
         }
         Effect::PutAttacking { from } => filter(from, seen),
+        Effect::PutSelfAttacking { .. } => {}
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)

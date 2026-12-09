@@ -56,7 +56,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::SOURCE_CARD => SOURCE_CARD,
         atom::PROTECTOR => PROTECTOR,
         atom::COMMANDER => COMMANDER,
-        atom::ATTACKING_SEAT | atom::ATTACKED_CONTROLLER_THIS_COMBAT => DEFENDER,
+        atom::ATTACKING_SEAT | atom::ATTACKED_CONTROLLER_THIS_COMBAT | atom::UNBLOCKED => DEFENDER,
         atom::EVENT_GROUP => EVENT_GROUP,
         atom::TARGET_REF => TARGETS,
         atom::DEALT_TO_CONTROLLER => MARK,

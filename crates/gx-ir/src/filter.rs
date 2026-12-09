@@ -304,6 +304,11 @@ pub enum Filter {
     /// The permanent is transformed: its back face is up (CR 701.27a,
     /// 712.11a).
     Transformed,
+    // #3625 ninjutsu (D-LABEL append)
+    /// An unblocked attacking creature (CR 509.1h, 702.49c): attacking with no
+    /// blocker declared for it, after blockers are declared (declare blockers,
+    /// combat damage, and end of combat steps).
+    Unblocked,
 }
 
 /// A set of objects (CR 109).

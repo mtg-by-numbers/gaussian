@@ -32,6 +32,9 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     if let Effect::PutAttacking { from } = e {
         return put_attacking(from, c, t);
     }
+    if let Effect::PutSelfAttacking { .. } = e {
+        return put_self_attacking(c, t);
+    }
     let Effect::AddCombatAfterThis = e else {
         return not_built();
     };
@@ -80,6 +83,34 @@ fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{r}, s{set_reg}, #{end}");
+    }
+    Ok(())
+}
+
+/// "Put this card onto the battlefield from your hand tapped and attacking"
+/// the defender bound from the cost's returned attacker (`ctx.event_a`, CR
+/// 702.49a, 702.49c, 508.4): if the card left its zone before resolution, both
+/// ops skip (CR 400.7); the creature is never declared, so no attack trigger
+/// fires.
+fn put_self_attacking(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:put attacking in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:put attacking in a batch".into());
+    }
+    let r = t.reg()?;
+    let seat = player(&PlayerRef::You, t)?;
+    let flags = if crate::toggle::on("ninjutsu-enters-untapped") {
+        0
+    } else {
+        1
+    };
+    t.lines.push(format!("LOAD r{r}, ctx.self"));
+    t.lines
+        .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #{flags}"));
+    if !crate::toggle::on("ninjutsu-not-attacking") {
+        t.lines.push(format!("ENTER_ATTACKING r{r}, ctx.event_a"));
     }
     Ok(())
 }

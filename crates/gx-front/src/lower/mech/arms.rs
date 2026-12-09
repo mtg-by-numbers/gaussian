@@ -10,8 +10,8 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Counter, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::tokens::{CreateTokens, TokenFace};
@@ -109,6 +109,51 @@ pub(super) fn afterlife(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Abil
             ..Default::default()
         },
     })
+}
+
+/// The `Ninjutsu` arm of [`mechanic`] (CR 702.49a, 702.49c): a hand-scoped
+/// activated ability whose cost pays `[Cost]` and returns an unblocked
+/// attacking creature you control to its owner's hand, putting this card onto
+/// the battlefield tapped and attacking the same player, planeswalker or
+/// battle.
+pub(super) fn ninjutsu(
+    x: &Value,
+    refused: &dyn Fn() -> Refusal,
+    c: &dyn Fn() -> Result<ManaCost, Refusal>,
+) -> Result<Ability, Refusal> {
+    if !null(x.get("filter")) || !null(x.get("amount")) {
+        return Err(refused());
+    }
+    Ok(Ability::Scoped(Box::new(Scoped {
+        zone: ScopeZone::Hand,
+        cycling: false,
+        ability: Ability::Activated {
+            cost: Cost {
+                parts: vec![
+                    CostPart::Mana(c()?),
+                    CostPart::Move {
+                        set: ObjSet::Zone {
+                            zone: Zone::Battlefield,
+                            players: Some(PlayerSet::One(PlayerRef::You)),
+                            filter: Filter::AllOf(vec![
+                                Filter::Type(CardType::Creature),
+                                Filter::Attacking,
+                                Filter::Unblocked,
+                            ]),
+                        },
+                        count: 1,
+                        to: Destination::Hand,
+                    },
+                ],
+            },
+            limits: Limits::default(),
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::PutSelfAttacking { paid: 1 }],
+                ..Default::default()
+            },
+        },
+    })))
 }
 
 /// The `Reinforce` arm of [`mechanic`].

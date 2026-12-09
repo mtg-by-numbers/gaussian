@@ -17,6 +17,16 @@ pub const NONE: u8 = 0;
 pub const YOU: u8 = 1;
 /// It attacks another seat (an opponent, CR 102.3).
 pub const OTHER: u8 = 2;
+/// Mask of the seat code bits (`NONE`, `YOU`, `OTHER`) in [`Candidate::defender`](super::Candidate::defender).
+pub const SEAT_MASK: u8 = 0x03;
+/// Bit in [`Candidate::defender`](super::Candidate::defender) set when the
+/// candidate is an unblocked attacking creature (CR 509.1h, 702.49c).
+pub const UNBLOCKED: u8 = 1 << 2;
+
+/// Whether `word` marks an unblocked attacking creature (CR 509.1h).
+pub const fn is_unblocked(word: u8) -> bool {
+    word & UNBLOCKED != 0
+}
 
 /// Where [`Candidate::defender`](super::Candidate::defender) keeps the declared
 /// defender (CR 508.7a): the seat declared against, plus 1, in the high

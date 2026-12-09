@@ -69,6 +69,12 @@ group! {
     /// Umbra armor removes damage from the enchanted permanent but fails to
     /// destroy the source Aura (CR 702.89a).
     UmbraArmorKeepsAura,
+    /// Unblocked-attacker filter holds before blockers are declared (CR 702.49c).
+    NinjutsuBeforeBlockers,
+    /// Unblocked-attacker filter accepts blocked attackers (CR 702.49a, 509.1h).
+    NinjutsuAllowsBlocked,
+    /// Ninjutsu's cost skips binding the returned attacker's defender (CR 702.49c).
+    NinjutsuDropsDefender,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -93,6 +99,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::WarpedCastSameTurn, "warped-cast-same-turn"),
     (M::WarpCostFromExile, "warp-cost-from-exile"),
     (M::UmbraArmorKeepsAura, "umbra-armor-keeps-aura"),
+    (M::NinjutsuBeforeBlockers, "ninjutsu-before-blockers"),
+    (M::NinjutsuAllowsBlocked, "ninjutsu-allows-blocked"),
+    (M::NinjutsuDropsDefender, "ninjutsu-drops-defender"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -182,6 +191,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn"],
     ),
     (
+        M::NinjutsuBeforeBlockers,
+        &["702.49c"],
+        &["a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked"],
+    ),
+    (
+        M::NinjutsuAllowsBlocked,
+        &["702.49", "702.49a"],
+        &["a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked"],
+    ),
+    (
+        M::NinjutsuDropsDefender,
+        &["702.49c"],
+        &["a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked"],
+    ),
+    (
         M::AltHasteIgnored,
         &["702.109a", "702.152a"],
         &[
@@ -241,4 +265,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::WarpedCastSameTurn, "gx-core::control::cast::origin::exile_permit"),
     (M::WarpCostFromExile, "gx-core::control::cast::origin::alt_cast"),
     (M::UmbraArmorKeepsAura, "gx-core::replace::regen"),
+    (M::NinjutsuBeforeBlockers, "gx-core::control::combat::defended"),
+    (M::NinjutsuAllowsBlocked, "gx-core::control::combat::defended"),
+    (M::NinjutsuDropsDefender, "gx-core::control::activate::costs::power_x"),
 ];

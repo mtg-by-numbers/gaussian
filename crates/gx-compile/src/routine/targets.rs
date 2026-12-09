@@ -46,6 +46,9 @@ struct Seen {
     paid_prop: Option<Prop>,
     /// A `Paid` reference in any other position: no engine form (CR 400.7j).
     paid_other: bool,
+    /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
+    /// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
+    paid_attacked: u8,
     /// A read of the triggering event or of a bound value ([`reads_outer`]).
     outer: bool,
     /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
@@ -187,6 +190,14 @@ pub(crate) fn paid_other(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.paid_other
+}
+
+/// Bit mask of cost part indexes `0..8` whose attacked defender is read by
+/// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
+pub(crate) fn paid_attacked_mask(b: &Body) -> u8 {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.paid_attacked
 }
 
 /// Bit mask of target indexes `i` the body reads as `TargetBecame(i)` before
@@ -337,7 +348,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
-        | Filter::Transformed => {}
+        | Filter::Transformed
+        | Filter::Unblocked => {}
     }
 }
 

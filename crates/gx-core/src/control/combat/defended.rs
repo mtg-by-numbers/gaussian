@@ -117,15 +117,47 @@ pub(crate) fn attacked_seat<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> Option<
         .flatten()
 }
 
+/// Whether the creature in slot `si` is an unblocked attacking creature
+/// (CR 509.1h, 702.49c): a live attacker row not marked blocked, from the
+/// declare blockers step through the end of combat step.
+pub(crate) fn is_unblocked_attacker<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> bool {
+    use crate::control::step::id;
+    let post_blockers = matches!(
+        r.turn_plan.cursor,
+        id::BLOCKERS | id::DAMAGE | id::END_COMBAT
+    );
+    if !post_blockers && !gx_state::mutant::on("ninjutsu-before-blockers") {
+        return false;
+    }
+    let n = super::rows(r.combat).min(r.combatants.len());
+    r.combatants.get(..n).is_some_and(|rows| {
+        rows.iter().any(|c| {
+            c.obj != 0
+                && c.flags & gx_state::event::emit::combat_role::MASK
+                    == gx_state::event::emit::combat_role::ATTACKER
+                && usize::from(ObjRef::from_u32(c.obj).slot) == si
+                && (c.flags & gx_state::event::emit::combat_flag::BLOCKED == 0
+                    || gx_state::mutant::on("ninjutsu-allows-blocked"))
+        })
+    })
+}
+
 /// The [`gx_prog::filter::defender`] code of the object in slot `si` for the
-/// ability's controller `you`, for a filter candidate (CR 508.1b).
+/// ability's controller `you`, for a filter candidate (CR 508.1b, 509.1h).
 ///
-/// The high nibble is the seat it was declared against plus 1 (CR 508.7a),
-/// read from its facts word, for the `ATTACKED_CONTROLLER_THIS_COMBAT` atom.
+/// Bits 0..2 hold the attacked-seat code (`NONE`/`YOU`/`OTHER`), bit 2 holds
+/// [`UNBLOCKED`](gx_prog::filter::defender::UNBLOCKED), and the high nibble
+/// holds the seat it was declared against plus 1 (CR 508.7a), read from its
+/// facts word, for the `ATTACKED_CONTROLLER_THIS_COMBAT` atom.
 pub(crate) fn defender_code<B: ?Sized>(r: &Regions<'_, B>, si: usize, you: u8) -> u8 {
-    attacked_seat(r, si).map_or(gx_prog::filter::defender::NONE, |s| {
+    let mut code = attacked_seat(r, si).map_or(gx_prog::filter::defender::NONE, |s| {
         gx_prog::filter::defender::code(s, you)
-    }) | super::declared::declared_bits(r, si) << gx_prog::filter::defender::DECLARED_SHIFT
+    }) | super::declared::declared_bits(r, si)
+        << gx_prog::filter::defender::DECLARED_SHIFT;
+    if is_unblocked_attacker(r, si) {
+        code |= gx_prog::filter::defender::UNBLOCKED;
+    }
+    code
 }
 
 /// The seat the permanent `t` defends: its controller, or a battle's

@@ -41,7 +41,7 @@ pub mod kw2;
 pub mod kw3;
 pub mod renown;
 mod unit;
-use arms::{affinity, afterlife, hideaway, living_weapon, reinforce};
+use arms::{affinity, afterlife, hideaway, living_weapon, ninjutsu, reinforce};
 use unit::{unit_casting, unit_keyword, unit_repl};
 
 /// The kinds this module lowers (added to the lowering's own list).
@@ -60,7 +60,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 27] = [
+pub const MECHANICS: [&str; 28] = [
     renown::NAME,
     "Outlast",
     "Fortify",
@@ -89,6 +89,7 @@ pub const MECHANICS: [&str; 27] = [
     "Dethrone",
     "SplitSecond",
     "UmbraArmor",
+    "Ninjutsu",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -479,6 +480,10 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // CR 702.77a: "[Cost], Discard this card: Put N +1/+1 counters on
         // target creature." Functions only from a player's hand (CR 113.6b).
         "Reinforce" => reinforce(x, &refused, &c),
+        // CR 702.49a, 702.49c: "[Cost], Return an unblocked attacker you
+        // control to hand: Put this card onto the battlefield from your hand
+        // tapped and attacking."
+        "Ninjutsu" => ninjutsu(x, &refused, &c),
         // CR 702.135a: "When this permanent is put into a graveyard from the
         // battlefield, create N 1/1 white and black Spirit creature tokens
         // with flying."

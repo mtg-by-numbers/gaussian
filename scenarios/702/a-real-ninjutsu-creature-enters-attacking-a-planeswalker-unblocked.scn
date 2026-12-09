@@ -1,0 +1,129 @@
+# Four seats. Ninjutsu (CR 702.49a, 702.49c, 508.4): a real 5/5 creature with
+# Ninjutsu {3}{B} (Oracle id 1e79b7bf-8a2d-4585-81d0-755dce78a4ea) cannot be
+# activated in main1 or during the declare attackers step before blockers are
+# declared. p1 attacks p2's planeswalker (6 loyalty) with @scout and p3 with
+# @runner; an attack watcher (218f835b-4195-4ee8-a4ef-e5ba58fa5374) triggers
+# twice for the two declared attackers (+2 life). p3 blocks @runner while p2
+# declares no blockers. In the declare blockers step, Ninjutsu is offered from
+# hand, accepts only the unblocked @scout (never the blocked @runner), returns
+# @scout to hand, and puts the 5/5 onto the battlefield tapped, unblocked, and
+# attacking p2's planeswalker without firing the attack trigger (CR 508.4). In
+# combat damage, it deals 5 damage to p2's planeswalker (loyalty 6 -> 1) and
+# none to p2.
+scenario a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked
+cites 702.49 702.49a 702.49c 508.4
+source cr-rule 702.49a
+seats 4
+format commander
+tag keyword combat hand cost oracle multiplayer
+def "Shadow Stalker" oracle 1e79b7bf-8a2d-4585-81d0-755dce78a4ea
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ash Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Attack Chime" oracle 218f835b-4195-4ee8-a4ef-e5ba58fa5374
+
+[setup]
+card p1 hand "Shadow Stalker" as @ninja
+card p1 battlefield "Ash Bear" as @scout
+card p1 battlefield "Ash Bear" as @runner
+card p1 battlefield "Attack Chime" as @chime
+card p2 battlefield "Ash Seer" as @walker counter loyalty 6
+card p3 battlefield "Ash Bear" as @guard
+card p1 battlefield "Black Mire" as @b1
+card p1 battlefield "Black Mire" as @b2
+card p1 battlefield "Black Mire" as @b3
+card p1 battlefield "Black Mire" as @b4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @ninja 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout @walker
+p1 attack @runner p3
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Still in declare attackers step after both attack triggers resolve: Ninjutsu
+# is not offered before blockers are declared (CR 702.49c).
+[expect]
+decision p1 priority attackers
+life p1 42
+not-offered activate @ninja 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 block @guard @runner
+
+# In declare blockers priority: Ninjutsu is offered from hand; only the
+# unblocked @scout is offered to return (never the blocked @runner).
+[expect]
+decision p1 priority blockers
+offered activate @ninja 0
+
+[actions]
+p1 activate @b1
+p1 activate @b2
+p1 activate @b3
+p1 activate @b4
+p1 activate @ninja ability 0
+
+[expect]
+decision p1 choose
+offered choose @scout
+not-offered choose @runner
+
+[actions]
+p1 choose @scout
+
+[expect]
+zone @scout hand
+zone @ninja hand
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# @ninja enters tapped, unblocked, attacking @walker; attack trigger does not
+# fire again (CR 508.4: life stays 42, not 43).
+[expect]
+decision p1 priority blockers
+zone @ninja battlefield
+tapped @ninja
+attacking @ninja
+life p1 42
+count p1 stack 0
+
+# Advance through combat damage to main2: @ninja deals 5 to @walker (6 -> 1),
+# not to p2.
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+counter @walker loyalty 1
+life p2 40
+life p3 40
+life p1 42

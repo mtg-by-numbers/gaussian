@@ -163,13 +163,16 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if yard::controlled(l.kind, z, fcx.n) && e.controller() != seat {
         return false;
     }
-    let c = gx_view::chars::candidate(
+    let mut c = gx_view::chars::candidate(
         cx.env.derive.prog,
         &e,
         obj,
         &l.filter,
         cx.g.regions().slots.get(si),
     );
+    if l.filter.reads_defender() {
+        c.defender = crate::control::combat::defender_code(&cx.g.regions(), si, seat);
+    }
     pf::test(&l.filter, &c, &fcx.fx)
 }
 

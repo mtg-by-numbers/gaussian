@@ -130,7 +130,10 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
         ),
         // CR 508.1b: the seat the candidate's attacker attacks, 0 when it is
         // not attacking.
-        atom::ATTACKING_SEAT => (i16::from(c.defender & 0x0f), a.value),
+        atom::ATTACKING_SEAT => (i16::from(c.defender & defender::SEAT_MASK), a.value),
+        // CR 509.1h, 702.49c: unblocked attacking creature after blockers are
+        // declared.
+        atom::UNBLOCKED => (i16::from(defender::is_unblocked(c.defender)), 1),
         // CR 508.7a: "attacked you this combat as declared": the declared
         // seat plus 1 is the controller's seat plus 1.
         atom::ATTACKED_CONTROLLER_THIS_COMBAT => (

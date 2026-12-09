@@ -274,6 +274,21 @@ fn resolve_ctx<G: GameStore>(
                 .and_then(|i| g.regions().slots.get(i))
                 .map_or(0, |x| x.counters_1 & 0xFFFF);
         }
+    } else if ability {
+        // CR 702.49c, 400.7j: an activated ability's choice word 0 carries a
+        // bound defender recorded during cost payment; absent, `u32::MAX`
+        // (never a valid seat or live object).
+        if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize) {
+            *s = slot_info
+                .and_then(|(_, _, _, ch)| {
+                    (ch != 0).then(|| {
+                        gx_state::event::stack_word::run(ch)
+                            .and_then(|(first, _)| g.regions().choices.get(first).copied())
+                    })
+                })
+                .flatten()
+                .unwrap_or(u32::MAX);
+        }
     }
     (ctx, source, triggered)
 }
