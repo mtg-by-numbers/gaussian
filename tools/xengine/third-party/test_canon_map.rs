@@ -430,3 +430,33 @@ fn observed_shuffle_is_an_r_line_and_relabels_the_library() {
     assert!(text.starts_with(&format!("{line}\n")));
     assert_eq!(roll, Session::new(PolicyName::Fixed, 7, 42, 2, false).finish(0, 1).1);
 }
+
+/// gaussian's hybrid and Phyrexian split (`gx-core` `cast/flex.rs`): each symbol in printed order takes its first
+/// way that some completion of the cast pays; a Phyrexian symbol's life way needs 2 life per symbol.
+#[test]
+fn flex_split_takes_each_symbols_first_payable_way() {
+    // A hybrid symbol is ordered as printed: {G/U}, not {U/G}.
+    assert_eq!(Flex::hybrid(U, G), Flex::Hybrid(G, U));
+    assert_eq!(Flex::hybrid(W, U), Flex::Hybrid(W, U));
+    assert_eq!(Flex::hybrid(R, W), Flex::Hybrid(R, W));
+    let none = Owed { colored: [0; 5], colorless: 0, generic: 0 };
+    let island_forest = [src(0x10, &[U]), src(0x11, &[G])];
+    // {G/U}{G/U} with one Forest and one Island: the first takes G, the second U.
+    let (o, life) = flex_split(&none, &[Flex::hybrid(G, U); 2], &island_forest, 20).unwrap();
+    assert_eq!((o.colored, life), ([0, 1, 0, 0, 1], 0));
+    // Islands only: both take U.
+    let islands = [src(0x10, &[U]), src(0x12, &[U])];
+    assert_eq!(flex_split(&none, &[Flex::hybrid(G, U); 2], &islands, 20).unwrap().0.colored, [0, 2, 0, 0, 0]);
+    // {G/P}: green when a source makes it, else 2 life, else nothing pays.
+    assert_eq!(flex_split(&none, &[Flex::Phyrexian(G)], &island_forest, 20).unwrap(), (Owed { colored: [0, 0, 0, 0, 1], ..none }, 0));
+    assert_eq!(flex_split(&none, &[Flex::Phyrexian(G)], &islands, 20).unwrap(), (none, 2));
+    assert_eq!(flex_split(&none, &[Flex::Phyrexian(G)], &islands, 1), None);
+    // {2/W}: white first, else two generic.
+    let plains = [src(0x10, &[W])];
+    assert_eq!(flex_split(&none, &[Flex::Two(W)], &plains, 20).unwrap().0.colored, [1, 0, 0, 0, 0]);
+    let mountains = [src(0x10, &[R]), src(0x13, &[R])];
+    assert_eq!(flex_split(&none, &[Flex::Two(W)], &mountains, 20).unwrap().0.generic, 2);
+    // The base cost is paid as well: {1}{G/U} with one Island cannot be paid.
+    let one = Owed { generic: 1, ..none };
+    assert_eq!(flex_split(&one, &[Flex::hybrid(G, U)], &islands[..1], 20), None);
+}

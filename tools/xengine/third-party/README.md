@@ -55,9 +55,12 @@ colored symbol: that color; `{C}`: one whose `produces` has `COLORLESS`; generic
 mana-pool entry is paid ahead of any source, through the `AssignMana` option that names it; a bare pool entry
 exists only for the affordability test and is never a payment step. A permanent pays once, and a source that
 makes two mana is modeled one tap at a time: a `PaySource` is one mana per tap, and `produces` lists every
-color one tap can make (colorless included), so nothing is truncated to a single color silently. A hybrid
-cost, and any twobrid, Phyrexian, hybrid Phyrexian, `{X}` or snow symbol, is not in the rule: `X unencodable`,
-the cast is not offered (F1). A cast or ability the rule cannot pay is
+color one tap can make (colorless included), so nothing is truncated to a single color silently. Hybrid,
+`{2/c}` and Phyrexian symbols are split as gaussian splits them (`canon_map::flex_split`, gaussian's
+`cast/flex.rs`): each symbol in printed order takes its first way some completion pays. A Phyrexian symbol
+that split pays with life is `X unencodable` (this engine settles it as mana before the driver is asked). A
+hybrid Phyrexian or snow symbol, or an unannounced `{X}`, is not in the rule: `X unencodable`, the cast is not
+offered (F1). A cast or ability the rule cannot pay is
 not listed as an option (the engine lists unaffordable ones; gaussian does not).
 
 Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation

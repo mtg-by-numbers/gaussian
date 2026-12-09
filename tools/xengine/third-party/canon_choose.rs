@@ -177,14 +177,17 @@ impl Canon {
         Some(Answer::Modes(chosen.into_iter().map(|m| m as u8).collect()))
     }
 
-    /// An "unless you pay" (CR 118.12) as the contract's `UNLESS` election, `PAY` or `DECLINE`, purpose 0. The
-    /// payment a `PAY` leads to is the ordinary payment ask. `None` (native) without both options.
-    pub(crate) fn unless(&mut self, game: &Game, me: PlayerId, options: &[ActionOption]) -> Option<Answer> {
-        let decline = options.iter().find(|o| o.kind == ActionKind::DeclineCost)?;
-        let pay = options.iter().find(|o| o.kind != ActionKind::DeclineCost)?;
-        let recs = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
-        let i = self.sess.decide(me.0, kind::UNLESS, 0, &recs, &at(game))?;
-        Some(Answer::Act(Action::of(if i == 0 { pay } else { decline })))
+    /// An "unless you pay" (CR 118.12) as the contract's `UNLESS` election, `PAY` or `DECLINE`, purpose 0, or with
+    /// `may` (a "you may pay") the ordinary `YES` / `NO` choose. `Some(true)` to pay; the payment is the glue's.
+    /// `None` (native) without a decline option.
+    pub(crate) fn unless(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], may: bool) -> Option<bool> {
+        options.iter().find(|o| o.kind == ActionKind::DeclineCost)?;
+        let (recs, ask) = if may {
+            ([OptRec::new(act::YES), OptRec::new(act::NO)], kind::CHOOSE)
+        } else {
+            ([OptRec::new(act::PAY), OptRec::new(act::DECLINE)], kind::UNLESS)
+        };
+        Some(self.sess.decide(me.0, ask, 0, &recs, &at(game))? == 0)
     }
 
     /// A trampler's defender as an `ASSIGN` option: a seat ref for a player, else the object's ref and owner.

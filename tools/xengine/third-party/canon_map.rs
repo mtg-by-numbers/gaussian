@@ -424,6 +424,65 @@ pub fn plan_payment(owed: &Owed, sources: &[PaySource]) -> Option<Vec<(usize, Op
     }
 }
 
+/// One hybrid, monocolored hybrid or Phyrexian symbol (CR 107.4e, 107.4f) as gaussian's flex pip
+/// (`gx_prog::spell::FlexPip`): its ways in gaussian's order, colors indexed `W, U, B, R, G`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flex {
+    /// `{a/b}`, `a` printed first: way 0 is `a`, way 1 is `b`.
+    Hybrid(usize, usize),
+    /// `{2/c}`: way 0 is `c`, way 1 two generic.
+    Two(usize),
+    /// `{c/P}`: way 0 is `c`, way 1 two life.
+    Phyrexian(usize),
+}
+
+impl Flex {
+    /// The hybrid of two colors in printed order: the color whose successor in `W, U, B, R, G` the other is,
+    /// one or two steps on, comes first (`{W/U}`, `{W/B}`, `{G/U}`, `{R/W}`).
+    pub fn hybrid(x: usize, y: usize) -> Flex {
+        if (y + 5 - x) % 5 <= 2 { Flex::Hybrid(x, y) } else { Flex::Hybrid(y, x) }
+    }
+
+    /// Adds way `way` of the symbol to `owed` and `life`.
+    fn apply(self, way: u8, owed: &mut Owed, life: &mut u32) {
+        match (self, way) {
+            (Flex::Hybrid(a, _) | Flex::Two(a) | Flex::Phyrexian(a), 0) => owed.colored[a] += 1,
+            (Flex::Hybrid(_, b), _) => owed.colored[b] += 1,
+            (Flex::Two(_), _) => owed.generic += 2,
+            (Flex::Phyrexian(_), _) => *life += 2,
+        }
+    }
+}
+
+/// Whether some way of each of `rest` completes `owed` and `life` into a payment `sources` make and `have`
+/// life covers.
+fn completes(owed: Owed, life: u32, rest: &[Flex], sources: &[PaySource], have: i64) -> bool {
+    match rest.split_first() {
+        None => i64::from(life) <= have && plan_payment(&owed, sources).is_some(),
+        Some((&f, more)) => (0..2).any(|w| {
+            let (mut o, mut l) = (owed, life);
+            f.apply(w, &mut o, &mut l);
+            completes(o, l, more, sources, have)
+        }),
+    }
+}
+
+/// gaussian's split of a cost's flex symbols (`gx-core` `cast/flex.rs`): each symbol in order takes its first
+/// way that some completion of the cast pays, a Phyrexian symbol's life way only while `have` covers the life
+/// locked so far plus 2 (CR 118.3, 119.4). The owed mana and the life, or `None` when no split pays.
+pub fn flex_split(base: &Owed, pips: &[Flex], sources: &[PaySource], have: i64) -> Option<(Owed, u32)> {
+    let (mut owed, mut life) = (*base, 0u32);
+    for (i, &f) in pips.iter().enumerate() {
+        let way = (0..2).find(|&w| {
+            let (mut o, mut l) = (owed, life);
+            f.apply(w, &mut o, &mut l);
+            completes(o, l, &pips[i + 1..], sources, have)
+        })?;
+        f.apply(way, &mut owed, &mut life);
+    }
+    Some((owed, life))
+}
+
 // ---------------------------------------------------------------------------------------------
 // Policies, decisions, trace.
 

@@ -49,17 +49,13 @@ fn produces(a: &ActivatedDef) -> u8 {
     m
 }
 
-/// The cost as the rule's `Owed`; `None` for any symbol the canonical rule does not pay (F1): hybrid, twobrid,
-/// Phyrexian, hybrid Phyrexian, `{X}` (unless `x` gives its number) and snow. Read as plain colored and generic
-/// mana, each of those would be mispaid without a word. `symbols` is indexed `W, U, B, R, G, colorless` (ASSUMPTION A4), so a `{C}` symbol is
-/// the cost's sixth and is never dropped.
-fn owed(cost: &ManaCost, x: Option<u32>) -> Option<Owed> {
-    let odd = !cost.hybrid.is_empty()
-        || cost.twobrid.iter().any(|&n| n > 0)
-        || cost.phyrexian.iter().any(|&n| n > 0)
-        || cost.hybrid_phyrexian.iter().any(|&n| n > 0)
-        || (cost.x > 0 && x.is_none())
-        || cost.snow > 0;
+/// The cost as the rule's `Owed` with its flex symbols left out, and those symbols as gaussian's flex pips
+/// (hybrid, `{2/c}`, Phyrexian; `canon_map::Flex`), which `flex_split` turns into owed mana and life. `None` for
+/// any symbol the canonical rule does not pay (F1): hybrid Phyrexian, a hybrid with `{C}`, `{X}` (unless `x`
+/// gives its number) and snow. `symbols` is indexed `W, U, B, R, G, colorless` (ASSUMPTION A4), so a `{C}`
+/// symbol is the cost's sixth and is never dropped.
+fn owed(cost: &ManaCost, x: Option<u32>) -> Option<(Owed, Vec<Flex>)> {
+    let odd = cost.hybrid_phyrexian.iter().any(|&n| n > 0) || (cost.x > 0 && x.is_none()) || cost.snow > 0;
     if odd {
         return None;
     }
@@ -67,7 +63,30 @@ fn owed(cost: &ManaCost, x: Option<u32>) -> Option<Owed> {
     for (i, c) in colored.iter_mut().enumerate() {
         *c = cost.symbols[i] as u8;
     }
-    Some(Owed { colored, colorless: cost.symbols[5] as u8, generic: cost.generic as u32 + u32::from(cost.x) * x.unwrap_or(0) })
+    let mut flex = Vec::new();
+    for (a, b) in cost.hybrid.iter() {
+        let (a, b) = (a as usize, b as usize);
+        if a >= 5 || b >= 5 {
+            return None;
+        }
+        flex.push(Flex::hybrid(a, b));
+    }
+    for c in 0..5 {
+        flex.extend((0..cost.twobrid[c]).map(|_| Flex::Two(c)));
+    }
+    for c in 0..5 {
+        flex.extend((0..cost.phyrexian[c]).map(|_| Flex::Phyrexian(c)));
+    }
+    let generic = cost.generic as u32 + u32::from(cost.x) * x.unwrap_or(0);
+    Some((Owed { colored, colorless: cost.symbols[5] as u8, generic }, flex))
+}
+
+/// The cost split as gaussian splits it (`flex_split`): the mana owed and the life, or `None` when outside the
+/// rule or no split pays from `srcs` and the seat's life.
+fn split(game: &Game, me: PlayerId, cost: &ManaCost, x: Option<u32>, srcs: &[PaySource]) -> Option<Option<(Owed, u32)>> {
+    let (base, flex) = owed(cost, x)?;
+    let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
+    Some(if flex.is_empty() { plan_payment(&base, srcs).map(|_| (base, 0)) } else { flex_split(&base, &flex, srcs, have) })
 }
 
 /// A cast's `x`: the engine's way number, except that a printed way cast from a zone other than the hand
@@ -117,6 +136,8 @@ pub struct Canon {
     refs: RefMap<ObjectId>,
     /// The largest `X` the seat can pay for the cast it has just chosen, for the announcement that follows.
     x_max: Option<u32>,
+    /// The source of the unless-pays whose `PAY` was chosen: its re-asks are payment steps, not decisions.
+    unless_paying: Option<ObjectId>,
 }
 
 impl Canon {
@@ -131,7 +152,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_max: None }
+        Canon { sess, refs, x_max: None, unless_paying: None }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -243,12 +264,18 @@ impl Canon {
     fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
         let Some(cost) = cost_of(game, o) else { return false };
         // A spell with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f).
-        let Some(ow) = owed(&cost, Some(0)) else {
+        let (srcs, _) = self.pool_and_sources(game, me, options);
+        let Some(paid) = split(game, me, &cost, Some(0), &srcs) else {
             self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
             return false;
         };
-        let (srcs, _) = self.pool_and_sources(game, me, options);
-        plan_payment(&ow, &srcs).is_some()
+        // This engine settles a Phyrexian symbol as its mana before any ask reaches the driver, so a cast that
+        // gaussian pays with life (CR 107.4f) cannot be followed here.
+        if paid.is_some_and(|(_, life)| life > 0) {
+            self.sess.exception(ExceptionClass::Unencodable, "Phyrexian symbol paid with life");
+            return false;
+        }
+        paid.is_some()
     }
 
     /// The largest `X` the pool and the mana abilities on offer can pay for the option's cost; `None` when the
@@ -258,7 +285,7 @@ impl Canon {
         let (srcs, _) = self.pool_and_sources(game, me, options);
         let mut best = None;
         for x in 0..=MAX_X {
-            if plan_payment(&owed(&cost, Some(x))?, &srcs).is_none() {
+            if split(game, me, &cost, Some(x), &srcs)?.is_none() {
                 break;
             }
             best = Some(x);
@@ -409,6 +436,29 @@ impl Canon {
         Answer::Act(self.filled(game, me, o, purpose, &at))
     }
 
+/// One step of an unless-pays payment the seat chose to make: the engine's `PayCost` once the pool covers the
+    /// cost, else the next source by the canonical rule (grain rule 2); declined when the rule finds none.
+    fn unless_pay(&mut self, game: &Game, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> Answer {
+        if let Some(o) = find(options, ActionKind::PayCost) {
+            self.unless_paying = None;
+            return Answer::Act(Action::of(o));
+        }
+        self.follow(game);
+        let (srcs, opts) = self.pool_and_sources(game, me, options);
+        if let Some(Some((ow, _))) = split(game, me, remaining, Some(0), &srcs)
+            && let Pick::Source(i, sym) = next_payment(&ow, &srcs, &vec![false; srcs.len()])
+            && let Some(o) = opts[i]
+        {
+            return Answer::Act(mana_action(o, sym));
+        }
+        self.unless_paying = None;
+        self.sess.exception(ExceptionClass::Error, "unless payment the rule cannot make");
+        match find(options, ActionKind::DeclineCost) {
+            Some(o) => Answer::Act(Action::of(o)),
+            None => Answer::Cancel,
+        }
+    }
+
     fn pay(&mut self, game: &Game, p: &mut Policy, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> Answer {
         let turn = game.state.turn.number;
         if remaining.is_zero()
@@ -418,10 +468,17 @@ impl Canon {
         }
         self.follow(game);
         // An announced `{X}` is already in `generic`; the symbol stays in the engine's remaining cost.
-        match owed(remaining, Some(0)) {
-            Some(ow) => {
-                let (srcs, opts) = self.pool_and_sources(game, me, options);
-                if let Pick::Source(i, sym) = next_payment(&ow, &srcs, &vec![false; srcs.len()]) {
+        let (srcs, opts) = self.pool_and_sources(game, me, options);
+        match split(game, me, remaining, Some(0), &srcs) {
+            Some(Some((ow, _))) => {
+                let step = next_payment(&ow, &srcs, &vec![false; srcs.len()]);
+                // The mana is paid and what is left is the life the split locked (CR 119.4): confirm.
+                if step == Pick::Done
+                    && let Some(o) = find(options, ActionKind::ConfirmCasting)
+                {
+                    return Answer::Act(Action::of(o));
+                }
+                if let Pick::Source(i, sym) = step {
                     if let Some(o) = opts[i] {
                         return Answer::Act(mana_action(o, sym));
                     }
@@ -435,6 +492,7 @@ impl Canon {
                     return Answer::Cancel;
                 }
             }
+            Some(None) => {}
             None => self.sess.exception(ExceptionClass::Unencodable, "remaining cost outside the payment rule"),
         }
         if let Some(s) = p.paying.take() {
@@ -566,7 +624,10 @@ impl Canon {
     pub fn answer(&mut self, game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) -> Answer {
         let me = request.player;
         match &request.kind {
-            RequestKind::Priority { options } => self.priority(game, p, me, options, st),
+            RequestKind::Priority { options } => {
+                self.unless_paying = None;
+                self.priority(game, p, me, options, st)
+            }
             RequestKind::PayCosts { announcing: true, .. } if self.x_max.is_some() => {
                 let purpose = self.paying_purpose(game, p);
                 self.native_unless(game, p, request, st, |c| c.announce_x(game, purpose, me))
@@ -614,7 +675,29 @@ impl Canon {
                 let eligible: Vec<u32> = eligible.iter().map(|&m| m as u32).collect();
                 self.native_unless(game, p, request, st, |c| c.modes(game, me, purpose, &eligible, *count as usize))
             }
-            RequestKind::UnlessPays { options, .. } => self.native_unless(game, p, request, st, |c| c.unless(game, me, options)),
+            RequestKind::UnlessPays { options, question, remaining, source, .. } => {
+                if self.unless_paying == Some(*source) {
+                    return self.unless_pay(game, me, remaining, options);
+                }
+                // This engine asks a "you may pay ... to" (a payment for an effect) through the same request as an
+                // "unless" (a payment or a loss); only the latter, worded "pay ..., or ...", is gaussian's
+                // `UNLESS` (CR 118.12), the former its ordinary `YES` / `NO` choose (`canon.rs`).
+                let may = !question.ask.contains(", or ");
+                match self.unless(game, me, options, may) {
+                    Some(true) => {
+                        self.unless_paying = Some(*source);
+                        self.unless_pay(game, me, remaining, options)
+                    }
+                    Some(false) => match find(options, ActionKind::DeclineCost) {
+                        Some(o) => Answer::Act(Action::of(o)),
+                        None => crate::decide(game, p, request, st),
+                    },
+                    None => {
+                        self.sess.native += 1;
+                        crate::decide(game, p, request, st)
+                    }
+                }
+            }
             RequestKind::AssignCombatDamage { divisions } => {
                 self.native_unless(game, p, request, st, |c| c.combat_damage(game, me, divisions))
             }
