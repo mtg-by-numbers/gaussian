@@ -519,9 +519,18 @@ pub(super) fn pays_with<
         }
         None => ([0; 8], own),
     };
-    // CR 903.3: when any modifier filters on commanderness, slots with the same
-    // `(card, face)` can differ in cost, so never share `memo.paid`.
-    let skip_memo = opt.command || memo.active.as_ref().is_some_and(|a| a.commanders);
+    // CR 903.3, 702.66a: when any modifier filters on commanderness, or the
+    // card is in the graveyard (a delve copy there has one fewer card to exile
+    // than a copy in hand), never share `memo.paid`.
+    let in_yard = cx.env.has_casting
+        && super::delve::has_delve(prog, card, face)
+        && cx
+            .g
+            .regions()
+            .slots
+            .get(usize::from(slot))
+            .is_some_and(|s| s.zone == gx_state::zone::graveyard(usize::from(seat)));
+    let skip_memo = opt.command || in_yard || memo.active.as_ref().is_some_and(|a| a.commanders);
     if FLEX
         && opt.face_down.is_none()
         && opt.printed_cost
@@ -547,7 +556,14 @@ pub(super) fn pays_with<
     } else {
         memo.pays(&total, admit)
             || (cx.env.has_casting
-                && super::convoke::pays_slow(cx, seat, (card, face), memo.supply(), &total, admit)?)
+                && super::convoke::pays_slow_skip(
+                    cx,
+                    (seat, Some(slot)),
+                    (card, face),
+                    memo.supply(),
+                    &total,
+                    admit,
+                )?)
     };
     if !skip_memo {
         memo.paid = Some((card, face, ok));

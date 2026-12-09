@@ -140,6 +140,11 @@ impl<G: Layout> Game<G> {
                 );
                 Some([c, c])
             }
+            // The mana window's delve action (CR 702.66a).
+            (Verb::Delve, []) => {
+                let c = code(class::CHOOSE, gx_core::control::cast::delve::OPEN);
+                Some([c, c])
+            }
             _ => None,
         }
     }

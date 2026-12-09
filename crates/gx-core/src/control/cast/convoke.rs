@@ -77,7 +77,7 @@ fn collect_records(prog: &dyn Program, card: u16, face: u8) -> ([Casting; MAX_PE
 /// `(card, face)` of a `Cast` frame's face-up spell when the program has
 /// casting records; `None` otherwise.
 #[inline]
-fn frame_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn frame_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Option<(u16, u8)> {
@@ -93,7 +93,7 @@ fn frame_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// `(card, face)` of `f` if `f` is a face-up `Cast` frame whose active
-/// casting records include a `TAP_PAY` record; `None` otherwise.
+/// casting records include a `TAP_PAY` or `DELVE` record; `None` otherwise.
 #[inline]
 pub(crate) fn tap_pay_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -101,7 +101,7 @@ pub(crate) fn tap_pay_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 ) -> Option<(u16, u8)> {
     let (card, face) = frame_card(cx, f)?;
     chars::casting_active(cx.env.derive.prog, card, face)
-        .any(|c| c.tap_pay())
+        .any(|c| c.tap_pay() || c.delve())
         .then_some((card, face))
 }
 
@@ -474,7 +474,7 @@ pub(crate) fn units_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     supply: &mut mana::Supply,
 ) -> Result<u8, StepError> {
     if !cx.env.has_casting
-        || !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay())
+        || !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay() || c.delve())
     {
         return Ok(0);
     }
@@ -602,8 +602,13 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<u8, StepError> {
     let (records, n) = collect_records(cx.env.derive.prog, card, face);
     let recs = records.get(..n).unwrap_or(&[]);
+    let mut gen_only = if super::delve::has_delve(cx.env.derive.prog, card, face) {
+        super::delve::units_slow(cx, seat, skip)?
+    } else {
+        0
+    };
     if recs.is_empty() {
-        return Ok(0);
+        return Ok(gen_only);
     }
     cx.pull(ViewId::Chars)?;
     let check_tap = pull_tap_repl(cx)?;
@@ -633,7 +638,6 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
-    let mut gen_only = 0u8;
     while let Some(slot) = walk.pop() {
         if check_tap && tap_prohibited(cx, slot) {
             continue;
@@ -677,16 +681,32 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 pub(super) fn pays_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    card_face: (u16, u8),
+    cells: &mana::Supply,
+    total: &Pips,
+    admit: u128,
+) -> Result<bool, StepError> {
+    pays_slow_skip(cx, (seat, None), card_face, cells, total, admit)
+}
+
+/// [`pays_slow`] for a spell in slot `skip`, which delve does not count among
+/// the graveyard cards it may exile (CR 601.2a). Separate so the hot listing
+/// path keeps [`pays_slow`]'s call shape.
+#[cold]
+#[inline(never)]
+pub(super) fn pays_slow_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, skip): (u8, Option<u16>),
     (card, face): (u16, u8),
     cells: &mana::Supply,
     total: &Pips,
     admit: u128,
 ) -> Result<bool, StepError> {
-    if !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay()) {
+    if !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay() || c.delve()) {
         return Ok(false);
     }
     let mut s = *cells;
-    let gen_only = units_slow(cx, (card, face), (seat, admit), None, &mut s)?;
+    let gen_only = units_slow(cx, (card, face), (seat, admit), skip, &mut s)?;
     let mut t = *total;
     if let Some(g) = t.get_mut(GENERIC) {
         *g = g.saturating_sub(gen_only);

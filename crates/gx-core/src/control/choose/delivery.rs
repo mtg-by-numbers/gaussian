@@ -40,7 +40,7 @@ pub(super) fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return library::deliver_picks(cx, f).map(|()| 0);
     }
     if k == kind::OBJECT {
-        return object::deliver_picks(cx, f).map(|()| 0);
+        return object::deliver_picks(cx, f);
     }
     if k == kind::SET {
         return set::deliver_picks(cx, f).map(|()| 0);

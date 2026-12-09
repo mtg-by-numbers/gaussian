@@ -17,10 +17,11 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, SORCERY};
-use gx_core::control::cast::{self, convoke};
+use gx_core::control::cast::{self, convoke, delve};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, apply, step,
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, step,
 };
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{self, Sink, arg_of, class, class_of, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::op::assemble;
@@ -49,6 +50,10 @@ const MOSS: u16 = 9; // G creature
 const IDOL: u16 = 10; // colourless artifact
 const STONE: u16 = 11; // {T}: add {W} (mana ability to open window)
 const DORK: u16 = 12; // G creature, {T}: add {G}
+const DELVE_2W: u16 = 13; // {2}{W} delve
+const DELVE_1C: u16 = 14; // {1}{C} delve
+const DELVE_FB: u16 = 15; // {1}{W} delve + flashback {1}{W}
+const BOTH_2W: u16 = 16; // {2}{W} convoke + delve
 
 const STONE_W: u16 = 40;
 const DORK_G: u16 = 41;
@@ -63,6 +68,9 @@ struct Book {
     add: [Op; 3],
     convoke_rec: [Casting; 1],
     improvise_rec: [Casting; 1],
+    delve_rec: [Casting; 1],
+    fb_delve: [Casting; 2],
+    both_rec: [Casting; 2],
 }
 
 impl Book {
@@ -71,30 +79,44 @@ impl Book {
         assemble("RET", &mut ret).unwrap();
         let mut add = [Op::ZERO; 3];
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
+        let cv = Casting {
+            flags: flag::TAP_PAY,
+            pips: [1, 1, 1, 1, 1, 0, 0, 1],
+            per_types: CREATURE,
+            ..Default::default()
+        };
+        let dlv = Casting {
+            flags: flag::DELVE,
+            pips: [0, 0, 0, 0, 0, 0, 0, 1],
+            ..Default::default()
+        };
+        let fb = Casting {
+            flags: flag::FLASHBACK,
+            pips: [1, 0, 0, 0, 0, 0, 0, 1],
+            ..Default::default()
+        };
         Self {
             ret,
             add,
-            convoke_rec: [Casting {
-                flags: flag::TAP_PAY,
-                pips: [1, 1, 1, 1, 1, 0, 0, 1],
-                per_types: CREATURE,
-                ..Default::default()
-            }],
+            convoke_rec: [cv],
             improvise_rec: [Casting {
                 flags: flag::TAP_PAY,
                 pips: [0, 0, 0, 0, 0, 0, 0, 1],
                 per_types: ARTIFACT,
                 ..Default::default()
             }],
+            delve_rec: [dlv],
+            fb_delve: [fb, dlv],
+            both_rec: [cv, dlv],
         }
     }
 
     fn spell_of(&self, card: u16) -> Option<Spell<'_>> {
         let cost: Pips = match card {
-            HYMN => [1, 0, 0, 0, 0, 0, 0, 2],
-            PLAIN_SPELL => [1, 0, 0, 0, 0, 0, 0, 1],
+            HYMN | DELVE_2W | BOTH_2W => [1, 0, 0, 0, 0, 0, 0, 2],
+            PLAIN_SPELL | DELVE_FB => [1, 0, 0, 0, 0, 0, 0, 1],
             GEAR => [0, 1, 0, 0, 0, 0, 0, 1],
-            VOID_GEAR => [0, 0, 0, 0, 0, 1, 0, 1],
+            VOID_GEAR | DELVE_1C => [0, 0, 0, 0, 0, 1, 0, 1],
             GREEN_HYMN => [0, 0, 0, 0, 1, 0, 0, 1],
             SMALL_GREEN => [0, 0, 0, 0, 1, 0, 0, 0],
             _ => return None,
@@ -132,7 +154,8 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let name = u32::from(card) + 1;
         match card {
-            HYMN | PLAIN_SPELL | GEAR | VOID_GEAR | GREEN_HYMN | SMALL_GREEN => Face {
+            HYMN | PLAIN_SPELL | GEAR | VOID_GEAR | GREEN_HYMN | SMALL_GREEN | DELVE_2W
+            | DELVE_1C | DELVE_FB | BOTH_2W => Face {
                 types: SORCERY,
                 name,
                 ..Face::default()
@@ -184,6 +207,9 @@ impl Program for Book {
         match card {
             HYMN | GREEN_HYMN | SMALL_GREEN => &self.convoke_rec,
             GEAR | VOID_GEAR => &self.improvise_rec,
+            DELVE_2W | DELVE_1C => &self.delve_rec,
+            DELVE_FB => &self.fb_delve,
+            BOTH_2W => &self.both_rec,
             _ => &[],
         }
     }
@@ -540,4 +566,153 @@ fn improvise_never_pays_colourless_pip() {
         w.pay_answer_raw(win, code(class::CHOOSE, convoke::encode(idol1, 5))),
         Err(StepError::OutOfRange)
     );
+}
+
+/// The window's delve action, `CHOOSE | delve::OPEN`.
+const OPEN: u32 = code(class::CHOOSE, delve::OPEN);
+
+/// A pick of graveyard card `slot` in delve's pick list.
+fn pick(slot: u16) -> u32 {
+    code(class::CHOOSE, OBJECT_BASE + u32::from(slot))
+}
+
+impl World {
+    fn frame_kind(&mut self, d: Decision) -> FrameKind {
+        self.with_cx(|cx| cx.frame(d.frame).expect("frame").kind)
+    }
+
+    fn choose_raw(&mut self, d: Decision, action: u32) -> Result<(), StepError> {
+        let armed = gx_alloc::check::arm();
+        let r = self.with_cx(|cx| {
+            let f = cx.frame(d.frame).expect("frame");
+            gx_core::control::choose::resume(cx, f, d, action)
+        });
+        assert_eq!(armed.disarm(), 0, "choose::resume allocated");
+        r
+    }
+}
+
+/// (g) Delve is one pick list, never one choice per card (CR 702.66a): with
+/// three graveyard cards the mana window lists one delve action, and answering
+/// it poses one `Choose` frame whose candidates are the caster's own non-token
+/// graveyard cards, capped at the generic part. Picks change nothing until the
+/// list closes; then the picked cards are exiled together, each paying `{1}`.
+#[test]
+fn delve_is_one_pick_list_not_a_choice_per_card() {
+    let mut w = World::new();
+    let spell = w.add_card(0, zone::hand(0), DELVE_2W);
+    let g1 = w.add_card(0, zone::graveyard(0), PALE);
+    let g2 = w.add_card(0, zone::graveyard(0), PALE);
+    let g3 = w.add_card(0, zone::graveyard(0), PALE);
+    let tok = w.add_card(0, zone::graveyard(0), PALE);
+    w.g.slots[usize::from(tok)].status |= status::TOKEN;
+    let opp = w.add_card(1, zone::graveyard(1), PALE);
+    let hand = w.add_card(0, zone::hand(0), PALE);
+    let _stone = w.add_card(0, zone::battlefield(4), STONE);
+
+    let prio = w.enter_main1();
+    assert!(w.castable(0, spell));
+    w.apply_code(prio, code(class::CAST, cast::operand(spell, 0, 0)));
+    let win = w.step_dec();
+    assert_eq!(w.frame_kind(win), FrameKind::Cast);
+    let chooses: Vec<u32> = w
+        .list(win)
+        .into_iter()
+        .filter(|&c| class_of(c) == class::CHOOSE)
+        .collect();
+    assert_eq!(chooses, [OPEN], "the window poses delve per card");
+
+    // Closing the list with no pick pays nothing and poses the window again.
+    w.apply_code(win, OPEN);
+    let list = w.step_dec();
+    assert_eq!(w.frame_kind(list), FrameKind::Choose);
+    assert_eq!(
+        w.list(list),
+        [pick(g1), pick(g2), pick(g3), code(class::DONE, 0)]
+    );
+    for bad in [pick(tok), pick(opp), pick(hand), pick(spell)] {
+        assert_eq!(w.choose_raw(list, bad), Err(StepError::OutOfRange));
+    }
+    w.apply_code(list, code(class::DONE, 0));
+    let win = w.step_dec();
+    assert_eq!(w.frame_kind(win), FrameKind::Cast);
+    assert!(w.list(win).contains(&OPEN));
+
+    // A pick moves nothing; the second fills the generic part and the two
+    // cards leave together.
+    w.apply_code(win, OPEN);
+    let list = w.step_dec();
+    w.apply_code(list, pick(g1));
+    let list = w.step_dec();
+    assert_eq!(w.frame_kind(list), FrameKind::Choose);
+    assert_eq!(w.g.slots[usize::from(g1)].zone, zone::graveyard(0));
+    assert!(!w.list(list).contains(&pick(g1)));
+    w.apply_code(list, pick(g2));
+    let win = w.step_dec();
+    assert_eq!(w.frame_kind(win), FrameKind::Cast);
+    assert!(!w.list(win).contains(&OPEN), "no generic left to delve");
+    assert_eq!(w.g.slots[usize::from(g1)].zone, zone::exile(4));
+    assert_eq!(w.g.slots[usize::from(g2)].zone, zone::exile(4));
+    assert_eq!(w.g.slots[usize::from(g3)].zone, zone::graveyard(0));
+    assert_eq!(w.pay_answer_raw(win, OPEN), Err(StepError::OutOfRange));
+}
+
+#[test]
+fn delve_rollback_plain_colourless_yard_self_and_convoke_order() {
+    // Plain spell never offers or accepts delve.
+    let mut w0 = World::new();
+    let plain = w0.add_card(0, zone::hand(0), PLAIN_SPELL);
+    let _g0 = w0.add_card(0, zone::graveyard(0), PALE);
+    let _s0 = w0.add_card(0, zone::battlefield(4), STONE);
+    w0.add_mana(0, 0, 1);
+    let p0 = w0.enter_main1();
+    w0.apply_code(p0, code(class::CAST, cast::operand(plain, 0, 0)));
+    let win0 = w0.step_dec();
+    assert!(!w0.list(win0).contains(&OPEN));
+    assert_eq!(w0.pay_answer_raw(win0, OPEN), Err(StepError::OutOfRange));
+
+    // {C} cannot be paid by delve.
+    let mut wc = World::new();
+    let c_spell = wc.add_card(0, zone::hand(0), DELVE_1C);
+    let _gc1 = wc.add_card(0, zone::graveyard(0), PALE);
+    let _gc2 = wc.add_card(0, zone::graveyard(0), PALE);
+    let _ = wc.enter_main1();
+    assert!(!wc.castable(0, c_spell));
+
+    // Graveyard-castable delve spell does not count itself (CR 601.2a).
+    let mut wfb = World::new();
+    let _fb = wfb.add_card(0, zone::graveyard(0), DELVE_FB);
+    wfb.add_mana(0, 0, 1);
+    let pfb = wfb.enter_main1();
+    assert!(!wfb.list(pfb).iter().any(|&c| class_of(c) == class::CAST));
+    let _other = wfb.add_card(0, zone::graveyard(0), PALE);
+    assert!(wfb.list(pfb).iter().any(|&c| class_of(c) == class::CAST));
+
+    // Convoke + delve: canonical order (convoke codes, then the delve action),
+    // combined affordability, and rollback restores the exiled card.
+    let mut w = World::new();
+    let both = w.add_card(0, zone::hand(0), BOTH_2W);
+    let gy = w.add_card(0, zone::graveyard(0), PALE);
+    let cr = w.add_card(0, zone::battlefield(4), PALE);
+    w.add_mana(0, 5, 1); // {C} + cr({W}) + gy({1}) pays {2}{W}
+    let prio = w.enter_main1();
+    assert!(w.castable(0, both));
+    w.apply_code(prio, code(class::CAST, cast::operand(both, 0, 0)));
+    let d1 = w.step_dec();
+    let codes = w.list(d1); // asserts disorder == 0
+    assert!(codes.contains(&code(class::CHOOSE, convoke::encode(cr, GENERIC as u8))));
+    assert!(codes.contains(&OPEN));
+    w.apply_code(d1, OPEN);
+    let list = w.step_dec();
+    // The only candidate picked: the list closes by itself.
+    w.apply_code(list, pick(gy));
+    let d2 = w.step_dec();
+    assert_eq!(w.frame_kind(d2), FrameKind::Cast);
+    assert_eq!(w.g.slots[usize::from(gy)].zone, zone::exile(4));
+    // Tapping cr for generic leaves {W} unpayable with {C} -> rolls back.
+    w.apply_code(d2, code(class::CHOOSE, convoke::encode(cr, GENERIC as u8)));
+    let after = w.step_dec();
+    assert_eq!(after.kind, DecisionKind::Priority);
+    assert_eq!(w.g.slots[usize::from(gy)].zone, zone::graveyard(0));
+    assert_eq!(w.g.slots[usize::from(both)].zone, zone::hand(0));
 }

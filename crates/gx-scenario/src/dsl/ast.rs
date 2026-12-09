@@ -114,6 +114,10 @@ pub enum Verb {
     /// Tap an untapped permanent in the mana window for convoke or improvise
     /// (CR 702.51a, 702.126a).
     Convoke,
+    /// Open delve's pick list in the mana window: the caster's graveyard
+    /// cards, picked with `choose @h` and closed with `choose done`
+    /// (CR 702.66a).
+    Delve,
     /// A verb no lane builds, so the engine always answers it not-impl: the
     /// guard that a path with no frame reads not-impl, never pass, keeps
     /// something to check whatever the lanes build (`engine_core.rs`).
@@ -137,6 +141,7 @@ impl Verb {
             "pass-to" => Verb::PassTo,
             "op" => Verb::Op,
             "convoke" => Verb::Convoke,
+            "delve" => Verb::Delve,
             "unbuilt" => Verb::Unbuilt,
             _ => return None,
         })

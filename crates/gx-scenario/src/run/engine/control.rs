@@ -252,6 +252,10 @@ impl<G: Layout> Game<G> {
                 }
                 other => return Err(refused(format!("convoke {other:?}"))),
             },
+            Verb::Delve => match a.args.as_slice() {
+                [] => code(class::CHOOSE, gx_core::control::cast::delve::OPEN),
+                other => return Err(refused(format!("delve {other:?}"))),
+            },
             other => {
                 return Err(not_impl(format!(
                     "the {other:?} verb needs gx-core::control frames"
