@@ -16,7 +16,7 @@ use crate::dsl::{Lined, Setup};
 use crate::run::Refusal;
 use gx_bench::real::RealBook;
 use gx_front::ir::filter::{CardType, Supertype};
-use gx_front::lower::{Lowered, index::Index};
+use gx_front::lower::{Lowered, Verdicts, index::Index};
 use gx_front::ogram::{self, Release};
 use gx_prog::card::{DeckFacts, Kinds};
 use gx_prog::table::NameId;
@@ -276,6 +276,9 @@ struct Opened {
     /// Loaded lazily on the first `lower_one` miss (`Ok(None)`) so passing
     /// runs never inflate `oracle-source.jsonl.gz`.
     membership: OnceLock<Result<Membership, String>>,
+    /// The per-card refusal kinds (the verdicts cache), loaded on the first
+    /// not-lowered miss; `None` when the cache cannot be read.
+    verdicts: OnceLock<Option<Verdicts>>,
 }
 
 impl Opened {
@@ -298,13 +301,26 @@ impl Opened {
 
     fn missing_reason(&self, id: &str) -> String {
         match self.membership() {
-            Ok(m) => classify_missing(id, &m.snapshot, &m.pool),
+            Ok(m) => {
+                let verdicts = self
+                    .verdicts
+                    .get_or_init(|| gx_front::lower::verdicts(&self.release).ok());
+                let kinds = verdicts.as_ref().and_then(|v| v.get(id));
+                classify_missing(id, &m.snapshot, &m.pool, kinds.map(Vec::as_slice))
+            }
             Err(e) => format!("oracle id {id}: {e}"),
         }
     }
 }
 
-fn classify_missing(id: &str, snapshot: &BTreeSet<String>, pool: &BTreeSet<String>) -> String {
+/// The miss message; a not-lowered card appends its blocker kinds (`kinds`, from
+/// the verdicts cache) as `: <Kind>, <Kind>`, and stays bare when there are none.
+fn classify_missing(
+    id: &str,
+    snapshot: &BTreeSet<String>,
+    pool: &BTreeSet<String>,
+    kinds: Option<&[String]>,
+) -> String {
     let reason = if !snapshot.contains(id) {
         NOT_IN_RELEASE
     } else if !pool.contains(id) {
@@ -312,7 +328,12 @@ fn classify_missing(id: &str, snapshot: &BTreeSet<String>, pool: &BTreeSet<Strin
     } else {
         NOT_LOWERED
     };
-    format!("oracle id {id}: {reason}")
+    match kinds {
+        Some(ks) if reason == NOT_LOWERED && !ks.is_empty() => {
+            format!("oracle id {id}: {reason}: {}", ks.join(", "))
+        }
+        _ => format!("oracle id {id}: {reason}"),
+    }
 }
 
 /// What opening the release gave, once per process.
@@ -338,6 +359,7 @@ fn gate() -> &'static Gate {
                 release,
                 index,
                 membership: OnceLock::new(),
+                verdicts: OnceLock::new(),
             })
         }) {
             Ok(o) => Gate::Open(Box::new(o)),
@@ -601,16 +623,29 @@ mod tests {
         let pool: BTreeSet<String> = ["in-pool"].into_iter().map(str::to_owned).collect();
 
         assert_eq!(
-            classify_missing("absent", &snapshot, &pool),
+            classify_missing("absent", &snapshot, &pool, None),
             "oracle id absent: not in the card-data release"
         );
         assert_eq!(
-            classify_missing("out-of-pool", &snapshot, &pool),
+            classify_missing("out-of-pool", &snapshot, &pool, None),
             "oracle id out-of-pool: outside the census pool"
         );
         assert_eq!(
-            classify_missing("in-pool", &snapshot, &pool),
+            classify_missing("in-pool", &snapshot, &pool, None),
             "oracle id in-pool: not lowered"
+        );
+        let kinds = ["Operation::ChooseObjects".to_owned(), "X::Y".to_owned()];
+        assert_eq!(
+            classify_missing("in-pool", &snapshot, &pool, Some(&kinds)),
+            "oracle id in-pool: not lowered: Operation::ChooseObjects, X::Y"
+        );
+        assert_eq!(
+            classify_missing("in-pool", &snapshot, &pool, Some(&[])),
+            "oracle id in-pool: not lowered"
+        );
+        assert_eq!(
+            classify_missing("absent", &snapshot, &pool, Some(&kinds)),
+            "oracle id absent: not in the card-data release"
         );
     }
 }

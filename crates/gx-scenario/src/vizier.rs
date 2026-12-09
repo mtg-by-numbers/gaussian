@@ -292,6 +292,10 @@ mod tests {
             setup_refusal_kind("oracle id abc: not lowered"),
             "setup:refused"
         );
+        assert_eq!(
+            setup_refusal_kind("oracle id abc: not lowered: Operation::ChooseObjects, X::Y"),
+            "setup:refused"
+        );
         assert_eq!(setup_refusal_kind("some other refusal"), "setup:refused");
     }
 }
