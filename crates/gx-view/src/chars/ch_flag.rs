@@ -30,4 +30,6 @@ pub const RULE_SPARE_SHIFT: u32 = 4;
 pub mod spare {
     /// The object does not untap during its controller's untap step (CR 502.3).
     pub const CANT_UNTAP: u8 = 1;
+    /// All creatures able to block the object do so (CR 509.1c).
+    pub const MUST_BE_BLOCKED_BY_ALL: u8 = 2;
 }

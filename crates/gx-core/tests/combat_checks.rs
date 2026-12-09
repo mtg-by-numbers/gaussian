@@ -56,6 +56,27 @@ fn two_lure_attackers_allow_either_block_but_not_done() {
     assert!(codes.contains(&w.block_code(b, l2)));
 }
 
+/// CR 509.1c, 613.11: a blocker under another requirement (`BlockRequire`)
+/// facing a lure-rule-bit attacker and a plain attacker must block the lure
+/// attacker to obey the maximum (2 requirements vs 1).
+#[test]
+fn lure_rule_bit_combines_with_block_require_maximum() {
+    let mut w = W::new(19);
+    let a = w.active();
+    let def = next_seat(a);
+    let lured = w.create(RULE_LURE, a);
+    let plain = w.create(BEAR, a);
+    let guard = w.create(DUTY_GUARD, def);
+    let o = w.declare_attackers(&[(lured, def), (plain, def)]);
+    let Outcome::Decision(d) = w.until(o, |_, d| d.kind == DecisionKind::DeclareBlockers) else {
+        panic!("expected declare blockers");
+    };
+    let codes = w.codes(&d);
+    assert!(!codes.contains(&code(class::DONE, 0)));
+    assert!(codes.contains(&w.block_code(guard, lured)));
+    assert!(!codes.contains(&w.block_code(guard, plain)));
+}
+
 /// CR 508.1a, 508.1h-508.1j, 734.1: when an attack cost cannot be paid in the
 /// 508.1i mana window (the player taps a source for {R}, paying 1 life for
 /// it, instead of {W}), payment fails and rolls back to the 508.1a undo mark:

@@ -1,0 +1,57 @@
+# Real Aura whose static ability says all creatures able to block enchanted
+# creature do so (Oracle id 7a7425ba-4478-4bc4-855f-abf947ea4fa2; CR 509.1c,
+# 613.11): both untapped blockers must block the enchanted attacker and leaving
+# an able blocker out is refused (done-not-offered). Four seats.
+scenario engine-must-block-all-aura
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format commander
+tag combat attach oracle multiplayer
+def "Stand-in Beacon" oracle 7a7425ba-4478-4bc4-855f-abf947ea4fa2
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Stand-in Beacon" attached @host as @aura
+card p2 battlefield "Field Hound" as @b1
+card p2 battlefield "Field Hound" as @b2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @host p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @b1 @host
+offered block @b2 @host
+
+[actions]
+p2 block @b1 @host
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @b2 @host
+
+[actions]
+p2 block @b2 @host
+
+[expect]
+blocking @b1
+blocking @b2
+blocked @host

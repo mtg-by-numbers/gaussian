@@ -77,8 +77,11 @@ pub const TOWERING_OX: u16 = 121;
 /// locked total needs (the window's "keeps the total payable" test reaches
 /// cost-free abilities only).
 pub const PAIN_WR: u16 = 122;
+/// A 2/2 whose static sets the rules-layer lure spare bit (CR 509.1c, 613.11).
+pub const RULE_LURE: u16 = 123;
 
 const MUST_ATK_ROUTINE: u16 = 0x2010;
+const LURE_RULE_ROUTINE: u16 = 0x2011;
 const MANA_ROUTINES: u16 = 200;
 
 const GREEN: [u32; 1] = [emana::word(emana::key(0, 4, emana::GENERIC), 1)];
@@ -241,6 +244,11 @@ const MUST_ATK_STATIC: [Static; 1] = [Static {
     parts: 1,
     zones: 0,
 }];
+const LURE_RULE_STATIC: [Static; 1] = [Static {
+    routine: LURE_RULE_ROUTINE,
+    parts: 1,
+    zones: 0,
+}];
 
 pub struct Book {
     add_mana: [Op; 3],
@@ -311,7 +319,7 @@ impl Program for Book {
             },
             BEAR | DUTY_GUARD | LURE_BEAST | MENACE_MUST | MENACE_PLAIN | MUST_PLAIN
             | TOLL_BOAR | TOLL_BOAR_W | TOLL_MUST_ATK | TOLL_GUARD | TOLL_GUARD_W
-            | TOLL_MUST_BLK | MUST_BOAR | MUST_FREE | GATE_GUARD => Face {
+            | TOLL_MUST_BLK | MUST_BOAR | MUST_FREE | GATE_GUARD | RULE_LURE => Face {
                 types: ty::CREATURE,
                 power: 2,
                 toughness: 2,
@@ -330,16 +338,24 @@ impl Program for Book {
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         match card {
             TOLL_MUST_ATK | MUST_BOAR | MUST_FREE => &MUST_ATK_STATIC,
+            RULE_LURE => &LURE_RULE_STATIC,
             _ => &[],
         }
     }
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        (routine == MUST_ATK_ROUTINE && part == 0).then_some(Part {
+        let arg = match (routine, part) {
+            (MUST_ATK_ROUTINE, 0) => u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT),
+            (LURE_RULE_ROUTINE, 0) => {
+                u64::from(ch_flag::spare::MUST_BE_BLOCKED_BY_ALL) << ch_flag::RULE_SPARE_SHIFT
+            }
+            _ => return None,
+        };
+        Some(Part {
             ext: 0,
             layer: layer::RULES,
             op: PartOp::Rule,
-            arg: u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT),
+            arg,
             p: 0,
             t: 0,
             from_regs: false,

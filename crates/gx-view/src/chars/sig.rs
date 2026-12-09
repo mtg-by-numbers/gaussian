@@ -14,6 +14,8 @@ pub const ZONE: u32 = OWNER + 8;
 pub const SPARE: u32 = ZONE + 8;
 /// The object does not untap (CR 502.3): bit 0 of [`SPARE`].
 pub const SPARE_CANT_UNTAP: u32 = SPARE;
+/// All creatures able to block the object do so (CR 509.1c): bit 1 of [`SPARE`].
+pub const SPARE_LURE: u32 = SPARE + 1;
 /// Status: 16 bits.
 pub const STATUS: u32 = SPARE + 8;
 /// Keywords: 48 bits.

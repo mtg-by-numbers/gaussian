@@ -25,6 +25,9 @@ pub const MUST_ATTACK: u8 = 8;
 /// The object does not untap during its controller's untap step
 /// (`ch_flag::spare::CANT_UNTAP << ch_flag::RULE_SPARE_SHIFT`, CR 502.3).
 pub const CANT_UNTAP: u8 = 16;
+/// All creatures able to block the object do so
+/// (`ch_flag::spare::MUST_BE_BLOCKED_BY_ALL << ch_flag::RULE_SPARE_SHIFT`, CR 509.1c).
+pub const MUST_BE_BLOCKED_BY_ALL: u8 = 32;
 
 /// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
 /// not a rule bit: [`crate::combat`]) and for a seat rule (a player rule,
@@ -36,6 +39,7 @@ pub const fn bits(x: &Rule) -> Option<u8> {
         Rule::CantBeBlocked => CANT_BE_BLOCKED,
         Rule::MustAttack => MUST_ATTACK,
         Rule::CantUntap => CANT_UNTAP,
+        Rule::MustBeBlockedByAll => MUST_BE_BLOCKED_BY_ALL,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => return None,
         // A rule of a seat is no layer bit: it is a player rule
         // (`crate::player_rule`, CR 402.2, 305.2, 702.11c).

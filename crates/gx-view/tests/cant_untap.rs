@@ -20,11 +20,17 @@ type Dv = n4::Derived;
 const N: usize = n4::N;
 
 /// Card 1 is a plain 2/2; card 2 is a 2/2 whose own static says it does not
-/// untap (the rules part's bit 4 is the signature's spare byte).
+/// untap (spare bit 0); card 3 is a 2/2 whose own static says all creatures
+/// able to block it do so (spare bit 1).
 struct Book;
 
 const STUCK: [Static; 1] = [Static {
     routine: 2,
+    parts: 1,
+    zones: 0,
+}];
+const LURED: [Static; 1] = [Static {
+    routine: 3,
     parts: 1,
     zones: 0,
 }];
@@ -40,14 +46,23 @@ impl Program for Book {
         }
     }
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
-        if card == 2 { &STUCK } else { &[] }
+        match card {
+            2 => &STUCK,
+            3 => &LURED,
+            _ => &[],
+        }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
-        (routine == 2 && i == 0).then_some(Part {
+        let bit = match (routine, i) {
+            (2, 0) => ch_flag::spare::CANT_UNTAP,
+            (3, 0) => ch_flag::spare::MUST_BE_BLOCKED_BY_ALL,
+            _ => return None,
+        };
+        Some(Part {
             ext: 0,
             layer: layer::RULES,
             op: Op::Rule,
-            arg: 1 << ch_flag::RULE_SPARE_SHIFT,
+            arg: u64::from(bit) << ch_flag::RULE_SPARE_SHIFT,
             p: 0,
             t: 0,
             from_regs: false,
@@ -91,22 +106,24 @@ fn the_walk_sets_the_spare_bit_and_diff_reports_it() {
     let mut w = Box::new(Scratch::ZERO);
     let plain = create(&mut g, &mut d, 1, 0);
     let stuck = create(&mut g, &mut d, 2, 0);
+    let lured = create(&mut g, &mut d, 3, 0);
     chars::pull(&*g, &mut *d, &Book, &mut *w).expect("chars builds");
     let v = d.view();
     let e = |slot: u16| chars::get(&v, usize::from(slot)).expect("an entry");
-    let bit = 1u128 << sig::SPARE_CANT_UNTAP;
-    assert_eq!(signature(&e(plain)) & bit, 0, "no spare bit");
-    assert_ne!(signature(&e(stuck)) & bit, 0, "the spare bit is set");
+    let untap_bit = 1u128 << sig::SPARE_CANT_UNTAP;
+    let lure_bit = 1u128 << sig::SPARE_LURE;
+    assert_eq!(signature(&e(plain)) & (untap_bit | lure_bit), 0);
+    assert_ne!(signature(&e(stuck)) & untap_bit, 0);
+    assert_eq!(signature(&e(stuck)) & lure_bit, 0);
+    assert_ne!(signature(&e(lured)) & lure_bit, 0);
+    assert_eq!(signature(&e(lured)) & untap_bit, 0);
     assert!(!chars::cant_untap(&v, usize::from(plain)));
     assert!(chars::cant_untap(&v, usize::from(stuck)));
-    assert_eq!(
-        e(plain).changed & cf::CHARS_RULES,
-        0,
-        "no rules field moved"
-    );
-    assert_ne!(
-        e(stuck).changed & cf::CHARS_RULES,
-        0,
-        "the rules field moved"
-    );
+    assert!(!chars::cant_untap(&v, usize::from(lured)));
+    assert!(!chars::must_be_blocked_by_all(&v, usize::from(plain)));
+    assert!(!chars::must_be_blocked_by_all(&v, usize::from(stuck)));
+    assert!(chars::rules::must_be_blocked_by_all(&v, usize::from(lured)));
+    assert_eq!(e(plain).changed & cf::CHARS_RULES, 0);
+    assert_ne!(e(stuck).changed & cf::CHARS_RULES, 0);
+    assert_ne!(e(lured).changed & cf::CHARS_RULES, 0);
 }

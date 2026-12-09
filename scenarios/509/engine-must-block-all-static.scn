@@ -1,0 +1,56 @@
+# Real creature whose static ability says all creatures able to block it do so
+# (Oracle id 766787ef-654a-4544-b5d7-d2f96949edf1; CR 509.1c, 613.11): both
+# untapped blockers must block it and finishing early with a blocker left out
+# is refused (done-not-offered). Four seats.
+scenario engine-must-block-all-static
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Decoy" oracle 766787ef-654a-4544-b5d7-d2f96949edf1
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Decoy" as @stag
+card p2 battlefield "Field Hound" as @b1
+card p2 battlefield "Field Hound" as @b2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @stag p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @b1 @stag
+offered block @b2 @stag
+
+[actions]
+p2 block @b1 @stag
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @b2 @stag
+
+[actions]
+p2 block @b2 @stag
+
+[expect]
+blocking @b1
+blocking @b2
+blocked @stag

@@ -119,7 +119,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::GoadNeverEnds, &["701.15", "701.15a"]),
     (M::GoadRequiresNothing, &["701.15b"]),
     (M::RepeatGoadAddsRequirement, &["701.15d"]),
-    (M::BlockReqDropped, &["509.1c"]),
     (M::AttackCostDropped, &["508.1g", "508.1h", "508.1i", "508.1j"]),
     (M::BlockCostDropped, &["509.1d", "509.1e", "509.1f"]),
     // `702.15c` and `702.2e` span both snapshotted ability sources and departed
@@ -138,6 +137,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CantYieldsToRequirement,
         &["101.2"],
         &["a-cant-beats-a-requirement"],
+    ),
+    // `BlockReqDropped` drops DSL face-check requirements in the scenario card
+    // table; real-card rules-layer lure bits are tested by `LureRuleBitIgnored`.
+    (
+        M::BlockReqDropped,
+        &["509.1c"],
+        &[
+            "a-creature-that-blocks-if-able-must-block",
+            "block-requirements-take-the-maximum-over-trade-offs",
+            "must-be-blocked-menace-requires-two-blockers",
+            "unpayable-taxed-blocker-cannot-cover-menace-requirement",
+        ],
     ),
     // The three "can't ... unless" wrong engines claim only the scenarios
     // written for them: other scenarios cite 508.1c and 509.1b for plain

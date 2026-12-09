@@ -37,12 +37,16 @@ const PACIFIST: u16 = 103;
 const MENACER: u16 = 104;
 /// "Stub Sitter": a 2/2 that can't block.
 const SITTER: u16 = 105;
+/// "Stub Decoy": a 2/2 all creatures able to block it do so (spare bit 1).
+const DECOY: u16 = 106;
 /// The routines: the wall's static, the pacifist's, and the effect "target
 /// creature can't be blocked this turn" ("Stub Shadowstep").
 const FOG: u16 = 0x2000;
 const PACE: u16 = 0x2001;
 const SITS: u16 = 0x2002;
+const DECOYS: u16 = 0x2003;
 const SHADOWSTEP: u16 = 900;
+const BECKON_EOT: u16 = 901;
 
 /// Invented cards: a 2/2, a 0/3 wall and a 2/2 with a rule static each.
 struct Cards;
@@ -62,11 +66,16 @@ const PACE_STATIC: [Static; 1] = [Static {
     parts: 1,
     zones: 0,
 }];
+const LURE_STATIC: [Static; 1] = [Static {
+    routine: DECOYS,
+    parts: 1,
+    zones: 0,
+}];
 
 impl Program for Cards {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (power, toughness) = match card {
-            BEAR | PACIFIST | MENACER | SITTER => (2, 2),
+            BEAR | PACIFIST | MENACER | SITTER | DECOY => (2, 2),
             FOG_WALL => (0, 3),
             _ => return Face::default(),
         };
@@ -84,6 +93,7 @@ impl Program for Cards {
             FOG_WALL => &FOG_STATIC,
             PACIFIST => &PACE_STATIC,
             SITTER => &SIT_STATIC,
+            DECOY => &LURE_STATIC,
             _ => &[],
         }
     }
@@ -109,6 +119,10 @@ impl Program for Cards {
             ),
             (SHADOWSTEP, 0) => (
                 u64::from(ch_flag::CANT_BE_BLOCKED >> ch_flag::RULE_SHIFT),
+                Filter::SELF,
+            ),
+            (DECOYS | BECKON_EOT, 0) => (
+                u64::from(ch_flag::spare::MUST_BE_BLOCKED_BY_ALL) << ch_flag::RULE_SPARE_SHIFT,
                 Filter::SELF,
             ),
             _ => return None,
@@ -580,4 +594,48 @@ fn a_menace_attacked_seat_never_holds_an_empty_decision() {
             assert!(!w.codes(&d).is_empty(), "declaring no blocks stays legal");
         }
     }
+}
+
+/// CR 509.1c, 611.2a, 613.11: spare bit 1 from a static or a one-turn effect
+/// requires every untapped able blocker even with `has_combat_checks() == false`;
+/// a tapped creature is not required.
+#[test]
+fn static_and_effect_lure_rule_bit_require_all_able_blockers() {
+    let mut w = W::new(8);
+    let a = w.active();
+    let def = next(a);
+    let atk = w.create(DECOY, a, 0);
+    let _b1 = w.create(BEAR, def, 0);
+    let _b2 = w.create(BEAR, def, 0);
+    let tapped = w.create(BEAR, def, 0);
+    w.em(Event::tap(0, tapped.to_u32()));
+    let o = w.declare(atk, def);
+    let d = w.blockers(o).expect("blocker decision");
+    let codes = w.codes(&d);
+    assert!(codes.iter().all(|&c| class_of(c) == class::BLOCK));
+    assert_eq!(codes.len(), 2, "only the two untapped blockers offered");
+    let Outcome::Decision(d2) = w.apply(&d, 0) else {
+        panic!("second blocker still required");
+    };
+    assert_eq!(d2.kind, DecisionKind::DeclareBlockers);
+    let codes2 = w.codes(&d2);
+    assert!(codes2.iter().all(|&c| class_of(c) == class::BLOCK));
+    assert_eq!(codes2.len(), 1);
+    let Outcome::Decision(d3) = w.apply(&d2, 0) else {
+        panic!("combat proceeds after both blocks");
+    };
+    assert_ne!(d3.kind, DecisionKind::DeclareBlockers);
+
+    let mut w = W::new(9);
+    let a = w.active();
+    let def = next(a);
+    let atk = w.create(BEAR, a, 0);
+    let _b1 = w.create(BEAR, def, 0);
+    let _b2 = w.create(BEAR, def, 0);
+    w.effect(atk, BECKON_EOT, a);
+    let o = w.declare(atk, def);
+    let d = w.blockers(o).expect("blocker decision");
+    let codes = w.codes(&d);
+    assert!(codes.iter().all(|&c| class_of(c) == class::BLOCK));
+    assert_eq!(codes.len(), 2);
 }

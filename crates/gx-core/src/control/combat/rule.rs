@@ -16,8 +16,10 @@
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
+use gx_state::event::emit::combat_role;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::Buffer;
 
@@ -109,4 +111,25 @@ pub(super) fn blockable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     // CR 701.54c (level 1): a Ring-bearer can't be blocked by creatures with greater power.
     !(b.power > a.power && bearers.has(a.obj))
+}
+
+/// Whether the program has rules and any live attacker carries the rules-layer
+/// "all creatures able to block it do so" spare bit (CR 509.1c, 613.11).
+pub(super) fn any_lure_attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    if !cx.env.derive.prog.has_rules() {
+        return false;
+    }
+    let n = super::n_rows(cx.g);
+    if n == 0 {
+        return false;
+    }
+    let v = cx.d.view();
+    (0..n).any(|i| {
+        super::row(cx.g, i).is_some_and(|c| {
+            super::is(cx.g, &c, combat_role::ATTACKER)
+                && chars::must_be_blocked_by_all(&v, usize::from(ObjRef::from_u32(c.obj).slot))
+        })
+    })
 }

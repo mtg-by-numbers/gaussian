@@ -114,6 +114,8 @@ pub struct Unit {
     pub colours: u8,
     /// Colours it has protection from (CR 702.16a; `chars::protection`).
     pub protection: u8,
+    /// All creatures able to block it do so (CR 509.1c, 613.11; spare bit 1).
+    pub must_be_blocked_by_all: bool,
 }
 
 impl Unit {
@@ -228,6 +230,7 @@ pub fn unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         kw: chars::keywords(&e),
         colours: chars::colours(&e),
         protection: chars::protection(&e),
+        must_be_blocked_by_all: chars::rules::has_lure(&e),
     })
 }
 

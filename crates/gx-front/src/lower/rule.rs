@@ -33,13 +33,18 @@
 //!
 //! A `RuleChange::RequireCombat` with `action: {"Attack":"Any"}` and
 //! `amount: {"AtLeast":{"kind":"Constant","args":1}}` lowers to
-//! [`Rule::MustAttack`] ("attacks each combat if able", CR 508.1d). Every
-//! other `RequireCombat` shape (blocking requirements, CR 509.1c, attacking a
-//! specific player, other amounts or unread keys) keeps its
-//! `RuleChange::RequireCombat` refusal. `RuleChange::RequireCombat` and
-//! `RequirementAmount::AtLeast` are in [`KINDS`] for this position alone
-//! (`RequirementAmount` appears only in `RuleChange::RequireCombat` in the
-//! schema).
+//! [`Rule::MustAttack`] ("attacks each combat if able", CR 508.1d), and
+//! `action: {"BeBlocked":{"kind":"CardType","args":"Creature"}}` (or `"Any"`)
+//! with `amount: "Each"` lowers to [`Rule::MustBeBlockedByAll`] ("all
+//! creatures able to block it do so", CR 509.1c). A filtered `BeBlocked`
+//! blocker set with `amount: "Each"` refuses by shape (`shape:require block
+//! filter`), and every other `RequireCombat` shape (other blocking
+//! requirements, attacking a specific player, `Each` with `Attack` or
+//! `Block`, other amounts or unread keys) keeps its
+//! `RuleChange::RequireCombat` refusal. `RuleChange::RequireCombat`,
+//! `RequirementAmount::AtLeast` and `RequirementAmount::Each` are in [`KINDS`]
+//! for this position alone (`RequirementAmount` appears only in
+//! `RuleChange::RequireCombat` in the schema).
 //!
 //! A `RuleChange::UntapStep` with `behavior: "Skip"` and
 //! `players: One(ControllerOf(Affected))` lowers to [`Rule::CantUntap`]
@@ -49,9 +54,8 @@
 //! `RuleChange::UntapStep`. `RuleChange::UntapStep` and
 //! `UntapBehavior::Skip` are in [`KINDS`] for this position alone.
 //!
-//! Not in [`KINDS`], so refused by kind name: `RequirementAmount::Each`,
-//! `ObjectAction::Counter` (no counterspell is built) and the other
-//! `RuleChange`s.
+//! Not in [`KINDS`], so refused by kind name: `ObjectAction::Counter` (no
+//! counterspell is built) and the other `RuleChange`s.
 //!
 //! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
 //! `super::families::key`).
@@ -74,6 +78,7 @@ pub const KINDS: &[&str] = &[
     "RuleChange::UntapStep",
     "UntapBehavior::Skip",
     "RequirementAmount::AtLeast",
+    "RequirementAmount::Each",
     "ObjectAction::Attack",
     "AttackDefenders::Any",
     "AttackDefenders::Players",
@@ -84,7 +89,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/8";
+pub const VERSION: &str = "rule/9";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -199,9 +204,18 @@ fn combat_cost(v: &Value) -> Result<Rule, Refusal> {
 /// The keys a `RequireCombat` reads; any other non-inert key refuses.
 const REQUIRE_KEYS: [&str; 2] = ["action", "amount"];
 
-/// The rule a `RequireCombat` body `v` lowers to (CR 508.1d): `Attack: Any`
-/// with `AtLeast(Constant 1)` becomes [`Rule::MustAttack`]; every other shape
-/// keeps its `RuleChange::RequireCombat` refusal.
+/// Whether `v` is the unrestricted creature blocker set: `Any` or
+/// `CardType Creature`.
+fn any_creature(v: &Value) -> bool {
+    any(v) || (tagged(v, "CardType") && args(v).str() == Some("Creature"))
+}
+
+/// The rule a `RequireCombat` body `v` lowers to (CR 508.1d, 509.1c):
+/// `Attack: Any` with `AtLeast(Constant 1)` becomes [`Rule::MustAttack`];
+/// `BeBlocked(CardType Creature)` (or `Any`) with `Each` becomes
+/// [`Rule::MustBeBlockedByAll`]; a filtered `BeBlocked` with `Each` refuses
+/// by shape (`shape:require block filter`); every other shape keeps its
+/// `RuleChange::RequireCombat` refusal.
 fn require_combat(v: &Value) -> Result<Rule, Refusal> {
     let Some(pairs) = v.obj() else {
         return Err("RuleChange::RequireCombat".into());
@@ -213,6 +227,13 @@ fn require_combat(v: &Value) -> Result<Rule, Refusal> {
     }
     let action = v.get("action").unwrap_or(&Value::Null);
     let amount = v.get("amount").unwrap_or(&Value::Null);
+    if amount.str() == Some("Each") {
+        return match single(action) {
+            Some(("BeBlocked", body)) if any_creature(body) => Ok(Rule::MustBeBlockedByAll),
+            Some(("BeBlocked", _)) => Err(shape("require block filter")),
+            _ => Err("RuleChange::RequireCombat".into()),
+        };
+    }
     let attack_any = matches!(single(action), Some(("Attack", body)) if any(body));
     let at_least_one = matches!(
         single(amount),

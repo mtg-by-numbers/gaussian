@@ -244,7 +244,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // The seat's possible blockers once, from the battlefield, not a slot
     // scan per blocker and row (F39).
     let mine = blockers(cx, seat);
-    let active = checks::Active::collect(cx);
+    let active = checks::Active::collect_blocks(cx);
     let base_cost = checks::declared_block_cost(cx, &active, seat);
     let solved = active
         .has_block_reqs()
@@ -307,7 +307,7 @@ fn owes_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> bool {
-    let active = checks::Active::collect(cx);
+    let active = checks::Active::collect_blocks(cx);
     if !active.has_block_reqs() {
         return false;
     }
@@ -326,7 +326,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let u = super::unit(cx, slot as usize).ok_or(StepError::OutOfRange)?;
     let owed = owed_menace(cx, seat);
     let mine = blockers(cx, seat);
-    let active = checks::Active::collect(cx);
+    let active = checks::Active::collect_blocks(cx);
     let base_cost = checks::declared_block_cost(cx, &active, seat);
     let solved = active
         .has_block_reqs()

@@ -153,6 +153,19 @@ impl Active {
         out
     }
 
+    /// Collects active combat checks for declare blockers, also turning on
+    /// `block_reqs` when a live attacker carries the rules-layer lure bit
+    /// (CR 509.1c, 613.11).
+    pub(super) fn collect_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> Self {
+        let mut out = Self::collect(cx);
+        if !out.block_reqs && super::rule::any_lure_attacker(cx) {
+            out.block_reqs = true;
+        }
+        out
+    }
+
     fn push_slot(
         &mut self,
         prog: &dyn Program,
@@ -358,9 +371,14 @@ impl Active {
         self.count_creature(Kind::BeBlockedRequire, a)
     }
 
-    /// Count of "all creatures able to block it do so" checks matching `a` (CR 509.1c).
+    /// Count of "all creatures able to block it do so" checks matching `a`
+    /// (CR 509.1c), plus 1 when `a` carries the rules-layer spare bit
+    /// (CR 613.11).
     pub(super) fn lure_req(&self, a: &Unit) -> u16 {
-        self.count_creature(Kind::LureRequire, a)
+        let base = self.count_creature(Kind::LureRequire, a);
+        let rule =
+            u16::from(a.must_be_blocked_by_all && !gx_state::mutant::on("lure-rule-bit-ignored"));
+        base.saturating_add(rule)
     }
 
     /// Whether any active check forbids the block of attacker `a` by blocker

@@ -20,7 +20,9 @@ gx_alloc::install!();
 
 use gx_bench::real::RealBook;
 use gx_compile::layout::Row;
-use gx_compile::rule::{CANT_ATTACK, CANT_BE_BLOCKED, CANT_BLOCK, CANT_UNTAP, MUST_ATTACK};
+use gx_compile::rule::{
+    CANT_ATTACK, CANT_BE_BLOCKED, CANT_BLOCK, CANT_UNTAP, MUST_ATTACK, MUST_BE_BLOCKED_BY_ALL,
+};
 use gx_compile::statics::Op;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
@@ -269,6 +271,10 @@ fn the_compiles_rule_bits_are_the_views() {
     assert_eq!(MUST_ATTACK, ch_flag::MUST_ATTACK >> s);
     let spare = ch_flag::RULE_SPARE_SHIFT;
     assert_eq!(CANT_UNTAP >> spare, ch_flag::spare::CANT_UNTAP);
+    assert_eq!(
+        MUST_BE_BLOCKED_BY_ALL >> spare,
+        ch_flag::spare::MUST_BE_BLOCKED_BY_ALL
+    );
 }
 
 /// CR 508.1d, 613.11: a printed "attacks each combat if able" static compiles

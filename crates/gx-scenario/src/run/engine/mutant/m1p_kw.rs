@@ -28,6 +28,11 @@ group! {
     /// ignored by the block check (CR 702.14a, 702.14b, 702.14c). Engine point
     /// `nonbasic-landwalk-ignored` in `gx-core::control::combat::block::landwalk`.
     NonbasicLandwalkIgnored,
+    /// The rules-layer "all creatures able to block it do so" spare bit is
+    /// ignored by the block-requirement gate and lure count (CR 509.1c,
+    /// 613.11). Engine point `lure-rule-bit-ignored` in
+    /// `gx-core::control::combat::checks`.
+    LureRuleBitIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +41,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GrantedProtectionIgnored, "granted-protection-ignored"),
     (M::GrantedLandwalkIgnored, "granted-landwalk-ignored"),
     (M::NonbasicLandwalkIgnored, "nonbasic-landwalk-ignored"),
+    (M::LureRuleBitIgnored, "lure-rule-bit-ignored"),
     (
     M::ChangelingBattlefieldOnly,
     "changeling-battlefield-only",
@@ -73,6 +79,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.14b"],
         &["nonbasic-landwalk-makes-attacker-unblockable"],
     ),
+    (
+        M::LureRuleBitIgnored,
+        &["509.1c"],
+        &[
+            "engine-must-block-all-static",
+            "engine-must-block-all-aura",
+            "engine-must-block-all-spell",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -88,6 +103,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::NonbasicLandwalkIgnored,
         "gx-core::control::combat::block::landwalk",
     ),
+    (M::LureRuleBitIgnored, "gx-core::control::combat::checks"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
