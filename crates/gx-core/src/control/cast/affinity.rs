@@ -101,7 +101,7 @@ fn tally_holds<G: GameStore>(g: &mut G, seat: u8, id: u16, at_least: u8) -> bool
         return crate::exec::tally::read(g, usize::from(seat), id).is_some_and(|n| n >= need);
     }
     let id = id & !gx_prog::spell::tally::ANY_OPPONENT;
-    if gx_state::mutant::on("opponent-history-reads-controller") {
+    if gx_state::mutant::on("spectacle-history-reads-controller") {
         return crate::exec::tally::read(g, usize::from(seat), id).is_some_and(|n| n >= need);
     }
     let n = crate::exec::seats(g).min(8) as u8;
