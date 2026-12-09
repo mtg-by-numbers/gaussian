@@ -222,6 +222,19 @@ fn payment_colored_first() {
 }
 
 #[test]
+fn payment_looks_past_a_pick_that_leaves_a_symbol_short() {
+    // {W}{G} from a white-green land (lowest ref) and a basic white source: the rule's own pick spends the
+    // two-colour land on white and leaves green short; the plan spends the basic on white instead.
+    let sources = [src(10, &[W, G]), src(20, &[W])];
+    let owed = Owed { colored: [1, 0, 0, 0, 1], generic: 0, ..Owed::default() };
+    let plan = plan_payment(&owed, &sources).unwrap();
+    assert_eq!(plan, [(1, Some(W)), (0, Some(G))]);
+    // A cost no assignment pays is still short.
+    let owed = Owed { colored: [0, 0, 0, 0, 2], generic: 0, ..Owed::default() };
+    assert_eq!(plan_payment(&owed, &sources), None);
+}
+
+#[test]
 fn payment_lowest_ref_wins() {
     let sources = [src(50, &[R]), src(40, &[R]), src(60, &[R])];
     let owed = Owed { colored: [0, 0, 0, 2, 0], generic: 0, ..Owed::default() };
