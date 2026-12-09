@@ -810,6 +810,22 @@ impl Canon {
             return Answer::Act(Action::of(o));
         }
         self.follow(game);
+        // Mana made during this payment that the engine keeps in the pool, offering no `AssignMana` for it, is
+        // spent by confirming: when the pool alone pays what remains, confirm rather than tap more (a convoke
+        // cast would otherwise tap a creature for a symbol the pool already pays, CR 601.2h).
+        if !options.iter().any(|o| o.kind == ActionKind::AssignMana)
+            && let Some(o) = find(options, ActionKind::ConfirmCasting)
+        {
+            let pool = game.state.player(me).pool.0;
+            let floating: Vec<PaySource> = pool
+                .iter()
+                .enumerate()
+                .flat_map(|(i, &n)| std::iter::repeat_n(PaySource { source: POOL_REF, produces: bit(i), opt: true }, n as usize))
+                .collect();
+            if !floating.is_empty() && matches!(split(game, me, remaining, Some(0), &floating), Some(Some(_))) {
+                return Answer::Act(Action::of(o));
+            }
+        }
         // An announced `{X}` is already in `generic`; the symbol stays in the engine's remaining cost.
         let (mut srcs, mut opts) = self.pool_and_sources(game, me, options);
         // The permanent whose ability is being paid taps for its own `{T}`, not for mana (CR 602.2b).

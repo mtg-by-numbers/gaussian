@@ -79,6 +79,8 @@ its targets (the card's own and the battlefield's). A cast with `{X}` and target
 the most payable) before its targets, as gaussian does (CR 601.2b). A counted yield ("Add {G} for each
 creature you control") counts the permanents it names, and is no source when they are none. An unless payment
 spends through the same plan, and mana the engine has already taken off its remaining cost is no source there.
+Mana made during a payment that the engine keeps in the pool without an `AssignMana` option is spent by
+confirming when the pool alone pays what remains (a convoke cast does not tap a creature for it).
 
 Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation
 is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)` — the asking act, its
