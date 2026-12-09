@@ -54,7 +54,17 @@ func (c *canonGame) handle(d *decision.Decision) {
 			if o.Obj == 0 {
 				return xcanon.Pack(xcanon.ActTarget, 0, xcanon.SeatRef(uint8(o.Player)), 0, 0), true
 			}
-			return xcanon.Pack(xcanon.ActTarget, 0, c.ref(o.Obj), 0, c.ownerFlags(o.Obj)), true
+			// A target that is an ability on the stack has no ref in the
+			// contract: it encodes as RefNone (CR 113, #3720).
+			r, ok := c.deal.ref(o.Obj)
+			if !ok {
+				if c.e != nil && isAbilityObject(c.e.G.Obj(o.Obj)) {
+					r = xcanon.RefNone
+				} else {
+					r = c.ref(o.Obj)
+				}
+			}
+			return xcanon.Pack(xcanon.ActTarget, 0, r, 0, c.ownerFlags(o.Obj)), true
 		})
 	case decision.KModes:
 		if wardElection(d) {
@@ -925,7 +935,7 @@ func castCode(ref, x uint16, kicked bool, owner uint8) uint64 {
 // auto-pay plan (or directly for uncovered casts such as {0}-cost spells), or
 // activate a non-mana ability.
 func (c *canonGame) priority(d *decision.Decision) {
-	c.ctxAct, c.ctxSrc = 0, 0
+	c.ctxAct, c.ctxSrc, c.ctxMay = 0, 0, false
 	c.e.EnsurePaymentActions()
 	c.addKickedCasts(d)
 	type castKey struct {

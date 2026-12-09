@@ -789,3 +789,23 @@ pub fn order_occurrences(refs: &[u16], left: &[u32]) -> Vec<u16> {
         .map(|(k, &i)| left[..k].iter().filter(|&&j| refs[j as usize] == refs[i as usize]).count() as u16)
         .collect()
 }
+
+/// Open `(blocker, attacker)` pairs for the next incremental `BLOCK` pick (CR 509.1b, 702.111b): drops already-used
+/// blockers, attackers at their maximum, unblocked attackers whose remaining available blockers cannot reach their
+/// minimum (menace), and any attacker other than one already blocked below its minimum (owed menace).
+pub fn filter_block_pairs<T: Copy + Eq>(allowed: &[(T, T)], chosen: &[(T, T)], limits: &[(T, u32, u32)]) -> Vec<(T, T)> {
+    let lim = |a: T| limits.iter().find(|l| l.0 == a).map_or((1, u32::MAX), |l| (l.1, l.2));
+    let on = |a: T| chosen.iter().filter(|c| c.1 == a).count() as u32;
+    let owed = chosen.iter().map(|c| c.1).find(|&a| on(a) < lim(a).0);
+    let avail = |a: T| allowed.iter().filter(|&&(b, aa)| aa == a && !chosen.iter().any(|c| c.0 == b)).count() as u32;
+    allowed
+        .iter()
+        .copied()
+        .filter(|&(b, a)| {
+            !chosen.iter().any(|c| c.0 == b)
+                && on(a) < lim(a).1
+                && !owed.is_some_and(|o| o != a)
+                && on(a) + avail(a) >= lim(a).0
+        })
+        .collect()
+}

@@ -463,6 +463,18 @@ func TestChooseGiftPromiseIsDeclineAndOneTargetPerOpponent(t *testing.T) {
 	}
 	// The hand-built ask is not pending in the engine, so the answer's own
 	// refusal ends the game here; the pose is what this test reads.
+	c2, _ := newTestCanonGame(3)
+	c2.ctxAct, c2.ctxSrc = xcanon.ActCast, state.ObjID(1)
+	if !c2.isCastChoose(d) {
+		t.Fatalf("gift_decline/gift_promise must keep the active cast purpose")
+	}
+	fab := &decision.Decision{
+		Player: 0, Kind: decision.KModes, ResumeKind: "modes",
+		ResumeModes: []string{"__kwFabricate0Counter", "__kwFabricate0Token"},
+	}
+	if _, ok := c2.triggerPlacementSource(fab); ok {
+		t.Fatalf("Fabricate resolution modes must not take ORDER trigger-placement purpose")
+	}
 }
 
 // TestTargetWithDivideTotalIsEncodable checks that a KTarget carrying

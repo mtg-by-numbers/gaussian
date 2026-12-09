@@ -1083,17 +1083,13 @@ impl Canon {
         let mut chosen: Vec<(ObjectId, ObjectId)> = Vec::new();
         loop {
             let on = |a: ObjectId, chosen: &[(ObjectId, ObjectId)]| chosen.iter().filter(|c| c.1 == a).count() as u32;
-            let mut pairs = Vec::new();
-            let mut recs = Vec::new();
-            for &(b, a) in allowed {
-                if chosen.iter().any(|c| c.0 == b) || on(a, &chosen) >= limit(a).1 {
-                    continue;
-                }
+            let pairs = filter_block_pairs(allowed, &chosen, &requirements.limits);
+            let mut recs = Vec::with_capacity(pairs.len() + 1);
+            for &(b, a) in &pairs {
                 let blocker = self.r(Some(b));
                 let attacker = self.r(Some(a));
                 let owner = owner_of(game, b);
                 recs.push(OptRec { kind: act::BLOCK, source: blocker, target: attacker, owner, ..OptRec::default() });
-                pairs.push((b, a));
             }
             let closes = chosen.iter().all(|c| on(c.1, &chosen) >= limit(c.1).0);
             if closes {
@@ -1226,7 +1222,27 @@ impl Canon {
                 self.follow(game);
                 let card = game.cards.get(game.state.obj(*source).card);
                 let is_modal = card.modal.is_some() || card.text.contains('\u{2022}');
-                let purpose = if self.is_paying(game, p, *source) {
+                let paying = self.is_paying(game, p, *source);
+                // Non-modal two-way "unless" resolution asks (CR 118.12: "discard two cards unless you discard...",
+                // "loses 3 life unless they sacrifice...") are posed by gaussian as `UNLESS` (`PAY` / `DECLINE`).
+                if !paying
+                    && !is_modal
+                    && *count == 1
+                    && eligible.len() == 2
+                    && card.text.to_ascii_lowercase().contains("unless")
+                {
+                    let recs = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
+                    let pick = self.sess.decide(me.0, kind::UNLESS, 0, &recs, &at(game));
+                    return match pick {
+                        Some(0) => Answer::Modes(vec![eligible[0]]),
+                        Some(_) => Answer::Modes(vec![eligible[1]]),
+                        None => {
+                            self.sess.native += 1;
+                            crate::decide(game, p, request, st)
+                        }
+                    };
+                }
+                let purpose = if paying {
                     self.paying_purpose(game, p)
                 } else if is_modal {
                     purpose_of(act::ORDER, self.r(Some(*source)), owner_of(game, *source))

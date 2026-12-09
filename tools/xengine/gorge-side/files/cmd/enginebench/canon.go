@@ -163,6 +163,7 @@ type canonGame struct {
 	ctxAct      uint8
 	ctxSrc      state.ObjID
 	ctxStackTop state.ObjID
+	ctxMay      bool // true while a free cast begun by mayYesNo is being announced
 	chance0     uint64
 	shuf        *gameShuffles // leader's shuffles after the deal (canon_chance.go)
 	noted       bool
@@ -366,6 +367,11 @@ func (c *canonGame) triggerPlacementSource(d *decision.Decision) (state.ObjID, b
 	if rules.TapePosed(c.e) || c.e.Suspended() {
 		return 0, false
 	}
+	if d.Kind == decision.KModes && len(d.ResumeModes) > 0 && strings.HasPrefix(d.ResumeModes[0], "__kwFabricate") {
+		// CR 702.123a: Fabricate chooses counters or Servo tokens on resolution,
+		// not when the triggered ability is put on the stack (CR 603.3b).
+		return 0, false
+	}
 	if d.Kind == decision.KTarget || d.Kind == decision.KModes {
 		if d.Source != 0 {
 			if o := c.e.G.Obj(d.Source); o != nil && o.Zone == state.ZStack && state.StackKindOf(c.e.G, o) == state.StackKindTriggered {
@@ -396,7 +402,7 @@ func (c *canonGame) isCastChoose(d *decision.Decision) bool {
 		return false
 	}
 	switch d.Options[0].Kind {
-	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no", "divide":
+	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no", "divide", "gift_decline", "gift_promise":
 		return true
 	default:
 		return false
@@ -409,18 +415,20 @@ func (c *canonGame) isCastChoose(d *decision.Decision) bool {
 // and mode choices while a triggered ability is put on the stack; 0 otherwise.
 func (c *canonGame) purpose(d *decision.Decision) uint64 {
 	if p := c.trigPosing(); p != nil { // gap G7: posed as placed (canon_trigplan.go)
-		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
+		c.ctxAct, c.ctxSrc, c.ctxStackTop, c.ctxMay = 0, 0, 0, false
 		if p.src == 0 {
 			return 0
 		}
 		return xcanon.Pack(xcanon.ActOrder, c.ref(p.src), 0, 0, c.ownerFlags(p.src))
 	}
 	if c.e != nil && (rules.TapePosed(c.e) || c.e.Suspended()) {
-		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
-		return 0
+		if !c.ctxMay || (d.Source != 0 && d.Source != c.ctxSrc) {
+			c.ctxAct, c.ctxSrc, c.ctxStackTop, c.ctxMay = 0, 0, 0, false
+			return 0
+		}
 	}
 	if src, ok := c.triggerPlacementSource(d); ok {
-		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
+		c.ctxAct, c.ctxSrc, c.ctxStackTop, c.ctxMay = 0, 0, 0, false
 		if src == 0 {
 			return 0
 		}
@@ -435,7 +443,7 @@ func (c *canonGame) purpose(d *decision.Decision) uint64 {
 		}
 	case decision.KChoose:
 		if len(d.Options) > 0 && d.Options[0].Kind == "keep" {
-			c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
+			c.ctxAct, c.ctxSrc, c.ctxStackTop, c.ctxMay = 0, 0, 0, false
 			return 0
 		}
 		if !c.isCastChoose(d) {
