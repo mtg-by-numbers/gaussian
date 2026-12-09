@@ -121,22 +121,6 @@ pub(super) fn applies(
 /// Every slot: the one window of a trial whose members fit in [`MAX`] copies.
 pub(in crate::chars) const ALL: (usize, usize) = (0, usize::MAX);
 
-/// Clears the member bits of `mem` outside slot window `win`; nothing for
-/// [`ALL`], so a trial that fits pays one compare.
-fn clip(mem: &mut [u32], win: (usize, usize)) {
-    if win == ALL {
-        return;
-    }
-    for (k, word) in mem.iter_mut().enumerate() {
-        for b in 0..32 {
-            let si = k * 32 + b;
-            if si < win.0 || si >= win.1 {
-                *word &= !(1 << b);
-            }
-        }
-    }
-}
-
 /// [`applies`] over the members in slot window `win` only.
 pub(super) fn applies_in(
     w: &Walk<'_, '_>,
@@ -153,8 +137,11 @@ pub(super) fn applies_in(
     let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
     let mut buf = [0u32; MAX_WORDS];
     let mem = buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
-    w.members(&y.ce, &py, fixed, mem);
-    clip(mem, win);
+    if win == ALL {
+        w.members(&y.ce, &py, fixed, mem);
+    } else {
+        w.members_in(&y.ce, &py, fixed, win, mem);
+    }
     let ctl = effect_controller(w.f, w.walk, &y.ce);
     let pt_delta = py
         .op
@@ -282,8 +269,11 @@ pub(super) fn applies_group_in(
             let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
             let mem = part_buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
             mem.fill(0);
-            w.members(&y.ce, &py, fixed, mem);
-            clip(mem, win);
+            if win == ALL {
+                w.members(&y.ce, &py, fixed, mem);
+            } else {
+                w.members_in(&y.ce, &py, fixed, win, mem);
+            }
             if !started && y.ce.flags & ce::flag::MULTI != 0 {
                 if let Some(dst) = fixed_buf.get_mut(..w.words) {
                     dst.copy_from_slice(mem);
@@ -322,15 +312,68 @@ pub(super) fn windowed(
     Ok(false)
 }
 
+/// Streaming single-part [`any_copy`]: computes `y`'s members once and tests
+/// `hit` on one stack [`Copy`] per member, stopping at the first match without
+/// buffering up to [`MAX`] copies or retrying through [`windowed`].
+fn any_copy_single(
+    w: &Walk<'_, '_>,
+    y: &Entry,
+    hit: &mut impl FnMut(&Copy) -> bool,
+) -> Result<bool, DeriveError> {
+    #[cfg(debug_assertions)]
+    counter::bump();
+    let Some(py) = y.part else {
+        return Ok(false);
+    };
+    let started = derive::has(w.started, y.ce.effect as usize);
+    let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
+    let mut buf = [0u32; MAX_WORDS];
+    let mem = buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
+    w.members(&y.ce, &py, fixed, mem);
+    let ctl = effect_controller(w.f, w.walk, &y.ce);
+    let pt_delta = py
+        .op
+        .is_pt_count()
+        .then(|| w.pt_count_delta(&py, ctl, &y.ce));
+    let regs = (y.ce.record != NO_RECORD)
+        .then(|| w.f.ce.get(y.ce.record as usize).map(|r| r.regs))
+        .flatten();
+    for si in derive::members(mem) {
+        let Some(&base) = w.walk.get(si) else {
+            continue;
+        };
+        let mut after = base;
+        apply_part(w, &py, &mut after, ctl, regs, pt_delta)?;
+        let copy = Copy {
+            slot: si as u16,
+            entry: after,
+        };
+        if hit(&copy) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Whether `hit` holds for any trial copy of effect group `y_mask` (CR
-/// 613.8a): one pass when its members fit in [`MAX`] copies, else
-/// [`windowed`].
+/// 613.8a): single-part groups stream one copy at a time on the stack;
+/// multi-part groups run one pass when their members fit in [`MAX`] copies,
+/// else [`windowed`].
 pub(super) fn any_copy(
     w: &Walk<'_, '_>,
     buf: &[Entry],
     y_mask: u32,
     mut hit: impl FnMut(&Copy) -> bool,
 ) -> Result<bool, DeriveError> {
+    if y_mask == 0 {
+        return Ok(false);
+    }
+    if y_mask.count_ones() == 1 {
+        let Some(y) = buf.get(y_mask.trailing_zeros() as usize) else {
+            return Ok(false);
+        };
+        return any_copy_single(w, y, &mut hit);
+    }
     let mut copies = [Copy::ZERO; MAX];
     match applies_group(w, buf, y_mask, &mut copies) {
         Ok(n) => Ok(copies.iter().take(n).any(&mut hit)),

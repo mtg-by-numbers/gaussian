@@ -432,6 +432,9 @@ pub(super) fn provides(
                 )
         })
     };
+    if cond_x == 0 {
+        return trial::any_copy(w, buf, y_mask, hit);
+    }
     let mut copies = [trial::Copy::ZERO; MAX];
     let n = match trial::applies_group(w, buf, y_mask, &mut copies) {
         Ok(n) => n,
