@@ -4,6 +4,7 @@
 //! a stack table, not by a scan of the pairs per blocker; a table with more
 //! rows in use than the stack table covers scans as before.
 
+use gx_prog::filter::Filter;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{Regions, protector_of};
 use gx_state::store::ObjRef;
@@ -117,9 +118,8 @@ pub(crate) fn attacked_seat<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> Option<
         .flatten()
 }
 
-/// Whether the creature in slot `si` is an unblocked attacking creature
-/// (CR 509.1h, 702.49c): a live attacker row not marked blocked, from the
-/// declare blockers step through the end of combat step.
+/// Whether slot `si` is an unblocked attacker from declare blockers to end
+/// of combat (CR 509.1h, 702.49c).
 pub(crate) fn is_unblocked_attacker<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> bool {
     use crate::control::step::id;
     let post_blockers = matches!(
@@ -142,19 +142,15 @@ pub(crate) fn is_unblocked_attacker<B: ?Sized>(r: &Regions<'_, B>, si: usize) ->
     })
 }
 
-/// The [`gx_prog::filter::defender`] code of the object in slot `si` for the
-/// ability's controller `you`, for a filter candidate (CR 508.1b, 509.1h).
-///
-/// Bits 0..2 hold the attacked-seat code (`NONE`/`YOU`/`OTHER`), bit 2 holds
-/// [`UNBLOCKED`](gx_prog::filter::defender::UNBLOCKED), and the high nibble
-/// holds the seat it was declared against plus 1 (CR 508.7a), read from its
-/// facts word, for the `ATTACKED_CONTROLLER_THIS_COMBAT` atom.
-pub(crate) fn defender_code<B: ?Sized>(r: &Regions<'_, B>, si: usize, you: u8) -> u8 {
+/// The [`gx_prog::filter::defender`] code of slot `si` for controller `you`
+/// (CR 508.1b, 509.1h, 508.7a): seat code, [`UNBLOCKED`](gx_prog::filter::defender::UNBLOCKED)
+/// (only when `f` tests it) and the declared seat plus 1 in the high nibble.
+pub(crate) fn defender_code<B: ?Sized>(r: &Regions<'_, B>, si: usize, you: u8, f: &Filter) -> u8 {
     let mut code = attacked_seat(r, si).map_or(gx_prog::filter::defender::NONE, |s| {
         gx_prog::filter::defender::code(s, you)
     }) | super::declared::declared_bits(r, si)
         << gx_prog::filter::defender::DECLARED_SHIFT;
-    if is_unblocked_attacker(r, si) {
+    if f.reads_unblocked() && is_unblocked_attacker(r, si) {
         code |= gx_prog::filter::defender::UNBLOCKED;
     }
     code

@@ -52,4 +52,9 @@ impl super::Filter {
     pub const fn reads_defender(&self) -> bool {
         self.needs & super::needs::DEFENDER != 0
     }
+
+    /// Whether an atom tests [`UNBLOCKED`] (CR 509.1h).
+    pub fn reads_unblocked(&self) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::UNBLOCKED)
+    }
 }

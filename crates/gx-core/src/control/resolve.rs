@@ -274,7 +274,7 @@ fn resolve_ctx<G: GameStore>(
                 .and_then(|i| g.regions().slots.get(i))
                 .map_or(0, |x| x.counters_1 & 0xFFFF);
         }
-    } else if ability {
+    } else if ability && slot_info.is_some_and(|(_, _, _, ch)| ch != 0) {
         // CR 702.49c, 400.7j: an activated ability's choice word 0 carries a
         // bound defender recorded during cost payment; absent, `u32::MAX`
         // (never a valid seat or live object).

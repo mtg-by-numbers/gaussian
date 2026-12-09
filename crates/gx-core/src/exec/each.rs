@@ -157,7 +157,7 @@ impl Exec<'_> {
             gx_view::chars::fill_printed(&mut c, f, prog, Some(s)); // CR 702.29b
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
-                c.defender = crate::control::combat::defender_code(&r, si, cx.controller);
+                c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
             }
             if pf::test(f, &c, &cx) && !related_colour_fails(f, &c) {
                 return Some(o);
@@ -263,7 +263,7 @@ impl Exec<'_> {
             gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
-                c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller);
+                c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
             }
             return pf::test(f, &c, &cx);
         }

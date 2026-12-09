@@ -1,15 +1,8 @@
-# Four seats. Ninjutsu (CR 702.49a, 702.49c, 508.4): a real 5/5 creature with
-# Ninjutsu {3}{B} (Oracle id 1e79b7bf-8a2d-4585-81d0-755dce78a4ea) cannot be
-# activated in main1 or during the declare attackers step before blockers are
-# declared. p1 attacks p2's planeswalker (6 loyalty) with @scout and p3 with
-# @runner; an attack watcher (218f835b-4195-4ee8-a4ef-e5ba58fa5374) triggers
-# twice for the two declared attackers (+2 life). p3 blocks @runner while p2
-# declares no blockers. In the declare blockers step, Ninjutsu is offered from
-# hand, accepts only the unblocked @scout (never the blocked @runner), returns
-# @scout to hand, and puts the 5/5 onto the battlefield tapped, unblocked, and
-# attacking p2's planeswalker without firing the attack trigger (CR 508.4). In
-# combat damage, it deals 5 damage to p2's planeswalker (loyalty 6 -> 1) and
-# none to p2.
+# Four seats. Ninjutsu (CR 702.49a, 702.49c, 508.4): p1 attacks p2's
+# planeswalker with @scout and p3 with @runner; p3 blocks @runner. In the
+# declare blockers step the 5/5 ninjutsu creature accepts only the unblocked
+# @scout, enters tapped, unblocked and attacking p2's planeswalker (no attack
+# trigger), and deals 5 to it (loyalty 6 -> 1), none to p2.
 scenario a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked
 cites 702.49 702.49a 702.49c 508.4
 source cr-rule 702.49a

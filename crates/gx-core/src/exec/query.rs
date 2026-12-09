@@ -236,7 +236,7 @@ impl Exec<'_> {
             gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si));
         // CR 508.1b: whom the creature attacks, from the combat table.
         if f.reads_defender() {
-            c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller);
+            c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller, f);
         }
         // CR 122.1: the count of counters on the object.
         let r = g.regions();
