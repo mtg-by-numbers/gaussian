@@ -163,7 +163,8 @@ type canonGame struct {
 	ctxAct      uint8
 	ctxSrc      state.ObjID
 	ctxStackTop state.ObjID
-	ctxMay      bool // true while a free cast begun by mayYesNo is being announced
+	ctxMay      bool        // true while a free cast begun by mayYesNo is being announced
+	mayPick     state.ObjID // pre-chosen card for a collapsed may-then-hand-pick ask (canon_may.go)
 	chance0     uint64
 	shuf        *gameShuffles // leader's shuffles after the deal (canon_chance.go)
 	noted       bool

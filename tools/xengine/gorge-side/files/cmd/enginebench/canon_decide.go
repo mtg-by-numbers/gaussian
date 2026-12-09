@@ -20,7 +20,7 @@ func (c *canonGame) unencodable(format string, args ...any) {
 
 // handle poses and answers one gorge decision that is not internal.
 func (c *canonGame) handle(d *decision.Decision) {
-	if c.trigAnswer(d) || c.shapePick(d) {
+	if c.trigAnswer(d) || c.shapePick(d) || c.mayPickAnswer(d) {
 		return
 	}
 	if resolutionMay(d) {
@@ -96,6 +96,9 @@ func (c *canonGame) handle(d *decision.Decision) {
 
 // yesNo poses a two-way ask: the yes option and the no option.
 func (c *canonGame) yesNo(d *decision.Decision, yes, no string) {
+	if c.mayHandPick(d, yes, no) {
+		return
+	}
 	var cands []cand
 	for i := range d.Options {
 		switch d.Options[i].Kind {
@@ -144,6 +147,36 @@ func (c *canonGame) unless(d *decision.Decision) {
 	}
 }
 
+// unlessPair poses an echo or cumulative upkeep pay-or-sacrifice election as
+// UNLESS (PAY / DECLINE, CR 702.30a, 702.24a, 118.12). When only the decline
+// option is offered (the player cannot pay), the single option is elided.
+func (c *canonGame) unlessPair(d *decision.Decision, payKind, declineKind, manualKind string) {
+	if len(d.Options) == 1 && d.Options[0].Kind == declineKind {
+		c.choose(d, 0)
+		return
+	}
+	var cands []cand
+	for i := range d.Options {
+		switch d.Options[i].Kind {
+		case payKind:
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPay, 0, 0, 0, 0), idx: i})
+		case declineKind:
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDecline, 0, 0, 0, 0), idx: i})
+		case manualKind:
+			// Manual route is taken via resPayElectKind under -pay-min.
+		default:
+			c.unencodable("unless decision with an option of kind %q", d.Options[i].Kind)
+			return
+		}
+	}
+	if ch, ok := c.pose(d, xcanon.KindUnless, c.purpose(d), cands); ok {
+		if c.resPayElectKind(d, ch.idx, payKind, manualKind) {
+			return
+		}
+		c.choose(d, ch.idx)
+	}
+}
+
 // choosing is a KChoose ask, by the kind its options share.
 func (c *canonGame) choosing(d *decision.Decision) {
 	if len(d.Options) == 0 {
@@ -153,8 +186,15 @@ func (c *canonGame) choosing(d *decision.Decision) {
 	switch kind := d.Options[0].Kind; kind {
 	case "yes", "no":
 		c.yesNo(d, "yes", "no")
+	case "graveyard", "top":
+		// Explore nonland reveal (CR 701.44a): YES puts it in graveyard, NO keeps on top.
+		c.yesNo(d, "graveyard", "top")
 	case "trigger_cost_pay", "trigger_cost_decline":
 		c.yesNo(d, "trigger_cost_pay", "trigger_cost_decline")
+	case "echo_pay", "echo_sac":
+		c.unlessPair(d, "echo_pay", "echo_sac", "echo_pay_manual")
+	case "cumulative_pay", "cumulative_sac":
+		c.unlessPair(d, "cumulative_pay", "cumulative_sac", "cumulative_pay_manual")
 	case "unless", "ordinary":
 		c.unless(d)
 	case "division":
@@ -163,7 +203,7 @@ func (c *canonGame) choosing(d *decision.Decision) {
 		c.divide(d)
 	case "type":
 		c.chooseType(d)
-	case "color", "dungeon", "room":
+	case "color", "dungeon", "room", "riot", "unleash":
 		// An enumerated value: the ordinal of the option, as a mode.
 		c.pickList(d, func(i int) (uint64, bool) {
 			o := &d.Options[i]
@@ -184,11 +224,19 @@ func (c *canonGame) choosing(d *decision.Decision) {
 			}
 			return xcanon.Pack(xcanon.ActNumber, 0, 0, uint16(a), 0), true
 		})
-	case "discard", "sacrifice", "exile", "keep", "search", "dig", "hideaway", "hand_move", "tapcost", "clone", "hidden_pick":
+	case "discard", "sacrifice", "exile", "exilecost", "exile_cost", "returncost", "keep", "search", "dig", "hideaway", "hand_move", "tapcost", "clone", "hidden_pick":
 		c.pickList(d, func(i int) (uint64, bool) {
 			o := &d.Options[i]
 			if o.Obj == 0 {
 				return 0, false
+			}
+			return xcanon.Pack(xcanon.ActPick, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), true
+		})
+	case "proliferate":
+		c.pickList(d, func(i int) (uint64, bool) {
+			o := &d.Options[i]
+			if o.Obj == 0 {
+				return xcanon.Pack(xcanon.ActPick, xcanon.SeatRef(uint8(o.Player)), 0, 0, 0), true
 			}
 			return xcanon.Pack(xcanon.ActPick, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), true
 		})

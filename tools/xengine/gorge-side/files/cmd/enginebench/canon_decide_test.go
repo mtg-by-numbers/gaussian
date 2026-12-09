@@ -750,3 +750,59 @@ func TestCompositionCountIsExactPastGorgesDefaultCap(t *testing.T) {
 		t.Fatalf("compositionCount(7, 5) = %d, want 330", got)
 	}
 }
+
+// KChoose kinds for riot/unleash (MODE 0/1), explore (YES/NO graveyard/top),
+// exilecost/exile_cost/returncost/proliferate (PICK), and echo/cumulative
+// upkeep (UNLESS PAY/DECLINE when payable; elided when only *_sac exists).
+func TestChooseAddedKindsEncodeCanonically(t *testing.T) {
+	check := func(name string, d *decision.Decision, want ...uint8) {
+		t.Helper()
+		c, buf := newTestCanonGame(1)
+		c.pol[0] = highestPolicy{}
+		c.handle(d)
+		acts := posedActs(t, c, buf)
+		if len(acts) != len(want) {
+			t.Fatalf("%s acts = %v, want %v", name, acts, want)
+		}
+		for i := range want {
+			if acts[i] != want[i] {
+				t.Fatalf("%s acts = %v, want %v", name, acts, want)
+			}
+		}
+	}
+	for _, k := range []string{"riot", "unleash"} {
+		check(k, &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, Options: []decision.Option{
+			{Index: 0, Kind: k, Obj: 1}, {Index: 1, Kind: k, Obj: 1},
+		}}, xcanon.ActMode, xcanon.ActMode)
+	}
+	check("explore", &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, ResumeKind: "explore", Options: []decision.Option{
+		{Index: 0, Kind: "graveyard", Obj: 1}, {Index: 1, Kind: "top", Obj: 1},
+	}}, xcanon.ActYes, xcanon.ActNo)
+	for _, k := range []string{"exilecost", "exile_cost", "returncost"} {
+		check(k, &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, Options: []decision.Option{
+			{Index: 0, Kind: k, Obj: 1}, {Index: 1, Kind: k, Obj: 2},
+		}}, xcanon.ActPick, xcanon.ActPick)
+	}
+	check("proliferate", &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 0, Max: 2, ResumeKind: "proliferate", Options: []decision.Option{
+		{Index: 0, Kind: "proliferate", Obj: 1}, {Index: 1, Kind: "proliferate", Obj: 0, Player: 1},
+	}}, xcanon.ActPick, xcanon.ActPick, xcanon.ActDone)
+	for _, p := range [][3]string{{"echo_pay", "echo_sac", "echo_pay_manual"}, {"cumulative_pay", "cumulative_sac", "cumulative_pay_manual"}} {
+		c, buf := newTestCanonGame(1)
+		c.pol[0] = highestPolicy{}
+		c.handle(&decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, Options: []decision.Option{
+			{Index: 0, Kind: p[0], Obj: 1, Label: "Pay 2"}, {Index: 1, Kind: p[1], Obj: 1}, {Index: 2, Kind: p[2], Obj: 1},
+		}})
+		_ = c.sink.w.Flush()
+		decs := parseCanonDecisionsWithOpts(t, buf.String())
+		if len(decs) != 1 || decs[0].kind != xcanon.KindUnless || len(decs[0].opts) != 2 ||
+			xcanon.Unpack(decs[0].opts[0]).Act != xcanon.ActPay || xcanon.Unpack(decs[0].opts[1]).Act != xcanon.ActDecline {
+			t.Fatalf("%s decs = %+v, want 1 UNLESS [PAY DECLINE]", p[0], decs)
+		}
+		c, buf = newTestCanonGame(1)
+		c.handle(&decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, Options: []decision.Option{{Index: 0, Kind: p[1], Obj: 1}}})
+		_ = c.sink.w.Flush()
+		if n := len(parseCanonDecisionsWithOpts(t, buf.String())); n != 0 {
+			t.Fatalf("lone %s posed %d decisions, want 0", p[1], n)
+		}
+	}
+}
