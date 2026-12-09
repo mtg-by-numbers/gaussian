@@ -140,6 +140,53 @@ impl Canon {
         self.refs.follow(|id| game.state.objects.get(id.index()).and_then(|o| o.became));
     }
 
+    /// Each seat's library by ref, top first: what [`Self::observe_shuffles`] compares an answer's shuffles with.
+    pub(crate) fn libraries(&mut self, game: &Game) -> Vec<Vec<u16>> {
+        self.follow(game);
+        (0..game.state.players.len()).map(|s| self.library_refs(game, s as u8)).collect()
+    }
+
+    fn library_refs(&self, game: &Game, seat: u8) -> Vec<u16> {
+        game.state.library_cards(PlayerId(seat)).map(|o| self.refs.get(o).unwrap_or(REF_NONE)).collect()
+    }
+
+    /// Writes an `R` line for each library shuffle the answer made (`Event::Shuffled` in `log[from..]`), for
+    /// gaussian to follow (#3733; the engine rebuilds its library from its own history, so it is the one whose
+    /// order is shared), then names the cards as gaussian does: the card now at each position takes the ref of
+    /// the card that stood there (`canon_chance.rs`). `before` is [`Self::libraries`] before the answer. A
+    /// second shuffle of a library in the same answer is written as keeping the order the first line gave.
+    pub(crate) fn observe_shuffles(&mut self, game: &Game, from: usize, before: &[Vec<u16>]) {
+        let seats: Vec<u8> = game
+            .log
+            .get(from..)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|r| match &r.event {
+                Event::Shuffled { player, .. } => Some(player.0),
+                _ => None,
+            })
+            .collect();
+        if seats.is_empty() {
+            return;
+        }
+        self.follow(game);
+        let mut done: Vec<u8> = Vec::new();
+        for seat in seats {
+            let ids: Vec<ObjectId> = game.state.library_cards(PlayerId(seat)).collect();
+            let after = self.library_refs(game, seat);
+            let old = if done.contains(&seat) { &after } else { before.get(usize::from(seat)).unwrap_or(&after) };
+            match observed_shuffle(self.sess.game, self.sess.k, seat, old, &after) {
+                Some(line) if !after.contains(&REF_NONE) => {
+                    self.sess.side(&line);
+                    let kept: Vec<u16> = old.iter().copied().filter(|r| after.contains(r)).collect();
+                    self.refs.relabel(&ids, &kept);
+                }
+                _ => self.sess.exception(ExceptionClass::Chance, "shuffle of a library holding a card it did not hold before"),
+            }
+            done.push(seat);
+        }
+    }
+
     /// ASSUMPTION A6: a created object gets its ref the first time a request shows it (its true creation
     /// order needs an engine event hook).
     pub(crate) fn r(&mut self, id: Option<ObjectId>) -> u16 {

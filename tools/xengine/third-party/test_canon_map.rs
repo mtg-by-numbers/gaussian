@@ -404,3 +404,29 @@ fn order_occurrence_renumbers_over_the_unplaced() {
     assert_eq!(order_occurrences(&refs, &[0, 2, 3]), [0, 1, 0]);
     assert_eq!(order_occurrences(&refs, &[2, 3]), [0, 0]);
 }
+
+#[test]
+fn observed_shuffle_is_an_r_line_and_relabels_the_library() {
+    // The library before the answer, top first, by ref; a search took 17, then the engine shuffled.
+    let line = observed_shuffle(7, 3, 1, &[16, 17, 18, 19], &[19, 16, 18]).unwrap();
+    // gaussian's format (`canon_chance.rs` `r_line`): the old position of each new card, then the old refs.
+    assert_eq!(line, "R\t7\t3\t1\t3\t2,0,1\t16,18,19");
+    assert_eq!(observed_shuffle(7, 3, 0, &[], &[]).unwrap(), "R\t7\t3\t0\t0\t");
+    // A card the library did not hold before (shuffled in) has no old position.
+    assert_eq!(observed_shuffle(7, 3, 1, &[16, 17], &[17, 20]), None);
+    // After the shuffle the card at each position carries the ref of the card that stood there before.
+    let mut refs: RefMap<u32> = RefMap::default();
+    for (id, r) in [(10, 16), (12, 18), (13, 19)] {
+        refs.deal(id, r);
+    }
+    refs.relabel(&[13, 10, 12], &[16, 18, 19]);
+    assert_eq!([refs.get(13), refs.get(10), refs.get(12)], [Some(16), Some(18), Some(19)]);
+    refs.follow(|id| (id == 13).then_some(14));
+    assert_eq!(refs.get(14), Some(16), "a followed card keeps its new ref");
+    // The session writes the line as side data: no digest change.
+    let mut s = Session::new(PolicyName::Fixed, 7, 42, 2, false);
+    s.side(&line);
+    let (text, roll) = s.finish(0, 1);
+    assert!(text.starts_with(&format!("{line}\n")));
+    assert_eq!(roll, Session::new(PolicyName::Fixed, 7, 42, 2, false).finish(0, 1).1);
+}

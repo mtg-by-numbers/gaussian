@@ -33,6 +33,8 @@ use gx_state::journal::{FullLog, FullLogError, FullMark, StagedLog};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Pos};
 
+use crate::canon_shuffle_follow::ShuffleFollow;
+
 /// One shuffle result: the seat whose library was shuffled and its order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShuffleRec {
@@ -118,6 +120,9 @@ pub struct ChanceLog {
     /// Each seat's library slots, top first, as of the last flush, kept moving
     /// along by [`Self::take_shuffles`]'s replay.
     libs: Vec<Vec<u16>>,
+    /// The partner's shuffles this game follows (`--shuffles`), armed after
+    /// the deal (`crate::canon_shuffle_follow`).
+    pub follow: Option<ShuffleFollow>,
 }
 
 thread_local! {
@@ -160,6 +165,7 @@ impl Default for ChanceLog {
             bottom_draws: 0,
             taken: Vec::new(),
             libs: Vec::new(),
+            follow: None,
         }
     }
 }
@@ -203,6 +209,7 @@ impl ChanceLog {
         }
         self.rows = rows;
         self.libs.clear();
+        self.follow = None;
         self.drop_staged();
         self.shuffles = 0;
         self.chances = 0;

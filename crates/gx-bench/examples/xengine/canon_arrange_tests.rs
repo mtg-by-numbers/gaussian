@@ -47,7 +47,7 @@ const MAX_DRIVE: usize = 400;
 
 /// The stand-in book plus four instants whose only effect is the scry or
 /// surveil, castable for no mana.
-struct ScryBook {
+pub(super) struct ScryBook {
     inner: StandInBook,
     ops: [Vec<Op>; 4],
 }
@@ -183,7 +183,7 @@ fn test_session<'a, P: Program>(
 }
 
 /// A four-seat session at its first decision under `policy` and `seed`.
-fn with_session<R>(
+pub(super) fn with_session<R>(
     policy: CanonKind,
     seed: u64,
     f: impl FnOnce(&mut CanonSession<'_, ScryBook>, Outcome) -> R,
@@ -316,7 +316,7 @@ fn stack_len(sess: &mut CanonSession<'_, ScryBook>) -> usize {
     zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).len()
 }
 
-fn library(sess: &mut CanonSession<'_, ScryBook>, seat: u8) -> Vec<u16> {
+pub(super) fn library(sess: &mut CanonSession<'_, ScryBook>, seat: u8) -> Vec<u16> {
     let r = EmitStore::regions(sess.g);
     zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat))).to_vec()
 }

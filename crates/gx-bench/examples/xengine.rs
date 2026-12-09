@@ -10,6 +10,7 @@
 //! xengine --seats 4 --decks DIR --games G --seed-list FILE \
 //!         --policy canon-heuristic [--deal shuffle|ordered] \
 //!         --start-out start.jsonl --facts-out facts.tsv --trace gaussian.trace
+//! xengine --seats 2 ... --policy canon-fixed --shuffles partner.trace
 //! xengine --seats 2 --decks DIR --games G --seed-list FILE --digest FILE
 //! xengine --seats 2 ... --policy canon-fixed --only FILE [--ops 25,50,75 [--ops-reps N]]
 //! xengine --self-check
@@ -22,6 +23,8 @@
 mod canon_adapter;
 #[path = "xengine/canon_chance.rs"]
 mod canon_chance;
+#[path = "xengine/canon_shuffle_follow.rs"]
+mod canon_shuffle_follow;
 #[path = "xengine/canon_state.rs"]
 mod canon_state;
 #[path = "xengine/canon_view.rs"]
@@ -129,6 +132,9 @@ pub(crate) struct Args {
     /// `--script FILE`: gaussian follows the `D` records of a leader trace, one
     /// answer per posed canonical decision (D13, `ls_script.rs`).
     pub script: Option<PathBuf>,
+    /// `--shuffles FILE`: gaussian applies the `R` records of a partner trace
+    /// at its own post-deal library shuffles (`canon_shuffle_follow.rs`).
+    pub shuffles: Option<PathBuf>,
     /// `--lslog FILE`: one `L` row per posed decision, plus a `C` footer per
     /// status (the gorge driver's format, so one reader takes both).
     pub lslog: Option<PathBuf>,
@@ -183,6 +189,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             "pay-trace" => a.pay_trace = true,
             "pay-follow" => a.pay_follow = Some(val()?.into()),
             "script" => a.script = Some(val()?.into()),
+            "shuffles" => a.shuffles = Some(val()?.into()),
             "lslog" => a.lslog = Some(val()?.into()),
             "policy" => a.policy = PolicyChoice::parse(&val()?)?,
             "view" => {
@@ -245,9 +252,9 @@ pub(crate) fn validate_args(a: &Args) -> Result<(), String> {
     if a.pay_follow.is_some() && !a.policy.is_canon() {
         return Err("--pay-follow requires a canonical policy (canon-fixed, canon-random, or canon-heuristic)".into());
     }
-    if (a.script.is_some() || a.lslog.is_some()) && !a.policy.is_canon() {
+    if (a.script.is_some() || a.lslog.is_some() || a.shuffles.is_some()) && !a.policy.is_canon() {
         return Err(
-            "--script and --lslog require a canonical policy (canon-fixed, canon-random, or canon-heuristic)"
+            "--script, --shuffles and --lslog require a canonical policy (canon-fixed, canon-random, or canon-heuristic)"
                 .into(),
         );
     }
@@ -499,6 +506,10 @@ fn run(a: &Args) -> Result<bool, String> {
     let games = order.len() as u64;
     let script = read_script(a.pay_follow.as_deref(), PayScript::parse)?;
     let ls = read_script(a.script.as_deref(), Script::parse)?;
+    canon_shuffle_follow::install(read_script(
+        a.shuffles.as_deref(),
+        canon_shuffle_follow::ShuffleScript::parse,
+    )?);
     let (book, loaded) = load_decks(dir, a.seats)?;
     let (own_facts, run_facts) = facts_of(a, &book, &loaded)?;
     let has_cmd = a.seats > 2 || loaded.iter().any(|d| !d.commanders.is_empty());

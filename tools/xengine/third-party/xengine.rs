@@ -583,7 +583,12 @@ fn play(seated: Vec<Vec<String>>, seed: u64, script: Option<Scripted>, mut ops: 
             Some(c) => c.answer(&game, policy, &request, &mut st),
             None => decide(&game, policy, &request, &mut st),
         };
-        if let Err(Rejected(why)) = xe_engine_step(|| game.answer(request.id, request.player, answer)) {
+        let shuffled = canon.as_mut().map(|c| (game.log.len(), c.libraries(&game)));
+        let answered = xe_engine_step(|| game.answer(request.id, request.player, answer));
+        if let (Ok(_), Some(c), Some((from, before))) = (&answered, canon.as_mut(), shuffled) {
+            c.observe_shuffles(&game, from, &before);
+        }
+        if let Err(Rejected(why)) = answered {
             // A refused answer is a trace that would lie about the game: the `D` record is already written,
             // so an answer substituted for it (a `Pass`, a dropped attacker) misreports the game. Report the
             // engine's reason as `X` and stop instead.
