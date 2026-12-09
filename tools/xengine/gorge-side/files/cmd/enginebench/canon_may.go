@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/adams-shaun/gorge/engine/decision"
+	"github.com/adams-shaun/gorge/engine/effects"
 	"github.com/adams-shaun/gorge/engine/state"
 	"github.com/adams-shaun/gorge/internal/xcanon"
 )
@@ -68,6 +69,17 @@ func isSingleDiscardLabel(label string) bool {
 	return !strings.Contains(s, " and ") && !strings.Contains(s, "random") && !strings.Contains(s, "hand")
 }
 
+// isSingleDiscardUnlessCost reports whether a Forge UnlessCost$ token is a
+// lone chosen 1-card discard ("Discard<1/Card>", "Discard<1/Creature>", etc.).
+func isSingleDiscardUnlessCost(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if !strings.HasPrefix(s, "Discard<1/") || !strings.HasSuffix(s, ">") || strings.Contains(s, " ") {
+		return false
+	}
+	lo := strings.ToLower(s)
+	return !strings.Contains(lo, "random") && !strings.Contains(lo, "hand")
+}
+
 // mayHandPickObjs reports the eligible hand cards when answering YES to a
 // confirmation ask leaves the player's hand unchanged and immediately poses a
 // one-card hand_move (from "yes") or discard (from "trigger_cost_pay") pick of
@@ -92,7 +104,7 @@ func mayHandPickObjs(player state.PlayerID, yes string, before, after []state.Ob
 			return nil
 		}
 	case "discard":
-		if yes != "trigger_cost_pay" || d2.Min != 1 {
+		if (yes != "trigger_cost_pay" && yes != "unless") || d2.Min != 1 {
 			return nil
 		}
 	default:
@@ -114,7 +126,7 @@ func mayHandPickObjs(player state.PlayerID, yes string, before, after []state.Ob
 // a card. If you do, ...") into gaussian's single CHOOSE [PICK..., DONE] ask
 // (CR 608.2d, 701.9a). It reports whether it handled d.
 func (c *canonGame) mayHandPick(d *decision.Decision, yes, no string) bool {
-	if c.e == nil || c.res.on || (yes != "yes" && yes != "trigger_cost_pay") {
+	if c.e == nil || c.res.on || (yes != "yes" && yes != "trigger_cost_pay" && yes != "unless") {
 		return false
 	}
 	yesIdx, noIdx := -1, -1
@@ -132,6 +144,39 @@ func (c *canonGame) mayHandPick(d *decision.Decision, yes, no string) bool {
 	if yesIdx < 0 || noIdx < 0 {
 		return false
 	}
+	singleDisc := (yes == "trigger_cost_pay" && isSingleDiscardLabel(d.Options[yesIdx].Label)) ||
+		(yes == "unless" && d.ResumeSA != nil && isSingleDiscardUnlessCost(effects.ActivationOf(d.ResumeSA).UnlessCost))
+	return c.collapseMayPick(d, yes, yesIdx, noIdx, singleDisc)
+}
+
+// mayUnlessDiscard collapses a KModes unless_pay ask whose UnlessCost$ is a
+// single chosen card discard (both normal "unless you discard a <type> card"
+// and UnlessSwitched$ "you may discard a card. If you do, ...") into
+// gaussian's single CHOOSE [PICK..., DONE] ask (CR 118.12, 701.9a).
+func (c *canonGame) mayUnlessDiscard(d *decision.Decision) bool {
+	if c.e == nil || c.res.on || d.ResumeKind != "unless_pay" || d.ResumeSA == nil {
+		return false
+	}
+	act := effects.ActivationOf(d.ResumeSA)
+	if act.Has(effects.ActUnlessSwitched) || !isSingleDiscardUnlessCost(act.UnlessCost) {
+		return false
+	}
+	payIdx, decIdx := -1, -1
+	for i := range d.Options {
+		switch d.Options[i].Mode {
+		case decision.ModeUnlessPay:
+			payIdx = i
+		case decision.ModeUnlessDecline:
+			decIdx = i
+		}
+	}
+	if payIdx < 0 || decIdx < 0 {
+		return false
+	}
+	return c.collapseMayPick(d, "unless", payIdx, decIdx, true)
+}
+
+func (c *canonGame) collapseMayPick(d *decision.Decision, yes string, yesIdx, noIdx int, singleDisc bool) bool {
 	before := slices.Clone(c.e.G.Zone(state.ZHand, d.Player))
 	beforeGy := slices.Clone(c.e.G.Zone(state.ZGraveyard, d.Player))
 	if len(before) == 0 && len(beforeGy) == 0 {
@@ -164,9 +209,9 @@ func (c *canonGame) mayHandPick(d *decision.Decision, yes, no string) bool {
 			objs = mayHandPickObjs(d.Player, yes, beforeGy, ce.G.Zone(state.ZGraveyard, d.Player), ce.Pending())
 		}
 	}
-	if objs == nil && yes == "trigger_cost_pay" && isSingleDiscardLabel(d.Options[yesIdx].Label) {
-		// When only one hand card is eligible for a 1-card discard trigger
-		// cost, gorge auto-discards it on trigger_cost_pay without asking d2.
+	if objs == nil && singleDisc {
+		// When only one hand card is eligible for a 1-card discard cost,
+		// gorge auto-discards it without asking d2.
 		var missing []state.ObjID
 		for _, id := range before {
 			if !slices.Contains(after, id) {

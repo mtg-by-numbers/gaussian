@@ -67,6 +67,9 @@ func (c *canonGame) handle(d *decision.Decision) {
 			return xcanon.Pack(xcanon.ActTarget, 0, r, 0, c.ownerFlags(o.Obj)), true
 		})
 	case decision.KModes:
+		if c.mayUnlessDiscard(d) {
+			return
+		}
 		if wardElection(d) {
 			c.unlessModes(d)
 			return
@@ -127,6 +130,9 @@ func (c *canonGame) yesNo(d *decision.Decision, yes, no string) {
 // CR 701.9b). The payment a PAY leads to is the engine's own payment window,
 // which the canonical payment decisions already cover.
 func (c *canonGame) unless(d *decision.Decision) {
+	if c.mayHandPick(d, "unless", "ordinary") {
+		return
+	}
 	var cands []cand
 	for i := range d.Options {
 		switch d.Options[i].Kind {

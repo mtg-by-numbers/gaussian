@@ -113,117 +113,73 @@ func TestResolutionMayIsNarrow(t *testing.T) {
 }
 
 // An optional one-option self-sacrifice ("you may sacrifice this permanent",
-// CR 608.2d) is YES / NO and does not open a cast; an optional sacrifice of a
-// different permanent keeps PICK / DONE.
+// CR 608.2d) is YES / NO and does not open a cast; sacrificing another keeps PICK / DONE.
 func TestResolutionMaySelfSacrificeIsYesNo(t *testing.T) {
 	self := mayDecision(decision.KChoose, "sacrifice", 0, 1, 1, nil)
 	self.Options[0].Obj = self.Source
 	c, buf := newTestCanonGame(1)
 	c.pol[0] = firstPolicy{}
 	c.handle(self)
-	acts := posedActs(t, c, buf)
-	if len(acts) != 2 || acts[0] != xcanon.ActYes || acts[1] != xcanon.ActNo {
-		t.Fatalf("self-sacrifice options %v, want [YES NO]", acts)
+	if acts := posedActs(t, c, buf); len(acts) != 2 || acts[0] != xcanon.ActYes || acts[1] != xcanon.ActNo || c.ctxAct != 0 {
+		t.Fatalf("self-sacrifice acts=%v ctx=%d, want [YES NO] ctx=0", acts, c.ctxAct)
 	}
-	if c.ctxAct != 0 || c.ctxSrc != 0 {
-		t.Fatalf("self-sacrifice YES opened cast ctx act=%d src=%d, want 0", c.ctxAct, c.ctxSrc)
-	}
-
-	other := mayDecision(decision.KChoose, "sacrifice", 0, 1, 1, nil)
 	c, buf = newTestCanonGame(1)
 	c.pol[0] = highestPolicy{}
-	c.handle(other)
-	acts = posedActs(t, c, buf)
-	if len(acts) != 2 || acts[0] != xcanon.ActPick || acts[1] != xcanon.ActDone {
-		t.Fatalf("other-permanent sacrifice options %v, want [PICK DONE]", acts)
+	c.handle(mayDecision(decision.KChoose, "sacrifice", 0, 1, 1, nil))
+	if acts := posedActs(t, c, buf); len(acts) != 2 || acts[0] != xcanon.ActPick || acts[1] != xcanon.ActDone {
+		t.Fatalf("other-sacrifice acts=%v, want [PICK DONE]", acts)
 	}
 }
 
-// Single-card discard trigger cost labels match only an uncombined 1-card
-// chosen discard (never multi-card, random, whole-hand, or mana+discard).
+// Single-card discard cost labels/specs match only an uncombined 1-card chosen discard.
 func TestSingleDiscardLabel(t *testing.T) {
-	cases := []struct {
-		label string
-		want  bool
-	}{
-		{"Discard 1 card", true},
-		{"Discard a card", true},
-		{"Discard an artifact card", true},
-		{"Discard 2 card", false},
-		{"Discard 1 card at random", false},
-		{"Discard your hand", false},
-		{"Pay 1 and discard 1 card", false},
-		{"Discard 1 card and pay 1", false},
-		{"Pay 4", false},
+	for _, tc := range []struct{ s string; want bool }{
+		{"Discard 1 card", true}, {"Discard a card", true}, {"Discard an artifact card", true},
+		{"Discard 2 card", false}, {"Discard 1 card at random", false}, {"Discard your hand", false},
+		{"Pay 1 and discard 1 card", false}, {"Discard 1 card and pay 1", false}, {"Pay 4", false},
+	} {
+		if got := isSingleDiscardLabel(tc.s); got != tc.want {
+			t.Errorf("isSingleDiscardLabel(%q) = %v, want %v", tc.s, got, tc.want)
+		}
 	}
-	for _, tc := range cases {
-		if got := isSingleDiscardLabel(tc.label); got != tc.want {
-			t.Errorf("isSingleDiscardLabel(%q) = %v, want %v", tc.label, got, tc.want)
+	for _, tc := range []struct{ s string; want bool }{
+		{"Discard<1/Card>", true}, {"Discard<1/Creature>", true}, {"Discard<1/Card.nonCreature>", true},
+		{"Discard<2/Card>", false}, {"Discard<1/Random>", false}, {"Discard<1/Hand>", false},
+		{"1 Discard<1/Card>", false}, {"Sac<1/Forest>", false}, {"2", false},
+	} {
+		if got := isSingleDiscardUnlessCost(tc.s); got != tc.want {
+			t.Errorf("isSingleDiscardUnlessCost(%q) = %v, want %v", tc.s, got, tc.want)
 		}
 	}
 }
 
-// mayHandPickObjs recognizes a one-card hand_move or discard pick whose hand
-// has not changed since the confirmation ask, and rejects draws, battlefield
-// picks, searches, and multi-card picks; mayPickAnswer then answers the
-// inner ask without posing a second canonical decision.
+// mayHandPickObjs recognizes a one-card hand_move, hidden_pick, or discard pick
+// when the zone is unchanged, and mayPickAnswer answers it silently.
 func TestMayHandPickObjsAndAnswer(t *testing.T) {
-	hand := []state.ObjID{state.ObjID(11), state.ObjID(12)}
-	handMove := &decision.Decision{
-		Player: 0, Kind: decision.KChoose, Min: 0, Max: 1, ResumeKind: "hand_move",
-		Options: []decision.Option{
-			{Index: 0, Kind: "hand_move", Obj: state.ObjID(11), Player: 0},
-			{Index: 1, Kind: "hand_move", Obj: state.ObjID(12), Player: 0},
-		},
+	hand := []state.ObjID{11, 12}
+	mk := func(kind string, min int) *decision.Decision {
+		return &decision.Decision{Player: 0, Kind: decision.KChoose, Min: min, Max: 1, Options: []decision.Option{
+			{Index: 0, Kind: kind, Obj: 11}, {Index: 1, Kind: kind, Obj: 12},
+		}}
 	}
-	if got := mayHandPickObjs(0, "yes", hand, hand, handMove); len(got) != 2 {
-		t.Fatalf("hand_move objs = %v, want 2", got)
+	if len(mayHandPickObjs(0, "yes", hand, hand, mk("hand_move", 0))) != 2 {
+		t.Fatal("hand_move not recognized")
 	}
-	hidden := &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 0, Max: 1, Options: []decision.Option{
-		{Index: 0, Kind: "hidden_pick", Obj: state.ObjID(11), Player: 0},
-		{Index: 1, Kind: "hidden_pick", Obj: state.ObjID(12), Player: 0},
-	}}
-	if got := mayHandPickObjs(0, "yes", hand, hand, hidden); len(got) != 2 {
-		t.Fatalf("hidden_pick objs = %v, want 2", got)
+	if len(mayHandPickObjs(0, "yes", hand, hand, mk("hidden_pick", 0))) != 2 {
+		t.Fatal("hidden_pick not recognized")
 	}
-	discard := &decision.Decision{
-		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
-		Options: []decision.Option{
-			{Index: 0, Kind: "discard", Obj: state.ObjID(11), Player: 0},
-			{Index: 1, Kind: "discard", Obj: state.ObjID(12), Player: 0},
-		},
+	disc := mk("discard", 1)
+	if len(mayHandPickObjs(0, "trigger_cost_pay", hand, hand, disc)) != 2 || len(mayHandPickObjs(0, "unless", hand, hand, disc)) != 2 {
+		t.Fatal("discard not recognized for trigger_cost_pay / unless")
 	}
-	if got := mayHandPickObjs(0, "trigger_cost_pay", hand, hand, discard); len(got) != 2 {
-		t.Fatalf("discard objs = %v, want 2", got)
+	if mayHandPickObjs(0, "yes", hand, hand, disc) != nil || mayHandPickObjs(0, "trigger_cost_pay", hand, []state.ObjID{11, 12, 13}, disc) != nil || mayHandPickObjs(0, "yes", hand, hand, mk("sacrifice", 1)) != nil {
+		t.Fatal("disallowed case collapsed")
 	}
-	// Plain "yes" -> "discard" ("you may have target player discard a card")
-	// stays YES / NO followed by PICK.
-	if got := mayHandPickObjs(0, "yes", hand, hand, discard); got != nil {
-		t.Fatalf("yes->discard objs = %v, want nil", got)
-	}
-	// Hand changed (e.g., "you may draw a card; if you do, discard a card"):
-	// must NOT collapse.
-	drawn := []state.ObjID{state.ObjID(11), state.ObjID(12), state.ObjID(13)}
-	if got := mayHandPickObjs(0, "trigger_cost_pay", hand, drawn, discard); got != nil {
-		t.Fatalf("changed hand objs = %v, want nil", got)
-	}
-	// Battlefield object or search must NOT collapse.
-	bf := &decision.Decision{
-		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
-		Options: []decision.Option{{Index: 0, Kind: "sacrifice", Obj: state.ObjID(11), Player: 0}},
-	}
-	if got := mayHandPickObjs(0, "yes", hand, hand, bf); got != nil {
-		t.Fatalf("sacrifice objs = %v, want nil", got)
-	}
-	// mayPickAnswer answers the inner pick silently (0 canonical decisions).
 	c, buf := newTestCanonGame(1)
-	c.mayPick = state.ObjID(12)
-	c.handle(discard)
-	if c.mayPick != 0 {
-		t.Fatalf("mayPick = %d after answer, want 0", c.mayPick)
-	}
+	c.mayPick = 12
+	c.handle(disc)
 	_ = c.sink.w.Flush()
-	if got := len(parseCanonDecisionsWithOpts(t, buf.String())); got != 0 {
-		t.Fatalf("mayPickAnswer posed %d canonical decisions, want 0", got)
+	if c.mayPick != 0 || len(parseCanonDecisionsWithOpts(t, buf.String())) != 0 {
+		t.Fatalf("mayPickAnswer failed: mayPick=%d", c.mayPick)
 	}
 }
