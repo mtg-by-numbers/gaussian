@@ -181,7 +181,7 @@ fn effect<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [Event]) -> usi
     if obj.stack_source == gx_state::event::emit::SOURCELESS
         || inherent::is_inherent(obj.stack_ability)
     {
-        return inherent::resolve_effect(r.slots, r.seats, n, left, &obj, out);
+        return inherent::resolve_effect(r.slots, r.seats, n, left, r.turn_plan.turn_no, &obj, out);
     }
     match code {
         fx::DRAIN_1 => {

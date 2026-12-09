@@ -60,6 +60,12 @@ group! {
     /// A bought-back spell that does not resolve goes to its owner's hand
     /// (CR 702.27a, 608.2b).
     BuybackIgnoresResolution,
+    /// A warped card is castable from exile during the same turn it was exiled
+    /// (CR 702.185a, 702.185b).
+    WarpedCastSameTurn,
+    /// Warp's alternative cost is offered when casting from exile instead of
+    /// only from the hand (CR 702.185a).
+    WarpCostFromExile,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -81,6 +87,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BlitzSacksStolen, "blitz-sacks-stolen"),
     (M::BuybackIgnoresPayment, "buyback-ignores-payment"),
     (M::BuybackIgnoresResolution, "buyback-ignores-resolution"),
+    (M::WarpedCastSameTurn, "warped-cast-same-turn"),
+    (M::WarpCostFromExile, "warp-cost-from-exile"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -157,6 +165,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::AltPaidCondIgnored, &["702.152a"], &["a-real-blitz-creature-cast-for-its-mana-cost-dies-without-a-draw"]),
     (M::AltRiderIgnoresPayment, &["702.109a"], &["a-real-dash-creature-cast-for-its-mana-cost-stays"]),
+    (M::AltRiderIgnoresPayment, &["702.185a"], &["a-real-warp-creature-cast-for-its-mana-cost-stays"]),
+    (
+        M::WarpedCastSameTurn,
+        &["702.185a", "702.185b"],
+        &["a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn"],
+    ),
+    (
+        M::WarpCostFromExile,
+        &["702.185a"],
+        &["a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn"],
+    ),
     (
         M::AltHasteIgnored,
         &["702.109a", "702.152a"],
@@ -209,4 +228,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlitzSacksStolen, "gx-core::trigger::inherent"),
     (M::BuybackIgnoresPayment, "gx-core::control::cast::origin::rider"),
     (M::BuybackIgnoresResolution, "gx-core::control::cast::origin::rider"),
+    (M::WarpedCastSameTurn, "gx-core::control::cast::origin::exile_permit"),
+    (M::WarpCostFromExile, "gx-core::control::cast::origin::alt_cast"),
 ];

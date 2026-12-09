@@ -230,14 +230,15 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
-        // Convoke, improvise, delve and dash's, blitz's or buyback's rider write
-        // `rows` themselves.
+        // Convoke, improvise, delve and dash's, blitz's, warp's or buyback's
+        // rider write `rows` themselves.
         Casting::Convoke
         | Casting::Improvise
         | Casting::Delve
         | Casting::DashRider
         | Casting::BlitzRider
-        | Casting::BuybackRider => {
+        | Casting::BuybackRider
+        | Casting::WarpRider => {
             return pushed(x, rows);
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
@@ -347,7 +348,8 @@ fn rider(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
     }
     rows.rider = match x {
         Casting::DashRider => prog::rider::DASH,
-        _ => prog::rider::BLITZ,
+        Casting::BlitzRider => prog::rider::BLITZ,
+        _ => prog::rider::WARP,
     };
     Ok(())
 }

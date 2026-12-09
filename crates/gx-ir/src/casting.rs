@@ -118,4 +118,10 @@ pub enum Casting {
     /// CR 702.66a: each card exiled from the caster's graveyard while casting
     /// this spell pays for {1}.
     Delve,
+    /// CR 702.185a: warp's rider on the face's one alternative cost: offered
+    /// only from the hand, and if paid, exiles the permanent this spell
+    /// becomes at the beginning of the next end step with permission for its
+    /// owner to cast it from exile on a later turn. The cost itself is the
+    /// face's [`Casting::AlternativeCost`].
+    WarpRider,
 }

@@ -105,6 +105,9 @@ group! {
     /// Graft's trigger drops its intervening "if", so it triggers even with no
     /// +1/+1 counters on the permanent (wrong, CR 702.58a, 603.4).
     GraftNoInterveningIf,
+    /// Warp lowers the alternative cost only: a warped permanent is never
+    /// exiled at the next end step (wrong, CR 702.185a).
+    WarpRiderDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -277,6 +280,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.58a"],
         &["a-real-graft-creature-moves-a-counter-to-an-entering-creature"],
     ),
+    (
+        M::WarpRiderDropped,
+        &["702.185", "702.185a"],
+        &["a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -314,6 +322,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GraftMovesAll, "gx-front::lower::mech::kw3::graft"),
     (M::GraftNotOptional, "gx-front::lower::mech::kw3::graft"),
     (M::GraftNoInterveningIf, "gx-front::lower::mech::kw3::graft"),
+    (M::WarpRiderDropped, "gx-front::lower::mech::kw2::dash"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -353,5 +362,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::GraftMovesAll => "graft-moves-all",
         M::GraftNotOptional => "graft-not-optional",
         M::GraftNoInterveningIf => "graft-no-intervening-if",
+        M::WarpRiderDropped => "warp-rider-dropped",
     }
 }

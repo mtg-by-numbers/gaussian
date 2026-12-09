@@ -40,7 +40,7 @@ use gx_state::zone;
 use super::super::{Listing, SlotWalk, operand};
 use crate::control::{Ctx, GameStore, StepError, step};
 use crate::legal::{Sink, class, code};
-use crate::marks::link::{EXILE_PERMIT, FORETOLD, PLOTTED};
+use crate::marks::link::{EXILE_PERMIT, FORETOLD, PLOTTED, WARPED};
 use crate::marks::used_rows;
 
 /// Until the end of the turn the row opened in.
@@ -97,11 +97,33 @@ fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
     }
 }
 
+/// Whether a `WARPED` row's value `v` lets `seat` cast the card in turn `turn`:
+/// its owner, and a later turn than the one it was exiled in (CR 702.185a).
+fn warped_later(v: u16, seat: u8, turn: u32) -> bool {
+    // The wrong engine (scoped point `WarpedCastSameTurn`) allows the turn it
+    // was exiled in.
+    (v & 7) as u8 == seat
+        && ((v >> 3) as u32 != turn & 0x1FFF || gx_state::mutant::on("warped-cast-same-turn"))
+}
+
+/// Whether `seat` may cast the warped card in `slot` this turn (CR 702.185a).
+fn warped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    let mut w = SlotWalk::empty();
+    if cx.env.derive.prog.has_alt_riders() {
+        super::foretell::marked(cx, seat, (WARPED, warped_later), &mut w);
+    }
+    super::foretell::holds(w, slot)
+}
+
 /// The slots of `seat`'s permitted cards in exile that are lands (`lands`)
 /// or are not, ascending (CR 305.1, 601.2): each a live row naming the card
 /// in its current incarnation. The nonland walk also holds the seat's
-/// foretold and plotted cards it may cast this turn (`foretell::slots`,
-/// `plot::slots`; CR 702.143a, 702.170d).
+/// foretold, plotted and warped cards it may cast this turn (`foretell::slots`,
+/// `plot::slots`, `WARPED`; CR 702.143a, 702.170d, 702.185a).
 pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -111,6 +133,10 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if !lands {
         super::foretell::slots(cx, seat, &mut walk);
         super::plot::slots(cx, seat, &mut walk);
+        // Only a program with a rider on an alternative cost can warp.
+        if cx.env.derive.prog.has_alt_riders() {
+            super::foretell::marked(cx, seat, (WARPED, warped_later), &mut walk);
+        }
     }
     walk
 }
@@ -200,7 +226,7 @@ pub(super) fn push<
             return false;
         }
         let mut w = permitted(cx, seat, false);
-        if !core::iter::from_fn(|| w.pop()).any(|s| s == slot) {
+        if !core::iter::from_fn(|| w.pop()).any(|s| s == slot) && !warped(cx, seat, slot) {
             return true;
         }
     }
@@ -266,8 +292,8 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .slots
             .get(usize::from(o.slot))
             .is_some_and(|s| s.incarnation == o.incarnation && s.zone == exile);
-        // CR 400.7: a foretold or plotted card that left exile is a new object.
-        if (rec.link == FORETOLD || rec.link == PLOTTED) && !there {
+        // CR 400.7: a foretold, plotted or warped card that left exile is a new object.
+        if matches!(rec.link, FORETOLD | PLOTTED | WARPED) && !there {
             return Some((i, None));
         }
         if rec.link != EXILE_PERMIT {
@@ -307,7 +333,7 @@ pub(in crate::control) fn any<G: GameStore>(g: &mut G) -> bool {
     used_rows(r.links_free, r.links.len()).any(|i| {
         r.links
             .get(i)
-            .is_some_and(|rec| matches!(rec.link, EXILE_PERMIT | FORETOLD | PLOTTED))
+            .is_some_and(|rec| matches!(rec.link, EXILE_PERMIT | FORETOLD | PLOTTED | WARPED))
     })
 }
 

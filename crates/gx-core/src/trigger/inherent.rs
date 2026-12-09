@@ -70,9 +70,10 @@ pub use crate::marks::routine::RING_EOC_SAC;
 /// engine mark registry.
 pub use crate::marks::routine::UNEARTH_EXILE;
 
-/// Delayed end-step triggers of dash and blitz (CR 702.109a, 702.152a),
-/// written by `control::cast::origin::rider`. From the engine mark registry.
-pub use crate::marks::routine::{BLITZ_SAC, DASH_RETURN};
+/// Delayed end-step triggers of dash, blitz and warp (CR 702.109a, 702.152a,
+/// 702.185a), written by `control::cast::origin::rider`. From the engine mark
+/// registry.
+pub use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, WARP_EXILE};
 
 /// Whether `ability` is one of this module's inherent ability codes.
 #[inline]
@@ -90,6 +91,7 @@ pub const fn is_inherent(ability: u16) -> bool {
             | UNEARTH_EXILE
             | DASH_RETURN
             | BLITZ_SAC
+            | WARP_EXILE
             | super::siege::SIEGE_DEFEAT
             | super::madness::MADNESS
     ) || matches!(
@@ -436,6 +438,7 @@ pub(super) fn resolve_effect(
     seats: &[gx_state::store::d01_store_identity_zones::Seat],
     n: usize,
     left: u8,
+    turn_no: u32,
     obj: &gx_state::store::d01_store_identity_zones::Slot,
     out: &mut [Event],
 ) -> usize {
@@ -478,6 +481,9 @@ pub(super) fn resolve_effect(
             put(e);
         }
         return k;
+    }
+    if ability == WARP_EXILE {
+        return warp_exile(slots, seats.len(), source, turn_no, out);
     }
     if ability == UNEARTH_EXILE {
         if let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source))
@@ -566,4 +572,51 @@ fn rider_move(
         zone::pack_dest(to, zone::Pos::Top),
         cause,
     ))
+}
+
+/// Warp's end-step exile (CR 702.185a, 702.185b): exiles the permanent
+/// `source` names while it is still on the battlefield and phased in
+/// (CR 400.7, 702.26b), and marks the exiled card with `WARPED` (its owner
+/// and `turn_no`) so its owner may cast it from exile on a later turn.
+fn warp_exile(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    n: usize,
+    source: u32,
+    turn_no: u32,
+    out: &mut [Event],
+) -> usize {
+    let r = ObjRef::from_u32(source);
+    let Some(si) = gx_state::store::resolve(slots, r) else {
+        return 0;
+    };
+    let Some(s) = slots
+        .get(usize::from(si))
+        .filter(|s| s.zone == zone::battlefield(n) && s.status & zone::status::PHASED_OUT == 0)
+    else {
+        return 0;
+    };
+    let mut k = 0;
+    if let Some(x) = out.get_mut(k) {
+        *x = Event::zone_move(
+            0,
+            source,
+            zone::pack_dest(zone::exile(n), zone::Pos::Top),
+            Cause::Exile,
+        );
+        k += 1;
+    }
+    if s.status & (zone::status::TOKEN | zone::status::COPY) == 0 {
+        let after = ObjRef {
+            slot: r.slot,
+            incarnation: zone::next_incarnation(r.incarnation),
+        };
+        let v = crate::control::cast::origin::foretell::value(s.owner(), turn_no);
+        if let Some(x) = out.get_mut(k) {
+            *x = Event::new(K::LinkSet, 0)
+                .with_a(after.to_u32())
+                .with_b(u32::from(crate::marks::link::WARPED) | u32::from(v) << 16);
+            k += 1;
+        }
+    }
+    k
 }

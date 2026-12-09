@@ -1,0 +1,126 @@
+# Four seats. "Warp [cost]" means "You may cast this card from your hand by
+# paying [cost] rather than its mana cost" and "If this spell's warp cost was
+# paid, exile the permanent this spell becomes at the beginning of the next
+# end step. Its owner may cast this card after the current turn has ended for
+# as long as it remains exiled." (CR 702.185a, 702.185b). A real 9/9 artifact
+# creature with mana cost {9} and warp {3} (Oracle id
+# 1bd584d5-4e11-428c-b51e-462e4292b07f): p1 casts it from hand for its warp
+# cost {3}. It enters without haste, is exiled at the beginning of the next
+# end step, cannot be cast from exile during that same turn even with flash,
+# and on p1's next turn is cast from exile for its full mana cost {9} (never
+# offered its warp cost from exile) and stays on the battlefield.
+scenario a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn
+cites 702.185 702.185a 702.185b
+source cr-rule 702.185a
+seats 4
+format commander
+tag keyword cost alternative trigger oracle multiplayer
+def "Rift Automaton" oracle 1bd584d5-4e11-428c-b51e-462e4292b07f
+def "Chrono Orrery" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Rift Dynamo" oracle a699c663-8131-4045-9265-a83e86609374
+
+[setup]
+card p1 battlefield "Chrono Orrery" as @orrery
+card p1 battlefield "Rift Dynamo" as @w1
+card p1 battlefield "Rift Dynamo" as @w2
+card p1 battlefield "Rift Dynamo" as @w3
+card p1 battlefield "Rift Dynamo" as @w4
+card p1 hand "Rift Automaton" as @auto
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @auto
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 activate @w1
+p1 choose done
+
+[expect]
+zone @auto stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @auto battlefield
+not-keyword @auto haste
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Exiled in the end step, and still not castable on the same turn even with flash.
+[expect]
+count p1 stack 0
+zone @auto exile
+not-castable-impulse @auto
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+zone @auto exile
+castable-impulse @auto
+
+# Cast from exile on a later turn: warp cost is not offered, so full {9} is paid.
+[actions]
+p1 activate @w1
+p1 activate @w2
+p1 activate @w3
+p1 cast @auto as impulse
+
+[expect]
+decision p1 priority main1
+zone @auto stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @auto battlefield
+
+# Cast for its mana cost from exile: not exiled again at the next end step.
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @auto battlefield
+count p1 exile 0
