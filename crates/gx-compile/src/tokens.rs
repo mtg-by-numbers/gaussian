@@ -183,7 +183,8 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::ToGraveyardInstead { .. }
                 | Repl::DiesInstead { .. }
                 | Repl::SelfToLibraryShuffled { .. }
-                | Repl::RegenerateSelf,
+                | Repl::RegenerateSelf
+                | Repl::UmbraArmor,
             ) => {}
             Ability::Anchored { ability, .. } => {
                 if let Ability::Triggered { body: b, .. } = &**ability {

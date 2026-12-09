@@ -427,6 +427,10 @@ pub enum Repl {
     /// "If you would gain life, you gain `n` times that much life instead":
     /// the event's amount times `n`, to the same player (CR 614.1a, 119.9).
     GainLifeTimes(u8),
+    /// Umbra armor (CR 702.89a, 614.1a): "If enchanted permanent would be
+    /// destroyed, instead remove all damage marked on it and destroy this
+    /// Aura."
+    UmbraArmor,
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.

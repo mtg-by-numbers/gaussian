@@ -24,7 +24,7 @@ use super::ability::{announcement, cost};
 use super::filter::{colour, filter};
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::ability::{Ability, Limits, Repl, TriggerEvent};
 use gx_ir::casting::{Casting, Pips};
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
@@ -42,7 +42,7 @@ pub mod kw3;
 pub mod renown;
 mod unit;
 use arms::{affinity, afterlife, hideaway, living_weapon, reinforce};
-use unit::{unit_casting, unit_keyword};
+use unit::{unit_casting, unit_keyword, unit_repl};
 
 /// The kinds this module lowers (added to the lowering's own list).
 pub const LOWERED: &[&str] = &[
@@ -60,7 +60,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 26] = [
+pub const MECHANICS: [&str; 27] = [
     renown::NAME,
     "Outlast",
     "Fortify",
@@ -87,6 +87,7 @@ pub const MECHANICS: [&str; 26] = [
     "Decayed",
     "Dethrone",
     "SplitSecond",
+    "UmbraArmor",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -527,6 +528,9 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Hideaway" => hideaway(x, &refused),
         // CR 702.112a: renown N.
         renown::NAME => renown::renown(x, &refused),
+        // CR 702.89a: umbra armor — if enchanted permanent would be destroyed,
+        // instead remove all damage marked on it and destroy this Aura.
+        "UmbraArmor" => unit_repl(x, Repl::UmbraArmor, &refused),
         _ => match plain_keyword(name) {
             Some(k) => unit_keyword(x, k, &refused),
             None => kw2::echo::mechanic(name, x).unwrap_or_else(|| Err(refused())),

@@ -66,6 +66,9 @@ group! {
     /// Warp's alternative cost is offered when casting from exile instead of
     /// only from the hand (CR 702.185a).
     WarpCostFromExile,
+    /// Umbra armor removes damage from the enchanted permanent but fails to
+    /// destroy the source Aura (CR 702.89a).
+    UmbraArmorKeepsAura,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -89,6 +92,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BuybackIgnoresResolution, "buyback-ignores-resolution"),
     (M::WarpedCastSameTurn, "warped-cast-same-turn"),
     (M::WarpCostFromExile, "warp-cost-from-exile"),
+    (M::UmbraArmorKeepsAura, "umbra-armor-keeps-aura"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -207,6 +211,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-countered-cascade-spell-still-cascades-by-its-last-mana-value",
         ],
     ),
+    (
+        M::UmbraArmorKeepsAura,
+        &["702.89", "702.89a"],
+        &["umbra-armor-replaces-destruction-of-enchanted-permanent"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -230,4 +239,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BuybackIgnoresResolution, "gx-core::control::cast::origin::rider"),
     (M::WarpedCastSameTurn, "gx-core::control::cast::origin::exile_permit"),
     (M::WarpCostFromExile, "gx-core::control::cast::origin::alt_cast"),
+    (M::UmbraArmorKeepsAura, "gx-core::replace::regen"),
 ];

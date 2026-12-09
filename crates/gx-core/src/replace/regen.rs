@@ -6,12 +6,12 @@
 //! row, CR 701.19b) replaces each destruction the same way and stages no
 //! `ShieldUse`: nothing is used up.
 
-use super::{Event, K, ReplEntry, ReplError, Rows, result, routine, slot_of};
+use super::{Event, K, ReplEntry, ReplError, Rows, owner_of, result, routine, slot_of};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{NO_REGEN, combat_role};
 use gx_state::store::ObjRef;
-use gx_state::zone::Cause;
-use gx_view::derive::Source;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::derive::{Source, View};
 
 /// Whether entry `e` may apply to `ev` as far as regeneration goes: false
 /// only for a regeneration shield and a destruction marked "can't be
@@ -131,5 +131,48 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
         .with_c(u32::from(e.shield))
         .with_b(1);
     rows.insert_child(pos, shield_use)?;
+    Ok(result::INSTEAD)
+}
+
+/// Applies umbra armor entry `e` to destruction row `at` (CR 702.89a, 702.89b,
+/// 614.1a): replaces the `ZoneMove` in place with `ClearDamage` (`b = 0`, all
+/// damage) on the enchanted permanent, and stages a `ZoneMove` (`Cause::Destroy`)
+/// on the source Aura to its owner's graveyard unless the Aura is
+/// indestructible (CR 702.12b) or already moving in this batch (CR 702.89b).
+/// Unlike regeneration, it neither taps the permanent nor removes it from combat.
+#[cold]
+#[inline(never)]
+pub(super) fn apply_umbra<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let host = ev.a;
+    let batch = ev.batch;
+    let aura = e.source;
+    if let Some(r) = rows.ev.get_mut(at) {
+        *r = Event::new(K::ClearDamage, batch).with_a(host);
+    }
+    if gx_state::mutant::on("umbra-armor-keeps-aura") {
+        return Ok(result::INSTEAD);
+    }
+    let aura_moving = rows
+        .rows()
+        .iter()
+        .any(|r| r.event_kind() == Some(K::ZoneMove) && r.a == aura);
+    let aura_indestructible = slot_of(g, aura)
+        .and_then(|si| gx_view::chars::get(ch, si))
+        .is_some_and(|c| gx_view::chars::has(&c, gx_view::chars::kw::INDESTRUCTIBLE));
+    if !aura_moving
+        && !aura_indestructible
+        && let Some(owner) = owner_of(g, aura)
+    {
+        let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
+        let destroy_aura = Event::zone_move(batch, aura, to, Cause::Destroy);
+        rows.insert_child(at, destroy_aura)?;
+    }
     Ok(result::INSTEAD)
 }
