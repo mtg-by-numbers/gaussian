@@ -900,11 +900,31 @@ func blockMinimums(d *decision.Decision, e *rules.Engine) map[state.ObjID]int {
 }
 
 // abilityOrdinal is the position of the option's ability among the object's
-// printed non-mana activated abilities.
-func (c *canonGame) abilityOrdinal(o *decision.Option) (uint16, bool) {
+// printed non-mana activated abilities, with granted/gained abilities numbered
+// after the printed ones.
+func (c *canonGame) abilityOrdinal(d *decision.Decision, idx int, o *decision.Option) (uint16, bool) {
 	obj := c.e.G.Obj(o.Obj)
 	if obj == nil || o.Ability < 0 || o.Keyword != "" {
 		return 0, false
+	}
+	if o.SVar != "" || o.GrantSource != 0 || o.GainedSource != 0 {
+		n := 0
+		for i := 0; ; i++ {
+			pa, ok := obj.PileAbilityAt(i)
+			if !ok {
+				break
+			}
+			if pa.SA.Kind == "AB" && !cards.IsManaAbilitySA(pa.SA) {
+				n++
+			}
+		}
+		for i := 0; i < idx && i < len(d.Options); i++ {
+			p := &d.Options[i]
+			if p.Kind == "ability" && p.Obj == o.Obj && (p.SVar != "" || p.GrantSource != 0 || p.GainedSource != 0) {
+				n++
+			}
+		}
+		return uint16(n), true
 	}
 	n := 0
 	for i := 0; i < o.Ability; i++ {
@@ -981,7 +1001,7 @@ func (c *canonGame) priority(d *decision.Decision) {
 		case "play_land":
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPlayLand, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), idx: i})
 		case "ability":
-			x, ok := c.abilityOrdinal(o)
+			x, ok := c.abilityOrdinal(d, i, o)
 			if !ok {
 				c.unencodable("ability option %q of object %d has no printed ordinal", o.Label, o.Obj)
 				return

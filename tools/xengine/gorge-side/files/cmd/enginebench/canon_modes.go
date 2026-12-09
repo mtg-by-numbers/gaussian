@@ -2,6 +2,8 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/adams-shaun/gorge/engine/decision"
 	"github.com/adams-shaun/gorge/engine/effects"
 	"github.com/adams-shaun/gorge/internal/xcanon"
@@ -41,8 +43,16 @@ func wardElection(d *decision.Decision) bool {
 	if d.ResumeKind != "unless_pay" || len(d.Options) == 0 {
 		return false
 	}
-	if d.Source != 0 && (d.ResumeSA == nil || effects.ActivationOf(d.ResumeSA).Has(effects.ActUnlessSwitched)) {
-		return false
+	if d.Source != 0 {
+		if d.ResumeSA == nil {
+			return false
+		}
+		act := effects.ActivationOf(d.ResumeSA)
+		// Switched "you may pay" asks (UnlessSwitched$) and reveal-land ETB
+		// replacements (CR 614.1c, Reveal<...>) stay the MODE 0 / 1 pair.
+		if act.Has(effects.ActUnlessSwitched) || strings.HasPrefix(act.UnlessCost, "Reveal<") {
+			return false
+		}
 	}
 	for i := range d.Options {
 		o := &d.Options[i]

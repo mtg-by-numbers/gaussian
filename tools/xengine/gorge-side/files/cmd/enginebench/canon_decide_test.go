@@ -477,6 +477,32 @@ func TestChooseGiftPromiseIsDeclineAndOneTargetPerOpponent(t *testing.T) {
 	}
 }
 
+// TestGrantedAbilityOrdinalFollowsPrinted checks that a granted activated ability
+// on a permanent with printed non-mana activated abilities takes an ordinal after
+// the printed ones instead of colliding at 0.
+func TestGrantedAbilityOrdinalFollowsPrinted(t *testing.T) {
+	c, _ := newTestCanonGame(2)
+	reg := parseStandinRegistry(t, "Name:Printed Ability Creature\nManaCost:1 R\nTypes:Creature\nPT:2/1\nA:AB$ DealDamage | Cost$ T | ValidTgts$ Opponent | NumDmg$ 1\nOracle:x\n")
+	card, ok := reg.Lookup("Printed Ability Creature")
+	if !ok {
+		t.Fatal("missing standin card")
+	}
+	obj := c.e.G.AddObject(card, 0)
+	d := &decision.Decision{
+		Kind: decision.KPriority,
+		Options: []decision.Option{
+			{Index: 0, Kind: "ability", Obj: obj.ID, Ability: 0},
+			{Index: 1, Kind: "ability", Obj: obj.ID, SVar: "GrantedTap", GrantSource: state.ObjID(99)},
+		},
+	}
+	if x, ok := c.abilityOrdinal(d, 0, &d.Options[0]); !ok || x != 0 {
+		t.Fatalf("printed ability ordinal = (%d, %v), want (0, true)", x, ok)
+	}
+	if x, ok := c.abilityOrdinal(d, 1, &d.Options[1]); !ok || x != 1 {
+		t.Fatalf("granted ability ordinal = (%d, %v), want (1, true)", x, ok)
+	}
+}
+
 // TestTargetWithDivideTotalIsEncodable checks that a KTarget carrying
 // DivideTotal (CR 601.2d) is the ordinary target pick list: the total only
 // announces that the cast's own "divide" ask follows.
