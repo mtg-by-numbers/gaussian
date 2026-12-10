@@ -12,19 +12,20 @@
 //! `control::resolve::linked` reads it into `ctx.event_a` (CR 610.3, 610.4).
 
 use gx_state::event::emit::{
-    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, pend as pbit,
-    pending_to_bytes, pflag,
+    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, lki_to_bytes,
+    pend as pbit, pending_to_bytes, pflag,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d08_triggers::{Delayed, Pending, TrigEntry};
 use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::{ABILITY_RECORD, flags};
 
 use super::group::MAX_GROUP_WORDS;
-use super::{Before, TrigError, stage};
+use super::{Before, Matches, TrigError, stage};
 
 /// `Delayed.flags` bit 1: the named permanent phased out "until" this delayed
 /// event and must not phase in at its controller's untap step (CR 610.4a).
@@ -187,7 +188,10 @@ pub fn reflexive<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     source: u32,
     routine: u16,
     ctl: u8,
-) -> Result<(), TrigError> {
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
     reflexive_with::<J, L, G>(g, d, log, source, routine, ctl, 0)
 }
 
@@ -202,7 +206,10 @@ pub fn reflexive_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     routine: u16,
     ctl: u8,
     amount: u32,
-) -> Result<(), TrigError> {
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
     let batch = next_batch(g)?;
     let p = Pending {
         source,
@@ -217,8 +224,54 @@ pub fn reflexive_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         group_at: 0,
         reserve: 0,
     };
-    let mut w = [0u16; TRIG_RECORD_WORDS];
+    let mut w = [0u16; TRIG_RECORD_WORDS + TRIG_LKI_WORDS];
     bytes_to_words(&pending_to_bytes(&p), &mut w);
-    emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
+    let mut ev = Event::new(K::TriggerPend, batch);
+    let mut n = TRIG_RECORD_WORDS;
+    if let (Some(img), Some(at)) = (
+        departed_source(g, d, source),
+        w.get_mut(TRIG_RECORD_WORDS..),
+    ) {
+        bytes_to_words(&img, at);
+        ev = ev.with_cause(pbit::SOURCE_LKI);
+        n += TRIG_LKI_WORDS;
+    }
+    emit::<J, L, G>(g, d, log, &ev, w.get(..n).ok_or(TrigError::Full)?)?;
     Ok(())
+}
+
+/// The `Lki` image a reflexive trigger holds for its source when the source
+/// has left (CR 603.12: same source as the ability that made it), so its
+/// target tests find the card the source became (CR 400.7, 603.3d): the row
+/// the resolving ability already holds, else the source's slot as it is now,
+/// when it left during this resolution ("sacrifice this. When you do").
+/// `None` while the source is live.
+#[cold]
+fn departed_source<G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &G::Derived,
+    source: u32,
+) -> Option<[u8; Lki::SIZE]>
+where
+    G::Derived: Buffer,
+{
+    let old = ObjRef::from_u32(source);
+    if source == 0 || gx_state::store::resolve(g.regions().slots, old).is_some() {
+        return None;
+    }
+    if let Some(l) = crate::act::lki::top_source_lki_row(g, source) {
+        return Some(lki_to_bytes(&l));
+    }
+    // Only the object the source became by its one move (CR 400.7).
+    let next = g
+        .regions()
+        .slots
+        .get(usize::from(old.slot))
+        .is_some_and(|s| s.incarnation == gx_state::zone::next_incarnation(old.incarnation));
+    if !next {
+        return None;
+    }
+    let bf = gx_state::zone::battlefield(g.regions().n);
+    let none = Matches::default();
+    Some(super::image::lki_image(g, d, source, bf, (&none, &[], &[])))
 }

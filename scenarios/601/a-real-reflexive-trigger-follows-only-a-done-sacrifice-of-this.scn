@@ -19,6 +19,7 @@ def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 card p1 battlefield "Stand-in Garden" as @first
 card p1 battlefield "Stand-in Garden" as @second
 card p1 graveyard "Plain Cub" as @cub
+card p1 graveyard "Plain Cub" as @cub2
 mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
 card p1 library "Filler Card" x 8
 card p2 library "Filler Card" x 5
@@ -48,6 +49,7 @@ p4 pass
 
 [expect]
 zone @cub hand
+zone @cub2 graveyard
 count p1 stack 0
 
 [actions]

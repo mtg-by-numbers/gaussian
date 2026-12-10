@@ -228,7 +228,7 @@ fn stack_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -
 
 /// Resolving triggered ability's held `Lki` row for departed source `src`
 /// (`cast_flags & LKI_MASK`, D17; CR 113.7a, 608.2g, 608.2h).
-fn top_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki> {
+pub(crate) fn top_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki> {
     let top = resolving_stack_slot(g)?;
     stack_source_lki_row(g, top, src)
 }

@@ -238,3 +238,75 @@ fn other_shapes_refuse_by_name() {
     ));
     assert_eq!(ops(&shuffled).unwrap_err(), "engine:reflexive after Move");
 }
+
+/// A land whose activated ability does `step`, then may put a reflexive
+/// trigger that returns "another target permanent card from your graveyard".
+fn land_with(step: Effect) -> gx_ir::card::Card {
+    use gx_ir::ability::{Ability, Limits};
+    use gx_ir::effect::{Players, Target, TargetKind};
+    use gx_ir::filter::{CardType, Filter, Zone};
+    let another = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    let reflexive = Body {
+        targets: vec![Target {
+            kind: TargetKind::Object(Zone::Graveyard),
+            filter: another,
+            players: Players::All,
+        }],
+        effects: vec![Effect::Move(
+            ObjSet::One(ObjRef::Target(0)),
+            Destination::Hand,
+        )],
+        ..Default::default()
+    };
+    gx_ir::card::Card {
+        types: vec![CardType::Land],
+        abilities: vec![Ability::Activated {
+            cost: gx_ir::cost::Cost::default(),
+            limits: Limits::default(),
+            body: Body {
+                effects: vec![Effect::May(vec![
+                    step,
+                    Effect::Reflexive {
+                        after: 0,
+                        body: Box::new(reflexive),
+                    },
+                ])],
+                ..Default::default()
+            },
+        }],
+        ..Default::default()
+    }
+}
+
+/// The atom kinds of the reflexive trigger row's one target filter.
+fn target_atoms(card: &gx_ir::card::Card) -> Vec<u8> {
+    let r = gx_compile::layout::compile(card, &Subtypes::default()).expect("compiles");
+    let row = r.triggers.last().expect("the reflexive trigger's row");
+    let f = row.targets[0].filter;
+    f.atoms[..usize::from(f.atoms_n)]
+        .iter()
+        .map(|a| a.kind)
+        .collect()
+}
+
+#[test]
+fn another_after_sacrificing_this_is_the_card_it_became() {
+    use gx_prog::filter::atom;
+    // CR 400.7, 603.12: the land that was sacrificed is a new object in the
+    // graveyard, so "another" excludes that card, not the object that left.
+    let sacrificed = land_with(Effect::Sacrifice {
+        players: PlayerSet::One(PlayerRef::You),
+        set: ObjSet::One(ObjRef::Source),
+        one: false,
+    });
+    let kinds = target_atoms(&sacrificed);
+    assert!(kinds.contains(&atom::SOURCE_CARD), "{kinds:?}");
+    assert!(!kinds.contains(&atom::SOURCE), "{kinds:?}");
+    // A source that did not move keeps the plain "this object" test.
+    let tapped = target_atoms(&land_with(Effect::Tap(ObjSet::One(ObjRef::Source))));
+    assert!(tapped.contains(&atom::SOURCE), "{tapped:?}");
+    assert!(!tapped.contains(&atom::SOURCE_CARD), "{tapped:?}");
+}
