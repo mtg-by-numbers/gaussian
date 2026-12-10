@@ -1,0 +1,262 @@
+//! `gx-scenario::run::engine::oracle::printed`: matching a printed or granted
+//! mana ability's compiled routines to a requested mana type
+//! ([docs/compliance.md](../../../../../../docs/compliance.md#driving),
+//! [16-scenarios.md](../../../../../../docs/hld/16-scenarios.md)).
+
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::spell::Ability;
+use gx_state::event::mana;
+
+/// Whether mana ability `ab` produces at least one unit of mana type `want`
+/// (0..6 for W U B R G C), resolving [`mana::CHOSEN`] against `chosen`
+/// (CR 106.1, 106.5, 607.2).
+pub(in crate::run::engine) fn ability_produces(
+    ab: &Ability<'_>,
+    chosen: Option<u8>,
+    want: u8,
+) -> bool {
+    if !ab.mana {
+        return false;
+    }
+    for &op in ab.effect.ops {
+        if !op.is(Opcode::AddMana) {
+            continue;
+        }
+        let Ok(ins) = Instr::decode(op) else {
+            continue;
+        };
+        let word = match ins.args.get(1) {
+            Some(Arg::Const(k)) => ab.effect.consts.get(*k as usize).copied(),
+            Some(Arg::Imm(v)) => Some(u32::from(*v)),
+            // Computed mana word (e.g. `AddManaCounted`): read the base type
+            // word from the routine's constants (CR 106.4).
+            Some(Arg::Reg(_)) => ab.effect.consts.iter().copied().find(|&w| {
+                let k = mana::key_of(w);
+                mana::count(w) == 0
+                    && mana::attr(k) == mana::GENERIC
+                    && usize::from(mana::ty(k)) < mana::TYPES
+            }),
+            _ => None,
+        };
+        let Some(w) = word else {
+            continue;
+        };
+        let raw = mana::ty(mana::key_of(w));
+        let resolved = if raw == mana::CHOSEN {
+            chosen
+        } else if usize::from(raw) < mana::TYPES {
+            Some(raw)
+        } else {
+            None
+        };
+        if resolved == Some(want) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The single fixed mana type (0..6) an unbranched constant mana ability adds,
+/// or `None` when it adds several types, a dynamic word, or none.
+fn single_mana_ty(ab: &Ability<'_>) -> Option<u8> {
+    if !ab.mana {
+        return None;
+    }
+    let mut ty = None;
+    for &op in ab.effect.ops {
+        if !op.is(Opcode::AddMana) {
+            continue;
+        }
+        let ins = Instr::decode(op).ok()?;
+        let w = match ins.args.get(1) {
+            Some(Arg::Const(k)) => *ab.effect.consts.get(*k as usize)?,
+            Some(Arg::Imm(v)) => u32::from(*v),
+            _ => return None,
+        };
+        let t = mana::ty(mana::key_of(w));
+        if usize::from(t) >= mana::TYPES {
+            return None;
+        }
+        if ty.is_some_and(|prev| prev != t) {
+            return None;
+        }
+        ty = Some(t);
+    }
+    ty
+}
+
+/// Groups consecutive granted activated abilities from the same split
+/// mana-choice grant (CR 113.10a, 605.1a) into one range per logical granted
+/// ability. A split mana choice emits consecutive ability routines on its
+/// granting card with matching activation cost/flags and strictly increasing
+/// mana types in W U B R G C order.
+pub(in crate::run::engine) fn granted_groups(
+    granted: &[Ability<'_>],
+) -> Vec<core::ops::Range<usize>> {
+    let mut out: Vec<core::ops::Range<usize>> = Vec::new();
+    for (i, ab) in granted.iter().enumerate() {
+        let r = ab.effect.routine;
+        let merge = out.last().is_some_and(|last| {
+            let pab = &granted[last.end - 1];
+            let pr = pab.effect.routine;
+            r == pr.wrapping_add(1)
+                && r / 8 == pr / 8
+                && pab.mana
+                && ab.mana
+                && pab.tap == ab.tap
+                && pab.cost == ab.cost
+                && pab.costs.len() == ab.costs.len()
+                && matches!(
+                    (single_mana_ty(pab), single_mana_ty(ab)),
+                    (Some(a), Some(b)) if a < b
+                )
+        });
+        if merge {
+            if let Some(last) = out.last_mut() {
+                last.end = i + 1;
+            }
+        } else {
+            out.push(i..i + 1);
+        }
+    }
+    out
+}
+
+/// Resolves a printed-ability line and optional `producing` colour to an ability index.
+pub(in crate::run::engine) fn select_printed(
+    prog: &super::super::Prog,
+    view: &gx_view::derive::View<'_>,
+    slot: usize,
+    (card, face): (u16, u8),
+    n: usize,
+    chosen: Option<u8>,
+    producing: Option<u8>,
+) -> super::super::Printed {
+    use super::super::{Printed, Prog};
+    use super::PrintedLine;
+    use gx_view::ce::part::Program;
+    let Prog::Real(book) = prog else {
+        return Printed::Missing;
+    };
+    let Some(line) = book.printed_line(card, face, n) else {
+        return Printed::Missing;
+    };
+    match (line, producing) {
+        (PrintedLine::Line(r), _) if r.is_empty() => Printed::Other,
+        (PrintedLine::Line(r), None) => {
+            u8::try_from(r.start).map_or(Printed::Missing, Printed::Activated)
+        }
+        (PrintedLine::Line(r), Some(want)) => {
+            let hit = r.into_iter().find(|&i| {
+                u8::try_from(i)
+                    .ok()
+                    .and_then(|k| prog.ability(card, face, k))
+                    .is_some_and(|ab| ability_produces(&ab, chosen, want))
+            });
+            match hit {
+                Some(i) => u8::try_from(i).map_or(Printed::Missing, Printed::Activated),
+                None => Printed::NoColour,
+            }
+        }
+        (PrintedLine::Past { end, offset }, None) => {
+            u8::try_from(end + offset).map_or(Printed::Missing, Printed::Past)
+        }
+        (PrintedLine::Past { offset, .. }, Some(want)) => {
+            let own = usize::from(gx_view::act_sets::own_count(prog, card, face));
+            let granted: Vec<gx_prog::spell::Ability<'_>> =
+                gx_view::act_sets::granted_abilities(prog, view, slot).collect();
+            let groups = granted_groups(&granted);
+            let Some(group) = groups.get(offset) else {
+                return Printed::NoColour;
+            };
+            let hit = group
+                .clone()
+                .find(|&j| ability_produces(&granted[j], chosen, want));
+            match hit {
+                Some(j) => u8::try_from(own + j).map_or(Printed::Missing, Printed::Past),
+                None => Printed::NoColour,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ability_produces, granted_groups};
+    use gx_prog::op::{Arg, Instr, Opcode};
+    use gx_prog::spell::{Ability, Spell};
+    use gx_state::event::mana;
+
+    fn add_mana_op(const_idx: u16) -> gx_prog::op::d02_ir_program_filters::Op {
+        Instr {
+            op: Opcode::AddMana,
+            args: [
+                Arg::Ctx(gx_prog::op::Ctx::Controller),
+                Arg::Const(const_idx),
+                Arg::None,
+            ],
+        }
+        .encode()
+        .expect("encode ADD_MANA")
+    }
+
+    fn mana_ability<'a>(
+        routine: u16,
+        ops: &'a [gx_prog::op::d02_ir_program_filters::Op],
+        consts: &'a [u32],
+    ) -> Ability<'a> {
+        Ability {
+            mana: true,
+            tap: true,
+            effect: Spell {
+                ops,
+                consts,
+                routine,
+                ..Spell::EMPTY
+            },
+            ..Ability::default()
+        }
+    }
+
+    #[test]
+    fn chosen_colour_mana_resolves_only_when_chosen() {
+        let ops = [add_mana_op(0)];
+        let consts = [mana::word(mana::key(0, mana::CHOSEN, mana::GENERIC), 1)];
+        let ab = mana_ability(100, &ops, &consts);
+
+        assert!(!ability_produces(&ab, None, 0));
+        assert!(!ability_produces(&ab, None, 1));
+        assert!(ability_produces(&ab, Some(1), 1));
+        assert!(!ability_produces(&ab, Some(1), 0));
+    }
+
+    #[test]
+    fn granted_groups_merges_split_choices_and_separates_distinct_grants() {
+        let ops = [add_mana_op(0)];
+        let w = [mana::word(mana::key(0, 0, mana::GENERIC), 1)];
+        let u = [mana::word(mana::key(0, 1, mana::GENERIC), 1)];
+        let b = [mana::word(mana::key(0, 2, mana::GENERIC), 1)];
+        let r = [mana::word(mana::key(0, 3, mana::GENERIC), 1)];
+        let g = [mana::word(mana::key(0, 4, mana::GENERIC), 1)];
+        let nonmana = Ability {
+            effect: Spell {
+                routine: 100,
+                ..Spell::EMPTY
+            },
+            ..Ability::default()
+        };
+
+        // One non-mana grant, then a 5-colour split grant, then a second 2-colour grant.
+        let list = vec![
+            nonmana,
+            mana_ability(200, &ops, &w),
+            mana_ability(201, &ops, &u),
+            mana_ability(202, &ops, &b),
+            mana_ability(203, &ops, &r),
+            mana_ability(204, &ops, &g),
+            mana_ability(205, &ops, &w),
+            mana_ability(206, &ops, &u),
+        ];
+        assert_eq!(granted_groups(&list), vec![0..1, 1..6, 6..8]);
+    }
+}

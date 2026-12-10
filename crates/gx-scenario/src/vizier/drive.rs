@@ -96,10 +96,12 @@ fn answer_word(w: &str) -> String {
 }
 
 impl Driver<'_> {
-    /// `ability printed N`: N counts the printed lines of the face from 1
-    /// (CR 113.1), and names the activated ability on that line; past them
-    /// it counts on into the abilities the face has without printing.
-    fn printed(&mut self, source: &str, n: u32) -> Result<u8, Refusal> {
+    /// `ability printed N [producing COLOUR]`: N counts the printed lines of
+    /// the face from 1 (CR 113.1), and names the activated ability on that
+    /// line; past them it counts on into the abilities the face has without
+    /// printing. When `producing` is set, selects the split mana ability of
+    /// that line producing that mana type (CR 106.1, 605.1a).
+    fn printed(&mut self, source: &str, n: u32, producing: Option<&str>) -> Result<u8, Refusal> {
         let at = format!("${source} ability printed {n}");
         let Arg::Handle(h) = self.handle(source)? else {
             return Err(Refusal::fault("a handle"));
@@ -107,10 +109,24 @@ impl Driver<'_> {
         let i = (n as usize)
             .checked_sub(1)
             .ok_or_else(|| Refusal::invalid(at.clone()))?;
-        match self.eng.printed_ability(&h, i) {
+        let want = match producing {
+            Some(c) => Some(
+                gx_oracle::vizier::case::COLOURS
+                    .iter()
+                    .position(|&w| w == c)
+                    .map(|p| p as u8)
+                    .ok_or_else(|| Refusal::invalid(format!("{at} producing {c}")))?,
+            ),
+            None => None,
+        };
+        match self.eng.printed_ability(&h, i, want) {
             Printed::Activated(k) => Ok(k),
             Printed::Other => Err(Refusal::unsupported("action:ability-kind", at)),
             Printed::Past(k) => Ok(k),
+            Printed::NoColour => Err(Refusal::illegal(format!(
+                "{at} does not produce {}",
+                producing.unwrap_or("")
+            ))),
             Printed::Missing => Err(Refusal::unsupported("action:ability-printed", at)),
         }
     }
@@ -304,6 +320,7 @@ impl Driver<'_> {
                 ability,
                 targets,
                 costs,
+                producing,
                 x,
                 hold,
             } => {
@@ -313,7 +330,7 @@ impl Driver<'_> {
                         "an activation's X",
                     ));
                 }
-                let index = self.printed(source, *ability)?;
+                let index = self.printed(source, *ability, producing.as_deref())?;
                 let src = self.handle(source)?;
                 let mut args = vec![
                     src.clone(),

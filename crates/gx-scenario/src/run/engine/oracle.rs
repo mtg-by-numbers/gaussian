@@ -9,6 +9,7 @@
 //! proven, and a wrong-compile toggle (`gx_front::toggle`, `gx_compile::toggle`)
 //! can break the producer itself.
 
+pub(super) mod printed;
 mod program;
 
 use super::{Mutation, ScenarioProgram, not_impl, refused};
@@ -80,30 +81,39 @@ pub enum Printed {
     /// ability the face has without printing it (a basic land's, CR 305.6)
     /// or a granted one (CR 113.10a).
     Past(u8),
+    /// A `producing <colour>` modifier named a mana type the ability does not
+    /// produce (CR 106.1, 605.1a).
+    NoColour,
     /// No map for the face: no game, a scenario `def` card, no object.
     Missing,
 }
 
+/// What a face's printed-ability line `n` maps to before colour selection.
+pub(super) enum PrintedLine {
+    /// Printed line `n` compiled to these activated-ability indices.
+    Line(core::ops::Range<usize>),
+    /// Past the face's printed lines: `end` is the face's own compiled
+    /// activated-ability count, and `offset` is how many lines past them `n` is.
+    Past { end: usize, offset: usize },
+}
+
 impl OracleBook {
-    /// The printed ability `n` (from 0) of `face` of card id `card`
-    /// (CR 113.1): the activated index it compiles to, if any.
-    pub fn printed(&self, card: u16, face: u8, n: usize) -> Printed {
-        let Some(all) = usize::from(card)
+    /// The printed ability line `n` (from 0) of `face` of card id `card`
+    /// (CR 113.1), as either its compiled activated-ability range or an
+    /// offset past the printed lines.
+    pub(super) fn printed_line(&self, card: u16, face: u8, n: usize) -> Option<PrintedLine> {
+        let all = usize::from(card)
             .checked_sub(1)
             .and_then(|r| self.printed.get(r))
             .and_then(|f| f.get(usize::from(face)))
-            .and_then(Option::as_ref)
-        else {
-            return Printed::Missing;
-        };
-        match all.get(n) {
-            None => {
-                let end = all.iter().map(|r| r.end).max().unwrap_or(0);
-                u8::try_from(end + n - all.len()).map_or(Printed::Missing, Printed::Past)
-            }
-            Some(r) if r.is_empty() => Printed::Other,
-            Some(r) => u8::try_from(r.start).map_or(Printed::Missing, Printed::Activated),
-        }
+            .and_then(Option::as_ref)?;
+        Some(match all.get(n) {
+            Some(r) => PrintedLine::Line(r.clone()),
+            None => PrintedLine::Past {
+                end: all.iter().map(|r| r.end).max().unwrap_or(0),
+                offset: n - all.len(),
+            },
+        })
     }
 
     /// The printed name of `Face::name` id `id` (a face's or token's name,

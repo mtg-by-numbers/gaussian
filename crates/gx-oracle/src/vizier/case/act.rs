@@ -13,6 +13,7 @@ struct Tail {
     modes: Vec<u32>,
     x: Option<u32>,
     costs: Vec<(&'static str, String)>,
+    producing: Option<String>,
     hold: bool,
 }
 
@@ -53,6 +54,7 @@ impl Reader<'_> {
                         ability: small(*n, "ability")?,
                         targets: t.targets,
                         costs: t.costs,
+                        producing: t.producing,
                         x: t.x,
                         hold: t.hold,
                     }
@@ -193,6 +195,9 @@ impl Reader<'_> {
                 format!("{:?}", t.costs),
             ));
         }
+        if t.producing.is_some() {
+            return Err(Refusal::unsupported("action:cast-producing", card));
+        }
         if t.rename {
             // A second alias for the spell: one object under two names.
             return Err(Refusal::unsupported("action:cast-as", card));
@@ -234,7 +239,8 @@ impl Reader<'_> {
         })
     }
 
-    /// `as $x`, `targeting T[, T]`, `hold` and `choosing { ... }`, in any order.
+    /// `as $x`, `targeting T[, T]`, `producing COLOUR`, `hold` and
+    /// `choosing { ... }`, in any order.
     fn tail(&self, mut t: &[Tok], block: Option<&[Tok]>) -> Result<Tail, Refusal> {
         let mut out = Tail::default();
         while let Some((first, rest)) = t.split_first() {
@@ -244,6 +250,21 @@ impl Reader<'_> {
                 Tok::Word(w) if w == "as" => match t.split_first() {
                     Some((Tok::Alias(_), r)) => (out.rename, t) = (true, r),
                     _ => return Err(Refusal::invalid("`as` needs an alias")),
+                },
+                Tok::Word(w) if w == "producing" => match t.split_first() {
+                    Some((Tok::Word(c), r)) if super::COLOURS.contains(&c.as_str()) => {
+                        if out.producing.replace(c.clone()).is_some() {
+                            return Err(Refusal::invalid("duplicate `producing`"));
+                        }
+                        t = r;
+                    }
+                    Some((other, _)) => {
+                        return Err(Refusal::unsupported(
+                            "action:producing",
+                            format!("{other:?}"),
+                        ));
+                    }
+                    None => return Err(Refusal::invalid("`producing` needs a mana colour")),
                 },
                 Tok::Word(w) if w == "targeting" => loop {
                     let Some((one, r)) = t.split_first() else {
@@ -259,7 +280,6 @@ impl Reader<'_> {
                 Tok::Word(w) if w == "choosing" => {}
                 Tok::Word(w) => {
                     let kind = match w.as_str() {
-                        "producing" => "action:producing",
                         "face" => "action:face",
                         "creating" => "action:creating",
                         _ => "action:modifier",
