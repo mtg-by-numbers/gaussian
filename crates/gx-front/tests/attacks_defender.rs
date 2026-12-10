@@ -118,8 +118,8 @@ fn its_controller_is_the_active_player() {
     );
 }
 
-/// Elsewhere the same reference keeps its kind refusal: only an attack
-/// trigger's body reads the attacking player.
+/// Outside a single-object trigger, `ControllerOf(EventSubject)` keeps its
+/// kind refusal: a step trigger has no object event subject.
 #[test]
 fn its_controller_outside_an_attack_trigger_still_refuses() {
     let other = json(&format!(
@@ -127,8 +127,7 @@ fn its_controller_outside_an_attack_trigger_still_refuses() {
             "intervening_if":null,"limits":{{}},
             "announcement":{{"modes":null,"targets":[]}},
             "body":{{"instructions":[{}]}},
-            "event":{{"Object":{{"event":"Attacks",
-                "objects":{{"args":"Creature","kind":"CardType"}}}}}}}}}}"#,
+            "event":{{"Turn":{{"point":"UpkeepBegins","players":{{"kind":"All"}}}}}}}}}}"#,
         lose_life(&format!(r#"{{"args":{ITS_CONTROLLER},"kind":"One"}}"#))
     ));
     assert_eq!(refusal(&other), "ObjectRef::EventSubject");

@@ -217,6 +217,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
             .iter()
             .any(|(_, v)| effects_have_sacrifice_one(v)),
         Effect::CreateTokens(k) => k.face.abilities.iter().any(ability_has_sacrifice_one),
+        Effect::DelayedTrigger(d) => effects_have_sacrifice_one(&d.body.effects),
         _ => false,
     })
 }

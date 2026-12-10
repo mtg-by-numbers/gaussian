@@ -96,26 +96,60 @@ fn map_members(v: &Value, f: impl Fn(&str, &Value) -> Value) -> Value {
     )
 }
 
-/// The `body` of the triggered ability `a` (a presentation wrapper aside).
-fn trigger_body(a: &Value) -> Option<&Value> {
+/// The `Triggered` args of `a` (a presentation wrapper aside).
+fn trigger_args(a: &Value) -> Option<&Value> {
     match kind(a) {
-        Some("WithPresentation") => trigger_body(args(a).get("ability")?),
-        Some("Triggered") => args(a).get("body"),
+        Some("WithPresentation") => trigger_args(args(a).get("ability")?),
+        Some("Triggered") => Some(args(a)),
         _ => None,
     }
 }
 
-/// Whether a triggered ability's body tests its event subject.
+/// Whether `v` contains a `Counters` filter node (owned by `m1_l22`).
+fn has_counters(v: &Value) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(has_counters),
+        Value::Obj(m) => kind(v) == Some("Counters") || m.iter().any(|(_, x)| has_counters(x)),
+        _ => false,
+    }
+}
+
+/// Whether `ii` is a non-counter `ObjectMatches(EventSubject, _)` on a
+/// `LeavesBattlefield` trigger (CR 603.4, 603.10a).
+fn is_leaves_subject_if(ii: &Value, ev: &Value) -> bool {
+    subject_of(ii) == Some(true)
+        && leaves_event_objects(ev).is_some()
+        && args(ii).get("filter").is_some_and(|f| !has_counters(f))
+}
+
+/// Whether a triggered ability's body or leaves-battlefield intervening-if
+/// tests its event subject.
 fn exempt(a: &Value, k: &str) -> bool {
     if k != "ObjectRef::EventSubject" {
         return false;
     }
-    let Some(b) = trigger_body(a) else {
+    let Some(t) = trigger_args(a) else {
+        return false;
+    };
+    if let Some(ii) = t.get("intervening_if")
+        && is_leaves_subject_if(ii, t.get("event").unwrap_or(&Value::Null))
+    {
+        return true;
+    }
+    let Some(b) = t.get("body") else {
         return false;
     };
     let (mut subject, mut source) = (0, 0);
     count(b, &mut subject, &mut source);
     subject > 0
+}
+
+/// The `objects` filter of an `Object { event: "LeavesBattlefield" }` event.
+fn leaves_event_objects(ev: &Value) -> Option<&Value> {
+    let obj = ev.get("Object")?;
+    (obj.get("event").and_then(Value::str) == Some("LeavesBattlefield"))
+        .then(|| obj.get("objects"))
+        .flatten()
 }
 
 /// Turn each `Is(Source, f)` of `c` into `EventSubjectIs(f)`; the number turned.
@@ -153,8 +187,32 @@ fn convert(es: &mut [Effect]) -> usize {
 
 /// A triggered ability whose body tests its event's object (CR 603.2,
 /// 608.2h): the shared lowering of the ability with that test read as a
-/// source test, then the test turned into the event subject's.
+/// source test, then the test turned into the event subject's. Also handles
+/// a leaves-the-battlefield trigger's intervening-if testing the leaving
+/// object's last-known characteristics (CR 603.4, 603.10a): those never change
+/// once it has left, so the filter conjoins onto the event's `objects`.
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
+    if let Some(ii) = x.get("intervening_if")
+        && is_leaves_subject_if(ii, ev)
+        && let Some(ev_objs) = leaves_event_objects(ev)
+        && let Some(cond_f) = args(ii).get("filter")
+    {
+        let merged = Value::Obj(vec![
+            ("kind".into(), Value::Str("AllOf".into())),
+            ("args".into(), Value::Arr(vec![ev_objs.clone(), cond_f.clone()])),
+        ]);
+        let ev2 = map_members(ev, |k, v| {
+            if k == "Object" {
+                map_members(v, |ok, ov| if ok == "objects" { merged.clone() } else { ov.clone() })
+            } else {
+                v.clone()
+            }
+        });
+        let x2 = map_members(x, |k, v| {
+            if k == "intervening_if" { Value::Null } else { v.clone() }
+        });
+        return Some(shared_triggered(&x2, &ev2));
+    }
     let body = x.get("body")?;
     let (mut subject, mut source) = (0, 0);
     count(body, &mut subject, &mut source);

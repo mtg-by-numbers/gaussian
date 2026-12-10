@@ -27,14 +27,14 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
         return Err("engine:held set".into());
     }
     if d.next {
-        let next_upkeep = matches!(
+        let next_step = matches!(
             d.event,
             TriggerEvent::Step {
-                step: Step::Upkeep,
+                step: Step::Upkeep | Step::End,
                 players: PlayerSet::All,
             }
         );
-        if !next_upkeep || !d.once || d.subject.is_some() {
+        if !next_step || !d.once || d.subject.is_some() {
             return Err("engine:delayed trigger next occurrence".into());
         }
     }

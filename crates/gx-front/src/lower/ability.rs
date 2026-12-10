@@ -448,11 +448,11 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // there names the source's card (CR 400.2, 400.7e, 406.2, 603.6). Moves to
     // hidden zones (hand, library) cannot track the moved card.
     let _moved_to = super::filter::self_moved_to(match &event {
-        TriggerEvent::ZoneChange {
-            to,
-            objects: Filter::SameObject(ObjRef::Source),
-            ..
-        } if is_public_zone(*to) => Some(*to),
+        TriggerEvent::ZoneChange { to, objects, .. }
+            if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>
+        {
+            Some(*to)
+        }
         _ => None,
     });
     // The announcement's targets are not the body's: a target filter that reads
