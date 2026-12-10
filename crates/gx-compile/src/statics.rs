@@ -323,15 +323,15 @@ fn blocker_check(
     }
 }
 
-/// Whether every change of the static is a blocker rule (CR 509.1b), a
-/// combat check that compiles its own subject.
+/// Whether every change of the static is a blocker rule (CR 509.1b) or lure
+/// requirement (CR 509.1c), a combat check that compiles its own subject.
 fn blocker_rules_only(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
             matches!(
                 c,
                 Change::BlockedBy(_) | Change::MaxBlockers(_) | Change::CantBlock(_)
-            )
+            ) || matches!(c, Change::Rule(x) if crate::combat::is_lure(x))
         })
 }
 
@@ -390,16 +390,23 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
 /// game-state condition on its own flags, read at the declaration (CR 604.3,
 /// 611.3a): "while this is untapped" and "while this is attacking" are the two
 /// the engine serves, and any other condition would be charged always.
-fn tax_flags(s: &StaticAbility) -> Result<u8, Refusal> {
-    let taxed = |c: &Change| matches!(c, Change::Rule(x) if crate::combat::is_tax(x));
-    if !s.changes.iter().any(taxed) {
+fn check_flags(
+    s: &StaticAbility,
+    pred: impl Fn(&gx_ir::rule::Rule) -> bool,
+    err: &str,
+) -> Result<u8, Refusal> {
+    if !s
+        .changes
+        .iter()
+        .any(|c| matches!(c, Change::Rule(x) if pred(x)))
+    {
         return Ok(0);
     }
     Ok(match s.cond {
         None => 0,
         Some(StaticCond::SourceUntapped) => gx_prog::combat::flags::SOURCE_UNTAPPED,
         Some(StaticCond::SourceAttacking) => gx_prog::combat::flags::SOURCE_ATTACKING,
-        Some(_) => return Err("engine:combat tax condition".to_owned()),
+        Some(_) => return Err(err.to_owned()),
     })
 }
 
@@ -549,7 +556,8 @@ pub fn row_with(
     granted: &mut Vec<crate::layout::granted::Granted>,
 ) -> Result<StaticRow, Refusal> {
     let sc = layer_scope(s, st)?;
-    let tax_flags = tax_flags(s)?;
+    let tax_flags = check_flags(s, crate::combat::is_tax, "engine:combat tax condition")?;
+    let lure_flags = check_flags(s, crate::combat::is_lure, "engine:lure condition")?;
     let mut parts = Vec::new();
     for c in &s.changes {
         let op = match c.clone() {
@@ -607,6 +615,12 @@ pub fn row_with(
                 combat.push(crate::combat::check(x, &sc, tax_flags)?);
                 continue;
             }
+            // "All creatures able to block it do so" (CR 509.1c): a
+            // `Kind::LureRequire` combat check.
+            Change::Rule(ref x) if crate::combat::is_lure(x) => {
+                combat.push(crate::combat::lure_require(&s.scope, lure_flags)?);
+                continue;
+            }
             // "The objects can't be blocked by objects that pass the filter"
             // (CR 509.1b): a combat check, never a layer part, since every
             // `chars` bit this would need is taken.
@@ -644,7 +658,7 @@ pub fn row_with(
     // abilities" scope before it has counters (`gx-core`
     // `act::entering::remove_all`), so that scope may not count them.
     counter_site(&sc, &parts)?;
-    let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags)?;
+    let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags | lure_flags)?;
     let cond_filter = cond_gate(s.cond.as_ref(), &parts, st)?;
     Ok(StaticRow {
         ascend: cond == cond::TEN_PERMANENTS && parts.is_empty(),

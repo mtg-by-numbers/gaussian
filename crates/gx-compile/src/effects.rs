@@ -247,6 +247,8 @@ fn parts(
                     crate::rule::op(x).ok_or_else(|| {
                         if crate::player_rule::is_seat_rule(x) {
                             "engine:player rule effect"
+                        } else if crate::combat::is_lure(x) {
+                            "engine:lure effect"
                         } else {
                             "engine:combat tax effect"
                         }
