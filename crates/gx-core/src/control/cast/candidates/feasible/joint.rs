@@ -174,20 +174,27 @@ fn repeats(c: u32, taken: &[u32]) -> bool {
 pub(crate) fn distinct<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     specs: &[Target],
+    up_to: u16,
     me: u16,
     by_source: (u8, u32),
 ) -> Result<bool, StepError> {
     if gx_state::mutant::on("divided-castability-counts-repeats") {
         return Ok(true);
     }
-    let mut taken = [0u32; 8];
+    let mut taken = [u32::MAX; 8];
     let mut chosen = [0u32; MAX_TARGET_REFS];
-    distinct_from(cx, specs, 0, (me, by_source), (&mut taken, &mut chosen))
+    distinct_from(
+        cx,
+        (specs, up_to),
+        0,
+        (me, by_source),
+        (&mut taken, &mut chosen),
+    )
 }
 
 fn distinct_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    specs: &[Target],
+    (specs, up_to): (&[Target], u16),
     k: usize,
     (me, by_source): (u16, (u8, u32)),
     (taken, chosen): (&mut [u32; 8], &mut [u32; MAX_TARGET_REFS]),
@@ -195,8 +202,8 @@ fn distinct_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some(t) = specs.get(k) else {
         return Ok(true);
     };
-    if k >= 8 || t.gift_only || t.kicked_only {
-        return distinct_from(cx, specs, k + 1, (me, by_source), (taken, chosen));
+    if k >= 8 || t.gift_only || t.kicked_only || upto::optional(up_to, k) {
+        return distinct_from(cx, (specs, up_to), k + 1, (me, by_source), (taken, chosen));
     }
     let mut skip = 0usize;
     loop {
@@ -223,7 +230,7 @@ fn distinct_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if let Some(e) = chosen.get_mut(k) {
             *e = obj;
         }
-        if distinct_from(cx, specs, k + 1, (me, by_source), (taken, chosen))? {
+        if distinct_from(cx, (specs, up_to), k + 1, (me, by_source), (taken, chosen))? {
             return Ok(true);
         }
         skip += 1;
