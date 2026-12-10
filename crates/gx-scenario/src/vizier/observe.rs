@@ -58,22 +58,16 @@ impl Driver<'_> {
             labels: self.case.labels.clone(),
             ..Obs::default()
         };
-        let tok_alias = token_aliases(&r.zones, &self.primary, &self.handles);
+        let gen_alias = token_aliases(&r.zones, &self.primary, &self.handles);
         for (z, seat, objs) in &r.zones {
             let mut names = Vec::new();
             for o in objs {
-                if o.phased_out() {
-                    return Err(Refusal::unsupported(
-                        "fact:phased_out",
-                        "a phased-out permanent",
-                    ));
-                }
-                let alias = match o.handles.first().and_then(|h| self.primary.get(h)) {
+                let alias = match o.handles.iter().find_map(|h| self.primary.get(h)) {
                     Some(a) => a.clone(),
-                    None if o.token() => tok_alias
+                    None if o.token() || (*z == Zone::Stack && o.stack_ability) => gen_alias
                         .get(&o.slot)
                         .cloned()
-                        .ok_or_else(|| Refusal::fault("missing token alias"))?,
+                        .ok_or_else(|| Refusal::fault("missing generated alias"))?,
                     None => {
                         return Err(Refusal::unsupported(
                             "fact:unnamed-object",
@@ -162,14 +156,22 @@ impl Driver<'_> {
             .map(|s| (s.2, s.0, s.1))
             .find(|s| s.0 == r.step)
             .ok_or_else(|| Refusal::fault(format!("step {}", r.step)))?;
+        let active = usize::from(r.active);
+        let left = r.decision.is_some() && r.seats.get(active).is_some_and(|s| s.left);
         obs.turn_number = r.turn;
-        obs.active = Some(usize::from(r.active));
+        obs.active = (!left).then_some(active);
         obs.phase = phase;
         obs.step = step;
-        obs.upcoming = (1..=n).map(|k| (usize::from(r.active) + k) % n).collect();
-        if let Some((p, k)) = r.decision {
-            obs.priority = (k == "priority").then_some(usize::from(p));
-            obs.available = k == "priority";
+        obs.upcoming = (1..=n)
+            .map(|k| (active + k) % n)
+            .filter(|&s| !r.seats.get(s).is_some_and(|st| st.left))
+            .collect();
+        if let Some((p, "priority")) = r.decision {
+            let holder = usize::from(p);
+            obs.priority = Some(holder);
+            obs.available = true;
+            obs.passed = passed_seats(&r.seats, n, holder, usize::from(r.priority_passes));
+            obs.priority_started_with = Some(obs.passed.first().copied().unwrap_or(holder));
         }
         let attacking = r
             .zones
@@ -222,17 +224,35 @@ fn object(
     };
     let (role, controller) = match z {
         Zone::Battlefield => ("permanent", Some(usize::from(o.controller))),
+        Zone::Stack if o.stack_ability => ("stack_ability", Some(usize::from(o.controller))),
         Zone::Stack => ("spell", Some(usize::from(o.controller))),
         _ => ("zone_card", None),
     };
-    let creature = o.types & (1 << 3) != 0;
+    let (creature, face_up) = (o.types & (1 << 3) != 0, !o.face_down());
+    let name = face_up.then(|| o.name.clone()).flatten();
+    let definition = o
+        .token()
+        .then(|| name.as_ref().map(|n| format!("portable:token:{n}")))
+        .flatten();
+    let face_group = (!o.stack_ability).then_some((
+        if o.back_face { "back" } else { "front" },
+        !face_up,
+        if o.flipped() { "flipped" } else { "normal" },
+    ));
+    let printed =
+        |bit: u16, v: Option<i16>| (face_up && o.types & bit != 0).then_some(v)?.map(i64::from);
     Object {
         alias: alias.into(),
+        definition,
         owner: usize::from(o.owner),
         controller,
         zone,
         role,
+        face_group,
+        can_be_commander: o.can_be_commander,
+        unlimited_copies: o.unlimited_copies,
         tapped: o.tapped(),
+        phased_out: o.phased_out(),
         damage: o.damage,
         controlled_since: match (z, o.sick()) {
             (Zone::Battlefield, true) => i64::from(turn),
@@ -240,8 +260,8 @@ fn object(
             _ => -1,
         },
         counters: o.counters.clone(),
-        name: (!o.face_down()).then(|| o.name.clone()).flatten(),
-        chars: (!o.face_down()).then(|| {
+        name,
+        chars: face_up.then(|| {
             [
                 bits(u32::from(o.colours), &COLOURS),
                 bits(u32::from(o.supertypes), &SUPERTYPES),
@@ -251,8 +271,8 @@ fn object(
         }),
         power: creature.then_some(i64::from(o.power)),
         toughness: creature.then_some(i64::from(o.toughness)),
-        loyalty: None,
-        defense: None,
+        loyalty: printed(1 << 11, o.printed_loyalty),
+        defense: printed(1 << 1, o.printed_defense),
     }
 }
 
@@ -329,33 +349,58 @@ fn object_subtypes(o: &ObjectRead) -> Vec<String> {
     out
 }
 
-/// Deterministic `created_token_N` aliases in ascending object-arena (`slot`)
-/// order, skipping fixture aliases already in use.
+/// Deterministic `created_token_N` and `stack_ability_N` aliases in ascending
+/// object-arena (`slot`) order, skipping fixture aliases already in use.
 fn token_aliases(
     zones: &[(Zone, Option<u8>, Vec<ObjectRead>)],
     alias_of: &BTreeMap<String, String>,
     used: &BTreeMap<String, String>,
 ) -> BTreeMap<usize, String> {
-    let mut slots: Vec<usize> = zones
-        .iter()
-        .flat_map(|(_, _, objs)| objs)
-        .filter(|o| o.token() && o.handles.first().and_then(|h| alias_of.get(h)).is_none())
-        .map(|o| o.slot)
-        .collect();
-    slots.sort_unstable();
     let mut out = BTreeMap::new();
-    let mut next = 1u32;
-    for slot in slots {
-        let alias = loop {
-            let cand = format!("created_token_{next}");
-            next += 1;
-            if !used.contains_key(&cand) {
-                break cand;
-            }
-        };
-        out.insert(slot, alias);
+    for (prefix, want_tok) in [("created_token", true), ("stack_ability", false)] {
+        let mut slots: Vec<usize> = zones
+            .iter()
+            .flat_map(|(z, _, objs)| objs.iter().map(move |o| (*z, o)))
+            .filter(|(z, o)| {
+                let hit = if want_tok {
+                    o.token()
+                } else {
+                    *z == Zone::Stack && o.stack_ability
+                };
+                hit && !o.handles.iter().any(|h| alias_of.contains_key(h))
+            })
+            .map(|(_, o)| o.slot)
+            .collect();
+        slots.sort_unstable();
+        let mut next = 1u32;
+        for slot in slots {
+            let alias = loop {
+                let cand = format!("{prefix}_{next}");
+                next += 1;
+                if !used.contains_key(&cand) {
+                    break cand;
+                }
+            };
+            out.insert(slot, alias);
+        }
     }
     out
+}
+
+fn passed_seats(seats: &[SeatRead], n: usize, holder: usize, passes: usize) -> Vec<usize> {
+    let live: Vec<_> = (0..n)
+        .filter(|&s| !seats.get(s).is_some_and(|st| st.left))
+        .collect();
+    let Some(pos) = (passes > 0)
+        .then(|| live.iter().position(|&s| s == holder))
+        .flatten()
+    else {
+        return Vec::new();
+    };
+    let k = passes.min(live.len().saturating_sub(1));
+    (0..k)
+        .map(|i| live[(pos + live.len() - k + i) % live.len()])
+        .collect()
 }
 
 /// The protocol `result.reason` word for an ended match when every departed seat

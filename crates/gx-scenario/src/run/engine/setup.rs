@@ -41,6 +41,8 @@ impl<G: Layout> Game<G> {
             ("finality", finality),
             ("hone", obj::HONE),
             ("lore", obj::LORE),
+            ("level", obj::LEVEL),
+            ("charge", obj::CHARGE),
             ("gold", obj::GOLD),
             ("soul", obj::SOUL),
             ("incubation", obj::INCUBATION),
@@ -66,6 +68,7 @@ impl<G: Layout> Game<G> {
             counters: counters
                 .iter()
                 .map(|(k, v)| (k.to_string(), *v))
+                .chain(obj::PT_COUNTERS.iter().map(|&(k, id, _, _)| (k.into(), id)))
                 .chain(program::keyword_counters(mutation))
                 .chain(plain_counters())
                 .collect(),

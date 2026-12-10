@@ -3,6 +3,8 @@
 //! than checking one (the corpus adapter, docs/compliance.md). It writes
 //! nothing the run reads: counters are counted as `observe` counts them.
 
+mod read;
+
 use super::*;
 use gx_state::event::tally;
 use gx_state::zone::status;
@@ -21,6 +23,10 @@ pub struct ObjectRead {
     pub controller: u8,
     pub status: u16,
     pub damage: u32,
+    /// Back face currently up (transforming or modal DFC, CR 712.9, 712.11).
+    pub back_face: bool,
+    /// Stack ability (`Slot.stack_source != 0`, CR 113.1).
+    pub stack_ability: bool,
     /// Counter kinds by scenario name, nonzero only.
     pub counters: Vec<(String, u32)>,
     /// 02-signature card type, supertype and colour bits after the layers.
@@ -31,11 +37,20 @@ pub struct ObjectRead {
     pub all_creature_types: bool,
     pub power: i16,
     pub toughness: i16,
+    /// Printed planeswalker loyalty (CR 306.5b) or battle defense (CR 310.4a).
+    pub printed_loyalty: Option<i16>,
+    pub printed_defense: Option<i16>,
+    /// Commander eligibility (CR 903.3) and unlimited-copy permission (CR 100.2a).
+    pub can_be_commander: Option<bool>,
+    pub unlimited_copies: Option<bool>,
 }
 
 impl ObjectRead {
     pub fn tapped(&self) -> bool {
         self.status & status::TAPPED != 0
+    }
+    pub fn flipped(&self) -> bool {
+        self.status & status::FLIPPED != 0
     }
     pub fn sick(&self) -> bool {
         self.status & status::SICK != 0
@@ -44,7 +59,7 @@ impl ObjectRead {
         self.status & status::TOKEN != 0
     }
     pub fn face_down(&self) -> bool {
-        self.status & status::FACE_DOWN != 0
+        self.status & (status::FACE_DOWN | status::PILE_DOWN) != 0
     }
     pub fn phased_out(&self) -> bool {
         self.status & status::PHASED_OUT != 0
@@ -82,6 +97,8 @@ pub struct GameRead {
     pub step: &'static str,
     /// The pending decision: answering seat and kind word; `None` when the game is over.
     pub decision: Option<(u8, &'static str)>,
+    /// Consecutive priority passes recorded in the open `Priority` frame.
+    pub priority_passes: u8,
     /// Triggered abilities waiting to be put on the stack.
     pub pending_triggers: usize,
 }
@@ -395,17 +412,18 @@ impl<G: Layout> Game<G> {
     }
 
     fn read(&mut self) -> Result<GameRead, Refusal> {
-        let decision = self
-            .pending()?
-            .map(|d| (d.answerer, super::observe::kind_name(d.kind)));
+        let pending = self.pending()?;
+        let priority_passes = self.priority_passes(pending);
+        let decision = pending.map(|d| (d.answerer, super::observe::kind_name(d.kind)));
+        let by_slot = self.handles_by_slot();
         let mut zones = Vec::new();
         for s in 0..self.seats {
             for z in [Zone::Library, Zone::Hand, Zone::Graveyard] {
-                zones.push((z, Some(s), self.zone_read(z, usize::from(s))?));
+                zones.push((z, Some(s), self.zone_read(z, usize::from(s), &by_slot)?));
             }
         }
         for z in [Zone::Battlefield, Zone::Stack, Zone::Exile, Zone::Command] {
-            zones.push((z, None, self.zone_read(z, 0)?));
+            zones.push((z, None, self.zone_read(z, 0, &by_slot)?));
         }
         let r = self.g.regions();
         let left = r.header.seat_fields[4];
@@ -450,11 +468,17 @@ impl<G: Layout> Game<G> {
             active,
             step: dsl::STEPS.get(cursor).copied().unwrap_or("?"),
             decision,
+            priority_passes,
             pending_triggers,
         })
     }
 
-    fn zone_read(&mut self, z: Zone, seat: usize) -> Result<Vec<ObjectRead>, Refusal> {
+    fn zone_read(
+        &mut self,
+        z: Zone,
+        seat: usize,
+        by_slot: &BTreeMap<usize, Vec<String>>,
+    ) -> Result<Vec<ObjectRead>, Refusal> {
         let zn = self.zone_number(z, seat);
         let slots: Vec<u16> = {
             let r = self.g.regions();
@@ -470,6 +494,7 @@ impl<G: Layout> Game<G> {
             let e = gx_view::chars::get(&v, si);
             let mut o = ObjectRead {
                 slot: si,
+                handles: by_slot.get(&si).cloned().unwrap_or_default(),
                 owner: s.owner(),
                 controller: e.map_or(s.owner(), |e| e.controller()),
                 status: s.status,
@@ -492,35 +517,7 @@ impl<G: Layout> Game<G> {
                     .collect();
                 o.all_creature_types = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
             }
-            let same: Vec<String> = self
-                .handles
-                .iter()
-                .filter(|(_, b)| b.card == s.card)
-                .map(|(h, _)| h.clone())
-                .collect();
-            for h in same {
-                if self.live_slot(&h) == Some(si) || self.follow(&h) == Some(si) {
-                    o.handles.push(h);
-                }
-            }
-            if z == Zone::Battlefield {
-                let obj = ObjRef {
-                    slot: sl,
-                    incarnation: s.incarnation,
-                };
-                let kinds: Vec<(String, u8)> =
-                    self.counters.iter().map(|(k, v)| (k.clone(), *v)).collect();
-                for (k, id) in kinds {
-                    if matches!(k.as_str(), "poison" | "rad" | "energy") {
-                        continue;
-                    }
-                    match self.count_counters(obj, id) {
-                        Some(0) => {}
-                        Some(c) => o.counters.push((k, c)),
-                        None => return Err(refused(format!("counting {k} failed"))),
-                    }
-                }
-            }
+            self.fill_object_extras(sl, s, &mut o)?;
             out.push(o);
         }
         Ok(out)

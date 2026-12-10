@@ -305,4 +305,56 @@ fn created_tokens_are_numbered_in_object_arena_order() {
             "$created_token_2.controller = B",
         ],
     );
+    assert!(
+        out.contains("$created_token_1.definition = \"portable:token:"),
+        "token definition missing:\n{out}"
+    );
+}
+
+#[test]
+fn observation_covers_pt_counters_phasing_deck_flags_departure_and_shuffles() {
+    let (code, out) = run(
+        "player C { life = 20; }\n\
+         turn { number = 2; active = A; phase = precombat_main; step = none; }\n\
+         priority { holder = A; started_with = A; passed = []; }",
+        "A concede;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(!out.contains("turn.active_player"), "{out}");
+    has(&out, &["priority.holder = B", "priority.started_with = B"]);
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        &format!(
+            "mana A = {{ green: 2, colorless: 4 }};\n\
+             card oracle \"{BEAR}\" as $a {{ owner = A; controller = A; zone = battlefield; \
+               counters = {{\"+0/+1\": 2, \"+1/+2\": 1, \"-0/-1\": 1, \"charge\": 3}}; }}\n\
+             card oracle \"{BEAR}\" as $p {{ owner = A; controller = A; zone = battlefield; phased_out = true; }}\n\
+             zone A.library bottom_to_top {{ card oracle \"{BEAR}\" as $a1; card oracle \"{BEAR}\" as $a2; }}\n\
+             card oracle \"{BEAR}\" as $b1 {{ owner = B; zone = B.library; }}"
+        ),
+        &format!("A cast oracle \"{SHUFFLE_TARGET}\" as $t targeting A;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$a.power = 3",
+            "$a.toughness = 5",
+            "$a.counter[\"charge\"] = 3",
+            "$a.face = \"front\"",
+            "$a.face_down = false",
+            "$a.orientation = \"normal\"",
+            "$a.can_be_commander = false",
+            "$a.unlimited_copies = false",
+            "$a.phased_out = false",
+            "$p.phased_out = true",
+            "$a1.zone = A.library",
+            "$a2.zone = A.library",
+            "$b1.zone = B.library",
+            "A.library.identity_epoch = 1",
+            "priority.started_with = A",
+        ],
+    );
 }

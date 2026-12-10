@@ -53,6 +53,52 @@ pub const STASH: u8 = 21;
 /// (`gx_core::trigger::suspend`).
 pub const TIME: u8 = 22;
 
+/// Non-±1/±1 power/toughness counters (CR 122.1a, 613.4c): `(name, id, dp, dt)`
+/// using ids `0x70..=0x7E`, below `KEYWORD_FROM` (`0x80`) and clear of
+/// `PLAIN_COUNTERS` (`0x20..`) and the `keyword-counters-plain` mutant (`0x7F`).
+pub const PT_COUNTERS: &[(&str, u8, i8, i8)] = &[
+    ("+0/+1", 0x70, 0, 1),
+    ("+0/+2", 0x71, 0, 2),
+    ("+1/+0", 0x72, 1, 0),
+    ("+1/+2", 0x73, 1, 2),
+    ("+2/+0", 0x74, 2, 0),
+    ("+2/+2", 0x75, 2, 2),
+    ("-0/-1", 0x76, 0, -1),
+    ("-0/-2", 0x77, 0, -2),
+    ("-1/-0", 0x78, -1, 0),
+    ("-2/-1", 0x79, -2, -1),
+    ("-2/-2", 0x7A, -2, -2),
+    ("+2/+1", 0x7B, 2, 1),
+    ("-2/-0", 0x7C, -2, 0),
+    ("+1/-1", 0x7D, 1, -1),
+    ("-1/+1", 0x7E, -1, 1),
+];
+
+/// Power and toughness adjustment of one counter of kind `id` (CR 122.1a, 613.4c).
+#[inline]
+pub const fn pt_delta(id: u8) -> Option<(i8, i8)> {
+    match id {
+        PLUS_ONE => Some((1, 1)),
+        MINUS_ONE => Some((-1, -1)),
+        0x70 => Some((0, 1)),
+        0x71 => Some((0, 2)),
+        0x72 => Some((1, 0)),
+        0x73 => Some((1, 2)),
+        0x74 => Some((2, 0)),
+        0x75 => Some((2, 2)),
+        0x76 => Some((0, -1)),
+        0x77 => Some((0, -2)),
+        0x78 => Some((-1, 0)),
+        0x79 => Some((-2, -1)),
+        0x7A => Some((-2, -2)),
+        0x7B => Some((2, 1)),
+        0x7C => Some((-2, 0)),
+        0x7D => Some((1, -1)),
+        0x7E => Some((-1, 1)),
+        _ => None,
+    }
+}
+
 /// The count of counter kind `id` on a slot (CR 122): its inline cells,
 /// then its spill chain in the store's counter pool (01; F16).
 pub fn counters_of(f: &Facts<'_>, s: &Slot, id: u8) -> u32 {

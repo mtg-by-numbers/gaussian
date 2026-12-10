@@ -134,3 +134,37 @@ fn player_mana_units_and_combat_stage_render_when_present() {
     }
     assert!(!text.contains("A.mana[0].source"));
 }
+
+#[test]
+fn optional_object_and_priority_facts_render_when_present() {
+    let mut obs = tiny();
+    (obs.active, obs.priority, obs.priority_started_with) = (None, Some(0), Some(0));
+    let ob = &mut obs.objects[0];
+    ob.definition = Some("portable:token:Sample Token".into());
+    ob.face_group = Some(("back", true, "normal"));
+    (
+        ob.can_be_commander,
+        ob.unlimited_copies,
+        ob.phased_out,
+        ob.loyalty,
+    ) = (Some(true), Some(false), true, Some(4));
+    let text = obs.render();
+    for line in [
+        "$y.definition = \"portable:token:Sample Token\"",
+        "$y.face = \"back\"",
+        "$y.face_down = true",
+        "$y.orientation = \"normal\"",
+        "$y.can_be_commander = true",
+        "$y.unlimited_copies = false",
+        "$y.phased_out = true",
+        "$y.loyalty = 4",
+        "priority.holder = A",
+        "priority.started_with = A",
+    ] {
+        assert!(
+            text.contains(&format!("{line};\n")),
+            "{line} missing:\n{text}"
+        );
+    }
+    assert!(!text.contains("turn.active_player"));
+}

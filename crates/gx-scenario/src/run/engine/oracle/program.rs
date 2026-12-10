@@ -113,6 +113,15 @@ impl Program for OracleBook {
             .map(|s| self.mutate_spell(routine, 0, s))
     }
 
+    fn printed_loyalty(&self, card: u16, face: u8) -> i16 {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|r| self.printed_loyalty.get(r))
+            .and_then(|fs| fs.get(usize::from(face)))
+            .and_then(|v| *v)
+            .map_or(0, i16::from)
+    }
+
     fn trigger_cond(&self, routine: u16) -> Cond {
         let c = self.book.trigger_cond(routine);
         // CR 603.8 (`StateTriggersIgnored`): a state row's condition never holds.
@@ -204,7 +213,6 @@ impl Program for OracleBook {
         fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>>;
         fn has_entries(&self) -> bool;
         fn entry(&self, card: u16, face: u8) -> Entry;
-        fn printed_loyalty(&self, card: u16, face: u8) -> i16;
         fn printed_defense(&self, card: u16, face: u8) -> i16;
         fn has_entry_grants(&self) -> bool;
         fn entry_grants(&self, card: u16, face: u8) -> &[Grant];

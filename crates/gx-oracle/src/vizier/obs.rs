@@ -13,13 +13,20 @@ use std::fmt::Write;
 pub struct Object {
     /// Without the `$`.
     pub alias: String,
+    /// Optional identity display (e.g. a token's portable definition).
+    pub definition: Option<String>,
     pub owner: usize,
     pub controller: Option<usize>,
     /// `battlefield`, `stack`, `exile`, `command`, or `P.library` and the like.
     pub zone: String,
-    /// `permanent`, `spell` or `zone_card`.
+    /// `permanent`, `spell`, `stack_ability`, `emblem` or `zone_card`.
     pub role: &'static str,
+    /// Optional face group `(face, face_down, orientation)` printed together.
+    pub face_group: Option<(&'static str, bool, &'static str)>,
+    pub can_be_commander: Option<bool>,
+    pub unlimited_copies: Option<bool>,
     pub tapped: bool,
+    pub phased_out: bool,
     pub damage: u32,
     /// The turn number since which its controller has controlled it; -1 when
     /// it has no controller or the engine keeps only "since before this turn".
@@ -87,6 +94,7 @@ pub struct Obs {
     pub step: &'static str,
     pub upcoming: Vec<usize>,
     pub priority: Option<usize>,
+    pub priority_started_with: Option<usize>,
     pub passed: Vec<usize>,
     pub available: bool,
     pub combat: bool,
@@ -180,6 +188,9 @@ impl Obs {
         if let Some(h) = self.priority {
             f("priority.holder", self.label(h));
         }
+        if let Some(s) = self.priority_started_with {
+            f("priority.started_with", self.label(s));
+        }
         f("priority.passed", self.labels_of(&self.passed));
         f("priority.available", self.available.to_string());
         f("stack.objects", Self::aliases(&self.stack, true));
@@ -260,14 +271,28 @@ impl Obs {
 
     fn object(&self, ob: &Object, f: &mut impl FnMut(&str, String)) {
         let r = format!("${}", ob.alias);
+        if let Some(def) = &ob.definition {
+            f(&format!("{r}.definition"), quote(def));
+        }
         f(&format!("{r}.owner"), self.label(ob.owner));
         if let Some(c) = ob.controller {
             f(&format!("{r}.controller"), self.label(c));
         }
         f(&format!("{r}.zone"), ob.zone.clone());
         f(&format!("{r}.role"), ob.role.into());
+        if let Some((face, down, orient)) = ob.face_group {
+            f(&format!("{r}.face"), quote(face));
+            f(&format!("{r}.face_down"), down.to_string());
+            f(&format!("{r}.orientation"), quote(orient));
+        }
+        if let Some(v) = ob.can_be_commander {
+            f(&format!("{r}.can_be_commander"), v.to_string());
+        }
+        if let Some(v) = ob.unlimited_copies {
+            f(&format!("{r}.unlimited_copies"), v.to_string());
+        }
         f(&format!("{r}.tapped"), ob.tapped.to_string());
-        f(&format!("{r}.phased_out"), "false".into());
+        f(&format!("{r}.phased_out"), ob.phased_out.to_string());
         f(
             &format!("{r}.controlled_since"),
             ob.controlled_since.to_string(),

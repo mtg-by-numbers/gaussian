@@ -61,6 +61,8 @@ pub struct OracleBook {
     subtypes: BTreeMap<String, u16>,
     /// Printed face and token names by `Face::name` id (CR 201.2, 111.4).
     face_names: BTreeMap<u32, String>,
+    /// Printed planeswalker loyalty per `(def row, face index)` (CR 306.5b).
+    printed_loyalty: Vec<Vec<Option<u8>>>,
     /// Per def row and face, the activated rows each printed ability
     /// compiles to (`gx_compile::layout::ability_rows`); `None` when the
     /// face does not compile alone.
@@ -471,7 +473,8 @@ pub(super) fn build(
             .enumerate()
             .map(|(i, l)| facts_of(i, l))
             .collect();
-        let face_names = face_names(&cards, &book, rows as u16);
+        let face_names = face_names(&cards, &opened.index, &book, rows as u16);
+        let printed_loyalty = cards.iter().map(card_loyalty).collect();
         Ok(OracleBook {
             facts,
             printed,
@@ -485,6 +488,7 @@ pub(super) fn build(
             subtypes,
             mana_spent,
             face_names,
+            printed_loyalty,
         })
     })
 }
@@ -494,7 +498,12 @@ pub(super) fn build(
 /// `" // "` name, Prototype and Bestow extra faces from their front name, and
 /// token faces in the exact deduplication order `gx_bench::real::tokens::link`
 /// numbered them across `1..=rows`.
-fn face_names(cards: &[Lowered], book: &RealBook, rows: u16) -> BTreeMap<u32, String> {
+fn face_names(
+    cards: &[Lowered],
+    index: &Index,
+    book: &RealBook,
+    rows: u16,
+) -> BTreeMap<u32, String> {
     use gx_front::ir::card::Layout;
     let mut out = BTreeMap::new();
     for (i, l) in cards.iter().enumerate() {
@@ -509,6 +518,13 @@ fn face_names(cards: &[Lowered], book: &RealBook, rows: u16) -> BTreeMap<u32, St
             }
             Layout::Prototype | Layout::Bestow => {
                 out.insert(book.face(card, 1).name, l.name.clone());
+            }
+            Layout::Transforming | Layout::Modal | Layout::Adventure | Layout::Omen => {
+                if let Ok(names) = index.face_names_of(&l.oracle_id) {
+                    for (fi, name) in names.into_iter().skip(1).enumerate() {
+                        out.insert(book.face(card, fi as u8 + 1).name, name);
+                    }
+                }
             }
             _ => {}
         }
@@ -603,9 +619,35 @@ fn facts_of(i: usize, l: &Lowered) -> DeckFacts {
     if l.card.types.contains(&CardType::Planeswalker) {
         k |= Kinds::PLANESWALKER.0;
     }
+    if l.card.pt.is_some() {
+        if l.card.subtypes.iter().any(|s| s == "Vehicle") {
+            k |= Kinds::VEHICLE.0;
+        }
+        if l.card.subtypes.iter().any(|s| s == "Spacecraft") {
+            k |= Kinds::SPACECRAFT_PT.0;
+        }
+    }
     // The compiler's pairing kinds (CR 702.124k, 702.124m) join the type kinds.
     f.kinds = f.kinds.or(Kinds(k));
     f
+}
+
+fn card_loyalty(l: &Lowered) -> Vec<Option<u8>> {
+    use gx_front::ir::{ability::Ability, effect::Counter, value::Value};
+    std::iter::once(&l.card)
+        .chain(&l.faces)
+        .map(|c| {
+            c.types.contains(&CardType::Planeswalker).then(|| {
+                c.abilities.iter().rev().find_map(|a| {
+                    let Ability::Enter(e) = a else { return None };
+                    e.counters.iter().find_map(|(k, v)| match (k, v) {
+                        (Counter::Loyalty, Value::Fixed(n)) => u8::try_from(*n).ok(),
+                        _ => None,
+                    })
+                })
+            })?
+        })
+        .collect()
 }
 
 #[cfg(test)]
