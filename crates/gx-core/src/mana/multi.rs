@@ -306,7 +306,7 @@ fn choice_pays(
     let mut flex = s.flex;
     let mut left = *pips;
     // One-type alternatives, each source's type picked below (CR 106.1).
-    let mut one = [OneType::default(); MULTI];
+    let mut one = [OneType::default(); MULTI * ALTS];
     let mut one_n = 0;
     for b in 0..nb {
         let m = usize::from(s.multi.n_alts.get(b).copied().unwrap_or(0)).min(ALTS);

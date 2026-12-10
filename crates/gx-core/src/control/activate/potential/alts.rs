@@ -18,28 +18,51 @@ use gx_state::rng::ChanceSource;
 
 use super::branch::{branched_const, one_unit_branched};
 use super::{Ctx, GameStore, SingleAdd, single_add};
-use crate::mana::ALTS;
+use crate::mana::{self, ALTS};
 
 /// The class-and-attributes part of a unit key (`k & 0xf0ff`): the type nibble
 /// is what a bucket's mask holds instead.
 const REST: u16 = 0xf0ff;
 
+/// Encoded multi-unit alternatives for a source past [`ALTS`] distinct keys,
+/// ready for [`crate::mana::Multi::push_with`].
+pub(super) struct GroupedAlts {
+    pub(super) keys: [u16; ALTS],
+    pub(super) amts: [u8; ALTS],
+    pub(super) masks: [u8; ALTS],
+    pub(super) len: usize,
+}
+
+/// How the multi-unit tracker in [`Alts`] stores constant single-word
+/// alternatives.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MultiMode {
+    /// Up to [`ALTS`] distinct keys stored individually in `(m_keys, m_amts)`
+    /// sorted by `key`.
+    Exact,
+    /// Past [`ALTS`] distinct keys: up to [`ALTS`] groups stored in
+    /// `(m_keys, m_amts, m_masks)` sorted by `(rest, amt)`, where `m_keys[i]`
+    /// is `key & REST`, `m_amts[i]` is the amount, and `m_masks[i]` is the
+    /// non-zero bitmask of mana types with that `(rest, amt)` (disjoint per
+    /// `rest`).
+    Grouped,
+    /// Past capacity, non-constant, unproved branch, or the
+    /// `one-type-arm-unread` mutant.
+    Approx,
+}
+
 /// A source's alternatives so far: single-unit flex tracking (`mask`, `keys`,
 /// `units`) and constant single-word multi-unit tracking (`m_keys`, `m_amts`,
-/// `m_n`, `exact`).
+/// `m_masks`, `m_n`, `mode`).
 pub(super) struct Alts {
     pub(super) mask: u8,
     keys: [u16; unit::TYPES],
     pub(super) units: bool,
     m_keys: [u16; ALTS],
     m_amts: [u8; ALTS],
+    m_masks: [u8; ALTS],
     m_n: u8,
-    pub(super) exact: bool,
-    /// Past [`ALTS`] keys: `(key, type bits, amount)` while every alternative
-    /// is one amount of one restriction key and attributes, one type each
-    /// (`mask` 0 otherwise), so the source adds that amount of any one type
-    /// among the bits (CR 106.1, "two mana of any one colour").
-    one: (u16, u8, u8),
+    mode: MultiMode,
 }
 
 impl Alts {
@@ -51,9 +74,9 @@ impl Alts {
             units: true,
             m_keys: [0; ALTS],
             m_amts: [0; ALTS],
+            m_masks: [0; ALTS],
             m_n: 0,
-            exact: true,
-            one: (0, 0, 0),
+            mode: MultiMode::Exact,
         }
     }
 
@@ -67,10 +90,23 @@ impl Alts {
         self.mask |= 1 << t;
     }
 
+    fn record_const(&mut self, k: u16, amt: u8) {
+        if amt == 1 && self.units {
+            self.record_unit(k);
+        } else {
+            self.units = false;
+        }
+        match self.mode {
+            MultiMode::Exact => self.record_multi(k, amt),
+            MultiMode::Grouped => self.insert_grouped(k, amt),
+            MultiMode::Approx => {}
+        }
+    }
+
     /// Inserts `(key, amt)` into `(m_keys, m_amts)` kept sorted by `key` so
     /// identical alternative sets bucket together regardless of ability order.
     /// Two abilities with the same key keep the larger amount; exceeding
-    /// [`ALTS`] distinct keys clears `exact`.
+    /// [`ALTS`] distinct keys switches to [`MultiMode::Grouped`].
     fn record_multi(&mut self, key: u16, amt: u8) {
         let n = usize::from(self.m_n);
         let mut pos = n;
@@ -92,8 +128,7 @@ impl Alts {
             }
         }
         if n >= ALTS {
-            self.exact = false;
-            self.one = self.one_of(key, amt);
+            self.enter_grouped(key, amt);
             return;
         }
         for i in (pos..n).rev() {
@@ -110,46 +145,192 @@ impl Alts {
             *da = amt;
             self.m_n += 1;
         } else {
-            self.exact = false;
+            self.mode = MultiMode::Approx;
         }
     }
 
-    /// The one-type alternative the [`ALTS`] recorded keys and `(key, amt)`
-    /// make together, when all share `amt` and their key past the type.
-    fn one_of(&self, key: u16, amt: u8) -> (u16, u8, u8) {
+    /// Switches from [`MultiMode::Exact`] to [`MultiMode::Grouped`], folding
+    /// the [`ALTS`] recorded keys and `(key, amt)` into groups keyed by
+    /// `(key & REST, amt)`.
+    fn enter_grouped(&mut self, key: u16, amt: u8) {
         // The engine point drops the alternative: the source then counts its
         // first ability's yield alone (one colour).
         if gx_state::mutant::on("one-type-arm-unread") {
-            return (0, 0, 0);
+            self.mode = MultiMode::Approx;
+            return;
         }
-        let mut mask = 1u8 << unit::ty(key);
-        for (&k, &a) in self.m_keys.iter().zip(&self.m_amts) {
-            if a != amt || k & REST != key & REST {
-                return (0, 0, 0);
+        let old_keys = self.m_keys;
+        let old_amts = self.m_amts;
+        let old_n = usize::from(self.m_n).min(ALTS);
+        self.m_keys = [0; ALTS];
+        self.m_amts = [0; ALTS];
+        self.m_masks = [0; ALTS];
+        self.m_n = 0;
+        self.mode = MultiMode::Grouped;
+        for (&k, &a) in old_keys.iter().zip(&old_amts).take(old_n) {
+            self.insert_grouped(k, a);
+        }
+        self.insert_grouped(key, amt);
+    }
+
+    /// Removes group `idx` from `(m_keys, m_amts, m_masks)`, shifting later
+    /// entries down.
+    fn remove_group(&mut self, idx: usize) {
+        let n = usize::from(self.m_n).min(ALTS);
+        if idx >= n {
+            return;
+        }
+        for i in idx..n.saturating_sub(1) {
+            if let (Some(&nk), Some(&na), Some(&nm)) = (
+                self.m_keys.get(i + 1),
+                self.m_amts.get(i + 1),
+                self.m_masks.get(i + 1),
+            ) && let (Some(dk), Some(da), Some(dm)) = (
+                self.m_keys.get_mut(i),
+                self.m_amts.get_mut(i),
+                self.m_masks.get_mut(i),
+            ) {
+                (*dk, *da, *dm) = (nk, na, nm);
             }
-            mask |= 1 << unit::ty(k);
         }
-        (key, mask, amt)
+        let last = n - 1;
+        if let (Some(dk), Some(da), Some(dm)) = (
+            self.m_keys.get_mut(last),
+            self.m_amts.get_mut(last),
+            self.m_masks.get_mut(last),
+        ) {
+            (*dk, *da, *dm) = (0, 0, 0);
+        }
+        self.m_n = last as u8;
     }
 
-    /// Adds `(key, amt)` to the one-type alternative, or clears it when the
-    /// ability's yield is another shape.
-    fn widen_one(&mut self, key: u16, amt: u8) {
-        let (k, mask, a) = self.one;
-        self.one = if mask != 0 && a == amt && k & REST == key & REST {
-            (k, mask | 1 << unit::ty(key), a)
+    /// Checks whether `(rest, bit)` is already recorded in a group: returns
+    /// `true` if the existing amount dominates `amt` (`old >= amt`), or removes
+    /// `bit` from the weaker group (dropping the group when empty) and returns
+    /// `false`.
+    fn drop_dominated_type(&mut self, rest: u16, amt: u8, bit: u8) -> bool {
+        let n = usize::from(self.m_n).min(ALTS);
+        for i in 0..n {
+            let (Some(&k), Some(&a), Some(&m)) =
+                (self.m_keys.get(i), self.m_amts.get(i), self.m_masks.get(i))
+            else {
+                break;
+            };
+            if k == rest && m & bit != 0 {
+                if amt <= a {
+                    return true;
+                }
+                let next = m & !bit;
+                if next == 0 {
+                    self.remove_group(i);
+                } else if let Some(dm) = self.m_masks.get_mut(i) {
+                    *dm = next;
+                }
+                return false;
+            }
+        }
+        false
+    }
+
+    /// Inserts `(key, amt)` into `(m_keys, m_amts, m_masks)` sorted by
+    /// `(key & REST, amt)`. Same-key lower amounts are ignored; a higher amount
+    /// upgrades the type out of its weaker group. Exceeding [`ALTS`] distinct
+    /// `(rest, amt)` groups switches to [`MultiMode::Approx`].
+    fn insert_grouped(&mut self, key: u16, amt: u8) {
+        if self.mode != MultiMode::Grouped {
+            return;
+        }
+        let ty = unit::ty(key);
+        if usize::from(ty) >= unit::TYPES {
+            self.mode = MultiMode::Approx;
+            return;
+        }
+        let rest = key & REST;
+        let bit = 1u8 << ty;
+        if self.drop_dominated_type(rest, amt, bit) {
+            return;
+        }
+        let n = usize::from(self.m_n).min(ALTS);
+        let mut pos = n;
+        for i in 0..n {
+            let (Some(&cur_k), Some(&cur_a)) = (self.m_keys.get(i), self.m_amts.get(i)) else {
+                break;
+            };
+            if (cur_k, cur_a) == (rest, amt) {
+                if let Some(dm) = self.m_masks.get_mut(i) {
+                    *dm |= bit;
+                }
+                return;
+            }
+            if (cur_k, cur_a) > (rest, amt) {
+                pos = i;
+                break;
+            }
+        }
+        if n >= ALTS {
+            self.mode = MultiMode::Approx;
+            return;
+        }
+        for i in (pos..n).rev() {
+            if let (Some(&pk), Some(&pa), Some(&pm)) =
+                (self.m_keys.get(i), self.m_amts.get(i), self.m_masks.get(i))
+                && let (Some(dk), Some(da), Some(dm)) = (
+                    self.m_keys.get_mut(i + 1),
+                    self.m_amts.get_mut(i + 1),
+                    self.m_masks.get_mut(i + 1),
+                )
+            {
+                (*dk, *da, *dm) = (pk, pa, pm);
+            }
+        }
+        if let (Some(dk), Some(da), Some(dm)) = (
+            self.m_keys.get_mut(pos),
+            self.m_amts.get_mut(pos),
+            self.m_masks.get_mut(pos),
+        ) {
+            (*dk, *da, *dm) = (rest, amt, bit);
+            self.m_n += 1;
         } else {
-            (0, 0, 0)
-        };
+            self.mode = MultiMode::Approx;
+        }
     }
 
-    /// `(key, type bits, amount)` of a source with more than [`ALTS`]
-    /// alternatives that each add `amount` of one type and share the rest of
-    /// their key: the source adds `amount` of any one of those types (CR
-    /// 106.1, 605.3a).
-    pub(super) fn one_type(&self) -> Option<(u16, u8, u8)> {
-        let (k, mask, a) = self.one;
-        (mask != 0 && !self.units).then_some((k, mask, a))
+    /// Encoded alternatives for a multi-unit source with more than [`ALTS`]
+    /// distinct keys whose `(key & REST, amt)` groups fit in [`ALTS`] slots
+    /// (CR 106.1, 605.3a): single-type groups encode as fixed keys (`mask = 0`),
+    /// single-unit multi-type groups as flexible masks, and multi-unit
+    /// multi-type groups with [`mana::multi::ONE_TYPE`].
+    pub(super) fn grouped_alts(&self) -> Option<GroupedAlts> {
+        let len = usize::from(self.m_n);
+        if self.mode != MultiMode::Grouped || self.units || len == 0 || len > ALTS {
+            return None;
+        }
+        let (mut keys, mut amts, mut masks) = ([0u16; ALTS], [0u8; ALTS], [0u8; ALTS]);
+        for i in 0..len {
+            let (Some(&rest), Some(&amt), Some(&mask)) =
+                (self.m_keys.get(i), self.m_amts.get(i), self.m_masks.get(i))
+            else {
+                return None;
+            };
+            let (k, mk) = if mask.count_ones() == 1 {
+                (rest | u16::from(mask.trailing_zeros() as u8) << 8, 0)
+            } else if amt == 1 {
+                (rest, mask)
+            } else {
+                (rest, mask | mana::multi::ONE_TYPE)
+            };
+            if let (Some(dk), Some(da), Some(dm)) =
+                (keys.get_mut(i), amts.get_mut(i), masks.get_mut(i))
+            {
+                (*dk, *da, *dm) = (k, amt, mk);
+            }
+        }
+        Some(GroupedAlts {
+            keys,
+            amts,
+            masks,
+            len,
+        })
     }
 
     /// Reads one ready mana ability into both single-unit and multi-unit
@@ -162,36 +343,15 @@ impl Alts {
         chosen: u8,
     ) {
         match single_add(ab, chosen) {
-            SingleAdd::Const(k, amt) => {
-                if amt == 1 && self.units {
-                    self.record_unit(k);
-                } else {
-                    self.units = false;
-                }
-                if self.exact {
-                    self.record_multi(k, amt);
-                } else {
-                    self.widen_one(k, amt);
-                }
-            }
+            SingleAdd::Const(k, amt) => self.record_const(k, amt),
             SingleAdd::Branched => {
                 // CR 605.3a: a proved arm that is one typed constant is that
                 // constant, at its amount (two units for "add two instead").
                 if let Some((k, amt)) = branched_const(cx, ab, seat, chosen) {
-                    if amt == 1 && self.units {
-                        self.record_unit(k);
-                    } else {
-                        self.units = false;
-                    }
-                    if self.exact {
-                        self.record_multi(k, amt);
-                    } else {
-                        self.widen_one(k, amt);
-                    }
+                    self.record_const(k, amt);
                     return;
                 }
-                self.exact = false;
-                self.one = (0, 0, 0);
+                self.mode = MultiMode::Approx;
                 if self.units {
                     match one_unit_branched(cx, ab, seat, chosen) {
                         Some(k) => self.record_unit(k),
@@ -201,8 +361,7 @@ impl Alts {
             }
             SingleAdd::Other => {
                 self.units = false;
-                self.exact = false;
-                self.one = (0, 0, 0);
+                self.mode = MultiMode::Approx;
             }
         }
     }
@@ -223,7 +382,7 @@ impl Alts {
     /// appeared.
     pub(super) fn multi_alts(&self) -> Option<(&[u16], &[u8])> {
         let n = usize::from(self.m_n);
-        if !self.exact || n == 0 || n > ALTS {
+        if self.mode != MultiMode::Exact || n == 0 || n > ALTS {
             return None;
         }
         Some((self.m_keys.get(..n)?, self.m_amts.get(..n)?))

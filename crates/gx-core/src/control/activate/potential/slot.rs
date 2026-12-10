@@ -330,10 +330,14 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 if s.multi.push(keys, amts) {
                     return Ok(SourceKind::Multi);
                 }
-            } else if let Some((k, mask, a)) = alt.one_type() {
-                // CR 106.1, 605.3a: `a` units of any one type among `mask`.
-                if s.multi
-                    .push_with(&[k], &[a], &[mask | mana::multi::ONE_TYPE])
+            } else if let Some(g) = alt.grouped_alts() {
+                // CR 106.1, 605.3a: past `ALTS` distinct keys, grouped by
+                // `(rest, amt)` into fixed, flexible and `ONE_TYPE` slots.
+                if let (Some(k), Some(a), Some(mk)) = (
+                    g.keys.get(..g.len),
+                    g.amts.get(..g.len),
+                    g.masks.get(..g.len),
+                ) && s.multi.push_with(k, a, mk)
                 {
                     return Ok(SourceKind::Multi);
                 }
@@ -476,13 +480,18 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                     n: keys.len() as u8,
                 }));
             }
-            // A one-type source is not a fixed shape tap-pay can take out.
-            if let Some((key, _, _)) = alt.one_type() {
-                return Ok(if mana::admits(admit, key) {
-                    SlotMana::Multi(MultiShape::Other)
-                } else {
-                    SlotMana::None
-                });
+            // A grouped / one-type source is not a fixed shape tap-pay can take out.
+            if let Some(g) = alt.grouped_alts() {
+                return Ok(
+                    if g.keys
+                        .get(..g.len)
+                        .is_some_and(|ks| ks.iter().any(|&k| mana::admits(admit, k)))
+                    {
+                        SlotMana::Multi(MultiShape::Other)
+                    } else {
+                        SlotMana::None
+                    },
+                );
             }
             if nb > 1 {
                 return Ok(SlotMana::Multi(MultiShape::Other));
