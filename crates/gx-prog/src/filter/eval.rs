@@ -61,10 +61,16 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
         atom::COUNTERS => (c.counters, a.value >> 8),
         // CR 702.29b, 702.77b: a printed ability of a kind in the mask.
         atom::PRINTED => (i16::from(c.printed & a.value as u8 != 0), 1),
-        // CR 607.2: the source's choice, read through `cx`; no choice matches
-        // nothing (`EQ` false, `NE` true).
+        // CR 607.2, 205.3m, 702.73a: the source's choice, read through `cx`;
+        // no choice matches nothing (`EQ` false, `NE` true). An object with
+        // every creature type (`ALL_CREATURE_SUBTYPE`) matches any chosen
+        // creature type.
         atom::CHOSEN_TYPE => (
-            i16::from(cx.chosen_type != 0 && c.subtypes.contains(&cx.chosen_type)),
+            i16::from(
+                cx.chosen_type != 0
+                    && (c.subtypes.contains(&cx.chosen_type)
+                        || c.subtypes.contains(&super::ALL_CREATURE_SUBTYPE)),
+            ),
             1,
         ),
         // A colour index is 0 to 4, W U B R G (CR 105.1), the signature's own
