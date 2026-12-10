@@ -4,7 +4,8 @@
 # reflexive trigger is made only when the life was paid (CR 603.12, 118.12):
 # the first copy's controller pays from 3 life, the trigger goes on the stack
 # and its target is chosen then (CR 601.2c); the second copy's controller,
-# at 1 life, says yes but cannot pay, and nothing triggers.
+# at 1 life, cannot pay 2 life, so no choice is posed (CR 118.3, 118.12,
+# 608.2d) and nothing triggers.
 scenario a-real-reflexive-trigger-follows-only-a-done-payment
 cites 601.2c
 source cr-rule 601.2c
@@ -68,9 +69,9 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose yes
 
 [expect]
+decision p1 priority main1
 life p1 1
 power @a 1
 power @b 2

@@ -10,6 +10,7 @@
 //! | `AddManaChoice` outside a mana ability ([`mana_pick`]) | `CHOOSE_VALUE rD, #(OPTION_BASE + n)`, then per type `EQ`, `JUMP_IF_NOT`, `ADD_MANA`, `JUMP #end` | 608.2d, 106.4 |
 //! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
 //! | `May([PutFromHand \| PutAttacking \| ChooseCards { n: 1 }])` | the step alone, its `CHOOSE_HAND` "up to one": one pick list and a done, no yes or no | 608.2d |
+//! | `May([PayMust(p) \| Pay(p)])` or `May([PayMust(p) \| Pay(p), Reflexive { after: 0, .. }])` | `Pay(p)` directly (and the guarded `REFLEX`), so `PAY_COST` tests affordability before posing a choice | 118.3, 118.12, 608.2d |
 //! | `Intervening(c)` | `cond`, `JUMP_IF rD, #next`, `RET`, next: (first in the routine) | 603.4 |
 //!
 //! The jump of an `If` is `JUMP_IF` over an `otherwise` arm that comes first in
@@ -114,6 +115,19 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 super::line(&e, c, t)?;
             }
         }
+        // CR 118.3, 118.12, 608.2d: "you may pay <cost>" (alone or followed by
+        // its reflexive trigger) compiles as an optional payment directly, so
+        // `PAY_COST` tests affordability before posing a choice (and an
+        // any-amount or single-card pick asks one choice without a yes or no).
+        Effect::May(steps) if may_pay(steps).is_some() => {
+            if let Some(folded) = may_pay(steps) {
+                let found_before = t.found_live;
+                for i in 0..folded.len() {
+                    super::reflexive::step(&folded, i, c, t)?;
+                }
+                t.found_live |= found_before;
+            }
+        }
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
         Effect::May(steps) => {
             // A mana ability refuses a `May` in `layout` (CR 605.1a).
@@ -199,6 +213,20 @@ fn up_to_one(steps: &[Effect]) -> Option<Effect> {
             x.upto = true;
             Some(Effect::ChooseCards(x))
         }
+        _ => None,
+    }
+}
+
+/// Folds `Effect::May` wrapping a single payment (optionally followed by its
+/// reflexive trigger, CR 118.3, 118.12, 608.2d) into an optional `Effect::Pay`
+/// so `PAY_COST` checks affordability before posing any choice.
+fn may_pay(steps: &[Effect]) -> Option<Vec<Effect>> {
+    match steps {
+        [Effect::PayMust(p) | Effect::Pay(p)] => Some(vec![Effect::Pay(p.clone())]),
+        [
+            Effect::PayMust(p) | Effect::Pay(p),
+            refl @ Effect::Reflexive { after: 0, .. },
+        ] => Some(vec![Effect::Pay(p.clone()), refl.clone()]),
         _ => None,
     }
 }
