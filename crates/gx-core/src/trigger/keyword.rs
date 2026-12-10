@@ -20,7 +20,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
 use gx_state::event::emit::{
-    NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, ce_scope, pending_to_bytes, stack_word,
+    NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, ce_scope, pend as pbit, pending_to_bytes, stack_word,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit};
 use gx_state::journal::{FullLog, Journal};
@@ -161,12 +161,14 @@ pub fn ward_pips(prog: &dyn Program, ability: u16) -> Pips {
 
 /// Built-in 5-op routine for Ward (CR 702.21a):
 /// ```text
-/// 0: PAY_COST r0, #PAY_WARD|PAY_UNLESS, #0   (ask controller of ctx.source to pay ward cost)
+/// 0: PAY_COST r0, #PAY_WARD|PAY_UNLESS, #0   (ask controller of ctx.event_a to pay ward cost)
 /// 1: PAY_COST r0, #PAY_WARD|16, #0  (pay ward cost if r0 == 1)
 /// 2: JUMP_IF r0, #4        (if paid, skip counter)
-/// 3: COUNTER ctx.source
+/// 3: COUNTER ctx.event_a
 /// 4: RET
 /// ```
+/// `ctx.source` is the warded permanent (CR 113.7); `ctx.event_a` is the
+/// targeting spell or ability, the trigger's one-member event group.
 const WARD_OPS: [Op; 5] = [
     Op::new(
         Opcode::PayCost,
@@ -189,7 +191,7 @@ const WARD_OPS: [Op; 5] = [
         4,
         0,
     ),
-    Op::new(Opcode::Counter, Mode::Ctx as u8, OpCtx::Source as u16, 0, 0),
+    Op::new(Opcode::Counter, Mode::Ctx as u8, OpCtx::EventA as u16, 0, 0),
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
@@ -247,19 +249,24 @@ pub fn ward_cost_ability(prog: &dyn Program, key: u16) -> Option<Ability<'static
     })
 }
 
-/// Emits one pending keyword trigger row.
+/// Emits one pending keyword trigger row. `source` is the object with the
+/// keyword (CR 113.7, 603.3a); a nonzero `subject` is the object the trigger
+/// affects (exalted's attacker, flanking's blocker, ward's targeting spell or
+/// ability), carried as a one-member event group (`pend::GROUP`, as
+/// `link::pend_named` lays it out) that the stack object holds through
+/// `TriggerPut` and its routine reads as `ctx.event_a`.
 fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     controller: u8,
-    source: u32,
+    (source, subject): (u32, u32),
     ability: u16,
     batch: u16,
 ) -> Result<(), TrigError> {
     let p = Pending {
         source,
-        subject: 0,
+        subject,
         ability,
         amount: 0,
         batch,
@@ -270,9 +277,20 @@ fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         group_at: 0,
         reserve: 0,
     };
-    let mut w = [0u16; TRIG_RECORD_WORDS];
-    bytes_to_words(&pending_to_bytes(&p), &mut w);
-    emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
+    let mut w = [0u16; TRIG_RECORD_WORDS + 3];
+    if let Some(head) = w.get_mut(..TRIG_RECORD_WORDS) {
+        bytes_to_words(&pending_to_bytes(&p), head);
+    }
+    let (ev, n) = if subject == 0 {
+        (Event::new(K::TriggerPend, batch), TRIG_RECORD_WORDS)
+    } else {
+        if let Some(tail) = w.get_mut(TRIG_RECORD_WORDS..) {
+            tail.copy_from_slice(&[1, subject as u16, (subject >> 16) as u16]);
+        }
+        let ev = Event::new(K::TriggerPend, batch).with_cause(pbit::GROUP);
+        (ev, TRIG_RECORD_WORDS + 3)
+    };
+    emit::<J, L, G>(g, d, log, &ev, w.get(..n).ok_or(TrigError::Full)?)?;
     Ok(())
 }
 
@@ -536,11 +554,12 @@ pub(crate) fn strip_set(rd: &WardRead<'_>) -> ([u16; 16], usize) {
     (stripped, ns)
 }
 
-/// The ward triggers one target's walk produced: `(controller, code)` in
-/// `fire[..*n]`.
+/// The ward triggers one target's walk produced: `(controller, code, obj)` in
+/// `fire[..*n]`, `obj` the warded permanent, each trigger's source (CR 113.7).
 struct Fired<'a> {
-    fire: &'a mut [(u8, u16); super::layer6::SOURCES],
+    fire: &'a mut [(u8, u16, u32); super::layer6::SOURCES],
     n: &'a mut usize,
+    obj: u32,
 }
 
 /// Appends every live ward trigger for targeted opponent permanent `si` (`e`
@@ -572,7 +591,7 @@ where
         let Some(dst) = out.fire.get_mut(*out.n) else {
             return Err(super::step_error(TrigError::Full));
         };
-        *dst = (ctl, ab);
+        *dst = (ctl, ab, out.obj);
         *out.n += 1;
     }
     Ok(())
@@ -622,11 +641,11 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(());
     }
     cx.pull(ViewId::Chars)?;
-    let mut fire = [(0u8, 0u16); super::layer6::SOURCES];
+    let mut fire = [(0u8, 0u16, 0u32); super::layer6::SOURCES];
     let mut nf = 0usize;
     // The targets whose final entry has ward and is an opponent's: the trace
     // runs for those alone (one full walk each, #1577).
-    let mut slots = [0usize; 8];
+    let mut slots = [(0usize, 0u32); 8];
     let mut ns = 0usize;
     {
         let r = cx.g.regions();
@@ -648,12 +667,12 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 && e.controller() != caster
                 && let Some(dst) = slots.get_mut(ns)
             {
-                *dst = si;
+                *dst = (si, t);
                 ns += 1;
             }
         }
     }
-    for &si in slots.get(..ns).unwrap_or(&[]) {
+    for &(si, obj) in slots.get(..ns).unwrap_or(&[]) {
         let e = {
             let v = cx.d.view();
             chars::get(&v, si)
@@ -671,15 +690,27 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             Fired {
                 fire: &mut fire,
                 n: &mut nf,
+                obj,
             },
         )?;
     }
     if nf == 0 {
         return Ok(());
     }
-    let batch = cx.batch()?;
-    for &(ctl, ab) in fire.get(..nf).unwrap_or(&[]) {
-        pend::<J, L, G>(cx.g, cx.d, cx.log, ctl, stack_obj.to_u32(), ab, batch)
+    pend_wards(cx, fire.get(..nf).unwrap_or(&[]), stack_obj)
+}
+
+/// Pends ward triggers `fire` in one batch (CR 113.7, 702.21a): each one's
+/// source is its warded permanent, and targeting stack object `stack_obj`,
+/// which the trigger counters, rides as its subject (`ctx.event_a`).
+fn pend_wards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    fire: &[(u8, u16, u32)],
+    stack_obj: ObjRef,
+) -> Result<(), StepError> {
+    let (batch, sobj) = (cx.batch()?, stack_obj.to_u32());
+    for &(ctl, ab, obj) in fire {
+        pend::<J, L, G>(cx.g, cx.d, cx.log, ctl, (obj, sobj), ab, batch)
             .map_err(super::step_error)?;
     }
     Ok(())

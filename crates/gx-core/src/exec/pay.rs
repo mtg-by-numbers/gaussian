@@ -180,8 +180,8 @@ impl Exec<'_> {
         // `PAY_PAYER`: the payer is the seat in register `ix >> 8` (CR
         // 118.12: "unless its controller pays"). A value that names no seat
         // (no player to ask) is not paid. `PAY_WARD`: payer is the
-        // controller of `ctx.source` (Ward, CR 702.21a); if `ctx.source` is
-        // no longer live on the stack, skip. Otherwise the payer is the
+        // controller of `ctx.event_a`, the targeting spell or ability (Ward,
+        // CR 702.21a); if it is no longer live on the stack, skip. Otherwise the payer is the
         // resolving ability's controller.
         let ctl = if ix & PAY_PAYER != 0 {
             let v = self
@@ -196,13 +196,13 @@ impl Exec<'_> {
             }
             v
         } else if ix & PAY_WARD != 0 {
-            let src = self
+            let tgt = self
                 .ctx
                 .slots
-                .get(Slot::Source as usize)
+                .get(Slot::EventA as usize)
                 .copied()
                 .unwrap_or(0);
-            let Some(si) = super::live(g, src) else {
+            let Some(si) = super::live(g, tgt) else {
                 self.set(a, 0);
                 return Ok(());
             };

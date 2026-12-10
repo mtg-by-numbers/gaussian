@@ -351,25 +351,23 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .then(|| super::unit(cx, gx_state::store::ObjRef::from_u32(c.obj).slot as usize))
         .flatten()
         .filter(|a| a.any(kw::FLANKING))
-        .map(|a| {
-            (
-                a.controller,
-                gx_state::store::ObjRef::from_u32(c.obj).slot as usize,
-            )
-        });
+        .map(|a| (a.controller, c.obj));
     let ev = Event::new(K::DeclareBlocker, 0)
         .with_a(u.obj.to_u32())
         .with_b(c.obj);
     propose_one(cx, f.at, ev)?;
     // CR 702.25a: flanking triggers when blocked by a creature without flanking.
     // CR 702.25b: once per flanking instance, printed or granted.
+    // CR 113.7: the creature with flanking is each trigger's source.
     if let Some((ctl, att)) = flanking_ctl {
-        for _ in 0..crate::trigger::keyword::flanking_instances(cx, att)? {
+        let slot = gx_state::store::ObjRef::from_u32(att).slot as usize;
+        for _ in 0..crate::trigger::keyword::flanking_instances(cx, slot)? {
             crate::trigger::keyword::pend_flanking::<J, L, G>(
                 cx.g,
                 cx.d,
                 cx.log,
                 ctl,
+                att,
                 u.obj.to_u32(),
             )
             .map_err(crate::trigger::step_error)?;

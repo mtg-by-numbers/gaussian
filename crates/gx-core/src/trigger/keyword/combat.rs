@@ -7,6 +7,7 @@
 
 use gx_state::event::{EmitStore, next_batch};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Source};
@@ -18,6 +19,8 @@ use super::{DECAYED_ATTACK, EXALTED_PUMP, FLANKING_DEBUFF, TrigError, WardRead, 
 /// `seat` attacks alone, pends one [`EXALTED_PUMP`] trigger per non-phased-out
 /// permanent `seat` controls with `kw::EXALTED`, once per instance: printed
 /// plus each layer-6 grant and exalted counter that reaches it (CR 113.2c).
+/// Each trigger's source is its exalted permanent (CR 113.7, 603.3a); the
+/// attacker it pumps rides as the trigger's subject. All share one batch.
 /// Assumes `d` holds fresh `chars`.
 pub fn exalted_attacks_alone<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
@@ -30,59 +33,95 @@ pub fn exalted_attacks_alone<J: Journal, L: FullLog + ?Sized, G: EmitStore + Sou
 where
     G::Derived: Buffer,
 {
-    let count = {
-        let r = g.regions();
-        let v = d.view();
-        let mut n_exalted = 0usize;
-        for &slot in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
-            let si = usize::from(slot);
-            let phased = r
-                .slots
-                .get(si)
-                .is_none_or(|s| s.status & status::PHASED_OUT != 0);
-            if !phased
-                && chars::get(&v, si)
-                    .is_some_and(|e| e.controller() == seat && chars::has(&e, kw::EXALTED))
-            {
-                let rd = WardRead {
-                    slots: r.slots,
-                    spill: r.counter_spill,
-                    links: r.links,
-                    links_free: r.links_free,
-                    ce_recs: r.ce,
-                    locked: r.locked,
-                    v: &v,
-                    prog,
-                    seats: r.seats,
-                };
-                if let Some(e) = chars::get(&v, si) {
-                    n_exalted += usize::from(instances(&rd, si, &e, kw::EXALTED).max(1));
-                }
-            }
+    let mut batch = None;
+    // A pend moves no object, so the battlefield's order holds between reads.
+    for pos in 0.. {
+        let Some((obj, n)) = exalted_at(g, &*d, seat, pos, prog) else {
+            return Ok(());
+        };
+        if n == 0 {
+            continue;
         }
-        n_exalted
-    };
-    if count == 0 {
-        return Ok(());
-    }
-    let batch = next_batch(g)?;
-    for _ in 0..count {
-        pend::<J, L, G>(g, d, log, seat, attacker, EXALTED_PUMP, batch)?;
+        let b = match batch {
+            Some(b) => b,
+            None => *batch.insert(next_batch(g)?),
+        };
+        for _ in 0..n {
+            pend::<J, L, G>(g, d, log, seat, (obj, attacker), EXALTED_PUMP, b)?;
+        }
     }
     Ok(())
 }
 
+/// The battlefield object at position `pos` and its number of exalted
+/// instances, 0 unless `seat` controls it and it is not phased out; `None`
+/// past the end.
+fn exalted_at<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &G::Derived,
+    seat: u8,
+    pos: usize,
+    prog: &dyn gx_view::derive::Program,
+) -> Option<(u32, u16)>
+where
+    G::Derived: Buffer,
+{
+    let r = g.regions();
+    let v = d.view();
+    let si =
+        usize::from(*zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)).get(pos)?);
+    let Some(s) = r.slots.get(si) else {
+        return Some((0, 0));
+    };
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    };
+    let Some(e) = chars::get(&v, si) else {
+        return Some((obj.to_u32(), 0));
+    };
+    if s.status & status::PHASED_OUT != 0 || e.controller() != seat || !chars::has(&e, kw::EXALTED)
+    {
+        return Some((obj.to_u32(), 0));
+    }
+    let rd = WardRead {
+        slots: r.slots,
+        spill: r.counter_spill,
+        links: r.links,
+        links_free: r.links_free,
+        ce_recs: r.ce,
+        locked: r.locked,
+        v: &v,
+        prog,
+        seats: r.seats,
+    };
+    Some((
+        obj.to_u32(),
+        u16::from(instances(&rd, si, &e, kw::EXALTED).max(1)),
+    ))
+}
+
 /// CR 702.25a, 702.25b: pends one [`FLANKING_DEBUFF`] trigger controlled by
-/// `attacker_ctl` targeting `blocker` (giving it -1/-1 until end of turn).
+/// `attacker_ctl`, whose source is `attacker`, the creature with flanking
+/// (CR 113.7), giving `blocker` -1/-1 until end of turn.
 pub fn pend_flanking<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     attacker_ctl: u8,
+    attacker: u32,
     blocker: u32,
 ) -> Result<(), TrigError> {
     let batch = next_batch(g)?;
-    pend::<J, L, G>(g, d, log, attacker_ctl, blocker, FLANKING_DEBUFF, batch)
+    pend::<J, L, G>(
+        g,
+        d,
+        log,
+        attacker_ctl,
+        (attacker, blocker),
+        FLANKING_DEBUFF,
+        batch,
+    )
 }
 
 /// CR 702.147a: "When this creature attacks, sacrifice it at end of combat."
@@ -114,5 +153,5 @@ where
         return Ok(());
     }
     let batch = next_batch(g)?;
-    pend::<J, L, G>(g, d, log, seat, attacker, DECAYED_ATTACK, batch)
+    pend::<J, L, G>(g, d, log, seat, (attacker, 0), DECAYED_ATTACK, batch)
 }
