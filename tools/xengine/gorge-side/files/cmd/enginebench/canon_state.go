@@ -143,6 +143,14 @@ var createdZones = [...]state.Zone{
 	state.ZExile, state.ZCommand, state.ZSideboard, state.ZPlanarDeck,
 }
 
+// isAbilityObject reports whether o is an ability on the stack (CR 113): an
+// object with no card that is neither a token (CR 111.1) nor a copy
+// (CR 707.10). Spell copies keep their Card and tokens/copies carry IsToken or
+// IsCopy, so both still take a created ref; abilities take none (#3720).
+func isAbilityObject(o *state.Object) bool {
+	return o != nil && o.Card == nil && !o.IsToken && !o.IsCopy
+}
+
 // syncCreated mints a ref for every created object the projection walks that
 // has none yet, in ascending engine object id: gorge allocates ids in creation
 // order, which is the canonical order within one sync point.
@@ -180,7 +188,7 @@ func (d *canonDeal) syncCreated() {
 		}
 	}
 	for _, id := range g.Stack {
-		if id > state.ObjID(d.nDealt) {
+		if id > state.ObjID(d.nDealt) && !isAbilityObject(g.Obj(id)) {
 			d.scan = append(d.scan, id)
 		}
 	}
@@ -334,6 +342,11 @@ func (d *canonDeal) ref(id state.ObjID) (uint16, bool) {
 			return xcanon.RefNone, false
 		}
 		return d.dealt[idx-1], true
+	}
+	// An ability on the stack has no ref in the contract (it encodes as
+	// RefNone) and must not use up a created ref (CR 113, #3720).
+	if d.g != nil && isAbilityObject(d.g.Obj(id)) {
+		return xcanon.RefNone, false
 	}
 	if r, ok := d.created.refs[id]; ok {
 		return r, true

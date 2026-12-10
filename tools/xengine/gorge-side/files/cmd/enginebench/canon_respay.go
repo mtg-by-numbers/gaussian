@@ -73,7 +73,13 @@ func resPayCost(label string) (decision.PaymentCost, bool) {
 // the manual route instead and arms the payment. It reports whether it
 // answered d.
 func (c *canonGame) resPayElect(d *decision.Decision, chosen int) bool {
-	if !c.payMin || d.Options[chosen].Kind != "trigger_cost_pay" {
+	return c.resPayElectKind(d, chosen, "trigger_cost_pay", "trigger_cost_pay_manual")
+}
+
+// resPayElectKind is the shared -pay-min arm for resolution cost elections
+// (trigger_cost_pay, echo_pay, cumulative_pay) that offer a manual mana route.
+func (c *canonGame) resPayElectKind(d *decision.Decision, chosen int, payKind, manualKind string) bool {
+	if !c.payMin || d.Options[chosen].Kind != payKind {
 		return false
 	}
 	cost, ok := resPayCost(d.Options[chosen].Label)
@@ -81,7 +87,7 @@ func (c *canonGame) resPayElect(d *decision.Decision, chosen int) bool {
 		return false
 	}
 	for i := range d.Options {
-		if d.Options[i].Kind == "trigger_cost_pay_manual" {
+		if d.Options[i].Kind == manualKind {
 			c.res = resPay{on: true, cost: cost, colour: -1}
 			c.choose(d, i)
 			return true

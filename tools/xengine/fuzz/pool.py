@@ -60,8 +60,14 @@ def _pick(row_map, *names):
     return None
 
 
+TYPE_LAND = 1 << 8
+
+
 def is_land(row):
-    return "land" in [t.lower() for t in _TOKEN_RE.split(row["types"]) if t]
+    raw = (row["types"] or "").strip()
+    if raw and (raw.isdigit() or raw.lower().startswith("0x")):
+        return bool(_parse_int(raw) & TYPE_LAND)
+    return "land" in [t.lower() for t in _TOKEN_RE.split(raw) if t]
 
 
 def is_multi_face(row):
