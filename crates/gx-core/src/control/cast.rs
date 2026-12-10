@@ -87,6 +87,7 @@ mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
 use candidates::listed;
+pub(in crate::control) use resolving::face_payable;
 pub use resolving::{
     begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_madness,
     begin_resolving_transformed, flag,

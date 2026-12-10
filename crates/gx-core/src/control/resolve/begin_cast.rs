@@ -84,11 +84,14 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return Err(crate::control::exec_error(e, pc));
     }
     let free = flags & cast_flag::FREE != 0;
+    if flags & cast_flag::NEW_TARGETS == 0 && face == cast_flag::CHECK_MAY {
+        return check_may(cx, (f, (regs, pc, kept)), (ctl, card, flags), mode);
+    }
     if flags & cast_flag::NEW_TARGETS == 0
         && flags & cast_flag::TRANSFORMED == 0
         && face == cast_flag::ASK_FACE
     {
-        return ask_face(cx, (f, (regs, pc, kept)), (ctl, card, free), mode);
+        return ask_face(cx, (f, (regs, pc, kept)), (ctl, card, flags), mode);
     }
     suspend(cx, f, &regs, pc, kept)?;
     if flags & cast_flag::SUSPEND != 0 {
@@ -105,42 +108,91 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     Ok(Flow::Continue)
 }
 
-/// The face question (CR 709.3, 716.3, 712.8b, 601.2c): keeps the options of
-/// `mask` that can be cast with their targets chosen, suspends the frame with
-/// them in `aux` and, with two or more, asks `ctl` which; the op's re-run
-/// casts the pick, the one left, or with none goes on to its next candidate.
-fn ask_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Filters `mask` over `card`'s options via [`cast::face_payable`] (CR 601.2,
+/// 608.2g); `skip_payable` preserves `ask-face-skips-target-test`'s mutant path.
+fn filter_options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (f, (mut regs, pc, [iter, _])): (FrameRef, Kept),
-    (ctl, card, free): (u8, ObjRef, bool),
+    (ctl, card, flags): (u8, ObjRef, u16),
     mask: u8,
-) -> Result<Flow, StepError> {
-    let prog = cx.env.derive.prog;
-    let n = cx.seats();
-    let slot = cx.g.regions().slots.get(usize::from(card.slot)).copied();
+    skip_payable: bool,
+) -> Result<u8, StepError> {
+    if flags & cast_flag::TRANSFORMED != 0 {
+        let ok =
+            mask & 1 != 0 && cast::face_payable(cx, ctl, card, flags, (1, cast_as::TRANSFORMED))?;
+        return Ok(u8::from(ok));
+    }
+    let (prog, n, free) = (cx.env.derive.prog, cx.seats(), flags & cast_flag::FREE != 0);
+    let Some(s) = cx.g.regions().slots.get(usize::from(card.slot)).copied() else {
+        return Ok(0);
+    };
     let mut left = 0u8;
-    if let Some(s) = slot {
-        for (i, opt) in options_of(prog, &s, n).into_iter().enumerate() {
-            let Some((face, _)) = opt.filter(|_| mask & (1 << i) != 0) else {
-                continue;
-            };
-            // CR 118.6a, 601.2c: as `begin_resolving_as` would refuse it.
-            let Some(spell) = prog.spell(s.card, face) else {
-                continue;
-            };
-            if (free || !prog.face(s.card, face).no_cost)
-                && (gx_state::mutant::on("ask-face-skips-target-test")
-                    || cast::candidates::targets_feasible(cx, &spell, card.slot, ctl)?)
-            {
-                left |= 1 << i;
-            }
+    for (i, opt) in options_of(prog, &s, n).into_iter().enumerate() {
+        let Some((face, mode)) = opt.filter(|_| mask & (1 << i) != 0) else {
+            continue;
+        };
+        let ok = if skip_payable {
+            prog.spell(s.card, face).is_some() && (free || !prog.face(s.card, face).no_cost)
+        } else {
+            cast::face_payable(cx, ctl, card, flags, (face, mode))?
+        };
+        if ok {
+            left |= 1 << i;
         }
     }
+    Ok(left)
+}
+
+/// Suspends `f` after zeroing `PICK_REG` and writing `aux` (CR 608.2g).
+fn suspend_pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, (mut regs, pc, [iter, _])): (FrameRef, Kept),
+    aux: u32,
+) -> Result<(), StepError> {
     if let Some(r) = regs.r.get_mut(usize::from(PICK_REG)) {
         *r = 0;
     }
-    let aux = cast_flag::FACE_ASKED | u32::from(left);
     suspend(cx, f, &regs, pc, [iter, u64::from(aux)])?;
+    Ok(())
+}
+
+/// The `MAY` gate (CR 608.2g, 601.2, 702.35a): poses `YES`/`NO` only when at
+/// least one option in `mask` is legally and affordably playable.
+fn check_may<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    kept: (FrameRef, Kept),
+    (ctl, card, flags): (u8, ObjRef, u16),
+    mask: u8,
+) -> Result<Flow, StepError> {
+    let f = kept.0;
+    let left = filter_options(cx, (ctl, card, flags), mask, false)?;
+    suspend_pick(cx, kept, cast_flag::MAY_DONE | u32::from(left))?;
+    if left != 0 {
+        let spec = choose::Spec {
+            kind: kind::FLOW,
+            seat: ctl,
+            min: 1,
+            max: 1,
+            apnap: false,
+            dest: f.at,
+            reg: PICK_REG,
+        };
+        choose::push(cx, &spec)?;
+    }
+    Ok(Flow::Continue)
+}
+
+/// The face question (CR 709.3, 716.3, 712.8b, 601.2c): keeps playable options
+/// of `mask`, suspends with them in `aux` and, with two or more, asks `ctl`.
+fn ask_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    kept: (FrameRef, Kept),
+    (ctl, card, flags): (u8, ObjRef, u16),
+    mask: u8,
+) -> Result<Flow, StepError> {
+    let f = kept.0;
+    let skip = gx_state::mutant::on("ask-face-skips-target-test");
+    let left = filter_options(cx, (ctl, card, flags), mask, skip)?;
+    suspend_pick(cx, kept, cast_flag::FACE_ASKED | u32::from(left))?;
     if left.count_ones() >= 2 {
         let spec = choose::Spec {
             kind: kind::OPTION,

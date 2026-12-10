@@ -69,6 +69,80 @@ pub fn begin_resolving_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     begin_resolving_face(cx, seat, card, free, face, mode)
 }
 
+/// Whether `seat` can legally and affordably cast `card` as `(face, mode)`
+/// during a resolution under `flags` (`exec::cast_flag`, CR 601.2, 608.2g,
+/// 118.6, 118.9d, 205.4e, 702.35a, 702.61a).
+pub(in crate::control) fn face_payable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: ObjRef,
+    flags: u16,
+    (face, mode): (u8, u8),
+) -> Result<bool, StepError> {
+    use crate::exec::cast_flag;
+    use gx_prog::spell::Timing;
+    use gx_state::event::emit::cast_as;
+    use gx_state::zone::status;
+    use gx_view::ce::part::layout;
+
+    if gx_state::store::resolve(cx.g.regions().slots, card).is_none()
+        || crate::control::priority::split_second(cx)
+    {
+        return Ok(false);
+    }
+    if flags & cast_flag::MADNESS != 0 {
+        return Ok(
+            mode == cast_as::NORMAL && super::origin::madness::payable(cx, seat, card.slot, face)?
+        );
+    }
+    let prog = cx.env.derive.prog;
+    let Some(slot) = cx.g.regions().slots.get(usize::from(card.slot)).copied() else {
+        return Ok(false);
+    };
+    let face = if flags & cast_flag::TRANSFORMED != 0 {
+        if slot.status & (status::TOKEN | status::COPY) != 0
+            || prog.layout(slot.card) != layout::TRANSFORMING
+            || prog.face(slot.card, 1).types & super::UNCASTABLE != 0
+        {
+            return Ok(false);
+        }
+        1
+    } else {
+        face
+    };
+    let free = flags & cast_flag::FREE != 0;
+    let Some(mut spell) = super::faces::spell_at(cx.g, prog, card.slot, face) else {
+        return Ok(false);
+    };
+    let printed = prog.face(slot.card, face);
+    // CR 305.9, 118.6a: an uncastable type, or a face with no mana cost when
+    // not cast without paying its mana cost, cannot be cast.
+    if printed.types & super::UNCASTABLE != 0 || (!free && printed.no_cost) {
+        return Ok(false);
+    }
+    // CR 608.2g: timing restrictions are ignored during resolution.
+    spell.timing = Timing::Instant;
+    if free {
+        // CR 118.9, 107.3b: mana cost is skipped and X must be 0; additional
+        // costs and battlefield cost increases still apply (CR 118.9d).
+        spell.cost = [0; 8];
+        spell.x = 0;
+    }
+    let mut own = None;
+    if cx.env.has_casting
+        && !super::required_cost::listed(cx, (seat, card.slot, face), &spell, &mut own)?
+    {
+        return Ok(false);
+    }
+    let spell = own.unwrap_or(spell);
+    super::origin::testable(cx, seat, (card.slot, slot.card), &spell, !free, face)
+}
+
 /// Casts `card` transformed during a resolution (CR 310.12b, 712.8a, 608.2g):
 /// face 1 with `cast_as::TRANSFORMED`, skipping mana cost when `free`.
 pub fn begin_resolving_transformed<
@@ -134,39 +208,12 @@ fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     face: u8,
     mode: u8,
 ) -> Result<(), StepError> {
-    if gx_state::store::resolve(cx.g.regions().slots, card).is_none()
-        || crate::control::priority::split_second(cx)
-    {
-        return Ok(());
-    }
-    // 601.2c, 601.2d: a spell whose targets cannot be chosen is not cast;
-    // the routine's `CAST` goes on to its next candidate (F24), and its
-    // `HIDDEN` ends with the card left in exile. No frame is pushed, so the
-    // op runs again at once: it must not ask for this cast a second time.
-    let prog = cx.env.derive.prog;
-    let Some(spell) = super::faces::spell_at(cx.g, prog, card.slot, face) else {
-        return Ok(());
+    let flags = if free {
+        crate::exec::cast_flag::FREE
+    } else {
+        0
     };
-    let Some(card_id) =
-        cx.g.regions()
-            .slots
-            .get(usize::from(card.slot))
-            .map(|s| s.card)
-    else {
-        return Ok(());
-    };
-    let printed = prog.face(card_id, face);
-    // CR 118.6, 118.6a: without an alternative cost ("without paying its mana
-    // cost"), a face with no mana cost has an unpayable cost and is not cast.
-    if !free && printed.no_cost {
-        return Ok(());
-    }
-    if !super::candidates::targets_feasible(cx, &spell, card.slot, seat)? {
-        return Ok(());
-    }
-    // CR 205.4e: a legendary instant or sorcery needs a controlled legendary
-    // creature or planeswalker even when cast during a resolution or for free.
-    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
+    if !face_payable(cx, seat, card, flags, (face, mode))? {
         return Ok(());
     }
     // The flags go into the frame with its push: no write after the mark

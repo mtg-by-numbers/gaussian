@@ -15,16 +15,17 @@
 
 gx_alloc::install!();
 
+use gx_compile::layout::types::CREATURE;
 use gx_core::control::cast;
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
-use gx_core::legal::{Sink, class, code};
+use gx_core::legal::{Sink, class, code, operand::OBJECT_BASE};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::costmod::{CostMod, flag as mflag};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{GENERIC, Pips, Spell, Timing};
+use gx_prog::spell::{GENERIC, Pips, Spell, Target, Timing};
 use gx_state::event::{EmitStore, Event, EventKind as K, designation, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -32,6 +33,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::repl_index::ReplDef;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -45,11 +47,21 @@ const FLASH: u16 = 5;
 const PRINTED_FLASH: u16 = 6;
 const REDUCER: u16 = 7;
 const INCREASER: u16 = 8;
+const BEAST: u16 = 9;
+const MAD_AIM: u16 = 10;
+const DISCARD_OP: u16 = 11;
+const FREE_MAY: u16 = 12;
+const PAID_MAY: u16 = 13;
+const AIM_FREE: u16 = 14;
+const ONE_CREATURE: [Target; 1] = [Target::plain(1 << 2, CREATURE, false)];
 
 const FLASHBACK: u8 = 8;
 
 struct Book {
     ret: [Op; 2],
+    ops: [[Op; 6]; 3],
+    consts: [u32; 1],
+    mad_repl: [ReplDef; 1],
     flash: [Casting; 1],
     printed_flash: [Casting; 1],
     reducer: [CostMod; 1],
@@ -65,8 +77,34 @@ impl Book {
         one[GENERIC] = 1;
         let mut two: Pips = [0; 8];
         two[GENERIC] = 2;
+        let mut ops = [[Op::ZERO; 6]; 3];
+        assemble("LOAD r1, k0\nMOVE r1, #3, #4\nRET", &mut ops[0]).unwrap();
+        assemble(
+            "LOAD r1, k0\nSET_ADD s0, r1, #0\nCAST s0, #3, #65535\nRET",
+            &mut ops[1],
+        )
+        .unwrap();
+        assemble(
+            "LOAD r1, k0\nSET_ADD s0, r1, #0\nCAST s0, #2, #65535\nRET",
+            &mut ops[2],
+        )
+        .unwrap();
+        let d = gx_compile::cycling::madness::def();
+        let mad_repl = ReplDef {
+            kind: K::ZoneMove,
+            zq: d.zq,
+            qualifier: d.qualifier,
+            class: d.class,
+            flags: d.flags,
+            routine: d.routine,
+            affected: d.affected,
+            source: d.source,
+        };
         Self {
             ret,
+            ops,
+            consts: [0],
+            mad_repl: [mad_repl],
             flash: [Casting {
                 flags: flag::FLASHBACK,
                 pips: two,
@@ -94,17 +132,24 @@ impl Book {
     }
 
     fn spell_of(&self, card: u16) -> Option<Spell<'_>> {
-        let additional = match card {
-            UNPAYABLE | ZERO | FLASH | PRINTED_FLASH => [0; 8],
-            TAXED => [0, 0, 0, 0, 0, 0, 0, 1],
+        let (ops, cost, additional, targets): (&[Op], Pips, Pips, &[Target]) = match card {
+            UNPAYABLE | ZERO | FLASH | PRINTED_FLASH => (&self.ret, [0; 8], [0; 8], &[]),
+            TAXED => (&self.ret, [0; 8], [0, 0, 0, 0, 0, 0, 0, 1], &[]),
+            MAD_AIM => (&self.ret, [0, 0, 0, 1, 0, 0, 0, 4], [0; 8], &ONE_CREATURE),
+            DISCARD_OP => (&self.ops[0][..3], [0; 8], [0; 8], &[]),
+            FREE_MAY => (&self.ops[1][..4], [0; 8], [0; 8], &[]),
+            PAID_MAY => (&self.ops[2][..4], [0; 8], [0; 8], &[]),
+            AIM_FREE => (&self.ret, [0; 8], [0; 8], &ONE_CREATURE),
             _ => return None,
         };
         Some(Spell {
-            cost: [0; 8],
+            cost,
             additional,
+            targets,
             timing: Timing::Instant,
-            ops: &self.ret,
-            regs: 1,
+            ops,
+            consts: &self.consts,
+            regs: 0x18,
             routine: 100 + card,
             ..Spell::EMPTY
         })
@@ -113,8 +158,12 @@ impl Book {
 
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
+        let pt = if card == BEAST { 2 } else { 0 };
         Face {
             name: u32::from(card) + 1,
+            types: if card == BEAST { CREATURE } else { 0 },
+            power: pt,
+            toughness: pt,
             no_cost: matches!(card, UNPAYABLE | TAXED | FLASH | PRINTED_FLASH),
             ..Face::default()
         }
@@ -149,6 +198,22 @@ impl Program for Book {
             REDUCER => &self.reducer,
             INCREASER => &self.increaser,
             _ => &[],
+        }
+    }
+    fn has_madness(&self) -> bool {
+        true
+    }
+    fn madness_cost(&self, card: u16, face: u8) -> Option<Pips> {
+        (face == 0 && card == MAD_AIM).then_some([0, 0, 0, 1, 0, 0, 0, 2])
+    }
+    fn has_repl_defs(&self) -> bool {
+        true
+    }
+    fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
+        if face == 0 && card == MAD_AIM {
+            &self.mad_repl
+        } else {
+            &[]
         }
     }
 }
@@ -450,4 +515,127 @@ fn cast_without_paying_mana_cost_succeeds_for_no_cost_spell() {
         zone::stack(4),
         "free alternative cost puts the no-cost spell on the stack"
     );
+}
+
+fn pass_round(w: &mut World, mut d: Decision) -> Decision {
+    for _ in 0..4 {
+        assert_eq!(d.kind, DecisionKind::Priority);
+        d = decision(w.apply(&d, 0));
+    }
+    d
+}
+
+fn pick_code(w: &mut World, d: &Decision, want: u32) -> Decision {
+    let i = w.index_of(d, want).expect("legal action missing");
+    decision(w.apply(d, i))
+}
+
+fn pool_total(w: &World, seat: u8) -> u32 {
+    let p = &w.g.seats[usize::from(seat)].mana_pool;
+    (0..mana::CELLS)
+        .map(|i| u32::from(mana::count(mana::cell(p, i))))
+        .sum()
+}
+
+fn begin_free(w: &mut World, s: u8, card: ObjRef) -> Decision {
+    w.clear_decision();
+    w.with(|cx| cast::begin_resolving(cx, s, card, true).unwrap());
+    decision(w.step())
+}
+
+/// CR 702.35a, 608.2g, 601.2c: unpayable or untargetable Madness skips `YES`/`NO`
+/// and bins the card; payable + targeted asks, casts on `YES`, and bins on `NO`.
+#[test]
+fn may_madness_gates_choice_on_affordability_and_targets() {
+    for (mana_n, with_beast, accept) in [
+        (0u8, true, false),
+        (3, false, false),
+        (3, true, true),
+        (3, true, false),
+    ] {
+        let mut w = World::new(false);
+        let s = w.until_priority().seat;
+        let hand = zone::hand(usize::from(s));
+        let mad = w.put(450, MAD_AIM, s, hand);
+        let disc = w.put(451, DISCARD_OP, s, hand);
+        let beast = with_beast.then(|| w.put(452, BEAST, s, zone::battlefield(4)));
+        w.book.consts[0] = mad.to_u32();
+        if mana_n > 0 {
+            w.pool(s, mana_n);
+        }
+        let d = begin_free(&mut w, s, disc);
+        let after = pass_round(&mut w, d);
+        assert_eq!(w.g.slots[usize::from(mad.slot)].zone, zone::exile(4));
+        let armed = gx_alloc::check::arm();
+        let mut res = pass_round(&mut w, after);
+        assert_eq!(armed.disarm(), 0);
+        let grave = zone::graveyard(usize::from(s));
+        if mana_n > 0 && with_beast {
+            assert_eq!(res.kind, DecisionKind::Choose);
+            res = pick_code(&mut w, &res, code(class::CHOOSE, u32::from(accept)));
+            if accept {
+                let tgt = code(class::CHOOSE, OBJECT_BASE + u32::from(beast.unwrap().slot));
+                res = pick_code(&mut w, &res, tgt);
+            }
+        }
+        let want_z = if mana_n > 0 && with_beast && accept {
+            zone::stack(4)
+        } else {
+            grave
+        };
+        let want_p = if accept { 0 } else { u32::from(mana_n) };
+        let got_z = w.g.slots[usize::from(mad.slot)].zone;
+        assert_eq!(
+            (res.kind, got_z, pool_total(&w, s)),
+            (DecisionKind::Priority, want_z, want_p)
+        );
+    }
+}
+
+/// CR 608.2g, 601.2c, 118.9d, 118.6a: `FREE | MAY` (targeted or taxed) and paid
+/// `MAY` skip `YES`/`NO` when uncastable, and ask and cast cleanly when playable.
+#[test]
+fn may_free_and_paid_casts_gate_choice_on_targets_tax_and_cost() {
+    for (tax, caster_id, exiled_id, mana_n, with_beast, ask) in [
+        (false, FREE_MAY, AIM_FREE, 0u8, false, false),
+        (false, FREE_MAY, AIM_FREE, 0, true, true),
+        (true, FREE_MAY, ZERO, 0, false, false),
+        (true, FREE_MAY, ZERO, 1, false, true),
+        (false, PAID_MAY, UNPAYABLE, 4, false, false),
+        (false, PAID_MAY, TAXED, 1, false, false),
+        (false, FREE_MAY, TAXED, 0, false, false),
+        (false, FREE_MAY, TAXED, 1, false, true),
+    ] {
+        let mut w = World::new(tax);
+        let s = w.until_priority().seat;
+        let exiled = w.put(450, exiled_id, s, zone::exile(4));
+        let caster = w.put(451, caster_id, s, zone::hand(usize::from(s)));
+        let beast = with_beast.then(|| w.put(452, BEAST, s, zone::battlefield(4)));
+        w.book.consts[0] = exiled.to_u32();
+        let d = begin_free(&mut w, s, caster);
+        if tax {
+            w.put(453, INCREASER, s, zone::battlefield(4));
+        }
+        if mana_n > 0 {
+            w.pool(s, mana_n);
+        }
+        let armed = gx_alloc::check::arm();
+        let mut res = pass_round(&mut w, d);
+        assert_eq!(armed.disarm(), 0);
+        if ask {
+            assert_eq!(res.kind, DecisionKind::Choose);
+            res = pick_code(&mut w, &res, code(class::CHOOSE, 1));
+            if let Some(b) = beast {
+                let tgt = code(class::CHOOSE, OBJECT_BASE + u32::from(b.slot));
+                res = pick_code(&mut w, &res, tgt);
+            }
+        }
+        let want_z = if ask { zone::stack(4) } else { zone::exile(4) };
+        let want_p = if ask { 0 } else { u32::from(mana_n) };
+        let got_z = w.g.slots[usize::from(exiled.slot)].zone;
+        assert_eq!(
+            (res.kind, got_z, pool_total(&w, s)),
+            (DecisionKind::Priority, want_z, want_p)
+        );
+    }
 }

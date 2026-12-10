@@ -88,32 +88,31 @@ impl Exec<'_> {
         while let Some(o) = Self::member_from(g, t, reg, from) {
             let si = ObjRef::from_u32(o).slot as usize;
             from = si + 1;
-            let mask = self.castable_now(g, d, o, opts, pc, op)?;
+            let mut mask = self.castable_now(g, d, o, opts, pc, op)?;
             if mask == 0 {
                 continue;
             }
             let asked = self.aux & cast_flag::FACE_ASKED != 0;
-            if may && !asked && self.aux == 0 {
-                let seat = self.controller_seat(g, pc, op)?;
-                self.aux = 1;
-                self.set(Arg::Reg(7), 0);
-                return Err(ExecError::Choose {
+            let may_done = self.aux & cast_flag::MAY_DONE != 0;
+            if may && !asked && !may_done {
+                return Err(ExecError::Cast {
                     pc,
-                    kind: crate::control::choose::kind::FLOW,
-                    seat,
-                    min: 1,
-                    max: 1,
-                    reg: 7,
+                    card: o,
+                    flags,
+                    face: cast_flag::CHECK_MAY,
+                    mode: mask,
                 });
             }
             let at = reg + si / 64 * 8;
             let w = Self::word(g, at) & !(1u64 << (si % 64));
             if may && !asked {
+                let playable = (self.aux & 7) as u8;
                 self.aux = 0;
-                if self.regs.r[7] == 0 {
+                if self.regs.r[7] == 0 || playable == 0 {
                     Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
                     continue;
                 }
+                mask = playable;
             }
             let flags = flags & !cast_flag::MAY;
             let pick = self.face_pick(g, o, mask, opts);
