@@ -44,7 +44,8 @@ pub mod set_op {
 pub mod cast_flag {
     /// Without paying its mana cost (CR 118.9).
     pub const FREE: u16 = 1;
-    /// "You may cast": a `Choose` first (not built).
+    /// "You may cast": a `Choose` (`kind::FLOW`) first, after `begin_cast`
+    /// verifies at least one face is legally and affordably castable (CR 608.2g).
     pub const MAY: u16 = 2;
     /// A copy is cast (CR 707.12; not built).
     pub const COPY: u16 = 4;
@@ -68,6 +69,10 @@ pub mod cast_flag {
     /// 702.35a, 702.35b): the madness trigger's cast of the card it exiled
     /// (`trigger::madness`), cast-as mode `control::cast::origin::MADNESS`.
     pub const MADNESS: u16 = 128;
+    /// `ExecError::Cast`'s `face` when `MAY` asks `control::resolve::begin_cast`
+    /// to filter `mode`'s mask to legally and affordably playable options
+    /// (CR 601.2, 608.2g) and pose `YES`/`NO` only when at least one remains.
+    pub const CHECK_MAY: u8 = 0xFE;
     /// `ExecError::Cast`'s `face` when the card has two or more castable
     /// faces (CR 709.3, 716.3, 712.8b): `mode` is then the mask of them over
     /// `control::resolve::begin_cast::options_of`, which the `Resolve` frame
@@ -76,6 +81,10 @@ pub mod cast_flag {
     /// The `aux` bit of a `CAST` whose face question was asked: the low three
     /// bits are the offered options' mask, the pick is in register 7.
     pub const FACE_ASKED: u32 = 0x100;
+    /// The `aux` bit of a `CAST` whose `MAY` check finished in `begin_cast`:
+    /// the low three bits hold the playable options' mask, and register 7 holds
+    /// the controller's answer (1 = yes, 0 = no or unplayable).
+    pub const MAY_DONE: u32 = 0x200;
 }
 
 /// `TAKE_TOP`'s count flag: only the one card at that depth (bit 16; a

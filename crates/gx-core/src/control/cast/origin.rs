@@ -342,6 +342,38 @@ fn flashback_castable<
     printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)
 }
 
+/// [`printed_testable`] over a fresh [`Listing`] dispatched by the program's
+/// cost-modifier and flex-pip flags (CR 601.2, 608.2g).
+pub(in crate::control::cast) fn testable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16),
+    spell: &Spell<'_>,
+    printed_cost: bool,
+    face: u8,
+) -> Result<bool, StepError> {
+    macro_rules! run {
+        ($m:expr, $f:expr) => {{
+            let mut l = Listing::<$m, $f>::new();
+            printed_testable(cx, seat, at, spell, &mut l, printed_cost, face)
+        }};
+    }
+    match (
+        cx.env.derive.prog.has_cost_mods(),
+        cx.env.flex_pips && printed_cost,
+    ) {
+        (false, false) => run!(false, false),
+        (true, false) => run!(true, false),
+        (false, true) => run!(false, true),
+        (true, true) => run!(true, true),
+    }
+}
+
 /// The tests a graveyard cast permission shares with the printed cast, the
 /// total `spell` already carrying the cost its permission names: the printed
 /// cast's timing (CR 117.1a, 307.5), a legal candidate for every target

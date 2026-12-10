@@ -99,30 +99,9 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     (card, free): (ObjRef, bool),
     (face, mode): (u8, u8),
 ) -> Result<(), StepError> {
-    if gx_state::store::resolve(cx.g.regions().slots, card).is_none()
-        || crate::control::priority::split_second(cx)
-    {
-        return Ok(());
-    }
-    let prog = cx.env.derive.prog;
-    let Some(spell) = super::faces::spell_at(cx.g, prog, card.slot, face) else {
-        return Ok(());
-    };
-    let Some(id) =
-        cx.g.regions()
-            .slots
-            .get(usize::from(card.slot))
-            .map(|s| s.card)
-    else {
-        return Ok(());
-    };
-    let printed = prog.face(id, face);
-    // CR 118.6a: a cast that pays a mana cost the face lacks is no cast.
-    if printed.types & UNCASTABLE != 0
-        || (!free && printed.no_cost)
-        || !super::candidates::targets_feasible(cx, &spell, card.slot, seat)?
-        || !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)?
-    {
+    use crate::exec::cast_flag;
+    let flags = cast_flag::SUSPEND | if free { cast_flag::FREE } else { 0 };
+    if !super::face_payable(cx, seat, card, flags, (face, mode))? {
         return Ok(());
     }
     let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, face, mode))?;

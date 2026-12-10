@@ -1,13 +1,14 @@
-# Four seats. Madness (CR 702.35a): "When this card is exiled this way, its
-# owner may cast it by paying [cost] rather than paying its mana cost. If that
-# player doesn't, they put this card into their graveyard." A real creature
-# card with "Discard a card: this gets +1/+1 until end of turn" and madness
-# {2}{B} (Oracle id 64aa732c-d939-48c7-b1d6-c73fa1eedb40) is the discard
-# outlet. A real instant with madness {R} (Oracle id
-# f07bd49d-8e71-4d56-be2a-638514011318) is discarded and exiled; p1 declines
-# the cast and it goes to p1's graveyard. A second copy of the outlet is
-# discarded with only {B} in p1's pool: p1 asks to cast it, the madness cost
-# cannot be paid, so it is not cast and goes to the graveyard too.
+# Four seats. Madness (CR 702.35a, 608.2g): "When this card is exiled this
+# way, its owner may cast it by paying [cost] rather than paying its mana
+# cost. If that player doesn't, they put this card into their graveyard." A
+# real creature card with "Discard a card: this gets +1/+1 until end of turn"
+# and madness {2}{B} (Oracle id 64aa732c-d939-48c7-b1d6-c73fa1eedb40) is the
+# discard outlet. A real instant with madness {R} (Oracle id
+# f07bd49d-8e71-4d56-be2a-638514011318) is discarded and exiled with {R} in
+# p1's pool: p1 is offered the cast, declines it, and it goes to p1's
+# graveyard. A second copy of the outlet is discarded with only {R} in p1's
+# pool: the madness cost {2}{B} cannot be paid, so no choice is posed and it
+# goes directly to the graveyard too.
 scenario a-real-madness-card-not-cast-goes-to-the-graveyard
 cites 702.35a
 source cr-rule 702.35a
@@ -25,7 +26,7 @@ card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
 card p4 library "Filler Card" x 5
-mana p1 {B}
+mana p1 {R}
 turn p1 main1
 priority p1
 
@@ -65,13 +66,8 @@ p3 pass
 p4 pass
 
 [expect]
-decision p1 choose
-
-[actions]
-p1 choose 1
-
-[expect]
 new-object @mad
 zone @mad graveyard
 count p1 graveyard 2
 pool p1 1
+decision p1 priority main1

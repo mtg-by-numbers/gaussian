@@ -17,8 +17,7 @@ use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::{Listing, UNCASTABLE};
-use super::printed_testable;
+use super::super::{UNCASTABLE, required_cost};
 use crate::control::{Ctx, GameStore, StepError};
 
 /// The madness cost stage `TOTAL` locks for face `face` of card `card`
@@ -62,23 +61,10 @@ pub(in crate::control::cast) fn payable<
     }
     spell.cost = cost(prog, card, face, &spell).unwrap_or(c);
     spell.timing = Timing::Instant;
-    let at = (slot, card);
-    match (prog.has_cost_mods(), cx.env.flex_pips) {
-        (false, false) => {
-            let m = &mut Listing::<false, false>::new();
-            printed_testable(cx, seat, at, &spell, m, false, face)
-        }
-        (true, false) => {
-            let m = &mut Listing::<true, false>::new();
-            printed_testable(cx, seat, at, &spell, m, false, face)
-        }
-        (false, true) => {
-            let m = &mut Listing::<false, true>::new();
-            printed_testable(cx, seat, at, &spell, m, false, face)
-        }
-        (true, true) => {
-            let m = &mut Listing::<true, true>::new();
-            printed_testable(cx, seat, at, &spell, m, false, face)
-        }
+    let mut own = None;
+    if cx.env.has_casting && !required_cost::listed(cx, (seat, slot, face), &spell, &mut own)? {
+        return Ok(false);
     }
+    let spell = own.unwrap_or(spell);
+    super::testable(cx, seat, (slot, card), &spell, false, face)
 }
