@@ -12,7 +12,10 @@ import stat
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
+import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -65,9 +68,10 @@ def bump(path):
 invocation = bump(cfg.get("state"))
 
 args = sys.argv[1:]
+under_perf = os.environ.get("MOCK_PERF_ACTIVE") == "1"
 if cfg.get("argv_log"):
     with open(cfg["argv_log"], "a") as fh:
-        fh.write(json.dumps({"name": name, "argv": args}) + "\n")
+        fh.write(json.dumps({"name": name, "argv": args, "under_perf": under_perf}) + "\n")
 if cfg.get("fail_if_run"):
     print(f"mock {name}: must not run", file=sys.stderr)
     sys.exit(99)
@@ -261,9 +265,10 @@ if opts.get("digest"):
         for g in range(games):
             fh.write(f"{g+1}\t5\t2\t1\t1\t40,40,40,40\t0\n")
 
+secs = cfg["perf_secs"] if (under_perf and "perf_secs" in cfg) else 0.001 * max(games, 1)
 summary = {
     "engine": name, "policy": policy, "games": games, "turns": games * 5,
-    "decisions": games, "secs": 0.001 * max(games, 1), "stalls": 0,
+    "decisions": games, "secs": secs, "stalls": 0,
     "trace_hash": f"{fold:016x}",
 }
 # The two ways a follower counts the payments it did not choose itself: gaussian's
@@ -279,7 +284,7 @@ print(json.dumps(summary))
 
 
 MOCK_PERF = r'''#!/usr/bin/env bash
-# Minimal `perf stat` stand-in: sleeps (so a wrapper inside a timed window shows up), runs
+# Minimal `perf stat` stand-in: marks wrapped commands with MOCK_PERF_ACTIVE=1, runs
 # the command, then reports fixed instruction and cycle counts.
 out=""
 cmd=()
@@ -290,10 +295,9 @@ while [[ $# -gt 0 ]]; do
 		*) shift ;;
 	esac
 done
-sleep "${MOCK_PERF_SLEEP:-0.5}"
 rc=0
 if [[ ${#cmd[@]} -gt 0 ]]; then
-	"${cmd[@]}" || rc=$?
+	MOCK_PERF_ACTIVE=1 "${cmd[@]}" || rc=$?
 fi
 line_i="${MOCK_PERF_INSTRUCTIONS:-123456789}"
 line_c="${MOCK_PERF_CYCLES:-987654321}"
@@ -1027,17 +1031,21 @@ class ParityRunTests(unittest.TestCase):
     def test_zero_game_floor_excludes_perf_wrapper(self):
         decks = os.path.join(self.root, "decks2")
         out = os.path.join(self.root, "out-floor")
+        argv_log = os.path.join(self.root, "floor-argv.jsonl")
         write_standin_decks(decks, seats=2)
         perf_bin = os.path.join(self.root, "perfbin")
         os.makedirs(perf_bin, exist_ok=True)
         write_mock_perf(perf_bin)
-        env = dict(os.environ, **{
+        perf_env = {
             "PATH": perf_bin + os.pathsep + os.environ.get("PATH", ""),
-            "MOCK_PERF_SLEEP": "0.5",
             "MOCK_PERF_INSTRUCTIONS": "123456789",
             "MOCK_PERF_CYCLES": "987654321",
+        }
+        env = dict(os.environ, **perf_env)
+        gx = make_wrapper(self.root, "gaussian", {
+            "argv_log": argv_log,
+            "perf_secs": 99.0,
         })
-        gx = make_wrapper(self.root, "gaussian", {})
 
         r = self.run_pcr(
             "--out", out, "--decks", decks, "--games", "2", "--rounds", "1",
@@ -1048,12 +1056,90 @@ class ParityRunTests(unittest.TestCase):
         with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
             doc = json.load(fh)
         self.assertTrue(doc["host"]["instructions"])
-        # The floor's wall clock must be the engine's, not the sleeping perf wrapper's; its
-        # counters still come from perf's second zero-game pass.
-        self.assertLess(doc["startup"]["gaussian"]["floor_wall_s"], 0.25)
+        # End-to-end: the zero-game floor must run bare first (no perf wrapper, no .perf file,
+        # bare self_secs) and then under perf for counters only.
+        with open(argv_log, encoding="utf-8") as fh:
+            calls = [json.loads(ln) for ln in fh if ln.strip()]
+        floor_calls = [
+            c for c in calls
+            if c["name"] == "gaussian"
+            and "--games" in c["argv"]
+            and c["argv"][c["argv"].index("--games") + 1] == "0"
+        ]
+        self.assertEqual([c["under_perf"] for c in floor_calls], [False, True], floor_calls)
+        self.assertFalse(os.path.exists(os.path.join(out, "work", "floor-gaussian.perf")))
+        self.assertTrue(os.path.exists(os.path.join(out, "work", "floor-gaussian-perf.perf")))
+        self.assertEqual(doc["floor"]["gaussian"]["self_secs"], 0.001)
+        self.assertEqual(
+            doc["startup"]["gaussian"]["floor_wall_s"],
+            doc["floor"]["gaussian"]["wall_ns"] / 1e9,
+        )
         self.assertEqual(doc["floor"]["gaussian"]["instructions"], 123456789)
         self.assertEqual(doc["floor"]["gaussian"]["cycles"], 987654321)
         self.assertEqual(doc["startup"]["gaussian"]["floor_instructions"], 123456789)
+        self.assertEqual(doc["startup"]["gaussian"]["floor_cycles"], 987654321)
+
+        # Deterministic clock/rusage check on measure_floor + build_startup (no real wall-clock
+        # budget that can flake on a loaded runner): bare pass reports 12 ms / 15.625 ms CPU /
+        # 4096 KB RSS while the perf-wrapped pass reports 500 ms / 625 ms CPU / 99999 KB RSS.
+        spec = importlib.util.spec_from_file_location("perf_compare_run_t", RUN_PY)
+        pcr = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pcr)
+
+        fake_now_ns = [1_000_000_000]
+        seen_cmds = []
+        proc_by_pid = {}
+        real_popen = pcr.subprocess.Popen
+        real_wait4 = pcr.os.wait4
+
+        def fake_popen(cmd, *args, **kwargs):
+            seen_cmds.append(list(cmd))
+            proc = real_popen(cmd, *args, **kwargs)
+            proc_by_pid[proc.pid] = (proc, "perf" in cmd)
+            return proc
+
+        def fake_wait4(pid, options):
+            rpid, status, _ = real_wait4(pid, options)
+            proc, is_perf = proc_by_pid.pop(pid)
+            proc.returncode = os.waitstatus_to_exitcode(status)
+            fake_now_ns[0] += 500_000_000 if is_perf else 12_000_000
+            ru = types.SimpleNamespace(
+                ru_utime=0.5 if is_perf else 0.0125,
+                ru_stime=0.125 if is_perf else 0.003125,
+                ru_maxrss=99999 if is_perf else 4096,
+            )
+            return rpid, status, ru
+
+        floor_pre = os.path.join(self.root, "direct-floor", "floor-gaussian")
+        os.makedirs(os.path.dirname(floor_pre), exist_ok=True)
+        seed_path = os.path.join(self.root, "direct-floor", "seeds.txt")
+        with open(seed_path, "w", encoding="utf-8") as fh:
+            fh.write("1\n")
+        floor_args = [
+            "--seats", "2", "--decks", decks, "--games", "0",
+            "--seed-list", seed_path, "--digest", floor_pre + ".tsv",
+        ]
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(warnings.catch_warnings())
+            warnings.simplefilter("ignore", ResourceWarning)
+            stack.enter_context(mock.patch.dict(os.environ, perf_env))
+            stack.enter_context(mock.patch.object(pcr.time, "monotonic_ns", side_effect=lambda: fake_now_ns[0]))
+            stack.enter_context(mock.patch.object(pcr.subprocess, "Popen", side_effect=fake_popen))
+            stack.enter_context(mock.patch.object(pcr.os, "wait4", side_effect=fake_wait4))
+            fl = pcr.measure_floor(0, gx, floor_args, floor_pre, True)
+
+        self.assertEqual([("perf" in c) for c in seen_cmds], [False, True], seen_cmds)
+        self.assertEqual(fl["wall_ns"], 12_000_000)
+        self.assertEqual(fl["cpu_ns"], 15_625_000)
+        self.assertEqual(fl["maxrss_kb"], 4096)
+        self.assertEqual(fl["self_secs"], 0.001)
+        self.assertEqual(fl["instructions"], 123456789)
+        self.assertEqual(fl["cycles"], 987654321)
+        startup = pcr.build_startup({"gaussian": fl}, [], [], {"gaussian": 2})
+        self.assertAlmostEqual(startup["gaussian"]["floor_wall_s"], 0.012)
+        self.assertEqual(startup["gaussian"]["floor_rss_kb"], 4096)
+        self.assertEqual(startup["gaussian"]["floor_instructions"], 123456789)
+        self.assertEqual(startup["gaussian"]["floor_cycles"], 987654321)
 
     def test_self_check_aborts_on_self_divergence(self):
         decks = os.path.join(self.root, "decks")
