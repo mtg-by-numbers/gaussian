@@ -344,6 +344,7 @@ impl Driver<'_> {
             alias,
             targets,
             modes,
+            costs,
             x,
             hold,
         } = a
@@ -363,9 +364,18 @@ impl Driver<'_> {
             args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
         }
         args.extend(self.target_args(targets)?);
+        if costs.is_empty() && modes.is_empty() {
+            args.push(Arg::Word("cost-mana".into()));
+        }
+        for (k, o) in costs {
+            args.extend([Arg::Word((*k).into()), self.handle(o)?]);
+        }
         self.apply(*by, Verb::Cast, args)?;
         if let Some(spell) = alias {
             self.alias_spell(card, spell)?;
+        }
+        if self.cost_stage_pending()? {
+            return Err(Refusal::illegal("incomplete cost payment"));
         }
         self.finish_or_resolve(prep, *hold)
     }
@@ -412,6 +422,9 @@ impl Driver<'_> {
         {
             self.apply(*by, Verb::Choose, vec![src])?;
         }
+        if self.cost_stage_pending()? {
+            return Err(Refusal::illegal("incomplete cost payment"));
+        }
         self.finish_or_resolve(prep, *hold)?;
         if let (Some(alias), Some(before)) = (creating, before_stack) {
             let new_stack = self.new_stack_slot(&before)?;
@@ -448,6 +461,15 @@ impl Driver<'_> {
                     .find(|o| o.handles.is_empty() && !before.contains(&o.slot))
                     .map(|o| o.slot)
             }))
+    }
+
+    fn cost_stage_pending(&mut self) -> Result<bool, Refusal> {
+        match self.eng.cost_stage_pending() {
+            Some(Ok(yes)) => Ok(yes),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => Err(Refusal::fault(format!("reading: {m}"))),
+            None => Err(Refusal::fault("no game")),
+        }
     }
 
     fn attack(

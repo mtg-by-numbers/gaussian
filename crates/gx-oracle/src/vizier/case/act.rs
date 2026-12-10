@@ -227,12 +227,6 @@ impl Reader<'_> {
             _ => return Err(uns("action:cast-form", s)),
         };
         let t = self.tail(tail, s.block.as_deref())?;
-        if !t.costs.is_empty() {
-            return Err(Refusal::unsupported(
-                "action:cast-cost-choice",
-                format!("{:?}", t.costs),
-            ));
-        }
         if t.producing.is_some() {
             return Err(Refusal::unsupported("action:cast-producing", card));
         }
@@ -245,6 +239,7 @@ impl Reader<'_> {
             alias: t.as_alias,
             targets: t.targets,
             modes: t.modes,
+            costs: t.costs,
             x: t.x,
             hold: t.hold,
         })
@@ -413,15 +408,25 @@ impl Reader<'_> {
             (Some("variable"), [Tok::Word(x), Tok::Sym("="), Tok::Int(n)]) if x == "x" => {
                 out.x = Some(small(*n, "x")?)
             }
-            (Some(k @ ("sacrifice" | "discard")), [Tok::Sym("="), Tok::Alias(o)]) => {
-                out.costs.push((
-                    if k == "sacrifice" {
-                        "sacrifice"
-                    } else {
-                        "discard"
-                    },
-                    o.clone(),
-                ));
+            (Some(k @ ("sacrifice" | "discard" | "exile")), [Tok::Sym("="), Tok::Alias(o)]) => {
+                out.costs.push((cost_key(k), o.clone()));
+            }
+            (
+                Some(k @ ("sacrifice" | "discard" | "exile")),
+                [Tok::Sym("="), Tok::Group('[', l)],
+            ) => {
+                let key = cost_key(k);
+                let kind = if k == "exile" {
+                    "action:choosing-exile"
+                } else {
+                    "action:choosing"
+                };
+                for it in items(l) {
+                    match it {
+                        [Tok::Alias(o)] => out.costs.push((key, o.clone())),
+                        _ => return Err(Refusal::unsupported(kind, k.to_string())),
+                    }
+                }
             }
             (Some(k), _) => {
                 let kind = match k {
@@ -435,6 +440,14 @@ impl Reader<'_> {
             _ => return Err(Refusal::invalid("choosing")),
         }
         Ok(())
+    }
+}
+
+fn cost_key(k: &str) -> &'static str {
+    match k {
+        "sacrifice" => "sacrifice",
+        "discard" => "discard",
+        _ => "exile",
     }
 }
 

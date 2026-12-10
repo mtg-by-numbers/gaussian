@@ -13,6 +13,8 @@ use gx_core::legal::{self, class, code};
 use gx_state::journal::Full;
 use gx_state::zone;
 
+pub(super) mod cast_costs;
+
 /// What an answer chooses, for the mutations that misread one kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -181,6 +183,12 @@ impl<G: Layout> Game<G> {
                         ability_index(i)?,
                     ));
                 }
+                "sacrifice" | "discard" | "exile" => {
+                    if !matches!(it.next(), Some(Arg::Handle(_))) {
+                        return Err(refused("cost names an object @h"));
+                    }
+                }
+                "cost-mana" => {}
                 other => return Err(not_impl(format!("{:?} {other}: not built", a.verb))),
             }
         }
@@ -232,7 +240,7 @@ impl<G: Layout> Game<G> {
         // choices, in the order the Activate frame asks (602.2b, 601.2c,
         // 601.2h): targets, then cost parts.
         let mut targets = Vec::new();
-        let mut costs = Vec::new();
+        let mut costs: Vec<(&str, u32)> = Vec::new();
         for pair in tail.chunks(2) {
             match pair {
                 [Arg::Word(w), Arg::Seat(s)] if w == "target" => targets.push(u32::from(s.0)),
@@ -240,9 +248,9 @@ impl<G: Layout> Game<G> {
                     targets.push(self.slot_of(t)? + 16);
                 }
                 [Arg::Word(w), Arg::Handle(t)]
-                    if matches!(w.as_str(), "sacrifice" | "discard" | "move") =>
+                    if matches!(w.as_str(), "sacrifice" | "discard" | "move" | "exile") =>
                 {
-                    costs.push(self.slot_of(t)? + 16);
+                    costs.push((w.as_str(), self.slot_of(t)?));
                 }
                 other => return Err(refused(format!("activate {other:?}"))),
             }
@@ -263,6 +271,11 @@ impl<G: Layout> Game<G> {
                     "@{h} has no ability {i} in the card table (def ... activated)"
                 )));
             }
+            if let Some(ab) =
+                gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, i8)
+            {
+                cast_costs::strip_self_costs(ab.costs, slot, &mut costs);
+            }
         }
         let o = gx_core::control::activate::operand(slot as u16, i8);
         let mut out = vec![Answer {
@@ -278,7 +291,7 @@ impl<G: Layout> Game<G> {
         out.extend(
             costs
                 .iter()
-                .map(|&v| Answer::of(Kind::Cost, code(class::CHOOSE, v))),
+                .map(|&(_, s)| Answer::of(Kind::Cost, code(class::CHOOSE, s + 16))),
         );
         Ok(out)
     }
