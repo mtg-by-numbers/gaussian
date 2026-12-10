@@ -59,6 +59,13 @@ pub const fn is_tax(x: &Rule) -> bool {
     matches!(x, Rule::AttackTax { .. } | Rule::BlockTax(_))
 }
 
+/// Whether `x` is a static "all creatures able to block it do so" check
+/// (CR 509.1c), and so a [`Kind::LureRequire`] combat check rather than a
+/// layer part.
+pub const fn is_lure(x: &Rule) -> bool {
+    matches!(x, Rule::MustBeBlockedByAll)
+}
+
 /// Whether `sc` is every creature (or creatures, the battlefield, any
 /// controller): the one scope a tax serves.
 fn every_creature(sc: &Scope) -> bool {
@@ -270,6 +277,61 @@ pub fn max_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal
         flags: 0,
         pips,
         who,
+        by: Filter::ANY,
+    })
+}
+
+/// The creature scope a plain battlefield creature filter names for a
+/// [`Kind::LureRequire`] check (CR 509.1c): `gx-core` tests only the check's
+/// `scope` (not `who`), so any narrowing atom beyond `Creature` and at most
+/// one controller relation returns `None`.
+fn plain_creatures_scope(f: &IrFilter) -> Option<CheckScope> {
+    let mut parts = Vec::new();
+    flatten(f, &mut parts);
+    let mut ctl: Option<Relation> = None;
+    for p in parts {
+        match p {
+            IrFilter::Any
+            | IrFilter::Permanent
+            | IrFilter::Zone(Zone::Battlefield)
+            | IrFilter::Type(gx_ir::filter::CardType::Creature) => {}
+            IrFilter::Controller(r @ (Relation::You | Relation::Opponent))
+                if ctl.is_none() || ctl == Some(*r) =>
+            {
+                ctl = Some(*r);
+            }
+            _ => return None,
+        }
+    }
+    Some(match ctl {
+        Some(Relation::You) => CheckScope::YourCreatures,
+        Some(Relation::Opponent) => CheckScope::OpponentsCreatures,
+        None => CheckScope::AllCreatures,
+        _ => return None,
+    })
+}
+
+/// The check a [`Rule::MustBeBlockedByAll`] over static scope `sc` compiles
+/// to (CR 509.1c), gated by `flags` (CR 611.3a).
+pub fn lure_require(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {
+    let scope = match sc {
+        IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => CheckScope::SelfOnly,
+        IrScope::Attached | IrScope::Objects(ObjSet::One(ObjRef::AttachedToSource)) => {
+            CheckScope::Attached
+        }
+        IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) => plain_creatures_scope(filter).ok_or_else(|| "engine:lure scope".to_owned())?,
+        _ => return Err("engine:lure scope".to_owned()),
+    };
+    Ok(Check {
+        kind: Kind::LureRequire,
+        scope,
+        flags,
+        pips: [0; 8],
+        who: Filter::ANY,
         by: Filter::ANY,
     })
 }

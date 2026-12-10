@@ -308,6 +308,26 @@ fn amass(x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![first, grow])
 }
 
+/// Lowers `KeywordAction::TapOrUntap` (CR 701.26a, 701.26b, 608.2d): the
+/// ability's controller chooses between tapping and untapping the named
+/// permanent (`Effect::ChooseOne([Tap, Untap])`; wrapped in `Effect::May` by
+/// `Instruction::Optional`, `gx-compile` poses a single 3-option decision
+/// offering tap, untap, or neither). Another actor or unknown key refuses by
+/// shape.
+fn tap_or_untap(a: &Value, x: &Value) -> Result<Effect, Refusal> {
+    if super::statics::check_keys(x, &["object"]).is_err() {
+        return Err(super::shape("tap or untap"));
+    }
+    if player_set(field(a, "actor"))? != PlayerSet::One(PlayerRef::You) {
+        return Err(super::shape("tap or untap actor"));
+    }
+    let obj = super::filter::obj_ref(field(x, "object"))?;
+    Ok(Effect::ChooseOne(Box::new([
+        vec![Effect::Tap(ObjSet::One(obj))],
+        vec![Effect::Untap(ObjSet::One(obj))],
+    ])))
+}
+
 /// Lowers `Operation::Keyword` (`KeywordAction::Proliferate`, CR 701.34a;
 /// `KeywordAction::Investigate`, CR 701.16a;
 /// `KeywordAction::BecomeMonarch`, CR 726.2) into one or more sequential
@@ -344,6 +364,9 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     }
     if let Some(x) = act.get("Amass") {
         return amass(x);
+    }
+    if let Some(x) = act.get("TapOrUntap") {
+        return tap_or_untap(a, x).map(|e| vec![e]);
     }
     // A lane's keyword action (`lanes::Hooks::effect` asked with `Keyword`).
     if let Some(r) = super::lanes::effect("Keyword", a) {

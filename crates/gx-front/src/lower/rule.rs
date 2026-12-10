@@ -33,11 +33,14 @@
 //!
 //! A `RuleChange::RequireCombat` with `action: {"Attack":"Any"}` and
 //! `amount: {"AtLeast":{"kind":"Constant","args":1}}` lowers to
-//! [`Rule::MustAttack`] ("attacks each combat if able", CR 508.1d). Every
-//! other `RequireCombat` shape (blocking requirements, CR 509.1c, attacking a
-//! specific player, other amounts or unread keys) keeps its
-//! `RuleChange::RequireCombat` refusal. `RuleChange::RequireCombat` and
-//! `RequirementAmount::AtLeast` are in [`KINDS`] for this position alone
+//! [`Rule::MustAttack`] ("attacks each combat if able", CR 508.1d); one with
+//! `action: {"BeBlocked": <Any | CardType(Creature)>}` and `amount: "Each"`
+//! lowers to [`Rule::MustBeBlockedByAll`] ("all creatures able to block it do
+//! so", CR 509.1c). Every other `RequireCombat` shape (filtered blocking
+//! requirements, per-blocker requirements, attacking a specific player, other
+//! amounts or unread keys) keeps its `RuleChange::RequireCombat` refusal.
+//! `RuleChange::RequireCombat`, `RequirementAmount::AtLeast` and
+//! `RequirementAmount::Each` are in [`KINDS`] for this position alone
 //! (`RequirementAmount` appears only in `RuleChange::RequireCombat` in the
 //! schema).
 //!
@@ -49,9 +52,8 @@
 //! `RuleChange::UntapStep`. `RuleChange::UntapStep` and
 //! `UntapBehavior::Skip` are in [`KINDS`] for this position alone.
 //!
-//! Not in [`KINDS`], so refused by kind name: `RequirementAmount::Each`,
-//! `ObjectAction::Counter` (no counterspell is built) and the other
-//! `RuleChange`s.
+//! Not in [`KINDS`], so refused by kind name: `ObjectAction::Counter` (no
+//! counterspell is built) and the other `RuleChange`s.
 //!
 //! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
 //! `super::families::key`).
@@ -74,6 +76,7 @@ pub const KINDS: &[&str] = &[
     "RuleChange::UntapStep",
     "UntapBehavior::Skip",
     "RequirementAmount::AtLeast",
+    "RequirementAmount::Each",
     "ObjectAction::Attack",
     "AttackDefenders::Any",
     "AttackDefenders::Players",
@@ -84,7 +87,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/8";
+pub const VERSION: &str = "rule/9";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -199,9 +202,11 @@ fn combat_cost(v: &Value) -> Result<Rule, Refusal> {
 /// The keys a `RequireCombat` reads; any other non-inert key refuses.
 const REQUIRE_KEYS: [&str; 2] = ["action", "amount"];
 
-/// The rule a `RequireCombat` body `v` lowers to (CR 508.1d): `Attack: Any`
-/// with `AtLeast(Constant 1)` becomes [`Rule::MustAttack`]; every other shape
-/// keeps its `RuleChange::RequireCombat` refusal.
+/// The rule a `RequireCombat` body `v` lowers to (CR 508.1d, 509.1c):
+/// `Attack: Any` with `AtLeast(Constant 1)` becomes [`Rule::MustAttack`];
+/// `BeBlocked: Any | CardType(Creature)` with `Each` becomes
+/// [`Rule::MustBeBlockedByAll`]; every other shape keeps its
+/// `RuleChange::RequireCombat` refusal.
 fn require_combat(v: &Value) -> Result<Rule, Refusal> {
     let Some(pairs) = v.obj() else {
         return Err("RuleChange::RequireCombat".into());
@@ -218,8 +223,15 @@ fn require_combat(v: &Value) -> Result<Rule, Refusal> {
         single(amount),
         Some(("AtLeast", expr)) if kind(expr) == Some("Constant") && args(expr).int() == Some(1)
     );
+    let be_blocked_all = matches!(
+        single(action),
+        Some(("BeBlocked", body))
+            if any(body) || (tagged(body, "CardType") && args(body).str() == Some("Creature"))
+    );
     if attack_any && at_least_one {
         Ok(Rule::MustAttack)
+    } else if be_blocked_all && amount.str() == Some("Each") {
+        Ok(Rule::MustBeBlockedByAll)
     } else {
         Err("RuleChange::RequireCombat".into())
     }

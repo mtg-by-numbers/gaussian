@@ -76,10 +76,21 @@ impl<'a> DeclareStep<'a> {
     }
 }
 
-/// The scenario's word for a fixture's word answer: a colour word as its
-/// letter (CR 105.1), `true` / `false` as yes / no, any other word (a
-/// creature type, CR 205.3m) as written.
-fn answer_word(w: &str) -> String {
+/// The scenario argument for a fixture's word answer: option words for
+/// `ChooseOne([Tap, Untap])` (`tap` = 0, `untap` = 1, `decline` = 2; CR 608.2d,
+/// 701.26a-b) map to their option indices; colour words and booleans map to
+/// scenario words (`W`..`G`, `yes`/`no`); any other word (a creature type,
+/// CR 205.3m) passes through as written.
+fn word_arg(w: &str) -> Arg {
+    if w.eq_ignore_ascii_case("tap") {
+        return Arg::Int(0);
+    }
+    if w.eq_ignore_ascii_case("untap") {
+        return Arg::Int(1);
+    }
+    if w.eq_ignore_ascii_case("decline") {
+        return Arg::Int(2);
+    }
     let colours = [
         ("white", "W"),
         ("blue", "U"),
@@ -89,10 +100,11 @@ fn answer_word(w: &str) -> String {
         ("true", "yes"),
         ("false", "no"),
     ];
-    colours
+    let word = colours
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(w))
-        .map_or_else(|| w.to_string(), |(_, v)| (*v).to_string())
+        .map_or_else(|| w.to_string(), |(_, v)| (*v).to_string());
+    Arg::Word(word)
 }
 
 impl Driver<'_> {
@@ -301,9 +313,7 @@ impl Driver<'_> {
             Act::ChooseMany { by, picks } => self.choose_many(*by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered(*by, picks),
             Act::ChooseNumber { by, n } => self.apply(*by, Verb::Choose, vec![Arg::Int(*n)]),
-            Act::ChooseWord { by, word } => {
-                self.apply(*by, Verb::Choose, vec![Arg::Word(answer_word(word))])
-            }
+            Act::ChooseWord { by, word } => self.apply(*by, Verb::Choose, vec![word_arg(word)]),
             Act::Payment { by, kind } => self.payment(*by, kind),
             Act::Cast {
                 by,
@@ -602,5 +612,22 @@ impl Driver<'_> {
             "drive:no-rest",
             "the combat did not end",
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::word_arg;
+    use crate::dsl::Arg;
+
+    #[test]
+    fn word_arg_maps_option_and_colour_words() {
+        assert_eq!(word_arg("tap"), Arg::Int(0));
+        assert_eq!(word_arg("untap"), Arg::Int(1));
+        assert_eq!(word_arg("decline"), Arg::Int(2));
+        assert_eq!(word_arg("blue"), Arg::Word("U".into()));
+        assert_eq!(word_arg("true"), Arg::Word("yes".into()));
+        assert_eq!(word_arg("false"), Arg::Word("no".into()));
+        assert_eq!(word_arg("Goblin"), Arg::Word("Goblin".into()));
     }
 }
