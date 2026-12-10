@@ -22,10 +22,10 @@ use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 
 /// The most passes one fixture action may drive.
-const PASSES: usize = 256;
+pub(super) const PASSES: usize = 256;
 
 /// The index of a scenario step word in turn order.
-fn step_index(w: &str) -> usize {
+pub(super) fn step_index(w: &str) -> usize {
     STEPS.iter().position(|s| s.2 == w).unwrap_or(0)
 }
 
@@ -353,6 +353,12 @@ impl Driver<'_> {
                 hold,
             } => self.attack(at, *by, attackers, target, *hold),
             Act::Block { by, pairs, .. } => self.block(at, *by, pairs),
+            Act::Assign {
+                by,
+                source,
+                shares,
+                hold,
+            } => self.assign(*by, source, shares, *hold),
         }
     }
 
@@ -403,6 +409,7 @@ impl Driver<'_> {
         hold: bool,
     ) -> Result<(), Refusal> {
         self.blockers_declared = false;
+        self.blockers.clear();
         let mut manual = false;
         if self.pass_until(by, "attackers")? {
             let at_arg = self.target(at)?;
@@ -439,6 +446,9 @@ impl Driver<'_> {
             for (b, at) in pairs {
                 let args = vec![self.handle(b)?, self.handle(at)?];
                 self.apply(by, Verb::Block, args)?;
+                if !self.blockers.iter().any(|x| x == b) {
+                    self.blockers.push(b.clone());
+                }
             }
             let prep = self.begin_pay(idx, by, None)?;
             self.done(by, "blockers", Verb::Block)?;
@@ -469,6 +479,7 @@ impl Driver<'_> {
             last,
             Some(
                 Act::Block { hold: false, .. }
+                    | Act::Assign { hold: false, .. }
                     | Act::Cast { hold: false, .. }
                     | Act::Activate { hold: false, .. }
                     | Act::Attack { hold: false, .. }
@@ -570,7 +581,7 @@ impl Driver<'_> {
     }
 
     /// Runs the combat past its end-of-combat step into the postcombat main phase.
-    fn finish_combat(&mut self) -> Result<(), Refusal> {
+    pub(super) fn finish_combat(&mut self) -> Result<(), Refusal> {
         let end = step_index("end-combat");
         for _ in 0..PASSES {
             let r = self.read()?;

@@ -87,10 +87,8 @@ impl Reader<'_> {
             },
             Some("choose") => self.choose(by, rest, s)?,
             Some("payment") => self.payment(by, rest, s)?,
-            Some(
-                v @ ("assign" | "begin_cast" | "take" | "cancel" | "variables" | "keep"
-                | "mulligan"),
-            ) => {
+            Some("assign") => self.assign(by, rest, s)?,
+            Some(v @ ("begin_cast" | "take" | "cancel" | "variables" | "keep" | "mulligan")) => {
                 return Err(Refusal::unsupported(verb_kind(v), v.to_string()));
             }
             _ => return Err(uns("action:verb", s)),
@@ -274,6 +272,42 @@ impl Reader<'_> {
         })
     }
 
+    fn assign(&self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        let [
+            Tok::Word(kind),
+            Tok::Word(from_w),
+            Tok::Alias(src),
+            Tok::Sym("="),
+            Tok::Group('[', l),
+            tail @ ..,
+        ] = rest
+        else {
+            return Err(uns("action:assign-form", s));
+        };
+        if kind != "combat_damage" || from_w != "from" {
+            return Err(uns("action:assign-form", s));
+        }
+        let hold = hold_only(tail, s)?;
+        let mut shares = Vec::new();
+        for it in items(l) {
+            match it {
+                [who, Tok::Sym(":"), Tok::Int(n)] => {
+                    let target = self
+                        .target(std::slice::from_ref(who))
+                        .map_err(|_| uns("action:assign-form", s))?;
+                    shares.push((target, small(*n, "damage")?));
+                }
+                _ => return Err(uns("action:assign-form", s)),
+            }
+        }
+        Ok(Act::Assign {
+            by,
+            source: src.clone(),
+            shares,
+            hold,
+        })
+    }
+
     /// `as $x`, `targeting T[, T]`, `producing COLOUR`, `hold` and
     /// `choosing { ... }`, in any order.
     fn tail(&self, mut t: &[Tok], block: Option<&[Tok]>) -> Result<Tail, Refusal> {
@@ -390,7 +424,6 @@ fn hold_only(tail: &[Tok], s: &Stmt) -> Result<bool, Refusal> {
 
 fn verb_kind(v: &str) -> &'static str {
     match v {
-        "assign" => "action:assign",
         "begin_cast" => "action:begin_cast",
         "take" => "action:take",
         "cancel" => "action:cancel",
