@@ -1,7 +1,7 @@
 //! `gx-oracle::vizier::case::act`: the fixture actions gaussian drives
 //! ([docs/compliance.md](../../../../../docs/compliance.md#driving)).
 
-use super::{Act, Card, Payment, PickList, Reader, Zone, check_uuid, uns};
+use super::{Act, Card, CastChoice, Payment, PickList, Reader, Zone, check_uuid, uns};
 use crate::vizier::Refusal;
 use crate::vizier::text::{Stmt, Tok, items, statements};
 
@@ -11,7 +11,9 @@ struct Tail {
     as_alias: Option<String>,
     creating: Option<String>,
     targets: Vec<super::Target>,
+    group_targets: Vec<super::Target>,
     modes: Vec<u32>,
+    choices: Vec<(u32, CastChoice)>,
     x: Option<u32>,
     costs: Vec<(&'static str, String)>,
     producing: Option<String>,
@@ -51,6 +53,9 @@ impl Reader<'_> {
                     let t = self.tail(tail, s.block.as_deref())?;
                     if t.as_alias.is_some() {
                         return Err(Refusal::unsupported("action:activate-as", src.clone()));
+                    }
+                    if !t.choices.is_empty() {
+                        return Err(Refusal::unsupported("action:choosing-choice", "choice"));
                     }
                     Act::Activate {
                         by,
@@ -239,6 +244,7 @@ impl Reader<'_> {
             alias: t.as_alias,
             targets: t.targets,
             modes: t.modes,
+            choices: t.choices,
             costs: t.costs,
             x: t.x,
             hold: t.hold,
@@ -385,6 +391,10 @@ impl Reader<'_> {
         for c in statements(block.unwrap_or(&[]))? {
             self.choosing(&c, &mut out)?;
         }
+        if !out.group_targets.is_empty() {
+            out.targets = out.group_targets;
+            out.group_targets = Vec::new();
+        }
         Ok(out)
     }
 
@@ -392,7 +402,7 @@ impl Reader<'_> {
         match (c.word(0), c.atoms.get(1..).unwrap_or(&[])) {
             (Some("target_group"), [Tok::Int(_), Tok::Sym("="), Tok::Group('[', l)]) => {
                 for it in items(l) {
-                    out.targets.push(self.target(it)?);
+                    out.group_targets.push(self.target(it)?);
                 }
             }
             (Some("mode_group"), [Tok::Int(_), Tok::Sym("="), Tok::Group('[', l)]) => {
@@ -426,6 +436,30 @@ impl Reader<'_> {
                         [Tok::Alias(o)] => out.costs.push((key, o.clone())),
                         _ => return Err(Refusal::unsupported(kind, k.to_string())),
                     }
+                }
+            }
+            (Some("choice"), [Tok::Int(idx), Tok::Sym("="), rest @ ..]) if *idx >= 0 => {
+                let n = small(*idx, "choice")?;
+                match rest {
+                    [Tok::Word(m), Tok::Word(col)]
+                        if m == "mana" && super::COLOURS.contains(&col.as_str()) =>
+                    {
+                        if out.producing.replace(col.clone()).is_some() {
+                            return Err(Refusal::invalid("duplicate `producing`"));
+                        }
+                    }
+                    [Tok::Word(w)] if w == "true" || w == "false" => {
+                        out.choices.push((n, CastChoice::Bool(w == "true")));
+                    }
+                    [Tok::Int(k)] if *k >= 0 => {
+                        out.choices
+                            .push((n, CastChoice::Count(small(*k, "choice")?)));
+                    }
+                    [Tok::Word(p)] if (self.seat)(p).is_some() => {
+                        out.choices
+                            .push((n, CastChoice::Player(self.player(Some(&rest[0]))?)));
+                    }
+                    _ => return Err(Refusal::unsupported("action:choosing-choice", "choice")),
                 }
             }
             (Some(k), _) => {

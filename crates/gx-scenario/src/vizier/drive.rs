@@ -178,7 +178,7 @@ impl Driver<'_> {
         }
     }
 
-    fn target_args(&self, ts: &[Target]) -> Result<Vec<Arg>, Refusal> {
+    pub(super) fn target_args(&self, ts: &[Target]) -> Result<Vec<Arg>, Refusal> {
         let mut out = Vec::new();
         for t in ts {
             out.push(Arg::Word("target".into()));
@@ -187,7 +187,7 @@ impl Driver<'_> {
         Ok(out)
     }
 
-    fn target(&self, t: &Target) -> Result<Arg, Refusal> {
+    pub(super) fn target(&self, t: &Target) -> Result<Arg, Refusal> {
         match t {
             Target::Player(p) => Ok(Arg::Seat(super::seat(*p))),
             Target::Object(a) => self.handle(a),
@@ -196,10 +196,11 @@ impl Driver<'_> {
 
     /// Completes mana for a cast when the case declared no `mana` for `by`
     /// (`isolated_action_v3`: `exact_unique_normal_cost`, CR 601.2f, 601.2h).
-    fn complete_mana(
+    pub(super) fn complete_mana(
         &mut self,
         by: usize,
         card: &str,
+        face: u8,
         modes: usize,
         x: Option<u32>,
     ) -> Result<(), Refusal> {
@@ -209,7 +210,7 @@ impl Driver<'_> {
         let Arg::Handle(h) = self.handle(card)? else {
             return Err(Refusal::fault("a handle"));
         };
-        match self.eng.complete_cast_mana(by as u8, &h, modes, x) {
+        match self.eng.complete_cast_mana(by as u8, &h, (face, modes), x) {
             Some(Ok(())) => Ok(()),
             Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
             Some(Err(RunRefusal::Refused(m))) => {
@@ -337,49 +338,6 @@ impl Driver<'_> {
         Ok(())
     }
 
-    fn cast(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
-        let Act::Cast {
-            by,
-            card,
-            alias,
-            targets,
-            modes,
-            costs,
-            x,
-            hold,
-        } = a
-        else {
-            return Ok(());
-        };
-        let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
-        let prep = self.begin_pay(at, *by, res_to)?;
-        if prep.is_none() {
-            self.complete_mana(*by, card, modes.len(), *x)?;
-        }
-        let mut args = vec![self.handle(card)?];
-        for m in modes {
-            args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
-        }
-        if let Some(x) = x {
-            args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
-        }
-        args.extend(self.target_args(targets)?);
-        if costs.is_empty() && modes.is_empty() {
-            args.push(Arg::Word("cost-mana".into()));
-        }
-        for (k, o) in costs {
-            args.extend([Arg::Word((*k).into()), self.handle(o)?]);
-        }
-        self.apply(*by, Verb::Cast, args)?;
-        if let Some(spell) = alias {
-            self.alias_spell(card, spell)?;
-        }
-        if self.cost_stage_pending()? {
-            return Err(Refusal::illegal("incomplete cost payment"));
-        }
-        self.finish_or_resolve(prep, *hold)
-    }
-
     fn activate(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         let Act::Activate {
             by,
@@ -463,7 +421,7 @@ impl Driver<'_> {
             }))
     }
 
-    fn cost_stage_pending(&mut self) -> Result<bool, Refusal> {
+    pub(super) fn cost_stage_pending(&mut self) -> Result<bool, Refusal> {
         match self.eng.cost_stage_pending() {
             Some(Ok(yes)) => Ok(yes),
             Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
@@ -578,7 +536,7 @@ impl Driver<'_> {
         }
     }
 
-    fn stack_count(&mut self) -> Result<usize, Refusal> {
+    pub(super) fn stack_count(&mut self) -> Result<usize, Refusal> {
         Ok(self
             .read()?
             .zones
