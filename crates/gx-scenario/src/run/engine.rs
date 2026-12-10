@@ -53,6 +53,7 @@ pub use payment::PaymentPending;
 pub use program::ScenarioProgram;
 pub use snapshot::{GameRead, ObjectRead, SeatRead};
 pub use tape::ScenarioTape;
+pub use verbs::{CastInfo, CastPending};
 
 use super::{Engine, Observed, Refusal};
 use crate::dsl::{self, Action, Arg, Expect, Flag, Lined, Scenario, Setup, TapeEntry, Verb, Zone};

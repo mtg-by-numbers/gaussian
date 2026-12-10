@@ -68,6 +68,17 @@ pub enum Payment {
     Spend(String),
 }
 
+/// One `choice N = ...` inside a cast's `choosing { ... }` block (CR 601.2b).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CastChoice {
+    /// `choice N = true` or `choice N = false` (kicker, buyback, gift decline).
+    Bool(bool),
+    /// `choice N = K` (multikicker count).
+    Count(u32),
+    /// `choice N = P` (gift opponent).
+    Player(usize),
+}
+
 /// One fixture action.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
@@ -79,6 +90,7 @@ pub enum Act {
         alias: Option<String>,
         targets: Vec<Target>,
         modes: Vec<u32>,
+        choices: Vec<(u32, CastChoice)>,
         costs: Vec<(&'static str, String)>,
         x: Option<u32>,
         hold: bool,

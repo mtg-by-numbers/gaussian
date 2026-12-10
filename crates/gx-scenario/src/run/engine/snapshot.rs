@@ -206,13 +206,13 @@ impl CoreEngine {
         &mut self,
         seat: u8,
         handle: &str,
-        modes: usize,
+        (face, modes): (u8, usize),
         x: Option<u32>,
     ) -> Option<Result<(), Refusal>> {
         gx_state::mutant::with(self.mutation.engine_point(), || match &mut self.game {
-            Some(Either::N2(g)) => Some(g.complete_cast_mana(seat, handle, modes, x)),
-            Some(Either::N4(g)) => Some(g.complete_cast_mana(seat, handle, modes, x)),
-            Some(Either::N8(g)) => Some(g.complete_cast_mana(seat, handle, modes, x)),
+            Some(Either::N2(g)) => Some(g.complete_cast_mana(seat, handle, (face, modes), x)),
+            Some(Either::N4(g)) => Some(g.complete_cast_mana(seat, handle, (face, modes), x)),
+            Some(Either::N8(g)) => Some(g.complete_cast_mana(seat, handle, (face, modes), x)),
             None => None,
         })
     }
@@ -254,7 +254,7 @@ impl<G: Layout> Game<G> {
         &mut self,
         seat: u8,
         handle: &str,
-        modes: usize,
+        (face, modes): (u8, usize),
         x: Option<u32>,
     ) -> Result<(), Refusal> {
         use gx_view::ce::part::Program;
@@ -271,13 +271,13 @@ impl<G: Layout> Game<G> {
             return Ok(());
         }
         let card = s.card;
-        if self.prog.face(card, 0).no_cost {
+        if self.prog.face(card, face).no_cost {
             return Ok(());
         }
-        let Some(spell) = self.prog.spell(card, 0) else {
+        let Some(spell) = self.prog.spell(card, face) else {
             return Ok(());
         };
-        if !self.prog.flex_pips(card, 0).is_empty() {
+        if !self.prog.flex_pips(card, face).is_empty() {
             return Ok(());
         }
         let extra_modes = modes.saturating_sub(1);

@@ -58,7 +58,7 @@ impl Driver<'_> {
             .ok_or_else(|| Refusal::fault("no game"))
     }
 
-    fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
+    pub(super) fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
         match self.eng.pay_window_done(by as u8, abandon) {
             Some(Ok(())) => Ok(()),
             Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),

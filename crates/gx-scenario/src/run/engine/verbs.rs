@@ -5,13 +5,34 @@
 //! targets (601.2c), shares (601.2d), the mana window's abilities (601.2g,
 //! 605.3a), then `DONE` when the window is still open (601.2h).
 
-use super::{Counts, Game, Layout, ScenarioTape, not_impl, refused};
+use super::{CoreEngine, Counts, Either, Game, Layout, ScenarioTape, not_impl, refused};
 use crate::dsl::{Action, Arg};
 use crate::run::Refusal;
-use gx_core::control::{Ctx, FrameKind, Topic};
+use gx_core::control::{Ctx, DecisionKind, FrameKind, Topic, cast, frame_at};
 use gx_core::legal::{self, class, code};
-use gx_state::journal::Full;
-use gx_state::zone;
+use gx_state::event::emit::cast_as;
+use gx_state::{journal::Full, store::ObjRef, zone};
+use gx_view::derive::Program;
+
+/// Casting facts for a handle: `(layout, flags, kickers, modes_f0, normal)`.
+/// `flags`: bit 0 aftermath, bit 1 in_graveyard, bit 2 has_alt.
+#[derive(Clone, Copy, Default)]
+pub struct CastInfo(pub u8, pub u8, pub u8, pub u8, pub (u8, u8));
+
+/// Pending `Cast` frame ask (CR 601.2b-h).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CastPending {
+    None,
+    AltCost,
+    CostChoice,
+    Kick(u8),
+    Gift,
+    Mode,
+    X,
+    Target,
+    CostLeg,
+    Mana,
+}
 
 pub(super) mod cast_costs;
 
@@ -135,6 +156,7 @@ impl<G: Layout> Game<G> {
                 }),
                 "x" => p.x = Some(int_of(it.next(), "x")?),
                 "face" => p.face |= int_of(it.next(), "face")? & 0xf,
+                "cast-as" => p.face |= (int_of(it.next(), "cast-as")? & 0xf) << 4,
                 "as" => {
                     let m = match it.next() {
                         Some(Arg::Word(w)) if w == "half" => 1,
@@ -344,5 +366,151 @@ impl<G: Layout> Game<G> {
         let n = self.n();
         let r = self.g.regions();
         zone::segment(r.order, r.zones, r.index, zone::stack(n)).len()
+    }
+
+    fn cast_rows(&self, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
+        if self.prog.has_casting() {
+            self.prog.casting(card, face)
+        } else {
+            &[]
+        }
+    }
+
+    fn cast_info(&mut self, seat: u8, h: &str) -> Result<CastInfo, Refusal> {
+        use gx_view::ce::part::layout as L;
+        let Some(sl) = self.live_slot(h).or_else(|| self.follow(h)) else {
+            return Ok(CastInfo::default());
+        };
+        let r = self.g.regions();
+        let Some(s) = r.slots.get(sl) else {
+            return Ok(CastInfo::default());
+        };
+        let (card, z, own, ctl, as_, n) =
+            (s.card, s.zone, s.owner(), s.controller(), s.cast_as, r.n);
+        let lay = self.prog.layout(card);
+        let rows = self.cast_rows(card, 0);
+        let gy = z == zone::graveyard(usize::from(own));
+        let ex = z == zone::exile(n) && !(as_ == cast_as::ON_ADVENTURE && ctl == seat);
+        let cs: &[(u8, u8)] = match (gy, ex) {
+            (true, _) => &[(0, 8), (0, 9), (0, 10)],
+            (_, true) => &[(0, 12), (1, 12)],
+            _ => &[(0, 0), (0, 14), (0, 13)],
+        };
+        let afm = lay == L::SPLIT && self.prog.split_flags(card) & 2 != 0;
+        let ha = rows.iter().any(|c| c.alternative());
+        let fl = u8::from(afm) | (u8::from(gy) << 1) | (u8::from(ha) << 2);
+        let k = rows.iter().filter(|c| c.is_kick()).count() as u8;
+        let m0 = self.prog.spell(card, 0).map_or(0, |sp| sp.modes);
+        let mut nm = cs[0];
+        if lay == L::NORMAL {
+            for &fm in cs {
+                if self.listed(code(class::CAST, cast::operand(sl as u16, fm.0, fm.1)))? {
+                    nm = fm;
+                    break;
+                }
+            }
+        }
+        Ok(CastInfo(lay, fl, k, m0, nm))
+    }
+
+    fn cast_probe(&mut self, h: &str) -> Result<(CastPending, bool, bool, bool), Refusal> {
+        use core::mem::offset_of as off;
+        use gx_state::store::d05_cast_resolve::CastFrame as CF;
+        let d = self.pending()?.filter(|d| d.kind == DecisionKind::Choose);
+        let sl = self.live_slot(h).or_else(|| self.follow(h));
+        let (mut p, mut ann) = (CastPending::None, None);
+        let (ob_h, fa) = {
+            let r = self.g.regions();
+            let fa = frame_at(r.frames, r.control.used, r.control.top).is_some_and(|f| {
+                f.kind == FrameKind::Cast
+                    && r.frames[usize::from(f.at) + off!(CF, flags)] & cast::flag::ALT != 0
+            });
+            let ob_h = sl.and_then(|i| {
+                r.slots
+                    .get(i)
+                    .map(|s| (u32::from(s.incarnation) << 16) | i as u32)
+            });
+            if let Some(d) = d
+                && let Some(f) = frame_at(r.frames, r.control.used, d.frame)
+                && f.kind == FrameKind::Cast
+            {
+                match f.pc {
+                    cast::stage::MANA => p = CastPending::Mana,
+                    cast::stage::TARGETS => p = CastPending::Target,
+                    cast::stage::COSTS => p = CastPending::CostLeg,
+                    cast::stage::ANNOUNCE => {
+                        let b = &r.frames[usize::from(d.frame)..];
+                        let ob = u32::from_le_bytes(b[off!(CF, obj)..][..4].try_into().unwrap());
+                        if let Some(s) = r.slots.get(usize::from(ObjRef::from_u32(ob).slot)) {
+                            let a = off!(CF, plan) + 18;
+                            let ad = u16::from_le_bytes([b[a], b[a + 1]]);
+                            let (fl, fr, cu) =
+                                (b[off!(CF, flags)], b[off!(CF, from)], b[off!(CF, cursor)]);
+                            ann = Some((d, s.card, s.face, s.cast_as, fl, fr, cu, ad));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            (ob_h, fa)
+        };
+        if let Some((d, card, face, as_, fl, fr, cur, addl)) = ann {
+            let rs = self.cast_rows(card, face);
+            let ha = rs.iter().any(|c| c.alternative());
+            let hc = rs.iter().any(|c| c.choice());
+            let wp = gx_prog::casting::rider::WARP;
+            let wok =
+                !(self.prog.has_alt_riders() && self.prog.alt_rider(card, face) == wp && fr != 1);
+            let aok = fl & (cast::flag::FREE | cast::flag::ALT_ASKED) == 0
+                && !matches!(as_, 8 | 12 | 16 | cast_as::FACE_DOWN);
+            let two = d.count == 2
+                && self.listed(code(class::CHOOSE, 0))?
+                && self.listed(code(class::CHOOSE, 1))?;
+            p = if ha && wok && aok && two {
+                CastPending::AltCost
+            } else if addl & (1 << 14) == 0 && hc {
+                CastPending::CostChoice
+            } else {
+                match cast::asked(&mut *self.g, &self.prog, d.frame) {
+                    Some(cast::Asked::Kick(_, _)) => CastPending::Kick(cur),
+                    Some(cast::Asked::Gift) => CastPending::Gift,
+                    Some(cast::Asked::Mode) => CastPending::Mode,
+                    Some(cast::Asked::X) => CastPending::X,
+                    Some(cast::Asked::Mana(..)) => CastPending::Mana,
+                    _ => CastPending::None,
+                }
+            };
+        }
+        let dn = matches!(p, CastPending::Mode | CastPending::Target)
+            && self.listed(code(class::DONE, 0))?;
+        let win = p == CastPending::Mana && self.window_open()?;
+        let alt = fa
+            || ob_h.is_some_and(|o| {
+                gx_state::facts::get(
+                    gx_core::facts::of(&mut *self.g, None, o),
+                    gx_state::facts::ALT,
+                ) != 0
+            });
+        Ok((p, dn, win, alt))
+    }
+}
+
+impl CoreEngine {
+    pub fn cast_info(&mut self, s: u8, h: &str) -> Option<Result<CastInfo, Refusal>> {
+        Some(match self.game.as_mut()? {
+            Either::N2(g) => g.cast_info(s, h),
+            Either::N4(g) => g.cast_info(s, h),
+            Either::N8(g) => g.cast_info(s, h),
+        })
+    }
+    pub fn cast_probe(
+        &mut self,
+        h: &str,
+    ) -> Option<Result<(CastPending, bool, bool, bool), Refusal>> {
+        Some(match self.game.as_mut()? {
+            Either::N2(g) => g.cast_probe(h),
+            Either::N4(g) => g.cast_probe(h),
+            Either::N8(g) => g.cast_probe(h),
+        })
     }
 }

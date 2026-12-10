@@ -10,6 +10,7 @@
 //! never a guessed value.
 
 mod assign;
+mod cast;
 mod drive;
 mod observe;
 mod payment;
