@@ -9,16 +9,67 @@
 //! answer `DONE`: the declaration is finished, and a first `attack done`
 //! declares no attack (CR 508.8).
 
-use super::{Game, Layout, Observed, refused};
+use super::{CoreEngine, Either, Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, CombatFact, Verb};
 use crate::run::Refusal;
-use gx_core::control::Topic;
 use gx_core::control::combat::{self as cb, TARGET_OBJ, operand};
+use gx_core::control::{Ctx, DecisionKind, FrameKind, StepError, Topic};
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, code};
 use gx_state::event::emit::{combat_flag, combat_role};
+use gx_state::journal::Full;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::status;
+
+/// Where excess combat damage may go past an attacker's blockers (CR 702.19b-e).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExcessTarget {
+    None,
+    Seat(u8),
+    Slot(usize),
+}
+
+/// Pending combat damage assignment for one attacker (CR 510.1c, 702.19b-e).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CombatDivision {
+    pub attacker_slot: usize,
+    pub total: u32,
+    pub blockers: Vec<(usize, u32)>,
+    pub current: usize,
+    pub over: ExcessTarget,
+    pub walker_controller: Option<(u8, u32)>,
+    /// Other attackers in the same damage step that also have open divisions.
+    pub other_open: Vec<usize>,
+}
+
+macro_rules! on_game {
+    ($self:expr, $g:ident => $body:expr, $none:expr) => {
+        match &mut $self.game {
+            Some(Either::N2($g)) => $body,
+            Some(Either::N4($g)) => $body,
+            Some(Either::N8($g)) => $body,
+            None => $none,
+        }
+    };
+}
+
+impl CoreEngine {
+    /// The live slot a handle currently names, if on any zone with its bound incarnation.
+    pub fn handle_slot(&mut self, handle: &str) -> Option<usize> {
+        on_game!(self, g => g.live_slot(handle), None)
+    }
+
+    /// Whether the object `handle` names currently holds a live blocker combat row.
+    pub fn is_blocking(&mut self, handle: &str) -> bool {
+        on_game!(self, g => g.row_of(handle, combat_role::BLOCKER).is_some(), false)
+    }
+
+    /// The pending combat damage division when the top decision is a
+    /// `kind::DAMAGE` choice (CR 510.1c, 702.19b-e); `None` before setup.
+    pub fn combat_division(&mut self) -> Option<Result<Option<CombatDivision>, Refusal>> {
+        on_game!(self, g => Some(g.combat_division()), None)
+    }
+}
 
 impl<G: Layout> Game<G> {
     /// The action code an `attack` or `block` names.
@@ -201,5 +252,70 @@ impl<G: Layout> Game<G> {
         } else {
             Observed::Differs(format!("attacking {att}, blocking {blk}"))
         }
+    }
+
+    pub(super) fn combat_division(&mut self) -> Result<Option<CombatDivision>, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        if dec.kind != DecisionKind::Choose || dec.topic != Topic::Plain {
+            return Ok(None);
+        }
+        let seats = self.n();
+        let (raw, others, n_others) = self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, super::Counts, G, super::ScenarioTape>::new(g, d, log, env);
+            let Some(f) = cx.frame(dec.frame).filter(|f| f.kind == FrameKind::Choose) else {
+                return Ok((None, [0u16; 32], 0usize));
+            };
+            let dv = match cb::assign::division(&mut cx, f) {
+                Some(dv) => dv,
+                None if cb::assign::default_amount(&mut cx, f).is_some() => {
+                    return Err(StepError::Unbuilt(FrameKind::CombatDamage));
+                }
+                None => return Ok((None, [0u16; 32], 0)),
+            };
+            let (mut others, mut n) = ([0u16; 32], 0usize);
+            cb::assign::open_divisions(&mut cx, f, |d| {
+                if d.attacker != dv.attacker && n < others.len() {
+                    others[n] = ObjRef::from_u32(d.attacker).slot;
+                    n += 1;
+                }
+            });
+            Ok((Some(dv), others, n))
+        })?;
+        let Some(dv) = raw else {
+            return Ok(None);
+        };
+        let over = match dv.over {
+            cb::assign::Over::None => ExcessTarget::None,
+            cb::assign::Over::Recipient(t)
+            | cb::assign::Over::Walker(t)
+            | cb::assign::Over::Controller(t)
+                if (t as usize) < seats =>
+            {
+                ExcessTarget::Seat(t as u8)
+            }
+            cb::assign::Over::Recipient(t)
+            | cb::assign::Over::Walker(t)
+            | cb::assign::Over::Controller(t) => {
+                ExcessTarget::Slot(usize::from(ObjRef::from_u32(t).slot))
+            }
+        };
+        Ok(Some(CombatDivision {
+            attacker_slot: usize::from(ObjRef::from_u32(dv.attacker).slot),
+            total: dv.total,
+            blockers: (0..dv.n)
+                .map(|i| {
+                    (
+                        usize::from(ObjRef::from_u32(dv.blockers[i]).slot),
+                        dv.lethal[i],
+                    )
+                })
+                .collect(),
+            current: dv.current,
+            over,
+            walker_controller: dv.walker.map(|w| (w.controller as u8, w.lethal)),
+            other_open: others[..n_others].iter().map(|&s| usize::from(s)).collect(),
+        }))
     }
 }

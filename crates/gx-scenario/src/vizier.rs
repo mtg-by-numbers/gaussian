@@ -9,12 +9,13 @@
 //! engine cannot state is an `unsupported` refusal under a counted kind,
 //! never a guessed value.
 
+mod assign;
 mod drive;
 mod observe;
 mod payment;
 
 use crate::dsl::{self, Action, Arg, Seat, Verb};
-use crate::run::engine::{GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
+use crate::run::engine::{CombatDivision, GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
 use crate::run::{CoreEngine, Engine, Refusal as RunRefusal};
 use gx_oracle::vizier::case::{self, Act, Case, Zone};
 use gx_oracle::vizier::{Code, Refusal};
@@ -228,6 +229,8 @@ struct Driver<'a> {
     /// True right after a stack resolution or combat payment rollback where
     /// `gx-core` auto-declines an unpayable cost (CR 118.12, 734.1).
     auto_declined: bool,
+    /// Aliases declared as blockers in the current combat.
+    blockers: Vec<String>,
 }
 
 impl<'a> Driver<'a> {
@@ -266,6 +269,7 @@ impl<'a> Driver<'a> {
             blockers_declared: false,
             pay: None,
             auto_declined: false,
+            blockers: Vec::new(),
         })
     }
 
@@ -302,6 +306,17 @@ impl<'a> Driver<'a> {
     fn yes_no_accepts(&mut self, handle: &str) -> Result<bool, Refusal> {
         match self.eng.yes_no_accepts(handle) {
             Some(Ok(yes)) => Ok(yes),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("reading the game: {m}")))
+            }
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
+    fn combat_division(&mut self) -> Result<Option<CombatDivision>, Refusal> {
+        match self.eng.combat_division() {
+            Some(Ok(dv)) => Ok(dv),
             Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
             Some(Err(RunRefusal::Refused(m))) => {
                 Err(Refusal::fault(format!("reading the game: {m}")))

@@ -105,6 +105,14 @@ pub enum Act {
         pairs: Vec<(String, String)>,
         hold: bool,
     },
+    /// Combat damage assignment from one creature (`assign combat_damage
+    /// from $src = [$b: 2, B: 1]`, CR 510.1c, 510.1d).
+    Assign {
+        by: usize,
+        source: String,
+        shares: Vec<(Target, u32)>,
+        hold: bool,
+    },
     Choose {
         by: usize,
         value: Target,

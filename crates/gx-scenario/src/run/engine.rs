@@ -44,6 +44,7 @@ mod tape;
 mod verbs;
 mod views;
 
+pub use combat::{CombatDivision, ExcessTarget};
 pub use counts::Counts;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};

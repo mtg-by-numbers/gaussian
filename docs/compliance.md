@@ -188,7 +188,7 @@ declared player seated in label order. Anything else is refused before a game is
 ### Driving
 
 Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack`, `block`,
-`choose`, `pass`, `concede`), then passes to the profile's resting point:
+`assign`, `choose`, `pass`, `concede`), then passes to the profile's resting point:
 
 - the adapter enables automatic payment (`verify::AUTOPAY`) so mana windows tap mechanical
   battlefield sources when the pool alone does not pay; before a cast by a player who declared no
@@ -206,6 +206,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the
   postcombat main phase before a land play in combat or at the end of a case whose last action is a
   settling action without `hold`;
+- `assign combat_damage from $src = [...]` passes combat priority to the engine's combat damage
+  assignment choice (`kind::DAMAGE`, CR 510.1c, 702.19b-e), validates the division, answers every
+  open amount for `$src`, and finishes combat into the postcombat main phase unless `hold` or
+  another non-priority decision stops it;
 - an empty pick list (`[]`) declines an open yes/no choice (`Topic::YesNo`);
 - `payment auto`, `payment cancel`, `payment commit` and `payment spend <colour>` drive open
   resolution payment asks (`kind::PAY`), floating-pool spends and `Topic::Mana` closes
@@ -266,7 +270,7 @@ or state. The kinds below are found before a game is built.
 | `action:choose-value` | an answer that is a number, an ordinal list, a word or yes/no |
 | `action:payment-*` | payment sub-forms not driven (`activate`, `spend-from`, `spend-for`, `assist`, `special`, `splice`, `spend-choice`) |
 | `action:producing` | the colour a mana ability makes |
-| `action:assign` | combat damage assignment by hand |
+| `action:assign-form` | an `assign` form other than `combat_damage from $src = [...]` |
 | `action:choosing-choice` | a numbered choice inside a cast |
 | `state:priority` | players who already passed |
 | `action:creating` | an alias for an object an activation creates |
@@ -288,7 +292,8 @@ or state. The kinds below are found before a game is built.
 </details>
 
 The run adds the kinds only a game shows: `setup:refused` (a card the census does not compile),
-`engine:not-impl`, `drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
+`engine:not-impl`, `action:assign-blocker`, `action:assign-order`, `action:assign-unasked`,
+`drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
 `fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
 `fact:unnamed-object` and `fact:result.reason`.
 
