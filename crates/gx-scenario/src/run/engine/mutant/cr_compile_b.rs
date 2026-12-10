@@ -106,6 +106,9 @@ group! {
     /// A compiled layer-6 keyword removal (`Change::LoseKeyword`) drops its
     /// keyword mask to 0, so the permanent keeps the keyword (wrong, CR 613.1f).
     LoseKeywordDropsBits,
+    /// Umbra armor (`Repl::UmbraArmor`) is dropped at compile time, so the
+    /// enchanted permanent is destroyed instead of the Aura (wrong, CR 702.89a).
+    UmbraArmorDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -286,6 +289,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["613.1f"],
         &["a-real-card-removes-flying-in-layer-six"],
     ),
+    (
+        M::UmbraArmorDropped,
+        &["702.89", "702.89a"],
+        &["umbra-armor-replaces-destruction-of-enchanted-permanent"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -324,6 +332,7 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     ),
     (M::AbilityCreatedShieldDropped, "gx-compile::replace"),
     (M::LoseKeywordDropsBits, "gx-compile::statics"),
+    (M::UmbraArmorDropped, "gx-compile::replace"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -359,5 +368,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::CreatedShieldDropsCombatOnly => "created-shield-drops-combat-only",
         M::AbilityCreatedShieldDropped => "ability-created-shield-dropped",
         M::LoseKeywordDropsBits => "lose-keyword-drops-bits",
+        M::UmbraArmorDropped => "umbra-armor-dropped",
     }
 }
