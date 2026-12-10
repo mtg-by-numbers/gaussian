@@ -210,7 +210,7 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         (uns, "action:attack-band")
     );
     assert_eq!(
-        refused(&one, "A activate $a ability printed 1 producing red;"),
+        refused(&one, "A activate $a ability printed 1 producing snow;"),
         (uns, "action:producing")
     );
     assert_eq!(refused(&one, "A cast $a as $b;"), (uns, "action:cast-as"));
@@ -256,5 +256,72 @@ fn malformed_cases_are_invalid() {
         )
         .0,
         Code::Invalid
+    );
+}
+
+#[test]
+fn producing_modifier_reads_on_activate() {
+    let one = format!("card oracle \"{ID1}\" as $a {{ owner = A; zone = battlefield; }}");
+    let c = read(&case(
+        &one,
+        "A activate $a ability printed 1 producing white;\n\
+         A activate $a ability printed 2 producing blue choosing { sacrifice = $a; };\n\
+         A activate $a ability printed 1 producing black hold;\n\
+         A activate $a ability printed 3 producing red;\n\
+         A activate $a ability printed 1 producing green;\n\
+         A activate $a ability printed 1 producing colorless;",
+    ))
+    .expect("reads all six mana colours");
+    let colours: Vec<Option<&str>> = c
+        .actions
+        .iter()
+        .map(|a| match a {
+            Act::Activate { producing, .. } => producing.as_deref(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        colours,
+        [
+            Some("white"),
+            Some("blue"),
+            Some("black"),
+            Some("red"),
+            Some("green"),
+            Some("colorless"),
+        ]
+    );
+    assert!(matches!(
+        &c.actions[1],
+        Act::Activate {
+            ability: 2,
+            costs,
+            producing: Some(p),
+            ..
+        } if p == "blue" && costs == &[("sacrifice", "a".to_string())]
+    ));
+    assert!(matches!(
+        &c.actions[2],
+        Act::Activate {
+            producing: Some(p),
+            hold: true,
+            ..
+        } if p == "black"
+    ));
+    assert_eq!(
+        refused(&one, "A activate $a ability printed 1 producing;").0,
+        Code::Invalid
+    );
+    assert_eq!(
+        refused(
+            &one,
+            "A activate $a ability printed 1 producing red producing blue;"
+        )
+        .0,
+        Code::Invalid
+    );
+    assert_eq!(
+        refused(&one, "A cast $a producing red;"),
+        (Code::Unsupported, "action:cast-producing")
     );
 }

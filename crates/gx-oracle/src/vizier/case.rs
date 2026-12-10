@@ -71,6 +71,7 @@ pub enum Act {
         ability: u32,
         targets: Vec<Target>,
         costs: Vec<(&'static str, String)>,
+        producing: Option<String>,
         x: Option<u32>,
         hold: bool,
     },
