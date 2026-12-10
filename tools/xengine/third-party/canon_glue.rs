@@ -1242,10 +1242,46 @@ impl Canon {
                         }
                     };
                 }
+                if !paying
+                    && !is_modal
+                    && *count == 1
+                    && (eligible.len() == 2 || eligible.len() == 3)
+                    && is_optional_or_cost(card.text)
+                {
+                    let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
+                    if eligible.len() == 2 {
+                        return match self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)) {
+                            Some(0) => Answer::Modes(vec![eligible[0]]),
+                            Some(_) => Answer::Modes(vec![eligible[1]]),
+                            None => {
+                                self.sess.native += 1;
+                                crate::decide(game, p, request, st)
+                            }
+                        };
+                    }
+                    return match self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)) {
+                        Some(0) => Answer::Modes(vec![eligible[0]]),
+                        Some(_) => match self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)) {
+                            Some(0) => Answer::Modes(vec![eligible[1]]),
+                            Some(_) => Answer::Modes(vec![eligible[2]]),
+                            None => {
+                                self.sess.native += 1;
+                                crate::decide(game, p, request, st)
+                            }
+                        },
+                        None => {
+                            self.sess.native += 1;
+                            crate::decide(game, p, request, st)
+                        }
+                    };
+                }
                 let purpose = if paying {
                     self.paying_purpose(game, p)
                 } else if is_modal {
-                    purpose_of(act::ORDER, self.r(Some(*source)), owner_of(game, *source))
+                    let in_stack = game.state.zone(Zone::STACK).contains(source);
+                    let types = game.chars(*source).types;
+                    let is_spell = types.has(CardType::Instant) || types.has(CardType::Sorcery);
+                    purpose_of(modal_purpose_act(in_stack, is_spell), self.r(Some(*source)), owner_of(game, *source))
                 } else {
                     0
                 };

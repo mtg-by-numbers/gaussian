@@ -177,13 +177,15 @@ impl Canon {
         Some(if recs[i].kind == act::YES { Answer::Yes } else { Answer::No })
     }
 
-    /// One chosen colour (CR 105.1) as gaussian's `CHOOSE` of `MODE` options, `x` the colour's place in
-    /// W U B R G (`canon.rs`, `MODE`).
+    /// One chosen colour (CR 105.1) as gaussian's `CHOOSE` of `MODE` options: W U B R G (`0..=4`) for colour
+    /// choices, or `0, 1` for a two-colour "add X or Y" (`canon_map::color_choice_modes`, CR 608.2d).
     pub(crate) fn color(&mut self, game: &Game, me: PlayerId, purpose: u64, choices: &[Color]) -> Option<Answer> {
         let mut cols: Vec<(u16, Color)> = choices.iter().map(|&c| (color_index(c), c)).collect();
         cols.sort_by_key(|c| c.0);
         cols.dedup_by_key(|c| c.0);
-        let recs: Vec<OptRec> = cols.iter().map(|c| OptRec { mode: c.0, ..OptRec::new(act::MODE) }).collect();
+        let idxs: Vec<u16> = cols.iter().map(|c| c.0).collect();
+        let modes = crate::canon_map::color_choice_modes(&idxs);
+        let recs: Vec<OptRec> = modes.into_iter().map(|m| OptRec { mode: m, ..OptRec::new(act::MODE) }).collect();
         let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game))?;
         Some(Answer::Colors(vec![cols[i].1]))
     }
