@@ -126,6 +126,15 @@ fn multiply(
     }
 }
 
+/// Qualifier code of a damage class (CR 120.2, 510.2).
+const fn qual_of(dk: DamageClass) -> u8 {
+    match dk {
+        DamageClass::Any => qual::ANY,
+        DamageClass::Combat => qual::COMBAT,
+        DamageClass::Noncombat => qual::NONCOMBAT,
+    }
+}
+
 /// The rows of a prevention static.
 fn prevent(
     sources: &Filter,
@@ -135,12 +144,10 @@ fn prevent(
     out: &mut Vec<ReplDef>,
 ) -> Result<(), Refusal> {
     let me = Filter::SameObject(ObjRef::Source);
+    let host = Filter::SameObject(ObjRef::AttachedToSource);
     let all = routine::code(routine::PREVENT, routine::ALL);
     let row = |q, affected, source| def(q, flags::PREVENTION, all, affected, source);
-    // "To and by" an object (CR 615.1a): two rows, one affected the object,
-    // one sourced by it. The object is the source itself ([`filter::SELF`]) or
-    // the one it is attached to ([`filter::HOST`], on either side).
-    let host = Filter::SameObject(ObjRef::AttachedToSource);
+    // "To and by" or "by" an object (CR 615.1a): the source itself or its host.
     for (obj, code) in [(&me, filter::SELF), (&host, filter::HOST)] {
         if sources == obj && objects == obj && players == Some(&PlayerSet::All) {
             let q = match dk {
@@ -152,9 +159,25 @@ fn prevent(
             out.push(row(q, filter::ANY, code));
             return Ok(());
         }
+        if sources == obj && *objects == Filter::Any && players == Some(&PlayerSet::All) {
+            out.push(row(qual_of(dk), filter::ANY, code));
+            return Ok(());
+        }
     }
-    if *objects == me && players.is_none() && dk == DamageClass::Any {
-        return to_self(sources, out);
+    if *objects == Filter::Not(Box::new(Filter::Any))
+        && players == Some(&PlayerSet::One(PlayerRef::You))
+    {
+        out.push(row(qual_of(dk), filter::YOU, prevent_source(sources)?));
+        return Ok(());
+    }
+    if (*objects == me || *objects == host) && players.is_none() {
+        let affected = if *objects == me {
+            filter::SELF
+        } else {
+            filter::HOST
+        };
+        out.push(row(qual_of(dk), affected, prevent_source(sources)?));
+        return Ok(());
     }
     let others = Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
@@ -172,26 +195,38 @@ fn prevent(
     Err("engine:damage prevention recipients".into())
 }
 
-/// "Prevent all damage that would be dealt to this", from any source or "by
-/// creatures" (CR 615.1, 609.7c): one row affected `SELF`, combat and
-/// noncombat damage alike; the creature clause is [`filter::CREATURE`], read
-/// on the damage source wherever it is.
-fn to_self(sources: &Filter, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
-    let source = match sources {
+/// Source filter code of a static all-damage prevention (CR 615.1, 609.7c).
+fn prevent_source(sources: &Filter) -> Result<u16, Refusal> {
+    // Wrong compile (scenario mutant `PreventionSourceClauseDropped`):
+    // the creature clause is dropped, so every source's damage is prevented.
+    if *sources == Filter::Type(CardType::Creature)
+        && crate::toggle::on("prevention-source-clause-dropped")
+    {
+        return Ok(filter::ANY);
+    }
+    source_code(sources).ok_or_else(|| "engine:damage prevention sources".into())
+}
+
+/// Maps a supported damage source clause to its `repl_index::filter` code.
+fn source_code(sources: &Filter) -> Option<u16> {
+    use gx_ir::filter::Colour;
+    Some(match sources {
         Filter::Any => filter::ANY,
-        // Wrong compile (scenario mutant `PreventionSourceClauseDropped`):
-        // the creature clause is dropped, so every source's damage is prevented.
-        Filter::Type(CardType::Creature)
-            if crate::toggle::on("prevention-source-clause-dropped") =>
-        {
-            filter::ANY
+        Filter::Colour(c) => {
+            let i = match c {
+                Colour::W => 0,
+                Colour::U => 1,
+                Colour::B => 2,
+                Colour::R => 3,
+                Colour::G => 4,
+            };
+            filter::COLOUR_W + i
         }
+        Filter::Controller(Relation::Opponent) => filter::OPPONENT,
         Filter::Type(CardType::Creature) => filter::CREATURE,
-        _ => return Err("engine:damage prevention sources".into()),
-    };
-    let all = routine::code(routine::PREVENT, routine::ALL);
-    out.push(def(qual::ANY, flags::PREVENTION, all, filter::SELF, source));
-    Ok(())
+        Filter::Type(CardType::Artifact) => filter::ARTIFACT,
+        _ => return None,
+    })
 }
 
 /// "If a source would deal damage to you, prevent `amount` of that damage"
@@ -238,27 +273,92 @@ fn prevent_amount(
 /// 609.7c): any source, a colour, an opponent's source, a creature or an
 /// artifact; any other clause refuses by name.
 fn amount_source(sources: &Filter) -> Result<u16, Refusal> {
-    use gx_ir::filter::Colour;
     // Wrong compile (scenario mutant `PreventAmountSourceDropped`): the
     // source clause is dropped, so every source's damage is prevented.
     if crate::toggle::on("prevent-amount-source-dropped") {
         return Ok(filter::ANY);
     }
-    Ok(match sources {
-        Filter::Any => filter::ANY,
-        Filter::Colour(c) => {
-            let i = match c {
-                Colour::W => 0,
-                Colour::U => 1,
-                Colour::B => 2,
-                Colour::R => 3,
-                Colour::G => 4,
-            };
-            filter::COLOUR_W + i
-        }
-        Filter::Controller(Relation::Opponent) => filter::OPPONENT,
-        Filter::Type(CardType::Creature) => filter::CREATURE,
-        Filter::Type(CardType::Artifact) => filter::ARTIFACT,
-        _ => return Err("engine:damage prevention amount sources".into()),
-    })
+    source_code(sources).ok_or_else(|| "engine:damage prevention amount sources".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_ir::filter::Colour;
+
+    fn compile(r: Repl) -> Result<Vec<(u8, u16, u16, u8)>, Refusal> {
+        let mut out = Vec::new();
+        row(&r, &mut out)?;
+        Ok(out
+            .into_iter()
+            .map(|d| (d.qualifier, d.affected, d.source, d.flags))
+            .collect())
+    }
+
+    #[test]
+    fn static_prevent_all_shapes_compile() {
+        let host = Filter::SameObject(ObjRef::AttachedToSource);
+        let me = Filter::SameObject(ObjRef::Source);
+        let none = Filter::Not(Box::new(Filter::Any));
+        // Prevent all damage to you.
+        assert_eq!(
+            compile(Repl::PreventDamage {
+                sources: Filter::Any,
+                objects: none.clone(),
+                players: Some(PlayerSet::One(PlayerRef::You)),
+                kind: DamageClass::Any,
+            }),
+            Ok(vec![(
+                qual::ANY,
+                filter::YOU,
+                filter::ANY,
+                flags::PREVENTION
+            )])
+        );
+        // Prevent all or combat damage dealt by host.
+        assert_eq!(
+            compile(Repl::PreventDamage {
+                sources: host.clone(),
+                objects: Filter::Any,
+                players: Some(PlayerSet::All),
+                kind: DamageClass::Combat,
+            }),
+            Ok(vec![(
+                qual::COMBAT,
+                filter::ANY,
+                filter::HOST,
+                flags::PREVENTION
+            )])
+        );
+        // Prevent all damage dealt to host.
+        assert_eq!(
+            compile(Repl::PreventDamage {
+                sources: Filter::Any,
+                objects: host,
+                players: None,
+                kind: DamageClass::Any,
+            }),
+            Ok(vec![(
+                qual::ANY,
+                filter::HOST,
+                filter::ANY,
+                flags::PREVENTION
+            )])
+        );
+        // Prevent all damage dealt to self by a colour or artifact.
+        assert_eq!(
+            compile(Repl::PreventDamage {
+                sources: Filter::Colour(Colour::R),
+                objects: me,
+                players: None,
+                kind: DamageClass::Any,
+            }),
+            Ok(vec![(
+                qual::ANY,
+                filter::SELF,
+                filter::COLOUR_W + 3,
+                flags::PREVENTION
+            )])
+        );
+    }
 }

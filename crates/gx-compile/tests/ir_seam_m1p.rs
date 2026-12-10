@@ -479,8 +479,9 @@ fn prevent_all_to_self_compiles() {
     };
     assert_eq!(all(Filter::Any), [(0, 1, 0, 2)]);
     assert_eq!(all(Filter::Type(CardType::Creature)), [(0, 1, 8, 2)]);
+    assert_eq!(all(Filter::Type(CardType::Artifact)), [(0, 1, 19, 2)]);
     let got = repl(Repl::PreventDamage {
-        sources: Filter::Type(CardType::Artifact),
+        sources: Filter::Type(CardType::Enchantment),
         objects: me.clone(),
         players: None,
         kind: DamageClass::Any,

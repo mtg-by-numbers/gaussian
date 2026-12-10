@@ -143,13 +143,23 @@ fn to_graveyard(from: &str, objects: &str) -> String {
 #[test]
 fn the_control_shapes_lower() {
     let tapped = effect(r#"{"SetTapped":true}"#);
-    let a = replacement_ability("Battlefield", &enter(CREATURE_OPP), &[tapped]);
+    let a = replacement_ability(
+        "Battlefield",
+        &enter(CREATURE_OPP),
+        std::slice::from_ref(&tapped),
+    );
     assert_eq!(
         ability::ability(&a).expect("lowers"),
         Ability::Replacement(Repl::EntersTapped(Filter::AllOf(vec![
             Filter::Type(CardType::Creature),
             Filter::Controller(Relation::Opponent),
         ])))
+    );
+    // CR 614.1c, 614.12: "permanents enter tapped" (`Any`).
+    let a = replacement_ability("Battlefield", &enter(r#"{"kind":"Any"}"#), &[tapped]);
+    assert_eq!(
+        ability::ability(&a).expect("lowers"),
+        Ability::Replacement(Repl::EntersTapped(Filter::Any))
     );
     let shuffle = effect(r#"{"SetDestination":"OwnersLibraryShuffled"}"#);
     let a = replacement_ability(

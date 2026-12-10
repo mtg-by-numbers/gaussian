@@ -108,6 +108,11 @@ fn def(r: &Repl) -> Result<ReplDef, Refusal> {
             routine::code(routine::ZONE_REPL, TAPPED),
             filter::ENTERING_OPPONENT_CREATURE,
         ),
+        Repl::EntersTapped(Filter::Any) => (
+            ENTER,
+            routine::code(routine::ZONE_REPL, TAPPED),
+            filter::ANY,
+        ),
         Repl::EntersTapped(_) => return Err("engine:zonerepl entering objects".into()),
         Repl::ToGraveyardInstead { objects, to } => {
             // sb-run16: every card or token (CR 614.1a).
@@ -177,4 +182,23 @@ pub(crate) fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
     }
     out.push(def(r)?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enters_tapped_any_compiles() {
+        let mut out = Vec::new();
+        row(&Repl::EntersTapped(Filter::Any), &mut out).expect("compiles");
+        let [d] = out.as_slice() else {
+            panic!("one row")
+        };
+        assert_eq!(
+            (d.kind, d.zq, d.affected, d.source),
+            (kind::ZONE_MOVE, ENTER, filter::ANY, filter::ANY)
+        );
+        assert_eq!(d.routine, routine::code(routine::ZONE_REPL, TAPPED));
+    }
 }

@@ -34,12 +34,13 @@ use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::keyword::Keyword;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 8] = [
+pub const KINDS: [&str; 9] = [
     "Operation::CreateContinuousEffect",
     "Duration::EndOfTurn",
     "Duration::Indefinite",
     // `super::untap_next` (CR 502.3).
     "Duration::DuringControllersNextUntapStep",
+    "Duration::DuringNextUntapStep",
     "EffectEvaluation::Snapshot",
     "EffectEvaluation::LiveObjects",
     "Change::SetController",

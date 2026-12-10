@@ -125,7 +125,8 @@ fn regenerate_self(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
     .then_some(Repl::RegenerateSelf)
 }
 
-/// "Creatures your opponents control enter tapped" (CR 614.1c, 614.12).
+/// "Creatures your opponents control enter tapped" and "permanents enter
+/// tapped" (CR 614.1c, 614.12).
 fn enters_tapped(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
     if field(x, "active").str() != Some("Battlefield") || e.obj()?.len() != 1 {
         return None;
@@ -137,7 +138,8 @@ fn enters_tapped(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
     ]);
     let [one] = ins else { return None };
     let tapped = change(one)?.get("SetTapped")?;
-    (objects == want && matches!(tapped, Value::Bool(true))).then_some(Repl::EntersTapped(objects))
+    ((objects == want || objects == Filter::Any) && matches!(tapped, Value::Bool(true)))
+        .then_some(Repl::EntersTapped(objects))
 }
 
 /// The moves to a graveyard from anywhere (CR 614.1a, 113.6, 401.3), and

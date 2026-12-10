@@ -267,3 +267,83 @@ fn combat_damage_to_this_stays_the_m1_shape() {
         return;
     }
 }
+
+/// CR 615.1a, 609.7c: static damage prevention to you, to/by the attached
+/// permanent, and to this from an artifact/colour/opponent source lower to
+/// `Repl::PreventDamage`.
+#[test]
+fn static_prevent_damage_shapes_lower() {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::filter::{Colour, PlayerRef, PlayerSet};
+
+    let repl = |kind: &str, src_kind: &str, sources: &str, recipients: &str| {
+        let v = json(&format!(
+            r#"{{"kind":"Replacement","args":{{"active":"Battlefield","body":{{"instructions":[{{"args":{{"operation":{{"args":{{"change":{{"PreventDamage":"All"}}}},"kind":"ModifyEvent"}},"result":4294967295}},"kind":"Effect"}}]}},"event":{{"Damage":{{"grouping":"SourceRecipient","kind":{kind:?},"recipients":{recipients},"source_kind":{src_kind:?},"sources":{sources},"subject":"Recipient"}}}}}}}}"#
+        ));
+        ability::ability(&v)
+    };
+    let any = r#"{"kind":"Any"}"#;
+    let you = r#"{"Players":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    let host_f = r#"{"kind":"SameObject","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}"#;
+    let self_f = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
+    let artifact = r#"{"kind":"CardType","args":"Artifact"}"#;
+    let red = r#"{"kind":"Color","args":"Red"}"#;
+    let host_ir = Filter::SameObject(ObjRef::AttachedToSource);
+
+    // Prevent all damage to you.
+    assert_eq!(
+        repl("Any", "Any", any, you),
+        Ok(Ability::Replacement(Repl::PreventDamage {
+            sources: Filter::Any,
+            objects: Filter::Not(Box::new(Filter::Any)),
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            kind: DamageClass::Any,
+        }))
+    );
+    // Prevent all (or combat) damage dealt by attached permanent.
+    for (k, dc) in [("Any", DamageClass::Any), ("Combat", DamageClass::Combat)] {
+        assert_eq!(
+            repl(k, "Permanent", host_f, r#""Any""#),
+            Ok(Ability::Replacement(Repl::PreventDamage {
+                sources: host_ir.clone(),
+                objects: Filter::Any,
+                players: Some(PlayerSet::All),
+                kind: dc,
+            }))
+        );
+    }
+    // Prevent all damage dealt to attached permanent.
+    assert_eq!(
+        repl("Any", "Any", any, &format!(r#"{{"Objects":{host_f}}}"#)),
+        Ok(Ability::Replacement(Repl::PreventDamage {
+            sources: Filter::Any,
+            objects: host_ir,
+            players: None,
+            kind: DamageClass::Any,
+        }))
+    );
+    // Prevent all damage dealt to this by artifact or red sources.
+    assert_eq!(
+        repl(
+            "Any",
+            "Any",
+            artifact,
+            &format!(r#"{{"Objects":{self_f}}}"#)
+        ),
+        Ok(Ability::Replacement(Repl::PreventDamage {
+            sources: Filter::Type(CardType::Artifact),
+            objects: Filter::SameObject(ObjRef::Source),
+            players: None,
+            kind: DamageClass::Any,
+        }))
+    );
+    assert_eq!(
+        repl("Any", "Any", red, &format!(r#"{{"Objects":{self_f}}}"#)),
+        Ok(Ability::Replacement(Repl::PreventDamage {
+            sources: Filter::Colour(Colour::R),
+            objects: Filter::SameObject(ObjRef::Source),
+            players: None,
+            kind: DamageClass::Any,
+        }))
+    );
+}

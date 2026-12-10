@@ -17,7 +17,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::effects::evaluation;
-use super::{Refusal, kind, shape};
+use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::Change;
 use gx_ir::effect::Effect;
@@ -26,6 +26,43 @@ use gx_ir::rule::Rule;
 
 /// The duration this module lowers.
 const NEXT_UNTAP: &str = "DuringControllersNextUntapStep";
+
+/// Whether `a` is `duration: DuringNextUntapStep(AbilityController)` on the
+/// source itself (`One(Source)`): the source's controller is the ability's
+/// controller (CR 502.3, 608.2h).
+fn during_your_next_untap(a: &Value) -> bool {
+    let your_step = a
+        .get("duration")
+        .and_then(|d| d.get("DuringNextUntapStep"))
+        .is_some_and(|p| {
+            kind(p) == Some("AbilityController") && p.get("args").is_none_or(Value::is_null)
+        });
+    let on_source = a
+        .get("affected")
+        .and_then(|x| x.get("Objects"))
+        .is_some_and(|o| kind(o) == Some("One") && kind(args(o)) == Some("Source"));
+    your_step && on_source
+}
+
+/// Whether `c` is `Rule(UntapStep { behavior: Skip, players: One(AbilityController) })`
+/// with no unread keys (CR 502.3).
+fn skip_your_untap(c: &Value) -> bool {
+    if kind(c) != Some("Rule") {
+        return false;
+    }
+    let Some(u) = args(c).get("UntapStep") else {
+        return false;
+    };
+    let Some(fields) = u.obj() else {
+        return false;
+    };
+    let players = u.get("players").unwrap_or(&Value::Null);
+    fields.len() == 2
+        && u.get("behavior").and_then(Value::str) == Some("Skip")
+        && kind(players) == Some("One")
+        && kind(args(players)) == Some("AbilityController")
+        && args(players).get("args").is_none_or(Value::is_null)
+}
 
 /// A `CreateContinuousEffect` lasting until its object's controller's next
 /// untap step; `None` for any other operation or duration.
@@ -39,7 +76,7 @@ pub fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
 /// Whether a `CreateContinuousEffect`'s arguments last until the next untap
 /// step (`ability::unions` asks before it expands a union of objects).
 pub fn lasts_to_next_untap(a: &Value) -> bool {
-    a.get("duration").and_then(Value::str) == Some(NEXT_UNTAP)
+    a.get("duration").and_then(Value::str) == Some(NEXT_UNTAP) || during_your_next_untap(a)
 }
 
 /// A union of objects ("those creatures": each target of a slot): one effect
@@ -69,6 +106,12 @@ fn skip_next(a: &Value, set: ObjSet) -> Result<Effect, Refusal> {
     let [c] = a.get("changes").and_then(Value::arr).unwrap_or(&[]) else {
         return Err(shape("untap next changes"));
     };
+    if during_your_next_untap(a) {
+        if set != ObjSet::One(ObjRef::Source) || !skip_your_untap(c) {
+            return Err(shape("untap next changes"));
+        }
+        return Ok(Effect::SkipNextUntap(set));
+    }
     match super::rule::change(c) {
         Some(Ok(Change::Rule(r))) if *r == Rule::CantUntap => {}
         Some(Err(e)) => return Err(e),
