@@ -238,7 +238,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if first.is_some() {
         budget.charge(max_life);
     }
-    super::coupled::note(cx, slot, first.is_none() && saw);
+    super::coupled::note(cx, slot, saw);
     Ok(first.map(|f| (f, first_idx, n, alt, chosen)))
 }
 
@@ -531,6 +531,8 @@ pub(crate) fn unmerge_unit(cells: &mut [u32; unit::CELLS], key: u16) -> bool {
 
 /// Whether any remaining ability bit in `want` on `slot` is a free mana
 /// ability carrying a leg (`SACRIFICE_SELF`, `REQUIRES_CONTROL`, or `LIFE`).
+/// A walk asks it past a ready cost-free ability, so it also notes a coupled
+/// ability it reads (`coupled::note`): the source's other `{T}` choice.
 pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
@@ -545,6 +547,9 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         };
         if ab.mana && super::free(&ab) && !ab.costs.is_empty() {
             return true;
+        }
+        if super::coupled::shaped(&ab) {
+            super::coupled::note(cx, slot, true);
         }
     }
     false

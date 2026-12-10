@@ -10,10 +10,12 @@
 //! and its yield comes out. [`Coupled`] holds those sources (a `{T}` ability
 //! with up to [`COUPLED_WORDS`] constant `ADD_MANA` words and no cost part
 //! past mana and `{T}`),
-//! and [`pays`] decides a cost the plain supply cannot pay by trying each
+//! with the one word its source adds through a cost-free `{T}` mana ability
+//! instead (CR 605.3a: one `{T}` pays one of them), and [`pays`] decides a cost the plain supply cannot pay by trying each
 //! number of activations of each, and each way to pay their costs from the
 //! supply's cells and flexible units, then the exact matching on what is
-//! left plus the yields. Exact within its limits, which only ever refuse:
+//! left plus the yields; an activation first takes that cost-free word out
+//! of the supply, so a source never adds both nor pays its own cost. Exact within its limits, which only ever refuse:
 //! a yield pays the cost being paid and never another such ability's cost,
 //! a restricted unit or a multi-unit alternative pays no such cost, and a
 //! search past [`BUDGET`] steps answers false. Fixed arrays, no allocation
@@ -35,7 +37,9 @@ pub const COUPLED_WORDS: usize = 2;
 const BUDGET: u32 = 512;
 
 /// The coupled sources of a supply: per entry its mana cost, the words it
-/// adds (sorted, zeros last), and how many identical sources there are.
+/// adds (sorted, zeros last), the word its source's cost-free `{T}` ability
+/// adds into the cells instead (0: none), and how many identical sources
+/// there are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Coupled {
     /// Entries held.
@@ -44,6 +48,10 @@ pub struct Coupled {
     pub cost: [Pips; COUPLED],
     /// Each entry's yield, up to [`COUPLED_WORDS`] mana words.
     pub words: [[u32; COUPLED_WORDS]; COUPLED],
+    /// Each entry's forfeited word: what its source's cost-free `{T}` mana
+    /// ability merged into the cells, taken out when the entry is activated
+    /// (CR 605.3a); 0 for a source with no such ability.
+    pub free: [u32; COUPLED],
     /// Identical sources in each entry.
     pub count: [u8; COUPLED],
 }
@@ -56,6 +64,7 @@ impl Coupled {
             len: 0,
             cost: [[0; 8]; COUPLED],
             words: [[0; COUPLED_WORDS]; COUPLED],
+            free: [0; COUPLED],
             count: [0; COUPLED],
         }
     }
@@ -67,7 +76,19 @@ impl Coupled {
 
     /// Adds one source that pays `cost` to add `words` (up to [`COUPLED_WORDS`]);
     /// merges into an equal entry, else appends; `false` when full.
-    pub fn push_words(&mut self, cost: Pips, mut words: [u32; COUPLED_WORDS]) -> bool {
+    pub fn push_words(&mut self, cost: Pips, words: [u32; COUPLED_WORDS]) -> bool {
+        self.push_with_free(cost, words, 0)
+    }
+
+    /// [`push_words`](Self::push_words) for a source whose cost-free `{T}`
+    /// mana ability merged `free` into the cells (0: none); entries merge
+    /// only when `free` is equal too.
+    pub fn push_with_free(
+        &mut self,
+        cost: Pips,
+        mut words: [u32; COUPLED_WORDS],
+        free: u32,
+    ) -> bool {
         let [a, b] = words;
         if a == 0 {
             words = [b, 0];
@@ -83,7 +104,10 @@ impl Coupled {
         }
         let n = usize::from(self.len).min(COUPLED);
         for i in 0..n {
-            if self.cost.get(i) == Some(&cost) && self.words.get(i) == Some(&words) {
+            if self.cost.get(i) == Some(&cost)
+                && self.words.get(i) == Some(&words)
+                && self.free.get(i) == Some(&free)
+            {
                 return match self.count.get_mut(i) {
                     Some(c) if *c < u8::MAX => {
                         *c += 1;
@@ -96,10 +120,11 @@ impl Coupled {
         match (
             self.cost.get_mut(n),
             self.words.get_mut(n),
+            self.free.get_mut(n),
             self.count.get_mut(n),
         ) {
-            (Some(c), Some(w), Some(k)) => {
-                (*c, *w, *k) = (cost, words, 1);
+            (Some(c), Some(w), Some(f), Some(k)) => {
+                (*c, *w, *f, *k) = (cost, words, free, 1);
                 self.len += 1;
                 true
             }
@@ -107,13 +132,15 @@ impl Coupled {
         }
     }
 
-    /// The most units the entries add net of their costs: an upper bound
-    /// for [`Supply::units`].
+    /// The most units the entries add net of their costs and forfeited
+    /// words: an upper bound for [`Supply::units`].
     pub(crate) fn units_upper(&self) -> u32 {
         let n = usize::from(self.len).min(COUPLED);
         let mut out = 0u32;
-        for ((c, ws), &k) in self.cost.iter().zip(&self.words).zip(&self.count).take(n) {
-            let paid: u32 = c.iter().map(|&p| u32::from(p)).sum();
+        let entries = self.cost.iter().zip(&self.words).zip(&self.free);
+        for (((c, ws), &f), &k) in entries.zip(&self.count).take(n) {
+            let paid: u32 =
+                c.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(mana::count(f));
             let added: u32 = ws.iter().map(|&w| (w >> 16) & 0xff).sum();
             out = out.saturating_add(added.saturating_sub(paid).saturating_mul(u32::from(k)));
         }
@@ -174,7 +201,9 @@ impl Search<'_> {
             return pays_base(&t, self.pips, self.admit);
         }
         if left > 0
-            && let (Some(&cost), Some(&ws)) = (self.c.cost.get(i), self.c.words.get(i))
+            && let (Some(&cost), Some(&ws), Some(&f)) =
+                (self.c.cost.get(i), self.c.words.get(i), self.c.free.get(i))
+            && let Some(rest) = forfeit(sup, f)
         {
             let mut y = *yields;
             for w in ws {
@@ -182,7 +211,7 @@ impl Search<'_> {
                     super::merge(&mut y, w);
                 }
             }
-            if self.cost(i, left - 1, sup, cost, 0, &y) {
+            if self.cost(i, left - 1, &rest, cost, 0, &y) {
                 return true;
             }
         }
@@ -225,6 +254,25 @@ impl Search<'_> {
         }
         false
     }
+}
+
+/// `sup` less the word `w` a coupled source's cost-free `{T}` ability merged
+/// into its cells (CR 605.3a: activating the coupled ability taps the source
+/// instead), or None when the cells no longer hold it. Units of one key are
+/// fungible, so which source's unit leaves does not matter.
+fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
+    let n = mana::count(w);
+    if n == 0 {
+        return Some(*sup);
+    }
+    let key = mana::key_of(w);
+    let mut out = *sup;
+    let c = out
+        .cells
+        .iter_mut()
+        .find(|c| mana::count(**c) >= n && mana::key_of(**c) == key)?;
+    *c = u32::from(key) | u32::from(mana::count(*c) - n) << 16;
+    Some(out)
 }
 
 /// `sup` less one unrestricted unit of node `node` (a cell, then a flexible
@@ -331,5 +379,45 @@ mod tests {
         assert!(!super::super::pays(&two_g, &pips(1, 3), 0));
         assert!(super::super::pays(&two_g, &[0, 1, 1, 0, 0, 0, 0, 1], 0));
         assert!(!super::super::pays(&mk(1), &[0, 1, 0, 0, 1, 0, 0, 0], 0));
+    }
+
+    /// CR 601.2g, 605.3a (#3820): two `{G}` and one `{W}` sources, and two
+    /// sources each with `{T}: Add {G}` or `{2}{G}{G}, {T}: Add` six `{G}`
+    /// only creature spells spend. One of the two converts, its own `{G}`
+    /// forfeited and the other four paying its cost: `{4}{G}{G}` for a
+    /// creature, never for anything else, never `{5}{G}{G}`, and both never.
+    #[test]
+    fn a_source_that_converts_forfeits_its_own_free_unit() {
+        const G: u8 = 4;
+        let gx = mana::word(key(G), 1);
+        let mut cost: Pips = [0; 8];
+        (cost[usize::from(G)], cost[gx_prog::spell::GENERIC]) = (2, 2);
+        let six = mana::word(mana::key(1, G, mana::GENERIC), 6);
+        let mut s = Supply::of([0; mana::CELLS]);
+        super::super::merge(&mut s.cells, mana::word(key(G), 4));
+        super::super::merge(&mut s.cells, mana::word(key(0), 1));
+        assert!(s.coupled.push_with_free(cost, [six, 0], gx));
+        assert!(s.coupled.push_with_free(cost, [six, 0], gx));
+        assert_eq!((s.coupled.len, s.coupled.count[0]), (1, 2));
+        assert_eq!(s.units(), 7, "an upper bound: 5 + 2 x (6 - 4 - 1)");
+        let mut want: Pips = [0; 8];
+        (want[usize::from(G)], want[gx_prog::spell::GENERIC]) = (2, 4);
+        assert!(super::super::pays(&s, &want, 1 << 1), "creature");
+        assert!(!super::super::pays(&s, &want, 0), "not a creature");
+        want[gx_prog::spell::GENERIC] = 5;
+        assert!(!super::super::pays(&s, &want, 1 << 1), "seven from five");
+        // Without the forfeit, the converting source's own {G} would make
+        // {5}{G}{G} look payable; with one ramp source and three others, the
+        // cost takes all four and nothing else is left.
+        let mut one = Supply::of([0; mana::CELLS]);
+        super::super::merge(&mut one.cells, mana::word(key(G), 3));
+        super::super::merge(&mut one.cells, mana::word(key(0), 1));
+        assert!(one.coupled.push_with_free(cost, [six, 0], gx));
+        want[gx_prog::spell::GENERIC] = 4;
+        assert!(
+            !super::super::pays(&one, &want, 1 << 1),
+            "its own {{G}} pays no cost"
+        );
+        assert!(super::super::pays(&one, &pips(0, 4), 0), "four as they are");
     }
 }
