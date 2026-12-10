@@ -1,12 +1,38 @@
 //! `gx-scenario::run::engine::commander`: the `commander` setup line and
 //! commander handles (CR 903.3; 16 "Grammar").
 
-use super::{Game, Layout, refused};
+use super::{Bound, CoreEngine, Either, Game, Layout, refused};
 use crate::dsl::Zone;
 use crate::run::Refusal;
 use gx_state::event::Event;
 use gx_state::store::ObjRef;
+use gx_state::zone;
 use gx_view::ce::part::Program;
+
+impl CoreEngine {
+    /// Pins a fresh handle to the current live object at `slot` (a created
+    /// token or stack ability); returns `false` when `slot` is free or no game
+    /// is loaded.
+    pub fn bind_slot(&mut self, handle: &str, slot: usize) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.bind_slot(handle, slot),
+            Some(Either::N4(g)) => g.bind_slot(handle, slot),
+            Some(Either::N8(g)) => g.bind_slot(handle, slot),
+            None => false,
+        }
+    }
+
+    /// Battlefield token slots that no live handle currently points to, in
+    /// zone order (CR 111.1).
+    pub fn unbound_tokens(&mut self) -> Vec<usize> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.unbound_tokens(),
+            Some(Either::N4(g)) => g.unbound_tokens(),
+            Some(Either::N8(g)) => g.unbound_tokens(),
+            None => Vec::new(),
+        }
+    }
+}
 
 impl<G: Layout> Game<G> {
     /// A commander into zone `z` (the command zone unless the line names
@@ -101,5 +127,43 @@ impl<G: Layout> Game<G> {
     pub(super) fn rebind_handles(&mut self) {
         let names: Vec<String> = self.handles.keys().cloned().collect();
         self.rebind_named(&names);
+    }
+
+    /// Pins `handle` to the live object currently at `slot` (a created token or
+    /// stack ability), so it resolves only while that exact object stays live.
+    pub(super) fn bind_slot(&mut self, handle: &str, slot: usize) -> bool {
+        let r = self.g.regions();
+        if slot >= r.slots.len() || zone::bit(r.free, slot) {
+            return false;
+        }
+        let s = r.slots[slot];
+        let obj = ObjRef {
+            slot: slot as u16,
+            incarnation: s.incarnation,
+        };
+        let key = handle.to_string();
+        self.handles
+            .insert(key.clone(), Bound { obj, card: s.card });
+        self.pinned_handles.insert(key);
+        true
+    }
+
+    pub(super) fn unbound_tokens(&mut self) -> Vec<usize> {
+        let r = self.g.regions();
+        let bf = zone::battlefield(r.n);
+        let seg = zone::segment(r.order, r.zones, r.index, bf);
+        let mut out: Vec<usize> = seg
+            .iter()
+            .map(|&sl| usize::from(sl))
+            .filter(|&si| {
+                let s = r.slots[si];
+                s.status & zone::status::TOKEN != 0
+                    && !self.handles.values().any(|b| {
+                        usize::from(b.obj.slot) == si && b.obj.incarnation == s.incarnation
+                    })
+            })
+            .collect();
+        out.sort_unstable();
+        out
     }
 }

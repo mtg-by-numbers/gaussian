@@ -69,7 +69,7 @@ use gx_state::store::d01_store_identity_zones::Slot as StoreSlot;
 use gx_state::store::{self, ObjRef, n2, n4, n8};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::PullCx;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use tape::Rec;
 
 /// A store layout the engine can build: the empty store of its module. Its
@@ -139,6 +139,10 @@ pub struct Game<G: Layout> {
     /// Handles a `commander` line bound: they follow their card through
     /// zones, as the commander designation does (CR 903.3).
     cmdr_handles: Vec<String>,
+    /// Handles pinned to one exact `ObjRef` (created tokens and stack
+    /// abilities): once their object ceases to exist, they never follow
+    /// another slot with the same card id (CR 111.7, 400.7).
+    pinned_handles: BTreeSet<String>,
     /// The last card id given out: one id per setup card (a stub keeps its own).
     cards: u16,
     counters: BTreeMap<String, u8>,
@@ -418,6 +422,9 @@ impl<G: Layout> Game<G> {
     /// slots (D20) the card is found by its id, and two cards sharing one
     /// (copies of a stub) are then ambiguous: no answer.
     fn follow(&mut self, h: &str) -> Option<usize> {
+        if self.pinned_handles.contains(h) {
+            return self.live_slot(h);
+        }
         let b = self.bound(h)?;
         let r = self.g.regions();
         let held =

@@ -75,6 +75,8 @@ pub enum Act {
     Cast {
         by: usize,
         card: String,
+        /// Optional spell alias from `cast $card as $spell`.
+        alias: Option<String>,
         targets: Vec<Target>,
         modes: Vec<u32>,
         x: Option<u32>,
@@ -84,6 +86,9 @@ pub enum Act {
         by: usize,
         source: String,
         ability: u32,
+        /// Optional alias from `creating $alias` (stack ability with `hold`,
+        /// otherwise the created token).
+        creating: Option<String>,
         targets: Vec<Target>,
         costs: Vec<(&'static str, String)>,
         producing: Option<String>,

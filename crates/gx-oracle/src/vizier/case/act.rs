@@ -8,7 +8,8 @@ use crate::vizier::text::{Stmt, Tok, items, statements};
 /// What a cast, activation, attack or block may carry after its subject.
 #[derive(Default)]
 struct Tail {
-    rename: bool,
+    as_alias: Option<String>,
+    creating: Option<String>,
     targets: Vec<super::Target>,
     modes: Vec<u32>,
     x: Option<u32>,
@@ -48,10 +49,14 @@ impl Reader<'_> {
                     tail @ ..,
                 ] if w == "ability" && p == "printed" && *n >= 1 => {
                     let t = self.tail(tail, s.block.as_deref())?;
+                    if t.as_alias.is_some() {
+                        return Err(Refusal::unsupported("action:activate-as", src.clone()));
+                    }
                     Act::Activate {
                         by,
                         source: src.clone(),
                         ability: small(*n, "ability")?,
+                        creating: t.creating,
                         targets: t.targets,
                         costs: t.costs,
                         producing: t.producing,
@@ -231,13 +236,13 @@ impl Reader<'_> {
         if t.producing.is_some() {
             return Err(Refusal::unsupported("action:cast-producing", card));
         }
-        if t.rename {
-            // A second alias for the spell: one object under two names.
-            return Err(Refusal::unsupported("action:cast-as", card));
+        if t.creating.is_some() {
+            return Err(Refusal::unsupported("action:creating", card));
         }
         Ok(Act::Cast {
             by,
             card,
+            alias: t.as_alias,
             targets: t.targets,
             modes: t.modes,
             x: t.x,
@@ -308,8 +313,8 @@ impl Reader<'_> {
         })
     }
 
-    /// `as $x`, `targeting T[, T]`, `producing COLOUR`, `hold` and
-    /// `choosing { ... }`, in any order.
+    /// `as $x`, `creating $x`, `targeting T[, T]`, `producing COLOUR`, `hold`
+    /// and `choosing { ... }`, in any order.
     fn tail(&self, mut t: &[Tok], block: Option<&[Tok]>) -> Result<Tail, Refusal> {
         let mut out = Tail::default();
         while let Some((first, rest)) = t.split_first() {
@@ -317,8 +322,28 @@ impl Reader<'_> {
             match first {
                 Tok::Word(w) if w == "hold" => out.hold = true,
                 Tok::Word(w) if w == "as" => match t.split_first() {
-                    Some((Tok::Alias(_), r)) => (out.rename, t) = (true, r),
+                    Some((Tok::Alias(a), r)) => {
+                        if out.as_alias.replace(a.clone()).is_some() {
+                            return Err(Refusal::invalid("duplicate `as`"));
+                        }
+                        t = r;
+                    }
                     _ => return Err(Refusal::invalid("`as` needs an alias")),
+                },
+                Tok::Word(w) if w == "creating" => match t.split_first() {
+                    Some((Tok::Alias(a), r)) => {
+                        if out.creating.replace(a.clone()).is_some() {
+                            return Err(Refusal::invalid("duplicate `creating`"));
+                        }
+                        t = r;
+                    }
+                    Some((other, _)) => {
+                        return Err(Refusal::unsupported(
+                            "action:creating",
+                            format!("{other:?}"),
+                        ));
+                    }
+                    None => return Err(Refusal::invalid("`creating` needs an alias")),
                 },
                 Tok::Word(w) if w == "producing" => match t.split_first() {
                     Some((Tok::Word(c), r)) if super::COLOURS.contains(&c.as_str()) => {
@@ -350,7 +375,6 @@ impl Reader<'_> {
                 Tok::Word(w) => {
                     let kind = match w.as_str() {
                         "face" => "action:face",
-                        "creating" => "action:creating",
                         _ => "action:modifier",
                     };
                     return Err(Refusal::unsupported(kind, w.clone()));

@@ -65,6 +65,7 @@ fn a_case_reads_with_the_profile_defaults() {
         Act::Cast {
             by: 1,
             card: "bolt".into(),
+            alias: None,
             targets: vec![Target::Player(2)],
             modes: vec![],
             x: None,
@@ -268,7 +269,7 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         refused(&one, "A activate $a ability printed 1 producing snow;"),
         (uns, "action:producing")
     );
-    assert_eq!(refused(&one, "A cast $a as $b;"), (uns, "action:cast-as"));
+    assert_eq!(refused(&one, "A cast $a face back;"), (uns, "action:face"));
     assert_eq!(
         refused(&one, "A choose for $a choice 1 = \"text\";"),
         (uns, "action:choose-value")

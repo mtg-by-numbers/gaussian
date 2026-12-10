@@ -61,6 +61,7 @@ impl<G: Layout> Game<G> {
             seats: sc.seats,
             handles: BTreeMap::new(),
             cmdr_handles: Vec::new(),
+            pinned_handles: BTreeSet::new(),
             cards: 0,
             counters: counters
                 .iter()

@@ -200,7 +200,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   mana sources alone;
 - a cast or an activation without `hold` resolves: priority passes until the stack is empty (or a
   non-priority decision stops it), and a forced singleton self-cost on an activation (such as
-  cycling's discard of itself) is answered automatically;
+  cycling's discard of itself) is answered automatically; `cast $card as $spell` binds `$spell` as a
+  secondary alias for the cast card without replacing its canonical alias, and `activate ... creating
+  $alias` binds `$alias` to the stacked activation with `hold` or to the created token on resolution;
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the
@@ -223,8 +225,9 @@ A refused scenario action is an illegal case (code 1); a statement the engine ha
 An `activate ... ability printed N` counts the printed ability lines of the face the engine reads
 from 1, statics and triggers included, a run of keywords with no activation as one line (CR 113.1),
 and names the activated ability on that line (`gx_compile::layout::ability_rows`). A line that is
-not an activated ability is `unsupported action:ability-kind`; past the printed lines, N counts on
-into the abilities the face has without printing them (a basic land's, CR 305.6) or is granted.
+not an activated ability is `unsupported action:ability-kind` unless the face has no own activated
+abilities and `N` names a granted activated ability; past the printed lines, N counts on into the
+abilities the face has without printing them (a basic land's, CR 305.6) or is granted.
 
 The two directives need no answer from a player. `checkpoint` saves and restores the game: the
 store is encoded to its canonical blob ([State blob](hld/12-state-blob.md)), decoded into a fresh
@@ -263,23 +266,21 @@ A case gets `unsupported KIND: detail` (code 3) for the first thing gaussian can
 or state. The kinds below are found before a game is built.
 
 <details>
-<summary>Full numbers: refusal kinds found before a game is built, 21 rows</summary>
+<summary>Full numbers: refusal kinds found before a game is built, 19 rows</summary>
 
 | Kind | What it is |
-|---|---|---|
+|---|---|
 | `action:choose-value` | an answer that is a number, an ordinal list, a word or yes/no |
 | `action:payment-*` | payment sub-forms not driven (`activate`, `spend-from`, `spend-for`, `assist`, `special`, `splice`, `spend-choice`) |
 | `action:producing` | the colour a mana ability makes |
 | `action:assign-form` | an `assign` form other than `combat_damage from $src = [...]` |
 | `action:choosing-choice` | a numbered choice inside a cast |
 | `state:priority` | players who already passed |
-| `action:creating` | an alias for an object an activation creates |
 | `lang:definitions` | local card definitions |
 | `state:card` | face, phasing, commander, a numbered `controlled_since` |
 | `action:choosing-exile` | an exile cost chosen in a cast |
 | `action:cancel` | backing out of a decision |
 | `state:player` | counters, tallies, outside-game cards, companions |
-| `action:cast-as` | a second alias for the spell |
 | `action:face` | casting or playing a back face |
 | `action:attack-band` | a band |
 | `action:begin_cast` | a cast begun and finished in steps |
