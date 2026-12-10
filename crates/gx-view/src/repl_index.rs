@@ -181,6 +181,10 @@ pub mod routine {
     /// use, the shield's controller gains life equal to the amount it prevented
     /// (`arg` unused). gx-core `replace::rider` stages the gain.
     pub const SHIELD_GAIN: u8 = 14;
+    /// Umbra armor (CR 702.89a, 614.1a): replace destruction (`ZoneMove` cause
+    /// `Destroy`) of the enchanted permanent with `ClearDamage` on it and
+    /// `ZoneMove` (`Cause::Destroy`) on the source Aura (`arg` unused).
+    pub const UMBRA_ARMOR: u8 = 15;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 

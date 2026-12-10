@@ -54,6 +54,8 @@ pub mod flags {
 pub mod qual {
     /// No qualifier: every event of the bucket.
     pub const ANY: u8 = 0;
+    /// "Would be destroyed" (CR 701.8): cause `Destroy`, any zones.
+    pub const DESTROYED: u8 = 1;
     /// `SeatLeaves` with cause `LOSE` only: "can't lose the game" does not
     /// stop a concession (CR 104.3a, 104.3b).
     pub const LOST: u8 = 4;
@@ -134,6 +136,9 @@ pub mod routine {
     /// A [`SHIELD`] whose prevention carries the rider "you gain life equal to
     /// the damage prevented this way" (CR 615.5).
     pub const SHIELD_GAIN: u8 = 14;
+    /// Umbra armor (CR 702.89a, 614.1a): remove all damage from the enchanted
+    /// permanent and destroy the source Aura instead.
+    pub const UMBRA_ARMOR: u8 = 15;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -450,6 +455,23 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
             affected: filter::YOU,
             source: filter::ANY,
         },
+        // CR 702.89a, 614.1a: if enchanted permanent would be destroyed,
+        // instead remove all damage marked on it and destroy this Aura.
+        Repl::UmbraArmor => {
+            if crate::toggle::on("umbra-armor-dropped") {
+                return Ok(());
+            }
+            ReplDef {
+                kind: kind::ZONE_MOVE,
+                zq: DIE,
+                qualifier: qual::DESTROYED,
+                class: class::OTHER,
+                flags: 0,
+                routine: routine::code(routine::UMBRA_ARMOR, 0),
+                affected: filter::HOST,
+                source: filter::ANY,
+            }
+        }
     };
     out.push(def);
     Ok(())

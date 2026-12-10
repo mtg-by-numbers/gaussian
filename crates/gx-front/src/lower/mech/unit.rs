@@ -5,7 +5,7 @@
 
 use super::super::{Refusal, null};
 use crate::json::Value;
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, Repl};
 use gx_ir::casting::Casting;
 use gx_ir::keyword::Keyword;
 
@@ -33,4 +33,17 @@ pub(super) fn unit_casting(
         return Err(refused());
     }
     Ok(Ability::Casting(Box::new(c)))
+}
+
+/// A parameterless `Ability::Mechanic` that lowers to a [`Repl`] variant when
+/// cost, filter and amount are all null.
+pub(super) fn unit_repl(
+    x: &Value,
+    r: Repl,
+    refused: &dyn Fn() -> Refusal,
+) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
+        return Err(refused());
+    }
+    Ok(Ability::Replacement(r))
 }
