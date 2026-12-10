@@ -13,7 +13,7 @@
 //! does. Every table here is a fixed array: a planned window allocates nothing.
 
 use gx_core::control::activate::proved_yield;
-use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS};
+use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS, MAX_WORDS};
 use gx_core::control::{Ctx, Env};
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
@@ -21,6 +21,7 @@ use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
 
 use super::CanonSession;
+use super::yield_::LinearYield;
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
 
@@ -31,8 +32,22 @@ const MAX_MULTI: usize = 8;
 /// Most combinations of the multi sources' abilities one window may try.
 const MAX_COMBOS: u32 = 256;
 
-/// One ability's proved yield: `(ability index, mana key, amount)`.
-type Alt = (u8, u16, u8);
+/// One ability's proved yield: ability index and up to [`MAX_WORDS`] admitted
+/// mana words.
+#[derive(Clone, Copy)]
+struct Alt {
+    abil: u8,
+    words: [u32; MAX_WORDS],
+    len: u8,
+}
+
+impl Alt {
+    const EMPTY: Self = Self {
+        abil: 0,
+        words: [0; MAX_WORDS],
+        len: 0,
+    };
+}
 
 /// The proved yields of one source's offered abilities, kept sorted by ability
 /// index.
@@ -40,7 +55,7 @@ type Alt = (u8, u16, u8);
 pub(super) struct SlotYield {
     alts: [Alt; MAX_ALTS],
     n: usize,
-    /// Every noted ability proved one yield, and they fit.
+    /// Every noted ability proved a yield, and they fit.
     all: bool,
     /// Some noted ability proved two units or more.
     big: bool,
@@ -49,7 +64,7 @@ pub(super) struct SlotYield {
 impl SlotYield {
     pub(super) const fn new() -> Self {
         Self {
-            alts: [(0, 0, 0); MAX_ALTS],
+            alts: [Alt::EMPTY; MAX_ALTS],
             n: 0,
             all: true,
             big: false,
@@ -57,8 +72,8 @@ impl SlotYield {
     }
 
     /// Notes ability `abil` with its proved yield (`None`: it proves none).
-    pub(super) fn note(&mut self, abil: u8, y: Option<(u16, u8)>) {
-        let Some((key, amt)) = y else {
+    pub(super) fn note(&mut self, abil: u8, y: Option<LinearYield>) {
+        let Some(ly) = y else {
             self.all = false;
             return;
         };
@@ -66,13 +81,17 @@ impl SlotYield {
             self.all = false;
             return;
         }
-        self.big |= amt >= 2;
+        self.big |= ly.total >= 2;
         let mut i = self.n;
-        while i > 0 && self.alts[i - 1].0 > abil {
+        while i > 0 && self.alts[i - 1].abil > abil {
             self.alts[i] = self.alts[i - 1];
             i -= 1;
         }
-        self.alts[i] = (abil, key, amt);
+        self.alts[i] = Alt {
+            abil,
+            words: ly.words,
+            len: ly.len,
+        };
         self.n += 1;
     }
 
@@ -241,8 +260,13 @@ impl<P: Program> CanonSession<'_, P> {
         let obj_ref = self.refs.ref_of(self.g, slot)?;
         let (_, _, creature) = self.slot_ability_face(slot)?;
         let mut cands = [PlanCand::EMPTY; MAX_ALTS];
-        for (c, &(abil, key, amt)) in cands.iter_mut().zip(&y.alts[..y.n]) {
-            *c = PlanCand::fixed(u32::from(obj_ref), creature, &[unit::word(key, amt)], abil)?;
+        for (c, alt) in cands.iter_mut().zip(&y.alts[..y.n]) {
+            *c = PlanCand::fixed(
+                u32::from(obj_ref),
+                creature,
+                &alt.words[..usize::from(alt.len)],
+                alt.abil,
+            )?;
         }
         *out.get_mut(*n)? = cands[0];
         if y.n > 1 {

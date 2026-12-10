@@ -9,21 +9,21 @@
 //! `CanonSession` (zero heap allocations).
 //!
 //! A source is a candidate when its ability costs only `{T}` and either its
-//! effect is constant `ADD_MANA` ops (the engine's mechanical test) or it
+//! effect is unbranched `ADD_MANA` ops (constant, chosen-colour, or
+//! board-counted, with or without riders; `canon_mana_yield.rs`) or it
 //! guarantees one unit of one type through a single forward `if / else`, the
 //! shape `gx-compile::routine::flow` emits for a conditional amount (CR 605.3a).
 //! A source whose offered abilities each prove one yield on this board and one
 //! proves two units or more is read at the proved amounts (`canon_mana_multi.rs`,
 //! CR 605.3a); any other branched source counts the unit both arms guarantee
-//! (`branch_unit_of`). A source whose ability also
-//! sacrifices itself is a candidate only in a second pass, tried when the first
+//! (`branch_unit_of`). A source whose ability sacrifices itself (with or without
+//! `{T}`) is a candidate only in a second pass, tried when the first
 //! finds no set (CR 605.1a, 601.2g).
 
 use std::mem::offset_of;
 
 use gx_compile::layout::types;
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS};
-use gx_core::control::cast::autopay::pure_ops_admit;
 use gx_core::control::{Decision, FrameKind, Outcome, StepError, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::trace::ExceptionClass;
@@ -39,7 +39,8 @@ use gx_view::derive::Buffer;
 
 use super::CanonSession;
 use costed::{Payers, take_payers};
-use multi::{Multi, SlotYield, best_over, fixed_cand_of};
+use multi::{Multi, SlotYield, best_over};
+use yield_::LinearYield;
 
 /// The identity of one priority decision: its seat, the hash of its canonical
 /// options and the store's projection hash at the pose. A rolled-back answer
@@ -98,25 +99,6 @@ pub(super) fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
     }
 }
 
-/// Returns the mana key of `ab` when it adds exactly one unit of one valid type,
-/// or the unit both arms of a single forward branch guarantee (CR 605.3a).
-fn one_unit_of(ab: &Ability<'_>) -> Option<u16> {
-    let mut out = None;
-    for &op in ab.effect.ops {
-        if is_flow(op) {
-            return branch_unit_only(ab);
-        }
-        if let Some(w) = yield_of(op, ab.effect.consts) {
-            let k = unit::key_of(w);
-            if out.is_some() || ((w >> 16) & 0xff) != 1 || usize::from(unit::ty(k)) >= unit::TYPES {
-                return None;
-            }
-            out = Some(k);
-        }
-    }
-    out
-}
-
 /// Whether the plan can read `ab` as one unit of one type through a branch (CR
 /// 605.3a). A mana ability has no target (CR 605.1a), so a targeted one is left
 /// out rather than planned as a step the window cannot answer.
@@ -129,11 +111,12 @@ fn branch_unit_only(ab: &Ability<'_>) -> Option<u16> {
 
 /// Whether the ability costs nothing but `{T}`: the engine's rule 1 reads a
 /// mana ability this way. A source with a mana, life or other sacrifice part is
-/// never part of the plan; one that also sacrifices itself (CR 605.1a, 701.21a)
-/// is, but only when `sacrifice` is set, the plan's second pass (CR 601.2g).
+/// not part of this pass; one that sacrifices itself (with or without `{T}`;
+/// CR 605.1a, 701.21a) is, only when `sacrifice` is set (the second pass, CR
+/// 601.2g).
 fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
     ab.mana
-        && ab.tap
+        && (ab.tap || (sacrifice && ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)))
         && ab.cost == [0; 8]
         && ab.costs.iter().all(|l| {
             l.kind == leg::REQUIRES_CONTROL || (sacrifice && l.kind == leg::SACRIFICE_SELF)
@@ -141,7 +124,7 @@ fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
 }
 
 /// Whether `op` is control flow: a jump, or a loop (which may run zero times).
-fn is_flow(op: Op) -> bool {
+pub(super) fn is_flow(op: Op) -> bool {
     op.is(Opcode::Jump)
         || op.is(Opcode::JumpIf)
         || op.is(Opcode::JumpIfNot)
@@ -320,14 +303,13 @@ impl SlotMech {
         }
     }
 
-    /// `chosen` is the unit a chosen-colour ability adds (`canon_mana_chosen.rs`).
-    fn note(&mut self, ab_idx: u8, ab: &Ability<'_>, chosen: Option<u16>) {
+    fn note(&mut self, ab_idx: u8, unit_key: Option<u16>) {
         if self.first.is_some() {
             self.multi = true;
         } else {
             self.first = Some(ab_idx);
         }
-        match one_unit_of(ab).or(chosen) {
+        match unit_key {
             Some(k) if self.units && self.rest.is_none_or(|r| r == k & 0xf0ff) => {
                 self.rest = Some(k & 0xf0ff);
                 let t = unit::ty(k);
@@ -443,9 +425,9 @@ impl<P: Program> CanonSession<'_, P> {
         n: &mut usize,
         multi: &mut Multi,
     ) -> Option<()> {
-        let Some(first) = m.first else {
+        if m.first.is_none() {
             return Some(());
-        };
+        }
         // A source whose abilities each prove one yield but differ in
         // restriction class has no one `rest` for a flex candidate: read each
         // ability as an alternative, as a multi source does (CR 106.6, 605.3a).
@@ -453,7 +435,7 @@ impl<P: Program> CanonSession<'_, P> {
             return self.push_proved(m.slot, y, out, n, multi);
         }
         let obj_ref = self.refs.ref_of(self.g, m.slot)?;
-        let (card, face, creature) = self.slot_ability_face(m.slot)?;
+        let (_, _, creature) = self.slot_ability_face(m.slot)?;
         let cand = if m.units && m.mask.count_ones() >= 2 {
             PlanCand::flex(
                 u32::from(obj_ref),
@@ -477,9 +459,10 @@ impl<P: Program> CanonSession<'_, P> {
                 &[unit::word(key, 1)],
                 *m.abil.get(t)?,
             )?
+        } else if y.all_proved() {
+            return self.push_proved(m.slot, y, out, n, multi);
         } else {
-            let ab = self.book.ability(card, face, first)?;
-            fixed_cand_of(u32::from(obj_ref), creature, &ab, first)?
+            return None;
         };
         *out.get_mut(*n)? = cand;
         *n += 1;
@@ -510,27 +493,42 @@ impl<P: Program> CanonSession<'_, P> {
                 continue;
             };
             // A source the plan cannot read is not a candidate: it costs more
-            // than `{T}`, or its effect neither is constant `ADD_MANA`, nor
-            // guarantees one unit of one type, nor adds one unit of the colour
-            // it chose (CR 605.1a, 605.3a, 607.2).
-            let chosen = self.chosen_unit(slot, &ab, sacrifice);
-            if chosen.is_none()
-                && (!tap_only(&ab, sacrifice)
-                    || (pure_ops_admit(&ab, admit) == 0 && branch_unit_only(&ab).is_none()))
-            {
+            // than `{T}` (or self-sacrifice in the second pass), or its effect
+            // neither yields admitted unbranched mana nor guarantees one unit
+            // of one type through a branch (CR 605.1a, 605.3a, 607.2).
+            let (unit_key, y) = if let Some(k) = self.chosen_unit(slot, &ab, sacrifice) {
+                if !gx_core::mana::admits(admit, k) {
+                    continue;
+                }
+                (Some(k), Some(LinearYield::single(k, 1)))
+            } else if !tap_only(&ab, sacrifice) || !ab.effect.targets.is_empty() {
                 continue;
-            }
-            let y = self.proved(seat, slot, &ab);
+            } else if !ab.effect.ops.iter().any(|&op| is_flow(op)) {
+                let Some(ly) = self.linear_yield(seat, slot, &ab, admit) else {
+                    continue;
+                };
+                (ly.single_unit(), Some(ly))
+            } else {
+                let Some(k) = branch_unit_only(&ab).filter(|&k| gx_core::mana::admits(admit, k))
+                else {
+                    continue;
+                };
+                let y = self
+                    .proved(seat, slot, &ab)
+                    .filter(|&(pk, _)| gx_core::mana::admits(admit, pk))
+                    .map(|(pk, amt)| LinearYield::single(pk, amt));
+                (Some(k), y)
+            };
             if let Some(cm) = cur.as_mut() {
                 if cm.slot == slot {
-                    cm.note(ability, &ab, chosen);
+                    cm.note(ability, unit_key);
                     cy.note(ability, y);
                     continue;
                 }
                 self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
             }
             let mut next = SlotMech::new(slot);
-            next.note(ability, &ab, chosen);
+            next.note(ability, unit_key);
             cur = Some(next);
             cy = SlotYield::new();
             cy.note(ability, y);
@@ -698,6 +696,9 @@ mod costed;
 
 #[path = "canon_mana_admit.rs"]
 mod admitted;
+
+#[path = "canon_mana_yield.rs"]
+mod yield_;
 
 #[cfg(test)]
 #[path = "canon_mana_tests.rs"]
