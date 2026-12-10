@@ -162,8 +162,8 @@ gx_tests(
         "//:rule_docs",
         "//:cr_ids",
     ],
-    card_data = ["adventures_mutants", "chosen_pay_mutant", "coloured_mana_mutants", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "resolving_targets_mutant", "vizier", "vizier_drive", "vizier_pick_lists", "vizier_producing", "vizier_rng"],
-    census_data = ["adventures_mutants", "chosen_pay_mutant", "coloured_mana_mutants", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "resolving_targets_mutant", "vizier", "vizier_drive", "vizier_pick_lists", "vizier_producing", "vizier_rng"],
+    card_data = ["adventures_mutants", "chosen_pay_mutant", "coloured_mana_mutants", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "resolving_targets_mutant", "vizier", "vizier_drive", "vizier_observe", "vizier_pick_lists", "vizier_producing", "vizier_rng"],
+    census_data = ["adventures_mutants", "chosen_pay_mutant", "coloured_mana_mutants", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "resolving_targets_mutant", "vizier", "vizier_drive", "vizier_observe", "vizier_pick_lists", "vizier_producing", "vizier_rng"],
     oracle = ORACLE,
     data = {
         "adventures_mutants": LEDGER_DATA,

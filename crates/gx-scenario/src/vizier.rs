@@ -185,6 +185,8 @@ struct Driver<'a> {
     conceded: Vec<bool>,
     /// The players the last declared attack went at.
     defending: Vec<usize>,
+    /// Whether blockers have been declared in the current combat.
+    blockers_declared: bool,
 }
 
 impl<'a> Driver<'a> {
@@ -220,6 +222,7 @@ impl<'a> Driver<'a> {
             attacks: vec![0; n],
             conceded: vec![false; n],
             defending: Vec::new(),
+            blockers_declared: false,
         })
     }
 

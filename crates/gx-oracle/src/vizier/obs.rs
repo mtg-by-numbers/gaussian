@@ -36,6 +36,21 @@ pub struct Object {
     pub defense: Option<i64>,
 }
 
+/// One mana-unit entry in a player's mana pool.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ManaUnit {
+    /// `white`, `blue`, `black`, `red`, `green` or `colorless`.
+    pub kind: &'static str,
+    pub amount: u32,
+    pub snow: bool,
+    pub restrictions: Vec<String>,
+    pub riders: Vec<String>,
+    /// `step`, `phase`, `turn` or `never`.
+    pub expires: &'static str,
+    /// Without the `$`, when known.
+    pub source: Option<String>,
+}
+
 /// One player.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Player {
@@ -47,6 +62,7 @@ pub struct Player {
     pub spells_cast: u32,
     pub attacks_declared: u32,
     pub counters: Vec<(String, u32)>,
+    pub mana: Vec<ManaUnit>,
     /// Library top last (bottom to top), then hand and graveyard, by alias.
     pub library: Vec<String>,
     pub hand: Vec<String>,
@@ -133,40 +149,7 @@ impl Obs {
         f("topology.turn_order", self.labels_of(&all));
         f("topology.teams", "[]".into());
         for (i, p) in self.players.iter().enumerate() {
-            let l = self.label(i);
-            f(&format!("{l}.life"), p.life.to_string());
-            f(&format!("{l}.participation"), p.participation.into());
-            f(&format!("{l}.decision_authority"), l.clone());
-            f(&format!("{l}.outside_game"), "[]".into());
-            f(&format!("{l}.lands_played"), p.lands_played.to_string());
-            f(&format!("{l}.cards_drawn"), p.cards_drawn.to_string());
-            f(&format!("{l}.spells_cast"), p.spells_cast.to_string());
-            f(
-                &format!("{l}.attacks_declared"),
-                p.attacks_declared.to_string(),
-            );
-            for (k, n) in &p.counters {
-                f(&format!("{l}.counter[{}]", quote(k)), n.to_string());
-            }
-            for (z, v, order, vis, epoch) in [
-                (
-                    "library",
-                    &p.library,
-                    "bottom_to_top",
-                    "hidden",
-                    p.library_epoch,
-                ),
-                ("hand", &p.hand, "unordered", "owner_only", 0),
-                ("graveyard", &p.graveyard, "unordered", "public", 0),
-            ] {
-                f(&format!("{l}.{z}.order"), order.into());
-                f(&format!("{l}.{z}.visibility"), vis.into());
-                f(
-                    &format!("{l}.{z}.objects"),
-                    Self::aliases(v, z == "library"),
-                );
-                f(&format!("{l}.{z}.identity_epoch"), epoch.to_string());
-            }
+            self.player(i, p, &mut f);
         }
         let empty = Vec::new();
         for (z, v, order) in [
@@ -218,6 +201,61 @@ impl Obs {
             f(&format!("action[{i}].result"), (*r).into());
         }
         o
+    }
+
+    fn player(&self, i: usize, p: &Player, f: &mut impl FnMut(&str, String)) {
+        let l = self.label(i);
+        f(&format!("{l}.life"), p.life.to_string());
+        f(&format!("{l}.participation"), p.participation.into());
+        f(&format!("{l}.decision_authority"), l.clone());
+        f(&format!("{l}.outside_game"), "[]".into());
+        f(&format!("{l}.lands_played"), p.lands_played.to_string());
+        f(&format!("{l}.cards_drawn"), p.cards_drawn.to_string());
+        f(&format!("{l}.spells_cast"), p.spells_cast.to_string());
+        f(
+            &format!("{l}.attacks_declared"),
+            p.attacks_declared.to_string(),
+        );
+        for (k, n) in &p.counters {
+            f(&format!("{l}.counter[{}]", quote(k)), n.to_string());
+        }
+        for (j, m) in p.mana.iter().enumerate() {
+            let pfx = format!("{l}.mana[{j}]");
+            f(&format!("{pfx}.kind"), m.kind.into());
+            f(&format!("{pfx}.amount"), m.amount.to_string());
+            f(&format!("{pfx}.snow"), m.snow.to_string());
+            f(
+                &format!("{pfx}.restrictions"),
+                list(sorted(m.restrictions.iter().map(|s| quote(s)).collect())),
+            );
+            f(
+                &format!("{pfx}.riders"),
+                list(sorted(m.riders.iter().map(|s| quote(s)).collect())),
+            );
+            f(&format!("{pfx}.expires"), m.expires.into());
+            if let Some(src) = &m.source {
+                f(&format!("{pfx}.source"), format!("${src}"));
+            }
+        }
+        for (z, v, order, vis, epoch) in [
+            (
+                "library",
+                &p.library,
+                "bottom_to_top",
+                "hidden",
+                p.library_epoch,
+            ),
+            ("hand", &p.hand, "unordered", "owner_only", 0),
+            ("graveyard", &p.graveyard, "unordered", "public", 0),
+        ] {
+            f(&format!("{l}.{z}.order"), order.into());
+            f(&format!("{l}.{z}.visibility"), vis.into());
+            f(
+                &format!("{l}.{z}.objects"),
+                Self::aliases(v, z == "library"),
+            );
+            f(&format!("{l}.{z}.identity_epoch"), epoch.to_string());
+        }
     }
 
     fn object(&self, ob: &Object, f: &mut impl FnMut(&str, String)) {

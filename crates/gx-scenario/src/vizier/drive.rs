@@ -367,6 +367,7 @@ impl Driver<'_> {
         at: &Target,
         hold: bool,
     ) -> Result<(), Refusal> {
+        self.blockers_declared = false;
         if self.pass_until(by, "attackers")? {
             let at_arg = self.target(at)?;
             for x in attackers {
@@ -393,8 +394,11 @@ impl Driver<'_> {
                 self.apply(by, Verb::Block, args)?;
             }
             self.done(by, "blockers", Verb::Block)?;
+            self.blockers_declared = true;
         } else if !pairs.is_empty() {
             return Err(Refusal::illegal("no blockers declaration for that player"));
+        } else {
+            self.blockers_declared = true;
         }
         Ok(())
     }
@@ -503,7 +507,8 @@ impl Driver<'_> {
             let in_combat = (step_index("begin-combat")..=end).contains(&at);
             match r.decision {
                 Some((p, "blockers")) => {
-                    self.apply(usize::from(p), Verb::Block, vec![Arg::Word("done".into())])?
+                    self.apply(usize::from(p), Verb::Block, vec![Arg::Word("done".into())])?;
+                    self.blockers_declared = true;
                 }
                 Some((p, "priority")) if in_combat => {
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?

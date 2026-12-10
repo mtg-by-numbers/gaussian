@@ -3,7 +3,7 @@
 
 gx_alloc::install!();
 
-use gx_oracle::vizier::obs::{Object, Obs, Player};
+use gx_oracle::vizier::obs::{ManaUnit, Object, Obs, Player};
 
 fn tiny() -> Obs {
     Obs {
@@ -84,4 +84,53 @@ fn object_name_prints_when_present_and_quotes_json() {
         text.contains("$y.name = \"Name \\\"A\\\" \\\\ B\";\n"),
         "{text}"
     );
+}
+
+#[test]
+fn player_mana_units_and_combat_stage_render_when_present() {
+    let mut obs = tiny();
+    obs.stage = Some("attackers_declared");
+    obs.players[0].mana = vec![
+        ManaUnit {
+            kind: "red",
+            amount: 2,
+            snow: false,
+            restrictions: Vec::new(),
+            riders: Vec::new(),
+            expires: "step",
+            source: None,
+        },
+        ManaUnit {
+            kind: "colorless",
+            amount: 1,
+            snow: true,
+            restrictions: vec!["spell:b".into(), "spell:a".into()],
+            riders: vec!["rider:z".into(), "rider:a".into()],
+            expires: "never",
+            source: Some("y".into()),
+        },
+    ];
+    let text = obs.render();
+    for line in [
+        "A.mana[0].kind = red",
+        "A.mana[0].amount = 2",
+        "A.mana[0].snow = false",
+        "A.mana[0].restrictions = []",
+        "A.mana[0].riders = []",
+        "A.mana[0].expires = step",
+        "A.mana[1].kind = colorless",
+        "A.mana[1].amount = 1",
+        "A.mana[1].snow = true",
+        "A.mana[1].restrictions = [\"spell:a\", \"spell:b\"]",
+        "A.mana[1].riders = [\"rider:a\", \"rider:z\"]",
+        "A.mana[1].expires = never",
+        "A.mana[1].source = $y",
+        "combat.stage = attackers_declared",
+    ] {
+        assert!(
+            text.contains(&format!("{line};\n")),
+            "{line} missing from\n{text}"
+        );
+    }
+    assert!(!text.contains("A.mana[0].source"));
 }
