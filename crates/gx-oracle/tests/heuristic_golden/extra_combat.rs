@@ -4,8 +4,8 @@ use gx_oracle::canon::{
     PermFacts, act, dealt_ref, kind, owner_flag, pack, seat_ref, step, view_kw, view_status,
 };
 
-use crate::cases::{HeuristicCase, case, sorted};
-use crate::view::{OwnedView, base_view, bf_row, cre_perm, pick, std_seat};
+use super::cases::{HeuristicCase, case, sorted};
+use super::view::{OwnedView, base_view, bf_row, cre_perm, pick, std_seat};
 
 const SEED: u64 = 0x2a;
 

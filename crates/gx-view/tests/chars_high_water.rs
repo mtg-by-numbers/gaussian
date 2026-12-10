@@ -220,6 +220,7 @@ fn assert_eq_rebuild(g: &St, d: &Dv, w: &mut Scratch, label: &str) {
 /// `mark - 1` at 1, 33 and other word boundaries and fail here.
 #[test]
 fn high_water_matches_full_rebuild_at_boundary_marks() {
+    gx_alloc::alone!();
     #[cfg(debug_assertions)]
     let _g = PROBE_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut w = Box::new(Scratch::ZERO);
@@ -286,6 +287,7 @@ fn high_water_matches_full_rebuild_at_boundary_marks() {
 /// `counter_pt`) is `<= high().div_ceil(32)` (2, not `S/32 = 20`).
 #[test]
 fn words_visited_bounded_by_high_water_mark_40() {
+    gx_alloc::alone!();
     #[cfg(debug_assertions)]
     let _g = PROBE_LOCK.write().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);
@@ -340,6 +342,7 @@ fn words_visited_bounded_by_high_water_mark_40() {
 /// `S/32` stride when `high().div_ceil(32) < S/32`.
 #[test]
 fn locked_and_fixed_sets_keep_full_stride_below_high_water() {
+    gx_alloc::alone!();
     #[cfg(debug_assertions)]
     let _g = PROBE_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);

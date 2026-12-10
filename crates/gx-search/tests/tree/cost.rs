@@ -18,6 +18,7 @@ use super::roots;
 
 #[test]
 fn a_first_run_allocates_only_the_signed_slabs_and_a_second_nothing() {
+    gx_alloc::alone!();
     let _g = super::GATE.write().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
@@ -72,6 +73,7 @@ fn a_first_run_allocates_only_the_signed_slabs_and_a_second_nothing() {
 
 #[test]
 fn a_hundred_simulations_of_every_root_fit_the_budget_shard_d() {
+    gx_alloc::alone!();
     let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;

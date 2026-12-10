@@ -38,7 +38,7 @@ gx_census(
     oracle = ORACLE,
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl); the game tests play the
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl); the game tests play the
 # four decks of `tests/fixtures/game_decks.tsv` (real cards with a real curve,
 # so a game ends in tens of turns), and the seed test reads its golden file.
 # `tests/fixtures/policy_decks.tsv` is the policy comparison's own four decks;
@@ -46,6 +46,9 @@ gx_census(
 # and the islands to cast it).
 gx_tests(
     lib = ":gx_policy",
+    # Files per bundled test binary (tools/build/tests.bzl): this crate's tests are slow, so its
+    # bundles are small enough to stay well under the slow-test limit.
+    bundle_size = 6,
     card_data = [
         "fixed",
         "game",

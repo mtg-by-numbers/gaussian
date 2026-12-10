@@ -1,5 +1,5 @@
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/build:tests.bzl", "gx_tests")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 load("//tools/gen:gen.bzl", "gx_sources")
 
 # IR_SOURCES from a scan of src/ (tools/gen/sources.py); never committed.
@@ -20,7 +20,7 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-rust_test(
+gx_unit_test(
     name = "unit",
     crate = ":gx_ir",
 )

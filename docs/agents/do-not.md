@@ -17,7 +17,7 @@ The mistakes that keep coming back, each with the evidence that it happened and 
 
 ## Measuring
 
-8. **Do not write mutants that only stub decks reach.** A mutant that no real card can reach proves nothing about the cards. #1706 made an empty sweep read as unknown instead of "no survivors", and #2215 added the registry check and release scan. Judge a mutant against real cards (`gx-scenario --test real`).
+8. **Do not write mutants that only stub decks reach.** A mutant that no real card can reach proves nothing about the cards. #1706 made an empty sweep read as unknown instead of "no survivors", and #2215 added the registry check and release scan. Judge a mutant against real cards (`gx-scenario --test tests real::`).
 9. **Do not use a fat-LTO release build when you only need a binary that runs.** The build costs minutes and the number you want is a pass or fail. Use a fast profile for anything not published, and `--release` only for measured numbers (the lesson of the 2026-12-06 build-time audit).
 
 ## Hosts and scratch
@@ -28,3 +28,7 @@ The mistakes that keep coming back, each with the evidence that it happened and 
 ## Experiments
 
 12. **Do not keep an experiment half-supported.** The batch merge queue was declined on 2026-12-04 and still has configuration, a runbook, a lab, scripts and gate steps, and three pages that disagree on how a pull request lands. Give an experiment one home and an end date, and remove it on that date.
+
+## Building tests
+
+13. **Do not add a test binary of its own.** Until 2026-12-10 every `tests/*.rs` was its own binary, which linked its crate and every dependency again: 1,421 Bazel and 1,367 Cargo test binaries, 253 of them 11 to 17 MB in gx-core alone. A new integration test is a file in `tests/` with its line in the crate's `tests/main.rs`; a probe that needs a crate root of its own (its included files name `crate::` items) is an example, not a test. A test that reads a process-wide count starts with `gx_alloc::alone!();` (its own child process), since the files now share one. `tools/static/test_binaries.py` refuses the rest.

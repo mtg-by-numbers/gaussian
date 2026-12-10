@@ -133,6 +133,7 @@ fn honest(_: u32, e: Event) -> Event {
 
 #[test]
 fn move_encoding_round_trips() {
+    gx_alloc::alone!();
     for pos in [Pos::Top, Pos::Bottom, Pos::FromTop(1), Pos::FromTop(300)] {
         assert_eq!(zone::unpack_dest(zone::pack_dest(17, pos)), (17, pos));
     }
@@ -142,6 +143,7 @@ fn move_encoding_round_trips() {
 /// Record N events, replay them on a copy of the start: same hash, same store.
 #[test]
 fn replay_gives_the_same_hash_and_store() {
+    gx_alloc::alone!();
     let _s = serial();
     // Several 122 KB stores by value: run on a thread with a larger stack.
     std::thread::Builder::new()
@@ -186,6 +188,7 @@ fn replay_gives_the_same_hash_and_store_body() {
 /// `Draw` row's unused `b`).
 #[test]
 fn a_changed_row_changes_the_hash() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut live = start();
     let rec = record(&mut live, honest);
@@ -209,6 +212,7 @@ fn a_changed_row_changes_the_hash() {
 /// A logged coin that the tape disagrees with stops the replay at that event.
 #[test]
 fn chance_must_match_the_tape() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut live = start();
     let rec = record(&mut live, |k, e| if k == 1 { e.with_b(e.b ^ 1) } else { e });
@@ -221,6 +225,7 @@ fn chance_must_match_the_tape() {
 /// Random results left over, or missing, are divergences, never a seed fallback.
 #[test]
 fn tape_must_be_used_exactly() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut live = start();
     let mut rec = record(&mut live, honest);
@@ -247,6 +252,7 @@ fn tape_must_be_used_exactly() {
 /// A stale object reference and a kind replay does not fold yet both stop it.
 #[test]
 fn stale_reference_and_unsupported_kind() {
+    gx_alloc::alone!();
     let _s = serial();
     let st = start();
     let obj = st.obj(0).unwrap();
@@ -278,6 +284,7 @@ fn stale_reference_and_unsupported_kind() {
 /// 278 KB of values, so it runs on a thread with a larger stack.
 #[test]
 fn eight_seats() {
+    gx_alloc::alone!();
     let _s = serial();
     std::thread::Builder::new()
         .stack_size(64 << 20)
@@ -310,6 +317,7 @@ fn eight_seats_body() {
 /// draw tally; a `Draw` for no seat is a bad row, never a panic (F4, F5).
 #[test]
 fn replay_goes_through_emit() {
+    gx_alloc::alone!();
     let _s = serial();
     // Several 122 KB stores by value: run on a thread with a larger stack.
     std::thread::Builder::new()
@@ -373,6 +381,7 @@ fn replay_goes_through_emit_body() {
 /// start refuses it (it needs the export ring or a blob checkpoint, 14).
 #[test]
 fn a_wrapped_log_does_not_replay_from_the_start() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut rec = Record::new(n4::Store::EMPTY);
     for _ in 0..gx_log::log::RING_ROWS + 3 {

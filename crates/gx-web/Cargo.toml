@@ -6,6 +6,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+# Every tests/*.rs is a module of one binary, tests/main.rs (tools/static/test_binaries.py).
+autotests = false
 
 [[bin]]
 name = "gx-web"
@@ -27,3 +29,7 @@ gx-core = { path = "../gx-core" }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"

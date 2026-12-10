@@ -18,6 +18,7 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `no_alloc.sh` | hard | `alloc` or `std` in any core crate's `src/`, not only `lib.rs` |
 | `typebits.py` | hard | a card-type bit constant copied by hand instead of imported from `gx_compile::layout::types` |
 | `review_cites.py` | hard | a comment or doc that cites a review document that is not in the tree (#573); a one-sided KNOWN list holds the sites an open slice still removes |
+| `test_binaries.py` | hard | a `rust_test` in a BUILD or `.bzl` file other than `tools/build/tests.bzl`; a crate whose Cargo tests are not one binary (`autotests = false`, one `[[test]]` at `tests/main.rs`, whose `files!` list names every `tests/*.rs` in order); a `[[bench]]` |
 | `bazel_test_data.py` | hard | a test source, or a data file it reads, that its Bazel target cannot see |
 | [`../build/tests/census_data_test.py`](../build/tests/census_data_test.py) | hard | a test that reads the shared lowered table and is not named in its crate's `gx_tests(census_data = [...])` |
 | `version_literals.py` | hard (as `test_version_literals.py`, run by the `pytests` step) | a test that restates a version literal: `assert_eq!(<path>::VERSION, "<name>/<n>")` or `assert_eq!(<expr>.version, "<name>/<n>")`, and in any crate a test that writes out the text of a non-test `const *VERSION*` or `const *PIN*` string (#2741, #3292) |

@@ -7,7 +7,7 @@
 //! lists):
 //!
 //! ```sh
-//! GX_ORACLE_REQUIRE=1 cargo test -p gx-bench --test m1_precons -- --ignored --nocapture 2>&1 | grep '^M1'
+//! GX_ORACLE_REQUIRE=1 cargo test -p gx-bench --test tests m1_precons:: -- --ignored --nocapture 2>&1 | grep '^M1'
 //! ```
 //!
 //! Prints counts and refusal kinds only; never prints a card name.

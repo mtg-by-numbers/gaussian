@@ -48,7 +48,7 @@ broken; an amber number means the check covers only part of the rule. The
 9. **Rules first, cited by id; a followed rule can fail.**
     Every CR id has one home; a rule follows only when a wrong engine fails its passing scenario.
 
-    Enforced by: `spike-check`; the corpus tests [`mutation_shard_0` to `mutation_shard_7`](../../crates/gx-scenario/corpus/corpus.rs) (each mutation's claims fail on its wrong engine, dealt into eight tests).
+    Enforced by: `spike-check`; the corpus tests [`mutation_shard_0` to `mutation_shard_7`](../../crates/gx-scenario/tests/corpus.rs) (each mutation's claims fail on its wrong engine, dealt into eight tests).
 
 10. **A seat sees only what it may know.**
     Hidden cards leave a seat's view and every line sent to it.

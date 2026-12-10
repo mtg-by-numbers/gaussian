@@ -7,8 +7,8 @@ use gx_oracle::canon::{
 };
 use gx_oracle::trace::parse_options_into;
 
-use crate::extra::push_extra_cases;
-use crate::view::{OwnedView, base_view, bf_row, cf, cre_perm, pick, std_seat};
+use super::extra::push_extra_cases;
+use super::view::{OwnedView, base_view, bf_row, cf, cre_perm, pick, std_seat};
 
 const SEED: u64 = 0x2a;
 

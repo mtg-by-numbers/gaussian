@@ -103,6 +103,7 @@ fn on_big_stack(f: fn()) {
 /// loss without allocating and replay returns the same hash as before.
 #[test]
 fn stage_overflow_under_mark_clears_on_restore() {
+    gx_alloc::alone!();
     let _s = serial();
     on_big_stack(stage_overflow_under_mark_clears_on_restore_body);
 }
@@ -151,6 +152,7 @@ fn stage_overflow_under_mark_clears_on_restore_body() {
 /// the probe also overflows).
 #[test]
 fn loss_before_mark_stays_lost_across_restore() {
+    gx_alloc::alone!();
     let _s = serial();
     on_big_stack(loss_before_mark_stays_lost_across_restore_body);
 }
@@ -185,6 +187,7 @@ fn loss_before_mark_stays_lost_across_restore_body() {
 /// clears on restore and replays identically to before the probe.
 #[test]
 fn chance_tape_overflow_under_mark_clears_on_restore() {
+    gx_alloc::alone!();
     let _s = serial();
     on_big_stack(chance_tape_overflow_under_mark_clears_on_restore_body);
 }
@@ -233,6 +236,7 @@ fn chance_tape_overflow_under_mark_clears_on_restore_body() {
 /// must not mark the record lost while the word buffer is only two-thirds full.
 #[test]
 fn empty_shuffles_fill_the_tape_before_the_stamps_run_out() {
+    gx_alloc::alone!();
     let _s = serial();
     on_big_stack(empty_shuffles_fill_the_tape_body);
 }

@@ -255,6 +255,7 @@ fn rebuilt_same(g: &St, d: &Dv, w: &mut Scratch) -> bool {
 /// Reverse timestamp order (older removal) gives the same result.
 #[test]
 fn older_lord_waits_for_newer_ability_removal_on_source() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -290,6 +291,7 @@ fn older_lord_waits_for_newer_ability_removal_on_source() {
 /// while another bear still flies, and `ABILITY_REACHED` stays clear.
 #[test]
 fn removal_on_bear_not_lord_does_not_suppress_lord() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -311,6 +313,7 @@ fn removal_on_bear_not_lord_does_not_suppress_lord() {
 /// `RemoveAll` removes all abilities from its source.
 #[test]
 fn a_started_static_keeps_applying_613_6() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -334,6 +337,7 @@ fn a_started_static_keeps_applying_613_6() {
 /// dependency loop and fall back to timestamp order in both timestamp orders.
 #[test]
 fn a_layer_six_removal_loop_falls_back_to_timestamp_order() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut w = Box::new(Scratch::ZERO);
 
@@ -368,6 +372,7 @@ fn a_layer_six_removal_loop_falls_back_to_timestamp_order() {
 /// silences Husher, so Captain no longer waits and grants flying to Bear.
 #[test]
 fn waits_are_reevaluated_after_each_application_613_8c() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -392,6 +397,7 @@ fn waits_are_reevaluated_after_each_application_613_8c() {
 /// trials; unattaching it clears `ABILITY_REACHED` and stays equal to rebuild.
 #[test]
 fn a_game_without_ability_reach_takes_the_plain_loop() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.write().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -438,6 +444,7 @@ fn a_game_without_ability_reach_takes_the_plain_loop() {
 /// `RemoveAll`, while a newer trample counter survives).
 #[test]
 fn keyword_counters_follow_timestamps_under_dependency_order() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -460,6 +467,7 @@ fn keyword_counters_follow_timestamps_under_dependency_order() {
 /// capacity stall (`DeriveError::Capacity(ViewId::Chars)`).
 #[test]
 fn more_than_thirty_two_layer_six_entries_returns_capacity_error() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);

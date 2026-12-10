@@ -75,6 +75,9 @@ def read_manifest(path):
 
 def find(rows, crate, test):
     hits = [r for r in rows if r[0] == crate and r[1] == test]
+    if not hits and test != "tests":
+        # A crate's tests/*.rs are modules of its one test binary, `tests` (tests/main.rs).
+        hits = [r for r in rows if r[0] == crate and r[1] == "tests"]
     if not hits:
         known = ", ".join(sorted({f"{r[0]} {r[1]}" for r in rows if r[0] == crate})) or "no such crate"
         raise Usage(f"no manifest entry for {crate} {test} ({known})")
@@ -153,16 +156,18 @@ def build(out=None, full=False, profile="fast"):
 
 # ---- flake ---------------------------------------------------------------------------
 
-def run_test(binary, cwd, log):
+def run_test(binary, cwd, log, args=()):
     env = dict(os.environ, CARGO_MANIFEST_DIR=cwd, RUST_BACKTRACE="1")
     with open(log, "w") as f:
-        p = subprocess.run([binary], cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT)
+        p = subprocess.run([binary, *args], cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT)
     return p.returncode
 
 
 def flake(crate, test, n=40, load=None, manifest=None):
     mf = manifest or ensure_manifest()
-    _, _, binary, _ = find(read_manifest(mf), crate, test)
+    _, target, binary, _ = find(read_manifest(mf), crate, test)
+    # The file's module of the crate's one binary, or the whole of a binary of its own.
+    args = [f"{test}::"] if target != test else []
     cwd = os.path.join(ROOT, "crates", crate)
     cwd = cwd if os.path.isdir(cwd) else ROOT
     load = load or max(1, (os.cpu_count() or 2) // 2)
@@ -176,7 +181,7 @@ def flake(crate, test, n=40, load=None, manifest=None):
             while started < n and len(live) < load and time.time() < deadline:
                 started += 1
                 log = os.path.join(d, f"run{started:03d}.log")
-                live[ex.submit(run_test, binary, cwd, log)] = (started, log)
+                live[ex.submit(run_test, binary, cwd, log, args)] = (started, log)
             if not live:
                 break
             fin, _ = cf.wait(live, return_when=cf.FIRST_COMPLETED)

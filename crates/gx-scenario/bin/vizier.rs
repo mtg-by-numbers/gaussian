@@ -12,7 +12,7 @@
 //! the corpus pin's release names; `GX_VIZIER_RULES` and `GX_VIZIER_ORACLE`
 //! override them.
 
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 use gx_oracle::vizier::{Code, frame};
 use std::io::{self, Read, Write};

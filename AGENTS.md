@@ -44,6 +44,10 @@ The gate also runs the static checks in `tools/static/`; each step prints its ti
 - **report** (never fails): `tools/static/report.sh`, the `report` workflow.
 
 What each step checks, and why: [`docs/hld/23-merge-queue.md`, CI internals](docs/hld/23-merge-queue.md#ci-internals).
+A crate's integration tests link into one Cargo binary and a few Bazel ones: a new `tests/<name>.rs` gets
+its line in the crate's `tests/main.rs` (`files!`, in order), and a BUILD file never declares `rust_test`
+(`gx_tests` and `gx_unit_test`, `tools/build/tests.bzl`); `tools/static/test_binaries.py` (`test-binaries`,
+hard) refuses a test binary of its own.
 A new workspace crate needs a `bans.allow` entry in `deny.toml` too (a third-party crate: [`CONTRIBUTING.md` section 4](CONTRIBUTING.md#4-change)).
 
 Lanes are claimed in `tools/ci/lanes.toml` (lane name, path globs, head-branch globs); the label

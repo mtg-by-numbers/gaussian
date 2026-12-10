@@ -148,7 +148,7 @@ fn widening_reaches_the_tail_shard_d() {
 /// 1,600-simulation reference, plus how often that reference's choice is
 /// outside the first `k` candidates at the root.
 ///
-/// By hand: `cargo test --release -p gx-search --test tree widen_report --
+/// By hand: `cargo test --release -p gx-search --test tests widen_report --
 /// --ignored --nocapture`.
 #[test]
 #[ignore = "report: run with --ignored --nocapture; the lane's PR body carries its table"]

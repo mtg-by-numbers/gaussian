@@ -11,11 +11,13 @@
 //! driver access to `SimCmdr`'s fields and `cw_*` helpers. The one difference
 //! from the sim: its rollout loop is copied here with a hook at each decision.
 //!
-//! Run: `cargo test -p gx-bench --test revisit_rate --release -- --nocapture`.
+//! Run: `cargo run -p gx-bench --example revisit_rate --release`. An example, not a
+//! test: it asserts nothing, and the included files name `crate::` items its own root
+//! declares, which a module of `tests/main.rs` cannot.
 //! `REVISIT_IR=fp:K:ROOT` or `REVISIT_IR=roll:K:DEPTH` runs only K fingerprint
 //! calls or K hook-free rollouts, for differencing under Callgrind.
 
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 // The included files name these through `crate::`.
 use gx_bench::{policy_cost, prog, real, real_cmdr, suite};
@@ -247,8 +249,7 @@ fn row(name: &str, t: &n4::Tabs) {
     );
 }
 
-#[test]
-fn revisit_rate() {
+fn main() {
     let Some(mut s) = n4::SimCmdr::new().unwrap_or_else(|e| panic!("{e:?}")) else {
         println!("revisit_rate: SKIP: {}", gx_front::ogram::ABSENT);
         return;

@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 import manifest  # noqa: E402  (one row per published number)
 
 M1_ENV = "GX_M1_FILE"
-M1_COMMAND = "cargo test -q -p gx-bench --test m1_precons m1_progress -- --nocapture --exact"
+M1_COMMAND = "cargo test -q -p gx-bench --test tests m1_precons::m1_progress -- --nocapture --exact"
 PLACEHOLDER = re.compile(r"\{([A-Za-z][A-Za-z0-9_.]*)(?::([^{}]*))?\}")
 LABELS = {"bugs": "bug", "stories": "kind/story"}
 UNMEASURED = "measured when the site builds"

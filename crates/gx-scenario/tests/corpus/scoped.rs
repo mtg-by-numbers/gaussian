@@ -1,5 +1,5 @@
 //! Claim-scoped mutation checks (`Mutation::scoped`), split out of
-//! `corpus/corpus.rs`.
+//! `tests/corpus.rs`.
 
 use std::path::Path;
 

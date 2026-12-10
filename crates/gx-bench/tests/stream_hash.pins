@@ -2,7 +2,7 @@
 # walk4/walk8: (rows, row hash). search4/search8: (200, decision hash). wipe4/wipe8:
 # (log.n ^ (asked << 32) in the rows field, row hash).
 # A layout or schema change never edits this file. Re-pin after an intended change to
-# the event stream with `GX_STREAM_PIN=1 cargo test -p gx-bench --test stream_hash`,
+# the event stream with `GX_STREAM_PIN=1 cargo test -p gx-bench --test tests stream_hash::`,
 # give the reason in the commit message, and on a merge conflict regenerate, not merge.
 search4	200	16372175604904303573
 search8	200	14874221420141896857

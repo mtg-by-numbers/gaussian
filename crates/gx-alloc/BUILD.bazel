@@ -1,5 +1,5 @@
-load("@rules_rust//rust:defs.bzl", "rust_doc_test", "rust_library", "rust_test")
-load("//tools/build:tests.bzl", "gx_tests")
+load("@rules_rust//rust:defs.bzl", "rust_doc_test", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 rust_library(
     name = "gx_alloc",
@@ -9,7 +9,7 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-rust_test(
+gx_unit_test(
     name = "unit",
     crate = ":gx_alloc",
 )
@@ -19,8 +19,12 @@ rust_doc_test(
     crate = ":gx_alloc",
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl).
-gx_tests(lib = ":gx_alloc")
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
+gx_tests(
+    lib = ":gx_alloc",
+    # The pool tests again, over jemalloc arenas (`tests_jemalloc`).
+    variants = {"jemalloc": (":gx_alloc_jemalloc", ["pools"])},
+)
 
 # The binaries' build: the checking allocator over jemalloc, one explicit arena
 # per pool (14-speed-alloc, "Allocator in binaries"). Same sources, Cargo
@@ -35,14 +39,7 @@ rust_library(
     deps = ["@crates//:tikv-jemalloc-sys"],
 )
 
-rust_test(
+gx_unit_test(
     name = "unit_jemalloc",
     crate = ":gx_alloc_jemalloc",
-)
-
-# The pool tests again, over jemalloc arenas.
-rust_test(
-    name = "pools_jemalloc",
-    srcs = ["tests/pools.rs"],
-    deps = [":gx_alloc_jemalloc"],
 )

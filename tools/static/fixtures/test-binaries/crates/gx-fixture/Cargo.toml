@@ -1,0 +1,7 @@
+# Fails tools/static/test_binaries.py (tools/static/fixtures.sh): tests/one.rs is a
+# Cargo binary of its own, and the BUILD file declares a rust_test outside gx_tests.
+[package]
+name = "gx-fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false

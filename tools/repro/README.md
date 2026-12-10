@@ -40,8 +40,8 @@ for a count. `fast.sh` stays on `release`. The cache is keyed by profile so the 
 
 ## Notes
 
-- `flake.sh` runs the whole test binary (every test in the target) per run, from the crate
-  directory as cargo does. A failing run's log is kept at `.spike/repro/flake/CRATE-TEST/`.
+- `flake.sh` runs the test file's module of the crate's one test binary (`TEST::`, every test in
+  `tests/TEST.rs`) per run, from the crate directory as cargo does. A failing run's log is kept at `.spike/repro/flake/CRATE-TEST/`.
 - `seed.sh` writes a one-seed run file (`runs/README.md` has the format) and plays it with
   the `play` example on one worker. The runner records one row per finished game: a game
   that loops past the decision cap is reported with its turns and decisions; a hang inside

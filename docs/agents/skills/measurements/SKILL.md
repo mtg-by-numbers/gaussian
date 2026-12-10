@@ -18,10 +18,10 @@ Every number here is read from a file or a tool at the moment it is needed: this
 | gated bench rows vs the baseline | `python3 tools/bench/regress.py` | `docs/hld/spec/bench-baseline.json`, plus `tools/bench/gate-rows.json` |
 | any bench rows, compared | `python3 tools/bench/run.py --only ROW@SEATS,... --compare docs/hld/spec/bench-baseline.json` | the run's JSON (`--out FILE`) |
 | the gate's mode, tolerance and rows | `python3 -c 'import json; g = json.load(open("docs/hld/spec/bench-baseline.json"))["gate"]; print(g["mode"], g["tolerance_pct"], g["rows"])'` | the baseline's `gate` object; a row may carry its own `tolerance_pct` |
-| census: cards that lower and compile | `cargo test -p gx-compile --test census -- --nocapture` | `crates/gx-compile/tests/census.counts` |
+| census: cards that lower and compile | `cargo test -p gx-compile --test tests -- --exact census::census_ratchet --nocapture` | `crates/gx-compile/tests/census.counts` |
 | rule ledger: ids that follow | `cargo run -q -p gx-scenario --bin gx-ledger` | `.spike/ledger.tsv` (generated, never committed) |
 | analytics row for this commit | `python3 -I tools/analytics/analytics.py snapshot` | `docs/hld/spec/analytics.json`, written by the `pins` workflow after every merge to main; `--check` in the gate |
-| stream and store hashes | `cargo test -p gx-bench --test stream_hash` checks the pins; an intended change to the event stream is re-pinned with `GX_STREAM_PIN=1` (it rewrites the file from this run; give the reason in the commit) | the pins in `crates/gx-bench/tests/stream_hash.pins` |
+| stream and store hashes | `cargo test -p gx-bench --test tests stream_hash::` checks the pins; an intended change to the event stream is re-pinned with `GX_STREAM_PIN=1` (it rewrites the file from this run; give the reason in the commit) | the pins in `crates/gx-bench/tests/stream_hash.pins` |
 
 </details>
 

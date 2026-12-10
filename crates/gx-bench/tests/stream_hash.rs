@@ -328,7 +328,7 @@ const HEADER: &str = "\
 # walk4/walk8: (rows, row hash). search4/search8: (200, decision hash). wipe4/wipe8:\n\
 # (log.n ^ (asked << 32) in the rows field, row hash).\n\
 # A layout or schema change never edits this file. Re-pin after an intended change to\n\
-# the event stream with `GX_STREAM_PIN=1 cargo test -p gx-bench --test stream_hash`,\n\
+# the event stream with `GX_STREAM_PIN=1 cargo test -p gx-bench --test tests stream_hash::`,\n\
 # give the reason in the commit message, and on a merge conflict regenerate, not merge.\n";
 
 /// Serialises the rewrite of the pins file by tests of one process.
@@ -350,7 +350,7 @@ fn pin(name: &str, rows: u64, hash: u64) {
             pinned(name),
             Some((rows, hash)),
             "{name}: the event stream moved (rows, row hash); if intended, re-pin with \
-             GX_STREAM_PIN=1 cargo test -p gx-bench --test stream_hash"
+             GX_STREAM_PIN=1 cargo test -p gx-bench --test tests stream_hash::"
         );
         return;
     }

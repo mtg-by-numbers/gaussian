@@ -305,9 +305,11 @@ class PreflightTests(unittest.TestCase):
         """A one-crate workspace: gx-core with a marks registry and its marks_registry test."""
         files = {
             "Cargo.toml": '[workspace]\nmembers = ["crates/gx-core"]\nresolver = "2"\n',
-            "crates/gx-core/Cargo.toml": '[package]\nname = "gx-core"\nversion = "0.0.0"\nedition = "2021"\n',
+            "crates/gx-core/Cargo.toml": ('[package]\nname = "gx-core"\nversion = "0.0.0"\nedition = "2021"\n'
+                                          'autotests = false\n\n[[test]]\nname = "tests"\npath = "tests/main.rs"\n'),
             "crates/gx-core/src/lib.rs": "pub mod marks;\n",
             "crates/gx-core/src/marks.rs": "pub const CLASSIFIED: bool = true;\n",
+            "crates/gx-core/tests/main.rs": "mod marks_registry;\n",
             "crates/gx-core/tests/marks_registry.rs":
                 "#[test]\nfn every_link_id_is_classified() {\n    assert!(gx_core::marks::CLASSIFIED);\n}\n",
         }

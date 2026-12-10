@@ -76,6 +76,7 @@ fn stack(g: &mut St, d: &mut Dv) {
 /// back, and the store is byte-equal to the mark (03 "Invariants").
 #[test]
 fn frames_under_a_cast_mark_roll_back_byte_equal() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     stack(&mut g, &mut d);
@@ -123,6 +124,7 @@ fn frames_under_a_cast_mark_roll_back_byte_equal() {
 /// a caller mark rolls all of it back, nested marks included.
 #[test]
 fn a_caller_mark_undoes_a_whole_transition() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     stack(&mut g, &mut d);
@@ -158,6 +160,7 @@ fn a_caller_mark_undoes_a_whole_transition() {
 /// Every new fold writes only its write-set (03 "Invariants and verify").
 #[test]
 fn control_folds_write_only_their_write_sets() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     stack(&mut g, &mut d);
@@ -221,6 +224,7 @@ fn control_folds_write_only_their_write_sets() {
 /// begins from the queue; rollback restores the plan.
 #[test]
 fn turn_plan_queues_and_rolls_back() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     let snap = *g;
@@ -249,6 +253,7 @@ fn turn_plan_queues_and_rolls_back() {
 /// A frame push past `6 x S` bytes is a capacity stall and changes nothing.
 #[test]
 fn frame_overflow_is_a_capacity_stall() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     stack(&mut g, &mut d);
@@ -273,6 +278,7 @@ fn frame_overflow_is_a_capacity_stall() {
 /// view can consume dirty bits and bump its generation.
 #[test]
 fn rollback_sets_header_seat_dirty_and_views_consume_bits() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
@@ -315,6 +321,7 @@ fn rollback_sets_header_seat_dirty_and_views_consume_bits() {
 /// A kept `Tape` shuffle keeps its order after the payload is gone.
 #[test]
 fn a_kept_tape_shuffle_keeps_its_order() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     let snap = *g;
@@ -336,6 +343,7 @@ fn a_kept_tape_shuffle_keeps_its_order() {
 /// even after an un-kept `Chance` before it.
 #[test]
 fn a_kept_rng_shuffle_is_not_redrawn() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     let snap = *g;
@@ -374,6 +382,7 @@ fn a_kept_rng_shuffle_is_not_redrawn() {
 /// `Create` makes a token with its `base` (D20, CR 111.1).
 #[test]
 fn create_makes_a_token() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     let ev = Event::zone_move(
@@ -420,6 +429,7 @@ fn create_makes_a_token() {
 /// A draw for a seat at or above N is refused, never a panic.
 #[test]
 fn a_draw_for_no_seat_is_refused() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     assert_eq!(g.draw(15), Err(MoveError::BadSeat));
@@ -432,6 +442,7 @@ fn a_draw_for_no_seat_is_refused() {
 /// An incarnation about to wrap is a counted capacity stall (CR 400.7).
 #[test]
 fn incarnation_wrap_is_a_capacity_stall() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     g.slots[10].incarnation = u16::MAX;
@@ -456,6 +467,7 @@ fn incarnation_wrap_is_a_capacity_stall() {
 /// one mark and a 99-card shuffle, printed for the docs.
 #[test]
 fn mark_buffer_capacity_measured() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut g = Box::new(St::EMPTY);
     g.set_rng(&Xoshiro256::from_seed(7));
@@ -509,6 +521,7 @@ fn mark_buffer_capacity_measured() {
 /// A frame body read from `payload` must fit it.
 #[test]
 fn a_short_frame_payload_is_refused() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     assert_eq!(
@@ -524,6 +537,7 @@ fn a_short_frame_payload_is_refused() {
 /// bottom), and rolls back byte-equal; in exile only the incarnation moves.
 #[test]
 fn a_same_zone_move_repositions_in_an_ordered_zone() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d) = game();
     let snap = *g;
@@ -553,6 +567,7 @@ fn a_same_zone_move_repositions_in_an_ordered_zone() {
 /// It writes only its write-set, and an undo mark restores it byte-equal.
 #[test]
 fn turn_begin_resets_this_turn_tallies_and_attacks() {
+    gx_alloc::alone!();
     use gx_state::event::tally;
     use gx_state::store::d10_combat::CombatHeader;
     let _s = serial();
@@ -599,6 +614,7 @@ fn turn_begin_resets_this_turn_tallies_and_attacks() {
 /// to share its source and number (its `stack_ability` is a routine id).
 #[test]
 fn pop_stack_of_an_activated_ability_keeps_a_state_mark() {
+    gx_alloc::alone!();
     use gx_state::event::push_ability::ACTIVATED_FLAG;
     use gx_state::store::d08_triggers::TrigMark;
     let _s = serial();
@@ -634,6 +650,7 @@ fn pop_stack_of_an_activated_ability_keeps_a_state_mark() {
 /// changes nothing.
 #[test]
 fn a_full_rollback_to_a_closed_mark_is_no_mark() {
+    gx_alloc::alone!();
     use gx_state::event::close_mark;
     use gx_state::journal::Full;
     use gx_state::journal::MarkError;

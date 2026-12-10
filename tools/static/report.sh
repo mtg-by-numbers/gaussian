@@ -7,10 +7,10 @@
 #   coverage       cargo-llvm-cov over the workspace's tests, lines covered per crate
 #   mutants        cargo-mutants over core crate changes since the merge base with
 #                  BASE (default origin/main), at most MUTANTS_MAX mutants, judged by
-#                  `cargo test -p gx-scenario --test real`
+#                  `cargo test -p gx-scenario --test tests real::`
 #   mutants-sweep  rotating whole-engine sweep over crates/gx-core/src and
 #                  crates/gx-view/src, shard K/N derived from HEAD's committer date
-#                  (N=${MUTANTS_SWEEP_SHARDS:-48}), judged by `gx-scenario --test real`
+#                  (N=${MUTANTS_SWEEP_SHARDS:-48}), judged by `gx-scenario --test tests real::`
 #   advisories     cargo-deny's advisory database (needs the network)
 #   headroom       tracked .rs files within 50 lines of the 750-line cap, and those over it
 #
@@ -155,8 +155,9 @@ classify_mutants_coverage() {
 	fi
 }
 
-# Run baseline (`cargo test -p gx-scenario --test real`), then cargo-mutants judged by the
-# scenario corpus (`--test-package gx-scenario --cargo-arg=--test --cargo-arg=real`).
+# Run baseline (`cargo test -p gx-scenario --test tests real::`), then cargo-mutants judged by the
+# scenario corpus (`--test-package gx-scenario --cargo-arg=--test --cargo-arg=tests
+# --cargo-test-arg=real::`: `real` is a module of the crate's one test binary).
 # cargo-mutants 27.1.0 ignores `--test-package` during its own Baseline scenario (running the
 # mutated crate instead, which has no `real` target), so we verify the unmutated corpus
 # baseline ourselves and pass `--baseline skip` to cargo-mutants.
@@ -176,7 +177,7 @@ run_mutants_corpus() {
 	local rem base_rc=0
 	rem=$((MUTANTS_DEADLINE - (SECONDS - t0)))
 	[ "$rem" -gt 0 ] || rem=1
-	run_with_deadline "$rem" "$OUT/baseline.log" cargo test -p gx-scenario --test real
+	run_with_deadline "$rem" "$OUT/baseline.log" cargo test -p gx-scenario --test tests real::
 	base_rc=$?
 	if [ "$base_rc" -ne 0 ]; then
 		sweep_scratch
@@ -201,7 +202,8 @@ run_mutants_corpus() {
 			--baseline skip \
 			--test-package gx-scenario \
 			--cargo-arg=--test \
-			--cargo-arg=real \
+			--cargo-arg=tests \
+			--cargo-test-arg=real:: \
 			--output "$OUT"
 		rc=$?
 		if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] || [ "$rc" -eq 143 ]; then

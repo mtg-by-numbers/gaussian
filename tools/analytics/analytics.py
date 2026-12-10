@@ -900,7 +900,8 @@ def snapshot(args):
         if led.returncode:
             print("analytics: the ledger run failed: no row written")
             return led.returncode
-        cen = cargo("test", "-q", "-p", "gx-compile", "--test", "census", "--", "--nocapture")
+        cen = cargo("test", "-q", "-p", "gx-compile", "--test", "tests", "--", "--nocapture", "--exact",
+                    "census::census_ratchet")
         if cen.returncode or "census: SKIP" in cen.stdout:
             print("analytics: the census failed or skipped: no row written")
             return cen.returncode or 1
@@ -948,7 +949,8 @@ def support(args):
     pos = [a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or args[i - 1] != "--measured")]
     out = os.path.abspath(pos[0] if pos else os.path.join(ROOT, ".spike", "carddb"))
     flat_dir = os.path.join(out, "flat")
-    p = cargo("test", "-q", "-p", "gx-compile", "--test", "support_rows", "--", "--nocapture",
+    p = cargo("test", "-q", "-p", "gx-compile", "--test", "tests", "--", "--nocapture", "--exact",
+              "support_rows::support_rows",
               env={"GX_SUPPORT_OUT": flat_dir})
     flat = os.path.join(flat_dir, "support-gaussian.tsv")
     if p.returncode or not os.path.exists(flat):

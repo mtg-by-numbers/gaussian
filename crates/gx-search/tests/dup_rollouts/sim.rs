@@ -12,7 +12,7 @@
 //! recorder where it reads the leaf. A `run` cannot be extended in place — the
 //! crate's sources begin with `//!` module docs, which `include!` cannot splice
 //! after an item — so the loop is written here, and every recorded run is
-//! compared with the library searcher's `Outcome` (`crate::assert_faithful`).
+//! compared with the library searcher's `Outcome` (`super::assert_faithful`).
 //! That comparison is what keeps the copy honest: a loop that walked a
 //! different world, candidate or leaf would not produce the same statistics.
 //!
@@ -32,9 +32,9 @@ use gx_policy::{Ctx as PolCtx, Heuristic, Policy};
 use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
 
-use crate::Sample;
-use crate::determinise::{Dv, Redeal, St, world_seed};
-use crate::seat::root::{Lists, SeatRoot};
+use super::Sample;
+use super::determinise::{Dv, Redeal, St, world_seed};
+use super::seat::root::{Lists, SeatRoot};
 
 #[path = "../../src/sim/walk.rs"]
 #[allow(dead_code)]
@@ -138,8 +138,8 @@ impl Flat {
         cfg: &Config,
         stop: &mut impl Stop,
         rec: &mut impl FnMut(Sample),
-    ) -> crate::libsim::flat::Outcome {
-        let mut out = crate::libsim::flat::Outcome::default();
+    ) -> super::libsim::flat::Outcome {
+        let mut out = super::libsim::flat::Outcome::default();
         let seat = root.answerer();
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
@@ -245,7 +245,7 @@ impl Flat {
                 cfg.leaf,
             );
             let key = u64::from(root.codes[usize::from(cand[c])]);
-            rec(crate::sample(&mut self.world.g, key, v));
+            rec(super::sample(&mut self.world.g, key, v));
             for (sum, x) in out.value[c].iter_mut().zip(v) {
                 *sum += x;
             }
@@ -290,7 +290,7 @@ impl Flat {
         }
     }
 
-    fn count(&self, out: &mut crate::libsim::flat::Outcome, why: Refuse) {
+    fn count(&self, out: &mut super::libsim::flat::Outcome, why: Refuse) {
         match why {
             Refuse::Mark => out.refused_mark += 1,
             Refuse::List => out.refused_list += 1,
@@ -300,7 +300,7 @@ impl Flat {
 
 /// The candidate with the highest mean for `seat`, ties to the lower index
 /// (`sim/flat.rs`'s `choice`, by cross-multiplication).
-fn choice(out: &crate::libsim::flat::Outcome, seat: usize) -> Option<usize> {
+fn choice(out: &super::libsim::flat::Outcome, seat: usize) -> Option<usize> {
     let mut best: Option<usize> = None;
     for i in 0..MAX_CANDIDATES {
         if out.scored[i] == 0 {

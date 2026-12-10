@@ -108,7 +108,7 @@ jobs:
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
-          GX_CENSUS_PIN=1 timeout --signal=TERM --kill-after=20 480 cargo test -q -p gx-compile --test census
+          GX_CENSUS_PIN=1 timeout --signal=TERM --kill-after=20 480 cargo test -q -p gx-compile --test tests -- --exact census::census_ratchet
       - name: record red-first row
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"

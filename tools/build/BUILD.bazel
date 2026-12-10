@@ -1,14 +1,25 @@
 # Starlark helpers shared by the crates' BUILD files.
 
+load("@rules_rust//rust:defs.bzl", "rust_proc_macro")
 load(":crate_sources.bzl", "CRATE_TEST_SOURCES")
 load(":py_test.bzl", "gx_py_test")
 
 exports_files([
+    "bundle_root.rs",
     "card_data.bzl",
     "crate_sources.bzl",
     "oracle.bzl",
     "oracle_pins.txt",
 ])
+
+# The crate root of every bundled integration test (`gx_tests`, tests.bzl) and the
+# proc macro that declares its modules, one per tests/<name>.rs. Bazel only.
+rust_proc_macro(
+    name = "gx_bundle",
+    srcs = ["gx_bundle.rs"],
+    crate_root = "gx_bundle.rs",
+    visibility = ["//visibility:public"],
+)
 
 gx_py_test(
     name = "oracle_pins_test",

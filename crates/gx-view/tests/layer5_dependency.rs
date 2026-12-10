@@ -227,6 +227,7 @@ impl Game {
 /// newer "each creature is white", so the creature ends white and blue.
 #[test]
 fn an_older_colour_filtered_effect_waits_for_the_newer_colour_setter() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut x = Game::new();
     x.create(0, 1, 0);
@@ -245,6 +246,7 @@ fn an_older_colour_filtered_effect_waits_for_the_newer_colour_setter() {
 /// colours (timestamp order and dependency order agree).
 #[test]
 fn the_same_pair_in_the_other_timestamp_order_gives_the_same_colours() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut x = Game::new();
     x.create(0, 1, 0);
@@ -264,6 +266,7 @@ fn the_same_pair_in_the_other_timestamp_order_gives_the_same_colours() {
 /// finds no member, so the colours follow the timestamps in both orders.
 #[test]
 fn a_colour_loop_falls_back_to_timestamp_order() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
 
     // Each white creature becomes blue (older) then green (newer): blue holds.
@@ -289,6 +292,7 @@ fn a_colour_loop_falls_back_to_timestamp_order() {
 /// takes the plain loop and runs zero trials.
 #[test]
 fn a_game_without_a_dependent_colour_pair_takes_the_plain_loop() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.write().unwrap_or_else(|e| e.into_inner());
     let mut x = Game::new();
     x.create(0, 1, 0);
@@ -329,6 +333,7 @@ fn a_game_without_a_dependent_colour_pair_takes_the_plain_loop() {
 /// nothing.
 #[test]
 fn the_incremental_walk_equals_a_rebuild_for_the_dependent_pair() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut x = Game::new();
     x.create(0, 1, 0);
@@ -350,6 +355,7 @@ fn the_incremental_walk_equals_a_rebuild_for_the_dependent_pair() {
 /// every slot and the pair is ordered the same way as a rebuild orders it.
 #[test]
 fn a_dependency_decided_outside_the_dirty_slot_still_orders_the_pair() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut x = Game::new();
     x.create(0, 2, 0); // a white creature, never dirtied
@@ -375,6 +381,7 @@ fn a_dependency_decided_outside_the_dirty_slot_still_orders_the_pair() {
 /// (400.7); each incremental pull matches a rebuild with zero allocations.
 #[test]
 fn layer_five_record_applies_on_stack_carries_to_battlefield_and_ends_in_graveyard() {
+    gx_alloc::alone!();
     use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
     use gx_state::store::d06_layers::CeRecord;
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());

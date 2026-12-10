@@ -242,6 +242,7 @@ fn run(w: &mut World, k: u8, pick: impl Fn(&World, u8) -> u16) -> usize {
 /// ceased; the delivery names only the remaining seats' cards.
 #[test]
 fn a_seat_that_conceded_after_picking_is_not_delivered_hand() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = World::new(31);
     let n = run(&mut w, choose::kind::HAND, |w, s| {
@@ -254,6 +255,7 @@ fn a_seat_that_conceded_after_picking_is_not_delivered_hand() {
 /// controls, then concedes; 800.4a exiles it and the pick is not delivered.
 #[test]
 fn a_seat_that_conceded_after_picking_is_not_delivered_permanent() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = World::new(33);
     let first = w.at_priority();
@@ -435,6 +437,7 @@ mod trig {
 /// and reaches the stack even when routine 0's target has no candidate.
 #[test]
 fn a_stub_trigger_row_is_not_read_as_a_compiled_routine() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = trig::world(1);
     let _watch = w.create(1, gx_view::trig_index::stub::OWN_DEATH_WATCH);
@@ -456,6 +459,7 @@ fn a_stub_trigger_row_is_not_read_as_a_compiled_routine() {
 /// is where it was, and the put still lands.
 #[test]
 fn a_put_with_no_mark_open_writes_no_undo_bytes() {
+    gx_alloc::alone!();
     use gx_core::control::{self, Ctx, Env, StoreRng};
     use gx_state::journal::Undo;
     let _s = serial();
@@ -593,6 +597,7 @@ mod copy {
     /// is as it was.
     #[test]
     fn a_copy_with_no_legal_target_poses_no_choice() {
+        gx_alloc::alone!();
         let _s = serial();
         let (mut g, mut d, mut x, mut log) = world();
         let c = copy_of(&mut g, &mut d, &mut log, HEX);

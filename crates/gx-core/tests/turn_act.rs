@@ -261,6 +261,7 @@ fn first_priority(w: &mut World<Log>) -> u8 {
 /// active seat applies to its draw-step draw, which now goes through `act`.
 #[test]
 fn the_draw_step_draw_is_replaced() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(41, Log::new());
     let armed = gx_alloc::check::arm();
@@ -289,6 +290,7 @@ fn the_draw_step_draw_is_replaced() {
 /// its turn.
 #[test]
 fn a_dropped_step_begin_skips_the_step() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(43, Log::new());
     let s0 = first_priority(&mut w);
@@ -318,6 +320,7 @@ fn a_dropped_step_begin_skips_the_step() {
 /// bit and the queue clear, and the normal order goes on.
 #[test]
 fn a_skip_drops_the_next_extra_turn() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(47, Log::new());
     let s0 = first_priority(&mut w);
@@ -347,6 +350,7 @@ fn a_skip_drops_the_next_extra_turn() {
 /// dropped; that seat takes no turn and draws nothing.
 #[test]
 fn a_departed_seats_extra_turn_is_dropped() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(53, Log::new());
     let s0 = first_priority(&mut w);
@@ -401,6 +405,7 @@ fn ce_live(g: &St, k: usize) -> bool {
 /// effects end simultaneously: one batch of `ClearDamage` and `CeEnd`.
 #[test]
 fn until_end_of_turn_ends_with_the_damage_in_one_batch() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(59, Log::new());
     let s0 = first_priority(&mut w);
@@ -437,6 +442,7 @@ fn until_end_of_turn_ends_with_the_damage_in_one_batch() {
 /// (CR 614.10, 611.2; #426).
 #[test]
 fn until_your_next_turn_ends_as_it_begins() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(61, Log::new());
     let s0 = first_priority(&mut w);
@@ -470,6 +476,7 @@ fn until_your_next_turn_ends_as_it_begins() {
 /// permanent stays tapped and nothing untaps in its turn.
 #[test]
 fn an_instead_step_begin_skips_the_step() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(43, Log::new());
     let s0 = first_priority(&mut w);
@@ -502,6 +509,7 @@ fn an_instead_step_begin_skips_the_step() {
 /// again just because the turn number never moved.
 #[test]
 fn a_skipped_first_turn_passes_to_the_next_seat() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(53, Log::new());
     let bit = gx_core::control::turn::skip::TURN as u32;
@@ -530,6 +538,7 @@ fn a_skipped_first_turn_passes_to_the_next_seat() {
 /// the fix the stage was not repeated and they stayed live past the turn.
 #[test]
 fn a_cleanup_batch_that_waits_on_a_choice_still_ends_every_effect() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(59, Log::new());
     let s0 = first_priority(&mut w);

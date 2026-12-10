@@ -45,6 +45,7 @@ const N: u64 = RING_ROWS as u64;
 /// The inherent methods carry `gx_state::journal::FullLog`'s exact signatures.
 #[test]
 fn full_log_signatures() {
+    gx_alloc::alone!();
     let _append: fn(&mut FullRing, &Event) = FullRing::append;
     let _mark: fn(&FullRing) -> FullMark = FullRing::mark;
     let _check: fn(&FullRing, FullMark) -> Result<(), FullLogError> = FullRing::check;
@@ -57,6 +58,7 @@ fn full_log_signatures() {
 /// several wraps, marking, restoring and dropping allocate nothing more.
 #[test]
 fn allocates_once_at_creation() {
+    gx_alloc::alone!();
     let _s = serial();
     let armed = check::arm();
     let mut ring = None;
@@ -83,6 +85,7 @@ fn allocates_once_at_creation() {
 /// chain hash covers every row since the start.
 #[test]
 fn wraps_over_the_oldest_rows() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut ring = FullRing::new();
     let mut h = SEED;
@@ -110,6 +113,7 @@ fn wraps_over_the_oldest_rows() {
 /// restore innermost first; a mark past the tail is refused.
 #[test]
 fn mark_and_restore() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut ring = FullRing::new();
     for i in 0..5000 {
@@ -156,6 +160,7 @@ fn mark_and_restore() {
 /// nothing; a mark exactly N rows old still restores.
 #[test]
 fn a_mark_older_than_n_rows_is_refused() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut ring = FullRing::new();
     let old = ring.mark();
@@ -178,6 +183,7 @@ fn a_mark_older_than_n_rows_is_refused() {
 /// The same events give the same hash on every run and every ring.
 #[test]
 fn hash_is_stable_across_rings() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut a = FullRing::new();
     let mut b = FullRing::new();
@@ -193,6 +199,7 @@ fn hash_is_stable_across_rings() {
 /// rows the ring has wrapped over are refused.
 #[test]
 fn export_allocates_nothing() {
+    gx_alloc::alone!();
     let _s = serial();
     let out: Ring<Row> = Ring::new(SCOPE, 16);
     let mut ring = FullRing::new();
@@ -228,6 +235,7 @@ fn export_allocates_nothing() {
 /// export from past the tail is refused.
 #[test]
 fn restore_after_a_wrap_keeps_the_window() {
+    gx_alloc::alone!();
     let _s = serial();
     let out: Ring<Row> = Ring::new(SCOPE, 16);
     let mut ring = FullRing::new();
@@ -269,6 +277,7 @@ fn restore_after_a_wrap_keeps_the_window() {
 /// the next append.
 #[test]
 fn a_resumed_ring_is_empty_until_a_row_is_appended() {
+    gx_alloc::alone!();
     // Allocates (resume, new): hold the lock so it never lands inside another test's count.
     let _s = serial();
     let mut r = FullRing::resume(SEED, 40);

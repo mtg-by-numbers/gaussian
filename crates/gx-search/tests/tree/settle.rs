@@ -292,7 +292,7 @@ fn settle_cap_moves_no_other_mode() {
 ///
 /// By hand, like the other reports over 400-simulation runs: its cost belongs
 /// to the report, not to the target every pull request pays for
-/// (`cargo test --release -p gx-search --test tree settle_report -- --ignored
+/// (`cargo test --release -p gx-search --test tests settle_report -- --ignored
 /// --nocapture`).
 #[test]
 #[ignore = "report: run with --ignored --nocapture; the lane\'s PR body carries its table"]

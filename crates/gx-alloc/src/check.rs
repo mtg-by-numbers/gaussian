@@ -158,10 +158,27 @@ macro_rules! alloc_scope {
     };
 }
 
+/// `alone!();`, a test's first line: [`alone`], returning from the test in the parent process.
+#[macro_export]
+macro_rules! alone {
+    () => {
+        if !$crate::check::alone() {
+            return;
+        }
+    };
+}
+
 /// Installs [`Checking`] as the binary's global allocator.
+///
+/// `install!(root)` installs it, once per binary: in a binary's crate root, and in the root of
+/// every crate's integration-test binary (`tests/main.rs` under Cargo, `tools/build/bundle_root.rs`
+/// under Bazel; `gx_tests`, tools/build/tests.bzl). Each `tests/*.rs` file is a module of that
+/// binary and starts with `install!()`, which declares nothing: it marks the file as a test of the
+/// checking allocator (`tests/install.rs`), whose root installed it.
 #[macro_export]
 macro_rules! install {
-    () => {
+    () => {};
+    (root) => {
         #[global_allocator]
         static GX_ALLOC_CHECK: $crate::check::Checking = $crate::check::Checking;
     };
@@ -196,6 +213,45 @@ static ABORT: AtomicBool = AtomicBool::new(false);
 /// Per-scope counters: allocations and bytes, one fixed cell per scope id.
 static ALLOCS: [AtomicU64; SCOPE_COUNT] = [const { AtomicU64::new(0) }; SCOPE_COUNT];
 static BYTES: [AtomicU64; SCOPE_COUNT] = [const { AtomicU64::new(0) }; SCOPE_COUNT];
+
+/// Set in the child process [`alone`] starts.
+const ALONE: &str = "GX_TEST_ALONE";
+
+/// Runs the calling `#[test]` alone, in a child process of its own test binary, and says
+/// whether the caller is that child. A crate's test files share one binary (`tests/main.rs`),
+/// so a test that reads a process-wide count (the checking allocator's, a view's probes) would
+/// see another file's tests moving it; the child runs only this test (`--exact`, one thread).
+/// Call it first, as `gx_alloc::alone!();`. In the parent it returns `false`
+/// once the child passed and panics with the child's output when it failed.
+pub fn alone() -> bool {
+    if std::env::var_os(ALONE).is_some() {
+        return true;
+    }
+    let me = std::thread::current();
+    let name = me.name().expect("alone: call it from a #[test]");
+    let exe = std::env::current_exe().expect("alone: the test binary's path");
+    let out = std::process::Command::new(exe)
+        .args([
+            "--exact",
+            name,
+            "--include-ignored",
+            "--test-threads=1",
+            "--nocapture",
+        ])
+        .env(ALONE, "1")
+        .output()
+        .expect("alone: run the test binary");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    print!("{stdout}");
+    eprint!("{stderr}");
+    assert!(
+        out.status.success() && stdout.contains("test result: ok. 1 passed"),
+        "alone: {name} failed in its own process ({})",
+        out.status
+    );
+    false
+}
 
 /// True once any armed thread made an unscoped allocation.
 pub fn failed() -> bool {

@@ -18,7 +18,7 @@ migration) and the committed new bytes, unpacks both store blobs, and asserts:
     byte after the header (gx_blob::codec::blob_hash).
 
 Decoding the migrated blobs under this build, and replaying them to their recorded
-stall, is `cargo test -p gx-bench --test stall_repro` itself. Exit 1 on any failure.
+stall, is `cargo test -p gx-bench --test tests stall_repro::` itself. Exit 1 on any failure.
 """
 import argparse
 import glob

@@ -2,7 +2,7 @@
 //! `cargo run -p gx-log --example gxtrain -- inspect FILE`. Exits 1 at a
 //! refusal, naming it.
 
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 use std::process::ExitCode;
 

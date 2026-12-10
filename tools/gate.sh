@@ -648,6 +648,11 @@ static_checks() {
 	# when a diff reaches it, so #2016 (a new gx-front/tests/copy_of.rs) merged without the
 	# listing and main went red; this runs on every pull request and takes under a second.
 	step census-data python3 tools/build/tests/census_data_test.py
+	# One test binary per crate's integration tests: no rust_test outside tools/build/tests.bzl,
+	# no Cargo test entry point but tests/main.rs, which names every tests/*.rs (1,421 Bazel and
+	# 1,367 Cargo test binaries before, one per file).
+	step test-binaries python3 tools/static/test_binaries.py
+	step test-binaries-tests python3 -m unittest tools/static/test_test_binaries.py
 }
 
 # lint runs as lanes (`lanes`), one per Cargo target directory: target/ (clippy, install-check,
@@ -663,9 +668,10 @@ group_lint() {
 
 lint_clippy() {
 	step clippy cargo clippy "${J[@]}" --workspace --all-targets -- -D warnings
-	# Every crates/*/{tests,benches}/*.rs starts with gx_alloc::install!(); the scan
-	# needs the source tree, which a Bazel test sandbox lacks, so it runs here.
-	step install-check cargo test "${J[@]}" -q -p gx-alloc --test install
+	# Every crates/*/{tests,benches}/*.rs starts with gx_alloc::install!() (tests/main.rs with
+	# install!(root)); the scan needs the source tree, which a Bazel test sandbox lacks, so it
+	# runs here.
+	step install-check cargo test "${J[@]}" -q -p gx-alloc --test tests install::
 	# Every crate's doctests pass.
 	step doctests tools/static/check.sh doctests
 }

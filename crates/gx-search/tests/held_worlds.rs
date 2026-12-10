@@ -187,6 +187,7 @@ fn fixture() -> Option<&'static roots::Fixture> {
 
 #[test]
 fn world_seeds_at_zero_worlds_is_main() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
         return;
@@ -213,6 +214,7 @@ fn world_seeds_at_zero_worlds_is_main() {
 
 #[test]
 fn resume_is_exact_under_the_heuristic_walk() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
         return;
@@ -230,6 +232,7 @@ fn resume_is_exact_under_the_heuristic_walk() {
 
 #[test]
 fn resume_is_exact_under_the_hbot_walk() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
         return;
@@ -247,6 +250,7 @@ fn resume_is_exact_under_the_hbot_walk() {
 
 #[test]
 fn resume_is_exact_under_a_walk_with_memory_and_draws() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
         return;
@@ -279,6 +283,7 @@ fn resume_is_exact_under_a_walk_with_memory_and_draws() {
 /// the search stays the same tree as without resume.
 #[test]
 fn a_full_pool_replaces_and_stays_exact() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
         return;
@@ -327,6 +332,7 @@ fn a_full_pool_replaces_and_stays_exact() {
 /// (with the heuristic or `hbot` walk a root may have no tie to draw).
 #[test]
 fn resume_is_exact_under_the_knobs() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
         return;
@@ -405,6 +411,7 @@ fn resume_is_exact_under_the_knobs() {
 
 #[test]
 fn world_seeds_change_play_at_held_worlds() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
         return;
@@ -429,6 +436,7 @@ fn world_seeds_change_play_at_held_worlds() {
 
 #[test]
 fn resume_without_world_seeds_or_held_worlds_is_unarmed() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
         return;
@@ -474,6 +482,7 @@ fn resume_without_world_seeds_or_held_worlds_is_unarmed() {
 
 #[test]
 fn the_pool_allocates_only_when_a_search_starts() {
+    gx_alloc::alone!();
     let _g = GATE.write().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = fixture() else {
         return;

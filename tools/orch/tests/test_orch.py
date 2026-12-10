@@ -548,7 +548,7 @@ class PrepData(GitSandbox):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(
             self.calls(),
-            ["cargo test -q -p foo --test data --test nested --test other --test skipper -- --nocapture"],
+            ["cargo test -q -p foo --test tests -- --nocapture data:: nested:: other:: skipper::"],
         )
         self.assertIn("prep: OK p1", r.stdout)
 

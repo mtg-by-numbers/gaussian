@@ -231,6 +231,7 @@ const FULL_TURN: [u8; 10] = [
 /// each pass (117.3d) and ends after four passes (117.4, 500.2).
 #[test]
 fn two_turns_run_every_step_in_order_with_their_turn_based_actions() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(7, Log::new());
     let armed = gx_alloc::check::arm();
@@ -343,6 +344,7 @@ fn two_turns_run_every_step_in_order_with_their_turn_based_actions() {
 /// 500.10), then the base plan resumes.
 #[test]
 fn an_extra_turn_and_added_steps_run_from_the_plan() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(9, Log::new());
     let armed = gx_alloc::check::arm();
@@ -388,6 +390,7 @@ fn an_extra_turn_and_added_steps_run_from_the_plan() {
 /// its upkeep, and the bit waits for the seat's next turn.
 #[test]
 fn a_skipped_step_does_not_run() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(13, Log::new());
     let armed = gx_alloc::check::arm();
@@ -440,6 +443,7 @@ fn a_skipped_step_does_not_run() {
 /// store: frames, turn plan and all (D6, D7, CR 734.1).
 #[test]
 fn rollback_of_a_mark_taken_mid_turn_restores_the_stack_byte_equal() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Undo, ()>(21, ());
     let armed = gx_alloc::check::arm();
@@ -479,6 +483,7 @@ fn rollback_of_a_mark_taken_mid_turn_restores_the_stack_byte_equal() {
 /// the next seat's with the next turn number (CR 500.1, 103.8).
 #[test]
 fn entering_mid_turn_resumes_the_plan_at_that_step() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -531,6 +536,7 @@ fn entering_mid_turn_resumes_the_plan_at_that_step() {
 /// whose active seat is not the plan's.
 #[test]
 fn entering_gives_priority_to_the_named_holder_and_checks_the_active_seat() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -601,6 +607,7 @@ fn entering_gives_priority_to_the_named_holder_and_checks_the_active_seat() {
 /// and the bit clears (CR 500.11).
 #[test]
 fn a_skipped_turn_passes_to_the_seat_after() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(37, Log::new());
     let armed = gx_alloc::check::arm();

@@ -1,6 +1,6 @@
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
-load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 DEPS = [
     "//crates/gx-alloc:gx_alloc",
@@ -80,7 +80,7 @@ gx_census(
     oracle = ORACLE,
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl).
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_bench",
     card_data = [
@@ -143,7 +143,6 @@ gx_tests(
         "real_wiring",
         "replay_cmdr",
         "replay_game",
-        "revisit_rate",
         "search_sim_cmdr",
         "search_tree",
         "seat_balance",
@@ -213,7 +212,6 @@ gx_tests(
         "real_wiring",
         "replay_cmdr",
         "replay_game",
-        "revisit_rate",
         "search_sim_cmdr",
         "search_tree",
         "seat_balance",
@@ -254,19 +252,12 @@ gx_tests(
 )
 
 # The `xengine` binary's own tests (`cargo test -p gx-bench --bin xengine`). `gx_tests`
-# declares one target per `tests/*.rs` only, so without this the tests behind `examples/xengine.rs`
+# declares targets for `tests/*.rs` only, so without this the tests behind `examples/xengine.rs`
 # ran nowhere in CI (#1923: three of them were red on main, unseen).
-rust_test(
+gx_unit_test(
     name = "xengine_example_test",
-    srcs = ["examples/xengine.rs"] + glob(["examples/xengine/*.rs"]),
-    crate_root = "examples/xengine.rs",
-    deps = DEPS + DEV_DEPS + [
-        ":gx_bench",
-        "//crates/gx-oracle:gx_oracle",
-    ],
+    crate = ":xengine",
     # `self_check`'s golden rows, which it reads at run time beside the source tree
     # under Cargo and in this test's runfiles under Bazel.
     data = ["//:parity_golden"],
-    # `canon_conformance_tests.rs` reads `decisions.tsv` with include_str!.
-    compile_data = ["//:parity_golden"],
 )

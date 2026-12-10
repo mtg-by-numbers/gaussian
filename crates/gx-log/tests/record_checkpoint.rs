@@ -104,6 +104,7 @@ fn play(game: &mut Game, rec: &mut Rec, from: usize, n: usize, quiet: bool) {
 /// buffers hold only what came after it and the tail continues from 40.
 #[test]
 fn a_checkpointed_record_replays_as_the_whole() {
+    gx_alloc::alone!();
     big(|| {
         let (mut a, mut b) = (Game::new(), Game::new());
         let mut ra = Box::new(Record::new(*a.g));
@@ -134,6 +135,7 @@ fn a_checkpointed_record_replays_as_the_whole() {
 /// rolls the record back to it.
 #[test]
 fn marks_before_the_checkpoint_are_refused() {
+    gx_alloc::alone!();
     big(|| {
         let mut a = Game::new();
         let mut ra = Box::new(Record::new(*a.g));
@@ -164,6 +166,7 @@ fn marks_before_the_checkpoint_are_refused() {
 /// replays; recorded whole it is `Overwritten`.
 #[test]
 fn a_record_longer_than_the_ring_replays_from_its_checkpoint() {
+    gx_alloc::alone!();
     big(|| {
         let (mut a, mut b) = (Game::new(), Game::new());
         let mut ra = Box::new(Record::new(*a.g));
@@ -187,6 +190,7 @@ fn a_record_longer_than_the_ring_replays_from_its_checkpoint() {
 /// (e) A lost record is not checkpointed, and nothing changes.
 #[test]
 fn a_lost_record_is_not_checkpointed() {
+    gx_alloc::alone!();
     big(|| {
         let mut a = Game::new();
         let mut ra = Box::new(Record::new(*a.g));
@@ -207,6 +211,7 @@ fn a_lost_record_is_not_checkpointed() {
 /// changes.
 #[test]
 fn a_record_with_a_wrong_chain_hash_is_not_checkpointed() {
+    gx_alloc::alone!();
     big(|| {
         let mut a = Game::new();
         let mut ra = Box::new(Record::new(*a.g));

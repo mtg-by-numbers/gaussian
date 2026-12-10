@@ -9,7 +9,7 @@
 //! [`Searcher::run_rec`], appended at the foot of the file, is `run`'s loop
 //! with a recorder at every scored simulation. The measurement compares its
 //! `Outcome` with the library searcher's on every root and walk cap
-//! (`crate::assert_tree_faithful`), so this copy cannot drift unseen: a loop
+//! (`super::super::assert_tree_faithful`), so this copy cannot drift unseen: a loop
 //! that walked, selected or scored differently would not match.
 
 use gx_core::control::{Decision, Outcome as Step};
@@ -18,11 +18,11 @@ use gx_policy::{Ctx as PolCtx, Heuristic, Policy};
 use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
 
-use crate::determinise::{Redeal, world_seed};
-use crate::seat::root::{Lists, SeatRoot};
-use crate::sim::walk::{self, At, WalkCfg};
-use crate::sim::world::{Refuse, World};
-use crate::sim::{
+use super::super::determinise::{Redeal, world_seed};
+use super::super::seat::root::{Lists, SeatRoot};
+use super::super::sim::walk::{self, At, WalkCfg};
+use super::super::sim::world::{Refuse, World};
+use super::super::sim::{
     CODES, Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Settle, Stop, leaf, width, world_index,
 };
 
@@ -594,7 +594,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     }
 
     /// The leaf where the world stands.
-    fn leaf(&mut self, kind: crate::libsim::Leaf) -> [i64; SEATS] {
+    fn leaf(&mut self, kind: super::super::libsim::Leaf) -> [i64; SEATS] {
         leaf::value_with(
             &self.world.g,
             &mut self.world.d,
@@ -645,7 +645,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         cx: &SearchCtx,
         cfg: &Config,
         stop: &mut impl Stop,
-        rec: &mut impl FnMut(crate::Sample),
+        rec: &mut impl FnMut(super::super::Sample),
     ) -> Outcome {
         let mut out = Outcome::default();
         let seat = root.answerer();
@@ -720,7 +720,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                     }
                 }
                 let v = self.leaf(cfg.leaf);
-                rec(crate::sample(&mut self.world.g, key, v));
+                rec(super::super::sample(&mut self.world.g, key, v));
             } else {
                 out.stalled += 1;
             }

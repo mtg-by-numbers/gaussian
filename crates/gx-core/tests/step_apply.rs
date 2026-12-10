@@ -76,6 +76,7 @@ fn decision(o: Outcome) -> gx_core::control::Decision {
 /// 502.4, 503.1), with `Game`, `Turn`, `Step` and `Priority` on the stack.
 #[test]
 fn deal_then_keep_hands_off_to_the_first_turn() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d, mut x) = started::<NoJournal>(7);
     let armed = gx_alloc::check::arm();
@@ -133,6 +134,7 @@ fn deal_then_keep_hands_off_to_the_first_turn() {
 /// at the count are refused and change nothing.
 #[test]
 fn stale_and_out_of_range_answers_are_refused() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d, mut x) = started::<NoJournal>(3);
     let dec = decision(
@@ -206,6 +208,7 @@ fn stale_and_out_of_range_answers_are_refused() {
 /// pending again under a new tag (D6, D11, CR 734.1).
 #[test]
 fn an_undo_mark_rolls_back_apply_and_step_byte_equal() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d, mut x) = started::<Undo>(11);
     let dec = decision(
@@ -278,6 +281,7 @@ fn an_undo_mark_rolls_back_apply_and_step_byte_equal() {
 /// original (04 "Flow").
 #[test]
 fn a_fork_answers_through_nth() {
+    gx_alloc::alone!();
     let _s = serial();
     let (mut g, mut d, mut x) = started::<NoJournal>(5);
     let dec = decision(
@@ -324,6 +328,7 @@ fn a_fork_answers_through_nth() {
 /// `step` on a store with no game is refused; `start` twice is refused.
 #[test]
 fn no_game_and_second_start_are_refused() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);

@@ -244,6 +244,7 @@ fn board(cards: &[u16], p: &Prog, w: &mut Scratch) -> (Box<St>, Box<Dv>) {
 /// older (timestamp order already right) the result is the same.
 #[test]
 fn an_older_keyword_filtered_grant_waits_for_the_newer_keyword_grant() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let (p, mut w) = (prog(), Box::new(Scratch::ZERO));
     let (g, d) = board(&[CARD_BEAR, CARD_LORD, CARD_GIVER], &p, &mut w);
@@ -265,6 +266,7 @@ fn an_older_keyword_filtered_grant_waits_for_the_newer_keyword_grant() {
 /// of the older lord's scope, so the flyer is not indestructible.
 #[test]
 fn an_older_keyword_filtered_grant_waits_for_the_newer_keyword_loss() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let (p, mut w) = (prog(), Box::new(Scratch::ZERO));
     let (g, d) = board(&[CARD_FLYER, CARD_LORD, CARD_TAKER], &p, &mut w);
@@ -280,6 +282,7 @@ fn an_older_keyword_filtered_grant_waits_for_the_newer_keyword_loss() {
 /// form a loop and fall back to timestamp order in both orders.
 #[test]
 fn a_keyword_filtered_loop_falls_back_to_timestamp_order() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let (p, mut w) = (prog(), Box::new(Scratch::ZERO));
     // X older: flyers gain trample first (the trampler already has it), then
@@ -307,6 +310,7 @@ fn a_keyword_filtered_loop_falls_back_to_timestamp_order() {
 /// clear and runs no trial.
 #[test]
 fn a_board_without_a_keyword_reading_scope_runs_no_trial() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.write().unwrap_or_else(|e| e.into_inner());
     let (p, mut w) = (prog(), Box::new(Scratch::ZERO));
     #[cfg(debug_assertions)]
@@ -324,6 +328,7 @@ fn a_board_without_a_keyword_reading_scope_runs_no_trial() {
 /// zero allocations.
 #[test]
 fn more_than_thirty_two_creatures_streams_in_one_trial() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.write().unwrap_or_else(|e| e.into_inner());
     let (p, mut w) = (prog(), Box::new(Scratch::ZERO));
     let mut g = Box::new(St::EMPTY);

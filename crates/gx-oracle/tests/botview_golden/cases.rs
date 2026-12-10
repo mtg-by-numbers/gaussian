@@ -7,7 +7,7 @@ use gx_oracle::canon::{
     view_status, view_types,
 };
 
-use crate::proj_cases::{OwnedProj, bf, std_seat};
+use super::proj_cases::{OwnedProj, bf, std_seat};
 
 pub struct OwnedView {
     pub proj: OwnedProj,

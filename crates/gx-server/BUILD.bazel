@@ -46,10 +46,13 @@ gx_census(
     oracle = ORACLE,
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl); the session tests play the
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl); the session tests play the
 # real Commander decks of gx-bench through the pinned release.
 gx_tests(
     lib = ":gx_server",
+    # Files per bundled test binary (tools/build/tests.bzl): this crate's tests are slow, so its
+    # bundles are small enough to stay well under the slow-test limit.
+    bundle_size = 8,
     card_data = [
         "bot_mana",
         "chain",
