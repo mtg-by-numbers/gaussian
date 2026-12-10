@@ -216,13 +216,28 @@ fn self_leaves(a: &Value) -> Leaves {
     }
 }
 
+/// Whether `who` names only the source itself: `SameObject(Source)`, or
+/// `AllOf` containing `SameObject(Source)` and otherwise only tautological
+/// `OwnedBy(All)` ("put into any graveyard", CR 108.3).
+fn is_self_object(who: &Value) -> bool {
+    let same_src = |v: &Value| kind(v) == Some("SameObject") && kind(args(v)) == Some("Source");
+    let owned_all = |v: &Value| kind(v) == Some("OwnedBy") && kind(args(v)) == Some("All");
+    if same_src(who) {
+        return true;
+    }
+    kind(who) == Some("AllOf")
+        && args(who).arr().is_some_and(|xs| {
+            xs.iter().any(same_src) && xs.iter().all(|x| same_src(x) || owned_all(x))
+        })
+}
+
 /// `Graveyard` or `Exile` when the event `ev` is the source's own move to that
 /// zone, the public zones a trigger finds the new object in (CR 400.7e); a
 /// move to a hand or a library leaves none (CR 400.7).
 fn self_moved_to(ev: &Value) -> Leaves {
     let z = ev.get("ZoneChange")?;
     let who = z.get("objects").unwrap_or(&Value::Null);
-    if kind(who) != Some("SameObject") || kind(args(who)) != Some("Source") {
+    if !is_self_object(who) {
         return None;
     }
     match z.get("to").and_then(Value::str)? {

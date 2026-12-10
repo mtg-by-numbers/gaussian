@@ -30,16 +30,31 @@ use gx_ir::{
     filter::{Filter, ObjRef, ObjSet, Zone},
 };
 
+/// Whether `f` matches only `ObjRef::Source` (modulo tautological `Filter::Any`).
+fn is_self_source(f: &Filter) -> bool {
+    match f {
+        Filter::SameObject(ObjRef::Source) => true,
+        Filter::AllOf(xs) => {
+            xs.contains(&Filter::SameObject(ObjRef::Source))
+                && xs
+                    .iter()
+                    .all(|x| matches!(x, Filter::Any | Filter::SameObject(ObjRef::Source)))
+        }
+        _ => false,
+    }
+}
+
 /// The zone the card a trigger's source became is in: the destination of the
 /// event when that event is the source's own move, else its graveyard (the
 /// source died with or after another object, as an Aura whose host left).
 pub fn became_in(ev: &TriggerEvent) -> Zone {
     match ev {
-        TriggerEvent::ZoneChange {
-            to,
-            objects: Filter::SameObject(ObjRef::Source),
-            ..
-        } if !crate::toggle::on("source-became-reads-graveyard-only") => *to,
+        TriggerEvent::ZoneChange { to, objects, .. }
+            if is_self_source(objects)
+                && !crate::toggle::on("source-became-reads-graveyard-only") =>
+        {
+            *to
+        }
         _ => Zone::Graveyard,
     }
 }

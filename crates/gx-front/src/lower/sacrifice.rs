@@ -27,7 +27,7 @@ use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 pub const KINDS: &[&str] = &["Operation::Sacrifice", "Count::AsManyAsCan"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "sacrifice/4";
+pub const VERSION: &str = "sacrifice/5";
 
 /// Whether `n` is a count `Effect::SacrificeN` carries: the compile packs it
 /// in the high byte of `CHOOSE_OBJ`'s seat operand, as an `i16` immediate.
@@ -49,12 +49,30 @@ pub fn effect(op_kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
 /// of a battlefield set they control.
 fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
     let players = player_set(field(a, "players"))?;
-    let objects = set(field(a, "objects"))?;
-    // CR 701.21a: "sacrifice this", by the ability's controller.
-    if objects == ObjSet::One(ObjRef::Source)
-        && players == PlayerSet::One(PlayerRef::You)
-        && field(a, "choose").is_null()
-    {
+    let mut objects = set(field(a, "objects"))?;
+    // CR 603.2: on a self-only becomes-a-target trigger, `One(EventSubject)`
+    // is the source itself (`filter::set` maps it to `EventGroup`).
+    if objects == ObjSet::EventGroup && super::evsubj::subject_is_source() {
+        objects = ObjSet::One(ObjRef::Source);
+    }
+    // CR 701.21a: "sacrifice this", "its controller sacrifices it", or
+    // "enchanted permanent's controller sacrifices it".
+    let single_self = objects == ObjSet::One(ObjRef::Source)
+        && matches!(
+            players,
+            PlayerSet::One(PlayerRef::You | PlayerRef::ControllerOf(ObjRef::Source))
+        );
+    let single_host = matches!(
+        (&objects, players),
+        (
+            ObjSet::One(ObjRef::AttachedToSourceLki),
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSourceLki)),
+        ) | (
+            ObjSet::One(ObjRef::AttachedToSource),
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource)),
+        )
+    );
+    if (single_self || single_host) && field(a, "choose").is_null() {
         return Ok(Effect::Sacrifice {
             players,
             set: objects,

@@ -68,8 +68,45 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     match k {
         OP => Some(lower(a)),
         "CreateDelayedTrigger" if is_next_upkeep(a) => Some(lower_next_upkeep(a)),
+        "CreateDelayedTrigger" if is_next_end_plain(a) => Some(lower_next_end(a)),
         "CreateDelayedTrigger" => Some(Err(denied())),
         _ => None,
+    }
+}
+
+/// Whether `d` is a `CreateDelayedTrigger` starting immediately at any
+/// player's next end step with no expiry and no intervening "if" (CR 603.7a).
+fn is_next_end_step(d: &Value) -> bool {
+    only(d, &["body", "event", "expires", "intervening_if", "start"])
+        && d.get("start").and_then(Value::str) == Some("Immediately")
+        && null(d.get("expires"))
+        && null(d.get("intervening_if"))
+        && next_end_step(d.get("event").unwrap_or(&Value::Null))
+}
+
+/// Whether `v` names a creating-body reference that a delayed trigger's body
+/// cannot read without holding it explicitly (CR 603.7c).
+fn has_outer_ref(v: &Value) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(has_outer_ref),
+        Value::Obj(kv) => {
+            matches!(kind(v), Some("Target" | "Targets" | "Created" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query"))
+                || kv.iter().any(|(_, x)| has_outer_ref(x))
+        }
+        _ => false,
+    }
+}
+
+fn is_next_end_plain(d: &Value) -> bool {
+    is_next_end_step(d) && !has_outer_ref(d.get("body").unwrap_or(&Value::Null))
+}
+
+fn lower_next_end(d: &Value) -> Result<Effect, Refusal> {
+    match crate::lower::ability::triggered(d, d.get("event").unwrap_or(&Value::Null))? {
+        Ability::Triggered { event, body } => Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+            event, body, subject: None, once: true, next: true, hold: None,
+        }))),
+        _ => Err(denied()),
     }
 }
 
@@ -161,8 +198,8 @@ fn lower(a: &Value) -> Result<Effect, Refusal> {
     })
 }
 
-/// The instructions with each delayed return rewritten; `Ok(None)` when the
-/// body holds no delayed trigger of its own.
+/// The instructions with each delayed return or held next-end-step trigger
+/// rewritten; `Ok(None)` when the body holds none needing a rewrite.
 fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
     let mut out: Option<Vec<Value>> = None;
     for (j, inst) in ins.iter().enumerate() {
@@ -170,10 +207,15 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
         if kind(inst) != Some("Effect") || kind(op) != Some("CreateDelayedTrigger") {
             continue;
         }
-        if is_next_upkeep(args(op)) {
+        let d = args(op);
+        if is_next_upkeep(d) {
             continue;
         }
-        let new = one(ins, j, inst, args(op))?;
+        let new = match one(ins, j, inst, d) {
+            Ok(v) => v,
+            Err(_) if is_next_end_plain(d) => continue,
+            Err(e) => return Err(e),
+        };
         if let Some(slot) = out.get_or_insert_with(|| ins.to_vec()).get_mut(j) {
             *slot = new;
         }

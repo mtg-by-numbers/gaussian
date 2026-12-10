@@ -58,6 +58,20 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                     }
                     ("ctx.self".into(), t.reg()?)
                 }
+                // CR 603.2, 608.2h: read current controller/owner when live, or
+                // LKI from the 1-member event group if the subject departed.
+                ObjRef::EventSubject if t.trigger => {
+                    let (m, dst) = (t.reg()?, t.reg()?);
+                    let head = t.pc();
+                    t.lines.push(String::new());
+                    t.lines.push(format!("GET r{dst}, r{m}, #{k}"));
+                    t.lines.push(format!("NEXT #{head}"));
+                    let end = t.pc();
+                    if let Some(l) = t.lines.get_mut(head) {
+                        *l = format!("FOR_EACH_OBJ r{m}, #@EG, #{end}");
+                    }
+                    return Ok(format!("r{dst}"));
+                }
                 other => (resolve_obj(other, t)?, t.reg()?),
             };
             t.lines.push(format!("GET r{r}, {src}, #{k}"));

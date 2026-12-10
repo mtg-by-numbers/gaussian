@@ -120,6 +120,22 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     if !*one && *set == ObjSet::One(ObjRef::Source) {
         return source(players, t);
     }
+    if !*one
+        && matches!(
+            (set, players),
+            (
+                ObjSet::One(ObjRef::AttachedToSourceLki),
+                PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSourceLki))
+            ) | (
+                ObjSet::One(ObjRef::AttachedToSource),
+                PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource))
+            )
+        )
+    {
+        let host = super::host_lki(t)?;
+        t.lines.push(format!("MOVE {host}, #3, #2"));
+        return Ok(());
+    }
     if !*one {
         return match players {
             PlayerSet::One(PlayerRef::You) if !requires_you(set) => {

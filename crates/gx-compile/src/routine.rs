@@ -660,9 +660,18 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         }
     }
     t.lines.push("RET".into());
+    let eg = t
+        .lines
+        .iter()
+        .any(|l| l.contains("#@EG"))
+        .then(|| event_group_filter_ref(&mut c));
     let base = c.adds.len();
     let mut text = String::new();
     for l in &t.lines {
+        let l = match &eg {
+            Some(r) if l.contains("#@EG") => l.replace("#@EG", r),
+            _ => l.clone(),
+        };
         // `#@F<off>` is a filter immediate, `k@F<off>` a constant operand
         // (a raw word, `routine::mana`); both name `words[off]`.
         let l = match l.find("@F").filter(|&at| at > 0) {
@@ -673,7 +682,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
                 let off: usize = l[at + 2..end].parse().map_err(|_| "compile:filter ref")?;
                 format!("{}{}{}", &l[..at], base + off, &l[end..])
             }
-            None => l.clone(),
+            None => l,
         };
         text.push_str(&l);
         text.push('\n');
