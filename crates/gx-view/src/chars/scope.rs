@@ -191,17 +191,19 @@ impl Cx<'_, '_> {
             };
             cx.chosen_type = m.ty;
             cx.chosen_colour = m.col.unwrap_or(pf::NO_CHOSEN_COLOUR);
-            // CR 205.3m, 613.1d: an object with every creature type is of
-            // the chosen creature type, which the cells (the filter's own
-            // atoms only) do not name.
-            if cx.chosen_type != 0
-                && w.flags & super::ch_flag::ALL_CREATURE_TYPES != 0
-                && self.prog.is_creature_subtype(cx.chosen_type)
-                && !c.subtypes.contains(&cx.chosen_type)
-                && let Some(cell) = c.subtypes.iter_mut().find(|x| **x == 0)
-                && !gx_state::mutant::on("static-chosen-type-all-types-unseen")
+            // CR 205.3m, 613.1d: `filter_subtypes` marks an object with every
+            // creature type via `ALL_CREATURE_SUBTYPE`. Clear that marker when
+            // the chosen id is not a creature subtype (or under the engine
+            // mutant that hides all-creature-types from static chosen-type
+            // scopes).
+            if (cx.chosen_type != 0 && !self.prog.is_creature_subtype(cx.chosen_type))
+                || gx_state::mutant::on("static-chosen-type-all-types-unseen")
             {
-                *cell = cx.chosen_type;
+                for cell in &mut c.subtypes {
+                    if *cell == pf::ALL_CREATURE_SUBTYPE {
+                        *cell = 0;
+                    }
+                }
             }
         }
         pf::test(f, &c, &cx)

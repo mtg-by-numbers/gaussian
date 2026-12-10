@@ -169,6 +169,12 @@ pub const SUBTYPE_CELLS: usize = 4;
 /// 702.73a) in place of packed ids.
 pub const ALL_CREATURE_TYPES: u64 = u64::MAX;
 
+/// A sentinel subtype cell in [`Candidate::subtypes`] meaning the candidate
+/// carries every creature type (CR 205.3m, 702.73a), so [`atom::CHOSEN_TYPE`]
+/// matches any chosen creature type (`FilterCx::chosen_type != 0`). Past every
+/// real subtype id (`MARK_NONE` is `0xFFFE`).
+pub const ALL_CREATURE_SUBTYPE: u16 = u16::MAX;
+
 /// One object's subtype ids, empty cells 0.
 pub type Subtypes = [u16; SUBTYPE_CELLS];
 

@@ -83,6 +83,7 @@ pub fn filter_subtypes(
     }
     let mut out = NONE;
     let mut k = 0;
+    let mut chosen = false;
     let mut add = |id: u16| {
         if id != 0
             && (base.contains(&id) || prog.is_creature_subtype(id))
@@ -109,8 +110,15 @@ pub fn filter_subtypes(
                     }
                 }
             }
+            // CR 702.73a, 205.3m, 607.2: every chosen type is a creature type,
+            // so an object with every creature type carries the sentinel cell
+            // that `CHOSEN_TYPE` matches whenever a choice was made.
+            pf::atom::CHOSEN_TYPE => chosen = true,
             _ => {}
         }
+    }
+    if chosen && let Some(cell) = out.get_mut(k) {
+        *cell = pf::ALL_CREATURE_SUBTYPE;
     }
     out
 }
