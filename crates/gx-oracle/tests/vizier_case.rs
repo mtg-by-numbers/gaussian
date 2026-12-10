@@ -168,6 +168,58 @@ fn list_answers_read_empty_targets_and_ordinals() {
 }
 
 #[test]
+fn ordered_answers_read_empty_targets_and_ordinals() {
+    let c = read(&case(
+        "",
+        "A choose for $x choice 0 = ordered [];\n\
+         A choose for $x choice 0 = ordered [$b, $a];\n\
+         A choose for $x choice 0 = ordered [2, 1];\n\
+         A choose for $x choice 0 = ordered [3, 1, 2];",
+    ))
+    .expect("reads");
+    assert_eq!(
+        c.actions,
+        [
+            Act::ChooseOrdered {
+                by: 0,
+                picks: PickList::Targets(vec![]),
+            },
+            Act::ChooseOrdered {
+                by: 0,
+                picks: PickList::Targets(vec![
+                    Target::Object("b".into()),
+                    Target::Object("a".into()),
+                ]),
+            },
+            Act::ChooseOrdered {
+                by: 0,
+                picks: PickList::Ordinals(vec![2, 1]),
+            },
+            Act::ChooseOrdered {
+                by: 0,
+                picks: PickList::Ordinals(vec![3, 1, 2]),
+            },
+        ]
+    );
+    assert_eq!(
+        refused("", "A choose for $x choice 0 = ordered [$a, 1];"),
+        (Code::Unsupported, "action:choose-value")
+    );
+    assert_eq!(
+        refused("", "A choose for $x choice 0 = ordered [0];").0,
+        Code::Invalid
+    );
+    assert_eq!(
+        refused("", "A choose for $x choice 0 = ordered \"text\";"),
+        (Code::Unsupported, "action:choose-form")
+    );
+    assert_eq!(
+        refused("", "A choose for $x choice 0 = division [$a:1];"),
+        (Code::Unsupported, "action:choose-form")
+    );
+}
+
+#[test]
 fn number_and_word_answers_read() {
     let c = read(&case(
         "",

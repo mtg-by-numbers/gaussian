@@ -83,32 +83,7 @@ impl Reader<'_> {
                 }
                 _ => return Err(uns("action:block-form", s)),
             },
-            Some("choose") => match rest {
-                // `choose for $anchor choice N = VALUE`: one value or a pick list.
-                [
-                    Tok::Word(f),
-                    Tok::Alias(_),
-                    Tok::Word(c),
-                    Tok::Int(_),
-                    Tok::Sym("="),
-                    v,
-                ] if f == "for" && c == "choice" => match v {
-                    Tok::Group('[', l) => Act::ChooseMany {
-                        by,
-                        picks: self.choose_list(l, s)?,
-                    },
-                    Tok::Int(n) => Act::ChooseNumber { by, n: *n },
-                    v => match (self.target(std::slice::from_ref(v)), v) {
-                        (Ok(value), _) => Act::Choose { by, value },
-                        (Err(_), Tok::Word(w)) => Act::ChooseWord {
-                            by,
-                            word: w.clone(),
-                        },
-                        (Err(_), _) => return Err(uns("action:choose-value", s)),
-                    },
-                },
-                _ => return Err(uns("action:choose-form", s)),
-            },
+            Some("choose") => self.choose(by, rest, s)?,
             Some(
                 v @ ("payment" | "assign" | "begin_cast" | "take" | "cancel" | "variables" | "keep"
                 | "mulligan"),
@@ -119,6 +94,48 @@ impl Reader<'_> {
         };
         self.case.actions.push(act);
         Ok(())
+    }
+
+    fn choose(&self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        match rest {
+            // `choose for $anchor choice N = VALUE`: one value or a pick list.
+            [
+                Tok::Word(f),
+                Tok::Alias(_),
+                Tok::Word(c),
+                Tok::Int(_),
+                Tok::Sym("="),
+                v,
+            ] if f == "for" && c == "choice" => Ok(match v {
+                Tok::Group('[', l) => Act::ChooseMany {
+                    by,
+                    picks: self.choose_list(l, s)?,
+                },
+                Tok::Int(n) => Act::ChooseNumber { by, n: *n },
+                v => match (self.target(std::slice::from_ref(v)), v) {
+                    (Ok(value), _) => Act::Choose { by, value },
+                    (Err(_), Tok::Word(w)) => Act::ChooseWord {
+                        by,
+                        word: w.clone(),
+                    },
+                    (Err(_), _) => return Err(uns("action:choose-value", s)),
+                },
+            }),
+            // `choose for $anchor choice N = ordered [...]`: trigger ordering or ordered picks.
+            [
+                Tok::Word(f),
+                Tok::Alias(_),
+                Tok::Word(c),
+                Tok::Int(_),
+                Tok::Sym("="),
+                Tok::Word(o),
+                Tok::Group('[', l),
+            ] if f == "for" && c == "choice" && o == "ordered" => Ok(Act::ChooseOrdered {
+                by,
+                picks: self.choose_list(l, s)?,
+            }),
+            _ => Err(uns("action:choose-form", s)),
+        }
     }
 
     /// `[]`, `[$a, $b]` (objects or players) or `[1, 3]` (one-based ordinals).

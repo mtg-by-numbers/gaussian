@@ -223,6 +223,27 @@ impl Driver<'_> {
         }
     }
 
+    fn choose_ordered(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
+        match picks {
+            PickList::Targets(targets) => {
+                let mut args = Vec::with_capacity(targets.len() + 1);
+                args.push(Arg::Word("ordered-list".into()));
+                for t in targets {
+                    args.push(self.target(t)?);
+                }
+                self.apply(by, Verb::Choose, args)
+            }
+            PickList::Ordinals(ordinals) => {
+                let mut args = Vec::with_capacity(ordinals.len() + 1);
+                args.push(Arg::Word("ordered-ordinals".into()));
+                for &o in ordinals {
+                    args.push(Arg::Int(i64::from(o)));
+                }
+                self.apply(by, Verb::Choose, args)
+            }
+        }
+    }
+
     pub(super) fn act(&mut self, a: &Act) -> Result<(), Refusal> {
         self.eng.rebind_handles();
         match a {
@@ -252,6 +273,7 @@ impl Driver<'_> {
                 self.apply(*by, Verb::Choose, vec![v])
             }
             Act::ChooseMany { by, picks } => self.choose_many(*by, picks),
+            Act::ChooseOrdered { by, picks } => self.choose_ordered(*by, picks),
             Act::ChooseNumber { by, n } => self.apply(*by, Verb::Choose, vec![Arg::Int(*n)]),
             Act::ChooseWord { by, word } => {
                 self.apply(*by, Verb::Choose, vec![Arg::Word(answer_word(word))])
