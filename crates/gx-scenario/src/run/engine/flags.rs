@@ -44,6 +44,26 @@ impl<G: Layout> Game<G> {
                 Flag::Deathtouched => self.write_slot(si, |s| s.status |= status::DEATHTOUCHED),
                 Flag::Token => self.write_slot(si, |s| s.status |= status::TOKEN),
                 Flag::Attached(h) => self.attach_setup(obj, h)?,
+                Flag::Commander => {}
+                Flag::PhasedOut => {
+                    self.emit(Event::new(EventKind::PhaseOut, 0).with_a(obj.to_u32()))?;
+                }
+                Flag::BackFace => {
+                    use gx_state::event::emit::face_change;
+                    use gx_view::ce::part::{Program, layout};
+                    let card = self.g.regions().slots[si].card;
+                    match self.prog.layout(card) {
+                        layout::TRANSFORMING => {
+                            let ev = Event::new(EventKind::SetFace, 0)
+                                .with_a(obj.to_u32())
+                                .with_cause(face_change::TRANSFORM)
+                                .with_c(1);
+                            self.emit(ev)?;
+                        }
+                        layout::MODAL => self.write_slot(si, |s| s.face = 1),
+                        _ => return Err(refused("back-face on a card without a back face")),
+                    }
+                }
             }
         }
         Ok(())

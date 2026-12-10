@@ -20,6 +20,14 @@ pub enum Setup {
     Life(Seat, i64),
     /// `rad SEAT N`: the seat's rad counters (CR 122.1i), as a starting fact.
     Rad(Seat, u32),
+    /// `poison SEAT N`: the seat's poison counters (CR 122.1f).
+    Poison(Seat, u32),
+    /// `energy SEAT N`: the seat's energy counters (CR 122.1).
+    Energy(Seat, u32),
+    /// `spells-cast SEAT N`: spells the seat has already cast this turn (CR 601.2i).
+    SpellsCast(Seat, u16),
+    /// `lands-played SEAT N`: lands the seat has already played this turn (CR 305.2).
+    LandsPlayed(Seat, u8),
     /// `card SEAT ZONE "Name" [xN] [as @h] {flag}`. Library cards are listed top first.
     Card {
         owner: Seat,
@@ -45,8 +53,8 @@ pub enum Setup {
         step: String,
         number: u32,
     },
-    /// `priority SEAT`.
-    Priority(Seat),
+    /// `priority SEAT [passed N]`: priority holder and consecutive passes (CR 117.4).
+    Priority(Seat, u8),
     /// A `tape` result in `[setup]`: queued before the engine's setup runs.
     Tape(TapeEntry),
     /// `mana SEAT MANA`: units in the seat's pool, `{N}` as N colourless.
@@ -83,6 +91,12 @@ pub enum Flag {
     /// `attached @h`: attached to the handle's permanent, bound on an
     /// earlier setup line, through an `Attach` event (CR 701.3a).
     Attached(String),
+    /// `commander`: the owner's commander (CR 903.3).
+    Commander,
+    /// `phased-out`: phased out on the battlefield (CR 702.26).
+    PhasedOut,
+    /// `back-face`: back face up on the battlefield (CR 712.9, 712.11).
+    BackFace,
 }
 
 /// An action at a decision: `SEAT VERB {ARG}`.

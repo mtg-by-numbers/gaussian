@@ -32,6 +32,25 @@ impl<G: Layout> Game<G> {
         }
         let to = self.zone_number(z, owner as usize);
         let b = self.create(owner, to, name)?;
+        self.mark_commander(owner, b, handle, k, chosen)
+    }
+
+    /// Marks an already-created card `b` as `owner`'s `k`-th commander
+    /// (CR 903.3, 903.4b) and binds `handle` as a commander handle.
+    pub(super) fn mark_commander(
+        &mut self,
+        owner: u8,
+        b: super::Bound,
+        handle: Option<&str>,
+        k: u8,
+        chosen: u8,
+    ) -> Result<(), Refusal> {
+        if k > 2 {
+            return Err(refused(format!(
+                "p{} has more than two commanders",
+                owner + 1
+            )));
+        }
         // The commander's identity joins its owner's (CR 903.4, 903.4b): the
         // def's colours and the colour it chose before the game, as
         // `gx-core::control::commander::start_chosen` writes them when the

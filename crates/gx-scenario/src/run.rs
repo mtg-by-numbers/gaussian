@@ -267,7 +267,11 @@ fn check_setup(sc: &Scenario, handles: &mut BTreeMap<String, u32>, out: &mut Vec
             | Setup::Tape(dsl::TapeEntry::Seating(s))
             | Setup::Life(s, _)
             | Setup::Rad(s, _)
-            | Setup::Priority(s)
+            | Setup::Poison(s, _)
+            | Setup::Energy(s, _)
+            | Setup::SpellsCast(s, _)
+            | Setup::LandsPlayed(s, _)
+            | Setup::Priority(s, _)
             | Setup::Mana(s, _) => seat_beyond(sc, "", *s, line, out),
             Setup::Tape(_) => {}
             Setup::Ext(f) => {

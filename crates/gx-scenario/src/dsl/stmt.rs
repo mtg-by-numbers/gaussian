@@ -39,6 +39,9 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
                     "deathtouched" => flags.push(Flag::Deathtouched),
                     "token" => flags.push(Flag::Token),
                     "attached" => flags.push(Flag::Attached(c.handle()?)),
+                    "commander" => flags.push(Flag::Commander),
+                    "phased-out" => flags.push(Flag::PhasedOut),
+                    "back-face" => flags.push(Flag::BackFace),
                     _ => return err(line, format!("unknown card flag {w:?}")),
                 }
             }
@@ -72,9 +75,9 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
                 number,
             }
         }
-        "priority" => Setup::Priority(c.seat()?),
-        // CR 122.1i: a seat's rad counters, a starting fact.
-        "rad" => Setup::Rad(c.seat()?, c.uint("rad counters")?),
+        "priority" | "rad" | "poison" | "energy" | "spells-cast" | "lands-played" => {
+            setup_seat_fact(c, kw, line)?
+        }
         "mana" => {
             let s = c.seat()?;
             let m = c.word("mana")?;
@@ -87,6 +90,41 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
             Some((g, w)) => Setup::Ext(ext::fact(c, g, w)?),
             None => return err(line, format!("unknown setup keyword {kw:?}")),
         },
+    })
+}
+
+fn setup_seat_fact(c: &mut Cur<'_>, kw: &str, line: u32) -> Result<Setup, Problem> {
+    let s = c.seat()?;
+    Ok(match kw {
+        "priority" => {
+            let passed = if c.peek_word() == Some("passed") {
+                c.i += 1;
+                u8::try_from(c.uint("passed count")?).map_err(|_| Problem {
+                    line,
+                    msg: "passed count past 255".into(),
+                })?
+            } else {
+                0
+            };
+            Setup::Priority(s, passed)
+        }
+        "rad" => Setup::Rad(s, c.uint("rad counters")?),
+        "poison" => Setup::Poison(s, c.uint("poison counters")?),
+        "energy" => Setup::Energy(s, c.uint("energy counters")?),
+        "spells-cast" => {
+            let n = u16::try_from(c.uint("spells cast")?).map_err(|_| Problem {
+                line,
+                msg: "spells-cast past 65535".into(),
+            })?;
+            Setup::SpellsCast(s, n)
+        }
+        _ => {
+            let n = u8::try_from(c.uint("lands played")?).map_err(|_| Problem {
+                line,
+                msg: "lands-played past 255".into(),
+            })?;
+            Setup::LandsPlayed(s, n)
+        }
     })
 }
 

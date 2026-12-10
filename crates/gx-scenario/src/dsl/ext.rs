@@ -169,6 +169,10 @@ pub const BASE_EXPECTS: &[&str] = &[
 pub const BASE_SETUPS: &[&str] = &[
     "life",
     "rad",
+    "poison",
+    "energy",
+    "spells-cast",
+    "lands-played",
     "card",
     "commander",
     "turn",

@@ -83,6 +83,7 @@ impl<G: Layout> Game<G> {
             viewed: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
             deferred: 0,
             pending_scry_bottom: None,
+            initial_passes: 0,
         }
     }
 
@@ -182,6 +183,25 @@ impl<G: Layout> Game<G> {
             let r = match &st.item {
                 Setup::Life(s, n) => int32(*n, "life").map(|v| self.set_life(s.0 as usize, v)),
                 Setup::Rad(s, n) => self.seat_counters(*s, gx_state::event::counter::RAD, *n),
+                Setup::Poison(s, n) => self.seat_counters(*s, gx_state::event::counter::POISON, *n),
+                Setup::Energy(s, n) => self.seat_counters(*s, gx_state::event::counter::ENERGY, *n),
+                Setup::SpellsCast(s, n) => {
+                    let i = s.0 as usize;
+                    if let Some(h) = self.g.regions().history.get_mut(i) {
+                        h[gx_state::event::tally::CASTS] = *n;
+                        let f = gx_state::event::tally::facet_of(gx_state::event::tally::CASTS);
+                        self.touched(None, Some(i), f);
+                    }
+                    Ok(())
+                }
+                Setup::LandsPlayed(s, n) => {
+                    let i = s.0 as usize;
+                    if let Some(seat) = self.g.regions().seats.get_mut(i) {
+                        seat.lands_played = *n;
+                        self.touched(None, Some(i), facet::TALLY);
+                    }
+                    Ok(())
+                }
                 Setup::Card {
                     owner,
                     zone: z,
@@ -189,7 +209,24 @@ impl<G: Layout> Game<G> {
                     copies,
                     handle,
                     flags,
-                } => self.cards(owner.0, *z, name, *copies, handle.as_deref(), flags),
+                } => {
+                    let cmdr = flags.iter().any(|f| matches!(f, Flag::Commander));
+                    if cmdr && *copies > 1 {
+                        Err(refused("commander card cannot have multiple copies"))
+                    } else {
+                        let b = self.cards(owner.0, *z, name, *copies, handle.as_deref(), flags);
+                        b.and_then(|first| {
+                            if !cmdr {
+                                return Ok(());
+                            }
+                            let k = commanders.get_mut(owner.0 as usize).map_or(3, |n| {
+                                *n += 1;
+                                *n
+                            });
+                            self.mark_commander(owner.0, first, handle.as_deref(), k, 0)
+                        })
+                    }
+                }
                 Setup::Commander {
                     owner,
                     name,
@@ -208,8 +245,8 @@ impl<G: Layout> Game<G> {
                     self.turn(seat.0, step, *number);
                     Ok(())
                 }
-                Setup::Priority(s) => {
-                    priority = Some(s.0);
+                Setup::Priority(s, passed) => {
+                    priority = Some((s.0, *passed));
                     Ok(())
                 }
                 Setup::Tape(_) => Ok(()),
@@ -223,8 +260,12 @@ impl<G: Layout> Game<G> {
             r.map_err(at(st.line))?;
         }
         // `priority` holds whichever order the lines came in (16 imposes none).
-        if let Some(p) = priority {
+        if let Some((p, passed)) = priority {
+            if usize::from(passed) >= self.seats as usize {
+                return Err(at(0)(refused("priority passed count past live seats")));
+            }
             self.g.regions().header.seat_fields[3] = p;
+            self.initial_passes = passed;
             self.touched(None, None, facet::TURN | facet::CONTROL);
         }
         Ok(())
@@ -279,7 +320,7 @@ impl<G: Layout> Game<G> {
         copies: u32,
         handle: Option<&str>,
         flags: &[Flag],
-    ) -> Result<(), Refusal> {
+    ) -> Result<Bound, Refusal> {
         // CR 108.4a: only the battlefield and the stack have controllers.
         if !matches!(z, Zone::Battlefield | Zone::Stack)
             && flags.iter().any(|f| matches!(f, Flag::Controller(_)))
@@ -288,13 +329,24 @@ impl<G: Layout> Game<G> {
                 "controller in {z:?}: only a permanent or a stack object has one"
             )));
         }
+        if z != Zone::Battlefield
+            && flags
+                .iter()
+                .any(|f| matches!(f, Flag::PhasedOut | Flag::BackFace))
+        {
+            return Err(refused(format!(
+                "phased-out or back-face in {z:?}: only a permanent on the battlefield"
+            )));
+        }
         let to = self.zone_number(z, owner as usize);
+        let mut first = None;
         for i in 0..copies.max(1) {
             let b = self.create(owner, to, name)?;
-            if i == 0
-                && let Some(h) = handle
-            {
-                self.handles.insert(h.to_string(), b);
+            if i == 0 {
+                first = Some(b);
+                if let Some(h) = handle {
+                    self.handles.insert(h.to_string(), b);
+                }
             }
             self.flags(b.obj, flags)?;
             // CR 310.9a: a non-Siege battle set up directly on the battlefield
@@ -324,7 +376,7 @@ impl<G: Layout> Game<G> {
                 self.write_slot(b.obj.slot as usize, |s| s.stack_ability = routine);
             }
         }
-        Ok(())
+        first.ok_or_else(|| refused("no card created"))
     }
 
     /// A prevention shield on `seat`'s damage written into the first free
