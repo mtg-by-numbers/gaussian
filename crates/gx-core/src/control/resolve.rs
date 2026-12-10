@@ -275,17 +275,11 @@ fn resolve_ctx<G: GameStore>(
                 .map_or(0, |x| x.counters_1 & 0xFFFF);
         }
     } else if ability && slot_info.is_some_and(|(_, _, _, ch)| ch != 0) {
-        // CR 702.49c, 400.7j: choice word 0 holds the defender bound at cost
-        // payment; absent, `u32::MAX` (never a valid seat or live object).
+        // CR 702.49c, 400.7j: choice word 0 is the defender bound at cost; else `u32::MAX`.
         if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize) {
             *s = slot_info
-                .and_then(|(_, _, _, ch)| {
-                    (ch != 0).then(|| {
-                        gx_state::event::stack_word::run(ch)
-                            .and_then(|(first, _)| g.regions().choices.get(first).copied())
-                    })
-                })
-                .flatten()
+                .and_then(|(_, _, _, ch)| gx_state::event::stack_word::run(ch))
+                .and_then(|(first, _)| g.regions().choices.get(first).copied())
                 .unwrap_or(u32::MAX);
         }
     }

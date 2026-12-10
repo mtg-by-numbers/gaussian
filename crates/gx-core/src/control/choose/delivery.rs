@@ -84,7 +84,7 @@ pub(super) fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             // CR 800.4a) has no seat and is dropped.
             let seat = match k {
                 kind::HAND => round::hand_seat(s.zone, n),
-                _ if s.zone == zone::battlefield(n) => chars::get(&v, i).map(|e| e.controller()),
+                _ if s.zone == zone::battlefield(n) => chars::controller_at(&v, i),
                 _ => None,
             };
             let o = ObjRef {
