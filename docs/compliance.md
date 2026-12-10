@@ -243,9 +243,9 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | attacks declared, defending players | what the driver declared | one count per non-empty declaration |
 | turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` is seat order from the active player |
 | controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
-| identity epochs, cleanup iteration, passed players, teams | not kept | printed 0 or empty; a shuffled library refuses the case instead |
+| library identity epochs | the event log's per-seat `Shuffle` counts (CR 701.24a) | kept shuffles since the first action; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
 | mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case |
-| the match result | the seats that left | only an empty-library loss is named; any other ending refuses the case |
+| the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library` and `life_total` (with `draw` when every seat left); any other ending refuses the case |
 
 </details>
 
@@ -285,7 +285,7 @@ or state. The kinds below are found before a game is built.
 
 The run adds the kinds only a game shows: `setup:refused` (a card the census does not compile),
 `engine:not-impl`, `drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
-`fact:mana`, `fact:identity_epoch`, `fact:pending_triggers`, `fact:phased_out`,
+`fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
 `fact:unnamed-object` and `fact:result.reason`.
 
 ### Running it in quarantine

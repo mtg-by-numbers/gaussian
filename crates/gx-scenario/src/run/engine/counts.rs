@@ -6,7 +6,7 @@
 //! undone) takes its rows back out of the counts: `events KIND N` counts
 //! only the events the game kept.
 
-use gx_state::event::Event;
+use gx_state::event::{Event, EventKind, emit::leave_cause};
 use gx_state::journal::{FullLog, FullLogError, FullMark};
 
 /// Rows the ring holds: a mark older than this many rows cannot roll back.
@@ -16,7 +16,14 @@ const RING: usize = 4096;
 #[derive(Clone, Debug)]
 pub struct Counts {
     by_kind: [u32; 256],
-    rows: Box<[u8]>,
+    /// Kept `Shuffle` events per seat (CR 701.24a).
+    shuffles: [u32; 8],
+    /// `(batch, seat_mask)` from the most recent `SbaChecked` row (CR 704.5b).
+    sba_drew: Option<(u16, u8)>,
+    /// Seats that left via a `SeatLeaves(LOSE)` in the same batch as `SbaChecked`.
+    drew_empty_lost: u8,
+    /// `(kind, extra)` per appended row: seat for `Shuffle`, added loss mask for `SeatLeaves`.
+    rows: Box<[(u8, u8)]>,
     tail: u64,
     /// The last row of each kind, so a test can read a field (a cause).
     last: Box<[Option<Event>]>,
@@ -26,7 +33,10 @@ impl Default for Counts {
     fn default() -> Self {
         Counts {
             by_kind: [0; 256],
-            rows: vec![0u8; RING].into_boxed_slice(),
+            shuffles: [0; 8],
+            sba_drew: None,
+            drew_empty_lost: 0,
+            rows: vec![(0u8, 0u8); RING].into_boxed_slice(),
             tail: 0,
             last: vec![None; 256].into_boxed_slice(),
         }
@@ -39,6 +49,16 @@ impl Counts {
         self.by_kind.get(usize::from(kind)).copied().unwrap_or(0)
     }
 
+    /// Kept `Shuffle` events for `seat`'s library since the first action (CR 701.24a).
+    pub fn shuffles_of(&self, seat: usize) -> u32 {
+        self.shuffles.get(seat).copied().unwrap_or(0)
+    }
+
+    /// Whether `seat` lost to an empty-library draw SBA check (CR 704.5b).
+    pub fn drew_empty_lost(&self, seat: usize) -> bool {
+        seat < 8 && self.drew_empty_lost & (1 << seat) != 0
+    }
+
     /// The last row of kind number `kind` appended (rolled back or not).
     pub fn last(&self, kind: u8) -> Option<Event> {
         self.last.get(usize::from(kind)).copied().flatten()
@@ -47,6 +67,9 @@ impl Counts {
     /// Forgets every row: `events` counts from the first action (16).
     pub fn clear(&mut self) {
         self.by_kind = [0; 256];
+        self.shuffles = [0; 8];
+        self.sba_drew = None;
+        self.drew_empty_lost = 0;
         self.tail = 0;
         self.last.iter_mut().for_each(|l| *l = None);
     }
@@ -55,6 +78,9 @@ impl Counts {
     pub(super) fn clear_kind(&mut self, kind: u8) {
         if let Some(c) = self.by_kind.get_mut(usize::from(kind)) {
             *c = 0;
+        }
+        if kind == EventKind::Shuffle as u8 {
+            self.shuffles = [0; 8];
         }
     }
 
@@ -69,13 +95,31 @@ impl FullLog for Counts {
         if let Some(c) = self.by_kind.get_mut(usize::from(k)) {
             *c = c.saturating_add(1);
         }
+        let mut extra = 0u8;
+        if k == EventKind::Shuffle as u8 {
+            let s = ev.seat();
+            if let Some(c) = self.shuffles.get_mut(usize::from(s)) {
+                *c = c.saturating_add(1);
+            }
+            extra = s;
+        } else if k == EventKind::SbaChecked as u8 {
+            self.sba_drew = Some((ev.batch, ev.a as u8));
+        } else if k == EventKind::SeatLeaves as u8
+            && ev.cause == leave_cause::LOSE
+            && let Some((batch, mask)) = self.sba_drew
+            && batch == ev.batch
+        {
+            let added = (ev.b as u8 & mask) & !self.drew_empty_lost;
+            self.drew_empty_lost |= added;
+            extra = added;
+        }
         if let Some(l) = self.last.get_mut(usize::from(k)) {
             *l = Some(*ev);
         }
         if let Some(i) = self.at(self.tail)
             && let Some(r) = self.rows.get_mut(i)
         {
-            *r = k;
+            *r = (k, extra);
         }
         self.tail += 1;
     }
@@ -108,15 +152,62 @@ impl FullLog for Counts {
         self.check(mark)?;
         while self.tail > mark.ring_tail {
             self.tail -= 1;
-            let k = self
+            let (k, extra) = self
                 .at(self.tail)
                 .and_then(|i| self.rows.get(i))
                 .copied()
-                .unwrap_or(0);
+                .unwrap_or((0, 0));
             if let Some(c) = self.by_kind.get_mut(usize::from(k)) {
                 *c = c.saturating_sub(1);
             }
+            if k == EventKind::Shuffle as u8 {
+                if let Some(c) = self.shuffles.get_mut(usize::from(extra)) {
+                    *c = c.saturating_sub(1);
+                }
+            } else if k == EventKind::SbaChecked as u8 {
+                self.sba_drew = None;
+            } else if k == EventKind::SeatLeaves as u8 {
+                self.drew_empty_lost &= !extra;
+            }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_state::event::SourceFlag;
+
+    #[test]
+    fn shuffles_and_drew_empty_lost_track_per_seat_and_rollback() {
+        let mut log = Counts::default();
+        log.append(&Event::shuffle(1, 0, 0, SourceFlag::Rng));
+        let m = log.mark();
+        log.append(&Event::shuffle(2, 1, 0, SourceFlag::Rng));
+        log.append(&Event::shuffle(3, 0, 0, SourceFlag::Rng));
+        assert_eq!((log.shuffles_of(0), log.shuffles_of(1)), (2, 1));
+        log.restore(m).expect("restore");
+        assert_eq!((log.shuffles_of(0), log.shuffles_of(1)), (1, 0));
+
+        let m2 = log.mark();
+        log.append(&Event::new(EventKind::SbaChecked, 4).with_a(0b10));
+        log.append(
+            &Event::new(EventKind::SeatLeaves, 4)
+                .with_b(0b10)
+                .with_cause(leave_cause::LOSE),
+        );
+        // A different batch or concession does not mark empty-library loss.
+        log.append(
+            &Event::new(EventKind::SeatLeaves, 5)
+                .with_b(0b01)
+                .with_cause(leave_cause::LOSE),
+        );
+        assert!(!log.drew_empty_lost(0));
+        assert!(log.drew_empty_lost(1));
+        log.restore(m2).expect("restore drew_empty");
+        assert!(!log.drew_empty_lost(1));
+        log.clear();
+        assert_eq!(log.shuffles_of(0), 0);
     }
 }

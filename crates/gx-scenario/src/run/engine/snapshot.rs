@@ -67,6 +67,7 @@ pub struct SeatRead {
     /// Mana units in the pool and raw mana pool cells (`gx_state::event::mana`).
     pub pool: u32,
     pub pool_cells: [u32; gx_state::event::mana::CELLS],
+    pub library_shuffles: u32,
 }
 
 /// A whole game, read once.
@@ -83,8 +84,6 @@ pub struct GameRead {
     pub decision: Option<(u8, &'static str)>,
     /// Triggered abilities waiting to be put on the stack.
     pub pending_triggers: usize,
-    /// `Shuffle` events since the first action.
-    pub shuffles: u32,
 }
 
 impl CoreEngine {
@@ -423,7 +422,7 @@ impl<G: Layout> Game<G> {
                 SeatRead {
                     life: s.life,
                     left: left & (1 << i) != 0,
-                    drew_empty: s.flags & zone::DREW_EMPTY != 0,
+                    drew_empty: s.flags & zone::DREW_EMPTY != 0 || self.log.drew_empty_lost(i),
                     lands: s.lands_played,
                     draws: h[tally::DRAWS],
                     casts: h[tally::CASTS],
@@ -432,6 +431,7 @@ impl<G: Layout> Game<G> {
                     rad: s.rad,
                     pool,
                     pool_cells,
+                    library_shuffles: self.log.shuffles_of(i),
                 }
             })
             .collect::<Vec<_>>();
@@ -451,7 +451,6 @@ impl<G: Layout> Game<G> {
             step: dsl::STEPS.get(cursor).copied().unwrap_or("?"),
             decision,
             pending_triggers,
-            shuffles: self.log.of(EventKind::Shuffle as u8),
         })
     }
 

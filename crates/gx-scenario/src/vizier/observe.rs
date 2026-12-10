@@ -4,10 +4,11 @@
 
 use super::{Driver, STEPS};
 use crate::dsl::Zone;
-use crate::run::engine::{GameRead, ObjectRead};
+use crate::run::engine::{GameRead, ObjectRead, SeatRead};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::obs::{ManaUnit, Object, Obs, Player};
 use gx_state::event::mana;
+use std::collections::BTreeMap;
 
 /// Card type names in 02-signature bit order (CR 205.2a).
 const TYPES: [&str; 15] = [
@@ -53,18 +54,12 @@ impl Driver<'_> {
                 "triggers waiting for the stack",
             ));
         }
-        if r.shuffles > 0 {
-            return Err(Refusal::unsupported(
-                "fact:identity_epoch",
-                "a library was shuffled",
-            ));
-        }
         let mut obs = Obs {
             labels: self.case.labels.clone(),
             ..Obs::default()
         };
         let alias_of = self.aliases();
-        let mut tokens = 0;
+        let tok_alias = token_aliases(&r.zones, &alias_of, &self.handles);
         for (z, seat, objs) in &r.zones {
             let mut names = Vec::new();
             for o in objs {
@@ -76,10 +71,10 @@ impl Driver<'_> {
                 }
                 let alias = match o.handles.first().and_then(|h| alias_of.get(h)) {
                     Some(a) => a.clone(),
-                    None if o.token() => {
-                        tokens += 1;
-                        format!("created_token_{tokens}")
-                    }
+                    None if o.token() => tok_alias
+                        .get(&o.slot)
+                        .cloned()
+                        .ok_or_else(|| Refusal::fault("missing token alias"))?,
                     None => {
                         return Err(Refusal::unsupported(
                             "fact:unnamed-object",
@@ -112,7 +107,7 @@ impl Driver<'_> {
     }
 
     /// Handle to alias.
-    fn aliases(&self) -> std::collections::BTreeMap<String, String> {
+    fn aliases(&self) -> BTreeMap<String, String> {
         self.handles
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
@@ -135,6 +130,7 @@ impl Driver<'_> {
             p.spells_cast = u32::from(s.casts);
             p.attacks_declared = self.attacks[i];
             p.mana = mana;
+            p.library_epoch = s.library_shuffles;
             for (k, v) in [("energy", s.energy), ("poison", s.poison), ("rad", s.rad)] {
                 if v > 0 {
                     p.counters.push((k.into(), u32::from(v)));
@@ -142,20 +138,28 @@ impl Driver<'_> {
             }
         }
         if r.decision.is_none() {
-            // The match is over: the seats still in won, the rest lost.
-            if !r.seats.iter().any(|s| s.left && s.drew_empty) {
+            let seats = &r.seats[..n.min(r.seats.len())];
+            let conceded = &self.conceded[..n.min(self.conceded.len())];
+            let Some(reason) = match_end_reason(seats, conceded) else {
                 return Err(Refusal::unsupported(
                     "fact:result.reason",
                     "a match ended another way",
                 ));
-            }
-            let per = r
-                .seats
+            };
+            let draw = seats.iter().all(|s| s.left);
+            let per = seats
                 .iter()
-                .take(n)
-                .map(|s| if s.left { "loss" } else { "win" })
+                .map(|s| {
+                    if draw {
+                        "draw"
+                    } else if s.left {
+                        "loss"
+                    } else {
+                        "win"
+                    }
+                })
                 .collect();
-            obs.ended = Some(("empty_library", per));
+            obs.ended = Some((reason, per));
         }
         Ok(())
     }
@@ -332,6 +336,63 @@ fn object_subtypes(o: &ObjectRead) -> Vec<String> {
     out.sort();
     out.dedup();
     out
+}
+
+/// Deterministic `created_token_N` aliases in ascending object-arena (`slot`)
+/// order, skipping fixture aliases already in use.
+fn token_aliases(
+    zones: &[(Zone, Option<u8>, Vec<ObjectRead>)],
+    alias_of: &BTreeMap<String, String>,
+    used: &BTreeMap<String, String>,
+) -> BTreeMap<usize, String> {
+    let mut slots: Vec<usize> = zones
+        .iter()
+        .flat_map(|(_, _, objs)| objs)
+        .filter(|o| o.token() && o.handles.first().and_then(|h| alias_of.get(h)).is_none())
+        .map(|o| o.slot)
+        .collect();
+    slots.sort_unstable();
+    let mut out = BTreeMap::new();
+    let mut next = 1u32;
+    for slot in slots {
+        let alias = loop {
+            let cand = format!("created_token_{next}");
+            next += 1;
+            if !used.contains_key(&cand) {
+                break cand;
+            }
+        };
+        out.insert(slot, alias);
+    }
+    out
+}
+
+/// The protocol `result.reason` word for an ended match when every departed seat
+/// left for the same unambiguous cause (`concession`, `empty_library`, or
+/// `life_total`; CR 104.3a, 704.5a, 704.5b); `None` when another or mixed cause
+/// ended the match.
+fn match_end_reason(seats: &[SeatRead], conceded: &[bool]) -> Option<&'static str> {
+    let mut reason: Option<&'static str> = None;
+    for (i, s) in seats.iter().enumerate().filter(|(_, s)| s.left) {
+        let one = if conceded.get(i).copied().unwrap_or(false) {
+            "concession"
+        } else if s.poison >= gx_view::sba_cand::POISON_LOSS || (s.drew_empty && s.life <= 0) {
+            return None;
+        } else if s.drew_empty {
+            "empty_library"
+        } else if s.life <= 0 {
+            "life_total"
+        } else {
+            return None;
+        };
+        if let Some(prev) = reason
+            && prev != one
+        {
+            return None;
+        }
+        reason = Some(one);
+    }
+    reason
 }
 
 #[cfg(test)]
@@ -571,5 +632,81 @@ mod tests {
             combat_stage("combat", "end_of_combat", Some((0, "priority")), true),
             Some("complete")
         );
+    }
+
+    #[test]
+    fn match_end_reason_classifies_exact_causes_and_refuses_ambiguous() {
+        let alive = SeatRead {
+            life: 20,
+            ..SeatRead::default()
+        };
+        let conceded = SeatRead {
+            life: 19,
+            left: true,
+            ..SeatRead::default()
+        };
+        assert_eq!(
+            match_end_reason(&[alive, conceded], &[false, true]),
+            Some("concession")
+        );
+        let empty = SeatRead {
+            life: 20,
+            left: true,
+            drew_empty: true,
+            ..SeatRead::default()
+        };
+        assert_eq!(
+            match_end_reason(&[empty, alive], &[false, false]),
+            Some("empty_library")
+        );
+        let zero = SeatRead {
+            life: 0,
+            left: true,
+            ..SeatRead::default()
+        };
+        assert_eq!(
+            match_end_reason(&[alive, zero], &[false, false]),
+            Some("life_total")
+        );
+        let poison = SeatRead {
+            life: 20,
+            left: true,
+            poison: 10,
+            ..SeatRead::default()
+        };
+        assert_eq!(match_end_reason(&[alive, poison], &[false, false]), None);
+        let both = SeatRead {
+            life: 0,
+            left: true,
+            drew_empty: true,
+            ..SeatRead::default()
+        };
+        assert_eq!(match_end_reason(&[alive, both], &[false, false]), None);
+        let effect_loss = SeatRead {
+            life: 20,
+            left: true,
+            ..SeatRead::default()
+        };
+        assert_eq!(
+            match_end_reason(&[alive, effect_loss], &[false, false]),
+            None
+        );
+        assert_eq!(match_end_reason(&[alive, alive], &[false, false]), None);
+    }
+
+    #[test]
+    fn token_aliases_orders_by_slot_and_skips_fixture_aliases() {
+        let mk = |slot: usize| ObjectRead {
+            slot,
+            status: status::TOKEN,
+            ..ObjectRead::default()
+        };
+        // Zone lists top-first (slot 7 before slot 4); aliases follow slot order.
+        let zones = vec![(Zone::Battlefield, None, vec![mk(7), mk(4)])];
+        let mut used = BTreeMap::new();
+        used.insert("created_token_1".into(), "v0".into());
+        let map = token_aliases(&zones, &BTreeMap::new(), &used);
+        assert_eq!(map.get(&4).map(String::as_str), Some("created_token_2"));
+        assert_eq!(map.get(&7).map(String::as_str), Some("created_token_3"));
     }
 }
