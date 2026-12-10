@@ -64,7 +64,6 @@ gx_tests(
         "split_rows",
         "split_second",
         "support_rows",
-        "umbra_armor",
         "warp",
     ],
     census_data = [
@@ -93,7 +92,6 @@ gx_tests(
         "cost_changes",
         "random_look_delayed_draw",
         "support_rows",
-        "umbra_armor",
         "warp",
     ],
     oracle = ORACLE,
