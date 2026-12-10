@@ -422,6 +422,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
         routine::SHIELD | routine::SHIELD_GAIN => use_shield(g, rows, at, &e, amount)?,
         _ if unprev => 0,
         routine::REGENERATE => regen::apply(g, rows, at, &e)?,
+        routine::UMBRA_ARMOR => regen::apply_umbra(g, ch, rows, at, &e)?,
         _ => rewrite(g, ch, rows, at, e.routine)?,
     };
     let prevented = prevent && !unprev;

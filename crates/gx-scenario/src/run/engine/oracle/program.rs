@@ -239,6 +239,7 @@ impl Program for OracleBook {
         fn plot_cost(&self, card: u16) -> Option<Pips>;
         fn has_face_down_cast(&self, card: u16) -> bool;
         fn morph_cost(&self, card: u16) -> Option<Pips>;
+        fn is_megamorph(&self, card: u16) -> bool;
         fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg];
         fn plot_flex(&self, card: u16) -> &[gx_prog::spell::Leg];
         fn suspend_flex(&self, card: u16) -> &[gx_prog::spell::Leg];

@@ -238,14 +238,26 @@ impl ScenarioProgram {
             // CR 603.2: an "Nth time this turn" trigger's tally condition.
             ability::nth_conds(&mut p, d, i, mutation);
             p.rows.push(row);
-            // A def's created replacement is served by the routine its
-            // resolution runs (`Program::repl_routine`), the same `row + 1`
-            // `spell_row` hands out (D-M1S-3; program::repl).
-            if let Some(mut def) = d.repl.routine
-                && let Ok(routine) = u16::try_from(i + 1)
-            {
-                repl::source(d, &mut def, &mut ids).map_err(|e| (i, e))?;
-                p.routine_repls.insert(routine, def);
+            // A def's created replacements are served by the routine each
+            // resolution runs (`Program::repl_routine`): `row + 1` for the
+            // spell, `ABILITY_ROUTINES + row * 8 + k` for an activated
+            // ability, and `TRIGGER_ROUTINES + row * 8 + k` for a trigger
+            // (D-M1S-3; CR 602.2, 603.3; program::repl).
+            for r in &d.repl.routines {
+                let routine = match r.owner {
+                    crate::dsl::Owner::Spell => u16::try_from(i + 1).ok(),
+                    crate::dsl::Owner::Activated(k) => u16::try_from(i * ABILITIES + k)
+                        .ok()
+                        .and_then(|o| ABILITY_ROUTINES.checked_add(o)),
+                    crate::dsl::Owner::Triggered(k) => u16::try_from(i * ABILITIES + k)
+                        .ok()
+                        .and_then(|o| TRIGGER_ROUTINES.checked_add(o)),
+                };
+                if let Some(routine) = routine {
+                    let mut def = r.def;
+                    repl::source(r.excludes.as_deref(), &mut def, &mut ids).map_err(|e| (i, e))?;
+                    p.routine_repls.insert(routine, def);
+                }
             }
         }
         faces::link(&mut p, defs, mutation)?;
@@ -549,6 +561,9 @@ impl Program for ScenarioProgram {
     }
     fn morph_cost(&self, card: u16) -> Option<Pips> {
         self.at(card).and_then(|r| r.morph_cost)
+    }
+    fn is_megamorph(&self, card: u16) -> bool {
+        self.at(card).is_some_and(|r| r.megamorph)
     }
     fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
         self.at(card).map_or(&[], |r| &r.morph_legs)

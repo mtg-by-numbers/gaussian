@@ -54,6 +54,8 @@ pub mod flags {
 pub mod qual {
     /// No qualifier: every event of the bucket.
     pub const ANY: u8 = 0;
+    /// "Would be destroyed" (CR 701.8): cause `Destroy`, any zones.
+    pub const DESTROYED: u8 = 1;
     /// `SeatLeaves` with cause `LOSE` only: "can't lose the game" does not
     /// stop a concession (CR 104.3a, 104.3b).
     pub const LOST: u8 = 4;
@@ -134,6 +136,9 @@ pub mod routine {
     /// A [`SHIELD`] whose prevention carries the rider "you gain life equal to
     /// the damage prevented this way" (CR 615.5).
     pub const SHIELD_GAIN: u8 = 14;
+    /// Umbra armor (CR 702.89a, 614.1a): remove all damage from the enchanted
+    /// permanent and destroy the source Aura instead.
+    pub const UMBRA_ARMOR: u8 = 15;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -178,7 +183,7 @@ pub const DIE: u16 = 1 << 1;
 /// shield's `combat_only`, and the source clause is `sources`: creatures that
 /// are not `Spider` are `filter::NON_SUBTYPE_CREATURE` with the subtype id in
 /// the routine's argument, no source clause is `filter::ANY`, and one of the
-/// spell's targets is `filter::SELF` (the row's recorded object). Any other
+/// routine's targets is `filter::SELF` (the row's recorded object). Any other
 /// source filter has no code in the table yet, so the shield refuses.
 pub fn created(x: &CreatedShield, st: &Subtypes) -> Result<ReplDef, Refusal> {
     // CR 615.1, 611.2c: "damage target creature would deal": the row records
@@ -232,15 +237,36 @@ fn created_row(x: &CreatedShield, arg: u16) -> ReplDef {
 }
 
 /// Adds the definitions of the shields the body `b` creates, in instruction
-/// order, and refuses a body that creates one where the program cannot serve
-/// it: only a spell's routine is keyed by its card (`Program::repl_routine`),
-/// which is the one a face serves ([`created`]).
+/// order (CR 614.1, 615.1, 602.2, 603.3): served by the creating spell's,
+/// activated ability's or triggered ability's routine id
+/// (`Program::repl_routine`, D-M1S-3).
 pub fn created_body(
     b: &gx_ir::effect::Body,
     st: &Subtypes,
     out: &mut Vec<ReplDef>,
 ) -> Result<(), Refusal> {
     created_effects(&b.effects, st, out)
+}
+
+/// The definitions of the shields an activated or triggered ability body `b`
+/// creates (CR 614.1, 615.1, 602.2, 603.3). A mana ability never uses the
+/// stack (CR 605.3b, 605.4a), so one that creates a shield refuses.
+pub(crate) fn created_ability(
+    b: &gx_ir::effect::Body,
+    st: &Subtypes,
+    mana: bool,
+) -> Result<Vec<ReplDef>, Refusal> {
+    let mut out = Vec::new();
+    created_body(b, st, &mut out)?;
+    if mana && !out.is_empty() {
+        return Err("engine:created shield in a mana ability".into());
+    }
+    // Wrong compile (scenario mutant `AbilityCreatedShieldDropped`): drops
+    // ability-row definitions so the program serves none for ability shields.
+    if crate::toggle::on("ability-created-shield-dropped") {
+        out.clear();
+    }
+    Ok(out)
 }
 
 /// [`created_body`] over one instruction list, following the effects that
@@ -280,19 +306,6 @@ fn created_effects(
         }
     }
     Ok(())
-}
-
-/// Refuses ability body `b` that creates a shield: an activated or triggered
-/// ability's routine is not a card, so `Program::repl_routine` cannot serve
-/// its definition (`engine:created shield outside a spell`).
-pub fn no_created(b: &gx_ir::effect::Body, st: &Subtypes) -> Result<(), Refusal> {
-    let mut out = Vec::new();
-    created_effects(&b.effects, st, &mut out)?;
-    if out.is_empty() {
-        Ok(())
-    } else {
-        Err("engine:created shield outside a spell".into())
-    }
 }
 
 /// The subtype id of "creatures that are not `<subtype>`" (CR 205.3,
@@ -442,6 +455,23 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
             affected: filter::YOU,
             source: filter::ANY,
         },
+        // CR 702.89a, 614.1a: if enchanted permanent would be destroyed,
+        // instead remove all damage marked on it and destroy this Aura.
+        Repl::UmbraArmor => {
+            if crate::toggle::on("umbra-armor-dropped") {
+                return Ok(());
+            }
+            ReplDef {
+                kind: kind::ZONE_MOVE,
+                zq: DIE,
+                qualifier: qual::DESTROYED,
+                class: class::OTHER,
+                flags: 0,
+                routine: routine::code(routine::UMBRA_ARMOR, 0),
+                affected: filter::HOST,
+                source: filter::ANY,
+            }
+        }
     };
     out.push(def);
     Ok(())

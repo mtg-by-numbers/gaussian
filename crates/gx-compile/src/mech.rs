@@ -28,10 +28,11 @@
 //! - Devoid (702.114a): a characteristic-defining ability, so the face's
 //!   colours are none in every zone (604.3, 613.3); its bit is set for
 //!   filters that ask.
-//! - Morph (702.37a) and disguise (702.168a): records the turn-face-up cost
-//!   and disguise flag in [`Mech::morph`] (the face-down cast cost is always
-//!   `{3}`, CR 708.4). A noncreature face, `{X}` cost, or duplicate morph
-//!   refuses `engine:morph variant`. Its hybrid and Phyrexian symbols ride in
+//! - Morph (702.37a), megamorph (702.37b) and disguise (702.168a): records the
+//!   turn-face-up cost and disguise flag in [`Mech::morph`] and the megamorph
+//!   flag in [`Mech::megamorph`] (the face-down cast cost is always `{3}`,
+//!   CR 708.4). A noncreature face, `{X}` cost, or duplicate morph refuses
+//!   `engine:morph variant`. Its hybrid and Phyrexian symbols ride in
 //!   `Row::morph_legs` (`Program::morph_flex`); more than eight refuse
 //!   `engine:flex pip in ability cost`.
 //! - Rebound (702.88a): [`Mech::rebound`] on an instant or sorcery face,
@@ -132,8 +133,11 @@ pub struct Mech {
     /// `Program::rebound`.
     pub rebound: bool,
     /// Face-down turn-face-up cost and whether it is Disguise (ward `{2}`,
-    /// CR 702.37a, 702.168a). Not the face-down cast cost (`{3}`, CR 708.4).
+    /// CR 702.37a, 702.37b, 702.168a). Not the face-down cast cost (`{3}`, CR 708.4).
     pub morph: Option<(Pips, bool)>,
+    /// Whether `morph` is Megamorph (CR 702.37b): turning face up by paying
+    /// the megamorph cost puts a +1/+1 counter on the permanent.
+    pub megamorph: bool,
     /// Printed ward mana cost (CR 702.21a), served by `Program::ward_cost`.
     pub ward: Option<Pips>,
     /// Suspend's time counters and cost (CR 702.62a; [`suspend`]), served by
@@ -491,7 +495,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         }
         Keyword::Equip(_) => return Err("engine:equip variant".into()),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
-        Keyword::Morph(m) | Keyword::Disguise(m) => {
+        Keyword::Morph(m) | Keyword::Megamorph(m) | Keyword::Disguise(m) => {
             if !c.is(gx_ir::filter::CardType::Creature) || m.x > 0 || row.mech.morph.is_some() {
                 return Err("engine:morph variant".into());
             }
@@ -499,6 +503,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             // ability's, so it rides as a FLEX_PIP leg of the turn-up.
             row.morph_legs = flex_legs(m)?;
             row.mech.morph = Some((pips(m), matches!(k, Keyword::Disguise(_))));
+            row.mech.megamorph = matches!(k, Keyword::Megamorph(_));
             return Ok(());
         }
         Keyword::Ward(m) => return ward(*m, row),

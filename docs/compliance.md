@@ -77,34 +77,35 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-08 | `bfe4c8e` | 1,199 of 3,329 (36.0%) | 13 of 14 (92.9%) | not yet measured | 16,401 compiled | +0.17% worst, 0 of 15 over 2%, measured at `f8fd05b` | 1,600 of 1,600 no stall (100.0%); 0 capped |
+| 2026-12-09 | `d5f5fea` | 1,208 of 3,329 (36.3%) | 9 of 16 (56.2%) | not yet measured | 16,617 compiled | -1.82% worst, 0 of 15 over 2%, measured at `fa63720` | 1,600 of 1,600 no stall (100.0%); 0 capped |
+| 2026-12-08 | `a734e70` | 1,206 of 3,329 (36.2%) | 22 of 30 (73.3%) | not yet measured | 16,501 compiled | -2.31% worst, 0 of 15 over 2%, measured at `4d46a6f` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-07 | `2ea9d84` | 1,548 of 3,329 (46.5%) | 16 of 18 (88.9%) | not yet measured | 15,701 compiled | +1.36% worst, 0 of 15 over 2%, measured at `6eae72b` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-06 | `cd433f0` | 1,529 of 3,329 (45.9%) | 18 of 21 (85.7%) | not yet measured | 15,176 compiled | -6.89% worst, 2 of 15 over 2%, measured at `8a6fad5` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 
 ### Bench drift by gated row
 
-The newest row's gated rows, baseline `f8fd05b` against the baseline at `6eae72b`.
+The newest row's gated rows, baseline `fa63720` against the baseline at `4d46a6f`.
 
 <details>
 <summary>Drift per gated row: 15 rows</summary>
 
 | Gated row | Drift |
 |---|---|
-| `blob@4` | +0.00%, measured at `f8fd05b` |
-| `cast_resolve@4` | +0.11%, measured at `f8fd05b` |
-| `derive_dirty1@4` | +0.00%, measured at `f8fd05b` |
-| `derive_dirty1@8` | +0.00%, measured at `f8fd05b` |
-| `fork@4` | +0.00%, measured at `f8fd05b` |
-| `legal@4` | +0.00%, measured at `f8fd05b` |
-| `legal@8` | +0.00%, measured at `f8fd05b` |
-| `real_cmdr_game@4` | -0.08%, measured at `f8fd05b` |
-| `replace_choice@4` | +0.00%, measured at `f8fd05b` |
-| `search_mark@4` | +0.05%, measured at `f8fd05b` |
-| `search_mark@8` | +0.11%, measured at `f8fd05b` |
-| `transition@4` | +0.09%, measured at `f8fd05b` |
-| `transition@8` | +0.09%, measured at `f8fd05b` |
-| `trigger_wipe@4` | +0.17%, measured at `f8fd05b` |
-| `undo_1@4` | +0.00%, measured at `f8fd05b` |
+| `blob@4` | -0.00%, measured at `fa63720` |
+| `cast_resolve@4` | -0.06%, measured at `fa63720` |
+| `derive_dirty1@4` | +0.00%, measured at `fa63720` |
+| `derive_dirty1@8` | +0.00%, measured at `fa63720` |
+| `fork@4` | +0.09%, measured at `fa63720` |
+| `legal@4` | +0.00%, measured at `fa63720` |
+| `legal@8` | +0.00%, measured at `fa63720` |
+| `real_cmdr_game@4` | +0.08%, measured at `fa63720` |
+| `replace_choice@4` | -0.33%, measured at `fa63720` |
+| `search_mark@4` | -0.00%, measured at `fa63720` |
+| `search_mark@8` | -0.01%, measured at `fa63720` |
+| `transition@4` | -0.01%, measured at `fa63720` |
+| `transition@8` | -0.01%, measured at `fa63720` |
+| `trigger_wipe@4` | -1.82%, measured at `fa63720` |
+| `undo_1@4` | +0.00%, measured at `fa63720` |
 
 </details>
 

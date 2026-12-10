@@ -24,7 +24,7 @@ use super::ability::{announcement, cost};
 use super::filter::{colour, filter};
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::ability::{Ability, Limits, Repl, TriggerEvent};
 use gx_ir::casting::{Casting, Pips};
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
@@ -42,7 +42,7 @@ pub mod kw3;
 pub mod renown;
 mod unit;
 use arms::{affinity, afterlife, hideaway, living_weapon, reinforce};
-use unit::{unit_casting, unit_keyword};
+use unit::{unit_casting, unit_keyword, unit_repl};
 
 /// The kinds this module lowers (added to the lowering's own list).
 pub const LOWERED: &[&str] = &[
@@ -60,7 +60,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 26] = [
+pub const MECHANICS: [&str; 28] = [
     renown::NAME,
     "Outlast",
     "Fortify",
@@ -69,6 +69,7 @@ pub const MECHANICS: [&str; 26] = [
     "Afterlife",
     "TrampleOverPlaneswalkers",
     "Morph",
+    "Megamorph",
     "Disguise",
     "Affinity",
     "Convoke",
@@ -87,6 +88,7 @@ pub const MECHANICS: [&str; 26] = [
     "Decayed",
     "Dethrone",
     "SplitSecond",
+    "UmbraArmor",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -483,21 +485,19 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Afterlife" => afterlife(x, &refused),
         // CR 702.19c: trample over planeswalkers.
         "TrampleOverPlaneswalkers" => unit_keyword(x, Keyword::TrampleOverPlaneswalkers, &refused),
-        // CR 702.37a, 708.4: morph — cast face down for {3}, turn face up
-        // for its morph cost.
-        "Morph" => {
+        // CR 702.37a, 702.37b, 702.168a, 708.4: morph, megamorph, disguise —
+        // cast face down for {3} (disguise with ward {2}), turn face up for
+        // the keyword's cost (megamorph adds a +1/+1 counter).
+        "Morph" | "Megamorph" | "Disguise" => {
             if !null(x.get("amount")) || !null(x.get("filter")) {
                 return Err(refused());
             }
-            Ok(Ability::Keyword(Keyword::Morph(c()?)))
-        }
-        // CR 702.168a, 708.4: disguise — cast face down for {3} with
-        // ward {2}, turn face up for its disguise cost.
-        "Disguise" => {
-            if !null(x.get("amount")) || !null(x.get("filter")) {
-                return Err(refused());
-            }
-            Ok(Ability::Keyword(Keyword::Disguise(c()?)))
+            let kw = match name {
+                "Morph" => Keyword::Morph(c()?),
+                "Megamorph" => Keyword::Megamorph(c()?),
+                _ => Keyword::Disguise(c()?),
+            };
+            Ok(Ability::Keyword(kw))
         }
         // CR 702.41a: affinity for a card type or subtype — costs {1} less to
         // cast for each matching permanent its caster controls.
@@ -527,6 +527,9 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Hideaway" => hideaway(x, &refused),
         // CR 702.112a: renown N.
         renown::NAME => renown::renown(x, &refused),
+        // CR 702.89a: umbra armor — if enchanted permanent would be destroyed,
+        // instead remove all damage marked on it and destroy this Aura.
+        "UmbraArmor" => unit_repl(x, Repl::UmbraArmor, &refused),
         _ => match plain_keyword(name) {
             Some(k) => unit_keyword(x, k, &refused),
             None => kw2::echo::mechanic(name, x).unwrap_or_else(|| Err(refused())),

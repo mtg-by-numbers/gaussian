@@ -100,6 +100,17 @@ const CLASSES: &[Class] = &[
             book.has_faces()
                 && book.has_face_down_cast(id)
                 && book.morph_cost(id) == row.mech.morph.map(|m| m.0)
+                && book.is_megamorph(id) == row.mech.megamorph
+        },
+    },
+    Class {
+        name: "megamorph",
+        has: |row| row.mech.megamorph,
+        served: |book, id, row| {
+            book.has_faces()
+                && book.has_face_down_cast(id)
+                && book.morph_cost(id) == row.mech.morph.map(|m| m.0)
+                && book.is_megamorph(id)
         },
     },
     Class {

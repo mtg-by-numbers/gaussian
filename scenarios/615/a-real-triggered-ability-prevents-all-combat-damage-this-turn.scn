@@ -1,0 +1,61 @@
+# Real triggered ability: prevent all combat damage this turn when blocked
+# (Oracle id 174dfb7f-fe1e-4089-80c4-1788a9307263; CR 615.1, 615.3, 603.3, 514.2).
+scenario a-real-triggered-ability-prevents-all-combat-damage-this-turn
+cites 615.1 615.3
+source cr-rule 615.1
+seats 2
+format duel
+tag replace combat damage oracle
+def "Fog Beast" oracle 174dfb7f-fe1e-4089-80c4-1788a9307263
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Fog Beast" as @beast
+card p1 battlefield "Moss Bear" as @bear1
+card p2 battlefield "Moss Bear" as @bear2
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+# Both creatures attack; p2 blocks @beast, triggering its prevention shield.
+p1 attack @beast p2
+p1 attack @bear1 p2
+p1 pass
+p2 pass
+p2 block @bear2 @beast
+p1 pass-to p1 main2
+
+[expect]
+# Both combat damage to p2 and both sides of the block are prevented.
+life p2 20
+damage @beast 0
+damage @bear2 0
+events ShieldUse 3
+
+[actions]
+# Noncombat damage is untouched by the combat-only shield.
+p1 op DEAL_DAMAGE @bear1 p2 2
+
+[expect]
+life p2 18
+events ShieldUse 3
+
+[actions]
+# Cleanup ends the shield (CR 514.2); on p2's next turn, combat damage lands.
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @bear2 p1
+p2 pass
+p1 pass
+p2 pass-to p2 main2
+
+[expect]
+life p1 18

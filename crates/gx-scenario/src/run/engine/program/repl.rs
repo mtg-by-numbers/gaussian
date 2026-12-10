@@ -61,12 +61,16 @@ pub(super) fn defs(d: &Def, m: Mutation) -> Vec<ReplDef> {
     }
 }
 
-/// The source clause of the replacement `def` a def's resolution creates
+/// The source clause of the replacement `def` a routine's resolution creates
 /// (`excludes SUBTYPE`, CR 615.2): `repl_index::filter::NON_SUBTYPE_CREATURE`,
 /// whose subtype id is the entry routine's 12-bit argument (the `SHIELD`
 /// routine reads no argument of its own).
-pub(super) fn source(d: &Def, def: &mut ReplDef, ids: &mut Ids) -> Result<(), String> {
-    let Some(name) = &d.repl.routine_excludes else {
+pub(super) fn source(
+    excludes: Option<&str>,
+    def: &mut ReplDef,
+    ids: &mut Ids,
+) -> Result<(), String> {
+    let Some(name) = excludes else {
         return Ok(());
     };
     let id = ids.id(name);

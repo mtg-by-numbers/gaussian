@@ -120,6 +120,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-created-shield-prevents-combat-damage-only",
             "a-real-spell-prevents-all-combat-damage-this-turn",
+            "a-real-activated-ability-prevents-all-combat-damage-this-turn",
+            "a-real-triggered-ability-prevents-all-combat-damage-this-turn",
         ],
     ),
     (

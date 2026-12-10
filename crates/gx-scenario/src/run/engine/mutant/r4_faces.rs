@@ -18,6 +18,12 @@ group! {
     /// A morph cost's hybrid symbols are never announced or paid: the turn-up
     /// costs only its fixed symbols (CR 107.4e).
     MorphFlexDropped,
+    /// Turning a face-down permanent with megamorph face up by paying its
+    /// megamorph cost puts no +1/+1 counter on it (CR 702.37b).
+    MegamorphNoCounter,
+    /// Turning a cloaked megamorph permanent face up by paying its mana cost
+    /// wrongly puts a +1/+1 counter on it (CR 702.37b, 701.58c).
+    MegamorphManaWayAddsCounter,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +32,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CloakedNoSpecialTurnUp, "cloaked-not-special-turn-up"),
     (M::MorphTurnsUpForManaCost, "morph-turns-up-for-mana-cost"),
     (M::MorphFlexDropped, "morph-flex-dropped"),
+    (M::MegamorphNoCounter, "megamorph-no-counter"),
+    (
+        M::MegamorphManaWayAddsCounter,
+        "megamorph-mana-way-adds-counter",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -54,6 +65,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.4e"],
         &["a-hybrid-symbol-in-a-morph-cost-is-announced-and-paid"],
     ),
+    (
+        M::MegamorphNoCounter,
+        &["702.37b"],
+        &[
+            "a-real-megamorph-creature-turns-face-up-with-a-counter",
+            "a-megamorph-creature-turned-face-up-by-effect-gets-no-counter",
+        ],
+    ),
+    (
+        M::MegamorphManaWayAddsCounter,
+        &["702.37b"],
+        &["a-megamorph-creature-turned-face-up-by-effect-gets-no-counter"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -62,4 +86,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CloakedNoSpecialTurnUp, "gx-core::control::special::turn_up_cost"),
     (M::MorphTurnsUpForManaCost, "gx-core::control::special::turn_up_cost"),
     (M::MorphFlexDropped, "gx-core::control::special::turn_up_cost"),
+    (M::MegamorphNoCounter, "gx-core::control::special::is_megamorph"),
+    (
+        M::MegamorphManaWayAddsCounter,
+        "gx-core::control::special::cost_ability",
+    ),
 ];
