@@ -427,6 +427,9 @@ impl Program for ScenarioProgram {
     fn role_subtype(&self) -> u16 {
         self.ids.get("Role").unwrap_or(0)
     }
+    fn subtype_name(&self, id: u16) -> Option<&str> {
+        self.ids.name_of(id)
+    }
     fn is_creature_subtype(&self, id: u16) -> bool {
         self.ids.is_creature_subtype(id)
     }

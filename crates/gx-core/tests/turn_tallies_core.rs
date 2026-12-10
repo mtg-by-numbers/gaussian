@@ -12,8 +12,12 @@ gx_alloc::install!();
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, LAND};
 use gx_core::act::{self, Acted};
+use gx_prog::filter::Subtypes;
+use gx_prog::spell::tally::FREERUNNING_DAMAGE;
 use gx_state::event::tally::{CREATURES_DIED, NONLAND_ENTERED};
-use gx_state::event::{EmitStore, Event, EventKind as K, emit::CREATE_TOKEN};
+use gx_state::event::{
+    EmitStore, Event, EventKind as K, SEAT_NONE, designation, emit::CREATE_TOKEN,
+};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
@@ -28,6 +32,10 @@ const BEAR: u16 = 501;
 const FIELD: u16 = 502;
 const RELIC: u16 = 503;
 const SPROUT: u16 = 504;
+const ASSASSIN: u16 = 505;
+const CHANGELING: u16 = 506;
+const SUB_ASSASSIN: u16 = 1;
+const FREE: usize = FREERUNNING_DAMAGE as usize;
 
 struct Book;
 
@@ -43,8 +51,23 @@ impl Program for Book {
             power: 2,
             toughness: 2,
             name: u32::from(card),
+            keywords: if card == CHANGELING {
+                gx_view::chars::kw::CHANGELING
+            } else {
+                0
+            },
             ..Face::default()
         }
+    }
+    fn subtypes(&self, card: u16, _face: u8) -> Subtypes {
+        if card == ASSASSIN {
+            [SUB_ASSASSIN, 0, 0, 0]
+        } else {
+            [0; 4]
+        }
+    }
+    fn subtype_name(&self, id: u16) -> Option<&str> {
+        (id == SUB_ASSASSIN).then_some("Assassin")
     }
 }
 
@@ -231,4 +254,56 @@ fn turn_begin_zeroes_the_move_tallies() {
     gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
     assert_eq!(g.history[3][CREATURES_DIED], 0);
     assert_eq!(g.history[3][NONLAND_ENTERED], 0);
+}
+
+/// CR 702.173a, 510.2, 702.73a, 903.3: combat damage dealt to a player by an
+/// Assassin (including changeling) or a commander increments its controller's
+/// `FREERUNNING_DAMAGE` tally; non-Assassins, noncombat damage, damage to
+/// permanents and 0-damage rows do not; `TurnBegin` resets it (CR 500.4).
+#[test]
+fn freerunning_combat_damage_tallies_assassin_changeling_and_commander() {
+    let (mut g, mut d, mut x) = world();
+    let bf = zone::battlefield(4);
+    let assassin = put(&mut g, &mut d, 1, bf, ASSASSIN);
+    let changeling = put(&mut g, &mut d, 2, bf, CHANGELING);
+    let bear = put(&mut g, &mut d, 0, bf, BEAR);
+    let cmdr = put(&mut g, &mut d, 3, bf, BEAR);
+    let des = Event::new(K::Designate, 0)
+        .with_a(cmdr.to_u32())
+        .with_seat(SEAT_NONE)
+        .with_c(u32::from(designation::COMMANDER) | (1 << 8));
+    gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &des, &[]).expect("cmdr");
+
+    // Non-Assassin, noncombat, damage to creature, and zero combat damage: none tally.
+    for ev in [
+        gx_core::exec::damage(bear.to_u32(), 1, 2, true),
+        gx_core::exec::damage(assassin.to_u32(), 0, 2, false),
+        gx_core::exec::damage(assassin.to_u32(), bear.to_u32(), 2, true),
+        gx_core::exec::damage(assassin.to_u32(), 0, 0, true),
+        gx_core::exec::damage(cmdr.to_u32(), 0, 2, false),
+    ] {
+        run(&mut g, &mut d, &mut x, &[ev]);
+    }
+    for s in 0..4 {
+        assert_eq!(g.history[s][FREE], 0, "seat {s} should stay 0");
+    }
+
+    // Assassin, changeling, and non-Assassin commander combat damage to players tally.
+    for (src, victim, ctl) in [(assassin, 0, 1), (changeling, 3, 2), (cmdr, 1, 3)] {
+        run(
+            &mut g,
+            &mut d,
+            &mut x,
+            &[gx_core::exec::damage(src.to_u32(), victim, 2, true)],
+        );
+        assert_eq!(g.history[ctl][FREE], 1);
+    }
+    assert_eq!(g.history[0][FREE], 0);
+
+    // TurnBegin zeroes FREERUNNING_DAMAGE (CR 500.4).
+    let tb = Event::new(K::TurnBegin, 0).with_seat(0);
+    gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
+    for s in 0..4 {
+        assert_eq!(g.history[s][FREE], 0);
+    }
 }

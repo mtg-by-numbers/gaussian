@@ -27,10 +27,15 @@
 //!   once for the seat that controls it there, beside `NONLAND_ENTERED` (CR
 //!   110.1, 603.6a): "a creature entered the battlefield under your control
 //!   this turn".
+//! - [`FREERUNNING_DAMAGE`] (12): combat damage dealt to any player (CR 510.2,
+//!   702.173a) by an Assassin (including changeling, CR 702.73a) or a commander
+//!   (CR 903.3) counts once for the seat that controlled the source when the
+//!   damage was dealt.
 //!
-//! Cost: a batch with no `ZoneMove` pays one kind test per row; a batch whose
-//! moves neither die nor enter pays a slot lookup per move. `chars` is pulled
-//! only for a batch that holds such a move; a land play is not one.
+//! Cost: a batch with neither a `ZoneMove` nor combat `DamageDealt` to a player
+//! pays one kind test per row; a batch whose moves neither die nor enter pays a
+//! slot lookup per move. `chars` is pulled only for a batch that holds such a
+//! move or combat damage to a player; a land play is not one.
 
 use gx_prog::subtype_kinds::ty::{CREATURE, LAND};
 use gx_state::event::emit::kind_of;
@@ -66,6 +71,15 @@ const _: () =
 pub(crate) const CREATURE_ENTERED: usize = tally::FIRST + 3;
 const _: () = assert!(CREATURE_ENTERED == gx_prog::spell::tally::CREATURE_ENTERED as usize);
 
+/// Combat damage dealt to a player this turn by an Assassin or a commander a
+/// seat controlled: the row's fifth open id
+/// (`gx_prog::spell::tally::FREERUNNING_DAMAGE`).
+pub(crate) const FREERUNNING_DAMAGE: usize = tally::FIRST + 4;
+const _: () = assert!(FREERUNNING_DAMAGE == gx_prog::spell::tally::FREERUNNING_DAMAGE as usize);
+
+/// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
+const COMBAT_FLAG: u8 = 1;
+
 /// Seats a tally row can name (the largest store layout's).
 const SEATS: usize = 8;
 /// Words of the entering-row bit set, one bit per batch row.
@@ -80,6 +94,7 @@ pub(super) struct Pre {
     died_ctl: [u16; SEATS],
     left: [u16; SEATS],
     creature_left: [u16; SEATS],
+    freerunning: [u16; SEATS],
     enter: [u64; WORDS],
     any: bool,
 }
@@ -91,6 +106,7 @@ impl Pre {
         died_ctl: [0; SEATS],
         left: [0; SEATS],
         creature_left: [0; SEATS],
+        freerunning: [0; SEATS],
         enter: [0; WORDS],
         any: false,
     };
@@ -102,19 +118,19 @@ impl Pre {
     }
 }
 
-/// Phase 2's look at `rows` against the pre-batch state ([`Pre`]).
+/// Phase 2's look at `rows` against the pre-batch state, into `pre` (from [`Pre::NONE`]).
 pub(super) fn scan<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &[Event],
-) -> Result<Pre, ActError>
+    pre: &mut Pre,
+) -> Result<(), ActError>
 where
     G::Derived: Buffer,
 {
-    let mut pre = Pre::NONE;
-    if !rows.iter().any(|e| kind_of(e.kind) == Some(K::ZoneMove)) {
-        return Ok(pre);
+    if !scan_combat_damage(g, d, pcx, rows, pre)? {
+        return Ok(());
     }
     let n = g.regions().n;
     let bf = zone::battlefield(n);
@@ -187,7 +203,7 @@ where
             _ => {}
         }
     }
-    Ok(pre)
+    Ok(())
 }
 
 /// Writes `pre`'s tallies once `rows` are written, stamped `batch`: the
@@ -242,6 +258,7 @@ where
         let creature_left = pre.creature_left.get(s).copied().unwrap_or(0);
         let died_ctl = pre.died_ctl.get(s).copied().unwrap_or(0);
         let creature_came = creatures.get(s).copied().unwrap_or(0);
+        let freerunning = pre.freerunning.get(s).copied().unwrap_or(0);
         for (id, n) in [
             (tally::CREATURES_DIED, died),
             (CREATURE_DIED_CONTROLLED, died_ctl),
@@ -249,6 +266,7 @@ where
             (CREATURE_ENTERED, creature_came),
             (LEFT_BATTLEFIELD, left),
             (CREATURE_LEFT_BATTLEFIELD, creature_left),
+            (FREERUNNING_DAMAGE, freerunning),
         ] {
             if n == 0 {
                 continue;
@@ -262,4 +280,73 @@ where
         }
     }
     Ok(())
+}
+
+/// CR 702.173a, 510.2: scans `rows` for combat `DamageDealt` rows dealing
+/// positive damage to a player and tallies those from an Assassin or commander.
+/// The batch's one kind pass: returns whether `rows` hold a `ZoneMove`.
+fn scan_combat_damage<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    pre: &mut Pre,
+) -> Result<bool, ActError>
+where
+    G::Derived: Buffer,
+{
+    let (mut pulled, mut moves) = (false, false);
+    for ev in rows.iter().take(MAX_ROWS) {
+        let k = kind_of(ev.kind);
+        moves |= k == Some(K::ZoneMove);
+        if k != Some(K::DamageDealt)
+            || ev.flags() & COMBAT_FLAG == 0
+            || ev.c() == 0
+            || ev.b >= crate::exec::SEAT_LIMIT
+            || gx_state::mutant::on("freerunning-damage-untallied")
+        {
+            continue;
+        }
+        if !pulled {
+            pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+            pulled = true;
+        }
+        tally_freerunning(g, d, pcx.prog, ev.a, pre);
+    }
+    Ok(moves)
+}
+
+/// CR 702.173a, 510.2: counts combat damage dealt to a player by `src` for
+/// `src`'s controller when `src` is an Assassin (including changeling, CR
+/// 702.73a) or a commander (CR 903.3). Assumes `d` holds fresh `chars`.
+fn tally_freerunning<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    prog: &dyn gx_view::derive::Program,
+    src: u32,
+    pre: &mut Pre,
+) where
+    G::Derived: Buffer,
+{
+    let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src));
+    let is_commander = !gx_state::mutant::on("freerunning-ignores-commander")
+        && si
+            .and_then(|si| g.regions().slots.get(usize::from(si)))
+            .is_some_and(chars::is_commander);
+    let e = si
+        .and_then(|si| chars::get(&d.view(), usize::from(si)))
+        .or_else(|| super::held_lki(g, None, src));
+    let Some(e) = e else {
+        return;
+    };
+    let is_assassin = e.flags & chars::ch_flag::ALL_CREATURE_TYPES != 0
+        || chars::subtypes(prog, &e)
+            .iter()
+            .any(|&id| id != 0 && prog.subtype_name(id) == Some("Assassin"));
+    if (is_assassin || is_commander)
+        && let Some(c) = pre.freerunning.get_mut(usize::from(e.controller()))
+    {
+        *c = c.saturating_add(1);
+        pre.any = true;
+    }
 }

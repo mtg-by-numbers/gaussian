@@ -15,10 +15,11 @@
 //! alternative-cost record (`casting::alternative`) with `flag::AT_LEAST` and
 //! the same count fields, or with `flag::AT_LEAST | flag::TALLY` and the
 //! `gx_prog::spell::tally` id (with `ANY_OPPONENT`) in `subtype` for
-//! `Cond::OpponentHistory(h, Ge, n)` (CR 702.137a spectacle): the engine
-//! offers it, in the listing and at the announce stage, only while the count
-//! or tally reaches N (`gx-core::control::cast::origin::alt_cast`). One
-//! alternative cost and one leg a face, as an unconditional alternative cost.
+//! `Cond::OpponentHistory(h, Ge, n)` (CR 702.137a spectacle) or for a caster
+//! this-turn tally comparison (CR 702.173a freerunning): the engine offers it,
+//! in the listing and at the announce stage, only while the count or tally
+//! reaches N (`gx-core::control::cast::origin::alt_cast`). One alternative cost
+//! and one leg a face, as an unconditional alternative cost.
 //!
 //! `Casting::If(Is(Target(0), F), ReduceSelf(pips))`, "costs {3} less if it
 //! targets a tapped creature" (CR 601.2c, 601.2f), becomes a `REDUCE` record
@@ -73,18 +74,18 @@ pub(crate) fn conditional(
             ..Default::default()
         });
     }
-    // CR 702.137a, 118.9, 601.2b: an alternative cost offered while some
-    // opponent still in the game reached a this-turn tally (spectacle:
-    // opponent lost life this turn).
-    if let (Cond::OpponentHistory(h, Cmp::Ge, Value::Fixed(n)), Casting::AlternativeCost(c)) =
-        (cond, rule)
+    // CR 702.137a, 702.173a, 118.9, 601.2b: an alternative cost offered while
+    // some opponent still in the game (spectacle) or the caster (freerunning)
+    // reached a this-turn tally.
+    if let Casting::AlternativeCost(c) = rule
+        && let Some((h, mask, n)) = tally_cond(cond)
     {
         let at_least =
-            u8::try_from(*n).map_err(|_| "engine:conditional cast cost condition".to_owned())?;
+            u8::try_from(n).map_err(|_| "engine:conditional cast cost condition".to_owned())?;
         if at_least == 0 {
             return Err("engine:conditional cast cost condition".into());
         }
-        let tally = crate::routine::m1p::history::id(*h)?;
+        let tally = crate::routine::m1p::history::id(h)?;
         // CR 118.9a: one alternative cost; the stage pays one leg a cast.
         if earlier.iter().any(|r| r.alternative() || r.alt.kind != 0) {
             return Err("engine:alternative cost".into());
@@ -92,7 +93,7 @@ pub(crate) fn conditional(
         let base = crate::casting::alternative(c, st)?;
         return Ok(prog::Casting {
             flags: base.flags | flag::AT_LEAST | flag::TALLY,
-            subtype: tally | gx_prog::spell::tally::ANY_OPPONENT,
+            subtype: tally | mask,
             at_least,
             ..base
         });
@@ -157,6 +158,22 @@ pub(crate) fn conditional(
 
 /// The refusal of a count the record cannot hold.
 const COUNT: &str = "engine:conditional cast cost count";
+
+/// A this-turn tally threshold condition for a tally-gated alternative cost:
+/// `(history, tally_flag_mask, threshold)` for `OpponentHistory` (CR 702.137a)
+/// or caster's own `TurnHistory` (CR 702.173a).
+fn tally_cond(cond: &Cond) -> Option<(gx_ir::arith::History, u16, i32)> {
+    match cond {
+        Cond::OpponentHistory(h, Cmp::Ge, Value::Fixed(n)) => {
+            Some((*h, gx_prog::spell::tally::ANY_OPPONENT, *n))
+        }
+        Cond::Compare(Value::Expr(e), Cmp::Ge, Value::Fixed(n)) => match &**e {
+            gx_ir::arith::Expr::TurnHistory(PlayerSet::One(PlayerRef::You), h) => Some((*h, 0, *n)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
 
 /// The card-type mask of a count of cards in the caster's own graveyard
 /// ("N or more creature cards in your graveyard", CR 601.2f, 118.7a), or

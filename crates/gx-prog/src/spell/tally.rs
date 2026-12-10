@@ -39,6 +39,10 @@ pub const CREATURE_DIED_CONTROLLED: u16 = 10;
 /// one each (CR 110.1), a token included: the row's fourth open id, written
 /// beside [`NONLAND_ENTERED`].
 pub const CREATURE_ENTERED: u16 = 11;
+/// Combat damage dealt to a player this turn by an Assassin or a commander the
+/// seat controlled (CR 702.173a, 510.2): the row's fifth open id, written
+/// beside combat `DamageDealt` rows in `gx-core::act::tally`.
+pub const FREERUNNING_DAMAGE: u16 = 12;
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:
 /// the tally summed over every seat of the game, a seat that left included,
 /// in place of the named seat's ("a creature died this turn", CR 700.4).
