@@ -1,0 +1,235 @@
+//! Zero-allocation regression tests for unbranched rider-bearing and
+//! board-counted dynamic `ADD_MANA` planning (CR 601.2g, 605.3a; part of #3776).
+
+use gx_prog::filter::{self as pf, Clause, Filter};
+use gx_prog::op::assemble;
+
+use super::*;
+
+const S_SPELL_2W: u16 = 1;
+const S_SPELL_W: u16 = 2;
+const S_SPELL_G: u16 = 3;
+const S_SPELL_1G: u16 = 4;
+const S_SPELL_UB: u16 = 5;
+const S_SPELL_1: u16 = 6;
+// 7 is CARD_FILLER in super.
+
+const S_LAND_W: u16 = 10;
+const S_LAND_G: u16 = 11;
+const S_CREATURE: u16 = 12;
+const S_RIDER_CC: u16 = 20;
+const S_RIDER_FLEX: u16 = 21;
+const S_RIDER_UB: u16 = 22;
+const S_COUNTED_G: u16 = 23;
+const S_SAC_NOTAP: u16 = 24;
+
+const W_1: u32 = unit::word(unit::key(0, 0, unit::GENERIC), 1);
+const B_1: u32 = unit::word(unit::key(0, 2, unit::GENERIC), 1);
+const C_1: u32 = unit::word(unit::key(0, 5, unit::GENERIC), 1);
+const C_2: u32 = unit::word(unit::key(0, 5, unit::GENERIC), 2);
+
+fn asm(text: &str) -> Vec<Op> {
+    let mut ops = vec![Op::ZERO; 16];
+    let n = assemble(text, &mut ops).expect("assemble");
+    ops.truncate(n);
+    ops
+}
+
+fn creature_filter() -> Vec<u32> {
+    let mask = (u128::from(types::CREATURE) << pf::sig::TYPES)
+        | (1u128 << (pf::sig::ZONE + 2))
+        | (1u128 << (pf::sig::STATUS + pf::status::PERMANENT));
+    let mut f = Filter::ANY;
+    f.clauses[0] = Clause {
+        mask,
+        want: mask,
+        patch: pf::patch::CTRL_EQ,
+    };
+    f.n = 1;
+    let mut words = vec![0u32; f.words()];
+    let n = f.encode(&mut words);
+    words.truncate(n);
+    words
+}
+
+fn mana_ab<'a>(
+    ops: &'a [Op],
+    consts: &'a [u32],
+    costs: &'a [Leg],
+    tap: bool,
+    r: u16,
+) -> Ability<'a> {
+    Ability {
+        tap,
+        mana: true,
+        costs,
+        effect: Spell {
+            ops,
+            consts,
+            routine: r,
+            ..Spell::EMPTY
+        },
+        ..Ability::default()
+    }
+}
+
+struct YieldBook {
+    ret_ops: Vec<Op>,
+    add_ops: Vec<Op>,
+    dmg_ops: Vec<Op>,
+    life_ops: Vec<Op>,
+    two_life_ops: Vec<Op>,
+    counted_ops: Vec<Op>,
+    counted_consts: Vec<u32>,
+}
+
+impl YieldBook {
+    fn new() -> Self {
+        let mut counted_consts = vec![u32::from(unit::key(0, 4, unit::GENERIC)), 1u32 << 16];
+        counted_consts.extend(creature_filter());
+        Self {
+            ret_ops: asm("RET"),
+            add_ops: asm("ADD_MANA ctx.controller, k0\nRET"),
+            dmg_ops: asm(
+                "ADD_MANA ctx.controller, k0\nDEAL_DAMAGE ctx.self, ctx.controller, #1\nRET",
+            ),
+            life_ops: asm("ADD_MANA ctx.controller, k0\nLOSE_LIFE ctx.controller, #1\nRET"),
+            two_life_ops: asm(
+                "ADD_MANA ctx.controller, k0\nADD_MANA ctx.controller, k1\nLOSE_LIFE ctx.controller, #1\nRET",
+            ),
+            counted_ops: asm(
+                "COUNT r0, #2\nMUL r1, r0, #1\nMIN r1, r1, #255\nMUL r1, r1, k1\nADD r1, r1, k0\nADD_MANA ctx.controller, r1\nRET",
+            ),
+            counted_consts,
+        }
+    }
+}
+
+impl Program for YieldBook {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        let (types, pt) = match card {
+            S_SPELL_2W..=S_SPELL_1 => (types::INSTANT, 0),
+            S_CREATURE | S_SAC_NOTAP => (types::CREATURE, 1),
+            S_LAND_W | S_LAND_G | S_RIDER_CC | S_RIDER_FLEX | S_RIDER_UB | S_COUNTED_G => {
+                (types::LAND, 0)
+            }
+            _ => (types::ARTIFACT, 0),
+        };
+        Face {
+            types,
+            power: pt,
+            toughness: pt,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+
+    fn spell(&self, card: u16, _face: u8) -> Option<Spell<'_>> {
+        let cost = match card {
+            S_SPELL_2W => [1, 0, 0, 0, 0, 0, 0, 2],
+            S_SPELL_W => [1, 0, 0, 0, 0, 0, 0, 0],
+            S_SPELL_G => [0, 0, 0, 0, 1, 0, 0, 0],
+            S_SPELL_1G => [0, 0, 0, 0, 1, 0, 0, 1],
+            S_SPELL_UB => [0, 1, 1, 0, 0, 0, 0, 0],
+            S_SPELL_1 => [0, 0, 0, 0, 0, 0, 0, 1],
+            _ => return None,
+        };
+        Some(Spell {
+            cost,
+            timing: Timing::Instant,
+            ops: &self.ret_ops,
+            routine: card,
+            ..Spell::EMPTY
+        })
+    }
+
+    fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
+        self.spell(routine, 0)
+    }
+
+    fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
+        let r = 0x5000 + 4 * card + u16::from(i);
+        Some(match (card, i) {
+            (S_LAND_W, 0) => mana_ab(&self.add_ops, &[W_1], &[], true, r),
+            (S_LAND_G, 0) => mana_ab(&self.add_ops, &[GREEN_1], &[], true, r),
+            (S_RIDER_CC, 0) => mana_ab(&self.dmg_ops, &[C_2], &[], true, r),
+            (S_RIDER_FLEX, 0) => mana_ab(&self.life_ops, &[W_1], &[], true, r),
+            (S_RIDER_FLEX, 1) => mana_ab(&self.life_ops, &[BLUE_1], &[], true, r),
+            (S_RIDER_UB, 0) => mana_ab(&self.two_life_ops, &[BLUE_1, B_1], &[], true, r),
+            (S_COUNTED_G, 0) => mana_ab(&self.counted_ops, &self.counted_consts, &[], true, r),
+            (S_SAC_NOTAP, 0) => mana_ab(&self.add_ops, &[C_1], &SAC_SELF, false, r),
+            _ => return None,
+        })
+    }
+
+    fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        let rel = routine.checked_sub(0x5000)?;
+        self.ability(rel / 4, 0, (rel % 4) as u8)
+    }
+
+    fn has_flex_mana(&self) -> bool {
+        true
+    }
+}
+
+fn run_yield(spell_card: u16, board: &[(u32, u16)]) -> EdgeRun {
+    run_book(&YieldBook::new(), spell_card, board, (false, true, true))
+}
+
+fn assert_clean(res: &EdgeRun, want_tapped: &[bool]) {
+    assert!(!res.stopped, "{}", res.trace);
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "expected clean plan without fallback:\n{}",
+        res.trace
+    );
+    assert_eq!(res.allocs, 0, "planned window must allocate zero bytes");
+    if !want_tapped.is_empty() {
+        assert_eq!(res.tapped, want_tapped);
+    }
+}
+
+#[test]
+fn rider_damage_two_colourless_plans_without_fallback() {
+    let res = run_yield(S_SPELL_2W, &[(300, S_RIDER_CC), (301, S_LAND_W)]);
+    assert_clean(&res, &[true, true]);
+}
+
+#[test]
+fn rider_lose_life_flex_source_plans_without_fallback() {
+    let res = run_yield(S_SPELL_W, &[(300, S_RIDER_FLEX)]);
+    assert_clean(&res, &[true]);
+}
+
+#[test]
+fn rider_two_word_source_plans_without_fallback() {
+    let res = run_yield(S_SPELL_UB, &[(300, S_RIDER_UB)]);
+    assert_clean(&res, &[true]);
+}
+
+#[test]
+fn counted_creature_mana_one_creature_pays_g_without_fallback() {
+    let res = run_yield(S_SPELL_G, &[(300, S_COUNTED_G), (301, S_CREATURE)]);
+    assert_clean(&res, &[true, false]);
+}
+
+#[test]
+fn counted_creature_mana_two_creatures_pays_1g_alone_without_fallback() {
+    let res = run_yield(
+        S_SPELL_1G,
+        &[(300, S_COUNTED_G), (301, S_CREATURE), (302, S_CREATURE)],
+    );
+    assert_clean(&res, &[true, false, false]);
+}
+
+#[test]
+fn counted_creature_mana_zero_creatures_does_not_overcount() {
+    let res = run_yield(S_SPELL_G, &[(300, S_COUNTED_G), (301, S_LAND_G)]);
+    assert_clean(&res, &[false, true]);
+}
+
+#[test]
+fn sacrifice_without_tap_plans_in_sacrifice_pass() {
+    let res = run_yield(S_SPELL_1, &[(300, S_SAC_NOTAP)]);
+    assert_clean(&res, &[]);
+}

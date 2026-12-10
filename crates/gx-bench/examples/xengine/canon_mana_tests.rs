@@ -539,7 +539,24 @@ fn with_edge_cast<R>(
     pre: impl FnOnce(&mut CanonSession<'_, EdgeBook>, Decision, &EdgeBoard),
     body: impl FnOnce(&mut CanonSession<'_, EdgeBook>, Outcome, &EdgeBoard) -> R,
 ) -> R {
-    let book = EdgeBook::new();
+    with_book_cast(
+        &EdgeBook::new(),
+        spell_card,
+        board,
+        (activate, record_trace),
+        pre,
+        body,
+    )
+}
+
+fn with_book_cast<P: Program, R>(
+    book: &P,
+    spell_card: u16,
+    board: &[(u32, u16)],
+    (activate, record_trace): (bool, bool),
+    pre: impl FnOnce(&mut CanonSession<'_, P>, Decision, &EdgeBoard),
+    body: impl FnOnce(&mut CanonSession<'_, P>, Outcome, &EdgeBoard) -> R,
+) -> R {
     let s0_main = vec![spell_card; 20];
     let other_main = vec![CARD_FILLER; 20];
     let empty_cmd: Vec<u16> = Vec::new();
@@ -591,13 +608,13 @@ fn with_edge_cast<R>(
     };
     g.set_rng(&Xoshiro256::from_seed(cfg.seed));
     let mut rng = CountingRng::new(cfg.seed);
-    let o = super::super::start_engine(&mut g, &mut d, &mut x, &book, &mut rng, &cfg)
+    let o = super::super::start_engine(&mut g, &mut d, &mut x, book, &mut rng, &cfg)
         .expect("start_engine");
     let (sg, refs) = snapshot_deal(&mut g, 0, cfg.seed, &seats, 40).expect("snapshot");
-    let mut sess = build_session(&mut g, &mut d, &mut x, &book, record_trace, sg, refs);
+    let mut sess = build_session(&mut g, &mut d, &mut x, book, record_trace, sg, refs);
     let mut slots = Vec::with_capacity(board.len());
     for &(slot_hint, card) in board {
-        let mut env = Env::new(&mut sess.rng, &book, &mut *sess.x);
+        let mut env = Env::new(&mut sess.rng, book, &mut *sess.x);
         let mut log = ();
         let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(sess.g, sess.d, &mut log, &mut env);
         let b = cx.batch().expect("batch");
@@ -664,11 +681,25 @@ fn run_edge(
     record_trace: bool,
     arm_alloc: bool,
 ) -> EdgeRun {
-    with_edge_cast(
+    run_book(
+        &EdgeBook::new(),
         spell_card,
         board,
-        activate,
-        record_trace,
+        (activate, record_trace, arm_alloc),
+    )
+}
+
+fn run_book<P: Program>(
+    book: &P,
+    spell_card: u16,
+    board: &[(u32, u16)],
+    (activate, record_trace, arm_alloc): (bool, bool, bool),
+) -> EdgeRun {
+    with_book_cast(
+        book,
+        spell_card,
+        board,
+        (activate, record_trace),
         |_, _, _| {},
         move |sess, mut o, b| {
             let armed = arm_alloc.then(gx_alloc::check::arm);
@@ -714,3 +745,6 @@ mod rollback;
 
 #[path = "canon_follow_tests.rs"]
 mod follow;
+
+#[path = "canon_mana_yield_tests.rs"]
+mod yield_tests;

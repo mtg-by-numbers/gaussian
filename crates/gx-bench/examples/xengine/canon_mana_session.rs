@@ -2,15 +2,15 @@
 
 use super::*;
 
-pub(super) fn build_session<'a>(
+pub(super) fn build_session<'a, P: Program>(
     g: &'a mut St,
     d: &'a mut Dv,
     x: &'a mut Scratch,
-    book: &'a EdgeBook,
+    book: &'a P,
     record_trace: bool,
     start: StartGame,
     refs: RefTable,
-) -> CanonSession<'a, EdgeBook> {
+) -> CanonSession<'a, P> {
     let pols = (0..4)
         .map(|s| SeatPolicy::new(CanonKind::Fixed, 42, s as u8))
         .collect();
