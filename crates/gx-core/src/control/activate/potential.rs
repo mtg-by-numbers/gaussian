@@ -333,6 +333,7 @@ impl SlotPot {
                     {
                         continue;
                     }
+                    coupled::note(cx, slot, saw);
                     if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                         self.mark_contributed(slot);
                         let chosen = chosen_ty(cx, slot);
@@ -694,6 +695,7 @@ pub(crate) fn try_potential_into_without_life<
                         {
                             continue;
                         }
+                        coupled::note(cx, slot, saw);
                         if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                             let chosen = chosen_ty(cx, slot);
                             merge_all(cx, &mut s.cells, &ab, seat, chosen);
@@ -714,6 +716,7 @@ pub(crate) fn try_potential_into_without_life<
                 {
                     continue;
                 }
+                coupled::note(cx, slot, saw);
                 if want == 0 || !has_legged_free(cx, slot, want) {
                     mana::merge(&mut s.cells, w);
                 } else {

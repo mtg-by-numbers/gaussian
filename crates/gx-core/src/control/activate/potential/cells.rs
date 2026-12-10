@@ -95,6 +95,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                     {
                         continue;
                     }
+                    super::coupled::note(cx, slot, saw);
                     if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                         let chosen = chosen_ty(cx, slot);
                         merge_all(cx, cells, &ab, seat, chosen);
@@ -111,6 +112,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             if !pay::can_tap(cx, slot) {
                 continue;
             }
+            super::coupled::note(cx, slot, saw);
             if want == 0 || !has_legged_free(cx, slot, want) {
                 mana::merge(cells, w);
                 return Ok(true);
