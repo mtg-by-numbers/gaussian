@@ -275,7 +275,7 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         (uns, "state:player")
     );
     assert_eq!(
-        refused("priority { holder = A; passed = [B]; }", "A pass priority;"),
+        refused("priority { available = false; }", "A pass priority;"),
         (uns, "state:priority")
     );
     let local =

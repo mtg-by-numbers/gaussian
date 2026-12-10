@@ -418,9 +418,20 @@ impl<G: Layout> Game<G> {
     pub(super) fn pending(&mut self) -> Result<Option<ctl::Decision>, Refusal> {
         if self.g.regions().control.depth == 0 {
             let cursor = self.g.regions().turn_plan.cursor;
+            let passes = std::mem::take(&mut self.initial_passes);
             self.control(|g, d, log, env| {
                 let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-                ctl::turn::enter(&mut cx, cursor)
+                ctl::turn::enter(&mut cx, cursor)?;
+                if passes > 0
+                    && let Some(top) = cx.top().filter(|t| t.kind == FrameKind::Priority)
+                {
+                    let off = core::mem::offset_of!(
+                        gx_state::store::d04_control_stack::FramePriority,
+                        passes
+                    );
+                    cx.set(top.at as usize + off, 1, u64::from(passes))?;
+                }
+                Ok(())
             })?;
         }
         let o = self

@@ -166,6 +166,9 @@ pub struct Game<G: Layout> {
     /// Stashed scry bottom-order codes (`(seat, codes)` in bottom-to-top
     /// order) when top ordering runs before bottom ordering (CR 701.22a).
     pending_scry_bottom: Option<(u8, Vec<u32>)>,
+    /// Consecutive priority passes recorded by `priority SEAT passed N`,
+    /// written into the `Priority` frame when `turn::enter` pushes it.
+    initial_passes: u8,
 }
 
 /// A refusal: the scenario fails at that line.

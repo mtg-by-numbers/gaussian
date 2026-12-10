@@ -91,19 +91,14 @@ fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, R
         "scenario corpus-case\ncites 100.1\nsource import \"corpus\"\nseats {}\n",
         case.labels.len()
     );
+    if case.cards.iter().any(|c| c.commander) {
+        t.push_str("format commander\n");
+    }
     for (i, id) in defs.iter().enumerate() {
         let _ = writeln!(t, "def \"c{i}\" oracle {id}");
     }
     t.push_str("[setup]\n");
-    for p in 0..case.labels.len() {
-        let life = case
-            .life
-            .iter()
-            .rev()
-            .find(|l| l.0 == p)
-            .map_or(20, |l| l.1);
-        let _ = writeln!(t, "life {} {life}", seat(p));
-    }
+    write_players(&mut t, case);
     for c in &case.cards {
         let zone = match c.zone {
             Zone::Library => "library",
@@ -123,7 +118,13 @@ fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, R
         if let Some(ctl) = c.controller.filter(|&p| p != c.owner) {
             let _ = write!(t, " controller {}", seat(ctl));
         }
-        for (on, w) in [(c.tapped, " tapped"), (c.sick, " sick")] {
+        for (on, w) in [
+            (c.tapped, " tapped"),
+            (c.sick, " sick"),
+            (c.commander, " commander"),
+            (c.phased_out, " phased-out"),
+            (c.back_face, " back-face"),
+        ] {
             if on {
                 t.push_str(w);
             }
@@ -158,6 +159,11 @@ fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, R
             let _ = writeln!(t, "mana {} {m}", seat(*p));
         }
     }
+    write_turn(&mut t, case)?;
+    Ok(t)
+}
+
+fn write_turn(t: &mut String, case: &Case) -> Result<(), Refusal> {
     let step = STEPS
         .iter()
         .find(|s| s.0 == case.phase && s.1 == case.step)
@@ -171,8 +177,37 @@ fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, R
         step.2,
         case.turn_number
     );
-    let _ = writeln!(t, "priority {}", seat(case.priority));
-    Ok(t)
+    let _ = write!(t, "priority {}", seat(case.priority));
+    if case.priority_passed > 0 {
+        let _ = write!(t, " passed {}", case.priority_passed);
+    }
+    t.push('\n');
+    Ok(())
+}
+
+fn write_players(t: &mut String, case: &Case) {
+    for p in 0..case.labels.len() {
+        let life = case
+            .life
+            .iter()
+            .rev()
+            .find(|l| l.0 == p)
+            .map_or(20, |l| l.1);
+        let _ = writeln!(t, "life {} {life}", seat(p));
+        for (kw, rows) in [
+            ("spells-cast", &case.spells_cast),
+            ("lands-played", &case.lands_played),
+        ] {
+            if let Some(&(_, n)) = rows.iter().rev().find(|r| r.0 == p)
+                && n > 0
+            {
+                let _ = writeln!(t, "{kw} {} {n}", seat(p));
+            }
+        }
+    }
+    for (p, kind, n) in &case.player_counters {
+        let _ = writeln!(t, "{kind} {} {n}", seat(*p));
+    }
 }
 
 /// One case's game and what the driver remembers about it.

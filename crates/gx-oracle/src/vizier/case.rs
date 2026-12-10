@@ -36,6 +36,12 @@ pub struct Card {
     pub counters: Vec<(String, u32)>,
     /// Controlled since the current turn began (summoning sick).
     pub sick: bool,
+    /// The owner's commander (CR 903.3).
+    pub commander: bool,
+    /// Phased out on the battlefield (CR 702.26).
+    pub phased_out: bool,
+    /// Back face up on the battlefield (CR 712.9, 712.11).
+    pub back_face: bool,
 }
 
 /// What a target or an attack names.
@@ -133,6 +139,12 @@ pub struct Case {
     /// Player labels in label order; the index is the seat.
     pub labels: Vec<String>,
     pub life: Vec<(usize, i64)>,
+    /// `(seat, counter kind lowercase, count)`.
+    pub player_counters: Vec<(usize, String, u32)>,
+    /// `(seat, spells cast this turn)`.
+    pub spells_cast: Vec<(usize, u32)>,
+    /// `(seat, lands played this turn)`.
+    pub lands_played: Vec<(usize, u32)>,
     pub cards: Vec<Card>,
     /// `(seat, [(colour word, units)])`.
     pub mana: Vec<(usize, Vec<(String, u32)>)>,
@@ -142,6 +154,8 @@ pub struct Case {
     pub phase: String,
     pub step: String,
     pub priority: usize,
+    /// Consecutive passes before `priority` in turn order (CR 117.3d, 117.4).
+    pub priority_passed: u8,
     pub actions: Vec<Act>,
 }
 
@@ -219,6 +233,9 @@ pub fn read(src: &str) -> Result<Case, Refusal> {
         seat: &seat,
         turn: None,
         prio: None,
+        prio_started: None,
+        prio_passed: Vec::new(),
+        controlled_since: Vec::new(),
         first: None,
     };
     for s in &state {
@@ -228,10 +245,11 @@ pub fn read(src: &str) -> Result<Case, Refusal> {
         r.action(s)?;
     }
     let first = r.first.unwrap_or(0);
-    let (turn, prio) = (r.turn, r.prio);
     let mut case = r.case;
-    case.active = turn.unwrap_or(first);
-    case.priority = prio.unwrap_or(first);
+    case.active = r.turn.unwrap_or(first);
+    case.priority = r.prio.or(r.prio_started).unwrap_or(first);
+    case.priority_passed = resolve_passed(&labels, case.priority, r.prio_started, &r.prio_passed)?;
+    resolve_controlled_since(&mut case, &r.controlled_since)?;
     case.labels = labels;
     Ok(case)
 }
@@ -263,6 +281,9 @@ struct Reader<'a> {
     seat: &'a dyn Fn(&str) -> Option<usize>,
     turn: Option<usize>,
     prio: Option<usize>,
+    prio_started: Option<usize>,
+    prio_passed: Vec<usize>,
+    controlled_since: Vec<(usize, i64)>,
     /// The first action's actor: active and holding priority by default.
     first: Option<usize>,
 }
@@ -290,16 +311,7 @@ impl Reader<'_> {
         match (s.word(0), s.block.as_deref()) {
             (Some("player"), Some(b)) => {
                 let p = self.player(a.get(1))?;
-                for kv in statements(b)? {
-                    match (kv.word(0), kv.atoms.get(2)) {
-                        (Some("life"), Some(Tok::Int(v))) => self.case.life.push((p, *v)),
-                        (Some(k), _) => {
-                            return Err(Refusal::unsupported("state:player", k.to_string()));
-                        }
-                        _ => return Err(Refusal::invalid("player field")),
-                    }
-                }
-                Ok(())
+                self.player_block(p, b)
             }
             (Some("card"), b) => self.card(a, b, None),
             (Some("zone"), Some(b)) => {
@@ -346,8 +358,17 @@ impl Reader<'_> {
             (Some("priority"), Some(b)) => {
                 for kv in statements(b)? {
                     match (kv.word(0), kv.atoms.get(2)) {
-                        (Some("holder" | "started_with"), t) => self.prio = Some(self.player(t)?),
-                        (Some("passed"), Some(Tok::Group('[', l))) if l.is_empty() => {}
+                        (Some("holder"), t) => self.prio = Some(self.player(t)?),
+                        (Some("started_with"), t) => self.prio_started = Some(self.player(t)?),
+                        (Some("passed"), Some(Tok::Group('[', l))) => {
+                            self.prio_passed.clear();
+                            for it in items(l) {
+                                match it {
+                                    [t] => self.prio_passed.push(self.player(Some(t))?),
+                                    _ => return Err(Refusal::invalid("priority passed")),
+                                }
+                            }
+                        }
                         (Some(k), _) => {
                             return Err(Refusal::unsupported("state:priority", k.to_string()));
                         }
@@ -358,6 +379,42 @@ impl Reader<'_> {
             }
             _ => Err(uns("state:statement", s)),
         }
+    }
+
+    fn player_block(&mut self, p: usize, b: &[Tok]) -> Result<(), Refusal> {
+        for kv in statements(b)? {
+            match (kv.word(0), kv.atoms.get(2)) {
+                (Some("life"), Some(Tok::Int(v))) => self.case.life.push((p, *v)),
+                (Some(k @ ("spells_cast" | "lands_played")), Some(Tok::Int(v))) => {
+                    let n = u32::try_from(*v).map_err(|_| Refusal::invalid(k))?;
+                    if k == "spells_cast" {
+                        self.case.spells_cast.push((p, n));
+                    } else {
+                        self.case.lands_played.push((p, n));
+                    }
+                }
+                (Some("counters"), None)
+                    if kv.atoms.len() == 2 && kv.atoms.get(1) == Some(&Tok::Sym("=")) =>
+                {
+                    let blk = kv.block.as_deref().ok_or(Refusal::invalid("counters"))?;
+                    for (k, v) in parse_counter_map(blk)? {
+                        let kind = k.to_ascii_lowercase();
+                        if !matches!(kind.as_str(), "poison" | "energy" | "rad") {
+                            return Err(Refusal::unsupported(
+                                "state:player",
+                                format!("counter {k}"),
+                            ));
+                        }
+                        if v > 0 {
+                            self.case.player_counters.push((p, kind, v));
+                        }
+                    }
+                }
+                (Some(k), _) => return Err(Refusal::unsupported("state:player", k.to_string())),
+                _ => return Err(Refusal::invalid("player field")),
+            }
+        }
+        Ok(())
     }
 
     fn turn(&mut self, b: &[Tok]) -> Result<(), Refusal> {
@@ -407,6 +464,8 @@ impl Reader<'_> {
             ..Card::default()
         };
         let mut owner = library.is_some();
+        let mut commander_of = None;
+        let mut controlled_since = None;
         for kv in statements(b.unwrap_or(&[]))? {
             let v = kv.atoms.get(2..).unwrap_or(&[]);
             match (kv.word(0), v) {
@@ -417,20 +476,23 @@ impl Reader<'_> {
                 (Some("damage"), [Tok::Int(n)]) => {
                     c.damage = u32::try_from(*n).map_err(|_| Refusal::invalid("damage"))?
                 }
-                (Some("controlled_since"), [Tok::Word(w)]) if w == "before_current_turn" => {}
-                (Some("controlled_since"), [Tok::Word(w)]) if w == "current_turn" => c.sick = true,
+                (Some("commander"), [t]) => commander_of = Some(self.player(Some(t))?),
+                (Some("phased_out"), [Tok::Word(w)]) if w == "true" => c.phased_out = true,
+                (Some("phased_out"), [Tok::Word(w)]) if w == "false" => c.phased_out = false,
+                (Some("face"), [Tok::Word(w) | Tok::Str(w)]) if w == "front" => c.back_face = false,
+                (Some("face"), [Tok::Word(w) | Tok::Str(w)]) if w == "back" => c.back_face = true,
+                (Some("controlled_since"), [Tok::Word(w)]) if w == "before_current_turn" => {
+                    c.sick = false;
+                    controlled_since = None;
+                }
+                (Some("controlled_since"), [Tok::Word(w)]) if w == "current_turn" => {
+                    c.sick = true;
+                    controlled_since = None;
+                }
+                (Some("controlled_since"), [Tok::Int(n)]) => controlled_since = Some(*n),
                 (Some("counters"), []) => {
-                    for it in items(kv.block.as_deref().unwrap_or(&[])) {
-                        match it {
-                            [Tok::Str(k), Tok::Sym(":"), Tok::Int(n)] if *n >= 0 => {
-                                c.counters.push((
-                                    k.clone(),
-                                    u32::try_from(*n).map_err(|_| Refusal::invalid("counter"))?,
-                                ));
-                            }
-                            _ => return Err(Refusal::invalid("counters")),
-                        }
-                    }
+                    c.counters
+                        .extend(parse_counter_map(kv.block.as_deref().unwrap_or(&[]))?);
                 }
                 (Some(k), _) => return Err(Refusal::unsupported("state:card", k.to_string())),
                 _ => return Err(Refusal::invalid("card field")),
@@ -439,10 +501,26 @@ impl Reader<'_> {
         if !owner {
             return Err(Refusal::invalid(format!("${alias} has no owner")));
         }
+        if let Some(cp) = commander_of {
+            if cp != c.owner {
+                return Err(Refusal::unsupported("state:card", "commander"));
+            }
+            c.commander = true;
+        }
+        if c.phased_out && c.zone != Zone::Battlefield {
+            return Err(Refusal::unsupported("state:card", "phased_out"));
+        }
+        if c.back_face && c.zone != Zone::Battlefield {
+            return Err(Refusal::unsupported("state:card", "face"));
+        }
         if c.zone == Zone::Battlefield && c.controller.is_none() {
             c.controller = Some(c.owner);
         }
+        let idx = self.case.cards.len();
         self.case.cards.push(c);
+        if let Some(n) = controlled_since {
+            self.controlled_since.push((idx, n));
+        }
         Ok(())
     }
 
@@ -465,6 +543,64 @@ impl Reader<'_> {
             other => return Err(Refusal::unsupported("state:zone", other.to_string())),
         })
     }
+}
+
+fn parse_counter_map(toks: &[Tok]) -> Result<Vec<(String, u32)>, Refusal> {
+    let mut out = Vec::new();
+    for it in items(toks) {
+        match it {
+            [Tok::Str(k) | Tok::Word(k), Tok::Sym(":"), Tok::Int(n)] if *n >= 0 => {
+                out.push((
+                    k.clone(),
+                    u32::try_from(*n).map_err(|_| Refusal::invalid("counter"))?,
+                ));
+            }
+            _ => return Err(Refusal::invalid("counters")),
+        }
+    }
+    Ok(out)
+}
+
+/// Validates `passed` against turn order immediately preceding `holder`
+/// (CR 117.3d, 117.4): gaussian's `Priority` frame counts consecutive passes.
+fn resolve_passed(
+    labels: &[String],
+    holder: usize,
+    started: Option<usize>,
+    passed: &[usize],
+) -> Result<u8, Refusal> {
+    let (n, k) = (labels.len(), passed.len());
+    if k == 0 {
+        return Ok(0);
+    }
+    let bad = k >= n
+        || started.is_some_and(|st| st != passed[0])
+        || passed
+            .iter()
+            .enumerate()
+            .any(|(i, &p)| p != (holder + n - k + i) % n);
+    if bad {
+        return Err(Refusal::unsupported("state:priority", "passed"));
+    }
+    u8::try_from(k).map_err(|_| Refusal::unsupported("state:priority", "passed"))
+}
+
+/// Resolves numeric `controlled_since = N` values against `turn_number` and
+/// `active` (CR 302.6).
+fn resolve_controlled_since(case: &mut Case, entries: &[(usize, i64)]) -> Result<(), Refusal> {
+    let cur = i64::from(case.turn_number);
+    for &(idx, n) in entries {
+        let c = &mut case.cards[idx];
+        let ctl = c.controller.unwrap_or(c.owner);
+        c.sick = if n == cur {
+            true
+        } else if n == 0 || (n > 0 && n < cur && ctl == case.active) {
+            false
+        } else {
+            return Err(Refusal::unsupported("state:card", "controlled_since"));
+        };
+    }
+    Ok(())
 }
 
 /// An Oracle id: lowercase 8-4-4-4-12 hexadecimal.
