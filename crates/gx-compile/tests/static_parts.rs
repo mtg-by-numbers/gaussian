@@ -290,3 +290,60 @@ fn cda_flag_keeps_named_refusals() {
         Err("engine:cda count".to_owned())
     );
 }
+
+/// CR 205.1a, 205.3d, 613.1d: layer-4 card-type parts precede layer-4 subtype
+/// parts (including `AddChosenType` and `AddTypesLinked`, which add creature
+/// subtypes) within one static ability while non-layer-4 parts keep their
+/// printed positions and relative order within each layer-4 group is preserved.
+#[test]
+fn static_layer4_types_before_subtypes() {
+    let st = Subtypes::default();
+    let card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Static(StaticAbility {
+            scope: IrScope::This,
+            changes: vec![
+                Change::Cda(Box::new(Cda {
+                    change: CdaChange::SetBasePt(3, 3),
+                    cda: false,
+                })),
+                Change::Cda(Box::new(Cda {
+                    change: CdaChange::CreatureTypes {
+                        mode: Mode::Add,
+                        set: names(&["Warrior"]),
+                    },
+                    cda: false,
+                })),
+                Change::Cda(Box::new(Cda {
+                    change: CdaChange::AddChosenType,
+                    cda: false,
+                })),
+                Change::AddTypesFromLinked(1),
+                Change::Cda(Box::new(Cda {
+                    change: CdaChange::AddTypes(vec![CardType::Creature]),
+                    cda: false,
+                })),
+                Change::Cda(Box::new(Cda {
+                    change: CdaChange::LoseAllAbilities,
+                    cda: false,
+                })),
+            ],
+            cond: None,
+        })],
+        ..Card::default()
+    };
+    let row = compile(&card, &st).expect("static compiles");
+    let warrior = u64::from(st.id("Warrior").expect("registered"));
+    let got: Vec<Op> = row.statics[0].parts.iter().map(|p| p.op).collect();
+    assert_eq!(
+        got,
+        vec![
+            Op::SetPt { p: 3, t: 3 },
+            Op::AddTypes(types::CREATURE),
+            Op::AddSubtypes(warrior),
+            Op::AddChosenType,
+            Op::AddTypesLinked(1),
+            Op::RemoveAll,
+        ]
+    );
+}

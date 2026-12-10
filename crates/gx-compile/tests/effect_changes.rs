@@ -194,3 +194,43 @@ fn cda_flag_in_effect_refuses() {
     let e = compile(&card, &Subtypes::default()).expect_err("refuses");
     assert_eq!(e, "engine:effect change");
 }
+
+/// CR 205.1a, 205.3d, 613.1d: layer-4 card-type parts precede layer-4 subtype
+/// parts within one effect while non-layer-4 parts keep their printed indices
+/// and each layer-4 group preserves its relative order.
+#[test]
+fn layer4_types_before_subtypes() {
+    let st = Subtypes::default();
+    let card = spell(vec![
+        CdaChange::Colors {
+            mode: Mode::Set,
+            colours: vec![Colour::R],
+        },
+        CdaChange::CreatureTypes {
+            mode: Mode::Add,
+            set: names(&["Warrior"]),
+        },
+        CdaChange::SetBasePt(2, 1),
+        CdaChange::CreatureTypes {
+            mode: Mode::Set,
+            set: names(&["Beast"]),
+        },
+        CdaChange::AddTypes(vec![CardType::Creature]),
+        CdaChange::SetTypes(vec![CardType::Artifact, CardType::Creature]),
+    ]);
+    let row = compile(&card, &st).expect("compiles");
+    let warrior = u64::from(st.id("Warrior").expect("registered"));
+    let beast = u64::from(st.id("Beast").expect("registered"));
+    let got: Vec<Op> = row.effects.spell[0].iter().map(|p| p.op).collect();
+    assert_eq!(
+        got,
+        vec![
+            Op::SetColors(1 << 3),
+            Op::AddTypes(bit(CardType::Creature)),
+            Op::SetPt { p: 2, t: 1 },
+            Op::SetTypes(bit(CardType::Artifact) | bit(CardType::Creature)),
+            Op::AddSubtypes(warrior),
+            Op::SetCreatureTypes(beast),
+        ]
+    );
+}
