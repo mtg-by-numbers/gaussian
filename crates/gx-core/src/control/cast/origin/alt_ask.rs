@@ -119,7 +119,7 @@ pub(in crate::control::cast) fn announce<
     // CR 601.2b, 601.2c, 734: a cast whose every X leaves a target spec
     // empty (a cast during a resolution, for free, which the listing did not
     // price) cannot be completed and is reversed.
-    if x::reads(spell) {
+    if x::reads(cx.env.derive.prog, spell) {
         let free = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0;
         if !x::completable(cx, spell, (o.slot, seat, 0), free)? {
             return crate::control::cast::abandon(cx, f).map(Some);

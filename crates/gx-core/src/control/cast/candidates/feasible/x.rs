@@ -11,8 +11,10 @@ use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::ce::part::Program;
 use gx_view::derive::ViewId;
 
+use super::super::upto;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::target;
 
@@ -32,12 +34,14 @@ impl XSet {
     }
 }
 
-/// Whether `spell` has a target spec whose filter reads X (CR 107.3a).
-pub(in crate::control) fn reads(spell: &Spell<'_>) -> bool {
-    spell
-        .targets
-        .iter()
-        .any(|t| !(t.gift_only || t.kicked_only) && t.filter.reads_x())
+/// Whether `spell` has a required target spec whose filter reads X (CR 107.3a,
+/// 115.6, 601.2c): optional ("up to N") specs may take zero targets and never
+/// constrain X.
+pub(in crate::control) fn reads(prog: &dyn Program, spell: &Spell<'_>) -> bool {
+    let up_to = prog.up_to_targets(spell.routine);
+    spell.targets.iter().enumerate().any(|(i, t)| {
+        !(t.gift_only || t.kicked_only) && !upto::optional(up_to, i) && t.filter.reads_x()
+    })
 }
 
 /// The X values 64 * `w` and up for which spec `t` has a legal candidate, 64
@@ -106,9 +110,11 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
-    for t in spell.targets {
+    let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
+    for (i, t) in spell.targets.iter().enumerate() {
         // 702.174m: a gift-only target is only chosen after a promise.
-        if m == 0 || t.gift_only || t.kicked_only {
+        // 115.6, 601.2c: an "up to" target may be left unchosen.
+        if m == 0 || t.gift_only || t.kicked_only || upto::optional(up_to, i) {
             continue;
         }
         if t.filter.reads_x() {
@@ -131,7 +137,7 @@ pub(in crate::control) fn allowed<
     at: (u16, u8, u32),
     hi: u8,
 ) -> Result<XSet, StepError> {
-    if !reads(spell) {
+    if !reads(cx.env.derive.prog, spell) {
         return Ok(XSet([!0; WINDOWS as usize]));
     }
     let mut out = XSet::default();
@@ -150,7 +156,7 @@ pub(in crate::control) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     spell: &Spell<'_>,
     at: (u16, u8, u32),
 ) -> Result<Option<u8>, StepError> {
-    if !reads(spell) {
+    if !reads(cx.env.derive.prog, spell) {
         return Ok(Some(0));
     }
     for w in 0..WINDOWS {
