@@ -99,6 +99,14 @@ pub enum Act {
         by: usize,
         picks: PickList,
     },
+    /// An ordered list answer (`ordered []`, `ordered [$a, $b]`,
+    /// `ordered [2, 1]`): simultaneous-trigger placement (CR 603.3b) or an
+    /// ordered pick list (scry, surveil, library placement; CR 401.4, 701.22,
+    /// 701.25).
+    ChooseOrdered {
+        by: usize,
+        picks: PickList,
+    },
     /// A number answer: an announced value, a count, a number to name.
     ChooseNumber {
         by: usize,

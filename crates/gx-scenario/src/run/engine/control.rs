@@ -288,22 +288,25 @@ impl<G: Layout> Game<G> {
         }
         // A lane's verb, or its look at `cast` and `activate` first (a
         // lane may answer them itself; cr2-seams2).
-        let answers = match (self.ext_answers(a), a.verb) {
-            (Some(answers), _) => answers?,
-            (None, Verb::Cast) => self.cast_answers(a)?,
-            (None, Verb::Activate) => self.activate_answers(a)?,
+        let (answers, follow_bottom) = match (self.ext_answers(a), a.verb) {
+            (Some(answers), _) => (answers?, None),
+            (None, Verb::Cast) => (self.cast_answers(a)?, None),
+            (None, Verb::Activate) => (self.activate_answers(a)?, None),
             (None, Verb::Choose) if choices::is_choose_list(&a.args) => {
                 self.choose_list_answers(a)?
             }
-            (None, _) => vec![Answer {
-                want: self.code_for(a)?,
-                alt: None,
-                kind: match (a.verb, a.args.first()) {
-                    (Verb::Block, _) => Kind::Block,
-                    (Verb::Choose, Some(Arg::Word(w))) if w == "target" => Kind::Target,
-                    _ => Kind::Verb,
-                },
-            }],
+            (None, _) => (
+                vec![Answer {
+                    want: self.code_for(a)?,
+                    alt: None,
+                    kind: match (a.verb, a.args.first()) {
+                        (Verb::Block, _) => Kind::Block,
+                        (Verb::Choose, Some(Arg::Word(w))) if w == "target" => Kind::Target,
+                        _ => Kind::Verb,
+                    },
+                }],
+                None,
+            ),
         };
         let pool = self.pool_cells(a.seat.0 as usize);
         let stack = [
@@ -326,7 +329,16 @@ impl<G: Layout> Game<G> {
             }
             n += r?;
         }
+        let follow = if let Some(bottom) = follow_bottom {
+            self.apply_or_stash_scry_bottom(a, bottom)
+        } else if a.verb == Verb::Choose && choices::is_ordered_choose(&a.args) {
+            self.drain_stashed_scry_bottom(a)
+        } else {
+            self.pending_scry_bottom = None;
+            Ok(0)
+        };
         self.tape.asker = None;
+        n += follow?;
         // CR 601.2h: with every mana ability named, the caster pays (a `play`
         // that fell through to a cast opens the same mana window).
         if matches!(a.verb, Verb::Cast | Verb::Play) && self.window_open()? {

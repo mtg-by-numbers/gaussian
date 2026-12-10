@@ -12,14 +12,30 @@ use gx_core::legal::{self, class, class_of, code};
 use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameChoose;
 
-/// Whether a `Verb::Choose` action uses a pick-list form: `choose list ...`,
-/// `choose ordinals ...`, or a multi-handle/seat list `choose @h1 @h2 ...`.
+/// Whether a `Verb::Choose` action uses a pick-list or ordered-list form:
+/// `choose list ...`, `choose ordinals ...`, `choose ordered-list ...`,
+/// `choose ordered-ordinals ...`, or a multi-handle/seat list `choose @h1 @h2 ...`.
 pub(super) fn is_choose_list(args: &[Arg]) -> bool {
     match args {
-        [Arg::Word(w), ..] if w == "list" || w == "ordinals" => true,
+        [Arg::Word(w), ..]
+            if matches!(
+                w.as_str(),
+                "list" | "ordinals" | "ordered-list" | "ordered-ordinals"
+            ) =>
+        {
+            true
+        }
         a if a.len() >= 2 && a.iter().all(|x| matches!(x, Arg::Handle(_) | Arg::Seat(_))) => true,
         _ => false,
     }
+}
+
+/// Whether a `Verb::Choose` action carries an `ordered` pick list.
+pub(super) fn is_ordered_choose(args: &[Arg]) -> bool {
+    matches!(
+        args.first(),
+        Some(Arg::Word(w)) if w == "ordered-list" || w == "ordered-ordinals"
+    )
 }
 
 impl<G: Layout> Game<G> {
@@ -270,16 +286,121 @@ impl<G: Layout> Game<G> {
         Ok(c)
     }
 
-    /// Resolves one pick-list `Verb::Choose` action into the sequence of
-    /// single-pick answers (and trailing `DONE` when the frame stays open)
-    /// that completes that single decision (CR 608.2d, 700.2). Never answers
-    /// a yes/no or mana decision, and never spills into a second decision.
-    pub(super) fn choose_list_answers(&mut self, a: &Action) -> Result<Vec<Answer>, Refusal> {
-        let (ordinals, items) = match a.args.as_slice() {
-            [Arg::Word(w), rest @ ..] if w == "list" => (false, rest),
-            [Arg::Word(w), rest @ ..] if w == "ordinals" => (true, rest),
-            rest => (false, rest),
-        };
+    /// Resolves an `ordered [i1, i2, ...]` answer at a `TriggerOrder` decision
+    /// (CR 603.3b): one-based ordinals in bottom-to-top stack placement order.
+    /// The last trigger is placed automatically by `TriggerOrder::run`.
+    fn trigger_order_answers(
+        &mut self,
+        dec: &ctl::Decision,
+        ordered: bool,
+        ordinals: bool,
+        items: &[Arg],
+    ) -> Result<Vec<Answer>, Refusal> {
+        if !ordered || !ordinals {
+            return Err(refused("trigger order requires ordered ordinals"));
+        }
+        let offered: Vec<u32> = self
+            .legal_codes(dec)?
+            .into_iter()
+            .filter(|&c| class_of(c) == class::ORDER)
+            .collect();
+        if offered.len() < 2 || items.len() != offered.len() {
+            return Err(refused(format!(
+                "trigger order has {} items, expected {}",
+                items.len(),
+                offered.len()
+            )));
+        }
+        let mut codes = Vec::with_capacity(items.len());
+        for item in items {
+            let Arg::Int(n) = item else {
+                return Err(refused(format!("trigger order ordinal {item:?}")));
+            };
+            let idx = usize::try_from(*n)
+                .ok()
+                .and_then(|v| v.checked_sub(1))
+                .ok_or_else(|| refused(format!("trigger order ordinal {n} out of range")))?;
+            let c = offered.get(idx).copied().ok_or_else(|| {
+                refused(format!(
+                    "trigger order ordinal {n} past {} offered",
+                    offered.len()
+                ))
+            })?;
+            if codes.contains(&c) {
+                return Err(refused(format!("duplicate trigger order ordinal {n}")));
+            }
+            codes.push(c);
+        }
+        Ok(codes
+            .into_iter()
+            .take(offered.len() - 1)
+            .map(|want| Answer {
+                want,
+                alt: None,
+                kind: Kind::Verb,
+            })
+            .collect())
+    }
+
+    /// Resolves every item of a pick list to its unique `CHOOSE` code.
+    fn resolve_unique_items(
+        &mut self,
+        dec: &ctl::Decision,
+        offered: &[u32],
+        ordinals: bool,
+        items: &[Arg],
+    ) -> Result<Vec<u32>, Refusal> {
+        let mut codes = Vec::with_capacity(items.len());
+        for item in items {
+            let c = self.resolve_list_item(dec, offered, ordinals, item)?;
+            if codes.contains(&c) {
+                return Err(refused(format!("duplicate choose list item {item:?}")));
+            }
+            codes.push(c);
+        }
+        Ok(codes)
+    }
+
+    /// Resolves a multi-step ordering loop (`min = max = 1`, e.g. scry/surveil
+    /// top ordering or library-placement ordering): requires a full permutation
+    /// of `offered` and leaves the last card to be placed automatically.
+    fn ordered_loop_answers(
+        &mut self,
+        dec: &ctl::Decision,
+        offered: &[u32],
+        ordinals: bool,
+        items: &[Arg],
+        kind: Kind,
+    ) -> Result<Vec<Answer>, Refusal> {
+        if items.len() != offered.len() {
+            return Err(refused(format!(
+                "ordered list has {} items, expected {}",
+                items.len(),
+                offered.len()
+            )));
+        }
+        let codes = self.resolve_unique_items(dec, offered, ordinals, items)?;
+        Ok(codes
+            .into_iter()
+            .take(offered.len() - 1)
+            .map(|want| Answer {
+                want,
+                alt: None,
+                kind,
+            })
+            .collect())
+    }
+
+    /// Resolves one pick-list or ordered-list `Verb::Choose` action into the
+    /// sequence of answers (and trailing `DONE` when the frame stays open)
+    /// that completes that decision (CR 603.3b, 608.2d, 700.2, 701.22, 701.25).
+    /// Also returns the library-slot `CHOOSE` codes when an ordered selection
+    /// of 2+ cards may be followed by a library-ordering loop.
+    pub(super) fn choose_list_answers(
+        &mut self,
+        a: &Action,
+    ) -> Result<(Vec<Answer>, Option<Vec<u32>>), Refusal> {
+        let (ordered, ordinals, items) = parse_list_args(&a.args);
         let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
         if dec.answerer != a.seat.0 {
             return Err(refused(format!(
@@ -287,6 +408,12 @@ impl<G: Layout> Game<G> {
                 a.seat.0 + 1,
                 dec.answerer + 1
             )));
+        }
+        if dec.kind == ctl::DecisionKind::TriggerOrder {
+            return Ok((
+                self.trigger_order_answers(&dec, ordered, ordinals, items)?,
+                None,
+            ));
         }
         if dec.kind != ctl::DecisionKind::Choose
             || matches!(dec.topic, ctl::Topic::YesNo | ctl::Topic::Mana)
@@ -304,26 +431,26 @@ impl<G: Layout> Game<G> {
             .collect();
         if items.is_empty() {
             return if done_legal {
-                Ok(vec![Answer::done()])
+                Ok((vec![Answer::done()], None))
             } else {
                 Err(refused("empty choose list is not legal at this decision"))
             };
         }
-        let need_done =
-            check_list_count(self.choose_frame_bounds(&dec), items.len(), offered.len())?;
-        let mut codes = Vec::with_capacity(items.len());
-        for item in items {
-            let c = self.resolve_list_item(&dec, &offered, ordinals, item)?;
-            if codes.contains(&c) {
-                return Err(refused(format!("duplicate choose list item {item:?}")));
-            }
-            codes.push(c);
-        }
+        let bounds = self.choose_frame_bounds(&dec);
         let kind = if dec.topic == ctl::Topic::Target {
             Kind::Target
         } else {
             Kind::Verb
         };
+        if ordered && bounds == Some((1, 1, 0)) && items.len() >= 2 {
+            return Ok((
+                self.ordered_loop_answers(&dec, &offered, ordinals, items, kind)?,
+                None,
+            ));
+        }
+        let need_done = check_list_count(bounds, items.len(), offered.len())?;
+        let codes = self.resolve_unique_items(&dec, &offered, ordinals, items)?;
+        let follow_bottom = ordered_library_follow(ordered, dec.topic, &codes);
         let mut out: Vec<Answer> = codes
             .into_iter()
             .map(|want| Answer {
@@ -335,8 +462,117 @@ impl<G: Layout> Game<G> {
         if need_done {
             out.push(Answer::done());
         }
-        Ok(out)
+        Ok((out, follow_bottom))
     }
+
+    /// Whether the pending decision is a `min = max = 1` `Library` ordering
+    /// prompt for `seat` whose offered codes are the exact set `codes`.
+    fn matches_library_order(&mut self, seat: u8, codes: &[u32]) -> Result<bool, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        if dec.answerer != seat
+            || dec.kind != ctl::DecisionKind::Choose
+            || dec.topic != ctl::Topic::Library
+            || self.choose_frame_bounds(&dec) != Some((1, 1, 0))
+        {
+            return Ok(false);
+        }
+        let offered: Vec<u32> = self
+            .legal_codes(&dec)?
+            .into_iter()
+            .filter(|&c| class_of(c) == class::CHOOSE)
+            .collect();
+        Ok(offered.len() == codes.len() && codes.iter().all(|c| offered.contains(c)))
+    }
+
+    /// Feeds scry bottom-ordering picks in reverse of the fixture's
+    /// bottom-to-top order (`scry.rs` expects highest-of-bottom first, placing
+    /// the deepest card automatically; CR 701.22a).
+    fn apply_scry_bottom(&mut self, a: &Action, bottom: &[u32]) -> Result<u32, Refusal> {
+        let mut n = 0;
+        for &want in bottom.iter().rev().take(bottom.len().saturating_sub(1)) {
+            n += self.answer(
+                a,
+                Answer {
+                    want,
+                    alt: None,
+                    kind: Kind::Verb,
+                },
+            )?;
+        }
+        Ok(n)
+    }
+
+    /// After an ordered `Library` selection of 2+ cards, either answers an
+    /// immediate scry bottom-ordering loop or stashes the bottom order if
+    /// scry posed top ordering first.
+    pub(super) fn apply_or_stash_scry_bottom(
+        &mut self,
+        a: &Action,
+        bottom: Vec<u32>,
+    ) -> Result<u32, Refusal> {
+        self.pending_scry_bottom = None;
+        if self.matches_library_order(a.seat.0, &bottom)? {
+            return self.apply_scry_bottom(a, &bottom);
+        }
+        if let Some(dec) = self.pending()?
+            && dec.answerer == a.seat.0
+            && dec.kind == ctl::DecisionKind::Choose
+            && dec.topic == ctl::Topic::Library
+            && self.choose_frame_bounds(&dec) == Some((1, 1, 0))
+        {
+            self.pending_scry_bottom = Some((a.seat.0, bottom));
+        }
+        Ok(0)
+    }
+
+    /// Completes any stashed scry bottom order once top ordering finishes.
+    pub(super) fn drain_stashed_scry_bottom(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let Some((seat, bottom)) = self.pending_scry_bottom.take() else {
+            return Ok(0);
+        };
+        if seat == a.seat.0 && self.matches_library_order(seat, &bottom)? {
+            return self.apply_scry_bottom(a, &bottom);
+        }
+        Ok(0)
+    }
+}
+
+/// Splits a pick-list `Verb::Choose` argument slice into `(ordered, ordinals, items)`.
+fn parse_list_args(args: &[Arg]) -> (bool, bool, &[Arg]) {
+    match args {
+        [Arg::Word(w), rest @ ..] if w == "list" => (false, false, rest),
+        [Arg::Word(w), rest @ ..] if w == "ordinals" => (false, true, rest),
+        [Arg::Word(w), rest @ ..] if w == "ordered-list" => (true, false, rest),
+        [Arg::Word(w), rest @ ..] if w == "ordered-ordinals" => (true, true, rest),
+        rest => (false, false, rest),
+    }
+}
+
+/// Converts selected `CHOOSE` codes into library-slot `CHOOSE` codes when an
+/// ordered selection of 2+ cards may be followed by a library-ordering loop.
+fn ordered_library_follow(ordered: bool, topic: ctl::Topic, codes: &[u32]) -> Option<Vec<u32>> {
+    let eligible = ordered
+        && matches!(
+            topic,
+            ctl::Topic::Library | ctl::Topic::Permanent | ctl::Topic::Hand
+        )
+        && codes.len() >= 2;
+    eligible.then(|| {
+        codes
+            .iter()
+            .map(|&c| {
+                let op = c & 0x00ff_ffff;
+                let slot = if topic == ctl::Topic::Library {
+                    op
+                } else {
+                    op.saturating_sub(OBJECT_BASE)
+                };
+                code(class::CHOOSE, slot)
+            })
+            .collect()
+    })
 }
 
 /// Validates pick count `k` against frame bounds `(min, max, picked)` and
@@ -369,3 +605,6 @@ fn check_list_count(
         None => Ok(false),
     }
 }
+
+#[cfg(test)]
+mod tests;
