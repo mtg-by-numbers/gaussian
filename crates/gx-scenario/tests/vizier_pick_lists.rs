@@ -154,13 +154,19 @@ fn list_answers_pick_objects_none_or_ordinals() {
         ],
     );
 
-    // A list never answers a yes/no choice.
+    // An empty list declines a yes/no choice; non-empty lists and ordinals are refused.
     let yes_no = format!(
         "card oracle \"{GATE_HULK}\" as $yard {{ owner = A; zone = A.graveyard; }}\n\
          card oracle \"{GATE}\" as $gate {{ owner = A; zone = A.hand; }}"
     );
     let trig = "A play $gate;\nA pass priority;\nB pass priority;";
-    for bad in ["[]", "[$yard, $gate]", "[1]"] {
+    let (code, out) = run(
+        &yes_no,
+        &format!("{trig}\nA choose for $yard choice 0 = [];"),
+    );
+    assert_eq!(code, Code::Legal, "yes/no []: {out}");
+    has(&out, &["$yard.zone = A.graveyard"]);
+    for bad in ["[$yard, $gate]", "[1]"] {
         let (code, out) = run(
             &yes_no,
             &format!("{trig}\nA choose for $yard choice 0 = {bad};"),

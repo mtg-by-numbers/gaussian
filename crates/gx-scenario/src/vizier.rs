@@ -43,6 +43,7 @@ pub fn run(src: &str) -> Result<String, Refusal> {
             d.act(a)?;
         }
     }
+    d.settle_end()?;
     d.observe()
 }
 
@@ -210,6 +211,7 @@ impl<'a> Driver<'a> {
             RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
             RunRefusal::Refused(m) => Refusal::unsupported(setup_refusal_kind(&m), m),
         })?;
+        eng.enable_autopay();
         let n = case.labels.len();
         Ok(Self {
             case,
@@ -225,6 +227,28 @@ impl<'a> Driver<'a> {
         match self.eng.read() {
             Some(Ok(r)) => Ok(r),
             Some(Err(e)) => Err(Refusal::fault(format!("reading the game: {e}"))),
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
+    fn yes_no_pending(&mut self) -> Result<bool, Refusal> {
+        match self.eng.yes_no_pending() {
+            Some(Ok(yes)) => Ok(yes),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("reading the game: {m}")))
+            }
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
+    fn singleton_self_cost(&mut self, by: usize, handle: &str) -> Result<bool, Refusal> {
+        match self.eng.singleton_self_cost(by as u8, handle) {
+            Some(Ok(yes)) => Ok(yes),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("reading the game: {m}")))
+            }
             None => Err(Refusal::fault("no game")),
         }
     }
