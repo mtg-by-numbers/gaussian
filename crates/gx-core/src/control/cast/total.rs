@@ -90,7 +90,8 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 601.2f, 601.3c: a flash-for surcharge is an additional cost, so it
     // stays when the mana cost is not paid (118.9).
     super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut base);
-    let x = cx.read(at + X_AT, 2);
+    // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
+    let x = cx.read(at + X_AT, 2) * u64::from(spell.x.max(1));
     let tax = u64::from(announce::command_tax(cx, f, o));
     if let Some(g) = base.get_mut(gx_prog::spell::GENERIC) {
         let sum = u64::from(*g) + x + tax;

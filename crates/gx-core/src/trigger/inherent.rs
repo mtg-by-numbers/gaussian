@@ -132,7 +132,7 @@ pub fn ring_loot_spell() -> Spell<'static> {
         timing: Timing::Instant,
         routine: RING_ATTACK_LOOT,
         modes: 0,
-        x: false,
+        x: 0,
         divide: 0,
         gift: false,
     }

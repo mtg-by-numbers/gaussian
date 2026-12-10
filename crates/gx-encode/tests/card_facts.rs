@@ -141,7 +141,7 @@ fn check_face(p: &dyn Program, f: &CardFacts, basics: &[u16; 5], card: u16, cens
         census.spells += 1;
         assert_eq!(
             row.x,
-            u8::from(s.x),
+            u8::from(s.x != 0),
             "card {card}: the X of the printed cost (CR 107.3)"
         );
         for (lane, n) in row.pips.iter().enumerate() {

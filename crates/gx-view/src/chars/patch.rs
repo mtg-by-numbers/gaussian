@@ -53,7 +53,7 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
             } else {
                 face_of(r.prog, copy).mana_value
             };
-            stack_mana_value(face, slot, zb)
+            stack_mana_value(face, slot, zb, r.prog, copy)
         } else {
             old_mv
         };

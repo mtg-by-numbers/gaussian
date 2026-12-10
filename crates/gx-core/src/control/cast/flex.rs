@@ -411,7 +411,8 @@ impl<'p> Judge<'p> {
         let fl = cx.read(at + FLAGS, 1) as u8;
         super::flash_for::add(cx.g, prog, o.slot, fl, &mut b);
         let tax = super::announce::command_tax(cx, f, o);
-        let x = cx.read(at + super::X_AT, 2) as u8;
+        // CR 107.3a: X once per `{X}` symbol.
+        let x = (cx.read(at + super::X_AT, 2) as u8).saturating_mul(spell.x.max(1));
         if let Some(g) = b.get_mut(gx_prog::spell::GENERIC) {
             *g = g.saturating_add(tax).saturating_add(x);
         }
@@ -477,7 +478,7 @@ pub(super) fn needs_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     spell: &Spell<'_>,
 ) -> bool {
     spell.modes > 0
-        || spell.x
+        || spell.x != 0
         || spell.gift
         || super::kick::has_kicker(cx.g, cx.env.derive.prog, o.slot)
         || super::origin::wants_announce(cx, f, o)

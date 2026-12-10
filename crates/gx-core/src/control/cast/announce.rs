@@ -424,10 +424,12 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let flex_pay = flex::XPay::of(cx, seat, o)?;
     let units = cells.units().saturating_add(u32::from(gen_only));
     let more_adds = [kick_sum, more, chosen];
+    // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
+    let per = spell.x.max(1);
     let pays = |x: u8| {
         let mut b = own;
         if let Some(g) = b.get_mut(GENERIC) {
-            *g = generic.saturating_add(x);
+            *g = generic.saturating_add(x.saturating_mul(per));
         }
         if let Some(fp) = flex_pay.as_ref() {
             return fp.pays(
@@ -451,7 +453,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         .take(5)
         .chain(red.get(GENERIC))
         .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
-    let cap = u32::from(u8::MAX - generic);
+    let cap = u32::from(u8::MAX - generic) / u32::from(per);
     let (mut lo, mut hi) = (0u8, units.saturating_add(removed).min(cap) as u8);
     while lo < hi {
         let mid = lo + (hi - lo).div_ceil(2);
@@ -469,7 +471,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 pub(super) fn announcing(spell: &Spell<'_>, part: u8) -> Option<Announce> {
     if spell.modes > 0 && part < 2 {
         Some(Announce::Mode)
-    } else if spell.x && part < 3 {
+    } else if spell.x != 0 && part < 3 {
         Some(Announce::X)
     } else {
         None

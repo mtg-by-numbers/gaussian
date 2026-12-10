@@ -116,7 +116,7 @@ impl Book {
             regs: 4,
             routine: ROUTINE,
             modes: self.modes,
-            x: self.x,
+            x: u8::from(self.x),
             divide: 0,
             gift: false,
         }
@@ -141,7 +141,7 @@ impl Book {
             regs: 3,
             routine: COPY_ROUTINE,
             modes: 0,
-            x: false,
+            x: 0,
             divide: 0,
             gift: false,
         }

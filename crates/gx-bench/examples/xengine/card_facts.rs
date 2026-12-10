@@ -86,10 +86,7 @@ pub fn format_facts_row(
 ) {
     let [w, u, b, r, g, c, snow, generic] = row.cost;
     let (hyb, phy) = flex_counts(&row.flex);
-    let x = l
-        .card
-        .cost
-        .map_or(u8::from(row.x), |m| m.x.max(u8::from(row.x)));
+    let x = l.card.cost.map_or(row.x, |m| m.x.max(row.x));
     let timing = if row.timing == Timing::Instant {
         "instant"
     } else {

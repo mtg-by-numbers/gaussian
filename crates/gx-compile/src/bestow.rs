@@ -58,7 +58,7 @@ pub fn face(row: &Row, st: &Subtypes) -> Result<Option<Row>, Refusal> {
     face.bestow = None;
     face.cost = b.cost;
     face.flex = b.flex.clone();
-    face.x = false;
+    face.x = 0;
     face.no_cost = false;
     // CR 702.103b, 205.1b: an Aura enchantment, not a creature. The wrong
     // compile (toggle `bestowed-face-stays-creature`) keeps the card's types.

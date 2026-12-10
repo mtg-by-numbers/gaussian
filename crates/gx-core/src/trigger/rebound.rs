@@ -94,7 +94,7 @@ pub fn spell() -> Spell<'static> {
         timing: Timing::Instant,
         routine: REBOUND,
         modes: 0,
-        x: false,
+        x: 0,
         divide: 0,
         gift: false,
     }

@@ -176,7 +176,7 @@ fn printed<
     if !MODS
         && !command
         && (!FLEX || cx.env.derive.prog.flex_pips(card, face).is_empty())
-        && list_help::cells_first(cx, memo, seat, spell.x)
+        && list_help::cells_first(cx, memo, seat, spell.x != 0)
     {
         return list_help::pay_first(cx, memo, seat, (slot, card, face), spell);
     }

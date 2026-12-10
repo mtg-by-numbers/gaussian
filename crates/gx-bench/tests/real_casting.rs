@@ -54,7 +54,7 @@ fn plain_instant(l: &Lowered) -> bool {
         && gx_compile::layout::compile(&l.card, &Default::default()).is_ok_and(|r| {
             r.timing == Timing::Instant
                 && r.targets.is_empty()
-                && !r.x
+                && r.x == 0
                 && r.cost.iter().any(|&n| n > 0)
         })
 }

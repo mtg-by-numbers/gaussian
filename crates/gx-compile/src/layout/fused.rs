@@ -49,7 +49,7 @@ pub(super) fn split_byte(left: &Card, right: &Card) -> Result<u8, Refusal> {
 /// scalar and set register counts. Its cost and types stay the combination's.
 pub(super) fn fuse(row: &mut Row, left: &Row, right: &Row) -> Result<(), Refusal> {
     for h in [left, right] {
-        if h.modes != 0 || h.x || h.gift || !h.casting.records.is_empty() {
+        if h.modes != 0 || h.x != 0 || h.gift || !h.casting.records.is_empty() {
             return Err("engine:fused spell".into());
         }
     }

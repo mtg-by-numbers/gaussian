@@ -219,8 +219,7 @@ fn synthetic_facts_row_and_resolve() {
     use gx_prog::spell::{FlexPip, GENERIC, SNOW, Timing};
     let mut row = layout::Row::default();
     (row.types, row.supertypes, row.colours, row.keywords) = (types::CREATURE, 2, 0b0100_0101, 9);
-    (row.power, row.toughness, row.mana_value, row.x, row.timing) =
-        (4, 5, 9, true, Timing::Instant);
+    (row.power, row.toughness, row.mana_value, row.x, row.timing) = (4, 5, 9, 1, Timing::Instant);
     (row.cost[0], row.cost[2], row.cost[SNOW], row.cost[GENERIC]) = (1, 2, 1, 3);
     row.flex = vec![
         FlexPip::hybrid(0, 1),

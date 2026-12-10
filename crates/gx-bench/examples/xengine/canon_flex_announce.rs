@@ -154,7 +154,7 @@ impl<P: Program> CanonSession<'_, P> {
         let spell = self.book.spell(card, face)?;
         let kicked =
             self.book.has_casting() && self.book.casting(card, face).iter().any(|c| c.is_kick());
-        if spell.modes > 0 || spell.x || spell.gift || kicked {
+        if spell.modes > 0 || spell.x != 0 || spell.gift || kicked {
             return None;
         }
         let slice = self.book.flex_pips(card, face);

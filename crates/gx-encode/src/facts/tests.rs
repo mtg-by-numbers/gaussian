@@ -211,7 +211,7 @@ fn the_pips_and_the_x_of_a_cost() {
     let flex = [FlexPip::hybrid(0, 1), FlexPip::two_generic(4)];
     let s = Spell {
         cost: [1, 0, 0, 0, 0, 0, 0, 2],
-        x: true,
+        x: 1,
         ..Spell::EMPTY
     };
     let mut spells: [Option<Spell<'_>>; 6] = [None; 6];

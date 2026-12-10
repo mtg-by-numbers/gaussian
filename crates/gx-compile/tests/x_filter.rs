@@ -148,7 +148,7 @@ fn a_spell_target_reading_x_compiles() {
         ..Card::default()
     };
     let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
-    assert!(row.x && row.targets[0].filter.reads_x());
+    assert!(row.x == 1 && row.targets[0].filter.reads_x());
 }
 
 fn activated(cost: Vec<CostPart>) -> Card {

@@ -129,7 +129,7 @@ pub fn spell(code: u16) -> Option<Spell<'static>> {
         timing: Timing::Instant,
         routine: code,
         modes: 0,
-        x: false,
+        x: 0,
         divide: 0,
         gift: false,
     })

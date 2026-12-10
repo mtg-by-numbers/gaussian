@@ -125,7 +125,7 @@ pub fn spell() -> Spell<'static> {
         timing: Timing::Instant,
         routine: SIEGE_DEFEAT,
         modes: 0,
-        x: false,
+        x: 0,
         divide: 0,
         gift: false,
     }

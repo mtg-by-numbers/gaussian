@@ -94,7 +94,7 @@ impl Program for Book {
         if card == XCARD {
             return Some(Spell {
                 cost: [0; 8],
-                x: true,
+                x: 1,
                 ..spell()
             });
         }

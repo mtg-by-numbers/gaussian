@@ -150,10 +150,7 @@ fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ObjRef::NONE => u16::MAX,
         o => o.slot,
     };
-    let spell = Spell {
-        x: true,
-        ..ab.effect
-    };
+    let spell = Spell { x: 1, ..ab.effect };
     x::allowed(cx, &spell, (me, seat, src), hi)
 }
 

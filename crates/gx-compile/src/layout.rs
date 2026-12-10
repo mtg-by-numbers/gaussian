@@ -231,8 +231,8 @@ pub struct Row {
     /// The suspend cost's hybrid and Phyrexian symbols as `FLEX_PIP` legs
     /// (CR 107.4e, 602.2b; `Program::suspend_flex`).
     pub suspend_legs: Vec<spell::Leg>,
-    /// Its cost has `{X}` (CR 107.3).
-    pub x: bool,
+    /// How many `{X}` its cost has (CR 107.3); 0 for none.
+    pub x: u8,
     /// Gift: the spell may promise a gift at 601.2b (CR 702.174a).
     pub gift: bool,
     /// The amount divided among the targets at 601.2d (CR 601.2d); 0 for none.
@@ -499,7 +499,7 @@ fn compile_rows(
         cost,
         no_cost: c.cost.is_none(),
         flex,
-        x: c.cost.is_some_and(|m| m.x > 0),
+        x: c.cost.map_or(0, |m| m.x),
         timing: if t & types::INSTANT != 0 {
             Timing::Instant
         } else {

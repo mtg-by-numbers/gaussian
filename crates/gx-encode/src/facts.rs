@@ -379,7 +379,7 @@ fn face_facts(p: &dyn Program, card: u16, face: u8) -> FaceFacts {
     let is_land = f.types & ty::LAND != 0;
     if let Some(s) = spell {
         out.pips = pips(&s, p.flex_pips(card, face));
-        out.x = u8::from(s.x);
+        out.x = u8::from(s.x != 0);
         spell_classes(&s, &mut out);
         out.effects |= scan_routine(&s, is_land);
     }

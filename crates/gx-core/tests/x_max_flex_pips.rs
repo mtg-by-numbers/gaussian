@@ -110,7 +110,7 @@ impl Book {
             regs: 1,
             routine: 200 + card,
             timing: Timing::Sorcery,
-            x: true,
+            x: 1,
             ..Spell::EMPTY
         })
     }

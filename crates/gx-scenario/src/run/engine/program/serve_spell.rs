@@ -45,7 +45,7 @@ impl ScenarioProgram {
             regs: r.regs,
             routine: u16::try_from(row + 1).unwrap_or(u16::MAX),
             modes: r.modes,
-            x: r.x,
+            x: u8::from(r.x),
             divide: r.divide,
             gift: r.gift,
         })

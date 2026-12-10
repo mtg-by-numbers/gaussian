@@ -125,7 +125,7 @@ const FAMILIES: [(&str, Test); 21] = [
         f.spell().is_some_and(|b| b.effects.len() > 1)
     }),
     ("new effect or X", |f| {
-        f.spell().is_some_and(|b| !b.effects.iter().all(simple)) || f.r.x
+        f.spell().is_some_and(|b| !b.effects.iter().all(simple)) || f.r.x != 0
     }),
     ("presentation label", |f| {
         f.kinds.contains("Ability::WithPresentation")

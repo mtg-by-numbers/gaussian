@@ -87,7 +87,7 @@ impl Book {
         // {X}{B}{B}
         Spell {
             cost: [0, 0, 2, 0, 0, 0, 0, 0],
-            x: true,
+            x: 1,
             targets: self.targets,
             timing: Timing::Instant,
             ops: &self.ops[..self.n],
