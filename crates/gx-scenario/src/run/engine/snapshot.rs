@@ -28,6 +28,7 @@ pub struct ObjectRead {
     pub supertypes: u8,
     pub colours: u8,
     pub subtypes: Vec<String>,
+    pub all_creature_types: bool,
     pub power: i16,
     pub toughness: i16,
 }
@@ -63,8 +64,9 @@ pub struct SeatRead {
     pub poison: u16,
     pub energy: u16,
     pub rad: u16,
-    /// Mana units in the pool.
+    /// Mana units in the pool and raw mana pool cells (`gx_state::event::mana`).
     pub pool: u32,
+    pub pool_cells: [u32; gx_state::event::mana::CELLS],
 }
 
 /// A whole game, read once.
@@ -412,6 +414,12 @@ impl<G: Layout> Game<G> {
             .map(|i| {
                 let s = &r.seats[i];
                 let h = &r.history[i];
+                let pool_cells =
+                    core::array::from_fn(|j| gx_state::event::mana::cell(&s.mana_pool, j));
+                let pool = pool_cells
+                    .iter()
+                    .map(|&c| u32::from(gx_state::event::mana::count(c)))
+                    .sum();
                 SeatRead {
                     life: s.life,
                     left: left & (1 << i) != 0,
@@ -422,7 +430,8 @@ impl<G: Layout> Game<G> {
                     poison: s.poison,
                     energy: s.energy,
                     rad: s.rad,
-                    pool: 0,
+                    pool,
+                    pool_cells,
                 }
             })
             .collect::<Vec<_>>();
@@ -434,10 +443,6 @@ impl<G: Layout> Game<G> {
             r.turn_plan.active,
             usize::from(r.turn_plan.cursor),
         );
-        let mut seats = seats;
-        for (i, s) in seats.iter_mut().enumerate() {
-            s.pool = self.pool_units(i);
-        }
         Ok(GameRead {
             seats,
             zones,
@@ -486,6 +491,7 @@ impl<G: Layout> Game<G> {
                     .filter(|&&id| id != 0)
                     .filter_map(|&id| self.prog.subtype_name(id).map(str::to_string))
                     .collect();
+                o.all_creature_types = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
             }
             let same: Vec<String> = self
                 .handles

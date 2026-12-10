@@ -244,7 +244,7 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` is seat order from the active player |
 | controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
 | identity epochs, cleanup iteration, passed players, teams | not kept | printed 0 or empty; a shuffled library refuses the case instead |
-| mana pool units | not printed | a pool left with mana refuses the case |
+| mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case |
 | the match result | the seats that left | only an empty-library loss is named; any other ending refuses the case |
 
 </details>

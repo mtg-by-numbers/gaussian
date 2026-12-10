@@ -200,17 +200,6 @@ fn refusals_carry_their_codes() {
         &format!("A cast oracle \"{JAB}\" as $jab targeting B;"),
     );
     assert_eq!(code, Code::Illegal, "declared mana cannot pay red: {out}");
-    let (code, out) = run(
-        "mana A = { red: 2 };",
-        &format!("A cast oracle \"{JAB}\" as $jab targeting B;"),
-    );
-    assert_eq!(
-        (code, out.as_str()),
-        (
-            Code::Unsupported,
-            "unsupported fact:mana: mana left in a pool\n"
-        )
-    );
     let (code, _) = run("", "A payment commit;");
     assert_eq!(code, Code::Unsupported);
     let (code, _) = answer(b"\xff");
