@@ -185,3 +185,63 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
 fn count_arg(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     crate::count::size_arg(v, st)
 }
+
+/// Layer-4 ordering class (CR 205.1a, 205.3d, 613.1d).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layer4Kind {
+    CardType,
+    Subtype,
+    Other,
+}
+
+const fn layer4_kind(op: Op) -> Layer4Kind {
+    match op {
+        Op::AddTypes(_) | Op::SetTypes(_) => Layer4Kind::CardType,
+        Op::AddSubtypes(_)
+        | Op::SetCreatureTypes(_)
+        | Op::AddChosenType
+        | Op::AddTypesLinked(_) => Layer4Kind::Subtype,
+        Op::ModPt { .. }
+        | Op::AddKeywords(_)
+        | Op::RemoveKeywords(_)
+        | Op::Control
+        | Op::Rule(_)
+        | Op::SetPt { .. }
+        | Op::AddColors(_)
+        | Op::SetColors(_)
+        | Op::RemoveAll
+        | Op::SetPower(_)
+        | Op::SetToughness(_)
+        | Op::SetPtCount(_)
+        | Op::ModPtCount(_)
+        | Op::SetPowerCount(_)
+        | Op::Double
+        | Op::Copy { .. }
+        | Op::GrantTrigger(_)
+        | Op::GrantActivated(_)
+        | Op::SetPtLinked(_) => Layer4Kind::Other,
+    }
+}
+
+/// Stable-orders layer-4 card-type parts before layer-4 subtype parts within
+/// one effect or static ability (CR 205.1a, 205.3d, 613.1d), leaving every
+/// non-layer-4 part at its original index and preserving relative order within
+/// each layer-4 group.
+pub(crate) fn order_layer4<T>(parts: &mut [T], op: impl Fn(&T) -> Op) {
+    for i in 0..parts.len() {
+        if layer4_kind(op(&parts[i])) != Layer4Kind::CardType {
+            continue;
+        }
+        let mut cur = i;
+        for j in (0..i).rev() {
+            match layer4_kind(op(&parts[j])) {
+                Layer4Kind::Subtype => {
+                    parts.swap(j, cur);
+                    cur = j;
+                }
+                Layer4Kind::CardType => break,
+                Layer4Kind::Other => {}
+            }
+        }
+    }
+}

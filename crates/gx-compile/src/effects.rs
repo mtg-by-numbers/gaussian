@@ -1,7 +1,9 @@
 //! `gx-compile::effects`: continuous effects a spell or an ability makes
 //! (CR 611.2) to layer parts and an `ADD_EFFECT`.
 //!
-//! An effect's changes become one [`EffectPart`] each, in printed order: a
+//! An effect's changes become one [`EffectPart`] each, in printed order
+//! (within layer 4, card-type parts precede subtype parts so CR 205.3d tests
+//! against the types the same effect grants): a
 //! pump a layer-7c part (CR 613.4c), a keyword grant a layer-6 part (CR
 //! 613.1f), a control change a layer-2 part (CR 613.1b). Effect `k` of a
 //! routine owns part indices `k * 8 ..` of that routine's [`Table`], so a
@@ -292,7 +294,9 @@ fn parts(
             })
         })
         .collect::<Result<_, Refusal>>()?;
-    with_more(out, more)
+    let mut out = with_more(out, more)?;
+    crate::cda::order_layer4(&mut out, |p| p.op);
+    Ok(out)
 }
 
 /// One body's table, in the order [`line`] numbers its effects, nested

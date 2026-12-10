@@ -1,7 +1,9 @@
 //! `gx-compile::statics`: static abilities (CR 604) to layer parts.
 //!
 //! [`row`] compiles one `gx-ir` static ability into one [`StaticRow`]: one
-//! [`PartRow`] per change, in printed order. A pump is a layer-7c part
+//! [`PartRow`] per change, in printed order (within layer 4, card-type parts
+//! precede subtype parts so CR 205.3d tests against the types the same
+//! ability grants). A pump is a layer-7c part
 //! (CR 613.4c), one of a fixed amount or of a count the walk takes
 //! ([`Op::ModPtCount`], CR 107.1a), a keyword grant a layer-6 part
 //! (CR 613.1f) and a control change on the attached object a layer-2 part
@@ -637,6 +639,7 @@ pub fn row_with(
         };
         parts.push(PartRow::plain(op, sc));
     }
+    crate::cda::order_layer4(&mut parts, |p| p.op);
     // CR 614.12: an entering permanent is tested against a "loses all
     // abilities" scope before it has counters (`gx-core`
     // `act::entering::remove_all`), so that scope may not count them.
