@@ -1,0 +1,292 @@
+//! `gx-scenario::run::engine::verbs::cast_costs`: casting a spell with
+//! explicit cost choices (`sacrifice`, `discard`, `exile`, `cost-mana`;
+//! CR 601.2b, 601.2h, 702.66a; docs/hld/16-scenarios.md).
+
+use super::{Answer, Kind};
+use crate::dsl::{Action, Arg};
+use crate::run::Refusal;
+use crate::run::engine::{CoreEngine, Either, Game, Layout, refused};
+use gx_core::control::{DecisionKind, FrameKind, Topic, activate, cast, frame_at};
+use gx_core::legal::{class, code};
+use gx_prog::casting::{self, flag as cflag};
+use gx_prog::spell::{Leg, leg};
+use gx_prog::spell_legs;
+use gx_state::event::{facet, verify};
+use gx_state::store::ObjRef;
+use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_view::derive::Program;
+
+const OBJ: usize = core::mem::offset_of!(CastFrame, obj);
+const FLAGS: usize = core::mem::offset_of!(CastFrame, flags);
+const ADDL_AT: usize = core::mem::offset_of!(CastFrame, plan) + 18;
+const SEAT_FLAGS: usize = core::mem::offset_of!(SeatHeader, flags);
+const CHOICE_ASKED: u16 = 1 << 14;
+const CHOICE_MANA: u16 = 1 << 15;
+type CostPick<'a> = (&'a str, u32);
+
+/// Whether `a` carries any `sacrifice`, `discard`, `exile` or `cost-mana` arg.
+pub(in crate::run::engine) fn has_costs(a: &Action) -> bool {
+    a.args.get(1..).unwrap_or(&[]).iter().any(|x| {
+        matches!(x, Arg::Word(w) if matches!(w.as_str(), "sacrifice" | "discard" | "exile" | "cost-mana"))
+    })
+}
+
+/// Strips explicit self-cost arguments that `gx-core` pays automatically.
+pub(super) fn strip_self_costs(legs: &[Leg], source: u32, costs: &mut Vec<(&str, u32)>) {
+    for l in legs {
+        let want = match l.kind {
+            leg::SACRIFICE_SELF => "sacrifice",
+            spell_legs::MOVE_SELF_EXILE => "exile",
+            spell_legs::MOVE_SELF => "move",
+            _ => continue,
+        };
+        if let Some(pos) = costs.iter().position(|&(k, s)| k == want && s == source) {
+            costs.remove(pos);
+        }
+    }
+}
+
+impl CoreEngine {
+    /// Whether the pending decision is a `Cast` or `Activate` cost stage.
+    pub fn cost_stage_pending(&mut self) -> Option<Result<bool, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.cast_stage_open(true)),
+            Some(Either::N4(g)) => Some(g.cast_stage_open(true)),
+            Some(Either::N8(g)) => Some(g.cast_stage_open(true)),
+            None => None,
+        }
+    }
+}
+
+impl<G: Layout> Game<G> {
+    fn cost_args<'a>(&mut self, a: &'a Action) -> Result<(Vec<CostPick<'a>>, bool), Refusal> {
+        let (mut costs, mut cost_mana) = (Vec::new(), false);
+        let mut it = a.args.get(1..).unwrap_or(&[]).iter();
+        while let Some(arg) = it.next() {
+            let Arg::Word(w) = arg else { continue };
+            match w.as_str() {
+                k @ ("sacrifice" | "discard" | "exile") => match it.next() {
+                    Some(Arg::Handle(h)) => costs.push((k, self.slot_of(h)? + 16)),
+                    _ => return Err(refused("cost names an object @h")),
+                },
+                "cost-mana" => cost_mana = true,
+                _ => {}
+            }
+        }
+        Ok((costs, cost_mana))
+    }
+
+    /// Drives `Verb::Cast` with explicit cost choices (`flag::CHOICE` announce,
+    /// pre-/post-mana `stage::COSTS`, and `delve`).
+    pub(in crate::run::engine) fn cast_with_costs(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let answers = self.cast_answers(a)?;
+        let (costs, cost_mana) = self.cost_args(a)?;
+        let pause = self.pause_delve_autopay(a, &costs);
+        let res = self.drive_cast_costs(a, &answers, (&costs, cost_mana, pause));
+        if pause {
+            self.set_autopay(true);
+        }
+        res
+    }
+
+    fn drive_cast_costs(
+        &mut self,
+        a: &Action,
+        answers: &[Answer],
+        (costs, cost_mana, paused): (&[CostPick<'_>], bool, bool),
+    ) -> Result<u32, Refusal> {
+        let (verb, rest) = answers.split_first().ok_or_else(|| refused("cast @h"))?;
+        let split = rest
+            .iter()
+            .position(|x| x.kind == Kind::Pay)
+            .unwrap_or(rest.len());
+        let mut n = self.answer(a, *verb)?;
+        if self.cast_choice_pending()? {
+            let pick = if costs.iter().any(|(k, _)| *k == "sacrifice") {
+                Some(0)
+            } else {
+                cost_mana.then_some(1)
+            };
+            if let Some(v) = pick {
+                n += self.answer(a, Answer::of(Kind::Announce, code(class::CHOOSE, v)))?;
+            }
+        }
+        for &ans in &rest[..split] {
+            n += self.answer(a, ans)?;
+        }
+        let mut paid = costs.is_empty();
+        if !paid && self.cast_cost_leg_pending()?.is_some() {
+            n += self.pay_cast_costs(a, costs)?;
+            paid = true;
+        }
+        for &ans in &rest[split..] {
+            n += self.answer(a, ans)?;
+        }
+        if !paid
+            && costs.iter().all(|(k, _)| *k == "exile")
+            && self.pending()?.is_some_and(|d| d.topic == Topic::Mana)
+            && self.listed(code(class::CHOOSE, cast::delve::OPEN))?
+        {
+            n += self.pay_delve_costs(a, costs)?;
+            paid = true;
+        }
+        if paused {
+            self.set_autopay(true);
+        }
+        if self.window_open()? {
+            n += self.answer(a, Answer::done())?;
+        }
+        if !paid {
+            n += self.pay_cast_costs(a, costs)?;
+        }
+        if !costs.is_empty() && self.cast_stage_open(false)? {
+            return Err(refused("cast cost payment incomplete"));
+        }
+        Ok(n)
+    }
+
+    fn pause_delve_autopay(&mut self, a: &Action, costs: &[CostPick<'_>]) -> bool {
+        let Some(slot) = a.args.first().and_then(|x| match x {
+            Arg::Handle(h) => self.slot_of(h).ok(),
+            _ => None,
+        }) else {
+            return false;
+        };
+        let r = self.g.regions();
+        let on = r.header.seat_fields.get(SEAT_FLAGS).copied().unwrap_or(0) & verify::AUTOPAY != 0;
+        let delve = r
+            .slots
+            .get(slot as usize)
+            .is_some_and(|s| self.prog.casting(s.card, s.face).iter().any(|c| c.delve()));
+        let pause = on && delve && costs.iter().any(|(k, _)| *k == "exile");
+        if pause {
+            self.set_autopay(false);
+        }
+        pause
+    }
+
+    fn set_autopay(&mut self, on: bool) {
+        if let Some(b) = self.g.regions().header.seat_fields.get_mut(SEAT_FLAGS) {
+            *b = if on {
+                *b | verify::AUTOPAY
+            } else {
+                *b & !verify::AUTOPAY
+            };
+        }
+        self.touched(None, None, facet::TURN | facet::CONTROL);
+    }
+
+    fn pending_cast_info(&mut self, pc: u16) -> Result<Option<(u16, u8, u8, u16)>, Refusal> {
+        let Some(dec) = self.pending()?.filter(|d| d.kind == DecisionKind::Choose) else {
+            return Ok(None);
+        };
+        let r = self.g.regions();
+        let f = frame_at(r.frames, r.control.used, dec.frame)
+            .filter(|f| f.kind == FrameKind::Cast && f.pc == pc);
+        Ok(f.and_then(|f| {
+            let at = usize::from(f.at);
+            let ob = r.frames.get(at + OBJ..at + OBJ + 4)?;
+            let ab = r.frames.get(at + ADDL_AT..at + ADDL_AT + 2)?;
+            let o = ObjRef::from_u32(u32::from_le_bytes([ob[0], ob[1], ob[2], ob[3]]));
+            let s = r.slots.get(usize::from(o.slot))?;
+            Some((
+                s.card,
+                s.face,
+                *r.frames.get(at + FLAGS)?,
+                u16::from_le_bytes([ab[0], ab[1]]),
+            ))
+        }))
+    }
+
+    fn cast_choice_pending(&mut self) -> Result<bool, Refusal> {
+        let Some((card, face, fl, addl)) = self.pending_cast_info(cast::stage::ANNOUNCE)? else {
+            return Ok(false);
+        };
+        let recs = self.prog.casting(card, face);
+        let alt = fl & (cast::flag::FREE | cast::flag::ALT_ASKED) == 0
+            && recs.iter().any(|c| c.alternative());
+        Ok(addl & CHOICE_ASKED == 0 && !alt && recs.iter().any(|c| c.choice()))
+    }
+
+    fn cast_cost_leg_pending(&mut self) -> Result<Option<u8>, Refusal> {
+        let Some((card, face, fl, addl)) = self.pending_cast_info(cast::stage::COSTS)? else {
+            return Ok(None);
+        };
+        let recs = self.prog.casting(card, face);
+        if fl & cast::flag::ALT != 0 {
+            return Ok(recs
+                .iter()
+                .find(|c| c.alternative() && c.alt.kind == leg::TAP_UNTAPPED)
+                .map(|c| c.alt.kind));
+        }
+        let sac = addl & (CHOICE_ASKED | CHOICE_MANA) == CHOICE_ASKED;
+        let kick = recs
+            .iter()
+            .filter(|c| c.kicker())
+            .take(2)
+            .enumerate()
+            .find(|(i, c)| addl & casting::kick::bit(*i) != 0 && c.alt.kind == leg::SACRIFICE);
+        let add = recs
+            .iter()
+            .find(|c| (c.flags & cflag::ADDITIONAL != 0 || (sac && c.choice())) && c.alt.kind != 0);
+        Ok(kick.map(|(_, c)| c).or(add).map(|c| c.alt.kind))
+    }
+
+    fn pay_cast_costs(&mut self, a: &Action, costs: &[CostPick<'_>]) -> Result<u32, Refusal> {
+        let mut n = 0;
+        for &(kind, obj) in costs {
+            let Some(lk) = self.cast_cost_leg_pending()? else {
+                return Err(refused("cast has no pending cost choice"));
+            };
+            let ok = match kind {
+                "sacrifice" => {
+                    matches!(lk, leg::SACRIFICE | spell_legs::BEHOLD | leg::TAP_UNTAPPED)
+                }
+                "discard" => lk == leg::DISCARD,
+                _ => false,
+            };
+            if !ok {
+                return Err(refused(format!(
+                    "cast cost {kind} does not match pending leg"
+                )));
+            }
+            n += self.answer(a, Answer::of(Kind::Cost, code(class::CHOOSE, obj)))?;
+        }
+        Ok(n)
+    }
+
+    fn pay_delve_costs(&mut self, a: &Action, costs: &[CostPick<'_>]) -> Result<u32, Refusal> {
+        let open = code(class::CHOOSE, cast::delve::OPEN);
+        let mut n = self.answer(a, Answer::of(Kind::Cost, open))?;
+        for &(_, obj) in costs {
+            n += self.answer(a, Answer::of(Kind::Cost, code(class::CHOOSE, obj)))?;
+        }
+        if matches!(self.pending_kind()?, Some((FrameKind::Choose, _)))
+            && self.listed(code(class::DONE, 0))?
+        {
+            n += self.answer(a, Answer::done())?;
+        }
+        Ok(n)
+    }
+
+    fn pending_kind(&mut self) -> Result<Option<(FrameKind, u16)>, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        let r = self.g.regions();
+        Ok(frame_at(r.frames, r.control.used, dec.frame).map(|f| (f.kind, f.pc)))
+    }
+
+    pub(in crate::run::engine) fn cast_stage_open(
+        &mut self,
+        costs_only: bool,
+    ) -> Result<bool, Refusal> {
+        Ok(match self.pending_kind()? {
+            Some((FrameKind::Cast, cast::stage::COSTS)) => true,
+            Some((FrameKind::Activate, activate::stage::COSTS)) => costs_only,
+            Some((FrameKind::Cast, cast::stage::MANA)) => !costs_only,
+            _ => false,
+        })
+    }
+}

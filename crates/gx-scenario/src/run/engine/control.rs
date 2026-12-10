@@ -288,26 +288,9 @@ impl<G: Layout> Game<G> {
         }
         // A lane's verb, or its look at `cast` and `activate` first (a
         // lane may answer them itself; cr2-seams2).
-        let (answers, follow_bottom) = match (self.ext_answers(a), a.verb) {
-            (Some(answers), _) => (answers?, None),
-            (None, Verb::Cast) => (self.cast_answers(a)?, None),
-            (None, Verb::Activate) => (self.activate_answers(a)?, None),
-            (None, Verb::Choose) if choices::is_choose_list(&a.args) => {
-                self.choose_list_answers(a)?
-            }
-            (None, _) => (
-                vec![Answer {
-                    want: self.code_for(a)?,
-                    alt: None,
-                    kind: match (a.verb, a.args.first()) {
-                        (Verb::Block, _) => Kind::Block,
-                        (Verb::Choose, Some(Arg::Word(w))) if w == "target" => Kind::Target,
-                        _ => Kind::Verb,
-                    },
-                }],
-                None,
-            ),
-        };
+        let plan = self.action_answers(a)?;
+        let (answers, follow_bottom, cast_costs) =
+            (plan.answers, plan.follow_bottom, plan.cast_costs);
         let pool = self.pool_cells(a.seat.0 as usize);
         let stack = [
             self.stack_len(),
@@ -341,9 +324,7 @@ impl<G: Layout> Game<G> {
         n += follow?;
         // CR 601.2h: with every mana ability named, the caster pays (a `play`
         // that fell through to a cast opens the same mana window).
-        if matches!(a.verb, Verb::Cast | Verb::Play) && self.window_open()? {
-            n += self.answer(a, Answer::done())?;
-        }
+        n += self.finish_cast_window(a, cast_costs)?;
         if a.verb == Verb::Cast {
             self.refund(a.seat.0, &pool);
             self.x_refund(a)?;
@@ -356,6 +337,56 @@ impl<G: Layout> Game<G> {
         Ok(n)
     }
 
+    fn action_answers(&mut self, a: &Action) -> Result<ActionPlan, Refusal> {
+        let ext = self.ext_answers(a);
+        let cast_costs =
+            ext.is_none() && a.verb == Verb::Cast && super::verbs::cast_costs::has_costs(a);
+        let (answers, follow_bottom) = match (ext, a.verb) {
+            (Some(answers), _) => (answers?, None),
+            (None, Verb::Cast) if cast_costs => (Vec::new(), None),
+            (None, Verb::Cast) => (self.cast_answers(a)?, None),
+            (None, Verb::Activate) => (self.activate_answers(a)?, None),
+            (None, Verb::Choose) if choices::is_choose_list(&a.args) => {
+                self.choose_list_answers(a)?
+            }
+            (None, _) => (
+                vec![Answer {
+                    want: self.code_for(a)?,
+                    alt: None,
+                    kind: match (a.verb, a.args.first()) {
+                        (Verb::Block, _) => Kind::Block,
+                        (Verb::Choose, Some(Arg::Word(w))) if w == "target" => Kind::Target,
+                        _ => Kind::Verb,
+                    },
+                }],
+                None,
+            ),
+        };
+        Ok(ActionPlan {
+            answers,
+            follow_bottom,
+            cast_costs,
+        })
+    }
+
+    fn finish_cast_window(&mut self, a: &Action, cast_costs: bool) -> Result<u32, Refusal> {
+        if cast_costs {
+            self.cast_with_costs(a)
+        } else if matches!(a.verb, Verb::Cast | Verb::Play) && self.window_open()? {
+            self.answer(a, Answer::done())
+        } else {
+            Ok(0)
+        }
+    }
+}
+
+struct ActionPlan {
+    answers: Vec<Answer>,
+    follow_bottom: Option<Vec<u32>>,
+    cast_costs: bool,
+}
+
+impl<G: Layout> Game<G> {
     /// `concede` (CR 104.3a): the seat leaves the game at once, whatever
     /// decision is pending, through `control::game::leave` (800.4a: its
     /// objects leave after its `SeatLeaves`; 104.2a: `GameOver` once one

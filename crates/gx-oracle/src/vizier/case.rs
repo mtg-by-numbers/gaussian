@@ -79,6 +79,7 @@ pub enum Act {
         alias: Option<String>,
         targets: Vec<Target>,
         modes: Vec<u32>,
+        costs: Vec<(&'static str, String)>,
         x: Option<u32>,
         hold: bool,
     },

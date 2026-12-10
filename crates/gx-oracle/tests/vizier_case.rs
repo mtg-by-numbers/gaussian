@@ -68,6 +68,7 @@ fn a_case_reads_with_the_profile_defaults() {
             alias: None,
             targets: vec![Target::Player(2)],
             modes: vec![],
+            costs: vec![],
             x: None,
             hold: true
         }
