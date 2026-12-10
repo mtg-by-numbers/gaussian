@@ -216,7 +216,14 @@ fn write_players(t: &mut String, case: &Case) {
 struct Driver<'a> {
     case: &'a Case,
     eng: CoreEngine,
+    /// Fixture alias (including secondary spell aliases) to engine handle.
     handles: BTreeMap<String, String>,
+    /// Engine handle to its canonical observation alias.
+    primary: BTreeMap<String, String>,
+    /// Next numeric suffix for dynamically bound handles (`vN`).
+    next_handle: usize,
+    /// Last numeric suffix used for auto-named `$created_token_N` tokens.
+    next_token: usize,
     /// Attack declarations with at least one attacker, per seat.
     attacks: Vec<u32>,
     conceded: Vec<bool>,
@@ -258,11 +265,19 @@ impl<'a> Driver<'a> {
             RunRefusal::Refused(m) => Refusal::unsupported(setup_refusal_kind(&m), m),
         })?;
         eng.enable_autopay();
+        let primary = handles
+            .iter()
+            .map(|(a, h)| (h.clone(), a.clone()))
+            .collect::<BTreeMap<_, _>>();
+        let next_handle = case.cards.len();
         let n = case.labels.len();
         Ok(Self {
             case,
             eng,
             handles,
+            primary,
+            next_handle,
+            next_token: 0,
             attacks: vec![0; n],
             conceded: vec![false; n],
             defending: Vec::new(),
@@ -330,6 +345,44 @@ impl<'a> Driver<'a> {
             .get(alias)
             .map(|h| Arg::Handle(h.clone()))
             .ok_or_else(|| Refusal::unsupported("action:unknown-alias", format!("${alias}")))
+    }
+
+    /// Binds a secondary spell alias (`cast $card as $spell`) to `card`'s
+    /// engine handle without overwriting `card`'s canonical observation alias.
+    fn alias_spell(&mut self, card: &str, alias: &str) -> Result<(), Refusal> {
+        let h = self
+            .handles
+            .get(card)
+            .cloned()
+            .ok_or_else(|| Refusal::unsupported("action:unknown-alias", format!("${card}")))?;
+        self.handles.insert(alias.to_string(), h);
+        Ok(())
+    }
+
+    /// Pins a fresh engine handle for a created token or stack ability at
+    /// `slot` and records `alias` as its canonical observation alias.
+    fn bind_created(&mut self, alias: &str, slot: usize) {
+        let h = format!("v{}", self.next_handle);
+        self.next_handle += 1;
+        if self.eng.bind_slot(&h, slot) {
+            self.handles.insert(alias.to_string(), h.clone());
+            self.primary.insert(h, alias.to_string());
+        }
+    }
+
+    /// Assigns `$created_token_N` aliases to any battlefield tokens not yet
+    /// named by `creating`, so subsequent actions can target or attack with them.
+    fn bind_unnamed_tokens(&mut self) {
+        for slot in self.eng.unbound_tokens() {
+            let alias = loop {
+                self.next_token += 1;
+                let name = format!("created_token_{}", self.next_token);
+                if !self.handles.contains_key(&name) {
+                    break name;
+                }
+            };
+            self.bind_created(&alias, slot);
+        }
     }
 
     /// Answers one decision with a scenario action.

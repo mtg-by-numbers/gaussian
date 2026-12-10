@@ -58,8 +58,7 @@ impl Driver<'_> {
             labels: self.case.labels.clone(),
             ..Obs::default()
         };
-        let alias_of = self.aliases();
-        let tok_alias = token_aliases(&r.zones, &alias_of, &self.handles);
+        let tok_alias = token_aliases(&r.zones, &self.primary, &self.handles);
         for (z, seat, objs) in &r.zones {
             let mut names = Vec::new();
             for o in objs {
@@ -69,7 +68,7 @@ impl Driver<'_> {
                         "a phased-out permanent",
                     ));
                 }
-                let alias = match o.handles.first().and_then(|h| alias_of.get(h)) {
+                let alias = match o.handles.first().and_then(|h| self.primary.get(h)) {
                     Some(a) => a.clone(),
                     None if o.token() => tok_alias
                         .get(&o.slot)
@@ -104,14 +103,6 @@ impl Driver<'_> {
         self.players(&r, &mut obs)?;
         self.turn(&r, &mut obs)?;
         Ok(obs.render())
-    }
-
-    /// Handle to alias.
-    fn aliases(&self) -> BTreeMap<String, String> {
-        self.handles
-            .iter()
-            .map(|(a, h)| (h.clone(), a.clone()))
-            .collect()
     }
 
     fn players(&self, r: &GameRead, obs: &mut Obs) -> Result<(), Refusal> {

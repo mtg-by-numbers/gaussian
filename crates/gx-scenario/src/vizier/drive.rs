@@ -265,7 +265,7 @@ impl Driver<'_> {
         if !matches!(a, Act::Checkpoint | Act::AssertReplay | Act::Payment { .. }) {
             self.auto_declined = false;
         }
-        match a {
+        let res = match a {
             Act::Pass(p) => {
                 let n = self.stack_count()?;
                 self.apply(*p, Verb::Pass, Vec::new())?;
@@ -274,9 +274,9 @@ impl Driver<'_> {
                 }
                 Ok(())
             }
-            Act::Checkpoint => self.checkpoint(),
+            Act::Checkpoint => return self.checkpoint(),
             // A replay skips the assertions inside it ([`Self::assert_replay`]).
-            Act::AssertReplay => Ok(()),
+            Act::AssertReplay => return Ok(()),
             Act::Concede(p) => {
                 self.conceded[*p] = true;
                 self.apply(*p, Verb::Concede, Vec::new())
@@ -294,9 +294,10 @@ impl Driver<'_> {
                 if let Arg::Handle(h) = &v
                     && self.yes_no_accepts(h)?
                 {
-                    return self.apply(*by, Verb::Choose, vec![Arg::Word("yes".into())]);
+                    self.apply(*by, Verb::Choose, vec![Arg::Word("yes".into())])
+                } else {
+                    self.apply(*by, Verb::Choose, vec![v])
                 }
-                self.apply(*by, Verb::Choose, vec![v])
             }
             Act::ChooseMany { by, picks } => self.choose_many(*by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered(*by, picks),
@@ -305,47 +306,8 @@ impl Driver<'_> {
                 self.apply(*by, Verb::Choose, vec![Arg::Word(answer_word(word))])
             }
             Act::Payment { by, kind } => self.payment(*by, kind),
-            Act::Cast {
-                by,
-                card,
-                targets,
-                modes,
-                x,
-                hold,
-            } => {
-                let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
-                let prep = self.begin_pay(at, *by, res_to)?;
-                if prep.is_none() {
-                    self.complete_mana(*by, card, modes.len(), *x)?;
-                }
-                let mut args = vec![self.handle(card)?];
-                for m in modes {
-                    args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
-                }
-                if let Some(x) = x {
-                    args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
-                }
-                args.extend(self.target_args(targets)?);
-                self.apply(*by, Verb::Cast, args)?;
-                self.finish_or_resolve(prep, *hold)
-            }
-            Act::Activate {
-                by,
-                source,
-                ability,
-                targets,
-                costs,
-                producing,
-                x,
-                hold,
-            } => self.activate(
-                (at, *by),
-                source,
-                (*ability, producing.as_deref(), *x),
-                targets,
-                costs,
-                *hold,
-            ),
+            Act::Cast { .. } => self.cast(at, a),
+            Act::Activate { .. } => self.activate(at, a),
             Act::Attack {
                 by,
                 attackers,
@@ -359,27 +321,70 @@ impl Driver<'_> {
                 shares,
                 hold,
             } => self.assign(*by, source, shares, *hold),
-        }
+        };
+        res?;
+        self.bind_unnamed_tokens();
+        Ok(())
     }
 
-    fn activate(
-        &mut self,
-        (at, by): (usize, usize),
-        source: &str,
-        (ability, producing, x): (u32, Option<&str>, Option<u32>),
-        targets: &[Target],
-        costs: &[(&str, String)],
-        hold: bool,
-    ) -> Result<(), Refusal> {
+    fn cast(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        let Act::Cast {
+            by,
+            card,
+            alias,
+            targets,
+            modes,
+            x,
+            hold,
+        } = a
+        else {
+            return Ok(());
+        };
+        let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
+        let prep = self.begin_pay(at, *by, res_to)?;
+        if prep.is_none() {
+            self.complete_mana(*by, card, modes.len(), *x)?;
+        }
+        let mut args = vec![self.handle(card)?];
+        for m in modes {
+            args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
+        }
+        if let Some(x) = x {
+            args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
+        }
+        args.extend(self.target_args(targets)?);
+        self.apply(*by, Verb::Cast, args)?;
+        if let Some(spell) = alias {
+            self.alias_spell(card, spell)?;
+        }
+        self.finish_or_resolve(prep, *hold)
+    }
+
+    fn activate(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        let Act::Activate {
+            by,
+            source,
+            ability,
+            creating,
+            targets,
+            costs,
+            producing,
+            x,
+            hold,
+        } = a
+        else {
+            return Ok(());
+        };
         if x.is_some() {
             return Err(Refusal::unsupported(
                 "action:activate-x",
                 "an activation's X",
             ));
         }
-        let res_to = (!hold).then(|| self.stack_count()).transpose()?;
-        let prep = self.begin_pay(at, by, res_to)?;
-        let index = self.printed(source, ability, producing)?;
+        let before_stack = creating.is_some().then(|| self.stack_slots()).transpose()?;
+        let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
+        let prep = self.begin_pay(at, *by, res_to)?;
+        let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
         let mut args = vec![
             src.clone(),
@@ -390,14 +395,49 @@ impl Driver<'_> {
         for (k, o) in costs {
             args.extend([Arg::Word((*k).into()), self.handle(o)?]);
         }
-        self.apply(by, Verb::Activate, args)?;
+        self.apply(*by, Verb::Activate, args)?;
         if costs.is_empty()
             && let Arg::Handle(h) = &src
-            && self.singleton_self_cost(by, h)?
+            && self.singleton_self_cost(*by, h)?
         {
-            self.apply(by, Verb::Choose, vec![src])?;
+            self.apply(*by, Verb::Choose, vec![src])?;
         }
-        self.finish_or_resolve(prep, hold)
+        self.finish_or_resolve(prep, *hold)?;
+        if let (Some(alias), Some(before)) = (creating, before_stack) {
+            let new_stack = self.new_stack_slot(&before)?;
+            let new_token = self.eng.unbound_tokens().into_iter().next();
+            let slot = if *hold {
+                new_stack.or(new_token)
+            } else {
+                new_token.or(new_stack)
+            };
+            if let Some(s) = slot {
+                self.bind_created(alias, s);
+            }
+        }
+        Ok(())
+    }
+
+    fn stack_slots(&mut self) -> Result<Vec<usize>, Refusal> {
+        let r = self.read()?;
+        Ok(r.zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Stack)
+            .map(|z| z.2.iter().map(|o| o.slot).collect())
+            .unwrap_or_default())
+    }
+
+    fn new_stack_slot(&mut self, before: &[usize]) -> Result<Option<usize>, Refusal> {
+        let r = self.read()?;
+        Ok(r.zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Stack)
+            .and_then(|z| {
+                z.2.iter()
+                    .rev()
+                    .find(|o| o.handles.is_empty() && !before.contains(&o.slot))
+                    .map(|o| o.slot)
+            }))
     }
 
     fn attack(

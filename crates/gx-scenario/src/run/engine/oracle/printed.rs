@@ -122,6 +122,35 @@ pub(in crate::run::engine) fn granted_groups(
     out
 }
 
+/// Resolves the `offset`-th logical granted activated ability on `slot`,
+/// optionally filtered to a mana type `0..6` (CR 113.10a, 605.1a).
+fn select_granted(
+    prog: &super::super::Prog,
+    view: &gx_view::derive::View<'_>,
+    slot: usize,
+    (card, face): (u16, u8),
+    offset: usize,
+    chosen: Option<u8>,
+    producing: Option<u8>,
+) -> Option<super::super::Printed> {
+    use super::super::Printed;
+    let own = usize::from(gx_view::act_sets::own_count(prog, card, face));
+    let granted: Vec<gx_prog::spell::Ability<'_>> =
+        gx_view::act_sets::granted_abilities(prog, view, slot).collect();
+    let groups = granted_groups(&granted);
+    let group = groups.get(offset)?;
+    let hit = match producing {
+        Some(want) => group
+            .clone()
+            .find(|&j| ability_produces(&granted[j], chosen, want)),
+        None => Some(group.start),
+    };
+    Some(match hit {
+        Some(j) => u8::try_from(own + j).map_or(Printed::Missing, Printed::Past),
+        None => Printed::NoColour,
+    })
+}
+
 /// Resolves a printed-ability line and optional `producing` colour to an ability index.
 pub(in crate::run::engine) fn select_printed(
     prog: &super::super::Prog,
@@ -142,7 +171,14 @@ pub(in crate::run::engine) fn select_printed(
         return Printed::Missing;
     };
     match (line, producing) {
-        (PrintedLine::Line(r), _) if r.is_empty() => Printed::Other,
+        (PrintedLine::Line(r), _) if r.is_empty() => {
+            if gx_view::act_sets::own_count(prog, card, face) == 0 {
+                select_granted(prog, view, slot, (card, face), n, chosen, producing)
+                    .unwrap_or(Printed::Other)
+            } else {
+                Printed::Other
+            }
+        }
         (PrintedLine::Line(r), None) => {
             u8::try_from(r.start).map_or(Printed::Missing, Printed::Activated)
         }
@@ -162,20 +198,8 @@ pub(in crate::run::engine) fn select_printed(
             u8::try_from(end + offset).map_or(Printed::Missing, Printed::Past)
         }
         (PrintedLine::Past { offset, .. }, Some(want)) => {
-            let own = usize::from(gx_view::act_sets::own_count(prog, card, face));
-            let granted: Vec<gx_prog::spell::Ability<'_>> =
-                gx_view::act_sets::granted_abilities(prog, view, slot).collect();
-            let groups = granted_groups(&granted);
-            let Some(group) = groups.get(offset) else {
-                return Printed::NoColour;
-            };
-            let hit = group
-                .clone()
-                .find(|&j| ability_produces(&granted[j], chosen, want));
-            match hit {
-                Some(j) => u8::try_from(own + j).map_or(Printed::Missing, Printed::Past),
-                None => Printed::NoColour,
-            }
+            select_granted(prog, view, slot, (card, face), offset, chosen, Some(want))
+                .unwrap_or(Printed::NoColour)
         }
     }
 }
