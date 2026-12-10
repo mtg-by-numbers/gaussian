@@ -129,15 +129,7 @@ pub(super) fn scan<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    let (mut moves, mut damage) = (false, false);
-    for k in rows.iter().map(|e| kind_of(e.kind)) {
-        moves |= k == Some(K::ZoneMove);
-        damage |= k == Some(K::DamageDealt);
-    }
-    if damage {
-        scan_combat_damage(g, d, pcx, rows, pre)?;
-    }
-    if !moves {
+    if !scan_combat_damage(g, d, pcx, rows, pre)? {
         return Ok(());
     }
     let n = g.regions().n;
@@ -292,19 +284,22 @@ where
 
 /// CR 702.173a, 510.2: scans `rows` for combat `DamageDealt` rows dealing
 /// positive damage to a player and tallies those from an Assassin or commander.
+/// The batch's one kind pass: returns whether `rows` hold a `ZoneMove`.
 fn scan_combat_damage<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     pre: &mut Pre,
-) -> Result<(), ActError>
+) -> Result<bool, ActError>
 where
     G::Derived: Buffer,
 {
-    let mut pulled = false;
+    let (mut pulled, mut moves) = (false, false);
     for ev in rows.iter().take(MAX_ROWS) {
-        if kind_of(ev.kind) != Some(K::DamageDealt)
+        let k = kind_of(ev.kind);
+        moves |= k == Some(K::ZoneMove);
+        if k != Some(K::DamageDealt)
             || ev.flags() & COMBAT_FLAG == 0
             || ev.c() == 0
             || ev.b >= crate::exec::SEAT_LIMIT
@@ -318,7 +313,7 @@ where
         }
         tally_freerunning(g, d, pcx.prog, ev.a, pre);
     }
-    Ok(())
+    Ok(moves)
 }
 
 /// CR 702.173a, 510.2: counts combat damage dealt to a player by `src` for
