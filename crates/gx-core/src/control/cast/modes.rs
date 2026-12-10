@@ -25,7 +25,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::candidates::first_candidate;
+use super::candidates::{first_candidate, upto};
 use super::{CURSOR, ask, controller, mode_of, stage, targets_of};
 use crate::target;
 
@@ -141,13 +141,23 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         spell.targets.len().min(8),
         mode,
     );
-    if spell.divide > 0 && r.len() > usize::from(spell.divide) {
+    let up_to = prog.up_to_targets(spell.routine);
+    let req = r.clone().filter(|&i| !upto::optional(up_to, i)).count();
+    if spell.divide > 0 && req > usize::from(spell.divide) {
         return Ok(false);
     }
     let gift_only = promised != Some(true) && spell.gift;
-    for t in spell.targets.get(r).unwrap_or(&[]) {
-        // 702.174m: a gift-only target exists only after a promise.
-        if (gift_only && t.gift_only) || t.kicked_only {
+    for (off, t) in spell
+        .targets
+        .get(r.clone())
+        .unwrap_or(&[])
+        .iter()
+        .enumerate()
+    {
+        let i = r.start + off;
+        // 702.174m: a gift-only target exists only after a promise;
+        // 115.6, 601.2c: an "up to" target may be left unchosen.
+        if (gift_only && t.gift_only) || t.kicked_only || upto::optional(up_to, i) {
             continue;
         }
         if first_candidate(cx, t, slot, (seat, 0))?.is_none()
@@ -174,13 +184,18 @@ pub(super) fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         let prog = cx.env.derive.prog;
         return feasible_modal(cx, prog, spell, slot, seat);
     }
-    if spell.divide > 0 && spell.targets.len() > usize::from(spell.divide) {
+    let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
+    let req = (0..spell.targets.len())
+        .filter(|&i| !upto::optional(up_to, i))
+        .count();
+    if spell.divide > 0 && req > usize::from(spell.divide) {
         return Ok(false);
     }
-    for t in spell.targets {
+    for (i, t) in spell.targets.iter().enumerate() {
         // 702.174m: a gift-only target is only chosen after a promise;
-        // 702.33g: a kicked-only one only when kicked (not yet announced).
-        if t.gift_only || t.kicked_only {
+        // 702.33g: a kicked-only one only when kicked (not yet announced);
+        // 115.6, 601.2c: an "up to" target may be left unchosen.
+        if t.gift_only || t.kicked_only || upto::optional(up_to, i) {
             continue;
         }
         if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
@@ -188,9 +203,15 @@ pub(super) fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
     }
     // CR 115.3: a divided spell's targets are one instance of "target": each
-    // spec needs a distinct choice.
-    if spell.divide > 0 && spell.targets.len() > 1 {
-        return super::candidates::feasible::joint::distinct(cx, spell.targets, slot, (seat, 0));
+    // required spec needs a distinct choice.
+    if spell.divide > 0 && req > 1 {
+        return super::candidates::feasible::joint::distinct(
+            cx,
+            spell.targets,
+            up_to,
+            slot,
+            (seat, 0),
+        );
     }
     Ok(true)
 }
@@ -234,11 +255,14 @@ fn feasible_modal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     }
     let offsets = prog.mode_targets(spell.routine);
+    let up_to = prog.up_to_targets(spell.routine);
     let n_tgt = spell.targets.len().min(8);
     let mut buckets = [0u8; 9];
     for m in 0..u32::from(spell.modes).min(super::MAX_MODES) {
         if feasible_mode(cx, prog, spell, slot, seat, m, None)? {
-            let t = target_range(offsets, n_tgt, m).len();
+            let t = target_range(offsets, n_tgt, m)
+                .filter(|&i| !upto::optional(up_to, i))
+                .count();
             if let Some(b) = buckets.get_mut(t) {
                 *b = b.saturating_add(1);
             }
@@ -263,8 +287,12 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let promised = Some(super::gift::promised(cx.g, o));
     if spell.modes == 0 {
         let kicked = gx_prog::casting::kick::total(super::announce::kicks_of(cx.g, o)) != 0;
-        for t in spell.targets {
-            if (t.gift_only && promised != Some(true)) || (t.kicked_only && !kicked) {
+        let up_to = prog.up_to_targets(spell.routine);
+        for (i, t) in spell.targets.iter().enumerate() {
+            if (t.gift_only && promised != Some(true))
+                || (t.kicked_only && !kicked)
+                || upto::optional(up_to, i)
+            {
                 continue;
             }
             if first_candidate(cx, t, o.slot, (seat, 0))?.is_none() {
