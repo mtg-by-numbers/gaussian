@@ -516,3 +516,34 @@ fn block_pairs_enforce_menace_minimums() {
     let allowed3 = [(1, 10), (2, 10), (3, 10), (3, 20)];
     assert_eq!(filter_block_pairs(&allowed3, &[(1, 10), (2, 10)], &limits), vec![(3, 10), (3, 20)]);
 }
+
+/// Two-colour mana choices ("add {R} or {G}") map to `MODE(0), MODE(1)` (`Effect::ChooseOne`, CR 608.2d),
+/// while five-colour or restricted-from-five choices keep WUBRG ordinals (CR 105.1).
+#[test]
+fn color_choice_modes_collapses_two_color_add() {
+    assert_eq!(color_choice_modes(&[3, 4]), vec![0, 1]);
+    assert_eq!(color_choice_modes(&[0, 1, 2, 3, 4]), vec![0, 1, 2, 3, 4]);
+    assert_eq!(color_choice_modes(&[1, 2, 3, 4]), vec![1, 2, 3, 4]);
+}
+
+/// Modal spell casts during resolution (CR 608.2g, 700.2a) carry `CAST` purpose, while modal triggers carry `ORDER`.
+#[test]
+fn modal_purpose_distinguishes_resolution_spells_from_triggers() {
+    assert_eq!(modal_purpose_act(true, false), act::CAST);
+    assert_eq!(modal_purpose_act(false, true), act::CAST);
+    assert_eq!(modal_purpose_act(false, false), act::ORDER);
+}
+
+/// Optional two-way resolution cost phrasing ("you may X or Y. If you do, ...") matches only cost pairs.
+#[test]
+fn optional_or_cost_matcher_is_narrow() {
+    assert!(is_optional_or_cost(
+        "Whenever this creature attacks, you may sacrifice an artifact or discard a card. If you do, draw a card."
+    ));
+    assert!(is_optional_or_cost(
+        "When this creature enters, you may discard a card or sacrifice an artifact. If you do, put a +1/+1 counter on it."
+    ));
+    assert!(!is_optional_or_cost("Whenever a land enters, add {R} or {G}."));
+    assert!(!is_optional_or_cost("Target player sacrifices a creature unless they pay {2}."));
+    assert!(!is_optional_or_cost("You may draw a card or gain 2 life."));
+}

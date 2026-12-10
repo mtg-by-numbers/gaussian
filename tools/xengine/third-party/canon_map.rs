@@ -809,3 +809,39 @@ pub fn filter_block_pairs<T: Copy + Eq>(allowed: &[(T, T)], chosen: &[(T, T)], l
         })
         .collect()
 }
+
+/// Canonical `MODE` ordinals for a single-colour choice (CR 105.1, 608.2d): a two-colour choice
+/// ("add {R} or {G}") maps to `0, 1` (`ChooseOne`), while five-colour or restricted-from-five colour choices
+/// keep W U B R G ordinals `0..=4`.
+pub fn color_choice_modes(wubrg_indices: &[u16]) -> Vec<u16> {
+    if wubrg_indices.len() == 2 {
+        vec![0, 1]
+    } else {
+        wubrg_indices.to_vec()
+    }
+}
+
+/// Canonical purpose act for a modal `ChooseModes` ask when not paying a priority cast: a spell cast during
+/// resolution (CR 608.2g, 700.2a) uses `CAST`, while a modal triggered ability (CR 603.3c) uses `ORDER`.
+pub fn modal_purpose_act(in_stack: bool, is_spell_type: bool) -> u8 {
+    if in_stack || is_spell_type { act::CAST } else { act::ORDER }
+}
+
+/// Whether card text holds an optional two-way resolution cost ("you may X or Y. If you do, ...", CR 118.12,
+/// 608.2d) that gaussian poses as sequential `YES`/`NO` choices rather than a multi-mode pick.
+pub fn is_optional_or_cost(text: &str) -> bool {
+    let lo = text.to_ascii_lowercase();
+    let Some(start) = lo.find("you may ") else {
+        return false;
+    };
+    let rest = &lo[start + 8..];
+    let Some(end) = rest.find(". if you do").or_else(|| rest.find(". when you do")) else {
+        return false;
+    };
+    let clause = &rest[..end];
+    clause.contains(" or ")
+        && !clause.contains("unless")
+        && !clause.contains("choose")
+        && !clause.contains("add {")
+        && !clause.contains("draw ")
+}
