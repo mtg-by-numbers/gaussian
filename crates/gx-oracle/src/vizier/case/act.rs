@@ -1,7 +1,7 @@
 //! `gx-oracle::vizier::case::act`: the fixture actions gaussian drives
 //! ([docs/compliance.md](../../../../../docs/compliance.md#driving)).
 
-use super::{Act, Card, PickList, Reader, Zone, check_uuid, uns};
+use super::{Act, Card, Payment, PickList, Reader, Zone, check_uuid, uns};
 use crate::vizier::Refusal;
 use crate::vizier::text::{Stmt, Tok, items, statements};
 
@@ -86,8 +86,9 @@ impl Reader<'_> {
                 _ => return Err(uns("action:block-form", s)),
             },
             Some("choose") => self.choose(by, rest, s)?,
+            Some("payment") => self.payment(by, rest, s)?,
             Some(
-                v @ ("payment" | "assign" | "begin_cast" | "take" | "cancel" | "variables" | "keep"
+                v @ ("assign" | "begin_cast" | "take" | "cancel" | "variables" | "keep"
                 | "mulligan"),
             ) => {
                 return Err(Refusal::unsupported(verb_kind(v), v.to_string()));
@@ -96,6 +97,40 @@ impl Reader<'_> {
         };
         self.case.actions.push(act);
         Ok(())
+    }
+
+    fn payment(&self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        let col = |w: &str| super::COLOURS.contains(&w);
+        let kind = match rest {
+            [Tok::Word(w)] if w == "auto" => Payment::Auto,
+            [Tok::Word(w)] if w == "cancel" => Payment::Cancel,
+            [Tok::Word(w)] if w == "commit" => Payment::Commit,
+            [Tok::Word(w), Tok::Word(c)] if w == "spend" && col(c) => Payment::Spend(c.clone()),
+            [Tok::Word(w), Tok::Word(c), Tok::Word(f), Tok::Alias(_)]
+                if w == "spend" && col(c) && f == "from" =>
+            {
+                return Err(Refusal::unsupported("action:payment-spend-from", "from"));
+            }
+            [Tok::Word(w), Tok::Word(c), Tok::Word(f), Tok::Int(_)]
+                if w == "spend" && col(c) && f == "for" =>
+            {
+                return Err(Refusal::unsupported("action:payment-spend-for", "for"));
+            }
+            [Tok::Word(w), ..] if w == "activate" => {
+                return Err(Refusal::unsupported("action:payment-activate", w.clone()));
+            }
+            [Tok::Word(w), ..] if matches!(w.as_str(), "assist" | "contribute") => {
+                return Err(Refusal::unsupported("action:payment-assist", w.clone()));
+            }
+            [Tok::Word(w), ..] if w == "activate_special" => {
+                return Err(Refusal::unsupported("action:payment-special", w.clone()));
+            }
+            [Tok::Word(w), ..] if w == "splice" => {
+                return Err(Refusal::unsupported("action:payment-splice", w.clone()));
+            }
+            _ => return Err(uns("action:payment-form", s)),
+        };
+        Ok(Act::Payment { by, kind })
     }
 
     fn choose(&self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
@@ -355,7 +390,6 @@ fn hold_only(tail: &[Tok], s: &Stmt) -> Result<bool, Refusal> {
 
 fn verb_kind(v: &str) -> &'static str {
     match v {
-        "payment" => "action:payment",
         "assign" => "action:assign",
         "begin_cast" => "action:begin_cast",
         "take" => "action:take",

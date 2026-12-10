@@ -11,6 +11,7 @@
 
 mod drive;
 mod observe;
+mod payment;
 
 use crate::dsl::{self, Action, Arg, Seat, Verb};
 use crate::run::engine::{GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
@@ -40,7 +41,7 @@ pub fn run(src: &str) -> Result<String, Refusal> {
         if *a == Act::AssertReplay {
             d.assert_replay(i)?;
         } else {
-            d.act(a)?;
+            d.act(i, a)?;
         }
     }
     d.settle_end()?;
@@ -222,6 +223,11 @@ struct Driver<'a> {
     defending: Vec<usize>,
     /// Whether blockers have been declared in the current combat.
     blockers_declared: bool,
+    /// Bookkeeping for an in-progress manual payment sequence.
+    pay: Option<payment::PayTracker>,
+    /// True right after a stack resolution or combat payment rollback where
+    /// `gx-core` auto-declines an unpayable cost (CR 118.12, 734.1).
+    auto_declined: bool,
 }
 
 impl<'a> Driver<'a> {
@@ -258,6 +264,8 @@ impl<'a> Driver<'a> {
             conceded: vec![false; n],
             defending: Vec::new(),
             blockers_declared: false,
+            pay: None,
+            auto_declined: false,
         })
     }
 

@@ -200,7 +200,7 @@ fn refusals_carry_their_codes() {
         &format!("A cast oracle \"{JAB}\" as $jab targeting B;"),
     );
     assert_eq!(code, Code::Illegal, "declared mana cannot pay red: {out}");
-    let (code, _) = run("", "A payment commit;");
+    let (code, _) = run("", "A payment assist B;");
     assert_eq!(code, Code::Unsupported);
     let (code, _) = answer(b"\xff");
     assert_eq!(code, Code::Invalid);

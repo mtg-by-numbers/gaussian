@@ -256,7 +256,10 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         read(&lang3).map_err(|e| (e.code, e.kind)),
         Err((uns, "lang:version"))
     );
-    assert_eq!(refused(&one, "A payment commit;"), (uns, "action:payment"));
+    assert_eq!(
+        refused(&one, "A payment assist B;"),
+        (uns, "action:payment-assist")
+    );
     assert_eq!(
         refused(&one, "A attack [$a] at B band [$a];"),
         (uns, "action:attack-band")

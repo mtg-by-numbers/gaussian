@@ -1,0 +1,99 @@
+//! Payment driving tests for `gx-scenario::vizier` (docs/compliance.md#driving).
+
+gx_alloc::install!();
+
+use gx_oracle::vizier::Code;
+use gx_scenario::vizier::answer;
+
+const JAB: &str = "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d";
+const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+const RED_LAND: &str = "a3fb7228-e76b-4e96-a40e-20b5fed75685";
+const MAY_PAY_ETB: &str = "b46351cf-73c7-493c-b8a7-5d7bedc8b205";
+
+fn run_once(state: &str, actions: &str) -> (Code, String) {
+    let src = format!(
+        "compliance = 5;\nid = \"gx.pay\";\ncase = \"pay\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\nstate {{\n{state}\n}}\nactions {{\n{actions}\n}}\n"
+    );
+    let (code, out) = answer(src.as_bytes());
+    (code, String::from_utf8(out).expect("UTF-8"))
+}
+
+fn check(state: &str, actions: &str, expected: &[&str]) {
+    fn facts(s: &str) -> Vec<&str> {
+        s.lines().filter(|l| !l.starts_with("action[")).collect()
+    }
+    let (code, out) = run_once(state, actions);
+    assert_eq!(code, Code::Legal, "{out}");
+    let (c2, again) = run_once(state, &format!("{actions}\ncheckpoint;\nassert_replay;"));
+    assert_eq!(c2, Code::Legal, "{again}");
+    assert_eq!(facts(&again), facts(&out), "checkpoint changed observation");
+    for fact in expected {
+        assert!(
+            out.contains(&format!("{fact};\n")),
+            "{fact} missing:\n{out}"
+        );
+    }
+}
+
+#[test]
+fn payment_auto_cancel_spend_and_commit() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let etb = format!(
+        "mana A = {{ black: 3 }};\ncard oracle \"{MAY_PAY_ETB}\" as $c {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BEAR}\" as $b {{ owner = B; controller = B; zone = battlefield; controlled_since = before_current_turn; }}"
+    );
+    check(
+        &etb,
+        "A cast $c;\nA payment auto;\nA choose for $c choice 1 = $b;\nA pass priority;\nB pass priority;",
+        &["A.life = 18", "$b.power = 1"],
+    );
+    check(
+        &etb,
+        "A cast $c;\nA payment cancel;",
+        &["A.life = 20", "$b.power = 2"],
+    );
+
+    let pool = format!(
+        "mana A = {{ red: 1, green: 1, colorless: 1 }};\n\
+         card oracle \"{BEAR}\" as $b {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{JAB}\" as $j {{ owner = A; zone = A.hand; }}"
+    );
+    let spend = "A payment spend green;\nA payment spend colorless;\nA payment commit;";
+    check(
+        &pool,
+        &format!("A cast $b;\n{spend}\nA cast $j targeting B;"),
+        &["$b.zone = battlefield", "B.life = 18"],
+    );
+    check(
+        &pool,
+        &format!(
+            "A cast $b hold;\n{spend}\ncheckpoint;\nA pass priority;\nB pass priority;\nA cast $j targeting B;"
+        ),
+        &["$b.zone = battlefield", "B.life = 18"],
+    );
+    assert_eq!(
+        run_once(
+            &pool,
+            "A cast $b;\nA payment spend green;\nA payment commit;"
+        )
+        .0,
+        Code::Illegal
+    );
+
+    let tap = format!(
+        "mana A = {{}};\n\
+         card oracle \"{RED_LAND}\" as $land {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{JAB}\" as $j {{ owner = A; zone = A.hand; }}"
+    );
+    check(
+        &tap,
+        "A cast $j targeting B;\nA payment auto;",
+        &["$land.tapped = true", "B.life = 18"],
+    );
+    for act in ["A payment auto;", "A payment cancel;", "A payment commit;"] {
+        assert_eq!(run_once(&tap, act).0, Code::Illegal, "{act}");
+    }
+}

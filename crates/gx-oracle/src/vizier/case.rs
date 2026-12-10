@@ -59,6 +59,15 @@ pub enum PickList {
     Ordinals(Vec<u32>),
 }
 
+/// One step inside an open payment (CR 118.12, 601.2g, 601.2h).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Payment {
+    Auto,
+    Cancel,
+    Commit,
+    Spend(String),
+}
+
 /// One fixture action.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
@@ -124,6 +133,12 @@ pub enum Act {
     ChooseWord {
         by: usize,
         word: String,
+    },
+    /// `P payment ...`: one step inside an open payment (CR 118.12, 601.2g,
+    /// 601.2h).
+    Payment {
+        by: usize,
+        kind: Payment,
     },
     Concede(usize),
     /// `checkpoint`: the state saved and restored before the next action.

@@ -1,0 +1,60 @@
+//! Payment action parsing tests for `gx-oracle::vizier::case`.
+
+gx_alloc::install!();
+
+use gx_oracle::vizier::Code;
+use gx_oracle::vizier::case::{Act, COLOURS, Payment, read};
+
+const ID1: &str = "00000000-0000-4000-8000-000000000001";
+
+fn case(actions: &str) -> String {
+    format!(
+        "compliance = 5;\nid = \"gx.pay\";\ncase = \"pay\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\nstate {{\n\
+         card oracle \"{ID1}\" as $src {{ owner = A; zone = battlefield; }}\n\
+         card oracle \"{ID1}\" as $vic {{ owner = A; zone = battlefield; }}\n\
+         }}\nactions {{\n{actions}\n}}\n"
+    )
+}
+
+#[test]
+fn supported_payment_forms_read() {
+    let mut acts = String::from("A payment auto;\nB payment cancel;\nA payment commit;\n");
+    for c in COLOURS {
+        acts.push_str(&format!("A payment spend {c};\n"));
+    }
+    let c = read(&case(&acts)).expect("reads");
+    let pay = |by, kind| Act::Payment { by, kind };
+    let mut want = vec![
+        pay(0, Payment::Auto),
+        pay(1, Payment::Cancel),
+        pay(0, Payment::Commit),
+    ];
+    want.extend(COLOURS.iter().map(|c| pay(0, Payment::Spend((*c).into()))));
+    assert_eq!(c.actions, want);
+}
+
+#[test]
+fn unsupported_payment_subforms_refuse_by_specific_kind() {
+    for (act, kind) in [
+        ("A payment activate $src;", "action:payment-activate"),
+        (
+            "A payment activate $src sacrificing $vic;",
+            "action:payment-activate",
+        ),
+        (
+            "A payment spend red from $src;",
+            "action:payment-spend-from",
+        ),
+        ("A payment spend white for 1;", "action:payment-spend-for"),
+        ("A payment assist B;", "action:payment-assist"),
+        ("A payment contribute 2;", "action:payment-assist"),
+        ("A payment activate_special;", "action:payment-special"),
+        ("A payment splice $src;", "action:payment-splice"),
+        ("A payment spend purple;", "action:payment-form"),
+        ("A payment unknown;", "action:payment-form"),
+    ] {
+        let e = read(&case(act)).expect_err(act);
+        assert_eq!((e.code, e.kind), (Code::Unsupported, kind), "{act}");
+    }
+}
