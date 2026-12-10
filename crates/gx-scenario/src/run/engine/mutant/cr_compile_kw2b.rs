@@ -111,6 +111,12 @@ group! {
     /// Spectacle lowers as an unconditional alternative cost, ignoring whether
     /// an opponent lost life this turn (wrong, CR 702.137a).
     SpectacleUnconditional,
+    /// Ninjutsu puts its creature onto the battlefield untapped instead of
+    /// tapped (wrong, CR 702.49a).
+    NinjutsuEntersUntapped,
+    /// Ninjutsu puts its creature onto the battlefield without entering
+    /// attacking (wrong, CR 702.49a).
+    NinjutsuNotAttacking,
     /// Freerunning drops its combat-damage condition, offering the alternative
     /// cost unconditionally (wrong, CR 702.173a).
     FreerunningConditionDropped,
@@ -297,6 +303,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spectacle-spell-is-offered-only-after-an-opponent-loses-life"],
     ),
     (
+        M::NinjutsuEntersUntapped,
+        &["702.49", "702.49a"],
+        &["a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked"],
+    ),
+    (
+        M::NinjutsuNotAttacking,
+        &["702.49", "702.49a"],
+        &["a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked"],
+    ),
+    (
         M::FreerunningConditionDropped,
         &["702.173", "702.173a"],
         &[
@@ -346,6 +362,8 @@ pub const HOMES: &[(M, &str)] = &[
         M::SpectacleUnconditional,
         "gx-front::lower::mech::kw2::spectacle",
     ),
+    (M::NinjutsuEntersUntapped, "gx-compile::routine::m1p_combat"),
+    (M::NinjutsuNotAttacking, "gx-compile::routine::m1p_combat"),
     (
         M::FreerunningConditionDropped,
         "gx-front::lower::mech::kw2::freerunning",
@@ -391,6 +409,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::GraftNoInterveningIf => "graft-no-intervening-if",
         M::WarpRiderDropped => "warp-rider-dropped",
         M::SpectacleUnconditional => "spectacle-unconditional",
+        M::NinjutsuEntersUntapped => "ninjutsu-enters-untapped",
+        M::NinjutsuNotAttacking => "ninjutsu-not-attacking",
         M::FreerunningConditionDropped => "freerunning-condition-dropped",
     }
 }

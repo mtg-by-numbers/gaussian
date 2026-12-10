@@ -154,6 +154,7 @@ pub use trace::{L6Step, has_layer6, layer6_trace};
 
 /// Slot `slot`'s current entry (pull first). `trig_index`, `repl_index` and
 /// `sba_cand`'s object checks read through this and the helpers below.
+#[inline]
 pub fn get(v: &View<'_>, slot: usize) -> Option<ChEntry> {
     (slot < v.s).then(|| entry_at(v.chars, slot))
 }

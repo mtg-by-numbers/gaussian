@@ -85,3 +85,17 @@ fn the_seat_and_commander_atoms_report_their_reads() {
     assert_eq!(f.self_reads, facet::DESIGNATION | facet::CHARS_BASE);
     assert_eq!((f.chars_reads, f.ctx_reads), (0, 0));
 }
+
+/// CR 509.1h, 702.49c: `atom::UNBLOCKED` reads `defender::UNBLOCKED`, reports
+/// `COMBAT` and `reads_defender()`, and does not perturb `ATTACKING_SEAT`.
+#[test]
+fn unblocked_atom_reads_bit_and_leaves_attacking_seat_alone() {
+    let u = with(atom::UNBLOCKED, cmp::EQ, 1);
+    assert!(u.reads_defender());
+    assert_eq!(u.self_reads, facet::COMBAT);
+    let both = cand(0, defender::YOU | defender::UNBLOCKED);
+    assert!(filter::test(&u, &both, &cx(0)));
+    assert!(!filter::test(&u, &cand(0, defender::YOU), &cx(0)));
+    let seat = with(atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU));
+    assert!(filter::test(&seat, &both, &cx(0)));
+}

@@ -21,7 +21,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
 use gx_prog::spell::{self, leg};
 
 use crate::filter::Refusal;
-use crate::routine::targets::{paid_mask, paid_other, paid_prop};
+use crate::routine::targets::{paid_attacked_mask, paid_mask, paid_other, paid_prop};
 
 /// Whether `f` excludes the ability's source at any depth (CR 109.2).
 fn excludes_source(f: &Filter) -> bool {
@@ -48,8 +48,15 @@ fn another(set: &ObjSet) -> bool {
 /// (CR 107.3c).
 pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
     let mask = paid_mask(body);
-    if mask == 0 {
+    let attacked = paid_attacked_mask(body);
+    if mask == 0 && attacked == 0 {
         return Ok(false);
+    }
+    if attacked != 0 {
+        if mask != 0 || paid_other(body) || attacked.count_ones() != 1 {
+            return Err("compile:paid object two reads".into());
+        }
+        return mark_attacked(cost, attacked.trailing_zeros(), legs);
     }
     if mask.count_ones() != 1 || paid_other(body) {
         return Err("compile:paid object two reads".into());
@@ -142,11 +149,48 @@ fn record(p: Option<Prop>, at: usize, legs: &mut Vec<spell::Leg>) -> Result<bool
     Ok(true)
 }
 
+/// Records the defender of the attacker returned by cost part `k` via
+/// `RECORD_PAID` (`leg::MOVE << 8 | prop::ATTACKED`, CR 702.49c, 400.7j).
+fn mark_attacked(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
+    if !matches!(
+        cost.parts.get(k as usize),
+        Some(CostPart::Move { count: 1, .. })
+    ) {
+        return Err("compile:paid object non-move".into());
+    }
+    if cost
+        .parts
+        .iter()
+        .any(|p| matches!(p, CostPart::Mana(m) if m.x > 0))
+    {
+        return Err("compile:paid object with x".into());
+    }
+    let at: usize = cost.parts[..k as usize]
+        .iter()
+        .map(|p| match p {
+            CostPart::Mana(m) => crate::mech::flex_pips(m).len(),
+            CostPart::Tap => 0,
+            _ => 1,
+        })
+        .sum();
+    if legs.get(at).is_none_or(|l| l.kind != leg::MOVE || l.n != 1)
+        || legs.iter().filter(|l| l.kind == leg::MOVE).count() != 1
+    {
+        return Err("compile:paid object leg kind".into());
+    }
+    legs.push(spell::Leg {
+        kind: gx_prog::spell_legs::RECORD_PAID,
+        n: u16::from(leg::MOVE) << 8 | u16::from(gx_prog::filter::prop::ATTACKED),
+        filter: gx_prog::filter::Filter::ANY,
+    });
+    Ok(false)
+}
+
 /// Refuses `compile:paid object outside activation` when a body outside an
 /// activated ability reads a paid object: only an activation has cost parts
 /// (CR 400.7j).
 pub(crate) fn none(body: &Body) -> Result<(), Refusal> {
-    if paid_mask(body) != 0 || paid_other(body) {
+    if paid_mask(body) != 0 || paid_attacked_mask(body) != 0 || paid_other(body) {
         return Err("compile:paid object outside activation".into());
     }
     Ok(())

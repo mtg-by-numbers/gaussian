@@ -29,6 +29,13 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
             }
         }
         Effect::PutAttacking { from } => filter(from, seen),
+        Effect::PutSelfAttacking { paid } => {
+            if *paid < 8 {
+                seen.paid_attacked |= 1 << *paid;
+            } else {
+                seen.paid_other = true;
+            }
+        }
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)

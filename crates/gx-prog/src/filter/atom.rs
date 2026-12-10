@@ -101,6 +101,11 @@ pub const PRINTED: u8 = 22;
 /// `EQ` is, `NE` is not. Read against [`FilterCx::controller`](super::FilterCx::controller)
 /// and [`FilterCx::seats`](super::FilterCx::seats).
 pub const SEAT_OFFSET: u8 = 23;
+/// The candidate is an unblocked attacking creature (CR 509.1h, 702.49c):
+/// `EQ` is, `NE` is not. Read against [`Candidate::defender`](super::Candidate::defender)'s
+/// [`defender::UNBLOCKED`](super::defender::UNBLOCKED) bit, which is set only
+/// from the declare blockers step through end of combat.
+pub const UNBLOCKED: u8 = 24;
 
 /// Bits of a [`PRINTED`] atom's mask and of `Program::printed_abilities`.
 pub mod printed {

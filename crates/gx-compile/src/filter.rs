@@ -284,6 +284,8 @@ pub(super) fn literal(
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // CR 712.6, 701.27: the slot's TRANSFORMED bit.
         Filter::Transformed => st(status::TRANSFORMED),
+        // CR 509.1h, 702.49c: unblocked attacking creature (declare blockers through end of combat).
+        Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

@@ -356,6 +356,20 @@ fn slot_edges(p: &Parts<'_>, w: &mut W<'_>, hi: usize) -> Result<(), CanonError>
                 w.edge(p.slots, me, t.to_u32(), mix(kind::TARGET, k as u64))?;
             }
         }
+        if s.stack_source != 0
+            && s.cast_flags & gx_state::event::push_ability::ACTIVATED != 0
+            && let Some((first, n)) = stack_word::run(s.choice_at)
+        {
+            for (k, &v) in p
+                .choices
+                .get(first..first + n)
+                .unwrap_or(&[])
+                .iter()
+                .enumerate()
+            {
+                w.edge(p.slots, me, v, mix(kind::TARGET, (k + 32) as u64))?;
+            }
+        }
     }
     Ok(())
 }

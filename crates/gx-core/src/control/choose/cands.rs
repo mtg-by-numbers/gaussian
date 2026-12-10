@@ -34,7 +34,7 @@ fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -
         kind::PERMANENT => {
             s.zone == zone::battlefield(r.n)
                 && s.status & status::PHASED_OUT == 0
-                && chars::get(v, i).is_some_and(|e| e.controller() == seat)
+                && chars::controller_at(v, i) == Some(seat)
         }
         _ => false,
     }

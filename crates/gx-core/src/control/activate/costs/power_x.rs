@@ -100,7 +100,38 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     else {
         return Ok(());
     };
-    write(cx, f, si, (r.n & 0xFF) as u8)
+    let p = (r.n & 0xFF) as u8;
+    if p == gx_prog::filter::prop::ATTACKED {
+        return write_attacked(cx, f, si);
+    }
+    write(cx, f, si, p)
+}
+
+/// Writes the attack target (player seat, planeswalker or battle `ObjRef`) of
+/// the attacking creature in `si`, as it is paid, into word 0 of the ability's
+/// stack-object choice run (`stack_word::CHOICES`; CR 702.49c, 400.7j).
+fn write_attacked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    si: usize,
+) -> Result<(), StepError> {
+    if gx_state::mutant::on("ninjutsu-drops-defender") {
+        return Ok(());
+    }
+    let Some(target) = crate::exec::each::attacked_by::target(&cx.g.regions(), si) else {
+        return Ok(());
+    };
+    let o = targets::stack_obj(cx, f);
+    if o == gx_state::store::ObjRef::NONE {
+        return Ok(());
+    }
+    let b = cx.batch()?;
+    let ev = Event::new(K::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(target)
+        .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }
 
 /// Writes the characteristic `p` (a `prop` code) of the object in `si` as the

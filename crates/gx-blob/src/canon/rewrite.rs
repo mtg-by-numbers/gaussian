@@ -169,6 +169,28 @@ pub(super) fn rewrite_pools(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     for t in o.targets.iter_mut() {
         *t = ObjRef::from_u32(re(t.to_u32(), inv));
     }
+    rewrite_activated_choices(p.slots, inv, o.choices);
+}
+
+/// Rewrites any bound `ObjRef` held in an activated ability's `choices` run
+/// (CR 702.49c: the returned attacker's defender); seats (`incarnation == 0`)
+/// are unchanged by [`re`].
+fn rewrite_activated_choices(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    inv: &[u16],
+    choices: &mut [u32],
+) {
+    for s in slots {
+        if s.stack_source != 0
+            && s.cast_flags & gx_state::event::push_ability::ACTIVATED != 0
+            && let Some((first, n)) = gx_state::event::emit::stack_word::run(s.choice_at)
+            && let Some(run) = choices.get_mut(first..first + n)
+        {
+            for v in run.iter_mut() {
+                *v = re(*v, inv);
+            }
+        }
+    }
 }
 
 /// Rewrites seat ring-bearer links, counter cells' owners, locked sets, and

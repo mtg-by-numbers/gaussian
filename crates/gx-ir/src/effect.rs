@@ -690,6 +690,16 @@ pub enum Effect {
         /// How many cards to pick at random.
         n: u8,
     },
+    // #3625 ninjutsu (D-LABEL append)
+    /// Put the ability's source onto the battlefield tapped and attacking the
+    /// same player, planeswalker or battle that the object paid for cost part
+    /// `paid` was attacking (CR 702.49a, 702.49c, 508.4). If the source has left
+    /// its zone or the bound defender can no longer be attacked, the source does
+    /// not move or enters without attacking (CR 400.7, 506.3c).
+    PutSelfAttacking {
+        /// The cost part index whose moved attacker supplied the defender.
+        paid: u8,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

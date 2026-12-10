@@ -502,7 +502,8 @@ impl Filter {
                 atom::COMMANDER => own |= f::DESIGNATION | f::CHARS_BASE,
                 // CR 508.1b: the seat the combat table's attacker row names,
                 // which declarations and removals write (`COMBAT`).
-                atom::ATTACKING_SEAT => own |= f::COMBAT,
+                // CR 509.1h, 702.49c: unblocked status reads combat rows too.
+                atom::ATTACKING_SEAT | atom::UNBLOCKED => own |= f::COMBAT,
                 // CR 508.7a: the declared defender is the facts word's field.
                 atom::ATTACKED_CONTROLLER_THIS_COMBAT => ctx |= f::DESIGNATION,
                 // CR 310.9e: the candidate's controller, and the protector
