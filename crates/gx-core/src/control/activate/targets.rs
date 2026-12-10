@@ -103,7 +103,7 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         x: super::xcost::announces(ab),
         ..ab.effect
     };
-    if !x::reads(&spell) {
+    if !x::reads(cx.env.derive.prog, &spell) {
         return true;
     }
     let Ok(Some(least)) = x::first(cx, &spell, (u16::MAX, seat, src)) else {

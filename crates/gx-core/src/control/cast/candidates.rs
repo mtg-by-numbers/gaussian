@@ -343,7 +343,7 @@ fn priced_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
-    if !feasible::x::reads(spell) {
+    if !feasible::x::reads(cx.env.derive.prog, spell) {
         return Ok(true);
     }
     let Some(x) = feasible::x::first(cx, spell, (slot, seat, 0))? else {
