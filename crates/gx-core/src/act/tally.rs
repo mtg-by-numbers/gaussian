@@ -118,20 +118,27 @@ impl Pre {
     }
 }
 
-/// Phase 2's look at `rows` against the pre-batch state ([`Pre`]).
+/// Phase 2's look at `rows` against the pre-batch state, into `pre` (from [`Pre::NONE`]).
 pub(super) fn scan<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &[Event],
-) -> Result<Pre, ActError>
+    pre: &mut Pre,
+) -> Result<(), ActError>
 where
     G::Derived: Buffer,
 {
-    let mut pre = Pre::NONE;
-    scan_combat_damage(g, d, pcx, rows, &mut pre)?;
-    if !rows.iter().any(|e| kind_of(e.kind) == Some(K::ZoneMove)) {
-        return Ok(pre);
+    let (mut moves, mut damage) = (false, false);
+    for k in rows.iter().map(|e| kind_of(e.kind)) {
+        moves |= k == Some(K::ZoneMove);
+        damage |= k == Some(K::DamageDealt);
+    }
+    if damage {
+        scan_combat_damage(g, d, pcx, rows, pre)?;
+    }
+    if !moves {
+        return Ok(());
     }
     let n = g.regions().n;
     let bf = zone::battlefield(n);
@@ -204,7 +211,7 @@ where
             _ => {}
         }
     }
-    Ok(pre)
+    Ok(())
 }
 
 /// Writes `pre`'s tallies once `rows` are written, stamped `batch`: the
