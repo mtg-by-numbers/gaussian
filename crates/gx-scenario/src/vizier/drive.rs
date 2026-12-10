@@ -148,8 +148,8 @@ impl Driver<'_> {
     /// actions before it must hold the same state, blob for blob.
     pub(super) fn assert_replay(&mut self, at: usize) -> Result<(), Refusal> {
         let mut again = Driver::new(self.case)?;
-        for a in &self.case.actions[..at] {
-            again.act(a)?;
+        for (i, a) in self.case.actions[..at].iter().enumerate() {
+            again.act(i, a)?;
         }
         if self.blob()? == again.blob()? {
             Ok(())
@@ -260,10 +260,20 @@ impl Driver<'_> {
         }
     }
 
-    pub(super) fn act(&mut self, a: &Act) -> Result<(), Refusal> {
+    pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         self.eng.rebind_handles();
+        if !matches!(a, Act::Checkpoint | Act::AssertReplay | Act::Payment { .. }) {
+            self.auto_declined = false;
+        }
         match a {
-            Act::Pass(p) => self.apply(*p, Verb::Pass, Vec::new()),
+            Act::Pass(p) => {
+                let n = self.stack_count()?;
+                self.apply(*p, Verb::Pass, Vec::new())?;
+                if n > 0 && self.stack_count()? < n {
+                    self.auto_declined = true;
+                }
+                Ok(())
+            }
             Act::Checkpoint => self.checkpoint(),
             // A replay skips the assertions inside it ([`Self::assert_replay`]).
             Act::AssertReplay => Ok(()),
@@ -294,6 +304,7 @@ impl Driver<'_> {
             Act::ChooseWord { by, word } => {
                 self.apply(*by, Verb::Choose, vec![Arg::Word(answer_word(word))])
             }
+            Act::Payment { by, kind } => self.payment(*by, kind),
             Act::Cast {
                 by,
                 card,
@@ -302,7 +313,11 @@ impl Driver<'_> {
                 x,
                 hold,
             } => {
-                self.complete_mana(*by, card, modes.len(), *x)?;
+                let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
+                let prep = self.begin_pay(at, *by, res_to)?;
+                if prep.is_none() {
+                    self.complete_mana(*by, card, modes.len(), *x)?;
+                }
                 let mut args = vec![self.handle(card)?];
                 for m in modes {
                     args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
@@ -312,7 +327,7 @@ impl Driver<'_> {
                 }
                 args.extend(self.target_args(targets)?);
                 self.apply(*by, Verb::Cast, args)?;
-                if *hold { Ok(()) } else { self.resolve(0) }
+                self.finish_or_resolve(prep, *hold)
             }
             Act::Activate {
                 by,
@@ -323,58 +338,86 @@ impl Driver<'_> {
                 producing,
                 x,
                 hold,
-            } => {
-                if x.is_some() {
-                    return Err(Refusal::unsupported(
-                        "action:activate-x",
-                        "an activation's X",
-                    ));
-                }
-                let index = self.printed(source, *ability, producing.as_deref())?;
-                let src = self.handle(source)?;
-                let mut args = vec![
-                    src.clone(),
-                    Arg::Word("ability".into()),
-                    Arg::Int(i64::from(index)),
-                ];
-                args.extend(self.target_args(targets)?);
-                for (k, o) in costs {
-                    args.extend([Arg::Word((*k).into()), self.handle(o)?]);
-                }
-                self.apply(*by, Verb::Activate, args)?;
-                if costs.is_empty()
-                    && let Arg::Handle(h) = &src
-                    && self.singleton_self_cost(*by, h)?
-                {
-                    self.apply(*by, Verb::Choose, vec![src])?;
-                }
-                if *hold { Ok(()) } else { self.resolve(0) }
-            }
+            } => self.activate(
+                (at, *by),
+                source,
+                (*ability, producing.as_deref(), *x),
+                targets,
+                costs,
+                *hold,
+            ),
             Act::Attack {
                 by,
                 attackers,
-                at,
+                at: target,
                 hold,
-            } => self.attack(*by, attackers, at, *hold),
-            Act::Block { by, pairs, .. } => self.block(*by, pairs),
+            } => self.attack(at, *by, attackers, target, *hold),
+            Act::Block { by, pairs, .. } => self.block(at, *by, pairs),
         }
+    }
+
+    fn activate(
+        &mut self,
+        (at, by): (usize, usize),
+        source: &str,
+        (ability, producing, x): (u32, Option<&str>, Option<u32>),
+        targets: &[Target],
+        costs: &[(&str, String)],
+        hold: bool,
+    ) -> Result<(), Refusal> {
+        if x.is_some() {
+            return Err(Refusal::unsupported(
+                "action:activate-x",
+                "an activation's X",
+            ));
+        }
+        let res_to = (!hold).then(|| self.stack_count()).transpose()?;
+        let prep = self.begin_pay(at, by, res_to)?;
+        let index = self.printed(source, ability, producing)?;
+        let src = self.handle(source)?;
+        let mut args = vec![
+            src.clone(),
+            Arg::Word("ability".into()),
+            Arg::Int(i64::from(index)),
+        ];
+        args.extend(self.target_args(targets)?);
+        for (k, o) in costs {
+            args.extend([Arg::Word((*k).into()), self.handle(o)?]);
+        }
+        self.apply(by, Verb::Activate, args)?;
+        if costs.is_empty()
+            && let Arg::Handle(h) = &src
+            && self.singleton_self_cost(by, h)?
+        {
+            self.apply(by, Verb::Choose, vec![src])?;
+        }
+        self.finish_or_resolve(prep, hold)
     }
 
     fn attack(
         &mut self,
+        idx: usize,
         by: usize,
         attackers: &[String],
         at: &Target,
         hold: bool,
     ) -> Result<(), Refusal> {
         self.blockers_declared = false;
+        let mut manual = false;
         if self.pass_until(by, "attackers")? {
             let at_arg = self.target(at)?;
             for x in attackers {
                 let h = self.handle(x)?;
                 self.apply(by, Verb::Attack, vec![h, at_arg.clone()])?;
             }
+            let prep = self.begin_pay(idx, by, None)?;
             self.done(by, "attackers", Verb::Attack)?;
+            manual = prep.is_some();
+            if prep.is_some() {
+                self.finish_or_resolve(prep, true)?;
+            } else if self.read()?.decision == Some((by as u8, "attackers")) {
+                self.auto_declined = true;
+            }
             if !attackers.is_empty() {
                 self.attacks[by] += 1;
                 if let Target::Player(p) = at {
@@ -384,17 +427,27 @@ impl Driver<'_> {
         } else if !attackers.is_empty() {
             return Err(Refusal::illegal("no attackers declaration for that player"));
         }
-        if hold { Ok(()) } else { self.finish_combat() }
+        if hold || manual {
+            Ok(())
+        } else {
+            self.finish_combat()
+        }
     }
 
-    fn block(&mut self, by: usize, pairs: &[(String, String)]) -> Result<(), Refusal> {
+    fn block(&mut self, idx: usize, by: usize, pairs: &[(String, String)]) -> Result<(), Refusal> {
         if self.pass_until(by, "blockers")? {
             for (b, at) in pairs {
                 let args = vec![self.handle(b)?, self.handle(at)?];
                 self.apply(by, Verb::Block, args)?;
             }
+            let prep = self.begin_pay(idx, by, None)?;
             self.done(by, "blockers", Verb::Block)?;
             self.blockers_declared = true;
+            if prep.is_some() {
+                self.finish_or_resolve(prep, true)?;
+            } else if self.read()?.decision == Some((by as u8, "blockers")) {
+                self.auto_declined = true;
+            }
         } else if !pairs.is_empty() {
             return Err(Refusal::illegal("no blockers declaration for that player"));
         } else {
@@ -442,8 +495,18 @@ impl Driver<'_> {
         }
     }
 
+    fn stack_count(&mut self) -> Result<usize, Refusal> {
+        Ok(self
+            .read()?
+            .zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Stack)
+            .map_or(0, |z| z.2.len()))
+    }
+
     /// Passes priority until the stack is back to `before` objects.
-    fn resolve(&mut self, before: usize) -> Result<(), Refusal> {
+    pub(super) fn resolve(&mut self, before: usize) -> Result<(), Refusal> {
+        let mut resolved = false;
         for _ in 0..PASSES {
             let r = self.read()?;
             let stack = r
@@ -453,9 +516,17 @@ impl Driver<'_> {
                 .map_or(0, |z| z.2.len());
             match r.decision {
                 Some((p, "priority")) if stack > before => {
-                    self.apply(usize::from(p), Verb::Pass, Vec::new())?
+                    self.apply(usize::from(p), Verb::Pass, Vec::new())?;
+                    if self.stack_count()? < stack {
+                        resolved = true;
+                    }
                 }
-                _ => return Ok(()),
+                _ => {
+                    if resolved {
+                        self.auto_declined = true;
+                    }
+                    return Ok(());
+                }
             }
         }
         Err(Refusal::unsupported(

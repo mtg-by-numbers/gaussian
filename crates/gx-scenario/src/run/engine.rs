@@ -33,6 +33,7 @@ mod mutant;
 mod observe;
 mod ops;
 mod oracle;
+mod payment;
 mod program;
 #[cfg(test)]
 mod seams;
@@ -47,6 +48,7 @@ pub use counts::Counts;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
 pub use oracle::{Printed, Prog};
+pub use payment::PaymentPending;
 pub use program::ScenarioProgram;
 pub use snapshot::{GameRead, ObjectRead, SeatRead};
 pub use tape::ScenarioTape;

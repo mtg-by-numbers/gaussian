@@ -207,6 +207,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   postcombat main phase before a land play in combat or at the end of a case whose last action is a
   settling action without `hold`;
 - an empty pick list (`[]`) declines an open yes/no choice (`Topic::YesNo`);
+- `payment auto`, `payment cancel`, `payment commit` and `payment spend <colour>` drive open
+  resolution payment asks (`kind::PAY`), floating-pool spends and `Topic::Mana` closes
+  (`DONE` and `ABANDON`); sub-forms the engine does not drive yet stay refused under specific
+  `action:payment-*` kinds;
 - a decision other than priority stops the passing and is left to the next action.
 
 A refused scenario action is an illegal case (code 1); a statement the engine has no frame for is
@@ -260,7 +264,7 @@ or state. The kinds below are found before a game is built.
 | Kind | What it is |
 |---|---|---|
 | `action:choose-value` | an answer that is a number, an ordinal list, a word or yes/no |
-| `action:payment` | a payment answered step by step |
+| `action:payment-*` | payment sub-forms not driven (`activate`, `spend-from`, `spend-for`, `assist`, `special`, `splice`, `spend-choice`) |
 | `action:producing` | the colour a mana ability makes |
 | `action:assign` | combat damage assignment by hand |
 | `action:choosing-choice` | a numbered choice inside a cast |
