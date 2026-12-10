@@ -56,7 +56,7 @@ pub(super) fn offer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         && s.cast_as == 0
         && cx.read(at + X_AT, 2) == 0
         && cx.read(at + ADDL_AT, 2) == 0
-        && !spell.x
+        && spell.x == 0
         && super::announce::command_tax(cx, f, o) == 0;
     cx.pull(ViewId::Chars)?;
     let who = (o, s.controller());

@@ -122,7 +122,7 @@ impl TestProg {
             timing,
             routine: card,
             modes: 0,
-            x: false,
+            x: 0,
             divide: 0,
             gift: false,
         })
@@ -244,7 +244,7 @@ impl Program for TestProg {
                 timing: Timing::Instant,
                 routine,
                 modes: 0,
-                x: false,
+                x: 0,
                 divide: 0,
                 gift: false,
             },

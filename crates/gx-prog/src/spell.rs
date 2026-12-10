@@ -139,8 +139,10 @@ pub struct Spell<'a> {
     /// Modes to choose one from at 601.2b (CR 700.2a); 0 for a spell that
     /// is not modal.
     pub modes: u8,
-    /// Its cost has `{X}`, announced at 601.2b (CR 107.3, 601.2f).
-    pub x: bool,
+    /// How many `{X}` its cost has (CR 107.3, 601.2f); 0 for none. X is
+    /// announced once at 601.2b and each `{X}` is paid, so the cost and the
+    /// stack mana value count X this many times (CR 107.3a, 202.3e).
+    pub x: u8,
     /// The amount divided among its targets at 601.2d (CR 601.2d); 0 for
     /// none. A value with [`DIVIDE_READ`] set names an amount read as the
     /// spell is cast (see [`DIVIDE_MAX_POWER`]).
@@ -170,7 +172,7 @@ impl Spell<'_> {
         regs: 0,
         routine: 0,
         modes: 0,
-        x: false,
+        x: 0,
         divide: 0,
         gift: false,
     };

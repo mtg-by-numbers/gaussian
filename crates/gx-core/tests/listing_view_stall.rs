@@ -256,7 +256,7 @@ fn x_spell() -> Spell<'static> {
     Spell {
         cost: [0; 8],
         timing: Timing::Instant,
-        x: true,
+        x: 1,
         ops: &RET_OPS,
         routine: X_SPELL_ROUTINE,
         ..Spell::EMPTY

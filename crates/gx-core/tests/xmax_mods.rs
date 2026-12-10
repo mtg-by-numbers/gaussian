@@ -99,7 +99,7 @@ impl Book {
             ops: &self.ret,
             regs: 1,
             routine: 100 + card,
-            x: card != CHIEF,
+            x: u8::from(card != CHIEF),
             ..Spell::EMPTY
         })
     }

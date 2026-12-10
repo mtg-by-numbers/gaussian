@@ -179,7 +179,7 @@ impl Book {
             regs: *regs,
             routine: routine_of(card),
             modes,
-            x,
+            x: u8::from(x),
             divide,
             ..Spell::EMPTY
         })

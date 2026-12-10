@@ -63,7 +63,7 @@ impl Book {
             regs: 0,
             routine: ROUTINE,
             modes: 0,
-            x: false,
+            x: 0,
             divide: 0,
             gift: true,
         }

@@ -176,7 +176,7 @@ impl Book {
             ops: &self.ret,
             regs: 1,
             routine: SPELLS + card,
-            x,
+            x: u8::from(x),
             ..Spell::EMPTY
         })
     }

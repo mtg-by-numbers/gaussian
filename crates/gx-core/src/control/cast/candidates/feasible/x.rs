@@ -103,7 +103,7 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: (u16, u8, u32),
     w: u16,
 ) -> Result<u64, StepError> {
-    let mut m = if spell.x {
+    let mut m = if spell.x != 0 {
         !0
     } else if w == 0 {
         1
@@ -177,9 +177,9 @@ pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
 ) -> Result<bool, StepError> {
     // X = 0 only for a spell that announces none.
-    for w in 0..if spell.x { WINDOWS } else { 1 } {
+    for w in 0..if spell.x != 0 { WINDOWS } else { 1 } {
         let m = spec_window(cx, t, (slot, seat, 0), w)?;
-        if m != 0 && (spell.x || m & 1 != 0) {
+        if m != 0 && (spell.x != 0 || m & 1 != 0) {
             return Ok(true);
         }
     }

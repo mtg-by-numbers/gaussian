@@ -100,7 +100,7 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
 ) -> bool {
     let spell = Spell {
-        x: super::xcost::announces(ab),
+        x: u8::from(super::xcost::announces(ab)),
         ..ab.effect
     };
     if !x::reads(cx.env.derive.prog, &spell) {

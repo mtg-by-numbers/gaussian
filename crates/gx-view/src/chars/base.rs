@@ -4,7 +4,7 @@
 use super::{ChEntry, ch_flag, chosen, colour_byte, copy, kw, seat_bit, set_field, sig};
 use crate::ce::{
     self,
-    part::{Program, zone_bit},
+    part::{Program, copy_val, zone_bit},
 };
 use crate::derive::Facts;
 use crate::emblem;
@@ -85,7 +85,7 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize, sizes: bool) ->
     if let Some(size) = sizes.then(|| chosen_size(f, prog, si)).flatten() {
         (e.power, e.toughness) = size;
     }
-    e.mana_value = stack_mana_value(face.mana_value, slot, zb);
+    e.mana_value = stack_mana_value(face.mana_value, slot, zb, prog, copy);
     e.copy = copy;
     e.set_controller(ctl);
     e
@@ -123,20 +123,35 @@ fn chosen_size(f: &Facts<'_>, prog: &dyn Program, si: usize) -> Option<(i16, i16
     entry.sizes.get(usize::from(i)).copied().flatten()
 }
 
-/// A spell's mana value: the face's, plus the X chosen for it while it is on
-/// the stack (CR 202.3e). An ability on the stack reuses `cast_x` for
-/// its subject's LKI row, so it adds nothing; off the stack X counts as 0
-/// (CR 107.3g).
+/// A spell's mana value: the face's, plus the X chosen for it once per `{X}`
+/// in the cost of `copy`'s face while it is on the stack (CR 202.3e). An
+/// ability on the stack reuses `cast_x` for its subject's LKI row, so it adds
+/// nothing; off the stack X counts as 0 (CR 107.3g).
 pub(super) fn stack_mana_value(
     face_value: u8,
     slot: &gx_state::store::d01_store_identity_zones::Slot,
     zone_b: u8,
+    prog: &dyn Program,
+    copy: u32,
 ) -> u8 {
-    if zone_b == zone_bit::STACK && slot.stack_source == 0 {
-        face_value.saturating_add(u8::try_from(slot.cast_x).unwrap_or(u8::MAX))
+    if zone_b == zone_bit::STACK && slot.stack_source == 0 && slot.cast_x != 0 {
+        let x = u8::try_from(slot.cast_x).unwrap_or(u8::MAX);
+        face_value.saturating_add(x.saturating_mul(x_times(prog, copy)))
     } else {
         face_value
     }
+}
+
+/// How many `{X}` the cost of copiable values `copy` has (CR 107.3a): read
+/// only for a spell with an X on the stack. At least 1, so an X set for a
+/// face whose row counts none still counts once.
+fn x_times(prog: &dyn Program, copy: u32) -> u8 {
+    let face = copy_val::face(copy);
+    if face & copy_val::PROFILE != 0 {
+        return 1;
+    }
+    prog.spell(copy_val::card(copy), face)
+        .map_or(1, |s| s.x.max(1))
 }
 
 #[cfg(test)]

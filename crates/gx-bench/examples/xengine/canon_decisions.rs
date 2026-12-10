@@ -583,7 +583,7 @@ impl<P: Program> CanonSession<'_, P> {
             if sp.modes > 0 && part < 2 {
                 return self.encode_modes(codes);
             }
-            if sp.x && part < 3 {
+            if sp.x != 0 && part < 3 {
                 return self.encode_numbers(codes, act::NUMBER);
             }
         }

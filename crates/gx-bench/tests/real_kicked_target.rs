@@ -236,7 +236,7 @@ fn kicked_pair(l: &Lowered) -> Option<[Vec<CardType>; 2]> {
     }
     let row = compiled(l)?;
     let marked: Vec<bool> = row.targets.iter().map(|t| t.kicked_only).collect();
-    (marked == [false, true] && !row.x).then_some(())?;
+    (marked == [false, true] && row.x == 0).then_some(())?;
     Some([battlefield_object(first)?, battlefield_object(second)?])
 }
 

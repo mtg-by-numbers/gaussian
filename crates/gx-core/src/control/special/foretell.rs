@@ -65,7 +65,7 @@ const ABILITY: Ability<'static> = Ability {
         timing: Timing::Instant,
         routine: COST_KEY_FORETELL,
         modes: 0,
-        x: false,
+        x: 0,
         divide: 0,
         gift: false,
     },

@@ -71,7 +71,7 @@ fn ability_of<'p>(prog: &'p dyn gx_view::derive::Program, card: u16) -> Option<A
             timing: Timing::Instant,
             routine: COST_KEY_PLOT,
             modes: 0,
-            x: false,
+            x: 0,
             divide: 0,
             gift: false,
         },

@@ -330,7 +330,7 @@ pub(crate) fn feasible_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     // A spell with no {X} announces X = 0 (CR 107.3), which the castability
     // hook already judged: only an {X} spell is priced, out of line.
-    Ok(!spell.x || priced_x(cx, spell, slot, seat)?)
+    Ok(spell.x == 0 || priced_x(cx, spell, slot, seat)?)
 }
 
 /// The {X} arm of [`feasible_priced`], out of line: only a spell with `{X}`
@@ -350,7 +350,8 @@ fn priced_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     };
     if let Some(g) = spell.cost.get_mut(gx_prog::spell::GENERIC) {
-        *g = g.saturating_add(x);
+        // CR 107.3a: X once per `{X}` symbol.
+        *g = g.saturating_add(x.saturating_mul(spell.x.max(1)));
     }
     Ok(true)
 }

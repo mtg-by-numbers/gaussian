@@ -64,7 +64,7 @@ impl Book {
             ops: &self.ret,
             regs: 1,
             routine: ROUTINE,
-            x: card == SWELL,
+            x: u8::from(card == SWELL),
             ..Spell::EMPTY
         }
     }

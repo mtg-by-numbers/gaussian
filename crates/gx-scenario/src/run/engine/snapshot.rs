@@ -527,7 +527,7 @@ fn unique_normal_mana(
     x: Option<u32>,
 ) -> Option<[u8; gx_state::event::mana::TYPES]> {
     use gx_prog::spell::{GENERIC, SNOW};
-    if spell.x && x.is_none() {
+    if spell.x != 0 && x.is_none() {
         return None;
     }
     let mut sum = [0u32; 8];
@@ -544,10 +544,10 @@ fn unique_normal_mana(
         return None;
     }
     let mut c = sum[5].checked_add(sum[GENERIC])?;
-    if spell.x
+    if spell.x != 0
         && let Some(xv) = x
     {
-        c = c.checked_add(xv)?;
+        c = c.checked_add(xv.checked_mul(u32::from(spell.x))?)?;
     }
     Some([
         u8::try_from(sum[0]).ok()?,
@@ -602,7 +602,7 @@ mod tests {
 
         let x_spell = Spell {
             cost: [0, 0, 0, 1, 0, 0, 0, 0],
-            x: true,
+            x: 1,
             ..Spell::EMPTY
         };
         assert_eq!(unique_normal_mana(&x_spell, 0, None, None), None);

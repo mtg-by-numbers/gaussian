@@ -43,7 +43,8 @@ struct Book {
     n: usize,
     targets: &'static [Target],
     modes: u8,
-    x: bool,
+    /// How many `{X}` the cost has.
+    x: u8,
     divide: u16,
 }
 
@@ -56,7 +57,7 @@ impl Book {
             n,
             targets,
             modes: 0,
-            x: false,
+            x: 0,
             divide: 0,
         }
     }
@@ -249,7 +250,7 @@ fn choices_free(w: &World) -> bool {
 #[test]
 fn x_is_announced_paid_and_read_at_resolution() {
     let mut book = Book::new("LOSE_LIFE r0, ctx.x\nRET", &ONE);
-    book.x = true;
+    book.x = 1;
     let mut w = World::new(book);
     let armed = gx_alloc::check::arm();
     let d = w.until_cast();
@@ -381,7 +382,7 @@ fn divided_damage_reads_each_share_at_resolution() {
 #[test]
 fn a_free_cast_announces_x_as_zero() {
     let mut book = Book::new("LOSE_LIFE r0, ctx.x\nRET", &ONE);
-    book.x = true;
+    book.x = 1;
     let mut w = World::new(book);
     let d = w.until_cast();
     let seat = d.seat;
@@ -407,4 +408,67 @@ fn a_free_cast_announces_x_as_zero() {
     assert_eq!(xd.count, 1, "only X = 0 when the cost is not paid");
     assert_eq!(arg_of(w.code(&xd, 0)), 0);
     assert_eq!(armed.disarm(), 0);
+}
+
+/// Casts a `{R}` spell whose cost has `n` `{X}` (CR 107.3a, 601.2f) with the
+/// X choice `pick`, returning the world, the X announced, the mana the caster
+/// paid and the stack object.
+fn cast_xs(n: u8, pick: impl FnOnce(u16) -> u16) -> (World, u16, u32, ObjRef) {
+    let mut book = Book::new("LOSE_LIFE r0, ctx.x\nRET", &ONE);
+    book.x = n;
+    let mut w = World::new(book);
+    let d = w.until_cast();
+    // Mana for an X of 2 on two `{X}`: 3 units more each time.
+    w.add_mana(d.seat);
+    w.add_mana(d.seat);
+    let units = w.pool_units(d.seat as usize);
+    let xd = decision(w.apply(&d, 1));
+    assert_eq!(xd.kind, DecisionKind::Choose);
+    let max = (units - 1) / u32::from(n);
+    assert_eq!(
+        u32::from(xd.count),
+        max + 1,
+        "X from 0 to (units - 1) / {n}"
+    );
+    let i = pick(xd.count);
+    let x = arg_of(w.code(&xd, i)) as u16;
+    assert_eq!(x, i, "X is listed from 0");
+    let t = decision(w.apply(&xd, i));
+    let p = decision(w.apply(&t, 2));
+    assert_eq!(p.kind, DecisionKind::Priority);
+    let o = top(&mut w);
+    assert_eq!(w.g.slots[o.slot as usize].cast_x, x);
+    let paid = units - w.pool_units(d.seat as usize);
+    (w, x, paid, o)
+}
+
+/// `{X}{X}` with X = 2 pays 4 for the Xs (CR 107.3a, 601.2f): the pool
+/// loses `{R}` and 4 more.
+#[test]
+fn two_xs_at_two_cost_four() {
+    let (_, x, paid, _) = cast_xs(2, |_| 2);
+    assert_eq!((x, paid), (2, 1 + 4));
+}
+
+/// `{X}{X}{X}` with X = 1 pays 3 for the Xs (CR 107.3a, 601.2f).
+#[test]
+fn three_xs_at_one_cost_three() {
+    let (_, x, paid, _) = cast_xs(3, |_| 1);
+    assert_eq!((x, paid), (1, 1 + 3));
+}
+
+/// On the stack a `{X}{X}` spell's mana value counts X twice (CR 202.3e):
+/// X = 2 adds 4 to the face's 0.
+#[test]
+fn two_xs_at_two_count_four_in_the_stack_mana_value() {
+    let (mut w, x, _, o) = cast_xs(2, |_| 2);
+    assert_eq!(x, 2);
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+    env.derive
+        .pull(&*w.g, &mut *w.d, gx_view::derive::ViewId::Chars)
+        .unwrap();
+    let ch = gx_view::chars::get(&gx_view::derive::Buffer::view(&*w.d), usize::from(o.slot))
+        .expect("chars entry");
+    assert_eq!(ch.mana_value, 4);
 }

@@ -114,7 +114,7 @@ fn ability_for<'p>(cost: Pips, routine: u16, legs: &'p [Leg], megamorph: bool) -
             timing: Timing::Instant,
             routine,
             modes: 0,
-            x: false,
+            x: 0,
             divide: 0,
             gift: false,
         },
