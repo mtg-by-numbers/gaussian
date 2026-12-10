@@ -3,11 +3,14 @@
 //! ([docs/compliance.md](../../../../docs/compliance.md#driving)).
 //!
 //! - A cast or an activation without `hold` resolves: priority passes until
-//!   the stack is no taller than before it.
-//! - An attack or a block first passes priority on to the actor's
-//!   declare-attackers or declare-blockers decision. Without `hold` the
-//!   combat then runs to its end: no blockers are declared for an
-//!   attack, and priority passes until the end-of-combat step.
+//!   the stack is empty (or a non-priority decision stops it).
+//! - An attack first passes priority on to the actor's declare-attackers
+//!   decision; without `hold` the combat runs past end-of-combat into the
+//!   postcombat main phase, with no blockers declared.
+//! - A block passes priority on to declare-blockers and leaves combat open
+//!   for follow-up actions; playing a land in combat, or ending the case on
+//!   a non-`hold` settling action after blockers, finishes combat into the
+//!   postcombat main phase.
 //! - A decision other than priority stops the passing and is left to the
 //!   case's next action.
 
@@ -191,6 +194,9 @@ impl Driver<'_> {
     fn choose_many(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
         match picks {
             PickList::Targets(targets) => {
+                if targets.is_empty() && self.yes_no_pending()? {
+                    return self.apply(by, Verb::Choose, vec![Arg::Word("no".into())]);
+                }
                 if let [Target::Object(alias)] = targets.as_slice() {
                     let v = self.handle(alias)?;
                     if let Arg::Handle(h) = &v
@@ -229,6 +235,10 @@ impl Driver<'_> {
                 self.apply(*p, Verb::Concede, Vec::new())
             }
             Act::Play { by, card } => {
+                let at = step_index(self.read()?.step);
+                if (step_index("blockers")..=step_index("end-combat")).contains(&at) {
+                    self.finish_combat()?;
+                }
                 let h = self.handle(card)?;
                 self.apply(*by, Verb::Play, vec![h])
             }
@@ -255,7 +265,6 @@ impl Driver<'_> {
                 hold,
             } => {
                 self.complete_mana(*by, card, modes.len(), *x)?;
-                let before = self.stack_len()?;
                 let mut args = vec![self.handle(card)?];
                 for m in modes {
                     args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
@@ -265,7 +274,7 @@ impl Driver<'_> {
                 }
                 args.extend(self.target_args(targets)?);
                 self.apply(*by, Verb::Cast, args)?;
-                if *hold { Ok(()) } else { self.resolve(before) }
+                if *hold { Ok(()) } else { self.resolve(0) }
             }
             Act::Activate {
                 by,
@@ -283,9 +292,9 @@ impl Driver<'_> {
                     ));
                 }
                 let index = self.printed(source, *ability)?;
-                let before = self.stack_len()?;
+                let src = self.handle(source)?;
                 let mut args = vec![
-                    self.handle(source)?,
+                    src.clone(),
                     Arg::Word("ability".into()),
                     Arg::Int(i64::from(index)),
                 ];
@@ -294,7 +303,13 @@ impl Driver<'_> {
                     args.extend([Arg::Word((*k).into()), self.handle(o)?]);
                 }
                 self.apply(*by, Verb::Activate, args)?;
-                if *hold { Ok(()) } else { self.resolve(before) }
+                if costs.is_empty()
+                    && let Arg::Handle(h) = &src
+                    && self.singleton_self_cost(*by, h)?
+                {
+                    self.apply(*by, Verb::Choose, vec![src])?;
+                }
+                if *hold { Ok(()) } else { self.resolve(0) }
             }
             Act::Attack {
                 by,
@@ -302,7 +317,7 @@ impl Driver<'_> {
                 at,
                 hold,
             } => self.attack(*by, attackers, at, *hold),
-            Act::Block { by, pairs, hold } => self.block(*by, pairs, *hold),
+            Act::Block { by, pairs, .. } => self.block(*by, pairs),
         }
     }
 
@@ -332,7 +347,7 @@ impl Driver<'_> {
         if hold { Ok(()) } else { self.finish_combat() }
     }
 
-    fn block(&mut self, by: usize, pairs: &[(String, String)], hold: bool) -> Result<(), Refusal> {
+    fn block(&mut self, by: usize, pairs: &[(String, String)]) -> Result<(), Refusal> {
         if self.pass_until(by, "blockers")? {
             for (b, at) in pairs {
                 let args = vec![self.handle(b)?, self.handle(at)?];
@@ -342,7 +357,35 @@ impl Driver<'_> {
         } else if !pairs.is_empty() {
             return Err(Refusal::illegal("no blockers declaration for that player"));
         }
-        if hold { Ok(()) } else { self.finish_combat() }
+        Ok(())
+    }
+
+    /// Finishes an open post-block combat at the end of a case whose last
+    /// non-directive action was a settling action without `hold`.
+    pub(super) fn settle_end(&mut self) -> Result<(), Refusal> {
+        let last = self
+            .case
+            .actions
+            .iter()
+            .rev()
+            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
+        let settling = matches!(
+            last,
+            Some(
+                Act::Block { hold: false, .. }
+                    | Act::Cast { hold: false, .. }
+                    | Act::Activate { hold: false, .. }
+                    | Act::Attack { hold: false, .. }
+            )
+        );
+        if !settling {
+            return Ok(());
+        }
+        let at = step_index(self.read()?.step);
+        if (step_index("blockers")..=step_index("end-combat")).contains(&at) {
+            self.finish_combat()?;
+        }
+        Ok(())
     }
 
     /// Ends a declaration the engine has not closed itself (it closes one
@@ -354,14 +397,6 @@ impl Driver<'_> {
             }
             _ => Ok(()),
         }
-    }
-
-    fn stack_len(&mut self) -> Result<usize, Refusal> {
-        let r = self.read()?;
-        Ok(r.zones
-            .iter()
-            .find(|z| z.0 == crate::dsl::Zone::Stack)
-            .map_or(0, |z| z.2.len()))
     }
 
     /// Passes priority until the stack is back to `before` objects.
@@ -420,13 +455,13 @@ impl Driver<'_> {
         )))
     }
 
-    /// Runs the combat on to its end-of-combat step (or past it).
+    /// Runs the combat past its end-of-combat step into the postcombat main phase.
     fn finish_combat(&mut self) -> Result<(), Refusal> {
         let end = step_index("end-combat");
         for _ in 0..PASSES {
             let r = self.read()?;
             let at = step_index(r.step);
-            let in_combat = (step_index("begin-combat")..end).contains(&at);
+            let in_combat = (step_index("begin-combat")..=end).contains(&at);
             match r.decision {
                 Some((p, "blockers")) => {
                     self.apply(usize::from(p), Verb::Block, vec![Arg::Word("done".into())])?

@@ -190,15 +190,23 @@ declared player seated in label order. Anything else is refused before a game is
 Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack`, `block`,
 `choose`, `pass`, `concede`), then passes to the profile's resting point:
 
-- before a cast by a player who declared no `mana` in `state` and holds an empty pool, the
+- the adapter enables automatic payment (`verify::AUTOPAY`) so mana windows tap mechanical
+  battlefield sources when the pool alone does not pay; before a cast by a player who declared no
+  `mana` in `state`, holds an empty pool and cannot already pay from battlefield mana sources, the
   adapter supplies the profile's completion mana (`exact_unique_normal_cost`, CR 601.2f, 601.2h):
   the spell's exact normal mana cost when it has one unique mana breakdown (coloured pips,
   colourless for `{C}`, generic pips and announced `{X}`, excluding hybrid, Phyrexian, snow and
-  no-cost faces); a player who declared `mana` in `state` pays from that pool alone, including on
-  direct casts;
-- a cast or an activation without `hold` resolves: priority passes until the stack is no taller than before it;
-- an attack or a block first passes on to the actor's declaration; without `hold` the combat runs to
-  its end-of-combat step, with no blockers declared for an unanswered attack;
+  no-cost faces); a player who declared `mana` in `state` pays from that pool and its battlefield
+  mana sources alone;
+- a cast or an activation without `hold` resolves: priority passes until the stack is empty (or a
+  non-priority decision stops it), and a forced singleton self-cost on an activation (such as
+  cycling's discard of itself) is answered automatically;
+- an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
+  end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
+  declare-blockers and leaves combat open for follow-up actions, finishing combat into the
+  postcombat main phase before a land play in combat or at the end of a case whose last action is a
+  settling action without `hold`;
+- an empty pick list (`[]`) declines an open yes/no choice (`Topic::YesNo`);
 - a decision other than priority stops the passing and is left to the next action.
 
 A refused scenario action is an illegal case (code 1); a statement the engine has no frame for is

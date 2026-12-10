@@ -119,6 +119,41 @@ impl CoreEngine {
         }
     }
 
+    /// Enables automatic mana payment (`verify::AUTOPAY`, CR 601.2g, 601.2h)
+    /// in the store's seat header so mana windows tap mechanical battlefield
+    /// sources automatically; preserved across checkpoints and replays.
+    pub fn enable_autopay(&mut self) {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.enable_autopay(),
+            Some(Either::N4(g)) => g.enable_autopay(),
+            Some(Either::N8(g)) => g.enable_autopay(),
+            None => {}
+        }
+    }
+
+    /// Whether the pending decision is a yes/no choice (`Topic::YesNo`,
+    /// CR 603.5, 702.85a). `None` before a setup.
+    pub fn yes_no_pending(&mut self) -> Option<Result<bool, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.yes_no_pending()),
+            Some(Either::N4(g)) => Some(g.yes_no_pending()),
+            Some(Either::N8(g)) => Some(g.yes_no_pending()),
+            None => None,
+        }
+    }
+
+    /// Whether the pending decision is an `Activate` cost choice for `seat`
+    /// whose sole legal option is `handle` itself (e.g., cycling's forced
+    /// self-discard cost, CR 702.29a). `None` before a setup.
+    pub fn singleton_self_cost(&mut self, seat: u8, handle: &str) -> Option<Result<bool, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.singleton_self_cost(seat, handle)),
+            Some(Either::N4(g)) => Some(g.singleton_self_cost(seat, handle)),
+            Some(Either::N8(g)) => Some(g.singleton_self_cost(seat, handle)),
+            None => None,
+        }
+    }
+
     /// Whether the pending decision is a yes/no choice (`Topic::YesNo`,
     /// CR 603.5, 702.85a) whose own source or sole offered object is
     /// `handle`. `None` before a setup.
@@ -190,6 +225,24 @@ impl<G: Layout> Game<G> {
         }
     }
 
+    fn enable_autopay(&mut self) {
+        let off = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, flags);
+        if let Some(b) = self.g.regions().header.seat_fields.get_mut(off) {
+            *b |= verify::AUTOPAY;
+        }
+        self.touched(None, None, facet::TURN | facet::CONTROL);
+    }
+
+    fn potential_pays(&mut self, seat: u8, pips: &gx_prog::spell::Pips) -> Result<bool, Refusal> {
+        self.control(|g, d, log, env| {
+            let mut cx =
+                gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let mut s = gx_core::mana::Supply::of([0; gx_state::event::mana::CELLS]);
+            gx_core::control::activate::potential_into(&mut cx, seat, &mut s);
+            Ok(gx_core::mana::pays(&s, pips, 0))
+        })
+    }
+
     fn complete_cast_mana(
         &mut self,
         seat: u8,
@@ -226,10 +279,10 @@ impl<G: Layout> Game<G> {
         } else {
             None
         };
-        let Some(units) = unique_normal_mana(&spell, extra_modes, surcharge, x) else {
+        let Some((units, pips)) = unique_normal_pips(&spell, extra_modes, surcharge, x) else {
             return Ok(());
         };
-        if units.iter().all(|&n| n == 0) {
+        if units.iter().all(|&n| n == 0) || self.potential_pays(seat, &pips)? {
             return Ok(());
         }
         self.add_mana_units(seat, units)?;
@@ -269,6 +322,44 @@ impl<G: Layout> Game<G> {
         self.g = restored;
         *self.d = *G::fresh_derived();
         super::views::pull_all(self).map_err(refused)
+    }
+
+    /// Whether the pending decision is a yes/no choice (`Topic::YesNo`).
+    fn yes_no_pending(&mut self) -> Result<bool, Refusal> {
+        use gx_core::control::{DecisionKind, Topic};
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        Ok(dec.kind == DecisionKind::Choose && dec.topic == Topic::YesNo)
+    }
+
+    /// Whether the pending decision is an `Activate` cost choice for `seat`
+    /// whose sole legal option is `handle` itself (CR 702.29a).
+    fn singleton_self_cost(&mut self, seat: u8, handle: &str) -> Result<bool, Refusal> {
+        use gx_core::control::{DecisionKind, FrameKind, Topic, frame_at};
+        use gx_core::legal::{class, code, operand::OBJECT_BASE};
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        if dec.kind != DecisionKind::Choose
+            || dec.topic != Topic::Permanent
+            || dec.answerer != seat
+            || dec.count != 1
+        {
+            return Ok(false);
+        }
+        let is_activate = {
+            let r = self.g.regions();
+            frame_at(r.frames, r.control.used, dec.frame)
+                .is_some_and(|f| f.kind == FrameKind::Activate)
+        };
+        if !is_activate {
+            return Ok(false);
+        }
+        let Some(slot) = self.live_slot(handle).or_else(|| self.follow(handle)) else {
+            return Ok(false);
+        };
+        self.listed(code(class::CHOOSE, OBJECT_BASE + slot as u32))
     }
 
     /// Whether the pending decision is a yes/no choice (`Topic::YesNo`,
@@ -515,17 +606,17 @@ fn sole_set0_slot(
     sole
 }
 
-/// Exact mana pool units (`[W, U, B, R, G, C]`) for a spell's normal cost when
-/// it has one unique mana breakdown (CR 601.2f, 601.2h): WUBRG pips, colourless
-/// for `{C}` and generic pips (plus announced `x` when `spell.x`), mandatory
-/// additional mana and multi-mode surcharges. `None` for snow pips, unannounced
-/// `{X}`, or overflow past one `AddMana` event's u8 cap.
-fn unique_normal_mana(
+/// Exact mana pool units (`[W, U, B, R, G, C]`) and cost pips for a spell's
+/// normal cost when it has one unique mana breakdown (CR 601.2f, 601.2h):
+/// WUBRG pips, colourless for `{C}` and generic pips (plus announced `x` when
+/// `spell.x`), mandatory additional mana and multi-mode surcharges. `None` for
+/// snow pips, unannounced `{X}`, or overflow past one `AddMana` event's u8 cap.
+fn unique_normal_pips(
     spell: &gx_prog::spell::Spell<'_>,
     extra_modes: usize,
     surcharge: Option<gx_prog::spell::Pips>,
     x: Option<u32>,
-) -> Option<[u8; gx_state::event::mana::TYPES]> {
+) -> Option<([u8; gx_state::event::mana::TYPES], gx_prog::spell::Pips)> {
     use gx_prog::spell::{GENERIC, SNOW};
     if spell.x != 0 && x.is_none() {
         return None;
@@ -543,20 +634,42 @@ fn unique_normal_mana(
     if sum[SNOW] > 0 {
         return None;
     }
-    let mut c = sum[5].checked_add(sum[GENERIC])?;
+    let mut generic = sum[GENERIC];
     if spell.x != 0
         && let Some(xv) = x
     {
-        c = c.checked_add(xv.checked_mul(u32::from(spell.x))?)?;
+        generic = generic.checked_add(xv.checked_mul(u32::from(spell.x))?)?;
     }
-    Some([
+    let c = sum[5].checked_add(generic)?;
+    let units = [
         u8::try_from(sum[0]).ok()?,
         u8::try_from(sum[1]).ok()?,
         u8::try_from(sum[2]).ok()?,
         u8::try_from(sum[3]).ok()?,
         u8::try_from(sum[4]).ok()?,
         u8::try_from(c).ok()?,
-    ])
+    ];
+    let pips = [
+        units[0],
+        units[1],
+        units[2],
+        units[3],
+        units[4],
+        u8::try_from(sum[5]).ok()?,
+        0,
+        u8::try_from(generic).ok()?,
+    ];
+    Some((units, pips))
+}
+
+#[cfg(test)]
+fn unique_normal_mana(
+    spell: &gx_prog::spell::Spell<'_>,
+    extra_modes: usize,
+    surcharge: Option<gx_prog::spell::Pips>,
+    x: Option<u32>,
+) -> Option<[u8; gx_state::event::mana::TYPES]> {
+    unique_normal_pips(spell, extra_modes, surcharge, x).map(|(u, _)| u)
 }
 
 #[cfg(test)]

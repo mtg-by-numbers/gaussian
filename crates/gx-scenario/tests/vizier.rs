@@ -166,8 +166,8 @@ fn combat_runs_to_its_end_unless_held() {
         &[
             "B.life = 18",
             "A.attacks_declared = 1",
-            "turn.step = end_of_combat",
-            "combat.defending_players = [B]",
+            "turn.phase = postcombat_main",
+            "combat.present = false",
         ],
     );
     let (code, out) = run(
@@ -337,7 +337,7 @@ fn empty_attack_and_block_pass_when_no_declaration_is_offered() {
     // CR 509.1: defender has no creature able to block, so the engine poses no declaration.
     let (code, out) = run(&bear("b", "A"), "A attack [$b] at B hold;\nB block [];");
     assert_eq!(code, Code::Legal, "{out}");
-    has(&out, &["B.life = 18", "turn.step = end_of_combat"]);
+    has(&out, &["B.life = 18", "turn.phase = postcombat_main"]);
 
     let (code, out) = run(
         &bear("b", "A"),
@@ -371,7 +371,7 @@ fn empty_attack_and_block_pass_when_no_declaration_is_offered() {
     // CR 508.8: no attackers declared skips declare blockers; empty block passes, non-empty fails.
     let (code, out) = run(&bear("b", "A"), "A attack [] at B hold;\nB block [];");
     assert_eq!(code, Code::Legal, "{out}");
-    has(&out, &["B.life = 20", "turn.step = end_of_combat"]);
+    has(&out, &["B.life = 20", "turn.phase = postcombat_main"]);
 
     let (code, out) = run(
         &format!("{}\n{}", bear("b", "A"), bear("c", "B")),
@@ -391,7 +391,7 @@ fn empty_attack_and_block_pass_when_no_declaration_is_offered() {
         &[
             "B.life = 20",
             "A.attacks_declared = 0",
-            "turn.step = end_of_combat",
+            "turn.phase = postcombat_main",
         ],
     );
 
