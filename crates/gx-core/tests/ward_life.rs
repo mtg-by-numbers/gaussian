@@ -692,7 +692,9 @@ fn a_life_leg_whose_loss_is_replaced_is_not_paid() {
 
 /// CR 702.21a, 118.12: the payment a ward trigger asks for ("counter it unless
 /// that player pays") is the "unless you pay" election: its `Choose` frame
-/// carries the `UNLESS` bit a decision reader tells it by.
+/// carries the `UNLESS` bit a decision reader tells it by. The trigger's
+/// source is the warded permanent (CR 113.7, 603.3a) and the targeting spell's
+/// controller is asked (#3819: on `origin/main` the source was the spell).
 #[test]
 fn the_ward_payment_ask_is_marked_unless() {
     use gx_state::event::EmitStore as _;
@@ -704,13 +706,19 @@ fn the_ward_payment_ask_is_marked_unless() {
         w.put(G_WARDEN, 3),
     ];
     let d = w.until_cast();
-    let target = warden[usize::from((d.seat + 1) % 4)];
+    let caster = d.seat;
+    let target = warden[usize::from((caster + 1) % 4)];
     let t = decision(w.apply(&d, 1));
     let i = w.choose(&t, OBJECT_BASE + u32::from(target.slot));
     let mut o = w.apply(&t, i);
     for _ in 0..64 {
         let d = decision(o);
         if d.kind == DecisionKind::Choose && d.topic == Topic::YesNo {
+            assert_eq!(d.seat, caster, "the targeting spell's controller pays");
+            let ward = w.g.slots.iter().find(|s| {
+                s.zone == zone::stack(4) && s.stack_source != 0 && is_ward(s.stack_ability)
+            });
+            assert_eq!(ward.map(|s| s.stack_source), Some(target.to_u32()));
             let r = w.g.regions();
             assert!(gx_core::control::choose::is_unless(
                 r.frames,

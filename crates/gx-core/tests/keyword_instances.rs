@@ -271,6 +271,15 @@ impl World {
         (d, n)
     }
 
+    /// Each stack object's `stack_source`.
+    fn stack_sources(&mut self) -> Vec<u32> {
+        let r = self.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+            .iter()
+            .map(|&s| r.slots[usize::from(s)].stack_source)
+            .collect()
+    }
+
     fn resolve_all(&mut self, mut d: Decision) {
         for _ in 0..8 {
             if self.stack_len() == 0 {
@@ -379,4 +388,43 @@ fn lone_printed_flanking_pends_one() {
     let l = w.bf(LANCER, 0);
     let b = w.bf(BRUTE, 1);
     assert_eq!(w.attack_and_block(l, b).1, 1);
+}
+
+/// CR 113.7, 603.3a, 702.83a (#3819): the exalted trigger's source is the
+/// permanent with exalted, and it pumps the lone attacker. On `origin/main`
+/// its `stack_source` was the attacker.
+#[test]
+fn exalted_trigger_source_is_the_exalted_permanent() {
+    let mut w = World::new();
+    let br = w.bf(BRUTE, 0);
+    let sq = [w.bf(SQUIRE, 0), w.bf(SQUIRE, 0)];
+    // Summoning sick, so the brute is the only creature that can attack.
+    for o in sq {
+        w.g.slots[usize::from(o.slot)].status |= zone::status::SICK;
+    }
+    let (d, n) = w.attack_alone(br);
+    assert_eq!(n, 2, "one trigger per exalted permanent");
+    let mut src = w.stack_sources();
+    let mut want = vec![sq[0].to_u32(), sq[1].to_u32()];
+    src.sort_unstable();
+    want.sort_unstable();
+    assert_eq!(src, want);
+    w.resolve_all(d);
+    assert_eq!(w.stats(br), (6, 6), "the attacker gets +1/+1 twice");
+    assert_eq!(w.stats(sq[0]), (2, 2), "the source is unchanged");
+}
+
+/// CR 113.7, 603.3a, 702.25a (#3819): the flanking trigger's source is the
+/// attacker with flanking, and it shrinks the blocker. On `origin/main` its
+/// `stack_source` was the blocker.
+#[test]
+fn flanking_trigger_source_is_the_flanker() {
+    let mut w = World::new();
+    let l = w.bf(LANCER, 0);
+    let b = w.bf(BRUTE, 1);
+    let (d, n) = w.attack_and_block(l, b);
+    assert_eq!(n, 1);
+    assert_eq!(w.stack_sources(), vec![l.to_u32()]);
+    w.resolve_all(d);
+    assert_eq!(w.stats(b), (3, 3), "the blocker gets -1/-1");
 }

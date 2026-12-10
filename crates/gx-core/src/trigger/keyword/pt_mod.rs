@@ -5,7 +5,9 @@
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md),
 //! [06-layers.md](../../../../docs/hld/06-layers.md).
 
-use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
+use gx_state::event::emit::{
+    RECORD_WORDS, ability_group, ce_flag, dur, record_to_words, stack_word,
+};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d06_layers::CeRecord;
@@ -15,10 +17,14 @@ use gx_view::ce::part::layer;
 use gx_view::derive::Source;
 
 use super::super::TrigError;
+use crate::exec::Exec;
 
 /// Resolves an exalted (`+1/+1`) or flanking (`-1/-1`) trigger by emitting one
 /// `CeAdd` with [`gx_view::ce::BUILTIN_MOD_PT_ROUTINE`] (`layer::L7C`,
-/// `dur::EOT`) scoped to `obj.stack_source` if still on the battlefield.
+/// `dur::EOT`) scoped to the trigger's subject, member 0 of its one-member
+/// event group, if still on the battlefield. The effect's source is the
+/// trigger's (`stack_source`, the permanent with the keyword, CR 113.7), which
+/// need not still be there (CR 113.7a).
 pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -27,9 +33,20 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     dp: i16,
     dt: i16,
 ) -> Result<(), TrigError> {
-    let (target, ctl) = match g.regions().slots.get(si) {
+    let (source, ctl) = match g.regions().slots.get(si) {
         Some(s) => (s.stack_source, s.controller()),
         None => return Ok(()),
+    };
+    let at = {
+        let r = g.regions();
+        ability_group(r.slots, r.choices, si).map(|(at, _)| at)
+    };
+    let Some(target) = at
+        .and_then(stack_word::run)
+        .and_then(|(first, _)| Exec::group_member_at(g, first))
+        .map(|o| o.to_u32())
+    else {
+        return Ok(());
     };
     let on_bf = {
         let r = g.regions();
@@ -53,7 +70,7 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         return Err(TrigError::Full);
     };
     let mut rec = CeRecord {
-        src: target,
+        src: source,
         until: 0,
         scope: target,
         routine: gx_view::ce::BUILTIN_MOD_PT_ROUTINE,

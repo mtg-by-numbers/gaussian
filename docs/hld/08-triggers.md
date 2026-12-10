@@ -222,7 +222,11 @@ compiled: each is one ability code registered in `gx_core::marks::routine`
 and re-exported by `gx_core::trigger::keyword` - `EXALTED_PUMP` `0x7F34`,
 `FLANKING_DEBUFF` `0x7F35`, `WARD_BASE` `0x7E00` with the mana cost packed
 into its low byte, and `WARD_LIFE_BASE` `0x7D00` with the life amount
-there. The designations' inherent triggers (the monarch's end-step draw and
+there. Each one's source is the permanent with the keyword (CR 113.7,
+603.3a); the object it affects (exalted's lone attacker, flanking's blocker,
+ward's targeting spell or ability) rides as a one-member event group, as a
+delayed trigger's named object does, so its routine reads it as
+`ctx.event_a` (#3819). The designations' inherent triggers (the monarch's end-step draw and
 its combat-damage steal, the initiative's steal) and the rad counters' mill
 (CR 122.1i, `RAD_MILL` `0x7F37`) are sourceless ones: `is_inherent` lists
 them, and the rad one resolves from the store (`gx-core::control::rad`)
