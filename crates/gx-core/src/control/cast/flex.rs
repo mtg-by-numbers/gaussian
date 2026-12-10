@@ -289,6 +289,73 @@ impl PayCx<'_> {
     }
 }
 
+/// Precomputed flex-pip context for `announce::x_max` (CR 107.4e, 107.4f,
+/// 601.2b, 601.2f): holds the slice, spare life (CR 118.3, 119.4, 119.8), and
+/// any-mana permit (CR 609.4b) once per binary search.
+pub(super) struct XPay<'p> {
+    flex: &'p [FlexPip],
+    life: i32,
+    any: bool,
+}
+
+impl<'p> XPay<'p> {
+    /// Returns `Some` when `cx.env.flex_pips` is enabled and stack object `o`
+    /// has printed hybrid/Phyrexian pips to price in `x_max`; `None` for
+    /// ordinary spells so `x_max` keeps its fast path unchanged.
+    pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, 'p, J, L, G, C>,
+        seat: u8,
+        o: ObjRef,
+    ) -> Result<Option<Self>, StepError> {
+        if !cx.env.flex_pips {
+            return Ok(None);
+        }
+        let prog = cx.env.derive.prog;
+        let flex = slice(cx.g, prog, o.slot);
+        if flex.is_empty() {
+            return Ok(None);
+        }
+        let cap = flex.len().min(MAX_FLEX);
+        let flex = flex.get(..cap).unwrap_or(flex);
+        let have = seat_life(cx.g, seat);
+        let life = spare_life(cx, seat, have);
+        let any = match cx
+            .g
+            .regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map(|s| s.card)
+        {
+            Some(card) => super::origin::top_permit::spends_any(cx, seat, card)?,
+            None => false,
+        };
+        Ok(Some(Self { flex, life, any }))
+    }
+
+    /// Whether `base` (with candidate `X` already in its generic lane) plus
+    /// `additional` and `more`, under `(inc, red)` and `self.flex`, can be
+    /// paid from `(cells, gen_only, admit)` and `self.life`.
+    pub(super) fn pays(
+        &self,
+        base: &Pips,
+        (cells, gen_only, admit): (&mana::Supply, u8, u128),
+        (additional, more): (&Pips, &[Pips]),
+        (inc, red): (&Pips, &Pips),
+    ) -> bool {
+        let pay = PayCx {
+            cells,
+            gen_only,
+            additional,
+            more,
+            inc,
+            red,
+            admit,
+            any: self.any,
+        };
+        pay.search(base, self.flex, self.life)
+    }
+}
+
 /// The payability read for one pending flex pip at the `Cast` frame's
 /// announcement (CR 601.2b, 601.2h): the spell's cost with the symbols already
 /// announced, so that an option is offered only while some assignment of the

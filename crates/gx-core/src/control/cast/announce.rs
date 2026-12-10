@@ -421,11 +421,21 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let chosen = required_cost::pips(cx.g, cx.env.derive.prog, o.slot, addl);
     // 702.120a: the modes are announced before X, so their surcharge is known.
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
+    let flex_pay = flex::XPay::of(cx, seat, o)?;
     let units = cells.units().saturating_add(u32::from(gen_only));
+    let more_adds = [kick_sum, more, chosen];
     let pays = |x: u8| {
         let mut b = own;
         if let Some(g) = b.get_mut(GENERIC) {
             *g = generic.saturating_add(x);
+        }
+        if let Some(fp) = flex_pay.as_ref() {
+            return fp.pays(
+                &b,
+                (&cells, gen_only, admit),
+                (&spell.additional, &more_adds),
+                (&inc, &red),
+            );
         }
         let mut t = crate::cost::total(&b, &[spell.additional, kick_sum, more, chosen], &inc, &red);
         if let Some(g) = t.get_mut(GENERIC) {
