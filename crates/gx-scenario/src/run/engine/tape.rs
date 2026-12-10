@@ -9,7 +9,7 @@
 use super::Refusal;
 use crate::dsl::TapeEntry;
 use gx_state::event::{Purpose, SourceFlag};
-use gx_state::rng::{Ask, ChanceError, ChanceSource};
+use gx_state::rng::{Ask, ChanceError, ChanceSource, Rng, Xoshiro256};
 
 /// One queued random result.
 #[derive(Clone, Debug)]
@@ -83,9 +83,24 @@ pub struct ScenarioTape {
     /// shuffle is (the deal shuffles every seat's in seat order, CR 103.3).
     /// A mulligan's shuffle is its seat's (`asker`).
     pub(super) deal_next: Option<u8>,
+    /// Opt-in deterministic RNG consulted only after all queued records are
+    /// read; `None` keeps strict exhaustion for scripted `.sc` scenarios.
+    rng_fallback: Option<Rng>,
 }
 
 impl ScenarioTape {
+    /// Enables a deterministic RNG fallback once every queued record is read.
+    pub fn enable_rng_fallback(&mut self, seed: u64) {
+        self.rng_fallback = Some(Rng::new(Xoshiro256::from_seed(seed)));
+    }
+
+    /// A tape with an opt-in deterministic RNG fallback once empty.
+    pub fn with_rng_fallback(seed: u64) -> Self {
+        let mut tape = Self::default();
+        tape.enable_rng_fallback(seed);
+        tape
+    }
+
     pub(super) fn push(&mut self, r: Rec) {
         self.recs.push(r);
     }
@@ -112,6 +127,11 @@ impl ChanceSource for ScenarioTape {
     const FLAG: SourceFlag = SourceFlag::Tape;
 
     fn chance(&mut self, purpose: Purpose, bound: u32) -> Result<u32, ChanceError> {
+        if self.at >= self.recs.len()
+            && let Some(rng) = &mut self.rng_fallback
+        {
+            return rng.chance(purpose, bound);
+        }
         let expected = Ask::chance(purpose, bound);
         let r = self.next(expected)?;
         match r {
@@ -151,6 +171,11 @@ impl ChanceSource for ScenarioTape {
             }
             return Ok(());
         }
+        if self.at >= self.recs.len()
+            && let Some(rng) = &mut self.rng_fallback
+        {
+            return rng.shuffle(order);
+        }
         let expected = Ask::shuffle(order.len());
         let r = self.next(expected)?;
         match r {
@@ -161,5 +186,94 @@ impl ChanceSource for ScenarioTape {
             }
             _ => Err(self.diverged(expected, r)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_state::rng::is_permutation;
+
+    #[test]
+    fn default_tape_exhausts_without_fallback() {
+        let mut tape = ScenarioTape::default();
+        assert_eq!(
+            tape.chance(Purpose::Coin, 2),
+            Err(ChanceError::Exhausted {
+                draw: 0,
+                expected: Ask::chance(Purpose::Coin, 2),
+            })
+        );
+        let mut order = [0u16; 4];
+        assert_eq!(
+            tape.shuffle_for(0, &mut order),
+            Err(ChanceError::Exhausted {
+                draw: 0,
+                expected: Ask::shuffle(4),
+            })
+        );
+    }
+
+    #[test]
+    fn fallback_chance_is_deterministic_in_range_and_rejects_zero_bound() {
+        let mut a = ScenarioTape::with_rng_fallback(42);
+        let mut b = ScenarioTape::with_rng_fallback(42);
+        assert_eq!(
+            a.chance(Purpose::Pick, 0),
+            Err(ChanceError::BadAsk(Ask::chance(Purpose::Pick, 0)))
+        );
+        for bound in [1, 2, 3, 6, 20, 100] {
+            let va = a.chance(Purpose::Pick, bound).expect("fallback chance");
+            let vb = b.chance(Purpose::Pick, bound).expect("fallback chance");
+            assert_eq!(va, vb);
+            assert!(va < bound);
+        }
+    }
+
+    #[test]
+    fn fallback_shuffle_handles_zero_one_and_n_deterministically() {
+        let mut a = ScenarioTape::with_rng_fallback(99);
+        let mut b = ScenarioTape::with_rng_fallback(99);
+
+        let mut empty: [u16; 0] = [];
+        a.shuffle_for(0, &mut empty).expect("empty shuffle");
+
+        let mut single = [9u16];
+        a.shuffle_for(0, &mut single).expect("single shuffle");
+        assert_eq!(single, [0]);
+
+        let mut ord_a = [0u16; 12];
+        let mut ord_b = [0u16; 12];
+        a.shuffle_for(0, &mut ord_a).expect("n shuffle a");
+        b.shuffle_for(0, &mut ord_b).expect("n shuffle b");
+        assert_eq!(ord_a, ord_b);
+        assert!(is_permutation(&ord_a));
+    }
+
+    #[test]
+    fn fallback_reads_queued_records_before_falling_back() {
+        let mut tape = ScenarioTape::with_rng_fallback(7);
+        tape.push(Rec::Chance {
+            purpose: Purpose::Coin,
+            bound: 2,
+            value: 1,
+        });
+        tape.push(Rec::Shuffle {
+            seat: 0,
+            order: vec![2, 0, 1],
+        });
+        assert!(!tape.is_empty());
+        assert_eq!(tape.chance(Purpose::Coin, 2), Ok(1));
+        let mut order = [0u16; 3];
+        tape.shuffle_for(0, &mut order).expect("queued shuffle");
+        assert_eq!(order, [2, 0, 1]);
+        assert!(tape.is_empty());
+
+        let v = tape.chance(Purpose::Die, 6).expect("fallback after tape");
+        assert!(v < 6);
+        let mut order2 = [0u16; 5];
+        tape.shuffle_for(1, &mut order2)
+            .expect("fallback shuffle after tape");
+        assert!(is_permutation(&order2));
     }
 }

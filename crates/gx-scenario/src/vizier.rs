@@ -206,7 +206,7 @@ impl<'a> Driver<'a> {
         }
         let text = scenario(case, &handles)?;
         let sc = dsl::parse(&text).map_err(|p| Refusal::fault(format!("scenario text: {p}")))?;
-        let mut eng = CoreEngine::new();
+        let mut eng = CoreEngine::with_rng_fallback(case_seed(&text));
         eng.setup(&sc).map_err(|l| match l.item {
             RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
             RunRefusal::Refused(m) => Refusal::unsupported(setup_refusal_kind(&m), m),
@@ -284,6 +284,17 @@ impl<'a> Driver<'a> {
             RunRefusal::Refused(m) => Refusal::illegal(m),
         })
     }
+}
+
+/// Deterministic FNV-1a 64-bit seed from a case's starting scenario text,
+/// independent of actions so `checkpoint` and `assert_replay` match.
+fn case_seed(text: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
 }
 
 /// Maps a setup refusal message to its counted refusal kind so an unknown or

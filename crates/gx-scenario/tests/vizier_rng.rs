@@ -1,0 +1,128 @@
+//! Deterministic RNG fallback on [`CoreEngine`] and `gx_scenario::vizier`:
+//! standard `.sc` runs stay strict on an empty tape, while opt-in fallback
+//! supplies deterministic `chance` and `shuffle` results and replays cleanly.
+
+gx_alloc::install!();
+
+use gx_oracle::vizier::Code;
+use gx_scenario::dsl;
+use gx_scenario::run::{CoreEngine, Engine, Refusal};
+use gx_scenario::vizier::answer;
+
+/// A 2/2 artifact creature with cascade, mana value 3 (the 702.85a scenario's).
+const CASCADE: &str = "2afbaa9a-c171-4a8b-90f3-5250d8498356";
+/// A vanilla mana value 3 creature (the 702.85a scenario's).
+const ELK: &str = "03ce2235-50d9-4f67-b588-166b9b37c664";
+/// A vanilla mana value 2 creature (the 702.85a scenario's).
+const FOX: &str = "008290c2-499d-425b-9a6c-c4aeb47c33ff";
+
+const SHUFFLE_AND_FLIP: &str = r#"
+scenario abstract-rng-fallback
+cites 701.24a 705.1
+source cr-rule 701.24a
+seats 2
+format duel
+def "Alpha" creature 1/1
+def "Beta" creature 2/2
+def "Gamma" creature 3/3
+def "Delta" creature 4/4
+def "Coin Spell" sorcery cost {R} does "FLIP r1, ctx.controller; JUMP_IF r1, #4; GAIN_LIFE ctx.controller, #2; RET; LOSE_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 library "Alpha" as @a
+card p1 library "Beta" as @b
+card p1 library "Gamma" as @c
+card p1 library "Delta" as @d
+card p1 hand "Coin Spell" as @s
+mana p1 {R}
+card p2 library "Alpha" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SHUFFLE p1
+p1 cast @s
+p1 pass
+p2 pass
+"#;
+
+fn run_actions(eng: &mut CoreEngine, sc: &dsl::Scenario) -> Result<(), Refusal> {
+    eng.setup(sc).map_err(|l| l.item)?;
+    for step in &sc.steps {
+        match &step.item {
+            dsl::Step::Act(a) => {
+                eng.apply(a)?;
+            }
+            dsl::Step::Tape(t) => eng.tape(t)?,
+            dsl::Step::Expect(_) => {}
+        }
+    }
+    Ok(())
+}
+
+fn facts(s: &str) -> Vec<&str> {
+    s.lines().filter(|l| !l.starts_with("action[")).collect()
+}
+
+#[test]
+fn default_core_engine_still_exhausts_on_empty_tape() {
+    let sc = dsl::parse(SHUFFLE_AND_FLIP).expect("parse scenario");
+    let mut eng = CoreEngine::new();
+    let err = run_actions(&mut eng, &sc).expect_err("empty tape must exhaust");
+    let Refusal::Refused(msg) = err else {
+        panic!("expected refusal, got {err:?}");
+    };
+    assert!(msg.contains("Exhausted"), "unexpected refusal: {msg}");
+}
+
+#[test]
+fn fallback_core_engine_shuffles_and_flips_deterministically() {
+    let sc = dsl::parse(SHUFFLE_AND_FLIP).expect("parse scenario");
+    let mut e1 = CoreEngine::with_rng_fallback(12345);
+    let mut e2 = CoreEngine::with_rng_fallback(12345);
+    run_actions(&mut e1, &sc).expect("fallback run 1");
+    run_actions(&mut e2, &sc).expect("fallback run 2");
+    assert_eq!(
+        e1.state_blob().expect("game").expect("blob"),
+        e2.state_blob().expect("game").expect("blob"),
+        "same fallback seed must yield identical store state"
+    );
+    let r = e1.read().expect("game").expect("read");
+    assert_eq!(r.shuffles, 1);
+    assert!(r.seats[0].life == 22 || r.seats[0].life == 18);
+}
+
+#[test]
+fn vizier_random_pick_executes_and_replays_cleanly() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_rng: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    // Declining cascade with two exiled library cards places them on the bottom
+    // in a random order (CR 702.85a), requiring a random pick with no scripted tape.
+    let state = format!(
+        "mana A = {{ green: 1, blue: 1, colorless: 1 }};\n\
+         card oracle \"{CASCADE}\" as $c {{ owner = A; zone = A.hand; }}\n\
+         zone A.library bottom_to_top {{\n\
+           card oracle \"{FOX}\" as $fox;\n\
+           card oracle \"{ELK}\" as $elk;\n\
+         }}"
+    );
+    let run_once = |actions: &str| {
+        let src = format!(
+            "compliance = 5;\nid = \"gx.rng\";\ncase = \"rng\";\nrules = \"r\";\noracle = \"o\";\n\
+             defaults = isolated_action_v3;\nstate {{\n{state}\n}}\nactions {{\n{actions}\n}}\n"
+        );
+        let (code, out) = answer(src.as_bytes());
+        (code, String::from_utf8(out).expect("UTF-8"))
+    };
+    let actions = "A cast $c;\nA choose for $c choice 0 = false;";
+    let (code, out) = run_once(actions);
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$fox.zone = A.library;\n"), "{out}");
+    assert!(out.contains("$elk.zone = A.library;\n"), "{out}");
+
+    let (code2, replay) = run_once(&format!("{actions}\ncheckpoint;\nassert_replay;"));
+    assert_eq!(code2, Code::Legal, "{replay}");
+    assert_eq!(facts(&replay), facts(&out));
+}

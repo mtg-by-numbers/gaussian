@@ -562,6 +562,7 @@ impl<G: Layout> Game<G> {
 pub struct CoreEngine {
     game: Option<Either>,
     mutation: Mutation,
+    rng_fallback: Option<u64>,
 }
 
 enum Either {
@@ -589,11 +590,22 @@ impl CoreEngine {
         Self::default()
     }
 
+    /// An engine with an opt-in deterministic RNG fallback once its tape runs
+    /// out, for harnesses without scripted tape records.
+    pub fn with_rng_fallback(seed: u64) -> Self {
+        Self {
+            game: None,
+            mutation: Mutation::None,
+            rng_fallback: Some(seed),
+        }
+    }
+
     /// A deliberately wrong engine, for the mutation check ([`Mutation`]).
     pub fn mutant(mutation: Mutation) -> Self {
         Self {
             game: None,
             mutation,
+            rng_fallback: None,
         }
     }
 

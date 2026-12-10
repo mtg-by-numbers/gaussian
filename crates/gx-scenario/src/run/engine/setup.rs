@@ -87,7 +87,18 @@ impl<G: Layout> Game<G> {
 
     /// Builds the game; a refusal carries the line of the setup statement
     /// that caused it, 0 for the header (16 "The run loop").
+    #[cfg(test)]
     pub(super) fn setup(sc: &Scenario, mutation: Mutation) -> Result<Self, Lined<Refusal>> {
+        Self::setup_with_rng(sc, mutation, None)
+    }
+
+    /// Builds the game, optionally enabling the deterministic RNG fallback on
+    /// its tape before any setup shuffles or draws run.
+    pub(super) fn setup_with_rng(
+        sc: &Scenario,
+        mutation: Mutation,
+        rng_fallback: Option<u64>,
+    ) -> Result<Self, Lined<Refusal>> {
         let mut prog = if sc.defs.iter().any(|d| d.item.oracle.is_some()) {
             Prog::Real(Box::new(oracle::build(&sc.defs, mutation)?))
         } else {
@@ -107,6 +118,9 @@ impl<G: Layout> Game<G> {
         let mut gm = Self::new(sc, mutation, prog);
         gm.cards = first;
         gm.tape.skip_shuffles = mutation == Mutation::ShuffleSkipped;
+        if let Some(seed) = rng_fallback {
+            gm.tape.enable_rng_fallback(seed);
+        }
         for st in &sc.setup {
             if let Setup::Tape(t) = &st.item {
                 gm.tape
