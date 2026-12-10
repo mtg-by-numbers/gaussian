@@ -23,12 +23,13 @@ impl Engine for CoreEngine {
     fn setup(&mut self, sc: &Scenario) -> Result<(), Lined<Refusal>> {
         gx_state::mutant::with(self.mutation.engine_point(), || {
             self.game = None;
+            let seed = self.rng_fallback;
             self.game = Some(if sc.seats as usize <= n2::N {
-                Either::N2(Game::setup(sc, self.mutation)?)
+                Either::N2(Game::setup_with_rng(sc, self.mutation, seed)?)
             } else if sc.seats as usize <= n4::N {
-                Either::N4(Game::setup(sc, self.mutation)?)
+                Either::N4(Game::setup_with_rng(sc, self.mutation, seed)?)
             } else {
-                Either::N8(Game::setup(sc, self.mutation)?)
+                Either::N8(Game::setup_with_rng(sc, self.mutation, seed)?)
             });
             Ok(())
         })
