@@ -108,31 +108,54 @@ fn committed_outside_r(walk: &mut [ChEntry], chars: &[u8], set: &[u32], hi: usiz
     }
 }
 
-/// Layer 7c's counters (CR 613.4c, 122.1a; F16): each +1/+1 counter adds 1 to
-/// power and toughness and each -1/-1 counter subtracts 1, for every member of
-/// `set` (bounded by `high().div_ceil(32)`), before 7d switches.
+/// Layer 7c's counters (CR 613.4c, 122.1a; F16): applies every P/T counter
+/// (`+1/+1`, `-1/-1`, and other `±P/±T` kinds via [`counter::pt_delta`]) for
+/// every member of `set` (bounded by `high().div_ceil(32)`), before 7d switches.
 pub(super) fn counter_pt_pass(f: &Facts<'_>, walk: &mut [ChEntry], set: &[u32]) {
-    use crate::sba_cand::{counter, counters_of};
+    use crate::sba_cand::counter;
     #[cfg(debug_assertions)]
     bump_words_visited(set.len());
+    let pool = f.counter_spill;
     for si in derive::members(set) {
         let (Some(s), Some(x)) = (f.slots.get(si), walk.get_mut(si)) else {
             continue;
         };
-        // No inline cell and no spill chain: no counter at all, so no
-        // lookup (`counters_of` would find 0 for both kinds).
-        if s.counters_0 | s.counters_1 | s.counters_2 == 0 && s.spill == gx_state::zone::END {
+        // No inline cell and no spill chain, or a stack ability (CR 122.1):
+        // no P/T counters to apply.
+        if s.stack_source != 0
+            || (s.counters_0 | s.counters_1 | s.counters_2 == 0 && s.spill == gx_state::zone::END)
+        {
             continue;
         }
-        let d = i64::from(counters_of(f, s, counter::PLUS_ONE))
-            - i64::from(counters_of(f, s, counter::MINUS_ONE));
-        if d == 0 {
+        let (mut dp, mut dt) = (0i64, 0i64);
+        let mut add_cell = |cell: u32| {
+            let n = i64::from(cell >> 8);
+            if n != 0
+                && let Some((p, t)) = counter::pt_delta(cell as u8)
+            {
+                dp += i64::from(p) * n;
+                dt += i64::from(t) * n;
+            }
+        };
+        for c in [s.counters_0, s.counters_1, s.counters_2] {
+            add_cell(c);
+        }
+        let mut cell = s.spill;
+        for _ in 0..pool.len() {
+            let Some(c) = pool.get(usize::from(cell)) else {
+                break;
+            };
+            add_cell(c.cell);
+            cell = c.next;
+        }
+        if dp == 0 && dt == 0 {
             continue;
         }
-        let add =
-            |v: i16| (i64::from(v) + d).clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
-        x.power = add(x.power);
-        x.toughness = add(x.toughness);
+        let add = |v: i16, d: i64| {
+            (i64::from(v) + d).clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16
+        };
+        x.power = add(x.power, dp);
+        x.toughness = add(x.toughness, dt);
     }
 }
 

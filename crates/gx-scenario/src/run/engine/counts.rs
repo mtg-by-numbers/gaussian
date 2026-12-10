@@ -16,7 +16,7 @@ const RING: usize = 4096;
 #[derive(Clone, Debug)]
 pub struct Counts {
     by_kind: [u32; 256],
-    /// Kept `Shuffle` events per seat (CR 701.24a).
+    /// Kept `Shuffle` and `LibraryRandomBottom` events per seat (CR 701.24a, 401.4).
     shuffles: [u32; 8],
     /// `(batch, seat_mask)` from the most recent `SbaChecked` row (CR 704.5b).
     sba_drew: Option<(u16, u8)>,
@@ -96,7 +96,7 @@ impl FullLog for Counts {
             *c = c.saturating_add(1);
         }
         let mut extra = 0u8;
-        if k == EventKind::Shuffle as u8 {
+        if k == EventKind::Shuffle as u8 || k == EventKind::LibraryRandomBottom as u8 {
             let s = ev.seat();
             if let Some(c) = self.shuffles.get_mut(usize::from(s)) {
                 *c = c.saturating_add(1);
@@ -160,7 +160,7 @@ impl FullLog for Counts {
             if let Some(c) = self.by_kind.get_mut(usize::from(k)) {
                 *c = c.saturating_sub(1);
             }
-            if k == EventKind::Shuffle as u8 {
+            if k == EventKind::Shuffle as u8 || k == EventKind::LibraryRandomBottom as u8 {
                 if let Some(c) = self.shuffles.get_mut(usize::from(extra)) {
                     *c = c.saturating_sub(1);
                 }

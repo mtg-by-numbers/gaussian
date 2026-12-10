@@ -118,11 +118,11 @@ fn the_counter_kinds_are_the_engine_ids() {
 }
 
 /// CR 701.34a, 715.2b: proliferate gives each kind of counter a chosen
-/// permanent already has one more, lore counters included, so a Saga's next
-/// chapter can trigger: one `ADD_COUNTERS` per permanent kind (seven, lore
-/// the last) and one per seat kind (three).
+/// permanent already has one more, lore/level/charge counters included, so a
+/// Saga's next chapter can trigger: one `ADD_COUNTERS` per permanent kind
+/// (nine) and one per seat kind (three).
 #[test]
 fn proliferate_adds_every_permanent_kind_lore_included() {
     let adds = ops().iter().filter(|&&o| o == Opcode::AddCounters).count();
-    assert_eq!(adds, 7 + 3, "one add per counter kind");
+    assert_eq!(adds, 9 + 3, "one add per counter kind");
 }

@@ -214,6 +214,28 @@ impl Index {
         }
     }
 
+    /// Face names of card `id` in ascending `face_index` order (front face
+    /// first, then back face or inset; CR 712.1, 716.1). Empty if `id` is absent.
+    pub fn face_names_of(&self, id: &str) -> Result<Vec<String>, Error> {
+        let Some(pos) = self.position(id) else {
+            return Ok(Vec::new());
+        };
+        if let Some(cards) = &self.fallback {
+            return Ok(vec![cards[pos].name.clone()]);
+        }
+        let file = self.handle()?;
+        let entry = &self.entries[pos];
+        let mut buf = vec![0u8; entry.len];
+        file.read_exact_at(&mut buf, entry.offset)
+            .map_err(|e| Error::Io(self.path.clone(), e))?;
+        let mut out = Vec::new();
+        for line in buf.split(|&b| b == b'\n') {
+            let v = crate::json::parse(line).map_err(|e| Error::Json("lowered cache", e))?;
+            out.push(FaceRec::of(v).name);
+        }
+        Ok(out)
+    }
+
     fn handle(&self) -> Result<&File, Error> {
         self.file.as_deref().ok_or_else(|| {
             Error::Io(

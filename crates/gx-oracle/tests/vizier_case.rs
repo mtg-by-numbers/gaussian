@@ -383,3 +383,18 @@ fn producing_modifier_reads_on_activate() {
         (Code::Unsupported, "action:cast-producing")
     );
 }
+
+#[test]
+fn standalone_library_cards_order_descending_by_alias() {
+    let src = case(
+        &format!(
+            "card oracle \"{ID1}\" as $first {{ owner = A; zone = library; }}\n\
+             card oracle \"{ID2}\" as $bottom {{ owner = A; zone = library; }}\n\
+             card oracle \"{ID1}\" as $second {{ owner = A; zone = library; }}"
+        ),
+        "A pass priority;",
+    );
+    let c = read(&src).expect("reads standalone library cards");
+    let aliases: Vec<&str> = c.cards.iter().map(|x| x.alias.as_str()).collect();
+    assert_eq!(aliases, ["second", "first", "bottom"]);
+}

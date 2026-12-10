@@ -277,6 +277,7 @@ pub fn read(src: &str) -> Result<Case, Refusal> {
         prio_started: None,
         prio_passed: Vec::new(),
         controlled_since: Vec::new(),
+        standalone_lib: Vec::new(),
         first: None,
     };
     for s in &state {
@@ -291,6 +292,7 @@ pub fn read(src: &str) -> Result<Case, Refusal> {
     case.priority = r.prio.or(r.prio_started).unwrap_or(first);
     case.priority_passed = resolve_passed(&labels, case.priority, r.prio_started, &r.prio_passed)?;
     resolve_controlled_since(&mut case, &r.controlled_since)?;
+    order_standalone_libraries(&mut case.cards, &r.standalone_lib);
     case.labels = labels;
     Ok(case)
 }
@@ -325,6 +327,9 @@ struct Reader<'a> {
     prio_started: Option<usize>,
     prio_passed: Vec<usize>,
     controlled_since: Vec<(usize, i64)>,
+    /// Indices in `case.cards` of standalone `card ... { zone = library; }`
+    /// declarations (not inside an explicit `zone P.library bottom_to_top` block).
+    standalone_lib: Vec<usize>,
     /// The first action's actor: active and holding priority by default.
     first: Option<usize>,
 }
@@ -557,8 +562,12 @@ impl Reader<'_> {
         if c.zone == Zone::Battlefield && c.controller.is_none() {
             c.controller = Some(c.owner);
         }
+        let is_standalone_lib = library.is_none() && c.zone == Zone::Library;
         let idx = self.case.cards.len();
         self.case.cards.push(c);
+        if is_standalone_lib {
+            self.standalone_lib.push(idx);
+        }
         if let Some(n) = controlled_since {
             self.controlled_since.push((idx, n));
         }
@@ -642,6 +651,25 @@ fn resolve_controlled_since(case: &mut Case, entries: &[(usize, i64)]) -> Result
         };
     }
     Ok(())
+}
+
+/// Orders each player's standalone `card ... { zone = library; }` entries
+/// descending by alias so bottom-to-top canonical alias order becomes
+/// top-to-bottom setup insertion order, without disturbing explicit
+/// `zone P.library bottom_to_top` blocks.
+fn order_standalone_libraries(cards: &mut [Card], indices: &[usize]) {
+    let mut by_owner: std::collections::BTreeMap<usize, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for &i in indices {
+        by_owner.entry(cards[i].owner).or_default().push(i);
+    }
+    for idxs in by_owner.into_values() {
+        let mut group: Vec<Card> = idxs.iter().map(|&i| cards[i].clone()).collect();
+        group.sort_by(|a, b| b.alias.cmp(&a.alias));
+        for (i, c) in idxs.into_iter().zip(group) {
+            cards[i] = c;
+        }
+    }
 }
 
 /// An Oracle id: lowercase 8-4-4-4-12 hexadecimal.
