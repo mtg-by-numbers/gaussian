@@ -219,6 +219,7 @@ fn discards(log: &[Event]) -> Vec<(usize, u16)> {
 /// the last seat's answer (CR 101.4, 514.1; D4).
 #[test]
 fn an_apnap_discard_moves_every_card_at_once_after_the_last_choice() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(17, Log::new());
     let armed = gx_alloc::check::arm();
@@ -264,6 +265,7 @@ fn an_apnap_discard_moves_every_card_at_once_after_the_last_choice() {
 /// offered and `DONE` is; `DONE` then delivers the one pick.
 #[test]
 fn a_picked_card_is_not_offered_again_and_done_follows_the_minimum() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(19, Log::new());
     let armed = gx_alloc::check::arm();
@@ -342,6 +344,7 @@ fn a_picked_card_is_not_offered_again_and_done_follows_the_minimum() {
 /// (CR 702.26b), with `DONE` at zero picks.
 #[test]
 fn a_phased_out_permanent_is_not_a_candidate() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(23, Log::new());
     let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
@@ -411,6 +414,7 @@ fn a_phased_out_permanent_is_not_a_candidate() {
 /// without under- or overflow.
 #[test]
 fn bad_seats_are_refused_not_panics() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(29, Log::new());
     let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});

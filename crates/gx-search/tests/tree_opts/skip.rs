@@ -240,7 +240,7 @@ fn skip_pass_off_is_unchanged() {
 /// depth, points skipped, and agreement with the default 1,600-simulation
 /// reference.
 ///
-/// By hand: `cargo test --release -p gx-search --test tree skip_pass_report --
+/// By hand: `cargo test --release -p gx-search --test tests skip_pass_report --
 /// --ignored --nocapture`.
 #[test]
 #[ignore = "report: run with --ignored --nocapture; the lane's PR body carries its table"]

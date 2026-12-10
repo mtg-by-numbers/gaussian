@@ -14,7 +14,7 @@ use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
 use gx_view::chars::kw;
 
-use crate::attack_math::{CREATURES, Cre, block_combat, has, power, rem_tough, worth};
+use super::attack_math::{CREATURES, Cre, block_combat, has, power, rem_tough, worth};
 
 /// The rows one declaration plans.
 const BLOCKS: usize = CREATURES;

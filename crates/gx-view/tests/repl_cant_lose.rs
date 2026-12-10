@@ -108,6 +108,7 @@ fn dropped(g: &St) -> u8 {
 /// old length; the byte comes out of the padding, so `Derived` does not grow.
 #[test]
 fn the_layout_takes_one_more_byte_from_the_padding() {
+    gx_alloc::alone!();
     for (s, e, old, new, pad) in [
         (n4::S, n4::S / 4, 6_758, 6_759, 1),
         (n8::S, n8::S / 4, 13_498, 13_499, 5),
@@ -133,6 +134,7 @@ fn the_layout_takes_one_more_byte_from_the_padding() {
 /// write the same mask, and the incremental region equals a rebuild.
 #[test]
 fn the_three_build_forms_write_the_same_mask() {
+    gx_alloc::alone!();
     #[cfg(debug_assertions)]
     let _guard = FORM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut g = Box::new(St::EMPTY);
@@ -181,6 +183,7 @@ fn the_three_build_forms_write_the_same_mask() {
 /// the entries would drop a loss for; it is never larger.
 #[test]
 fn the_mask_equals_the_drop_set_over_fifty_boards() {
+    gx_alloc::alone!();
     #[cfg(debug_assertions)]
     let _guard = FORM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut x: u64 = 0x2545_F491_4F6C_DD1D;

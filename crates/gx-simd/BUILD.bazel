@@ -7,7 +7,7 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl); golden.rs and
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl); golden.rs and
 # f32_golden.rs read their digest tables with include_str!.
 gx_tests(
     lib = ":gx_simd",

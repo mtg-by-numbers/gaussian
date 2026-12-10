@@ -24,6 +24,7 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 /// 04's frame table, four and eight seats (D7: sizes include the header).
 #[test]
 fn frame_sizes_match_the_table() {
+    gx_alloc::alone!();
     let want4 = [
         80, 16, 16, 16, 64, 64, 56, 24, 8, 1944, 64, 32, 32, 24, 24, 8,
     ];
@@ -45,6 +46,7 @@ fn frame_sizes_match_the_table() {
 /// else the 8-byte head, k sets of S/8 bytes and m 72-byte entries.
 #[test]
 fn resolve_frame_sizes_cover_both_tails() {
+    gx_alloc::alone!();
     for (s, set) in [(640, 80), (1280, 160)] {
         assert_eq!(resolve_size(s, 0, 0), 56);
         assert_eq!(resolve_size(s, 1, 0), 64 + set);
@@ -61,6 +63,7 @@ fn resolve_frame_sizes_cover_both_tails() {
 /// store is byte-equal to the start and nothing allocated.
 #[test]
 fn every_frame_kind_round_trips_push_and_pop() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -107,6 +110,7 @@ fn every_frame_kind_round_trips_push_and_pop() {
 /// The eight-seat layout carries the larger frames too.
 #[test]
 fn eight_seat_frames_round_trip() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut g = Box::new(n8::Store::EMPTY);
     let mut d = Box::new(n8::Derived::ZERO);
@@ -137,6 +141,7 @@ fn eight_seat_frames_round_trip() {
 /// store unchanged (04 "Failure modes", glossary "capacity stall").
 #[test]
 fn a_full_stack_is_a_counted_capacity_stall() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);

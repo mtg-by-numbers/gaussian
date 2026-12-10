@@ -39,6 +39,9 @@ class Manifest(unittest.TestCase):
         self.assertEqual(repro.find(rows, "a", "t2")[2], "/q")
         with self.assertRaises(repro.Usage):
             repro.find(rows, "a", "nope")
+        # A file's tests are a module of the crate's one binary, `tests`.
+        rows.append(("a", "tests", "/all", "s"))
+        self.assertEqual(repro.find(rows, "a", "some_file")[1:3], ("tests", "/all"))
 
     def test_flake_with_fake_manifest(self):
         d = tempfile.mkdtemp(dir=os.environ.get("GX_BENCH_SCRATCH") or None)

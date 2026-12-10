@@ -191,6 +191,7 @@ fn turns(log: &[Event]) -> Vec<(u8, bool, Vec<u8>)> {
 /// 800.4: the live count falls, passes are kept).
 #[test]
 fn a_seat_that_left_is_skipped_and_three_passes_end_the_step() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(5, Log::new());
     let armed = gx_alloc::check::arm();
@@ -224,6 +225,7 @@ fn a_seat_that_left_is_skipped_and_three_passes_end_the_step() {
 /// pick is delivered to the destination frame (CR 101.4, 514.1).
 #[test]
 fn an_apnap_choice_asks_each_live_seat_in_turn_order() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(17, Log::new());
     let mut askers = Vec::with_capacity(8);
@@ -280,6 +282,7 @@ fn an_apnap_choice_asks_each_live_seat_in_turn_order() {
 /// starts at the next live seat (800.4j; F7).
 #[test]
 fn a_seat_that_passed_and_then_left_does_not_end_the_round() {
+    gx_alloc::alone!();
     let _s = serial();
     let mut w = started::<Full, Log>(31, Log::new());
     let mut seen: Vec<(u8, u8)> = Vec::with_capacity(64);
@@ -340,6 +343,7 @@ fn a_seat_that_passed_and_then_left_does_not_end_the_round() {
 /// the `passes` seats before the holder in turn order (CR 117.4).
 #[test]
 fn passes_after_counts_only_departed_passers() {
+    gx_alloc::alone!();
     use gx_core::control::priority::passes_after;
     // Seats 0 and 1 passed, holder 2; seat 0 leaves: one pass left.
     assert_eq!(passes_after(2, 0b1111, 0b0001, 2, 4), 1);

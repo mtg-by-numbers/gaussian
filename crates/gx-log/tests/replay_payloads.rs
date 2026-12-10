@@ -14,16 +14,10 @@ use gx_state::journal::NoJournal;
 use gx_state::store::n4;
 use gx_state::zone::{self, Pos};
 
-static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn serial() -> std::sync::MutexGuard<'static, ()> {
-    SERIAL
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
+/// Runs `f` on a big stack, alone in a child process (`gx_alloc::alone!`: the replays read the
+/// allocator's process-wide counters, which a lock in this file once kept to one test at a time).
 fn big(f: fn()) {
-    let _s = serial();
+    gx_alloc::alone!();
     std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(f)

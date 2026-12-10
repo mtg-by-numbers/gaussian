@@ -182,6 +182,7 @@ fn rows(g: &St) -> Vec<(Event, Vec<u16>)> {
 /// (b) `staged_len` gives the count `emit` stages for every staged kind.
 #[test]
 fn staged_len_is_the_count_emit_stages() {
+    gx_alloc::alone!();
     big(|| {
         let mut g = Box::new(start());
         let mut d = Box::new(n4::Derived::ZERO);
@@ -220,6 +221,7 @@ fn recorded() -> (Box<St>, Box<Rec>) {
 /// row's kind and its word count, and the entry's words follow.
 #[test]
 fn the_staged_stream_is_framed() {
+    gx_alloc::alone!();
     big(|| {
         let (g, rec) = recorded();
         let b = rec.bodies();
@@ -240,6 +242,7 @@ fn the_staged_stream_is_framed() {
 /// (b) A changed count, a swapped kind and another version are refused.
 #[test]
 fn replay_checks_the_framing() {
+    gx_alloc::alone!();
     big(|| {
         let (_g, mut rec) = recorded();
         // The first entry's header is at 1: a `FramePush` of eight words.
@@ -309,6 +312,7 @@ fn stepped() -> (Box<Rec>, Vec<(FullMark, Bufs)>) {
 /// changes nothing.
 #[test]
 fn a_restore_cuts_whole_entries() {
+    gx_alloc::alone!();
     big(|| {
         let (_, marks) = stepped();
         assert_eq!(marks[0].0.ring_tail, 0);
@@ -331,6 +335,7 @@ fn a_restore_cuts_whole_entries() {
 /// taken whole.
 #[test]
 fn a_refused_entry_writes_nothing() {
+    gx_alloc::alone!();
     big(|| {
         let ev = Event::new(K::DelayedAdd, 0);
         let mut rec = Box::new(Record::new(start()));
@@ -353,6 +358,7 @@ fn a_refused_entry_writes_nothing() {
 /// (e) A 300-word frame body is one stamp, not 300.
 #[test]
 fn a_long_entry_is_one_stamp() {
+    gx_alloc::alone!();
     big(|| {
         let mut rec = Box::new(Record::new(start()));
         let ev = Event::new(K::FramePush, 0).with_a(0);

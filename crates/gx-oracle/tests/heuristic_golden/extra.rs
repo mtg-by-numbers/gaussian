@@ -5,9 +5,9 @@ use gx_oracle::canon::{
     view_types,
 };
 
-use crate::cases::{HeuristicCase, case, mull_opening_view, sorted};
-use crate::extra_combat::push_extra_combat_cases;
-use crate::view::{base_view, bf_row, cf};
+use super::cases::{HeuristicCase, case, mull_opening_view, sorted};
+use super::extra_combat::push_extra_combat_cases;
+use super::view::{base_view, bf_row, cf};
 
 const SEED: u64 = 0x2a;
 

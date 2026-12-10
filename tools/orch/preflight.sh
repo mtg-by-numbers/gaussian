@@ -25,7 +25,7 @@
 #               set, the step WARNs with an OVERRIDE line, repeated in the summary (seats never set it)
 #   gen-tests   python3 -m unittest tools/gen/test_gen.py, when the diff touches docs/hld/spec/*.toml,
 #               docs/hld/layouts/**, docs/hld/spec/layouts.lock or tools/gen/**; SKIP otherwise
-#   registry    cargo test -p gx-core --test marks_registry (nice -n 10, job budget), plus
+#   registry    cargo test -p gx-core --test tests marks_registry:: (nice -n 10, job budget), plus
 #               gx-state's event_catalogue or gx-prog's op_catalogue, when the diff touches the link-id
 #               registry (gx-core/src/marks), event kinds (spec/events.toml, gx-state/src/event) or the
 #               op table (gx-prog/src/op); SKIP otherwise
@@ -528,7 +528,7 @@ else
 		c=${ct%%:*} t=${ct#*:}
 		[ -f "crates/$c/tests/$t.rs" ] || continue
 		reg_ran+=("$c/$t")
-		if ! reg_out=$(nice -n 10 env CARGO_BUILD_JOBS="$JOBS" cargo test -q -p "$c" --test "$t" 2>&1); then
+		if ! reg_out=$(nice -n 10 env CARGO_BUILD_JOBS="$JOBS" cargo test -q -p "$c" --test tests "$t::" 2>&1); then
 			first=$(printf '%s\n' "$reg_out" | grep -m1 -E "panicked at|^error" || printf '%s\n' "$reg_out" | tail -1)
 			reg_bad+=("$c/$t: $first")
 		fi

@@ -22,7 +22,7 @@ const TARGETS: usize = 16;
 /// No option row.
 const NO_OPT: u16 = u16::MAX;
 
-use crate::attack_math::{CREATURES, Cre, can_block, has, kill_block_cost, power, worth};
+use super::attack_math::{CREATURES, Cre, can_block, has, kill_block_cost, power, worth};
 
 /// One (attacker, defender) pair of a declaration.
 #[derive(Clone, Copy)]

@@ -3,7 +3,7 @@
 
     python3 tools/static/bazel_test_data.py [--root DIR]
 
-`gx_tests` (tools/build/tests.bzl) declares one `rust_test` per `tests/*.rs` and
+`gx_tests` (tools/build/tests.bzl) links each `tests/*.rs` into a bundled `rust_test` and
 builds its `srcs` from three things only:
 
     [src] + glob(["tests/<name>/**/*.rs"]) + extra_srcs.get(name, [])

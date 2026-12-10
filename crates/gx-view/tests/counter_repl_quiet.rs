@@ -85,6 +85,7 @@ fn refresh(g: &St, d: &mut Dv, x: &mut Scratch) -> [u32; 3] {
 
 #[test]
 fn only_a_rule_counter_relists_a_source() {
+    gx_alloc::alone!();
     let (mut g, mut d, mut x) = (
         Box::new(St::EMPTY),
         Box::new(Dv::ZERO),

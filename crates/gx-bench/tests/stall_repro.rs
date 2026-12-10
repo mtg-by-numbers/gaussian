@@ -25,7 +25,7 @@
 //!
 //! Re-record (after a store layout change, a lowering change
 //! to a card a stall uses, or a moved seed game):
-//! `STALL_RECORD=1 cargo test --release -p gx-bench --test stall_repro --
+//! `STALL_RECORD=1 cargo test --release -p gx-bench --test tests stall_repro:: --
 //! --ignored --nocapture`. It rewrites every stall case's repro file, and
 //! prints the `POOL` line and an `expect:` line per game to paste into this
 //! file; a stall that is gone becomes `Ends`, and its repro file and

@@ -40,6 +40,13 @@ fn fixture() -> Option<&'static Fixture> {
             let t0 = cpu_ns();
             let cards = lower::cached(&rel).expect("cached lowered cards");
             let cached_ns = cpu_ns().saturating_sub(t0);
+            // Under Cargo every test file shares one process (tests/main.rs), and another
+            // file may have made the first load already: a second call costs what that
+            // one did, and the timing then compares nothing (0 skips the check).
+            let t_again = cpu_ns();
+            drop(lower::cached(&rel).expect("cached lowered cards"));
+            let again_ns = cpu_ns().saturating_sub(t_again);
+            let cached_ns = if cached_ns > 2 * again_ns { cached_ns } else { 0 };
 
             let t1 = cpu_ns();
             let index = Index::open(&rel).expect("lowered cache index");
@@ -196,7 +203,8 @@ fn cached_shared_returns_pointer_equal_arcs() {
 fn index_build_plus_200_ids_under_five_percent_of_cached_cpu() {
     let Some(f) = fixture() else { return skip() };
     if f.cached_ns == 0 {
-        // Non-Linux environment without /proc/thread-self/schedstat.
+        // Non-Linux environment without /proc/thread-self/schedstat, or a load
+        // another test of this binary made first.
         return;
     }
     assert!(

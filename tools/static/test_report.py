@@ -318,14 +318,15 @@ class ReportMutants(unittest.TestCase):
 
         with open(self.test_args_file, encoding="utf-8") as f:
             test_args = f.read().splitlines()
-        self.assertEqual(test_args, ["test", "-p", "gx-scenario", "--test", "real"])
+        self.assertEqual(test_args, ["test", "-p", "gx-scenario", "--test", "tests", "real::"])
 
         with open(self.args_file, encoding="utf-8") as f:
             cm_args = f.read().splitlines()
         self.assertIn("--test-package", cm_args)
         self.assertEqual(cm_args[cm_args.index("--test-package") + 1], "gx-scenario")
         self.assertIn("--cargo-arg=--test", cm_args)
-        self.assertIn("--cargo-arg=real", cm_args)
+        self.assertIn("--cargo-arg=tests", cm_args)
+        self.assertIn("--cargo-test-arg=real::", cm_args)
         self.assertIn("--timeout", cm_args)
         self.assertEqual(cm_args[cm_args.index("--timeout") + 1], "120")
 

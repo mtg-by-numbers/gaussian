@@ -137,7 +137,7 @@ jobs:
           set -o pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
-          timeout --signal=TERM --kill-after=20 480 cargo test -q -p gx-bench --test m1_precons m1_progress -- --nocapture --exact | tee m1.out
+          timeout --signal=TERM --kill-after=20 480 cargo test -q -p gx-bench --test tests m1_precons::m1_progress -- --nocapture --exact | tee m1.out
           python3 -I tools/site/roadmap_sources.py m1 --commit "$(git rev-parse HEAD)" --out m1-progress.json < m1.out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

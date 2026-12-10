@@ -1,5 +1,5 @@
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/build:tests.bzl", "gx_tests")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 rust_library(
     name = "gx_log",
@@ -12,12 +12,12 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
-rust_test(
+gx_unit_test(
     name = "unit",
     crate = ":gx_log",
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl).
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_log",
     deps = ["//crates/gx-state:gx_state"],

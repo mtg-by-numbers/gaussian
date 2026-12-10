@@ -35,6 +35,7 @@ fn allocs_in(id: ScopeId, f: impl FnOnce()) -> u64 {
 
 #[test]
 fn store_slab_allocates_only_in_its_scope() {
+    gx_alloc::alone!();
     let _s = serial();
     let armed = check::arm();
     // One fork (store + `derived`) at four seats: 141,392 B, from the byte ledger in
@@ -93,6 +94,7 @@ fn store_slab_refuses_a_free_block() {
 
 #[test]
 fn node_slab_allocates_one_chunk_per_4096_nodes() {
+    gx_alloc::alone!();
     let _s = serial();
     let armed = check::arm();
     let mut nodes: NodeSlab<[u32; 4]> = NodeSlab::new(NODE);
@@ -116,6 +118,7 @@ fn node_slab_allocates_one_chunk_per_4096_nodes() {
 
 #[test]
 fn bump_arena_allocates_once_and_resets() {
+    gx_alloc::alone!();
     let _s = serial();
     let armed = check::arm();
     let mut arena = BumpArena::new(BUMP, 4096);
@@ -142,6 +145,7 @@ fn bump_arena_allocates_once_and_resets() {
 
 #[test]
 fn ring_allocates_once_and_counts_stalls() {
+    gx_alloc::alone!();
     let _s = serial();
     let armed = check::arm();
     let ring: Ring<u64> = Ring::new(RING, 8);
@@ -178,6 +182,7 @@ fn ring_allocates_once_and_counts_stalls() {
 
 #[test]
 fn every_pool_reports_its_own_arena() {
+    gx_alloc::alone!();
     let _s = serial();
     let slab = StoreSlab::new(STORE, PAGE, 1);
     let mut other = StoreSlab::new(STORE, PAGE, 1);

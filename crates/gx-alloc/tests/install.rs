@@ -1,23 +1,31 @@
 //! Every test and bench binary runs under the checking allocator: each
 //! `crates/*/tests/*.rs` and `crates/*/benches/*.rs` file starts with
 //! `gx_alloc::install!();` (only comments, blank lines and inner attributes
-//! before it).
+//! before it), and `tests/main.rs`, the root that links a crate's test files
+//! into one binary, with `gx_alloc::install!(root);`, which installs it.
 //!
 //! Design: docs/hld/14-speed-alloc.md, "Invariants and verify" and the gx-alloc
 //! epic. The tree scan reads the source tree, which Cargo has and a Bazel test
 //! sandbox does not (it sees only its own runfiles), so under Bazel the scan
 //! is skipped and tools/gate.sh runs this file through Cargo
-//! (`cargo test -p gx-alloc --test install`). The rule itself is tested in both.
+//! (`cargo test -p gx-alloc --test tests install::`). The rule itself is tested in both.
 
 gx_alloc::install!();
 
 use std::path::{Path, PathBuf};
 
 const INSTALL: &str = "gx_alloc::install!();";
+const INSTALL_ROOT: &str = "gx_alloc::install!(root);";
 
 /// True when the first line that is not blank, a `//` comment or an inner
 /// attribute (`#![...]`) is exactly `gx_alloc::install!();`.
 fn starts_with_install(text: &str) -> bool {
+    starts_with(text, INSTALL)
+}
+
+/// True when the first line that is not blank, a `//` comment or an inner
+/// attribute is exactly `want`.
+fn starts_with(text: &str, want: &str) -> bool {
     let mut in_block = false;
     for line in text.lines().map(str::trim) {
         if in_block {
@@ -31,7 +39,7 @@ fn starts_with_install(text: &str) -> bool {
             in_block = !line.contains("*/");
             continue;
         }
-        return line == INSTALL;
+        return line == want;
     }
     false
 }
@@ -99,11 +107,14 @@ fn every_test_binary_installs_the_checking_allocator() {
     );
     let bad: Vec<String> = files
         .iter()
-        .filter(|p| !starts_with_install(&std::fs::read_to_string(p).expect("read")))
+        .filter(|p| {
+            let want = if p.ends_with("tests/main.rs") { INSTALL_ROOT } else { INSTALL };
+            !starts_with(&std::fs::read_to_string(p).expect("read"), want)
+        })
         .map(|p| p.display().to_string())
         .collect();
     assert!(
         bad.is_empty(),
-        "these test or bench files do not start with `{INSTALL}`: {bad:?}"
+        "these test or bench files do not start with `{INSTALL}` (`{INSTALL_ROOT}` in tests/main.rs): {bad:?}"
     );
 }

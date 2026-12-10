@@ -1,0 +1,52 @@
+//! Every integration test of `gx-server`, linked into one binary: each `tests/<name>.rs`
+//! is a module of it, so its tests are named `<name>::<test>`
+//! (`cargo test -p gx-server --test tests <name>::`). A new file gets its line below, in
+//! order (`tools/static/test_binaries.py`); Bazel finds the files itself and bundles
+//! them (`gx_tests`, tools/build/tests.bzl).
+
+// A helper module (`tests/common/mod.rs`) is each including file's own copy, as it was when every
+// file was its own binary, and as it is in Bazel's bundles, which hold only some of the files.
+#![allow(clippy::duplicate_mod)]
+
+gx_alloc::install!(root);
+
+/// `name = "name.rs"`: `mod name;` loaded by `#[path]`, as Bazel's bundles load it, so a
+/// file's own `#[path]` children resolve the same in both builds.
+macro_rules! files {
+    ($($name:ident = $path:literal,)*) => { $( #[path = $path] mod $name; )* };
+}
+
+files! {
+    bot_mana = "bot_mana.rs",
+    chain = "chain.rs",
+    choose_operand_kind = "choose_operand_kind.rs",
+    choose_own = "choose_own.rs",
+    clairvoyant_refused = "clairvoyant_refused.rs",
+    concede_deferred = "concede_deferred.rs",
+    convoke_operand = "convoke_operand.rs",
+    deal_concede = "deal_concede.rs",
+    decl_order = "decl_order.rs",
+    decl_order_block = "decl_order_block.rs",
+    face_down_wire = "face_down_wire.rs",
+    fx_session = "fx_session.rs",
+    hello_deadline = "hello_deadline.rs",
+    limits = "limits.rs",
+    lobby = "lobby.rs",
+    lobby_cmdr = "lobby_cmdr.rs",
+    lobby_create = "lobby_create.rs",
+    net_panic = "net_panic.rs",
+    policy_native = "policy_native.rs",
+    record = "record.rs",
+    restricted_mana_owed = "restricted_mana_owed.rs",
+    round_picks_ask = "round_picks_ask.rs",
+    search_seat = "search_seat.rs",
+    seats_autopay = "seats_autopay.rs",
+    seed_u64 = "seed_u64.rs",
+    session = "session.rs",
+    session_life = "session_life.rs",
+    soak = "soak.rs",
+    tcp_game = "tcp_game.rs",
+    w11_deal = "w11_deal.rs",
+    watch = "watch.rs",
+    wire_golden = "wire_golden.rs",
+}

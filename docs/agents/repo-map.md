@@ -12,7 +12,7 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `docs` | Design docs, rules maps, glossary, bench pages, blog, reports; the docs site's source | `docs/README.md` | live | area/docs |
 | `ops` | The merge queue's ruleset bodies (`ops/queue`, called only by the lab scripts; experiment #2792) and the CI worker box script (`ops/runner`) | `ops/runner/worker.sh` | live | area/pipeline |
 | `runs` | Run files for the batched `play` example and the PGO training runs | `runs/README.md` | live | area/bench |
-| `scenarios` | The scenario corpus, one `.scn` per rule edge, grouped by CR section | `cargo test -p gx-scenario --test corpus` | live | area/rules |
+| `scenarios` | The scenario corpus, one `.scn` per rule edge, grouped by CR section | `cargo test -p gx-scenario --test tests corpus::` | live | area/rules |
 | `tools` | Scripts of the gate and its helpers; each subdirectory has its own row below | `tools/gate.sh` | live | area/pipeline |
 | `tools/analytics` | Per-commit analytics rows and the proving page | `tools/analytics/analytics.py` | live | area/docs |
 | `tools/bench` | Bench runner, regression gate, bench pages and charts; `perf_probe.py` and `hw.py` are run by hand only (`hw.py` is experiment #2794) | `tools/bench/regress.py` | live | area/bench |

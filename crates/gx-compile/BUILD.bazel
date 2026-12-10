@@ -32,7 +32,7 @@ gx_census(
     oracle = ORACLE,
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl).
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_compile",
     card_data = [

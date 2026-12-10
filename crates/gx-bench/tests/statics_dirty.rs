@@ -13,6 +13,7 @@ use gx_view::derive::Buffer;
 
 #[test]
 fn statics_dirty1_is_registered_at_four_seats_only() {
+    gx_alloc::alone!();
     let b = suite::find("statics_dirty1", 4).expect("statics_dirty1@4 must be registered");
     assert_eq!(b.seats, 4);
     assert_eq!(
@@ -30,6 +31,7 @@ fn statics_dirty1_is_registered_at_four_seats_only() {
 
 #[test]
 fn statics_dirty1_runs_with_zero_allocations() {
+    gx_alloc::alone!();
     let b = suite::find("statics_dirty1", 4).expect("statics_dirty1@4 must be registered");
     let r = (b.run)(3).unwrap_or_else(|e| panic!("statics_dirty1@4 failed: {e:?}"));
     assert_eq!(
@@ -40,6 +42,7 @@ fn statics_dirty1_runs_with_zero_allocations() {
 
 #[test]
 fn statics_dirty1_world_applies_anthem_lord_and_attached_pump() {
+    gx_alloc::alone!();
     let mut b = n4::world().expect("build statics_dirty1 world");
     chars::pull(&*b.w.g, &mut *b.w.d, &b.w.book, &mut *b.w.x).expect("pull chars");
     let v = Buffer::view(&*b.w.d);
@@ -86,6 +89,7 @@ fn statics_dirty1_world_applies_anthem_lord_and_attached_pump() {
 /// (#1401 item 33; CR 613.4c, 122.1a).
 #[test]
 fn statics_dirty1_step_recomputes_the_layer_walk() {
+    gx_alloc::alone!();
     let mut b = n4::world().expect("build statics_dirty1 world");
     let slot = usize::from(b.host.slot);
 
@@ -121,6 +125,7 @@ fn statics_dirty1_step_recomputes_the_layer_walk() {
 /// a creature the anthem pumps.
 #[test]
 fn statics_dirty2_counters_the_anthem_source() {
+    gx_alloc::alone!();
     let b = suite::find("statics_dirty2", 4).expect("statics_dirty2@4 must be registered");
     assert!(suite::find("statics_dirty2", 8).is_none());
     let r = (b.run)(3).unwrap_or_else(|e| panic!("statics_dirty2@4 failed: {e:?}"));
@@ -144,6 +149,7 @@ fn statics_dirty2_counters_the_anthem_source() {
 /// and its step puts the counter on the permanent holding the replacement.
 #[test]
 fn repl_counter_source_counters_the_replacement_holder() {
+    gx_alloc::alone!();
     let b = suite::find("repl_counter_source", 4).expect("repl_counter_source@4 registered");
     assert!(suite::find("repl_counter_source", 8).is_none());
     let r = (b.run)(3).unwrap_or_else(|e| panic!("repl_counter_source@4 failed: {e:?}"));

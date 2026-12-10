@@ -212,7 +212,7 @@ legal list, and on a game that differs when it is played alone and as one of a s
 ```sh
 cargo fmt --all --check
 cargo clippy -p gx-policy --all-targets -- -D warnings
-cargo test --release -p gx-policy --test random --test game -- \
+cargo test --release -p gx-policy --test tests -- \
   the_registry_names_every_baseline every_baseline_has_a_series_test berserk_plays_alone
 ```
 
@@ -512,8 +512,8 @@ exactly this with an encoder the built-in registry has never heard of, then runs
 over real four-seat games and resolves a net header against it:
 
 ```sh
-cargo test --release -p gx-encode --test conformance
-cargo test --release -p gx-infer --test net_header
+cargo test --release -p gx-encode --test tests conformance::
+cargo test --release -p gx-infer --test tests net_header::
 ```
 
 At `d2a0409e3` the first runs three tests and the second five, and all pass. The kit is the bar an outside encoder has to clear: no allocation, every

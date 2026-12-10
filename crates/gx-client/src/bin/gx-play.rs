@@ -17,7 +17,7 @@
 //! redraw from a full resync, `c` to concede (CR 104.3a: the seat leaves
 //! the game, which goes on without it), or `q` to disconnect.
 
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;

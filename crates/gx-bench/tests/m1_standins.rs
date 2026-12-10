@@ -5,7 +5,7 @@
 //! replay. Prints Oracle ids and counts only, never a name.
 //!
 //! ```sh
-//! GX_ORACLE_REQUIRE=1 cargo test --release -p gx-bench --test m1_standins -- --ignored --nocapture 2>&1 | grep '^M1-standins'
+//! GX_ORACLE_REQUIRE=1 cargo test --release -p gx-bench --test tests m1_standins:: -- --ignored --nocapture 2>&1 | grep '^M1-standins'
 //! ```
 
 gx_alloc::install!();

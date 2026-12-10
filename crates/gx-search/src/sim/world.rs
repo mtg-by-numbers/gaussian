@@ -26,8 +26,9 @@ use gx_core::legal;
 use gx_state::fork::n4 as fk;
 use gx_state::scratch::n4::Scratch;
 
-use crate::determinise::{Dv, Redeal, St};
-use crate::seat::root::SeatRoot;
+// `super::super`, not `crate`: tests/dup_rollouts compiles this file inside a module.
+use super::super::determinise::{Dv, Redeal, St};
+use super::super::seat::root::SeatRoot;
 
 use super::walk::list_codes;
 use super::{CODES, Root};

@@ -25,7 +25,7 @@
 //!    back to its slot through the kit's own walk of the listed zones; an
 //!    object choice names a listed object).
 //! 5. **No allocation**: the kit first checks that the checking allocator
-//!    is installed (`gx_alloc::install!()`: one allocation counted on an
+//!    is installed (`gx_alloc::install!(root)`: one allocation counted on an
 //!    armed thread), then runs every encode armed and wants none.
 //! 6. **Hidden information** (seat encoders): for each viewing seat, every
 //!    card hidden from it ([`permute`]: other seats' hands and libraries,
@@ -461,7 +461,7 @@ fn allocator_installed(name: &'static str) -> Result<(), Failure> {
             encoder: name,
             seat: 0,
             what: format!(
-                "the checking allocator counted {k} for one allocation: install it (gx_alloc::install!())"
+                "the checking allocator counted {k} for one allocation: install it (gx_alloc::install!(root))"
             ),
         }),
     }

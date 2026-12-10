@@ -356,7 +356,7 @@ fn allocator_installed() -> Result<(), Failure> {
         k => Err(fail(
             Check::Allocator,
             0,
-            format!("{k} counted for one allocation: install it (gx_alloc::install!())"),
+            format!("{k} counted for one allocation: install it (gx_alloc::install!(root))"),
         )),
     }
 }

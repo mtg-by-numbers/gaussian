@@ -42,7 +42,7 @@
 //! Diagnostics go to stderr; stdout carries the summary, with `--affected` only the
 //! affected scenario paths, or with `--files` one verdict line per file.
 
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 use gx_scenario::ledger::suggest;
 use gx_scenario::{dsl, ledger, run};

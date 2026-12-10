@@ -312,7 +312,8 @@ macro_rules! world {
                 }
 
                 /// Passes priority (entry 0) up to the next decision the
-                /// `Sba` frame poses, or to the next seat's priority.
+                /// `Sba` frame poses, or to the next seat's priority. (`to_` as in "advance to".)
+                #[allow(clippy::wrong_self_convention)]
                 pub fn to_sba_choice(&mut self) -> Decision {
                     let Outcome::Decision(d) = self.step() else {
                         panic!("no decision");

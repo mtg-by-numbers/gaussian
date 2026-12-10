@@ -715,7 +715,7 @@ and the Commander deck rules (CR 903.5a, 903.5b, 903.5c), plays eight seeded
 four-seat games to completion within the turn cap with zero stalls and zero
 armed allocations (CR 104; a draw counts as ended), and replays the first seed
 to confirm determinism. Run
-`GX_ORACLE_REQUIRE=1 cargo test -p gx-bench --test m1_precons -- --ignored --nocapture 2>&1 | grep '^M1'`;
+`GX_ORACLE_REQUIRE=1 cargo test -p gx-bench --test tests m1_precons:: -- --ignored --nocapture 2>&1 | grep '^M1'`;
 the plain `m1_progress` test prints per-list compile progress and the link
 verdict.
 
@@ -730,7 +730,7 @@ supports, and no random result after the deal). They carry the `-sub` stem
 `crates/gx-bench/tests/m1/sub/` when committed there, else `GX_SUBS_DIR`, runs
 the same link, deck check, play and replay checks, and prints `M1-sub: PLAYS`
 with the total swap count (or `M1-sub: FAILS`). Run
-`GX_ORACLE_REQUIRE=1 GX_SUBS_DIR=<dir> cargo test -p gx-bench --test m1_precons -- --ignored --nocapture 2>&1 | grep '^M1'`.
+`GX_ORACLE_REQUIRE=1 GX_SUBS_DIR=<dir> cargo test -p gx-bench --test tests m1_precons:: -- --ignored --nocapture 2>&1 | grep '^M1'`.
 
 <details>
 <summary>Full numbers: card coverage by format, 9 rows</summary>

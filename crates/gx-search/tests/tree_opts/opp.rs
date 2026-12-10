@@ -149,7 +149,7 @@ fn opponent_defaults_are_unchanged() {
 /// seat's node count, mean max depth, and agreement with the default
 /// 1,600-simulation reference.
 ///
-/// By hand: `cargo test --release -p gx-search --test tree opponent_report --
+/// By hand: `cargo test --release -p gx-search --test tests opponent_report --
 /// --ignored --nocapture`.
 #[test]
 #[ignore = "report: run with --ignored --nocapture; the lane's PR body carries its table"]

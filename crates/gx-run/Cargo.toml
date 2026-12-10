@@ -6,6 +6,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+# Every tests/*.rs is a module of one binary, tests/main.rs (tools/static/test_binaries.py).
+autotests = false
 # The drivers are binaries (`cargo build --bins`, a Bazel `rust_binary` each), kept under examples/.
 autoexamples = false
 
@@ -61,3 +63,7 @@ gx-infer = { path = "../gx-infer" }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"

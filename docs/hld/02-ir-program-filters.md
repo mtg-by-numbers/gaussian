@@ -2018,7 +2018,7 @@ plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-13. Status at 
 
 </details>
 
-Cards whose first refusal is a filter reason, `cargo test --release -p gx-compile --test census`
+Cards whose first refusal is a filter reason, `cargo test --release -p gx-compile --test tests -- --exact census::census_ratchet`
 over <!--num census.cards-->31,593<!--/num--> Commander-legal cards, measured at 0d7724f32: `engine:enchant filter` 35,
 `engine:filter number` 22, `engine:filter same object` 7 (atom 2, site 5), `engine:static filter zone` 5.
 That is 69 against 120 at 2c8ba9840 (when 104 stopped at compile and 16 at lowering); each count is an

@@ -23,7 +23,7 @@
 //! bench decks. A lobby's bot seats still hold their decks without a
 //! commander (the lobby seats bots in `host`).
 
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 use std::net::TcpListener;
 use std::process::ExitCode;

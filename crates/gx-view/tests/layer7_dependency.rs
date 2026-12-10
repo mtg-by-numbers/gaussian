@@ -24,6 +24,7 @@ use prog::*;
 /// and reverse timestamp order gives the same result.
 #[test]
 fn older_power_threshold_pump_waits_for_newer_pump() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -59,6 +60,7 @@ fn older_power_threshold_pump_waits_for_newer_pump() {
 /// timestamps, `PT_REACHED` stays clear, and zero trials run.
 #[test]
 fn across_sublayers_there_is_no_dependency_613_4() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.write().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut w = Box::new(Scratch::ZERO);
@@ -98,6 +100,7 @@ fn across_sublayers_there_is_no_dependency_613_4() {
 /// power >= 4 waits for a newer `SetPower 4`.
 #[test]
 fn within_sublayer_7b_set_toughness_waits_for_set_power() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -117,6 +120,7 @@ fn within_sublayer_7b_set_toughness_waits_for_set_power() {
 /// all creatures, so a 1/4 swaps to 4/1 and then back to 1/4.
 #[test]
 fn within_sublayer_7d_switch_trial_swaps_copies() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -139,6 +143,7 @@ fn within_sublayer_7d_switch_trial_swaps_copies() {
 /// form a dependency loop and fall back to timestamp order in both orders.
 #[test]
 fn a_layer_seven_loop_falls_back_to_timestamp_order() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut w = Box::new(Scratch::ZERO);
@@ -177,6 +182,7 @@ fn a_layer_seven_loop_falls_back_to_timestamp_order() {
 /// ChainTop reaches the bear and ChainMid waits for ChainTop -> 5/2.
 #[test]
 fn waits_are_reevaluated_after_each_application_613_8c() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -200,6 +206,7 @@ fn waits_are_reevaluated_after_each_application_613_8c() {
 /// sets `PT_REACHED` and runs trials.
 #[test]
 fn a_game_without_pt_reach_takes_the_plain_loop() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.write().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -238,6 +245,7 @@ fn a_game_without_pt_reach_takes_the_plain_loop() {
 /// producer of power in layer 7c: an older power-threshold static waits for it.
 #[test]
 fn mod_pt_count_is_a_provider_of_power_in_7c() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -261,6 +269,7 @@ fn mod_pt_count_is_a_provider_of_power_in_7c() {
 /// provider for an older power-filtered static.
 #[test]
 fn resolution_pump_record_is_a_provider_for_older_static() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -285,6 +294,7 @@ fn resolution_pump_record_is_a_provider_for_older_static() {
 ///   at the end of 7c, then switches in 7d to 4/3.
 #[test]
 fn counters_apply_after_7c_entries_pinned() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut w = Box::new(Scratch::ZERO);
@@ -323,6 +333,7 @@ fn counters_apply_after_7c_entries_pinned() {
 /// 5/5" changes under "all -> 3/3") and matches a full rebuild.
 #[test]
 fn incremental_refresh_matches_rebuild_across_cluster() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -350,6 +361,7 @@ fn incremental_refresh_matches_rebuild_across_cluster() {
 /// lets the newer static jump ahead and ends 5/5.
 #[test]
 fn multi_part_layer7_effect_does_not_depend_on_itself() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut w = Box::new(Scratch::ZERO);
@@ -384,6 +396,7 @@ fn multi_part_layer7_effect_does_not_depend_on_itself() {
 /// nothing allocates, and a rebuild matches.
 #[test]
 fn more_than_thirty_two_trial_copies_are_tried_in_windows() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -409,6 +422,7 @@ fn more_than_thirty_two_trial_copies_are_tried_in_windows() {
 /// capacity stall.
 #[test]
 fn more_than_thirty_two_layer_seven_entries_returns_capacity_error() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -429,6 +443,7 @@ fn more_than_thirty_two_layer_seven_entries_returns_capacity_error() {
 /// toughness to 1 (`5/1`), rather than running between the two parts (`5/5`).
 #[test]
 fn multipart_set_power_and_toughness_applies_atomically_before_dependent_effect() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -455,6 +470,7 @@ fn multipart_set_power_and_toughness_applies_atomically_before_dependent_effect(
 /// and applies after it (`2/2`), not before (`5/5`).
 #[test]
 fn joint_power_and_toughness_multipart_dependency_applies_provider_first() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);

@@ -2,7 +2,7 @@
 //! `cargo run -p gx-infer --example gxnet -- inspect FILE | kit FILE |
 //! uniform SEATS FILE [ENCODER]`. Exits 1 at a refusal, naming it.
 
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 use std::process::ExitCode;
 

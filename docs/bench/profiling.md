@@ -150,7 +150,7 @@ callgrind_annotate --auto=no --threshold=100 --inclusive=yes \
 **Command.** Source-level const asserts (`crates/gx-state/src/store.rs`, `fork.rs`, `journal.rs`) and layout tests pin every record and region at compile and test time, `tools/spike/layout.py` checks the TOML specs against the docs, and `gx-bench --sizes` prints the compiled four-seat and eight-seat totals:
 
 ```sh
-PATH="$HOME/.cargo/bin:$PATH" cargo test -p gx-state --test layout_records --test smoke
+PATH="$HOME/.cargo/bin:$PATH" cargo test -p gx-state --test tests -- layout_records:: smoke::
 python3 tools/spike/layout.py --check
 ./target/release/gx-bench --sizes
 ```

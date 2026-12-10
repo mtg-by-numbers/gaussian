@@ -47,7 +47,8 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
-use crate::determinise::{Dv, St};
+// `super::super`, not `crate`: tests/dup_rollouts compiles this file inside a module.
+use super::super::determinise::{Dv, St};
 
 use super::world::World;
 use super::{CODES, SEATS, SearchCtx, Settle};

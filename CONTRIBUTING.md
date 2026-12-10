@@ -57,7 +57,7 @@ instead of skipping: `GX_ORACLE_REQUIRE=1 cargo test -p gx-front`. The other com
 
 ```sh
 cargo test -p gx-state                       # one crate (the usual loop)
-cargo test -p gx-state --test <file>         # one integration test file
+cargo test -p gx-state --test tests <file>:: # one integration test file (each is a module of tests/main.rs)
 cargo test -p gx-state --lib                 # unit tests only
 cargo test --workspace                       # every crate (slow; CI does this per changed crate)
 cargo clippy -p <crate> --all-targets -- -D warnings
@@ -70,7 +70,11 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
   without it they skip. `GX_ORACLE_REQUIRE=1` turns a skip into a failure, so use it to be sure a
   card-data test ran. `GX_ORACLE_DIR` names the release directory (`GX_CARD_DATA` is a deprecated
   alias). Under Bazel, `--test_tag_filters=-card-data` drops the tests that need the data.
-- Every test binary installs `gx_alloc::install!();` after its `//!` doc block. On an armed thread an
+- A crate's integration tests are one binary: `tests/main.rs` lists every `tests/*.rs` (`files!`, in
+  order), so a new file gets its line there (`tools/static/test_binaries.py`). Each file starts with
+  `gx_alloc::install!();` after its `//!` doc block, and the root installs the checking allocator.
+  The files share one process, so a test that reads a process-wide count (the allocator's, a view's
+  probes) starts with `gx_alloc::alone!();`, which runs it in a child process of its own. On an armed thread an
   allocation outside an `alloc_scope!(id)` fails the test; the ids are in `alloc/signoffs.toml`.
 - The core crates (`gx-state`, `gx-view`, `gx-core`, `gx-prog`) are `#![no_std]` and never link
   `alloc`. No `HashMap`/`HashSet`, wall clock or ambient randomness anywhere.

@@ -46,7 +46,7 @@
 //! library searcher's `Outcome`, and the tree's recorded leaves must sum to the
 //! root's backed-up value, so a recorder that drifted from the crate fails here.
 //!
-//! Run: `cargo test --release -p gx-search --test dup_rollouts -- --nocapture`.
+//! Run: `cargo test --release -p gx-search --test tests dup_rollouts:: -- --nocapture`.
 
 gx_alloc::install!();
 

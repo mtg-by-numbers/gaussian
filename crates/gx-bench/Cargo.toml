@@ -6,6 +6,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+# Every tests/*.rs is a module of one binary, tests/main.rs (tools/static/test_binaries.py).
+autotests = false
 # The drivers under examples/ are binaries, not examples (#2692).
 autoexamples = false
 
@@ -26,6 +28,12 @@ path = "examples/xengine.rs"
 [[example]]
 name = "policy_cost"
 path = "examples/policy_cost.rs"
+
+# A report-only probe of how often search revisits a position (it includes src/ files whose
+# `crate::` paths need a root of its own).
+[[example]]
+name = "revisit_rate"
+path = "examples/revisit_rate.rs"
 
 [dependencies]
 gx-core = { path = "../gx-core" }
@@ -50,3 +58,7 @@ gx-oracle = { path = "../gx-oracle" }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"

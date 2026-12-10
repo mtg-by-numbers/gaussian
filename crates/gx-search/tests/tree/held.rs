@@ -17,6 +17,7 @@ use super::roots;
 /// The cache is on by default, so a run at `worlds: 8` deals eight worlds.
 #[test]
 fn a_held_world_is_dealt_once() {
+    gx_alloc::alone!();
     let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
@@ -49,6 +50,7 @@ fn a_held_world_is_dealt_once() {
 /// held worlds, gives the same `Outcome` as a searcher that rebuilds each one.
 #[test]
 fn a_held_world_plays_as_a_rebuilt_one() {
+    gx_alloc::alone!();
     let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
@@ -78,6 +80,7 @@ fn a_held_world_plays_as_a_rebuilt_one() {
 /// are the same with the cache on and off.
 #[test]
 fn a_held_world_plays_the_same_in_the_flat_strategy() {
+    gx_alloc::alone!();
     let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
@@ -106,6 +109,7 @@ fn a_held_world_plays_the_same_in_the_flat_strategy() {
 /// outcomes are the same.
 #[test]
 fn held_worlds_allocate_only_when_a_search_starts() {
+    gx_alloc::alone!();
     let _g = super::GATE.write().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;

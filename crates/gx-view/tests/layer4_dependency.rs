@@ -24,6 +24,7 @@ use prog::*;
 /// newer "lands are also creatures"; nothing allocates, rebuild matches.
 #[test]
 fn older_creature_artifact_waits_for_newer_land_creature() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -47,6 +48,7 @@ fn older_creature_artifact_waits_for_newer_land_creature() {
 /// CR 613.8a, 613.7: reverse timestamp order gives the same result.
 #[test]
 fn reverse_timestamp_order_gives_the_same_result() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -64,6 +66,7 @@ fn reverse_timestamp_order_gives_the_same_result() {
 /// filter reading subtype) waits for a newer "each land is also a Forest".
 #[test]
 fn older_subtype_filtered_effect_waits_for_newer_subtype_changer() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -87,6 +90,7 @@ fn older_subtype_filtered_effect_waits_for_newer_subtype_changer() {
 /// applies to the land.
 #[test]
 fn set_types_stripping_subtype_is_a_provider_of_subtype_filter() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -110,6 +114,7 @@ fn set_types_stripping_subtype_is_a_provider_of_subtype_filter() {
 /// form a dependency loop and fall back to timestamp order in both orders.
 #[test]
 fn a_type_loop_falls_back_to_timestamp_order() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
 
@@ -144,6 +149,7 @@ fn a_type_loop_falls_back_to_timestamp_order() {
 /// a full rebuild.
 #[test]
 fn incremental_refresh_matches_rebuild_across_cluster() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -171,6 +177,7 @@ fn incremental_refresh_matches_rebuild_across_cluster() {
 /// plain loop and runs zero trials.
 #[test]
 fn a_game_without_a_dependent_pair_takes_the_plain_loop() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.write().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -211,6 +218,7 @@ fn a_game_without_a_dependent_pair_takes_the_plain_loop() {
 /// the older Spine still waits for the newer Field on every land.
 #[test]
 fn more_than_thirty_two_trial_copies_are_tried_in_windows() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -242,6 +250,7 @@ fn more_than_thirty_two_trial_copies_are_tried_in_windows() {
 /// enchantment too.
 #[test]
 fn waits_are_reevaluated_after_each_application() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -264,6 +273,7 @@ fn waits_are_reevaluated_after_each_application() {
 /// capacity stall (`DeriveError::Capacity(ViewId::Chars)`).
 #[test]
 fn more_than_thirty_two_layer_four_entries_returns_capacity_error() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -283,6 +293,7 @@ fn more_than_thirty_two_layer_four_entries_returns_capacity_error() {
 /// multi-part static) depends on a newer `AddTypes(CREATURE)` on lands.
 #[test]
 fn older_creature_subtype_waits_for_newer_add_creature_across_scopes() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut w = Box::new(Scratch::ZERO);
@@ -328,6 +339,7 @@ fn older_creature_subtype_waits_for_newer_add_creature_across_scopes() {
 /// `SetCreatureSubtypes(GOBLIN)`, and `SetSubtypes(GOBLIN)` wait for `AddTypes(CREATURE)`.
 #[test]
 fn older_all_creature_types_and_set_creature_subtypes_wait_for_add_creature() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut w = Box::new(Scratch::ZERO);
@@ -361,6 +373,7 @@ fn older_all_creature_types_and_set_creature_subtypes_wait_for_add_creature() {
 /// depend on `RemoveTypes(LAND)` and stays before a middle `RemoveSubtypes(ZOMBIE)`.
 #[test]
 fn unrelated_type_removal_creates_no_false_subtype_dependency() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -387,6 +400,7 @@ fn unrelated_type_removal_creates_no_false_subtype_dependency() {
 /// so `TREASURE` replaces `CLUE` rather than `CLUE` overwriting `TREASURE`.
 #[test]
 fn multipart_layer4_effect_applies_atomically_before_dependent_effect() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -418,6 +432,7 @@ fn multipart_layer4_effect_applies_atomically_before_dependent_effect() {
 /// waits for it.
 #[test]
 fn joint_layer4_multipart_dependency_applies_provider_first() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -446,6 +461,7 @@ fn joint_layer4_multipart_dependency_applies_provider_first() {
 /// subtypes first, then `AddSubtypes(ZOMBIE)` adds Zombie into an empty set.
 #[test]
 fn four_subtype_land_creature_remove_land_and_add_zombie_does_not_stall() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -477,6 +493,7 @@ fn four_subtype_land_creature_remove_land_and_add_zombie_does_not_stall() {
 /// (stripping the 4 land subtypes) and `AddSubtypes(ZOMBIE)` is then a no-op.
 #[test]
 fn four_subtype_land_creature_older_add_zombie_newer_set_artifact_does_not_stall() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -506,6 +523,7 @@ fn four_subtype_land_creature_older_add_zombie_newer_set_artifact_does_not_stall
 /// stall; a genuine fifth subtype at apply time fits the eight cells (#1994).
 #[test]
 fn four_subtype_swamp_filtered_remove_land_and_add_zombie_does_not_stall() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -546,6 +564,7 @@ fn four_subtype_swamp_filtered_remove_land_and_add_zombie_does_not_stall() {
 /// establishes on another slot (slot 1, a 0-subtype Creature).
 #[test]
 fn four_subtype_speculative_overflow_on_one_slot_does_not_hide_dependency_on_other_slot() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);
@@ -576,6 +595,7 @@ fn four_subtype_speculative_overflow_on_one_slot_does_not_hide_dependency_on_oth
 /// timestamp order holds: the permanent ends as an artifact.
 #[test]
 fn later_part_of_a_multipart_effect_sees_the_types_its_earlier_part_set() {
+    gx_alloc::alone!();
     let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let prog = Prog::new();
     let mut g = Box::new(St::EMPTY);

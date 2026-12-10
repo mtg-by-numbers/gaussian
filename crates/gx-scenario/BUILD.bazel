@@ -1,4 +1,4 @@
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
 load("//tools/gen:gen.bzl", "gx_mutant_groups")
@@ -86,74 +86,7 @@ rust_binary(
     ],
 )
 
-# Every scenario parses and passes the dry run; the ledger builds.
-rust_test(
-    name = "corpus",
-    srcs = [
-        "corpus/corpus.rs",
-        "corpus/entry_choice.rs",
-        "corpus/scoped.rs",
-    ],
-    crate_root = "corpus/corpus.rs",
-    data = LEDGER_DATA + ORACLE_DATA,
-    env = ORACLE_ENV,
-    tags = ["card-data"],
-    deps = [
-        ":gx_scenario",
-        "//crates/gx-alloc:gx_alloc",
-        "//crates/gx-state:gx_state",
-    ],
-)
-
-# Fast real-engine corpus pass without mutation proof or ledger derivation.
-rust_test(
-    name = "real",
-    srcs = ["corpus/real.rs"],
-    data = LEDGER_DATA + ORACLE_DATA,
-    env = ORACLE_ENV,
-    tags = ["card-data"],
-    deps = [
-        ":gx_scenario",
-        "//crates/gx-alloc:gx_alloc",
-    ],
-)
-
-# The trigger and face scenarios and their mutations.
-rust_test(
-    name = "trig_faces",
-    srcs = ["corpus/trig_faces.rs"],
-    data = LEDGER_DATA,
-    deps = [
-        ":gx_scenario",
-        "//crates/gx-alloc:gx_alloc",
-    ],
-)
-
-# The 301 and 303 scenarios' cited ids are homed where their killing
-# mutation breaks (fx9-cr-ids).
-rust_test(
-    name = "cite_homes",
-    srcs = ["corpus/cite_homes.rs"],
-    data = LEDGER_DATA,
-    deps = [
-        ":gx_scenario",
-        "//crates/gx-alloc:gx_alloc",
-    ],
-)
-
-# claims/<kind>/<name> holds the group that owns each registered word, so two
-# changes that add one word conflict in git (docs/hld/16-scenarios.md, "Word groups").
-rust_test(
-    name = "word_claims",
-    srcs = ["corpus/word_claims.rs"],
-    data = glob(["claims/**"]),
-    deps = [
-        ":gx_scenario",
-        "//crates/gx-alloc:gx_alloc",
-    ],
-)
-
-# One rust_test per tests/*.rs (tools/build/tests.bzl).
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_scenario",
     compile_data = [
@@ -162,14 +95,26 @@ gx_tests(
         "//:rule_docs",
         "//:cr_ids",
     ],
-    card_data = ["adventures_mutants", "chosen_pay_mutant", "coloured_mana_mutants", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "resolving_targets_mutant", "vizier", "vizier_aliases", "vizier_assign", "vizier_cast_forms", "vizier_costs", "vizier_drive", "vizier_observe", "vizier_payment", "vizier_pick_lists", "vizier_producing", "vizier_rng", "vizier_state"],
-    census_data = ["adventures_mutants", "chosen_pay_mutant", "coloured_mana_mutants", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "resolving_targets_mutant", "vizier", "vizier_aliases", "vizier_assign", "vizier_cast_forms", "vizier_costs", "vizier_drive", "vizier_observe", "vizier_payment", "vizier_pick_lists", "vizier_producing", "vizier_rng", "vizier_state"],
+    card_data = ["adventures_mutants", "chosen_pay_mutant", "coloured_mana_mutants", "corpus", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "real", "resolving_targets_mutant", "vizier", "vizier_aliases", "vizier_assign", "vizier_cast_forms", "vizier_costs", "vizier_drive", "vizier_observe", "vizier_payment", "vizier_pick_lists", "vizier_producing", "vizier_rng", "vizier_state"],
+    census_data = ["adventures_mutants", "chosen_pay_mutant", "coloured_mana_mutants", "corpus", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "real", "resolving_targets_mutant", "vizier", "vizier_aliases", "vizier_assign", "vizier_cast_forms", "vizier_costs", "vizier_drive", "vizier_observe", "vizier_payment", "vizier_pick_lists", "vizier_producing", "vizier_rng", "vizier_state"],
     oracle = ORACLE,
     data = {
         "adventures_mutants": LEDGER_DATA,
         "aftermath_mutants": LEDGER_DATA,
         "choosable_names": LEDGER_DATA,
         "chosen_pay_mutant": LEDGER_DATA,
+        # Every scenario parses and passes the dry run; the ledger builds.
+        "corpus": LEDGER_DATA,
+        # Fast real-engine corpus pass without mutation proof or ledger derivation.
+        "real": LEDGER_DATA,
+        # The trigger and face scenarios and their mutations.
+        "trig_faces": LEDGER_DATA,
+        # The 301 and 303 scenarios' cited ids are homed where their killing
+        # mutation breaks (fx9-cr-ids).
+        "cite_homes": LEDGER_DATA,
+        # claims/<kind>/<name> holds the group that owns each registered word, so two
+        # changes that add one word conflict in git (docs/hld/16-scenarios.md, "Word groups").
+        "word_claims": glob(["claims/**"]),
         "coloured_mana_mutants": LEDGER_DATA,
         "core_copy_mutants": LEDGER_DATA,
         "optional_discard_pick": LEDGER_DATA,

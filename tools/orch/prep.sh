@@ -19,7 +19,7 @@
 # Tests: the gate runs the suite (Bazel, cached). The tests that read the card data are skipped
 # there, so prep runs just those through Cargo when Cargo.toml exists: the test files under
 # crates/*/tests that mention `default_dir`, `ABSENT`, or `: SKIP:`, one
-# `cargo test -p CRATE --test FILE ... -- --nocapture` per crate. It fails early (exit 4) when
+# `cargo test -p CRATE --test tests -- --nocapture FILE:: ...` per crate. It fails early (exit 4) when
 # .cards/oracle-grammar/manifest.json is missing, and when a test's output logs a missing-release
 # skip (`release absent`, `release is absent`, or `no card release`; a skip for missing data is a
 # failure). Gate: tools/gate.sh.
@@ -84,16 +84,17 @@ if [ "$test" = 1 ] && [ -f Cargo.toml ]; then
 		[ -n "$dir" ] || continue
 		targets=()
 		for f in "${datafiles[@]}"; do
-			# A file in a test subdirectory belongs to the target named by that directory.
+			# A file in a test subdirectory belongs to the module named by that directory; every
+			# tests/*.rs is a module of the crate's one test binary (tests/main.rs), so a filter.
 			if [[ $f == crates/$dir/tests/*/*.rs ]]; then
 				f=${f#crates/"$dir"/tests/}
-				targets+=(--test "${f%%/*}")
+				targets+=("${f%%/*}::")
 			elif [[ $f == crates/$dir/tests/* ]]; then
 				f=${f##*/}
-				targets+=(--test "${f%.rs}")
+				targets+=("${f%.rs}::")
 			fi
 		done
-		orch_run cargo test -q -p "$dir" "${targets[@]}" -- --nocapture >".spike/prep-data-$dir.log" 2>&1 || {
+		orch_run cargo test -q -p "$dir" --test tests -- --nocapture "${targets[@]}" >".spike/prep-data-$dir.log" 2>&1 || {
 			echo "prep: DATA TEST FAIL $dir in $name"
 			grep -E "panicked|FAILED|^error" ".spike/prep-data-$dir.log" | head -8
 			exit 4

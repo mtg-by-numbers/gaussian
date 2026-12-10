@@ -41,6 +41,7 @@ fn absent_release() -> bool {
 
 #[test]
 fn each_row_runs_two_units() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     if absent_release() {
         return;
@@ -55,6 +56,7 @@ fn each_row_runs_two_units() {
 
 #[test]
 fn the_held_worlds_row_runs_one_unit() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     if absent_release() {
         return;
@@ -67,6 +69,7 @@ fn the_held_worlds_row_runs_one_unit() {
 
 #[test]
 fn two_reports_print_the_same_hashes() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(a) = search_tree_cmdr_report().unwrap_or_else(|e| panic!("{e:?}")) else {
         println!("search_tree: SKIP: {}", absent());
@@ -82,6 +85,7 @@ fn two_reports_print_the_same_hashes() {
 
 #[test]
 fn a_second_run_at_one_budget_allocates_nothing() {
+    gx_alloc::alone!();
     let _g = GATE.write().unwrap_or_else(|e| e.into_inner());
     let Some(r) = search_tree_cmdr_reuse(64).unwrap_or_else(|e| panic!("{e:?}")) else {
         println!("search_tree: SKIP: {}", absent());
@@ -102,6 +106,7 @@ fn a_second_run_at_one_budget_allocates_nothing() {
 
 #[test]
 fn sixteen_roots_at_64_simulations_refuse_nothing_and_stall_nowhere() {
+    gx_alloc::alone!();
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(outs) = search_tree_cmdr_roots(64).unwrap_or_else(|e| panic!("{e:?}")) else {
         println!("search_tree: SKIP: {}", absent());

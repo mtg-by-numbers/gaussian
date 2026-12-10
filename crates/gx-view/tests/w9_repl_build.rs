@@ -68,6 +68,7 @@ macro_rules! walk {
     ($name:ident, $st:ident, $seed:expr) => {
         #[test]
         fn $name() {
+            gx_alloc::alone!();
             use gx_state::scratch::$st::Scratch;
             use gx_state::store::$st::{Derived as Dv, N, Store as St};
             #[cfg(debug_assertions)]
