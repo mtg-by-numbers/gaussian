@@ -275,9 +275,8 @@ fn resolve_ctx<G: GameStore>(
                 .map_or(0, |x| x.counters_1 & 0xFFFF);
         }
     } else if ability && slot_info.is_some_and(|(_, _, _, ch)| ch != 0) {
-        // CR 702.49c, 400.7j: an activated ability's choice word 0 carries a
-        // bound defender recorded during cost payment; absent, `u32::MAX`
-        // (never a valid seat or live object).
+        // CR 702.49c, 400.7j: choice word 0 holds the defender bound at cost
+        // payment; absent, `u32::MAX` (never a valid seat or live object).
         if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize) {
             *s = slot_info
                 .and_then(|(_, _, _, ch)| {
