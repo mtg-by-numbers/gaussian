@@ -1,0 +1,66 @@
+# A real land (Oracle id 84856b92-5ce8-47f3-9a1c-78d6a3e26aca) mills two,
+# then may sacrifice itself; when it does, its reflexive trigger returns
+# "another" permanent card from the graveyard. "Another" is the card the land
+# became there, so the trigger may name a different card and never the land
+# itself, and with no other permanent card in that graveyard it has no legal
+# target and is removed (CR 400.7, 603.12, 603.3d).
+scenario a-reflexive-trigger-after-sacrificing-this-cannot-target-its-own-card
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag trigger target zone oracle
+def "Stand-in Garden" oracle 84856b92-5ce8-47f3-9a1c-78d6a3e26aca
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Garden" as @first
+card p2 battlefield "Stand-in Garden" as @theirs
+card p2 graveyard "Plain Cub" as @cub
+mana p1 {W}{W}{W}{W}{W}{W}
+mana p2 {W}{W}{W}{W}{W}{W}
+card p1 library "Red Bolt" x 8
+card p2 library "Red Bolt" x 5
+turn p1 main1
+priority p1
+
+# Case 1: nothing but instants and the land itself in the graveyard, so the
+# trigger has no legal target and is removed (CR 603.3d).
+[actions]
+p1 activate @first ability 1
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+zone @first graveyard
+# The land is a new object in the graveyard: its battlefield reference no
+# longer resolves (CR 400.7).
+stale @first
+count p1 stack 0
+decision p1 priority main1
+
+# Case 2: another permanent card is in the graveyard, so the trigger takes it
+# as its target (CR 603.3d, 601.2c).
+[actions]
+p1 pass
+p2 activate @theirs ability 1
+p2 pass
+p1 pass
+p2 choose yes
+
+[expect]
+zone @theirs graveyard
+decision p2 choose
+offered target @cub
+
+[actions]
+p2 choose target @cub
+p1 pass
+p2 pass
+
+[expect]
+zone @cub hand
+zone @theirs graveyard
+count p1 stack 0

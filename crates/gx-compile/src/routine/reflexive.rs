@@ -189,18 +189,57 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
     }
 }
 
+/// The public zone instruction `e` moves the ability's source itself to
+/// ("sacrifice this", "exile this"), when it does (CR 400.7, 701.21a).
+pub(crate) fn source_moved_to(e: &Effect) -> Option<Zone> {
+    match e {
+        Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::You),
+            set: ObjSet::One(ObjRef::Source),
+            one: false,
+        }
+        | Effect::Move(ObjSet::One(ObjRef::Source), Destination::Graveyard) => {
+            Some(Zone::Graveyard)
+        }
+        Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile) => Some(Zone::Exile),
+        _ => None,
+    }
+}
+
+/// `f` with every "this object" test made a test of the card the source
+/// became (CR 400.7: once the source has left, "another" means not that card).
+fn source_card(f: &mut Filter) {
+    match f {
+        Filter::SameObject(r @ ObjRef::Source) => *r = ObjRef::SourceCard,
+        Filter::AllOf(fs) | Filter::AnyOf(fs) => fs.iter_mut().for_each(source_card),
+        Filter::Not(f) => source_card(f),
+        _ => {}
+    }
+}
+
 /// Compiles reflexive trigger `body` onto the card's unprinted rows
-/// `granted` and returns its index there (the part [`line`] names).
-pub(crate) fn row(body: &Body, st: &Subtypes, granted: &mut Vec<Granted>) -> Result<u8, Refusal> {
+/// `granted` and returns its index there (the part [`line`] names). `moved`
+/// is the public zone the instruction it follows moved the source to
+/// ([`source_moved_to`]): its targets' "another" then excludes the card the
+/// source became there, not the object that left (CR 400.7, 603.12).
+pub(crate) fn row(
+    body: &Body,
+    moved: Option<Zone>,
+    st: &Subtypes,
+    granted: &mut Vec<Granted>,
+) -> Result<u8, Refusal> {
     // Never read: `REFLEX` puts the row's trigger itself (CR 603.12).
     let event = TriggerEvent::Step {
         step: Step::End,
         players: PlayerSet::One(PlayerRef::You),
     };
-    let a = Ability::Triggered {
-        event,
-        body: body.clone(),
-    };
+    let mut body = body.clone();
+    if moved.is_some() {
+        body.targets
+            .iter_mut()
+            .for_each(|t| source_card(&mut t.filter));
+    }
+    let a = Ability::Triggered { event, body };
     crate::layout::granted::compile(&a, st, granted)
 }
 

@@ -319,7 +319,9 @@ pub(crate) fn table_with(
     granted: &mut Vec<Granted>,
 ) -> Result<Table, Refusal> {
     let mut t = Table::new();
+    let mut before: Option<&Effect> = None;
     for e in crate::walk::all(&b.effects) {
+        let prev = before.replace(e);
         if t.len() == MAX_EFFECTS
             && matches!(
                 e,
@@ -354,9 +356,13 @@ pub(crate) fn table_with(
             let k = crate::layout::granted::compile(&a, st, granted)?;
             t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
-        // CR 603.12: a reflexive trigger's row, put by `REFLEX` alone.
+        // CR 603.12: a reflexive trigger's row, put by `REFLEX` alone. The
+        // instruction it follows is the one walked just before it
+        // (`reflexive::check`); when that moved the source, "another" is the
+        // card the source became (CR 400.7).
         if let Effect::Reflexive { body, .. } = e {
-            let k = crate::routine::reflexive::row(body, st, granted)?;
+            let moved = prev.and_then(crate::routine::reflexive::source_moved_to);
+            let k = crate::routine::reflexive::row(body, moved, st, granted)?;
             t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
     }
