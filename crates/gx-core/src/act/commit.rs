@@ -55,7 +55,8 @@ where
     let combat = crate::control::combat::rows(&*g.regions().combat) != 0
         && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
         && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
-    let pre = tally::scan(g, d, pcx, rows)?;
+    let mut pre = tally::Pre::NONE;
+    tally::scan(g, d, pcx, rows, &mut pre)?;
     commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre))
 }
 

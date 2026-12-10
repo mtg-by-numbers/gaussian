@@ -1017,6 +1017,34 @@ func TestTheSecondCreatedObjectGetsTheNextRef(t *testing.T) {
 	}
 }
 
+// TestStackAbilityTakesNoCreatedRef pins #3720 (CR 111.1, 113): an activated or
+// triggered ability on the stack has no card and is neither a token nor a copy,
+// so it must not mint a created ref or shift the first token off 0x4000.
+func TestStackAbilityTakesNoCreatedRef(t *testing.T) {
+	pebble := refFixtureCard(t)
+	g := state.NewGame([]string{"p0", "p1"})
+	ab := g.AddObject(nil, 0)
+	ab.Zone = state.ZStack
+	ab.Ability = &cards.SA{Kind: "DB", API: "GainLife"}
+	g.Stack = append(g.Stack, ab.ID)
+	token := addRefObject(g, pebble, state.ZBattlefield, 0, true, false)
+	d := &canonDeal{}
+	pr := &canonProjector{}
+	p := pr.project(d, g)
+	if r, ok := d.ref(ab.ID); ok || r != xcanon.RefNone {
+		t.Fatalf("d.ref(ability %d) = (%#x, %v), want (%#x, false)", ab.ID, r, ok, xcanon.RefNone)
+	}
+	if len(p.Stack) != 0 {
+		t.Fatalf("stack = %#x, want empty (ability has no ref)", p.Stack)
+	}
+	if len(p.Battlefield) != 1 || p.Battlefield[0].ObjRef != xcanon.CreatedRef(0) {
+		t.Fatalf("battlefield = %+v, want token at %#x", p.Battlefield, xcanon.CreatedRef(0))
+	}
+	if r, ok := d.ref(token); !ok || r != xcanon.CreatedRef(0) {
+		t.Fatalf("d.ref(token %d) = (%#x, %v), want (%#x, true)", token, r, ok, xcanon.CreatedRef(0))
+	}
+}
+
 func parseStandinRegistry(t *testing.T, scripts ...string) *cards.Registry {
 	t.Helper()
 	reg := cards.NewRegistry()

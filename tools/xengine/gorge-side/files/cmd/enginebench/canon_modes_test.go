@@ -34,6 +34,9 @@ func TestWardElectionIsTheSourcelessUnlessPair(t *testing.T) {
 	if wardElection(ask(&cards.SA{Params: map[string]string{"UnlessCost": "Discard<1/Card>", "UnlessSwitched": "True"}})) {
 		t.Fatal("a switched \"you may pay\" ask stays a MODE pair")
 	}
+	if wardElection(ask(&cards.SA{Params: map[string]string{"UnlessCost": "Reveal<1/Mountain.Other/Mountain>"}})) {
+		t.Fatal("a reveal-land ETB unless ask stays a MODE pair (CR 614.1c)")
+	}
 }
 
 // A mode index is the printed ordinal only for an unfiltered ask; a filtered

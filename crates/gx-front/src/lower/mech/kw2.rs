@@ -4,8 +4,8 @@
 //! and Reinforce (CR 702.77a); in [`echo`] the echo lowering (CR 702.30a),
 //! in [`evoke`] the evoke lowering (CR 702.74a), in [`dash`] the dash,
 //! blitz and warp lowerings (CR 702.109a, 702.152a, 702.185a), in [`buyback`]
-//! the buyback lowering (CR 702.27a), and in [`spectacle`] the spectacle
-//! lowering (CR 702.137a).
+//! the buyback lowering (CR 702.27a), in [`spectacle`] the spectacle lowering
+//! (CR 702.137a), and in [`freerunning`] the freerunning lowering (CR 702.173a).
 
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
@@ -19,6 +19,7 @@ pub mod buyback;
 pub mod dash;
 pub(super) mod echo;
 pub mod evoke;
+pub mod freerunning;
 pub mod spectacle;
 
 /// The abilities of an Afterlife Spirit token: flying (CR 702.135a); the

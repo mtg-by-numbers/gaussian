@@ -497,3 +497,22 @@ fn creature_type_list_matches_the_golden_file() {
     assert_eq!(creature_type_rank("Zubera"), Some(CREATURE_TYPES.split('|').count() as u16 - 1));
     assert_eq!(creature_type_rank("Nonesuch"), None);
 }
+
+/// Menace / minimum-blocker filtering (CR 702.111b): an unblocked attacker whose remaining available blockers
+/// cannot reach its minimum is withheld, and an attacker already blocked below its minimum (owed menace) must
+/// receive the next blocker before any other attacker is offered.
+#[test]
+fn block_pairs_enforce_menace_minimums() {
+    let limits = [(10u16, 2u32, u32::MAX), (20, 1, u32::MAX)];
+    // Two blockers (1, 2) can block both menace attacker 10 and normal attacker 20.
+    let allowed = [(1u16, 10u16), (1, 20), (2, 10), (2, 20)];
+    // Initially all 4 pairs are legal.
+    assert_eq!(filter_block_pairs(&allowed, &[], &limits), allowed);
+    // After blocker 1 blocks normal attacker 20, only blocker 2 remains: menace attacker 10 cannot reach 2.
+    assert_eq!(filter_block_pairs(&allowed, &[(1, 20)], &limits), vec![(2, 20)]);
+    // After blocker 1 blocks menace attacker 10, attacker 10 is owed a second blocker: only (2, 10) is offered.
+    assert_eq!(filter_block_pairs(&allowed, &[(1, 10)], &limits), vec![(2, 10)]);
+    // Once attacker 10 has 2 blockers (with a 3rd blocker free), normal pairs reopen.
+    let allowed3 = [(1, 10), (2, 10), (3, 10), (3, 20)];
+    assert_eq!(filter_block_pairs(&allowed3, &[(1, 10), (2, 10)], &limits), vec![(3, 10), (3, 20)]);
+}

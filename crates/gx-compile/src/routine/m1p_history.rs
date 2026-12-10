@@ -41,6 +41,7 @@ pub(crate) fn id(h: History) -> Result<u16, Refusal> {
         History::CreatureLeftBattlefield => Ok(tally::CREATURE_LEFT_BATTLEFIELD),
         History::CreatureDiedControlled => Ok(tally::CREATURE_DIED_CONTROLLED),
         History::CreatureEntered => Ok(tally::CREATURE_ENTERED),
+        History::FreerunningDamage => Ok(tally::FREERUNNING_DAMAGE),
         History::Attacked => super::raid::not_built(),
     }
 }

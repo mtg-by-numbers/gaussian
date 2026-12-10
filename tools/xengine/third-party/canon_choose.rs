@@ -19,7 +19,7 @@ impl Canon {
         let at = at(game);
         // A pick that must take every candidate has one outcome: no decision (grain rule 3, as gaussian elides
         // it: "each player sacrifices N" with N on the battlefield, a cost that taps the only two).
-        if !matches!(request.kind, RequestKind::DiscardToHandSize { .. })
+        if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
             && let Some(all) = forced_pick(game, request)
         {
             return Some(Answer::Cards(all));
@@ -41,6 +41,14 @@ impl Canon {
                 RequestKind::DiscardToHandSize { count, hand } => {
                     let room = chosen.len() < *count as usize;
                     (hand.clone(), hand.iter().map(|c| room && !chosen.contains(c)).collect(), !room)
+                }
+                RequestKind::TapForPower { cards, powers, minimum, .. } => {
+                    let total: i32 = chosen
+                        .iter()
+                        .filter_map(|c| cards.iter().position(|x| x == c).map(|i| i32::from(powers[i])))
+                        .sum();
+                    let complete = total >= i32::from(*minimum);
+                    (cards.clone(), cards.iter().map(|c| !chosen.contains(c)).collect(), complete)
                 }
                 _ => {
                     let (cards, v) = selection_verdict(game, request, &chosen)?;

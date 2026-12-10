@@ -463,6 +463,44 @@ func TestChooseGiftPromiseIsDeclineAndOneTargetPerOpponent(t *testing.T) {
 	}
 	// The hand-built ask is not pending in the engine, so the answer's own
 	// refusal ends the game here; the pose is what this test reads.
+	c2, _ := newTestCanonGame(3)
+	c2.ctxAct, c2.ctxSrc = xcanon.ActCast, state.ObjID(1)
+	if !c2.isCastChoose(d) {
+		t.Fatalf("gift_decline/gift_promise must keep the active cast purpose")
+	}
+	fab := &decision.Decision{
+		Player: 0, Kind: decision.KModes, ResumeKind: "modes",
+		ResumeModes: []string{"__kwFabricate0Counter", "__kwFabricate0Token"},
+	}
+	if _, ok := c2.triggerPlacementSource(fab); ok {
+		t.Fatalf("Fabricate resolution modes must not take ORDER trigger-placement purpose")
+	}
+}
+
+// TestGrantedAbilityOrdinalFollowsPrinted checks that a granted activated ability
+// on a permanent with printed non-mana activated abilities takes an ordinal after
+// the printed ones instead of colliding at 0.
+func TestGrantedAbilityOrdinalFollowsPrinted(t *testing.T) {
+	c, _ := newTestCanonGame(2)
+	reg := parseStandinRegistry(t, "Name:Printed Ability Creature\nManaCost:1 R\nTypes:Creature\nPT:2/1\nA:AB$ DealDamage | Cost$ T | ValidTgts$ Opponent | NumDmg$ 1\nOracle:x\n")
+	card, ok := reg.Lookup("Printed Ability Creature")
+	if !ok {
+		t.Fatal("missing standin card")
+	}
+	obj := c.e.G.AddObject(card, 0)
+	d := &decision.Decision{
+		Kind: decision.KPriority,
+		Options: []decision.Option{
+			{Index: 0, Kind: "ability", Obj: obj.ID, Ability: 0},
+			{Index: 1, Kind: "ability", Obj: obj.ID, SVar: "GrantedTap", GrantSource: state.ObjID(99)},
+		},
+	}
+	if x, ok := c.abilityOrdinal(d, 0, &d.Options[0]); !ok || x != 0 {
+		t.Fatalf("printed ability ordinal = (%d, %v), want (0, true)", x, ok)
+	}
+	if x, ok := c.abilityOrdinal(d, 1, &d.Options[1]); !ok || x != 1 {
+		t.Fatalf("granted ability ordinal = (%d, %v), want (1, true)", x, ok)
+	}
 }
 
 // TestTargetWithDivideTotalIsEncodable checks that a KTarget carrying
@@ -710,5 +748,70 @@ func TestCompositionCountIsExactPastGorgesDefaultCap(t *testing.T) {
 	}
 	if got := compositionCount(7, 5); got != 330 {
 		t.Fatalf("compositionCount(7, 5) = %d, want 330", got)
+	}
+}
+
+// KChoose kinds for riot/unleash (MODE 0/1), explore (YES/NO graveyard/top),
+// exilecost/exile_cost/returncost/proliferate (PICK), and echo/cumulative
+// upkeep (UNLESS PAY/DECLINE when payable; elided when only *_sac exists).
+func TestChooseAddedKindsEncodeCanonically(t *testing.T) {
+	check := func(name string, d *decision.Decision, want ...uint8) {
+		t.Helper()
+		c, buf := newTestCanonGame(1)
+		c.pol[0] = highestPolicy{}
+		c.handle(d)
+		acts := posedActs(t, c, buf)
+		if len(acts) != len(want) {
+			t.Fatalf("%s acts = %v, want %v", name, acts, want)
+		}
+		for i := range want {
+			if acts[i] != want[i] {
+				t.Fatalf("%s acts = %v, want %v", name, acts, want)
+			}
+		}
+	}
+	for _, k := range []string{"riot", "unleash"} {
+		check(k, &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, Options: []decision.Option{
+			{Index: 0, Kind: k, Obj: 1}, {Index: 1, Kind: k, Obj: 1},
+		}}, xcanon.ActMode, xcanon.ActMode)
+	}
+	check("explore", &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, ResumeKind: "explore", Options: []decision.Option{
+		{Index: 0, Kind: "graveyard", Obj: 1}, {Index: 1, Kind: "top", Obj: 1},
+	}}, xcanon.ActYes, xcanon.ActNo)
+	for _, k := range []string{"exilecost", "exile_cost", "returncost"} {
+		check(k, &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, Options: []decision.Option{
+			{Index: 0, Kind: k, Obj: 1}, {Index: 1, Kind: k, Obj: 2},
+		}}, xcanon.ActPick, xcanon.ActPick)
+	}
+	check("proliferate", &decision.Decision{Player: 0, Kind: decision.KChoose, Min: 0, Max: 2, ResumeKind: "proliferate", Options: []decision.Option{
+		{Index: 0, Kind: "proliferate", Obj: 1}, {Index: 1, Kind: "proliferate", Obj: 0, Player: 1},
+	}}, xcanon.ActPick, xcanon.ActPick, xcanon.ActDone)
+	for _, p := range [][3]string{{"echo_pay", "echo_sac", "echo_pay_manual"}, {"cumulative_pay", "cumulative_sac", "cumulative_pay_manual"}} {
+		c, buf := newTestCanonGame(1)
+		c.pol[0] = highestPolicy{}
+		c.handle(&decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, Options: []decision.Option{
+			{Index: 0, Kind: p[0], Obj: 1, Label: "Pay 2"}, {Index: 1, Kind: p[1], Obj: 1}, {Index: 2, Kind: p[2], Obj: 1},
+		}})
+		_ = c.sink.w.Flush()
+		decs := parseCanonDecisionsWithOpts(t, buf.String())
+		if len(decs) != 1 || decs[0].kind != xcanon.KindUnless || len(decs[0].opts) != 2 ||
+			xcanon.Unpack(decs[0].opts[0]).Act != xcanon.ActPay || xcanon.Unpack(decs[0].opts[1]).Act != xcanon.ActDecline {
+			t.Fatalf("%s decs = %+v, want 1 UNLESS [PAY DECLINE]", p[0], decs)
+		}
+		c, buf = newTestCanonGame(1)
+		c.handle(&decision.Decision{Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, Options: []decision.Option{{Index: 0, Kind: p[1], Obj: 1}}})
+		_ = c.sink.w.Flush()
+		if n := len(parseCanonDecisionsWithOpts(t, buf.String())); n != 0 {
+			t.Fatalf("lone %s posed %d decisions, want 0", p[1], n)
+		}
+	}
+	// exilecost / returncost keep active CAST/ACTIVATE purpose (grain rule 10).
+	for _, k := range []string{"exilecost", "returncost"} {
+		c, _ := newTestCanonGame(1)
+		c.ctxAct, c.ctxSrc = xcanon.ActActivate, state.ObjID(1)
+		d := &decision.Decision{Player: 0, Kind: decision.KChoose, Source: state.ObjID(1), Options: []decision.Option{{Index: 0, Kind: k, Obj: 2}}}
+		if got := c.purpose(d); got == 0 {
+			t.Fatalf("%s purpose = 0, want non-zero ACTIVATE purpose", k)
+		}
 	}
 }

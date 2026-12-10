@@ -32,6 +32,13 @@ group! {
     /// "a creature entered under your control this turn" never holds
     /// (CR 603.6a).
     CreatureEnteredUntallied,
+    /// Combat damage dealt to a player by an Assassin or a commander is not
+    /// tallied, so Freerunning's alternative cost is never offered
+    /// (CR 702.173a).
+    FreerunningDamageUntallied,
+    /// Freerunning's combat-damage tally ignores a non-Assassin commander
+    /// dealing combat damage to a player (CR 702.173a, 903.3).
+    FreerunningIgnoresCommander,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -46,6 +53,8 @@ pub const POINTS: &[(M, &str)] = &[
         "creature-died-controlled-untallied",
     ),
     (M::CreatureEnteredUntallied, "creature-entered-untallied"),
+    (M::FreerunningDamageUntallied, "freerunning-damage-untallied"),
+    (M::FreerunningIgnoresCommander, "freerunning-ignores-commander"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -88,6 +97,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["an-end-step-trigger-reads-a-creature-that-entered-under-your-control"],
     ),
+    (
+        M::FreerunningDamageUntallied,
+        &["702.173", "702.173a"],
+        &[
+            "a-real-freerunning-spell-is-offered-only-after-assassin-combat-damage",
+            "a-real-freerunning-spell-is-enabled-by-commander-combat-damage",
+        ],
+    ),
+    (
+        M::FreerunningIgnoresCommander,
+        &["702.173a"],
+        &["a-real-freerunning-spell-is-enabled-by-commander-combat-damage"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -99,4 +121,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlockedGroupUnnamed, "gx-core::trigger"),
     (M::CreatureDiedControlledUntallied, "gx-core::act::tally"),
     (M::CreatureEnteredUntallied, "gx-core::act::tally"),
+    (M::FreerunningDamageUntallied, "gx-core::act::tally"),
+    (M::FreerunningIgnoresCommander, "gx-core::act::tally"),
 ];

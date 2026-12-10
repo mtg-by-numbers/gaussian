@@ -117,6 +117,9 @@ group! {
     /// Ninjutsu puts its creature onto the battlefield without entering
     /// attacking (wrong, CR 702.49a).
     NinjutsuNotAttacking,
+    /// Freerunning drops its combat-damage condition, offering the alternative
+    /// cost unconditionally (wrong, CR 702.173a).
+    FreerunningConditionDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -309,6 +312,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.49", "702.49a"],
         &["a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked"],
     ),
+    (
+        M::FreerunningConditionDropped,
+        &["702.173", "702.173a"],
+        &[
+            "a-real-freerunning-spell-is-offered-only-after-assassin-combat-damage",
+            "a-real-freerunning-spell-is-enabled-by-commander-combat-damage",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -347,9 +358,16 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GraftNotOptional, "gx-front::lower::mech::kw3::graft"),
     (M::GraftNoInterveningIf, "gx-front::lower::mech::kw3::graft"),
     (M::WarpRiderDropped, "gx-front::lower::mech::kw2::dash"),
-    (M::SpectacleUnconditional, "gx-front::lower::mech::kw2::spectacle"),
+    (
+        M::SpectacleUnconditional,
+        "gx-front::lower::mech::kw2::spectacle",
+    ),
     (M::NinjutsuEntersUntapped, "gx-compile::routine::m1p_combat"),
     (M::NinjutsuNotAttacking, "gx-compile::routine::m1p_combat"),
+    (
+        M::FreerunningConditionDropped,
+        "gx-front::lower::mech::kw2::freerunning",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -393,5 +411,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::SpectacleUnconditional => "spectacle-unconditional",
         M::NinjutsuEntersUntapped => "ninjutsu-enters-untapped",
         M::NinjutsuNotAttacking => "ninjutsu-not-attacking",
+        M::FreerunningConditionDropped => "freerunning-condition-dropped",
     }
 }

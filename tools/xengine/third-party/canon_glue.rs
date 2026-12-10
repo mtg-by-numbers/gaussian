@@ -687,10 +687,22 @@ impl Canon {
     /// minimum: once that many are picked, the records gain a `DONE` that declines the rest, so a legal
     /// "fewer than the maximum" is encodable (the contract's decline record, `parity/golden/policy.tsv`).
     /// `None` when a candidate has no record (F4): the `X` line is written and the caller answers natively.
-    fn pick_targets(&mut self, game: &Game, me: PlayerId, purpose: u64, mut left: Vec<Target>, least: usize, n: usize, at: &At) -> Option<Vec<Target>> {
+    fn pick_targets(&mut self, game: &Game, me: PlayerId, purpose: u64, mut left: Vec<Target>, least: usize, n: usize, as_pick: bool, at: &At) -> Option<Vec<Target>> {
         let mut chosen = Vec::new();
         for _ in 0..n.min(left.len()) {
-            let Some(mut recs) = left.iter().map(|t| self.target_rec(game, t)).collect::<Option<Vec<OptRec>>>() else {
+            let Some(mut recs) = left
+                .iter()
+                .map(|t| {
+                    self.target_rec(game, t).map(|r| {
+                        if as_pick {
+                            OptRec { kind: act::PICK, source: r.target, owner: r.owner, ..OptRec::default() }
+                        } else {
+                            r
+                        }
+                    })
+                })
+                .collect::<Option<Vec<OptRec>>>()
+            else {
                 self.sess.exception(ExceptionClass::Unencodable, "target with no ref");
                 return None;
             };
@@ -715,7 +727,7 @@ impl Canon {
             let n = o.targets_required as usize;
             let least = if o.targets_optional { 0 } else { n };
             let left: Vec<Target> = o.target_candidates.iter().copied().collect();
-            a.targets = match self.pick_targets(game, me, purpose, left, least, n, at) {
+            a.targets = match self.pick_targets(game, me, purpose, left, least, n, false, at) {
                 Some(t) => t.into_iter().collect(),
                 None => first_filled(o).targets,
             };
@@ -1071,17 +1083,13 @@ impl Canon {
         let mut chosen: Vec<(ObjectId, ObjectId)> = Vec::new();
         loop {
             let on = |a: ObjectId, chosen: &[(ObjectId, ObjectId)]| chosen.iter().filter(|c| c.1 == a).count() as u32;
-            let mut pairs = Vec::new();
-            let mut recs = Vec::new();
-            for &(b, a) in allowed {
-                if chosen.iter().any(|c| c.0 == b) || on(a, &chosen) >= limit(a).1 {
-                    continue;
-                }
+            let pairs = filter_block_pairs(allowed, &chosen, &requirements.limits);
+            let mut recs = Vec::with_capacity(pairs.len() + 1);
+            for &(b, a) in &pairs {
                 let blocker = self.r(Some(b));
                 let attacker = self.r(Some(a));
                 let owner = owner_of(game, b);
                 recs.push(OptRec { kind: act::BLOCK, source: blocker, target: attacker, owner, ..OptRec::default() });
-                pairs.push((b, a));
             }
             let closes = chosen.iter().all(|c| on(c.1, &chosen) >= limit(c.1).0);
             if closes {
@@ -1184,6 +1192,10 @@ impl Canon {
                 self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
             }
             RequestKind::DiscardToHandSize { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request)),
+            RequestKind::TapForPower { source, .. } => {
+                let purpose = self.asked_purpose(game, p, *source);
+                self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
+            }
             RequestKind::DistributeCards { cards, destinations, source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
                 self.native_unless(game, p, request, st, |c| {
@@ -1205,12 +1217,37 @@ impl Canon {
                 Answer::Modes(vec![NO_EXTRA_MODE])
             }
             RequestKind::ChooseModes { eligible, count, source, .. } => {
-                // A trigger's modes are chosen as it is put on the stack (grain rule 10: `ORDER` with its source).
+                // A modal trigger's modes (CR 700.2, bulleted list) are chosen as it is put on the stack
+                // (grain rule 10: `ORDER` with its source); a non-modal "or" choice happens on resolution (0).
                 self.follow(game);
-                let purpose = if !self.is_paying(game, p, *source) {
+                let card = game.cards.get(game.state.obj(*source).card);
+                let is_modal = card.modal.is_some() || card.text.contains('\u{2022}');
+                let paying = self.is_paying(game, p, *source);
+                // Non-modal two-way "unless" resolution asks (CR 118.12: "discard two cards unless you discard...",
+                // "loses 3 life unless they sacrifice...") are posed by gaussian as `UNLESS` (`PAY` / `DECLINE`).
+                if !paying
+                    && !is_modal
+                    && *count == 1
+                    && eligible.len() == 2
+                    && card.text.to_ascii_lowercase().contains("unless")
+                {
+                    let recs = [OptRec::new(act::PAY), OptRec::new(act::DECLINE)];
+                    let pick = self.sess.decide(me.0, kind::UNLESS, 0, &recs, &at(game));
+                    return match pick {
+                        Some(0) => Answer::Modes(vec![eligible[0]]),
+                        Some(_) => Answer::Modes(vec![eligible[1]]),
+                        None => {
+                            self.sess.native += 1;
+                            crate::decide(game, p, request, st)
+                        }
+                    };
+                }
+                let purpose = if paying {
+                    self.paying_purpose(game, p)
+                } else if is_modal {
                     purpose_of(act::ORDER, self.r(Some(*source)), owner_of(game, *source))
                 } else {
-                    self.paying_purpose(game, p)
+                    0
                 };
                 let eligible: Vec<u32> = eligible.iter().map(|&m| m as u32).collect();
                 self.native_unless(game, p, request, st, |c| c.modes(game, me, purpose, &eligible, *count as usize))
@@ -1317,15 +1354,25 @@ impl Canon {
                 let least = if *optional { 0 } else { (*least as usize).min(n) };
                 let left: Vec<Target> = candidates.iter().copied().collect();
                 // Grain rule 10: an ability's targets asked outside its source's own cast or activation are a
-                // triggered ability's, put on the stack: `ORDER` with the trigger's source.
+                // triggered ability's, put on the stack: `ORDER` with the trigger's source. Proliferate
+                // (CR 701.27a) is a non-targeting resolution choice (`PICK` / `DONE`, purpose 0) that this
+                // engine asks through `ChooseTarget`.
                 // The source may be a card that has just changed zones (an enters trigger): follow first.
                 self.follow(game);
-                let purpose = if matches!(why, Purpose::Targets) && !self.is_paying(game, p, *source) {
+                let paying = self.is_paying(game, p, *source);
+                let proliferate = !paying
+                    && *optional
+                    && least == 0
+                    && matches!(why, Purpose::Targets)
+                    && game.cards.get(game.state.obj(*source).card).text.to_ascii_lowercase().contains("proliferate");
+                let purpose = if proliferate {
+                    0
+                } else if matches!(why, Purpose::Targets) && !paying {
                     purpose_of(act::ORDER, self.r(Some(*source)), owner_of(game, *source))
                 } else {
                     self.paying_purpose(game, p)
                 };
-                match self.pick_targets(game, me, purpose, left, least, n, &at(game)) {
+                match self.pick_targets(game, me, purpose, left, least, n, proliferate, &at(game)) {
                     Some(t) => Answer::Targets(t.into_iter().collect()),
                     None => {
                         self.sess.native += 1;
