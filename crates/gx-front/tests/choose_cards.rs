@@ -160,6 +160,14 @@ fn up_to_and_onto_the_battlefield_lower() {
         mv(0, TOP),
     ]));
     assert_eq!(got.to, Some(Destination::LibraryTop));
+    // CR 608.2d, 400.3: "put a card from your hand on top of your library"
+    // (`AsManyAsCan(1)` to a non-battlefield destination) also lowers to `ChooseCards`.
+    let got = one(body(&[
+        choose(YOU, &cards(YOU, "Hand", ANY), &count("AsManyAsCan", 1), 0),
+        mv(0, TOP),
+    ]));
+    assert_eq!((got.n, got.upto), (1, false));
+    assert_eq!(got.to, Some(Destination::LibraryTop));
 }
 
 /// Every shape it does not take keeps its refusal: another player's cards, a

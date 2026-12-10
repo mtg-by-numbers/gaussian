@@ -315,6 +315,7 @@ fn only_testable(f: &Filter) -> Result<(), Refusal> {
             | Filter::Subtype(_)
             | Filter::Colour(_)
             | Filter::Supertype(_)
+            | Filter::Keyword(_)
             | Filter::Compare(Prop::Power, Cmp::Ge, Num::Fixed(_)) => true,
             // "Nonbasic" is a negated supertype (CR 205.4, 109.2).
             Filter::Not(inner) => {

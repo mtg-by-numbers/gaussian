@@ -67,3 +67,42 @@ fn the_family_registers_the_untap_step_kinds() {
         assert!(families::lowered(k), "{k}");
     }
 }
+
+/// CR 502.3, 611.2a: "this doesn't untap during your next untap step"
+/// (`DuringNextUntapStep(AbilityController)` on `One(Source)`) lowers to
+/// `Effect::SkipNextUntap(One(Source))`; another subject or player refuses.
+#[test]
+fn source_skip_during_your_next_untap_step_lowers() {
+    use gx_front::ir::effect::Effect;
+    use gx_front::ir::filter::{ObjRef, ObjSet};
+    use gx_front::lower::ability;
+
+    let make = |affected: &str, dur_player: &str, rule_player: &str| {
+        let s = format!(
+            r#"{{"kind":"CreateContinuousEffect","args":{{"affected":{affected},"changes":[{{"kind":"Rule","args":{{"UntapStep":{{"behavior":"Skip","players":{{"kind":"One","args":{rule_player}}}}}}}}}],"duration":{{"DuringNextUntapStep":{dur_player}}},"evaluation":"LiveObjects","source":{{"kind":"Source"}}}}}}"#
+        );
+        let v = json::parse(s.as_bytes()).expect("valid json");
+        ability::effects(&v)
+    };
+    let you = r#"{"kind":"AbilityController"}"#;
+    let src = r#"{"Objects":{"kind":"One","args":{"kind":"Source"}}}"#;
+    let tgt = r#"{"Objects":{"kind":"One","args":{"kind":"Target","args":{"slot":0,"index":0}}}}"#;
+    let active = r#"{"kind":"ActivePlayer"}"#;
+
+    assert_eq!(
+        make(src, you, you),
+        Ok(vec![Effect::SkipNextUntap(ObjSet::One(ObjRef::Source))])
+    );
+    assert_eq!(
+        make(tgt, you, you),
+        Err("Duration::DuringNextUntapStep".into())
+    );
+    assert_eq!(
+        make(src, active, you),
+        Err("Duration::DuringNextUntapStep".into())
+    );
+    assert_eq!(
+        make(src, you, active),
+        Err("shape:untap next changes".into())
+    );
+}

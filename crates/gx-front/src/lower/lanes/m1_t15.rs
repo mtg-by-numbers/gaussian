@@ -250,7 +250,9 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             to,
         });
     }
-    if players_cards(objects) && !(you && one && players_hand(objects)) {
+    if players_cards(objects)
+        && !(you && one && players_hand(objects) && dest.get("Battlefield").is_some())
+    {
         let to = match plain_arrival(dest) {
             Some(tapped) if you => To::Battlefield { tapped },
             Some(_) => return None,

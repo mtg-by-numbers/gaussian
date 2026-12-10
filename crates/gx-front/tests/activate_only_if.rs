@@ -364,3 +364,19 @@ fn an_unkept_tally_or_count_refuses() {
         assert_eq!(lower(&c).err().as_deref(), Some(why), "{c}");
     }
 }
+
+/// CR 602.5b, 702: a keyword leaf ("activate only if you control a creature
+/// with flying") lowers into `ActCond::Controls`.
+#[test]
+fn a_keyword_count_lowers() {
+    use gx_front::ir::keyword::Keyword;
+    let f = r#"{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"HasKeyword","args":{"kind":"Flying"}}]}"#;
+    let want = ActCond::Controls {
+        n: 1,
+        filter: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Keyword(Keyword::Flying),
+        ]),
+    };
+    assert_eq!(limits(&controls_where(f)).cond, Some(want));
+}
