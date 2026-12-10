@@ -25,7 +25,11 @@ fn a_read_holds_every_zone_and_seat() {
     assert!(!r.seats[1].left);
     assert_eq!((r.turn, r.active, r.step), (3, 0, "main1"));
     assert_eq!(r.decision, Some((0, "priority")));
-    assert_eq!((r.pending_triggers, r.shuffles), (0, 0));
+    assert_eq!(r.pending_triggers, 0);
+    assert_eq!(
+        (r.seats[0].library_shuffles, r.seats[1].library_shuffles),
+        (0, 0)
+    );
     let zone = |z: Zone, s: Option<u8>| {
         r.zones
             .iter()

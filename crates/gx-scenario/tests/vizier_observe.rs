@@ -10,6 +10,12 @@ use gx_scenario::vizier::answer;
 const JAB: &str = "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d";
 /// A vanilla 2/2 green creature (the 608 scenario's).
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+/// An equipment that creates a 1/1 token on entry (the 701 scenario's).
+const RIG: &str = "28b22709-3e69-4eb7-8a3d-b75b6e65f30e";
+/// A sorcery that searches its controller's library and shuffles (the 701.23d scenario's).
+const TUTOR: &str = "14589b6b-1814-46f9-a364-83cc15dacac2";
+/// An instant that shuffles creature cards from target player's graveyard into their library (the 701.24d scenario's).
+const SHUFFLE_TARGET: &str = "3a225d39-c1f8-4ab0-98ec-dad63bf268db";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -173,4 +179,130 @@ fn mana_pool_observation_emits_remaining_unrestricted_units() {
         "unexpected 4th mana cell:\n{out}"
     );
     assert!(!out.contains("B.mana[0]"), "B pool is empty:\n{out}");
+}
+
+#[test]
+fn library_identity_epoch_tracks_per_seat_shuffles() {
+    if !have_release() {
+        return;
+    }
+    // Searching an empty library still shuffles that seat's library once (CR 701.24a, 701.24e),
+    // while shuffling target opponent's library bumps only the opponent's epoch.
+    let (code, out) = run(
+        "mana A = { black: 2, green: 2, colorless: 6 };",
+        &format!(
+            "A cast oracle \"{TUTOR}\" as $t;\n\
+             A cast oracle \"{SHUFFLE_TARGET}\" as $s1 targeting B;\n\
+             A cast oracle \"{SHUFFLE_TARGET}\" as $s2 targeting B;\n\
+             checkpoint;\n\
+             assert_replay;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "A.library.identity_epoch = 1",
+            "B.library.identity_epoch = 2",
+            "battlefield.identity_epoch = 0",
+            "stack.identity_epoch = 0",
+        ],
+    );
+}
+
+#[test]
+fn match_end_reason_reports_concession_life_total_and_empty_library() {
+    // Concession (CR 104.3a): needs no card data.
+    let (code, out) = run(
+        "player A { life = 21; }\nplayer B { life = 19; }",
+        "B concede;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "result.ended = true",
+            "result.reason = concession",
+            "result.A = win",
+            "result.B = loss",
+            "A.participation = playing",
+            "B.participation = conceded",
+        ],
+    );
+
+    // Empty-library draw loss (CR 704.5b): turn 2 upkeep -> draw step with empty library.
+    let (code, out) = run(
+        "turn { number = 2; active = A; phase = beginning; step = upkeep; upcoming = [B, A]; }\n\
+         priority { holder = A; started_with = A; passed = []; }",
+        "A pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "result.ended = true",
+            "result.reason = empty_library",
+            "result.A = loss",
+            "result.B = win",
+            "A.participation = lost",
+            "B.participation = playing",
+        ],
+    );
+
+    if !have_release() {
+        return;
+    }
+    // Life-total loss (CR 704.5a): lethal burn drops B to 0 life.
+    let (code, out) = run(
+        "player B { life = 2; }\nmana A = { red: 1 };",
+        &format!("A cast oracle \"{JAB}\" as $j targeting B;"),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "result.ended = true",
+            "result.reason = life_total",
+            "result.A = win",
+            "result.B = loss",
+            "B.life = 0",
+            "B.participation = lost",
+        ],
+    );
+}
+
+#[test]
+fn created_tokens_are_numbered_in_object_arena_order() {
+    if !have_release() {
+        return;
+    }
+    // Two token-creating permanents enter under A then B (on B's main phase);
+    // the first token occupies the lower arena slot and must be $created_token_1.
+    let (code, out) = run(
+        &format!(
+            "turn {{ number = 1; active = A; phase = postcombat_main; step = none; upcoming = [B, A]; }}\n\
+             priority {{ holder = A; started_with = A; passed = []; }}\n\
+             card oracle \"{BEAR}\" as $b_lib {{ owner = B; zone = B.library; }}"
+        ),
+        &format!(
+            "A cast oracle \"{RIG}\" as $r1;\n\
+             A pass priority;\n\
+             B pass priority;\n\
+             A pass priority;\n\
+             B pass priority;\n\
+             B pass priority;\n\
+             A pass priority;\n\
+             B pass priority;\n\
+             A pass priority;\n\
+             B cast oracle \"{RIG}\" as $r2;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$created_token_1.controller = A",
+            "$created_token_2.controller = B",
+        ],
+    );
 }

@@ -88,7 +88,8 @@ fn fallback_core_engine_shuffles_and_flips_deterministically() {
         "same fallback seed must yield identical store state"
     );
     let r = e1.read().expect("game").expect("read");
-    assert_eq!(r.shuffles, 1);
+    assert_eq!(r.seats[0].library_shuffles, 1);
+    assert_eq!(r.seats[1].library_shuffles, 0);
     assert!(r.seats[0].life == 22 || r.seats[0].life == 18);
 }
 

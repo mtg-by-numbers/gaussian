@@ -261,23 +261,36 @@ fn singleton_self_discard_completes_landcycling() {
          card oracle \"{LANDCYCLER}\" as $c {{ owner = A; zone = A.hand; }}\n\
          card oracle \"{BLACK_LAND}\" as $land {{ owner = A; zone = A.library; }}"
     );
-    // Picking the land completes the search and reaches the shuffle (not refused as illegal).
-    let (code, out) = run_once(
+    // Picking the land completes the search, puts it in hand and shuffles the library.
+    let (code, out) = run(
         &state,
         "A activate $c ability printed 2;\nA choose for $c choice 0 = $land;",
     );
-    assert_eq!(code, Code::Unsupported, "{out}");
-    assert!(out.contains("fact:identity_epoch"), "{out}");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$c.zone = A.graveyard",
+            "$land.zone = A.hand",
+            "A.library.identity_epoch = 1",
+            "B.library.identity_epoch = 0",
+        ],
+    );
 
-    // Declining the library search with `[]` reaches the search's DONE (never
-    // refused as an illegal empty list at the discard cost stage).
-    let (_, out) = run_once(
+    // Declining the library search with `[]` still shuffles the library and
+    // leaves the land in A's library.
+    let (code, out) = run(
         &state,
         "A activate $c ability printed 2;\nA choose for $c choice 0 = [];",
     );
-    assert!(
-        !out.contains("empty choose list is not legal"),
-        "expected discard self-cost to auto-complete before search: {out}"
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$c.zone = A.graveyard",
+            "$land.zone = A.library",
+            "A.library.identity_epoch = 1",
+        ],
     );
 }
 
