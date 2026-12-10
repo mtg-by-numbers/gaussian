@@ -61,6 +61,9 @@ gx_census(
 
 gx_tests(
     lib = ":gx_run",
+    # Files per bundled test binary (tools/build/tests.bzl): this crate's tests are slow, so its
+    # bundles are small enough to stay well under the slow-test limit.
+    bundle_size = 3,
     card_data = ["botkit", "census_replay", "game_record", "outside_bot", "regret_walk", "seat_fair", "train_record"],
     census_data = ["botkit", "census_replay", "game_record", "outside_bot", "regret_walk", "seat_fair", "train_record"],
     oracle = ORACLE,

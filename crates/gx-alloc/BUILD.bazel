@@ -19,7 +19,7 @@ rust_doc_test(
     crate = ":gx_alloc",
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl).
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
 gx_tests(lib = ":gx_alloc")
 
 # The binaries' build: the checking allocator over jemalloc, one explicit arena

@@ -80,9 +80,12 @@ gx_census(
     oracle = ORACLE,
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl).
+# The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_bench",
+    # Its own binary (tools/build/tests.bzl, `solo`): the src/ files it includes name
+    # `crate::` items its own root declares.
+    solo = ["revisit_rate"],
     card_data = [
         "activation_listing",
         "autopay_real_game",
@@ -254,7 +257,7 @@ gx_tests(
 )
 
 # The `xengine` binary's own tests (`cargo test -p gx-bench --bin xengine`). `gx_tests`
-# declares one target per `tests/*.rs` only, so without this the tests behind `examples/xengine.rs`
+# declares targets for `tests/*.rs` only, so without this the tests behind `examples/xengine.rs`
 # ran nowhere in CI (#1923: three of them were red on main, unseen).
 rust_test(
     name = "xengine_example_test",

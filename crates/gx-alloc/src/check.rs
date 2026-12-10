@@ -159,9 +159,23 @@ macro_rules! alloc_scope {
 }
 
 /// Installs [`Checking`] as the binary's global allocator.
+///
+/// `install!()` is the line every integration-test file starts with. Under Bazel several files
+/// link into one bundled binary as modules (`gx_tests`, tools/build/tests.bzl), compiled with
+/// `--cfg gx_bundle`: there each file's `install!()` declares nothing and the bundle's root
+/// installs the allocator once, with `install!(bundle)`. The `allow` sits on a module because
+/// `gx_bundle` is a cfg of the expanding crate, which Cargo's check-cfg does not know.
 #[macro_export]
 macro_rules! install {
     () => {
+        #[allow(unexpected_cfgs)]
+        mod gx_alloc_install {
+            #[cfg(not(gx_bundle))]
+            #[global_allocator]
+            static GX_ALLOC_CHECK: $crate::check::Checking = $crate::check::Checking;
+        }
+    };
+    (bundle) => {
         #[global_allocator]
         static GX_ALLOC_CHECK: $crate::check::Checking = $crate::check::Checking;
     };
