@@ -413,12 +413,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   **Declared limits** (counted in `env.mana_approx`, falling back to the first
   ability in `s.cells`): (1) more than `mana::MULTI` distinct multi-unit
   buckets (or more than `u8::MAX` sources in one bucket), (2) more than
-  `mana::ALTS` distinct keys on a multi-unit source, unless every alternative
-  adds one amount of one type and the keys differ only in type ("two mana of
-  any one colour"): that source is one `ONE_TYPE` alternative whose units are
-  all of one type the source picks among the mask's bits, and `pays_multi`
-  tries each multiset of picks per bucket, at most one source per pip
-  (CR 106.1), and (3) non-constant,
+  `mana::ALTS` distinct `(restriction key, amount)` groups on a multi-unit
+  source after deduplicating identical keys to their largest amount: each group
+  with multiple types at amount `> 1` ("two mana of any one colour") becomes
+  one `ONE_TYPE` alternative whose units are all of one type the source picks
+  among the mask's bits, single-type groups stay fixed keys and single-unit
+  multi-type groups become flexible masks, and `pays_multi` tries each multiset
+  of picks per bucket, at most one source per pip (CR 106.1), and (3) non-constant,
   branched, or multi-`ADD_MANA`-op alternatives that are not a single
   unbranched constant `ADD_MANA` word.
 - **A mana ability with a mana cost converts mana.** A mana ability is one

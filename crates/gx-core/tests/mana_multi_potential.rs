@@ -52,7 +52,8 @@ const BASIC_B: u16 = 6;
 const SAC_GG_OR_RR: u16 = 8;
 /// Five multi-unit alternatives (`ALTS + 1`): `{W}{W}`..`{G}{G}`.
 const FIVE_ALTS: u16 = 9;
-/// Five alternatives past `ALTS` of two amounts: `{W}{W}`..`{R}{R}`, `{G}`.
+/// Five alternatives past `ALTS` with five distinct amounts (`{W}`x2, `{U}`x3,
+/// `{B}`x4, `{R}`x5, `{G}`x1): cannot group into `<= ALTS` slots.
 const FIVE_MIXED: u16 = 12;
 /// Multi-op ability: ab 0 adds `{R}` then `{G}` (two `ADD_MANA` ops), ab 1 `{W}{W}`.
 const TWO_OPS_OR_WW: u16 = 10;
@@ -83,6 +84,13 @@ const TWO: [[u32; 1]; 6] = [
     [word(3, 2)],
     [word(4, 2)],
     [word(5, 2)],
+];
+const MIXED_FIVE: [[u32; 1]; 5] = [
+    [word(0, 2)],
+    [word(1, 3)],
+    [word(2, 4)],
+    [word(3, 5)],
+    [word(4, 1)],
 ];
 const TWO_RG: [u32; 2] = [word(3, 1), word(4, 1)];
 
@@ -225,8 +233,7 @@ impl Book {
             (SAC_GG_OR_RR, 0) => self.mana(r, &TWO[4], &SELF),
             (SAC_GG_OR_RR, 1) => self.mana(r, &TWO[3], &SELF),
             (FIVE_ALTS, 0..5) => self.mana(r, &TWO[usize::from(i)], &[]),
-            (FIVE_MIXED, 0..4) => self.mana(r, &TWO[usize::from(i)], &[]),
-            (FIVE_MIXED, 4) => self.mana(r, &ONE[4], &[]),
+            (FIVE_MIXED, 0..5) => self.mana(r, &MIXED_FIVE[usize::from(i)], &[]),
             (TWO_OPS_OR_WW, 0) => self.mana_two_ops(r, &TWO_RG),
             (TWO_OPS_OR_WW, 1) => self.mana(r, &TWO[0], &[]),
             _ => None,
