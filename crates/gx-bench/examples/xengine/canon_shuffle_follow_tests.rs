@@ -5,6 +5,8 @@
 use gx_bench::transition::n4::St;
 use gx_state::event::{EmitStore, Event, SourceFlag, emit};
 use gx_state::journal::Full;
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, Cause, Pos};
 
 use super::CanonKind;
 use super::arrange_tests::{library, with_session};
@@ -67,4 +69,85 @@ fn a_supplied_order_replaces_the_own_draw_at_the_chance_point() {
         "{r}"
     );
     assert!(!trace.lines().any(|l| l.starts_with("X\t")), "{trace}");
+}
+
+/// CR 701.19a, 701.24a: when a library shuffles and then moves a card onto the
+/// top before `check_chance()` runs (same library length, different slot
+/// order), `follow_shuffle` must not apply a `Tape` shuffle over the moved
+/// slots and overwrite the top card; instead it excludes with `Chance` (`X\t`)
+/// and leaves the moved top card intact.
+#[test]
+fn a_post_shuffle_move_to_top_excludes_instead_of_overwriting_top_card() {
+    with_session(CanonKind::Fixed, 7, |sess, _o| {
+        let seat = 1u8;
+        let lib = library(sess, seat);
+        let n = lib.len();
+        assert!(n > 2);
+        let perm: Vec<String> = (0..n).rev().map(|i| i.to_string()).collect();
+        let line = format!("R\t0\t{}\t{seat}\t{n}\t{}", sess.k, perm.join(","));
+        install(Some(ShuffleScript::parse(&line).expect("script")));
+        sess.out.chance.clear();
+        sess.out.chance.follow = armed(0);
+        let libs = sess.library_slots();
+        sess.out.chance.set_baseline(libs);
+
+        // 1. Shuffle the library using gaussian's own RNG.
+        let ev = Event::shuffle(0, seat, 0, SourceFlag::Rng);
+        emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &ev, &[])
+            .expect("shuffle");
+
+        // 2. Move a non-top library slot to the top (same length, different slot
+        //    order), as a search-shuffle-put-on-top effect does before
+        //    `check_chance()` runs.
+        let moved_slot = lib[n - 1];
+        let inc = EmitStore::regions(sess.g).slots[usize::from(moved_slot)].incarnation;
+        let obj = ObjRef {
+            slot: moved_slot,
+            incarnation: inc,
+        };
+        let mv = Event::zone_move(
+            0,
+            obj.to_u32(),
+            zone::pack_dest(zone::library(usize::from(seat)), Pos::Top),
+            Cause::Effect,
+        );
+        emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &mv, &[])
+            .expect("zone_move to top");
+
+        let post_move_slots = library(sess, seat);
+        assert_eq!(post_move_slots.len(), n, "same library length");
+        assert_eq!(post_move_slots[0], moved_slot, "moved slot is now on top");
+        let cards_before_check: Vec<u16> = {
+            let r = EmitStore::regions(sess.g);
+            post_move_slots
+                .iter()
+                .map(|&s| r.slots[usize::from(s)].card)
+                .collect()
+        };
+
+        // 3. Run `check_chance()`: must reject the stale follow and exclude with
+        //    `Chance`, leaving the post-move library (and its top card) intact.
+        sess.check_chance();
+        install(None);
+
+        let after_slots = library(sess, seat);
+        let cards_after_check: Vec<u16> = {
+            let r = EmitStore::regions(sess.g);
+            after_slots
+                .iter()
+                .map(|&s| r.slots[usize::from(s)].card)
+                .collect()
+        };
+        let trace = &sess.out.trace;
+        assert!(
+            trace
+                .lines()
+                .any(|l| l.starts_with("X\t") && l.contains("\tchance\t")),
+            "expected Chance exclusion line in trace:\n{trace}"
+        );
+        assert_eq!(
+            cards_after_check, cards_before_check,
+            "post-move library cards (including top card) must not be overwritten"
+        );
+    });
 }

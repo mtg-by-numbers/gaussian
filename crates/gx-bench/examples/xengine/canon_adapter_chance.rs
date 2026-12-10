@@ -46,7 +46,9 @@ impl<P: Program> CanonSession<'_, P> {
         else {
             return rec;
         };
-        let fits = libs.get(usize::from(rec.seat)).map(Vec::len) == Some(rec.order.len());
+        let fits = libs.get(usize::from(rec.seat)).is_some_and(|l| {
+            l.len() == rec.order.len() && rec.before.as_deref() == Some(l.as_slice())
+        });
         let c = correction(&rec.order, &s, refs).filter(|_| fits);
         let ev = Event::shuffle(0, rec.seat, 0, SourceFlag::Tape);
         let done = c
