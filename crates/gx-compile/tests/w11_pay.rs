@@ -249,3 +249,91 @@ fn another_players_payment_names_its_payer_register() {
     assert_eq!(ix >> PAYER_SHIFT, u16::from(r));
     assert_ne!(ix & 32, 0, "a must payment");
 }
+
+/// CR 118.3, 118.12, 608.2d: `Effect::May` wrapping a mandatory payment (alone
+/// or followed by its reflexive trigger) compiles directly as an optional
+/// payment (`PAY_COST` without `PAY_MUST` and without `CHOOSE_MAY`) so the
+/// engine tests affordability before posing any yes/no choice.
+#[test]
+fn may_wrapping_must_pay_and_reflexive_emits_optional_pay_without_choose_may() {
+    use gx_compile::routine::pay::{PAY_MUST, PAY_PHASE};
+    use gx_ir::filter::Filter;
+
+    let mut two_w = ManaCost {
+        generic: 2,
+        ..ManaCost::default()
+    };
+    two_w.pips[0] = 1;
+    let mana_pay = must(vec![CostPart::Mana(two_w)]);
+
+    // With a reflexive trigger: PAY_COST (optional, no PAY_MUST), no CHOOSE_MAY,
+    // followed by a guarded REFLEX.
+    let with_reflex = body(vec![Effect::May(vec![
+        mana_pay.clone(),
+        Effect::Reflexive {
+            after: 0,
+            body: Box::new(Body::default()),
+        },
+    ])]);
+    let c = compile(&with_reflex, &Subtypes::default()).expect("compiles");
+    let o = ops(&c);
+    assert!(
+        o.iter().all(|i| i.op != Opcode::ChooseMay),
+        "no unconditional CHOOSE_MAY before payment: {o:?}"
+    );
+    let pays: Vec<&Instr> = o.iter().filter(|i| i.op == Opcode::PayCost).collect();
+    assert_eq!(pays.len(), 2, "{o:?}");
+    let Arg::Imm(ask_ix) = pays[0].args[1] else {
+        panic!("{:?}", pays[0]);
+    };
+    assert_eq!(ask_ix & PAY_MUST, 0, "optional ask without PAY_MUST: {o:?}");
+    assert_eq!(ask_ix, 0);
+    assert_eq!(pays[1].args[1], Arg::Imm(PAY_PHASE));
+    let at = o
+        .iter()
+        .position(|i| i.op == Opcode::Reflex)
+        .expect("REFLEX");
+    assert_eq!(o[at - 2].op, Opcode::JumpIf, "{o:?}");
+    assert_eq!(o[at - 1].op, Opcode::Jump, "{o:?}");
+
+    // Alone: still compiles directly as optional PAY_COST with no CHOOSE_MAY.
+    let alone = body(vec![Effect::May(vec![mana_pay])]);
+    let c_alone = compile(&alone, &Subtypes::default()).expect("compiles");
+    let o_alone = ops(&c_alone);
+    assert!(
+        o_alone.iter().all(|i| i.op != Opcode::ChooseMay),
+        "no CHOOSE_MAY: {o_alone:?}"
+    );
+    let pays_alone: Vec<&Instr> = o_alone.iter().filter(|i| i.op == Opcode::PayCost).collect();
+    assert_eq!(pays_alone.len(), 2, "{o_alone:?}");
+    assert_eq!(pays_alone[0].args[1], Arg::Imm(0));
+    assert_eq!(pays_alone[1].args[1], Arg::Imm(PAY_PHASE));
+
+    // Single-card discard payment followed by a reflexive trigger uses pay_chosen
+    // (one up-to-one pick list, no CHOOSE_MAY) and still guards REFLEX cleanly.
+    let discard_pay = must(vec![CostPart::Discard {
+        count: 1,
+        filter: Filter::Any,
+        random: false,
+    }]);
+    let discard_reflex = body(vec![Effect::May(vec![
+        discard_pay,
+        Effect::Reflexive {
+            after: 0,
+            body: Box::new(Body::default()),
+        },
+    ])]);
+    let c_disc = compile(&discard_reflex, &Subtypes::default()).expect("discard + reflex compiles");
+    let o_disc = ops(&c_disc);
+    assert!(
+        o_disc.iter().all(|i| i.op != Opcode::ChooseMay),
+        "no CHOOSE_MAY: {o_disc:?}"
+    );
+    let at_disc = o_disc
+        .iter()
+        .position(|i| i.op == Opcode::Reflex)
+        .expect("REFLEX");
+    assert_eq!(o_disc[at_disc - 3].op, Opcode::CountSet, "{o_disc:?}");
+    assert_eq!(o_disc[at_disc - 2].op, Opcode::JumpIf, "{o_disc:?}");
+    assert_eq!(o_disc[at_disc - 1].op, Opcode::Jump, "{o_disc:?}");
+}

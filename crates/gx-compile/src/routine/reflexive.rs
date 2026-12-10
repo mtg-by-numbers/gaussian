@@ -293,6 +293,14 @@ pub(super) fn step(
             t.carry = Some(a);
             Ok(())
         }
+        Effect::Pay(_) => {
+            let before = t.chosen_pays.len();
+            super::line(e, c, t)?;
+            if let Some(&(_, k)) = t.chosen_pays.get(before) {
+                t.done = Some(k);
+            }
+            Ok(())
+        }
         Effect::Move(s, d) => moved(s, *d, c, t),
         Effect::Discard(_) => discarded(e, c, t),
         Effect::Draw(..) => drawn(e, c, t),
