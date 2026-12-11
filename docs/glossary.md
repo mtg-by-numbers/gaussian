@@ -384,7 +384,7 @@ flowchart LR
 
 ## Tree search
 
-Terms of the [search primer](blog/13-search-primer.md) and its [follow-on](blog/14-search-lessons-and-direction.md). gaussian's search sim, rollout, leaf and redeal keep their meanings above.
+Terms of the [search primer](blog/13-search-primer.md). gaussian's search sim, rollout, leaf and redeal keep their meanings above.
 
 <details>
 <summary>Full numbers: tree search, 16 rows</summary>
