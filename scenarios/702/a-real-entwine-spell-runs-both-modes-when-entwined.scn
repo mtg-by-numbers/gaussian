@@ -1,0 +1,57 @@
+# Four seats. A real {1}{G} instant with entwine {2}{G} (Oracle id
+# 98c44298-7b6a-4f98-bcb7-1a63a4c29f87, CR 702.42a, 702.42b, 601.2b): choose
+# one — deal 5 damage to target creature with flying, or target creature gets
+# +3/+3 until end of turn. Declining entwine asks for a mode and runs only that
+# mode; paying entwine skips mode selection, chooses both modes' targets, and
+# resolves both modes in printed order.
+scenario a-real-entwine-spell-runs-both-modes-when-entwined
+cites 702.42 702.42a 702.42b
+source cr-rule 702.42a
+seats 4
+format commander
+tag keyword cost modal oracle multiplayer
+def "Canopy Gale" oracle 98c44298-7b6a-4f98-bcb7-1a63a4c29f87
+def "Sky Scout" oracle ee05fc58-1356-4b2f-b9ce-bda8cc716aee
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Canopy Gale" as @gale1
+card p1 hand "Canopy Gale" as @gale2
+card p1 battlefield "Plain Bear" as @ally
+card p2 battlefield "Sky Scout" as @flier
+mana p1 {3}{G}{G}{G}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Cast @gale1 without entwine: choose mode 1 (+3/+3), flier survives.
+[actions]
+p1 cast @gale1 kick 0 mode 1 target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @flier battlefield
+power @ally 5
+toughness @ally 5
+pool p1 5
+
+# Cast @gale2 with entwine {2}{G}: skips mode choice, targets both @flier and @ally.
+[actions]
+p1 cast @gale2 kick 1 target @flier target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @flier graveyard
+power @ally 8
+toughness @ally 8
+pool p1 0
+zone @gale2 graveyard

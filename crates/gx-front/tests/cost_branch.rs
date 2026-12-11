@@ -25,6 +25,8 @@ const CLEAVE_DIFF_IDS: &[&str] = &[
     "8651da8e-9b2c-4530-a521-aea490ad88d4",
 ];
 const CLEAVE_NO_TGT_ID: &str = "d41987b0-2ea0-4cc7-8608-70c486db76eb";
+const ENTWINE_MANA_ID: &str = "98c44298-7b6a-4f98-bcb7-1a63a4c29f87";
+const ENTWINE_SAC_ID: &str = "43cee9b6-9853-4337-869a-45540c9db10f";
 const BF: TargetBase = TargetBase::Object(Zone::Battlefield);
 const TWO_RED: &str = r#"{"parts":[{"Mana":[{"Generic":2},{"Color":"Red"}]}]}"#;
 const ONE_WHITE: &str = r#"{"parts":[{"Mana":[{"Generic":1},{"Color":"White"}]}]}"#;
@@ -243,4 +245,51 @@ fn real_overload_and_cleave_faces_lower() {
     let low = ix.lower_one(CLEAVE_NO_TGT_ID).expect("lower_one").expect("no-target cleave lowers");
     assert!(low.card.abilities.iter().any(|a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::Cleave(_)))));
     assert!(spell_of(&low.card).targets.is_empty());
+}
+
+#[test]
+fn real_entwine_faces_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("cost_branch: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+
+    for oid in [ENTWINE_MANA_ID, ENTWINE_SAC_ID] {
+        let low = ix.lower_one(oid).expect("lower_one").unwrap_or_else(|| panic!("{oid} refused"));
+        assert!(low.card.abilities.iter().any(|a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::Entwine(_)))));
+        assert!(matches!(spell_of(&low.card).effects.as_slice(), [Effect::Modal(_)]));
+    }
+}
+
+#[test]
+fn entwine_refusals() {
+    let opt = |slot: usize| {
+        format!(
+            r#"{{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{}]}},"requires":null,"weight":1}}"#,
+            tgt(slot, false),
+            destroy(slot)
+        )
+    };
+    let modal = |min: usize, max: usize, o1: &str| {
+        format!(
+            r#"{{"args":{{"announcement":{{"modes":{{"budget":null,"count":{{"maximum":{{"args":{max},"kind":"Constant"}},"minimum":{{"args":{min},"kind":"Constant"}}}},"mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},"options":[{},{o1}],"rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}}}},"targets":[]}},"body":{{"instructions":[]}}}},"kind":"Spell"}}"#,
+            opt(0)
+        )
+    };
+    let o1 = opt(0);
+    let ok_branch = branch("Entwine", TWO_RED, &modal(2, 2, &o1), &modal(1, 1, &o1));
+    assert!(lowered("Instant", &ok_branch).is_ok());
+    assert_eq!(
+        lowered("Creature", &ok_branch).unwrap_err(),
+        "shape:entwine branch on a permanent"
+    );
+    let not_all = branch("Entwine", TWO_RED, &modal(1, 1, &o1), &modal(1, 1, &o1));
+    assert_eq!(lowered("Instant", &not_all).unwrap_err(), "shape:entwine modes");
+    let non_modal = branch("Entwine", TWO_RED, &spell(&[], &[]), &spell(&[], &[]));
+    assert_eq!(lowered("Instant", &non_modal).unwrap_err(), "shape:entwine modes");
+    let bad_cost = r#"{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]}"#;
+    let bad = branch("Entwine", bad_cost, &modal(2, 2, &o1), &modal(1, 1, &o1));
+    assert_eq!(lowered("Instant", &bad).unwrap_err(), "shape:entwine cost");
 }

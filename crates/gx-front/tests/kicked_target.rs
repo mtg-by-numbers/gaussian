@@ -250,7 +250,7 @@ fn an_unread_branch_field_refuses() {
 
 #[test]
 fn another_keyword_keeps_todays_refusal() {
-    let a = branch("Entwine", RED, &spell(&[], &[]), &spell(&[], &[]));
+    let a = branch("Awaken", RED, &spell(&[], &[]), &spell(&[], &[]));
     assert_eq!(
         lowered("Instant", &a).unwrap_err(),
         "shape:conditional cast cost"

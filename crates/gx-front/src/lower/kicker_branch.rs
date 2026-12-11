@@ -1,6 +1,6 @@
 //! `gx-front::lower::kicker_branch`: the `CostBranch` spell-branch lowering
-//! family for Kicker (CR 702.33a, 702.33d, 702.33g), Overload (CR 702.96a) and
-//! Cleave (CR 702.148a).
+//! family for Kicker (CR 702.33a, 702.33d, 702.33g), Overload (CR 702.96a),
+//! Cleave (CR 702.148a), and Entwine (CR 702.42a).
 //!
 //! A kicker spell whose kicked part differs is given by the parser as an
 //! `Ability::CostBranch` with keyword `Kicker`, the kicker cost and a `paid`
@@ -41,7 +41,7 @@ use gx_ir::flow::Cond;
 pub const KINDS: &[&str] = &[];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "kicker_branch/3";
+pub const VERSION: &str = "kicker_branch/4";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -71,6 +71,7 @@ pub fn abilities(
         Some("Multikicker") => Some(Err(shape("kicker branch multikicker"))),
         Some("Overload") => Some(lower_alt(x, one_shot, labelled, earlier, true)),
         Some("Cleave") => Some(lower_alt(x, one_shot, labelled, earlier, false)),
+        Some("Entwine") => Some(lower_entwine(x, one_shot, labelled, earlier)),
         _ => None,
     }
 }
@@ -350,4 +351,107 @@ fn targets(paid: &[Target], unpaid: &[Target]) -> Result<Vec<Target>, Refusal> {
         });
     }
     Ok(out)
+}
+
+/// Lowers an `Entwine` `CostBranch` (CR 702.42a) on an instant or sorcery to
+/// [`Casting::Entwine`] and the modal spell of its `unpaid` branch, checking
+/// that `paid` selects all modes with identical options and rules.
+fn lower_entwine(
+    x: &Value,
+    one_shot: bool,
+    labelled: bool,
+    earlier: &[Ability],
+) -> Result<Vec<Ability>, Refusal> {
+    if !only_keys(x, &["keyword", "cost", "paid", "unpaid"]) || labelled {
+        return Err(shape("entwine branch fields"));
+    }
+    if !one_shot {
+        return Err(shape("entwine branch on a permanent"));
+    }
+    if earlier.iter().any(|a| matches!(a, Ability::Spell(_))) {
+        return Err(shape("two spell abilities"));
+    }
+    if earlier.iter().any(has_addl_cost) {
+        return Err(shape("entwine branch with another additional cost"));
+    }
+    let casting = entwine_cost(x)?;
+    let (paid, unpaid) = (field(x, "paid"), field(x, "unpaid"));
+    entwine_branches_ok(paid, unpaid)?;
+    let spell = super::modal::spell(args(unpaid)).ok_or_else(|| shape("entwine modes"))??;
+    Ok(vec![Ability::Casting(Box::new(casting)), spell])
+}
+
+fn has_addl_cost(a: &Ability) -> bool {
+    matches!(
+        a,
+        Ability::Casting(c)
+            if matches!(
+                **c,
+                Casting::Kicker(_)
+                    | Casting::Multikicker(_)
+                    | Casting::KickerCost(_)
+                    | Casting::Entwine(_)
+                    | Casting::BuybackRider
+            )
+    )
+}
+
+fn entwine_branches_ok(paid: &Value, unpaid: &Value) -> Result<(), Refusal> {
+    for b in [paid, unpaid] {
+        if kind(b) != Some("Spell")
+            || !only_keys(args(b), &["announcement", "body"])
+            || !only_keys(field(args(b), "announcement"), &["modes", "targets"])
+            || !only_keys(field(args(b), "body"), &["instructions"])
+        {
+            return Err(shape("entwine branch fields"));
+        }
+    }
+    let (pa, ua) = (
+        field(args(paid), "announcement"),
+        field(args(unpaid), "announcement"),
+    );
+    let (pm, um) = (field(pa, "modes"), field(ua, "modes"));
+    let keys = ["budget", "count", "mechanism", "options", "rules"];
+    if pm.is_null() || um.is_null() || !only_keys(pm, &keys) || !only_keys(um, &keys) {
+        return Err(shape("entwine modes"));
+    }
+    let n = i64::try_from(field(um, "options").arr().map_or(0, <[Value]>::len)).unwrap_or(0);
+    let cnt = |m: &Value, k: &str| {
+        let c = field(field(m, "count"), k);
+        (kind(c) == Some("Constant"))
+            .then(|| args(c).int())
+            .flatten()
+    };
+    let same = field(pm, "options") == field(um, "options")
+        && field(pm, "rules") == field(um, "rules")
+        && field(pm, "mechanism") == field(um, "mechanism")
+        && field(pm, "budget") == field(um, "budget")
+        && field(pa, "targets") == field(ua, "targets")
+        && field(args(paid), "body") == field(args(unpaid), "body");
+    let valid = n >= 2
+        && cnt(pm, "minimum") == Some(n)
+        && cnt(pm, "maximum") == Some(n)
+        && cnt(um, "maximum").is_some_and(|u| u < n)
+        && null(field(um, "rules").get("surcharge"));
+    if !same || !valid {
+        return Err(shape("entwine modes"));
+    }
+    Ok(())
+}
+
+/// Optional additional cost of an Entwine branch (CR 702.42a, 118.8): fixed-pip
+/// mana, a sacrifice of permanents, or both.
+fn entwine_cost(x: &Value) -> Result<Casting, Refusal> {
+    let c = cost(field(x, "cost"))?;
+    let ok = match c.parts.as_slice() {
+        [CostPart::Mana(m)] => m.x == 0 && m.flex.is_empty(),
+        [sac] => sacrifice(sac),
+        [CostPart::Mana(m), sac] => m.x == 0 && m.flex.is_empty() && sacrifice(sac),
+        _ => false,
+    };
+    if ok {
+        Ok(Casting::Entwine(Box::new(c)))
+    } else {
+        Err(shape("entwine cost"))
+    }
 }

@@ -52,6 +52,33 @@ fn pick_ch(cs: &[(u32, CC)], used: &mut [bool], idx: u32, gift: bool) -> Result<
     }
 }
 
+fn all_modes_listed(sp: &[u32], modes: u8) -> bool {
+    if modes < 2 || sp.len() != usize::from(modes) {
+        return false;
+    }
+    let mut seen = 0u32;
+    sp.iter().all(|&m| {
+        m >= 1 && m <= u32::from(modes) && {
+            let b = 1u32 << (m - 1);
+            let ok = seen & b == 0;
+            seen |= b;
+            ok
+        }
+    })
+}
+
+fn check_unused_choices(choices: &[(u32, CC)], used: &[bool], ks: u8) -> Result<(), Refusal> {
+    for (_, &(idx, ref ch)) in choices.iter().enumerate().filter(|(i, _)| !used[*i]) {
+        if idx >= u32::from(ks) {
+            return Err(Refusal::unsupported("action:choosing-choice", "choice"));
+        }
+        if !matches!(ch, CC::Bool(false) | CC::Count(0)) {
+            return Err(Refusal::illegal("kicker cost cannot be paid"));
+        }
+    }
+    Ok(())
+}
+
 impl Driver<'_> {
     fn pick(&mut self, by: usize, a: Arg) -> Result<(), Refusal> {
         self.apply(by, Verb::Choose, vec![a])
@@ -135,7 +162,7 @@ impl Driver<'_> {
             }
             let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
                 self.step_cast(
-                    (*by, *x, &h, info.2, alt, defer_mana),
+                    (*by, *x, &h, info, alt, defer_mana),
                     sp,
                     targets,
                     choices,
@@ -204,14 +231,26 @@ impl Driver<'_> {
         }
     }
 
+    fn entwine_consumed(&mut self, h: &str, sp: &[u32], m0: u8) -> Result<bool, Refusal> {
+        Ok(all_modes_listed(sp, m0) && ok(self.eng.cast_probe(h))?.0 != CP::Mode)
+    }
+
     fn step_cast(
         &mut self,
-        (by, mut xl, h, ks, alt, hold_mana): (usize, Option<u32>, &str, u8, Option<bool>, bool),
+        (by, mut xl, h, info, alt, hold_mana): (
+            usize,
+            Option<u32>,
+            &str,
+            CastInfo,
+            Option<bool>,
+            bool,
+        ),
         sp: &[u32],
         targets: &[Target],
         choices: &[(u32, CC)],
         costs: &[(&'static str, String)],
     ) -> Result<(), Refusal> {
+        let (ks, m0) = (info.2, info.3);
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
         let mut inferred = false;
@@ -233,6 +272,9 @@ impl Driver<'_> {
                     };
                     let v = pick_ch(choices, &mut used, u32::from(i), g)?;
                     self.pick(by, Arg::Int(v))?;
+                    if !g && v == 1 && mi == 0 && self.entwine_consumed(h, sp, m0)? {
+                        mi = sp.len();
+                    }
                 }
                 CP::Mode if sp.is_empty() && !targets.is_empty() && !inferred => {
                     inferred = true;
@@ -269,14 +311,7 @@ impl Driver<'_> {
         if alt.is_some_and(|w| !aok && w != ualt) {
             return Err(Refusal::illegal("cast form illegal"));
         }
-        for (_, &(idx, ref ch)) in choices.iter().enumerate().filter(|(i, _)| !used[*i]) {
-            if idx >= u32::from(ks) {
-                return Err(Refusal::unsupported("action:choosing-choice", "choice"));
-            }
-            if !matches!(ch, CC::Bool(false) | CC::Count(0)) {
-                return Err(Refusal::illegal("kicker cost cannot be paid"));
-            }
-        }
+        check_unused_choices(choices, &used, ks)?;
         if let ([Target::Player(_)], 0) = (targets, ti)
             && self.eng.spell_target_slots(h) == Some(0)
         {

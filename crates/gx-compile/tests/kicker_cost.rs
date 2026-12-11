@@ -123,3 +123,74 @@ fn every_release_sacrifice_kicker_compiles() {
     assert!(found > 0, "no release face lowers a sacrifice kicker");
     assert!(compiled > 0, "no sacrifice kicker face compiles");
 }
+
+fn entwine_card(parts: Vec<CostPart>, modal: bool) -> Card {
+    use gx_ir::effect::Effect;
+    use gx_ir::modal::Modal;
+    let body = if modal {
+        Body {
+            effects: vec![Effect::Modal(Box::new(Modal {
+                modes: vec![(0, vec![]), (0, vec![])],
+            }))],
+            ..Body::default()
+        }
+    } else {
+        Body::default()
+    };
+    Card {
+        types: vec![CardType::Instant],
+        abilities: vec![
+            Ability::Casting(Box::new(Casting::Entwine(Box::new(Cost { parts })))),
+            Ability::Spell(body),
+        ],
+        ..Card::default()
+    }
+}
+
+#[test]
+fn entwine_mana_and_sacrifice_compile_and_refuse_invalid_shapes() {
+    let mana = ManaCost {
+        generic: 2,
+        pips: [0, 0, 0, 0, 1, 0],
+        ..ManaCost::default()
+    };
+    let row = layout::compile(&entwine_card(vec![CostPart::Mana(mana)], true), &Subtypes::default())
+        .expect("mana entwine compiles");
+    let [rec] = row.casting.records.as_slice() else {
+        panic!("expected 1 casting record");
+    };
+    assert!(rec.kicker() && rec.entwine() && !rec.alternative());
+    assert_eq!(rec.pips[4], 1);
+    assert_eq!(rec.pips[gx_prog::spell::GENERIC], 2);
+    assert_eq!(rec.alt.kind, 0);
+    assert_eq!(row.identity & (1 << 4), 1 << 4, "green pip in identity");
+
+    let row = layout::compile(&entwine_card(vec![sacrifice(3)], true), &Subtypes::default())
+        .expect("sacrifice entwine compiles");
+    let [rec] = row.casting.records.as_slice() else {
+        panic!("expected 1 casting record");
+    };
+    assert!(rec.kicker() && rec.entwine());
+    assert_eq!((rec.alt.kind, rec.alt.n), (leg::SACRIFICE, 3));
+    assert_eq!(rec.pips, [0; 8]);
+
+    assert_eq!(
+        layout::compile(&entwine_card(vec![sacrifice(2)], false), &Subtypes::default())
+            .err()
+            .as_deref(),
+        Some("engine:entwine")
+    );
+    assert_eq!(
+        layout::compile(&entwine_card(vec![], true), &Subtypes::default())
+            .err()
+            .as_deref(),
+        Some("engine:entwine cost")
+    );
+    let mut dup = entwine_card(vec![sacrifice(1)], true);
+    dup.abilities
+        .insert(0, Ability::Casting(Box::new(Casting::Kicker(vec![(None, 1)]))));
+    assert_eq!(
+        layout::compile(&dup, &Subtypes::default()).err().as_deref(),
+        Some("engine:entwine")
+    );
+}

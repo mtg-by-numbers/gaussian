@@ -251,6 +251,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 cx.set(at + N_TGT, 1, targets_for(&spell, bits) as u64)?;
                 (stack_word::FLAGS, 0, 1, u32::from(bits))
             }
+            kick::Answer::Entwined(word) => (stack_word::CHOICES, 0, words, word),
             kick::Answer::NotKick => match gift::answer(cx, f, seat, &spell, o, v)? {
                 gift::Answer::NotGift => match announcing(&spell, cx.read(at + PART, 1) as u8) {
                     Some(Announce::Mode) if let Some(pick) = modes::several::of(prog, &spell) => {

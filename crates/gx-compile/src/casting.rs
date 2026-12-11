@@ -276,6 +276,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
         // CR 702.96a, 702.148a, 118.9: overload and cleave alternative mana costs.
         Casting::Overload(m) | Casting::Cleave(m) => only_alternative_mana(m, rows)?,
+        // CR 702.42a, 118.8: entwine optional additional cost on a modal spell.
+        Casting::Entwine(c) => entwine(c, st, rows)?,
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
         // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
@@ -437,7 +439,8 @@ fn rider(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
 /// in [`kick`], so the bit is never shared with a real kicker (CR 702.33d).
 fn buyback(rows: &mut Rows) -> Result<(), Refusal> {
     let kicks = rows.records.iter().filter(|r| r.is_kick()).count();
-    if rows.rider != 0 || kicks != 1 || rows.records.iter().any(prog::Casting::multikicker) {
+    if rows.rider != 0 || kicks != 1 || rows.records.iter().any(|r| r.multikicker() || r.entwine())
+    {
         return Err("engine:buyback".into());
     }
     rows.rider = prog::rider::BUYBACK;
@@ -543,6 +546,10 @@ fn kick(x: &Casting, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusa
     if rows.rider == prog::rider::BUYBACK {
         return Err("engine:buyback".into());
     }
+    // CR 702.42a: entwine holds kick bit 0 alone (`entwine`).
+    if rows.records.iter().any(prog::Casting::entwine) {
+        return Err("engine:entwine".into());
+    }
     Ok(match x {
         Casting::Kicker(m) => {
             // CR 702.33: at most two kicker costs, never beside a multikicker.
@@ -585,4 +592,66 @@ fn kick(x: &Casting, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusa
         }
         _ => return Err("engine:kicker".into()),
     })
+}
+
+/// The record of an entwine optional additional cost `c` (CR 702.42a, 118.8):
+/// a fixed-pip mana cost, a sacrifice of permanents the caster controls, or
+/// both; holds kick bit 0 alone, never beside a kicker, multikicker, buyback,
+/// cost choice, or another entwine, and a sacrifice leg never beside another
+/// non-mana casting leg.
+fn entwine(c: &gx_ir::cost::Cost, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusal> {
+    if rows.records.iter().any(|r| r.is_kick() || r.choice()) || rows.rider == prog::rider::BUYBACK
+    {
+        return Err("engine:entwine".into());
+    }
+    if c.parts.is_empty() {
+        return Err("engine:entwine cost".into());
+    }
+    let mut pips: Pips = [0; 8];
+    let mut has_mana = false;
+    let mut alt = None;
+    for part in &c.parts {
+        match part {
+            CostPart::Mana(m) if !has_mana && m.x == 0 && m.flex.is_empty() => {
+                pips = crate::layout::pips(m);
+                has_mana = true;
+            }
+            CostPart::Sacrifice {
+                set: ObjSet::Zone { .. },
+                count,
+            } if alt.is_none() && *count > 0 => {
+                let l = crate::layout::parts::leg(part, st)?;
+                if l.kind != gx_prog::spell::leg::SACRIFICE {
+                    return Err("engine:entwine cost".into());
+                }
+                alt = Some(l);
+            }
+            _ => return Err("engine:entwine cost".into()),
+        }
+    }
+    if alt.is_some()
+        && rows
+            .records
+            .iter()
+            .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
+    {
+        return Err("engine:entwine".into());
+    }
+    Ok(prog::Casting {
+        flags: flag::KICK | flag::ENTWINE,
+        pips,
+        alt: alt.unwrap_or(prog::Casting::NONE.alt),
+        ..Default::default()
+    })
+}
+
+/// Validates face-level invariants after spell modes are compiled (CR 702.42a:
+/// entwine requires a modal spell with at least two modes and no surcharge).
+pub(crate) fn finish(row: &crate::layout::Row) -> Result<(), Refusal> {
+    if row.casting.records.iter().any(prog::Casting::entwine)
+        && (row.modes < 2 || row.mode_pick.surcharge != [0; 8])
+    {
+        return Err("engine:entwine".into());
+    }
+    Ok(())
 }

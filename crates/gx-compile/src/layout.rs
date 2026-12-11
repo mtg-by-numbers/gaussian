@@ -544,6 +544,7 @@ fn compile_rows(
         row.ops = routine::assemble_text("RET")?;
     }
     routine::m1p::costred::one_target(&row)?;
+    crate::casting::finish(&row)?;
     granted::finish(&mut row, granted)?;
     Ok(row)
 }
