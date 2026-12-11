@@ -1026,7 +1026,7 @@ impl Canon {
         Some(perm.iter().map(|q| q.is_none_or(|q| (0..n).any(|i| m & (1 << i) != 0 && perms[i].2 == q))).collect())
     }
 
-    fn attackers(&mut self, game: &Game, me: PlayerId, eligible: &[ObjectId], players: &[PlayerId], must: &dyn Fn(ObjectId) -> bool, bars: &dyn Fn(ObjectId, PlayerId) -> bool, unpaid: &dyn Fn(&Vec<(ObjectId, Target)>) -> bool, st: &mut GameStats) -> Answer {
+    fn attackers(&mut self, game: &Game, me: PlayerId, eligible: &[ObjectId], players: &[PlayerId], must: &dyn Fn(ObjectId) -> bool, bars: &dyn Fn(ObjectId, PlayerId) -> bool, unpaid: &dyn Fn(&Vec<(ObjectId, Target)>) -> bool, payable: &dyn Fn(&Vec<(ObjectId, Target)>) -> bool, st: &mut GameStats) -> Answer {
         self.follow(game);
         let at = at(game);
         let mut opps: Vec<PlayerId> = players.to_vec();
@@ -1046,6 +1046,12 @@ impl Canon {
                 let mut trial = kept.clone();
                 trial.push((a, Target::Player(q)));
                 if unpaid(&trial) {
+                    continue;
+                }
+                // CR 508.1d, 508.1h: an attack whose cost to attack the declaration so far could not pay is not offered,
+                // as gaussian poses it (`canon_attackers.rs`, `can_afford`): declared, it would be cancelled at payment
+                // and taken back (CR 508.1, 733), and asked again.
+                if !payable(&trial) {
                     continue;
                 }
                 defs.push((seat_ref(q.0), None));
@@ -1168,6 +1174,13 @@ impl Canon {
             }
             RequestKind::PayCosts { announcing: false, remaining, options, .. } => self.pay(game, p, me, remaining, options),
             RequestKind::DeclareAttackers { eligible, players, requirements, costs, .. } => {
+                // What the engine says the declaration's total cost to attack comes to against the mana its player has
+                // (`Game::attack_payment`; it asks a copy, the game does not change). One it can't judge is offered. A
+                // declaration taken back after its cost went unpaid is asked again with no attack offered.
+                let payable = |kept: &Vec<(ObjectId, Target)>| {
+                    costs.is_empty()
+                        || (!requirements.taken_back && game.clone().attack_payment(kept).is_none_or(|(_, paid)| paid != Some(false)))
+                };
                 self.attackers(
                     game,
                     me,
@@ -1176,6 +1189,7 @@ impl Canon {
                     &|a| costs.is_empty() && requirements.required.iter().any(|r| r.attacker == a),
                     &|a, q| requirements.bars(a, Target::Player(q)),
                     &|kept| requirements.unpaid(kept).is_some(),
+                    &payable,
                     st,
                 )
             }

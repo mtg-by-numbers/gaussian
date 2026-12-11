@@ -263,6 +263,53 @@ pub fn elides(n: usize) -> bool {
     n == 1
 }
 
+/// The most declarations of attackers one turn may see taken back (CR 508.1, 733: a cost to attack left unpaid) before the
+/// driver ends the game as excluded. gaussian poses only the attacks it can pay for, so a take-back already parts from it;
+/// left unbounded, each retry re-runs the step with every earlier one and the game's memory grows without end.
+pub const MAX_ATTACK_TAKE_BACKS: u32 = 3;
+
+/// The declarations of attackers taken back this turn (`MAX_ATTACK_TAKE_BACKS`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TakeBacks {
+    turn: u32,
+    n: u32,
+}
+
+impl TakeBacks {
+    /// Notes one declaration of attackers asked on `turn`, `taken_back` when it is asked again after one was taken back;
+    /// true once the turn has seen more than `MAX_ATTACK_TAKE_BACKS`.
+    pub fn over(&mut self, turn: u32, taken_back: bool) -> bool {
+        if turn != self.turn {
+            *self = TakeBacks { turn, n: 0 };
+        }
+        self.n += u32::from(taken_back);
+        self.n > MAX_ATTACK_TAKE_BACKS
+    }
+}
+/// The most decisions one turn may ask before the driver ends the game as excluded. A whole game asks a few hundred to a
+/// few thousand; a turn past this is a policy repeating a free action (a `{0}` ability activated at every priority) while
+/// each answer costs the engine more than the last.
+pub const MAX_TURN_DECISIONS: u32 = 2_000;
+
+/// The decisions asked this turn (`MAX_TURN_DECISIONS`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TurnDecisions {
+    turn: u32,
+    n: u32,
+}
+
+impl TurnDecisions {
+    /// Notes one decision asked on `turn`; true once the turn has asked more than `MAX_TURN_DECISIONS`.
+    pub fn over(&mut self, turn: u32) -> bool {
+        if turn != self.turn {
+            *self = TurnDecisions { turn, n: 0 };
+        }
+        self.n += 1;
+        self.n > MAX_TURN_DECISIONS
+    }
+}
+
+
 /// Attack declaration of one creature: an `ATTACK` per defender (ascending as listed), then `NO_ATTACK`.
 ///
 /// An `ATTACK` carries the defender's owner flag (in `b`); `NO_ATTACK` carries none, so its flags word is

@@ -528,11 +528,31 @@ fn play(seated: Vec<Vec<String>>, seed: u64, script: Option<Scripted>, mut ops: 
     let mut p: Option<Policy> = None;
     let mut canon: Option<canon_glue::Canon> = None;
     let mut hands: Option<&Deal> = None;
+    let mut take_backs = canon_map::TakeBacks::default();
+    let mut turn_decisions = canon_map::TurnDecisions::default();
     while let Some(mut request) = game.pending().cloned() {
         if game.state.turn.number > MAX_TURNS || st.decisions >= MAX_DECISIONS {
             st.stalled = true;
             if let Some(c) = canon.as_mut() {
                 c.sess.exception(trace::ExceptionClass::Stall, "turn or decision cap");
+            }
+            break;
+        }
+        // A declaration of attackers taken back again and again (its cost to attack unpaid, CR 508.1, 733) ends the game
+        // as excluded: the engine re-runs the step with every earlier declaration, so the retries cost ever more memory.
+        if let RequestKind::DeclareAttackers { requirements, .. } = &request.kind
+            && take_backs.over(game.state.turn.number, requirements.taken_back)
+        {
+            st.stalled = true;
+            if let Some(c) = canon.as_mut() {
+                c.sess.exception(trace::ExceptionClass::Stall, "attack take-back loop");
+            }
+            break;
+        }
+        if turn_decisions.over(game.state.turn.number) {
+            st.stalled = true;
+            if let Some(c) = canon.as_mut() {
+                c.sess.exception(trace::ExceptionClass::Stall, "turn decision cap");
             }
             break;
         }

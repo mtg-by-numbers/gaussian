@@ -547,3 +547,37 @@ fn optional_or_cost_matcher_is_narrow() {
     assert!(!is_optional_or_cost("Target player sacrifices a creature unless they pay {2}."));
     assert!(!is_optional_or_cost("You may draw a card or gain 2 life."));
 }
+
+#[test]
+fn take_backs_trip_past_the_cap_in_one_turn() {
+    let mut t = TakeBacks::default();
+    assert!(!t.over(5, false), "a first declaration is no take-back");
+    for _ in 0..MAX_ATTACK_TAKE_BACKS {
+        assert!(!t.over(5, true), "up to the cap the declaration is asked again");
+    }
+    assert!(t.over(5, true), "one more take-back in the same turn ends the game");
+}
+
+#[test]
+fn take_backs_count_afresh_each_turn() {
+    let mut t = TakeBacks::default();
+    for _ in 0..MAX_ATTACK_TAKE_BACKS {
+        assert!(!t.over(7, true));
+    }
+    assert!(!t.over(8, true), "a new turn starts the count again");
+    assert!(!t.over(8, false), "a declaration not taken back adds nothing");
+    for _ in 1..MAX_ATTACK_TAKE_BACKS {
+        assert!(!t.over(8, true));
+    }
+    assert!(t.over(8, true));
+}
+
+#[test]
+fn turn_decisions_trip_past_the_cap_and_reset_each_turn() {
+    let mut t = TurnDecisions::default();
+    for _ in 0..MAX_TURN_DECISIONS {
+        assert!(!t.over(3));
+    }
+    assert!(t.over(3), "one decision past the cap ends the game");
+    assert!(!t.over(4), "a new turn starts the count again");
+}
