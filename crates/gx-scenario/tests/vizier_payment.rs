@@ -153,6 +153,14 @@ fn defs_spend_from_activate_cancel_and_sticky_mana() {
 
 const PHYREXIAN_SPELL: &str = "c17b9e5b-58b6-4ccf-8283-945ba77429e7";
 const SPELL_TARGET: &str = "39780477-01ba-40c6-8fe6-2178efb10b92";
+const BLUE_LAND: &str = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
+const SPIRIT: &str = "468658bc-19d8-464a-ab8e-d36281680273";
+const NONCREATURE_TAX_DRAW: &str = "8a52f3c0-2552-4425-b2e3-5496eb2232a7";
+const UPKEEP_PAY_SAC: &str = "92cdcafc-ffeb-436d-b2bd-d6ad895d0e08";
+const UPKEEP_SOULSHIFT: &str = "e2770ebf-24e3-4787-956b-ca01aaa50a6f";
+const ETB_SAC_FOUR: &str = "0ec153ee-2a91-4196-9105-212dd1864aea";
+const UPKEEP_SAC_TWO_ISLANDS: &str = "58e0cc31-7f7c-4cea-9453-d377a039da36";
+const UPKEEP_MAY_COUNTER: &str = "d98edd47-c9de-46e9-a184-ba3bc0be42c4";
 
 #[test]
 fn a_cast_answers_a_phyrexian_symbol_with_life_when_no_mana_pays() {
@@ -332,4 +340,188 @@ fn pick_flex_prefers_floating_surplus_over_later_needed_colours() {
         hand(DESTROY_1BB, "kill"),
     );
     check(&black_only, "A cast $hyb targeting $t1;\nA play $swamp;\nA cast $kill targeting $t2;", &want);
+}
+
+#[test]
+fn unpayable_trigger_cancel_when_follow_up_choose_is_posed() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let tax_state = format!(
+        "turn {{ number = 2; active = B; phase = precombat_main; step = none; }}\n\
+         priority {{ holder = B; }}\n\
+         mana B = {{ red: 1 }};\n\
+         card oracle \"{NONCREATURE_TAX_DRAW}\" as $tax {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{JAB}\" as $j {{ owner = B; zone = B.hand; }}\n\
+         zone A.library bottom_to_top {{ card oracle \"{BEAR}\" as $draw; }}"
+    );
+    // Pass-driven trigger resolution: unpayable {4} auto-declines and poses A's may-draw Choose.
+    check(
+        &tax_state,
+        "B cast $j targeting A hold;\nB pass priority;\nA pass priority;\n\
+         B payment cancel;\nA choose for $tax choice 0 = true;",
+        &["$draw.zone = A.hand"],
+    );
+    // Only one player passed priority (trigger not resolving yet): payment cancel is illegal.
+    assert_eq!(
+        run_once(
+            &tax_state,
+            "B cast $j targeting A hold;\nB pass priority;\nB payment cancel;",
+        )
+        .0,
+        Code::Illegal,
+    );
+    // Resolve-driven trigger resolution (non-hold cast stops at A's may-draw Choose).
+    check(
+        &tax_state,
+        "B cast $j targeting A;\nB payment cancel;\nA choose for $tax choice 0 = true;",
+        &["$draw.zone = A.hand"],
+    );
+    // When B can pay {4}, Ask(B) is posed: cancel declines and lets A draw; auto pays and skips draw.
+    let payable_tax_state = format!(
+        "turn {{ number = 2; active = B; phase = precombat_main; step = none; }}\n\
+         priority {{ holder = B; }}\n\
+         mana B = {{ red: 1, colorless: 4 }};\n\
+         card oracle \"{NONCREATURE_TAX_DRAW}\" as $tax {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{JAB}\" as $j {{ owner = B; zone = B.hand; }}\n\
+         zone A.library bottom_to_top {{ card oracle \"{BEAR}\" as $draw; }}"
+    );
+    check(
+        &payable_tax_state,
+        "B cast $j targeting A;\nB payment auto;",
+        &["$draw.zone = A.library"],
+    );
+    check(
+        &payable_tax_state,
+        "B cast $j targeting A;\nB payment cancel;\nA choose for $tax choice 0 = true;",
+        &["$draw.zone = A.hand"],
+    );
+
+    // Upkeep unpayable sacrifice-unless-pay auto-declines on pass resolution.
+    let upkeep_sac_pay_state = format!(
+        "turn {{ number = 1; active = A; phase = ending; step = end; }}\n\
+         priority {{ holder = A; }}\n\
+         mana B = {{ black: 1 }};\n\
+         card oracle \"{UPKEEP_PAY_SAC}\" as $c {{ owner = B; controller = B; zone = battlefield; }}"
+    );
+    check(
+        &upkeep_sac_pay_state,
+        "A pass priority;\nB pass priority;\nB pass priority;\nA pass priority;\n\
+         B payment cancel;",
+        &["$c.zone = B.graveyard"],
+    );
+
+    // Upkeep unpayable sacrifice triggers a dies trigger that poses a Choose target.
+    let soulshift_state = format!(
+        "turn {{ number = 1; active = A; phase = ending; step = end; }}\n\
+         priority {{ holder = A; }}\n\
+         mana B = {{}};\n\
+         card oracle \"{UPKEEP_SOULSHIFT}\" as $k {{ owner = B; controller = B; zone = battlefield; }}\n\
+         card oracle \"{SPIRIT}\" as $sp {{ owner = B; zone = B.graveyard; }}"
+    );
+    check(
+        &soulshift_state,
+        "A pass priority;\nB pass priority;\nB pass priority;\nA pass priority;\n\
+         B payment cancel;\nB choose for $k choice 0 = $sp;",
+        &["$k.zone = B.graveyard"],
+    );
+}
+
+#[test]
+fn yes_no_accepts_multi_object_sacrifice_lists_and_empty_ordered() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let etb_state = format!(
+        "mana A = {{ colorless: 1, black: 2 }};\n\
+         card oracle \"{ETB_SAC_FOUR}\" as $ench {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BEAR}\" as $f1 {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $f2 {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $f3 {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $f4 {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $f5 {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    check(
+        &etb_state,
+        "A cast $ench;\nA choose for $ench choice 0 = [$f1, $f2, $f3, $f4];",
+        &[
+            "$ench.zone = battlefield",
+            "$f1.zone = A.graveyard",
+            "$f2.zone = A.graveyard",
+            "$f3.zone = A.graveyard",
+            "$f4.zone = A.graveyard",
+            "$f5.zone = battlefield",
+        ],
+    );
+    check(
+        &etb_state,
+        "A cast $ench;\nA choose for $ench choice 0 = [];",
+        &["$ench.zone = A.graveyard", "$f1.zone = battlefield"],
+    );
+    // Incomplete, duplicate, and oversized sacrifice lists are illegal.
+    for bad in [
+        "[$f1, $f2]",
+        "[$f1, $f1, $f2, $f3]",
+        "[$f1, $f2, $f3, $f4, $f5]",
+    ] {
+        assert_eq!(
+            run_once(
+                &etb_state,
+                &format!("A cast $ench;\nA choose for $ench choice 0 = {bad};"),
+            )
+            .0,
+            Code::Illegal,
+            "{bad}",
+        );
+    }
+
+    let upkeep_sac_state = format!(
+        "turn {{ number = 1; active = B; phase = ending; step = end; }}\n\
+         priority {{ holder = B; }}\n\
+         card oracle \"{UPKEEP_SAC_TWO_ISLANDS}\" as $ench {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BLUE_LAND}\" as $one {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BLUE_LAND}\" as $two {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $other {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    check(
+        &upkeep_sac_state,
+        "B pass priority;\nA pass priority;\nA pass priority;\nB pass priority;\n\
+         A choose for $ench choice 0 = [$one, $two];",
+        &[
+            "$ench.zone = battlefield",
+            "$one.zone = A.graveyard",
+            "$two.zone = A.graveyard",
+        ],
+    );
+    assert_eq!(
+        run_once(
+            &upkeep_sac_state,
+            "B pass priority;\nA pass priority;\nA pass priority;\nB pass priority;\n\
+             A choose for $ench choice 0 = [$one, $other];",
+        )
+        .0,
+        Code::Illegal,
+    );
+
+    let ordered_empty_state = format!(
+        "turn {{ number = 1; active = B; phase = ending; step = end; }}\n\
+         priority {{ holder = B; }}\n\
+         card oracle \"{UPKEEP_MAY_COUNTER}\" as $declined {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    check(
+        &ordered_empty_state,
+        "B pass priority;\nA pass priority;\nA pass priority;\nB pass priority;\n\
+         A choose for $declined choice 0 = ordered [];",
+        &["$declined.zone = battlefield", "$declined.power = 4"],
+    );
+    check(
+        &ordered_empty_state,
+        "B pass priority;\nA pass priority;\nA pass priority;\nB pass priority;\n\
+         A choose for $declined choice 0 = ordered [$declined];",
+        &[
+            "$declined.zone = battlefield",
+            "$declined.counter[\"+1/+1\"] = 1",
+            "$declined.power = 5",
+        ],
+    );
 }
