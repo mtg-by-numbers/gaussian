@@ -315,6 +315,12 @@ impl<B: MarkOps> Regions<'_, B> {
             self.save_combatant(i + 1, ev.batch)?;
         }
         self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        // CR 508.6 (not an entry attacking, 508.4): `ATTACKED_THIS_TURN`.
+        let flag = crate::facts::ATTACKED_THIS_TURN.mask();
+        let hist = !entered && self.facts.get(si).is_some_and(|&w| w & flag == 0);
+        if hist {
+            self.save_facts(si, ev.batch)?;
+        }
         let mut c = Combatant::ZERO;
         c.obj = ev.a;
         c.target = ev.b;
@@ -342,11 +348,15 @@ impl<B: MarkOps> Regions<'_, B> {
             self.or_byte(at::FLAGS, header_flag::ATTACKERS);
         }
         self.set_status(si, status::ATTACKING, 0);
+        if let Some(w) = self.facts.get_mut(si).filter(|_| hist) {
+            *w |= flag;
+        }
         Ok((
             ObjRef::NONE,
             Touched {
                 slot: Some(si as u16),
                 seats: 1 << atk | 1 << def,
+                library: hist.then_some(super::history::MARK),
                 ..Touched::default()
             },
         ))

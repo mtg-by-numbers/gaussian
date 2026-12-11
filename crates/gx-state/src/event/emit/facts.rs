@@ -137,8 +137,12 @@ impl<B: MarkOps> Regions<'_, B> {
         ft: (u8, u8),
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
+        // CR 403.4: an entry once a turn is under way sets `ENTERED_THIS_TURN`.
+        let bf = zone::battlefield(self.n);
+        let entered = ft.1 == bf && ft.0 != bf && self.turn_plan.turn_no != 0;
+        let enter = u64::from(entered) << reg::ENTERED_THIS_TURN.shift;
         match self.facts.get(si) {
-            Some(&old) if old != 0 => self.facts_move_cold(si, old, ft, ev),
+            Some(&old) if old | enter != 0 => self.facts_move_cold(si, old, ft, enter, ev),
             _ => Ok(None),
         }
     }
@@ -150,10 +154,11 @@ impl<B: MarkOps> Regions<'_, B> {
         si: usize,
         old: u64,
         (from, to): (u8, u8),
+        enter: u64,
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
         let carries = from == zone::stack(self.n) && to == zone::battlefield(self.n);
-        let new = if carries { old & CARRY_MASK } else { 0 };
+        let new = (if carries { old & CARRY_MASK } else { 0 }) | enter;
         if new == old {
             return Ok(None);
         }

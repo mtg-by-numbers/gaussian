@@ -38,6 +38,7 @@ mod counters;
 mod faces;
 mod facts;
 mod fold_hot;
+mod history;
 pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
 mod copies;
 mod derived;
@@ -285,6 +286,8 @@ pub(crate) mod header_at;
 struct Touched {
     slot: Option<u16>,
     seats: u16,
+    /// A seat's library was written, or [`history::MARK`]: a this-turn
+    /// history flag was.
     library: Option<u8>,
     /// The set tail's sweep ran: `CONTROL` was written (02 "Set registers").
     swept: bool,
@@ -655,10 +658,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
     }
     if let Some(s) = t.library {
-        let r = g.regions();
-        for &slot in zone::segment(r.order, r.zones, r.index, zone::library(s as usize)) {
-            dr.set_dirty_slot(slot as usize, w);
-        }
+        history::library(g, d, s, w, (kind, ev));
     }
     if J::RECORDS_EVENTS {
         // The constant kind mask first: most rows stage nothing (#476).

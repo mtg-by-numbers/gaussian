@@ -16,6 +16,7 @@
 //! (40 B) before each write under a mark.
 
 use super::*;
+use crate::facts::TURN_HISTORY;
 use crate::zone::{pick, put};
 
 mod emit_fast;
@@ -399,7 +400,7 @@ impl<B: MarkOps> Regions<'_, B> {
         p.set_n_ins(0);
         p.inserted = [0; 16];
         *self.turn_plan = p;
-        self.clear_sick(s);
+        let hist = self.clear_sick(s);
         self.marks_sweep_put(swept);
         self.this_turn_put(fresh);
         if let Some(x) = self.seats.get_mut(s) {
@@ -413,6 +414,7 @@ impl<B: MarkOps> Regions<'_, B> {
                     | u16::from(fresh.0)
                     | u16::from(fresh.1),
                 controlled: Some(s as u8),
+                library: hist.then_some(super::history::MARK),
                 ..Touched::default()
             },
         ))
@@ -503,7 +505,8 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Journals the status of every summoning-sick permanent seat `s`
-    /// controls (the bits [`Self::clear_sick`] writes).
+    /// controls, and every permanent's facts word with a this-turn history
+    /// flag (the bits [`Self::clear_sick`] writes).
     fn clear_sick_save(&mut self, s: usize, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
@@ -523,21 +526,36 @@ impl<B: MarkOps> Regions<'_, B> {
             if sick {
                 self.save_slot(i, slot_at::STATUS, 2, ev)?;
             }
+            if self
+                .facts
+                .get(i)
+                .is_some_and(|&w| w & TURN_HISTORY.mask() != 0)
+            {
+                self.save_facts(i, ev)?;
+            }
         }
         Ok(())
     }
 
     /// CR 302.6: as seat `s`'s turn begins, every permanent it controls has
     /// been under its control continuously since then (`CONTROL_SINCE`).
-    fn clear_sick(&mut self, s: usize) {
-        let bf = zone::battlefield(self.n);
+    /// Every permanent's this-turn history flags clear (CR 500.1): whether
+    /// one was set.
+    fn clear_sick(&mut self, s: usize) -> bool {
+        let (bf, mut any) = (zone::battlefield(self.n), false);
         for &si in zone::segment(self.order, self.zones, self.index, bf) {
-            if let Some(x) = self.slots.get_mut(usize::from(si))
+            let i = usize::from(si);
+            if let Some(x) = self.slots.get_mut(i)
                 && x.controller() as usize == s
             {
                 x.status &= !status::SICK;
             }
+            if let Some(w) = self.facts.get_mut(i) {
+                any |= *w & TURN_HISTORY.mask() != 0;
+                *w &= !TURN_HISTORY.mask();
+            }
         }
+        any
     }
 
     /// `DropTurn` (CR 500.11, 800.4j): the newest queued extra turn, which

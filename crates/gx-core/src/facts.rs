@@ -127,7 +127,7 @@ const TURN_HISTORY_FLAGS: [(Field, u8); 4] = [
 /// 403.4, 508.6, 514.2) on every live battlefield slot that carries one, as
 /// the next turn begins. Fast path walks only the battlefield segment
 /// (`At::Battlefield`, cleared on any zone move by CR 400.7) and emits
-/// nothing when no permanent carries a bit.
+/// nothing when no permanent carries a bit: `TurnBegin`'s fold has cleared them.
 #[inline]
 pub fn clear_turn_history<
     J: gx_state::journal::Journal,

@@ -109,10 +109,14 @@ impl Rig {
             x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
         }
     }
+    /// Setup at turn 0: the object did not enter this turn (CR 403.4).
     fn put(&mut self, slot: u16, card: u16, owner: u8, dest: u8) -> ObjRef {
         let ev = Event::zone_move(0, u32::from(slot), pack_dest(dest, Pos::Bottom), Cause::Create)
             .with_b(u32::from(card) | u32::from(owner) << 24);
-        emit::<J, (), St>(&mut self.g, &mut self.d, &mut (), &ev, &[]).unwrap()
+        let turn = std::mem::replace(&mut self.g.turn_plan.turn_no, 0);
+        let made = emit::<J, (), St>(&mut self.g, &mut self.d, &mut (), &ev, &[]).unwrap();
+        self.g.turn_plan.turn_no = turn;
+        made
     }
     fn act(&mut self, rows: &[Event]) {
         let mut pcx = PullCx::new(&self.prog, &mut *self.x);
@@ -205,7 +209,7 @@ fn declared_attacker_sets_attacked_this_turn_and_put_attacking_does_not() {
         .with_b(u32::from(opp))
         .with_seat(act)
         .with_c(u32::from(opp) + 1)
-        .with_flags(gx_state::event::emit::combat_flag::ENTERED);
+        .with_flags(1); // `flags` bit 0: entered, not declared (the row's `ENTERED` is 32)
     emit::<J, (), St>(&mut w.g, &mut w.d, &mut w.log, &put_atk, &[]).unwrap();
     assert_eq!(facts::get(w.g.facts[usize::from(put_in.slot)], ATK), 0);
 

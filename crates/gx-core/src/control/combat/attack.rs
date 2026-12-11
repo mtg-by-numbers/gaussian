@@ -622,11 +622,6 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             stage(cx, k, ev)?;
             k += 1;
         }
-        // CR 508.4, 508.6: per-object attacked-this-turn history flag.
-        if let Some(ev) = super::declared::attacked_this_turn(cx.g, slot, c.obj) {
-            stage(cx, k, ev)?;
-            k += 1;
-        }
         // CR 603.2, 508.1: per-object this-turn count of declared attacks.
         k = super::attack_count::stage_count(cx, k, c.obj)?;
     }

@@ -175,7 +175,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// commander deals to a player adds to that player's commander damage
     /// from it (CR 903.10a), a u8 that saturates; any other occurrence
     /// writes nothing and is a row for triggers to read.
-    pub(super) fn fold_damage_dealt(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+    pub(super) fn damage_dealt_body(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::DamageDealt;
         let n = self.n;
         let victim = ev.b as usize;

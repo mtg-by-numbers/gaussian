@@ -38,26 +38,6 @@ pub(super) fn designation(obj: u32, target: u32) -> Option<Event> {
     })
 }
 
-/// The declaration's turn-history row for `obj` in `slot` (CR 508.4, 508.6):
-/// `Designate(ATTACKED_THIS_TURN)` when unset, whether declared against a
-/// player, planeswalker, or battle.
-pub(super) fn attacked_this_turn<G: gx_state::event::EmitStore + ?Sized>(
-    g: &mut G,
-    slot: usize,
-    obj: u32,
-) -> Option<Event> {
-    let already = g
-        .regions()
-        .facts
-        .get(slot)
-        .is_some_and(|&w| facts::get(w, facts::ATTACKED_THIS_TURN) != 0);
-    (!already).then(|| {
-        Event::new(K::Designate, 0)
-            .with_a(obj)
-            .with_c(u32::from(facts::id::ATTACKED_THIS_TURN))
-    })
-}
-
 /// The seat plus 1 `attacker` was declared against, 0 for none, as the
 /// facts word of slot `si` holds it while a combat phase runs (CR 511.3);
 /// the filter candidate's high nibble ([`gx_prog::filter::defender::declared`]).
