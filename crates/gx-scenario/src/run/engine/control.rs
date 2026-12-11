@@ -508,6 +508,7 @@ impl<G: Layout> Game<G> {
                 dec.answerer + 1
             )));
         }
+        self.note_library_pick(&dec, want);
         // `choose @h` at a `Replace` frame names the replacement whose source
         // is `@h` (CR 616.1): its code is the candidate entry, not the slot.
         let source = match (a.verb, a.args.as_slice()) {

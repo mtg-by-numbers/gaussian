@@ -210,6 +210,32 @@ fn library_identity_epoch_tracks_per_seat_shuffles() {
     );
 }
 
+/// An officer whose activation looks at the top cards and may take one to hand.
+const INSPECT: &str = "97dfc025-afc2-42d8-a20a-f29d60754a2e";
+/// A card the officer may take.
+const ELIGIBLE: &str = "a322ad80-e64b-4e9a-b542-3a036dc14d28";
+
+#[test]
+fn putting_looked_at_cards_back_in_random_order_is_not_a_shuffle() {
+    if !have_release() {
+        return;
+    }
+    // CR 401.4: declining the pick puts every seen card on the bottom in a random
+    // order, which leaves the library's identity epoch at 0.
+    let state = format!(
+        "mana A = {{ white: 1, colorless: 3 }};\n\
+         card oracle \"{INSPECT}\" as $o {{ owner = A; controller = A; zone = battlefield; \
+         controlled_since = before_current_turn; }}\n\
+         zone A.library bottom_to_top {{ card oracle \"{ELIGIBLE}\" as $e; }}"
+    );
+    let (code, out) = run(
+        &state,
+        "A activate $o ability printed 1;\nA choose for $o choice 0 = [];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.library.identity_epoch = 0"]);
+}
+
 #[test]
 fn match_end_reason_reports_concession_life_total_and_empty_library() {
     // Concession (CR 104.3a): needs no card data.
