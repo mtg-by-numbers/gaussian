@@ -69,6 +69,10 @@ impl Answer {
     pub(super) fn done() -> Self {
         Self::of(Kind::Verb, code(class::DONE, 0))
     }
+    /// `DONE` only if the picks left a target stage open with `DONE` legal.
+    pub(super) fn done_if_open() -> Self {
+        Self::of(Kind::Verb, DONE_IF_OPEN)
+    }
     fn of(kind: Kind, want: u32) -> Self {
         Self {
             want,
@@ -81,6 +85,10 @@ impl Answer {
 /// `target done` in a cast: `DONE` at a target stage, leaving the rest of an
 /// "up to" word unchosen (601.2c).
 const TARGET_DONE: u32 = u32::MAX;
+
+/// An answer that closes a still-open target stage with `DONE`, or does
+/// nothing when the picks already filled it (CR 601.2c, 603.3d).
+pub(super) const DONE_IF_OPEN: u32 = u32::MAX - 1;
 
 /// The parsed pairs of one `cast` or `activate` action.
 #[derive(Default)]
