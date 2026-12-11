@@ -41,6 +41,7 @@ mod counter_test;
 mod guards;
 mod mana_choices;
 mod operand;
+mod sacrifice_special;
 mod seats;
 mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
@@ -238,6 +239,9 @@ pub(crate) struct Text<'s> {
     /// Each payment made by a pick among the cards a mill took
     /// (`pay_chosen`): (effect index, register that says it was made).
     pub(super) chosen_pays: Vec<(usize, u8)>,
+    /// True when compiling the body of a delayed trigger with a held set
+    /// (`DelayedTrigger.hold`, CR 603.7c): `ObjSet::Held` reads `EVENT_GROUP`.
+    pub(super) held: bool,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -610,18 +614,29 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 /// Compiles a body's effects (its targets are the caller's); registers past
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
-    compile_at(b, st, false, Zone::Graveyard)
+    compile_at(b, st, false, Zone::Graveyard, false)
 }
 
 /// Compiles a triggered ability's body: "that player" names the player the
 /// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c), and the card
 /// the source became is found in `became` ([`became_in`]).
 pub fn compile_trigger(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
-    compile_at(b, st, true, became)
+    compile_at(b, st, true, became, false)
+}
+
+/// [`compile_trigger`] for a delayed trigger holding an object set (`ObjSet::Held`).
+pub fn compile_trigger_held(b: &Body, st: &Subtypes, became: Zone) -> Result<Compiled, Refusal> {
+    compile_at(b, st, true, became, true)
 }
 
 /// Compiles `b` into a routine: `trigger` marks a triggered ability's body.
-fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Compiled, Refusal> {
+fn compile_at(
+    b: &Body,
+    st: &Subtypes,
+    trigger: bool,
+    became: Zone,
+    held: bool,
+) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
         targets: targets::used(b),
         ..Compiled::default()
@@ -653,6 +668,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool, became: Zone) -> Result<Co
         carry: None,
         found_live: false,
         chosen_pays: Vec::new(),
+        held,
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the

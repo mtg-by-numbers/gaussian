@@ -11,7 +11,6 @@ use crate::lower::filter::{filter, player_set};
 use crate::lower::{Refusal, null};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::Counter;
-use gx_ir::filter::{Filter, ObjRef};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -66,9 +65,10 @@ fn counters_put(a: &Value) -> Result<TriggerEvent, Refusal> {
 }
 
 /// The inner event of the release's `{"Batch":{"per":"Subject",...}}` when it
-/// wraps a counters event on the source: one object cannot be the subject of
-/// two batches of the same event (CR 603.2c), so the batch adds nothing. Any
-/// other subject batch keeps the shared `BatchPer::Subject` refusal.
+/// wraps a counters-put event this lane lowers: the engine emits one
+/// `AddCounters` event per receiving permanent (CR 603.2c, 122.1a), so the
+/// subject batch is that event. Any other subject batch keeps the shared
+/// `BatchPer::Subject` refusal.
 fn subject_batch_inner(ev: &Value) -> Option<Value> {
     let Some([(k, a)]) = ev.obj() else {
         return None;
@@ -86,13 +86,7 @@ fn subject_batch_inner(ev: &Value) -> Option<Value> {
     if ik != "Counters" {
         return None;
     }
-    match counters_put(ia) {
-        Ok(TriggerEvent::CountersPut {
-            objects: Filter::SameObject(ObjRef::Source),
-            ..
-        }) => Some(inner.clone()),
-        _ => None,
-    }
+    counters_put(ia).ok().map(|_| inner.clone())
 }
 
 /// The counters event of the release's subject batch, already lowered.

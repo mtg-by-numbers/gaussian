@@ -182,23 +182,37 @@ fn an_unread_event_key_refuses() {
     assert_eq!(refusal(&v), "shape:attack key");
 }
 
-/// CR 603.2c: each declaration is its own event batch, so "one or more" around
-/// an attack event could not be told from one creature: it refuses.
+/// CR 508.3a, 508.3b, 603.2c: whole-batch and single-defender ("you") attack
+/// batches lower to `Batch(AttacksDefender)`, counted `by: null` batches lower
+/// to `AttacksWith`, and multi-defender or counted defender batches refuse.
 #[test]
-fn a_batch_around_an_attack_event_refuses() {
-    let v = json(&format!(
-        r#"{{"kind":"Triggered","args":{{
-            "intervening_if":null,"limits":{{}},
-            "announcement":{{"modes":null,"targets":[]}},
-            "body":{{"instructions":[{}]}},
-            "event":{{"Batch":{{"per":"Whole","count":null,"including":null,
-                "event":{{"Attack":{{
-                    "attackers":{{"args":"Creature","kind":"CardType"}},
-                    "by":null,
-                    "defenders":{{"Players":{YOU}}}}}}}}}}}}}}}"#,
-        lose_life(YOU)
-    ));
-    assert_eq!(refusal(&v), "shape:batch attack event");
+fn batch_around_attacks_defender_lowers_whole_and_single_defender() {
+    let mk = |per: &str, count: &str, by: &str, def: &str| {
+        json(&format!(
+            r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{}]}},"event":{{"Batch":{{"per":"{per}","count":{count},"including":null,"event":{{"Attack":{{"attackers":{{"args":"Creature","kind":"CardType"}},"by":{by},"defenders":{def}}}}}}}}}}}}}"#,
+            lose_life(YOU)
+        ))
+    };
+    let you_def = format!(r#"{{"Players":{YOU}}}"#);
+    let opp = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let want = TriggerEvent::Batch(Box::new(TriggerEvent::AttacksDefender {
+        attackers: Filter::Type(CardType::Creature),
+        walkers: false,
+    }));
+    for (per, by) in [("Whole", "null"), ("Defender", "null"), ("Defender", opp)] {
+        assert_eq!(triggered(&mk(per, "null", by, &you_def)).0, want);
+    }
+    let two = r#"["GreaterOrEqual",{"kind":"Constant","args":2}]"#;
+    assert_eq!(
+        triggered(&mk("Whole", two, "null", r#""Any""#)).0,
+        TriggerEvent::AttacksWith {
+            players: PlayerSet::All,
+            attackers: Filter::Type(CardType::Creature),
+            min: 2,
+        }
+    );
+    assert_eq!(refusal(&mk("Defender", "null", "null", r#"{"Players":{"kind":"All"}}"#)), "BatchPer::Defender");
+    assert_eq!(refusal(&mk("Defender", two, "null", &you_def)), "BatchPer::Defender");
 }
 
 /// An attack trigger may carry a target (CR 603.1): the target list is

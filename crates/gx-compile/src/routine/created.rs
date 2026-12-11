@@ -29,23 +29,35 @@ const COLLECT: &str = "COLLECT_NEXT s0";
 /// Whether `e` reads the objects an earlier instruction created.
 fn reads(e: &Effect) -> bool {
     match e {
-        Effect::AddCounters { on, .. } | Effect::RemoveCounters(on, ..) => {
-            matches!(on, ObjSet::Created(_))
-        }
+        Effect::AddCounters { on, .. }
+        | Effect::RemoveCounters(on, ..)
+        | Effect::Tap(on)
+        | Effect::Untap(on)
+        | Effect::Destroy(on)
+        | Effect::DestroyNoRegen(on)
+        | Effect::Regenerate(on)
+        | Effect::Move(on, _) => matches!(on, ObjSet::Created(_)),
         Effect::Continuous(x) => matches!(x.on, Recipient::Objects(ObjSet::Created(_))),
+        Effect::DelayedTrigger(d) => matches!(d.hold, Some(ObjSet::Created(_))),
         _ => false,
     }
 }
 
-/// Whether effect `i` of `list` is a `CreateTokens` whose objects the next
-/// instruction reads: it collects them as they are made (CR 111.1).
-/// A list with an earlier `CreateTokens` keeps the refusal: its reader could
-/// mean either creation.
+fn is_creation(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::CreateTokens(_) | Effect::CreateTokensTapped(_) | Effect::CreateTokenCopies(_)
+    )
+}
+
+/// Whether effect `i` of `list` is a token creation read before any second creation (CR 111.1).
 pub(super) fn collects(list: &[Effect], i: usize) -> bool {
-    let made = |e: &Effect| matches!(e, Effect::CreateTokens(_));
-    list.get(i).is_some_and(made)
-        && list.get(i + 1).is_some_and(reads)
-        && !list[..i].iter().any(made)
+    list.get(i).is_some_and(is_creation)
+        && !list[..i].iter().any(is_creation)
+        && list[i + 1..]
+            .iter()
+            .take_while(|e| !is_creation(e))
+            .any(reads)
 }
 
 /// Compiles the instructions of `list` in order, each `CreateTokens` the next
@@ -62,21 +74,24 @@ pub(super) fn lines(list: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
 
 /// Refuses unless `s0` holds the objects the last collected creation made:
 /// a `COLLECT_NEXT s0` was emitted, outside a union batch, no later line
-/// names `s0`, and no creation of another token slot came after it.
+/// overwrites `s0`, and at least one creation of one slot came after it.
 pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
     let at = t.lines.iter().rposition(|l| l == COLLECT).ok_or(AS_SET)?;
-    let touched = t.lines[at + 1..]
-        .iter()
-        .any(|l| l.split([' ', ',']).any(|w| w == "s0"));
-    // Every `CREATE_TOKEN` after the collect names the same token slot: a
-    // second creation since then is what `s0` no longer holds (CR 608.2c).
-    let mut slots = t.lines[at + 1..]
-        .iter()
-        .filter_map(|l| l.strip_prefix("CREATE_TOKEN "))
-        .filter_map(|l| l.split(", ").nth(1));
-    let first = slots.next();
-    let again = slots.any(|k| Some(k) != first);
-    if t.batched || touched || again {
+    let touched = t.lines[at + 1..].iter().any(|l| {
+        !l.starts_with("FOR_EACH_IN ")
+            && (l.starts_with("CHOOSE_OBJ r0,")
+                || l.starts_with("CHOOSE_OBJS ")
+                || l.starts_with("SEARCH ")
+                || l.split([' ', ',']).any(|w| w == "s0"))
+    });
+    let mut keys = t.lines[at + 1..].iter().filter_map(|l| {
+        l.strip_prefix("CREATE_TOKEN ")
+            .map(|r| (false, r))
+            .or_else(|| l.strip_prefix("CREATE_TOKEN_COPY ").map(|r| (true, r)))
+            .and_then(|(c, r)| r.split(", ").nth(1).map(|k| (c, k)))
+    });
+    let first = keys.next();
+    if t.batched || touched || first.is_none() || keys.any(|k| Some(k) != first) {
         return Err(AS_SET.into());
     }
     Ok(())

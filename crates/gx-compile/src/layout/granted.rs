@@ -13,6 +13,7 @@
 //! `Row::granted_abilities`): its source is the object it was granted to,
 //! and its controller that object's controller (CR 113.7, 602.2, 603.3a).
 
+use super::trigger::trigger_row_with;
 use super::{AbilityRow, Row, TriggerRow, ability_row, paid, trigger_row};
 use crate::effects::Table;
 use crate::filter::{Refusal, Subtypes};
@@ -141,6 +142,31 @@ pub(crate) fn compile(a: &Ability, st: &Subtypes, list: &mut Vec<Granted>) -> Re
         },
         _ => Err("engine:granted ability kind".into()),
     }
+}
+
+/// [`compile`] for a delayed trigger holding an object set (`DelayedTrigger.hold`).
+pub(crate) fn compile_held(
+    a: &Ability,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Result<u8, Refusal> {
+    let Ability::Triggered { event, body } = a else {
+        return Err("engine:granted ability kind".into());
+    };
+    paid::none(body)?;
+    let row = Kind::Trigger(Box::new(trigger_row_with(event, body, st, true)?));
+    let k = u8::try_from(
+        list.iter()
+            .filter(|g| matches!(g.row, Kind::Trigger(_)))
+            .count(),
+    )
+    .map_err(|_| "engine:granted triggers")?;
+    list.push(Granted {
+        row,
+        effects: crate::effects::table(body, st)?,
+        tokens: crate::tokens::body(body, st)?,
+    });
+    Ok(k)
 }
 
 /// Appends the granted triggers after the printed ones, and the granted

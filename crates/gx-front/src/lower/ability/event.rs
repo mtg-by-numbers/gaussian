@@ -172,12 +172,6 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
             if matches!(inner, TriggerEvent::Batch(_)) {
                 return Err(shape("nested batch"));
             }
-            // Each declaration is one event batch, so a batch around an
-            // attack event could not be told from a single attack: refused,
-            // never lowered as the wrong grouping (CR 508.3a, 603.2c).
-            if matches!(inner, TriggerEvent::AttacksDefender { .. }) {
-                return Err(shape("batch attack event"));
-            }
             TriggerEvent::Batch(Box::new(inner))
         }
         // CR 603.2: "the first time each turn" and "the Nth time each turn"

@@ -56,7 +56,11 @@ impl Drop for InBodyGuard {
 /// `ControllerOf(EventSubject)` lowered when `event` names a defender
 /// ([`reads_event_subject`]).
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
-    let on = matches!(event, TriggerEvent::AttacksDefender { .. });
+    let on = match event {
+        TriggerEvent::AttacksDefender { .. } => true,
+        TriggerEvent::Batch(inner) => matches!(**inner, TriggerEvent::AttacksDefender { .. }),
+        _ => false,
+    };
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
     f()
 }
