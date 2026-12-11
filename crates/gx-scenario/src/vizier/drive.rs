@@ -225,6 +225,9 @@ impl Driver<'_> {
     fn choose_many(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
         match picks {
             PickList::Targets(targets) => {
+                if self.already_discarded(by, targets)? {
+                    return Ok(());
+                }
                 if self.answer_state_based(by, targets.len())? {
                     return Ok(());
                 }
@@ -283,6 +286,12 @@ impl Driver<'_> {
         if !matches!(a, Act::Checkpoint | Act::AssertReplay | Act::Payment { .. }) {
             self.auto_declined = false;
         }
+        if !matches!(
+            a,
+            Act::Checkpoint | Act::AssertReplay | Act::Choose { .. } | Act::ChooseMany { .. }
+        ) {
+            self.mark_discardable()?;
+        }
         let res = match a {
             Act::Pass(p) => {
                 let n = self.stack_count()?;
@@ -308,6 +317,9 @@ impl Driver<'_> {
                 self.apply(*by, Verb::Play, vec![h])
             }
             Act::Choose { by, value } => {
+                if self.already_discarded(*by, std::slice::from_ref(value))? {
+                    return Ok(());
+                }
                 let v = self.target(value)?;
                 if let Arg::Handle(h) = &v
                     && self.yes_no_accepts(h)?
