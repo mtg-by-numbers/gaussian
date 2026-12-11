@@ -2,7 +2,7 @@
 
 use gx_core::control::{Decision, Outcome, StepError};
 use gx_core::legal::operand::{Action, decode};
-use gx_oracle::canon::{FLAG_KICKED, act, kind, owner_flag, pack, unpack};
+use gx_oracle::canon::{FLAG_KICKED, act, kind, owner_flag, pack, special, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_view::ce::part::Program;
@@ -26,6 +26,20 @@ impl<P: Program> CanonSession<'_, P> {
             .count() as u16
     }
 
+    fn encode_special(&mut self, slot: u16, ord: u16, what: &str) -> Result<Option<u64>, String> {
+        let r = self
+            .refs
+            .ref_of(self.g, slot)
+            .ok_or_else(|| format!("{what} has no ref"))?;
+        Ok(Some(pack(
+            act::SPECIAL,
+            r,
+            0,
+            ord,
+            owner_flag(self.owner_of(slot)),
+        )))
+    }
+
     pub(super) fn encode_priority_code(&mut self, c: u32) -> Result<Option<u64>, String> {
         match decode(c) {
             Action::Mana { .. } => Ok(None),
@@ -39,6 +53,13 @@ impl<P: Program> CanonSession<'_, P> {
                     u16::from(face),
                     owner_flag(self.owner_of(slot)),
                 )))
+            }
+            Action::TurnFaceUp { slot } => {
+                self.encode_special(slot, special::TURN_UP, "turn-face-up permanent")
+            }
+            Action::Plot { slot } => self.encode_special(slot, special::PLOT, "plot card"),
+            Action::Foretell { slot } => {
+                self.encode_special(slot, special::FORETELL, "foretell card")
             }
             Action::Cast { slot, face, mode } => {
                 let r = self.refs.ref_of(self.g, slot).ok_or("spell has no ref")?;
@@ -117,10 +138,13 @@ impl<P: Program> CanonSession<'_, P> {
             _ => {}
         }
         let out = self.apply_native(&d, ch.native_idx)?;
-        // XPAY2a: the mana window this cast or activation opens carries this
-        // decision's Grain Rule 10 code as its `M` record's `purpose`.
+        // XPAY2a: the mana window this cast, activation or special action opens
+        // carries this decision's code as its `M` record's `purpose`.
         // XPAY2b: a follower looks the leader's window up under the same code.
-        if matches!(unpack(ch.code).act, act::CAST | act::ACTIVATE) {
+        if matches!(
+            unpack(ch.code).act,
+            act::CAST | act::ACTIVATE | act::SPECIAL
+        ) {
             self.pay_note_action(ch_code);
             self.follow_note_action(ch_code);
         }
@@ -156,3 +180,7 @@ impl<P: Program> CanonSession<'_, P> {
         self.apply_native(&d, ch.native_idx)
     }
 }
+
+#[cfg(test)]
+#[path = "canon_special_tests.rs"]
+mod special_tests;

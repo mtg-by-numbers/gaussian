@@ -157,13 +157,13 @@ action:  63..56   55..40   39..24   23..8    7..4         3..0
 | Field | Meaning |
 |---|---|
 | ref (`a`, `b`) | `0..=7` a seat; `16 + seat*128 + pos` a dealt card (commanders, hand, library top first, as the start file lists them); `0x4000 + n` the n-th object created in play; `0xFFFF` none |
-| `x` | an ordinal: a face or alternative cost (`CAST`), an ability (`ACTIVATE`), an occurrence (`ORDER`), a mode, a number |
+| `x` | an ordinal: a face or alternative cost (`CAST`), an ability (`ACTIVATE`), a special action (`SPECIAL`), an occurrence (`ORDER`), a mode, a number |
 | owner (flags bits 0..3) | `seat + 1` of the object in `a` (in `b` for `TARGET`, `ATTACK`, `ASSIGN`); `0` when that operand is a seat or absent, and always `0` for `NO_ATTACK` |
 | flags bit 4 | `FLAG_KICKED` (`0x10`) on a `CAST` that pays its one kicker (#2583); no other act carries it |
 | purpose | `pack(CAST or ACTIVATE, object, 0, 0, owner)` while a cast or activation is announced; `pack(ORDER, source, 0, 0, owner)` for a trigger's targets and modes; `0` otherwise (canon.rs grain rule 10) |
 
 <details>
-<summary>Full numbers: canonical actions, 25 rows</summary>
+<summary>Full numbers: canonical actions, 26 rows</summary>
 
 | Act | Byte | Operands | Posed in |
 |---|---|---|---|
@@ -171,6 +171,7 @@ action:  63..56   55..40   39..24   23..8    7..4         3..0
 | `KEEP` | `0x01` | none | `MULLIGAN` |
 | `MULLIGAN` | `0x02` | none | `MULLIGAN` |
 | `PLAY_LAND` | `0x10` | `a` card | `PRIORITY` |
+| `SPECIAL` | `0x11` | `a` object, `x` special-action ordinal (`0` turn face up, `1` plot, `2` foretell) | `PRIORITY` |
 | `CAST` | `0x30` | `a` card, `x` face or alternative cost; flags bit 4 kicked | `PRIORITY` |
 | `ACTIVATE` | `0x40` | `a` source, `x` printed ability ordinal, never a mana ability | `PRIORITY` |
 | `ORDER` | `0x60` | `a` trigger source, `x` occurrence among the options offered | `ORDER` |
@@ -211,7 +212,7 @@ At each sync point the projection (`S`) hashes, in little-endian bytes with a `u
 Each row is one normalisation: the native question each engine asks, and the one canonical form both adapters write. A row here has a fixture row in `decisions.tsv` (its id in the last column).
 
 <details>
-<summary>Full numbers: question shapes and their canonical forms, 22 rows</summary>
+<summary>Full numbers: question shapes and their canonical forms, 23 rows</summary>
 
 | Question | gaussian asks | gorge asks | Canonical form | Fixture |
 |---|---|---|---|---|
@@ -236,6 +237,7 @@ Each row is one normalisation: the native question each engine asks, and the one
 | a cast as though it had flash for an extra cost (CR 702.8a, 601.2f) | the plain cast, listed at instant timing at the raised cost | a cast option of mode `mayflash`, which only the potential-cast walk prices | the plain `CAST` (`x` = face); off sorcery timing it is the only cast of the card, in a main phase the plain cast covers it | `priority-mayflash-cast` |
 | choose cards from a hidden or public zone by an effect (a return from the graveyard, a hidden-origin pick) | object picks | a `hidden_pick` list | `PICK` per card, `DONE` once the minimum is met | `hidden-pick` |
 | kicker (CR 601.2b, 702.33a) | YES / NO after the spell is chosen | a second cast option | a second `CAST` with `FLAG_KICKED` | `priority-kicked-cast` |
+| turn face up, plot, foretell (CR 116.2b, 116.2h, 116.2k) | `TurnFaceUp`, `Plot`, `Foretell` priority actions | special priority action | `SPECIAL` with object in `a`, ordinal in `x` (`0` turn face up, `1` plot, `2` foretell) | `priority-special` |
 | hybrid or Phyrexian split (CR 107.4e, 107.4f) | an announce | settled by the payment | not posed: the payment settles it (gap G2) | none |
 
 </details>

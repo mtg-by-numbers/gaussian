@@ -28,6 +28,7 @@
 //! | `KEEP` | `0x01` | — |
 //! | `MULLIGAN` | `0x02` | — |
 //! | `PLAY_LAND` | `0x10` | `a` = card |
+//! | `SPECIAL` | `0x11` | `a` = object, `x` = special-action ordinal ([`special::TURN_UP`] `0`, [`special::PLOT`] `1`, [`special::FORETELL`] `2`; CR 116.2b, 116.2h, 116.2k) |
 //! | `CAST` | `0x30` | `a` = card, `x` = face (for a non-front face) or alternative-cost ordinal; a cast permitted from another zone (flashback, a graveyard or exile permission, the library's top) is not an alternative cost, so its `x` is the face (`0` for a front face) |
 //! | `ACTIVATE` | `0x40` | `a` = source, `x` = ability ordinal in printed order (never a mana ability) |
 //! | `ORDER` | `0x60` | `a` = source, `x` = the trigger's index, from 0, among the same source's triggers still unplaced at that decision (CR 603.3b) |
@@ -320,6 +321,9 @@ pub mod act {
     pub const KEEP: u8 = 0x01;
     pub const MULLIGAN: u8 = 0x02;
     pub const PLAY_LAND: u8 = 0x10;
+    /// A priority special action other than playing a land (CR 116.2):
+    /// `a` = object, `x` = [`special`](super::special) ordinal.
+    pub const SPECIAL: u8 = 0x11;
     pub const CAST: u8 = 0x30;
     pub const ACTIVATE: u8 = 0x40;
     pub const ORDER: u8 = 0x60;
@@ -351,6 +355,19 @@ pub mod act {
     /// A `REPLACE` choice: the effect whose source is `a` applies next to
     /// the event affecting `b` (CR 616.1).
     pub const REPLACE: u8 = 0xC7;
+}
+
+/// `x` ordinals for [`act::SPECIAL`] (CR 116.2 special actions other than
+/// playing a land).
+pub mod special {
+    /// Turn a face-down permanent face up (CR 116.2b, 702.37e, 701.40b,
+    /// 701.58b, 708.7).
+    pub const TURN_UP: u16 = 0;
+    /// Exile a card with plot from hand face up (CR 116.2k, 702.170a).
+    pub const PLOT: u16 = 1;
+    /// Pay `{2}` and exile a card with foretell from hand face down
+    /// (CR 116.2h, 702.143a).
+    pub const FORETELL: u16 = 2;
 }
 
 /// Canonical decision kinds.

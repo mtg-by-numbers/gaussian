@@ -12,6 +12,7 @@
 priority-land-and-casts	PRIORITY	0	PASS; PLAY_LAND a=0x11 own=0; CAST a=0x10 own=0; CAST a=0x13 x=1 own=0	0000000000000000,1000110000000001,3000100000000001,3000130000000101	1b4c355e844f40b5	-	-	golden/options.tsv; canon.rs CAST x = face
 priority-activate	PRIORITY	0	PASS; ACTIVATE a=0x92 own=1; ACTIVATE a=0x92 x=1 own=1	0000000000000000,4000920000000002,4000920000000102	928054e98d91e97a	-	-	golden/options.tsv
 priority-kicked-cast	PRIORITY	0	PASS; CAST a=0x12 own=0; CAST a=0x12 own=0 kicked	0000000000000000,3000120000000001,3000120000000011	0f063b85d378b4c1	-	-	#2583 FLAG_KICKED; gap G4 (gorge follower never lists it)
+priority-special	PRIORITY	0	PASS; SPECIAL a=0x10 x=0 own=0; SPECIAL a=0x11 x=1 own=0; SPECIAL a=0x12 x=2 own=0	0000000000000000,1100100000000001,1100110000000101,1100120000000201	4b3659027d87b6cb	-	-	CR 116.2b, 116.2h, 116.2k: turn face up (x=0), plot (x=1), foretell (x=2); #3880
 mulligan	MULLIGAN	0	KEEP; MULLIGAN	0100000000000000,0200000000000000	f4b5c85bcc646aec	-	mulligan : keep idx=0; mulligan idx=1	golden/options.tsv
 attack-a-player	ATTACK	0	ATTACK a=0x10 b=1; NO_ATTACK a=0x10	7000100001000000,7100100000000000	324cc74d52c791d5	-	attackers : attack obj=1 player=1	grain rule 4; golden/options.tsv
 block-an-attacker	BLOCK	0	BLOCK a=0x90 b=0x10 own=1; DONE	8000900010000002,f000000000000000	8941952a18ccb437	-	blockers player=1 : block obj=5 attacker=1	grain rule 4; golden/options.tsv
