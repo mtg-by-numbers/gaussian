@@ -11,6 +11,7 @@
 //! | `LookTake`, `RevealUntil`, `RevealFound` | [`look`]'s | 701.20, 401.4 |
 //! | `Hideaway` | [`hidden`]'s (brief M1T-10) | 702.75a |
 //! | `SplitFound { take, to, rest }` | [`split_found`]'s: a look's choice of `take` among the found cards, then two puts | 701.23a, 400.6 |
+//! | `ExileTop { player, n }` | `TAKE_TOP sN, seat, n`; `MOVE_SET sN, #(exile, in library order), #3` | 401.1, 406.1, 406.2, 608.2c |
 //!
 //! `SEARCH`'s counts ride in its result register (`max | min << 8`, loaded
 //! just before): the filter operand is a constant offset and the op has no
@@ -163,6 +164,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             controller,
             rest,
         } => split_found(*take, (*to, *tapped, controller), *rest, c, t)?,
+        Library::ExileTop { player, n } => exile_top(player, n, c, t)?,
     }
     Ok(())
 }
@@ -217,6 +219,52 @@ fn put_set_battlefield(
     each_obj(set, t.batched, true, t, c, |o| {
         format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}")
     })
+}
+
+/// `MOVE_SET`'s zone operand: exile (`zone_code::EXILE`, 5), cards moved in
+/// library order (`gx-core::exec::position::IN_LIBRARY_ORDER`, bit 4 of the
+/// position byte; CR 401.1, 406.1, 406.2).
+const EXILE_IN_ORDER: u16 = 0x10 << 8 | 5;
+/// `MOVE_SET`'s cause operand: `Cause::Exile` (`gx-state::zone`).
+const EXILE: u8 = 3;
+
+/// Compiles [`Library::ExileTop`] (CR 401.1, 406.1, 406.2, 608.2c):
+/// `TAKE_TOP sN, seat, n`; `MOVE_SET sN, #(exile, in library order), #3`.
+/// The top `n` cards of `who`'s library move to face-up exile in one batch
+/// with cause `Exile`; `sN` then holds only the cards that arrived in exile
+/// (a card a replacement sent elsewhere is dropped, CR 614.1a) and is
+/// recorded for a later `Moved(k)` / `MovedWhere(k, f)` / `Sum(_, Moved(k))`
+/// read (CR 400.7j).
+fn exile_top(
+    who: &PlayerRef,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:exile top in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:exile top in a batch".into());
+    }
+    if let Value::Fixed(k) = n
+        && (*k < 0 || *k > i16::MAX.into())
+    {
+        return Err("engine:exile top amount".into());
+    }
+    let reg = super::sacrifice::free_set(t, "exile top")?;
+    let mark = t.next;
+    let seat = player(who, t)?;
+    let count = super::amount(n, c, t)?;
+    c.library = true;
+    t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {count}"));
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    t.lines
+        .push(format!("MOVE_SET s{reg}, #{EXILE_IN_ORDER}, #{EXILE}"));
+    super::sacrifice::record_this_way(t);
+    super::sacrifice::capture(reg, true, t)?;
+    Ok(())
 }
 
 /// `SEARCH`'s counts flag for a look's choice among `s1`

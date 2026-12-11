@@ -127,6 +127,7 @@ files! {
     event_subject_lowered = "event_subject_lowered.rs",
     event_subject_property = "event_subject_property.rs",
     exalted_flanking = "exalted_flanking.rs",
+    exile_top = "exile_top.rs",
     fight_each = "fight_each.rs",
     filter_clauses = "filter_clauses.rs",
     filter_computed_read = "filter_computed_read.rs",

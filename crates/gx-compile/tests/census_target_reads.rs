@@ -376,7 +376,7 @@ fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) | Library::Hideaway { .. } => {}
-        Library::ExilePlayable { player, n, .. } => {
+        Library::ExilePlayable { player, n, .. } | Library::ExileTop { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
         }
