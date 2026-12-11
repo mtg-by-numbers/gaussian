@@ -137,6 +137,28 @@ impl Multi {
     pub(super) const fn is_empty(&self) -> bool {
         self.n == 0
     }
+
+    pub(super) fn contains(&self, idx: usize) -> bool {
+        self.at[..self.n].contains(&idx)
+    }
+
+    pub(super) fn push_alt(&mut self, idx: usize, base: PlanCand, alt: PlanCand) {
+        if let Some(m) = self.at[..self.n].iter().position(|&a| a == idx) {
+            let old = self.na[m];
+            let next = (self.combos / old as u32).saturating_mul((old + 1) as u32);
+            if old >= MAX_ALTS || next > MAX_COMBOS {
+                self.over = true;
+            } else {
+                (self.cand[m][old], self.na[m], self.combos) = (alt, old + 1, next);
+            }
+        } else if self.n >= MAX_MULTI || self.combos.saturating_mul(2) > MAX_COMBOS {
+            self.over = true;
+        } else {
+            let m = self.n;
+            (self.at[m], self.na[m], self.cand[m][0], self.cand[m][1]) = (idx, 2, base, alt);
+            (self.n, self.combos) = (m + 1, self.combos * 2);
+        }
+    }
 }
 
 /// How good a chosen set is: the canonical rank, lower is better.

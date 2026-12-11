@@ -488,7 +488,7 @@ impl FollowLog {
         let mut n = 0usize;
         if let Some(r) = self.row() {
             for s in r.steps() {
-                if s.kind == STEP_MANA
+                if matches!(s.kind, STEP_MANA | STEP_TAP | STEP_EXILE)
                     && let Some(dst) = out.get_mut(n)
                 {
                     *dst = s.arg;

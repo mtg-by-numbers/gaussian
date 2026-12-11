@@ -6,20 +6,24 @@
 use std::mem::offset_of;
 
 use gx_compile::layout::types;
-use gx_core::control::{Decision, DecisionKind, Outcome, Topic, activate, frame_at};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, Topic, activate, frame_at};
+use gx_oracle::canon::{act, owner_flag, pack};
+use gx_prog::casting::{self, Casting};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, MANA_SUB_CREATURE, Spell, Timing, leg};
-use gx_state::event::{EmitStore, EventKind, mana as unit};
+use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
+use gx_state::journal::NoJournal;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_state::zone::{self, status};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{self as ce, Face, Program, Static, features::Features, layer};
 use gx_view::chars::{self, kw};
 use gx_view::repl_index::{self, ReplDef};
 
-use super::super::CanonSession;
+use super::super::{CanonSession, FollowLog, PayScript, St};
 use super::tests::{EdgeBoard, with_book_cast};
+use crate::canon_state::CountingRng;
 
 const SP_WW: u16 = 2;
 const SP_1W: u16 = 3;
@@ -35,6 +39,15 @@ const ART_ACT: u16 = 16;
 const ART_LAND: u16 = 17;
 const SUB_LAND: u16 = 18;
 const CR_LAND: u16 = 19;
+const SP_CONVOKE: u16 = 20;
+const SP_CONVOKE_WG: u16 = 21;
+const SP_IMPROVISE: u16 = 22;
+const SP_IMPROVISE_C: u16 = 23;
+const SP_DELVE: u16 = 24;
+const CR_GREEN: u16 = 25;
+const CR_WHITE_G: u16 = 26;
+const LAND_G: u16 = 27;
+const LAND_B: u16 = 28;
 const SUB_KIN: u16 = 19;
 const R_G: u16 = 0x6101;
 const R_C3: u16 = 0x6102;
@@ -85,15 +98,21 @@ impl PlanBook {
 impl Program for PlanBook {
     fn face(&self, c: u16, _: u8) -> Face {
         let (types, keywords, pt) = match c {
-            SP_WW | SP_1W => (types::INSTANT, 0, 0),
+            SP_WW | SP_1W | SP_CONVOKE | SP_CONVOKE_WG | SP_IMPROVISE | SP_IMPROVISE_C
+            | SP_DELVE => (types::INSTANT, 0, 0),
             SP_CH => (types::CREATURE, kw::CHANGELING, 2),
             SP_FD | ART_ACT | FILLER => (types::ARTIFACT, 0, 0),
-            VANILLA => (types::CREATURE, 0, 1),
+            VANILLA | CR_GREEN | CR_WHITE_G => (types::CREATURE, 0, 1),
             GRANT_G | GRANT_C3 => (types::ENCHANTMENT, 0, 0),
             _ => (types::LAND, 0, 0),
         };
         Face {
             types,
+            colours: match c {
+                CR_GREEN => 1 << 4,
+                CR_WHITE_G => 1,
+                _ => 0,
+            },
             keywords,
             power: pt,
             toughness: pt,
@@ -187,12 +206,44 @@ impl Program for PlanBook {
             },
         })
     }
+    fn has_casting(&self) -> bool {
+        true
+    }
+    fn casting(&self, c: u16, _: u8) -> &[Casting] {
+        const CV: &[Casting] = &[Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [1, 1, 1, 1, 1, 0, 0, 1],
+            per_types: types::CREATURE,
+            ..Casting::NONE
+        }];
+        const IM: &[Casting] = &[Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [0, 0, 0, 0, 0, 0, 0, 1],
+            per_types: types::ARTIFACT,
+            ..Casting::NONE
+        }];
+        const DL: &[Casting] = &[Casting {
+            flags: casting::flag::DELVE,
+            ..Casting::NONE
+        }];
+        match c {
+            SP_CONVOKE | SP_CONVOKE_WG => CV,
+            SP_IMPROVISE | SP_IMPROVISE_C => IM,
+            SP_DELVE => DL,
+            _ => &[],
+        }
+    }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
         let (cost, timing) = match c {
             SP_WW => ([2, 0, 0, 0, 0, 0, 0, 0], Timing::Instant),
             SP_1W => ([1, 0, 0, 0, 0, 0, 0, 1], Timing::Instant),
             SP_CH => ([0, 0, 0, 0, 1, 0, 0, 0], Timing::Sorcery),
             SP_FD => ([0, 0, 0, 0, 0, 0, 0, 9], Timing::Sorcery),
+            SP_CONVOKE => ([0, 0, 0, 0, 1, 0, 0, 2], Timing::Instant),
+            SP_CONVOKE_WG => ([1, 0, 0, 0, 1, 0, 0, 0], Timing::Instant),
+            SP_IMPROVISE => ([1, 0, 0, 0, 0, 0, 0, 2], Timing::Instant),
+            SP_IMPROVISE_C => ([0, 0, 0, 0, 0, 1, 0, 1], Timing::Instant),
+            SP_DELVE => ([0, 0, 1, 0, 0, 0, 0, 3], Timing::Instant),
             _ => return None,
         };
         Some(Spell {
@@ -216,6 +267,8 @@ impl Program for PlanBook {
             (ART_LAND, 0) => self.ab(const { &[mw(3, 5, 1)] }, false, [0; 8], r),
             (SUB_LAND, 0) => self.ab(const { &[mw(64, 4, 1)] }, false, [0; 8], r),
             (CR_LAND, 0) => self.ab(const { &[mw(16, 5, 1)] }, false, [0; 8], r),
+            (CR_WHITE_G, 0) | (LAND_G, 0) => self.ab(const { &[mw(0, 4, 1)] }, false, [0; 8], r),
+            (LAND_B, 0) => self.ab(const { &[mw(0, 2, 1)] }, false, [0; 8], r),
             _ => return None,
         })
     }
@@ -340,4 +393,148 @@ fn granted_life_and_admit_plans_are_zero_alloc_without_fallback() {
             assert_eq!(s.cast_admit(d) & (1u128 << 64), 0);
         },
     );
+}
+
+fn seed_yard(s: &mut CanonSession<'_, PlanBook>, n: usize) -> Vec<(u16, u16)> {
+    let slots: Vec<u16> = (0..n)
+        .map(|i| {
+            let (mut env, mut log) = (Env::new(&mut s.rng, s.book, &mut *s.x), ());
+            let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(s.g, s.d, &mut log, &mut env);
+            let b = cx.batch().unwrap();
+            let to = pack_dest(zone::graveyard(0), Pos::Top);
+            let ev =
+                Event::zone_move(b, 400 + i as u32, to, Cause::Create).with_b(u32::from(FILLER));
+            cx.emit_with(&ev, &[]).unwrap().slot
+        })
+        .collect();
+    s.refs.sync_created(s.g);
+    slots
+        .into_iter()
+        .map(|sl| (s.refs.ref_of(s.g, sl).unwrap(), sl))
+        .collect()
+}
+
+fn run_alt(
+    (sp, cards, yard_n, tap_from): (u16, &[u16], usize, usize),
+    pre: impl FnOnce(&mut CanonSession<'_, PlanBook>, &EdgeBoard),
+    check: impl FnOnce(&mut CanonSession<'_, PlanBook>, &EdgeBoard, &[(u16, u16)]),
+) {
+    let book = PlanBook::new();
+    let bd: Vec<_> = cards
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| (300 + i as u32, c))
+        .collect();
+    let yard = std::cell::RefCell::new(Vec::new());
+    with_book_cast(
+        &book,
+        sp,
+        &bd,
+        (false, true),
+        |s, _, b| {
+            *yard.borrow_mut() = seed_yard(s, yard_n);
+            for &sl in b.slots.iter().skip(tap_from) {
+                EmitStore::regions(s.g).slots[usize::from(sl)].status |= status::TAPPED;
+            }
+            pre(s, b);
+        },
+        |s, mut o, b| {
+            let (c0, armed) = (s.canon, gx_alloc::check::arm());
+            while let Outcome::Decision(d) = o {
+                if d.kind == DecisionKind::Priority {
+                    break;
+                }
+                o = s.handle_decision(d).unwrap();
+            }
+            assert_eq!((armed.disarm(), s.canon), (0, c0));
+            assert!(
+                !s.stopped && !s.out.trace.contains("mana plan fallback"),
+                "{}",
+                s.out.trace
+            );
+            let r = EmitStore::regions(s.g);
+            assert!(!zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty());
+            check(s, b, &yard.borrow());
+        },
+    );
+}
+
+#[test]
+fn convoke_improvise_delve_and_follow_plans_are_zero_alloc_and_silent() {
+    let tap = |s: &mut CanonSession<'_, PlanBook>, b: &EdgeBoard, want: &[bool]| {
+        let r = EmitStore::regions(s.g);
+        for (&sl, &w) in b.slots.iter().zip(want) {
+            assert_eq!(r.slots[usize::from(sl)].status & status::TAPPED != 0, w);
+        }
+    };
+    let cases: &[(u16, &[u16], &[bool], bool)] = &[
+        (SP_CONVOKE, &[LAND_G, CR_GREEN, VANILLA], &[true; 3], true),
+        (
+            SP_CONVOKE,
+            &[LAND_G, LAND_G, LAND_G, CR_GREEN],
+            &[true, true, true, false],
+            false,
+        ),
+        (SP_CONVOKE_WG, &[CR_WHITE_G, LAND_G], &[true; 2], false),
+        (SP_IMPROVISE, &[PLAIN_W, FILLER, FILLER], &[true; 3], false),
+        (SP_IMPROVISE_C, &[PAIN_CW2, FILLER], &[true; 2], false),
+    ];
+    for &(sp, cards, want, sick) in cases {
+        run_alt(
+            (sp, cards, 0, cards.len()),
+            |s, b| {
+                if sick {
+                    EmitStore::regions(s.g).slots[usize::from(b.slots[1])].status |= status::SICK;
+                }
+            },
+            |s, b, _| tap(s, b, want),
+        );
+    }
+    for yard_n in [4usize, 26] {
+        run_alt((SP_DELVE, &[LAND_B; 4], yard_n, 1), noop, |s, b, yard| {
+            tap(s, b, &[true; 4]);
+            let mut by_ref = yard.to_vec();
+            by_ref.sort_unstable();
+            let r = EmitStore::regions(s.g);
+            assert_eq!(
+                zone::segment(r.order, r.zones, r.index, zone::graveyard(0)).len(),
+                yard_n - 3
+            );
+            let ex = zone::segment(r.order, r.zones, r.index, zone::exile(4));
+            assert!(by_ref[..3].iter().all(|&(_, sl)| ex.contains(&sl)));
+        });
+    }
+    let rt: &[(u16, &[u16], usize, usize, &str)] = &[
+        (SP_CONVOKE, &[LAND_G, CR_GREEN, VANILLA], 3, 0, "~tap:"),
+        (SP_CONVOKE, &[CR_GREEN, VANILLA, VANILLA], 3, 0, "~tap:"),
+        (SP_DELVE, &[LAND_B; 4], 1, 4, "~exile:"),
+    ];
+    for &(sp, cards, tap_from, yard_n, tag) in rt {
+        let trace = std::cell::RefCell::new(String::new());
+        let act = |b: &EdgeBoard| pack(act::CAST, b.refs[0], 0, 0, owner_flag(Some(0)));
+        run_alt(
+            (sp, cards, yard_n, tap_from),
+            |s, b| {
+                s.pay.enable();
+                s.pay_note_action(act(b));
+            },
+            |s, _, _| {
+                s.pay_close();
+                assert_eq!(s.pay.counts().1, 0, "{}", s.out.trace);
+                *trace.borrow_mut() = std::mem::take(&mut s.out.trace);
+            },
+        );
+        let t = trace.borrow();
+        let m = t.lines().find(|l| l.starts_with("M\t")).unwrap();
+        assert!(m.contains(tag), "{m}");
+        let script = PayScript::parse(m).unwrap();
+        run_alt(
+            (sp, cards, yard_n, tap_from),
+            |s, b| {
+                s.follow = FollowLog::new(true, script.clone());
+                s.follow_note_action(act(b));
+            },
+            |s, _, _| assert_eq!(s.follow.policy_diff(), 0, "{}", s.out.trace),
+        );
+    }
 }
