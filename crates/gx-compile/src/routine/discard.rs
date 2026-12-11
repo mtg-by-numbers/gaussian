@@ -14,10 +14,10 @@
 //! choice suspends the routine, so the op never sits in a batch (D4). A discard in a mana ability refuses `engine:discard in a mana ability`
 //! (a mana ability resolves in its activation, where no choice is posed).
 
-use super::{Compiled, Text, amount, each_seat};
+use super::{Compiled, Text, amount, each_obj, each_seat, filter_ref_regs, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::discard::Discard;
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 
 /// Compiles a discard instruction `x` into `t`.
 pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -40,6 +40,16 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             t.lines.push(format!("DISCARD r{reg}, #0, #0"));
             return Ok(());
         }
+        // CR 608.2d, 609.3, 701.9a, 701.20a, 701.20e: reveal or look at `from`'s
+        // hand, `chooser` picks `count` matching cards via one `CHOOSE_OBJS`
+        // pick list, and `from` discards them in one batch.
+        Discard::ChosenFromHand {
+            chooser,
+            from,
+            filter,
+            count,
+            reveal,
+        } => return chosen_from_hand(*chooser, *from, filter, *count, *reveal, c, t),
     };
     if *random {
         return Err("engine:discard random".into());
@@ -66,5 +76,64 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     };
     t.lines
         .push(format!("DISCARD ctx.controller, {n}, #{flag}"));
+    Ok(())
+}
+
+/// Compiles [`Discard::ChosenFromHand`] into `t` (CR 608.2d, 609.3, 701.9a,
+/// 701.20a, 701.20e): reveals (or looks at) every card in `from`'s hand, poses
+/// one `CHOOSE_OBJS` pick list to `chooser` over matching cards in that hand,
+/// and discards the picks with `MOVE_SET s0, #3, #4` (`Cause::Discard`).
+fn chosen_from_hand(
+    chooser: PlayerRef,
+    from: PlayerRef,
+    filter: &Filter,
+    count: u8,
+    reveal: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:discard in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:chosen discard in a batch".into());
+    }
+    if t.this_way.read() {
+        return Err("engine:chosen discard this way".into());
+    }
+    if count == 0 || count > 127 {
+        return Err("engine:chosen discard count".into());
+    }
+    if !reveal && chooser != PlayerRef::You {
+        return Err("engine:chosen discard look chooser".into());
+    }
+    if sacrifice::free_set(t, "chosen discard")? != 0 {
+        return Err("engine:chosen discard beside a set register".into());
+    }
+    let from_seat = player(&from, t)?;
+    let chooser_seat = player(&chooser, t)?;
+    let f = filter_ref_regs(c, filter, t)?;
+    let hand = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(from)),
+        filter: Filter::Any,
+    };
+    each_obj(&hand, false, false, t, c, |o| {
+        if reveal {
+            format!("REVEAL {o}, #255")
+        } else {
+            format!("LOOK_AT {o}, {chooser_seat}")
+        }
+    })?;
+    let w = t.reg()?;
+    let mask = t.reg()?;
+    t.lines.push(format!("ADD r{w}, {from_seat}, #1"));
+    t.lines.push(format!("MUL r{w}, r{w}, #256"));
+    t.lines.push(format!("MUL r{w}, r{w}, #256"));
+    t.lines.push(format!("ADD r{w}, r{w}, {chooser_seat}"));
+    t.lines
+        .push(format!("ADD r{w}, r{w}, #{}", u32::from(count) << 8));
+    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{w}"));
+    t.lines.push("MOVE_SET s0, #3, #4".into());
     Ok(())
 }

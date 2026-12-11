@@ -71,6 +71,15 @@ pub(crate) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8,
     if super::mixed::is_source(g, at) {
         return marked;
     }
+    // A hand-of-owner mixed choice (`CHOOSE_OBJS`, CR 608.2d, 701.9a) offers
+    // the marked cards in that owner's hand.
+    if let Some(owner) = super::mixed::hand_owner(g, at) {
+        return marked
+            && g.regions()
+                .slots
+                .get(i)
+                .is_some_and(|sl| sl.zone == zone::hand(usize::from(owner)));
+    }
     // A mixed choice (`CHOOSE_OBJS`) offers the marked permanents of every
     // controller (CR 701.34a).
     if super::mixed::is(g, at) {

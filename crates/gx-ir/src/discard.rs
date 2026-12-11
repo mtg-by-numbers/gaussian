@@ -39,4 +39,22 @@ pub enum Discard {
     /// Discard the specific cards of the set from their owners' hands
     /// (CR 701.9a).
     Objects(crate::filter::ObjSet),
+    // #3755 (D-LABEL append)
+    /// `from` reveals their hand (when `reveal`; otherwise `chooser` looks at
+    /// it, CR 701.20a, 701.20e), `chooser` chooses `count` cards matching
+    /// `filter` from it (as many as possible, CR 608.2d, 609.3), and `from`
+    /// discards them (CR 701.9a).
+    ChosenFromHand {
+        /// Who chooses the cards to discard.
+        chooser: crate::filter::PlayerRef,
+        /// Whose hand is revealed or looked at, and who discards.
+        from: crate::filter::PlayerRef,
+        /// What a chosen card must match.
+        filter: crate::filter::Filter,
+        /// How many cards to choose (as many as possible, CR 609.3).
+        count: u8,
+        /// `true` for reveal to all players (CR 701.20a); `false` for look at
+        /// by `chooser` only (CR 701.20e).
+        reveal: bool,
+    },
 }

@@ -49,6 +49,11 @@ pub const PLAIN: u8 = 0x10;
 /// command zone.
 pub const SOURCE: u8 = 0x40;
 
+/// A bit of an `ExecError::Choose` kind only, like [`PLAIN`] (cleared before
+/// the push): the mixed choice picks from a seat's hand (`owner` carried in
+/// `reg`, CR 608.2d, 701.9a).
+pub const HAND: u8 = 0x80;
+
 /// The count word `CHOOSE_OBJS` reads for a source-of-damage choice: no other
 /// choice asks for 254 permanents (255 is `ANY`, "any number of").
 pub const SOURCE_WORD: u8 = 0xFE;
@@ -60,6 +65,10 @@ pub(super) const SOURCE_FLAG: u8 = 1;
 /// Third tail byte: the mixed frame poses seats only (`CHOOSE_SEAT`,
 /// [`begin_seats`], CR 608.2d, 102.3, 800.4a).
 pub(super) const SEATS_ONLY: u8 = 2;
+
+/// Third tail byte: the mixed frame picks from the hand of the seat in tail
+/// byte 3 ([`begin_hand`], CR 608.2d, 701.9a).
+pub(super) const HAND_FLAG: u8 = 3;
 
 /// The most seats a mask byte holds.
 const SEATS: usize = 8;
@@ -86,6 +95,12 @@ pub(super) fn is_source<G: EmitStore>(g: &mut G, at: usize) -> bool {
 pub(super) fn is_seats_only<G: EmitStore>(g: &mut G, at: usize) -> bool {
     let t = tail(g, at);
     is(g, at) && byte(g, t + 2) == SEATS_ONLY
+}
+
+/// The seat whose hand a hand-choice mixed frame at `at` picks from.
+pub(super) fn hand_owner<G: EmitStore>(g: &mut G, at: usize) -> Option<u8> {
+    let t = tail(g, at);
+    (is(g, at) && byte(g, t + 2) == HAND_FLAG).then(|| byte(g, t + 3))
 }
 
 /// Whether slot `sl` is where a source of damage may be (CR 120.7): a phased-in
@@ -130,6 +145,23 @@ pub(crate) fn begin_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let t = tail(cx.g, usize::from(at));
     cx.set(t, 1, u64::from(mask))?;
     cx.set(t + 2, 1, u64::from(SEATS_ONLY))
+}
+
+/// Marks the candidates of the hand-choice mixed frame `at`: the cards in
+/// `owner`'s hand that pass `f` (tested against `ctl`), and records `owner` in
+/// tail byte 3 (CR 608.2d, 701.9a).
+pub(crate) fn begin_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    owner: u8,
+    f: &pf::Filter,
+    src: (u32, i16),
+    ctl: u8,
+) -> Result<(), StepError> {
+    super::object::begin(cx, at, owner, f, src, ctl, super::kind::HAND_ZONE)?;
+    let t = tail(cx.g, usize::from(at));
+    cx.set(t + 2, 1, u64::from(HAND_FLAG))?;
+    cx.set(t + 3, 1, u64::from(owner))
 }
 
 /// Whether seat `s` is a candidate of the mixed frame at `at` not yet picked.

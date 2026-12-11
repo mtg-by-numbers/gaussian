@@ -63,6 +63,25 @@ impl Exec<'_> {
             return self.clear_set::<J, L, G>(g, d, log, mixed::SET_REG, pc);
         };
         let seat = Self::seat(g, s & 0xFF, pc, op)?;
+        // Bits 16..23 carry `owner + 1` for a choice from `owner`'s hand:
+        // exact `count` (as many as can, CR 609.3), `owner` carried in `a`
+        // into `resolve` and cleared to 0 on delivery.
+        if let Some(hand_owner) = (s >> 16).checked_sub(1) {
+            let owner = Self::seat(g, hand_owner, pc, op)?;
+            let count = ((s >> 8) & 0xFF) as u8;
+            if count == 0 {
+                return self.clear_set::<J, L, G>(g, d, log, mixed::SET_REG, pc);
+            }
+            self.set(a, u32::from(owner));
+            return Err(ExecError::Choose {
+                pc: pc.wrapping_add(1),
+                kind: kind::OBJECT | MIXED | mixed::HAND,
+                seat,
+                min: count,
+                max: count,
+                reg,
+            });
+        }
         // A count word: up to `n` permanents, `mixed::PLAIN` (module docs).
         // A source of damage is exactly one pick (CR 609.7a).
         let (plain, min, max) = match (s >> 8) as u8 {
@@ -171,8 +190,9 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         let plain = kind & mixed::PLAIN != 0;
         let source = kind & mixed::SOURCE != 0;
+        let hand = kind & mixed::HAND != 0;
         let spec = Spec {
-            kind: kind & !(mixed::PLAIN | mixed::SOURCE),
+            kind: kind & !(mixed::PLAIN | mixed::SOURCE | mixed::HAND),
             seat,
             min,
             max,
@@ -184,7 +204,10 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         crate::control::resolve::put_set(cx, f.at, mixed::SET_REG, None)?;
         // CR 608.2d: a plain choice offers every permanent that passes the
         // filter, whoever controls it, and no seat.
-        if source {
+        if hand {
+            let owner = regs.r.get(usize::from(reg)).copied().unwrap_or(0) as u8;
+            mixed::begin_hand(cx, frame, owner, &filter, (source_obj, x), ctl)?;
+        } else if source {
             mixed::begin_source(cx, frame, seat, &filter, (source_obj, x), ctl)?;
         } else if plain {
             crate::control::choose::object::begin(

@@ -358,12 +358,14 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
             continue;
         }
         // A choice of one permanent and its move (`super::lanes::m1_t15`),
-        // of a colour and what it names (`super::lanes::sb_colour`), or of a
+        // of a colour and what it names (`super::lanes::sb_colour`), of a
         // damage source and its next-occurrence prevention
-        // (`super::lanes::prevent_source`).
+        // (`super::lanes::prevent_source`), or of a revealed hand and its
+        // chosen discard (`super::lanes::hand_discard`).
         if let Some((used, res)) = super::lanes::m1_t15::pair(ins, i)
             .or_else(|| super::lanes::sb_colour::split(ins, i))
             .or_else(|| super::lanes::prevent_source::pair(ins, i))
+            .or_else(|| super::lanes::hand_discard::triple(ins, i))
         {
             out.push(res?);
             i += used;
