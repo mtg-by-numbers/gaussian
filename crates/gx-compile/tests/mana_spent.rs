@@ -126,3 +126,68 @@ fn intervening_if_and_enter_mana_spent_compile() {
     assert_eq!(entry.pair1_if.tally_id(), Some(1 << 3));
     assert_eq!(entry.pair1_if.value, 3);
 }
+
+#[test]
+fn real_mana_spent_faces_compile() {
+    let Some(dir) = gx_front::ogram::default_dir() else {
+        println!("mana_spent: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let rel = gx_front::ogram::Release::open(&dir).expect("pinned release opens");
+    let ix = gx_front::lower::index::Index::open(&rel).expect("lowered index opens");
+    let st = Subtypes::default();
+
+    // Adamant blue creature: conditional entry counter (Count Blue >= 3).
+    let adamant = ix
+        .lower_one("1965ca0e-1357-4437-82d3-1a78353ab5f1")
+        .expect("lower_one succeeds")
+        .expect("adamant creature lowers");
+    let row = layout::compile(&adamant.card, &st).expect("adamant creature compiles");
+    assert!(row.reads_mana_spent());
+    let entry = row.enter.entry();
+    assert_eq!(entry.pair1_if.kind, cond::MANA_SPENT);
+    assert_eq!(entry.pair1_if.tally_id(), Some(1 << 1));
+    assert_eq!(entry.pair1_if.value, 3);
+
+    // Converge creature: counted entry counters (DistinctColors).
+    let converge = ix
+        .lower_one("83865eee-709a-4a34-94f1-9b818f31323f")
+        .expect("lower_one succeeds")
+        .expect("converge creature lowers");
+    let row = layout::compile(&converge.card, &st).expect("converge creature compiles");
+    assert!(row.reads_mana_spent());
+    let entry = row.enter.entry();
+    assert_eq!(entry.counted().map(|c| c.cmp), Some(counted::MANA_SPENT));
+    assert_eq!(
+        entry.counted().map(|c| c.value),
+        Some(i16::from(q::COLOURS))
+    );
+
+    // Colourless adamant creature: conditional entry counter (MaximumPerColor >= 3).
+    let max_c = ix
+        .lower_one("d4c13349-2faa-46ec-bd8e-80a4e59ef407")
+        .expect("lower_one succeeds")
+        .expect("max-colour creature lowers");
+    let row = layout::compile(&max_c.card, &st).expect("max-colour creature compiles");
+    assert!(row.reads_mana_spent());
+    let entry = row.enter.entry();
+    assert_eq!(entry.pair1_if.kind, cond::MANA_SPENT);
+    assert_eq!(entry.pair1_if.tally_id(), Some(u16::from(q::MAX_COLOUR)));
+    assert_eq!(entry.pair1_if.value, 3);
+
+    // Colourless adamant creature with ETB intervening-if draw (MaximumPerColor >= 3).
+    let etb = ix
+        .lower_one("67dae813-907e-456d-9e91-2d7c85f1d574")
+        .expect("lower_one succeeds")
+        .expect("etb adamant creature lowers");
+    let row = layout::compile(&etb.card, &st).expect("etb adamant creature compiles");
+    assert!(row.reads_mana_spent());
+
+    // Converge sorcery: spell routine reads GET #MANA_SPENT (DistinctColors).
+    let spell = ix
+        .lower_one("1f514b02-7827-4087-a6b7-bd6a3f520a64")
+        .expect("lower_one succeeds")
+        .expect("converge sorcery lowers");
+    let row = layout::compile(&spell.card, &st).expect("converge sorcery compiles");
+    assert!(row.reads_mana_spent());
+}

@@ -1,0 +1,243 @@
+//! Lowering of `Expr::ManaSpent` and `SpentManaAggregation` (CR 601.2h,
+//! 207.2c, 105.4, 614.1c, 702.44a) in `gx_front::lower::arith` and
+//! `gx_front::lower::enter`.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower::index::Index;
+use gx_front::lower::{ability, arith, filter};
+use gx_front::ogram::{self, Release};
+use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
+use gx_ir::effect::Counter;
+use gx_ir::filter::ObjRef;
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value as Num};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn ex(e: Expr) -> Num {
+    Num::Expr(Box::new(e))
+}
+
+fn mana_spent_json(object: &str, colors: &str, snow: bool, agg: &str) -> String {
+    format!(
+        r#"{{"kind":"ManaSpent","args":{{"object":{object},"filter":{{"colors":{colors},"snow":{snow}}},"aggregation":"{agg}"}}}}"#
+    )
+}
+
+const SOURCE: &str = r#"{"kind":"Source"}"#;
+const EVENT_SUBJECT: &str = r#"{"kind":"EventSubject"}"#;
+const TARGET0: &str = r#"{"kind":"Target","args":{"slot":0,"index":0}}"#;
+const CANDIDATE: &str = r#"{"kind":"Candidate"}"#;
+
+#[test]
+fn arith_registers_mana_spent_kinds() {
+    for k in [
+        "Expr::ManaSpent",
+        "SpentManaAggregation::Count",
+        "SpentManaAggregation::DistinctColors",
+        "SpentManaAggregation::MaximumPerColor",
+    ] {
+        assert!(arith::KINDS.contains(&k), "missing kind {k}");
+    }
+}
+
+#[test]
+fn mana_spent_count_masks_and_objects_lower() {
+    let any = mana_spent_json(SOURCE, "null", false, "Count");
+    assert_eq!(
+        filter::number(&json(&any)),
+        Ok(ex(Expr::ManaSpent(ObjRef::Source, 0x3F)))
+    );
+
+    let snow = mana_spent_json(SOURCE, "null", true, "Count");
+    assert_eq!(
+        filter::number(&json(&snow)),
+        Ok(ex(Expr::ManaSpent(ObjRef::Source, 0x40)))
+    );
+
+    for (name, bit) in [
+        ("White", 0u8),
+        ("Blue", 1),
+        ("Black", 2),
+        ("Red", 3),
+        ("Green", 4),
+        ("Colorless", 5),
+    ] {
+        let s = mana_spent_json(SOURCE, &format!(r#"["{name}"]"#), false, "Count");
+        assert_eq!(
+            filter::number(&json(&s)),
+            Ok(ex(Expr::ManaSpent(ObjRef::Source, 1 << bit))),
+            "{name}"
+        );
+    }
+
+    let coloured = mana_spent_json(
+        EVENT_SUBJECT,
+        r#"["White","Blue","Black","Red","Green"]"#,
+        false,
+        "Count",
+    );
+    assert_eq!(
+        filter::number(&json(&coloured)),
+        Ok(ex(Expr::ManaSpent(ObjRef::EventSubject, 0x1F)))
+    );
+
+    let tgt = mana_spent_json(TARGET0, "null", false, "Count");
+    assert_eq!(
+        filter::number(&json(&tgt)),
+        Ok(ex(Expr::ManaSpent(ObjRef::Target(0), 0x3F)))
+    );
+}
+
+#[test]
+fn mana_spent_distinct_and_max_colour_lower() {
+    let distinct = mana_spent_json(SOURCE, "null", false, "DistinctColors");
+    assert_eq!(
+        filter::number(&json(&distinct)),
+        Ok(ex(Expr::ManaSpentColours(ObjRef::Source)))
+    );
+
+    let distinct_ev = mana_spent_json(EVENT_SUBJECT, "null", false, "DistinctColors");
+    assert_eq!(
+        filter::number(&json(&distinct_ev)),
+        Ok(ex(Expr::ManaSpentColours(ObjRef::EventSubject)))
+    );
+
+    let max_c = mana_spent_json(SOURCE, "null", false, "MaximumPerColor");
+    assert_eq!(
+        filter::number(&json(&max_c)),
+        Ok(ex(Expr::ManaSpentMaxColour(ObjRef::Source)))
+    );
+}
+
+#[test]
+fn unsupported_mana_spent_shapes_refuse() {
+    let cases = [
+        // Candidate is not a routine object reference.
+        mana_spent_json(CANDIDATE, "null", false, "Count"),
+        // Snow with explicit colours is refused.
+        mana_spent_json(SOURCE, r#"["Red"]"#, true, "Count"),
+        // Empty colour list and unknown colours are refused.
+        mana_spent_json(SOURCE, "[]", false, "Count"),
+        mana_spent_json(SOURCE, r#"["Chosen"]"#, false, "Count"),
+        // DistinctColors and MaximumPerColor require colors: null, snow: false.
+        mana_spent_json(SOURCE, r#"["Red"]"#, false, "DistinctColors"),
+        mana_spent_json(
+            SOURCE,
+            r#"["White","Blue","Black","Red","Green","Colorless"]"#,
+            false,
+            "DistinctColors",
+        ),
+        mana_spent_json(SOURCE, "null", true, "DistinctColors"),
+        mana_spent_json(SOURCE, r#"["Blue"]"#, false, "MaximumPerColor"),
+        mana_spent_json(SOURCE, "null", true, "MaximumPerColor"),
+    ];
+    for sample in cases {
+        assert_eq!(
+            filter::number(&json(&sample)),
+            Err("Expr::ManaSpent".to_owned()),
+            "should refuse: {sample}"
+        );
+    }
+}
+
+#[test]
+fn enter_counters_and_conditional_mana_spent_lower() {
+    let repl = |body: &str| {
+        json(&format!(
+            r#"{{"kind":"Replacement","args":{{"active":"SourceEntering","event":{{"Enter":{{"objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},"body":{{"instructions":[{body}]}}}}}}"#
+        ))
+    };
+    let add_counters = |amt: &str| {
+        format!(
+            r#"{{"kind":"Effect","args":{{"operation":{{"kind":"ModifyEvent","args":{{"change":{{"AddCounters":{{"kind":{{"PowerToughness":[1,1]}},"amount":{amt}}}}}}}}},"result":4294967295}}}}"#
+        )
+    };
+
+    for (amt, want) in [
+        (
+            mana_spent_json(SOURCE, "null", false, "Count"),
+            ex(Expr::ManaSpent(ObjRef::Source, 0x3F)),
+        ),
+        (
+            mana_spent_json(SOURCE, "null", false, "DistinctColors"),
+            ex(Expr::ManaSpentColours(ObjRef::Source)),
+        ),
+        (
+            mana_spent_json(SOURCE, "null", false, "MaximumPerColor"),
+            ex(Expr::ManaSpentMaxColour(ObjRef::Source)),
+        ),
+    ] {
+        let ab = ability::ability(&repl(&add_counters(&amt))).expect("entry lowers");
+        let Ability::Enter(e) = ab else {
+            panic!("expected Ability::Enter, got {ab:?}");
+        };
+        assert_eq!(e.counters, vec![(Counter::PlusOne, want)]);
+    }
+
+    // EventSubject or Target is not accepted as a self-entering counter amount.
+    let bad = mana_spent_json(EVENT_SUBJECT, "null", false, "Count");
+    assert_eq!(
+        ability::ability(&repl(&add_counters(&bad))),
+        Err("shape:enter counter amount".to_owned())
+    );
+
+    // Adamant conditional entering counter: "if at least three blue mana was spent".
+    let cond = format!(
+        r#"{{"kind":"If","args":{{"condition":{{"kind":"Compare","args":{{"left":{},"test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{{"kind":"Constant","args":3}}}}}}}}}},"then":{{"instructions":[{}]}},"otherwise":{{"instructions":[]}}}}}}"#,
+        mana_spent_json(SOURCE, r#"["Blue"]"#, false, "Count"),
+        add_counters(r#"{"kind":"Constant","args":1}"#)
+    );
+    let ab = ability::ability(&repl(&cond)).expect("conditional entry lowers");
+    let Ability::Enter(e) = ab else {
+        panic!("expected Ability::Enter, got {ab:?}");
+    };
+    assert_eq!(
+        e.counters,
+        vec![(
+            Counter::PlusOne,
+            Num::When(
+                Box::new(Cond::Compare(
+                    ex(Expr::ManaSpent(ObjRef::Source, 1 << 1)),
+                    Cmp::Ge,
+                    Num::Fixed(3),
+                )),
+                Box::new(Num::Fixed(1)),
+            )
+        )]
+    );
+}
+
+#[test]
+fn real_mana_spent_faces_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("mana_spent: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+    for oid in [
+        // Adamant blue creature entering with a conditional +1/+1 counter.
+        "1965ca0e-1357-4437-82d3-1a78353ab5f1",
+        // Converge creature entering with +1/+1 counters per distinct colour spent.
+        "83865eee-709a-4a34-94f1-9b818f31323f",
+        // Colourless adamant creature entering with a conditional +1/+1 counter (MaximumPerColor).
+        "d4c13349-2faa-46ec-bd8e-80a4e59ef407",
+        // Colourless adamant creature with ETB intervening-if draw (MaximumPerColor).
+        "67dae813-907e-456d-9e91-2d7c85f1d574",
+        // Converge sorcery creating tokens per distinct colour spent.
+        "1f514b02-7827-4087-a6b7-bd6a3f520a64",
+        // Adamant white instant with conditional life gain.
+        "0a557383-596b-4b8f-b81f-21706fef7b63",
+    ] {
+        assert!(
+            ix.lower_one(oid).expect("lower_one succeeds").is_some(),
+            "mana-spent face {oid} should lower"
+        );
+    }
+}

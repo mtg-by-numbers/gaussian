@@ -160,7 +160,7 @@ pub(crate) fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// CR 601.2h, 207.2c, 105.4, 608.2h). Returns 0 for an object with no spend
 /// record (e.g. a copy, a token, or a spell cast without paying mana).
 pub(crate) fn read<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32, arg: u8) -> u32 {
-    if obj == 0 {
+    if obj == 0 || gx_state::mutant::on("mana-spent-reads-zero") {
         return 0;
     }
     if arg == q::COLOURS {
