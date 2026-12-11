@@ -8,6 +8,7 @@
 //! | `CountObjects` of `Transition { phase: After, result: r }` over a `Move` to any zone but the battlefield | `ObjSet::Moved(i)` | 608.2c, 400.7j |
 //! | `CountObjects` of `Matching { card types, Transition { phase: Before, result: r } }` over a `Move` of graveyard cards | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j |
 //! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` | `ObjSet::Moved(i)` | 610.3a |
+//! | `InZone { zone: Exile, objects: Transition { phase: After, result: r } }` over an exile | `ObjSet::MovedWhere(i, Filter::Zone(Zone::Exile))` | 400.7, 406.1, 608.2c |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
 //! | `Transition { phase: Before or After, result: r }` over a `Discard`, bare or in a `Matching { filter, .. }` | `ObjSet::Moved(i)`, or `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.9a |
@@ -37,13 +38,14 @@ use crate::lower::ability::{ability as lower_ability, instructions};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{Filter, ObjSet, Zone};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
     "ObjectSet::Transition",
     "ObjectSet::Matching",
+    "ObjectSet::InZone",
     "Expr::Performed",
     "Expr::CountManaSymbols",
 ];
@@ -113,7 +115,14 @@ fn modal_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
             let inner = x.get("ability").unwrap_or(&Value::Null);
             Ok(modal_map(inner, f)?.map(|v| with(a, "args", with(x, "ability", v))))
         }
-        Some("Spell") => {
+        Some("Spell" | "Triggered" | "Activated") => {
+            if kind(a) == Some("Triggered")
+                && (!null(x.get("intervening_if"))
+                    || crate::lower::flow::filtered(x.get("event").unwrap_or(&Value::Null))
+                        .is_some())
+            {
+                return Ok(None);
+            }
             let ann = x.get("announcement").unwrap_or(&Value::Null);
             let modes = ann.get("modes").unwrap_or(&Value::Null);
             let Some(opts) = modes.get("options").and_then(Value::arr) else {
@@ -151,6 +160,11 @@ fn set(v: &Value) -> Answer<ObjSet> {
             if kind(args(v).get("objects").unwrap_or(&Value::Null)) == Some("Transition") =>
         {
             Some(milled(v))
+        }
+        // CR 400.7, 406.1, 608.2c: exiled cards still in exile.
+        Some("InZone") if exiled_marked(v) => {
+            let t = args(v).get("objects").unwrap_or(&Value::Null);
+            Some(index(t).map(|i| ObjSet::MovedWhere(i, Box::new(Filter::Zone(Zone::Exile)))))
         }
         _ => None,
     }
@@ -222,6 +236,18 @@ fn milled(v: &Value) -> Result<ObjSet, Refusal> {
 /// The set a resolved `Transition` node names.
 fn moved(v: &Value) -> Result<ObjSet, Refusal> {
     index(v).map(ObjSet::Moved)
+}
+
+/// Whether `v` is an `InZone { zone: Exile, objects: Transition }` already
+/// marked with its exile's effect index.
+fn exiled_marked(v: &Value) -> bool {
+    let a = args(v);
+    a.get("zone").and_then(Value::str) == Some("Exile")
+        && a.get("objects").is_some_and(|t| {
+            kind(t) == Some("Transition")
+                && t.get(EFFECT).is_some()
+                && args(t).get("phase").and_then(Value::str) == Some("After")
+        })
 }
 
 /// Whether `v` holds an unresolved `Transition` node anywhere.
@@ -303,7 +329,7 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
                 hit = true;
             }
             for arm in ["then", "otherwise"] {
-                if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null))? {
+                if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null), false)? {
                     a = with(&a, arm, new);
                     hit = true;
                 }
@@ -341,16 +367,25 @@ fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
     Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
 }
 
-/// A nested body (`then` or `otherwise` of an `If`) at position `j` of `ins`,
-/// its effects' references to earlier outer instructions marked.
-fn body_arm(ins: &[Value], j: usize, body: &Value) -> Swap<Value> {
+/// A nested body (`then` or `otherwise` of an `If`, or an `Optional`'s body) at
+/// position `j` of `ins`, its effects' references to earlier outer instructions
+/// marked. When `self_exile` is true, also marks `InZone(Exile, Transition)`
+/// naming `nested[0]`'s exile at outer effect index `base` (CR 608.2c, 608.2d).
+fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Value> {
     let Some(nested) = body.get("instructions").and_then(Value::arr) else {
         return Ok(None);
     };
     let mut out = nested.to_vec();
     let mut changed = false;
-    for x in &mut out {
+    let mut base = None;
+    for (k, x) in out.iter_mut().enumerate() {
         if let Some(new) = effect_at(ins, j, x)? {
+            *x = new;
+            changed = true;
+        } else if self_exile
+            && k > 0
+            && let Some(new) = exiled_in_optional(ins, j, nested, x, &mut base)?
+        {
             *x = new;
             changed = true;
         }
@@ -359,27 +394,11 @@ fn body_arm(ins: &[Value], j: usize, body: &Value) -> Swap<Value> {
 }
 
 /// An `Optional` ("you may ...") at position `j` of `ins`, its body's
-/// effects' references marked: the body reads what the instructions before
-/// the `Optional` did (CR 608.2c). The reference's effect index is the
-/// mover's own, so the nested body needs no id map of its own.
+/// effects' references marked (CR 608.2c, 608.2d).
 fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
     let a = args(inst);
     let body = a.get("body").unwrap_or(&Value::Null);
-    let Some(nested) = body.get("instructions").and_then(Value::arr) else {
-        return Ok(None);
-    };
-    let mut out = nested.to_vec();
-    let mut changed = false;
-    for x in &mut out {
-        if let Some(new) = effect_at(ins, j, x)? {
-            *x = new;
-            changed = true;
-        }
-    }
-    Ok(changed.then(|| {
-        let body = with(body, "instructions", Value::Arr(out));
-        with(inst, "args", with(a, "body", body))
-    }))
+    Ok(body_arm(ins, j, body, true)?.map(|b| with(inst, "args", with(a, "body", b))))
 }
 
 /// `v` with `f`'s replacement of each node it answers for (the first node on a
@@ -387,33 +406,29 @@ fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
 /// references are another body's. `None` when nothing was replaced.
 fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Value>) -> Swap<Value> {
     if let Some(new) = f(v)? {
+        crate::fields::read(v);
         return Ok(Some(new));
     }
     match v {
         Value::Obj(m) => {
-            let mut out = m.clone();
-            let mut changed = false;
-            for (k, x) in &mut out {
-                if k == "instructions" {
-                    continue;
-                }
-                if let Some(new) = map_node(x, f)? {
-                    *x = new;
-                    changed = true;
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
+                if k != "instructions"
+                    && let Some(new) = map_node(x, f)?
+                {
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
                 }
             }
-            Ok(changed.then_some(Value::Obj(out)))
+            Ok(out.map(Value::Obj))
         }
         Value::Arr(xs) => {
-            let mut out = xs.clone();
-            let mut changed = false;
-            for x in &mut out {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
                 if let Some(new) = map_node(x, f)? {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| xs.clone())[i] = new;
                 }
             }
-            Ok(changed.then_some(Value::Arr(out)))
+            Ok(out.map(Value::Arr))
         }
         _ => Ok(None),
     }
@@ -429,6 +444,9 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         return Ok(Some(m));
     }
     if let Some(m) = counted_after(ins, j, n)? {
+        return Ok(Some(m));
+    }
+    if let Some(m) = exiled_in_zone(ins, j, n, None)? {
         return Ok(Some(m));
     }
     let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {
@@ -573,6 +591,66 @@ fn from_graveyard(op_args: &Value) -> bool {
             .and_then(|p| p.get("zone"))
             .and_then(Value::str)
             == Some("Graveyard")
+}
+
+/// `n` when it is `InZone { zone: Exile, objects: Transition { phase: After, result: r } }`
+/// naming an earlier `Move` to exile in `src[..limit]`, marked with `idx` (or
+/// the mover's own index when `idx` is `None`; CR 400.7, 406.1, 608.2c).
+fn exiled_in_zone(src: &[Value], limit: usize, n: &Value, idx: Option<i64>) -> Swap<Value> {
+    if kind(n) != Some("InZone") {
+        return Ok(None);
+    }
+    let a = args(n);
+    let t = a.get("objects").unwrap_or(&Value::Null);
+    if a.get("zone").and_then(Value::str) != Some("Exile")
+        || kind(t) != Some("Transition")
+        || t.get(EFFECT).is_some()
+        || args(t).get("phase").and_then(Value::str) != Some("After")
+    {
+        return Ok(None);
+    }
+    let Some(r) = args(t).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some((i, op)) = mover(src, limit, r, EXILERS)? else {
+        return Ok(None);
+    };
+    if !exiles(op) {
+        return Ok(None);
+    }
+    let marked = with(t, EFFECT, Value::Int(idx.unwrap_or(i)));
+    Ok(Some(with(n, "args", with(a, "objects", marked))))
+}
+
+/// Marks `InZone(Exile, Transition(After, r))` inside an `Optional` body when
+/// `nested[0]` is the matching `Move` to exile (compiled at outer effect index
+/// `base`, CR 400.7, 406.1, 608.2c, 608.2d).
+fn exiled_in_optional(
+    ins: &[Value],
+    j: usize,
+    nested: &[Value],
+    inst: &Value,
+    base: &mut Option<i64>,
+) -> Swap<Value> {
+    if kind(inst) != Some("Effect") {
+        return Ok(None);
+    }
+    let a = args(inst);
+    let op = a.get("operation").unwrap_or(&Value::Null);
+    let new = map_node(op, &mut |n| {
+        if exiled_in_zone(nested, 1, n, Some(0))?.is_none() {
+            return Ok(None);
+        }
+        let idx = match *base {
+            Some(i) => i,
+            None => *base.insert(
+                i64::try_from(instructions(&ins[..j])?.len())
+                    .map_err(|_| shape("this way source"))?,
+            ),
+        };
+        exiled_in_zone(nested, 1, n, Some(idx))
+    })?;
+    Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
 }
 
 /// The operations whose moved objects a `Transition` names.

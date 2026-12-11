@@ -93,7 +93,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
         // A cascade's card not cast goes with the rest (checked above).
         Dest::Zone(Destination::LibraryBottom) => String::new(),
-        Dest::Zone(_) => return Err("engine:put zone".into()),
+        Dest::BattlefieldUnderOwner | Dest::Zone(_) => return Err("engine:put zone".into()),
     };
     // The checks every look makes; the library's owner is read below.
     guard(&PlayerRef::You, c, t)?;

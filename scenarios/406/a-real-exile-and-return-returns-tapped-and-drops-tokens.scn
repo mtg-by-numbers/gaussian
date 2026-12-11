@@ -1,0 +1,74 @@
+# A real creature (9b1f552a-bddc-4fcb-ac67-b4a65b2f48ba) with "{2}{C}: Exile
+# another target creature, then return it to the battlefield tapped under its
+# owner's control." Four seats (Commander).
+# Activating it on p2's creature card exiles it (CR 406.1) and returns it as a
+# new object tapped under p2's control (CR 400.7, 614.1d, 110.2a); activating it
+# on p2's creature token exiles the token, which cannot return from exile and
+# ceases to exist (CR 111.8, 704.5d).
+scenario a-real-exile-and-return-returns-tapped-and-drops-tokens
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag resolve exile activate multiplayer oracle
+def "Void Shifter" oracle 9b1f552a-bddc-4fcb-ac67-b4a65b2f48ba
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Call Centaur" oracle e1635acd-ed1e-4038-a11a-6518df285253
+
+[setup]
+card p1 battlefield "Void Shifter" as @shifter
+card p2 battlefield "Fire Pup" as @pup
+card p2 hand "Call Centaur" as @call
+mana p2 {G}{W}
+mana p1 {4}{C}{C}
+await @beast "3/3"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+# p2 creates a creature token; then p1 activates Void Shifter on p2's card and
+# on p2's token.
+[actions]
+p2 cast @call
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @beast battlefield
+count p2 battlefield 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @shifter target @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pup battlefield
+new-object @pup
+tapped @pup
+controller @pup p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @shifter target @beast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 battlefield 1
+zone @pup battlefield
+tokens p2 0 creature
