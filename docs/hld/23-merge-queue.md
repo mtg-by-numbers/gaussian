@@ -177,7 +177,7 @@ modes. The `pr` check runs those targets when the diff touches `gx-state`, `gx-v
 enables `two-seat` as a dependency feature. The second configuration's runner minutes are
 measured when the lane lands; a shard near 60% of its timeout is split, never given more time.
 
-**Variables.** `GX_BATCH_RUNS_ON` (the backstop run's pool), `GX_PR_RUNS_ON`, `GX_TEST_SHARDS`
+**Variables.** `GX_BATCH_RUNS_ON` (the backstop run's pool), `GX_BENCH_RUNS_ON` (`bench-sha`, opsd's per-head measurement: dedicated runners so it never queues behind `pr` jobs; default `GX_BATCH_RUNS_ON`), `GX_PR_RUNS_ON`, `GX_TEST_SHARDS`
 (1 to 8), `GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`, `GX_REPORT_RUNS_ON` (`report`, `pages`, `pins`
 and `eval`; default `GX_PR_RUNS_ON`), `GX_COVERAGE_RATCHET` (`report` or `fail`, `pins.yml`).
 Unused since the queue is off: `QUEUE_ENGINE` (`batch` makes `verdict.py` post `gate` only on a

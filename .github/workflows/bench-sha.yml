@@ -48,6 +48,7 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ inputs.sha }}
           BATCH_RUNS_ON: ${{ vars.GX_BATCH_RUNS_ON }}
+          BENCH_RUNS_ON: ${{ vars.GX_BENCH_RUNS_ON }}
           BENCH_SHARDS: ${{ vars.GX_BENCH_SHARDS }}
         run: |
           python3 - <<'PY'
@@ -73,7 +74,8 @@ jobs:
           except ValueError:
               k = 1
           k = max(1, min(8, k))
-          out = {"runs_on": e.get("BATCH_RUNS_ON") or '["self-hosted","gaussian"]',
+          # Dedicated bench runners (GX_BENCH_RUNS_ON) so a measurement never waits behind pull request jobs; else the batch pool.
+          out = {"runs_on": e.get("BENCH_RUNS_ON") or e.get("BATCH_RUNS_ON") or '["self-hosted","gaussian"]',
                  "bench": json.dumps(["%d/%d" % (i, k) for i in range(1, k + 1)])}
           with open(e["GITHUB_OUTPUT"], "a") as fh:
               for key, v in out.items():
