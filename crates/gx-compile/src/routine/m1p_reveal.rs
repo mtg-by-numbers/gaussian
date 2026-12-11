@@ -7,8 +7,8 @@
 //! |---|---|---|
 //! | `RevealUntilRest { player, filter, to, rest, None, 0 }` | [`look::until`](super::super::library::look)'s loop over `TAKE_TOP s0, <player>, rI`, with `SET_OP s1, s1, #0` first; the found card leaves `s1` and goes to `to` (`MOVE r, #1, #0` hand, `#3` graveyard, `PUT_ONTO_BATTLEFIELD` for you); the rest: `MOVE_SET s1, #1024, #0` (bottom, random) or `MOVE_SET s1, #3, #0` (graveyard) | 701.20a, 401.4 |
 //! | `RevealUntilRest { to: graveyard, rest: Graveyard, .. }` | the found card stays in `s1`: the whole set, found card included, goes in one `MOVE_SET s1, #3, #0` | 701.20a |
-//! | `RevealUntilRest { to: hand, cast_free: Some(v), .. }` (discover) | the loop takes the top card each time, and each card goes to exile as it is taken: `TEST rT, #filter, r`; `MOVE r, #5, #0`; `SET_ADD s1, r, #0` (the move left the old object, CR 400.7: `r` follows it to the new one); the found card: `SET_ADD s1, r, #1`; `GET rT, r, #MANA_VALUE`; `SET_ADD s0, r, #0`; `CHOOSE_MAY rI, ctx.controller` (the spent counter); `JUMP_IF_NOT rI, #after`; `CAST s0, #CAST_FREE, #v` (its mana value at most `v`); after: `MOVE_SET s0, #1, #0` (the card not cast goes to the hand); the rest from exile: `MOVE_SET s1, #1024, #0` | 701.57a, 118.9, 601.2, 401.4 |
-//! | `RevealUntilRest { to: LibraryBottom, rest: Bottom, cast_free: Some(Expr), .. }` (cascade) | the discover loop, the cap computed into a register before it (`SUB d, rMV, #1`, `MAX d, d, #0` from `GET rMV, ctx.self, #MANA_VALUE`) and named by `CAST s0, #CAST_FREE, r{cap}`; the found card stays in `s1`, so a card not cast goes to the bottom with the rest (a cast one has left every set) | 702.85a, 608.2h, 401.4 |
+//! | `RevealUntilRest { to: hand, cast_free: Some(v), .. }` (discover) | the loop takes the top card each time, and each card goes to exile as it is taken: `TEST rT, #filter, r`; `MOVE r, #5, #0`; `SET_ADD s1, r, #0` (the move left the old object, CR 400.7: `r` follows it to the new one); the found card: `SET_ADD s1, r, #1`; `GET rT, r, #MANA_VALUE`; `SET_ADD s0, r, #0`; `CAST s0, #(CAST_FREE | CAST_MAY), #v` (its mana value at most `v`, asking only when a face is legally castable); `MOVE r, #1, #0` (not cast, `r` is still live in exile and goes to the hand; a cast one became a new object, CR 400.7); the rest from exile: `MOVE_SET s1, #1024, #0` | 701.57a, 118.9, 601.2, 608.2g, 401.4 |
+//! | `RevealUntilRest { to: LibraryBottom, rest: Bottom, cast_free: Some(Expr), .. }` (cascade) | the discover loop, the cap computed into a register before it (`SUB d, rMV, #1`, `MAX d, d, #0` from `GET rMV, ctx.self, #MANA_VALUE`) and named by `CAST s0, #(CAST_FREE | CAST_MAY), r{cap}`; the found card stays in `s1`, so a card not cast goes to the bottom with the rest (a cast one has left every set) | 702.85a, 608.2g, 608.2h, 401.4 |
 //! | `rest: Exile` with a cast leg | the same loop; the rest stay in exile (no last move) | 701.20a, 406.3 |
 //! | `ObjSet::Found(0)` as a mana value (`Sum` or `Most`) | `rT`, the test's register: `LOAD rT, #0` at the head (a failed test leaves 0), the `GET` when found | 608.2h, 701.57a |
 //!
@@ -17,9 +17,11 @@
 //! `s0` is the found card. The exile loop keeps `rI` at the top: each card has
 //! left the library before the next is taken. A move takes the moved object
 //! out of every set (CR 400.7), so the found card's new object is added to
-//! `s0` again, and the cast and the hand move read it there. `CAST` skips a
-//! card over the cap or with no spell, which stays in `s0` and goes to the
-//! hand (CR 701.57a).
+//! `s0` for `CAST` with `CAST_FREE | CAST_MAY`. `CAST` skips a card over the
+//! cap, with no spell, or with no legally castable face without posing a choice
+//! (CR 601.2c, 608.2g); a card not cast stays live in exile as `r`'s object and
+//! `MOVE r, #1, #0` puts it into the hand (discover, CR 701.57a) or `s1` puts
+//! it on the bottom with the rest (cascade, CR 702.85a).
 //!
 //! The player is `You` (`ctx.controller`) or a seat register (a for-each
 //! player's bound seat): that seat's library is revealed from, and its
@@ -38,7 +40,7 @@
 
 use super::super::library::look::{ALL, ONE_ROOT, guard, random_bottom};
 use super::super::{Compiled, Text, amount, filter_ref_regs, player};
-use crate::effects::CAST_FREE;
+use crate::effects::{CAST_FREE, CAST_MAY};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
 use gx_ir::filter::PlayerRef;
@@ -152,7 +154,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     match cap {
         None if whole => {}
         None => t.lines.push(put.replace("{o}", &format!("r{o}"))),
-        // The loop's counter is spent: it takes the answer.
+        // The loop's counter is spent; only the wrong-compile branch reuses it.
         Some(v) => cast_leg(o, i, &v, !bottom, t),
     }
     let end = t.pc();
@@ -185,21 +187,34 @@ fn cast_cap(
     }
 }
 
-/// CR 701.57a, 702.85a: the found card `r{o}`, in exile, cast free when its
-/// mana value is at most `v` and `r{d}` says yes; not cast, it goes to the
-/// hand (`hand`, discover) or stays in `s1` for the bottom (cascade).
+/// CR 701.57a, 702.85a, 608.2g, 601.2c: the found card `r{o}`, in exile, cast
+/// free when its mana value is at most `v` and its controller chooses to
+/// (`CAST_FREE | CAST_MAY`, which skips the yes/no prompt when no face is
+/// legally castable); not cast, `r{o}` stays live in exile (CR 400.7) and goes
+/// to the hand (`hand`, discover) or stays in `s1` for the bottom (cascade).
 fn cast_leg(o: u8, d: u8, v: &str, hand: bool, t: &mut Text<'_>) {
     t.lines.push(format!("SET_ADD s0, r{o}, #0"));
-    t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
-    let skip = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(format!("CAST s0, #{CAST_FREE}, {v}"));
-    let after = t.pc();
-    if let Some(l) = t.lines.get_mut(skip) {
-        *l = format!("JUMP_IF_NOT r{d}, #{after}");
+    // Wrong compile (`CascadeCastChooseMay`, `cr_compile_kw2b`): asks
+    // `CHOOSE_MAY` unconditionally before `CAST` instead of gating on
+    // `CAST_MAY`, posing a dead-end choice when no face is legally castable.
+    if crate::toggle::on("cascade-cast-choose-may") {
+        t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
+        let skip = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("CAST s0, #{CAST_FREE}, {v}"));
+        let after = t.pc();
+        if let Some(l) = t.lines.get_mut(skip) {
+            *l = format!("JUMP_IF_NOT r{d}, #{after}");
+        }
+        if hand {
+            t.lines.push(format!("MOVE_SET s0, #{HAND}, #0"));
+        }
+        return;
     }
+    let flags = CAST_FREE | CAST_MAY;
+    t.lines.push(format!("CAST s0, #{flags}, {v}"));
     if hand {
-        t.lines.push(format!("MOVE_SET s0, #{HAND}, #0"));
+        t.lines.push(format!("MOVE r{o}, #{HAND}, #0"));
     }
 }
 

@@ -1,0 +1,44 @@
+# CR 702.85a, 608.2g, 601.2c: when cascade exiles a cheaper nonland card that
+# has no legal target, the optional cast cannot be made, so no yes/no choice is
+# posed; all cards exiled this way go on the bottom of the library in a random
+# order and priority returns. Four seats.
+scenario a-real-cascade-skips-cast-choice-without-legal-target
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag keyword trigger zone decision oracle multiplayer
+def "Cascade Raider" oracle 3f0c9466-5ab9-4205-a84f-b4b27b5a678e
+def "Moss Plot" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Land Shatter" oracle 5a46ad2a-35b1-4dd5-b7c3-fec36b7c67ab
+
+[setup]
+card p1 hand "Cascade Raider" as @raider
+mana p1 {2}{R}{G}
+card p1 library "Moss Plot" as @land
+card p1 library "Land Shatter" as @shatter
+card p1 library "Moss Plot" as @rest
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @raider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 hand 0
+count p1 exile 0
+count p1 stack 1
+zone @raider stack
+zone @shatter library
+count p1 library 3
+library p1 @rest @land @shatter
+tape-empty
