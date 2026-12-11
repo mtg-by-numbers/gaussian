@@ -71,7 +71,7 @@ pub(super) fn add(
     let Some(p) = part_of(prog, routine, 0) else {
         return Ok(false);
     };
-    b.mark(Some(p.op), p.layer);
+    b.mark(prog, Some(&p), p.layer);
     b.push(CeEntry {
         src: ObjRef {
             slot: si as u16,

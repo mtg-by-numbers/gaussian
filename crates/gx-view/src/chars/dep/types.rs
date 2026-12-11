@@ -366,6 +366,53 @@ fn slot_depends(
     false
 }
 
+/// Whether layer-4 effect group `y_mask` removes the abilities of static `x0`'s
+/// source slot via CR 305.7 basic-land-type replacement (CR 613.8a: `y` changes
+/// the existence of `x0`).
+fn strips_source(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    y_mask: u32,
+    x0: &Entry,
+) -> Result<bool, DeriveError> {
+    if x0.ce.record != NO_RECORD
+        || derive::has(w.started, x0.ce.effect as usize)
+        || !w.present(&x0.ce)
+    {
+        return Ok(false);
+    }
+    let has_basic_set = {
+        let mut ym = y_mask;
+        let mut hit = false;
+        while ym != 0 {
+            let yi = ym.trailing_zeros() as usize;
+            ym &= ym - 1;
+            if let Some(ey) = buf.get(yi)
+                && let Some(py) = ey.part
+                && w.live(&ey.ce)
+                && subtype::is_basic_land_set(w.prog, &py)
+            {
+                hit = true;
+                break;
+            }
+        }
+        hit
+    };
+    if !has_basic_set {
+        return Ok(false);
+    }
+    let src = x0.ce.src as u16 as usize;
+    let Some(before) = w.walk.get(src) else {
+        return Ok(false);
+    };
+    if before.flags & ch_flag::LOST_ALL != 0 {
+        return Ok(false);
+    }
+    let mut one = [trial::Copy::ZERO; MAX];
+    let n = trial::applies_group_in(w, buf, y_mask, (src, src + 1), &mut one)?;
+    Ok(n > 0 && one[0].entry.flags & ch_flag::LOST_ALL != 0)
+}
+
 /// Whether layer-4 effect group `y_mask` is a provider of layer-4 effect group
 /// `x_mask` (CR 613.8a).
 pub(super) fn provides(
@@ -389,6 +436,9 @@ pub(super) fn provides(
         || (y0.ce.flags & ce::flag::CDA) != (x0.ce.flags & ce::flag::CDA)
     {
         return Ok(false);
+    }
+    if strips_source(w, buf, y_mask, x0)? {
+        return Ok(true);
     }
     // Once started with a fixed member set from an earlier layer (CR 613.6),
     // `x`'s membership cannot change in layer 4, though a card-type change can

@@ -175,7 +175,10 @@ fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         .get(slot as usize)
         .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
         && chars::get(&v, slot as usize).is_some_and(|e| {
-            e.controller() == seat && (e.flags & ch_flag::LOST_ALL == 0 || e.granted != 0)
+            e.controller() == seat
+                && (e.flags & ch_flag::LOST_ALL == 0
+                    || e.granted != 0
+                    || act_sets::basic_mana_mask(cx.env.derive.prog, &e, None) != 0)
         }))
 }
 
@@ -307,6 +310,9 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     // A frame that pays a cost an instruction makes (CR 118.1): the pay family's.
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::COST_ONLY != 0 {
         return xcost::cost_only(cx, f);
+    }
+    if let Some(ab) = act_sets::basic_ability_by_routine(routine) {
+        return Some(ab);
     }
     cx.env.derive.prog.ability_by_routine(routine)
 }

@@ -56,14 +56,16 @@ pub(super) fn record_hash(rec: &CeRecord) -> u32 {
 /// walked: not a control change (every "you control" filter reads it,
 /// 613.1b), a removal of abilities (613.1f) or a copy, and not a counted size
 /// (`flag::FULL_WALK` unless characteristic-defining, CR 604.3).
-pub(super) fn narrow_part(p: &Part) -> bool {
-    !matches!(p.op, Op::Control | Op::RemoveAll | Op::Copy) && (!p.op.is_pt_count() || p.cda)
+pub(super) fn narrow_part(prog: &dyn Program, p: &Part) -> bool {
+    !matches!(p.op, Op::Control | Op::RemoveAll | Op::Copy)
+        && !crate::chars::is_basic_land_set(prog, p)
+        && (!p.op.is_pt_count() || p.cda)
 }
 
 /// Whether every part of a record is [`narrow_part`].
 fn narrow_record(rec: &CeRecord, prog: &dyn Program) -> bool {
     (0..record_parts(rec, prog)).all(|i| {
-        part_of(prog, rec.routine, rec.part.wrapping_add(i)).is_none_or(|p| narrow_part(&p))
+        part_of(prog, rec.routine, rec.part.wrapping_add(i)).is_none_or(|p| narrow_part(prog, &p))
     })
 }
 

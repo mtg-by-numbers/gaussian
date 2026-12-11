@@ -133,8 +133,7 @@ mod trace;
 use base::base;
 pub use cmdr::{commander_of, is_commander};
 use codec::put_entry;
-pub use codec::{ViewFields, controller_at, view_fields};
-pub(crate) use codec::{entry_at, flags_at, grants_at};
+pub use codec::{ViewFields, controller_at, entry_at, flags_at, grants_at, view_fields};
 pub use colour::colour_byte;
 use commit::commit;
 use keyword::keyword_counters_pass;
@@ -147,7 +146,8 @@ use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
-    candidate, fill_counters, fill_printed, filter_subtypes, has_subtype, of as subtypes,
+    candidate, fill_counters, fill_printed, filter_subtypes, has_subtype, is_basic_land_set,
+    keeps_abilities, of as subtypes,
 };
 pub use trace::{L6Step, has_layer6, layer6_trace};
 
@@ -472,7 +472,7 @@ fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]
             if gx_state::mutant::on("remove-all-strips-set-colours") {
                 set_field(&mut s, sig::COLOURS, 8, 0);
             }
-            x.flags |= ch_flag::LOST_ALL;
+            x.flags |= ch_flag::LOST_ALL | ch_flag::LOST_LAYER6;
         }
         Op::SetPt => (x.power, x.toughness) = (pp, tt),
         Op::SetPower => x.power = pp,

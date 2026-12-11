@@ -45,6 +45,7 @@ files! {
     autopay_flex_scope = "autopay_flex_scope.rs",
     autopay_mixed_class = "autopay_mixed_class.rs",
     autopay_plan = "autopay_plan.rs",
+    basic_land_replace = "basic_land_replace.rs",
     battle_protector = "battle_protector.rs",
     blessing_layer2_controller = "blessing_layer2_controller.rs",
     blocked_by_filter = "blocked_by_filter.rs",

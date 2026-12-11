@@ -457,7 +457,8 @@ fn add_records(
         let hash = sum::record_hash(rec);
         for i in 0..parts {
             if let Some(e) = record_entry((k, hash), effect, rec, i, parts > 1, prog) {
-                b.mark(part_of(prog, e.routine, e.part).map(|p| p.op), e.layer);
+                let p = part_of(prog, e.routine, e.part);
+                b.mark(prog, p.as_ref(), e.layer);
                 b.push(e)?;
             }
         }
@@ -502,7 +503,7 @@ fn push_static_parts(
         if p.op.is_pt_count() || walk_full {
             flags |= flag::FULL_WALK;
         }
-        b.mark(Some(p.op), p.layer);
+        b.mark(prog, Some(&p), p.layer);
         b.push(CeEntry {
             src,
             ts,
@@ -567,7 +568,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), De
     {
         special |= head::special::CONTROL_REACHED;
     }
-    if b.l4_types >= 2 && delta::types_reached(r.prog, b.out, b.n) {
+    if b.l4_types >= 2 && delta::types_reached(r.facts, r.prog, b.out, b.n) {
         special |= head::special::TYPES_REACHED;
     }
     if (special & head::special::REMOVE_ALL != 0

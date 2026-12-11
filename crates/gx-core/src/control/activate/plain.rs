@@ -74,13 +74,17 @@ pub(crate) fn ability_in<'p, D: Buffer + ?Sized>(
     slot: u16,
     i: u8,
 ) -> Option<(Ability<'p>, bool)> {
-    if let Some(ab) = at.and_then(|(c, f)| prog.ability(c, f, i)) {
+    let v = d.view();
+    if let Some(ab) = at
+        .filter(|_| chars::flags_at(v.chars, usize::from(slot)) & chars::ch_flag::LOST_ALL == 0)
+        .and_then(|(c, f)| prog.ability(c, f, i))
+    {
         return Some((ab, true));
     }
     if gx_state::mutant::on("granted-mana-ability-ignored") {
         return None;
     }
-    gx_view::act_sets::ability_at(prog, &d.view(), at, slot.into(), i).map(|ab| (ab, false))
+    gx_view::act_sets::ability_at(prog, &v, at, slot.into(), i).map(|ab| (ab, false))
 }
 
 /// The memo key of ability `i` of face `face` of `card`.

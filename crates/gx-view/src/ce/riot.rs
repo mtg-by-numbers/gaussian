@@ -125,7 +125,7 @@ pub(super) fn add(
         if effect >= effects {
             return Err(DeriveError::Capacity(super::ID));
         }
-        b.mark(Some(p.op), p.layer);
+        b.mark(prog, Some(&p), p.layer);
         b.push(CeEntry {
             src: ObjRef {
                 slot: si as u16,

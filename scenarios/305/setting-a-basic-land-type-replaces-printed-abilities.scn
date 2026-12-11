@@ -1,0 +1,41 @@
+# Setting a land's subtype to a basic land type in layer 4 replaces its old
+# land subtypes, strips its printed abilities, and grants the matching
+# intrinsic mana ability ("{T}: Add {R}" for a Mountain; CR 305.7, 305.6).
+scenario setting-a-basic-land-type-replaces-printed-abilities
+cites 305.7
+source cr-rule 305.7
+seats 2
+format duel
+tag land layer mana subtype
+def "Pebble Flat" land subtype Desert activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Rust Mantle" enchantment aura cost {0} target permanent static set-subtype Mountain attached
+def "Green Jab" instant cost {G} target player does "LOSE_LIFE r0, #1; RET"
+def "Red Jab" instant cost {R} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Pebble Flat" as @flat
+card p1 battlefield "Rust Mantle" as @mantle attached @flat
+card p1 hand "Green Jab" as @green
+card p1 hand "Red Jab" as @red
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+turn p1 main1
+priority p1
+
+# Under the Aura the land is a Mountain (no longer a Desert): its printed {G}
+# ability is gone (so the green spell is not castable) and it gained intrinsic
+# "{T}: Add {R}" (so the red spell is castable).
+[expect]
+subtype @flat Mountain
+not-subtype @flat Desert
+not-castable @green
+castable @red
+
+[actions]
+p1 cast @red target p2 pay @flat 1
+
+[expect]
+tapped @flat
+zone @red stack
