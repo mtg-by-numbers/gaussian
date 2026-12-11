@@ -196,3 +196,19 @@ fn crew_closes_its_cost_stage_with_done() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$pilot.tapped = true"]);
 }
+
+#[test]
+fn commander_return_empty_list_declines() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        "mana A = { white: 1 };\n\
+         card oracle \"ed66cd31-958f-4b28-82a3-e04acc819afc\" as $leader { owner = A; \
+         controller = B; zone = battlefield; commander = A; }\n\
+         card oracle \"b1544f21-7e98-461b-aed5-e748b0168c52\" as $remove { owner = A; zone = hand; }",
+        "A cast $remove targeting $leader;\nA choose for $remove choice 0 = [];\nA pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$leader.zone = exile"]);
+}

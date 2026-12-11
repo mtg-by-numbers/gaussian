@@ -160,3 +160,21 @@ impl Driver<'_> {
         Ok(())
     }
 }
+
+impl Driver<'_> {
+    /// A commander's return is a state-based choice of `0` (leave it) or `1`
+    /// (the command zone; CR 903.9a), which a fixture answers with an empty
+    /// pick list or a list naming the commander. Answers it and returns
+    /// `true` when that decision is pending.
+    pub(super) fn answer_state_based(&mut self, by: usize, picked: usize) -> Result<bool, Refusal> {
+        let Some(p) = self.pending_choice()? else {
+            return Ok(false);
+        };
+        if p.topic != "statebased" || p.choices != [0, 1] {
+            return Ok(false);
+        }
+        let answer = i64::from(picked > 0);
+        self.apply(by, Verb::Choose, vec![Arg::Int(answer)])?;
+        Ok(true)
+    }
+}
