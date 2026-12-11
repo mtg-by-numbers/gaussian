@@ -364,6 +364,24 @@ enum ScopeCheck {
     Test(u8),
 }
 
+/// Whether a seat-gated static condition (`CITYS_BLESSING`, `MAX_SPEED`) in
+/// `reserve` holds for `ctl` (CR 702.131c, 702.178a, 702.179e).
+fn seat_cond_ok(
+    seats: &[gx_state::store::d01_store_identity_zones::Seat],
+    ctl: u8,
+    reserve: u16,
+) -> bool {
+    let Some(s) = seats.get(usize::from(ctl)) else {
+        return reserve != u16::from(static_cond::CITYS_BLESSING)
+            && reserve != u16::from(static_cond::MAX_SPEED);
+    };
+    match reserve as u8 {
+        static_cond::CITYS_BLESSING => s.designations & (1u8 << designation::CITYS_BLESSING) != 0,
+        static_cond::MAX_SPEED => s.speed >= 4,
+        _ => true,
+    }
+}
+
 /// Evaluates the static-source side of `ce_e` against `si`: resolves the
 /// source, drops sources stripped earlier in layer 6, and handles `attached`,
 /// `self_only`/`cda` and `other`.
@@ -381,15 +399,7 @@ fn static_scope(
     let Some(src_ch) = chars::get(rd.v, src) else {
         return ScopeCheck::Miss;
     };
-    // CR 702.131c, 702.131d: a static whose condition is the city's blessing
-    // functions only while its controller holds it, read from the Layer-2
-    // controller exactly as `chars` reads it (`ce::seat_blessed`).
-    if ce_e.reserve == u16::from(static_cond::CITYS_BLESSING)
-        && !rd
-            .seats
-            .get(usize::from(src_ch.controller()))
-            .is_some_and(|s| s.designations & (1u8 << designation::CITYS_BLESSING) != 0)
-    {
+    if !seat_cond_ok(rd.seats, src_ch.controller(), ce_e.reserve) {
         return ScopeCheck::Miss;
     }
     if (stripped.contains(&(src as u16))

@@ -60,6 +60,12 @@ pub mod prop {
     /// optional [`super::mana_spent::SNOW`], [`super::mana_spent::COLOURS`], or
     /// [`super::mana_spent::MAX_COLOUR`]).
     pub const MANA_SPENT: u8 = 21;
+    /// A seat's current speed (CR 702.179b, 702.179f): 0 when the seat has no
+    /// speed, else 1 to 4; the operand is a seat.
+    pub const SPEED: u8 = 22;
+    /// 1 if the seat the operand names has max speed (`speed >= 4`, CR
+    /// 702.179e), else 0.
+    pub const MAX_SPEED: u8 = 23;
 }
 
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in

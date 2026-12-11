@@ -570,7 +570,10 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let losers = losers(&seats) & live;
     let s = cx.g.regions().slots.len();
     let sb = s / 8;
-    if protector::has_tail(f, s) {
+    let has_start = obj_set(cx.g.regions().frames, f, sb, obj::START_ENGINES)
+        .iter()
+        .any(|&b| b != 0);
+    if protector::has_tail(f, s) || has_start {
         cx.pull(ViewId::Chars)?;
     }
     let decided = cx.read(super::commander::decided_at(f, sb), 2) as u16;

@@ -117,6 +117,7 @@ where
     }
     let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
         && crate::trigger::inherent::has_combat_damage(g, rows);
+    let speed_loss = crate::trigger::inherent::has_speed_loss(g, rows);
     let siege_rem = crate::trigger::siege::has_defense_removal(pcx.prog, rows);
     // CR 715.2b: a Saga's lore rows are one per object per batch.
     if pcx.prog.has_sagas() {
@@ -125,6 +126,7 @@ where
     if !combat
         && !crate::trigger::suspend::any(pcx.prog, rows)
         && !inherent_dmg
+        && !speed_loss
         && !siege_rem
         && !crate::trigger::madness::any(pcx.prog, rows)
         && snaps.is_empty()
@@ -144,7 +146,7 @@ where
     let mut matches = crate::trigger::Matches::new();
     let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
         .map_err(ActError::Trigger)?;
-    let flags = (combat, inherent_dmg, siege_watch.as_ref());
+    let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
     if any_attached && !matches.as_slice().is_empty() {
         lki::with_hosts(g, rows, |g, hosts| {
             commit_phases::<J, L, G>(
@@ -176,7 +178,12 @@ fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, hosts, batch): (&[Event], &[u32], u16),
     (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, &tally::Pre),
-    (combat, inherent_dmg, siege_watch): (bool, bool, Option<&crate::trigger::siege::SiegeWatch>),
+    (combat, inherent_dmg, speed_loss, siege_watch): (
+        bool,
+        bool,
+        bool,
+        Option<&crate::trigger::siege::SiegeWatch>,
+    ),
     matches: &mut crate::trigger::Matches,
 ) -> Result<(), ActError>
 where
@@ -219,6 +226,9 @@ where
                 crate::trigger::inherent::combat_damage::<J, L, G>(
                     g, d, log, pcx.prog, rows, batch,
                 )?;
+            }
+            if speed_loss {
+                crate::trigger::inherent::pend_speed_up::<J, L, G>(g, d, log, batch)?;
             }
             crate::trigger::suspend::pend_last::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
             if let Some(watch) = siege_watch.filter(|w| w.any()) {
