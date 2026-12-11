@@ -202,10 +202,16 @@ fn prevent_all(d: &Value, recipients: &Value) -> Option<Repl> {
     };
     let me = Filter::SameObject(ObjRef::Source);
     let host = Filter::SameObject(ObjRef::AttachedToSource);
+    let creature_you = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
     if recipients.str() == Some("Any") {
         let src = filter::filter(field(d, "sources")).ok()?;
-        let ok_kind = matches!(field(d, "source_kind").str(), Some("Permanent" | "Any"));
-        return (ok_kind && (src == me || src == host)).then_some(Repl::PreventDamage {
+        let src_kind = field(d, "source_kind").str();
+        let ok = (matches!(src_kind, Some("Permanent" | "Any")) && (src == me || src == host))
+            || (src_kind == Some("Permanent") && src == creature_you);
+        return ok.then_some(Repl::PreventDamage {
             sources: src,
             objects: Filter::Any,
             players: Some(PlayerSet::All),
@@ -235,6 +241,7 @@ fn prevent_all(d: &Value, recipients: &Value) -> Option<Repl> {
     }
     let ok = objects == me
         || objects == host
+        || (sources == Filter::Any && objects == creature_you)
         || (dk == DamageClass::Noncombat && sources == Filter::Any && objects == others);
     ok.then_some(Repl::PreventDamage {
         sources,

@@ -271,6 +271,8 @@ pub mod filter {
     /// An object the source's controller controls, as the affected object
     /// (CR 615.1, 109.4): "creatures you control", never the player.
     pub const YOUR_OBJECT: u16 = 22;
+    /// A nontoken creature card owned by an opponent (CR 614.1a, 614.6).
+    pub const OPPONENT_OWNED_NONTOKEN_CREATURE: u16 = 23;
 
     /// The WUBRG bit a colour source filter names, if `f` is one.
     pub const fn colour_bit(f: u16) -> Option<u8> {

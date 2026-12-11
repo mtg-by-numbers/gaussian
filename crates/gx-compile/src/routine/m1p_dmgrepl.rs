@@ -145,6 +145,10 @@ fn prevent(
 ) -> Result<(), Refusal> {
     let me = Filter::SameObject(ObjRef::Source);
     let host = Filter::SameObject(ObjRef::AttachedToSource);
+    let creature_you = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
     let all = routine::code(routine::PREVENT, routine::ALL);
     let row = |q, affected, source| def(q, flags::PREVENTION, all, affected, source);
     // "To and by" or "by" an object (CR 615.1a): the source itself or its host.
@@ -164,6 +168,10 @@ fn prevent(
             return Ok(());
         }
     }
+    if *sources == creature_you && *objects == Filter::Any && players == Some(&PlayerSet::All) {
+        out.push(row(qual_of(dk), filter::ANY, filter::CREATURE_YOU));
+        return Ok(());
+    }
     if *objects == Filter::Not(Box::new(Filter::Any))
         && players == Some(&PlayerSet::One(PlayerRef::You))
     {
@@ -177,6 +185,10 @@ fn prevent(
             filter::HOST
         };
         out.push(row(qual_of(dk), affected, prevent_source(sources)?));
+        return Ok(());
+    }
+    if *sources == Filter::Any && *objects == creature_you && players.is_none() {
+        out.push(row(qual_of(dk), filter::CREATURE_YOU, filter::ANY));
         return Ok(());
     }
     let others = Filter::AllOf(vec![

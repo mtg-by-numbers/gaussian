@@ -107,6 +107,8 @@ pub mod filter {
     pub const HOST: u16 = 20;
     /// A creature an opponent controls, token or not, as the affected object.
     pub const OPPONENT_CREATURE: u16 = 21;
+    /// A nontoken creature card owned by an opponent (CR 614.1a, 614.6).
+    pub const OPPONENT_OWNED_NONTOKEN_CREATURE: u16 = 23;
 }
 
 /// The entry routines (`gx_view::repl_index::routine`).

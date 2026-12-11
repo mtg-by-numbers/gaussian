@@ -36,7 +36,7 @@ use crate::json::Value;
 use crate::lower::{args, filter, kind};
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::effect::Destination;
-use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, Relation, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[];
@@ -164,7 +164,7 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
             )
         }
         ("Battlefield", [one]) => {
-            let want = Filter::AllOf(vec![
+            let spell_cards = Filter::AllOf(vec![
                 Filter::AnyOf(vec![
                     Filter::Type(CardType::Instant),
                     Filter::Type(CardType::Sorcery),
@@ -172,11 +172,17 @@ fn zone_change(x: &Value, z: &Value, ins: &[Value]) -> Option<Repl> {
                 Filter::Any,
                 Filter::Not(Box::new(Filter::Token)),
             ]);
-            (objects == want && change(one)?.get("SetDestination")?.str() == Some("Exile"))
-                .then_some(Repl::ToGraveyardInstead {
-                    objects,
-                    to: Destination::Exile,
-                })
+            let opp_off_bf_creature = Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Not(Box::new(Filter::Zone(Zone::Battlefield))),
+                Filter::Owner(Relation::Opponent),
+            ]);
+            ((objects == spell_cards || objects == opp_off_bf_creature)
+                && change(one)?.get("SetDestination")?.str() == Some("Exile"))
+            .then_some(Repl::ToGraveyardInstead {
+                objects,
+                to: Destination::Exile,
+            })
         }
         ("Everywhere", [reveal, shuffle]) => (objects == Filter::SameObject(ObjRef::Source)
             && reveals_source(reveal)
@@ -197,9 +203,15 @@ fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Opti
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::Opponent),
     ]);
+    let opponent_owned_nontoken_creature = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Owner(Relation::Opponent),
+        Filter::Not(Box::new(Filter::Token)),
+    ]);
     let known = objects == Filter::SameObject(ObjRef::Source)
         || objects == Filter::Any
-        || objects == opponent_creature;
+        || objects == opponent_creature
+        || objects == opponent_owned_nontoken_creature;
     (field(x, "active").str() == Some("Battlefield")
         && from.str() == Some("Battlefield")
         && known

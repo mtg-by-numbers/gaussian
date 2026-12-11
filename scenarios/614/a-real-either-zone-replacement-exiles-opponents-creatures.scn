@@ -1,0 +1,53 @@
+# Four seats. A real permanent (Oracle id ebfafabc-5255-4024-be59-7403bdb16ee4):
+# if a nontoken creature an opponent owns would die or a creature card not on
+# the battlefield would be put into an opponent's graveyard, exile it instead
+# (CR 614.1a, 614.6). Its `ReplacementEvent::Either` lowers as two replacement
+# registrations sharing one body: an opponent's nontoken creature dying, an
+# opponent's creature card discarded from hand, and an opponent's creature card
+# milled from library are all exiled instead; an opponent's creature token, an
+# opponent's noncreature card, and the controller's own creatures still go to
+# their graveyards.
+scenario a-real-either-zone-replacement-exiles-opponents-creatures
+cites 614.1a 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace zone oracle
+def "Ash Warden" oracle ebfafabc-5255-4024-be59-7403bdb16ee4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rune Brace" oracle 00573e77-8ff6-4acb-8683-8827d965288f
+
+[setup]
+card p1 battlefield "Ash Warden" as @warden
+card p1 battlefield "Moss Bear" as @own_bf
+card p1 hand "Moss Bear" as @own_hand
+card p2 battlefield "Moss Bear" as @foe_bf
+card p2 battlefield "Moss Bear" token as @foe_tok
+card p2 hand "Moss Bear" as @foe_hand_bear
+card p2 hand "Rune Brace" as @foe_hand_art
+card p2 library "Moss Bear" as @foe_top_bear
+card p2 library "Filler Card" x 5
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @foe_bf @foe_tok @own_bf
+p2 op DISCARD p2 2 0
+p2 op MILL p2 1
+p1 op DISCARD p1 1 0
+
+[expect]
+stale @foe_bf
+stale @foe_tok
+stale @own_bf
+stale @foe_hand_bear
+stale @foe_hand_art
+stale @foe_top_bear
+stale @own_hand
+count p2 exile 3
+count p2 graveyard 2
+count p1 graveyard 2
+count p1 exile 0

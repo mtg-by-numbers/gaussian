@@ -76,6 +76,10 @@ pub(super) fn affected_obj<G: EmitStore + ?Sized>(
     if e.affected_filter == filter::HOST {
         return Some(host(g, e, ev));
     }
+    if e.affected_filter == filter::CREATURE_YOU {
+        let you = you_of(g, ch, e);
+        return Some(matches!(affected(ev), Affected::Obj(v) if creature_of(g, ch, v, you)));
+    }
     (e.affected_filter == filter::OTHER_CREATURE_YOU).then(|| {
         let you = you_of(g, ch, e);
         matches!(affected(ev), Affected::Obj(v) if v != e.source && creature_of(g, ch, v, you))

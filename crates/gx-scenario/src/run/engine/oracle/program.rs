@@ -162,6 +162,17 @@ impl Program for OracleBook {
         Some(def)
     }
 
+    fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
+        if matches!(
+            self.mutation,
+            Mutation::NoReplacements | Mutation::ProgramReplDefsIgnored
+        ) {
+            &[]
+        } else {
+            self.book.repl_defs(card, face)
+        }
+    }
+
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         if self.mutation == Mutation::StaticPumpIgnored {
             &[]
@@ -297,7 +308,6 @@ impl Program for OracleBook {
         fn choosable_names(&self) -> &[u32];
         fn name_count(&self) -> u32;
         fn has_repl_defs(&self) -> bool;
-        fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef];
         fn repl_token(&self, card: u16, rider: u16) -> u16;
         fn has_repl_routines(&self) -> bool;
         fn has_sagas(&self) -> bool;

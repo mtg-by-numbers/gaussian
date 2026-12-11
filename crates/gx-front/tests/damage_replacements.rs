@@ -347,3 +347,43 @@ fn static_prevent_damage_shapes_lower() {
         }))
     );
 }
+
+/// CR 614.1, 615.1a, 510.2: "prevent all combat damage that would be dealt to
+/// and dealt by creatures you control" (`ReplacementEvent::Either`, Oracle id
+/// 854ef7c2) lowers as two replacement registrations sharing one body.
+#[test]
+fn the_to_and_by_creatures_you_control_prevention_lowers() {
+    let creature_you = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
+    visit("854ef7c2", |schema, f| {
+        let l = lower::judge(schema, f).unwrap_or_else(|e| panic!("854ef7c2: {e:?}"));
+        let repls: Vec<&Repl> = l
+            .card
+            .abilities
+            .iter()
+            .filter_map(|a| match a {
+                Ability::Replacement(r) => Some(r),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            repls,
+            vec![
+                &Repl::PreventDamage {
+                    sources: Filter::Any,
+                    objects: creature_you.clone(),
+                    players: None,
+                    kind: DamageClass::Combat,
+                },
+                &Repl::PreventDamage {
+                    sources: creature_you.clone(),
+                    objects: Filter::Any,
+                    players: Some(PlayerSet::All),
+                    kind: DamageClass::Combat,
+                },
+            ]
+        );
+    });
+}
