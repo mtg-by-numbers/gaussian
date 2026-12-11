@@ -1,0 +1,45 @@
+# Reinforce is an ability that exists in every zone, so a card in a library
+# "has reinforce" (CR 702.77b): a search for a card with reinforce offers the
+# reinforce card, and neither a cycling card nor a plain card, though the
+# reinforce card is not in a hand.
+scenario a-library-search-finds-a-card-with-reinforce
+cites 702.77 702.77b
+source cr-rule 702.77b
+seats 2
+format duel
+tag decision
+def "Muster Call" sorcery cost {G} does "LOAD r0, #1; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #1, #0; RET" filter "has-reinforce in-library"
+def "Camp Guard" creature cost {2}{W} 2/2 reinforce 2 {1}{W}
+def "Travel Notes" sorcery cost {3}{U} cycling {1}
+def "Stone Idol" artifact
+
+[setup]
+card p1 hand "Muster Call" as @call
+card p1 library "Stone Idol" as @idol
+card p1 library "Travel Notes" as @notes
+card p1 library "Camp Guard" as @guard
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @guard
+not-offered choose @notes
+not-offered choose @idol
+
+[actions]
+p1 choose @guard
+
+[expect]
+decision p1 priority main1
+zone @guard hand
+zone @notes library
+zone @idol library

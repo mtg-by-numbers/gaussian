@@ -80,6 +80,9 @@ pub struct Cr2KeywordsWords {
     pub proliferate: bool,
     /// `cycling MANA`: a cycling ability that works only from a hand (CR 702.29a).
     pub cycling: Option<String>,
+    /// `reinforce N MANA`: a reinforce ability that works only from a hand
+    /// (CR 702.77a, 702.77b).
+    pub reinforce: Option<(u8, String)>,
     /// `amass N "NAME"`: amass N using token def NAME (CR 701.47).
     pub amass: Option<Amass>,
     /// `echo-due`: the permanent is "echo due" for its controller from the
@@ -133,6 +136,26 @@ fn cycling(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, "a def has at most one cycling word");
     }
     d.cr2_keywords.cycling = Some(m.to_string());
+    Ok(())
+}
+
+fn reinforce(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = c.uint("a reinforce counter count")?;
+    let Some(n) = u8::try_from(n).ok().filter(|&n| (1..=15).contains(&n)) else {
+        return err(line, "reinforce takes 1 to 15 counters");
+    };
+    let m = c.word("a reinforce cost")?;
+    if !is_mana(m) {
+        return err(line, format!("bad reinforce cost {m:?}"));
+    }
+    if d.cr2_keywords
+        .reinforce
+        .replace((n, m.to_string()))
+        .is_some()
+    {
+        return err(line, "a def has at most one reinforce word");
+    }
     Ok(())
 }
 
@@ -202,6 +225,11 @@ pub const WORDS: &[Word] = &[
         name: "cycling",
         parse: cycling,
         help: "cycling MANA: [cost], discard this card: draw a card, only from a hand (CR 702.29a)",
+    },
+    Word {
+        name: "reinforce",
+        parse: reinforce,
+        help: "reinforce N MANA: [cost], discard this card: put N +1/+1 counters on target creature, only from a hand (CR 702.77a, 702.77b)",
     },
     Word {
         name: "suspend",

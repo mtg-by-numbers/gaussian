@@ -136,6 +136,46 @@ fn mutate_explore_land_counter(d: &Def, row: &mut Row) -> Result<(), String> {
     Ok(())
 }
 
+/// Compiles `reinforce N MANA` (CR 702.77a, 702.77b) into a hand-scoped
+/// ability row on `row`, marked with `gx_compile::cycling::HAND | REINFORCE`.
+fn add_reinforce(d: &Def, row: &mut Row) -> Result<(), String> {
+    let Some((n, cost)) = &d.cr2_keywords.reinforce else {
+        return Ok(());
+    };
+    let i = row.abilities.len();
+    if i >= ABILITIES {
+        return Err(format!("at most {ABILITIES} activated abilities"));
+    }
+    let mut filter = ProgFilter::ANY;
+    filter.atoms[0] = Atom {
+        kind: atom::SOURCE,
+        cmp: cmp::EQ,
+        value: 1,
+        clauses: 0,
+    };
+    filter.atoms_n = 1;
+    let ops = format!("ADD_COUNTERS r0, #{PLUS_ONE}, #{n}; RET");
+    row.abilities.push(AbilityRow {
+        cost: pips(cost, false)?,
+        targets: vec![words::target(
+            crate::dsl::TargetKind::Creature,
+            Mutation::None,
+        )],
+        ops: routine(Some(&ops))?,
+        regs: regs_of(Some(&ops)),
+        legs: vec![Leg {
+            kind: leg::DISCARD,
+            n: 1,
+            filter: filter.with_reads(),
+        }],
+        // `gx_compile::cycling::HAND` (1) | `REINFORCE` (0x40) (CR 702.77a, 702.77b).
+        zone: 1 | 0x40,
+        ..AbilityRow::default()
+    });
+    row.hand_abilities |= 1 << i;
+    Ok(())
+}
+
 /// The `keywords` lane's part of def `i`'s row.
 pub(super) fn row(
     d: &Def,
@@ -189,6 +229,7 @@ pub(super) fn row(
         });
         row.hand_abilities |= 1 << i;
     }
+    add_reinforce(d, row)?;
     // CR 701.39a: bolster puts counters on the least-toughness creature you
     // control; flip to greatest toughness under `BolsterWrongCreature`.
     if mutation == Mutation::Cr2Keywords(M::BolsterWrongCreature)

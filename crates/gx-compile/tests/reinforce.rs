@@ -4,7 +4,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::cycling::{CYCLING, HAND};
+use gx_compile::cycling::{CYCLING, HAND, REINFORCE};
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_front::json;
@@ -68,6 +68,7 @@ fn reinforce_lowers_to_hand_scoped_ability_and_compiles() {
     };
     assert_eq!(scoped.zone, ScopeZone::Hand);
     assert!(!scoped.cycling);
+    assert!(scoped.reinforce);
     let Ability::Activated { cost, limits, body } = &scoped.ability else {
         panic!("expected activated ability");
     };
@@ -94,8 +95,13 @@ fn reinforce_lowers_to_hand_scoped_ability_and_compiles() {
     );
     let row = layout::compile(&card, &Subtypes::default()).expect("reinforce compiles");
     assert_eq!(row.abilities.len(), 1);
-    assert_eq!(row.abilities[0].zone, HAND);
+    assert_eq!(row.abilities[0].zone, HAND | REINFORCE);
     assert_eq!(row.abilities[0].zone & CYCLING, 0);
+    assert!(!gx_compile::cycling::graveyard_any(&row.abilities));
+    assert_eq!(
+        gx_compile::cycling::printed_mask(&row.abilities),
+        gx_prog::filter::atom::printed::REINFORCE
+    );
     assert_eq!(row.abilities[0].targets.len(), 1);
     // CR 903.4: colour identity includes both {R} (bit 3) and {G} (bit 4).
     assert_eq!(row.identity, (1 << 3) | (1 << 4));

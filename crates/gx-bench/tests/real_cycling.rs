@@ -234,3 +234,29 @@ fn a_real_cycling_ability_is_listed_from_a_hand_and_cycles() {
         p.hand(d.seat)
     );
 }
+
+/// CR 702.29b, 702.77b: `RealBook::printed_abilities` reports `CYCLING` for a
+/// real cycling card, `REINFORCE` for a real reinforce card, and 0 for a plain
+/// card (no signature bit; read by `atom::PRINTED` in any zone).
+#[test]
+fn real_book_reports_printed_cycling_and_reinforce() {
+    use gx_prog::filter::atom::printed;
+    use gx_view::ce::part::Program;
+
+    const LAND: &str = "02500f21-6e15-423e-93ff-891e09fe9904";
+    const CYCLING_CARD: &str = "00625242-9348-4ef4-b975-f2ac82fee21d";
+    const REINFORCE_CARD: &str = "13ec2390-e08a-4645-99e9-bac7e41917bb";
+    let Some(dir) = ogram::default_dir() else {
+        println!("real_cycling: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let pool = lower::cached(&rel).expect("the faces decode");
+    let land = by_id(&pool, LAND);
+    let cyc = by_id(&pool, CYCLING_CARD);
+    let rnf = by_id(&pool, REINFORCE_CARD);
+    let book = RealBook::of(&[land, cyc, rnf]).expect("the program");
+    assert_eq!(book.printed_abilities(1, 0), 0);
+    assert_eq!(book.printed_abilities(2, 0), printed::CYCLING);
+    assert_eq!(book.printed_abilities(3, 0), printed::REINFORCE);
+}

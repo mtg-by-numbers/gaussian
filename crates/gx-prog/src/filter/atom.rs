@@ -150,6 +150,6 @@ pub mod turn_history {
 pub mod printed {
     /// Cycling, typecycling included (CR 702.29b, 702.29f).
     pub const CYCLING: u8 = 1;
-    /// Reinforce (CR 702.77b); no producer sets it yet.
+    /// Reinforce (CR 702.77b).
     pub const REINFORCE: u8 = 2;
 }

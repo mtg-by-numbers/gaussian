@@ -71,6 +71,7 @@ fn scavenge(m: ManaCost) -> Ability {
     Ability::Scoped(Box::new(Scoped {
         zone,
         cycling: false,
+        reinforce: false,
         ability: Ability::Activated {
             cost: Cost { parts },
             limits: Limits {
