@@ -109,6 +109,9 @@ group! {
     /// Umbra armor (`Repl::UmbraArmor`) is dropped at compile time, so the
     /// enchanted permanent is destroyed instead of the Aura (wrong, CR 702.89a).
     UmbraArmorDropped,
+    /// A one-shot total-damage prevention shield (`ReplacementLimit::TotalDamage`)
+    /// clamps its amount to 1 instead of lowering N (wrong, CR 615.7).
+    PreventNextClampedToOne,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -294,6 +297,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["702.89", "702.89a"],
         &["umbra-armor-replaces-destruction-of-enchanted-permanent"],
     ),
+    (
+        M::PreventNextClampedToOne,
+        &["615.7"],
+        &["a-real-spell-prevents-the-next-three-damage-to-any-target"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -333,6 +341,10 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::AbilityCreatedShieldDropped, "gx-compile::replace"),
     (M::LoseKeywordDropsBits, "gx-compile::statics"),
     (M::UmbraArmorDropped, "gx-compile::replace"),
+    (
+        M::PreventNextClampedToOne,
+        "gx-front::lower::lanes::prevent_next",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -369,5 +381,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AbilityCreatedShieldDropped => "ability-created-shield-dropped",
         M::LoseKeywordDropsBits => "lose-keyword-drops-bits",
         M::UmbraArmorDropped => "umbra-armor-dropped",
+        M::PreventNextClampedToOne => "prevent-next-clamped-to-one",
     }
 }

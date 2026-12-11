@@ -157,6 +157,7 @@ files! {
     player_event_subject = "player_event_subject.rs",
     player_rule = "player_rule.rs",
     pool_digital_default = "pool_digital_default.rs",
+    prevent_next = "prevent_next.rs",
     proliferate = "proliferate.rs",
     protection_quality = "protection_quality.rs",
     prototype = "prototype.rs",
