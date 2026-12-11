@@ -161,3 +161,39 @@ fn library_top_cast_permissions_drive() {
     let s5 = card(top_haste, "src", "A", "battlefield") + &card(beast_4p, "top", "A", "A.library");
     ok(&s5, "A cast $top; A attack [$top] at B;", "B.life = 16");
 }
+
+const MODAL_NO_MODES: &str = "e858d26f-db45-4c56-b40a-bbaeedbf5549";
+const UP_TO_TARGETS: &str = "b74082da-435c-4e45-9424-1188ad7ef5b3";
+const CREATURE: &str = "29233aa4-3fa0-4074-ad0f-c8e7101052f3";
+
+#[test]
+fn a_cast_left_at_its_announce_stage_is_illegal() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = format!("{}mana A = {{ white: 2, colorless: 3 }};", card(MODAL_NO_MODES, "s", "A", "hand"));
+    let (code, out) = once(&st, "A cast $s choosing { mode_group 1 = []; };");
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+#[test]
+fn an_activation_closes_an_optional_target_group_it_filled_in_part() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let bf = |a: &str, id: &str, o: &str| {
+        format!("card oracle \"{id}\" as ${a} {{ owner = {o}; controller = {o}; zone = battlefield; }} ")
+    };
+    let st = format!(
+        "mana A = {{ colorless: 8, green: 2, white: 2 }};{}{}{}",
+        bf("subject", UP_TO_TARGETS, "A"),
+        bf("first", CREATURE, "A"),
+        bf("second", CREATURE, "B"),
+    );
+    let act = "A activate $subject ability printed 1 choosing { target_group 1 = [$first, $second]; };\n\
+               A activate $subject ability printed 1 choosing { target_group 1 = [$first]; };";
+    let (code, out) = once(&st, act);
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("stack.objects = [];"), "{out}");
+    assert!(out.contains("$first.counter[\"+1/+1\"] = 2;"), "{out}");
+}
