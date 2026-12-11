@@ -99,3 +99,31 @@ fn unblocked_atom_reads_bit_and_leaves_attacking_seat_alone() {
     let seat = with(atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU));
     assert!(filter::test(&seat, &both, &cx(0)));
 }
+
+/// `reads_combat_defender` matches only the three combat-defender atoms and
+/// excludes turn-history atoms sharing `needs::DEFENDER`.
+#[test]
+fn reads_combat_defender_matches_combat_atoms_only() {
+    for (kind, val) in [
+        (atom::UNBLOCKED, 1),
+        (atom::ATTACKING_SEAT, i16::from(defender::YOU)),
+        (atom::ATTACKED_CONTROLLER_THIS_COMBAT, 1),
+    ] {
+        let f = with(kind, cmp::EQ, val);
+        assert!(f.reads_defender());
+        assert!(f.reads_combat_defender());
+        assert!(!f.reads_turn_history());
+    }
+    for kind in [
+        atom::ENTERED_THIS_TURN,
+        atom::WAS_DEALT_DAMAGE_THIS_TURN,
+        atom::ATTACKED_THIS_TURN,
+        atom::DEALT_DAMAGE_THIS_TURN,
+    ] {
+        let f = with(kind, cmp::EQ, 1);
+        assert!(f.reads_defender());
+        assert!(!f.reads_combat_defender());
+        assert!(f.reads_turn_history());
+    }
+    assert!(!Filter::ANY.reads_combat_defender());
+}
