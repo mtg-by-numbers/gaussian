@@ -102,18 +102,8 @@ impl Driver<'_> {
     /// `choose for $x choice 0 = <word>`.
     pub(super) fn choose_word(&mut self, at: usize, by: usize, word: &str) -> Result<(), Refusal> {
         if let Some(p) = self.pending_choice()? {
-            if three_way(&p) {
-                let is_false = word.eq_ignore_ascii_case("false");
-                // `false, true` is the second arm, `false, false` the third.
-                if self.option_false {
-                    self.option_false = false;
-                    let i = if is_false { 2 } else { 1 };
-                    return self.apply(by, Verb::Choose, vec![Arg::Int(i)]);
-                }
-                if is_false && self.next_is_word(at, by) {
-                    self.option_false = true;
-                    return Ok(());
-                }
+            if self.three_way_word(at, by, word, &p)? {
+                return Ok(());
             }
             if let Some(i) = option_answer(&p, word) {
                 return self.apply(by, Verb::Choose, vec![Arg::Int(i)]);
@@ -548,5 +538,45 @@ impl Driver<'_> {
 impl Driver<'_> {
     pub(super) fn at_priority(&mut self) -> Result<bool, Refusal> {
         Ok(matches!(self.read()?.decision, Some((_, "priority"))))
+    }
+}
+
+impl Driver<'_> {
+    /// A boolean answer to a tap / untap / decline list: `false, true` is the
+    /// second arm, `false, false` the third (CR 608.2d). `true` when it was one.
+    fn three_way_word(
+        &mut self,
+        at: usize,
+        by: usize,
+        word: &str,
+        p: &PendingChoice,
+    ) -> Result<bool, Refusal> {
+        if !three_way(p) {
+            return Ok(false);
+        }
+        let is_false = word.eq_ignore_ascii_case("false");
+        if self.option_false {
+            self.option_false = false;
+            let i = if is_false { 2 } else { 1 };
+            self.apply(by, Verb::Choose, vec![Arg::Int(i)])?;
+            return Ok(true);
+        }
+        if is_false && self.next_is_word(at, by) {
+            self.option_false = true;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+}
+
+impl Driver<'_> {
+    /// `answer_unscripted` before the actions that are not answers themselves.
+    pub(super) fn answer_unscripted_before(&mut self, a: &Act) -> Result<(), Refusal> {
+        match a {
+            Act::Cast { .. } | Act::Activate { .. } | Act::Pass(_) | Act::Attack { .. } => {
+                self.answer_unscripted()
+            }
+            _ => Ok(()),
+        }
     }
 }

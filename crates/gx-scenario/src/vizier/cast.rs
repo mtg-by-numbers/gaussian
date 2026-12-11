@@ -344,18 +344,23 @@ impl Driver<'_> {
                 "a player target for a spell with no target",
             ));
         }
-        if xl.is_some() && mi >= sp.len() && ti >= targets.len() {
-            return Err(Refusal::unsupported(
-                "corpus:variable-x-unused",
-                "a value for X on a spell with no X",
-            ));
-        }
-        if mi < sp.len() || ti < targets.len() || xl.is_some() {
-            return Err(Refusal::illegal("extra spell choice"));
-        }
+        unused_spell_choice(mi < sp.len(), ti < targets.len(), xl.is_some())?;
         if ci < costs.len() {
             return Err(Refusal::unsupported("action:cast-cost-choice", "cast cost"));
         }
         Ok(())
+    }
+}
+
+/// A spell choice the fixture made and the spell never asked for: a lone value
+/// for X is corpus skew, any other extra is illegal.
+fn unused_spell_choice(modes: bool, targets: bool, x: bool) -> Result<(), Refusal> {
+    match (modes || targets, x) {
+        (false, true) => Err(Refusal::unsupported(
+            "corpus:variable-x-unused",
+            "a value for X on a spell with no X",
+        )),
+        (false, false) => Ok(()),
+        _ => Err(Refusal::illegal("extra spell choice")),
     }
 }
