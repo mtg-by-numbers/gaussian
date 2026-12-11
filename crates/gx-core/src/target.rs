@@ -365,8 +365,11 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     // CR 122.1: the count of counters, read from the slot's cells.
     chars::fill_counters(&mut c, &spec.filter, regions.counter_spill, slot);
     chars::fill_printed(&mut c, &spec.filter, prog, slot); // CR 702.29b
-    if spec.filter.reads_defender() && spec.filter.reads_unblocked() {
-        c.defender = crate::control::combat::defender_code(&regions, si, by, &spec.filter);
+    if spec.filter.reads_defender() {
+        if spec.filter.reads_unblocked() {
+            c.defender = crate::control::combat::defender_code(&regions, si, by, &spec.filter);
+        }
+        c.turn_history = crate::facts::turn_history_of(&regions, si);
     }
     Ok(if MASK {
         filter::x_mask_from(&spec.filter, &c, fx, base)

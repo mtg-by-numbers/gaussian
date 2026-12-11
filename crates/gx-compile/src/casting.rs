@@ -157,25 +157,55 @@ fn by_count(set: &ObjSet) -> Result<prog::Casting, Refusal> {
 const ALT_TAP_MAX: u16 = 4;
 
 /// One alternative cost (CR 601.2b, 118.9): its mana parts become `pips`,
-/// its one tap part becomes `alt` (up to [`ALT_TAP_MAX`] taps, else
-/// `engine:alt tap over 4`), and any other part refuses the face.
+/// its one non-mana part becomes `alt` (up to [`ALT_TAP_MAX`] taps, else
+/// `engine:alt tap over 4`; or a single sacrifice, non-random discard, fixed
+/// life payment, or non-self move leg), and any other part or a second
+/// non-mana part refuses the face.
 pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
+    use gx_prog::spell_legs;
     let mut pips: Pips = [0; 8];
     let mut alt = prog::Casting::NONE.alt;
-    let mut tapped = false;
+    let mut has_leg = false;
     for part in &c.parts {
         match part {
-            CostPart::Mana(m) => {
+            CostPart::Mana(m) if m.x == 0 && m.flex.is_empty() => {
                 for (d, s) in pips.iter_mut().zip(crate::layout::pips(m)) {
                     *d = d.saturating_add(s);
                 }
             }
-            CostPart::TapUntapped { .. } if !tapped => {
+            CostPart::TapUntapped { .. } if !has_leg => {
                 alt = crate::layout::parts::leg(part, st)?;
                 if alt.n > ALT_TAP_MAX {
                     return Err("engine:alt tap over 4".into());
                 }
-                tapped = true;
+                has_leg = true;
+            }
+            CostPart::Sacrifice {
+                set: ObjSet::Zone { .. },
+                ..
+            }
+            | CostPart::Discard { random: false, .. }
+            | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
+            | CostPart::Move { .. }
+                if !has_leg =>
+            {
+                let l = crate::layout::parts::leg(part, st)?;
+                let ok = match l.kind {
+                    leg::LIFE => true,
+                    leg::SACRIFICE
+                    | leg::DISCARD
+                    | leg::MOVE
+                    | leg::MOVE_EXILE
+                    | spell_legs::EXILE_FROM_HAND
+                    | spell_legs::EXILE_FROM_GRAVEYARD
+                    | spell_legs::RETURN_FROM_GRAVEYARD => l.n > 0,
+                    _ => false,
+                };
+                if !ok {
+                    return Err("engine:alternative cost".into());
+                }
+                alt = l;
+                has_leg = true;
             }
             _ => return Err("engine:alternative cost".into()),
         }
@@ -308,6 +338,9 @@ fn retrace(rows: &mut Rows) -> Result<(), Refusal> {
         .any(|r| r.alternative() || r.alt.kind != 0)
     {
         return Err("engine:retrace cost".into());
+    }
+    if crate::toggle::on("retrace-not-compiled") {
+        return Ok(());
     }
     push_unique(
         rows,

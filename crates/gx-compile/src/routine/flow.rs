@@ -587,15 +587,9 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 603.4: the controller against the other seats.
         C::OpponentHasMore(m) => super::players::opponent_more(m, false, false, c, t)?,
         C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
-        // CR 726.2, 726.3, 608.2c: the seat's monarch designation, read when
-        // the branch is reached; 0 for every seat with no monarch.
-        C::Monarch(p) => {
-            let seat = super::player(p, t)?;
-            let d = t.reg()?;
-            t.lines
-                .push(format!("GET r{d}, {seat}, #{}", prop::MONARCH));
-            format!("r{d}")
-        }
+        // CR 726.2, 726.3, 702.179e, 608.2c: seat-valued designation checks.
+        C::Monarch(p) => seat_prop(p, prop::MONARCH, t)?,
+        C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
         C::SubjectHadCounters | C::SubjectCounters(..) => return cmps::not_built(),
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
@@ -606,8 +600,18 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::ActivePlayerIs(p) => super::m1p::history::active(p, t)?,
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
+        // CR 122.1f, 102.2, 800.4a: some living opponent's seat counters.
+        C::OpponentCounters(k, op, n) => super::counter::opponent_counters(*k, *op, n, c, t)?,
         C::EchoDue | C::AltCostPaid | C::Renowned => row::source_test(k, t)?,
     })
+}
+
+/// Seat-valued `GET` property test (`prop::MONARCH`, `prop::MAX_SPEED`).
+fn seat_prop(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let seat = super::player(p, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("GET r{d}, {seat}, #{code}"));
+    Ok(format!("r{d}"))
 }
 
 /// Object operand for an information read (`Cond::Is` / `TEST`, CR 608.2h):

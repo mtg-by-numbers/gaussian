@@ -161,7 +161,7 @@ impl Driver<'_> {
     /// `assert_replay` at action `at`: a fresh game driven through the
     /// actions before it must hold the same state, blob for blob.
     pub(super) fn assert_replay(&mut self, at: usize) -> Result<(), Refusal> {
-        let mut again = Driver::new(self.case)?;
+        let mut again = Driver::new(self.case, self.salt)?;
         for (i, a) in self.case.actions[..at].iter().enumerate() {
             again.act(i, a)?;
         }
@@ -225,6 +225,12 @@ impl Driver<'_> {
     fn choose_many(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
         match picks {
             PickList::Targets(targets) => {
+                if self.already_discarded(by, targets)? {
+                    return Ok(());
+                }
+                if self.answer_state_based(by, targets.len())? {
+                    return Ok(());
+                }
                 if targets.is_empty() && self.yes_no_pending()? {
                     return self.apply(by, Verb::Choose, vec![Arg::Word("no".into())]);
                 }
@@ -280,6 +286,12 @@ impl Driver<'_> {
         if !matches!(a, Act::Checkpoint | Act::AssertReplay | Act::Payment { .. }) {
             self.auto_declined = false;
         }
+        if !matches!(
+            a,
+            Act::Checkpoint | Act::AssertReplay | Act::Choose { .. } | Act::ChooseMany { .. }
+        ) {
+            self.mark_discardable()?;
+        }
         let res = match a {
             Act::Pass(p) => {
                 let n = self.stack_count()?;
@@ -305,11 +317,18 @@ impl Driver<'_> {
                 self.apply(*by, Verb::Play, vec![h])
             }
             Act::Choose { by, value } => {
+                if self.already_discarded(*by, std::slice::from_ref(value))? {
+                    return Ok(());
+                }
                 let v = self.target(value)?;
                 if let Arg::Handle(h) = &v
                     && self.yes_no_accepts(h)?
                 {
                     self.apply(*by, Verb::Choose, vec![Arg::Word("yes".into())])
+                } else if let Arg::Handle(h) = &v
+                    && self.unlisted_for_done(h)?
+                {
+                    self.apply(*by, Verb::Choose, vec![Arg::Word("done".into())])
                 } else {
                     self.apply(*by, Verb::Choose, vec![v])
                 }
@@ -363,8 +382,10 @@ impl Driver<'_> {
             ));
         }
         let before_stack = creating.is_some().then(|| self.stack_slots()).transpose()?;
-        let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
+        self.mana_floor = None;
+        let mut res_to = (!*hold).then(|| self.stack_count()).transpose()?;
         let prep = self.begin_pay(at, *by)?;
+        let pool_before: u32 = self.pool_of(*by)?.iter().sum();
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
         let mut args = vec![
@@ -383,8 +404,19 @@ impl Driver<'_> {
         {
             self.apply(*by, Verb::Choose, vec![src])?;
         }
+        if self.open_stage()?.1 {
+            self.apply(*by, Verb::Choose, vec![Arg::Word("done".into())])?;
+        }
+        self.close_cost_stage(*by, costs.is_empty())?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
+        }
+        // CR 605.3b: a mana ability never uses the stack, so what it triggered
+        // (put on the stack under CR 117.5, before its controller next gets
+        // priority) stays there for the case's own passes.
+        if prep.is_none() && self.pool_of(*by)?.iter().sum::<u32>() > pool_before {
+            self.mana_floor = res_to;
+            res_to = res_to.map(|_| self.stack_count()).transpose()?;
         }
         self.finish_or_resolve(prep, res_to)?;
         if let (Some(alias), Some(before)) = (creating, before_stack) {
@@ -422,6 +454,16 @@ impl Driver<'_> {
                     .find(|o| o.handles.is_empty() && !before.contains(&o.slot))
                     .map(|o| o.slot)
             }))
+    }
+
+    /// `(cast_open, activate_closable)` of [`CoreEngine::open_stage`].
+    pub(super) fn open_stage(&mut self) -> Result<(bool, bool), Refusal> {
+        match self.eng.open_stage() {
+            Some(Ok(s)) => Ok(s),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => Err(Refusal::fault(format!("reading: {m}"))),
+            None => Err(Refusal::fault("no game")),
+        }
     }
 
     pub(super) fn cost_stage_pending(&mut self) -> Result<bool, Refusal> {
@@ -540,9 +582,29 @@ impl Driver<'_> {
         }
         if matches!(last, Some(Act::Cast { hold: false, .. })) {
             self.resolve(0)?;
+        } else if matches!(last, Some(Act::Activate { hold: false, .. }))
+            && let Some(floor) = self.mana_floor.take()
+        {
+            self.resolve(floor)?;
         }
         let at = step_index(self.read()?.step);
         if (step_index("attackers")..=step_index("end-combat")).contains(&at) {
+            self.finish_combat()?;
+        }
+        Ok(())
+    }
+
+    /// A cast without `hold` made once combat has its blockers (declare
+    /// blockers up to end of combat) and back to an empty stack runs the
+    /// combat to its end, as an attack or a block without `hold` does
+    /// (docs/compliance.md, Driving): the spell resolved first, so a trick
+    /// lands before combat damage and its effect meets the rest of combat.
+    pub(super) fn settle_combat_after_cast(&mut self) -> Result<(), Refusal> {
+        if self.pay.is_some() || self.stack_count()? > 0 {
+            return Ok(());
+        }
+        let at = step_index(self.read()?.step);
+        if (step_index("blockers")..step_index("end-combat")).contains(&at) {
             self.finish_combat()?;
         }
         Ok(())

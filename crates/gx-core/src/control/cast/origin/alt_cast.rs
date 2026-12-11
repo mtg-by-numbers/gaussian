@@ -124,12 +124,18 @@ fn leg_payable<
     spell: &Spell<'_>,
     l: &Leg,
 ) -> Result<bool, StepError> {
+    if l.kind == leg::LIFE {
+        return Ok(crate::control::pay::can_pay_life(cx, seat, i32::from(l.n)));
+    }
     let incarnation =
         cx.g.regions()
             .slots
             .get(usize::from(slot))
             .map_or(0, |s| s.incarnation);
     let o = ObjRef { slot, incarnation };
+    if l.kind != leg::TAP_UNTAPPED {
+        return Ok(costs::count(cx, o, seat, l)? >= l.n);
+    }
     let mut walk = SlotWalk::empty();
     costs::each(cx, o, seat, l, |c| {
         walk.insert(c.slot);
@@ -155,7 +161,7 @@ fn leg_payable<
         return Ok(false);
     }
     let ignore = gx_state::mutant::on("alt-listing-tap-ignores-mana");
-    let set = l.kind == leg::TAP_UNTAPPED && !over && n <= costs::TAP_SET_MAX && !ignore;
+    let set = !over && n <= costs::TAP_SET_MAX && !ignore;
     if set {
         let all = cands.get(..m).unwrap_or(&[]);
         return costs::some_set(all, None, n, &mut |skip| {
@@ -167,8 +173,7 @@ fn leg_payable<
         if have >= l.n {
             break;
         }
-        let keeps = l.kind != leg::TAP_UNTAPPED
-            || ignore
+        let keeps = ignore
             || keeps_mana::<_, _, _, _, MODS, FLEX>(
                 cx,
                 seat,

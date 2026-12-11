@@ -74,7 +74,16 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
             gx_ir::effect::plain_counter_id(i).ok_or("engine:counter kind id")?
         }
         Counter::Keyword(i) => keyword(i)?,
+        Counter::Poison => return Err("engine:poison counter on object".into()),
     })
+}
+
+/// The seat counter id of a player counter kind (CR 122.1f).
+pub fn seat_of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
+    match k {
+        gx_ir::effect::Counter::Poison => Ok(SEAT_POISON),
+        _ => Err("engine:player counter kind".into()),
+    }
 }
 
 /// The first counter-pool id of a keyword counter (`gx-state::event::counter::KEYWORD_FROM`).
@@ -189,4 +198,93 @@ pub(super) fn move_counters(
         *l = format!("FOR_EACH_OBJ r{member}, {group}, #{end}");
     }
     Ok(())
+}
+
+/// Counters of seat kind `k` onto each player of `players` (CR 122.1f, 122.6).
+pub(super) fn add_player_counters(
+    players: &gx_ir::filter::PlayerSet,
+    k: gx_ir::effect::Counter,
+    count: &gx_ir::value::Value,
+    alone: bool,
+    c: &mut super::Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), crate::filter::Refusal> {
+    let id = seat_of(k)?;
+    let n = super::amount(count, c, t)?;
+    super::each_seat(players, alone, t, |s| {
+        format!("ADD_COUNTERS {s}, #{id}, {n}")
+    })
+}
+
+/// Total seat counters of kind `k` across `players` (CR 122.1f): one
+/// `COUNT_COUNTERS` for a single seat, or a summing `FOR_EACH_SEAT` loop over
+/// all living seats or living opponents.
+pub(super) fn read_player_counters(
+    k: gx_ir::effect::Counter,
+    players: &gx_ir::filter::PlayerSet,
+    t: &mut super::Text<'_>,
+) -> Result<String, crate::filter::Refusal> {
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    use gx_prog::filter::seats;
+    let id = seat_of(k)?;
+    let code = match players {
+        PlayerSet::One(r) => {
+            let seat = super::player(r, t)?;
+            let d = t.reg()?;
+            t.lines.push(format!("COUNT_COUNTERS r{d}, {seat}, #{id}"));
+            return Ok(format!("r{d}"));
+        }
+        PlayerSet::All => seats::ALL,
+        PlayerSet::Opponents(PlayerRef::You) => seats::OPPONENTS,
+        _ => return Err("engine:player counters over these players".into()),
+    };
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (s, v) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = super::players::open(t);
+    t.lines.push(format!("COUNT_COUNTERS r{v}, r{s}, #{id}"));
+    t.lines.push(format!("ADD r{acc}, r{acc}, r{v}"));
+    super::players::close(head, |e| format!("FOR_EACH_SEAT r{s}, #{code}, #{e}"), t);
+    t.next = mark;
+    Ok(format!("r{acc}"))
+}
+
+/// The register holding 1 when some living opponent of the controller has a
+/// count of seat counters of kind `k` comparing with `n` as `op` says, else 0
+/// (CR 122.1f, 102.2, 800.4a).
+pub(super) fn opponent_counters(
+    k: gx_ir::effect::Counter,
+    op: gx_ir::value::Cmp,
+    n: &gx_ir::value::Value,
+    c: &mut super::Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<String, crate::filter::Refusal> {
+    use gx_ir::value::Cmp;
+    use gx_prog::filter::seats;
+    let id = seat_of(k)?;
+    let bound = super::amount(n, c, t)?;
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (s, cnt) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{acc}, #0"));
+    let head = super::players::open(t);
+    t.lines.push(format!("COUNT_COUNTERS r{cnt}, r{s}, #{id}"));
+    let (name, x, y) = match op {
+        Cmp::Lt => ("LT", format!("r{cnt}"), bound),
+        Cmp::Le => ("LE", format!("r{cnt}"), bound),
+        Cmp::Gt => ("LT", bound, format!("r{cnt}")),
+        Cmp::Ge => ("LE", bound, format!("r{cnt}")),
+        Cmp::Eq => ("EQ", format!("r{cnt}"), bound),
+        Cmp::Ne => ("NE", format!("r{cnt}"), bound),
+    };
+    t.lines.push(format!("{name} r{cnt}, {x}, {y}"));
+    t.lines.push(format!("MAX r{acc}, r{acc}, r{cnt}"));
+    super::players::close(
+        head,
+        |e| format!("FOR_EACH_SEAT r{s}, #{}, #{e}", seats::OPPONENTS),
+        t,
+    );
+    t.next = mark;
+    Ok(format!("r{acc}"))
 }

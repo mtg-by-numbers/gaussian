@@ -167,7 +167,7 @@ fn mana_pool_observation_emits_remaining_unrestricted_units() {
             "A.mana[0].snow = false",
             "A.mana[0].restrictions = []",
             "A.mana[0].riders = []",
-            "A.mana[0].expires = step",
+            "A.mana[0].expires = never",
             "A.mana[1].kind = red",
             "A.mana[1].amount = 1",
             "A.mana[2].kind = colorless",
@@ -208,6 +208,32 @@ fn library_identity_epoch_tracks_per_seat_shuffles() {
             "stack.identity_epoch = 0",
         ],
     );
+}
+
+/// An officer whose activation looks at the top cards and may take one to hand.
+const INSPECT: &str = "97dfc025-afc2-42d8-a20a-f29d60754a2e";
+/// A card the officer may take.
+const ELIGIBLE: &str = "a322ad80-e64b-4e9a-b542-3a036dc14d28";
+
+#[test]
+fn putting_looked_at_cards_back_in_random_order_is_not_a_shuffle() {
+    if !have_release() {
+        return;
+    }
+    // CR 401.4: declining the pick puts every seen card on the bottom in a random
+    // order, which leaves the library's identity epoch at 0.
+    let state = format!(
+        "mana A = {{ white: 1, colorless: 3 }};\n\
+         card oracle \"{INSPECT}\" as $o {{ owner = A; controller = A; zone = battlefield; \
+         controlled_since = before_current_turn; }}\n\
+         zone A.library bottom_to_top {{ card oracle \"{ELIGIBLE}\" as $e; }}"
+    );
+    let (code, out) = run(
+        &state,
+        "A activate $o ability printed 1;\nA choose for $o choice 0 = [];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.library.identity_epoch = 0"]);
 }
 
 #[test]
@@ -393,4 +419,26 @@ fn observation_covers_pt_counters_phasing_deck_flags_departure_and_shuffles() {
             "priority.started_with = A",
         ],
     );
+}
+
+#[test]
+fn upcoming_players_lists_only_queued_extra_turns() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(&bear("b", "A"), "A pass priority;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["turn.upcoming_players = []"]);
+}
+
+#[test]
+fn creature_types_follow_the_rules_release() {
+    use gx_scenario::vizier::creature_types;
+    let pin = creature_types(gx_oracle::vizier::CORPUS_RULES);
+    assert!(pin.iter().any(|n| n == "C\u{2019}tan") && pin.iter().any(|n| n == "Shi\u{2019}ar"));
+    assert!(!pin.iter().any(|n| n.contains('\'') || n == "Klingon" || n == "Q" || n == "Officer"));
+    assert!(pin.iter().any(|n| n == "Zombie") && pin.windows(2).all(|w| w[0] < w[1]));
+    let newer = creature_types("mcr-2026-11-06");
+    assert!(newer.iter().any(|n| n == "C'tan") && newer.iter().any(|n| n == "Klingon"));
+    assert_eq!(newer.len(), pin.len() + 43);
 }

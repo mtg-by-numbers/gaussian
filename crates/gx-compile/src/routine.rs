@@ -148,6 +148,9 @@ pub struct Compiled {
     /// Definitions of the body shields this routine's `SHIELD` ops stage
     /// (D-M1S-3; CR 614.1, 615.1), indexed by each op's third operand.
     pub created: Vec<crate::replace::ReplDef>,
+    /// Copy-exception templates this routine's `CREATE_TOKEN_COPY_EXCEPT` ops
+    /// reference (CR 707.9b), 1-based by template id.
+    pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
 }
 
 impl Compiled {
@@ -342,9 +345,10 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Prepare(_)
         | Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
-        Effect::AddCounters { .. } | Effect::RemoveCounters(..) | Effect::MoveCounters { .. } => {
-            counters_on::line(e, alone, c, t)?
-        }
+        Effect::AddCounters { .. }
+        | Effect::RemoveCounters(..)
+        | Effect::MoveCounters { .. }
+        | Effect::PutPlayerCounters { .. } => counters_on::line(e, alone, c, t)?,
         Effect::Draw(..) | Effect::Mill(..) | Effect::GainLife(..) | Effect::LoseLife(..) => {
             seat_line(e, alone, c, t)?
         }
@@ -396,7 +400,15 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::ChooseCreatureType
         | Effect::Explore(_)
         | Effect::Amass { .. } => seam::line(e, c, t)?,
-        // M1P-0b (seam M1P): each lane builds its own; refused by name until it does.
+        // M1P-0b (seam M1P) and later effects: delegated to `m1p_line`.
+        other => m1p_line(other, c, t)?,
+    }
+    Ok(())
+}
+
+/// M1P and later effects dispatched out of [`line`].
+fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }
         | Effect::PutSelfAttacking { .. } => m1p::combat::line(e, c, t)?,
@@ -412,6 +424,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?
         }
+        _ => return Err("compile:not an m1p line".into()),
     }
     Ok(())
 }

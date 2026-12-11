@@ -37,7 +37,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // total is paid in any order (601.2h), and mana abilities are activated
     // before costs are paid (601.2g), so a land tapped for mana may then be
     // sacrificed.
-    if fl & flag::ALT != 0 {
+    if fl & flag::ALT != 0 && super::costs::pre_mana_alt(cx.g, cx.env.derive.prog, o.slot) {
         cx.set(at + super::CURSOR, 1, 0)?;
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }

@@ -38,6 +38,7 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::COMBAT
         | facet::CONTROL_SINCE
         | facet::STACK
+        | facet::PILE
         | facet::SEAT_STATUS,
     // trig_index (08)
     facet::ZONE

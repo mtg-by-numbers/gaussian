@@ -17,6 +17,18 @@ const COLOUR_LAND: &str = "2ac34f3e-822d-4fde-99ca-a31c4d9503fd";
 /// A creature that untaps a land.
 const UNTAPPER: &str = "53929852-6359-4e7a-8f2c-a5954c76ffcc";
 
+/// A creature whose entry offers an optional discard, then a draw.
+const DISCARD_DRAW: &str = "a6584af7-583d-4d89-9b46-d61be8236413";
+/// A filler card.
+const FILLER: &str = "17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24";
+/// A permanent with an activated surveil 1.
+const SURVEILER: &str = "58321467-41d6-4419-bcb2-cd3e60f677b3";
+
+/// A Vehicle with crew 2 (printed ability 2).
+const CART: &str = "73da9297-4c7c-4388-820f-1189b5aa0b98";
+/// A 1-power creature; two crew it.
+const PILOT: &str = "c623bc4b-7fc1-4bc1-84e9-71c301dd402f";
+
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
         return true;
@@ -119,4 +131,103 @@ fn entry_colour_answer_is_one_based() {
     );
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["A.mana[0].kind = blue", "A.mana[0].amount = 1"]);
+}
+
+fn discard_draw(actions: &str) -> (Code, String) {
+    run(
+        &format!(
+            "mana A = {{ colorless: 1, red: 1 }};\n\
+             card oracle \"{DISCARD_DRAW}\" as $subject {{ owner = A; zone = hand; }}\n\
+             card oracle \"{FILLER}\" as $discard {{ owner = A; zone = hand; }}\n\
+             zone A.library bottom_to_top {{ card oracle \"{FILLER}\" as $draw; }}"
+        ),
+        actions,
+    )
+}
+
+#[test]
+fn optional_pick_false_declines_and_true_leaves_the_pick() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = discard_draw("A cast $subject;\nA choose for $subject choice 0 = false;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$discard.zone = A.hand", "$draw.zone = A.library"]);
+    let (code, out) = discard_draw(
+        "A cast $subject;\nA choose for $subject choice 0 = true;\n\
+         A choose for $subject choice 0 = $discard;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$discard.zone = A.graveyard", "$draw.zone = A.hand"]);
+}
+
+#[test]
+fn surveil_source_sentinel_keeps_the_card_on_top() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        &format!(
+            "card oracle \"{SURVEILER}\" as $watcher {{ owner = A; controller = A; \
+             zone = battlefield; controlled_since = before_current_turn; }}\n\
+             zone A.library bottom_to_top {{ card oracle \"{FILLER}\" as $bottom; \
+             card oracle \"{FILLER}\" as $top; }}"
+        ),
+        "A activate $watcher ability printed 1;\nA choose for $watcher choice 0 = $watcher;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.library.objects = [$bottom, $top]", "$top.zone = A.library"]);
+}
+
+#[test]
+fn crew_closes_its_cost_stage_with_done() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        &format!(
+            "card oracle \"{CART}\" as $cart {{ owner = A; controller = A; zone = battlefield; \
+             controlled_since = before_current_turn; }}\n\
+             card oracle \"{PILOT}\" as $pilot {{ owner = A; controller = A; zone = battlefield; }}\n\
+             card oracle \"{PILOT}\" as $second {{ owner = A; controller = A; zone = battlefield; }}"
+        ),
+        "A activate $cart ability printed 2 choosing { sacrifice = $pilot; sacrifice = $second; };",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$pilot.tapped = true"]);
+}
+
+#[test]
+fn commander_return_empty_list_declines() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        "mana A = { white: 1 };\n\
+         card oracle \"ed66cd31-958f-4b28-82a3-e04acc819afc\" as $leader { owner = A; \
+         controller = B; zone = battlefield; commander = A; }\n\
+         card oracle \"b1544f21-7e98-461b-aed5-e748b0168c52\" as $remove { owner = A; zone = hand; }",
+        "A cast $remove targeting $leader;\nA choose for $remove choice 0 = [];\nA pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$leader.zone = exile"]);
+}
+
+#[test]
+fn forced_discard_pick_is_a_no_op_after_the_discard() {
+    if !have_release() {
+        return;
+    }
+    // "Target player discards two cards" against a two-card hand: no choice.
+    let (code, out) = run(
+        &format!(
+            "mana A = {{ white: 1, black: 1 }};\n\
+             card oracle \"670b5dfb-ffdf-43ed-acc3-855006e352fc\" as $spell {{ owner = A; zone = hand; }}\n\
+             card oracle \"{FILLER}\" as $one {{ owner = B; zone = hand; }}\n\
+             card oracle \"{FILLER}\" as $two {{ owner = B; zone = hand; }}"
+        ),
+        "A cast $spell targeting B;\nB choose for $spell choice 0 = [$one, $two];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$one.zone = B.graveyard", "$two.zone = B.graveyard"]);
 }

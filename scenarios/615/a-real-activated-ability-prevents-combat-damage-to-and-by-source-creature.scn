@@ -1,0 +1,47 @@
+# Real activated ability: prevent all combat damage that would be dealt to and
+# dealt by this creature this turn (Oracle id 12a8c546-d0d1-4c3d-bfca-c1e59cef349a;
+# CR 615.1, 615.3, 510.2, 611.2c, 514.2).
+scenario a-real-activated-ability-prevents-combat-damage-to-and-by-source-creature
+cites 615.1 615.3
+source cr-rule 615.1
+seats 2
+format duel
+tag replace combat damage oracle
+def "Mist Spirit" oracle 12a8c546-d0d1-4c3d-bfca-c1e59cef349a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mist Spirit" as @spirit
+card p2 battlefield "Moss Bear" as @attacker
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+mana p1 {W}{W}{W}{W}
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 activate @spirit ability 0
+p1 pass
+p2 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @attacker p1
+p2 pass
+p1 pass
+p1 block @spirit @attacker
+p2 pass-to p2 main2
+
+[expect]
+zone @spirit battlefield
+damage @spirit 0
+damage @attacker 0
+events ShieldUse 2
+
+[actions]
+p2 op DEAL_DAMAGE @spirit p1 1
+
+[expect]
+life p1 19
+events ShieldUse 2

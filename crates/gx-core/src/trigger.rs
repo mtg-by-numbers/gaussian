@@ -329,13 +329,10 @@ where
             let live_unattach = live_unattach(&e, &ev);
             let obj_ctl = player::event_controller(&*d, &e, &ev);
             let mut p = record(&e, &ev, batch, x, obj_ctl);
-            // CR 120.3: a per-recipient damage trigger's amount is the group's sum.
-            if ev.kind == K::DamageDealt as u8 {
-                let n = match x.amount {
-                    0 => dmgtrig::amount(rows, m, mi, x),
-                    excess => u32::from(excess), // CR 120.10
-                };
-                p.amount = u16::try_from(n).unwrap_or(u16::MAX);
+            // CR 120.3, 120.10: a grouped damage trigger's summed amount, or an
+            // excess-damage trigger's excess, carried on the match.
+            if ev.kind == K::DamageDealt as u8 && x.amount != 0 {
+                p.amount = x.amount;
             }
             (e, live_unattach, p)
         };

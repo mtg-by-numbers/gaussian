@@ -17,7 +17,6 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::copy_val;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
@@ -235,11 +234,12 @@ impl Exec<'_> {
         let mut c =
             gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si));
         // CR 508.1b: whom the creature attacks, from the combat table.
+        let r = g.regions();
         if f.reads_defender() {
-            c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller, f);
+            c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+            c.turn_history = crate::facts::turn_history_of(&r, si);
         }
         // CR 122.1: the count of counters on the object.
-        let r = g.regions();
         gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
         let prog = self.work.derive.prog;
         gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
@@ -398,11 +398,8 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 let cv = e.copy;
-                let face = self
-                    .work
-                    .derive
-                    .prog
-                    .face(copy_val::card(cv), copy_val::face(cv));
+                let face =
+                    gx_view::chars::face_of_patched(self.work.derive.prog, g.regions().patches, cv);
                 let v = if Self::imm(c) == 0 {
                     face.power
                 } else {

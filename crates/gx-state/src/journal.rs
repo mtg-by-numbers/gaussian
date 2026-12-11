@@ -251,6 +251,8 @@ pub enum Capacity {
     View,
     /// The patch pool ran out or a patch's `refs` count reached 255 (11 "Patch lifetime").
     Patch,
+    /// The pile pool ran out (11 "Failure modes", CR 713, 731).
+    Pile,
     /// A transition's staged rows (`Scratch`'s event batch or the
     /// replacement staging) are full (03 "Event batches", 07).
     Staging,

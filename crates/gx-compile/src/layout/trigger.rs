@@ -80,10 +80,7 @@ pub(super) fn trigger_row_with(
     routine::source_counters(ev, &c)?;
     // A damage row reads a group of one object; a batch of damage or damage
     // grouped by its sources has none built.
-    let damage_groups = match ev {
-        T::Damage(x) => !batch && crate::dmgtrig::groups(x),
-        _ => true,
-    };
+    let damage_groups = !matches!(ev, T::Damage(x) if batch || !crate::dmgtrig::groups(x));
     // CR 303.4, 603.2: a step row about the enchanted object's controller names
     // that object, "that creature" (`gx-core::trigger::subject::step_host`).
     let host_step = seat == seat::HOST_CONTROLLER && !batch;
@@ -123,6 +120,7 @@ pub(super) fn trigger_row_with(
         mode_history,
         zone: 0,
         created: crate::replace::finish_ability(c.created, for_mana)?,
+        copy_excepts: c.copy_excepts,
     })
 }
 

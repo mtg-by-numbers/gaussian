@@ -93,6 +93,43 @@ fn dsl_setup_state_fields() {
 }
 
 #[test]
+fn tie_battlefield_timestamps_removes_both_initial_world_permanents() {
+    let src = "scenario w\ncites 704.5k 205.4f\nsource cr-rule 704.5k\nseats 2\n\
+         def \"Tide Standard\" world enchantment\n\
+         def \"Ember Standard\" world enchantment\n\
+         [setup]\n\
+         card p1 battlefield \"Tide Standard\" as @first\n\
+         card p2 battlefield \"Ember Standard\" as @second\n\
+         turn p1 main1\npriority p1\n";
+    let pass = Action {
+        seat: Seat(0),
+        verb: Verb::Pass,
+        args: vec![],
+    };
+    let zone_of = |eng: &mut CoreEngine, h: &str| {
+        let r = eng.read().unwrap().unwrap();
+        r.zones
+            .iter()
+            .find(|(_, _, objs)| objs.iter().any(|o| o.handles.iter().any(|x| x == h)))
+            .map(|(z, owner, _)| (*z, *owner))
+            .unwrap()
+    };
+
+    // Without tying, scenario setup preserves declaration timestamp order.
+    let mut ordered = eng_of(src);
+    ordered.apply(&pass).unwrap();
+    assert_eq!(zone_of(&mut ordered, "first"), (Zone::Graveyard, Some(0)));
+    assert_eq!(zone_of(&mut ordered, "second"), (Zone::Battlefield, None));
+
+    // With tied initial timestamps, CR 704.5k puts both into their owners' graveyards.
+    let mut tied = eng_of(src);
+    tied.tie_battlefield_timestamps();
+    tied.apply(&pass).unwrap();
+    assert_eq!(zone_of(&mut tied, "first"), (Zone::Graveyard, Some(0)));
+    assert_eq!(zone_of(&mut tied, "second"), (Zone::Graveyard, Some(1)));
+}
+
+#[test]
 fn vizier_setup_state_end_to_end() {
     if gx_front::ogram::default_dir().is_none() {
         return;
@@ -149,4 +186,79 @@ fn battlefield_planeswalkers_start_with_printed_loyalty_unless_the_fixture_says_
     assert!(zero.contains("$w.zone = A.graveyard;"), "{zero}");
     let (_, three) = run_once(&walker("counters = {\"loyalty\": 3};"), "A pass priority;");
     assert!(three.contains("$w.counter[\"loyalty\"] = 3;"), "{three}");
+}
+
+#[test]
+fn upcoming_turns_out_of_seat_order_are_queued_extra_turns() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_state: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let turn = |upcoming: &str| {
+        format!(
+            "turn {{ number = 2; active = A; phase = ending; step = end; upcoming = {upcoming}; }}\n\
+             priority {{ holder = A; started_with = A; passed = []; }}\n\
+             card oracle \"{BEAR}\" as $a_lib {{ owner = A; zone = library; }}\n\
+             card oracle \"{BEAR}\" as $b_lib {{ owner = B; zone = library; }}"
+        )
+    };
+    let pass = "A pass priority;\nB pass priority;";
+    // A's extra turn comes first, then B's (CR 500.7).
+    let (code, extra) = run_once(&turn("[A, B]"), pass);
+    assert_eq!(code, Code::Legal, "{extra}");
+    assert!(extra.contains("turn.active_player = A;"), "{extra}");
+    assert!(extra.contains("turn.number = 3;"), "{extra}");
+    let (code, plain) = run_once(&turn("[B, A]"), pass);
+    assert_eq!(code, Code::Legal, "{plain}");
+    assert!(plain.contains("turn.active_player = B;"), "{plain}");
+}
+
+const TWO_FACED: &str = "0272ca81-e727-4f4b-b06e-072d70bb5558";
+
+#[test]
+fn a_back_face_subtype_is_observed() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_state: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let state = format!(
+        "card oracle \"{TWO_FACED}\" as $d {{ owner = A; controller = A; zone = battlefield; face = back; }}"
+    );
+    let (code, out) = run_once(&state, "A pass priority;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$d.subtypes = [\"Eldrazi\", \"Werewolf\"];"), "{out}");
+}
+
+const WORLD_A: &str = "7a06483b-e71c-4d11-86ea-3b48e2a9cdaf";
+const WORLD_B: &str = "8ddf93fe-980b-4dc4-b56f-6a2ee50100a6";
+
+#[test]
+fn initial_world_permanents_share_a_setup_timestamp_for_the_world_rule() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_state: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let tied = format!(
+        "card oracle \"{WORLD_A}\" as $first {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{WORLD_B}\" as $second {{ owner = B; controller = B; zone = battlefield; }}"
+    );
+    check(
+        &tied,
+        "A pass priority;",
+        "$first.zone = A.graveyard|$second.zone = B.graveyard",
+    );
+    check(
+        &tied,
+        "checkpoint;\nA pass priority;",
+        "$first.zone = A.graveyard|$second.zone = B.graveyard",
+    );
+    let cast_newer = format!(
+        "card oracle \"{WORLD_A}\" as $first {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{WORLD_B}\" as $second {{ owner = A; zone = hand; }}"
+    );
+    check(
+        &cast_newer,
+        "A cast $second;",
+        "$first.zone = A.graveyard|$second.zone = battlefield",
+    );
 }

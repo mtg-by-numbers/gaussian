@@ -1,8 +1,8 @@
 //! Status-only refreshes (06 "Incremental behaviour").
 
 use super::base::stack_mana_value;
-use super::{ChEntry, ce, cf, face_of, field, set_field, sig, sig_of};
-use crate::ce::part::{copy_val, zone_bit};
+use super::{ChEntry, ce, cf, field, set_field, sig, sig_of};
+use crate::ce::part::zone_bit;
 use crate::derive::{self, Refresh};
 use gx_state::event::facet::{self, FacetSet};
 
@@ -25,10 +25,13 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     };
     let zb = ce::zone_bit_of(slot.zone, r.facts.n);
     // `emblem::status_bits` reads `types` only in the command zone without a
-    // commander mark, and stack mana value reads `mana_value` only on the stack.
-    let own = (zb == zone_bit::STACK || (zb == zone_bit::COMMAND && slot.cmdr & 3 == 0))
-        .then(|| r.prog.face(slot.card, slot.face));
-    let status = crate::emblem::status_bits(slot, zb, own.map_or(1, |f| f.types));
+    // commander mark.
+    let types = if zb == zone_bit::COMMAND && slot.cmdr & 3 == 0 {
+        r.prog.face(slot.card, slot.face).types
+    } else {
+        1
+    };
+    let status = crate::emblem::status_bits(slot, zb, types);
     let entry = r
         .parts
         .chars
@@ -39,25 +42,12 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
         let old_sig = u128::from_le_bytes(read(x, SIGNATURE));
         let mut sig = old_sig;
         set_field(&mut sig, sig::STATUS, 16, status);
-        let [old_mv] = read(x, MANA_VALUE);
         // A spell's X is a `STACK` input too: its mana value is the face's
         // plus X, read only for a spell on the stack, so every other
-        // status-only slot pays one zone test. The face is the slot's own
-        // (read above) unless the copiable values name another.
-        let mv = if zb == zone_bit::STACK {
-            let copy = u32::from_le_bytes(read(x, COPY));
-            let face = if copy_val::pack(slot.card, slot.face, copy_val::patch(copy)) == copy
-                && slot.face & copy_val::PROFILE == 0
-            {
-                own.map_or(0, |f| f.mana_value)
-            } else {
-                face_of(r.prog, copy).mana_value
-            };
-            stack_mana_value(face, slot, zb, r.prog, copy)
-        } else {
-            old_mv
-        };
-        moved = mv != old_mv;
+        // status-only slot pays one zone test.
+        if zb == zone_bit::STACK {
+            moved = stack_mv_update(r.prog, r.facts.patches, slot, x);
+        }
         if sig != old_sig || moved {
             let (g, wrap) = u16::from_le_bytes(read(x, GEN)).overflowing_add(1);
             wrapped = wrap;
@@ -65,7 +55,6 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
             write(x, SIGNATURE, sig.to_le_bytes());
             write(x, GEN, (if wrap { 0 } else { g }).to_le_bytes());
             write(x, CHANGED, changed.to_le_bytes());
-            write(x, MANA_VALUE, [mv]);
         }
     }
     if wrapped {
@@ -78,6 +67,24 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     if r.facts.slots.get(si).is_some_and(|s| s.attach_head != 0) {
         host_status(r, si);
     }
+}
+
+#[cold]
+#[inline(never)]
+fn stack_mv_update(
+    prog: &dyn crate::ce::part::Program,
+    patches: &[gx_state::store::d11_copy_faces::Patch],
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+    x: &mut [u8; ChEntry::SIZE],
+) -> bool {
+    let [old_mv] = read(x, MANA_VALUE);
+    let copy = u32::from_le_bytes(read(x, COPY));
+    let face = super::face_of_patched(prog, patches, copy).mana_value;
+    let mv = stack_mana_value(face, slot, zone_bit::STACK, prog, copy);
+    if mv != old_mv {
+        write(x, MANA_VALUE, [mv]);
+    }
+    mv != old_mv
 }
 
 /// A host's status moved: what is attached to it re-tests its enchant filter

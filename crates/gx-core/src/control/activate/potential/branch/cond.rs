@@ -363,7 +363,9 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             incarnation: s.incarnation,
         }
         .to_u32();
-        if pf::test(&f, &chars::candidate(prog, &e, o, &f, Some(s)), &cx_f) {
+        let mut c = chars::candidate(prog, &e, o, &f, Some(s));
+        crate::facts::fill_turn_history(&mut c, &f, &r, si);
+        if pf::test(&f, &c, &cx_f) {
             each(&e);
         }
     }

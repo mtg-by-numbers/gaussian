@@ -175,19 +175,42 @@ fn is_monarch_you(a: &Value) -> bool {
         && kind(field(a, "player")) == Some("AbilityController")
 }
 
-/// Exempts the two parser kinds of the monarch test inside an ability that
-/// holds it for the controller (CR 726.2); `condition` lowers it.
+/// `a` names the controller and max speed (`speed >= 4`, CR 702.178a, 702.179e).
+pub(crate) fn is_max_speed_you(a: &Value) -> bool {
+    field(a, "state").str() == Some("MaxSpeed")
+        && kind(field(a, "player")) == Some("AbilityController")
+}
+
+/// Whether `v` holds a `PlayerState` of `MaxSpeed` for the controller.
+fn has_max_speed_test(v: &Value) -> bool {
+    match v {
+        Value::Arr(a) => a.iter().any(has_max_speed_test),
+        Value::Obj(m) => {
+            (kind(v) == Some("PlayerState") && is_max_speed_you(args(v)))
+                || m.iter().any(|(_, x)| has_max_speed_test(x))
+        }
+        _ => false,
+    }
+}
+
+/// Exempts the parser kinds of the monarch or max-speed test inside an ability
+/// that holds it for the controller (CR 726.2, 702.178a, 702.179e).
 fn exempt(a: &Value, k: &str) -> bool {
-    matches!(k, "Condition::PlayerState" | "PlayerState::Monarch") && has_monarch_test(a)
+    (matches!(k, "Condition::PlayerState" | "PlayerState::Monarch") && has_monarch_test(a))
+        || (matches!(k, "Condition::PlayerState" | "PlayerState::MaxSpeed")
+            && has_max_speed_test(a))
 }
 
 /// A condition `c` of kind `PlayerState`: "you're the monarch" lowers to
-/// [`Cond::Monarch`] of the controller (CR 726.2, 726.3), any other state or
-/// player refuses by shape.
+/// [`Cond::Monarch`] and max speed lowers to [`Cond::MaxSpeed`] of the
+/// controller (CR 726.2, 702.179e); any other state or player refuses by shape.
 pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
     (kind(c) == Some("PlayerState")).then(|| {
-        if is_monarch_you(args(c)) {
+        let a = args(c);
+        if is_monarch_you(a) {
             Ok(Cond::Monarch(PlayerRef::You))
+        } else if is_max_speed_you(a) {
+            Ok(Cond::MaxSpeed(PlayerRef::You))
         } else {
             Err(shape("player state"))
         }

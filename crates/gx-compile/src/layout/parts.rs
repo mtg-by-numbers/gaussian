@@ -171,10 +171,11 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: spell::leg::LIFE_ABOVE_START | u16::from(*n),
             filter: gx_prog::filter::Filter::ANY,
         }),
-        // CR 602.5b, 102.1, 404.1, 402.1: the turn and card-count modes.
-        c @ (ActCond::YourTurn | ActCond::CardsIn { .. } | ActCond::TurnHistory { .. }) => {
-            act_mode::leg(c)
-        }
+        // CR 602.5b, 102.1, 404.1, 402.1, 702.178a: turn, card-count, history and max-speed modes.
+        c @ (ActCond::YourTurn
+        | ActCond::CardsIn { .. }
+        | ActCond::TurnHistory { .. }
+        | ActCond::MaxSpeed) => act_mode::leg(c),
     }
 }
 
@@ -439,5 +440,6 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     spell_modes(row, b)?;
     modal_check(row.modes, &row.targets)?;
     row.created = r.created;
+    row.copy_excepts = r.copy_excepts;
     Ok(())
 }

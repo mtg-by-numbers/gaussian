@@ -80,6 +80,9 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 702.170d: a plotted card's free cast from exile
         // (`gx_core::control::cast::origin::plot::FACE`, face nibble 2).
         "plotted" => Some((IMPULSE, 2)),
+        // CR 702.81a: a retrace card's cast from its owner's graveyard
+        // (`gx_core::control::cast::origin::retrace::FACE`, face nibble 1).
+        "retrace" => Some((YARD, 1)),
         _ => {
             let t = ["artifact", "battle", "creature", "enchantment", "planeswalker"];
             let i = t.iter().position(|n| w.strip_prefix("grave-") == Some(n))?;

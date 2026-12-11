@@ -88,6 +88,10 @@ pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
         l.strip_prefix("CREATE_TOKEN ")
             .map(|r| (false, r))
             .or_else(|| l.strip_prefix("CREATE_TOKEN_COPY ").map(|r| (true, r)))
+            .or_else(|| {
+                l.strip_prefix("CREATE_TOKEN_COPY_EXCEPT ")
+                    .map(|r| (true, r))
+            })
             .and_then(|(c, r)| r.split(", ").nth(1).map(|k| (c, k)))
     });
     let first = keys.next();

@@ -7,7 +7,9 @@
 //! tokens or faces never enters this module.
 
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_state::event::emit::{CREATE_TOKEN, enter_face, face_change};
+use gx_state::event::emit::{
+    CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face, face_change, patch_to_words,
+};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
@@ -72,7 +74,9 @@ impl Exec<'_> {
                     pc,
                 )
             }
-            Opcode::CreateTokenCopy | Opcode::CreateTokenCopyTapped => {
+            Opcode::CreateTokenCopy
+            | Opcode::CreateTokenCopyTapped
+            | Opcode::CreateTokenCopyExcept => {
                 self.create_token_copy::<J, L, G>(g, d, log, routine, ins, pc)
             }
             Opcode::CopyStackObject => self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc),
@@ -130,6 +134,16 @@ impl Exec<'_> {
     {
         let op = ins.op;
         let [a, b, c] = ins.args;
+        let (a, tapped, template) = if op == Opcode::CreateTokenCopyExcept {
+            let imm = Self::imm(a);
+            (
+                Arg::Reg(gx_prog::copy::op_reg(imm)),
+                gx_prog::copy::op_tapped(imm),
+                gx_prog::copy::op_template(imm),
+            )
+        } else {
+            (a, op == Opcode::CreateTokenCopyTapped, 0)
+        };
         let Some(src) = self.val(routine, b, pc, op)? else {
             self.kill(a);
             return Ok(());
@@ -162,8 +176,61 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         }
-        let tapped = op == Opcode::CreateTokenCopyTapped;
+        let (card, face) = (copy_val::card(v), copy_val::face(v));
+        if self.prog_face(card, face).types & SPELL_TYPES != 0 {
+            self.kill(a);
+            return Ok(());
+        }
+        let v = if template != 0 {
+            let patch = self.stage_patch(g, copy_val::patch(v), template, pc)?;
+            copy_val::pack(card, face, patch)
+        } else {
+            v
+        };
         self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped), pc)
+    }
+
+    /// Reuses an identical staged `PatchAdd` in this batch or stages a new one (CR 707.9b).
+    fn stage_patch<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        parent: u8,
+        template: u16,
+        pc: u16,
+    ) -> Result<u8, ExecError> {
+        let mut used = [0u32; 4];
+        for ev in self.work.staged.get(..self.staged).unwrap_or(&[]) {
+            if ev.event_kind() != Some(K::PatchAdd) || ev.c() == 0 {
+                continue;
+            }
+            let id = ev.c() as u8;
+            if let Some(w) = used.get_mut(usize::from(id - 1) / 32) {
+                *w |= 1 << (usize::from(id - 1) % 32);
+            }
+            if self.work.payload.get(ev.a as usize..ev.a as usize + 2)
+                == Some(&[u16::from(parent), template])
+            {
+                return Ok(id);
+            }
+        }
+        let id = free_patch_id(g, &used).ok_or(ExecError::Staging(pc))?;
+        let off = self.payload;
+        let dst = self
+            .work
+            .payload
+            .get_mut(off..off + PATCH_WORDS)
+            .ok_or(ExecError::Staging(pc))?;
+        if !patch_to_words(parent, template, dst) {
+            return Err(ExecError::Staging(pc));
+        }
+        self.payload += PATCH_WORDS;
+        self.stage(
+            Event::new(K::PatchAdd, 0)
+                .with_a(off as u32)
+                .with_c(u32::from(id)),
+            pc,
+        )?;
+        Ok(id)
     }
 
     /// `COPY_STACK_OBJECT dst, src, who` (CR 707.10): a copy of stack
@@ -494,15 +561,22 @@ impl Exec<'_> {
             let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
             (slot, inc, zone::battlefield(r.n))
         };
-        let flags = CREATE_TOKEN | if tapped { enter_face::CREATE_TAPPED } else { 0 };
-        let ev = Event::zone_move(
+        let patch = copy_val::patch(v);
+        let top = if patch != 0 { patch } else { seat };
+        let flags = CREATE_TOKEN
+            | if tapped { enter_face::CREATE_TAPPED } else { 0 }
+            | if patch != 0 { CREATE_PATCH } else { 0 };
+        let mut ev = Event::zone_move(
             0,
             slot as u32 | u32::from(card) << 16,
             pack_dest(bf, Pos::Top),
             Cause::Create,
         )
-        .with_b(u32::from(card) | u32::from(face) << 16 | u32::from(seat) << 24)
+        .with_b(u32::from(card) | u32::from(face) << 16 | u32::from(top) << 24)
         .with_flags(flags);
+        if patch != 0 {
+            ev = ev.with_seat(seat);
+        }
         self.kill(a);
         self.stage(ev, pc)?;
         if self.open {
@@ -524,4 +598,16 @@ impl Exec<'_> {
         self.aux = 0;
         Ok(())
     }
+}
+
+/// Lowest free 1-based patch id in `g.patches_free` not set in `used`.
+fn free_patch_id<G: EmitStore + ?Sized>(g: &mut G, used: &[u32; 4]) -> Option<u8> {
+    let r = g.regions();
+    (0..r.patches.len())
+        .find(|&i| {
+            let bit = 1u32 << (i % 32);
+            r.patches_free.get(i / 32).is_some_and(|w| w & bit != 0)
+                && used.get(i / 32).is_none_or(|w| w & bit == 0)
+        })
+        .and_then(|i| u8::try_from(i + 1).ok())
 }

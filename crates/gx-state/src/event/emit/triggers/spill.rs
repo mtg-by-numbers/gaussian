@@ -459,11 +459,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
 /// Rollback of one [`target::LKI_SPILL`] record: the header's 8 bytes at
 /// offset 0, or an entry at `16 x id`.
-pub(in crate::event::emit) fn restore<B: MarkOps>(
-    r: &mut Regions<'_, B>,
-    off: usize,
-    p: &[u8],
-) -> bool {
+pub(in crate::event::emit) fn restore<B>(r: &mut Regions<'_, B>, off: usize, p: &[u8]) -> bool {
     if p.len() == LkiSpillPool::SIZE {
         let (Some(h), 0) = (pool_from_bytes(p), off) else {
             return false;

@@ -4,6 +4,8 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::compile;
+use gx_front::lower::index::Index;
+use gx_front::ogram::{self, Release};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::casting::Casting;
@@ -69,4 +71,31 @@ fn retrace_refuses_alternative_or_non_mana_additional_cost() {
     bad(vec![c_ab(Casting::Retrace), c_ab(Casting::AlternativeCost(Box::new(alt)))], "engine:alternative cost");
     bad(vec![c_ab(Casting::Retrace), c_ab(Casting::AdditionalCost(Box::new(disc)))], "engine:additional cost count");
     bad(vec![c_ab(Casting::Retrace), c_ab(Casting::KickerCost(Box::new(sac)))], "engine:kicker count");
+}
+
+#[test]
+fn real_retrace_faces_compile_with_retrace_flag() {
+    let Some(dir) = ogram::default_dir() else {
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let idx = Index::open(&rel).expect("index opens");
+    let st = Subtypes::default();
+    for id in [
+        "a21c85f3-482b-47e5-9321-0ca21e110bd8",
+        "380e9992-b5d2-4fbe-a8c3-c37220846e0a",
+        "05eccdee-84f8-42d5-b79c-36d081656915",
+        "0f58f791-469a-4a22-996e-4906c0914858",
+    ] {
+        let lowered = idx
+            .lower_one(id)
+            .expect("oracle lookup ok")
+            .unwrap_or_else(|| panic!("real retrace face {id} lowers"));
+        let row = compile(&lowered.card, &st)
+            .unwrap_or_else(|e| panic!("real retrace face {id} compiles: {e}"));
+        assert!(
+            row.casting.records.iter().any(gx_prog::casting::Casting::retrace),
+            "{id} missing flag::RETRACE"
+        );
+    }
 }

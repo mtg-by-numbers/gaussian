@@ -108,6 +108,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::ManaSpentMaxColour(o) => {
             mana_spent(*o, gx_prog::filter::mana_spent::MAX_COLOUR, c, t)
         }
+        Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
     }
 }
 

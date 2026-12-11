@@ -139,7 +139,7 @@ pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
         .find(|m| m.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot)
         && mv.cause == zone::Cause::Create as u8
     {
-        let seat = (mv.b >> 24) as u8;
+        let seat = super::create_owner(mv);
         return (usize::from(seat) < g.regions().n).then_some(seat);
     }
     chooser(g, me)

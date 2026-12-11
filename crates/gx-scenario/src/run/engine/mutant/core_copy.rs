@@ -1,11 +1,12 @@
 //! `gx-scenario::run::engine::mutant::core_copy`: the wrong engines of the
-//! CORE-4 lane, layer 1a copy effects (CR 707.2, 613.1a, 613.2, 613.2a).
+//! CORE-4 lane, layer 1a copy effects (CR 707.2, 613.1a, 613.2, 613.2a, 707.9b).
 //!
 //! Each one breaks one mechanism the lane built: the layer-1a part the
 //! compile side serves (`CopyPartIgnored`), the timestamp order the view's 1a
-//! walk applies the entries in (`CopyLatestFirst`), and the `CopyVal` the
-//! engine reads as the effect begins (`CopyValueReadsPrinted`). A fixture,
-//! never a game.
+//! walk applies the entries in (`CopyLatestFirst`), the `CopyVal` the engine
+//! reads as the effect begins (`CopyValueReadsPrinted`), and keeping a copy
+//! exception's patch when copying a copy (`CopyExceptionPatchDropped`). A
+//! fixture, never a game.
 
 // Every wrong engine of this lane breaks a copy rule, so the names share it.
 #![allow(clippy::enum_variant_names)]
@@ -14,8 +15,9 @@ use super::hooks::Hooks;
 use super::Before;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
-use gx_state::event::{EmitDerived, facet};
+use gx_state::event::{EmitDerived, EventKind, facet};
 use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
 use gx_view::ce::part::{Op, Program, copy_val, layer};
 use gx_view::derive::Buffer;
 use std::any::Any;
@@ -33,6 +35,10 @@ group! {
     /// ignoring the 1a change that object already had: a copy of a copy is
     /// the printed card (CR 613.2a, 707.3).
     CopyValueReadsPrinted,
+    /// Copying a copy that carries a copy-exception patch drops the exception
+    /// patch byte from the new copy's `CopyVal`, so the exception's
+    /// characteristics are not copied onto the second copy (CR 707.9b broken).
+    CopyExceptionPatchDropped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -63,6 +69,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["613.2a", "707.3"],
         &["a-copy-of-a-copied-creature-takes-the-copied-values"],
     ),
+    (
+        M::CopyExceptionPatchDropped,
+        &["707.9b"],
+        &["a-copy-of-a-copy-keeps-its-exception-values"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -70,13 +81,17 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyPartIgnored, "gx-compile::layout::copy"),
     (M::CopyLatestFirst, "gx-view::chars"),
     (M::CopyValueReadsPrinted, "gx-core::exec::copy_value"),
+    (M::CopyExceptionPatchDropped, "gx-state::emit::patch"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): `CopyValueReadsPrinted` reads `chars` before an action,
-/// and no engine here needs a slot or life snapshot.
-pub(super) const fn plan(_m: M) -> super::HookPlan {
-    super::HookPlan::ext(false, false, true)
+/// and `CopyExceptionPatchDropped` snapshots slots and patch-add count.
+pub(super) const fn plan(m: M) -> super::HookPlan {
+    match m {
+        M::CopyExceptionPatchDropped => super::HookPlan::ext(true, false, true),
+        _ => super::HookPlan::ext(false, false, true),
+    }
 }
 
 /// One battlefield slot as `CopyValueReadsPrinted` saw it before an action:
@@ -121,6 +136,9 @@ impl Hooks for M {
         _code: Option<gx_prog::op::Opcode>,
         _regs: &[u32; 8],
     ) -> Option<Box<dyn Any>> {
+        if self == M::CopyExceptionPatchDropped {
+            return Some(Box::new(g.log.of(EventKind::PatchAdd as u8)));
+        }
         if self != M::CopyValueReadsPrinted {
             return None;
         }
@@ -149,7 +167,7 @@ impl Hooks for M {
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
-        _b: &Before,
+        b: &Before,
         saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         match self {
@@ -159,6 +177,13 @@ impl Hooks for M {
                 Some(slots) => reads_printed(g, slots),
                 None => Ok(()),
             },
+            M::CopyExceptionPatchDropped => {
+                let before_adds = saved
+                    .and_then(|s| s.downcast_ref::<u32>())
+                    .copied()
+                    .unwrap_or(0);
+                drop_copied_patch(g, b, before_adds)
+            }
             M::CopyPartIgnored => Ok(()),
         }
     }
@@ -228,5 +253,64 @@ fn reads_printed<G: Layout>(g: &mut Game<G>, slots: &[SlotBefore]) -> Result<(),
         }
     }
     mark_records(g);
+    Ok(())
+}
+
+/// [`M::CopyExceptionPatchDropped`] (CR 707.9b broken): drops the exception
+/// patch byte from a newly made copy's `CopyVal` (both a token copy created
+/// without a new `PatchAdd` and any layer-1a copy record carrying a patch),
+/// leaving the first exception copy intact while stripping the exception from
+/// copies of it.
+fn drop_copied_patch<G: Layout>(
+    g: &mut Game<G>,
+    b: &Before,
+    before_adds: u32,
+) -> Result<(), Refusal> {
+    let added_patch = g.log.of(EventKind::PatchAdd as u8) > before_adds;
+    if !added_patch {
+        let bf = zone::battlefield(g.n());
+        let strip: Vec<(usize, u32)> = {
+            let r = g.g.regions();
+            r.slots
+                .iter()
+                .enumerate()
+                .filter_map(|(si, s)| {
+                    let is_new = b
+                        .slots
+                        .get(si)
+                        .is_none_or(|w| w.incarnation != s.incarnation || w.zone != bf);
+                    if zone::bit(r.free, si)
+                        || s.zone != bf
+                        || s.status & status::TOKEN == 0
+                        || !is_new
+                        || copy_val::patch(s.base) == 0
+                    {
+                        return None;
+                    }
+                    Some((si, copy_val::pack(copy_val::card(s.base), copy_val::face(s.base), 0)))
+                })
+                .collect()
+        };
+        for (si, v) in strip {
+            g.write_slot(si, |s| s.base = v);
+            g.touched(Some(si), None, facet::CHARS_BASE);
+        }
+    }
+    let ce_strip: Vec<(usize, u32)> = copies(g)
+        .into_iter()
+        .filter(|&(_, v)| copy_val::patch(v) != 0)
+        .map(|(k, v)| (k, copy_val::pack(copy_val::card(v), copy_val::face(v), 0)))
+        .collect();
+    if !ce_strip.is_empty() {
+        {
+            let r = g.g.regions();
+            for (k, v) in ce_strip {
+                if let Some(rec) = r.ce.get_mut(k) {
+                    rec.regs = copy_val::to_regs(v);
+                }
+            }
+        }
+        mark_records(g);
+    }
     Ok(())
 }
