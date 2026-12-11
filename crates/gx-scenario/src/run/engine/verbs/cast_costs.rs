@@ -59,7 +59,40 @@ impl CoreEngine {
     }
 }
 
+impl CoreEngine {
+    /// `(cast_open, activate_closable)`: whether a `Cast` frame waits at its
+    /// announce or target stage, and whether an `Activate` frame waits at its
+    /// target stage with `DONE` listed (CR 601.2b, 601.2c, 602.2b).
+    pub fn open_stage(&mut self) -> Option<Result<(bool, bool), Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.open_stage()),
+            Some(Either::N4(g)) => Some(g.open_stage()),
+            Some(Either::N8(g)) => Some(g.open_stage()),
+            None => None,
+        }
+    }
+}
+
 impl<G: Layout> Game<G> {
+    fn open_stage(&mut self) -> Result<(bool, bool), Refusal> {
+        // A hybrid or Phyrexian symbol still to announce is the adapter's to answer
+        // (CR 107.4e), not a spell left incomplete.
+        let symbols = match self.pending_cast_info(cast::stage::ANNOUNCE)? {
+            Some((card, face, _, _)) => !self.prog.flex_pips(card, face).is_empty(),
+            None => false,
+        };
+        let cast = !symbols
+            && matches!(
+                self.pending_kind()?,
+                Some((
+                    FrameKind::Cast,
+                    cast::stage::ANNOUNCE | cast::stage::TARGETS
+                ))
+            );
+        let targets = self.pending_kind()? == Some((FrameKind::Activate, activate::stage::TARGETS));
+        Ok((cast, targets && self.listed(code(class::DONE, 0))?))
+    }
+
     fn cost_args<'a>(&mut self, a: &'a Action) -> Result<(Vec<CostPick<'a>>, bool), Refusal> {
         let (mut costs, mut cost_mana) = (Vec::new(), false);
         let mut it = a.args.get(1..).unwrap_or(&[]).iter();

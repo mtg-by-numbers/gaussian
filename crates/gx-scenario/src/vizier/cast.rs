@@ -124,6 +124,9 @@ impl Driver<'_> {
                 costs,
             )?;
         }
+        if self.open_stage()?.0 {
+            return Err(Refusal::illegal("incomplete cast announcement"));
+        }
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }

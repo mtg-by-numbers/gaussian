@@ -383,6 +383,9 @@ impl Driver<'_> {
         {
             self.apply(*by, Verb::Choose, vec![src])?;
         }
+        if self.open_stage()?.1 {
+            self.apply(*by, Verb::Choose, vec![Arg::Word("done".into())])?;
+        }
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }
@@ -422,6 +425,16 @@ impl Driver<'_> {
                     .find(|o| o.handles.is_empty() && !before.contains(&o.slot))
                     .map(|o| o.slot)
             }))
+    }
+
+    /// `(cast_open, activate_closable)` of [`CoreEngine::open_stage`].
+    pub(super) fn open_stage(&mut self) -> Result<(bool, bool), Refusal> {
+        match self.eng.open_stage() {
+            Some(Ok(s)) => Ok(s),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => Err(Refusal::fault(format!("reading: {m}"))),
+            None => Err(Refusal::fault("no game")),
+        }
     }
 
     pub(super) fn cost_stage_pending(&mut self) -> Result<bool, Refusal> {
