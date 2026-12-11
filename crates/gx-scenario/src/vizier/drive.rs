@@ -222,7 +222,7 @@ impl Driver<'_> {
         }
     }
 
-    fn choose_many(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
+    fn choose_many(&mut self, at: usize, by: usize, picks: &PickList) -> Result<(), Refusal> {
         match picks {
             PickList::Targets(targets) => {
                 if self.already_auto_chosen(by, targets)? {
@@ -233,6 +233,15 @@ impl Driver<'_> {
                 }
                 if targets.is_empty() && self.yes_no_pending()? {
                     return self.apply(by, Verb::Choose, vec![Arg::Word("no".into())]);
+                }
+                // An optional choice the engine skipped (nothing payable, nothing
+                // to pick; CR 608.2d) leaves an empty decline after an earlier action nothing to answer.
+                if at > 0
+                    && targets.is_empty()
+                    && self.pending_choice()?.is_none()
+                    && self.at_priority()?
+                {
+                    return Ok(());
                 }
                 if let [Target::Object(alias)] = targets.as_slice() {
                     let v = self.handle(alias)?;
@@ -288,6 +297,7 @@ impl Driver<'_> {
         ) {
             self.snapshot_auto_choice()?;
         }
+        self.answer_unscripted_before(a)?;
         let res = match a {
             Act::Pass(p) => {
                 let n = self.stack_count()?;
@@ -333,12 +343,12 @@ impl Driver<'_> {
                     Ok(())
                 }
             }
-            Act::ChooseMany { by, picks } => self.choose_many(*by, picks),
+            Act::ChooseMany { by, picks } => self.choose_many(at, *by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered(*by, picks),
             Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
-            Act::ChooseWord { by, word } => self.choose_word(*by, word),
+            Act::ChooseWord { by, word } => self.choose_word(at, *by, word),
             Act::Payment { by, kind } => self.payment(*by, kind),
-            Act::Cancel(by) => self.cancel(*by),
+            Act::Cancel(by) => self.cancel_or_decline(*by),
             Act::Cast { .. } => self.cast(at, a),
             Act::Activate { .. } => self.activate(at, a),
             Act::Attack {

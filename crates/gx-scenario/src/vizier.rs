@@ -96,6 +96,18 @@ const RNG_PROBES: u64 = 3;
 /// whether the engine's own generator answered a draw with several results.
 fn run_seeded(case: &Case, salt: u64) -> Result<(String, bool), Refusal> {
     let mut d = Driver::new(case, salt)?;
+    let ran = drive_case(&mut d, case);
+    match ran {
+        Err(e) if e.code == Code::Illegal => Err(d.classify_skew(e)),
+        Err(e) => Err(e),
+        Ok(()) => {
+            let obs = d.observe()?;
+            Ok((obs, d.eng.fallback_draws() != (0, 0)))
+        }
+    }
+}
+
+fn drive_case(d: &mut Driver<'_>, case: &Case) -> Result<(), Refusal> {
     for (i, a) in case.actions.iter().enumerate() {
         if *a == Act::AssertReplay {
             d.assert_replay(i)?;
@@ -104,9 +116,8 @@ fn run_seeded(case: &Case, salt: u64) -> Result<(String, bool), Refusal> {
         }
     }
     d.settle_end()?;
-    d.refuse_unscripted_rule_choice()?;
-    let obs = d.observe()?;
-    Ok((obs, d.eng.fallback_draws() != (0, 0)))
+    d.answer_unscripted()?;
+    d.refuse_unscripted_rule_choice()
 }
 
 /// Runs one case for a transport: the result code and the bytes to send.
@@ -299,6 +310,9 @@ struct Driver<'a> {
     /// True right after a stack resolution or combat payment rollback where
     /// `gx-core` auto-declines an unpayable cost (CR 118.12, 734.1).
     auto_declined: bool,
+    /// A `false` already read at a three-way option list: the fixture's second
+    /// boolean picks between untap and decline (CR 608.2d).
+    option_false: bool,
     /// The stack depth a final non-`hold` mana ability settles back to at case
     /// end (what it triggered resolves; what was held stays).
     mana_floor: Option<usize>,
@@ -385,6 +399,7 @@ impl<'a> Driver<'a> {
             blockers_declared: false,
             pay: None,
             auto_declined: false,
+            option_false: false,
             mana_floor: None,
             blockers: Vec::new(),
             sticky_mana,

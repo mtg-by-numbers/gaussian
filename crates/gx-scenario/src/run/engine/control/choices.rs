@@ -242,7 +242,10 @@ impl<G: Layout> Game<G> {
     }
 
     /// `(min, max, picked)` when `dec`'s posing frame is `FrameKind::Choose`.
-    fn choose_frame_bounds(&mut self, dec: &ctl::Decision) -> Option<(u8, u8, u8)> {
+    pub(in crate::run::engine) fn choose_frame_bounds(
+        &mut self,
+        dec: &ctl::Decision,
+    ) -> Option<(u8, u8, u8)> {
         let r = self.g.regions();
         let f = ctl::frame_at(r.frames, r.control.used, dec.frame)?;
         if f.kind != FrameKind::Choose {

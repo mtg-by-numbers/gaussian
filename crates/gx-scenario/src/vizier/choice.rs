@@ -10,7 +10,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::{GameRead, ObjectRead, PendingChoice};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::Target;
+use gx_oracle::vizier::case::{Act, Target};
 use std::collections::BTreeMap;
 
 /// How an integer answer maps onto the pending decision.
@@ -43,6 +43,11 @@ fn is_pick_list(p: &PendingChoice) -> bool {
     matches!(p.topic, "permanent" | "hand" | "library")
 }
 
+/// A tap / untap / decline list: the fixture answers it with two booleans.
+fn three_way(p: &PendingChoice) -> bool {
+    p.ckind == Some(crate::run::engine::ckind::OPTION) && p.choices == [0, 1, 2]
+}
+
 fn option_answer(p: &PendingChoice, word: &str) -> Option<i64> {
     if p.ckind != Some(crate::run::engine::ckind::OPTION) {
         return None;
@@ -55,7 +60,7 @@ fn option_answer(p: &PendingChoice, word: &str) -> Option<i64> {
 }
 
 impl Driver<'_> {
-    fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
+    pub(super) fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
         match self.eng.pending_choice() {
             Some(Ok(p)) => Ok(Some(p)),
             Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
@@ -95,8 +100,11 @@ impl Driver<'_> {
     }
 
     /// `choose for $x choice 0 = <word>`.
-    pub(super) fn choose_word(&mut self, by: usize, word: &str) -> Result<(), Refusal> {
+    pub(super) fn choose_word(&mut self, at: usize, by: usize, word: &str) -> Result<(), Refusal> {
         if let Some(p) = self.pending_choice()? {
+            if self.three_way_word(at, by, word, &p)? {
+                return Ok(());
+            }
             if let Some(i) = option_answer(&p, word) {
                 return self.apply(by, Verb::Choose, vec![Arg::Int(i)]);
             }
@@ -436,5 +444,139 @@ impl Driver<'_> {
         self.apply(by, Verb::Choose, args)?;
         self.auto_choice.explicit_slots.extend(hand_slots);
         Ok(())
+    }
+}
+
+impl Driver<'_> {
+    /// Whether the fixture's next action is another boolean answer by `by`.
+    fn next_is_word(&self, at: usize, by: usize) -> bool {
+        matches!(
+            self.case.actions.get(at + 1),
+            Some(Act::ChooseWord { by: b, .. }) if *b == by
+        )
+    }
+
+    /// `cancel decision`: at a three-way option list the decline arm answers
+    /// it, anywhere else the engine's own cancel applies (CR 608.2d).
+    pub(super) fn cancel_or_decline(&mut self, by: usize) -> Result<(), Refusal> {
+        if let Some(p) = self.pending_choice()?
+            && three_way(&p)
+        {
+            return self.apply(by, Verb::Choose, vec![Arg::Int(2)]);
+        }
+        self.cancel(by)
+    }
+}
+
+impl Driver<'_> {
+    /// Before an action that is not an answer, or at a case's end, answers
+    /// what the fixture left unscripted: the first option of a replacement
+    /// order or a commander's return (CR 616.1, 903.9a), and a mandatory pick
+    /// of permanents with no more candidates than picks, which has no choice
+    /// in it (CR 101.3, 701.17a).
+    pub(super) fn answer_unscripted(&mut self) -> Result<(), Refusal> {
+        for _ in 0..16 {
+            let Some(p) = self.pending_choice()? else {
+                return Ok(());
+            };
+            let rule = p.topic == "replacement" || (p.topic == "statebased" && p.choices == [0, 1]);
+            let forced = p.topic == "permanent"
+                && !p.done
+                && p.required > 0
+                && p.choices.len() <= usize::from(p.required);
+            let Some((seat, _)) = self.read()?.decision.filter(|_| rule || forced) else {
+                return Ok(());
+            };
+            let seat = usize::from(seat);
+            if forced {
+                for &c in &p.choices {
+                    self.apply(seat, Verb::Choose, vec![Arg::Int(i64::from(c))])?;
+                }
+            } else {
+                let first = p.choices.first().map_or(0, |&c| i64::from(c));
+                self.apply(seat, Verb::Choose, vec![Arg::Int(first)])?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Driver<'_> {
+    /// An illegal action in a case whose setup put an Aura on the battlefield
+    /// attached to nothing: the Aura went to its owner's graveyard before any
+    /// action (CR 704.5m), so the fixture's own setup, not the action, is
+    /// what diverges from the rules, and the case is corpus skew.
+    pub(super) fn classify_skew(&mut self, e: Refusal) -> Refusal {
+        let Ok(read) = self.read() else {
+            return e;
+        };
+        let dead_aura = read
+            .zones
+            .iter()
+            .filter(|z| z.0 == crate::dsl::Zone::Graveyard)
+            .flat_map(|z| z.2.iter())
+            .filter(|o| o.subtypes.iter().any(|s| s == "Aura"))
+            .any(|o| {
+                self.case.cards.iter().any(|c| {
+                    c.zone == gx_oracle::vizier::case::Zone::Battlefield
+                        && self
+                            .handles
+                            .get(c.alias.as_str())
+                            .is_some_and(|h| o.handles.contains(h))
+                })
+            });
+        if dead_aura {
+            return Refusal::unsupported(
+                "corpus:unattached-aura",
+                "an Aura set up on the battlefield attached to nothing",
+            );
+        }
+        e
+    }
+}
+
+impl Driver<'_> {
+    pub(super) fn at_priority(&mut self) -> Result<bool, Refusal> {
+        Ok(matches!(self.read()?.decision, Some((_, "priority"))))
+    }
+}
+
+impl Driver<'_> {
+    /// A boolean answer to a tap / untap / decline list: `false, true` is the
+    /// second arm, `false, false` the third (CR 608.2d). `true` when it was one.
+    fn three_way_word(
+        &mut self,
+        at: usize,
+        by: usize,
+        word: &str,
+        p: &PendingChoice,
+    ) -> Result<bool, Refusal> {
+        if !three_way(p) {
+            return Ok(false);
+        }
+        let is_false = word.eq_ignore_ascii_case("false");
+        if self.option_false {
+            self.option_false = false;
+            let i = if is_false { 2 } else { 1 };
+            self.apply(by, Verb::Choose, vec![Arg::Int(i)])?;
+            return Ok(true);
+        }
+        if is_false && self.next_is_word(at, by) {
+            self.option_false = true;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+}
+
+impl Driver<'_> {
+    /// `answer_unscripted` before the actions that are not answers themselves.
+    pub(super) fn answer_unscripted_before(&mut self, a: &Act) -> Result<(), Refusal> {
+        match a {
+            Act::Cast { .. } | Act::Activate { .. } | Act::Pass(_) | Act::Attack { .. } => {
+                self.answer_unscripted()
+            }
+            _ => Ok(()),
+        }
     }
 }

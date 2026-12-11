@@ -22,6 +22,9 @@ pub struct PendingChoice {
     /// Whether the decision asks a mode (CR 700.2a): a modal spell's or a
     /// modal triggered ability's.
     pub mode: bool,
+    /// How many more picks a counted choose frame still requires (its `min`
+    /// less what is picked); `0` when the frame has no such bound.
+    pub required: u8,
 }
 
 /// The `ckind` values the adapter tells apart.
@@ -218,8 +221,13 @@ impl<G: Layout> Game<G> {
                 gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame),
                 Some(gx_core::control::cast::Asked::Mode)
             );
+        let required = self
+            .pending()?
+            .and_then(|d| self.choose_frame_bounds(&d))
+            .map_or(0, |(min, _, picked)| min.saturating_sub(picked));
         Ok(Some(PendingChoice {
             topic,
+            required,
             ckind,
             choices,
             done,

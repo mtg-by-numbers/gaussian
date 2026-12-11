@@ -364,7 +364,7 @@ impl Driver<'_> {
             }
             (Payment::Cancel, PaymentPending::Ask(s)) if usize::from(s) == by => {
                 self.auto_declined = false;
-                return self.apply(by, Verb::Choose, vec![Arg::Word("no".into())]);
+                return self.decline_every_leg(by);
             }
             (
                 Payment::Cancel,
@@ -391,6 +391,18 @@ impl Driver<'_> {
             _ => return Err(Refusal::illegal("no payment decision pending")),
         }
         res_to.map_or(Ok(()), |b| self.resolve(b))
+    }
+
+    /// Declines an optional payment, then each further leg the engine poses on
+    /// the same resolving stack object: an either-or cost is one `PAY_COST` per
+    /// alternative, and one cancel declines the whole of it (CR 118.12a).
+    fn decline_every_leg(&mut self, by: usize) -> Result<(), Refusal> {
+        let stack = self.stack_count()?;
+        self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
+        while self.pay_state()? == PaymentPending::Ask(by as u8) && self.stack_count()? == stack {
+            self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
+        }
+        Ok(())
     }
 
     pub(super) fn cancel(&mut self, by: usize) -> Result<(), Refusal> {
