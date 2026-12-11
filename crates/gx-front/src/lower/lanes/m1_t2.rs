@@ -318,6 +318,8 @@ fn only_testable(f: &Filter) -> Result<(), Refusal> {
             | Filter::Keyword(_)
             | Filter::EnteredThisTurn
             | Filter::WasDealtDamageThisTurn
+            | Filter::AttackedThisTurn
+            | Filter::DealtDamageThisTurn
             | Filter::Compare(Prop::Power, Cmp::Ge, Num::Fixed(_)) => true,
             // "Nonbasic" is a negated supertype (CR 205.4, 109.2).
             Filter::Not(inner) => {
@@ -327,6 +329,8 @@ fn only_testable(f: &Filter) -> Result<(), Refusal> {
                         | Filter::Supertype(_)
                         | Filter::EnteredThisTurn
                         | Filter::WasDealtDamageThisTurn
+                        | Filter::AttackedThisTurn
+                        | Filter::DealtDamageThisTurn
                 )
             }
             _ => false,

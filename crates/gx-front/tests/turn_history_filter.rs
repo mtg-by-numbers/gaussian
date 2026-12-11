@@ -1,6 +1,8 @@
-//! Lowering of per-object this-turn history candidate filters (`EnteredThisTurn`
-//! and `WasDealtDamageThisTurn`, positive and negated) in `gx-front`
-//! (CR 115.1, 120.3, 120.3d, 400.7, 403.4, 608.2h, 701.15a; Part of #3607).
+//! Lowering of per-object this-turn history candidate filters
+//! (`EnteredThisTurn`, `WasDealtDamageThisTurn`, `AttackedThisTurn`, and
+//! `DealtDamageThisTurn`, positive and negated) in `gx-front`
+//! (CR 115.1, 120.2a, 120.3, 120.3d, 400.7, 403.4, 508.6, 608.2h, 701.15a;
+//! #3607).
 
 gx_alloc::install!();
 
@@ -32,6 +34,8 @@ fn history_cmp(event: &str, measure: &str, window: &str, cmp: &str, n: i32) -> S
 
 const ETB_EV: &str = r#"{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Candidate"},"kind":"SameObject"},"to":"Battlefield"}}"#;
 const DMG_EV: &str = r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":{"Objects":{"args":{"kind":"Candidate"},"kind":"SameObject"}},"source_kind":"Any","sources":{"kind":"Any"},"subject":"Recipient"}}"#;
+const ATK_EV: &str = r#"{"Object":{"event":"Attacks","objects":{"args":{"kind":"Candidate"},"kind":"SameObject"}}}"#;
+const DEALT_EV: &str = r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":"Any","source_kind":"Permanent","sources":{"args":{"kind":"Candidate"},"kind":"SameObject"},"subject":"Source"}}"#;
 
 /// CR 400.7, 403.4, 120.3: positive and negated `EnteredThisTurn` and
 /// `WasDealtDamageThisTurn` lower cleanly with zero unread fields.
@@ -125,10 +129,16 @@ fn out_of_scope_candidate_history_shapes_refuse() {
             ),
             false,
         ),
-        // PR-4 shapes (attacked / dealt damage as source) stay refused here.
+        // Out-of-scope Object and source-Damage shapes stay refused:
+        // ThisCombat Attacks, Blocks, non-Candidate Object, TotalAmount,
+        // Combat-only damage, non-Any recipients, non-Permanent source_kind.
+        cond_wrap(
+            &history_cmp(ATK_EV, "Occurrences", "ThisCombat", "GreaterOrEqual", 1),
+            false,
+        ),
         cond_wrap(
             &history_cmp(
-                r#"{"Object":{"event":"Attacks","objects":{"args":{"kind":"Candidate"},"kind":"SameObject"}}}"#,
+                r#"{"Object":{"event":"Blocks","objects":{"args":{"kind":"Candidate"},"kind":"SameObject"}}}"#,
                 "Occurrences",
                 "ThisTurn",
                 "GreaterOrEqual",
@@ -138,7 +148,41 @@ fn out_of_scope_candidate_history_shapes_refuse() {
         ),
         cond_wrap(
             &history_cmp(
-                r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":"Any","source_kind":"Permanent","sources":{"args":{"kind":"Candidate"},"kind":"SameObject"},"subject":"Source"}}"#,
+                r#"{"Object":{"event":"Attacks","objects":{"args":{"kind":"Source"},"kind":"SameObject"}}}"#,
+                "Occurrences",
+                "ThisTurn",
+                "GreaterOrEqual",
+                1,
+            ),
+            false,
+        ),
+        cond_wrap(
+            &history_cmp(DEALT_EV, "TotalAmount", "ThisTurn", "GreaterOrEqual", 3),
+            false,
+        ),
+        cond_wrap(
+            &history_cmp(
+                r#"{"Damage":{"grouping":"SourceRecipient","kind":"Combat","recipients":"Any","source_kind":"Permanent","sources":{"args":{"kind":"Candidate"},"kind":"SameObject"},"subject":"Source"}}"#,
+                "Occurrences",
+                "ThisTurn",
+                "GreaterOrEqual",
+                1,
+            ),
+            false,
+        ),
+        cond_wrap(
+            &history_cmp(
+                r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}},"source_kind":"Permanent","sources":{"args":{"kind":"Candidate"},"kind":"SameObject"},"subject":"Source"}}"#,
+                "Occurrences",
+                "ThisTurn",
+                "GreaterOrEqual",
+                1,
+            ),
+            false,
+        ),
+        cond_wrap(
+            &history_cmp(
+                r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":"Any","source_kind":"Any","sources":{"args":{"kind":"Candidate"},"kind":"SameObject"},"subject":"Source"}}"#,
                 "Occurrences",
                 "ThisTurn",
                 "GreaterOrEqual",
@@ -200,16 +244,90 @@ fn release_entered_and_damaged_this_turn_cards_lower() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
-    // Pair-relation and PR-4 faces stay refused.
+    // Pair-relation faces stay refused.
     for id in [
         "031ddf1e-afcf-4b09-8859-4df0f0ab5dcf",
-        "0d3e843e-eeb4-421e-b55d-ceb21f51a080",
-        "42e55b84-8250-441d-a09e-7c61bf7661cc",
-        "5483f787-7aca-4efe-a39a-ea29f8c07f0d",
+        "37f5d022-2989-4b44-9bca-dc6b606afe10",
     ] {
         assert!(
             ix.lower_one(id).expect("lookup ok").is_none(),
             "{id} should stay refused"
         );
     }
+}
+
+/// CR 508.6, 120.2a, 115.1: positive and negated `AttackedThisTurn` and
+/// `DealtDamageThisTurn` lower cleanly with zero unread fields.
+#[test]
+fn attacked_and_dealt_damage_this_turn_lower_and_read_all_fields() {
+    let cases = [
+        (
+            cond_wrap(&history_cmp(ATK_EV, "Occurrences", "ThisTurn", "GreaterOrEqual", 1), false),
+            Filter::AttackedThisTurn,
+        ),
+        (
+            cond_wrap(&history_cmp(ATK_EV, "Occurrences", "ThisTurn", "GreaterOrEqual", 1), true),
+            Filter::Not(Box::new(Filter::AttackedThisTurn)),
+        ),
+        (
+            cond_wrap(&history_cmp(DEALT_EV, "Occurrences", "ThisTurn", "GreaterOrEqual", 1), false),
+            Filter::DealtDamageThisTurn,
+        ),
+        (
+            cond_wrap(&history_cmp(DEALT_EV, "Occurrences", "ThisTurn", "GreaterOrEqual", 1), true),
+            Filter::Not(Box::new(Filter::DealtDamageThisTurn)),
+        ),
+    ];
+    for (v, want) in cases {
+        let (res, ledger) = fields::armed(&v, || filter(&v));
+        assert_eq!(res.expect("history filter lowers"), want);
+        let unread = ledger.unread(&v);
+        assert!(unread.is_empty(), "unread fields: {unread:?}");
+    }
+}
+
+/// CR 508.6, 120.2a, 115.1: real pool faces for positive and negated
+/// `AttackedThisTurn` and positive `DealtDamageThisTurn` lower through
+/// `Index::open`.
+#[test]
+fn release_attacked_and_dealt_damage_this_turn_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let cases = [
+        // Positive AttackedThisTurn (Aura-granted trigger, intervening-if triggers).
+        ("5726c4b1-0613-4724-b1fc-2e7f398bf1af", "AttackedThisTurn"),
+        ("a066eeb1-61fc-448b-bbab-650d672652ad", "AttackedThisTurn"),
+        ("c7031047-5109-482f-b2e9-14800b9279bf", "AttackedThisTurn"),
+        // Negated AttackedThisTurn (zone count, intervening-if trigger).
+        ("42e55b84-8250-441d-a09e-7c61bf7661cc", "Not(AttackedThisTurn)"),
+        ("a468f6ab-c0a8-4295-8b01-7147d3f889b4", "Not(AttackedThisTurn)"),
+        // Positive DealtDamageThisTurn (additional-cost sacrifice, targets, zone-set, ETB target).
+        ("5483f787-7aca-4efe-a39a-ea29f8c07f0d", "DealtDamageThisTurn"),
+        ("6c29add6-8524-4a33-9f2e-f792032dd6cd", "DealtDamageThisTurn"),
+        ("aeca0661-8b71-4085-81e9-bb0884fc9831", "DealtDamageThisTurn"),
+        ("bd9ab645-d8ed-4cdd-8d8e-53383b5501ba", "DealtDamageThisTurn"),
+        ("e85567e8-1102-4d44-a15b-d5f1fdef8465", "DealtDamageThisTurn"),
+    ];
+    for (id, needle) in cases {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let dbg = format!("{:?}", lowered.card.abilities);
+        assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
+    }
+    // Transform back face with negated AttackedThisTurn intervening-if trigger.
+    let dfc = ix
+        .lower_one("8662c9be-2244-4ea3-bf80-31a117f40a59")
+        .expect("dfc lookup ok")
+        .expect("8662c9be-2244-4ea3-bf80-31a117f40a59 should lower");
+    let back_dbg = format!("{:?}", dfc.faces);
+    assert!(
+        back_dbg.contains("Not(AttackedThisTurn)"),
+        "expected Not(AttackedThisTurn) on back face: {back_dbg}"
+    );
 }

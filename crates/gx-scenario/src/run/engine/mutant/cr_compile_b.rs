@@ -124,6 +124,14 @@ group! {
     /// so positive filters match undamaged permanents and negated filters match
     /// damaged ones (wrong, CR 120.3, 115.1, 608.2h).
     WasDealtDamageThisTurnFilterInverted,
+    /// `AttackedThisTurn` candidate history filter inverts its polarity, so
+    /// positive filters match permanents that did not attack and negated
+    /// filters match those that attacked (wrong, CR 508.6, 603.4).
+    AttackedThisTurnFilterInverted,
+    /// `DealtDamageThisTurn` candidate history filter inverts its polarity, so
+    /// positive filters match permanents that did not deal damage and negated
+    /// filters match those that dealt damage (wrong, CR 120.2a, 115.1).
+    DealtDamageThisTurnFilterInverted,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -335,6 +343,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
             "a-real-enters-trigger-draws-only-if-destroyed-creature-was-undamaged",
         ],
     ),
+    (
+        M::AttackedThisTurnFilterInverted,
+        &["508.6"],
+        &[
+            "a-real-end-step-trigger-sacrifices-only-if-it-attacked-this-turn",
+            "a-real-end-step-trigger-counts-only-creatures-that-did-not-attack",
+        ],
+    ),
+    (
+        M::DealtDamageThisTurnFilterInverted,
+        &["120.3"],
+        &[
+            "a-real-spell-targets-only-a-creature-that-dealt-damage-this-turn",
+            "a-real-spell-sacrifices-only-a-creature-that-dealt-damage-this-turn",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -390,6 +414,14 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::WasDealtDamageThisTurnFilterInverted,
         "gx-front::lower::lanes::m1_z12",
     ),
+    (
+        M::AttackedThisTurnFilterInverted,
+        "gx-front::lower::lanes::m1_z12",
+    ),
+    (
+        M::DealtDamageThisTurnFilterInverted,
+        "gx-front::lower::lanes::m1_z12",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -430,5 +462,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PreventSourceDropsFilter => "prevent-source-drops-filter",
         M::EnteredThisTurnFilterInverted => "entered-this-turn-filter-inverted",
         M::WasDealtDamageThisTurnFilterInverted => "was-dealt-damage-this-turn-filter-inverted",
+        M::AttackedThisTurnFilterInverted => "attacked-this-turn-filter-inverted",
+        M::DealtDamageThisTurnFilterInverted => "dealt-damage-this-turn-filter-inverted",
     }
 }
