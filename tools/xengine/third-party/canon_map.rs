@@ -1047,7 +1047,7 @@ pub fn modal_purpose_act(in_stack: bool, is_spell_type: bool) -> u8 {
 }
 
 /// Whether card text holds an optional two-way resolution cost ("you may X or Y. If you do, ...", CR 118.12,
-/// 608.2d) that gaussian poses as sequential `YES`/`NO` choices rather than a multi-mode pick.
+/// 608.2d) that gaussian poses as sequential optional `PAY_COST` asks rather than a multi-mode pick.
 pub fn is_optional_or_cost(text: &str) -> bool {
     let lo = text.to_ascii_lowercase();
     let Some(start) = lo.find("you may ") else {
@@ -1063,4 +1063,19 @@ pub fn is_optional_or_cost(text: &str) -> bool {
         && !clause.contains("choose")
         && !clause.contains("add {")
         && !clause.contains("draw ")
+}
+
+/// Canonical option records for one sequential ask of an optional either-or resolution cost
+/// (`is_optional_or_cost`, CR 118.12, 608.2d): a resolving spell's "you may pay" uses `spell-pay-as-mode`
+/// (`MODE x=0` pays, `MODE x=1` declines; `docs/hld/26-policies.md`, `decisions.tsv`), while an ability's
+/// keeps `YES` / `NO` (`trigger-cost-pay`).
+pub fn optional_or_cost_recs(is_spell: bool) -> [OptRec; 2] {
+    if is_spell {
+        [
+            OptRec { mode: 0, ..OptRec::new(act::MODE) },
+            OptRec { mode: 1, ..OptRec::new(act::MODE) },
+        ]
+    } else {
+        [OptRec::new(act::YES), OptRec::new(act::NO)]
+    }
 }
