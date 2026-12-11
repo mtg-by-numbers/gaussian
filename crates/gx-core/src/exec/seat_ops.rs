@@ -118,14 +118,19 @@ impl Exec<'_> {
         }
     }
 
-    /// `ADD_MANA`: CR 106.4 adds the word `b` to the seat's pool.
-    pub(super) fn add_mana<G: EmitStore + ?Sized>(
+    /// `ADD_MANA`: CR 106.4 adds the word `b` to the seat's pool, tagging
+    /// [`mana::SNOW`] when `ctx.source` is a snow object (CR 107.4h, 205.4g).
+    pub(super) fn add_mana<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let op = ins.op;
         let (Some(v), Some(w)) = (
             self.val(routine, ins.args[0], pc, op)?,
@@ -163,8 +168,40 @@ impl Exec<'_> {
         let Some(w) = crate::mana::resolved(w, colour) else {
             return Ok(());
         };
+        let w = crate::mana::with_snow(w, self.source_is_snow(g, d, pc)?);
         self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
         Ok(())
+    }
+
+    /// Whether `ctx.source` carries the Snow supertype in layered `chars` or
+    /// its held LKI row (CR 107.4h, 205.4g, 113.7a).
+    fn source_is_snow<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if let Some(snow) = self.source_snow {
+            return Ok(snow);
+        }
+        let src = self.ctx_of(Ctx::Source);
+        if src < SEAT_LIMIT {
+            return Ok(false);
+        }
+        if let Some(si) = super::live(g, src) {
+            self.work
+                .derive
+                .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                .map_err(super::derive_err(pc))?;
+            return Ok(crate::mana::slot_is_snow(&*d, si as u16));
+        }
+        Ok(
+            crate::act::held_lki(g, self.group, src)
+                .is_some_and(|e| crate::mana::entry_is_snow(&e)),
+        )
     }
 
     /// `ADD_COUNTERS` with [`ENTERING_COUNTER`]: stages counters on the object

@@ -109,6 +109,10 @@ pub struct Exec<'w> {
     /// half a fused split spell is resolving (CR 702.102d), whose effect
     /// parts and shields are that half's.
     pub(crate) half_routine: Option<u16>,
+    /// Pre-captured Snow supertype of a mana ability's source (CR 107.4h,
+    /// 205.4g, 113.7a), so `ADD_MANA` neither re-pulls `chars` after `{T}`
+    /// nor loses the supertype after a self-sacrifice cost.
+    pub(crate) source_snow: Option<bool>,
     work: Work<'w>,
     staged: usize,
     payload: usize,
@@ -154,6 +158,7 @@ impl<'w> Exec<'w> {
             group: None,
             stack_obj: 0,
             half_routine: None,
+            source_snow: None,
             work,
             staged: 0,
             payload: 0,
@@ -544,7 +549,7 @@ impl<'w> Exec<'w> {
             Opcode::Drawn => self.drawn_op(ins),
             Opcode::Shuffle => self.shuffle_op(g, chance, routine, ins, pc)?,
             // ---------------- mana (CR 106.4)
-            Opcode::AddMana => self.add_mana(g, routine, ins, pc)?,
+            Opcode::AddMana => self.add_mana(g, d, routine, ins, pc)?,
             // ---------------- status (CR 701.26)
             Opcode::Tap | Opcode::Untap => self.tap_untap(g, routine, ins, pc)?,
             // ---------------- counters (CR 122)

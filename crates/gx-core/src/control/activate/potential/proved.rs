@@ -23,10 +23,10 @@ pub fn proved_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     ab: &Ability<'_>,
 ) -> Option<(u16, u8)> {
-    let chosen = chosen_ty(cx, slot);
-    match single_add(ab, chosen) {
+    let src = (chosen_ty(cx, slot), crate::mana::slot_is_snow(&*cx.d, slot));
+    match single_add(ab, src) {
         SingleAdd::Const(k, amt) => Some((k, amt)),
-        SingleAdd::Branched => branched_const(cx, ab, seat, chosen),
+        SingleAdd::Branched => branched_const(cx, ab, seat, src),
         SingleAdd::Other => None,
     }
 }

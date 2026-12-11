@@ -1,0 +1,64 @@
+# Mana produced by a snow permanent carries the snow attribute (CR 106.3,
+# 107.4h, 205.4g, 601.2g, 605.3a). With only a non-snow land on the battlefield,
+# neither a {S} spell nor a {S} activated ability is offered; once snow sources
+# enter, both are offered and paid by tapping them (the cast during its mana
+# window, the activation from the snow mana added to the pool).
+scenario mana-from-a-snow-permanent-pays-snow-costs
+cites 107.4h 205.4g
+source cr-rule 107.4h
+seats 2
+format duel
+tag mana cast activate
+def "Rime Bolt" instant cost {S} target player does "LOSE_LIFE r0, #2; RET"
+def "Glacier Relic" artifact activated {S} "GAIN_LIFE ctx.controller, #2; RET"
+def "Plain Meadow" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Rime Grove" basic snow land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Glacier Well" snow artifact cost {0} mana-choice W U
+
+[setup]
+card p1 hand "Rime Bolt" as @bolt
+card p1 hand "Rime Grove" as @grove
+card p1 hand "Glacier Well" as @well
+card p1 battlefield "Glacier Relic" as @relic
+card p1 battlefield "Plain Meadow" as @plain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @bolt
+not-offered activate @relic
+
+[actions]
+p1 play @grove
+
+[expect]
+castable @bolt
+offered activate @relic
+
+[actions]
+p1 cast @bolt target p2 pay @grove
+p1 pass
+p2 pass
+
+[expect]
+tapped @grove
+zone @bolt graveyard
+life p2 18
+pool p1 0
+not-offered activate @relic
+
+[actions]
+p1 cast @well
+p1 pass
+p2 pass
+p1 activate @well
+p1 activate @relic
+p1 pass
+p2 pass
+
+[expect]
+tapped @well
+life p1 22
+pool p1 0

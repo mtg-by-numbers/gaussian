@@ -116,6 +116,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         ops: ab.effect.ops,
         consts: ab.effect.consts,
     };
+    let source_snow = cx.read(at + super::FLAGS, 1) as u8 & super::flag::SOURCE_SNOW != 0;
     let env = &mut *cx.env;
     let mut ex = Exec::new(
         ctx,
@@ -130,6 +131,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     );
     ex.pc = pc;
     ex.iter = iter;
+    ex.source_snow = Some(source_snow);
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, 256);
     let (pc, iter) = (ex.pc, ex.iter);
     match r {

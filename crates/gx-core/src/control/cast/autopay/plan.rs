@@ -197,6 +197,7 @@ fn fixed_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     abil: u8,
 ) -> Option<Yield> {
     let ab = act_::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, abil)?;
+    let snow = mana::slot_is_snow(&*cx.d, slot);
     let mut words = [0u32; MAX_WORDS];
     let mut len = 0u8;
     for (pc, &op) in ab.effect.ops.iter().enumerate() {
@@ -206,7 +207,7 @@ fn fixed_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let w = act_::yield_of(op, ab.effect.consts)
             .or_else(|| act_::counted_yield(cx, ab.effect.ops, ab.effect.consts, seat, pc));
         if let Some(w) = w {
-            push_word(&mut words, &mut len, w)?;
+            push_word(&mut words, &mut len, mana::with_snow(w, snow))?;
         }
     }
     Some(Yield::Fixed { words, len, abil })

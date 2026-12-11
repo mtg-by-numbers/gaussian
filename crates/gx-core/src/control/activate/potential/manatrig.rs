@@ -30,6 +30,7 @@ use gx_state::store::d08_triggers::TrigEntry;
 #[derive(Clone, Copy)]
 struct ForMana {
     ty: u8,
+    snow: bool,
     entry: TrigEntry,
 }
 
@@ -48,6 +49,7 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<([ForMana; MAX_FOR_MANA], usize), StepError> {
     let mut rows = [ForMana {
         ty: 0,
+        snow: false,
         entry: TrigEntry::ZERO,
     }; MAX_FOR_MANA];
     let mut n = 0;
@@ -90,6 +92,7 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         };
         *slot = ForMana {
             ty: e.qualifier,
+            snow: mana::slot_is_snow(d, ObjRef::from_u32(e.source).slot),
             entry: e,
         };
         n += 1;
@@ -176,7 +179,7 @@ pub(super) fn bonus<
                 if made & (1 << row.ty) != 0
                     && hears(cx.g, &*cx.d, prog, &row.entry, seat, src, 1 << row.ty).is_some()
                 {
-                    mana::merge(&mut gain, unit_word(row.ty));
+                    mana::merge(&mut gain, mana::with_snow(unit_word(row.ty), row.snow));
                 }
             }
             break;

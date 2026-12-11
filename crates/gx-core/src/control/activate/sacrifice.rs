@@ -117,14 +117,18 @@ impl SacCache {
         total: &[u8; 8],
     ) -> Result<bool, StepError> {
         let mut s = self.without(cx, seat, slot, bar, life_cost(ab))?;
-        let (chosen, paid) = (chosen_ty(cx, slot), ab.cost != [0; 8]);
+        let (chosen, snow, paid) = (
+            chosen_ty(cx, slot),
+            mana::slot_is_snow(&*cx.d, slot),
+            ab.cost != [0; 8],
+        );
         let mut added = [0u32; gx_state::event::mana::CELLS];
         merge_all(
             cx,
             if paid { &mut added } else { &mut s.cells },
             ab,
             seat,
-            chosen,
+            (chosen, snow),
         );
         let ok = |s: &Supply, t: &[u8; 8]| {
             if paid {
@@ -473,7 +477,7 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             {
                 continue;
             }
-            let chosen = chosen_ty(cx, slot);
+            let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
             let pays = if life_only {
                 let mut s = match free_slot {
                     Some((s, sup)) if s == slot => sup,
@@ -489,11 +493,11 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                         free_slot.insert((slot, sup)).1
                     }
                 };
-                merge_all(cx, &mut s.cells, &ab, seat, chosen);
+                merge_all(cx, &mut s.cells, &ab, seat, src);
                 mana::pays(&s, total, admit)
             } else {
                 let kept = base.cells;
-                merge_all(cx, &mut base.cells, &ab, seat, chosen);
+                merge_all(cx, &mut base.cells, &ab, seat, src);
                 let ok = mana::pays(&base, total, admit);
                 base.cells = kept;
                 ok

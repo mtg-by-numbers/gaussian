@@ -10,12 +10,15 @@ group! {
     CountedManaAddsOne,
     /// An `ADD_MANA` whose word names no unit still adds one (CR 106.4).
     CountedManaAddsAtLeastOne,
+    /// Mana from a snow permanent is never tagged with `unit::SNOW` (CR 107.4h, 205.4g).
+    SnowManaUntagged,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CountedManaAddsOne, "counted-mana-adds-one"),
     (M::CountedManaAddsAtLeastOne, "counted-mana-adds-at-least-one"),
+    (M::SnowManaUntagged, "snow-mana-untagged"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -34,10 +37,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3b"],
         &["mana-added-for-each-object-follows-the-count"],
     ),
+    (
+        M::SnowManaUntagged,
+        &["107.4h", "205.4g"],
+        &["mana-from-a-snow-permanent-pays-snow-costs"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CountedManaAddsOne, "gx-core::exec::seat_ops"),
     (M::CountedManaAddsAtLeastOne, "gx-core::exec::seat_ops"),
+    (M::SnowManaUntagged, "gx-core::mana"),
 ];

@@ -105,7 +105,7 @@ pub(super) fn unmerge_units(cells: &mut [u32; unit::CELLS], key: u16, n: u16) ->
 fn sum_linear(
     ops: &[Op],
     consts: &[u32],
-    chosen: u8,
+    src: (u8, bool),
     allow_ret: bool,
 ) -> Option<[u32; unit::CELLS]> {
     let mut out = [0u32; unit::CELLS];
@@ -129,7 +129,7 @@ fn sum_linear(
         if is_flow_op(&op) {
             return None;
         }
-        if let Some(w) = yield_chosen(op, consts, chosen) {
+        if let Some(w) = yield_chosen(op, consts, src) {
             mana::merge(&mut out, w);
         }
     }
@@ -159,6 +159,7 @@ pub(super) fn merge_counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
+    snow: bool,
 ) {
     let ops = ab.effect.ops;
     for pc in 0..ops.len() {
@@ -169,7 +170,7 @@ pub(super) fn merge_counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             w = w & 0xffff | 1 << 16;
         }
         if usize::from(unit::ty(unit::key_of(w))) < unit::TYPES {
-            mana::merge(cells, w);
+            mana::merge(cells, mana::with_snow(w, snow));
         }
     }
 }
@@ -223,7 +224,7 @@ fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    chosen: u8,
+    src: (u8, bool),
     jump_pc: usize,
     prove: bool,
 ) -> Option<[u32; unit::CELLS]> {
@@ -238,10 +239,10 @@ fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return None;
     }
     let (else_pc, then_pc, end_pc) = branch_join(ops, jump_pc, then_pc)?;
-    let mut base = sum_linear(ops.get(..jump_pc)?, consts, chosen, false)?;
-    let a = sum_linear(ops.get(else_pc..then_pc - 1)?, consts, chosen, false)?;
-    let b = sum_linear(ops.get(then_pc..end_pc)?, consts, chosen, false)?;
-    let tail = sum_linear(ops.get(end_pc..)?, consts, chosen, true)?;
+    let mut base = sum_linear(ops.get(..jump_pc)?, consts, src, false)?;
+    let a = sum_linear(ops.get(else_pc..then_pc - 1)?, consts, src, false)?;
+    let b = sum_linear(ops.get(then_pc..end_pc)?, consts, src, false)?;
+    let tail = sum_linear(ops.get(end_pc..)?, consts, src, true)?;
     for c in tail {
         merge_units(&mut base, unit::key_of(c), unit::count(c));
     }
@@ -254,7 +255,7 @@ fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         } else {
             (else_pc, then_pc - 1)
         };
-        let arm = sum_linear(ops.get(first..end)?, consts, chosen, false)?;
+        let arm = sum_linear(ops.get(first..end)?, consts, src, false)?;
         for c in arm {
             merge_units(&mut base, unit::key_of(c), unit::count(c));
         }
@@ -282,13 +283,13 @@ pub(super) fn branched_guaranteed<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    chosen: u8,
+    src: (u8, bool),
 ) -> ([u32; unit::CELLS], bool) {
     let Some(jump_pc) = ab.effect.ops.iter().position(is_branch_op) else {
         return ([0; unit::CELLS], false);
     };
     (
-        analyze_if_else(cx, ab, seat, chosen, jump_pc, true).unwrap_or([0; unit::CELLS]),
+        analyze_if_else(cx, ab, seat, src, jump_pc, true).unwrap_or([0; unit::CELLS]),
         true,
     )
 }
@@ -302,12 +303,12 @@ fn branched_min<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    chosen: u8,
+    src: (u8, bool),
 ) -> [u32; unit::CELLS] {
     let Some(jump_pc) = ab.effect.ops.iter().position(is_branch_op) else {
         return [0; unit::CELLS];
     };
-    analyze_if_else(cx, ab, seat, chosen, jump_pc, false).unwrap_or([0; unit::CELLS])
+    analyze_if_else(cx, ab, seat, src, jump_pc, false).unwrap_or([0; unit::CELLS])
 }
 
 /// Cold path for [`super::merge_all`] on branched abilities.
@@ -318,9 +319,9 @@ pub(super) fn merge_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
-    chosen: u8,
+    src: (u8, bool),
 ) {
-    let (guaranteed, _) = branched_guaranteed(cx, ab, seat, chosen);
+    let (guaranteed, _) = branched_guaranteed(cx, ab, seat, src);
     for c in guaranteed {
         merge_units(cells, unit::key_of(c), unit::count(c));
     }
@@ -334,9 +335,9 @@ pub(super) fn unmerge_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
-    chosen: u8,
+    src: (u8, bool),
 ) -> bool {
-    let (guaranteed, _) = branched_guaranteed(cx, ab, seat, chosen);
+    let (guaranteed, _) = branched_guaranteed(cx, ab, seat, src);
     let mut next = *cells;
     for c in guaranteed {
         if !unmerge_units(&mut next, unit::key_of(c), unit::count(c)) {
@@ -358,10 +359,10 @@ pub(super) fn one_unit_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    chosen: u8,
+    src: (u8, bool),
 ) -> Option<u16> {
-    let (guaranteed, _) = branched_guaranteed(cx, ab, seat, chosen);
-    single_unit(&guaranteed).or_else(|| single_unit(&branched_min(cx, ab, seat, chosen)))
+    let (guaranteed, _) = branched_guaranteed(cx, ab, seat, src);
+    single_unit(&guaranteed).or_else(|| single_unit(&branched_min(cx, ab, seat, src)))
 }
 
 /// The one `(key, amount)` a branched ability guarantees, when its proved arm
@@ -374,9 +375,9 @@ pub(super) fn branched_const<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
-    chosen: u8,
+    src: (u8, bool),
 ) -> Option<(u16, u8)> {
-    let (cells, _) = branched_guaranteed(cx, ab, seat, chosen);
+    let (cells, _) = branched_guaranteed(cx, ab, seat, src);
     let mut out = None;
     for &c in &cells {
         let n = unit::count(c);
