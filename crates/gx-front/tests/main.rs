@@ -39,6 +39,7 @@ files! {
     batch_trigger = "batch_trigger.rs",
     battlefield_arrival_counters = "battlefield_arrival_counters.rs",
     becomes_target = "becomes_target.rs",
+    boast = "boast.rs",
     bound_value = "bound_value.rs",
     bushido = "bushido.rs",
     cant_be_countered = "cant_be_countered.rs",

@@ -1,0 +1,74 @@
+# CR 702.142a, 602.5b, 508.6, 514.2: a real Boast creature (Oracle id
+# f8e8cdc6-5685-4986-a14b-20bb9e31d9cf) cannot activate its boast ability
+# before it has attacked this turn, can activate it once after being declared
+# as an attacker, cannot activate it a second time that turn even with mana
+# remaining, and resets on the following turn (unoffered until it attacks again).
+scenario a-real-boast-creature-activates-only-after-attacking-once-per-turn
+cites 702.142 702.142a 602.5b
+source cr-rule 702.142a
+seats 2
+format duel
+tag keyword activated combat oracle
+def "Battle Boaster" oracle f8e8cdc6-5685-4986-a14b-20bb9e31d9cf
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Battle Boaster" as @boaster
+card p1 battlefield "Pale Field" as @field1
+card p1 battlefield "Pale Field" as @field2
+card p1 battlefield "Pale Field" as @field3
+card p1 battlefield "Pale Field" as @field4
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+turn p1 main1
+
+[expect]
+# Before attacking this turn: boast is not offered even though mana is available.
+not-offered activate @boaster
+power @boaster 2
+
+[actions]
+# Advance to declare attackers and declare @boaster attacking p2.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @boaster p2
+
+[expect]
+# After attacking this turn: boast is offered during declare attackers.
+offered activate @boaster
+
+[actions]
+# Activate boast once: tap two lands for {1}{W}, pump creatures +1/+1 until EOT.
+p1 activate @field1
+p1 activate @field2
+p1 activate @boaster
+p1 pass
+p2 pass
+
+[expect]
+# Pump resolved (2/2 -> 3/3); second activation this turn is refused even with
+# two untapped lands left.
+power @boaster 3
+toughness @boaster 3
+not-offered activate @boaster
+
+[actions]
+# Finish combat (3 damage to p2) and advance to p1's next turn main1.
+p1 pass-to p1 main1
+
+[expect]
+# Combat damage landed (20 -> 17); attack history cleared on the new turn.
+life p2 17
+power @boaster 2
+not-offered activate @boaster
+
+[actions]
+# Attack again on turn 2: boast becomes offered again.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @boaster p2
+
+[expect]
+offered activate @boaster

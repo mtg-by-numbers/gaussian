@@ -473,6 +473,11 @@ pub mod leg {
     /// own source instead of counting permanents: activate only if the source
     /// passes the leg's filter (CR 602.5b), as it is offered.
     pub const SOURCE_MATCHES: u16 = 0x0400;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg alongside
+    /// [`SOURCE_MATCHES`] for a boast ability (CR 702.142a): activates only if
+    /// the source attacked this turn (tested by the leg's filter), and tagged
+    /// so keyword cost reductions scope to boast abilities.
+    pub const BOAST: u16 = 0x0001;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests max speed:
     /// activate only if the activator has max speed (`speed >= 4`, CR 702.178a,
     /// 702.179e, 602.5b). The rest of `n` and the filter are unused.
