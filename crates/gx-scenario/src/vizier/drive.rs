@@ -433,6 +433,15 @@ impl Driver<'_> {
         }
     }
 
+    /// The engine slot an alias names, `usize::MAX` when unbound (so the
+    /// declaration itself reports the unknown alias, in written order).
+    fn slot_of(&mut self, alias: &str) -> usize {
+        match self.handle(alias) {
+            Ok(Arg::Handle(h)) => self.eng.handle_slot(&h).unwrap_or(usize::MAX),
+            _ => usize::MAX,
+        }
+    }
+
     fn attack(
         &mut self,
         idx: usize,
@@ -446,7 +455,11 @@ impl Driver<'_> {
         let mut manual = false;
         if self.pass_until(by, "attackers")? {
             let at_arg = self.target(at)?;
-            for x in attackers {
+            // The engine's attacker cursor only moves forward (CR 508.1a), so
+            // declare in ascending slot order whatever order the case wrote.
+            let mut order: Vec<&String> = attackers.iter().collect();
+            order.sort_by_key(|x| self.slot_of(x));
+            for x in order {
                 let h = self.handle(x)?;
                 self.apply(by, Verb::Attack, vec![h, at_arg.clone()])?;
             }
@@ -476,7 +489,9 @@ impl Driver<'_> {
 
     fn block(&mut self, idx: usize, by: usize, pairs: &[(String, String)]) -> Result<(), Refusal> {
         if self.pass_until(by, "blockers")? {
-            for (b, at) in pairs {
+            let mut order: Vec<&(String, String)> = pairs.iter().collect();
+            order.sort_by_key(|(b, _)| self.slot_of(b));
+            for (b, at) in order {
                 let args = vec![self.handle(b)?, self.handle(at)?];
                 self.apply(by, Verb::Block, args)?;
                 if !self.blockers.iter().any(|x| x == b) {

@@ -503,3 +503,31 @@ fn settle_end_finishes_combat_from_declare_attackers() {
         ],
     );
 }
+
+#[test]
+fn attackers_and_blockers_declare_in_either_written_order() {
+    if !have_release() {
+        return;
+    }
+    // The engine takes attackers in ascending slot order (CR 508.1a); a case
+    // may write them either way round, and every ordering must be legal.
+    let state = format!(
+        "{}\n{}\n{}\n{}",
+        bear("one", "A"),
+        bear("two", "A"),
+        bear("x", "B"),
+        bear("y", "B")
+    );
+    for (atk, blk) in [
+        ("[$one, $two]", "[$x -> $one, $y -> $two]"),
+        ("[$two, $one]", "[$y -> $two, $x -> $one]"),
+        ("[$two, $one]", "[$x -> $one, $y -> $two]"),
+    ] {
+        let (code, out) = run(
+            &state,
+            &format!("A attack {atk} at B hold;\nB block {blk};"),
+        );
+        assert_eq!(code, Code::Legal, "{atk} {blk}\n{out}");
+        has(&out, &["$one.zone = A.graveyard", "$x.zone = B.graveyard"]);
+    }
+}
