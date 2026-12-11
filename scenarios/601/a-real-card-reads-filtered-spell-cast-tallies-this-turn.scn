@@ -1,0 +1,120 @@
+# Per-turn spell-cast tallies distinguish every spell cast from noncreature
+# spells and from instant or sorcery spells (CR 601.2i, 205.2a, 500.4).
+# Four real cards exercise all three spell-cast tallies:
+# - Leaping Amphibian (6614dbe5-d7c7-4a51-91db-912764050269): has flying as
+#   long as you cast an instant or sorcery spell this turn.
+# - Runic Relic (9248f9b9-ddaa-459c-91e6-9045a65b0f07): {2}, {T}: Draw a card.
+#   Activate only if you cast a noncreature spell this turn.
+# - Tide Runner (2e150f97-5688-4559-94b8-86c33fda28a0): {T}: Create a 2/2
+#   token. Activate only if you cast two or more spells this turn.
+# - Ember Lizard (0c38f159-367b-4e4b-94cd-bf1b0721c3a8): whenever a player
+#   casts a noncreature spell, deals damage to that player equal to the number
+#   of noncreature spells they cast this turn.
+scenario a-real-card-reads-filtered-spell-cast-tallies-this-turn
+cites 601.2
+source cr-rule 601.2
+seats 4
+format commander
+tag cast history static activate multiplayer oracle
+def "Leaping Amphibian" oracle 6614dbe5-d7c7-4a51-91db-912764050269
+def "Runic Relic" oracle 9248f9b9-ddaa-459c-91e6-9045a65b0f07
+def "Tide Runner" oracle 2e150f97-5688-4559-94b8-86c33fda28a0
+def "Ember Lizard" oracle 0c38f159-367b-4e4b-94cd-bf1b0721c3a8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hollow Orb" oracle 08cb8a30-9cb4-4517-bee5-8848aa60d1a2
+def "Chill Pulse" oracle 08ae9f91-48c8-4721-a82d-063defc1b727
+
+[setup]
+life p1 40
+card p1 battlefield "Leaping Amphibian" as @frog
+card p1 battlefield "Runic Relic" as @relic
+card p1 battlefield "Tide Runner" as @knight
+card p2 battlefield "Ember Lizard" as @lizard
+card p1 hand "Moss Bear" as @bear
+card p1 hand "Hollow Orb" as @orb
+card p1 hand "Chill Pulse" as @instant
+mana p1 {3}{G}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Zero spells cast: none of the three conditions holds.
+[expect]
+not-keyword @frog flying
+not-offered activate @relic
+not-offered activate @knight
+
+# Cast a creature spell: SpellsCast = 1, noncreature = 0, instant/sorcery = 0.
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+life p1 40
+not-keyword @frog flying
+not-offered activate @relic
+not-offered activate @knight
+
+# Cast a 0-mana artifact (noncreature, not instant/sorcery): SpellsCast = 2,
+# NoncreatureSpellsCast = 1, InstantSorcerySpellsCast = 0. Ember Lizard
+# triggers on the cast (CR 601.2i) and deals 1 damage to p1.
+[actions]
+p1 cast @orb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @orb battlefield
+life p1 39
+not-keyword @frog flying
+offered activate @relic
+offered activate @knight
+
+# Activate both abilities that are now unlocked.
+[actions]
+p1 activate @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+tokens p1 1 creature
+
+# Cast an instant: InstantSorcerySpellsCast = 1, NoncreatureSpellsCast = 2;
+# Ember Lizard deals 2 more damage to p1 and Leaping Amphibian gains flying.
+[actions]
+p1 cast @instant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @instant graveyard
+pool p1 0
+life p1 37
+has-keyword @frog flying

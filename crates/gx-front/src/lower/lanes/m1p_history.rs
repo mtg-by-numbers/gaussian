@@ -28,6 +28,14 @@
 //! controller's `CreatureEntered`. Any other zone change, object filter,
 //! measure or window refuses by shape; another event keeps today's refusal.
 //!
+//! A count of this turn's occurrences of a spell cast (CR 601.2i, 500.4) —
+//! any spell (`SpellsCast`), any noncreature spell (`NoncreatureSpellsCast`),
+//! or any instant or sorcery spell (`InstantSorcerySpellsCast`) — or of a
+//! player's permanent sacrifices (CR 701.21a, 500.4; `Sacrifices`, unrestricted
+//! objects) lowers to [`Expr::TurnHistory`] (and [`ActHistory`] /
+//! [`Cond::OpponentHistory`]). Any other spell or object filter, player set,
+//! measure or window refuses by shape.
+//!
 //! "If you attacked with creatures with total power N or greater this combat"
 //! (CR 603.4, 508.1, 508.4, 207.2c) is a `PlayerDid` condition for the
 //! controller with window `ThisCombat` and event `AttackedWithTotalPower`
@@ -97,8 +105,14 @@ fn damage(ev: &Value, b: i64) -> Result<(), Refusal> {
         .ok_or_else(|| shape("history recipient"))
 }
 
+/// `v` is `One(Bound(b))`.
+fn bound_player(v: &Value, b: i64) -> bool {
+    kind(v) == Some("One") && kind(args(v)) == Some("Bound") && args(args(v)).int() == Some(b)
+}
+
 /// The condition of an `ExistsPlayer` over the controller's opponents: the
-/// bound player `binding`'s damage total this turn against a constant.
+/// bound player `binding`'s damage total, life loss, spell-cast or sacrifice
+/// count this turn against a constant.
 pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
     let b = binding
         .int()
@@ -109,17 +123,53 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
         return Err(shape("history compare"));
     }
     if at(h, "measure").str() == Some("Occurrences") {
+        if let Some(s) = at(h, "event").get("Spell") {
+            return opponent_spell_cast(h, s, t, b);
+        }
+        if let Some(p) = at(h, "event").get("Player")
+            && at(p, "event").str() == Some("Sacrifices")
+        {
+            return opponent_sacrifices(h, p, t, b);
+        }
         return lost_life(h, t, b);
     }
     is(h, "measure", "TotalAmount", "history measure")?;
     is(h, "window", "ThisTurn", "history window")?;
     damage(at(h, "event"), b)?;
+    opponent_cmp(History::DamageTaken, t)
+}
+
+/// Compares opponent tally `hist` against the constant in `Compare` test `t`.
+fn opponent_cmp(hist: History, t: &Value) -> Result<Cond, Refusal> {
     let (op, n) = (args(t).get("comparison"), at(args(t), "value"));
     let op = comparison(op.unwrap_or(&Value::Null))?;
     match number(n)? {
-        n @ Num::Fixed(_) => Ok(Cond::OpponentHistory(History::DamageTaken, op, n)),
+        n @ Num::Fixed(_) => Ok(Cond::OpponentHistory(hist, op, n)),
         _ => Err(shape("history number")),
     }
+}
+
+/// "An opponent cast N or more [filtered] spells this turn" (CR 601.2i, 102.2).
+fn opponent_spell_cast(h: &Value, s: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
+    is(h, "window", "ThisTurn", "history window")?;
+    is(s, "event", "Cast", "history event")?;
+    if !bound_player(at(s, "players"), b) {
+        return Err(shape("history recipient"));
+    }
+    let hist = spell_history(at(s, "spells"))?;
+    opponent_cmp(hist, t)
+}
+
+/// "An opponent sacrificed N or more permanents this turn" (CR 701.21a, 102.2).
+fn opponent_sacrifices(h: &Value, p: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
+    is(h, "window", "ThisTurn", "history window")?;
+    if !bound_player(at(p, "players"), b) {
+        return Err(shape("history recipient"));
+    }
+    if !any_object(at(p, "objects")) {
+        return Err(shape("history sacrifice filter"));
+    }
+    opponent_cmp(History::Sacrifices, t)
 }
 
 /// "An opponent lost life this turn" (CR 119.3, 102.2): the bound player's
@@ -149,18 +199,30 @@ fn lost_life(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
     }
 }
 
-/// An `EventHistory` of a zone change, or the points of life its controller
-/// gained or lost this turn; `None` for any other number.
+/// An `EventHistory` of a zone change, a spell cast, a player's sacrifices, or
+/// the points of life its controller gained or lost this turn; `None` for any
+/// other number.
 fn history(v: &Value) -> Answer<Num> {
     if kind(v) != Some("EventHistory") {
         return None;
     }
     let h = args(v);
     if let Some(p) = at(h, "event").get("Player") {
-        let life = own_life(p)?;
-        let total = is(h, "measure", "TotalAmount", "history measure")
-            .and_then(|()| is(h, "window", "ThisTurn", "history window"));
-        return Some(total.map(|()| turn_life(life)));
+        if let Some(life) = own_life(p) {
+            let total = is(h, "measure", "TotalAmount", "history measure")
+                .and_then(|()| is(h, "window", "ThisTurn", "history window"));
+            return Some(total.map(|()| turn_life(life)));
+        }
+        if at(p, "event").str() == Some("Sacrifices") {
+            return Some(sacrifices(h, p, true).map(|e| Num::Expr(Box::new(e))));
+        }
+        return None;
+    }
+    if let Some(s) = at(h, "event").get("Spell") {
+        if at(s, "event").str() == Some("Cast") {
+            return Some(spell_cast(h, s).map(|e| Num::Expr(Box::new(e))));
+        }
+        return None;
     }
     let z = at(h, "event").get("ZoneChange")?;
     Some(zone_change(h, z).map(|e| Num::Expr(Box::new(e))))
@@ -220,33 +282,50 @@ pub fn occurred(left: &Value, t: &Value) -> Answer<Cond> {
 /// 500.4): an `EventHistory` `left` compared by `cmp` with the constant `v`,
 /// as the tally the engine keeps, with the players it covers: the
 /// controller's own life gained or lost (points, or "at least once"), every
-/// player's creatures dying, the controller's nonland entries. `None` for any
-/// other left side (another event, such as a spell cast, keeps the caller's
-/// refusal); any other measure, window, object filter or constant refuses.
+/// player's creatures dying, the controller's nonland entries, spell casts, or
+/// sacrifices. `None` for any other left side (another event, such as a
+/// discard, keeps the caller's refusal); any other measure, window, object
+/// filter or constant refuses.
 pub fn activation(left: &Value, cmp: Cmp, v: i32) -> Answer<ActHistory> {
     if kind(left) != Some("EventHistory") {
         return None;
     }
     let h = args(left);
     let tally = if let Some(p) = at(h, "event").get("Player") {
-        let life = own_life(p)?;
-        let measure = is(h, "window", "ThisTurn", "history window").and_then(|()| {
-            match (at(h, "measure").str(), cmp, v) {
-                (Some("TotalAmount"), _, _) => Ok(cmp),
-                // No gain or loss is of 0 life (CR 119.10): once is a point.
-                (Some("Occurrences"), Cmp::Ge, 1) | (Some("Occurrences"), Cmp::Gt, 0) => {
-                    Ok(Cmp::Ge)
+        if let Some(life) = own_life(p) {
+            let measure = is(h, "window", "ThisTurn", "history window").and_then(|()| {
+                match (at(h, "measure").str(), cmp, v) {
+                    (Some("TotalAmount"), _, _) => Ok(cmp),
+                    // No gain or loss is of 0 life (CR 119.10): once is a point.
+                    (Some("Occurrences"), Cmp::Ge, 1) | (Some("Occurrences"), Cmp::Gt, 0) => {
+                        Ok(Cmp::Ge)
+                    }
+                    _ => Err(shape("history count")),
                 }
-                _ => Err(shape("history count")),
-            }
-        });
-        measure.map(|op| {
-            (
-                PlayerSet::One(PlayerRef::You),
-                life,
-                op,
-                if op == cmp { v } else { 1 },
-            )
+            });
+            measure.map(|op| {
+                (
+                    PlayerSet::One(PlayerRef::You),
+                    life,
+                    op,
+                    if op == cmp { v } else { 1 },
+                )
+            })
+        } else if at(p, "event").str() == Some("Sacrifices") {
+            sacrifices(h, p, false).and_then(|e| match e {
+                Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
+                _ => Err(shape("history sacrifice")),
+            })
+        } else {
+            return None;
+        }
+    } else if let Some(s) = at(h, "event").get("Spell") {
+        if at(s, "event").str() != Some("Cast") {
+            return None;
+        }
+        spell_cast(h, s).and_then(|e| match e {
+            Expr::TurnHistory(who, hist) => Ok((who, hist, cmp, v)),
+            _ => Err(shape("history spell cast")),
         })
     } else {
         let z = at(h, "event").get("ZoneChange")?;
@@ -276,6 +355,78 @@ pub struct ActHistory {
     pub cmp: Cmp,
     /// The constant.
     pub n: u8,
+}
+
+/// `v` is an unrestricted object filter (`null` or `Any`).
+fn any_object(v: &Value) -> bool {
+    v.is_null() || kind(v) == Some("Any")
+}
+
+/// The players a spell-cast or sacrifice turn tally covers: `All` or `One(r)`.
+fn history_players(v: &Value) -> Result<PlayerSet, Refusal> {
+    match kind(v) {
+        Some("All") => Ok(PlayerSet::All),
+        Some("One") => player_ref(args(v)).map(PlayerSet::One),
+        _ => Err(shape("history players")),
+    }
+}
+
+/// The spell-cast tally for object filter `v`: any spell, any noncreature
+/// spell, or any instant or sorcery spell (CR 601.2i, 205.2a).
+fn spell_history(v: &Value) -> Result<History, Refusal> {
+    let h = if kind(v) == Some("Any") {
+        History::SpellsCast
+    } else if kind(v) == Some("Not") && card_type(args(v), "Creature") {
+        History::NoncreatureSpellsCast
+    } else if kind(v) == Some("AnyOf")
+        && matches!(
+            args(v).arr().unwrap_or(&[]),
+            [a, b]
+                if (card_type(a, "Instant") && card_type(b, "Sorcery"))
+                    || (card_type(a, "Sorcery") && card_type(b, "Instant"))
+        )
+    {
+        History::InstantSorcerySpellsCast
+    } else {
+        return Err(shape("history spell filter"));
+    };
+    // Wrong compile (CR 601.2i, 205.2a): drops the noncreature or instant/sorcery
+    // filter and reads every spell cast.
+    if h != History::SpellsCast && crate::toggle::on("spell-cast-history-drops-filter") {
+        Ok(History::SpellsCast)
+    } else {
+        Ok(h)
+    }
+}
+
+/// This turn's count of spells cast by `players` matching `spells` (CR 601.2i,
+/// 500.4).
+fn spell_cast(h: &Value, s: &Value) -> Result<Expr, Refusal> {
+    is(h, "measure", "Occurrences", "history measure")?;
+    is(h, "window", "ThisTurn", "history window")?;
+    is(s, "event", "Cast", "history event")?;
+    let who = history_players(at(s, "players"))?;
+    let hist = spell_history(at(s, "spells"))?;
+    Ok(Expr::TurnHistory(who, hist))
+}
+
+/// This turn's count of permanents sacrificed by `players` (CR 701.21a, 500.4).
+fn sacrifices(h: &Value, p: &Value, allow_toggle: bool) -> Result<Expr, Refusal> {
+    is(h, "measure", "Occurrences", "history measure")?;
+    is(h, "window", "ThisTurn", "history window")?;
+    is(p, "event", "Sacrifices", "history event")?;
+    if !any_object(at(p, "objects")) {
+        return Err(shape("history sacrifice filter"));
+    }
+    let who = history_players(at(p, "players"))?;
+    // Wrong compile (CR 701.21a, 500.4): reads every seat's sacrifices instead
+    // of the named player's.
+    let who = if allow_toggle && crate::toggle::on("sacrifice-history-every-seat") {
+        PlayerSet::All
+    } else {
+        who
+    };
+    Ok(Expr::TurnHistory(who, History::Sacrifices))
 }
 
 /// `v` is `CardType` of `t`.

@@ -132,6 +132,14 @@ group! {
     /// positive filters match permanents that did not deal damage and negated
     /// filters match those that dealt damage (wrong, CR 120.2a, 115.1).
     DealtDamageThisTurnFilterInverted,
+    /// Filtered per-turn spell-cast history lowering (`NoncreatureSpellsCast`,
+    /// `InstantSorcerySpellsCast`) drops its filter and reads `SpellsCast`
+    /// instead (wrong, CR 601.2i, 205.2a).
+    SpellCastHistoryDropsFilter,
+    /// Per-turn sacrifice history lowering reads every seat's sacrifices
+    /// (`PlayerSet::All`) instead of only the named player's (wrong, CR 500.4,
+    /// 701.21a).
+    SacrificeHistoryEverySeat,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -359,6 +367,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
             "a-real-spell-sacrifices-only-a-creature-that-dealt-damage-this-turn",
         ],
     ),
+    (
+        M::SpellCastHistoryDropsFilter,
+        &["601.2"],
+        &["a-real-card-reads-filtered-spell-cast-tallies-this-turn"],
+    ),
+    (
+        M::SacrificeHistoryEverySeat,
+        &["500.4"],
+        &["a-real-card-reads-this-turns-sacrifice-count-and-resets"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -422,6 +440,14 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::DealtDamageThisTurnFilterInverted,
         "gx-front::lower::lanes::m1_z12",
     ),
+    (
+        M::SpellCastHistoryDropsFilter,
+        "gx-front::lower::lanes::m1p_history",
+    ),
+    (
+        M::SacrificeHistoryEverySeat,
+        "gx-front::lower::lanes::m1p_history",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -464,5 +490,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::WasDealtDamageThisTurnFilterInverted => "was-dealt-damage-this-turn-filter-inverted",
         M::AttackedThisTurnFilterInverted => "attacked-this-turn-filter-inverted",
         M::DealtDamageThisTurnFilterInverted => "dealt-damage-this-turn-filter-inverted",
+        M::SpellCastHistoryDropsFilter => "spell-cast-history-drops-filter",
+        M::SacrificeHistoryEverySeat => "sacrifice-history-every-seat",
     }
 }

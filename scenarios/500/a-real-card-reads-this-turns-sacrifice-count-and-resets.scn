@@ -1,0 +1,111 @@
+# Per-turn sacrifice counts track only permanents the named seat sacrificed
+# this turn and clear when the next turn begins (CR 500.4, 701.21a).
+# Two real cards exercise both static and numeric reads of `Sacrifices`:
+# - Ash Raider (8b69da01-3ba5-4a61-9e26-e879b6d8b63e): gets +2/+0 and menace as
+#   long as you sacrificed a permanent this turn.
+# - Cinder Caster (7f42a05c-9e6d-4cbc-92f1-4433cd22f149): {1}, {T}: deals
+#   damage equal to the number of permanents you sacrificed this turn.
+scenario a-real-card-reads-this-turns-sacrifice-count-and-resets
+cites 500.4
+source cr-rule 500.4
+seats 4
+format commander
+tag history turn sacrifice static multiplayer oracle
+def "Ash Raider" oracle 8b69da01-3ba5-4a61-9e26-e879b6d8b63e
+def "Cinder Caster" oracle 7f42a05c-9e6d-4cbc-92f1-4433cd22f149
+def "Hollow Orb" oracle 08cb8a30-9cb4-4517-bee5-8848aa60d1a2
+def "Red Spring" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+life p1 40
+life p2 40
+card p1 battlefield "Ash Raider" as @raider
+card p1 battlefield "Cinder Caster" as @caster
+card p1 battlefield "Hollow Orb" as @orb1
+card p1 battlefield "Red Spring" as @land1
+card p1 battlefield "Red Spring" as @land2
+card p2 battlefield "Hollow Orb" as @orb2
+card p2 battlefield "Red Spring" as @p2land
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+# No sacrifices yet.
+[expect]
+power @raider 1
+not-keyword @raider menace
+
+# Opponent p2 sacrifices a land: p1's tally stays 0.
+[actions]
+p1 pass
+p2 activate @orb2
+p2 choose @p2land
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @p2land graveyard
+life p2 42
+power @raider 1
+not-keyword @raider menace
+
+# p1 activates Cinder Caster targeting p2: 0 sacrifices by p1 deals 0 damage.
+[actions]
+p1 activate @caster target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 42
+
+# Untap Cinder Caster; p1 sacrifices two lands, enabling Ash Raider and dealing
+# 2 damage with Cinder Caster.
+[actions]
+p1 op UNTAP @caster
+p1 activate @orb1
+p1 choose @land1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @orb1
+p1 choose @land2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land1 graveyard
+zone @land2 graveyard
+power @raider 3
+has-keyword @raider menace
+
+[actions]
+p1 activate @caster target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+
+# Advancing to the next turn empties unspent mana and resets this turn's
+# sacrifice tally (CR 500.4).
+[actions]
+p1 pass-to p1 end
+p1 pass-to p2 upkeep
+
+[expect]
+pool p1 0
+power @raider 1
+not-keyword @raider menace
