@@ -1,0 +1,4 @@
+# Path globs (fnmatch, `*` crosses `/`) that clones.py neither flags nor matches against.
+# The mutant registry is intentional registration boilerplate: every mutant file repeats the
+# same `group!{...}` / POINTS / ALL headers, so its "clones" are the registration pattern.
+crates/gx-scenario/src/run/engine/mutant/**
