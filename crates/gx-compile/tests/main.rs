@@ -45,6 +45,7 @@ files! {
     becomes_blocked = "becomes_blocked.rs",
     becomes_target = "becomes_target.rs",
     blocked_by = "blocked_by.rs",
+    boast = "boast.rs",
     bound_value = "bound_value.rs",
     cant_attack = "cant_attack.rs",
     cant_block = "cant_block.rs",

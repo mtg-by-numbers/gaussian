@@ -37,6 +37,7 @@ gx_tests(
     lib = ":gx_compile",
     card_data = [
         "backup",
+        "boast",
         "adventure_rows",
         "anchor_words",
         "census",
@@ -73,6 +74,7 @@ gx_tests(
     ],
     census_data = [
         "backup",
+        "boast",
         "adventure_rows",
         "combat_words",
         "census_mech",

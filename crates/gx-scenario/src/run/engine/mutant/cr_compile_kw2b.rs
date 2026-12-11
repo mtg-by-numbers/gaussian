@@ -148,6 +148,10 @@ group! {
     /// Max speed activated ability drops its ActCond::MaxSpeed gate, offering
     /// the ability below speed 4 (wrong, CR 702.178a-b, 702.179e).
     MaxSpeedActivationGateDropped,
+    /// Boast activated ability drops its ActCond::Boast attacked-this-turn
+    /// gate, offering the ability before the creature attacked (wrong, CR
+    /// 702.142a).
+    BoastAttackGateDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -402,6 +406,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.178", "702.178a", "702.178b", "702.179e"],
         &["a-real-max-speed-activates-on-battlefield-and-from-graveyard"],
     ),
+    (
+        M::BoastAttackGateDropped,
+        &["702.142", "702.142a"],
+        &["a-real-boast-creature-activates-only-after-attacking-once-per-turn"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -459,6 +468,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MaxSpeedStaticGateDropped, "gx-compile::statics"),
     (M::MaxSpeedTriggerGateDropped, "gx-front::lower::statics"),
     (M::MaxSpeedActivationGateDropped, "gx-front::lower::statics"),
+    (M::BoastAttackGateDropped, "gx-front::lower::ability"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -512,5 +522,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::MaxSpeedStaticGateDropped => "max-speed-static-gate-dropped",
         M::MaxSpeedTriggerGateDropped => "max-speed-trigger-gate-dropped",
         M::MaxSpeedActivationGateDropped => "max-speed-activation-gate-dropped",
+        M::BoastAttackGateDropped => "boast-attack-gate-dropped",
     }
 }

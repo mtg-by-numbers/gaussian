@@ -504,18 +504,27 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     }
     let any_player = super::activators::any_player(l)?;
     let once = super::activators::once(l)?;
-    let exhaust = l.get("keyword").and_then(Value::str) == Some("Exhaust") && once;
+    let once_each_turn = matches!(l.get("once_each_turn"), Some(Value::Bool(true)));
+    let kw = l.get("keyword").and_then(Value::str);
+    let exhaust = kw == Some("Exhaust") && once;
+    let boast = kw == Some("Boast")
+        && !any_player
+        && !once
+        && once_each_turn
+        && matches!(l.get("sorcery"), Some(Value::Bool(false)));
     if !(null(l.get("condition"))
-        && (null(l.get("keyword")) || exhaust)
+        && (null(l.get("keyword")) || exhaust || boast)
         && empty(l.get("modifiers")))
     {
         return Err(shape("activation limits"));
     }
+    let cond = (boast && !crate::toggle::on("boast-attack-gate-dropped"))
+        .then_some(gx_ir::ability::ActCond::Boast);
     Ok(Limits {
         sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true)))
             && !crate::toggle::on("sorcery-restriction-dropped"),
-        once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
-        cond: None,
+        once_each_turn,
+        cond,
         any_player,
         once,
     })
