@@ -77,12 +77,13 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(true)
 }
 
-/// The specs a filter's `TARGET_REF` atoms name, as a bit set.
+/// The specs a filter's target-referencing atoms (`TARGET_REF`,
+/// `ATTACHED_TO_TARGET`) name, as a bit set.
 fn reads(f: &Filter) -> u8 {
     f.atoms
         .iter()
         .take(usize::from(f.atoms_n))
-        .filter(|a| a.kind == atom::TARGET_REF)
+        .filter(|a| matches!(a.kind, atom::TARGET_REF | atom::ATTACHED_TO_TARGET))
         .fold(0, |m, a| m | 1 << (a.value as u16 & 7))
 }
 

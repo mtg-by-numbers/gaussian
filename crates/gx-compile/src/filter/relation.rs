@@ -32,11 +32,23 @@ pub(super) fn compile(i: u8, neg: bool, _site: Site) -> Result<Lit, Refusal> {
     Ok(Lit::Atom(atom::TARGET_REF, op, i16::from(i)))
 }
 
+/// "Attached to target `i`" (`neg`: "not attached to target `i`"): the
+/// `ATTACHED_TO_TARGET` atom (CR 301.5, 303.4, 115.3, 608.2c).
+pub(super) fn attached_to(i: u8, neg: bool) -> Result<Lit, Refusal> {
+    if usize::from(i) >= MAX_TARGET_REFS {
+        return Err("engine:filter attached to target".into());
+    }
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(atom::ATTACHED_TO_TARGET, op, i16::from(i)))
+}
+
 /// Whether `f` names target `k` or a later one: a target is chosen after only
 /// the earlier ones (CR 601.2c), so the spec at index `k` may not read these.
 pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
     match f {
-        Filter::SameObject(ObjRef::Target(i)) => usize::from(*i) >= k,
+        Filter::SameObject(ObjRef::Target(i)) | Filter::AttachedTo(ObjRef::Target(i)) => {
+            usize::from(*i) >= k
+        }
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| forward_ref(x, k)),
         Filter::Not(x) => forward_ref(x, k),
         _ => false,

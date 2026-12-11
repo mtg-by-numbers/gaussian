@@ -28,6 +28,30 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
     }
 }
 
+/// Evaluates a per-object this-turn history or inverse attachment atom; `None`
+/// for any other atom kind.
+#[inline]
+fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
+    match a.kind {
+        // CR 301.5, 303.4, 608.2c: candidate is attached to the ability's source.
+        atom::ATTACHED_TO_SOURCE => {
+            Some((i16::from(cx.source != 0 && c.attached_to == cx.source), 1))
+        }
+        // CR 301.5, 303.4, 115.3, 608.2c: candidate is attached to target `value`.
+        atom::ATTACHED_TO_TARGET => Some((
+            i16::from(
+                c.attached_to != 0
+                    && cx
+                        .targets
+                        .get(a.value as u16 as usize)
+                        .is_some_and(|&t| t == c.attached_to),
+            ),
+            1,
+        )),
+        _ => turn_history_lhs(a.kind, c.turn_history),
+    }
+}
+
 /// Evaluates a per-object this-turn history atom against `c.turn_history`
 /// (CR 120.2a, 120.3, 403.4, 508.6); `None` for any other atom kind.
 #[inline]
@@ -175,6 +199,6 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
-        _ => return turn_history_lhs(a.kind, c.turn_history),
+        _ => return extra_lhs(a, c, cx),
     })
 }

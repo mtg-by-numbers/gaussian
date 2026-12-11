@@ -22,6 +22,7 @@ files! {
     animate_subtype_order = "animate_subtype_order.rs",
     attach_views = "attach_views.rs",
     attached_host = "attached_host.rs",
+    attached_to_scope = "attached_to_scope.rs",
     cant_untap = "cant_untap.rs",
     cda_count = "cda_count.rs",
     cda_count_walk = "cda_count_walk.rs",

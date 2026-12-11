@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    attached_to_atom = "attached_to_atom.rs",
     counter_atom = "counter_atom.rs",
     declared_atom = "declared_atom.rs",
     filter_anyclause = "filter_anyclause.rs",

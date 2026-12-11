@@ -19,7 +19,10 @@ pub const DEFENDER: u16 = 1 << 2;
 pub const SUBTYPES: u16 = 1 << 3;
 /// An atom that reads the source's entry choice (CR 607.2).
 pub const CHOSEN: u16 = 1 << 4;
-/// An [`atom::ATTACHED`](super::atom::ATTACHED) atom (CR 301.5, 303.4).
+/// An [`atom::ATTACHED`](super::atom::ATTACHED),
+/// [`atom::ATTACHED_TO_SOURCE`](super::atom::ATTACHED_TO_SOURCE), or
+/// [`atom::ATTACHED_TO_TARGET`](super::atom::ATTACHED_TO_TARGET) atom
+/// (CR 301.5, 303.4).
 pub const ATTACHED: u16 = 1 << 5;
 /// An [`atom::SOURCE_CARD`](super::atom::SOURCE_CARD) atom (CR 400.7e).
 pub const SOURCE_CARD: u16 = 1 << 6;
@@ -56,7 +59,8 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::SUBTYPE | atom::SUBTYPE_IN => SUBTYPES,
         atom::CHOSEN_TYPE => SUBTYPES | CHOSEN,
         atom::CHOSEN_COLOUR => CHOSEN,
-        atom::ATTACHED => ATTACHED,
+        atom::ATTACHED | atom::ATTACHED_TO_SOURCE => ATTACHED,
+        atom::ATTACHED_TO_TARGET => ATTACHED | TARGETS,
         atom::SOURCE_CARD => SOURCE_CARD,
         atom::PROTECTOR => PROTECTOR,
         atom::COMMANDER => COMMANDER,
@@ -75,5 +79,28 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::EVENT_PLAYER => EVENT_PLAYER,
         atom::PRINTED => PRINTED,
         _ => 0,
+    }
+}
+
+/// Read-sets (`(chars_reads, self_reads, ctx_reads)`) of turn-history,
+/// inverse-attachment, and default P/T atoms.
+pub(super) const fn extra_reads(
+    kind: u8,
+) -> (
+    crate::op::spec::chars_field::FieldMask,
+    crate::op::spec::facet::FacetSet,
+    crate::op::spec::facet::FacetSet,
+) {
+    use super::atom;
+    use crate::op::spec::chars_field as cf;
+    use crate::op::spec::facet as f;
+    match kind {
+        atom::ATTACHED_TO_SOURCE => (0, f::ATTACH, f::ZONE),
+        atom::ATTACHED_TO_TARGET => (0, f::ATTACH, 0),
+        atom::ENTERED_THIS_TURN
+        | atom::WAS_DEALT_DAMAGE_THIS_TURN
+        | atom::ATTACKED_THIS_TURN
+        | atom::DEALT_DAMAGE_THIS_TURN => (0, f::DESIGNATION, 0),
+        _ => (cf::CHARS_PT, 0, 0),
     }
 }

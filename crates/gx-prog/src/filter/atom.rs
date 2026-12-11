@@ -122,6 +122,16 @@ pub const ATTACKED_THIS_TURN: u8 = 27;
 /// did not. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
 /// bit [`turn_history::DEALT_DAMAGE`].
 pub const DEALT_DAMAGE_THIS_TURN: u8 = 28;
+/// The candidate is attached to the ability's source (`value` 1; CR 301.5,
+/// 303.4, 608.2c): `EQ` is attached to it, `NE` is not. Read against
+/// [`Candidate::attached_to`](super::Candidate::attached_to) and
+/// [`FilterCx::source`](super::FilterCx::source).
+pub const ATTACHED_TO_SOURCE: u8 = 29;
+/// The candidate is attached to earlier target `value` (`value < MAX_TARGET_REFS`;
+/// CR 301.5, 303.4, 115.3, 608.2c): `EQ` is attached to it, `NE` is not. Read
+/// against [`Candidate::attached_to`](super::Candidate::attached_to) and
+/// [`FilterCx::targets`](super::FilterCx::targets).
+pub const ATTACHED_TO_TARGET: u8 = 30;
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
 /// `gx_state::facts::TURN_HISTORY` (facts word bits 53 to 56).

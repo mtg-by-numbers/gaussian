@@ -319,6 +319,11 @@ pub enum Filter {
     AttackedThisTurn,
     /// The object dealt damage this turn (CR 120.2a, 120.3).
     DealtDamageThisTurn,
+    // #4076 inverse attachment filter (D-LABEL append)
+    /// The permanent is attached to the referenced object (CR 301.5, 303.4,
+    /// 608.2c): "attached to it", "attached to target creature", "attached to
+    /// ~".
+    AttachedTo(ObjRef),
 }
 
 /// A set of objects (CR 109).
