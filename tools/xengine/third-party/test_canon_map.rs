@@ -651,6 +651,52 @@ fn flex_split_ways_names_the_symbols_paid_with_life() {
     assert_eq!(flex_split_ways(&none, &[Flex::Phyrexian(2); 2], &[src(10, &[G])], 3), None);
 }
 
+/// A counted yield names what it counts and whose permanents (CR 106.1): "you control" or "on the battlefield".
+#[test]
+fn counted_yield_nouns() {
+    assert_eq!(counted_noun("creature you control."), Some(("creature", true)));
+    assert_eq!(counted_noun("Elf on the battlefield."), Some(("Elf", false)));
+    assert_eq!(counted_noun("Elf you control and its friends"), Some(("Elf", true)));
+    assert_eq!(counted_noun("creature with flying you control"), None);
+    assert_eq!(counted_noun("card in your hand"), None);
+}
+
+/// A spell whose text ties `X` to a target's mana value takes the mana values of its candidate targets (CR 601.2b-c).
+#[test]
+fn x_fixed_by_the_target() {
+    let text = "Counter target spell with mana value X.";
+    assert_eq!(fixed_x_values(text, &[4, 4, 1]), Some(vec![4, 1]));
+    assert_eq!(fixed_x_values(text, &[]), None);
+    let hellkite = "{X}: Destroy each nonland permanent with mana value X whose controller was dealt combat damage.";
+    assert_eq!(fixed_x_values(hellkite, &[3]), None);
+    assert_eq!(fixed_x_values("Exile target permanent with mana value X or less.", &[3]), None);
+    assert_eq!(fixed_x_values("Draw X cards.", &[4]), None);
+    // Two Islands pay {X}{U} for X = 1 and not for X = 4.
+    let islands = [src(10, &[U]), src(11, &[U])];
+    assert!(plan_payment(&Owed { colored: [0, 1, 0, 0, 0], generic: 1, ..Owed::default() }, &islands).is_some());
+    assert!(plan_payment(&Owed { colored: [0, 1, 0, 0, 0], generic: 4, ..Owed::default() }, &islands).is_none());
+}
+
+/// A filter ("{1}, {T}: Add one mana of any color") is one unit of any colour paid for by another source: it adds
+/// the mana it spends to what is owed (CR 605.1a).
+#[test]
+fn filter_source_adds_its_cost_to_what_is_owed() {
+    let (b, g) = (2, G);
+    let islands = [src(10, &[U]), src(11, &[U])];
+    let filter = src(12, &[W, U, b, R, g]);
+    // {1}{G} with two Islands cannot be paid without the filter, and with it as {1}{G} plus the filter's {1}.
+    let cost = Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() };
+    assert!(plan_payment(&cost, &islands).is_none());
+    let mut with = islands.to_vec();
+    with.push(filter);
+    let paid = Owed { generic: cost.generic + 1, ..cost };
+    assert_eq!(plan_payment(&paid, &with).map(|p| p.len()), Some(3));
+    // One Island and the filter pay {G} (the Island pays the filter's {1}) but not {1}{G}.
+    let one = [islands[0], filter];
+    assert!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() }, &one).is_some());
+    assert!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 2, ..Owed::default() }, &one).is_none());
+}
+
 /// A kicked cast is its own option: the plain cast's code with `FLAG_KICKED` (`canon.rs`, flags bit 4).
 #[test]
 fn kicked_cast_record_carries_the_kicked_flag() {
