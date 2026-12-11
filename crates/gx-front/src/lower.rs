@@ -170,34 +170,33 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<
     Ok(card)
 }
 
-/// CR 305.6: each basic land type grants `{T}: Add` its colour.
+/// CR 305.6: each basic land type grants `{T}: Add` its colour, emitted in
+/// canonical WUBRG order (`Plains`, `Island`, `Swamp`, `Mountain`, `Forest`).
 fn intrinsic(card: &mut Card) {
     if !card.is(CardType::Land) {
         return;
     }
-    let mut adds = Vec::new();
-    for s in &card.subtypes {
-        adds.push(match s.as_str() {
-            "Plains" => Mana::W,
-            "Island" => Mana::U,
-            "Swamp" => Mana::B,
-            "Mountain" => Mana::R,
-            "Forest" => Mana::G,
-            _ => continue,
-        });
-    }
-    for m in adds {
-        card.abilities.push(Ability::Activated {
-            cost: Cost {
-                parts: vec![CostPart::Tap],
-            },
-            limits: Limits::default(),
-            body: Body {
-                targets: Vec::new(),
-                effects: vec![Effect::AddMana(vec![(m, 1)])],
-                ..Default::default()
-            },
-        });
+    const BASICS: [(&str, Mana); 5] = [
+        ("Plains", Mana::W),
+        ("Island", Mana::U),
+        ("Swamp", Mana::B),
+        ("Mountain", Mana::R),
+        ("Forest", Mana::G),
+    ];
+    for (subtype, mana) in BASICS {
+        if card.subtypes.iter().any(|s| s == subtype) {
+            card.abilities.push(Ability::Activated {
+                cost: Cost {
+                    parts: vec![CostPart::Tap],
+                },
+                limits: Limits::default(),
+                body: Body {
+                    targets: Vec::new(),
+                    effects: vec![Effect::AddMana(vec![(mana, 1)])],
+                    ..Default::default()
+                },
+            });
+        }
     }
 }
 

@@ -30,6 +30,12 @@ const COLOURLESS_LAND: &str = "acc9c16a-5e72-43bd-87e1-56a16aa892f5";
 const CREATURE_GRANT: &str = "043f869d-b11c-4c0d-9591-2bf0df7bde55";
 /// A permanent granting controlled lands `{T}: Add one mana of any color.` (the 113.10a scenario's).
 const LAND_GRANT: &str = "139b098c-d4be-4dca-9bde-9eb8ea97c7bf";
+/// A tapped dual land with Forest and Plains subtypes (non-WUBRG subtype order).
+const DUAL_GW: &str = "32fb0096-546c-4633-b6e3-ba3f2d9fa49c";
+/// A tapped dual land with Mountain and Plains subtypes (non-WUBRG subtype order).
+const DUAL_RW: &str = "8c281ebe-d9a1-48af-b58b-19c55aa4625b";
+/// A tapped dual land with Forest and Island subtypes (non-WUBRG subtype order).
+const DUAL_GU: &str = "983739cd-0b36-40d9-9a03-7b6aa7ffd0df";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -199,4 +205,87 @@ fn granted_any_colour_mana_ability_selects_colour_and_rejects_colorless() {
         Code::Illegal,
         "granted any-colour refuses colorless: {out}"
     );
+}
+
+#[test]
+fn non_wubrg_dual_land_intrinsic_abilities_follow_canonical_wubrg_order() {
+    if !have_release() {
+        return;
+    }
+    // Forest Plains: line 1 enters tapped, printed 2 adds {W}, printed 3 adds {G}.
+    let gw = format!(
+        "card oracle \"{DUAL_GW}\" as $land {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let (code, out) = run(
+        &gw,
+        &format!(
+            "A activate $land ability printed 2;\n\
+             A cast oracle \"{WHITE_ONE}\" as $w;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "GW printed 2 should add W:\n{out}");
+    has(&out, &["$land.tapped = true", "$w.zone = battlefield"]);
+    let (code, out) = run(
+        &gw,
+        &format!(
+            "A activate $land ability printed 3;\n\
+             A cast oracle \"{GREEN_ONE}\" as $g;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "GW printed 3 should add G:\n{out}");
+    has(&out, &["$land.tapped = true", "$g.zone = battlefield"]);
+
+    // Mountain Plains: line 1 enters tapped, printed 2 adds {W}, printed 3 adds {R}.
+    let rw = format!(
+        "card oracle \"{DUAL_RW}\" as $land {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let (code, out) = run(
+        &rw,
+        &format!(
+            "A activate $land ability printed 2;\n\
+             A cast oracle \"{WHITE_ONE}\" as $w;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "RW printed 2 should add W:\n{out}");
+    has(&out, &["$land.tapped = true", "$w.zone = battlefield"]);
+    let (code, out) = run(
+        &rw,
+        &format!(
+            "A activate $land ability printed 3;\n\
+             A cast oracle \"{JAB}\" as $jab targeting B;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "RW printed 3 should add R:\n{out}");
+    has(&out, &["$land.tapped = true", "B.life = 18"]);
+
+    // Forest Island: line 1 enters tapped, printed 2 adds {U}, printed 3 adds {G}.
+    let gu = format!(
+        "card oracle \"{DUAL_GU}\" as $land {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $bear {{ owner = B; controller = B; zone = battlefield; \
+         controlled_since = before_current_turn; }}"
+    );
+    let (code, out) = run(
+        &gu,
+        &format!(
+            "A activate $land ability printed 2;\n\
+             A cast oracle \"{BOUNCE}\" as $b targeting $bear;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "GU printed 2 should add U:\n{out}");
+    has(&out, &["$land.tapped = true", "$bear.zone = B.hand"]);
+    let (code, out) = run(
+        &gu,
+        &format!(
+            "A activate $land ability printed 3;\n\
+             A cast oracle \"{GREEN_ONE}\" as $g;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "GU printed 3 should add G:\n{out}");
+    has(&out, &["$land.tapped = true", "$g.zone = battlefield"]);
+
+    // Explicit `producing` colour checks also agree with WUBRG numbering.
+    let (code, out) = run(&gw, "A activate $land ability printed 2 producing green;");
+    assert_eq!(code, Code::Illegal, "GW printed 2 is W, not G:\n{out}");
+    let (code, out) = run(&gw, "A activate $land ability printed 3 producing white;");
+    assert_eq!(code, Code::Illegal, "GW printed 3 is G, not W:\n{out}");
 }
