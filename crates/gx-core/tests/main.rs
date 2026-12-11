@@ -24,6 +24,7 @@ files! {
     activate_reduce = "activate_reduce.rs",
     activate_requires = "activate_requires.rs",
     alternative_cost = "alternative_cost.rs",
+    alternative_cost_legs = "alternative_cost_legs.rs",
     alternative_cost_paths = "alternative_cost_paths.rs",
     alternative_cost_taps = "alternative_cost_taps.rs",
     anchor_words = "anchor_words.rs",
