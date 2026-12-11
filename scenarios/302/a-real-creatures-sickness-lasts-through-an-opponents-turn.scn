@@ -1,0 +1,81 @@
+# Summoning sickness (CR 302.6) keeps a creature from activating a {T} ability
+# until its controller has controlled it continuously since the beginning of
+# their own most recent turn. Taking control of an opponent's creature mid-turn
+# makes it summoning sick while a sick noncreature artifact is unaffected, an
+# opponent's turn beginning does not clear that sickness, and the controller's
+# own next turn beginning lifts it.
+# Real Oracle cards:
+# - Ash Slinger (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): 1/1 creature with a {T}
+#   ability that deals 1 damage to any target.
+# - Thought Clasp (cd0d7141-46d2-4aa3-bc77-6b3b4513803e): Aura that grants
+#   control of the enchanted creature.
+# - Chalk Goblet (236f318e-9bd1-4eb0-8b19-af015b3a74ea): artifact with a {T}
+#   ability that gains 1 life.
+scenario a-real-creatures-sickness-lasts-through-an-opponents-turn
+cites 302.6
+source cr-rule 302.6
+seats 2
+format duel
+tag creature activate turn control oracle
+def "Ash Slinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Thought Clasp" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+def "Chalk Goblet" oracle 236f318e-9bd1-4eb0-8b19-af015b3a74ea
+
+[setup]
+card p2 battlefield "Ash Slinger" as @mage
+card p1 battlefield "Chalk Goblet" sick as @cup
+card p1 hand "Thought Clasp" as @clasp
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+mana p1 {2}{U}{U}
+turn p1 main1
+priority p1
+
+# Turn 1 (p1): p1 steals @mage with Thought Clasp; gaining control mid-turn
+# gives @mage summoning sickness, while the sick noncreature artifact @cup can
+# still activate its {T} ability.
+[actions]
+p1 cast @clasp target @mage
+p1 pass
+p2 pass
+
+[expect]
+controller @mage p1
+not-offered activate @mage
+offered activate @cup
+
+[actions]
+p1 activate @cup
+p1 pass
+p2 pass
+
+[expect]
+tapped @cup
+life p1 21
+not-offered activate @mage
+
+# Turn 2 (p2): p2's turn begins, not p1's; @mage stays summoning sick when p1
+# receives priority during p2's main phase.
+[actions]
+p1 pass-to p2 main1
+p2 pass
+
+[expect]
+not-offered activate @mage
+
+# Turn 3 (p1): p1's own turn has begun, so p1 has controlled @mage continuously
+# since p1's most recent turn began; its {T} ability is offered and resolves.
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+offered activate @mage
+
+[actions]
+p1 activate @mage target p2
+p1 pass
+p2 pass
+
+[expect]
+tapped @mage
+life p2 19

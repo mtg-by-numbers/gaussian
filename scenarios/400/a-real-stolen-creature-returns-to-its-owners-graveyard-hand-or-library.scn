@@ -1,0 +1,86 @@
+# A permanent owned by another player goes to its owner's graveyard, hand, or
+# library when moved there by its controller's spells, never its controller's
+# corresponding zone (CR 400.3).
+# Real Oracle cards:
+# - Thought Clasp (cd0d7141-46d2-4aa3-bc77-6b3b4513803e): Aura that grants
+#   control of the enchanted creature.
+# - Gloom Snuff (8f968470-ce00-43a3-95f5-2e3fe987be19): sorcery that destroys
+#   a target creature.
+# - Mist Return (837182db-1bf3-4a2c-bd01-1af9d9873561): instant that returns a
+#   target creature to its owner's hand.
+# - Tide Tuck (30cc8f7b-3c28-40f5-8f8f-157e8212280b): sorcery that puts a
+#   target creature on top of its owner's library.
+# - Moss Bear (14c8f55d-d177-4c25-a931-ebeb9e6062a0): 2/2 creature.
+scenario a-real-stolen-creature-returns-to-its-owners-graveyard-hand-or-library
+cites 400.3
+source cr-rule 400.3
+seats 2
+format duel
+tag zone owner control oracle
+def "Thought Clasp" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+def "Gloom Snuff" oracle 8f968470-ce00-43a3-95f5-2e3fe987be19
+def "Mist Return" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Tide Tuck" oracle 30cc8f7b-3c28-40f5-8f8f-157e8212280b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Bear" as @slain
+card p2 battlefield "Moss Bear" as @bounced
+card p2 battlefield "Moss Bear" as @tucked
+card p1 hand "Thought Clasp" as @clasp1
+card p1 hand "Thought Clasp" as @clasp2
+card p1 hand "Thought Clasp" as @clasp3
+card p1 hand "Gloom Snuff" as @snuff
+card p1 hand "Mist Return" as @bounce
+card p1 hand "Tide Tuck" as @tuck
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" as @old
+card p2 library "Filler Card" x 4
+mana p1 {9}{U}{U}{U}{U}{U}{U}{U}{U}{B}
+turn p1 main1
+priority p1
+
+# Part 1: p1 steals @slain and destroys it; the creature goes to p2's graveyard
+# while p1's Aura and sorcery go to p1's graveyard.
+[actions]
+p1 cast @clasp1 target @slain
+p1 pass
+p2 pass
+p1 cast @snuff target @slain
+p1 pass
+p2 pass
+
+[expect]
+zone @slain graveyard
+count p2 graveyard 1
+count p1 graveyard 2
+
+# Part 2: p1 steals @bounced and returns it to hand; it goes to p2's hand, not
+# p1's.
+[actions]
+p1 cast @clasp2 target @bounced
+p1 pass
+p2 pass
+p1 cast @bounce target @bounced
+p1 pass
+p2 pass
+
+[expect]
+zone @bounced hand
+count p2 hand 1
+count p1 hand 2
+
+# Part 3: p1 steals @tucked and puts it on top of its owner's library; it goes
+# to the top of p2's library, leaving p1's library unchanged.
+[actions]
+p1 cast @clasp3 target @tucked
+p1 pass
+p2 pass
+p1 cast @tuck target @tucked
+p1 pass
+p2 pass
+
+[expect]
+zone @tucked library
+library p2 @tucked @old
+count p1 library 5

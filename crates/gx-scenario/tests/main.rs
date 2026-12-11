@@ -36,6 +36,7 @@ files! {
     engine_core = "engine_core.rs",
     engine_review = "engine_review.rs",
     engine_review_main = "engine_review_main.rs",
+    follows_edges_a = "follows_edges_a.rs",
     fuse_mutants = "fuse_mutants.rs",
     fx8_language = "fx8_language.rs",
     groups = "groups.rs",
