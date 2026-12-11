@@ -336,9 +336,9 @@ impl Driver<'_> {
             Act::ChooseMany { by, picks } => self.choose_many(*by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered(*by, picks),
             Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
-            Act::ChooseWord { by, word } => self.choose_word(*by, word),
+            Act::ChooseWord { by, word } => self.choose_word(at, *by, word),
             Act::Payment { by, kind } => self.payment(*by, kind),
-            Act::Cancel(by) => self.cancel(*by),
+            Act::Cancel(by) => self.cancel_or_decline(*by),
             Act::Cast { .. } => self.cast(at, a),
             Act::Activate { .. } => self.activate(at, a),
             Act::Attack {

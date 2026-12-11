@@ -299,6 +299,9 @@ struct Driver<'a> {
     /// True right after a stack resolution or combat payment rollback where
     /// `gx-core` auto-declines an unpayable cost (CR 118.12, 734.1).
     auto_declined: bool,
+    /// A `false` already read at a three-way option list: the fixture's second
+    /// boolean picks between untap and decline (CR 608.2d).
+    option_false: bool,
     /// The stack depth a final non-`hold` mana ability settles back to at case
     /// end (what it triggered resolves; what was held stays).
     mana_floor: Option<usize>,
@@ -385,6 +388,7 @@ impl<'a> Driver<'a> {
             blockers_declared: false,
             pay: None,
             auto_declined: false,
+            option_false: false,
             mana_floor: None,
             blockers: Vec::new(),
             sticky_mana,

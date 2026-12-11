@@ -46,3 +46,29 @@ fn one_cancel_declines_every_leg_of_an_either_or_payment() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["stack.objects = []", "$land.zone = B.graveyard", "B.life = 20"]);
 }
+
+/// An instant: you may tap or untap target creature (a three-way option list).
+const TAP_OR_UNTAP: &str = "773ad2ef-5acc-49ea-8d85-056330e87039";
+
+#[test]
+fn two_booleans_or_a_cancel_pick_among_tap_untap_and_decline() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ blue: 2 }};\n\
+         card oracle \"{TAP_OR_UNTAP}\" as $c {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BEAR}\" as $bear {{ owner = B; controller = B; zone = battlefield; \
+         controlled_since = before_current_turn; tapped = true; }}"
+    );
+    let cases = [
+        ("A choose for $c choice 0 = false;\nA choose for $c choice 0 = true;", "$bear.tapped = false"),
+        ("A choose for $c choice 0 = false;\nA choose for $c choice 0 = false;", "$bear.tapped = true"),
+        ("A cancel decision;", "$bear.tapped = true"),
+    ];
+    for (answers, fact) in cases {
+        let (code, out) = run(&state, &format!("A cast $c targeting $bear;\n{answers}"));
+        assert_eq!(code, Code::Legal, "{answers}\n{out}");
+        has(&out, &[fact, "stack.objects = []"]);
+    }
+}

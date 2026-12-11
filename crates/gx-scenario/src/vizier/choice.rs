@@ -10,7 +10,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::{GameRead, ObjectRead, PendingChoice};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::Target;
+use gx_oracle::vizier::case::{Act, Target};
 use std::collections::BTreeMap;
 
 /// How an integer answer maps onto the pending decision.
@@ -41,6 +41,11 @@ fn numbering(p: &PendingChoice) -> Numbering {
 /// Whether the decision is an object pick list (not a yes/no or an option).
 fn is_pick_list(p: &PendingChoice) -> bool {
     matches!(p.topic, "permanent" | "hand" | "library")
+}
+
+/// A tap / untap / decline list: the fixture answers it with two booleans.
+fn three_way(p: &PendingChoice) -> bool {
+    p.ckind == Some(crate::run::engine::ckind::OPTION) && p.choices == [0, 1, 2]
 }
 
 fn option_answer(p: &PendingChoice, word: &str) -> Option<i64> {
@@ -95,8 +100,21 @@ impl Driver<'_> {
     }
 
     /// `choose for $x choice 0 = <word>`.
-    pub(super) fn choose_word(&mut self, by: usize, word: &str) -> Result<(), Refusal> {
+    pub(super) fn choose_word(&mut self, at: usize, by: usize, word: &str) -> Result<(), Refusal> {
         if let Some(p) = self.pending_choice()? {
+            if three_way(&p) {
+                let is_false = word.eq_ignore_ascii_case("false");
+                // `false, true` is the second arm, `false, false` the third.
+                if self.option_false {
+                    self.option_false = false;
+                    let i = if is_false { 2 } else { 1 };
+                    return self.apply(by, Verb::Choose, vec![Arg::Int(i)]);
+                }
+                if is_false && self.next_is_word(at, by) {
+                    self.option_false = true;
+                    return Ok(());
+                }
+            }
             if let Some(i) = option_answer(&p, word) {
                 return self.apply(by, Verb::Choose, vec![Arg::Int(i)]);
             }
@@ -436,5 +454,26 @@ impl Driver<'_> {
         self.apply(by, Verb::Choose, args)?;
         self.auto_choice.explicit_slots.extend(hand_slots);
         Ok(())
+    }
+}
+
+impl Driver<'_> {
+    /// Whether the fixture's next action is another boolean answer by `by`.
+    fn next_is_word(&self, at: usize, by: usize) -> bool {
+        matches!(
+            self.case.actions.get(at + 1),
+            Some(Act::ChooseWord { by: b, .. }) if *b == by
+        )
+    }
+
+    /// `cancel decision`: at a three-way option list the decline arm answers
+    /// it, anywhere else the engine's own cancel applies (CR 608.2d).
+    pub(super) fn cancel_or_decline(&mut self, by: usize) -> Result<(), Refusal> {
+        if let Some(p) = self.pending_choice()?
+            && three_way(&p)
+        {
+            return self.apply(by, Verb::Choose, vec![Arg::Int(2)]);
+        }
+        self.cancel(by)
     }
 }
