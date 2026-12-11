@@ -225,7 +225,7 @@ impl Driver<'_> {
     fn choose_many(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
         match picks {
             PickList::Targets(targets) => {
-                if self.already_discarded(by, targets)? {
+                if self.already_auto_chosen(by, targets)? {
                     return Ok(());
                 }
                 if self.answer_state_based(by, targets.len())? {
@@ -242,21 +242,17 @@ impl Driver<'_> {
                         return self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())]);
                     }
                 }
+                let picked = self.object_slots(targets);
                 let mut args = Vec::with_capacity(targets.len() + 1);
                 args.push(Arg::Word("list".into()));
                 for t in targets {
                     args.push(self.target(t)?);
                 }
-                self.apply(by, Verb::Choose, args)
+                self.apply(by, Verb::Choose, args)?;
+                self.note_explicit_slots(&picked);
+                Ok(())
             }
-            PickList::Ordinals(ordinals) => {
-                let mut args = Vec::with_capacity(ordinals.len() + 1);
-                args.push(Arg::Word("ordinals".into()));
-                for &o in ordinals {
-                    args.push(Arg::Int(i64::from(o)));
-                }
-                self.apply(by, Verb::Choose, args)
-            }
+            PickList::Ordinals(ordinals) => self.apply_choose_ordinals(by, ordinals),
         }
     }
 
@@ -290,7 +286,7 @@ impl Driver<'_> {
             a,
             Act::Checkpoint | Act::AssertReplay | Act::Choose { .. } | Act::ChooseMany { .. }
         ) {
-            self.mark_discardable()?;
+            self.snapshot_auto_choice()?;
         }
         let res = match a {
             Act::Pass(p) => {
@@ -317,7 +313,8 @@ impl Driver<'_> {
                 self.apply(*by, Verb::Play, vec![h])
             }
             Act::Choose { by, value } => {
-                if self.already_discarded(*by, std::slice::from_ref(value))? {
+                let one = std::slice::from_ref(value);
+                if self.already_auto_chosen(*by, one)? {
                     return Ok(());
                 }
                 let v = self.target(value)?;
@@ -330,7 +327,10 @@ impl Driver<'_> {
                 {
                     self.apply(*by, Verb::Choose, vec![Arg::Word("done".into())])
                 } else {
-                    self.apply(*by, Verb::Choose, vec![v])
+                    let picked = self.object_slots(one);
+                    self.apply(*by, Verb::Choose, vec![v])?;
+                    self.note_explicit_slots(&picked);
+                    Ok(())
                 }
             }
             Act::ChooseMany { by, picks } => self.choose_many(*by, picks),

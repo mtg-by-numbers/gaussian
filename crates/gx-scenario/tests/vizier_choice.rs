@@ -231,3 +231,74 @@ fn forced_discard_pick_is_a_no_op_after_the_discard() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$one.zone = B.graveyard", "$two.zone = B.graveyard"]);
 }
+
+/// A two-mana black creature: when it enters, each opponent discards a card.
+const ENTRY_EACH_DISCARD: &str = "2f807301-37df-4724-871a-08e3512b07b3";
+/// An adventure card whose adventure face amasses 2.
+const ADVENTURE_AMASS: &str = "27e17542-549b-4c05-8091-c10a245c916b";
+/// A 1/1 changeling creature (counts as an Army on the battlefield).
+const CHANGELING_ARMY: &str = "d50b1d2e-1825-432a-ab73-068fdc356f50";
+/// A one-mana red instant that deals 2 damage to any target.
+const BURN: &str = "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d";
+
+#[test]
+fn apnap_discard_accepts_forced_and_empty_seats_alongside_real_choice() {
+    if !have_release() {
+        return;
+    }
+    let header = format!(
+        "mana A = {{ colorless: 1, black: 1 }};\n\
+         card oracle \"{ENTRY_EACH_DISCARD}\" as $rat {{ owner = A; zone = hand; }}"
+    );
+    let h = |a, p| format!("card oracle \"{FILLER}\" as ${a} {{ owner = {p}; zone = hand; }}");
+    // B has 1 card (auto-picked in APNAP round) while C decides among 2.
+    let s1 = format!("{header}\n{}\n{}\n{}", h("b1", "B"), h("c1", "C"), h("c2", "C"));
+    let (code, out) = run(&s1, "A cast $rat;\nB choose for $rat choice 0 = [$b1];\nC choose for $rat choice 0 = [$c1];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$b1.zone = B.graveyard", "$c1.zone = C.graveyard", "$c2.zone = C.hand"]);
+
+    // B has 0 cards (skipped in APNAP round) while C decides among 2.
+    let s2 = format!("{header}\n{}\n{}", h("c1", "C"), h("c2", "C"));
+    let (code, out) = run(&s2, "A cast $rat;\nB choose for $rat choice 0 = [];\nC choose for $rat choice 0 = [$c1];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$c1.zone = C.graveyard", "$c2.zone = C.hand"]);
+
+    // B decides among 2 while C has 1 card (auto-discarded); repeating B's pick is illegal.
+    let s3 = format!("{header}\n{}\n{}\n{}", h("b1", "B"), h("b2", "B"), h("c1", "C"));
+    let (code, out) = run(&s3, "A cast $rat;\nB choose for $rat choice 0 = [$b1];\nC choose for $rat choice 0 = [$c1];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$b1.zone = B.graveyard", "$b2.zone = B.hand", "$c1.zone = C.graveyard"]);
+    assert_eq!(run(&s3, "A cast $rat;\nB choose for $rat choice 0 = [$b1];\nB choose for $rat choice 0 = [$b1];").0, Code::Illegal);
+}
+
+#[test]
+fn adventure_amass_and_two_army_choice_and_negative_priority_choose() {
+    if !have_release() {
+        return;
+    }
+    let adv = format!(
+        "mana A = {{ colorless: 1, black: 1 }};\n\
+         card oracle \"{ADVENTURE_AMASS}\" as $adv {{ owner = A; zone = hand; }}"
+    );
+    let cast = "A cast $adv choosing { mode_group 1 = [mode 2]; };";
+    let (code, out) = run(&adv, &format!("{cast}\nA choose for $adv choice 0 = $created_token_1;"));
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$adv.zone = exile", "$created_token_1.counter[\"+1/+1\"] = 2"]);
+
+    // Two existing Armies pose a real choice; repeating the pick at priority is illegal.
+    let two = format!(
+        "{adv}\n\
+         card oracle \"{CHANGELING_ARMY}\" as $a1 {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{CHANGELING_ARMY}\" as $a2 {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let (code, out) = run(&two, &format!("{cast}\nA choose for $adv choice 0 = $a1;"));
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$a1.counter[\"+1/+1\"] = 2"]);
+    assert!(!out.contains("$a2.counter"), "{out}");
+    assert_eq!(run(&two, &format!("{cast}\nA choose for $adv choice 0 = $a1;\nA choose for $adv choice 0 = $a1;")).0, Code::Illegal);
+
+    // Unrelated choose at priority (cast spell, or empty list before any resolution) is illegal.
+    let burn = format!("mana A = {{ red: 1 }};\ncard oracle \"{BURN}\" as $jab {{ owner = A; zone = hand; }}");
+    assert_eq!(run(&burn, "A cast $jab targeting B;\nA choose for $jab choice 0 = $jab;").0, Code::Illegal);
+    assert_eq!(run(&burn, "B choose for $jab choice 0 = [];").0, Code::Illegal);
+}

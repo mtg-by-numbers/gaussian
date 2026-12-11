@@ -644,3 +644,103 @@ fn class_level_bars_are_printed_lines() {
     assert_eq!(code, Code::Legal, "{out}");
     assert_eq!(run(&state, "A activate $c ability printed 4 hold;").0, Code::Illegal);
 }
+
+/// A one-mana blue instant: target creature gets -3/-0 until end of turn, amass 1.
+const AMASS_SHRINK: &str = "a9720545-37f4-42f1-932f-13ef88c9ea72";
+/// A three-mana blue instant: counter target spell, amass 1.
+const AMASS_COUNTER: &str = "1b415806-a3e3-4d87-b4c1-ccd11a8ee589";
+/// A 1/1 changeling creature (counts as an Army on the battlefield).
+const CHANGELING: &str = "d50b1d2e-1825-432a-ab73-068fdc356f50";
+/// A two-mana black creature: when it enters, each opponent discards a card.
+const ENTRY_DISCARD: &str = "2f807301-37df-4724-871a-08e3512b07b3";
+/// A land whose printed ability 1 draws two cards, then discards three cards.
+const DRAW_DISCARD_LAND: &str = "54022a10-c9f0-458d-a0ed-228843cd9a40";
+
+#[test]
+fn singleton_amass_army_choose_is_accepted_at_priority() {
+    if !have_release() {
+        return;
+    }
+    // Active player amasses a fresh Army token, then names it in a choose action.
+    let state = format!(
+        "mana A = {{ blue: 1 }};\n\
+         card oracle \"{AMASS_SHRINK}\" as $spell {{ owner = A; zone = hand; }}\n{}",
+        bear("foe", "B")
+    );
+    for pick in ["$created_token_1", "[$created_token_1]"] {
+        let (code, out) = run(
+            &state,
+            &format!("A cast $spell targeting $foe;\nA choose for $spell choice 0 = {pick};"),
+        );
+        assert_eq!(code, Code::Legal, "{pick}\n{out}");
+        has(&out, &["$created_token_1.counter[\"+1/+1\"] = 1"]);
+    }
+
+    // Non-active player casts a counter-and-amass instant on A's turn; priority returns to A.
+    let counter_state = format!(
+        "mana A = {{ red: 1 }};\nmana B = {{ colorless: 1, blue: 2 }};\n\
+         card oracle \"{JAB}\" as $jab {{ owner = A; zone = hand; }}\n\
+         card oracle \"{AMASS_COUNTER}\" as $counter {{ owner = B; zone = hand; }}"
+    );
+    let (code, out) = run(
+        &counter_state,
+        "A cast $jab targeting B hold;\nA pass priority;\n\
+         B cast $counter targeting $jab;\nB choose for $counter choice 0 = $created_token_1;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$created_token_1.counter[\"+1/+1\"] = 1"]);
+
+    // Existing sole Army creature grows without creating a token; naming it is accepted.
+    let existing = format!(
+        "{state}\ncard oracle \"{CHANGELING}\" as $army {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let (code, out) = run(
+        &existing,
+        "A cast $spell targeting $foe;\nA choose for $spell choice 0 = $army;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$army.counter[\"+1/+1\"] = 1"]);
+
+    // Duplicate choose at priority is still illegal.
+    let (code, out) = run(
+        &existing,
+        "A cast $spell targeting $foe;\n\
+         A choose for $spell choice 0 = $army;\nA choose for $spell choice 0 = $army;",
+    );
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+#[test]
+fn forced_and_empty_hand_discard_choose_accepted_at_priority() {
+    if !have_release() {
+        return;
+    }
+    // Opponent with an empty hand supplies `[]` after an entry discard resolves.
+    let empty = format!(
+        "mana A = {{ colorless: 1, black: 1 }};\n\
+         card oracle \"{ENTRY_DISCARD}\" as $rat {{ owner = A; zone = hand; }}"
+    );
+    let (code, out) = run(&empty, "A cast $rat;\nB choose for $rat choice 0 = [];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$rat.zone = battlefield", "B.hand.objects = []"]);
+
+    // Active player draws 2 then forced-discards all 3 cards at priority.
+    let land = format!(
+        "card oracle \"{DRAW_DISCARD_LAND}\" as $site {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $h1 {{ owner = A; zone = hand; }}\n\
+         zone A.library bottom_to_top {{ card oracle \"{BEAR}\" as $d1; card oracle \"{BEAR}\" as $d2; }}"
+    );
+    let (code, out) = run(
+        &land,
+        "A activate $site ability printed 1;\nA choose for $site choice 0 = [$h1, $d1, $d2];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$h1.zone = A.graveyard", "$d1.zone = A.graveyard", "$d2.zone = A.graveyard"]);
+
+    // Wrong subset of forced-discarded cards is rejected.
+    let (code, out) = run(
+        &land,
+        "A activate $site ability printed 1;\nA choose for $site choice 0 = [$h1, $d1];",
+    );
+    assert_eq!(code, Code::Illegal, "{out}");
+}

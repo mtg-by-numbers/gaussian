@@ -8,9 +8,10 @@ use super::Driver;
 use super::drive::word_arg;
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
-use crate::run::engine::PendingChoice;
+use crate::run::engine::{GameRead, ObjectRead, PendingChoice};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::Target;
+use std::collections::BTreeMap;
 
 /// How an integer answer maps onto the pending decision.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -180,53 +181,260 @@ impl Driver<'_> {
     }
 }
 
+/// Pre-resolution snapshot used to accept a fixture's explicit `choose` for an
+/// auto-resolved forced discard (CR 101.3, 701.9b) or singleton Army amass
+/// (CR 701.47a) without accepting unrelated choices at priority.
+#[derive(Default)]
+pub(super) struct AutoChoiceSnap {
+    log_tail: u64,
+    resolutions: u32,
+    plus_one: BTreeMap<String, u32>,
+    consumed_batches: Vec<(u16, usize)>,
+    explicit_slots: Vec<usize>,
+    empty_consumed: u8,
+    apnap_consumed: u8,
+}
+
+fn plus_one_count(o: &ObjectRead) -> u32 {
+    o.counters
+        .iter()
+        .find(|(k, _)| k == "+1/+1")
+        .map_or(0, |(_, v)| *v)
+}
+
+fn is_army_creature(o: &ObjectRead, by: usize) -> bool {
+    o.controller == by as u8
+        && o.types & (1 << 3) != 0
+        && (o.all_creature_types || o.subtypes.iter().any(|s| s == "Army"))
+}
+
 impl Driver<'_> {
-    /// Whether the fixture names, at a point where no choice is pending, only
-    /// cards already in `by`'s graveyard: a player who must discard at least
-    /// the cards held has no choice, so all were discarded at once (CR 701.9b,
-    /// 101.3) and the fixture's explicit pick is a no-op.
-    pub(super) fn already_discarded(
+    /// Captures the event-log position and battlefield `+1/+1` counter counts
+    /// before an action that may auto-resolve a forced discard or singleton Army.
+    pub(super) fn snapshot_auto_choice(&mut self) -> Result<(), Refusal> {
+        let read = self.read()?;
+        let (log_tail, resolutions) = self.eng.auto_choice_log().unwrap_or((0, 0));
+        let mut plus_one = BTreeMap::new();
+        if let Some(bf) = read
+            .zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Battlefield)
+        {
+            for o in &bf.2 {
+                let c = plus_one_count(o);
+                for h in &o.handles {
+                    plus_one.insert(h.clone(), c);
+                }
+            }
+        }
+        self.auto_choice = AutoChoiceSnap {
+            log_tail,
+            resolutions,
+            plus_one,
+            consumed_batches: Vec::new(),
+            explicit_slots: Vec::new(),
+            empty_consumed: 0,
+            apnap_consumed: 0,
+        };
+        Ok(())
+    }
+
+    /// Accepts a fixture's `choose` / `choose [...]` when the engine already
+    /// settled the choice without posing one: an auto-picked seat in an open
+    /// APNAP discard round (CR 101.4), a forced or empty-hand discard at
+    /// priority (CR 101.3, 701.9a-b), or a singleton Army that just gained
+    /// `+1/+1` counters from amass (CR 701.47a).
+    pub(super) fn already_auto_chosen(
         &mut self,
         by: usize,
         named: &[Target],
     ) -> Result<bool, Refusal> {
-        if named.is_empty() || self.pending_choice()?.is_some() {
+        if let Some(picked) = self.apnap_hand_picked(by)? {
+            if by < 8 && self.auto_choice.apnap_consumed & (1 << by) != 0 {
+                return Ok(false);
+            }
+            let Some(mut want) = self.target_slots(named) else {
+                return Ok(false);
+            };
+            want.sort_unstable();
+            let mut got = picked;
+            got.sort_unstable();
+            if want == got {
+                if by < 8 {
+                    self.auto_choice.apnap_consumed |= 1 << by;
+                }
+                return Ok(true);
+            }
             return Ok(false);
         }
-        let mut handles = Vec::with_capacity(named.len());
-        for t in named {
-            let Target::Object(alias) = t else {
-                return Ok(false);
-            };
-            let Some(h) = self.handles.get(alias.as_str()) else {
-                return Ok(false);
-            };
-            handles.push(h.clone());
+        if self.pending_choice()?.is_some() {
+            return Ok(false);
         }
         let read = self.read()?;
-        let graveyard = read
-            .zones
-            .iter()
-            .find(|z| z.0 == crate::dsl::Zone::Graveyard && z.1 == Some(by as u8))
-            .map(|z| &z.2);
-        Ok(graveyard.is_some_and(|objs| {
-            handles
+        if !matches!(read.decision, Some((_, "priority"))) {
+            return Ok(false);
+        }
+        if named.is_empty() {
+            let resolutions = self.eng.auto_choice_log().map_or(0, |(_, r)| r);
+            let empty_hand = read
+                .zones
                 .iter()
-                .all(|h| self.discardable.contains(h) && objs.iter().any(|o| o.handles.contains(h)))
-        }))
+                .find(|z| z.0 == crate::dsl::Zone::Hand && z.1 == Some(by as u8))
+                .is_none_or(|z| z.2.is_empty());
+            let fresh = by < 8 && self.auto_choice.empty_consumed & (1 << by) == 0;
+            if resolutions > self.auto_choice.resolutions && empty_hand && fresh {
+                self.auto_choice.empty_consumed |= 1 << by;
+                return Ok(true);
+            }
+            return Ok(false);
+        }
+        let Some(mut want_slots) = self.target_slots(named) else {
+            return Ok(false);
+        };
+        want_slots.sort_unstable();
+        if self.consume_forced_discard(by, &read, &want_slots) {
+            return Ok(true);
+        }
+        if let [Target::Object(alias)] = named
+            && self.consume_singleton_army(by, &read, alias)
+        {
+            return Ok(true);
+        }
+        Ok(false)
     }
 
-    /// Notes every card in a hand or library now, so a later pick names only
-    /// cards that came from there during the action since (the forced
-    /// discards it caused, not a card that reached the graveyard another way).
-    pub(super) fn mark_discardable(&mut self) -> Result<(), Refusal> {
-        let read = self.read()?;
-        self.discardable = read
+    fn apnap_hand_picked(&mut self, by: usize) -> Result<Option<Vec<usize>>, Refusal> {
+        match self.eng.apnap_hand_picked(by as u8) {
+            Some(Ok(v)) => Ok(v),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("reading the game: {m}")))
+            }
+            None => Ok(None),
+        }
+    }
+
+    fn target_slots(&mut self, named: &[Target]) -> Option<Vec<usize>> {
+        let mut out = Vec::with_capacity(named.len());
+        for t in named {
+            let Target::Object(alias) = t else {
+                return None;
+            };
+            let h = self.handles.get(alias.as_str())?.clone();
+            let slot = self.eng.handle_slot(&h)?;
+            if out.contains(&slot) {
+                return None;
+            }
+            out.push(slot);
+        }
+        Some(out)
+    }
+
+    fn consume_forced_discard(&mut self, by: usize, read: &GameRead, want: &[usize]) -> bool {
+        let mut by_batch: Vec<(u16, Vec<usize>)> = Vec::new();
+        for (batch, slot) in self.eng.discarded_since(self.auto_choice.log_tail) {
+            let si = usize::from(slot);
+            if self.auto_choice.explicit_slots.contains(&si)
+                || self.auto_choice.consumed_batches.contains(&(batch, by))
+            {
+                continue;
+            }
+            let owned = read
+                .zones
+                .iter()
+                .flat_map(|z| &z.2)
+                .find(|o| o.slot == si)
+                .is_some_and(|o| o.owner == by as u8);
+            if !owned {
+                continue;
+            }
+            if let Some((_, slots)) = by_batch.iter_mut().find(|(b, _)| *b == batch) {
+                slots.push(si);
+            } else {
+                by_batch.push((batch, vec![si]));
+            }
+        }
+        for (batch, mut slots) in by_batch {
+            slots.sort_unstable();
+            slots.dedup();
+            if slots == want {
+                self.auto_choice.consumed_batches.push((batch, by));
+                return true;
+            }
+        }
+        false
+    }
+
+    fn consume_singleton_army(&mut self, by: usize, read: &GameRead, alias: &str) -> bool {
+        let Some(handle) = self.handles.get(alias).cloned() else {
+            return false;
+        };
+        let Some(bf) = read
             .zones
             .iter()
-            .filter(|z| matches!(z.0, crate::dsl::Zone::Hand | crate::dsl::Zone::Library))
-            .flat_map(|z| z.2.iter().flat_map(|o| o.handles.iter().cloned()))
-            .collect();
+            .find(|z| z.0 == crate::dsl::Zone::Battlefield)
+        else {
+            return false;
+        };
+        let armies: Vec<&ObjectRead> = bf.2.iter().filter(|o| is_army_creature(o, by)).collect();
+        let [only] = armies.as_slice() else {
+            return false;
+        };
+        if !only.handles.iter().any(|h| h == &handle) {
+            return false;
+        }
+        let now = plus_one_count(only);
+        let prev = self.auto_choice.plus_one.get(&handle).copied().unwrap_or(0);
+        if now <= prev {
+            return false;
+        }
+        self.auto_choice.plus_one.insert(handle, now);
+        true
+    }
+
+    /// Resolves every `Target::Object` in `named` to its current engine slot.
+    pub(super) fn object_slots(&mut self, named: &[Target]) -> Vec<usize> {
+        named
+            .iter()
+            .filter_map(|t| match t {
+                Target::Object(alias) => self
+                    .handles
+                    .get(alias.as_str())
+                    .cloned()
+                    .and_then(|h| self.eng.handle_slot(&h)),
+                Target::Player(_) => None,
+            })
+            .collect()
+    }
+
+    /// Records slots answered by a real `Choose` / `ChooseMany` so they are not
+    /// re-accepted as a forced discard if a later action repeats them.
+    pub(super) fn note_explicit_slots(&mut self, slots: &[usize]) {
+        self.auto_choice.explicit_slots.extend_from_slice(slots);
+    }
+
+    /// Applies `PickList::Ordinals` and records any hand slots picked.
+    pub(super) fn apply_choose_ordinals(
+        &mut self,
+        by: usize,
+        ordinals: &[u32],
+    ) -> Result<(), Refusal> {
+        let hand_slots: Vec<usize> = match self.pending_choice()? {
+            Some(p) if p.topic == "hand" => ordinals
+                .iter()
+                .filter_map(|&o| p.choices.get(o.saturating_sub(1) as usize).copied())
+                .filter_map(|c| c.checked_sub(gx_core::legal::operand::OBJECT_BASE))
+                .map(|s| s as usize)
+                .collect(),
+            _ => Vec::new(),
+        };
+        let mut args = Vec::with_capacity(ordinals.len() + 1);
+        args.push(Arg::Word("ordinals".into()));
+        for &o in ordinals {
+            args.push(Arg::Int(i64::from(o)));
+        }
+        self.apply(by, Verb::Choose, args)?;
+        self.auto_choice.explicit_slots.extend(hand_slots);
         Ok(())
     }
 }

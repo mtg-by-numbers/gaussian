@@ -180,7 +180,13 @@ impl Driver<'_> {
         res_to: Option<usize>,
     ) -> Result<(), Refusal> {
         let Some((by, before, paused, planned)) = prep else {
-            return res_to.map_or(Ok(()), |b| self.resolve(b));
+            if let Some(b) = res_to {
+                if self.stack_count()? > b {
+                    self.snapshot_auto_choice()?;
+                }
+                return self.resolve(b);
+            }
+            return Ok(());
         };
         if matches!(self.pay_state()?, PaymentPending::Ask(_)) {
             if paused {

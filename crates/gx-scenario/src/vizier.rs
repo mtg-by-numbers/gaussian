@@ -307,8 +307,8 @@ struct Driver<'a> {
     sticky_mana: Vec<[u32; 6]>,
     /// The seed variant this run draws under (0 is the case's own).
     salt: u64,
-    /// Handles in a hand or library before the last non-choice action.
-    discardable: Vec<String>,
+    /// Pre-resolution snapshot for auto-resolved forced discards and singleton Army amass.
+    auto_choice: choice::AutoChoiceSnap,
 }
 
 impl<'a> Driver<'a> {
@@ -388,7 +388,7 @@ impl<'a> Driver<'a> {
             blockers: Vec::new(),
             sticky_mana,
             salt,
-            discardable: Vec::new(),
+            auto_choice: choice::AutoChoiceSnap::default(),
         })
     }
 
