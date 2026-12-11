@@ -206,7 +206,7 @@ transport carries the same lines and needs no new trust.
 | a message | `v` in every message | 1; a `hello` of another version is refused ([`Host::hello`](../../crates/gx-server/src/host.rs)) |
 | an export | `v` in the `replay` line | 2; `parse_replay` takes 1 or 2 and refuses another ([`wire`](../../crates/gx-server/src/wire.rs)) |
 | an option id | the engine's action code layout ([04](../hld/04-control-stack.md)) | not versioned on the wire: proposal in [18](../hld/18-production-service.md) |
-| the cards | the pinned face release (IR schema 239, [`ogram`](../../crates/gx-front/src/ogram.rs)) | not named in the export: proposal in 18 |
+| the cards | the pinned face release (IR schema 240, [`ogram`](../../crates/gx-front/src/ogram.rs)) | not named in the export: proposal in 18 |
 
 A new member in a message is a compatible change; a client skips members it does
 not know. A changed meaning is a new `v`. An export is only as stable as the
