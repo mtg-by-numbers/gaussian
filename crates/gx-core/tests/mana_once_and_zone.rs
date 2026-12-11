@@ -10,17 +10,19 @@ use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, class, code};
+use gx_prog::delayed;
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Leg, Spell, Timing, leg, mana_bit};
+use gx_prog::spell::{Ability, Leg, On, Spell, Timing, Trigger, leg, mana_bit, seat};
+use gx_state::event::emit::dur;
 use gx_state::event::{Event, EventKind as K, mana as unit};
 use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Filter as PartFilter, Op as PartOp, Part, Program, Static, layer};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -33,6 +35,7 @@ const ROCK: u16 = 4;
 const ART_ROCK: u16 = 5;
 const ANY_AB_ROCK: u16 = 6;
 const FILLER: u16 = 7;
+const DELAY_ROCK: u16 = 8;
 
 const R_PRISM_R: u16 = 100;
 const R_PRISM_U: u16 = 101;
@@ -43,6 +46,9 @@ const R_IDOL: u16 = 103;
 const R_ROCK: u16 = 104;
 const R_ART_MANA: u16 = 105;
 const R_ANY_AB_MANA: u16 = 106;
+const R_DELAY_MANA: u16 = 107;
+const R_DELAY_STACK: u16 = 108;
+const R_DELAY_DRAW: u16 = 109;
 
 const DECK: [u16; 20] = [FILLER; 20];
 const LEG_SHARED: [Leg; 1] = [Leg {
@@ -65,6 +71,7 @@ struct Book {
     add: [Op; 3],
     gain: [Op; 3],
     draw: [Op; 3],
+    delay_mana: [Op; 5],
     w: [[u32; 1]; 5],
 }
 
@@ -75,11 +82,19 @@ impl Book {
             assemble(src, &mut ops).unwrap();
             ops
         };
+        let mut delay_mana = [Op::ZERO; 5];
+        let delay_src = format!(
+            "ADD_MANA ctx.controller, k0\nDELAY #0, #{}, #128\nADD_EFFECT #2, ctx.self, #{}\nRET",
+            delayed::PROGRAM,
+            dur::END_OF_TURN
+        );
+        assemble(&delay_src, &mut delay_mana).unwrap();
         let mw = |c, ty, n| [unit::word(unit::key(c, ty, unit::GENERIC), n)];
         Self {
             add: asm("ADD_MANA ctx.controller, k0\nRET"),
             gain: asm("GAIN_LIFE ctx.controller, #1\nRET"),
             draw: asm("DRAW ctx.controller, #1\nRET"),
+            delay_mana,
             w: [mw(0, 3, 1), mw(0, 1, 1), mw(0, 5, 2), mw(3, 5, 1), mw(1, 5, 1)],
         }
     }
@@ -113,6 +128,8 @@ impl Book {
             R_ROCK => Some(mk([0; 8], true, m, &self.add, &self.w[2], &[], 0)),
             R_ART_MANA => Some(mk([0; 8], true, m, &self.add, &self.w[3], &[], 0)),
             R_ANY_AB_MANA => Some(mk([0; 8], true, m, &self.add, &self.w[4], &[], 0)),
+            R_DELAY_MANA => Some(mk([0; 8], false, m, &self.delay_mana, &self.w[0], &[], 0)),
+            R_DELAY_STACK => Some(mk([0; 8], false, false, &self.gain, &[], &[], 0)),
             _ => None,
         }
     }
@@ -123,7 +140,52 @@ impl Program for Book {
         Face { types: ARTIFACT, ..Face::default() }
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] { &[] }
-    fn part(&self, _: u16, _: u8) -> Option<Part> { None }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        if routine != R_DELAY_MANA {
+            return None;
+        }
+        match i {
+            0 => Some(Part {
+                layer: 0,
+                op: PartOp::GrantTrigger,
+                arg: u64::from(R_DELAY_DRAW),
+                ext: 0,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: PartFilter::default(),
+            }),
+            2 => Some(Part {
+                layer: layer::L6,
+                op: PartOp::AddKeywords,
+                arg: 1,
+                ext: 0,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: PartFilter::default(),
+            }),
+            _ => None,
+        }
+    }
+    fn has_triggers(&self) -> bool { true }
+    fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
+        (routine == R_DELAY_DRAW).then_some(Trigger {
+            on: On::Step(step::id::UPKEEP),
+            seat: seat::ANY,
+            this: 0,
+            filter: Filter::ANY,
+            effect: Spell {
+                ops: &self.draw,
+                consts: &[],
+                regs: 1,
+                routine,
+                ..Spell::EMPTY
+            },
+        })
+    }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         let r = match (card, i) {
             (PRISM, 0) => R_PRISM_R,
@@ -134,6 +196,8 @@ impl Program for Book {
             (ROCK, 0) => R_ROCK,
             (ART_ROCK, 0) => R_ART_MANA,
             (ANY_AB_ROCK, 0) => R_ANY_AB_MANA,
+            (DELAY_ROCK, 0) => R_DELAY_MANA,
+            (DELAY_ROCK, 1) => R_DELAY_STACK,
             _ => return None,
         };
         self.by_routine(r)
@@ -302,4 +366,43 @@ fn artifact_ability_mana_rejects_cycling_artifact_card_in_hand() {
     let dec2 = w2.step();
     let dec2 = w2.pass_to_main1(dec2, false);
     assert!(w2.has_code(&dec2, code(class::ACTIVATE, activate::operand(cycler2.slot, 0))));
+}
+
+/// CR 605.3b, 603.7, 611.2: a non-stack mana ability carries its routine id
+/// explicitly into `Exec`, so both `DELAY` (`delayed::PROGRAM`) and
+/// `ADD_EFFECT` resolve its parts even when another ability of the same source
+/// is already on the stack.
+#[test]
+fn nonstack_mana_ability_resolves_delay_and_add_effect_over_same_source_stack_obj() {
+    let mut w = World::new(4);
+    let rock = w.put(0, zone::battlefield(4), DELAY_ROCK);
+    let dec = w.step();
+    let dec = w.pass_to_main1(dec, false);
+    let guard = gx_alloc::check::arm();
+
+    // Put a non-mana ability of the same source on the stack first.
+    let dec = w.apply_code(&dec, code(class::ACTIVATE, activate::operand(rock.slot, 1)));
+    assert_eq!(w.g.zones[zone::stack(4) as usize].len, 1);
+
+    // Activate the non-stack mana ability while the other ability is still on the stack.
+    let _dec = w.apply_code(&dec, code(class::MANA, activate::operand(rock.slot, 0)));
+    assert_eq!(w.g.zones[zone::stack(4) as usize].len, 1);
+    assert!(
+        w.g.delayed.iter().enumerate().any(|(i, rec)| {
+            w.g.delayed_free[i / 32] & (1 << (i % 32)) == 0
+                && rec.routine == R_DELAY_DRAW
+                && rec.source == rock.to_u32()
+        }),
+        "delayed trigger scheduled from mana ability routine part 0"
+    );
+    assert!(
+        w.g.ce.iter().enumerate().any(|(i, rec)| {
+            w.g.ce_free[i / 32] & (1 << (i % 32)) == 0
+                && rec.routine == R_DELAY_MANA
+                && rec.part == 2
+                && rec.scope == rock.to_u32()
+        }),
+        "continuous effect stamped with mana ability routine id"
+    );
+    drop(guard);
 }

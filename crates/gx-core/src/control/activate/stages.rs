@@ -132,6 +132,10 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     ex.pc = pc;
     ex.iter = iter;
     ex.source_snow = Some(source_snow);
+    // CR 605.3b: a mana ability never uses the stack (`stack_obj == 0`), so
+    // carry its routine id explicitly for `DELAY`, `REFLEX`, `ADD_EFFECT` and
+    // `SHIELD` (CR 603.7, 611.2).
+    ex.explicit_routine = Some(ab.effect.routine);
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, 256);
     let (pc, iter) = (ex.pc, ex.iter);
     match r {

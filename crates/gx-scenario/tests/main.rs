@@ -47,6 +47,7 @@ files! {
     m1_t8_mutants = "m1_t8_mutants.rs",
     m1_z11_mutants = "m1_z11_mutants.rs",
     m1_z8_mutants = "m1_z8_mutants.rs",
+    mana_routine_mutant = "mana_routine_mutant.rs",
     modes_mutants = "modes_mutants.rs",
     mutant_moves_dirty = "mutant_moves_dirty.rs",
     optional_discard_pick = "optional_discard_pick.rs",
