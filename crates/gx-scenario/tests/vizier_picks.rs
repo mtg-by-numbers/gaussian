@@ -143,3 +143,15 @@ fn an_aura_set_up_unattached_is_corpus_skew_once_it_dies() {
     assert_eq!(code, Code::Unsupported, "{out}");
     assert!(out.contains("corpus:unattached-aura"), "{out}");
 }
+
+#[test]
+fn an_empty_decline_at_priority_with_no_choice_open_is_a_no_op() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!("card oracle \"{BEAR}\" as $c {{ owner = A; zone = A.hand; }}");
+    let (code, out) = run(&state, "A choose for $c choice 0 = [];\nA pass priority;");
+    assert_eq!(code, Code::Legal, "{out}");
+    let (code, out) = run(&state, "A choose for $c choice 0 = [$c];");
+    assert_eq!(code, Code::Illegal, "{out}");
+}

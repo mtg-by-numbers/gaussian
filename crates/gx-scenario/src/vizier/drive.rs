@@ -234,6 +234,11 @@ impl Driver<'_> {
                 if targets.is_empty() && self.yes_no_pending()? {
                     return self.apply(by, Verb::Choose, vec![Arg::Word("no".into())]);
                 }
+                // An optional choice the engine skipped (nothing payable, nothing
+                // to pick; CR 608.2d) leaves an empty decline nothing to answer.
+                if targets.is_empty() && self.pending_choice()?.is_none() && self.at_priority()? {
+                    return Ok(());
+                }
                 if let [Target::Object(alias)] = targets.as_slice() {
                     let v = self.handle(alias)?;
                     if let Arg::Handle(h) = &v

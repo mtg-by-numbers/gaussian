@@ -60,7 +60,7 @@ fn option_answer(p: &PendingChoice, word: &str) -> Option<i64> {
 }
 
 impl Driver<'_> {
-    fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
+    pub(super) fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
         match self.eng.pending_choice() {
             Some(Ok(p)) => Ok(Some(p)),
             Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
@@ -542,5 +542,11 @@ impl Driver<'_> {
             );
         }
         e
+    }
+}
+
+impl Driver<'_> {
+    pub(super) fn at_priority(&mut self) -> Result<bool, Refusal> {
+        Ok(matches!(self.read()?.decision, Some((_, "priority"))))
     }
 }
