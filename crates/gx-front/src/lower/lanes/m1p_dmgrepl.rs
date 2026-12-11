@@ -34,10 +34,10 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::replace::{prevents_all, prevents_up_to};
+use crate::lower::replace::{add_constant, prevents_all, prevents_up_to};
 use crate::lower::{args, filter, kind};
 use gx_ir::ability::{Ability, DamageClass, Repl};
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -170,6 +170,9 @@ fn single(d: &Value, change: &Value) -> Option<Repl> {
     if prevents_all(change) {
         return prevent_all(d, recipients);
     }
+    if let Some(amount) = change.get("SetAmount").and_then(add_constant) {
+        return damage_plus(d, recipients, amount);
+    }
     let sources = sources(d)?;
     if let Some(n) = factor(change) {
         if field(d, "kind").str() != Some("Any") {
@@ -187,6 +190,51 @@ fn single(d: &Value, change: &Value) -> Option<Repl> {
         });
     }
     None
+}
+
+/// "If a red instant or sorcery spell you control (or a red planeswalker you
+/// control) would deal damage to a permanent or player, it deals that much
+/// damage plus `amount` instead" (CR 614.1a, 616.1): only the shapes the
+/// compile builds lower.
+fn damage_plus(d: &Value, recipients: &Value, amount: u8) -> Option<Repl> {
+    if field(d, "kind").str() != Some("Any") {
+        return None;
+    }
+    let r = recipients.get("ObjectsAndPlayers")?;
+    if !keys(r, &["objects", "players"]) {
+        return None;
+    }
+    let objects = filter::filter(field(r, "objects")).ok()?;
+    let players = filter::player_set(field(r, "players")).ok()?;
+    if objects != Filter::Any || players != PlayerSet::All {
+        return None;
+    }
+    let sources = filter::filter(field(d, "sources")).ok()?;
+    let red_spell_you = Filter::AllOf(vec![
+        Filter::Colour(Colour::R),
+        Filter::AnyOf(vec![
+            Filter::Type(CardType::Instant),
+            Filter::Type(CardType::Sorcery),
+        ]),
+        Filter::Controller(Relation::You),
+    ]);
+    let red_pw_you = Filter::AllOf(vec![
+        Filter::Type(CardType::Planeswalker),
+        Filter::Colour(Colour::R),
+        Filter::Controller(Relation::You),
+    ]);
+    let ok = match field(d, "source_kind").str()? {
+        "Spell" => sources == red_spell_you,
+        "Permanent" => sources == red_pw_you,
+        _ => false,
+    };
+    ok.then_some(Repl::DamagePlus {
+        sources,
+        objects,
+        players,
+        kind: DamageClass::Any,
+        amount,
+    })
 }
 
 /// "Prevent all [combat|noncombat] damage ..." shapes the compile builds

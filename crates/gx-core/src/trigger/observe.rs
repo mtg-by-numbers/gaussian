@@ -215,32 +215,34 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             }
             match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
                 EntryMatch::Leader(ctl) => {
-                    // CR 603.2, 510.2: a per-recipient damage row's later
-                    // occurrence to the same recipient joins its leader, and a
-                    // damage row's "that creature" is the object its entry tests
-                    // (CR 603.2, 120.3).
-                    let (cont, subject) = if ev.kind == K::DamageDealt as u8 {
-                        (
-                            dmgtrig::continues(prog, (&e, i as u16), rows, ev, out),
-                            if e.flags & flags::GROUP != 0 {
-                                dmgtrig::subject(prog, &e, ev)
-                            } else {
-                                at.subject
-                            },
-                        )
+                    // CR 603.2, 603.2c, 510.2: a per-recipient or per-source
+                    // damage row folds later occurrences of the same group into
+                    // its leader (CR 120.3), and a damage row's "that creature"
+                    // is the object its entry tests (CR 603.2, 120.3).
+                    if ev.kind == K::DamageDealt as u8
+                        && dmgtrig::join(prog, (&e, i as u16), rows, ev, out)
+                    {
+                        continue;
+                    }
+                    let subject = if ev.kind == K::DamageDealt as u8 {
+                        if e.flags & flags::GROUP != 0 {
+                            dmgtrig::subject(prog, &e, ev)
+                        } else {
+                            at.subject
+                        }
                     } else if e.flags & flags::GROUP != 0
                         && ev.cause == gx_state::event::emit::act_kind::BLOCKERS_DECLARED
                         && gx_state::mutant::on("blocked-group-unnamed")
                     {
                         // Engine point (CR 509.3c, 603.2): the declaration of blockers
                         // names no attacker for its group.
-                        (false, 0)
+                        0
                     } else if ev.kind == K::StepBegin as u8 && e.flags & flags::GROUP != 0 {
                         // CR 303.4, 603.2: a step row about the controller of the
                         // enchanted object reads that object as "that creature".
-                        (false, subject::step_host(g, &e))
+                        subject::step_host(g, &e)
                     } else {
-                        (false, at.subject)
+                        at.subject
                     };
                     let mut amount = if back { carry::amount(g, &e, &at) } else { 0 };
                     // CR 120.10: an excess-damage row hears the batch's excess only.
@@ -255,7 +257,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         entry: i as u16,
                         row: ri as u16,
                         from,
-                        ctl: if cont { ctl | group::BATCH_CONT } else { ctl },
+                        ctl,
                         subject,
                         amount,
                     };

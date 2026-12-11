@@ -29,6 +29,12 @@ pub const ONCE_EACH_TURN: u8 = 0x08;
 /// for every source that passes its test (CR 603.2, 510.2, 120.3), not
 /// once per source and recipient; its event amount is the sum.
 pub const PER_RECIPIENT: u8 = 0x20;
+/// A damage row (`On::Damage`) triggers once per source of a batch, for
+/// every recipient that passes its test (CR 603.2, 603.2c, 510.2, 120.3),
+/// not once per source and recipient; its event amount is the sum. It shares
+/// a bit with [`CYCLE`] (only on `On::Discard`) and a counters-put row's mark
+/// (only on `On::Enter`): every test of this bit also checks `On::Damage`.
+pub const PER_SOURCE: u8 = 0x10;
 /// A "tapped for mana" row (CR 106.12a) carried on `On::Tapped`: the
 /// trigger hears a mana ability with `{T}` in its cost being activated
 /// (605.1b) and resolves at once, with no stack (605.4a), so
@@ -45,8 +51,9 @@ pub const FOR_MANA: u8 = PER_RECIPIENT;
 /// A discard row (`On::Discard`) that hears only a card discarded to pay
 /// a cycling cost, "when you cycle this card" (CR 702.29c). Without it
 /// the row is "cycles or discards", which a cycled card triggers once
-/// (CR 702.29d). It shares a bit with a counters-put row's mark, which no
-/// discard row is.
+/// (CR 702.29d). It shares a bit with [`PER_SOURCE`] (only on `On::Damage`)
+/// and a counters-put row's mark (only on `On::Enter`), neither of which is
+/// a discard row.
 pub const CYCLE: u8 = 0x10;
 /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
 pub const BATCH: u8 = 0x40;

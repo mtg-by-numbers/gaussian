@@ -177,6 +177,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::GainLifePlus(_)
                 | Repl::GainLifeTimes(_)
                 | Repl::DamageMultiply { .. }
+                | Repl::DamagePlus { .. }
                 | Repl::PreventDamage { .. }
                 | Repl::PreventDamageAmount { .. }
                 | Repl::EntersTapped(_)

@@ -107,6 +107,7 @@ files! {
     discard_this_way = "discard_this_way.rs",
     divided_share = "divided_share.rs",
     dmgtrig_per_recipient = "dmgtrig_per_recipient.rs",
+    dmgtrig_per_source = "dmgtrig_per_source.rs",
     double_per_object = "double_per_object.rs",
     drawn_follow_up = "drawn_follow_up.rs",
     dynamic_pump = "dynamic_pump.rs",

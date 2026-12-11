@@ -1,0 +1,51 @@
+# Real instant that destroys target creature that dealt damage this turn
+# (Oracle id 6c29add6-8524-4a33-9f2e-f792032dd6cd; CR 120.2a, 115.1): before
+# any damage is dealt the spell has no legal target; after one creature deals
+# damage to another, only the source creature is offered as a legal target
+# (not the damaged recipient), and it is destroyed while the other stays.
+scenario a-real-spell-targets-only-a-creature-that-dealt-damage-this-turn
+cites 120.3
+source cr-rule 120.3
+seats 2
+format duel
+tag damage target filter oracle
+def "Strike Judgement" oracle 6c29add6-8524-4a33-9f2e-f792032dd6cd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Bear" as @dealer
+card p2 battlefield "Moss Bear" as @victim
+card p1 hand "Strike Judgement" as @strike
+mana p1 {2}{W}
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @strike
+
+[actions]
+p1 op DEAL_DAMAGE @dealer @victim 1
+
+[expect]
+damage @victim 1
+castable @strike
+
+[actions]
+p1 cast @strike
+
+[expect]
+decision p1 choose
+offered target @dealer
+not-offered target @victim
+
+[actions]
+p1 choose target @dealer
+p1 pass
+p2 pass
+
+[expect]
+zone @dealer graveyard
+zone @victim battlefield
+zone @strike graveyard

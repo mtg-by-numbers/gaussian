@@ -1,0 +1,45 @@
+# Real creature with an end-step intervening-if trigger testing that it did not
+# enter the battlefield this turn (Oracle id
+# 3e61d7c4-263f-4077-bdbc-d79020f2a479; CR 603.4, 403.4, 514.2):
+# on the turn it is cast, the trigger does not fire at the end step and it stays
+# on the battlefield; on its controller's next turn after TurnBegin clears the
+# entered-this-turn flag, the end-step trigger fires and returns it to hand.
+scenario a-real-end-step-trigger-returns-only-if-it-did-not-enter-this-turn
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag zone trigger filter oracle
+def "Restless Stag" oracle 3e61d7c4-263f-4077-bdbc-d79020f2a479
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Restless Stag" as @stag
+mana p1 {G}
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @stag
+p1 pass
+p2 pass
+p1 pass-to p1 end
+
+[expect]
+zone @stag battlefield
+events TriggerPut 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @stag hand

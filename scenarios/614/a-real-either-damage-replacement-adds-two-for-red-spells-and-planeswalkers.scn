@@ -1,0 +1,51 @@
+# Two seats. A real permanent (Oracle id 5cbb70e7-a52c-4b35-bc31-d9a0a7df893c):
+# if a red instant or sorcery spell you control or a red planeswalker you
+# control would deal damage to a permanent or player, it deals that much damage
+# plus 2 instead (CR 614.1a, 614.6). Its `ReplacementEvent::Either` lowers as
+# two `Repl::DamagePlus` registrations sharing one body: your red planeswalker's
+# +1 deals 4 (2 + 2) damage and your red instant deals 5 (3 + 2) damage, while
+# an opponent's red instant deals 3 and your creature's combat damage deals 2.
+scenario a-real-either-damage-replacement-adds-two-for-red-spells-and-planeswalkers
+cites 614.1a 614.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace damage oracle
+def "Ember Bracer" oracle 5cbb70e7-a52c-4b35-bc31-d9a0a7df893c
+def "Flame Walker" oracle 1cdba3c1-19e1-43c3-a0d8-5fb2b88060d8
+def "Spark Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ember Bracer" as @bracer
+card p1 battlefield "Flame Walker" as @walker counter loyalty 5
+card p1 battlefield "Moss Bear" as @bear
+card p1 hand "Spark Bolt" as @own_bolt
+card p2 hand "Spark Bolt" as @foe_bolt
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+mana p2 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 0 target p2
+p1 pass
+p2 pass
+p1 cast @own_bolt target p2
+p1 pass
+p2 pass
+p1 pass
+p2 cast @foe_bolt target p1
+p2 pass
+p1 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 9
+life p1 17
+counter @walker loyalty 6
