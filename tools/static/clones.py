@@ -6,10 +6,12 @@
 Tokenizes Rust source (strips comments and whitespace, normalizes identifiers
 and literals, skips `use ...;` imports and `#[cfg(test)]` modules), hashes
 50-token rolling windows of added non-test Rust code, and matches them against
-existing `crates/**/*.rs` at the base commit. Exits 1 on any new clone of 50+
+existing `crates/**/*.rs` at the base commit. Skips `const`/`static` items, windows under 40% structural
+tokens (literal tables) and paths in tools/static/clones-ignore.txt. Exits 1 on any new clone of 50+
 tokens, printing the added file:line and the original file:line to extend.
 """
 import argparse
+import fnmatch
 import os
 import subprocess
 import sys
@@ -19,6 +21,10 @@ import diffbudget  # noqa: E402
 
 ROOT = diffbudget.ROOT
 DEFAULT_MIN_TOKENS = 50
+MIN_STRUCTURAL = 0.4  # a window needs this share of tokens that are not literals or commas
+IGNORE_FILE = "tools/static/clones-ignore.txt"
+SKIP = 0  # token id of a masked token (const/static initializer); no window containing one counts
+_IGNORE = []
 HASH_BASE, HASH_MOD = 131, (1 << 61) - 1
 KEYWORDS = frozenset(
     "as async await break const continue crate dyn else enum extern false fn for if impl in "
@@ -63,6 +69,52 @@ def _drop_vis_prefix(toks, lines):
             del lines[idx:]
 
 
+def _mask_consts(toks):
+    """Replace `const`/`static` item tokens, up to the closing `;`, with SKIP (data tables)."""
+    ids = {k: _tid(k) for k in ("const", "static", "fn", "unsafe", "async", "extern", "<", ",", "*", ";", "(", "[", "{", ")", "]", "}")}
+    opens, closes = {ids["("], ids["["], ids["{"]}, {ids[")"], ids["]"], ids["}"]}
+    i, n = 0, len(toks)
+    while i < n:
+        t = toks[i]
+        prev = toks[i - 1] if i else 0
+        nxt = toks[i + 1] if i + 1 < n else 0
+        item = t in (ids["const"], ids["static"]) and prev not in (ids["<"], ids[","], ids["*"])
+        if not item or nxt in (ids["fn"], ids["unsafe"], ids["async"], ids["extern"]):
+            i += 1
+            continue
+        depth = 0
+        while i < n:
+            u = toks[i]
+            depth += 1 if u in opens else (-1 if u in closes else 0)
+            toks[i] = SKIP
+            i += 1
+            if u == ids[";"] and depth <= 0:
+                break
+    return toks
+
+
+def ignored(path):
+    return any(fnmatch.fnmatch(path, g) for g in _IGNORE)
+
+
+def load_ignore(root):
+    """Path globs from tools/static/clones-ignore.txt (one per line, `#` comments)."""
+    try:
+        with open(os.path.join(root, IGNORE_FILE), encoding="utf-8") as f:
+            lines = [ln.split("#", 1)[0].strip() for ln in f]
+    except OSError:
+        lines = []
+    _IGNORE[:] = [ln for ln in lines if ln]
+
+
+def structural_ok(win):
+    """True when the window has no masked token and enough keywords, operators and braces."""
+    if SKIP in win:
+        return False
+    skip = {_tid("LIT"), _tid(",")}
+    return sum(1 for t in win if t not in skip) >= MIN_STRUCTURAL * len(win)
+
+
 def tokenize_prod(src):
     """Return (tok_ids, line_nos) for non-test, non-import Rust code."""
     skip_lines = diffbudget.cfg_test_lines(src)
@@ -88,11 +140,13 @@ def tokenize_prod(src):
             continue
         toks.append(_tid(_normalize(s)))
         lines.append(ln)
-    return toks, lines
+    return _mask_consts(toks), lines
 
 
 def _is_prod_rs(path):
-    return path.startswith("crates/") and path.endswith(".rs") and not diffbudget.is_test_path(path)
+    return (
+        path.startswith("crates/") and path.endswith(".rs") and not diffbudget.is_test_path(path) and not ignored(path)
+    )
 
 
 def _window_hashes(toks, w):
@@ -123,6 +177,8 @@ def _added_runs(root, head, added_by_file, w):
                 rid = len(runs)
                 runs.append((path, list(run_t), list(run_l)))
                 for off, h in _window_hashes(run_t, w):
+                    if not structural_ok(run_t[off : off + w]):
+                        continue
                     need.setdefault(h, []).append((rid, off, tuple(run_t[off : off + w])))
 
         for t, ln in zip(*tokenize_prod(src)):
@@ -158,6 +214,7 @@ def _base_rs_blobs(root, base_sha):
 
 def find_clones(root, base, head="HEAD", min_tokens=DEFAULT_MIN_TOKENS):
     """Return (findings, run_count, base_files_scanned, note)."""
+    load_ignore(root)
     base_sha, note = diffbudget.resolve_base(base, head, root)
     added, _, deleted = diffbudget.diff_changes(root, base_sha, head, pathspec=["crates"])
     runs, need = _added_runs(root, head, added, min_tokens)

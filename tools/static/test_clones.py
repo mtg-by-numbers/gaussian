@@ -105,6 +105,30 @@ class ClonesTest(unittest.TestCase):
         rc, out = self.run_cli(base=base2)
         self.assertEqual(rc, 0, out)
 
+    def test_skips_const_tables_and_literal_heavy_windows(self):
+        rows = "".join(f'    ("n{i}", {i}, {i + 1}, {i + 2}),\n' for i in range(20))
+        table = f"pub const T: &[(&str, u8, i8, i8)] = &[\n{rows}];\n"
+        self.write("crates/a/src/t.rs", table)
+        base2 = self.commit("table")
+        self.write("crates/b/src/t2.rs", table.replace("T:", "U:"))
+        self.write("crates/b/src/t3.rs", "pub fn f() -> [(u8, u8); 30] {\n    [" + "(1, 2), " * 30 + "]\n}\n")
+        self.commit("copy table")
+        rc, out = self.run_cli(base=base2)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(clones.structural_ok(tuple([1] * 3) + (clones._tid("LIT"),) * 7), False)
+
+    def test_ignore_list_exempts_matching_paths(self):
+        self.write("tools/static/clones-ignore.txt", "# why\ncrates/b/src/reg/**\n")
+        base2 = self.commit("ignore")
+        self.write("crates/b/src/reg/dup.rs", RENAMED_FN)
+        self.commit("copy in ignored dir")
+        rc, out = self.run_cli(base=base2)
+        self.assertEqual(rc, 0, out)
+        self.write("crates/b/src/other.rs", RENAMED_FN)
+        self.commit("copy elsewhere")
+        rc, out = self.run_cli(base=base2)
+        self.assertEqual(rc, 1, out)
+
 
 if __name__ == "__main__":
     unittest.main()
