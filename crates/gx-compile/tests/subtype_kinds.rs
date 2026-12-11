@@ -41,6 +41,69 @@ fn names_sit_on_their_lists() {
     assert_eq!(kind_of("Nonesuch"), 0);
 }
 
+#[test]
+fn front_subtype_aliases_match_cr_lists() {
+    use gx_front::lower::filter::{SUBTYPE_ALIASES, subtype};
+    use std::collections::BTreeSet;
+
+    let mut variants = BTreeSet::new();
+    let mut displays = BTreeSet::new();
+    for &(variant, display) in SUBTYPE_ALIASES {
+        assert!(
+            variants.insert(variant),
+            "duplicate schema variant {variant}"
+        );
+        assert!(displays.insert(display), "duplicate display name {display}");
+        assert!(
+            variant.chars().all(|c| c.is_ascii_alphanumeric()),
+            "schema variant {variant} must be PascalCase alphanumeric"
+        );
+        assert_eq!(subtype(variant), display);
+        assert_eq!(subtype(display), display, "idempotent on {display}");
+        assert_ne!(
+            kind_of(display),
+            0,
+            "{display} must exist in gx_prog::subtype_kinds"
+        );
+        assert_eq!(
+            kind_of(variant),
+            0,
+            "raw variant {variant} should not already be a CR display name"
+        );
+        let stripped: String = display
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect();
+        assert!(
+            stripped.eq_ignore_ascii_case(variant),
+            "{variant} does not match stripped {display}"
+        );
+    }
+
+    for kind in [
+        "artifact",
+        "enchantment",
+        "land",
+        "planeswalker",
+        "spell",
+        "creature",
+        "plane",
+        "dungeon",
+        "battle",
+    ] {
+        for name in names(kind) {
+            if name.chars().all(|c| c.is_ascii_alphabetic()) {
+                assert_eq!(subtype(name), name);
+            } else {
+                assert!(
+                    displays.contains(name),
+                    "CR {kind} subtype {name:?} missing from gx_front::lower::filter::SUBTYPE_ALIASES"
+                );
+            }
+        }
+    }
+}
+
 /// The names a rule lists, apostrophes straight.
 fn listed(rule: &str) -> Vec<String> {
     let mut l = rule.replace('\u{2019}', "'");

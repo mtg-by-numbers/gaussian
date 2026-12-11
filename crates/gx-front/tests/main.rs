@@ -197,6 +197,7 @@ files! {
     static_replacements = "static_replacements.rs",
     static_shapes = "static_shapes.rs",
     statics_kinds = "statics_kinds.rs",
+    subtype_names = "subtype_names.rs",
     sweep_m1l_21 = "sweep_m1l_21.rs",
     sweep_m1l_22 = "sweep_m1l_22.rs",
     sweep_m1t15 = "sweep_m1t15.rs",

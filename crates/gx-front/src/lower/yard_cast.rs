@@ -81,7 +81,7 @@ fn subtype(c: &Value) -> Option<String> {
     }
     let f = v.filter;
     match (kind(f), args(f).str()) {
-        (Some("Subtype"), Some(name)) => Some(name.to_owned()),
+        (Some("Subtype"), Some(name)) => Some(super::filter::subtype(name).to_owned()),
         _ => None,
     }
 }

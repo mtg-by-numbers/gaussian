@@ -132,7 +132,8 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: cda::Sized) -> Result<
             .push(filter::supertype(s.str().unwrap_or("?"))?);
     }
     for s in ch.get("subtypes").and_then(Value::arr).unwrap_or(&[]) {
-        card.subtypes.push(s.str().unwrap_or("?").to_owned());
+        card.subtypes
+            .push(filter::subtype(s.str().unwrap_or("?")).to_owned());
     }
     // CR 204.2: a colour indicator lowers in `lower_face_in`; refuse a bad one here.
     faces::indicator_bits(c)?;

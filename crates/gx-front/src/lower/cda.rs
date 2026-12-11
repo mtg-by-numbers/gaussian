@@ -25,7 +25,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{card_type, colour, number};
+use super::filter::{card_type, colour, number, subtype};
 use super::{Refusal, args, kind, shape, statics};
 use crate::json::Value;
 use crate::ogram::FaceRec;
@@ -54,7 +54,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/7";
+pub const VERSION: &str = "cda/8";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -96,7 +96,7 @@ fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
     match list.and_then(strings) {
         Some(names) => Ok(CdaChange::CreatureTypes {
             mode,
-            set: Types::Listed(names.into_iter().map(str::to_owned).collect()),
+            set: Types::Listed(names.into_iter().map(|n| subtype(n).to_owned()).collect()),
         }),
         None => Err(shape("creature types")),
     }
