@@ -225,6 +225,9 @@ impl Driver<'_> {
     fn choose_many(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
         match picks {
             PickList::Targets(targets) => {
+                if self.answer_state_based(by, targets.len())? {
+                    return Ok(());
+                }
                 if targets.is_empty() && self.yes_no_pending()? {
                     return self.apply(by, Verb::Choose, vec![Arg::Word("no".into())]);
                 }
