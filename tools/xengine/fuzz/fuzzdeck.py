@@ -2,12 +2,12 @@
 """Deterministic, colour-aware fuzzed deck generator core.
 
     python3 -I tools/xengine/fuzz/fuzzdeck.py corpus --facts FACTS.tsv --out DIR \\
-        [--pool POOL_OR_IDS] [--pairs N] [--seed S] [--profile mixed|aggro|midrange|control|ramp] \\
+        [--pool POOL_OR_IDS] [--pairs N] [--seed S] [--profile mixed|aggro|midrange|control|ramp|chaos] \\
         [--deck-size 60|40] [--partner NAME] [--games-per-pair G]
     python3 -I tools/xengine/fuzz/fuzzdeck.py self-check [--no-subprocess] [--dump-digests]
 
-Design: tools/xengine/README.md ("Fuzzed corpora"), epic #3685 / F3 #3690.
-Uses tools/xengine/fuzz/{seed,pool}.py; no stdlib random and no floats decide a choice.
+Design: tools/xengine/README.md ("Fuzzed corpora"), epic #3685 / F3 #3690 / F4 #3691.
+Uses tools/xengine/fuzz/{seed,pool,manabase}.py; no stdlib random and no floats decide a choice.
 """
 import argparse, hashlib, json, math, os, subprocess, sys
 from fractions import Fraction
@@ -17,10 +17,11 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import manabase  # noqa: E402
 import pool  # noqa: E402
 import seed  # noqa: E402
 
-FUZZ_VERSION, CORPUS_SCHEMA = 1, "fuzz/corpus/1"
+FUZZ_VERSION, CORPUS_SCHEMA = 2, "fuzz/corpus/1"
 DEFAULT_DECK_SIZE, ALLOWED_DECK_SIZES = 60, (40, 60)
 BUCKETS, COLOURS, WUBRG_MASK = (1, 2, 3, 4, 5), ("W", "U", "B", "R", "G"), 0x1F
 POLICIES = ("canon-fixed", "canon-random", "canon-heuristic")
@@ -41,7 +42,7 @@ ARCHETYPES = {
     "control": {"mix": 20, "lands_60": 26, "land_bias": 2, "creatures_60": 8, "curve_60": (5, 9, 8, 6, 6), "k_weights": (1, 6, 4)},
     "ramp": {"mix": 20, "lands_60": 25, "land_bias": 1, "creatures_60": 14, "curve_60": (5, 8, 8, 6, 8), "k_weights": (2, 5, 4)},
 }
-ARCHETYPE_NAMES, PROFILES = tuple(ARCHETYPES), ("mixed",) + tuple(ARCHETYPES)
+ARCHETYPE_NAMES, PROFILES = tuple(ARCHETYPES), ("mixed",) + tuple(ARCHETYPES) + ("chaos",)
 COLOUR_MASKS = tuple(m for m in range(1, 32) if 1 <= m.bit_count() <= 3)
 _COPY_WEIGHTS = {1: (1, 3, 4, 4), 2: (1, 3, 4, 4), 3: (1, 3, 4, 3), 4: (2, 4, 3, 2), 5: (3, 4, 2, 1)}
 _LEGEND_COPY_WEIGHTS = (3, 2)
@@ -254,11 +255,11 @@ def _choose_copies(copy_seed, step, c, rem):
     return weighted_pick(seed.stream(copy_seed, seed.tag_u64("copy"), step), range(1, hi + 1), w)
 
 
-def fill_spells(dseed, archetype, colours, cards, curve_targets, creature_floor, card_uses=None):
-    """Fill spell slots by curve bucket with freshness, archetype weights, legend cap and creature floor."""
-    uses = card_uses or {}
-    spell_seed, copy_seed = seed.child(dseed, seed.tag_u64("spells")), seed.child(dseed, seed.tag_u64("copies"))
-    elig = [cards[o] for o in sorted(cards) if not is_land(cards[o]) and (cards[o]["identity"] & ~colours) == 0]
+def fill_spells(dseed, archetype, colours, cards, curve_targets, creature_floor, card_uses=None, splash=None, splash_limit=None):
+    """Fill spell slots by curve bucket with freshness, archetype weights, legend cap, splash rules and creature floor."""
+    uses, spell_seed, copy_seed = card_uses or {}, seed.child(dseed, seed.tag_u64("spells")), seed.child(dseed, seed.tag_u64("copies"))
+    elig = [cards[o] for o in sorted(cards) if not is_land(cards[o]) and (cards[o]["identity"] & ~colours) == 0
+            and manabase.is_splash_legal_spell(cards[o], splash)]
     by_b = {b: [c for c in elig if bucket_of(c["mana_value"]) == b] for b in BUCKETS}
     cr_cap = {b: min(curve_targets[b], sum(_spell_copy_cap(c) for c in by_b[b] if is_creature(c))) for b in BUCKETS}
     raw_cr = scale_counts([curve_targets[b] for b in BUCKETS], creature_floor) if creature_floor else [0] * 5
@@ -267,28 +268,33 @@ def fill_spells(dseed, archetype, colours, cards, curve_targets, creature_floor,
     for b in BUCKETS:
         add = min(max(0, left_cr), cr_cap[b] - ctarget[b])
         ctarget[b], left_cr = ctarget[b] + add, left_cr - add
-    chosen, filled, colour_present, step = {}, {b: 0 for b in BUCKETS}, 0, 0
+    chosen, filled, colour_present, step, splash_cnt = {}, {b: 0 for b in BUCKETS}, 0, 0, 0
+
+    def is_sp(c): return splash is not None and bool(c["identity"] & (1 << splash))
+    def sp_rem(): return None if (splash is None or splash_limit is None) else max(0, splash_limit - splash_cnt)
 
     def add_card(c, n):
-        nonlocal colour_present
-        chosen[c["oracle_id"]] = chosen.get(c["oracle_id"], 0) + n
-        filled[bucket_of(c["mana_value"])] += n
+        nonlocal colour_present, splash_cnt
+        chosen[c["oracle_id"]], filled[bucket_of(c["mana_value"])] = chosen.get(c["oracle_id"], 0) + n, filled[bucket_of(c["mana_value"])] + n
         colour_present |= c["identity"] & colours
+        splash_cnt += n if is_sp(c) else 0
 
     def fill_bucket(b, rem, cr_only):
         nonlocal step
         while rem > 0:
-            avail = [c for c in by_b[b] if c["oracle_id"] not in chosen and (not cr_only or is_creature(c))]
+            srem = sp_rem()
+            avail = [c for c in by_b[b] if c["oracle_id"] not in chosen and (not cr_only or is_creature(c)) and (srem is None or srem > 0 or not is_sp(c))]
             if not avail:
                 break
             pick = weighted_pick(seed.stream(spell_seed, seed.tag_u64("pick"), step), avail,
                                  [_spell_weight(c, archetype, colours, colour_present, uses) for c in avail])
-            n = _choose_copies(copy_seed, step, pick, rem)
+            n = _choose_copies(copy_seed, step, pick, min(rem, srem) if (srem is not None and is_sp(pick)) else rem)
             add_card(pick, n)
             rem, step = rem - n, step + 1
         for c in by_b[b]:
-            cur = chosen.get(c["oracle_id"], 0)
-            take = min(rem, _spell_copy_cap(c) - cur) if (cur > 0 and (not cr_only or is_creature(c))) else 0
+            cur, srem = chosen.get(c["oracle_id"], 0), sp_rem()
+            lim = min(_spell_copy_cap(c) - cur, srem) if (srem is not None and is_sp(c)) else _spell_copy_cap(c) - cur
+            take = min(rem, lim) if (cur > 0 and (not cr_only or is_creature(c))) else 0
             if take > 0:
                 add_card(c, take)
                 rem -= take
@@ -321,22 +327,6 @@ def fill_spells(dseed, archetype, colours, cards, curve_targets, creature_floor,
                     chosen[c["oracle_id"]] = chosen.get(c["oracle_id"], 0) + take
                     need -= take
     return chosen
-
-
-def build_stub_manabase(colours, land_count, spells, cards):
-    """Stub mana base (F3): pool basics split proportionally to spell coloured pips (F4 replaces this)."""
-    basics, bits = _basic_by_colour(cards), [i for i in range(5) if colours & (1 << i)]
-    if not bits or any(i not in basics for i in bits):
-        raise ValueError(f"pool lacks basic lands for colours {colour_code(colours)}")
-    pips = [max(1, sum(n * cards[o]["pips"][i] for o, n in spells.items())
-                or sum(n for o, n in spells.items() if cards[o]["identity"] & (1 << i))) for i in bits]
-    counts = scale_counts(pips, land_count)
-    if land_count >= len(bits):
-        for j, cnt in enumerate(counts):
-            if cnt == 0:
-                hi = max(range(len(counts)), key=lambda k: (counts[k], -k))
-                counts[hi], counts[j] = counts[hi] - 1, 1
-    return {basics[i]["oracle_id"]: n for i, n in zip(bits, counts) if n > 0}
 
 
 def check_deck_legality(entries, cards, colours, deck_size, creature_floor, curve_targets=None):
@@ -377,40 +367,86 @@ def record_deck_usage(deck, colour_uses, card_uses):
         card_uses[oid] = card_uses.get(oid, 0) + 1
 
 
-def generate_deck(cards, pool_hash, facts_hash, profile="mixed", run_seed=1, index=0,
-                  deck_size=DEFAULT_DECK_SIZE, colour_uses=None, card_uses=None, manabase_fn=None):
-    """Generate one deterministic legal deck and its canonical serialisations."""
-    dseed = deck_seed(pool_hash, facts_hash, profile, run_seed, index, deck_size=validate_deck_size(deck_size))
-    arch = choose_archetype(dseed, profile)
-    land_count = stub_land_count(arch, deck_size)
-    spell_count = deck_size - land_count
-    c_targets, c_floor = curve_targets_for(arch, spell_count), creature_floor_for(arch, deck_size, spell_count)
-    colours = choose_colours(dseed, arch, cards, spell_count, c_floor, colour_uses=colour_uses)
-    spells = fill_spells(dseed, arch, colours, cards, c_targets, c_floor, card_uses=card_uses)
-    lands = (manabase_fn or build_stub_manabase)(colours, land_count, spells, cards)
-    merged = {**spells, **{o: spells.get(o, 0) + n for o, n in lands.items()}}
-    entries = canonical_entries(merged, cards)
+def _generate_chaos_deck(dseed, cards, index, deck_size, card_uses=None, stats=None):
+    uses, land_count = card_uses or {}, stub_land_count("midrange", deck_size)
+    sp_s, cp_s, ln_s = (seed.child(dseed, seed.tag_u64(t)) for t in ("cspells", "ccopies", "clands"))
+    all_sp = [cards[o] for o in sorted(cards) if not is_land(cards[o])]
+    all_ln = [cards[o] for o in sorted(cards) if is_land(cards[o])]
+    if sum(_spell_copy_cap(c) for c in all_sp) < deck_size - land_count or not all_ln:
+        raise ValueError("pool cannot support chaos deck of requested size")
+    spells, lands, rem, step = {}, {}, deck_size - land_count, 0
+    while rem > 0:
+        avail = [c for c in all_sp if spells.get(c["oracle_id"], 0) < _spell_copy_cap(c)]
+        pick = weighted_pick(seed.stream(sp_s, seed.tag_u64("pick"), step), avail, [Fraction(1, 1 + uses.get(c["oracle_id"], 0)) for c in avail])
+        n = _choose_copies(cp_s, step, pick, min(rem, _spell_copy_cap(pick) - spells.get(pick["oracle_id"], 0)))
+        spells[pick["oracle_id"]], rem, step = spells.get(pick["oracle_id"], 0) + n, rem - n, step + 1
+    for lstep in range(land_count):
+        avail = [c for c in all_ln if card_copy_limit(c) is None or lands.get(c["oracle_id"], 0) < _spell_copy_cap(c)]
+        pick = weighted_pick(seed.stream(ln_s, seed.tag_u64("lpick"), lstep), avail, [Fraction(1, 1 + uses.get(c["oracle_id"], 0)) for c in avail])
+        lands[pick["oracle_id"]] = lands.get(pick["oracle_id"], 0) + 1
+    est = manabase.estimate_deck(spells, lands, cards, deck_size)
+    if stats is not None:
+        stats["attempts"], stats["emitted"], stats["degenerate"] = stats["attempts"] + 1, stats["emitted"] + 1, stats["degenerate"] + int(est["degenerate"])
+    return _finish_deck(index, "chaos", WUBRG_MASK, spells, lands, cards, deck_size, 0, None, est, 0, False, 0)
+
+
+def _finish_deck(index, arch, colours, spells, lands, cards, deck_size, c_floor, c_targets, est, swaps, demoted, rej_att):
+    entries = canonical_entries({**spells, **{o: spells.get(o, 0) + n for o, n in lands.items()}}, cards)
     errs = check_deck_legality(entries, cards, colours, deck_size, c_floor, c_targets)
     if errs:
         raise ValueError(f"generated deck failed legality: {'; '.join(errs)}")
     curve = {b: sum(n for o, n in entries if not is_land(cards[o]) and bucket_of(cards[o]["mana_value"]) == b) for b in BUCKETS}
     txt_b, ids_b = format_deck_txt(entries, cards).encode("utf-8"), format_deck_ids_tsv(entries).encode("utf-8")
     return {"index": index, "archetype": arch, "colours": colours, "colour_code": colour_code(colours), "deck_size": deck_size,
-            "land_count": sum(lands.values()), "spell_count": sum(spells.values()),
+            "land_count": sum(lands.values()), "spell_count": sum(spells.values()), "creature_floor": c_floor,
             "creature_count": sum(n for o, n in entries if not is_land(cards[o]) and is_creature(cards[o])),
-            "creature_floor": c_floor, "curve": curve, "curve_targets": c_targets, "entries": entries,
-            "txt_bytes": txt_b, "ids_bytes": ids_b, "txt_sha256": pool.sha256_bytes(txt_b), "ids_sha256": pool.sha256_bytes(ids_b)}
+            "curve": curve, "curve_targets": c_targets, "entries": entries, "swaps": swaps, "splash_demoted": demoted,
+            "rejected_attempts": rej_att, "txt_bytes": txt_b, "ids_bytes": ids_b, "txt_sha256": pool.sha256_bytes(txt_b),
+            "ids_sha256": pool.sha256_bytes(ids_b), **{k: est[k] for k in ("sources", "needs", "screw_est", "land_screw", "colour_screw", "degenerate")}}
+
+
+def generate_deck(cards, pool_hash, facts_hash, profile="mixed", run_seed=1, index=0,
+                  deck_size=DEFAULT_DECK_SIZE, colour_uses=None, card_uses=None, manabase_fn=None, stats=None):
+    """Generate one deterministic legal deck with mana base, source check, repair and static estimators."""
+    dseed = deck_seed(pool_hash, facts_hash, profile, run_seed, index, deck_size=validate_deck_size(deck_size))
+    if profile == "chaos":
+        return _generate_chaos_deck(dseed, cards, index, deck_size, card_uses=card_uses, stats=stats)
+    slim = manabase.splash_cap(deck_size)
+    for attempt in range(manabase.MAX_DECK_ATTEMPTS):
+        aseed = dseed if attempt == 0 else seed.stream(dseed, seed.tag_u64("retry"), attempt)
+        arch = choose_archetype(aseed, profile)
+        est_l = stub_land_count(arch, deck_size)
+        c_targets, c_floor = curve_targets_for(arch, deck_size - est_l), creature_floor_for(arch, deck_size, deck_size - est_l)
+        colours = choose_colours(aseed, arch, cards, deck_size - est_l, c_floor, colour_uses=colour_uses)
+        splash = manabase.choose_splash(aseed, colours, cards)
+        spells = fill_spells(aseed, arch, colours, cards, c_targets, c_floor, card_uses=card_uses, splash=splash, splash_limit=slim)
+        max_sp = sum(_spell_copy_cap(c) for c in cards.values()
+                     if not is_land(c) and (c["identity"] & ~colours) == 0 and manabase.is_splash_legal_spell(c, splash))
+        lc = max(manabase.compute_land_count(spells, cards, arch, deck_size), deck_size - max_sp)
+        if lc != est_l:
+            c_targets, c_floor = curve_targets_for(arch, deck_size - lc), creature_floor_for(arch, deck_size, deck_size - lc)
+            spells = fill_spells(aseed, arch, colours, cards, c_targets, c_floor, card_uses=card_uses, splash=splash, splash_limit=slim)
+        if manabase_fn is not None:
+            lands = manabase_fn(colours, deck_size - sum(spells.values()), spells, cards)
+            return _finish_deck(index, arch, colours, spells, lands, cards, deck_size, c_floor, c_targets,
+                                manabase.estimate_deck(spells, lands, cards, deck_size), 0, False, attempt)
+        ok, res = manabase.repair_deck(aseed, arch, colours, spells, cards, deck_size, c_targets, c_floor,
+                                       card_uses=card_uses, stats=stats, splash=splash)
+        if ok:
+            return _finish_deck(index, arch, res["colours"], res["spells"], res["lands"], cards, deck_size,
+                                c_floor, c_targets, res["estimates"], res["swaps"], res["splash_demoted"], attempt)
+    raise ValueError(f"deck index={index} profile={profile} rejected after {manabase.MAX_DECK_ATTEMPTS} attempts")
 
 
 def write_corpus(cards, pool_hash, facts_hash, out_dir, pairs=4, run_seed=1, profile="mixed",
                  deck_size=DEFAULT_DECK_SIZE, partner="sister", games_per_pair=8):
-    """Write skeleton corpus: decks/pXX/{a,b}-<COL>.{txt,ids.tsv}, corpus.toml and CORPUS.json."""
+    """Write corpus: decks/pXX/{a,b}-<COL>.{txt,ids.tsv}, decks.tsv, corpus.toml and CORPUS.json."""
     if validate_deck_size(deck_size) and pairs < 1:
         raise ValueError(f"pairs must be >= 1, got {pairs}")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     name, family, width = f"fuzz-{partner}-{pool_hash[:8]}-{profile}-s{run_seed}", f"fuzz-{partner}", max(2, len(str(pairs - 1)))
-    c_uses, u_uses, decks_meta = {}, {}, []
+    c_uses, u_uses, decks_meta, tsv_rows, stats = {}, {}, [], [], manabase.new_stats()
     toml = [f'name = "{name}"', f'family = "{family}"', "seats = 2", f"games_per_pair = {int(games_per_pair)}",
             "policies = [" + ", ".join(f'"{p}"' for p in POLICIES) + "]", f"fuzz_version = {FUZZ_VERSION}",
             f'profile = "{profile}"', f"seed = {int(run_seed)}", f"deck_size = {deck_size}",
@@ -421,22 +457,31 @@ def write_corpus(cards, pool_hash, facts_hash, out_dir, pairs=4, run_seed=1, pro
         pair_kv = []
         for seat_idx, prefix in enumerate(("a", "b")):
             deck = generate_deck(cards, pool_hash, facts_hash, profile=profile, run_seed=run_seed,
-                                 index=2 * p + seat_idx, deck_size=deck_size, colour_uses=c_uses, card_uses=u_uses)
+                                 index=2 * p + seat_idx, deck_size=deck_size, colour_uses=c_uses,
+                                 card_uses=u_uses, stats=stats)
             record_deck_usage(deck, c_uses, u_uses)
             stem = f"{prefix}-{deck['colour_code']}"
             (pdir / f"{stem}.txt").write_bytes(deck["txt_bytes"])
             (pdir / f"{stem}.ids.tsv").write_bytes(deck["ids_bytes"])
             pair_kv.append(f'"{stem}.txt" = "{deck["txt_sha256"]}"')
+            tsv_rows.append({**deck, "pair": pid, "seat": seat_idx, "profile": profile, "colours": deck["colour_code"]})
             decks_meta.append({"pair": pid, "seat": seat_idx, "index": deck["index"], "filename": f"{stem}.txt",
                                "archetype": deck["archetype"], "colours": deck["colour_code"], "deck_size": deck["deck_size"],
                                "land_count": deck["land_count"], "spell_count": deck["spell_count"], "creature_count": deck["creature_count"],
+                               "sources": list(deck["sources"]), "needs": list(deck["needs"]),
+                               "screw_est": manabase.format_fraction_4dp(deck["screw_est"]),
+                               "swaps": deck["swaps"], "splash_demoted": deck["splash_demoted"],
+                               "rejected_attempts": deck["rejected_attempts"],
                                "curve": {str(k): v for k, v in deck["curve"].items()},
-                               "curve_targets": {str(k): v for k, v in deck["curve_targets"].items()},
+                               "curve_targets": ({str(k): v for k, v in deck["curve_targets"].items()} if deck["curve_targets"] else None),
                                "txt_sha256": deck["txt_sha256"], "ids_sha256": deck["ids_sha256"]})
         toml += ["[[pair]]", f'id = "{pid}"', f"decks = {{ {', '.join(pair_kv)} }}", ""]
     (out / "corpus.toml").write_text("\n".join(toml), encoding="utf-8")
+    (out / "decks.tsv").write_text(manabase.format_decks_tsv(tsv_rows), encoding="utf-8")
+    dshare = manabase.degenerate_share(stats)
     meta = {"schema": CORPUS_SCHEMA, "name": name, "family": family, "fuzz_version": FUZZ_VERSION, "profile": profile,
-            "seed": int(run_seed), "deck_size": deck_size, "pool_hash": pool_hash, "facts_hash": facts_hash, "pairs": pairs, "decks": decks_meta}
+            "seed": int(run_seed), "deck_size": deck_size, "pool_hash": pool_hash, "facts_hash": facts_hash, "pairs": pairs,
+            "stats": {**stats, "degenerate_share": manabase.format_fraction_4dp(dshare)}, "decks": decks_meta}
     (out / "CORPUS.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return meta
 
@@ -482,19 +527,22 @@ def synthetic_pool():
 
 
 SELF_CHECK_CASES = (("mixed", 1, 60, 0), ("mixed", 1, 60, 1), ("aggro", 2, 60, 0), ("control", 3, 60, 0),
-                    ("mixed", 1, 40, 0), ("mixed", 1, 40, 1), ("midrange", 2, 40, 0), ("ramp", 3, 40, 0))
-GOLDEN_VERSION = 1
+                    ("mixed", 1, 40, 0), ("mixed", 1, 40, 1), ("midrange", 2, 40, 0), ("ramp", 3, 40, 0),
+                    ("chaos", 1, 60, 0), ("chaos", 1, 40, 0))
+GOLDEN_VERSION = 2
 GOLDEN_POOL_HASH = "667c1540a3b2c9fdcf5c44e5bd019bdc0af25d5aeea6884b6bf4ef6cfa661d20"
 GOLDEN_FACTS_HASH = "77980e7fb17b34055ed77bb131d4de20039f3a6a724c71ca0ace7c0cefa5401a"
 GOLDEN_SELF_CHECK = (
-    ("mixed", 1, 60, 0, "control", "WRG", "c0c454a696378cb2132bf806695ac77a7f2384b80f50ebdc8f8cf69ae0e8e3f7", "ba5a6a2b4bb39e16a60d64246d567ecddf25ae5a050b30d1574a8265d2ab2178"),
-    ("mixed", 1, 60, 1, "control", "WR", "b2c1f93a029a8a8c6884b68d855f7365e5aa04323506984cd5a8c237286ba0f9", "785669a5a3d10ddffc4d9a2fbfdaae6719d24065904d13d27ab9b8953f33cc12"),
-    ("aggro", 2, 60, 0, "aggro", "WUG", "a4d56aaf2e62544382becec049fc07a960d21a1c91899ef09983979f63581b49", "936a938575fa9b5e9807bca96d8e3d9ae727d0ec2b2e0aa723ac95b01e65269b"),
-    ("control", 3, 60, 0, "control", "WRG", "7c72d511e45e44da29e8a1e4fc620417e292570c5e450dc3d546f933ab9ce419", "0ba934eee6a09a56810de45082d7c059df522a6b26dca08a9eaecfe494d0d9d0"),
-    ("mixed", 1, 40, 0, "midrange", "UBR", "c1e8be23f2e32bce8be7a603b5e46bddf6ce09c3910e7901a47ce11226290d5d", "7f32640fb3263f2023bcfa7b3217ca8d805ccd45dcd3c8103e82843f1b243a10"),
-    ("mixed", 1, 40, 1, "control", "WB", "4f6b51265f6909b2c04a9588130397f6cdd304a624b3536b2a2986f04e30bc63", "fad3475f56ec0d5913a1fbb30fee3ea04dd605e436d1b3562e967bf1913a8a40"),
-    ("midrange", 2, 40, 0, "midrange", "WBG", "7c31609463ccef35be2bf88c6a1820f39279b36e96f0eff94bffba96636218d0", "369e36a0ce0f7e8204e06445fcce5690213fb8b23071cef61ac0f4043fd9b0df"),
-    ("ramp", 3, 40, 0, "ramp", "U", "81ce95bffda93c7a388c3c8581641ca5be5a4ab0f65b5ab560974e79105a9cb1", "8b85a7ab726e7c898671d4091001d5b8fc6c1db0862254fed1371ef8c88c0946"),
+    ("mixed", 1, 60, 0, "ramp", "WR", "1aa67fceabe8041455f6f92336f116a9036f578b80c332592845418f086c72f2", "03ba3cb0dfde7309d87d882f176a3bbbdb519492f0b7fd2bfe43ce14dc144c41"),
+    ("mixed", 1, 60, 1, "ramp", "WG", "5f1cf0fc5952fd4454ed34bfee9510686a1b0f85110ceb9eb94c512dac910354", "3ba14c6132816afb4e8b47ad17a40eadbeff6b3f7a0a05e23e7f454ff9d99809"),
+    ("aggro", 2, 60, 0, "aggro", "WB", "fd06d7de3ac32a7a5de38c29e5141f8ca96a31f9dd7ce8f030a13b4c11135dc7", "0b289534b2570803c1b14122f76da8c4cb71e76080aab701c88b11730842e6df"),
+    ("control", 3, 60, 0, "control", "WU", "d52cb6a930f932d7191900b3e3ffd555a21f6fe6aec66e34e5e6620b1c14babe", "cf7e2cd0717eff9e0c039657f059c9ec5d75097a0e3930aceb7ca517c5c69dad"),
+    ("mixed", 1, 40, 0, "control", "WG", "d032b277985f88ec9ec906e86b7573ca90d6f67134c20faedc402221fde0fa5e", "bab20bdcf6690128c26f5ced2b9ddbf8476fd1873f6e9af663ee8cdd189234f3"),
+    ("mixed", 1, 40, 1, "aggro", "RG", "8197f1a8dea0bc70850776412deb1403451afe04a9e669512dce0fa6bdabc009", "eeaf4da19e22ac99a9013c2fa8fba3eee4e93e9de5a4eab168f8e296a177f030"),
+    ("midrange", 2, 40, 0, "midrange", "WB", "475a52abc2815a62bfe927ba4ce3900756aba5268ae9a1bd1ae1ac38c2fd4b5a", "0be7ad4185249886a41bb649ea9727ff8e1d05f7c115d2d106f69d40830cb0d6"),
+    ("ramp", 3, 40, 0, "ramp", "BR", "e1331b3dbd1db182d05825e756562b172b68ad9e2774e6b6cf4ad6d87d650fb4", "757e46813a4d5b34d3573d5620bd538127e42a47565e9350fd88a6f2dd7c1afa"),
+    ("chaos", 1, 60, 0, "chaos", "WUBRG", "0b09a40beaa9f8870830fd08c9e3a9af8c3b43c7d2b562ea4dafed5b003d0398", "b963837bae18cec6a200651a31cfdef1dd27304d6a97e306fa08119842d024d4"),
+    ("chaos", 1, 40, 0, "chaos", "WUBRG", "134f11fa25cf8653bc4bb222419c7bb61ffe2facc378f8fb01dec1fc0ca51238", "11729bf0198d6f18cdf6d08a483e4715f5d01b3846900a25b6dbe012155442c2"),
 )
 
 
