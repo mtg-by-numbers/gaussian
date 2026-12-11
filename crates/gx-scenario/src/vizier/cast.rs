@@ -241,6 +241,14 @@ impl Driver<'_> {
                 return Err(Refusal::illegal("kicker cost cannot be paid"));
             }
         }
+        if let ([Target::Player(_)], 0) = (targets, ti)
+            && self.eng.spell_target_slots(h) == Some(0)
+        {
+            return Err(Refusal::unsupported(
+                "corpus:untargeted-spell-target",
+                "a player target for a spell with no target",
+            ));
+        }
         if mi < sp.len() || ti < targets.len() || xl.is_some() {
             return Err(Refusal::illegal("extra spell choice"));
         }

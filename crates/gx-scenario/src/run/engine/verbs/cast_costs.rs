@@ -71,6 +71,17 @@ impl CoreEngine {
             None => None,
         }
     }
+
+    /// How many target slots the spell of the cast of `handle` has, across its
+    /// modes (CR 115.1a, 601.2c); `None` when it has no spell or before a setup.
+    pub fn spell_target_slots(&mut self, handle: &str) -> Option<usize> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.spell_target_slots(handle),
+            Some(Either::N4(g)) => g.spell_target_slots(handle),
+            Some(Either::N8(g)) => g.spell_target_slots(handle),
+            None => None,
+        }
+    }
 }
 
 impl<G: Layout> Game<G> {
@@ -91,6 +102,13 @@ impl<G: Layout> Game<G> {
             );
         let targets = self.pending_kind()? == Some((FrameKind::Activate, activate::stage::TARGETS));
         Ok((cast, targets && self.listed(code(class::DONE, 0))?))
+    }
+
+    fn spell_target_slots(&mut self, handle: &str) -> Option<usize> {
+        use gx_view::ce::part::Program as _;
+        let slot = self.slot_of(handle).ok()?;
+        let s = self.g.regions().slots.get(slot as usize).copied()?;
+        self.prog.spell(s.card, s.face).map(|sp| sp.targets.len())
     }
 
     fn cost_args<'a>(&mut self, a: &'a Action) -> Result<(Vec<CostPick<'a>>, bool), Refusal> {
