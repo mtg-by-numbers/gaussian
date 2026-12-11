@@ -22,9 +22,9 @@ pub struct Castings {
     foretell: (Vec<Option<Pips>>, bool),
     /// Each card's plot cost (CR 702.170a), and whether some card has one.
     plot: (Vec<Option<Pips>>, bool),
-    /// Each card's morph, megamorph or disguise turn-up cost (CR 702.37e, 702.168a).
-    /// and whether some card has one.
-    morph: (Vec<Option<Pips>>, bool),
+    /// Each card's morph, megamorph or disguise turn-up cost and disguise flag
+    /// (CR 702.37e, 702.168a, 702.168b), and whether some card has one.
+    morph: (Vec<Option<(Pips, bool)>>, bool),
     /// Each card's plot and suspend cost symbols as `FLEX_PIP` legs (CR 107.4e, 602.2b).
     legs: [Vec<Vec<Leg>>; 2],
     by_card: Vec<Vec<Casting>>,
@@ -60,7 +60,7 @@ impl Castings {
         let suspend: Vec<_> = rows.iter().map(|r| r.mech.suspend).collect();
         let foretell: Vec<_> = rows.iter().map(|r| r.mech.foretell).collect();
         let plot: Vec<_> = rows.iter().map(|r| r.mech.plot).collect();
-        let morph: Vec<_> = rows.iter().map(|r| r.mech.morph.map(|(p, _)| p)).collect();
+        let morph: Vec<_> = rows.iter().map(|r| r.mech.morph).collect();
         Self {
             morph: (morph.clone(), morph.iter().any(Option::is_some)),
             foretell: (foretell.clone(), foretell.iter().any(Option::is_some)),
@@ -138,6 +138,23 @@ impl Castings {
             .and_then(|k| self.morph.0.get(k))
             .copied()
             .flatten()
+            .map(|(p, _)| p)
+    }
+
+    /// The face-down profile of card id `card` (`Program::face_down_profile`,
+    /// CR 708.4, 702.168b): `DISGUISE` when the card has disguise, `PLAIN` otherwise.
+    pub fn face_down_profile(&self, card: u16) -> u8 {
+        if usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.morph.0.get(k))
+            .copied()
+            .flatten()
+            .is_some_and(|(_, disguise)| disguise)
+        {
+            gx_view::ce::part::face_down::DISGUISE
+        } else {
+            gx_view::ce::part::face_down::PLAIN
+        }
     }
 
     /// Whether some card has suspend (`Program::has_suspend`).

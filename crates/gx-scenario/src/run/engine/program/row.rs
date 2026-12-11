@@ -98,6 +98,8 @@ pub(super) struct Row {
     pub(super) morph_cost: Option<Pips>,
     /// Whether the morph ability is megamorph (CR 702.37b).
     pub(super) megamorph: bool,
+    /// Whether the face-down cast is disguise (ward {2} while face down, CR 702.168b).
+    pub(super) disguise: bool,
     /// The turn-up cost's hybrid symbols as `FLEX_PIP` legs (CR 107.4e).
     pub(super) morph_legs: Vec<gx_prog::spell::Leg>,
     /// Def carries `ascend` (CR 702.131b; kept even when a mutant suppresses

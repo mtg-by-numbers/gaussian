@@ -37,8 +37,9 @@ mod program;
 pub trait Program {
     /// Face `face` of card `card`, layer 0.
     fn face(&self, card: u16, face: u8) -> Face;
-    /// Face-down profile `profile` (11; CR 708.2, 701.58a): 0 the plain 2/2
-    /// of 708.2a, `face_down::CLOAK` the 2/2 with ward {2} of 701.58a.
+    /// Face-down profile `profile` (11; CR 708.2, 701.58a, 702.168b): 0 the
+    /// plain 2/2 of 708.2a, `face_down::CLOAK` and `face_down::DISGUISE` the
+    /// 2/2 with ward {2} of 701.58a and 702.168b.
     fn face_down(&self, profile: u8) -> Face {
         Face::of_profile(profile)
     }
@@ -403,6 +404,12 @@ pub trait Program {
     /// False by default.
     fn is_megamorph(&self, _card: u16) -> bool {
         false
+    }
+    /// The [`face_down`] profile card `card` has when cast face down (CR 708.4,
+    /// 702.37a, 702.168b): [`face_down::DISGUISE`] for disguise,
+    /// [`face_down::PLAIN`] otherwise. [`face_down::PLAIN`] by default.
+    fn face_down_profile(&self, _card: u16) -> u8 {
+        face_down::PLAIN
     }
     /// The hybrid and Phyrexian symbols of `morph_cost`, as `FLEX_PIP` legs in
     /// printed order (CR 107.4e, 602.2b). Empty by default.

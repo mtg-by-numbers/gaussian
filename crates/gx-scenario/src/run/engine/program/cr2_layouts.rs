@@ -122,6 +122,7 @@ pub(super) fn row(
         let (fixed, flex) = super::pips::spell_cost(m)?;
         row.morph_cost = Some(fixed);
         row.megamorph = d.cr2_layouts.megamorph;
+        row.disguise = d.cr2_layouts.disguise;
         row.morph_legs = flex
             .iter()
             .map(|f| gx_prog::spell::Leg {

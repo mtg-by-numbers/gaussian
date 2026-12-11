@@ -297,7 +297,9 @@ impl Program for ScenarioProgram {
             .map_or_else(Face::default, |r| r.face)
     }
     fn face_down(&self, profile: u8) -> Face {
-        if profile == gx_view::ce::part::face_down::CLOAK && !self.no_cloak_ward {
+        if profile == gx_view::ce::part::face_down::DISGUISE
+            || (profile == gx_view::ce::part::face_down::CLOAK && !self.no_cloak_ward)
+        {
             Face::FACE_DOWN_CLOAK
         } else {
             Face::FACE_DOWN
@@ -566,6 +568,13 @@ impl Program for ScenarioProgram {
     }
     fn is_megamorph(&self, card: u16) -> bool {
         self.at(card).is_some_and(|r| r.megamorph)
+    }
+    fn face_down_profile(&self, card: u16) -> u8 {
+        if self.at(card).is_some_and(|r| r.disguise) {
+            gx_view::ce::part::face_down::DISGUISE
+        } else {
+            gx_view::ce::part::face_down::PLAIN
+        }
     }
     fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
         self.at(card).map_or(&[], |r| &r.morph_legs)

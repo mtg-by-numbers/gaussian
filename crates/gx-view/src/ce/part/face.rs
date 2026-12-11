@@ -65,20 +65,24 @@ pub struct Face {
     pub sorcery_timed: bool,
 }
 
-/// Face-down profiles (`Slot.down`, `TurnFaceDown.cause`, CR 708.2, 701.40,
-/// 701.58, 702.168).
+/// Face-down profiles (`Slot.down`, `TurnFaceDown.cause`, `PushSpell` `c` bits
+/// 16..23, CR 708.2, 701.40, 701.58, 702.168).
 pub mod face_down {
     /// Plain 2/2 creature with no abilities (CR 708.2a, 701.40a: manifest, morph).
     pub const PLAIN: u8 = 0;
-    /// Cloaked or disguised 2/2 creature with ward {2} (CR 701.58a, 702.168b).
+    /// Cloaked 2/2 creature with ward {2} (CR 701.58a).
     pub const CLOAK: u8 = 1;
+    /// Disguised 2/2 creature with ward {2} (CR 702.168b): shares the ward {2}
+    /// face with cloak, but is distinct from `CLOAK` so turning face up does
+    /// not offer the cloak's mana-cost way (CR 701.58c).
+    pub const DISGUISE: u8 = 2;
 }
 
 impl Face {
     /// The default face-down face of profile `profile` (`Program::face_down`,
     /// moved here unchanged for the file-length cap).
     pub const fn of_profile(profile: u8) -> Face {
-        if profile == face_down::CLOAK {
+        if profile == face_down::CLOAK || profile == face_down::DISGUISE {
             Face::FACE_DOWN_CLOAK
         } else {
             Face::FACE_DOWN

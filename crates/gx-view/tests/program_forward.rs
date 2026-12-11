@@ -486,6 +486,9 @@ impl Program for NonDefault {
     fn is_megamorph(&self, _: u16) -> bool {
         true
     }
+    fn face_down_profile(&self, _: u16) -> u8 {
+        gx_view::ce::part::face_down::DISGUISE
+    }
     fn morph_flex(&self, _: u16) -> &[gx_prog::spell::Leg] {
         &SAMPLE_MORPH_FLEX
     }
@@ -689,6 +692,10 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.plot_cost(0), Some([0, 0, 0, 1, 0, 0, 0, 2]));
     assert_eq!(p.morph_cost(0), Some([1, 2, 3, 4, 5, 6, 7, 8]));
     assert!(p.is_megamorph(0));
+    assert_eq!(
+        p.face_down_profile(0),
+        gx_view::ce::part::face_down::DISGUISE
+    );
     assert_eq!(p.morph_flex(0), &SAMPLE_MORPH_FLEX);
     assert_eq!(p.plot_flex(0), &SAMPLE_MORPH_FLEX);
     assert_eq!(p.suspend_flex(0), &SAMPLE_MORPH_FLEX);
@@ -710,34 +717,24 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.static_min_level(1, 0, 0), 2);
     assert_eq!(p.trigger_min_level(1, 0, 0), 3);
     assert_eq!(p.ability_level_req(1), (2, 3));
-    assert!(p.has_cases());
-    assert!(p.static_requires_solved(1, 0, 0));
-    assert!(p.ability_requires_solved(1));
+    assert!(p.has_cases() && p.static_requires_solved(1, 0, 0) && p.ability_requires_solved(1));
     assert_eq!(p.trigger_case_gate(1, 0, 0), case_gate::REQUIRES_SOLVED);
-    assert!(p.trigger_solves_by_routine(1));
+    assert!(p.trigger_solves_by_routine(1) && p.trigger_batch(1));
     assert_eq!(p.record_min_level(1, 0, 0, 0), 4);
-    assert!(p.trigger_batch(1));
-    assert!(p.has_static_conds());
+    assert!(p.has_static_conds() && p.has_dynamic_static_conds() && p.has_ascend());
     assert_eq!(p.static_cond(1, 0, 0), static_cond::MONARCH);
-    assert!(p.has_dynamic_static_conds());
     assert_eq!(p.static_cond_arg(1, 0, 0), (0b100, 3));
-    assert!(p.has_ascend());
     assert_eq!(p.choosable_names(), &[3, 7]);
     assert_eq!(p.name_count(), 11);
     assert_eq!(p.ward_life(1, 0), 2);
-    assert!(p.has_sagas());
+    assert!(p.has_sagas() && p.read_ahead(1, 0) && p.has_rooms() && p.has_bands());
     assert_eq!(p.saga_subtype(), 44);
     assert_eq!(p.final_chapter(1, 0), 3);
     assert_eq!(p.trigger_chapter(1, 0, 0), 2);
-    assert!(p.read_ahead(1, 0));
-    assert!(p.has_rooms());
     assert_eq!(p.trigger_door(1, 0, 0), 2);
-    assert!(p.has_bands());
     assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
     assert_eq!(p.ability_band(1), 0xFF_010B);
-    assert!(p.has_prepare());
-    assert!(p.enters_prepared(1, 0));
-    assert!(p.has_mutate());
+    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate());
     assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
 }

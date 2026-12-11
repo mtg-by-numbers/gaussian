@@ -97,10 +97,26 @@ const CLASSES: &[Class] = &[
         name: "face_down_cast",
         has: |row| row.mech.morph.is_some(),
         served: |book, id, row| {
+            let want_profile = if row.mech.morph.is_some_and(|m| m.1) {
+                gx_view::ce::part::face_down::DISGUISE
+            } else {
+                gx_view::ce::part::face_down::PLAIN
+            };
             book.has_faces()
                 && book.has_face_down_cast(id)
                 && book.morph_cost(id) == row.mech.morph.map(|m| m.0)
                 && book.is_megamorph(id) == row.mech.megamorph
+                && book.face_down_profile(id) == want_profile
+        },
+    },
+    Class {
+        name: "disguise",
+        has: |row| row.mech.morph.is_some_and(|m| m.1),
+        served: |book, id, row| {
+            book.has_faces()
+                && book.has_face_down_cast(id)
+                && book.morph_cost(id) == row.mech.morph.map(|m| m.0)
+                && book.face_down_profile(id) == gx_view::ce::part::face_down::DISGUISE
         },
     },
     Class {

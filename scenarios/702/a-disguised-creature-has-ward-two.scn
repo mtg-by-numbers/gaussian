@@ -1,0 +1,72 @@
+# A creature with disguise cast face down for {3} is a 2/2 creature with
+# ward {2} on the stack and battlefield (CR 702.168a, 702.168b): an opponent's
+# targeting spell is countered unless that player pays {2}, and unlike a
+# cloaked card it may not turn face up for its mana cost (CR 701.58c). Turning
+# it face up for its disguise cost restores its printed characteristics and
+# removes the disguise ward {2} (CR 702.168d).
+scenario a-disguised-creature-has-ward-two
+cites 702.168a 702.168b 702.168d
+source cr-rule 702.168b
+seats 2
+format duel
+tag faces cast keyword target trigger special
+def "Veiled Scout" creature 4/4 cost {1}{G} disguise {2}{G}
+def "Shatter Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Veiled Scout" as @scout
+card p2 hand "Shatter Bolt" as @bolt1
+card p2 hand "Shatter Bolt" as @bolt2
+mana p1 {3}{2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scout as face-down
+
+[expect]
+zone @scout stack
+face-down @scout
+has-keyword @scout ward
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @scout battlefield
+face-down @scout
+stats @scout 2 2
+has-keyword @scout ward
+not-playable @scout up mana
+playable @scout up
+
+[actions]
+p1 pass
+p2 cast @bolt1 target @scout
+p2 pass
+p1 pass
+
+[expect]
+zone @bolt1 graveyard
+zone @scout battlefield
+
+[actions]
+p1 play @scout up
+
+[expect]
+face-up @scout
+stats @scout 4 4
+not-keyword @scout ward
+
+[actions]
+p1 pass
+p2 cast @bolt2 target @scout
+p2 pass
+p1 pass
+
+[expect]
+zone @bolt2 graveyard
+zone @scout graveyard

@@ -394,6 +394,53 @@ fn cloaked_profile_grants_ward_and_instant_stays_face_down() {
     assert_eq!(t.log.of(K::Reveal), 1);
 }
 
+/// CR 702.168b: profile `DISGUISE` shares the 2/2 ward {2} face with `CLOAK`,
+/// enters via `PushSpell` operand bits 16..23, and clears on turning face up.
+#[test]
+fn disguised_profile_grants_ward_via_push_spell_and_clears_on_turn_up() {
+    use gx_state::event::emit::cast_as;
+    use gx_view::ce::part::{Face, face_down};
+
+    assert_eq!(Face::of_profile(face_down::DISGUISE), Face::FACE_DOWN_CLOAK);
+    let mut t = Game::new();
+    t.card_id = 8;
+    let a = t.card(0, zone::hand(0));
+    let c = (u32::from(cast_as::FACE_DOWN) << 8) | (u32::from(face_down::DISGUISE) << 16);
+    let push = Event::new(K::PushSpell, 1)
+        .with_a(a.to_u32())
+        .with_b(0)
+        .with_c(c)
+        .with_seat(0);
+    let on_stack =
+        emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &push, &[]).unwrap();
+    gx_view::chars::pull(&*t.g, &mut *t.d, &Faces, &mut *t.x).unwrap();
+    let e =
+        gx_view::chars::get(&gx_view::derive::Buffer::view(&*t.d), on_stack.slot as usize).unwrap();
+    assert!(gx_view::chars::has(&e, gx_view::chars::kw::WARD));
+    assert_eq!((e.power, e.toughness), (2, 2));
+
+    let res = Event::zone_move(
+        2,
+        on_stack.to_u32(),
+        pack_dest(zone::battlefield(4), Pos::Bottom),
+        Cause::Resolve,
+    );
+    let on_bf = emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &res, &[]).unwrap();
+    assert_eq!(t.g.slots[on_bf.slot as usize].down, face_down::DISGUISE);
+    gx_view::chars::pull(&*t.g, &mut *t.d, &Faces, &mut *t.x).unwrap();
+    let e =
+        gx_view::chars::get(&gx_view::derive::Buffer::view(&*t.d), on_bf.slot as usize).unwrap();
+    assert!(gx_view::chars::has(&e, gx_view::chars::kw::WARD));
+    assert_eq!((e.power, e.toughness), (2, 2));
+
+    t.run("TURN_FACE_UP r0", &[on_bf.to_u32()]).unwrap();
+    gx_view::chars::pull(&*t.g, &mut *t.d, &Faces, &mut *t.x).unwrap();
+    let e =
+        gx_view::chars::get(&gx_view::derive::Buffer::view(&*t.d), on_bf.slot as usize).unwrap();
+    assert!(!gx_view::chars::has(&e, gx_view::chars::kw::WARD));
+    assert_eq!((e.power, e.toughness), (4, 5));
+}
+
 /// CR 400.7, 712.6a: a transformed permanent that leaves shows its front.
 #[test]
 fn a_transformed_card_that_leaves_shows_its_front() {

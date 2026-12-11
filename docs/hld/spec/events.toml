@@ -308,7 +308,7 @@ ordinal = 29
 name = "PushSpell"
 group = "stack"
 writes = ["MOVE", "PENDING"]
-payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "routine" }, { operand = "c", width = 24, means = "the face cast (low 8) and cast-as mode (bits 8 to 15): 601.2a, 709.3, 712.8a, 716.3" }, { operand = "seat", width = 4, means = "controller, none for the owner" }]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "routine" }, { operand = "c", width = 24, means = "the face cast (low 8), cast-as mode (bits 8 to 15) and face-down profile (bits 16 to 23, CR 708.4, 702.168b): 601.2a, 709.3, 712.8a, 716.3" }, { operand = "seat", width = 4, means = "controller, none for the owner" }]
 names = "cast (601.2a), with the face chosen (709.3, 712.8b, 716.3)"
 
 [[kind]]
