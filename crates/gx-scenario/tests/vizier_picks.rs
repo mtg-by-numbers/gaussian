@@ -150,7 +150,7 @@ fn an_empty_decline_at_priority_with_no_choice_open_is_a_no_op() {
         return;
     }
     let state = format!("card oracle \"{BEAR}\" as $c {{ owner = A; zone = A.hand; }}");
-    let (code, out) = run(&state, "A choose for $c choice 0 = [];\nA pass priority;");
+    let (code, out) = run(&state, "A pass priority;\nA choose for $c choice 0 = [];");
     assert_eq!(code, Code::Legal, "{out}");
     let (code, out) = run(&state, "A choose for $c choice 0 = [$c];");
     assert_eq!(code, Code::Illegal, "{out}");

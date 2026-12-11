@@ -397,10 +397,9 @@ impl Driver<'_> {
     /// the same resolving stack object: an either-or cost is one `PAY_COST` per
     /// alternative, and one cancel declines the whole of it (CR 118.12a).
     fn decline_every_leg(&mut self, by: usize) -> Result<(), Refusal> {
-        let (stack, _) = self.pass_snapshot()?;
+        let stack = self.stack_count()?;
         self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
-        while self.pay_state()? == PaymentPending::Ask(by as u8) && self.pass_snapshot()?.0 == stack
-        {
+        while self.pay_state()? == PaymentPending::Ask(by as u8) && self.stack_count()? == stack {
             self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
         }
         Ok(())
