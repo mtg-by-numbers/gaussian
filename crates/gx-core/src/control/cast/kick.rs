@@ -15,7 +15,8 @@ use gx_view::derive::Program;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{
-    ADDL_AT, CURSOR, FLAGS, PART, announce, ask, costmods, flag, kick_cost, origin, total,
+    ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, kick_cost, modes, origin,
+    total,
 };
 use crate::legal::{Sink, class, code};
 use crate::{cost, mana};
@@ -28,6 +29,8 @@ pub(super) enum Answer {
     Declined,
     /// The caster paid a kicker or multikicker; write these bits via `StackWord`.
     Paid(u16),
+    /// The caster paid an entwine cost (CR 702.42a); write all-modes word via `StackWord`.
+    Entwined(u32),
 }
 
 /// Whether the face of `slot` has any kicker or multikicker record.
@@ -131,7 +134,7 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     while let Some(rec) = at(cx.g, prog, o.slot, i) {
         let offer = match pay.as_ref() {
             Some(p) if rec.multikicker() => p.max_multi(rec.pips) >= 1,
-            Some(p) => p.pays_extra(rec.pips) && kick_cost::payable(cx, seat, o, &rec)?,
+            Some(p) => can_pay_single(cx, seat, o, spell, &rec, p)?,
             None => false,
         };
         if offer {
@@ -174,7 +177,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let hi = if rec.multikicker() {
         u32::from(p.max_multi(rec.pips))
     } else {
-        u32::from(p.pays_extra(rec.pips) && kick_cost::payable(cx, seat, o, &rec)?)
+        u32::from(can_pay_single(cx, seat, o, spell, &rec, &p)?)
     };
     for v in 0..=hi.min(crate::legal::LIST as u32) {
         if !sink.push(code(class::CHOOSE, v)) {
@@ -214,9 +217,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
         casting::kick::with_multi(prev, v as u8)
     } else {
-        if v > 1
-            || (v == 1 && !(pay.pays_extra(rec.pips) && kick_cost::payable(cx, seat, o, &rec)?))
-        {
+        if v > 1 || (v == 1 && !can_pay_single(cx, seat, o, spell, &rec, &pay)?) {
             return Err(StepError::OutOfRange);
         }
         if v == 1 {
@@ -225,6 +226,17 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             prev
         }
     };
+    if next != prev && rec.entwine() {
+        // CR 702.42a: paying entwine chooses all modes and skips mode selection,
+        // without setting `cast_flags` kick bits (CR 702.33d).
+        let all = modes::all_modes(spell);
+        let first = modes::first_target(cx.env.derive.prog, spell, all);
+        cx.set(at_off + ADDL_AT, 2, u64::from(next))?;
+        cx.set(at_off + MODES, 4, u64::from(all))?;
+        cx.set(at_off + PART, 1, 2)?;
+        cx.set(at_off + CURSOR, 1, first as u64)?;
+        return Ok(Answer::Entwined(all));
+    }
     cx.set(at_off + CURSOR, 1, (idx + 1) as u64)?;
     if next != prev {
         cx.set(at_off + ADDL_AT, 2, u64::from(next))?;
@@ -232,6 +244,21 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     } else {
         Ok(Answer::Declined)
     }
+}
+
+/// Whether a single kicker or entwine record `rec` is affordable and (for
+/// entwine, CR 702.42a, 601.2c) all modes have legal targets.
+fn can_pay_single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    rec: &Casting,
+    p: &Pay,
+) -> Result<bool, StepError> {
+    Ok(p.pays_extra(rec.pips)
+        && kick_cost::payable(cx, seat, o, rec)?
+        && (!rec.entwine() || modes::all_feasible(cx, cx.env.derive.prog, spell, o.slot, seat)?))
 }
 
 /// Read-only pricing context for kicker payability (CR 601.2f).

@@ -135,4 +135,8 @@ pub enum Casting {
     /// CR 702.148a: cleave alternative mana cost paid instead of the spell's
     /// mana cost (CR 118.9, 601.2b).
     Cleave(Pips),
+    /// CR 702.42a: entwine optional additional cost (mana and/or sacrifice)
+    /// paid to choose all modes of a modal spell instead of its normal mode
+    /// count (CR 118.8, 601.2b).
+    Entwine(Box<crate::cost::Cost>),
 }

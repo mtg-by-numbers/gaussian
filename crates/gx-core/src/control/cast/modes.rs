@@ -146,6 +146,56 @@ pub(super) fn start(prog: &dyn Program, spell: &Spell<'_>, mode: u32) -> usize {
     .start
 }
 
+/// Bitmask of all modes of `spell` (CR 702.42a entwine).
+pub(super) fn all_modes(spell: &Spell<'_>) -> u32 {
+    let n = u32::from(spell.modes).min(super::MAX_MODES);
+    if n >= 32 { u32::MAX } else { (1u32 << n) - 1 }
+}
+
+/// The first target index among the modes in `word` (CR 601.2c).
+pub(super) fn first_target(prog: &dyn Program, spell: &Spell<'_>, word: u32) -> usize {
+    Picked::of(pick::Ranges::new(
+        prog.mode_targets(spell.routine),
+        spell.targets.len().min(8),
+        word,
+    ))
+    .start()
+}
+
+/// Whether every mode of `spell` can have its targets chosen simultaneously
+/// (CR 702.42a, 601.2b, 601.2c, 601.2d): used before offering entwine.
+#[inline(never)]
+pub(super) fn all_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    slot: u16,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let n = u32::from(spell.modes).min(super::MAX_MODES);
+    if n < 2 {
+        return Ok(false);
+    }
+    let offsets = prog.mode_targets(spell.routine);
+    let up_to = prog.up_to_targets(spell.routine);
+    let n_tgt = spell.targets.len().min(8);
+    let mut req = 0usize;
+    for m in 0..n {
+        if !feasible_mode(cx, prog, spell, slot, seat, m, None)? {
+            return Ok(false);
+        }
+        if spell.divide > 0 {
+            req += target_range(offsets, n_tgt, m)
+                .filter(|&i| !upto::optional(up_to, i))
+                .count();
+            if req > usize::from(spell.divide) {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
 /// Whether mode `mode` of `spell` (the card in `slot`, cast by `seat`) can
 /// have its targets chosen: a legal candidate for each (CR 601.2c), and one
 /// to divide per target (601.2d).

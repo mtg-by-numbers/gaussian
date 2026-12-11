@@ -611,6 +611,8 @@ ctx.self, #prop::GIFT_PROMISED` in a routine and as a trigger's leading
 
 **Overload and Cleave branches** (`gx-front::lower::kicker_branch`, `gx-compile::layout::alt_targets`; CR 702.96a, 702.148a, 118.9, 601.2c). An `Overload` or `Cleave` `CostBranch` on an instant or sorcery lowers to `Casting::Overload` or `Casting::Cleave` (fixed-pip mana-only alternative cost) and one spell `If(AltCostPaid, paid, unpaid)`. Any common prefix of `unpaid` and `paid` targets stays plain; remaining `unpaid` targets become `TargetKind::UnpaidAltOnly(TargetBase)` and remaining `paid` targets follow as `TargetKind::PaidAltOnly(TargetBase)`, with paid-branch target slots shifted past the unpaid-only ones.
 
+**Entwine branches** (`gx-front::lower::kicker_branch`, `gx-compile::casting`, `gx-core::control::cast::kick`; CR 702.42a, 702.42b, 118.8, 601.2b). An `Entwine` `CostBranch` on a modal instant or sorcery whose `paid` branch selects all modes with identical options and rules lowers to `Casting::Entwine(Cost)` (mana, sacrifice, or both) and the `unpaid` modal spell. Paying entwine sets all mode bits on the stack object, skips mode selection without marking the spell kicked (CR 702.33d), and is offered only when the entwine cost is payable and every mode has legal targets.
+
 **Echo** (`gx-core::act::echo`; CR 702.30a, 603.4). A face whose entry
 carries `enter::flags::ECHO` is "echo due" for the seat that gains it: a
 facts-word entry (D-ARCH1: `ECHO_SEAT` holds `seat + 1`, `ECHO_ASKED` is a

@@ -48,6 +48,7 @@ struct Book {
     cost: Pips,
     targets: &'static [Target],
     modes: u8,
+    mode_targets: &'static [u8],
     x: bool,
     castings: [Casting; 3],
     n_castings: usize,
@@ -73,6 +74,7 @@ impl Book {
             cost: [0, 0, 0, 1, 0, 0, 0, 0],
             targets,
             modes: 0,
+            mode_targets: &[],
             x: false,
             castings: [Casting::NONE; 3],
             n_castings: 0,
@@ -93,6 +95,18 @@ impl Book {
     fn with_multikicker(mut self, pips: Pips) -> Self {
         self.castings[self.n_castings] = Casting {
             flags: casting::flag::MULTI,
+            pips,
+            ..Default::default()
+        };
+        self.n_castings += 1;
+        self
+    }
+
+    fn with_entwine(mut self, pips: Pips, modes: u8, mode_targets: &'static [u8]) -> Self {
+        self.modes = modes;
+        self.mode_targets = mode_targets;
+        self.castings[self.n_castings] = Casting {
+            flags: casting::flag::KICK | casting::flag::ENTWINE,
             pips,
             ..Default::default()
         };
@@ -193,6 +207,9 @@ impl Program for Book {
             COPY_ROUTINE => Some(self.copy_spell()),
             _ => None,
         }
+    }
+    fn mode_targets(&self, r: u16) -> &[u8] {
+        if r == ROUTINE { self.mode_targets } else { &[] }
     }
 }
 
@@ -644,4 +661,64 @@ fn a_rolled_back_cast_leaves_no_kick_bits() {
         *w.g == *snap,
         "rolling back a kicked cast must leave the store byte-equal"
     );
+}
+
+/// CR 702.42a, 702.42b, 702.33d: paying entwine selects all modes without
+/// setting kick bits, skips mode selection, walks every mode's targets, and is
+/// not offered when a mode lacks a legal target or the entwine cost is unpayable.
+#[test]
+fn entwine_selects_all_modes_and_gates_on_targets_and_cost() {
+    const BF_CREATURE: Target = Target {
+        zones: gx_view::ce::part::zone_bit::BATTLEFIELD,
+        types: types::CREATURE,
+        players: false,
+        filter: gx_prog::filter::Filter::ANY,
+        gift_only: false,
+        kicked_only: false,
+    };
+    static TWO: [Target; 2] = [PLAYER, PLAYER];
+    static MIXED: [Target; 2] = [PLAYER, BF_CREATURE];
+    static OFFSETS: [u8; 3] = [0, 1, 2];
+    let ops = "MODE r2\nDIV r3, r2, #2\nMUL r3, r3, #2\nNE r3, r2, r3\nJUMP_IF_NOT r3, #6\nLOSE_LIFE r0, #1\nDIV r2, r2, #2\nJUMP_IF_NOT r2, #9\nLOSE_LIFE r1, #2\nRET";
+
+    // Paid entwine: skips mode choice, asks both targets, sets mode mask 0b11, not kicked.
+    let mut w = World::new(Book::new(ops, &TWO).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
+    let prio = w.until_cast(&[(3, 1), (5, 2)]);
+    let tgt = (prio.seat as usize + 1) % 4;
+    let armed = gx_alloc::check::arm();
+    let d_ent = decision(w.apply(&prio, 1));
+    assert_eq!(w.asked(&d_ent), Some(Asked::Kick([0, 0, 0, 0, 0, 0, 0, 2], false)));
+    let d_t0 = decision(w.apply(&d_ent, 1));
+    let o = top_stack(&mut w);
+    assert_eq!(cast::mode_of(&mut *w.g, o), 0b11);
+    assert_eq!(w.g.slots[o.slot as usize].cast_flags & casting::kick::MASK, 0);
+    let d_t1 = decision(w.apply(&d_t0, tgt as u16));
+    let p = decision(w.apply(&d_t1, tgt as u16));
+    let _after = pass_round(&mut w, p);
+    assert_eq!(w.life(tgt), 17);
+    assert_eq!(armed.disarm(), 0);
+
+    // Declined entwine: asks mode, picks mode 1 only, charges base cost only.
+    let mut w = World::new(Book::new(ops, &TWO).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
+    let prio = w.until_cast(&[(3, 1), (5, 2)]);
+    let tgt = (prio.seat as usize + 1) % 4;
+    let d_ent = decision(w.apply(&prio, 1));
+    let d_mode = decision(w.apply(&d_ent, 0));
+    assert_eq!(w.asked(&d_mode), Some(Asked::Mode));
+    let d_t1 = decision(w.apply(&d_mode, 1));
+    let p = decision(w.apply(&d_t1, tgt as u16));
+    let _after = pass_round(&mut w, p);
+    assert_eq!(w.life(tgt), 18);
+
+    // Missing target for mode 1: entwine is not offered; goes straight to mode choice.
+    let mut w = World::new(Book::new(ops, &MIXED).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
+    let prio = w.until_cast(&[(3, 1), (5, 2)]);
+    let d_next = decision(w.apply(&prio, 1));
+    assert_eq!(w.asked(&d_next), Some(Asked::Mode));
+
+    // Insufficient mana for entwine: entwine is not offered; goes straight to mode choice.
+    let mut w = World::new(Book::new(ops, &TWO).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
+    let prio = w.until_cast(&[(3, 1)]);
+    let d_next = decision(w.apply(&prio, 1));
+    assert_eq!(w.asked(&d_next), Some(Asked::Mode));
 }

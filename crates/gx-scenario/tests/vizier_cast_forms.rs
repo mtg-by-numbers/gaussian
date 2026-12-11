@@ -257,3 +257,45 @@ fn a_modal_cast_without_a_mode_takes_the_one_mode_its_target_leaves() {
     let (code, out) = once(&none, "A cast $blast targeting $creature;");
     assert_eq!(code, Code::Illegal, "{out}");
 }
+
+#[test]
+fn entwine_mana_and_sacrifice_casts_drive() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let ent_mana = "98c44298-7b6a-4f98-bcb7-1a63a4c29f87";
+    let ent_sac = "43cee9b6-9853-4337-869a-45540c9db10f";
+    let flier = "ee05fc58-1356-4b2f-b9ce-bda8cc716aee";
+    let land = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
+    let bf = |id, a, o| format!("card oracle \"{id}\" as ${a} {{ owner = {o}; controller = {o}; zone = battlefield; }} ");
+    let st = c(ent_mana, "hand", "green: 2, colorless: 3") + &bf(flier, "f", "B") + &bf(VAN, "a", "A");
+    let ent_act = "A cast $s choosing { choice 0 = true; target_group 1 = [$f]; target_group 2 = [$a]; };";
+    let out = ok(&st, ent_act, "$f.zone = B.graveyard");
+    assert!(out.contains("$a.power = 5;\n"), "{out}");
+    let with_modes = "A cast $s choosing { choice 0 = true; mode_group 1 = [mode 1, mode 2]; target_group 1 = [$f]; target_group 2 = [$a]; };";
+    ok(&st, with_modes, "$a.power = 5");
+    let dec = "A cast $s choosing { choice 0 = false; mode_group 1 = [mode 2]; target_group 1 = [$a]; };";
+    let out = ok(&st, dec, "$a.power = 5");
+    assert!(out.contains("$f.zone = battlefield;\n"), "{out}");
+    let low_mana = c(ent_mana, "hand", "green: 1, colorless: 1") + &bf(flier, "f", "B") + &bf(VAN, "a", "A");
+    let no_flier = c(ent_mana, "hand", "green: 2, colorless: 3") + &bf(VAN, "f", "B") + &bf(VAN, "a", "A");
+    assert_eq!(once(&low_mana, ent_act).0, Code::Illegal);
+    assert_eq!(once(&no_flier, ent_act).0, Code::Illegal);
+
+    let sac_st = c(ent_sac, "hand", "black: 1, colorless: 5")
+        + &bf(VAN, "v", "B")
+        + &card(VAN, "g", "A", "graveyard")
+        + &bf(land, "l1", "A")
+        + &bf(land, "l2", "A")
+        + &bf(land, "l3", "A");
+    let sac_act = "A cast $s choosing { choice 0 = true; sacrifice = [$l1, $l2, $l3]; target_group 1 = [$v]; target_group 2 = [$g]; };";
+    let out = ok(&sac_st, sac_act, "$v.zone = B.graveyard");
+    assert!(out.contains("$g.zone = battlefield;\n"), "{out}");
+    assert!(out.contains("$l1.zone = A.graveyard;\n"), "{out}");
+    let two_lands = c(ent_sac, "hand", "black: 1, colorless: 5")
+        + &bf(VAN, "v", "B")
+        + &card(VAN, "g", "A", "graveyard")
+        + &bf(land, "l1", "A")
+        + &bf(land, "l2", "A");
+    assert_eq!(once(&two_lands, sac_act).0, Code::Illegal);
+}

@@ -101,6 +101,10 @@ pub mod flag {
     /// alternative cost applies while that count reaches
     /// [`super::Casting::at_least`].
     pub const SEAT_COUNTER: u32 = 524288;
+    /// CR 702.42a: entwine — optional additional cost on a modal spell (always
+    /// paired with [`KICK`]); paying it chooses all modes of the spell instead
+    /// of its normal mode count (CR 118.8, 601.2b).
+    pub const ENTWINE: u32 = 1048576;
 }
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
@@ -312,6 +316,11 @@ impl Casting {
     /// Whether this record is either a kicker or multikicker cost (CR 702.33).
     pub const fn is_kick(&self) -> bool {
         self.flags & (flag::KICK | flag::MULTI) != 0
+    }
+
+    /// Whether this record is an entwine optional additional cost (CR 702.42a).
+    pub const fn entwine(&self) -> bool {
+        self.flags & flag::ENTWINE != 0
     }
 
     /// Whether this record lets the caster tap matching permanents instead of
