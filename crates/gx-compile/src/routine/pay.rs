@@ -52,7 +52,7 @@ use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::cost::{CostPart, ManaCost};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::pay::{Pay, PayBy};
-use gx_prog::spell::{self, GENERIC, Pips};
+use gx_prog::spell::{self, Pips};
 
 /// Payments a routine may make: the entry key's one spare bit (`j`).
 pub const MAX_PER_ROUTINE: usize = 2;
@@ -81,14 +81,7 @@ pub const PAY_SCALE: u16 = 1 << 13;
 
 /// The pips of a mana cost as the engine's eight bytes.
 fn pips(m: &ManaCost) -> Pips {
-    let mut p: Pips = [0; 8];
-    for (d, s) in p.iter_mut().zip(m.pips) {
-        *d = s;
-    }
-    if let Some(g) = p.get_mut(GENERIC) {
-        *g = m.generic;
-    }
-    p
+    crate::layout::pips(m)
 }
 
 /// One cost part past mana as an engine leg (CR 118.3).

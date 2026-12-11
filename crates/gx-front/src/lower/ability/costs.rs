@@ -47,6 +47,8 @@ pub fn mana_cost(syms: &Value) -> Result<ManaCost, Refusal> {
             }
         } else if sym.str() == Some("X") {
             k.x = k.x.saturating_add(1);
+        } else if sym.str() == Some("Snow") {
+            k.snow = k.snow.saturating_add(1);
         } else if let Some([a, b]) = sym.get("Hybrid").and_then(Value::arr)
             && let (Some(a), Some(b)) = (colour(a.str()), colour(b.str()))
         {

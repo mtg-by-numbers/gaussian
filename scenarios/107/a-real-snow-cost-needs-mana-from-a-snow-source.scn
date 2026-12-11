@@ -1,0 +1,59 @@
+# Real cards with a snow mana symbol {S} in a spell cost (Oracle id
+# 29b925e9-1e98-471c-9b23-e0372ac86485, mana value 1) and in an activated
+# ability's cost (Oracle id 1bbcfbad-c4c5-4818-b73c-26d83f7fa22c): {S} can be
+# paid only with one mana produced by a snow source (CR 107.4h, 202.3, 601.2h).
+# With only one ordinary green mana in the pool, neither the {S} spell nor the
+# {S} ability can be paid; after adding two snow green mana (type green,
+# GENERIC | SNOW = 0x3, count 1 -> 0x00013400 = 78848), both are payable and
+# spend the snow mana, leaving the ordinary mana behind.
+scenario a-real-snow-cost-needs-mana-from-a-snow-source
+cites 107.4h
+source cr-rule 107.4h
+seats 2
+format duel
+tag mana cast activate cost oracle
+def "Frost Construct" oracle 29b925e9-1e98-471c-9b23-e0372ac86485
+def "Frost Wing" oracle 1bbcfbad-c4c5-4818-b73c-26d83f7fa22c
+
+[setup]
+card p1 hand "Frost Construct" as @golem
+card p1 battlefield "Frost Wing" as @shade
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @golem 1
+not-castable @golem
+not-offered activate @shade
+pool p1 1
+
+[actions]
+p1 op ADD_MANA p1 78848
+p1 op ADD_MANA p1 78848
+
+[expect]
+castable @golem
+offered activate @shade
+pool p1 3
+
+[actions]
+p1 cast @golem
+p1 pass
+p2 pass
+
+[expect]
+zone @golem battlefield
+pool p1 2
+
+[actions]
+p1 activate @shade
+p1 pass
+p2 pass
+
+[expect]
+power @shade 2
+toughness @shade 2
+pool p1 1
