@@ -70,8 +70,9 @@ const TURN_HISTORY_FLAGS: [(Field, u8); 4] = [
 
 /// Clears the four per-object this-turn history flags (CR 120.2a, 120.3,
 /// 403.4, 508.6, 514.2) on every live battlefield slot that carries one, as
-/// the next turn begins. Fast path scans `facts[..slot_high]` and emits
-/// nothing when no slot carries a bit.
+/// the next turn begins. Fast path walks only the battlefield segment
+/// (`At::Battlefield`, cleared on any zone move by CR 400.7) and emits
+/// nothing when no permanent carries a bit.
 #[inline]
 pub fn clear_turn_history<
     J: gx_state::journal::Journal,
@@ -81,18 +82,22 @@ pub fn clear_turn_history<
 >(
     cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), crate::control::StepError> {
-    let any = {
+    let first = {
         let r = cx.g.regions();
-        let high = usize::from(r.header.slot_high).min(r.facts.len());
-        let mask = gx_state::facts::TURN_HISTORY.mask();
-        r.facts
-            .get(..high)
-            .is_some_and(|w| w.iter().any(|&x| x & mask != 0))
+        let bf = gx_state::zone::battlefield(r.n);
+        let seg = gx_state::zone::segment(r.order, r.zones, r.index, bf);
+        if seg.is_empty() {
+            None
+        } else {
+            let mask = gx_state::facts::TURN_HISTORY.mask();
+            seg.iter()
+                .position(|&si| r.facts.get(usize::from(si)).is_some_and(|&x| x & mask != 0))
+        }
     };
-    if !any {
+    let Some(start) = first else {
         return Ok(());
-    }
-    clear_turn_history_slow(cx)
+    };
+    clear_turn_history_slow(cx, start)
 }
 
 #[cold]
@@ -104,31 +109,38 @@ fn clear_turn_history_slow<
     C: gx_state::rng::ChanceSource,
 >(
     cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
+    start: usize,
 ) -> Result<(), crate::control::StepError> {
     let mask = gx_state::facts::TURN_HISTORY.mask();
     let mut batch: Option<u16> = None;
-    let high = {
+    let len = {
         let r = cx.g.regions();
-        usize::from(r.header.slot_high).min(r.facts.len())
+        let bf = gx_state::zone::battlefield(r.n);
+        gx_state::zone::segment(r.order, r.zones, r.index, bf).len()
     };
-    for j in 0..high {
+    for k in start..len {
         let found = {
             let r = cx.g.regions();
             let bf = gx_state::zone::battlefield(r.n);
-            let w = r.facts.get(j).copied().unwrap_or(0);
-            if w & mask == 0 {
-                None
-            } else {
-                r.slots.get(j).filter(|s| s.zone == bf).map(|s| {
-                    (
-                        w,
-                        gx_state::store::ObjRef {
-                            slot: j as u16,
-                            incarnation: s.incarnation,
-                        },
-                    )
+            gx_state::zone::segment(r.order, r.zones, r.index, bf)
+                .get(k)
+                .and_then(|&si| {
+                    let j = usize::from(si);
+                    let w = r.facts.get(j).copied().unwrap_or(0);
+                    if w & mask == 0 {
+                        None
+                    } else {
+                        r.slots.get(j).map(|s| {
+                            (
+                                w,
+                                gx_state::store::ObjRef {
+                                    slot: si,
+                                    incarnation: s.incarnation,
+                                },
+                            )
+                        })
+                    }
                 })
-            }
         };
         let Some((w, obj)) = found else {
             continue;
