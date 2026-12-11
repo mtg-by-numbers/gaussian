@@ -2,7 +2,7 @@
 
 *Building a bot · part 17 of 17*
 
-In [Article 35](35-first-trained-nets.md), our first neural nets beat heuristic bots cleanly
+In Article 35, our first neural nets beat heuristic bots cleanly
 (`0.380`) and edged the baseline search, yet still carried one glaring weakness: the encoder
 (`rows/2`) was blind to what printed cards actually do. On `v5.gxn`, turning on the neural
 policy prior actually **lost** `5.0` percentage points (`45.0%` down to `40.0%`). This article
@@ -34,7 +34,7 @@ discovering why every strong model now hits the same `40%–42%` mirror-pod ceil
 >   Bloomburrow (`BLC`) precons shows `60.2%` native card coverage (`186 / 309`) and `4 / 4` clean
 >   games with `--standins true`, ready for 16-deck 4-chair round-robin self-play.
 
-*Previously in this series: [First trained nets](35-first-trained-nets.md).*
+*Previously in this series: First trained nets.*
 
 ![Architecture of rows/3 + CardFacts + attn/1 Perceiver/ISAB: 16 compiled-IR effect bits per face and 9 per ability feed a 37.4k-parameter integer Perceiver with 4 latent board slots, reversing prior=net from -5.0 pp on v5 to +6.0 pp on S0-cf-reg.](img/37-perceiver-arch.svg)
 
@@ -61,7 +61,7 @@ discovering why every strong model now hits the same `40%–42%` mirror-pod ceil
 
 ## 1. Teaching the net what cards actually do
 
-The `rows/2` encoder from [Article 35](35-first-trained-nets.md) saw mana costs, power,
+The `rows/2` encoder from Article 35 saw mana costs, power,
 toughness, and zones—but not whether a card was a board wipe, a counterspell, ramp, or spot
 removal. Without that, the policy head mis-ranked spells and hurt PUCT whenever `prior=net` was
 switched on (`−5.0 pp` on `v5.gxn`).

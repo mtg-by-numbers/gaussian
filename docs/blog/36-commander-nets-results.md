@@ -2,7 +2,7 @@
 
 *Building a bot · part 16 of 16*
 
-[First trained nets](35-first-trained-nets.md) got a small net to win a little in four-player
+First trained nets got a small net to win a little in four-player
 Commander. This page reports what came after: five generations of self-play, deep search at 1,600
 simulations a decision, a matrix of search types, and 18 net designs trained offline on the same
 games. It is a living page. Each new batch of experiments adds a section and a row to the
@@ -23,7 +23,7 @@ games. It is a living page. Each new batch of experiments adds a section and a r
 > - **Offline, a card-aware encoding (`rows/3`) plus value regularisation gives the best nets.**
 >   Two small designs, `M4e` and `M4b`, are the ones to promote; neither has played a live game yet.
 
-*Previously in this series: [First trained nets](35-first-trained-nets.md), three traps in play,
+*Previously in this series: First trained nets, three traps in play,
 a two-round loop, and where the single-core CPU went.*
 
 <div class="stats cols3"><a class="stat" href="#1-the-generation-ladder-and-what-the-prior-costs"><span class="stat-q">v5 against base, prior off</span><span class="stat-v">0.315</span><span class="stat-u">win share (0.263 to 0.367) at 20 simulations; 0.267 with the prior on</span><span class="stat-c">200 games, seeds 1001 to 1050</span></a><a class="stat" href="#2-deep-search-seeing-round-the-table"><span class="stat-q">v5 at 1,600 simulations against base</span><span class="stat-v">0.430</span><span class="stat-u">win share (0.358 to 0.502), place 2.065</span><span class="stat-c">100 games, seeds 1001 to 1025</span></a><a class="stat" href="#2-deep-search-seeing-round-the-table"><span class="stat-q">CPU of a 1,600-simulation search</span><span class="stat-v">2.58x</span><span class="stat-u">less: 1,858 to 720 CPU-seconds for 16 games</span><span class="stat-c">resume, held worlds and trimming, one core</span></a><a class="stat" href="#3-the-search-type-matrix-at-200-simulations"><span class="stat-q">Max-n, no prior, 200 simulations</span><span class="stat-v">0.450</span><span class="stat-u">win share (0.370 to 0.530), at 718 CPU-seconds</span><span class="stat-c">100 games, 5.3 times less CPU than 1,600</span></a><a class="stat" href="#4-offline-nets-18-models-on-held-out-games"><span class="stat-q">Best value Brier, held-out games</span><span class="stat-v">0.540</span><span class="stat-u">M4e; 0.619 for the v5 design, 0.750 for a uniform guess</span><span class="stat-c">62,424 decisions from 256 unseen games</span></a><a class="stat" href="#4-offline-nets-18-models-on-held-out-games"><span class="stat-q">Best early-game Brier</span><span class="stat-v">0.712</span><span class="stat-u">M4b, turns 1 to 12; 0.753 for the v5 design</span><span class="stat-c">below 0.750 in turns 1&ndash;4, 5&ndash;8 and 9&ndash;12</span></a></div>
@@ -157,7 +157,7 @@ simulations get round to the seat's next turn. At 1,600 simulations (16 games, s
 The plain 1,600-simulation seat (`a1`) won `0.4375` (`0.315` to `0.560`) with place `1.875`.
 It was also slow, and a trace showed why: of the 3,537.9 decisions a search walked, 2,220.0
 (62.7%) were replays of the path from the root to reach the node being expanded. This is the
-replay tax that [held worlds](28-held-worlds.md) measured at 100 simulations.
+replay tax that held worlds measured at 100 simulations.
 
 Turning on held worlds, the node cache and the transposition table (`a2`: `worlds=4`,
 `node_cache=256`, `tt=true`) resumed 1,264.4 edges a search from saved points instead of

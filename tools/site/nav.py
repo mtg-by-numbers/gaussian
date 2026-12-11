@@ -39,6 +39,7 @@ TITLES = {
     "coverage.md": "Line coverage",
     "policies.md": "Bots overview",
     "bot-howto.md": "Writing a bot",
+    "search-bot.md": "Search bot and nets",
     "seeding.md": "Seeding",
     "agents/README.md": "Agent skills",
     "agents/do-not.md": "Do not",
@@ -121,7 +122,7 @@ HLD_GROUPS = [
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
     ("Proof and speed", ["12", "14", "16", "19", "25"]),
     ("Serving", ["17", "18", "20", "21", "22", "27"]),
-    ("Bots and policies", ["26", "policies", "bot-howto", "policy-cost", "seeding"]),
+    ("Bots and policies", ["26", "policies", "bot-howto", "search-bot", "policy-cost", "seeding"]),
     ("Landing", ["23", "24"]),
 ]
 # Groups that start closed unless they hold the page being read.
@@ -134,18 +135,17 @@ ARTICLE_GROUPS = [
                          "19-engine-interface-differences",
                          "10-wire-protocol-and-clients", "12-from-reference-server-to-service"]),
     ("Bot development", ["13-search-primer", "09-search-copy-undo-playout",
-                         "14-search-lessons-and-direction", "15-search-memory-and-payment", "17-search-knobs",
-                         "25-belief-signals-mixing", "24-one-interface-for-nets",
-                         "26-one-turn-ahead", "28-held-worlds", "29-where-the-search-loses",
-                         "23-cheaper-decisions", "27-cheaper-decisions-2", "30-cheaper-decisions-3",
-                         "34-nets-plug-in", "35-first-trained-nets", "36-commander-nets-results",
-                         "37-perceiver-and-value-targets",
-                         "38-selfplay-diversity-and-risk",
-                         "39-playout-cap-gating-adaptive-search-and-iter6"]),
+                         "23-cheaper-decisions", "27-cheaper-decisions-2", "30-cheaper-decisions-3"]),
     ("How it is built", ["08-building-with-agents"]),
     ("How it works", ["07-proving-the-rules"]),
     ("Working with the engine", ["31-talking-to-the-engine", "32-using-the-engine",
                                  "33-extending-the-engine"]),
+    # Superseded by docs/search-bot.md; each goes when its file is deleted.
+    ("Superseded", ["14-search-lessons-and-direction", "15-search-memory-and-payment", "17-search-knobs",
+                    "25-belief-signals-mixing", "24-one-interface-for-nets", "26-one-turn-ahead",
+                    "28-held-worlds", "29-where-the-search-loses", "34-nets-plug-in",
+                    "35-first-trained-nets", "36-commander-nets-results", "37-perceiver-and-value-targets",
+                    "38-selfplay-diversity-and-risk", "39-playout-cap-gating-adaptive-search-and-iter6"]),
 ]
 
 # CR sections (the first digit of a rule id).

@@ -1,6 +1,6 @@
 # Track 2 Results: `rows/3` + `CardFacts` + `attn/1` (`Perceiver/ISAB`) & Live 100-Game Evals
 
-*Companion report to [Commander Bot Iterations](./commander-bot-iterations.md). See also [Architecture & `rows/3` Design](./arch-and-rows3-design.md), [Offline Net & Architecture Benchmarks](./offline-net-architectures.md), [MCTS Matrix & Deep-Search Scaling](./mcts-matrix.md), and [Literature & Citations](./literature-and-citations.md).*
+*Companion report to Commander Bot Iterations. See also Architecture & `rows/3` Design, Offline Net & Architecture Benchmarks, MCTS Matrix & Deep-Search Scaling, and Literature & Citations.*
 
 **Date:** 2026-12-07
 **Branch:** `nets/remediation`

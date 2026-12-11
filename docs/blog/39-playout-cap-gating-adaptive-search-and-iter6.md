@@ -2,7 +2,7 @@
 
 *Building a bot · part 19 of 19*
 
-In [Article 38](38-selfplay-diversity-and-risk.md), `iter5` scaled self-play to `768` unique games
+In Article 38, `iter5` scaled self-play to `768` unique games
 but stalled below `S0-cf-reg`'s `42.0%` live `200`-sim ceiling for two diagnosed reasons: `25`-sim
 fast moves polluted policy targets, and shrinking the four-seat value simplex toward `0.25` muted
 `net:value` inside `leaf=mix`. This article documents the next full cycle on branch `side/nets`:

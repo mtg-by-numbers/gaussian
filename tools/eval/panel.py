@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The evaluation panel: whether the leaf ladder (docs/blog/25-belief-signals-mixing.md) is converging.
+"""The evaluation panel: whether the leaf ladder (docs/search-bot.md, H10) is converging.
 
 One document per run, schema `eval-panel/1`, holds the measures of one stage:
 

@@ -1,7 +1,7 @@
 # Evaluation panel: is the leaf ladder converging
 
 The leaf a search scores its positions with is improved one stage at a time: the ladder of
-[what a position is worth](../blog/25-belief-signals-mixing.md#3-the-plan-a-ladder-one-rung-at-a-time).
+the leaf ladder, hypothesis H10 of [the search bot page](../search-bot.md#what-we-want-to-test-and-why).
 This page puts the same five measures of every stage side by side, so a stage that makes things worse is
 seen at once and not only by someone rereading the reports.
 
@@ -20,7 +20,7 @@ seen at once and not only by someone rereading the reports.
 ## The verdict
 
 Each stage is read against the stage before it, by the rule of
-[converging or diverging](../blog/25-belief-signals-mixing.md#5-converging-or-diverging):
+converging or diverging:
 
 - **Converging:** no screen measure leaves its interval the wrong way, at least one leaves it the right
   way, and the head to head has its lower bound above an even share (a quarter of four seats). The stage

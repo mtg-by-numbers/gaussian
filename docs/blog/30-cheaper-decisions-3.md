@@ -1,6 +1,6 @@
 # Cheaper decisions, same games, part 3
 
-*Building a bot · part 13 of 16 · Cheaper decisions, same games, part 3 of 3*
+*Building a bot · part 5 of 5 · Cheaper decisions, same games, part 3 of 3*
 
 A bot that searches plays the same game thousands of times in its head before it moves, so
 every instruction the engine spends on a decision is paid again and again. This series is
@@ -80,7 +80,7 @@ decision of the mirror match (#2630 and #2643). Each one leaves every game as it
 A fifth search change merged in the same days, resume inside held worlds (#2645). It is exact
 only against the same search with held worlds switched on, and holding worlds itself changes
 how the seat plays, so it does not make today's default any cheaper.
-[Held worlds](28-held-worlds.md) tells that story.
+[The search bot page](../search-bot.md#what-we-want-to-test-and-why) has held worlds as hypothesis H3.
 
 <details>
 <summary>Engineering notes: the four pull requests, their merge commits and bases</summary>
@@ -95,8 +95,8 @@ how the seat plays, so it does not make today's default any cheaper.
 The bases are `064db006a`, `fd337ac47`, `7bcc9a9b5` and `b91383edc`, in that order. The fifth
 change is [#2645](https://github.com/mtg-by-numbers/gaussian/pull/2645). It is exact against
 the same search with held worlds, but holding worlds itself changes play, so it does not make
-today's default cheaper. [Held worlds](28-held-worlds.md#4-what-it-costs) gives its cost and
-[why it is exact](28-held-worlds.md#why-it-is-exact).
+today's default cheaper. The [search bot page](../search-bot.md#what-we-want-to-test-and-why) gives its cost
+and the test that would make it a default.
 
 </details>
 
@@ -437,4 +437,4 @@ Paths at `65c4237bb`, under `crates/` unless said.
 
 - [Part 1](23-cheaper-decisions.md) and [part 2](27-cheaper-decisions-2.md): "the same game", the
   kinds of exact change, the measures, and the prototypes #2592 came from.
-- [Held worlds](28-held-worlds.md): resume inside held worlds, #2645.
+- [The search bot and its nets](../search-bot.md): resume inside held worlds, #2645, as hypothesis H3.

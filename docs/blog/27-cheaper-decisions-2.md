@@ -1,6 +1,6 @@
 # Cheaper decisions, same games, part 2
 
-*Building a bot · part 12 of 16 · Cheaper decisions, same games, part 2 of 3*
+*Building a bot · part 4 of 5 · Cheaper decisions, same games, part 2 of 3*
 
 A bot that searches plays thousands of imagined games for every real one, so every instruction
 the engine spends on a decision is paid many times over. This part follows nine more cuts, each
@@ -207,8 +207,7 @@ the whole-game measure was needed for.
 <details>
 <summary>Engineering notes: #2493</summary>
 
-Counters in the derived-state pull found this while [One turn ahead](26-one-turn-ahead.md#5-what-the-measuring-fixed)
-measured search games. In 16 games there were 21.3 million pulls and 1.47 million rebuilds of
+Counters in the derived-state pull found this while search games were being measured. In 16 games there were 21.3 million pulls and 1.47 million rebuilds of
 `ce`, the effects table; one condition forced 1.24 million, and only 92,665 changed an entry.
 
 - **What it cut.** Two conditions on the host's controller being the monarch had no class, and
@@ -365,7 +364,7 @@ with a regression to fix first, and three wait on design decisions or were not n
 
 ## 3. The search seat
 
-[One turn ahead](26-one-turn-ahead.md#4-what-a-game-costs-and-where-the-time-goes) found that
+A profile of search games found that
 the search is 99% of a search game: a game with one searching seat costs about a hundred times
 one where a simple rule-based bot, `hbot`, sits in every seat. So the work moved from bench rows to the
 search seat itself: 16 games of one searching seat against three `hbot`s, counting only the
@@ -388,7 +387,7 @@ Four things stood out:
 <details>
 <summary>Engineering notes: the search-seat measure and its numbers</summary>
 
-[One turn ahead](26-one-turn-ahead.md#4-what-a-game-costs-and-where-the-time-goes) found that the
+A profile of search games found that the
 search is 99% of a search game: 0.83 core-seconds a game at 100 simulations, against 0.008 for
 `hbot` at every seat. So the loop now measures the search seat itself. "About a hundred times" in the body is
 0.83 divided by 0.008, rounded.
@@ -513,7 +512,7 @@ A test plays whole games both ways and compares the bot's memory after every dec
 same change, `hbot` reads the one object it needs instead of decoding every object before it.
 
 The asks removed were exactly the forced decisions, and the search seat fell 7%, with every game
-the same. [An earlier article](17-search-knobs.md) had turned this skip down at under 2%, when the
+the same. An earlier measurement had turned this skip down at under 2%, when the
 simpler heuristic bot did the walking; with `hbot` walking, an ask costs nearly four times as much.
 
 <details>
@@ -542,7 +541,7 @@ asked `hbot`, which built a seat view and decoded every object.
 - **Same games.** Per-game hashes equal for every arm: 16 of 16 games on seeds 331 to 334 and
   16 of 16 on 301 to 304.
 
-[Part 5](17-search-knobs.md) turned down a skip like this at 1.8%, when the walk policy was the
+An earlier measurement turned down a skip like this at 1.8%, when the walk policy was the
 heuristic. With `hbot` walking, the asks cost nearly four times as much.
 
 **Tried and not kept: one decode shared with the fallback.** `hbot` asks the heuristic first,
@@ -677,8 +676,7 @@ Paths at `19732712d`, under `crates/` unless said.
 
 - [Part 1](23-cheaper-decisions.md): "the same game", the six kinds of exact change, the four
   checks, rounds 1 and 2. [Methods and data](../bench/methods.md) for the bench rows.
-- [One turn ahead](26-one-turn-ahead.md): what a search game costs, and the defects measuring it
-  found, #2492 and #2493 among them.
+- [The search bot and its nets](../search-bot.md): the search seat these cuts measure, and its open questions.
 
 - Issues [#2184](https://github.com/mtg-by-numbers/gaussian/issues/2184) (a decision's cost),
   [#2523](https://github.com/mtg-by-numbers/gaussian/issues/2523) (the `legal@8` regression) and

@@ -1,6 +1,6 @@
 # Architecture, Representation (`rows/3`), and Offline Experiment Design
 
-*Companion design note to [Commander Bot Iterations](./commander-bot-iterations.md). For the completed 18-model empirical benchmark validating this design, see [Offline Net & Architecture Benchmarks](./offline-net-architectures.md). See also [MCTS Matrix & Deep-Search Scaling](./mcts-matrix.md) and [Literature & Citations](./literature-and-citations.md).*
+*Companion design note to Commander Bot Iterations. For the completed 18-model empirical benchmark validating this design, see Offline Net & Architecture Benchmarks. See also MCTS Matrix & Deep-Search Scaling and Literature & Citations.*
 
 **Goal:** Eliminate the card-blind policy bottleneck (`prior=net` lost ~5 pp win share vs `prior=uniform`), push Turn 1–12 Brier below `0.750`, and establish a fast, strictly out-of-sample offline experiment loop (2–5 min/model on 4 vCPU) before launching new self-play rounds.
 
@@ -120,7 +120,7 @@ All architectures preserve **`gxnet/2` format compatibility** (new `ARCH` major/
    - `opt_ctx = [narrow(sum_j oh1[j]), max_j oh1[j]]` (sum + max over all legal options)
    - `oh2[j] = clamp(Opt2([oh1[j], opt_ctx]) + oh1[j])` → `Policy(oh2[j])`
 
-*(Empirical note from [Offline Net & Architecture Benchmarks](./offline-net-architectures.md): `mlp/2`'s option-set context gave the best Policy XEnt `0.6652` and Q-Regret `0.177 pp`, but its wide unnormalized `24*EMB` seat pooling overfit value on 1,024 games—so `opt_ctx` should be paired with `Perceiver`'s softmax-normalized encoder or `mlp/1`'s compact pools.)*
+*(Empirical note from Offline Net & Architecture Benchmarks: `mlp/2`'s option-set context gave the best Policy XEnt `0.6652` and Q-Regret `0.177 pp`, but its wide unnormalized `24*EMB` seat pooling overfit value on 1,024 games—so `opt_ctx` should be paired with `Perceiver`'s softmax-normalized encoder or `mlp/1`'s compact pools.)*
 
 ### 3.2 Track 2 — `attn/1` (Tiny Entity / Token Transformer in Exact `i8` SIMD)
 
@@ -162,7 +162,7 @@ All auxiliary heads are **training-only** (dropped at `gxnet/2` export—zero in
 
 ## 5. Implementation Sequence (Post-Benchmark Promotion Path)
 
-With the offline benchmark ([Offline Net & Architecture Benchmarks](./offline-net-architectures.md)) having validated **`M4e` (`mlp/1` + `rows/3` + aux + mix)** and **`M4b` (`Perceiver K=4, d=32` + `rows/3` + aux + mix)**:
+With the offline benchmark (Offline Net & Architecture Benchmarks) having validated **`M4e` (`mlp/1` + `rows/3` + aux + mix)** and **`M4b` (`Perceiver K=4, d=32` + `rows/3` + aux + mix)**:
 
 1. **Step 1:** Extend `CardFacts` (`crates/gx-encode/src/facts.rs`) with the 16 compiled-IR `effect_bits` and formalize `rows/3` in `gx-encode` + fused `eval_view` in `gx-infer`.
 2. **Step 2:** Add the 4 zero-self-play auxiliary heads (`place2`, `surv`, `+4T` lead, `opt_q`) + value regularization (`val_drop=0.35`, `val_smooth=0.15`, `val_mix=0.25`) to `gx-train`.

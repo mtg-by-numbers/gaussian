@@ -2,7 +2,7 @@
 
 *Building a bot · part 18 of 18*
 
-In [Article 36](36-commander-nets-results.md), we tracked five mirror-pod generations and watched
+In Article 36, we tracked five mirror-pod generations and watched
 `S0-cf-reg` reach `42.0%` against three baseline searchers. A seed audit then exposed a quiet
 bottleneck: `--rotations 4` ran four identical shuffles per seed in a mirror pod, so `1,024` raw
 games held only `256` unique deck orders. This article journals four new zero-allocation self-play

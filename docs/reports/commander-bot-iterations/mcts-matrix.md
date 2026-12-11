@@ -1,10 +1,10 @@
 # `<TYPE>-MCTS`, Prior, Worlds, Leaf-Settle & Deep-Search Scaling Matrix (`v5.gxn`)
 
-*Companion report to [Commander Bot Iterations](./commander-bot-iterations.md). See also [Offline Net & Architecture Benchmarks](./offline-net-architectures.md), [Architecture & `rows/3` Design](./arch-and-rows3-design.md), and [Literature & Citations](./literature-and-citations.md).*
+*Companion report to Commander Bot Iterations. See also Offline Net & Architecture Benchmarks, Architecture & `rows/3` Design, and Literature & Citations.*
 
 This report consolidates two controlled search ablation suites on `v5.gxn` over unseen seeds (`1001..1025`):
 
-1. **Part I (`a1`–`a4`, `b1`–`b5`)**: Completed `sims=1600` node-trimming ablations and 100-game simulation-budget scaling ladder (resolving the runs that were pending in [Section 6 of the main report](./commander-bot-iterations.md)).
+1. **Part I (`a1`–`a4`, `b1`–`b5`)**: Completed `sims=1600` node-trimming ablations and 100-game simulation-budget scaling ladder (resolving the runs that were pending in Section 6 of the main report).
 2. **Part II (`e1a`–`e3c`)**: Full `<TYPE>-MCTS` (`max_n` vs `leader` TP-MCTS vs `paranoid`), prior (`uniform` vs calibrated `net`), determinization `worlds` (`1 / 4 / 8`), and `leaf_settle` (`stack` vs `none`) ablation matrix at `sims=200`.
 
 **Common `v5` value mix**: `net=target/run5/nets/v5.gxn;leaf=mix;signals=life,hand,permanents,stats,commander,stack,mana,net:value;weights=1.2.3.1.-2.0.3.16`
@@ -108,7 +108,7 @@ All `b1`–`b5` candidates use the trimmed 1-opponent paranoid TP-MCTS stack (`w
 2. **`prior=uniform` still beats calibrated `prior=net` (`T=3.0, mix=0.20`) under `max_n=true`:**
    - Under `max_n=true` vs `3× base` (100 games), `prior=uniform` beat `prior=net` by **+5.0 pp** (45.0% vs 40.0%, place 2.12 vs 2.24) while using **14.0% less user CPU** (718.4s vs 835.2s) by skipping policy-head inference on expanded nodes.
    - Against equal-budget `3× heur@200` under `leader` (60 games), `prior=net` was 35.0% vs 30.0% (+5.0 pp, within 1 SE at `n=60`).
-   - **Recommendation**: Default to **`max_n=true` + `prior=uniform`** for best CPU-normalized strength with `v5.gxn`, and re-test `prior=net` once a `rows/3`-trained policy head ([Offline Net & Architecture Benchmarks](./offline-net-architectures.md)) is promoted into `gx-infer`.
+   - **Recommendation**: Default to **`max_n=true` + `prior=uniform`** for best CPU-normalized strength with `v5.gxn`, and re-test `prior=net` once a `rows/3`-trained policy head (Offline Net & Architecture Benchmarks) is promoted into `gx-infer`.
 
 3. **`leaf_settle=stack` is mandatory; `leaf_settle=none` is a trap:**
    - Turning off stack settling (`e3c`) saves 29.5% user CPU (589.2s vs 835.2s) but **drops win share by −7.0 pp** (40.0% → 33.0%). Evaluating mid-stack states with a static leaf evaluator is severely noisy.

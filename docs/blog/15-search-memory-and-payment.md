@@ -21,7 +21,7 @@ should it tell apart two actions that only look alike?
 > - How a spell is paid can be a search choice: at most three plans, deduplicated by what
 >   they leave untapped.
 
-*Previously in this series: [What gorge's search taught us](14-search-lessons-and-direction.md), the primer's open questions answered and where gx-search goes.*
+*Previously in this series: What gorge's search taught us, the primer's open questions answered and where gx-search goes.*
 
 <div class="stats"><a class="stat" href="#what-the-revisit-measurement-shows"><span class="stat-q">Rollout positions met again</span><span class="stat-v">3.1%</span><span class="stat-u">new actions only, 32 decisions deep</span><span class="stat-c">measured at c02cc6e23</span></a><a class="stat" href="#what-the-revisit-measurement-shows"><span class="stat-q">One full-state fingerprint</span><span class="stat-v">76-135k</span><span class="stat-u">instructions, 2.4x to 4.2x a decision</span><span class="stat-c">measured at c02cc6e23</span></a><a class="stat" href="#a-harness-cost-removed"><span class="stat-q">Rollout decision, 32 deep</span><span class="stat-v">-16%</span><span class="stat-u">instructions, a zeroed buffer removed</span><span class="stat-c">measured for 83b47a8904</span></a><a class="stat" href="#the-search-loop-on-main"><span class="stat-q">One tree simulation</span><span class="stat-v">~1 M</span><span class="stat-u">instructions, four seats</span><span class="stat-c">from the bench rows at b710c099d8</span></a></div>
 
@@ -450,7 +450,7 @@ Work runs in five lanes: the cache experiment, the cache build (only if the expe
 pays), edge keys, payment, and held worlds. None of the open questions blocks the first
 steps.
 
-*Next in this series: [What makes the search fast](17-search-knobs.md), every setting that decides
+*Next in this series: What makes the search fast, every setting that decides
 how much work one searched decision does.*
 
 <details>

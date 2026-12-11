@@ -149,7 +149,7 @@ the decisions you care about. [Writing a bot](../bot-howto.md) walks through tha
 that writes fixed rows. A net file's header names the encoder and its hash, and the
 registry checks that name and hash against the encoders it holds. A search asks an evaluator what a
 position is worth; the evaluator may run a net over those rows.
-[One interface for many nets](24-one-interface-for-nets.md) has the contract, and
+[The search bot page](../search-bot.md#nets-the-model-contract) has the contract, and
 [Encoders](../hld/22-encoders.md) has the design.
 
 **Another engine** talks to gaussian through the canonical form in

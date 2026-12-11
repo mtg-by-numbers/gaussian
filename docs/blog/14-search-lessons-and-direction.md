@@ -334,7 +334,7 @@ evaluator matters more than the simulation count. Most of the engine's work is r
 the next big saving is not a faster tree but a way to stop walking back from the root. And
 the questions that only games can answer wait for the engine that can play them cheaply.
 
-*Next in this series: [What a search remembers, and how it pays](15-search-memory-and-payment.md),
+*Next in this series: What a search remembers, and how it pays,
 on recognising positions reached by another route and choosing how to pay for a spell
 inside the search.*
 

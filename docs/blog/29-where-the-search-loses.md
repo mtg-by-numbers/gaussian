@@ -19,7 +19,7 @@ was to stop the search from planning against its opponents' every reply.
 >   at 2.4 times the CPU a game.
 > - A cheap per-decision test pointed at a fix that lost in real games. Only whole games decide.
 
-*Previously in this series: [Held worlds](28-held-worlds.md), a simulation that starts where its world left off.*
+*Previously in this series: Held worlds, a simulation that starts where its world left off.*
 
 ![The investigation in five rows: the leaf picks what the default bot picks; the search is no better than its leaf; seeing every hidden card and a matched opponent model gain nothing; not searching the opponents' choices gains 0.05 win share at 2.4 times the CPU.](img/29-questions.svg)
 
@@ -27,7 +27,7 @@ was to stop the search from planning against its opponents' every reply.
 
 ## The puzzle
 
-In [one turn ahead](26-one-turn-ahead.md) we found that giving the search 25, 50, 100 or 400
+In one turn ahead we found that giving the search 25, 50, 100 or 400
 **simulations** (trips down its tree, each ending in a scored position) wins about the same
 number of games. A search that does not improve with more thinking is stuck on something other
 than effort. There are four obvious places to look:
@@ -159,7 +159,7 @@ the default bot would never find can show up there.
 
 So what the search gets right, its leaf already got right one move ahead. What it misses comes
 from the leaf and the way it walks the game forward, not from the budget. That fits the whole
-games of [one turn ahead](26-one-turn-ahead.md).
+games of one turn ahead.
 
 <details>
 <summary>Engineering notes: the search screen</summary>
@@ -408,7 +408,7 @@ Paths at `65c4237bb`, under `crates/` unless said.
 
 ## References
 
-- [What a position is worth](25-belief-signals-mixing.md): the leaf's signals, belief and mixing.
-- [One turn ahead](26-one-turn-ahead.md): how far a simulation gets, and what a budget buys.
-- [What makes the search fast](17-search-knobs.md): `opponent_limit` and the other knobs.
-- [Held worlds](28-held-worlds.md): the paired-test bar used there and the rule for a default.
+- What a position is worth: the leaf's signals, belief and mixing.
+- One turn ahead: how far a simulation gets, and what a budget buys.
+- What makes the search fast: `opponent_limit` and the other knobs.
+- Held worlds: the paired-test bar used there and the rule for a default.
