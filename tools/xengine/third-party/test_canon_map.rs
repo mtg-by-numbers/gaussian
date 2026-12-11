@@ -705,3 +705,26 @@ fn turn_decisions_trip_past_the_cap_and_reset_each_turn() {
     assert!(t.over(3), "one decision past the cap ends the game");
     assert!(!t.over(4), "a new turn starts the count again");
 }
+
+#[test]
+fn special_actions_encode_by_ordinal_and_map_back() {
+    use canon::special;
+    let r = dealt_ref(0, 4);
+    let mk = |ord: u16| OptRec { ability: ord, ..rec(act::SPECIAL, r, 0, Some(0)) };
+    let (up, plot, foretell) = (mk(special::TURN_UP), mk(special::PLOT), mk(special::FORETELL));
+    let pass = OptRec::new(act::PASS);
+    // The three actions of one object differ only in `x` (the ordinal), and each is the code the contract packs.
+    assert_eq!(up.encode(), pack(act::SPECIAL, r, 0, special::TURN_UP, owner_flag(Some(0))));
+    assert_eq!(plot.encode(), pack(act::SPECIAL, r, 0, special::PLOT, owner_flag(Some(0))));
+    assert_eq!(foretell.encode(), pack(act::SPECIAL, r, 0, special::FORETELL, owner_flag(Some(0))));
+    let recs = [foretell, up, pass, plot];
+    let c = canonicalize(&recs);
+    assert!(c.codes.windows(2).all(|w| w[0] <= w[1]));
+    assert_eq!(c.origin, [2, 1, 3, 0]); // pass, then turn up, plot, foretell by ascending ordinal
+    assert_eq!(records_of(&c.codes), [pass, up, plot, foretell]);
+    for r in [up, plot, foretell] {
+        assert_eq!(OptRec::decode(r.encode()), r);
+    }
+    // No target or mode is asked while one is taken, so its decisions carry no purpose (grain rule 10).
+    assert_eq!(purpose_of(act::SPECIAL, 9, Some(1)), 0);
+}
