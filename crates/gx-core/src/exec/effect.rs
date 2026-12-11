@@ -248,8 +248,10 @@ impl Exec<'_> {
         }
     }
 
-    /// Runs `SHIELD` (D-M1S-3; CR 614.1, 615.1): stages a `ShieldAdd` for a
-    /// body row whose creating routine is the resolving stack object's.
+    /// Runs `SHIELD recipient, remaining, form` (D-M1S-3; CR 614.1, 615.1,
+    /// 615.7): `form == 0` stages a body row whose creating routine is the
+    /// resolving stack object's; `form == SHIELD_PLAIN` (`0x80`) stages a plain
+    /// prevention row (`flags = 0`, `rider = 0`, `remaining` the damage left).
     fn shield_step<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -259,7 +261,12 @@ impl Exec<'_> {
     ) -> Result<(), ExecError> {
         let op = Opcode::Shield;
         let bad = ExecError::Operand { pc, op };
-        let [a, b, _] = ins.args;
+        let [a, b, c] = ins.args;
+        let plain = match Self::imm(c) {
+            0 => false,
+            gx_prog::op::SHIELD_PLAIN => true,
+            _ => return Err(bad),
+        };
         let Some(recipient) = self.val(routine, a, pc, op)? else {
             return Ok(());
         };
@@ -267,6 +274,11 @@ impl Exec<'_> {
             return Ok(());
         };
         let remaining = u16::try_from(rem).map_err(|_| bad)?;
+        // A plain prevention shield of 0 prevents nothing, and `ShieldAdd`
+        // rejects `remaining == 0` when `BODY` is clear (CR 615.7).
+        if plain && remaining == 0 {
+            return Ok(());
+        }
         // A recipient ObjRef that no longer resolves makes nothing (CR 608.2b, 400.7).
         if recipient >= SEAT_LIMIT && live(g, recipient).is_none() {
             return Ok(());
@@ -281,13 +293,13 @@ impl Exec<'_> {
                 .unwrap_or(0),
             remaining,
             source_filter: 0,
-            rider: self.routine_id(g),
+            rider: if plain { 0 } else { self.routine_id(g) },
             bits_controller: self
                 .ctx
                 .slots
                 .get(Ctx::Controller as usize)
                 .map_or(0, |&s| s as u8),
-            flags: shield_flag::BODY,
+            flags: if plain { 0 } else { shield_flag::BODY },
         };
         let at = self.payload;
         let ev = crate::replace::add_event(&*g, &sh, self.work.payload, at, 0)

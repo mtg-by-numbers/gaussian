@@ -247,8 +247,8 @@ fn replacement_routine_serves_activated_and_triggered_abilities() {
     let text = format!(
         "{head}\
          def \"Sage\" creature 1/1 \
-         activated {{0}} \"SHIELD #0, #65535; RET\" replacement-routine damage prevent all affected=any combat \
-         triggered enters this \"SHIELD #0, #65535; RET\" replacement-routine damage prevent all affected=any combat\n\
+         activated {{0}} \"SHIELD #0, #65535, #0; RET\" replacement-routine damage prevent all affected=any combat \
+         triggered enters this \"SHIELD #0, #65535, #0; RET\" replacement-routine damage prevent all affected=any combat\n\
          [setup]\n"
     );
     let sc = dsl::parse(&text).expect("ability replacement-routine parses");

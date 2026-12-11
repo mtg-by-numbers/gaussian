@@ -352,10 +352,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::PutWithCounter { set, counter } => put_counter::line(set, *counter, c, t)?,
         Effect::Modal(x) => modal::line(x, c, t)?,
         Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
-        Effect::Pay(x) => pay::line(x, c, t)?,
-        Effect::PayMust(x) => pay::line_must(x, c, t)?,
-        Effect::PayBy(x) => pay::line_by(x, c, t)?,
-        Effect::PayPerCounter(x, k) => pay::line_per(x, *k, c, t)?,
+        Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {
+            pay_line(e, c, t)?
+        }
         Effect::ChooseAmong(lists) => choose_among::line(lists, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
@@ -369,6 +368,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
         Effect::MayCastThisTurn(_)
         | Effect::CreateShield(_)
+        | Effect::PreventNext { .. }
         | Effect::PlayHidden { .. }
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
@@ -400,6 +400,17 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// Payment effects (CR 118.3, 118.12).
+fn pay_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::Pay(x) => pay::line(x, c, t),
+        Effect::PayMust(x) => pay::line_must(x, c, t),
+        Effect::PayBy(x) => pay::line_by(x, c, t),
+        Effect::PayPerCounter(x, k) => pay::line_per(x, *k, c, t),
+        _ => Err("compile:not a pay line".into()),
+    }
 }
 
 /// Mana-producing effects (CR 106.1, 106.3, 106.6).

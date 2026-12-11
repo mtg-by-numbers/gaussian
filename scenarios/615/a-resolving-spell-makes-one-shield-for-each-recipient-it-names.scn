@@ -13,7 +13,7 @@ source cr-rule 615.11
 seats 2
 format duel
 tag replace damage
-def "Mist Ward" instant cost {0} target creature target creature does "SHIELD r0, #1; SHIELD r1, #1; RET" replacement-routine damage prevent all affected=source
+def "Mist Ward" instant cost {0} target creature target creature does "SHIELD r0, #1, #0; SHIELD r1, #1, #0; RET" replacement-routine damage prevent all affected=source
 def "Ember Dart" instant cost {0} target any does "DEAL_DAMAGE ctx.self, r0, #2; RET"
 def "Reed Ox" creature cost {0} 2/9
 

@@ -11,10 +11,13 @@
 //! it resolves, and the cleanup ends it at end of turn (CR 514.2).
 
 use super::guards::resolve_obj;
-use super::{Compiled, Text};
+use super::{Compiled, Text, each_obj, each_seat, one_obj, seats};
 use crate::filter::Refusal;
+use gx_ir::effect::Recipient;
 use gx_ir::filter::{Filter, ObjRef};
 use gx_ir::shield::CreatedShield;
+use gx_ir::value::Value;
+use gx_prog::op::SHIELD_PLAIN;
 
 /// `remaining` of a shield that prevents all of an amount (07-shield.toml).
 pub const SHIELD_ALL: u16 = 0xFFFF;
@@ -31,6 +34,40 @@ pub(super) fn line(x: &CreatedShield, _c: &mut Compiled, t: &mut Text<'_>) -> Re
         Filter::SameObject(o @ ObjRef::Target(_)) => resolve_obj(*o, t)?,
         _ => "#0".to_owned(),
     };
-    t.lines.push(format!("SHIELD {recipient}, #{SHIELD_ALL}"));
+    t.lines
+        .push(format!("SHIELD {recipient}, #{SHIELD_ALL}, #0"));
+    Ok(())
+}
+
+/// Compiles `Effect::PreventNext { to, amount }` (CR 615.1, 615.7): stages one
+/// plain prevention shield row (`SHIELD recipient, #n, #128`) per recipient.
+/// Served by `gx-view`'s `shield_def()`, so no created definition is written
+/// and it works in spells, activated abilities and triggered abilities alike.
+pub(super) fn prevent_next(
+    to: &Recipient,
+    amount: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Value::Fixed(n) = *amount else {
+        return Err("engine:prevent next non-constant".into());
+    };
+    if n <= 0 {
+        return Err("engine:prevent next zero".into());
+    }
+    let Some(n) = u16::try_from(n).ok().filter(|&v| v < SHIELD_ALL) else {
+        return Err("engine:prevent next amount".into());
+    };
+    let alone = t.batched;
+    let op = |o: &str| format!("SHIELD {o}, #{n}, #{SHIELD_PLAIN}");
+    match to {
+        Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,
+        Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
+        Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
+        Recipient::Players(p) => each_seat(p, alone, t, op)?,
+        Recipient::Live(_) | Recipient::AttackedBy(_) => {
+            return Err("engine:prevent next recipient".into());
+        }
+    }
     Ok(())
 }

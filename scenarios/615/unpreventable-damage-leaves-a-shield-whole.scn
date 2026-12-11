@@ -10,7 +10,7 @@ source cr-rule 615.12
 seats 2
 format duel
 tag replace damage
-def "Ash Fog" instant cost {0} does "SHIELD #0, #3; RET" replacement-routine damage prevent 3 affected=controller
+def "Ash Fog" instant cost {0} does "SHIELD #0, #3, #0; RET" replacement-routine damage prevent 3 affected=controller
 def "Ash Urn" artifact
 
 [setup]

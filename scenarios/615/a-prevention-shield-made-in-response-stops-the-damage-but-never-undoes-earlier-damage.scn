@@ -13,7 +13,7 @@ source cr-rule 615.4
 seats 2
 format duel
 tag replace damage
-def "Ash Fog" instant cost {0} does "SHIELD #0, #65535; RET" replacement-routine damage prevent all affected=any
+def "Ash Fog" instant cost {0} does "SHIELD #0, #65535, #0; RET" replacement-routine damage prevent all affected=any
 def "Ember Dart" instant cost {1} target any does "DEAL_DAMAGE ctx.self, r0, #2; RET"
 
 [setup]

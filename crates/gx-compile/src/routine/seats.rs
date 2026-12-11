@@ -40,7 +40,9 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             } if otherwise.is_empty() && matches!(&**inner, Cond::All(v) if v.is_empty()) => {
                 scan_union(then, targets, multi, player_arms);
             }
-            Effect::Damage { to, .. } | Effect::DamageFrom { to, .. } => match to {
+            Effect::Damage { to, .. }
+            | Effect::DamageFrom { to, .. }
+            | Effect::PreventNext { to, .. } => match to {
                 Recipient::Target(i) if names_player(*i, targets) => *player_arms += 1,
                 Recipient::Players(p) => classify_player_set(p, multi, player_arms),
                 Recipient::Target(_)

@@ -20,7 +20,7 @@ format commander
 tag replace combat damage filter
 def "Webcall Ambush" instant cost {0} token 3 "Silk Spinner"
 def "Silk Spinner" creature 1/2 subtype Spider
-def "Web Veil" instant cost {0} does "SHIELD #0, #65535; RET" replacement-routine damage prevent all affected=any combat excludes Spider
+def "Web Veil" instant cost {0} does "SHIELD #0, #65535, #0; RET" replacement-routine damage prevent all affected=any combat excludes Spider
 def "Ash Bear" creature 3/3
 
 [setup]

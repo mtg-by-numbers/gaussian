@@ -515,7 +515,7 @@ fn for_each_player(body: &[Effect], seen: &mut Seen) {
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         match e {
-            Effect::Damage { to, amount } => {
+            Effect::Damage { to, amount } | Effect::PreventNext { to, amount } => {
                 recipient(to, seen);
                 value(amount, seen);
             }

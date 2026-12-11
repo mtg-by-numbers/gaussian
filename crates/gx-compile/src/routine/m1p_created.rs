@@ -33,7 +33,7 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     };
     let alone = t.batched;
     each_obj(set, alone, false, t, c, |o| {
-        format!("SHIELD {o}, #{SHIELD_ALL}")
+        format!("SHIELD {o}, #{SHIELD_ALL}, #0")
     })
 }
 

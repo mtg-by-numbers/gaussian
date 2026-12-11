@@ -13,8 +13,8 @@ source cr-rule 614.6
 seats 4
 format commander
 tag replace zone
-def "Pyre Smite" instant cost {0} target creature does "DEAL_DAMAGE ctx.self, r0, #3; SHIELD r0, #65535; RET" replacement-routine die-exile
-def "Pyre Singe" instant cost {0} target creature does "DEAL_DAMAGE ctx.self, r0, #1; SHIELD r0, #65535; RET" replacement-routine die-exile
+def "Pyre Smite" instant cost {0} target creature does "DEAL_DAMAGE ctx.self, r0, #3; SHIELD r0, #65535, #0; RET" replacement-routine die-exile
+def "Pyre Singe" instant cost {0} target creature does "DEAL_DAMAGE ctx.self, r0, #1; SHIELD r0, #65535, #0; RET" replacement-routine die-exile
 def "Moss Boar" creature 3/3
 
 [setup]

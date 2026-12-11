@@ -487,7 +487,7 @@ ops! {
     Roll = 0x86 "ROLL" Effect [Dst Val Obj] reads [RNG] chars [] emits [Chance];
     Unearth = 0x87 "UNEARTH" Effect [Obj None None] reads [LINK DELAYED] chars []
         emits [LinkSet DelayedAdd];
-    Shield = 0x88 "SHIELD" Effect [Val Val None] reads [SHIELDS INCARNATION] chars []
+    Shield = 0x88 "SHIELD" Effect [Val Val Index] reads [SHIELDS INCARNATION] chars []
         emits [ShieldAdd];
     DealDamageExcess = 0x89 "DEAL_DAMAGE_EXCESS" Effect [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES CHARS_PT CHARS_CONTROLLER]

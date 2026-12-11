@@ -10,7 +10,7 @@ source cr-rule 615.13
 seats 4
 format commander
 tag replace damage trigger multiplayer
-def "Ash Fog" instant cost {0} does "SHIELD #0, #65535; RET" replacement-routine damage prevent all affected=controller
+def "Ash Fog" instant cost {0} does "SHIELD #0, #65535, #0; RET" replacement-routine damage prevent all affected=controller
 def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, #1; RET"
 def "Ash Urn" artifact
 

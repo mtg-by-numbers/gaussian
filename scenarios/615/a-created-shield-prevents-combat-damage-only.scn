@@ -14,7 +14,7 @@ source cr-rule 615.1
 seats 4
 format commander
 tag replace combat damage
-def "Ash Fog" instant cost {0} does "SHIELD #0, #65535; RET" replacement-routine damage prevent all affected=any combat
+def "Ash Fog" instant cost {0} does "SHIELD #0, #65535, #0; RET" replacement-routine damage prevent all affected=any combat
 def "Ember Dart" instant cost {1} target any does "DEAL_DAMAGE ctx.self, r0, #2; RET"
 def "Ash Bear" creature 4/4
 def "Reed Ox" creature 2/5
