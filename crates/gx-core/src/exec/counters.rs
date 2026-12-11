@@ -12,7 +12,8 @@
 //!
 //! Cost: up to three cell compares, then the slot's spill chain.
 
-use gx_prog::op::{Ctx, Instr};
+use gx_prog::filter as pf;
+use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone;
 
@@ -62,6 +63,58 @@ pub(crate) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -
     total
 }
 
+/// Counters of kind `id` (capped by `cap`, `0` = all) that can legally move
+/// from `from` to `to` right now (CR 122.5, 122.1): `0` when either object is
+/// gone, phased out, an ability, the same object, the destination is off the
+/// battlefield, or `from` holds none of `id`.
+pub(super) fn movable_counters<G: EmitStore + ?Sized>(
+    g: &mut G,
+    from: u32,
+    to: u32,
+    id: u8,
+    cap: u32,
+) -> u32 {
+    if id == 0 {
+        return 0;
+    }
+    let (Some(fs), Some(ts)) = (live_existing(g, from), live_existing(g, to)) else {
+        return 0;
+    };
+    // CR 122.5, 122.1: counters cannot move onto the same object, to/from
+    // an ability, or onto an object that is not on the battlefield.
+    // Engine point (`gx-scenario` `mutant::rules_scn_vz_a`): skips the
+    // destination zone check.
+    let r = g.regions();
+    let bf = zone::battlefield(r.n);
+    if fs == ts
+        || r.slots.get(fs).is_none_or(|s| s.stack_source != 0)
+        || r.slots.get(ts).is_none_or(|s| {
+            s.stack_source != 0
+                || (s.zone != bf && !gx_state::mutant::on("move-counters-ignores-dest-zone"))
+        })
+    {
+        return 0;
+    }
+    let have = counters_on(g, fs, id).min(0xFFFF);
+    if cap == 0 { have } else { have.min(cap) }
+}
+
+/// Decodes instruction `at` of `routine`, if in bounds and valid.
+fn decode_at(routine: &Routine<'_>, at: u16) -> Option<Instr> {
+    routine
+        .ops
+        .get(usize::from(at))
+        .and_then(|&w| Instr::decode(w).ok())
+}
+
+/// Unpacks `(counter_id, cap)` from a `MOVE_COUNTERS` operand `c`, or `None`
+/// when `counter_id == 0`.
+fn counter_word(c: Arg) -> Option<(u8, u32)> {
+    let word = Exec::imm(c);
+    let id = (word & 0xff) as u8;
+    (id != 0).then_some((id, u32::from(word >> 8)))
+}
+
 impl Exec<'_> {
     /// `MOVE_COUNTERS`: CR 122.5 moves counters of kind `c & 0xff` from `a` to
     /// `b` in one batch. High byte `c >> 8` caps how many move (`0` = every
@@ -79,32 +132,10 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        let word = Self::imm(c);
-        let id = (word & 0xff) as u8;
-        let cap = u32::from(word >> 8);
-        if id == 0 {
+        let Some((id, cap)) = counter_word(c) else {
             return Err(ExecError::Operand { pc, op });
-        }
-        let (Some(fs), Some(ts)) = (live_existing(g, from), live_existing(g, to)) else {
-            return Ok(());
         };
-        // CR 122.5, 122.1: counters cannot move onto the same object, to/from
-        // an ability, or onto an object that is not on the battlefield.
-        // Engine point (`gx-scenario` `mutant::rules_scn_vz_a`): skips the
-        // destination zone check.
-        let r = g.regions();
-        let bf = zone::battlefield(r.n);
-        if fs == ts
-            || r.slots.get(fs).is_none_or(|s| s.stack_source != 0)
-            || r.slots.get(ts).is_none_or(|s| {
-                s.stack_source != 0
-                    || (s.zone != bf && !gx_state::mutant::on("move-counters-ignores-dest-zone"))
-            })
-        {
-            return Ok(());
-        }
-        let have = counters_on(g, fs, id).min(0xFFFF);
-        let n = if cap == 0 { have } else { have.min(cap) };
+        let n = movable_counters(g, from, to, id, cap);
         if n > 0 {
             let cw = u32::from(id) | n << 8;
             self.stage(Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw), pc)?;
@@ -118,5 +149,145 @@ impl Exec<'_> {
             )?;
         }
         Ok(())
+    }
+
+    /// Whether `CHOOSE_MAY reg, seat` at `pc` guards solely an impossible
+    /// `MOVE_COUNTERS` (direct or over an event-group loop, CR 122.5, 608.2d,
+    /// 702.58a) so no choice should be posed.
+    pub(super) fn skip_impossible_move_counters<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        reg: Arg,
+        pc: u16,
+    ) -> bool {
+        if gx_state::mutant::on("may-move-counters-always-asks") {
+            return false;
+        }
+        let Some(jump) = decode_at(routine, pc.wrapping_add(1)) else {
+            return false;
+        };
+        if jump.op != Opcode::JumpIfNot || jump.args[0] != reg {
+            return false;
+        }
+        let Arg::Imm(end) = jump.args[1] else {
+            return false;
+        };
+        let body = pc.wrapping_add(2);
+        if end == body.wrapping_add(1) {
+            return self.direct_move_impossible(g, routine, body);
+        }
+        if end == body.wrapping_add(3) {
+            return self.group_move_impossible(g, routine, body, end);
+        }
+        false
+    }
+
+    /// Whether a single guarded `MOVE_COUNTERS` at `at` cannot move any counter.
+    fn direct_move_impossible<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        at: u16,
+    ) -> bool {
+        let Some(mv) = decode_at(routine, at).filter(|i| i.op == Opcode::MoveCounters) else {
+            return false;
+        };
+        let Some((id, cap)) = counter_word(mv.args[2]) else {
+            return false;
+        };
+        let Ok(from) = self.val(routine, mv.args[0], at, mv.op) else {
+            return false;
+        };
+        let Ok(to) = self.val(routine, mv.args[1], at, mv.op) else {
+            return false;
+        };
+        !from
+            .zip(to)
+            .is_some_and(|(fr, to)| movable_counters(g, fr, to, id, cap) > 0)
+    }
+
+    /// Whether a guarded `FOR_EACH_OBJ #group` + `MOVE_COUNTERS` + `NEXT`
+    /// loop at `head_pc..end` cannot move any counter for any group member.
+    fn group_move_impossible<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        head_pc: u16,
+        end: u16,
+    ) -> bool {
+        let (Some(head), Some(mv), Some(next)) = (
+            decode_at(routine, head_pc),
+            decode_at(routine, head_pc.wrapping_add(1)),
+            decode_at(routine, head_pc.wrapping_add(2)),
+        ) else {
+            return false;
+        };
+        if head.op != Opcode::ForEachObj
+            || mv.op != Opcode::MoveCounters
+            || next.op != Opcode::Next
+            || head.args[2] != Arg::Imm(end)
+            || next.args[0] != Arg::Imm(head_pc)
+            || !matches!(head.args[0], Arg::Reg(_))
+        {
+            return false;
+        }
+        let k = usize::from(Self::imm(head.args[1]));
+        let Some(f) = routine.consts.get(k..).and_then(pf::Filter::decode) else {
+            return false;
+        };
+        let Some((id, cap)) = counter_word(mv.args[2]) else {
+            return false;
+        };
+        if !f.is_event_group() || f.n != 0 || f.atoms_n != 1 {
+            return false;
+        }
+        let Some((first, count)) = self.group_run(g) else {
+            return true;
+        };
+        let (loop_reg, mv_pc) = (head.args[0], head_pc.wrapping_add(1));
+        for i in 0..count {
+            let Some(member) = Self::group_member_at(g, first + i) else {
+                continue;
+            };
+            let Some(can) = self.group_pair_movable(
+                g,
+                routine,
+                (mv, mv_pc),
+                (loop_reg, member.to_u32()),
+                (id, cap),
+            ) else {
+                return false;
+            };
+            if can {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether one event-group member `raw` can move a counter under `mv`;
+    /// `None` if an operand is malformed so the caller poses normally.
+    fn group_pair_movable<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        (mv, mv_pc): (Instr, u16),
+        (loop_reg, raw): (Arg, u32),
+        (id, cap): (u8, u32),
+    ) -> Option<bool> {
+        let resolve = |arg: Arg| -> Option<Option<u32>> {
+            if arg == loop_reg {
+                Some(Some(raw))
+            } else {
+                self.val(routine, arg, mv_pc, mv.op).ok()
+            }
+        };
+        let from = resolve(mv.args[0])?;
+        let to = resolve(mv.args[1])?;
+        Some(
+            from.zip(to)
+                .is_some_and(|(fr, to)| movable_counters(g, fr, to, id, cap) > 0),
+        )
     }
 }

@@ -20,6 +20,9 @@ group! {
     /// `MOVE_COUNTERS` ignores the destination object's zone and puts counters
     /// on a non-battlefield card (CR 122.5 broken).
     MoveCountersIgnoresDestZone,
+    /// `CHOOSE_MAY` guarding `MOVE_COUNTERS` poses a choice even when the move
+    /// is impossible (CR 122.5, 608.2d, 702.58a broken).
+    MayMoveCountersAlwaysAsks,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -28,6 +31,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::MoveCountersIgnoresDestZone,
         "move-counters-ignores-dest-zone",
     ),
+    (M::MayMoveCountersAlwaysAsks, "may-move-counters-always-asks"),
 ];
 
 /// No mutation here is rule-wide: each is claim-scoped to its scenarios.
@@ -54,10 +58,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.5"],
         &["a-move-onto-a-graveyard-card-moves-nothing"],
     ),
+    (
+        M::MayMoveCountersAlwaysAsks,
+        &["702.58a"],
+        &["a-real-graft-trigger-skips-the-choice-when-donor-or-receiver-leaves"],
+    ),
 ];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::MoveCountersIgnoresDestZone, "gx-core::exec::counters")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::MoveCountersIgnoresDestZone, "gx-core::exec::counters"),
+    (M::MayMoveCountersAlwaysAsks, "gx-core::exec::counters"),
+];
 
 impl Hooks for M {
     /// [`M::EffectManaToController`]: an `ADD_MANA` naming the target in
@@ -74,7 +86,7 @@ impl Hooks for M {
                 "MOVE_COUNTERS r0, r1, #1",
                 "REMOVE_COUNTERS r0, #1, #3; ADD_COUNTERS r1, #1, #3",
             )),
-            M::MoveCountersIgnoresDestZone => None,
+            M::MoveCountersIgnoresDestZone | M::MayMoveCountersAlwaysAsks => None,
         }
     }
 }
