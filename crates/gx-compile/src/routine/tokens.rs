@@ -22,6 +22,7 @@
 
 use super::{Compiled, Text, amount, player};
 use crate::filter::Refusal;
+use gx_ir::filter::ObjRef;
 use gx_ir::tokens::CreateTokens;
 use gx_ir::value::Value;
 
@@ -127,5 +128,96 @@ pub(super) fn line_and_attach(k: &CreateTokens, t: &mut Text<'_>) -> Result<(), 
     let d = t.reg()?;
     t.lines.push(format!("CREATE_TOKEN r{d}, #{j}, {who}"));
     t.lines.push(format!("ATTACH_TO ctx.self, r{d}"));
+    Ok(())
+}
+
+/// Emits one or more `CREATE_TOKEN` + `ATTACH_TO` pairs inside an open batch.
+fn emit_attached(
+    (d, j): (u8, usize),
+    (who, host): (&str, &str),
+    (fixed, from): (Option<u16>, Option<&str>),
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let make = format!("CREATE_TOKEN r{d}, #{j}, {who}");
+    let bind = format!("ATTACH_TO r{d}, {host}");
+    if let Some(n) = fixed.filter(|&n| n <= UNROLL) {
+        for _ in 0..n {
+            t.lines.push(make.clone());
+            t.lines.push(bind.clone());
+        }
+        return Ok(());
+    }
+    let (left, done) = (t.reg()?, t.reg()?);
+    t.lines
+        .push(format!("LOAD r{left}, {}", from.unwrap_or("#0")));
+    let head = t.pc();
+    t.lines.push(format!("LE r{done}, r{left}, #0"));
+    t.lines.push(format!("JUMP_IF r{done}, #{}", head + 6));
+    t.lines.push(make);
+    t.lines.push(bind);
+    t.lines.push(format!("SUB r{left}, r{left}, #1"));
+    t.lines.push(format!("JUMP #{head}"));
+    Ok(())
+}
+
+/// Compiles creating tokens entering attached to `host` (CR 111.1, 303.4i,
+/// 701.7a): `CREATE_TOKEN` + `ATTACH_TO` inside one batch so the token enters
+/// attached non-interactively, and an Aura token whose host is gone or illegal
+/// is not created.
+pub(super) fn line_attached(
+    k: &CreateTokens,
+    host: ObjRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let fixed = match &k.count {
+        Value::Fixed(n) => Some(u16::try_from(*n).map_err(|_| "compile:negative amount")?),
+        _ => None,
+    };
+    if fixed == Some(0) {
+        return Ok(());
+    }
+    if host == ObjRef::EventSubject && !t.trigger {
+        return Err("engine:event subject outside a trigger".into());
+    }
+    let from = match fixed {
+        Some(n) if n <= UNROLL => None,
+        _ => Some(amount(&k.count, c, t)?),
+    };
+    let (j, who) = (made(t), player(&k.who, t)?);
+    let d = match t.token_dest {
+        Some(d) => d,
+        None => {
+            let d = t.reg()?;
+            t.token_dest = Some(d);
+            d
+        }
+    };
+    let alone = t.batched;
+    let host_op = if host == ObjRef::EventSubject {
+        None
+    } else {
+        Some(super::resolve_obj(host, t)?)
+    };
+    if !alone {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    if let Some(op) = host_op {
+        emit_attached((d, j), (&who, &op), (fixed, from.as_deref()), t)?;
+    } else {
+        let (group, member) = (super::event_group_filter_ref(c), t.reg()?);
+        let head = t.pc();
+        t.lines.push(String::new());
+        let op = format!("r{member}");
+        emit_attached((d, j), (&who, &op), (fixed, from.as_deref()), t)?;
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        if let Some(l) = t.lines.get_mut(head) {
+            *l = format!("FOR_EACH_OBJ r{member}, {group}, #{end}");
+        }
+    }
+    if !alone {
+        t.lines.push("BATCH_CLOSE".into());
+    }
     Ok(())
 }

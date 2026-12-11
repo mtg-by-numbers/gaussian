@@ -388,3 +388,135 @@ fn negated_attached_condition_compiles_into_the_filter() {
         "must not emit `EQ r, r, #0` after TEST: {ops:?}"
     );
 }
+
+#[test]
+fn create_tokens_attached_and_put_attached_compile() {
+    use gx_compile::{routine, tokens};
+    use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
+    use gx_ir::filter::ObjRef::{EventSubject, Source, SourceBecame, Target as T};
+    use gx_ir::filter::PlayerRef;
+    use gx_ir::{ability::Ability, card::Card, keyword::*, tokens::*, value::Value};
+    use gx_prog::op::Opcode::{self, *};
+    use gx_prog::op::{Instr, d02_ir_program_filters::Op};
+
+    let st = Subtypes::default();
+    let mk = |count, host, tapped| {
+        let h = Hosts {
+            types: 1 << (CardType::Creature as u8),
+            controller: None,
+        };
+        let face = TokenFace {
+            types: vec![CardType::Enchantment],
+            subtypes: vec!["Aura".into(), "Role".into()],
+            abilities: vec![Ability::Keyword(Keyword::Enchant(h))],
+            ..TokenFace::default()
+        };
+        let tokens = Box::new(CreateTokens {
+            count,
+            who: PlayerRef::You,
+            face,
+        });
+        Effect::CreateTokensAttached(tokens, host, tapped)
+    };
+    let tgt = |z, filter| Target {
+        kind: TargetKind::Object(z),
+        filter,
+        players: Players::All,
+    };
+    let cr = || tgt(Zone::Battlefield, Filter::Type(CardType::Creature));
+    let b = |targets, effects| Body {
+        targets,
+        effects,
+        ..Body::default()
+    };
+    let ops =
+        |v: &[Op]| -> Vec<Opcode> { v.iter().map(|o| Instr::decode(*o).unwrap().op).collect() };
+    let chk = |ts, es, want| {
+        let c = routine::compile(&b(ts, es), &st).unwrap();
+        assert_eq!(c.ops, routine::assemble_text(want).unwrap());
+        c
+    };
+
+    let t1 = "BATCH_OPEN\nCREATE_TOKEN r1, #0, ctx.controller\nATTACH_TO r1, r0\nBATCH_CLOSE\nRET";
+    let c1 = chk(vec![cr()], vec![mk(Value::Fixed(1), T(0), false)], t1);
+    assert_eq!(c1.targets, 1);
+    let ts =
+        "BATCH_OPEN\nCREATE_TOKEN r0, #0, ctx.controller\nATTACH_TO r0, ctx.self\nBATCH_CLOSE\nRET";
+    chk(vec![], vec![mk(Value::Fixed(1), Source, false)], ts);
+    let t2 = "BATCH_OPEN\nCREATE_TOKEN r1, #0, ctx.controller\nATTACH_TO r1, r0\nCREATE_TOKEN r1, #0, ctx.controller\nATTACH_TO r1, r0\nBATCH_CLOSE\nRET";
+    chk(vec![cr()], vec![mk(Value::Fixed(2), T(0), false)], t2);
+    let tx = "BATCH_OPEN\nLOAD r2, ctx.x\nLE r3, r2, #0\nJUMP_IF r3, #8\nCREATE_TOKEN r1, #0, ctx.controller\nATTACH_TO r1, r0\nSUB r2, r2, #1\nJUMP #2\nBATCH_CLOSE\nRET";
+    assert!(chk(vec![cr()], vec![mk(Value::X, T(0), true)], tx).x);
+
+    let card = |e| Card {
+        types: vec![CardType::Sorcery],
+        abilities: vec![Ability::Spell(b(vec![], vec![e]))],
+        ..Card::default()
+    };
+    let rows = tokens::rows(&card(mk(Value::X, T(0), true)), &st).unwrap();
+    assert!(rows.spell.len() == 1 && rows.spell[0].tapped && rows.spell[0].row.enter.tapped);
+    assert!(
+        tokens::rows(&card(mk(Value::Fixed(0), Source, false)), &st)
+            .unwrap()
+            .spell
+            .is_empty()
+    );
+
+    let refl = Effect::Reflexive {
+        after: 0,
+        body: Box::new(Body::default()),
+    };
+    let rb = b(vec![cr()], vec![mk(Value::Fixed(1), T(0), false), refl]);
+    let ro = ops(&routine::compile(&rb, &st).unwrap().ops);
+    assert!(ro.contains(&CollectNext) && ro.contains(&AttachTo) && ro.contains(&CountSet));
+
+    let err = "engine:event subject outside a trigger";
+    let trig = b(vec![], vec![mk(Value::Fixed(1), EventSubject, false)]);
+    assert_eq!(routine::compile(&trig, &st).unwrap_err(), err);
+    let ct = routine::compile_trigger(&trig, &st, Zone::Battlefield).unwrap();
+    let ot = ops(&ct.ops);
+    assert!(
+        ct.reads_group
+            && ot[..6]
+                == [
+                    BatchOpen,
+                    ForEachObj,
+                    CreateToken,
+                    AttachTo,
+                    Next,
+                    BatchClose
+                ]
+    );
+
+    let put = |set, host| Effect::PutAttached {
+        set,
+        controller: PlayerRef::You,
+        host,
+    };
+    let p_op = "PUT_ATTACHED r0, ctx.controller, r1\nRET";
+    let cp = chk(
+        vec![tgt(Zone::Graveyard, Filter::Any), cr()],
+        vec![put(ObjSet::One(T(0)), T(1))],
+        p_op,
+    );
+    assert!(cp.targets == 2 && cp.library);
+
+    let pt = b(vec![], vec![put(ObjSet::One(SourceBecame), EventSubject)]);
+    assert_eq!(routine::compile(&pt, &st).unwrap_err(), err);
+    let cpt = routine::compile_trigger(&pt, &st, Zone::Graveyard).unwrap();
+    let op = ops(&cpt.ops);
+    assert!(
+        cpt.reads_group
+            && cpt.library
+            && op[..7]
+                == [
+                    BatchOpen,
+                    ForEachObj,
+                    ForEachObj,
+                    PutAttached,
+                    Next,
+                    Next,
+                    BatchClose
+                ]
+    );
+}

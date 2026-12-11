@@ -123,7 +123,9 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
             gx_ir::discard::Discard::Cards { count, .. } => value_mana_spent_colours(count),
             _ => 0,
         },
-        E::CreateTokens(t) | E::CreateTokensTapped(t) => value_mana_spent_colours(&t.count),
+        E::CreateTokens(t) | E::CreateTokensTapped(t) | E::CreateTokensAttached(t, ..) => {
+            value_mana_spent_colours(&t.count)
+        }
         E::Continuous(x) => x.changes.iter().fold(0, |b, c| match c {
             gx_ir::change::Change::PumpExpr { power, toughness } => {
                 b | value_mana_spent_colours(power) | value_mana_spent_colours(toughness)

@@ -46,7 +46,10 @@ fn reads(e: &Effect) -> bool {
 fn is_creation(e: &Effect) -> bool {
     matches!(
         e,
-        Effect::CreateTokens(_) | Effect::CreateTokensTapped(_) | Effect::CreateTokenCopies(_)
+        Effect::CreateTokens(_)
+            | Effect::CreateTokensTapped(_)
+            | Effect::CreateTokensAttached(..)
+            | Effect::CreateTokenCopies(_)
     )
 }
 

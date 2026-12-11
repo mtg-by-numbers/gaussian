@@ -12,9 +12,9 @@
 //! event's object is the one member of the trigger's event group, so a
 //! member that left is a dead reference and nothing is attached.
 
-use super::{Compiled, Refusal, Text, event_group_filter_ref, resolve_obj};
+use super::{Compiled, Refusal, Text, each_obj, event_group_filter_ref, player, resolve_obj};
 use gx_ir::effect::Effect;
-use gx_ir::filter::ObjRef;
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 
 /// Compiles `Effect::Attach { what, to }`.
 pub(super) fn line(
@@ -55,12 +55,63 @@ pub(super) fn line(
     Ok(())
 }
 
-/// The `Attach` and `DelayedTrigger` instructions, split out of `line` to keep
-/// it under the lint's length limit; any other effect is not routed here.
+/// Compiles `Effect::PutAttached { set, controller, host }` (CR 303.4h, 303.4i,
+/// 400.6): puts each object of `set` onto the battlefield under `controller`'s
+/// control attached to `host` via `PUT_ATTACHED`.
+pub(super) fn put_attached(
+    set: &ObjSet,
+    controller: &PlayerRef,
+    host: ObjRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let who = player(controller, t)?;
+    let alone = t.batched;
+    c.library = true;
+    if host != ObjRef::EventSubject {
+        let host_op = resolve_obj(host, t)?;
+        return each_obj(set, alone, true, t, c, |o| {
+            format!("PUT_ATTACHED {o}, {who}, {host_op}")
+        });
+    }
+    if !t.trigger {
+        return Err("engine:event subject outside a trigger".into());
+    }
+    let group = event_group_filter_ref(c);
+    let member = t.reg()?;
+    if !alone {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    let head = t.lines.len();
+    t.lines.push(String::new());
+    let host_op = format!("r{member}");
+    each_obj(set, true, true, t, c, |o| {
+        format!("PUT_ATTACHED {o}, {who}, {host_op}")
+    })?;
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.lines.len();
+    if !alone {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{member}, {group}, #{end}");
+    }
+    Ok(())
+}
+
+/// The `Attach`, `PutAttached` and `DelayedTrigger` instructions, split out of
+/// `line` to keep it under the lint's length limit; any other effect is not
+/// routed here.
 pub(super) fn later(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::DelayedTrigger(d) => super::delayed_trigger::line(d, c, t),
         Effect::Attach { what, to } => line(*what, *to, c, t),
+        Effect::CreateTokensAttached(k, host, _) => super::tokens::line_attached(k, *host, c, t),
+        Effect::PutAttached {
+            set,
+            controller,
+            host,
+        } => put_attached(set, controller, *host, c, t),
         Effect::LookAtRandomInHand { player, n } => super::m1p::look::random_hand(player, *n, c, t),
         _ => Err("compile:effect routed to attach::later".into()),
     }

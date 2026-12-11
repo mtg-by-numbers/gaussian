@@ -73,6 +73,25 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
+        Effect::CreateTokensAttached(k, host, _) => {
+            super::tokens(k, seen);
+            obj_ref(*host, seen);
+        }
+        Effect::PutAttached {
+            set,
+            controller,
+            host,
+        } => {
+            obj_set(set, seen);
+            player_ref(*controller, seen);
+            obj_ref(*host, seen);
+            if let ObjSet::One(ObjRef::Target(i)) = set
+                && *i < 8
+            {
+                seen.moved_any |= 1 << *i;
+                seen.returned |= 1 << *i;
+            }
+        }
         _ => planned(e, seen),
     }
 }

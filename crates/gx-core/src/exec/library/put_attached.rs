@@ -90,7 +90,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let prog = self.work.derive.prog;
-        let kind = prog.face(sl.card, 0).attach;
+        let kind = prog.face(sl.card, sl.face).attach;
         // The wrong engines (scoped points `PutAttachedNonAttachmentAttaches`
         // and `PutAttachedAuraIllegalHostEnters`) attach what may not be, and
         // let an Aura with no legal host enter.

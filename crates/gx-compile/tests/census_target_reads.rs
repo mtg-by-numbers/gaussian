@@ -492,6 +492,20 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
+        Effect::CreateTokensAttached(k, host, _) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+            obj_ref(*host, seen);
+        }
+        Effect::PutAttached {
+            set,
+            controller,
+            host,
+        } => {
+            obj_set(set, seen);
+            player_ref(*controller, seen);
+            obj_ref(*host, seen);
+        }
         Effect::Continuous(ce) => {
             recipient(&ce.on, seen);
             for ch in &ce.changes {
