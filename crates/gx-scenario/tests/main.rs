@@ -70,6 +70,7 @@ files! {
     vizier_assign = "vizier_assign.rs",
     vizier_autopay_helpers = "vizier_autopay_helpers.rs",
     vizier_cast_forms = "vizier_cast_forms.rs",
+    vizier_choice = "vizier_choice.rs",
     vizier_costs = "vizier_costs.rs",
     vizier_drive = "vizier_drive.rs",
     vizier_observe = "vizier_observe.rs",

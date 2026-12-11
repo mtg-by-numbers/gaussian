@@ -83,7 +83,7 @@ impl<'a> DeclareStep<'a> {
 /// 701.26a-b) map to their option indices; colour words and booleans map to
 /// scenario words (`W`..`G`, `yes`/`no`); any other word (a creature type,
 /// CR 205.3m) passes through as written.
-fn word_arg(w: &str) -> Arg {
+pub(super) fn word_arg(w: &str) -> Arg {
     if w.eq_ignore_ascii_case("tap") {
         return Arg::Int(0);
     }
@@ -316,8 +316,8 @@ impl Driver<'_> {
             }
             Act::ChooseMany { by, picks } => self.choose_many(*by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered(*by, picks),
-            Act::ChooseNumber { by, n } => self.apply(*by, Verb::Choose, vec![Arg::Int(*n)]),
-            Act::ChooseWord { by, word } => self.apply(*by, Verb::Choose, vec![word_arg(word)]),
+            Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
+            Act::ChooseWord { by, word } => self.choose_word(*by, word),
             Act::Payment { by, kind } => self.payment(*by, kind),
             Act::Cancel(by) => self.cancel(*by),
             Act::Cast { .. } => self.cast(at, a),
