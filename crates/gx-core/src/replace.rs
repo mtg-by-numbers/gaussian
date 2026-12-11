@@ -251,6 +251,9 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
     if idx.kinds() & kind.mask() == 0 {
         return EMPTY;
     }
+    if kind == K::SetFace && ev.cause == gx_state::event::emit::face_change::MELD {
+        return EMPTY;
+    }
     let q = if matches!(kind, K::ZoneMove) {
         let q = zone_class_of(g, ev);
         if idx.zq() & (1 << q as u16) == 0 {

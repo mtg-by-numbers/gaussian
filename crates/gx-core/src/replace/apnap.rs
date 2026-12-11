@@ -30,8 +30,12 @@ fn creator_rank<G: EmitStore + ?Sized>(
             (None, None) => None,
         },
         Some(K::TurnFaceDown) => made(g, ev.a),
+        Some(K::SetFace) if ev.cause == gx_state::event::emit::face_change::MELD => made(g, ev.a),
+        Some(K::ZoneMove) if ev.cause == gx_state::zone::Cause::Cease as u8 && ev.b != 0 => {
+            made(g, ev.b)
+        }
         Some(K::AddCounters | K::Designate) if ev.a != 0 => made(g, ev.a),
-        Some(K::LinkSet) if crate::act::entering::names_moved(ev) => made(g, ev.a),
+        Some(K::LinkSet) if crate::act::entering::chosen::is_mark(ev) => made(g, ev.a),
         _ => None,
     }
 }

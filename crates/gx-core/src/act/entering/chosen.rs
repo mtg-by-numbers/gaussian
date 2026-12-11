@@ -56,7 +56,7 @@ pub(crate) fn mark_row(batch: u16, me: u32, link: u16) -> Event {
 /// The mark link `ev` carries, if it is one of ours (a `LinkSet` row with a
 /// chosen-type, chosen-colour or chosen-word link).
 pub(crate) fn link_of(ev: &Event) -> Option<u16> {
-    if ev.event_kind() != Some(K::LinkSet) {
+    if ev.kind != K::LinkSet as u8 {
         return None;
     }
     matches!(
@@ -95,6 +95,8 @@ pub(crate) fn is_ahead(link: u16) -> bool {
 }
 
 /// Whether `ev` is a mark row of ours, answered or not (CR 614.1c).
+#[cold]
+#[inline(never)]
 pub(crate) fn is_mark(ev: &Event) -> bool {
     link_of(ev).is_some()
 }

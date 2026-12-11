@@ -16,12 +16,17 @@ use gx_view::derive::View;
 /// counters). A move that was replaced elsewhere or dropped leaves nothing
 /// to name: the row goes. Cost: a slot lookup per such row, nothing for
 /// others.
+#[cold]
+#[inline(never)]
 pub(super) fn attach_holds<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &Rows<'_>,
     at: usize,
     ev: &Event,
 ) -> bool {
+    if crate::act::entering::meld::is_meld_cease(ev) {
+        return crate::act::entering::made(g, rows.rows(), at, ev.b);
+    }
     if slot_of(g, ev.a).is_some() {
         return true;
     }
