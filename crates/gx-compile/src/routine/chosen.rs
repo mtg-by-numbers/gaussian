@@ -21,6 +21,20 @@ use super::{Compiled, Text, filter_ref_regs, guards, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::filter::{ChosenUpTo, Filter, ObjSet, PlayerRef, Relation, Zone};
 
+/// Conjoins `Filter::Tapped` onto `filter` unless already present
+/// (CR 701.26b, 608.2d: only tapped permanents can be untapped).
+fn with_tapped(filter: Filter) -> Filter {
+    match filter {
+        Filter::Tapped => Filter::Tapped,
+        Filter::AllOf(v) if v.contains(&Filter::Tapped) => Filter::AllOf(v),
+        Filter::AllOf(mut v) => {
+            v.push(Filter::Tapped);
+            Filter::AllOf(v)
+        }
+        other => Filter::AllOf(vec![other, Filter::Tapped]),
+    }
+}
+
 /// Compiles `Untap(ChosenUpTo(x))` into `t` (CR 608.2d, 609.3, 701.26b).
 pub(super) fn untap(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if !c.adds.is_empty() {
@@ -49,12 +63,19 @@ pub(super) fn untap(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Resul
     if sacrifice::free_set(t, "chosen up to")? != 0 {
         return Err("engine:chosen up to beside a set register".into());
     }
-    // Test-only wrong compiles (docs/hld/16-scenarios.md, "Oracle faces"):
-    // only the chooser's own permanents, or one pick for any count.
-    let filter = if crate::toggle::on("chosen-up-to-yours-only") {
-        Filter::AllOf(vec![zs.filter, Filter::Controller(Relation::You)])
-    } else {
+    // CR 701.26b, 608.2d: only tapped permanents can be untapped, so zero
+    // tapped candidates resolve without posing a choice. Test-only wrong
+    // compiles (docs/hld/16-scenarios.md, "Oracle faces"): offer untapped
+    // permanents, only the chooser's own permanents, or one pick for any count.
+    let base = if crate::toggle::on("chosen-up-to-offers-untapped") {
         zs.filter
+    } else {
+        with_tapped(zs.filter)
+    };
+    let filter = if crate::toggle::on("chosen-up-to-yours-only") {
+        Filter::AllOf(vec![base, Filter::Controller(Relation::You)])
+    } else {
+        base
     };
     let n = if crate::toggle::on("chosen-up-to-one") {
         1

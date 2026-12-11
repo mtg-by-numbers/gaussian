@@ -162,3 +162,34 @@ fn every_other_use_of_the_last_known_host_reads_it_first() {
         assert_eq!(index(&o, Opcode::Get), 0, "{e:?}: {o:?}");
     }
 }
+
+/// CR 701.26b, 608.2d: "untap up to N lands" restricts its `CHOOSE_OBJS`
+/// candidate filter to tapped permanents so untapped lands are never offered
+/// and zero tapped lands resolve without posing a choice.
+#[test]
+fn untap_chosen_up_to_requires_tapped_permanents() {
+    use gx_ir::filter::ChosenUpTo;
+    let plain = Effect::Untap(ObjSet::ChosenUpTo(Box::new(ChosenUpTo {
+        player: PlayerRef::You,
+        set: battlefield(Filter::Type(CardType::Land)),
+        n: 2,
+    })));
+    let already = Effect::Untap(ObjSet::ChosenUpTo(Box::new(ChosenUpTo {
+        player: PlayerRef::You,
+        set: battlefield(Filter::AllOf(vec![
+            Filter::Type(CardType::Land),
+            Filter::Tapped,
+        ])),
+        n: 2,
+    })));
+    let c_plain = compile(vec![plain]).expect("untap up to lands compiles");
+    let c_already = compile(vec![already]).expect("untap up to tapped lands compiles");
+    assert_eq!(
+        c_plain.words, c_already.words,
+        "Filter::Tapped conjoined once onto the CHOOSE_OBJS filter"
+    );
+    let f = gx_prog::filter::Filter::decode(&c_plain.words).expect("filter decodes");
+    let tapped_bit = 1u128 << gx_prog::filter::sig::STATUS;
+    assert_ne!(f.clauses[0].mask & tapped_bit, 0, "tapped bit tested");
+    assert_ne!(f.clauses[0].want & tapped_bit, 0, "tapped bit required");
+}

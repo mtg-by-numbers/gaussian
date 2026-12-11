@@ -51,6 +51,10 @@ const DISCARD_TWO: &str = "670b5dfb-ffdf-43ed-acc3-855006e352fc";
 const UNTAP_TWO: &str = "ac914d98-221e-426c-8a50-342896b15f9e";
 /// A basic blue land (the 701.26b scenario's).
 const BLUE_LAND: &str = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
+/// A 0/0 creature with graft 2 (the 702.58a scenario's).
+const GRAFT_TWO: &str = "cea79fa0-2a76-41f3-846f-4d1a6ff5f629";
+/// A one-blue instant that bounces target creature.
+const BOUNCE: &str = "837182db-1bf3-4a2c-bd01-1af9d9873561";
 
 #[test]
 fn list_answers_pick_objects_none_or_ordinals() {
@@ -173,4 +177,83 @@ fn list_answers_pick_objects_none_or_ordinals() {
         );
         assert_eq!(code, Code::Illegal, "yes/no {bad}: {out}");
     }
+}
+
+#[test]
+fn untap_up_to_skips_choice_when_zero_tapped_lands() {
+    if !have_release() {
+        return;
+    }
+    // CR 608.2d, 701.26b: untap up to two lands poses no choice when zero tapped lands exist.
+    let untapped_lands = format!(
+        "mana A = {{ colorless: 1, blue: 1 }};\n\
+         card oracle \"{BLUE_LAND}\" as $l1 {{ owner = A; controller = A; zone = battlefield; tapped = false; }}\n\
+         card oracle \"{BLUE_LAND}\" as $l2 {{ owner = A; controller = A; zone = battlefield; tapped = false; }}\n{}",
+        bear("b", "B")
+    );
+    let (code, out) = run(
+        &untapped_lands,
+        &format!("A cast oracle \"{UNTAP_TWO}\" as $u targeting $b;"),
+    );
+    assert_eq!(code, Code::Legal, "untap zero tapped lands: {out}");
+    has(
+        &out,
+        &[
+            "stack.objects = []",
+            "$b.zone = B.hand",
+            "$l1.tapped = false",
+            "$l2.tapped = false",
+        ],
+    );
+}
+
+fn graft_bounce_state() -> String {
+    format!(
+        "mana A = {{ green: 2 }};\n\
+         mana B = {{ blue: 1 }};\n\
+         card oracle \"{GRAFT_TWO}\" as $donor {{ owner = A; controller = A; zone = battlefield; counters = {{\"+1/+1\": 2}}; }}\n\
+         card oracle \"{BEAR}\" as $recv {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BOUNCE}\" as $uns {{ owner = B; zone = B.hand; }}"
+    )
+}
+
+#[test]
+fn graft_skips_may_choice_when_donor_or_receiver_leaves() {
+    if !have_release() {
+        return;
+    }
+    let state = graft_bounce_state();
+    // CR 122.5, 608.2d, 702.58a: Graft poses no may choice when the donor left the battlefield.
+    let (code, out) = run(
+        &state,
+        "A cast $recv hold;\nA pass priority;\nB pass priority;\nA pass priority;\nB cast $uns targeting $donor;",
+    );
+    assert_eq!(code, Code::Legal, "graft donor leaves: {out}");
+    has(
+        &out,
+        &[
+            "stack.objects = []",
+            "$donor.zone = A.hand",
+            "$recv.zone = battlefield",
+            "$recv.power = 2",
+            "$recv.toughness = 2",
+        ],
+    );
+
+    // CR 122.5, 608.2d, 702.58a: Graft poses no may choice when the receiver left the battlefield.
+    let (code, out) = run(
+        &state,
+        "A cast $recv hold;\nA pass priority;\nB pass priority;\nA pass priority;\nB cast $uns targeting $recv;",
+    );
+    assert_eq!(code, Code::Legal, "graft receiver leaves: {out}");
+    has(
+        &out,
+        &[
+            "stack.objects = []",
+            "$donor.zone = battlefield",
+            "$donor.power = 2",
+            "$donor.toughness = 2",
+            "$recv.zone = A.hand",
+        ],
+    );
 }

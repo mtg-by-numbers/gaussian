@@ -188,7 +188,7 @@ impl Exec<'_> {
 
     /// Targets-pool slice `(first, count)` of the resolving batch trigger's
     /// event group, if any (CR 603.2c).
-    fn group_run<G: EmitStore + ?Sized>(&self, g: &mut G) -> Option<(usize, usize)> {
+    pub(super) fn group_run<G: EmitStore + ?Sized>(&self, g: &mut G) -> Option<(usize, usize)> {
         let at = self.group?;
         let (first, count) = gx_state::event::stack_word::run(at)?;
         let end = first.checked_add(count)?;

@@ -93,6 +93,9 @@ group! {
     /// A real card's "untap up to N lands" stops after one land (wrong, CR
     /// 701.26b).
     ChosenUpToOne,
+    /// A real card's "untap up to N lands" offers untapped lands too (wrong, CR
+    /// 701.26b, 608.2d).
+    ChosenUpToOffersUntapped,
     /// A `*/N` card's counted power sets toughness to the count too, so the
     /// printed toughness is lost (wrong, CR 208.2a, 604.3).
     CdaPowerCountSetsToughness,
@@ -276,6 +279,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-untaps-no-more-lands-than-it-names"],
     ),
     (
+        M::ChosenUpToOffersUntapped,
+        &["701.26b"],
+        &["a-real-untap-up-to-spell-skips-choice-when-no-land-is-tapped"],
+    ),
+    (
         M::MilledChoiceAnyCard,
         &["701.17a"],
         &["a-real-spell-offers-only-the-cards-it-milled"],
@@ -354,6 +362,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SacrificedReadAfterMove, "gx-compile::routine::sacrifice"),
     (M::ChosenUpToYoursOnly, "gx-compile::routine::chosen"),
     (M::ChosenUpToOne, "gx-compile::routine::chosen"),
+    (M::ChosenUpToOffersUntapped, "gx-compile::routine::chosen"),
     (M::CdaPowerCountSetsToughness, "gx-compile::cda"),
     (M::MilledCountIgnoresFilter, "gx-compile::routine::mill_this_way"),
     (M::MilledChoiceAnyCard, "gx-compile::routine::put_from_hand"),
@@ -396,6 +405,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::SacrificedReadAfterMove => "sacrificed-read-after-move",
         M::ChosenUpToYoursOnly => "chosen-up-to-yours-only",
         M::ChosenUpToOne => "chosen-up-to-one",
+        M::ChosenUpToOffersUntapped => "chosen-up-to-offers-untapped",
         M::CdaPowerCountSetsToughness => "cda-power-count-sets-toughness",
         M::MilledCountIgnoresFilter => "milled-count-ignores-filter",
         M::MilledChoiceAnyCard => "milled-choice-any-card",
