@@ -1,0 +1,105 @@
+# Real modal damage-prevention spells (Oracle ids
+# 8da8644c-75a1-4fe9-8e94-900d948d631c and 9c675e7a-1d68-44b2-9c1a-543b73782437;
+# CR 601.2b, 601.2c, 615.1, 615.7, 700.2a, 700.2c): mode 2 creates a 3-point
+# damage prevention shield on any target this turn, shifting its
+# externally-tagged DamageRecipients::Target to slot 1 so the shield protects
+# its chosen player or creature target and offers CR 615.7 shield splitting,
+# while mode 1 still uses slot 0 to gain 3 life.
+scenario a-real-modal-spell-prevents-the-next-three-damage-to-its-mode-two-target
+cites 615.7 601.2c 700.2c
+source cr-rule 615.7
+seats 2
+format duel
+tag modes replace combat damage oracle
+def "Balm Choice" oracle 8da8644c-75a1-4fe9-8e94-900d948d631c
+def "Leaf Choice" oracle 9c675e7a-1d68-44b2-9c1a-543b73782437
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bright Hound" oracle 5c05c350-1b11-4dda-9de6-01c7e0f07ffc
+
+[setup]
+card p1 hand "Balm Choice" as @balm1
+card p1 hand "Leaf Choice" as @leaf1
+card p1 hand "Balm Choice" as @balm2
+card p1 hand "Balm Choice" as @balm3
+mana p1 {W}{G}{W}{W}
+card p1 battlefield "Moss Bear" as @own
+card p2 battlefield "Bright Hound" as @hound
+card p2 battlefield "Moss Bear" as @foe
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p1 cast @balm1
+p1 choose 1
+p1 choose target p1
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @foe p1 2
+
+[expect]
+life p1 20
+events ShieldUse 1
+
+[actions]
+p2 op DEAL_DAMAGE @foe p1 2
+
+[expect]
+life p1 19
+events ShieldUse 2
+
+[actions]
+p2 pass
+p1 cast @leaf1
+p1 choose 1
+p1 choose target @own
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @foe @own 4
+
+[expect]
+damage @own 1
+zone @own battlefield
+events ShieldUse 3
+
+[actions]
+p2 pass
+p1 cast @balm2
+p1 choose 0
+p1 choose target p1
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+
+[actions]
+p2 pass
+p1 cast @balm3
+p1 choose 1
+p1 choose target p1
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+p2 attack @hound p1
+p2 attack @foe p1
+p2 pass
+p1 pass
+p1 block done
+p2 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+# 196608 is entry 0 (@hound) with amount 3 in bits 16..23 (0 | 3 << 16).
+p1 choose 196608
+
+[expect]
+life p1 20
+life p2 20
+events ShieldUse 4

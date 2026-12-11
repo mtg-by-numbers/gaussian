@@ -89,6 +89,10 @@ group! {
     /// dropped during lowering so the spell casts without paying the non-mana
     /// leg (wrong, CR 118.9, 601.2h).
     AlternativeCostNonManaDropped,
+    /// `modal::shift` skips externally-tagged `DamageRecipients::Target` /
+    /// `Targets` slots, leaving a later mode's prevention shield targeting
+    /// slot 0 instead of its own target slot (wrong, CR 601.2c, 615.7, 700.2a).
+    ModalShiftSkipsExternalTarget,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -233,6 +237,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-alternative-cost-bounces-a-land-tapped-for-mana-at-payment",
         ],
     ),
+    (
+        M::ModalShiftSkipsExternalTarget,
+        &["615.7", "601.2c", "700.2c"],
+        &["a-real-modal-spell-prevents-the-next-three-damage-to-its-mode-two-target"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -270,6 +279,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-front::lower::lanes::m1p_history",
     ),
     (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
+    (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -300,5 +310,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PackTacticsCountsEveryCreature => "pack-tactics-counts-every-creature",
         M::PackTacticsRecheckedOnResolution => "pack-tactics-rechecked-on-resolution",
         M::AlternativeCostNonManaDropped => "alternative-cost-non-mana-dropped",
+        M::ModalShiftSkipsExternalTarget => "modal-shift-skips-external-target",
     }
 }
