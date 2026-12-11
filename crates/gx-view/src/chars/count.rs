@@ -131,6 +131,18 @@ fn each(
     let types_any = arg as u16;
     let supers = (ext & EXT_SUPERTYPES) as u64;
     let rel = ((arg >> 16) & 3) as u8;
+    let (rel, ctl) = if rel == 3 {
+        let Some(h) = who
+            .attached
+            .and_then(|a| super::get(v, a))
+            .map(|e| e.controller())
+        else {
+            return;
+        };
+        (1, h)
+    } else {
+        (rel, who.ctl)
+    };
     let subtype = (arg >> 32) as u16;
     let not_types = (arg >> COUNT_TYPES_NOT_SHIFT) as u16;
     let keyword_at = ((arg >> COUNT_KEYWORD_SHIFT) & 0x3F) as u8;
@@ -172,8 +184,8 @@ fn each(
                 continue;
             }
             let ok = match rel {
-                1 => w.controller() == who.ctl,
-                2 => w.controller() != who.ctl,
+                1 => w.controller() == ctl,
+                2 => w.controller() != ctl,
                 _ => true,
             };
             if ok && passes(si, &w) {
@@ -193,8 +205,8 @@ fn each(
             };
             let owner = slot.owner();
             let ok = match rel {
-                1 => owner == who.ctl,
-                2 => owner != who.ctl,
+                1 => owner == ctl,
+                2 => owner != ctl,
                 _ => true,
             };
             if !ok || f.left & derive::seat_bit(usize::from(owner)) != 0 {

@@ -58,14 +58,40 @@ fn a_first_life_gain_each_turn_lowers() {
     );
 }
 
-/// CR 603.2: a spell cast is not counted per occurrence the way a draw or a
-/// life gain is, so the shape refuses.
+/// CR 603.2: "whenever you cast your second spell each turn" and "whenever a
+/// player casts their second spell each turn" lower with an unfiltered spell
+/// filter; a filtered spell cast (which the seat's cast tally cannot count
+/// separately) and an uncounted event still refuse.
 #[test]
-fn another_event_each_turn_refuses() {
-    let cast = r#"{"Spell":{"event":"Cast","players":{"args":{"kind":"AbilityController"},"kind":"One"},
-        "spells":{"args":"Card","kind":"Any"}}}"#;
+fn cast_nth_each_turn_lowers_unfiltered_and_refuses_filtered_or_other() {
+    let cast_you = r#"{"Spell":{"event":"Cast","players":{"args":{"kind":"AbilityController"},"kind":"One"},
+        "spells":{"kind":"Any"}}}"#;
     assert_eq!(
-        ev(&nth(cast, "Equal", "1")),
+        ev(&nth(cast_you, "Equal", "2")),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Cast {
+                players: PlayerSet::One(PlayerRef::You),
+                spells: gx_front::ir::filter::Filter::Any,
+            }),
+            2
+        ))
+    );
+    let cast_all = r#"{"Spell":{"event":"Cast","players":{"kind":"All"},
+        "spells":{"kind":"Any"}}}"#;
+    assert_eq!(
+        ev(&nth(cast_all, "Equal", "2")),
+        Ok(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Cast {
+                players: PlayerSet::All,
+                spells: gx_front::ir::filter::Filter::Any,
+            }),
+            2
+        ))
+    );
+    let cast_creature = r#"{"Spell":{"event":"Cast","players":{"args":{"kind":"AbilityController"},"kind":"One"},
+        "spells":{"args":"Creature","kind":"CardType"}}}"#;
+    assert_eq!(
+        ev(&nth(cast_creature, "Equal", "2")),
         Err("shape:nth each turn".to_owned())
     );
     let attacks = r#"{"Object":{"event":"Attacks","objects":{"args":{"kind":"Source"},"kind":"SameObject"}}}"#;

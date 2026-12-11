@@ -49,12 +49,16 @@ fn nth_count(test: &Value) -> Result<u8, Refusal> {
 }
 
 /// "The Nth time this turn" around an event (CR 603.2): the engine counts
-/// draws card by card (CR 121.2) and life point by point (CR 119.9), so only
-/// those two player events lower; any other event refuses.
+/// draws card by card (CR 121.2), life point by point (CR 119.9), and
+/// unfiltered spell casts per player (CR 601.2); any other event refuses.
 fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
     let you = |p: PlayerSet| p == PlayerSet::One(PlayerRef::You);
     match &ev {
         TriggerEvent::Draws(p) | TriggerEvent::GainsLife(p) if you(*p) => {}
+        TriggerEvent::Cast {
+            spells: Filter::Any,
+            ..
+        } => {}
         _ => return Err(shape("nth each turn")),
     }
     Ok(TriggerEvent::NthEachTurn(Box::new(ev), n))

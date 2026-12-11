@@ -19,6 +19,10 @@ pub const REL_YOU: u64 = 1 << 16;
 /// Bits 16..18: the counted objects are an opponent's.
 pub const REL_OPPONENT: u64 = 2 << 16;
 
+/// Bits 16..18: the counted objects belong to the controller of the permanent
+/// the effect's source is attached to (CR 301.5f, 303.4m).
+pub const REL_HOST: u64 = 3 << 16;
+
 /// Bit 18 of a count `arg`: count
 /// cards in the effect controller's hand instead of battlefield permanents.
 pub const COUNT_HAND: u64 = 1 << 18;
@@ -82,5 +86,35 @@ pub const COUNT_YARDS: u64 = COUNT_YARD | COUNT_PLUS_YARD;
 /// set here. 0 none.
 pub const EXT_SUPERTYPES: u16 = 0x00FF;
 
-/// The `ext` bits no count uses yet.
+/// The `ext` bits carrying signed 4-bit `(power, toughness)` count multipliers
+/// (`-8..=7`, not both 0) on `Op::ModPtCount` when non-zero; `0` keeps `Part`'s
+/// default `(p, t)`.
 pub const FREE_EXT: u16 = 0xFF00;
+
+/// Smallest signed multiplier packed into `ext`'s high byte.
+pub const SCALE_MIN: i32 = -8;
+/// Largest signed multiplier packed into `ext`'s high byte.
+pub const SCALE_MAX: i32 = 7;
+
+/// Packs signed `(p, t)` multipliers (`-8..=7`, not both 0) into `ext`'s high
+/// byte; `(+1, +1)` returns `0` so plain `+1/+1` counts keep `ext & FREE_EXT == 0`.
+pub const fn pack_scale(p: i8, t: i8) -> u16 {
+    if p == 1 && t == 1 {
+        0
+    } else {
+        (((p as u8 & 0x0F) as u16) << 8) | (((t as u8 & 0x0F) as u16) << 12)
+    }
+}
+
+/// Unpacks signed `(p, t)` multipliers from `ext`'s high byte when non-zero,
+/// else returns `(default_p, default_t)`.
+pub const fn unpack_scale(ext: u16, default_p: i16, default_t: i16) -> (i16, i16) {
+    const fn sext(n: u16) -> i16 {
+        let v = (n & 0x0F) as i16;
+        if v & 8 != 0 { v - 16 } else { v }
+    }
+    if ext & FREE_EXT == 0 {
+        return (default_p, default_t);
+    }
+    (sext(ext >> 8), sext(ext >> 12))
+}

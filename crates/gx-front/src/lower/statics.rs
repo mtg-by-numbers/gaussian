@@ -190,40 +190,49 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
     }
 }
 
-/// A pump whose two sides are the very same count (CR 613.4c, 107.1a): "gets
-/// +1/+1 for each ..." lowers to a counted pump, `Change::PumpExpr` of that
-/// count on both sides. `None` for any other pair, which keeps its own
-/// refusal: a static part carries no multiplier past the count itself, so only
-/// a bare `CountObjects` or a count times the constant 1 lowers.
+/// A pump whose sides read one count with signed integer multipliers in
+/// `-8..=7` (CR 613.4c, 107.1a), including `0` on one side ("gets -1/+0 for
+/// each ..."): lowers to `Change::PumpExpr`. `None` for any other pair, which
+/// keeps its own refusal.
 fn counted_pump(power: &Value, toughness: &Value) -> Option<Result<Change, Refusal>> {
-    if power != toughness {
-        return None;
-    }
-    let set = count_of(power)?;
+    let (sp, p_set) = scaled_count(power)?;
+    let (st, t_set) = scaled_count(toughness)?;
+    let set = match (p_set, t_set) {
+        (Some(a), Some(b)) if a == b => a,
+        (Some(a), None) | (None, Some(a)) => a,
+        _ => return None,
+    };
+    let side = |k: i8, s: ObjSet| match k {
+        0 => Num::Fixed(0),
+        1 => Num::Count(Box::new(s)),
+        k => Num::Expr(Box::new(Expr::Mul(
+            Num::Fixed(i32::from(k)),
+            Num::Count(Box::new(s)),
+        ))),
+    };
     Some(Ok(Change::PumpExpr {
-        power: Num::Count(Box::new(set.clone())),
-        toughness: Num::Count(Box::new(set)),
+        power: side(sp, set.clone()),
+        toughness: side(st, set),
     }))
 }
 
-/// The set a counted pump's side counts, when it is a bare count or a count
-/// times the constant 1.
-fn count_of(v: &Value) -> Option<ObjSet> {
-    counting(super::filter::number(v).ok()?)
-}
-
-/// The set bare number `n` counts, or `None` for any other number.
-fn counting(n: Num) -> Option<ObjSet> {
-    match n {
-        Num::Count(set) => Some(*set),
+/// `(multiplier, Some(set))` when `v` is a `CountObjects` or a signed constant
+/// (`-8..=7`) times one, or `(0, None)` for constant `0` or `0 * count`.
+fn scaled_count(v: &Value) -> Option<(i8, Option<ObjSet>)> {
+    match super::filter::number(v).ok()? {
+        Num::Fixed(0) => Some((0, None)),
+        Num::Count(set) => Some((1, Some(*set))),
         Num::Expr(e) => match *e {
-            Expr::Mul(a, b) => match (a, b) {
-                (Num::Fixed(1), one) | (one, Num::Fixed(1)) => match one {
-                    Num::Count(set) => Some(*set),
-                    _ => None,
-                },
-                _ => None,
-            },
+            Expr::Mul(Num::Fixed(k), Num::Count(set))
+            | Expr::Mul(Num::Count(set), Num::Fixed(k))
+                if (-8..=7).contains(&k) =>
+            {
+                if k == 0 {
+                    Some((0, None))
+                } else {
+                    Some((k as i8, Some(*set)))
+                }
+            }
             _ => None,
         },
         _ => None,

@@ -158,14 +158,22 @@ pub(super) fn abilities<'a>(
                     tok.next().unwrap_or_default(),
                     eff.next().unwrap_or_default(),
                 );
+                let shared_once = split.is_some().then_some(0x8000u16 | (idx as u16));
                 let parts = split.iter().flatten().map(|(b, id)| (b, *id));
                 for (b, id) in parts.chain(split.is_none().then_some((body, 0))) {
                     if row.abilities.len() == MAX_ABILITIES {
                         return Err("engine:ability count".into());
                     }
-                    let r = ability_row(cost, limits, b, st, id)?;
+                    let mut r = ability_row(cost, limits, b, st, id)?;
                     if split.is_some() && !r.mana {
                         return Err("engine:mana choice outside an ability".into());
+                    }
+                    if let Some(key) = shared_once {
+                        for l in &mut r.legs {
+                            if l.kind == gx_prog::spell_legs::ONCE_EVER {
+                                l.n = key;
+                            }
+                        }
                     }
                     row.abilities.push(r);
                     ta.push(t.clone());

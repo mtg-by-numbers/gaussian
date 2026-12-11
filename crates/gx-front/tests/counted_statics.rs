@@ -215,12 +215,30 @@ fn two_different_counts_refuse_by_their_expression_kind() {
 }
 
 #[test]
-fn a_count_times_two_keeps_its_product_refusal() {
-    // A static part carries no multiplier past the count itself.
+fn scaled_counted_pumps_lower_and_out_of_range_multiplier_refuses() {
+    use gx_ir::arith::Expr;
     let one = count(&your_battlefield(&card_type("Creature")));
-    let twice = format!(r#"{{"kind":"Multiply","args":[{{"kind":"Constant","args":2}},{one}]}}"#);
-    let f = face(&pump_static(SELF, &twice, &twice));
-    assert_eq!(lower::lower(&f), Err("Expr::Multiply".to_owned()));
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]),
+    };
+    let neg = format!(r#"{{"kind":"Multiply","args":[{{"kind":"Constant","args":-1}},{one}]}}"#);
+    let zero = r#"{"kind":"Constant","args":0}"#;
+    let f = face(&pump_static(ATTACHED, &neg, zero));
+    assert_eq!(
+        pump_expr(&lowered_static(&f)),
+        (
+            Num::Expr(Box::new(Expr::Mul(
+                Num::Fixed(-1),
+                Num::Count(Box::new(set)),
+            ))),
+            Num::Fixed(0),
+        )
+    );
+    let huge = format!(r#"{{"kind":"Multiply","args":[{{"kind":"Constant","args":10}},{one}]}}"#);
+    let f_huge = face(&pump_static(SELF, &huge, &huge));
+    assert_eq!(lower::lower(&f_huge), Err("Expr::Multiply".to_owned()));
 }
 
 #[test]

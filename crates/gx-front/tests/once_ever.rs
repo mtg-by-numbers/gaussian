@@ -66,3 +66,24 @@ fn a_non_boolean_once_refuses() {
         }
     }
 }
+
+/// CR 702.178a: an Exhaust activated ability carries `keyword: "Exhaust"` and
+/// `once: true`, lowering to `Limits { once: true, .. }`; `once: false` refuses.
+#[test]
+fn exhaust_keyword_lowers_with_once_true_and_refuses_false() {
+    let mk = |once: &str| {
+        let a = json(&format!(
+            r#"{{"kind":"Activated","args":{{"origin":"Ordinary",
+                "cost":{{"parts":[{{"Mana":[{{"Generic":2}}]}}]}},
+                "limits":{{"activators":null,"condition":null,"keyword":"Exhaust","modifiers":[],"once":{once},"once_each_turn":false,"sorcery":false}},
+                "announcement":{{"modes":null,"targets":[]}},
+                "body":{BODY}}}}}"#
+        ));
+        ability::ability(&a)
+    };
+    let Ok(Ability::Activated { limits, .. }) = mk("true") else {
+        panic!("exhaust with once=true should lower");
+    };
+    assert!(limits.once && !limits.once_each_turn && !limits.sorcery);
+    assert_eq!(mk("false"), Err("shape:activation limits".to_owned()));
+}

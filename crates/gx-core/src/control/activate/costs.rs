@@ -118,6 +118,14 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     payable_without(cx, seat, slot, ab, (None, None))
 }
 
+/// The per-object key stored in a `ONCE_EVER` mark: a split mana ability shares
+/// its `n` (> 1) across every colour row so activating one exhausts all of them
+/// (CR 602.5b, 605.1a); a single row keeps its routine id.
+#[inline]
+fn once_ever_key(n: u16, routine: u16) -> u16 {
+    if n > 1 { n } else { routine }
+}
+
 /// [`payable`] with the permanent in slot `gone` counted as no candidate:
 /// what is left to pay with once a mana ability has sacrificed it.
 fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -152,7 +160,9 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN => once = true,
-            spell_legs::ONCE_EVER if loyalty::spent(cx.g, slot, ab.effect.routine) => {
+            spell_legs::ONCE_EVER
+                if loyalty::spent(cx.g, slot, once_ever_key(l.n, ab.effect.routine)) =>
+            {
                 return false;
             }
             spell_legs::ONCE_EVER => {}
@@ -300,7 +310,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             return loyalty::pay_loyalty(cx, f, src, false, x, nx);
         }
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
-        spell_legs::ONCE_EVER => return loyalty::pay_once_ever(cx, f, src, ab.effect.routine, nx),
+        spell_legs::ONCE_EVER => {
+            return loyalty::pay_once_ever(cx, f, src, once_ever_key(l.n, ab.effect.routine), nx);
+        }
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may
         // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h). The

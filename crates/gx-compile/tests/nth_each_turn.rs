@@ -73,6 +73,53 @@ fn a_first_life_gain_each_turn_compiles_to_the_gain_row_and_its_count() {
     assert_eq!(row.cond.value, 1);
 }
 
+/// "Whenever you cast your second spell each turn" and "whenever a player casts
+/// their second spell each turn": the cast row with `tally::CASTS`; a filtered
+/// spell cast refuses because the seat tally counts every cast spell (CR 603.2).
+#[test]
+fn a_second_cast_each_turn_compiles_to_the_cast_row_and_its_count() {
+    use gx_ir::filter::Filter;
+    let you = row_of(TriggerEvent::NthEachTurn(
+        Box::new(TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells: Filter::Any,
+        }),
+        2,
+    ))
+    .expect("unfiltered cast nth compiles");
+    assert_eq!(you.on, On::Cast);
+    assert_eq!(you.seat, seat::YOU);
+    assert_eq!(you.cond.kind, cond::TALLY_NTH);
+    assert_eq!(you.cond.tally_id(), Some(tally::CASTS));
+    assert_eq!(you.cond.value, 2);
+
+    let all = row_of(TriggerEvent::NthEachTurn(
+        Box::new(TriggerEvent::Cast {
+            players: PlayerSet::All,
+            spells: Filter::Any,
+        }),
+        2,
+    ))
+    .expect("any-player cast nth compiles");
+    assert_eq!(all.on, On::Cast);
+    assert_eq!(all.seat, seat::ANY);
+    assert_eq!(all.cond.kind, cond::TALLY_NTH);
+    assert_eq!(all.cond.tally_id(), Some(tally::CASTS));
+    assert_eq!(all.cond.value, 2);
+
+    assert_eq!(
+        row_of(TriggerEvent::NthEachTurn(
+            Box::new(TriggerEvent::Cast {
+                players: PlayerSet::One(PlayerRef::You),
+                spells: Filter::Type(CardType::Creature),
+            }),
+            2,
+        ))
+        .err(),
+        Some("engine:nth each turn".to_owned())
+    );
+}
+
 /// CR 119.9: the life tally counts points, so "the second time you gain life
 /// this turn" is not the tally's `2`: the engine refuses it rather than fire
 /// on the wrong event.

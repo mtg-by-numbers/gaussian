@@ -282,6 +282,14 @@ impl Walk<'_, '_> {
         }
         let types_any = p.arg as u16;
         let rel = ((p.arg >> 16) & 3) as u8;
+        let (rel, ctl) = if rel == 3 {
+            let Some(h) = self.host_controller(e) else {
+                return 0;
+            };
+            (1, h)
+        } else {
+            (rel, ctl)
+        };
         let subtype = (p.arg >> 32) as u16;
         let extra = Extra::of(p.arg, p.ext, self.f, e);
         let mut n = if p.arg & COUNT_YARD != 0 {
@@ -378,10 +386,15 @@ impl Walk<'_, '_> {
     /// `Op::SetPtCount`).
     pub(in crate::chars) fn pt_count_delta(&self, p: &Part, ctl: u8, e: &CeEntry) -> (i16, i16) {
         let n = self.pt_count(p, ctl, e);
+        let (sp, st) = if p.op == Op::ModPtCount {
+            gx_prog::count::unpack_scale(p.ext, p.p, p.t)
+        } else {
+            (p.p, p.t)
+        };
         let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
         (
-            clamp(i32::from(p.p).saturating_mul(n)),
-            clamp(i32::from(p.t).saturating_mul(n)),
+            clamp(i32::from(sp).saturating_mul(n)),
+            clamp(i32::from(st).saturating_mul(n)),
         )
     }
 
