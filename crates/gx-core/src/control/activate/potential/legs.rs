@@ -71,7 +71,7 @@ impl Budget {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         who: (u8, u16, Option<(u16, u8)>),
-        (max_life, self_sac, mask): (u32, bool, u8),
+        (max_life, self_sac, mask): (u32, bool, u64),
         lost: Option<&Lost>,
     ) -> Result<(), StepError> {
         self.life.charge(max_life);
@@ -85,7 +85,7 @@ impl Budget {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (seat, slot, at): (u8, u16, Option<(u16, u8)>),
-        (self_sac, mut mask): (bool, u8),
+        (self_sac, mut mask): (bool, u64),
         lost: Option<&Lost>,
     ) -> Result<(), StepError> {
         if self_sac {
@@ -180,15 +180,15 @@ fn take_same<D: Buffer + ?Sized>(
     prog: &dyn Program,
     (slot, at): (u16, Option<(u16, u8)>),
     want: &[Leg],
-    mask: &mut u8,
-) -> u8 {
-    let (mut same, mut scan) = (0u8, *mask);
+    mask: &mut u64,
+) -> u64 {
+    let (mut same, mut scan) = (0u64, *mask);
     while scan != 0 {
         let j = scan.trailing_zeros() as u8;
         scan &= scan - 1;
         if plain::ability_in(d, prog, at, slot, j).is_some_and(|(ab, _)| ab.costs == want) {
-            *mask &= !(1u8 << j);
-            same |= 1u8 << j;
+            *mask &= !(1u64 << j);
+            same |= 1u64 << j;
         }
     }
     same
@@ -220,7 +220,7 @@ fn pool_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, at): (u8, u16, Option<(u16, u8)>),
-    (mut mask, lost): (u8, Option<&Lost>),
+    (mut mask, lost): (u64, Option<&Lost>),
     budget: &mut Budget,
     s: &mut Supply,
 ) -> Result<bool, StepError> {
@@ -296,8 +296,8 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if rem == 0 {
                 return reps;
             }
-            let [_, mana, _] = act_sets::masks(v, usize::from(c));
-            if all || u8::from(mana != 0) * (1 + u8::from(c != slot)) == pass {
+            let has_mana = act_sets::has_mana(act_sets::masks(v, usize::from(c)));
+            if all || u8::from(has_mana) * (1 + u8::from(c != slot)) == pass {
                 pools.mark(l.kind, c, slot);
                 rem -= 1;
             }

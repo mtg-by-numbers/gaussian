@@ -52,6 +52,16 @@ pub const fn is_overflow(m: [u8; 3]) -> bool {
     m[0] & m[1] != 0
 }
 
+/// Whether a slot's 3-byte inline masks record any mana ability (handles overflow).
+#[inline]
+pub const fn has_mana(m: [u8; 3]) -> bool {
+    if is_overflow(m) {
+        m[2] & 2 != 0
+    } else {
+        m[1] != 0
+    }
+}
+
 /// Bytes of the activation sets plus the battlefield face-down set at `n`
 /// seats and `s` slots: `3 x N` word masks of 8 bytes, `3 x N` sets of S/8
 /// bytes, 3 bytes per slot, then 8 bytes of word mask and S/8 bytes for
