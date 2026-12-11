@@ -197,3 +197,18 @@ fn an_activation_closes_an_optional_target_group_it_filled_in_part() {
     assert!(out.contains("stack.objects = [];"), "{out}");
     assert!(out.contains("$first.counter[\"+1/+1\"] = 2;"), "{out}");
 }
+
+const DRAW_A_CARD: &str = "c81ca8ff-92f3-481e-82f7-0673b6c74ea0";
+
+#[test]
+fn a_player_target_for_an_untargeted_spell_is_unsupported_not_illegal() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = c(DRAW_A_CARD, "A.hand", "blue: 1");
+    let (code, out) = once(&st, "A cast $s targeting A;");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("corpus:untargeted-spell-target"), "{out}");
+    let (code, out) = once(&st, "A cast $s;");
+    assert_eq!(code, Code::Legal, "{out}");
+}
