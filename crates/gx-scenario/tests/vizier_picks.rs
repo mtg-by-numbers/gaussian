@@ -72,3 +72,28 @@ fn two_booleans_or_a_cancel_pick_among_tap_untap_and_decline() {
         has(&out, &[fact, "stack.objects = []"]);
     }
 }
+
+/// A white instant: you gain 5 life.
+const GAIN_FIVE: &str = "195837b4-e5e4-479d-8dab-6ac77f9fcd83";
+/// A creature: if you would gain life, you gain that much plus 1 instead.
+const GAIN_PLUS_ONE: &str = "801e55c7-f8a1-4a90-81cb-3ad7022290ba";
+
+#[test]
+fn an_unscripted_replacement_order_is_answered_before_the_next_cast() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let mut state = String::from("mana A = { white: 1, green: 1, colorless: 1 };\n");
+    for i in 0..4 {
+        state += &format!(
+            "card oracle \"{GAIN_PLUS_ONE}\" as $k{i} {{ owner = A; controller = A; zone = battlefield; }}\n"
+        );
+    }
+    state += &format!(
+        "card oracle \"{GAIN_FIVE}\" as $one {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BEAR}\" as $two {{ owner = A; zone = A.hand; }}"
+    );
+    let (code, out) = run(&state, "A cast $one;\nA cast $two;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.life = 29", "$two.zone = battlefield"]);
+}

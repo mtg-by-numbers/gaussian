@@ -288,6 +288,12 @@ impl Driver<'_> {
         ) {
             self.snapshot_auto_choice()?;
         }
+        if matches!(
+            a,
+            Act::Cast { .. } | Act::Activate { .. } | Act::Pass(_) | Act::Attack { .. }
+        ) {
+            self.answer_unscripted()?;
+        }
         let res = match a {
             Act::Pass(p) => {
                 let n = self.stack_count()?;

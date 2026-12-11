@@ -477,3 +477,23 @@ impl Driver<'_> {
         self.cancel(by)
     }
 }
+
+impl Driver<'_> {
+    /// Before an action that is not an answer, answers the first option of a replacement
+    /// order or a commander's return the fixture left unscripted: its arms
+    /// commute, or leaving the card where it is (CR 616.1, 903.9a).
+    pub(super) fn answer_unscripted(&mut self) -> Result<(), Refusal> {
+        for _ in 0..16 {
+            let Some(p) = self.pending_choice()? else {
+                return Ok(());
+            };
+            let open = p.topic == "replacement" || (p.topic == "statebased" && p.choices == [0, 1]);
+            let Some((seat, _)) = self.read()?.decision.filter(|_| open) else {
+                return Ok(());
+            };
+            let first = p.choices.first().map_or(0, |&c| i64::from(c));
+            self.apply(usize::from(seat), Verb::Choose, vec![Arg::Int(first)])?;
+        }
+        Ok(())
+    }
+}
