@@ -13,6 +13,7 @@
 //! `pay_policy_diff` when its set of sources differs from the leader's. That
 //! is the old G5 noise as a statistic of the run, never a difference.
 
+use gx_core::control::cast::{convoke, delve};
 use gx_core::control::{Decision, Outcome, StepError};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::trace::ExceptionClass;
@@ -23,7 +24,7 @@ use gx_view::ce::part::Program;
 use super::CanonSession;
 use super::follow::{ability_yield, fits, left_window, pool_counts, pool_delta};
 use super::follow_script::{
-    Found, MAX_PAY_STEPS, STEP_LIFE, STEP_MANA, STEP_SAC, STEP_TAP, STEP_UNKNOWN,
+    Found, MAX_PAY_STEPS, STEP_EXILE, STEP_LIFE, STEP_MANA, STEP_SAC, STEP_TAP, STEP_UNKNOWN,
 };
 use super::offer::diff;
 
@@ -33,7 +34,7 @@ const TYPES: usize = unit::TYPES;
 impl<P: Program> CanonSession<'_, P> {
     /// Stops the run with an `X follow` record (design §4.1) and leaves the
     /// posed decision unanswered: the driver's loop sees `stopped` and ends.
-    fn follow_stop(&mut self, d: Decision, detail: &str) -> Outcome {
+    pub(super) fn follow_stop(&mut self, d: Decision, detail: &str) -> Outcome {
         self.stop_with(ExceptionClass::Follow, detail);
         Outcome::Decision(d)
     }
@@ -135,14 +136,22 @@ impl<P: Program> CanonSession<'_, P> {
             };
             match step.kind {
                 STEP_MANA => return self.follow_mana_step(d, codes, step.arg, step.mana),
-                STEP_TAP => {
-                    if let Some(idx) = self.convoke_code(codes, step.arg) {
-                        self.follow.advance();
+                STEP_TAP | STEP_EXILE => {
+                    let hit = if step.kind == STEP_TAP {
+                        self.convoke_code(codes, step.arg)
+                    } else {
+                        codes
+                            .iter()
+                            .position(|&c| delve::is_code(c))
+                            .map(|i| (i as u16, true))
+                    };
+                    if let Some((idx, open)) = hit {
+                        if !open {
+                            self.follow.advance();
+                        }
                         let out = self.apply_native(&d, idx)?;
-                        return Ok(self.follow_after(d, out));
+                        return Ok(self.follow_after_frame(d, d.frame, out));
                     }
-                    // Not posed as a window answer: check it once the window
-                    // has closed (the permanent is tapped).
                     self.follow.defer();
                 }
                 STEP_UNKNOWN => {
@@ -259,7 +268,16 @@ impl<P: Program> CanonSession<'_, P> {
     /// `extra-step`; a window that closed on the last step is paid, so its
     /// pool and its parts are checked.
     fn follow_after(&mut self, d: Decision, out: Outcome) -> Outcome {
-        if !left_window(&out, d.frame) {
+        let frame = d.frame;
+        self.follow_after_frame(d, frame, out)
+    }
+
+    pub(super) fn follow_after_frame(&mut self, d: Decision, frame: u16, out: Outcome) -> Outcome {
+        let in_pick = matches!(
+            out,
+            Outcome::Decision(ref n) if self.altpay_pick_kind(n).is_some_and(|k| k.1 == frame)
+        );
+        if in_pick || !left_window(&out, frame) {
             return out;
         }
         if self.follow.steps_left() {
@@ -336,16 +354,20 @@ impl<P: Program> CanonSession<'_, P> {
             .map_or(0, |ab| super::mana::may_add(&ab))
     }
 
-    /// Whether the offered answers include a convoke or improvise tap of the
-    /// permanent `aref` (CR 702.51a, 702.126a).
-    fn convoke_code(&mut self, codes: &[u32], aref: u16) -> Option<u16> {
+    /// Whether the offered answers include `convoke::OPEN` (the `#3890` pick
+    /// list, returning `(idx, true)`) or a legacy per-object convoke/improvise
+    /// tap of `aref` (returning `(idx, false)`) (CR 702.51a, 702.126a).
+    fn convoke_code(&mut self, codes: &[u32], aref: u16) -> Option<(u16, bool)> {
+        if let Some(i) = codes.iter().position(|&c| convoke::is_code(c)) {
+            return Some((i as u16, true));
+        }
         for (i, &c) in codes.iter().enumerate() {
             let Action::Choose { n } = decode(c) else {
                 continue;
             };
-            let (slot, _) = gx_core::control::cast::convoke::decode(n);
+            let (slot, _) = convoke::decode(n);
             if slot != 0 && self.refs.ref_of(self.g, slot) == Some(aref) {
-                return Some(i as u16);
+                return Some((i as u16, false));
             }
         }
         None

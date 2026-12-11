@@ -57,14 +57,14 @@ pub(crate) struct Answered {
 /// Fixed-capacity, allocation-free payment plan for one cast/activation's mana
 /// window (`refs` holds up to [`MAX_CANDS`] = 24 chosen canonical object refs).
 pub(super) struct ManaPlan {
-    frame: u16,
-    fallback: bool,
+    pub(super) frame: u16,
+    pub(super) fallback: bool,
     /// Chosen steps, sorted by ref: the follower's `pay_policy_diff` compares
     /// these refs with the leader's.
     pub(super) len: u8,
     pub(super) refs: [u16; MAX_CANDS],
-    abils: [u8; MAX_CANDS],
-    used: u32,
+    pub(super) abils: [u8; MAX_CANDS],
+    pub(super) used: u32,
 }
 
 impl ManaPlan {
@@ -396,7 +396,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// `stage` names the planning step that refused (`pips`, `cands`, `best`,
     /// `empty`, `assign`, `store`) or `next` when a planned source is not
     /// offered; the exception detail is `mana plan fallback: <stage>`.
-    fn note_mana_fallback(&mut self, frame: u16, stage: &str) {
+    pub(super) fn note_mana_fallback(&mut self, frame: u16, stage: &str) {
         self.mana_plan.frame = frame;
         self.mana_plan.fallback = true;
         // The greedy payment is in charge of this window from here. If the
@@ -578,9 +578,6 @@ impl<P: Program> CanonSession<'_, P> {
                     &mut budget,
                 )
                 .ok_or("cands")?;
-            if multi.over {
-                return Err("multi");
-            }
             if costed {
                 let mut costs = [[0u8; 8]; MAX_CANDS];
                 let m = self
@@ -590,6 +587,11 @@ impl<P: Program> CanonSession<'_, P> {
                     break;
                 }
                 n = take_payers(&mut cands, &costs, m, admit, &mut payers);
+            }
+            let p = &payers.steps[..payers.len];
+            n = self.add_altpay((d, codes, &pips), (&mut cands, &mut multi), n, p);
+            if multi.over {
+                return Err("multi");
             }
             chosen = [false; MAX_CANDS];
             found = best_over(
@@ -679,6 +681,9 @@ impl<P: Program> CanonSession<'_, P> {
             }
             let want_ref = self.mana_plan.refs[pi];
             let want_ab = self.mana_plan.abils[pi];
+            if let Some(ci) = altpay::open_code(want_ab, codes) {
+                return Some(ci);
+            }
             for (ci, &c) in codes.iter().enumerate() {
                 let Action::Mana { slot, ability } = decode(c) else {
                     continue;
@@ -717,9 +722,10 @@ mod costed;
 #[path = "canon_mana_admit.rs"]
 mod admitted;
 
+#[path = "canon_mana_altpay.rs"]
+pub(super) mod altpay;
 #[path = "canon_mana_life.rs"]
 mod life;
-
 #[path = "canon_mana_yield.rs"]
 mod yield_;
 

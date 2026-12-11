@@ -23,7 +23,7 @@
 use core::fmt::Write as _;
 
 use gx_bench::transition::n4::St;
-use gx_core::control::cast::convoke;
+use gx_core::control::cast::{convoke, delve};
 use gx_core::control::{Decision, FrameKind, Outcome, StepError, Topic, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::trace::{PayRec, write_pay};
@@ -212,6 +212,14 @@ impl PayLog {
     fn note_other(&mut self, tap: Option<u16>) {
         match tap {
             Some(obj) => self.push(STEP_TAP, obj, [0; TYPES]),
+            None => self.push_unknown(),
+        }
+    }
+
+    /// Records a convoke/improvise tap (`tap = true`) or delve exile (`false`).
+    pub(super) fn note_altpay(&mut self, tap: bool, obj: Option<u16>) {
+        match obj {
+            Some(o) => self.push(if tap { STEP_TAP } else { STEP_EXILE }, o, [0; TYPES]),
             None => self.push_unknown(),
         }
     }
@@ -467,6 +475,17 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
+    /// Closes the open window once `out` leaves `frame` and its alt-pay pick list.
+    pub(super) fn pay_left_frame(&mut self, frame: u16, out: &Outcome) {
+        let in_pick = matches!(
+            out,
+            Outcome::Decision(n) if self.altpay_pick_kind(n).is_some_and(|k| k.1 == frame)
+        );
+        if self.pay.on() && self.pay.open && !in_pick && left_window(out, frame) {
+            self.pay_close();
+        }
+    }
+
     /// Applies one answer to the mana window, recording what it paid with: the
     /// pool before and after an `Action::Mana`, or the part's name.
     pub(super) fn pay_step(
@@ -480,8 +499,10 @@ impl<P: Program> CanonSession<'_, P> {
         }
         let code = codes.get(usize::from(idx)).copied().unwrap_or(0);
         let Action::Mana { slot, ability } = decode(code) else {
-            // A convoke or improvise tap is the only other answer the window
-            // offers (CR 702.51a, 702.126a); it names the permanent it tapped.
+            if convoke::is_code(code) || delve::is_code(code) {
+                return self.apply_native(d, idx);
+            }
+            // Legacy per-object convoke/improvise tap (`convoke-per-object`).
             let tap = match decode(code) {
                 Action::Choose { n } => {
                     let (slot, _) = convoke::decode(n);

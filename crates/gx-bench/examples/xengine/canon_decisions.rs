@@ -332,6 +332,9 @@ impl<P: Program> CanonSession<'_, P> {
                 }
             };
         }
+        if let Some(res) = self.altpay_pick_answer(&d, &buf[..n]) {
+            return res;
+        }
         if let Some(i) = self.cost_choice_answer(&d, &buf[..n], purpose) {
             return self.apply_native(&d, i);
         }
