@@ -344,6 +344,12 @@ impl Driver<'_> {
                 "a player target for a spell with no target",
             ));
         }
+        if xl.is_some() && mi >= sp.len() && ti >= targets.len() {
+            return Err(Refusal::unsupported(
+                "corpus:variable-x-unused",
+                "a value for X on a spell with no X",
+            ));
+        }
         if mi < sp.len() || ti < targets.len() || xl.is_some() {
             return Err(Refusal::illegal("extra spell choice"));
         }

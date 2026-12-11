@@ -96,6 +96,18 @@ const RNG_PROBES: u64 = 3;
 /// whether the engine's own generator answered a draw with several results.
 fn run_seeded(case: &Case, salt: u64) -> Result<(String, bool), Refusal> {
     let mut d = Driver::new(case, salt)?;
+    let ran = drive_case(&mut d, case);
+    match ran {
+        Err(e) if e.code == Code::Illegal => Err(d.classify_skew(e)),
+        Err(e) => Err(e),
+        Ok(()) => {
+            let obs = d.observe()?;
+            Ok((obs, d.eng.fallback_draws() != (0, 0)))
+        }
+    }
+}
+
+fn drive_case(d: &mut Driver<'_>, case: &Case) -> Result<(), Refusal> {
     for (i, a) in case.actions.iter().enumerate() {
         if *a == Act::AssertReplay {
             d.assert_replay(i)?;
@@ -105,9 +117,7 @@ fn run_seeded(case: &Case, salt: u64) -> Result<(String, bool), Refusal> {
     }
     d.settle_end()?;
     d.answer_unscripted()?;
-    d.refuse_unscripted_rule_choice()?;
-    let obs = d.observe()?;
-    Ok((obs, d.eng.fallback_draws() != (0, 0)))
+    d.refuse_unscripted_rule_choice()
 }
 
 /// Runs one case for a transport: the result code and the bytes to send.

@@ -510,3 +510,37 @@ impl Driver<'_> {
         Ok(())
     }
 }
+
+impl Driver<'_> {
+    /// An illegal action in a case whose setup put an Aura on the battlefield
+    /// attached to nothing: the Aura went to its owner's graveyard before any
+    /// action (CR 704.5m), so the fixture's own setup, not the action, is
+    /// what diverges from the rules, and the case is corpus skew.
+    pub(super) fn classify_skew(&mut self, e: Refusal) -> Refusal {
+        let Ok(read) = self.read() else {
+            return e;
+        };
+        let dead_aura = read
+            .zones
+            .iter()
+            .filter(|z| z.0 == crate::dsl::Zone::Graveyard)
+            .flat_map(|z| z.2.iter())
+            .filter(|o| o.subtypes.iter().any(|s| s == "Aura"))
+            .any(|o| {
+                self.case.cards.iter().any(|c| {
+                    c.zone == gx_oracle::vizier::case::Zone::Battlefield
+                        && self
+                            .handles
+                            .get(c.alias.as_str())
+                            .is_some_and(|h| o.handles.contains(h))
+                })
+            });
+        if dead_aura {
+            return Refusal::unsupported(
+                "corpus:unattached-aura",
+                "an Aura set up on the battlefield attached to nothing",
+            );
+        }
+        e
+    }
+}

@@ -116,3 +116,30 @@ fn a_forced_sacrifice_choice_is_answered_when_the_fixture_scripts_none() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$one.zone = B.graveyard", "$two.zone = B.graveyard"]);
 }
+
+#[test]
+fn a_variable_on_a_spell_without_x_is_corpus_skew() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ green: 1, colorless: 1 }};\n\
+         card oracle \"{BEAR}\" as $c {{ owner = A; zone = A.hand; }}"
+    );
+    let (code, out) = run(&state, "A cast $c choosing { variable x = 1; };");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("corpus:variable-x-unused"), "{out}");
+}
+
+#[test]
+fn an_aura_set_up_unattached_is_corpus_skew_once_it_dies() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "card oracle \"{UPKEEP_PAY_OR_LIFE}\" as $aura {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let (code, out) = run(&state, "A pass priority;\nA pass priority;");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("corpus:unattached-aura"), "{out}");
+}
