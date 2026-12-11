@@ -416,7 +416,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
 
 fn effect(e: &Effect, seen: &mut Seen) {
     match e {
-        Effect::Damage { to, amount } => {
+        Effect::Damage { to, amount } | Effect::PreventNext { to, amount } => {
             recipient(to, seen);
             value(amount, seen);
         }

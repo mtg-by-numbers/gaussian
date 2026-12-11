@@ -14,10 +14,11 @@ use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
-use gx_ir::effect::{Body, Effect, Mana, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::effect::{Body, Effect, Mana, Players, Recipient, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::value::Value;
 use gx_prog::op::disassemble;
 
 fn shield(combat_only: bool) -> Effect {
@@ -57,7 +58,7 @@ fn a_spells_shield_compiles_to_the_op_and_its_definition() {
     let mut text = String::new();
     disassemble(&row.ops, &mut text).expect("the routine disassembles");
     assert!(
-        text.contains("SHIELD #0, #65535"),
+        text.contains("SHIELD #0, #65535, #0"),
         "the row is all of the event, for the definition's recipients: {text}"
     );
     let [def] = row.created.as_slice() else {
@@ -171,7 +172,7 @@ fn ability_created_shields_compile_and_mana_refuses() {
     let row = layout::compile(&card, &st).expect("abilities compile");
     let mut text = String::new();
     disassemble(&row.abilities[0].ops, &mut text).unwrap();
-    assert!(text.contains("SHIELD #0, #65535"), "{text}");
+    assert!(text.contains("SHIELD #0, #65535, #0"), "{text}");
     assert_eq!(
         row.abilities[0].created[0].source,
         filter::NON_SUBTYPE_CREATURE
@@ -232,7 +233,7 @@ fn a_shield_from_the_spells_target_records_the_target() {
     let mut text = String::new();
     disassemble(&row.ops, &mut text).expect("the routine disassembles");
     assert!(
-        text.contains("SHIELD r0, #65535"),
+        text.contains("SHIELD r0, #65535, #0"),
         "the target is the row's recorded object: {text}"
     );
     let [def] = row.created.as_slice() else {
@@ -257,4 +258,99 @@ fn another_source_object_still_refuses() {
         let err = layout::compile(&targeted(sources), &Subtypes::default()).expect_err("refused");
         assert_eq!(err, "engine:created shield sources");
     }
+}
+
+/// CR 615.1, 615.7: `Effect::PreventNext` compiles to `SHIELD recipient, #n, #128`
+/// for target, object-set and player-set recipients in spells, activated and
+/// triggered abilities, with no created definition row.
+#[test]
+fn prevent_next_compiles_for_target_objects_and_players_with_no_created_def() {
+    let st = Subtypes::default();
+    let any_target = Target {
+        kind: TargetKind::Any,
+        filter: Filter::Any,
+        players: Players::All,
+    };
+
+    // Spell targeting any target: SHIELD r0, #3, #128.
+    let mut sp = spell(vec![Effect::PreventNext {
+        to: Recipient::Target(0),
+        amount: Value::Fixed(3),
+    }]);
+    if let Some(Ability::Spell(b)) = sp.abilities.first_mut() {
+        b.targets = vec![any_target];
+    }
+    let row = layout::compile(&sp, &st).expect("spell compiles");
+    let mut text = String::new();
+    disassemble(&row.ops, &mut text).unwrap();
+    assert!(text.contains("SHIELD r0, #3, #128"), "{text}");
+    assert!(row.created.is_empty(), "plain shield needs no ReplDef");
+
+    // Activated (target creature via Objects) and triggered (you via Players).
+    let act_body = Body {
+        targets: vec![creature_target()],
+        effects: vec![Effect::PreventNext {
+            to: Recipient::Objects(ObjSet::One(ObjRef::Target(0))),
+            amount: Value::Fixed(2),
+        }],
+        ..Default::default()
+    };
+    let trig_body = Body {
+        effects: vec![Effect::PreventNext {
+            to: Recipient::Players(PlayerSet::One(PlayerRef::You)),
+            amount: Value::Fixed(1),
+        }],
+        ..Default::default()
+    };
+    let perm = Card {
+        types: vec![CardType::Creature],
+        pt: Some((1, 1)),
+        abilities: vec![
+            Ability::Activated {
+                cost: gx_ir::cost::Cost::default(),
+                limits: gx_ir::ability::Limits::default(),
+                body: act_body,
+            },
+            Ability::Triggered {
+                event: TriggerEvent::ZoneChange {
+                    from: None,
+                    to: Zone::Battlefield,
+                    objects: Filter::SameObject(ObjRef::Source),
+                },
+                body: trig_body,
+            },
+        ],
+        ..Card::default()
+    };
+    let row = layout::compile(&perm, &st).expect("abilities compile");
+    let mut act_text = String::new();
+    disassemble(&row.abilities[0].ops, &mut act_text).unwrap();
+    assert!(act_text.contains("SHIELD r0, #2, #128"), "{act_text}");
+    assert!(row.abilities[0].created.is_empty());
+
+    let mut trig_text = String::new();
+    disassemble(&row.triggers[0].ops, &mut trig_text).unwrap();
+    assert!(
+        trig_text.contains("SHIELD ctx.controller, #1, #128"),
+        "{trig_text}"
+    );
+    assert!(row.triggers[0].created.is_empty());
+}
+
+/// Non-constant, zero/negative and out-of-range `Effect::PreventNext` amounts
+/// refuse by name.
+#[test]
+fn prevent_next_refuses_non_constant_and_zero_amounts() {
+    let st = Subtypes::default();
+    let check = |amount: Value, want: &str| {
+        let card = spell(vec![Effect::PreventNext {
+            to: Recipient::Players(PlayerSet::One(PlayerRef::You)),
+            amount,
+        }]);
+        assert_eq!(layout::compile(&card, &st).unwrap_err(), want);
+    };
+    check(Value::X, "engine:prevent next non-constant");
+    check(Value::Fixed(0), "engine:prevent next zero");
+    check(Value::Fixed(-1), "engine:prevent next zero");
+    check(Value::Fixed(0xFFFF), "engine:prevent next amount");
 }

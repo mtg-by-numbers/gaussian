@@ -11,7 +11,7 @@ source cr-rule 615.1
 seats 4
 format commander
 tag replace combat damage target
-def "Stand-in Ward" instant cost {0} target creature does "SHIELD r0, #65535; RET" replacement-routine damage prevent all affected=any combat from-recorded
+def "Stand-in Ward" instant cost {0} target creature does "SHIELD r0, #65535, #0; RET" replacement-routine damage prevent all affected=any combat from-recorded
 def "Stand-in Bear" creature 3/3
 
 [setup]

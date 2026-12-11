@@ -700,6 +700,15 @@ pub enum Effect {
         /// The cost part index whose moved attacker supplied the defender.
         paid: u8,
     },
+    // #3615 (D-LABEL append)
+    /// Prevent the next `amount` damage that would be dealt to `to` this turn
+    /// (CR 615.1, 615.7): a plain prevention shield row per recipient.
+    PreventNext {
+        /// Who or what the shield protects.
+        to: Recipient,
+        /// Total damage prevented across events this turn.
+        amount: Value,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

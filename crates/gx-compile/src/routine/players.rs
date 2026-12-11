@@ -176,6 +176,13 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             },
             amount: number(amount, k, r),
         },
+        Effect::PreventNext { to, amount } => Effect::PreventNext {
+            to: match to {
+                Recipient::Players(p) => Recipient::Players(set(p, k, r)),
+                other => other.clone(),
+            },
+            amount: number(amount, k, r),
+        },
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::Mill(p, n) => Effect::Mill(set(p, k, r), number(n, k, r)),
         Effect::GainLife(p, n) => Effect::GainLife(set(p, k, r), number(n, k, r)),

@@ -12,7 +12,7 @@ source cr-rule 609.7a
 seats 4
 format commander
 tag choose source damage commander
-def "Stand-in Ward" instant cost {0} filter "in-any-zone" does "ADD r1, ctx.controller, #65024; CHOOSE_OBJS r0, #0, r1; BATCH_OPEN; FOR_EACH_IN r2, s0, #6; SHIELD r2, #65535; NEXT #3; BATCH_CLOSE; RET" replacement-routine damage prevent all affected=any from-recorded
+def "Stand-in Ward" instant cost {0} filter "in-any-zone" does "ADD r1, ctx.controller, #65024; CHOOSE_OBJS r0, #0, r1; BATCH_OPEN; FOR_EACH_IN r2, s0, #6; SHIELD r2, #65535, #0; NEXT #3; BATCH_CLOSE; RET" replacement-routine damage prevent all affected=any from-recorded
 def "Stand-in Captain" legendary creature 3/3
 def "Stand-in Bear" creature 2/2
 def "Stand-in Idle" creature 1/1

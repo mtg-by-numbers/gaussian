@@ -10,7 +10,7 @@ source cr-rule 609.7b
 seats 3
 format commander
 tag replace combat damage filter
-def "Web Veil" instant cost {0} does "SHIELD #0, #65535; RET" replacement-routine damage prevent all affected=any combat excludes Spider
+def "Web Veil" instant cost {0} does "SHIELD #0, #65535, #0; RET" replacement-routine damage prevent all affected=any combat excludes Spider
 def "Web Banner" enchantment static add-subtype Spider creatures
 def "Ash Bear" creature 3/3
 

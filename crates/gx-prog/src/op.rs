@@ -45,3 +45,7 @@ pub const OPTION_BASE: u16 = 0x100;
 pub const CHOICE_TYPE: u16 = 1;
 /// The most options a `CHOOSE_VALUE` option choice offers.
 pub const OPTION_MAX: u16 = 8;
+/// `SHIELD`'s `form` operand (02 "Op catalogue"; CR 615.7): `0x00..=0x7F` stages
+/// a body row (definition index on the creating routine); `SHIELD_PLAIN` (`0x80`)
+/// stages a plain prevention shield row (`flags = 0`, `rider = 0`).
+pub const SHIELD_PLAIN: u16 = 0x80;

@@ -161,7 +161,7 @@ fn shield_op_creates_body_row_that_prevents_combat_damage_only() {
         &Cards,
         spell,
         1,
-        "LOAD r0, #0\nLOAD r1, #65535\nSHIELD r0, r1\nRET",
+        "LOAD r0, #0\nLOAD r1, #65535\nSHIELD r0, r1, #0\nRET",
     )
     .expect("SHIELD runs");
 
@@ -242,7 +242,7 @@ fn shield_op_handles_stale_recipient_overflow_and_zero_bound() {
 
     // Stale ObjRef recipient produces no row.
     let mut ops = [Op::ZERO; 8];
-    let n = assemble("SHIELD r0, #5\nRET", &mut ops).unwrap();
+    let n = assemble("SHIELD r0, #5, #0\nRET", &mut ops).unwrap();
     let rt = Routine {
         ops: &ops[..n],
         consts: &[],
@@ -267,7 +267,7 @@ fn shield_op_handles_stale_recipient_overflow_and_zero_bound() {
 
     // Out-of-range remaining (> u16::MAX) fails with ExecError::Operand.
     let mut ops = [Op::ZERO; 8];
-    let n = assemble("SHIELD #0, k0\nRET", &mut ops).unwrap();
+    let n = assemble("SHIELD #0, k0, #0\nRET", &mut ops).unwrap();
     let rt = Routine {
         ops: &ops[..n],
         consts: &[70_000],
@@ -297,7 +297,7 @@ fn shield_op_handles_stale_recipient_overflow_and_zero_bound() {
         &Cards,
         spell,
         0,
-        "SHIELD #0, #0\nRET",
+        "SHIELD #0, #0, #0\nRET",
     )
     .expect("body row with bound value 0 commits");
     assert_eq!(g.shields_free[0] & 1, 0);
@@ -313,6 +313,189 @@ fn shield_op_handles_stale_recipient_overflow_and_zero_bound() {
             flags: shield_flag::BODY,
         }
     );
+
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 615.1, 615.7, 608.2b: `SHIELD recipient, amount, #128` stages a plain
+/// prevention shield (`flags == 0`, `rider == 0`) served by `shield_def()`.
+/// A 3-point shield on a seat prevents 2 then 1 across two damage events and
+/// frees when spent; a creature recipient prevents marked damage without
+/// touching other recipients; a stale ObjRef target or a zero plain amount
+/// creates no row; an unknown form operand is `ExecError::Operand`.
+#[test]
+fn plain_shield_prevents_across_events_on_seat_and_creature_and_skips_stale() {
+    let (mut g, mut d, mut x, src_perm, spell) = setup_two_seat();
+
+    let armed = gx_alloc::check::arm();
+
+    // 1. 3-point plain shield on seat 1 (works even with NoBodyRoutines).
+    run_routine(
+        &mut g,
+        &mut d,
+        &mut x,
+        &NoBodyRoutines,
+        spell,
+        1,
+        "SHIELD #1, #3, #128\nRET",
+    )
+    .expect("plain SHIELD on seat runs");
+    assert_eq!(g.shields_free[0] & 1, 0, "row 0 allocated");
+    assert_eq!(
+        g.shields[0],
+        Shield {
+            recipient: 1,
+            source: spell.to_u32(),
+            remaining: 3,
+            source_filter: 0,
+            rider: 0,
+            bits_controller: 1,
+            flags: 0,
+        }
+    );
+
+    let mut pcx = PullCx::new(&NoBodyRoutines, &mut *x);
+    // First hit: 2 damage to seat 1 -> all 2 prevented, 1 remaining.
+    let hit1 = Event::new(K::DamageDealt, 0)
+        .with_a(src_perm.to_u32())
+        .with_b(1)
+        .with_c(2);
+    let out = act::act::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut pcx, &[hit1], &[], &[])
+        .expect("hit 1");
+    assert!(matches!(out, Acted::Done { result: r, .. } if r & result::PREVENTED != 0));
+    assert_eq!(g.seats[1].life, 20);
+    assert_eq!(g.shields_free[0] & 1, 0, "row 0 still live");
+    assert_eq!(g.shields[0].remaining, 1);
+
+    // Second hit: 4 damage to seat 1 -> 1 prevented, 3 dealt, row freed.
+    let hit2 = Event::new(K::DamageDealt, 0)
+        .with_a(src_perm.to_u32())
+        .with_b(1)
+        .with_c(4);
+    let out = act::act::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut pcx, &[hit2], &[], &[])
+        .expect("hit 2");
+    assert!(matches!(out, Acted::Done { result: r, .. } if r & result::PREVENTED != 0));
+    assert_eq!(g.seats[1].life, 17);
+    assert_ne!(g.shields_free[0] & 1, 0, "spent plain row freed");
+
+    // Third hit: 2 damage to seat 1 -> no shield left, full 2 dealt.
+    let hit3 = Event::new(K::DamageDealt, 0)
+        .with_a(src_perm.to_u32())
+        .with_b(1)
+        .with_c(2);
+    let out = act::act::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut pcx, &[hit3], &[], &[])
+        .expect("hit 3");
+    assert!(matches!(out, Acted::Done { result: r, .. } if r & result::PREVENTED == 0));
+    assert_eq!(g.seats[1].life, 15);
+
+    // 2. Creature recipient: 3-point plain shield on src_perm.
+    let mut ops = [Op::ZERO; 8];
+    let n = assemble("SHIELD r0, #3, #128\nRET", &mut ops).unwrap();
+    let rt = Routine {
+        ops: &ops[..n],
+        consts: &[],
+    };
+    let mut staged = [Event::ZERO; 16];
+    let mut payload = [0u16; 64];
+    let mut ctx = Context::seats(0, 0);
+    ctx.slots[Ctx::Source as usize] = spell.to_u32();
+    let mut ex = Exec::new(
+        ctx,
+        Work {
+            staged: &mut staged,
+            payload: &mut payload,
+            derive: PullCx::new(&NoBodyRoutines, &mut *x),
+        },
+    );
+    ex.regs.r[0] = src_perm.to_u32();
+    let mut rng = Rng::new(Xoshiro256::from_seed(1));
+    ex.run::<NoJournal, (), St, Rng>(&mut g, &mut d, &mut (), &mut rng, &rt, 100)
+        .expect("plain SHIELD on creature runs");
+    assert_eq!(g.shields_free[0] & 1, 0);
+    assert_eq!(g.shields[0].recipient, src_perm.to_u32());
+    assert_eq!(g.shields[0].remaining, 3);
+    assert_eq!(g.shields[0].flags, 0);
+    assert_eq!(g.shields[0].rider, 0);
+
+    let mut pcx = PullCx::new(&NoBodyRoutines, &mut *x);
+    // Damage to seat 1 is untouched by the creature's shield.
+    let other_hit = Event::new(K::DamageDealt, 0)
+        .with_a(src_perm.to_u32())
+        .with_b(1)
+        .with_c(1);
+    act::act::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut pcx, &[other_hit], &[], &[])
+        .expect("hit seat");
+    assert_eq!(g.seats[1].life, 14);
+    assert_eq!(g.shields[0].remaining, 3);
+
+    // 2 then 2 to src_perm: first prevented (1 left), second marks 1 and frees.
+    let c_hit = Event::new(K::DamageDealt, 0)
+        .with_a(src_perm.to_u32())
+        .with_b(src_perm.to_u32())
+        .with_c(2);
+    act::act::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut pcx, &[c_hit], &[], &[])
+        .expect("creature hit 1");
+    assert_eq!(g.slots[src_perm.slot as usize].damage, 0);
+    assert_eq!(g.shields[0].remaining, 1);
+
+    act::act::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut pcx, &[c_hit], &[], &[])
+        .expect("creature hit 2");
+    assert_eq!(g.slots[src_perm.slot as usize].damage, 1);
+    assert_ne!(g.shields_free[0] & 1, 0, "creature shield freed");
+
+    // 3. Plain shield with remaining 0 makes no row (CR 615.7).
+    run_routine(
+        &mut g,
+        &mut d,
+        &mut x,
+        &NoBodyRoutines,
+        spell,
+        0,
+        "SHIELD #1, #0, #128\nRET",
+    )
+    .expect("zero plain shield is a no-op");
+    assert_ne!(g.shields_free[0] & 1, 0);
+
+    // 4. Unknown form operand fails with ExecError::Operand.
+    assert_eq!(
+        run_routine(
+            &mut g,
+            &mut d,
+            &mut x,
+            &NoBodyRoutines,
+            spell,
+            0,
+            "SHIELD #1, #3, #129\nRET",
+        )
+        .unwrap_err(),
+        ExecError::Operand {
+            pc: 0,
+            op: Opcode::Shield,
+        }
+    );
+
+    // 5. Stale target ObjRef makes no plain row (CR 608.2b, 400.7).
+    let gy = pack_dest(zone::graveyard(0), Pos::Top);
+    emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::zone_move(0, src_perm.to_u32(), gy, Cause::Destroy),
+        &[],
+    )
+    .unwrap();
+    let mut ex = Exec::new(
+        ctx,
+        Work {
+            staged: &mut staged,
+            payload: &mut payload,
+            derive: PullCx::new(&NoBodyRoutines, &mut *x),
+        },
+    );
+    ex.regs.r[0] = src_perm.to_u32();
+    ex.run::<NoJournal, (), St, Rng>(&mut g, &mut d, &mut (), &mut rng, &rt, 100)
+        .expect("stale plain shield skips");
+    assert_ne!(g.shields_free[0] & 1, 0, "stale target creates no row");
 
     assert_eq!(armed.disarm(), 0);
 }

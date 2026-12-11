@@ -13,6 +13,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     match e {
         Effect::MayCastThisTurn(o) => cast_permit::line(*o, c, t),
         Effect::CreateShield(x) => shield::line(x, c, t),
+        Effect::PreventNext { to, amount } => shield::prevent_next(to, amount, c, t),
         Effect::PlayHidden { link } => hidden::line(*link, c, t),
         Effect::Reflexive { after, body } => reflexive::line(*after, body, c, t),
         Effect::SacrificeAny { players, set } => sacrifice_any::line(*players, set, c, t),
