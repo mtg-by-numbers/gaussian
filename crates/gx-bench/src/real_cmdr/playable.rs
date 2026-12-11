@@ -3,8 +3,8 @@
 //! blocking reasons across many lists ranked as a work list.
 //!
 //! Per deck ([`DeckReport`]): size and commanders; names that did not
-//! resolve; cards outside the release's Commander-legal pool (the release's
-//! statuses, [`Pool::legality`]); per card whether it compiles or its
+//! resolve; cards not Commander-legal by the release's legality word
+//! ([`Pool::legality`]); per card whether it compiles or its
 //! blocking kinds from the one reason table ([`Pool::reasons`]); the
 //! program link ([`link`]) and legality's deck check (`Linked::check`, CR
 //! 903.5a size, 903.5b singleton, 903.5c colour identity), read, never
@@ -64,7 +64,7 @@ pub struct DeckReport {
     /// Lines that did not resolve: list line number, name, and up to three
     /// nearest names.
     pub unresolved: Vec<(u32, String, Vec<String>)>,
-    /// Cards outside the release's Commander-legal pool (counts summed).
+    /// Cards not Commander-legal by the release's legality word (counts summed).
     pub not_legal: u32,
     /// Every line.
     pub cards: Vec<CardLine>,

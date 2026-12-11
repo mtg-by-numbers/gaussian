@@ -330,8 +330,8 @@ impl Release {
         Ok(n)
     }
 
-    /// One pass over `oracle-source.jsonl.gz` (hash checked): the Commander-legal
-    /// paper pool, every card's legality status codes, and each pool card's rules
+    /// One pass over `oracle-source.jsonl.gz` (hash checked): the tracked-format
+    /// pool, every card's legality status codes, and each pool card's rules
     /// text. Memoised per release directory for the process so repeated callers
     /// (`pool`, `legalities`, `faces`, `rules_text`) never gunzip it twice.
     fn source_index(&self) -> Result<Arc<SourceIndex>, Error> {
@@ -381,12 +381,16 @@ impl Release {
                     _ => 0,
                 });
             legalities.insert(id.to_owned(), codes);
-            let legal = l.and_then(|l| l.get("commander")).and_then(Value::str);
-            // Commander legality is the whole test: the snapshot keeps one
-            // printing per card, and a card's kept printing can be a
-            // digital-only one though the card is legal because of its paper
-            // printings, so the printing's `games` cannot say it is not paper.
-            if matches!(legal, Some("legal" | "restricted")) {
+            // Every card with a `legal`, `restricted` or `banned` status in
+            // any tracked paper format (`LEGALITY_FORMATS`, per D23) enters
+            // the pool — including Commander-banned cards that are legal,
+            // restricted or banned in Legacy, Vintage or another tracked
+            // format, while keeping digital-only and non-format cards outside.
+            // Format status is the whole test: the snapshot keeps one printing
+            // per card, and a card's kept printing can be a digital-only one
+            // though the card is legal because of its paper printings, so the
+            // printing's `games` cannot say it is not paper.
+            if in_pool(codes) {
                 pool.insert(id.to_owned());
                 if let Some(bits) = source_color_identity(&r) {
                     color_identities.insert(id.to_owned(), bits);
@@ -416,8 +420,8 @@ impl Release {
         Ok(index)
     }
 
-    /// The pool: Oracle ids of the snapshot's cards that are Commander-legal
-    /// (legal or restricted).
+    /// The pool: Oracle ids of the snapshot's cards that have a `legal`,
+    /// `restricted` or `banned` status in any of [`LEGALITY_FORMATS`] (per D23).
     pub fn pool(&self) -> Result<BTreeSet<String>, Error> {
         Ok(self.source_index()?.pool.clone())
     }
@@ -461,6 +465,13 @@ impl Release {
             Ok(())
         })
     }
+}
+
+/// Whether a card's [`LEGALITY_FORMATS`] status codes place it in the census
+/// pool: at least one tracked format has `legal` (1), `restricted` (2) or
+/// `banned` (3) (per D23).
+pub fn in_pool(codes: [u8; 7]) -> bool {
+    codes.iter().any(|&c| c != 0)
 }
 
 struct SourceIndex {
@@ -608,4 +619,23 @@ fn same_cards(v: &Value) -> bool {
     let card = |r: &Value| r.get("card").cloned();
     rs.first()
         .is_some_and(|f| rs.iter().all(|r| card(r) == card(f)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_pool;
+
+    #[test]
+    fn in_pool_accepts_any_tracked_format_status() {
+        assert!(!in_pool([0; 7]));
+        for slot in 0..7 {
+            for code in [1, 2, 3] {
+                let mut codes = [0u8; 7];
+                codes[slot] = code;
+                assert!(in_pool(codes), "slot={slot} code={code}");
+            }
+        }
+        // Commander-banned, Vintage-restricted enters the pool.
+        assert!(in_pool([3, 3, 2, 0, 0, 0, 0]));
+    }
 }

@@ -1,5 +1,5 @@
 //! The per-card status writer: one carddb-shaped `support` row per
-//! Commander-legal pool card of the pinned release (engine `gaussian`):
+//! tracked-format pool card of the pinned release (engine `gaussian`):
 //! `compiled` (lowers and compiles), `lowered` (lowers, the compiler or the
 //! engine refuses it) or `not_lowered` (the front end refuses it), with the
 //! first refusing kind as the reason. Rows hold Oracle ids and kind names,

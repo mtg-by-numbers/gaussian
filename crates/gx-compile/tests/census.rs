@@ -1,4 +1,4 @@
-//! The pipeline census as floors: every Commander-legal pool card of the
+//! The pipeline census as floors: every tracked-format pool card of the
 //! pinned release is lowered (`gx-front::lower`) and compiled
 //! (`gx-compile::layout`); a card the front end refuses counts under its
 //! missing kinds, one it lowers but the compiler or the engine cannot take

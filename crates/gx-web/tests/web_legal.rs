@@ -148,18 +148,26 @@ fn body(cmd: &str, lines: &[String]) -> String {
     )
 }
 
-/// The release's Commander word: every pool card the release lists is
-/// legal, and a card it does not list is not (the bench's mapping).
+/// The release's Commander word: pool cards carry their Commander status from
+/// the release (both legal and Commander-banned tracked-format cards), and a
+/// card it does not list is not legal (the bench's mapping).
 #[test]
 fn the_pool_reads_the_releases_commander_status() {
     let Ok(Some(pool)) = Pool::get() else {
         println!("web_legal: SKIP: {}", gx_front::ogram::ABSENT);
         return;
     };
-    let some = pool.cards.first().unwrap_or_else(|| panic!("a pool card"));
-    assert_eq!(
-        pool.legality(&some.oracle_id).get(LegalityField::Commander),
-        Status::Legal
+    assert!(
+        pool.cards
+            .iter()
+            .any(|c| pool.legality(&c.oracle_id).get(LegalityField::Commander) == Status::Legal),
+        "pool has a Commander-legal card"
+    );
+    assert!(
+        pool.cards
+            .iter()
+            .any(|c| pool.legality(&c.oracle_id).get(LegalityField::Commander) == Status::Banned),
+        "pool has a Commander-banned tracked-format card"
     );
     assert_eq!(
         pool.legality("no-such-oracle-id")

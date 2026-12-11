@@ -16,6 +16,17 @@ pub fn legality_of(codes: Option<&[u8; 7]>) -> gx_prog::format::Legality {
     w
 }
 
+/// Whether the release's status codes mark a card legal or restricted in
+/// Commander (used by the Commander and proof-of-concept deck pickers now
+/// that the census pool holds every tracked paper format).
+pub fn is_commander_legal(codes: Option<&[u8; 7]>) -> bool {
+    use gx_prog::format::{LegalityField, Status};
+    matches!(
+        legality_of(codes).get(LegalityField::Commander),
+        Status::Legal | Status::Restricted
+    )
+}
+
 /// The release's legality status codes by Oracle id
 /// ([`ogram::Release::legalities`]), read and parsed once per process per
 /// release directory: the snapshot is large, and a game's load runs many

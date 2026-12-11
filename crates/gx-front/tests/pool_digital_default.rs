@@ -1,4 +1,4 @@
-//! The pool is every Commander-legal card, whatever the printing the snapshot
+//! The pool is every tracked-format card, whatever the printing the snapshot
 //! kept: a plain land whose kept printing is digital-only (Oracle id
 //! `f0367926-4380-4d22-8cb8-46c2076f102a`, on M3 list 095) is a pool card, so
 //! the census lowers it and the compiler takes it. Needs card data.

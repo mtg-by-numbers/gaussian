@@ -682,10 +682,8 @@ pub fn load() -> Result<Real, Missing> {
     let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
     let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
     let all = lower::cached(&rel).map_err(|e| broken(&e))?;
-    let cards: Vec<&lower::Lowered> = all
-        .iter()
-        .filter(|l| l.kinds.iter().all(|k| poc::poc_kind(k)) && poc::poc_shape(&l.card))
-        .collect();
+    let legal = legalities(&rel).map_err(|e| broken(&e))?;
+    let cards: Vec<&lower::Lowered> = all.iter().filter(|l| poc::keep(l, &legal)).collect();
     let lowerable = cards.len();
     let book = RealBook::of(&cards).map_err(|e| broken(&e))?;
     let names: Vec<String> = cards.iter().map(|l| l.name.clone()).collect();
@@ -733,7 +731,6 @@ pub fn load() -> Result<Real, Missing> {
         decks[k] = d;
         colours[k] = c;
     }
-    let legal = legalities(&rel).map_err(|e| broken(&e))?;
     let facts = deck_facts(&cards, rows, &legal);
     Ok(Real {
         facts,

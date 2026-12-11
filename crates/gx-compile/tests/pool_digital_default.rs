@@ -1,4 +1,4 @@
-//! A Commander-legal plain land whose kept printing is digital-only (Oracle id
+//! A tracked-format plain land whose kept printing is digital-only (Oracle id
 //! `f0367926-4380-4d22-8cb8-46c2076f102a`, on M3 list 095) is a pool card that
 //! lowers with no refusal and compiles. Needs card data.
 

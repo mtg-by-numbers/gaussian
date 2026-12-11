@@ -652,7 +652,7 @@ never paired with lines by count, section or position. A list holding more than
 the Commander row's `deck_max` cards is refused by `link` before any deck is
 built, so a huge count is an error, not an allocation.
 `real_cmdr::playable` then reports per deck: size and commanders, unresolved
-names, cards outside the Commander-legal pool, each card's blocking kinds from
+names, cards not Commander-legal by the release's legality word, each card's blocking kinds from
 `Pool::reasons`, the link, and the deck check (CR 903.5a size, 903.5b singleton,
 903.5c colour identity) through `Linked::check`. "playable: yes" needs all of
 them. Across many lists it ranks each reason by the decks it alone blocks, the

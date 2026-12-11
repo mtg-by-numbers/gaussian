@@ -79,6 +79,19 @@ pub(super) fn poc_kind(k: &str) -> bool {
     POC_KINDS.contains(&k) || k.starts_with("ManaColor::") || k.starts_with("CardType::")
 }
 
+/// Whether a lowered card enters the proof-of-concept deck pool: Commander-legal
+/// by the release's statuses, with every kind in [`poc_kind`] and a [`poc_shape`]
+/// card (so the bench, replay tests and cross-engine comparison play the same
+/// decks now that the census pool holds every tracked paper format).
+pub(super) fn keep(
+    l: &gx_front::lower::Lowered,
+    legal: &std::collections::BTreeMap<String, [u8; 7]>,
+) -> bool {
+    super::legality::is_commander_legal(legal.get(&l.oracle_id))
+        && l.kinds.iter().all(|k| poc_kind(k))
+        && poc_shape(&l.card)
+}
+
 /// The proof of concept's one-effect spells: damage to the target; draw,
 /// gain or lose life for you or the target player; destroy the target. A
 /// target must be used, and only these use it.

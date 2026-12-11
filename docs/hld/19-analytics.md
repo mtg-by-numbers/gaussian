@@ -168,7 +168,7 @@ needed; the pieces below were read from its public tool and schema only.
 | carddb piece | What it is | For gaussian | Reason |
 |---|---|---|---|
 | Card identity (`cards`, `faces`) | one row per Oracle id from MTGJSON, Oracle text as a hash | not needed | the pinned parser release already carries the Oracle id; reach is counted on its pool |
-| Printings, sets, legality | per printing, per set, per format | not needed | the census pool is Commander-legal already; rule coverage does not depend on printings |
+| Printings, sets, legality | per printing, per set, per format | not needed | the census pool covers every card with a legal, restricted or banned status in any tracked paper format (per D23), and the release carries per-format statuses; rule coverage does not depend on printings |
 | Per-engine status (`support`) | one row per card and engine: status, pin, why | reuse as is | the `support` writer emits `engine=gaussian` rows: `compiled`, `lowered`, `not_lowered`, first refusing kind |
 | Evidence (`evidence`) | scenario and cross-engine outcomes per card | adapt later | gaussian's scenarios cite rules, not cards; a card row is worth it only when the differ ([12](12-state-blob.md)) compares real-card games |
 | Certification (`cert`, levels C0 to C3) | agreement of reference engines per card | not needed | the ledger's `cert` column plans per-rule certification instead |
