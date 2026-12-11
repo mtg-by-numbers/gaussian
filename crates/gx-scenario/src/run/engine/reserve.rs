@@ -4,10 +4,13 @@
 
 use super::{CoreEngine, Either, Game, Layout, refused};
 use crate::run::Refusal;
-use gx_prog::spell::Pips;
+use gx_prog::spell::{FlexPip, Pips};
 use gx_state::event::{Event, EventKind, mana};
 use gx_state::zone::status;
 use gx_view::ce::part::Program;
+
+/// Pending flex symbol choice: `(pip, committed_pips, legal_options)`.
+pub type PendingFlex = (FlexPip, Pips, Vec<u8>);
 
 impl CoreEngine {
     /// The printed mana cost of `handle`'s `face` as pips (`W, U, B, R, G, C,
@@ -19,6 +22,15 @@ impl CoreEngine {
             Some(Either::N2(g)) => Some(g.printed_pips(handle, face, x)),
             Some(Either::N4(g)) => Some(g.printed_pips(handle, face, x)),
             Some(Either::N8(g)) => Some(g.printed_pips(handle, face, x)),
+            None => None,
+        }
+    }
+
+    pub fn pending_flex(&mut self) -> Option<Result<Option<PendingFlex>, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.pending_flex()),
+            Some(Either::N4(g)) => Some(g.pending_flex()),
+            Some(Either::N8(g)) => Some(g.pending_flex()),
             None => None,
         }
     }
@@ -43,11 +55,65 @@ impl<G: Layout> Game<G> {
     fn printed_pips(&mut self, handle: &str, face: u8, x: Option<u32>) -> Option<Pips> {
         let slot = self.slot_of(handle).ok()?;
         let s = self.g.regions().slots.get(slot as usize).copied()?;
-        if s.status & status::FACE_DOWN != 0 || self.prog.face(s.card, face).no_cost {
+        if s.status & status::FACE_DOWN != 0
+            || self.prog.face(s.card, face).no_cost
+            || !self.prog.flex_pips(s.card, face).is_empty()
+        {
             return None;
         }
         let spell = self.prog.spell(s.card, face)?;
         super::snapshot::unique_normal_pips(&spell, 0, None, x).map(|(_, pips)| pips)
+    }
+
+    fn pending_flex(&mut self) -> Result<Option<PendingFlex>, Refusal> {
+        use core::mem::offset_of as off;
+        use gx_core::control::{DecisionKind, FrameKind, cast, frame_at};
+        use gx_core::legal::{arg_of, class, class_of};
+        use gx_state::store::{ObjRef, d05_cast_resolve::CastFrame as CF};
+
+        let Some(dec) = self.pending()?.filter(|d| d.kind == DecisionKind::Choose) else {
+            return Ok(None);
+        };
+        let Some((card, face, idx, choices)) = ({
+            let r = self.g.regions();
+            frame_at(r.frames, r.control.used, dec.frame)
+                .filter(|f| f.kind == FrameKind::Cast && f.pc == cast::stage::ANNOUNCE)
+                .and_then(|f| {
+                    let at = usize::from(f.at);
+                    let ob = r.frames.get(at + off!(CF, obj)..at + off!(CF, obj) + 4)?;
+                    let o = ObjRef::from_u32(u32::from_le_bytes(ob.try_into().ok()?));
+                    let s = r.slots.get(usize::from(o.slot))?;
+                    let ch = r
+                        .frames
+                        .get(at + off!(CF, plan) + 22..at + off!(CF, plan) + 25)?;
+                    Some((
+                        s.card,
+                        s.face,
+                        usize::from(ch[2]),
+                        u16::from_le_bytes([ch[0], ch[1]]),
+                    ))
+                })
+        }) else {
+            return Ok(None);
+        };
+        let flex = self.prog.flex_pips(card, face);
+        let Some(&pip) = flex.get(idx) else {
+            return Ok(None);
+        };
+        let mut committed = self.prog.spell(card, face).map_or([0; 8], |sp| {
+            core::array::from_fn(|i| sp.cost[i].saturating_add(sp.additional[i]))
+        });
+        let mut life = 0u16;
+        for (i, &prev) in flex.iter().take(idx).enumerate() {
+            prev.apply(((choices >> (2 * i)) & 3) as u8, &mut committed, &mut life);
+        }
+        let legal = self
+            .legal_codes(&dec)?
+            .into_iter()
+            .filter(|&c| class_of(c) == class::CHOOSE)
+            .filter_map(|c| u8::try_from(arg_of(c)).ok().filter(|&o| o < pip.options()))
+            .collect();
+        Ok(Some((pip, committed, legal)))
     }
 
     fn hold_back_pool(&mut self, seat: u8, units: &[u32; mana::TYPES]) -> Result<bool, Refusal> {

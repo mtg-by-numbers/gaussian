@@ -347,7 +347,7 @@ impl Driver<'_> {
             Act::ChooseOrdered { by, picks } => self.choose_ordered(*by, picks),
             Act::ChooseNumber { by, n } => self.choose_number(*by, *n),
             Act::ChooseWord { by, word } => self.choose_word(at, *by, word),
-            Act::Payment { by, kind } => self.payment(*by, kind),
+            Act::Payment { by, kind } => self.payment(at, *by, kind),
             Act::Cancel(by) => self.cancel_or_decline(*by),
             Act::Cast { .. } => self.cast(at, a),
             Act::Activate { .. } => self.activate(at, a),
@@ -407,17 +407,14 @@ impl Driver<'_> {
         for (k, o) in costs {
             args.extend([Arg::Word((*k).into()), self.handle(o)?]);
         }
-        self.apply(*by, Verb::Activate, args)?;
-        if costs.is_empty()
-            && let Arg::Handle(h) = &src
-            && self.singleton_self_cost(*by, h)?
-        {
-            self.apply(*by, Verb::Choose, vec![src])?;
-        }
-        if self.open_stage()?.1 {
-            self.apply(*by, Verb::Choose, vec![Arg::Word("done".into())])?;
-        }
-        self.close_cost_stage(*by, costs.is_empty())?;
+        self.apply_activate(
+            at,
+            *by,
+            &src,
+            args,
+            prep.is_none() && costs.is_empty(),
+            costs.is_empty(),
+        )?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }

@@ -101,7 +101,14 @@ impl CoreEngine {
         on_game!(self, g => g.pay_window_activate(s, src, sac, plan))
     }
     pub fn pay_window_auto(&mut self, seat: u8) -> Option<Result<(), Refusal>> {
-        on_game!(self, g => g.pay_window_auto(seat))
+        on_game!(self, g => g.pay_window_auto_avoiding(seat, &[]))
+    }
+    pub fn pay_window_auto_avoiding(
+        &mut self,
+        seat: u8,
+        avoid: &[u16],
+    ) -> Option<Result<(), Refusal>> {
+        on_game!(self, g => g.pay_window_auto_avoiding(seat, avoid))
     }
     pub fn cancel_decision(&mut self, seat: u8) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.cancel_decision(seat))
@@ -311,7 +318,24 @@ impl<G: Layout> Game<G> {
     }
 
     pub(in crate::run::engine) fn pay_window_auto(&mut self, seat: u8) -> Result<(), Refusal> {
-        self.set_autopay(true);
+        self.pay_window_auto_avoiding(seat, &[])
+    }
+
+    pub(in crate::run::engine) fn pay_window_auto_avoiding(
+        &mut self,
+        seat: u8,
+        avoid: &[u16],
+    ) -> Result<(), Refusal> {
+        let was_on = cast::autopay_on(&mut *self.g);
+        self.set_autopay(false);
+        let res = self.pay_window_auto_loop(seat, avoid);
+        if was_on {
+            self.set_autopay(true);
+        }
+        res
+    }
+
+    fn pay_window_auto_loop(&mut self, seat: u8, avoid: &[u16]) -> Result<(), Refusal> {
         let mut tried = (false, false);
         for _ in 0..64 {
             let Some(dec) = self.pending()? else {
@@ -323,7 +347,7 @@ impl<G: Layout> Game<G> {
             if self.listed(code(class::DONE, 0))? {
                 return self.send(seat, code(class::DONE, 0), Kind::Pay);
             }
-            self.pay_window_auto_step(seat, &dec, &mut tried)?;
+            self.pay_window_auto_step(seat, &dec, &mut tried, avoid)?;
         }
         Err(refused("mana window did not settle"))
     }
@@ -333,20 +357,25 @@ impl<G: Layout> Game<G> {
         seat: u8,
         dec: &ctl::Decision,
         tried: &mut (bool, bool),
+        avoid: &[u16],
     ) -> Result<(), Refusal> {
         let legal = self.legal_codes(dec)?;
-        if let Some(info) = self.mana_window_info(seat, dec.frame)? {
+        let helper_ready = (!tried.0 && legal.contains(&code(class::CHOOSE, delve::OPEN)))
+            || (!tried.1 && legal.contains(&code(class::CHOOSE, convoke::OPEN)));
+        if let Some(info) = self.mana_window_info(seat, dec.frame, (&legal, avoid, helper_ready))? {
             if let Some(c) = auto_step_code(info.4, &legal) {
-                let c = self.free_before_sacrifice(seat, &info.1, &legal, c)?;
+                let c = self.order_mana_pick(seat, &info.1, &legal, c, avoid)?;
                 return self.send(seat, c, Kind::Pay);
             }
-            if self.try_window_helper(seat, &info, &legal, tried)? {
+            if self.try_window_helper(seat, &info, &legal, tried, avoid)? {
                 return Ok(());
             }
         }
         let want = legal
-            .into_iter()
-            .find(|&c| class_of(c) == class::MANA)
+            .iter()
+            .copied()
+            .filter(|&c| class_of(c) == class::MANA)
+            .min_by_key(|&c| avoid.contains(&activate::split(arg_of(c)).0))
             .ok_or_else(|| refused("cannot auto-pay pending mana window"))?;
         self.send(seat, want, Kind::Pay)
     }
@@ -357,6 +386,7 @@ impl<G: Layout> Game<G> {
         info: &WindowInfo,
         legal: &[u32],
         (delve_tried, convoke_tried): &mut (bool, bool),
+        avoid: &[u16],
     ) -> Result<bool, Refusal> {
         if !*delve_tried && legal.contains(&code(class::CHOOSE, delve::OPEN)) {
             if self.auto_delve(seat, info)? == 0 {
@@ -367,7 +397,7 @@ impl<G: Layout> Game<G> {
             return Ok(true);
         }
         if !*convoke_tried && legal.contains(&code(class::CHOOSE, convoke::OPEN)) {
-            if self.auto_convoke(seat, info, legal)? == 0 {
+            if self.auto_convoke(seat, info, legal, avoid)? == 0 {
                 *convoke_tried = true;
             } else {
                 *delve_tried = false;
@@ -377,7 +407,12 @@ impl<G: Layout> Game<G> {
         Ok(false)
     }
 
-    fn mana_window_info(&mut self, seat: u8, frame: u16) -> Result<Option<WindowInfo>, Refusal> {
+    fn mana_window_info(
+        &mut self,
+        seat: u8,
+        frame: u16,
+        (legal, avoid, defer_avoid): (&[u32], &[u16], bool),
+    ) -> Result<Option<WindowInfo>, Refusal> {
         self.control(|g, d, log, env| {
             let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             cx.pull(ViewId::Chars)?;
@@ -398,11 +433,13 @@ impl<G: Layout> Game<G> {
             } else {
                 activate::Bar::NONE
             };
-            let auto = autopay::next_except(&mut cx, seat, &plan, bar, admit);
-            let mut supply = mana::Supply::of([0; unit::CELLS]);
-            if auto == autopay::Auto::Ask {
-                activate::potential_into_bar(&mut cx, seat, &bar, &mut supply);
-            }
+            let (auto, supply) = ordered::plan_and_supply(
+                &mut cx,
+                seat,
+                &plan,
+                (bar, admit),
+                (legal, avoid, defer_avoid),
+            );
             Ok(Some((obj, plan, admit, supply, auto)))
         })
     }
@@ -454,6 +491,7 @@ impl<G: Layout> Game<G> {
         seat: u8,
         info: &WindowInfo,
         legal: &[u32],
+        avoid: &[u16],
     ) -> Result<usize, Refusal> {
         let Some((card, face)) = self
             .g
@@ -501,7 +539,7 @@ impl<G: Layout> Game<G> {
                 })
                 .collect()
         };
-        let picks = plan_convoke(&mut cands, &info.1, info.2, &info.3);
+        let picks = plan_convoke(&mut cands, &info.1, info.2, &info.3, avoid);
         self.pick_and_close(seat, dec.frame, &picks)
     }
 
@@ -543,11 +581,19 @@ fn plan_convoke(
     plan: &Pips,
     admit: u128,
     supply: &mana::Supply,
+    avoid: &[u16],
 ) -> Vec<u32> {
     let (short, needed) = (short_colours(supply, plan, admit), needed_mask(plan));
     cands.sort_by_key(|&(slot, allow, is_mana)| {
         let col = (allow & 0x3f & needed).count_ones();
-        (is_mana, allow & short == 0, col == 0, col, slot)
+        (
+            avoid.contains(&slot),
+            is_mana,
+            allow & short == 0,
+            col == 0,
+            col,
+            slot,
+        )
     });
     let (mut picks, mut allows) = (Vec::new(), Vec::new());
     for &(slot, allow, is_mana) in cands.iter() {
