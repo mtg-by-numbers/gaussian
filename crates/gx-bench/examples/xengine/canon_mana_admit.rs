@@ -8,7 +8,7 @@ use gx_state::event::EmitStore;
 use gx_state::event::emit::cast_as;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_state::zone::status;
+use gx_state::zone::{self, status};
 use gx_view::ce::part::Program;
 use gx_view::chars::{self, ch_flag, kw};
 use gx_view::derive::Buffer;
@@ -20,12 +20,17 @@ use super::CanonSession;
 fn mask_with<P: Program>(
     book: &P,
     (spell, ability): (Option<u16>, Option<u16>),
+    on_bf: bool,
     subs: &[u16],
     all: bool,
 ) -> u128 {
     let list = book.mana_subtypes();
-    let mut out = admit::mask(spell, ability, subs, list);
-    if !all || (spell.is_none() && ability.is_none()) {
+    let mut out = match (spell, ability) {
+        (Some(t), _) => admit::mask(Some(t), None, subs, list),
+        (_, Some(t)) => admit::mask_ability(t, on_bf, subs, list),
+        _ => 0,
+    };
+    if !all || (spell.is_none() && (ability.is_none() || !on_bf)) {
         return out;
     }
     for (k, &e) in list.iter().take(64).enumerate() {
@@ -87,15 +92,21 @@ impl<P: Program> CanonSession<'_, P> {
                     .map_or(f.keywords & kw::CHANGELING != 0, |e| {
                         e.flags & ch_flag::ALL_CREATURE_TYPES != 0
                     });
-                mask_with(self.book, (Some(f.types), None), &subs, all)
+                mask_with(self.book, (Some(f.types), None), true, &subs, all)
             }
             FrameKind::Activate if !cost_only => {
+                let on_bf = {
+                    let r = EmitStore::regions(self.g);
+                    r.slots
+                        .get(usize::from(slot))
+                        .is_some_and(|sl| sl.zone == zone::battlefield(r.n))
+                };
                 let Some(e) = chars::get(&self.d.view(), usize::from(slot)) else {
                     return 0;
                 };
                 let all = e.flags & ch_flag::ALL_CREATURE_TYPES != 0;
                 let subs = chars::subtypes(self.book, &e);
-                mask_with(self.book, (None, Some(chars::types(&e))), &subs, all)
+                mask_with(self.book, (None, Some(chars::types(&e))), on_bf, &subs, all)
             }
             _ => 0,
         }

@@ -69,10 +69,27 @@ pub(crate) fn grant_all(
     let rows = match a {
         Ability::Activated { cost, limits, body } => {
             match super::mana_split(cost, limits, body, st)? {
-                Some(split) => split
-                    .into_iter()
-                    .map(|(b, id)| Ok((Kind::Activated(ability_row(cost, limits, &b, st, id)?), b)))
-                    .collect::<Result<Vec<_>, Refusal>>()?,
+                Some(split) => {
+                    let base = list
+                        .iter()
+                        .filter(|g| matches!(g.row, Kind::Activated(_)))
+                        .count();
+                    let shared_once = 0x8100u16 | (base as u16 & 0x00FF);
+                    split
+                        .into_iter()
+                        .map(|(b, id)| {
+                            let mut r = ability_row(cost, limits, &b, st, id)?;
+                            for l in &mut r.legs {
+                                if l.kind == gx_prog::spell::leg::ONCE_PER_TURN
+                                    || l.kind == gx_prog::spell_legs::ONCE_EVER
+                                {
+                                    l.n = shared_once;
+                                }
+                            }
+                            Ok((Kind::Activated(r), b))
+                        })
+                        .collect::<Result<Vec<_>, Refusal>>()?
+                }
                 None => vec![(
                     Kind::Activated(ability_row(cost, limits, body, st, 0)?),
                     body.clone(),

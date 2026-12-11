@@ -28,7 +28,7 @@ pub(super) fn ability_row(
     if let Some(cond) = &limits.cond {
         legs.push(parts::act_cond(cond, st)?);
     }
-    if limits.once_each_turn {
+    if limits.once_each_turn && !crate::toggle::on("once-per-turn-dropped") {
         legs.push(spell::Leg {
             kind: spell::leg::ONCE_PER_TURN,
             n: 1,
@@ -170,7 +170,9 @@ pub(super) fn abilities<'a>(
                     }
                     if let Some(key) = shared_once {
                         for l in &mut r.legs {
-                            if l.kind == gx_prog::spell_legs::ONCE_EVER {
+                            if l.kind == spell::leg::ONCE_PER_TURN
+                                || l.kind == gx_prog::spell_legs::ONCE_EVER
+                            {
                                 l.n = key;
                             }
                         }

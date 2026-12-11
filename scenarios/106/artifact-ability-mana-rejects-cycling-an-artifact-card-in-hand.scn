@@ -1,0 +1,35 @@
+# Mana restricted to "abilities of artifacts" describes permanents on the
+# battlefield (CR 109.2, 106.6, 602.2b): it pays an activated ability of an
+# artifact permanent on the battlefield and does not pay to cycle an artifact
+# card in hand (CR 702.29a).
+scenario artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag mana activate cycling oracle
+def "Forge Tinker" oracle 06600efe-1718-4cc1-b1c0-59c82e2efd73
+def "Cycle Shard" oracle 3617c4ec-dc70-4fa8-94f3-fbc48abcaeea
+def "Ledger Book" oracle 32d9fd98-142b-41d2-b8f0-40ae1d4cb991
+
+[setup]
+card p1 battlefield "Forge Tinker" as @tinker
+card p1 battlefield "Ledger Book" as @book
+card p1 hand "Cycle Shard" as @shard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @book 0
+not-offered activate @shard 3
+
+[actions]
+p1 activate @tinker
+
+[expect]
+tapped @tinker
+pool p1 2
+offered activate @book 0
+not-offered activate @shard 3

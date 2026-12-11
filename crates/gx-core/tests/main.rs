@@ -205,6 +205,7 @@ files! {
     mana_flex_buckets = "mana_flex_buckets.rs",
     mana_multi = "mana_multi.rs",
     mana_multi_potential = "mana_multi_potential.rs",
+    mana_once_and_zone = "mana_once_and_zone.rs",
     mana_plan = "mana_plan.rs",
     mana_plan_empty_pool = "mana_plan_empty_pool.rs",
     mana_potential_any_colour = "mana_potential_any_colour.rs",
