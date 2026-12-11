@@ -353,6 +353,7 @@ impl<'a> Driver<'a> {
             });
         }
         seed_loyalty(&mut eng, case, &handles)?;
+        eng.tie_battlefield_timestamps();
         let primary = handles
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
