@@ -2,7 +2,7 @@
 //!
 //! A kind is `Type::Variant` for every enum value met while walking a face's
 //! abilities with the release's frozen schema (oracle-grammar
-//! `schema-239.json`, rebuilt from `schema/history/`). The walk is type-directed, so field names never count
+//! `schema-240.json`, rebuilt from `schema/history/`). The walk is type-directed, so field names never count
 //! as kinds, and free strings and numbers are skipped (they are operands,
 //! and card text is never recorded). A string value of a type the schema
 //! does not hold is vocabulary (`CardType::Creature`, `Color::Green`): a

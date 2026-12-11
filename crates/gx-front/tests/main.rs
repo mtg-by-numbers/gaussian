@@ -174,6 +174,7 @@ files! {
     reveal_until_rest = "reveal_until_rest.rs",
     rule_untap = "rule_untap.rs",
     s239_spellings = "s239_spellings.rs",
+    s240_spellings = "s240_spellings.rs",
     sacrifice_effect = "sacrifice_effect.rs",
     sacrifice_trigger = "sacrifice_trigger.rs",
     saga = "saga.rs",

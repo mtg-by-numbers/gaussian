@@ -189,6 +189,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::Attacking",
     "ObjectFilter::Blocking",
     "ObjectFilter::IsCard",
+    "ObjectFilter::HasBasicLandType",
     "ObjectFilter::InZone",
     // Effects (CR 701, 119, 120, 121, 122).
     "Operation::DealDamage",

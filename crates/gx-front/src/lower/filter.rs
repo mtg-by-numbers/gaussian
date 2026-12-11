@@ -529,6 +529,14 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Attacking") => Filter::Attacking,
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,
+        // CR 305.6: the five basic land types.
+        Some("HasBasicLandType") => Filter::AnyOf(vec![
+            Filter::Subtype("Forest".to_owned()),
+            Filter::Subtype("Island".to_owned()),
+            Filter::Subtype("Mountain".to_owned()),
+            Filter::Subtype("Plains".to_owned()),
+            Filter::Subtype("Swamp".to_owned()),
+        ]),
         // CR 607.2: what the source's controller chose as it entered.
         Some("Chosen") => match a.str() {
             Some("CreatureType") => Filter::ChosenType,
