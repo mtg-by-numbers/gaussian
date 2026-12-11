@@ -7,10 +7,11 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
 use gx_prog::spell::Spell;
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::Program;
 
 use super::super::candidates::feasible::x;
 use super::{FLASHBACK, MADNESS, alt_cast, foretell};
@@ -181,7 +182,64 @@ pub(in crate::control::cast) fn alt_answer<
     let fl = cx.read(at + FLAGS, 1) as u8;
     let fl = fl | flag::ALT_ASKED | if v == 1 { flag::ALT } else { 0 };
     cx.set(at + FLAGS, 1, u64::from(fl))?;
+    if v == 1 {
+        designate_alt(cx, o)?;
+    }
     Ok(true)
+}
+
+/// Inactive target mask of `(card, face)` for `alt_paid` (CR 118.9, 601.2c).
+#[inline]
+pub(in crate::control::cast) fn inactive_alt_mask_for(
+    prog: &dyn Program,
+    card: u16,
+    face: u8,
+    alt_paid: bool,
+) -> u8 {
+    if !prog.has_casting() {
+        return 0;
+    }
+    alt_record(prog, card, face).map_or(0, |(_, c)| c.inactive_targets(alt_paid))
+}
+
+/// Whether stack object `o` carries `facts::ALT` (CR 118.9, 707.10).
+#[inline]
+pub(in crate::control::cast) fn alt_paid_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> bool {
+    gx_state::facts::get(crate::facts::of(g, None, o.to_u32()), gx_state::facts::ALT) != 0
+}
+
+/// Inactive alt-branch target mask of stack object `o` (0 for abilities or
+/// faces without alt-gated targets; CR 118.9, 601.2c, 702.96a, 702.148a).
+#[inline]
+pub fn inactive_alt_mask<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, o: ObjRef) -> u8 {
+    if !prog.has_casting() {
+        return 0;
+    }
+    let Some((card, face)) = g
+        .regions()
+        .slots
+        .get(usize::from(o.slot))
+        .filter(|s| s.stack_source == 0)
+        .map(|s| (s.card, s.face))
+    else {
+        return 0;
+    };
+    let Some((_, c)) = alt_record(prog, card, face).filter(|(_, c)| c.has_alt_targets()) else {
+        return 0;
+    };
+    c.inactive_targets(alt_paid_of(g, o))
+}
+
+/// Drops the alt-branch-inactive targets of `p` for stack object `o`.
+#[inline]
+pub(in crate::control::cast) fn restrict_alt<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    o: ObjRef,
+    p: super::super::modes::Picked,
+) -> super::super::modes::Picked {
+    let mask = inactive_alt_mask(g, prog, o);
+    if mask == 0 { p } else { p.without(mask) }
 }
 
 /// CR 601.2b, 118.9: designate which alternative cost cast the spell
@@ -197,6 +255,9 @@ pub(in crate::control::cast) fn designate_alt<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
 ) -> Result<(), StepError> {
+    if alt_paid_of(cx.g, o) {
+        return Ok(());
+    }
     let ord = {
         let prog = cx.env.derive.prog;
         let card_face =

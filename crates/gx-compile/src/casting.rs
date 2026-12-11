@@ -244,6 +244,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
+        // CR 702.96a, 702.148a, 118.9: overload and cleave alternative mana costs.
+        Casting::Overload(m) | Casting::Cleave(m) => only_alternative_mana(m, rows)?,
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
         // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
@@ -357,6 +359,24 @@ fn only_alternative(
         return Err("engine:alternative cost".into());
     }
     alternative(c, st)
+}
+
+/// One mana-only alternative cost (`Overload`, `Cleave`; CR 118.9, 702.96a,
+/// 702.148a): at most one alternative cost per face, never beside another
+/// alternative cost or non-mana casting leg.
+fn only_alternative_mana(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::Casting, Refusal> {
+    if rows
+        .records
+        .iter()
+        .any(|r| r.alternative() || r.alt.kind != 0)
+    {
+        return Err("engine:alternative cost".into());
+    }
+    Ok(prog::Casting {
+        flags: flag::ALTERNATIVE,
+        pips: pips_of(m)?,
+        ..Default::default()
+    })
 }
 
 /// Dash's or blitz's rider `x` on the face's one alternative cost (CR

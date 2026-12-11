@@ -179,7 +179,9 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::AdditionalMana(m)
         | Casting::Kicker(m)
         | Casting::Multikicker(m)
-        | Casting::FlashFor(m) => m
+        | Casting::FlashFor(m)
+        | Casting::Overload(m)
+        | Casting::Cleave(m) => m
             .iter()
             .filter_map(|(c, _)| c.filter(|m| (*m as u8) < 5))
             .fold(0, |b, m| b | 1 << (m as u8)),

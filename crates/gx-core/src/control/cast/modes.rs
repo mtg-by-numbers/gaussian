@@ -61,7 +61,8 @@ pub(crate) fn range<G: EmitStore + ?Sized>(
         modal_range(g, prog, spell, o)
     };
     let p = super::gift::restrict(g, spell, o, p);
-    super::announce::restrict_kicked(g, spell, o, p)
+    let p = super::announce::restrict_kicked(g, spell, o, p);
+    super::origin::restrict_alt(g, prog, o, p)
 }
 
 /// [`range`] at stage 3 (CR 601.2d): only the targets chosen. An "up to"
@@ -287,10 +288,12 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let promised = Some(super::gift::promised(cx.g, o));
     if spell.modes == 0 {
         let kicked = gx_prog::casting::kick::total(super::announce::kicks_of(cx.g, o)) != 0;
+        let alt_skip = super::origin::inactive_alt_mask(cx.g, prog, o);
         let up_to = prog.up_to_targets(spell.routine);
         for (i, t) in spell.targets.iter().enumerate() {
             if (t.gift_only && promised != Some(true))
                 || (t.kicked_only && !kicked)
+                || (i < 8 && (alt_skip >> i) & 1 != 0)
                 || upto::optional(up_to, i)
             {
                 continue;

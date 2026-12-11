@@ -81,6 +81,7 @@ pub use autopay::autopay_on;
 pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
+pub use origin::inactive_alt_mask;
 pub use targets::targets_of;
 use timing::{header_byte, main_phase, stack_empty};
 mod begin;
@@ -581,7 +582,8 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return Ok(());
         }
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
-        listed(cx, ts, (o.slot, spell.modes == 0), (by, 0), |c| {
+        let lookahead = spell.modes == 0 && origin::inactive_alt_mask(cx.g, prog, o) == 0;
+        listed(cx, ts, (o.slot, lookahead), (by, 0), |c| {
             sink.push(code(class::CHOOSE, c));
             true
         })?;

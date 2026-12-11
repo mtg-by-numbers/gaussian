@@ -173,17 +173,22 @@ fn printed<
     let spell = own.as_ref().unwrap_or(spell);
     // A program with hybrid or Phyrexian pips still pays first for a card
     // with none: its answer is the plain one (#3031).
+    let skip = if CASTING {
+        origin::inactive_alt_mask_for(prog, card, face, false)
+    } else {
+        0
+    };
     if !MODS
         && !command
         && (!FLEX || cx.env.derive.prog.flex_pips(card, face).is_empty())
         && list_help::cells_first(cx, memo, seat, spell.x != 0)
     {
-        return list_help::pay_first(cx, memo, seat, (slot, card, face), spell);
+        return list_help::pay_first(cx, memo, seat, (slot, card, face), spell, skip);
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
     let mut spell = *spell;
-    if !candidates::feasible_priced(cx, &mut spell, slot, seat)? {
+    if !candidates::feasible_priced(cx, &mut spell, slot, seat, skip)? {
         return Ok(false);
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.

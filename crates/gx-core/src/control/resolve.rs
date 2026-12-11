@@ -377,8 +377,10 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + reg_at(i), 4, u64::from(v))?;
         }
     }
-    // CR 702.33g: an unkicked spell's kicked-only registers hold no target.
-    let dead = dead | cast::unkicked_mask(cx.g, spell, o);
+    // CR 702.33g, 702.96a, 702.148a: unchosen conditional target registers hold no target.
+    let dead = dead
+        | cast::unkicked_mask(cx.g, spell, o)
+        | cast::inactive_alt_mask(cx.g, cx.env.derive.prog, o);
     if dead != 0 {
         cx.set(at + DEAD, 1, u64::from(dead))?;
     }

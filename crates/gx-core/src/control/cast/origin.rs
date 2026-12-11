@@ -144,8 +144,10 @@ pub(in crate::control) mod top_permit;
 mod turn_permit;
 mod yard;
 
+pub use alt_ask::inactive_alt_mask;
 pub(in crate::control::cast) use alt_ask::{
-    alt_answer, alt_list, announce, designate_alt, wants_announce,
+    alt_answer, alt_list, announce, designate_alt, inactive_alt_mask_for, restrict_alt,
+    wants_announce,
 };
 use alt_ask::{alt_record, face_of};
 
@@ -410,6 +412,33 @@ fn printed_testable<
     printed_cost: bool,
     face: u8,
 ) -> Result<bool, StepError> {
+    printed_testable_for(
+        cx,
+        seat,
+        (slot, card, face),
+        spell,
+        memo,
+        (printed_cost, false),
+    )
+}
+
+/// `printed_testable` for the printed branch (`alt_paid = false`) or the face's
+/// alternative-cost branch (`alt_paid = true`), gating alt-branch targets.
+fn printed_testable_for<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    (printed_cost, alt_paid): (bool, bool),
+) -> Result<bool, StepError> {
     let printed = cx.env.derive.prog.face(card, face);
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.
     if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
@@ -436,7 +465,12 @@ fn printed_testable<
     }
     // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
     let spell = &mut own.unwrap_or(*spell);
-    if !super::candidates::feasible_priced(cx, spell, slot, seat)? {
+    let skip = if cx.env.has_casting {
+        inactive_alt_mask_for(cx.env.derive.prog, card, face, alt_paid)
+    } else {
+        0
+    };
+    if !super::candidates::feasible_priced(cx, spell, slot, seat, skip)? {
         return Ok(false);
     }
     if MODS {

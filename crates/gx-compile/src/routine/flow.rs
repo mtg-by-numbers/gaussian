@@ -79,7 +79,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 C::Compare(Value::Bound(_), _, Value::Fixed(_))
                 | C::GiftPromised
                 | C::Kicked
-                | C::KickedWith(_),
+                | C::KickedWith(_)
+                | C::AltCostPaid,
                 Some(n),
             ) = (k, d.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()))
                 && n + 1 == t.next

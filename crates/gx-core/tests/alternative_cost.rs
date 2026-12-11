@@ -14,20 +14,20 @@ gx_alloc::install!();
 
 use gx_core::control::cast;
 use gx_core::control::game::{self, Options, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
-use gx_core::legal::{class, class_of, code};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
+use gx_core::legal::{arg_of, class, class_of, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Leg, Pips, Spell, Timing, leg};
+use gx_prog::spell::{Leg, Pips, Spell, Target, leg};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Part, Program, Static, zone_bit};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -36,16 +36,31 @@ type J = Undo;
 const FILL: u16 = 1;
 const TRAP: u16 = 2;
 const BEAR: u16 = 3;
+const OVERLOAD: u16 = 4;
+const CLEAVE: u16 = 5;
+const COPY: u16 = 6;
 const ROUTINE: u16 = 100;
+const OV_ROUTINE: u16 = 101;
+const CL_ROUTINE: u16 = 102;
+const CP_ROUTINE: u16 = 103;
 
 use gx_compile::layout::types::CREATURE;
 
 /// `{3}{W}` and the alternative's `{W}`.
 const THREE_WHITE: Pips = [1, 0, 0, 0, 0, 0, 0, 3];
 const WHITE: Pips = [1, 0, 0, 0, 0, 0, 0, 0];
+const ONE: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
+const THREE: Pips = [0, 0, 0, 0, 0, 0, 0, 3];
+
+static OV_TGTS: [Target; 1] = [Target::plain(zone_bit::BATTLEFIELD, CREATURE, false)];
+static CL_TGTS: [Target; 2] = [OV_TGTS[0], Target::plain(0, 0, true)];
+static CP_TGTS: [Target; 1] = [Target::plain(zone_bit::STACK, 0, false)];
 
 struct Book {
     ret: [Op; 2],
+    ov: ([Op; 8], usize, [Casting; 1]),
+    cl: ([Op; 8], usize, [Casting; 1]),
+    cp: ([Op; 4], usize),
     alt: [Casting; 1],
 }
 
@@ -53,8 +68,33 @@ impl Book {
     fn new() -> Self {
         let mut ret = [Op::ZERO; 2];
         assemble("RET", &mut ret).unwrap();
+        let (mut ov_ops, mut cl_ops, mut cp_ops) = ([Op::ZERO; 8], [Op::ZERO; 8], [Op::ZERO; 4]);
+        let ov_n = assemble(
+            "GET r1, ctx.self, #17\nJUMP_IF r1, #4\nLOSE_LIFE ctx.controller, #1\nRET\nLOSE_LIFE ctx.controller, #5\nRET",
+            &mut ov_ops,
+        )
+        .unwrap()
+            + 1;
+        let cl_n = assemble(
+            "GET r2, ctx.self, #17\nJUMP_IF r2, #4\nLOSE_LIFE ctx.controller, #1\nRET\nLOSE_LIFE r1, #3\nRET",
+            &mut cl_ops,
+        )
+        .unwrap()
+            + 1;
+        let cp_n =
+            assemble("COPY_STACK_OBJECT r1, r0, ctx.controller\nRET", &mut cp_ops).unwrap() + 1;
+        let gated = |unpaid, paid| Casting {
+            flags: flag::ALTERNATIVE,
+            pips: THREE,
+            unpaid_targets: unpaid,
+            paid_targets: paid,
+            ..Casting::NONE
+        };
         Self {
             ret,
+            ov: (ov_ops, ov_n, [gated(0b01, 0)]),
+            cl: (cl_ops, cl_n, [gated(0b01, 0b10)]),
+            cp: (cp_ops, cp_n),
             alt: [Casting {
                 flags: flag::ALTERNATIVE,
                 pips: WHITE,
@@ -90,30 +130,42 @@ impl Program for Book {
         None
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        (card == TRAP).then_some(Spell {
-            cost: THREE_WHITE,
-            timing: Timing::Instant,
-            ops: &self.ret,
-            regs: 1,
-            routine: ROUTINE,
-            ..Spell::EMPTY
-        })
+        let r = match card {
+            TRAP => ROUTINE,
+            OVERLOAD => OV_ROUTINE,
+            CLEAVE => CL_ROUTINE,
+            COPY => CP_ROUTINE,
+            _ => return None,
+        };
+        self.spell_by_routine(r)
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        (r == ROUTINE).then_some(Spell {
-            cost: THREE_WHITE,
-            timing: Timing::Instant,
-            ops: &self.ret,
-            regs: 1,
-            routine: ROUTINE,
+        let mk = |cost, targets, ops, regs| Spell {
+            cost,
+            targets,
+            ops,
+            regs,
+            routine: r,
             ..Spell::EMPTY
+        };
+        Some(match r {
+            ROUTINE => mk(THREE_WHITE, &[], &self.ret, 1),
+            OV_ROUTINE => mk(ONE, &OV_TGTS, &self.ov.0[..self.ov.1], 3),
+            CL_ROUTINE => mk(ONE, &CL_TGTS, &self.cl.0[..self.cl.1], 3),
+            CP_ROUTINE => mk([0; 8], &CP_TGTS, &self.cp.0[..self.cp.1], 3),
+            _ => return None,
         })
     }
     fn has_casting(&self) -> bool {
         true
     }
     fn casting(&self, card: u16, _: u8) -> &[Casting] {
-        if card == TRAP { &self.alt } else { &[] }
+        match card {
+            TRAP => &self.alt,
+            OVERLOAD => &self.ov.2,
+            CLEAVE => &self.cl.2,
+            _ => &[],
+        }
     }
 }
 
@@ -293,6 +345,24 @@ impl World {
     fn zone_of(&self, slot: u32) -> u8 {
         self.g.slots[slot as usize].zone
     }
+    fn pick(&mut self, d: &Decision, want: u32) -> Decision {
+        let i = self.index_of(d, want).expect("listed");
+        decision(self.apply(d, i))
+    }
+    fn pass_all(&mut self, mut d: Decision) -> Decision {
+        for _ in 0..4 {
+            assert_eq!(d.kind, DecisionKind::Priority);
+            d = decision(self.apply(&d, 0));
+        }
+        d
+    }
+    fn target_args(&mut self, d: &Decision) -> Vec<u32> {
+        self.codes(d)
+            .into_iter()
+            .filter(|&c| class_of(c) == class::CHOOSE)
+            .map(arg_of)
+            .collect()
+    }
 }
 
 fn decision(o: Outcome) -> Decision {
@@ -365,4 +435,80 @@ fn an_unpayable_alternative_tap_is_not_offered() {
     assert_eq!(p.kind, DecisionKind::Priority);
     assert_eq!(w.zone_of(slot), zone::stack(4), "cast at its printed cost");
     assert_eq!(bears.iter().filter(|&&o| w.tapped(o)).count(), 0);
+}
+
+/// CR 702.96, 118.9, 601.2b, 601.2c, 707.10c: `UnpaidAltOnly` targets are
+/// skipped when overloaded, auto-taken on an empty board, and preserved on a
+/// stack copy.
+#[test]
+fn overload_gates_targets_and_copy_keeps_branch() {
+    let mut w = World::new();
+    let sp = w.hand(0, 0, OVERLOAD);
+    let d = w.until_cast();
+    let d = w.pick(&d, hand_code(sp));
+    assert_eq!(d.kind, DecisionKind::Priority, "empty board auto-overloads");
+    let _ = w.pass_all(d);
+    assert_eq!(w.g.seats[0].life, 35);
+
+    let mut w = World::new();
+    let c = w.board(1, &[BEAR])[0];
+    let sp = w.hand(0, 0, OVERLOAD);
+    let d = w.until_cast();
+    let d = w.pick(&d, hand_code(sp));
+    assert_eq!(d.topic, Topic::Announce);
+    let d = w.pick(&d, code(class::CHOOSE, 0));
+    assert_eq!(
+        (d.topic, w.target_args(&d)),
+        (Topic::Target, vec![16 + u32::from(c.slot)])
+    );
+    let d = w.pick(&d, code(class::CHOOSE, 16 + u32::from(c.slot)));
+    let _ = w.pass_all(d);
+    assert_eq!(w.g.seats[0].life, 39);
+
+    let mut w = World::new();
+    let _ = w.board(1, &[BEAR]);
+    let (sp, cp) = (w.hand(0, 0, OVERLOAD), w.hand(0, 1, COPY));
+    let d = w.until_cast();
+    let d = w.pick(&d, hand_code(sp));
+    let d = w.pick(&d, code(class::CHOOSE, 1));
+    assert_eq!(d.kind, DecisionKind::Priority);
+    let d = w.pick(&d, hand_code(cp));
+    let d = w.pick(&d, code(class::CHOOSE, 16 + sp));
+    let d = w.pass_all(d);
+    assert_eq!(d.kind, DecisionKind::Priority, "copy asks no targets");
+    let d = w.pass_all(d);
+    let _ = w.pass_all(d);
+    assert_eq!(w.g.seats[0].life, 30);
+}
+
+/// CR 702.148, 118.9, 601.2b, 601.2c: Cleave gates `UnpaidAltOnly` vs
+/// `PaidAltOnly` targets and auto-selects the feasible branch on an empty board.
+#[test]
+fn cleave_gates_unpaid_vs_paid_targets() {
+    let mut w = World::new();
+    let sp = w.hand(0, 0, CLEAVE);
+    let d = w.until_cast();
+    let d = w.pick(&d, hand_code(sp));
+    assert_eq!(
+        (d.topic, w.target_args(&d)),
+        (Topic::Target, vec![0, 1, 2, 3])
+    );
+    let d = w.pick(&d, code(class::CHOOSE, 1));
+    let _ = w.pass_all(d);
+    assert_eq!(w.g.seats[1].life, 37);
+
+    let mut w = World::new();
+    let c = w.board(1, &[BEAR])[0];
+    let sp = w.hand(0, 0, CLEAVE);
+    let d = w.until_cast();
+    let d = w.pick(&d, hand_code(sp));
+    assert_eq!(d.topic, Topic::Announce);
+    let d = w.pick(&d, code(class::CHOOSE, 0));
+    assert_eq!(
+        (d.topic, w.target_args(&d)),
+        (Topic::Target, vec![16 + u32::from(c.slot)])
+    );
+    let d = w.pick(&d, code(class::CHOOSE, 16 + u32::from(c.slot)));
+    let _ = w.pass_all(d);
+    assert_eq!(w.g.seats[0].life, 39);
 }

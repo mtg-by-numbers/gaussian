@@ -279,10 +279,11 @@ pub(super) fn pay_first<
     seat: u8,
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
+    skip: u8,
 ) -> Result<bool, StepError> {
     let red = origin::listed_reduction(cx, seat, slot, (card, face))?;
     let ok = pays_plain(cx, memo, seat, (card, face), spell, &red)?;
-    Ok(ok && super::candidates::targets_feasible(cx, spell, slot, seat)?)
+    Ok(ok && super::candidates::targets_feasible(cx, spell, slot, seat, skip)?)
 }
 
 /// The plain path's pay test against the listing's filled potential: the
@@ -352,5 +353,10 @@ pub(super) fn copy_again<
         memo.seats_only = Some((card, face));
         return Ok(true);
     }
-    super::candidates::targets_feasible(cx, &spell, slot, seat)
+    let skip = if cx.env.has_casting {
+        origin::inactive_alt_mask_for(prog, card, face, false)
+    } else {
+        0
+    };
+    super::candidates::targets_feasible(cx, &spell, slot, seat, skip)
 }
