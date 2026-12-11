@@ -1,8 +1,9 @@
 //! The core-copy mutants kill their scenarios at the fact the rule fixes, not
 //! by a refusal the wrong engine meets (CR 613.1a, 613.2, 613.2a, 707.2,
-//! 707.3): `CopyPartIgnored` leaves the affected object its own colour,
-//! `CopyLatestFirst` leaves the older copy in place, and
-//! `CopyValueReadsPrinted` makes a copy of a copy the printed card.
+//! 707.3, 707.9b): `CopyPartIgnored` leaves the affected object its own colour,
+//! `CopyLatestFirst` leaves the older copy in place, `CopyValueReadsPrinted`
+//! makes a copy of a copy the printed card, and `CopyExceptionPatchDropped`
+//! drops the exception patch when copying a copy.
 
 gx_alloc::install!();
 
@@ -38,6 +39,11 @@ fn core_copy_mutants_fail_at_the_fact_they_break() {
             "613/a-copy-of-a-copied-creature-takes-the-copied-values.scn",
             "names",
         ),
+        (
+            "CopyExceptionPatchDropped",
+            "707/a-copy-of-a-copy-keeps-its-exception-values.scn",
+            "colour bits",
+        ),
     ];
     for (name, file, want) in cases {
         let path = root.join("scenarios").join(file);
@@ -52,4 +58,22 @@ fn core_copy_mutants_fail_at_the_fact_they_break() {
         );
         assert!(msg.contains(want), "{name} {file}: {msg}");
     }
+}
+
+#[test]
+fn copy_exception_patch_dropped_fails_on_second_copy_not_first() {
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let path = root.join("scenarios/707/a-copy-of-a-copy-keeps-its-exception-values.scn");
+    let m = mutation("CopyExceptionPatchDropped");
+    let (r, why) = run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+    assert_eq!(why, Some(run::Failure::Expectation), "{:?}", r.outcome);
+    let run::Outcome::Fail(msgs) = r.outcome else {
+        panic!("expected failure, got {:?}", r.outcome);
+    };
+    let p = msgs.first().expect("failure problem");
+    assert!(
+        p.line > 50 && p.msg.contains("colour bits"),
+        "expected failure on @second colour (first copy intact), got: {p:?}"
+    );
 }

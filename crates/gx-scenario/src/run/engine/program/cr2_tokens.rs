@@ -322,14 +322,65 @@ fn link_incubate(
     Ok(())
 }
 
+/// Compiles every def's `token-copy-except` word into a program template and a
+/// `CREATE_TOKEN_COPY_EXCEPT` routine (CR 707.9b).
+fn link_copy_except(
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    ids: &mut Ids,
+) -> Result<(), (usize, String)> {
+    use gx_prog::copy::{self, CopyExcept, flag};
+    for (i, d) in defs.iter().enumerate() {
+        let Some(ex) = &d.cr2_tokens.copy_except else {
+            continue;
+        };
+        let mut tmpl = CopyExcept::NONE;
+        if let Some(c) = ex.colours {
+            tmpl.flags |= flag::SET_COLOURS;
+            tmpl.colours = c;
+        }
+        if let Some((pow, tou)) = ex.pt {
+            tmpl.flags |= flag::SET_PT;
+            (tmpl.power, tmpl.toughness) = (pow, tou);
+        }
+        if ex.no_cost {
+            tmpl.flags |= flag::NO_COST;
+        }
+        for (slot, name) in tmpl.add_subtypes.iter_mut().zip(&ex.add_subtypes) {
+            *slot = ids.id(name);
+        }
+        let id = match p.copy_excepts.iter().position(|e| *e == tmpl) {
+            Some(idx) => u16::try_from(idx + 1).map_err(|_| (i, "too many copy_excepts".into()))?,
+            None => {
+                let id = u16::try_from(p.copy_excepts.len() + 1)
+                    .ok()
+                    .filter(|&n| n <= copy::MAX_TEMPLATES)
+                    .ok_or_else(|| (i, "too many copy_except templates".to_owned()))?;
+                p.copy_excepts.push(tmpl);
+                id
+            }
+        };
+        let packed = copy::pack_op(1, false, id);
+        let text = format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, r0, ctx.controller\nRET");
+        let ops = super::routine(Some(&text)).map_err(|e| (i, e))?;
+        if let Some(r) = p.rows.get_mut(i) {
+            r.ops = ops;
+            r.regs = r.regs.max(2);
+            r.spell = true;
+        }
+    }
+    Ok(())
+}
+
 /// The `tokens` lane's links between rows, after every row is built: each
-/// `emblem "NAME"` spell creates an emblem of def NAME (CR 114.1, 114.2), and
+/// `emblem "NAME"` spell creates an emblem of def NAME (CR 114.1, 114.2),
 /// each `incubate N "NAME"` spell creates an Incubator token with N +1/+1
-/// counters (CR 701.53a).
+/// counters (CR 701.53a), and each `token-copy-except` spell compiles its
+/// copy-exception template (CR 707.9b).
 pub(super) fn link(
     p: &mut ScenarioProgram,
     defs: &[&Def],
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     for d in defs {
@@ -352,6 +403,7 @@ pub(super) fn link(
     link_role_conds(p, defs)?;
     mutate_roles(p, defs, mutation);
     link_incubate(p, defs, mutation)?;
+    link_copy_except(p, defs, ids)?;
     for (i, d) in defs.iter().enumerate() {
         let Some(name) = &d.cr2_tokens.emblem else {
             continue;

@@ -28,7 +28,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 707.8a | A token copy of a double-faced object is double-faced too | `gx-core::exec` token base keeps the card and face | `op` | follows |
 | 707.9 | Copy effects may carry modifications or exceptions | `gx-state::store` patch pool | `table` | follows; gx not-impl: no scenario cites it |
 | 707.9a | An ability gained in the copying is part of the copiable values | patch kind "abilities" | `table` | partial: limited kinds; gx not-impl: no scenario cites it |
-| 707.9b | A modified characteristic becomes part of the copiable values | patch pool, `gx-state::emit::patch`; applied in spec 55 | `table` | partial: limited kinds; gx not-impl: no scenario cites it |
+| 707.9b | A modified characteristic becomes part of the copiable values | patch pool, `gx-state::emit::patch`; applied in spec 55 | `table` | partial: limited kinds; gx follows: `CopyVal` patch chain carries exception characteristics (scenario a-copy-of-a-copy-keeps-its-exception-values) |
 | 707.9c, 707.9d | Exceptions that keep original values, including CDAs tied to them | patch kind "keep", which drops the copied CDA for that characteristic | `table` | follows; gx not-impl: no scenario cites them |
 | 707.9e | Additional effects that ride with a copy replacement | `gx-core::replace` rider routine after the copy is set | `index` | partial: no check for a later copy; gx not-impl: no scenario cites it |
 | 707.9f | Conditional exceptions judged on the copy's values | `gx-view::chars` patch condition evaluated after the copy is applied | `view` | partial; gx not-impl: no scenario cites it |

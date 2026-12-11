@@ -33,6 +33,20 @@ pub struct Incubate {
     pub name: String,
 }
 
+/// One `token-copy-except ...` word: create a token copy of the spell's
+/// target creature with copy-exception overrides (CR 707.9b).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct CopyExceptWord {
+    /// `colour C...`: replaces colours with this W U B R G mask.
+    pub colours: Option<u8>,
+    /// `pt P/T`: replaces base power and toughness.
+    pub pt: Option<(i16, i16)>,
+    /// `subtype NAME`: subtypes added in addition to copied ones.
+    pub add_subtypes: Vec<String>,
+    /// `no-cost`: removes mana cost (`mana_value = 0`).
+    pub no_cost: bool,
+}
+
 /// What the `tokens` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Cr2TokensWords {
@@ -46,6 +60,8 @@ pub struct Cr2TokensWords {
     pub populate: bool,
     /// `incubate N "NAME"`: incubate N using token def NAME (CR 701.53a).
     pub incubate: Option<Incubate>,
+    /// `token-copy-except ...`: create a token copy with exceptions (CR 707.9b).
+    pub copy_except: Option<CopyExceptWord>,
 }
 
 /// Card type bits (02-signature order).
@@ -585,6 +601,55 @@ fn incubate(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `token-copy-except [colour C...] [pt P/T] [subtype NAME]... [no-cost]`:
+/// create a token copy of the target creature with copy exceptions (CR 707.9b).
+fn token_copy_except(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if d.cr2_tokens.copy_except.is_some() {
+        return err(line, "a def has at most one token-copy-except word");
+    }
+    let mut ex = CopyExceptWord::default();
+    while let Some(w) = c.peek_word() {
+        match w {
+            "colour" => {
+                c.i += 1;
+                ex.colours = Some(super::face::colour_words(c, "token-copy-except colour")?);
+            }
+            "pt" => {
+                c.i += 1;
+                let s = c.word("P/T")?;
+                let Some((p, t)) = s
+                    .split_once('/')
+                    .and_then(|(p, t)| Some((p.parse().ok()?, t.parse().ok()?)))
+                else {
+                    return err(line, format!("token-copy-except pt {s:?}: P/T"));
+                };
+                ex.pt = Some((p, t));
+            }
+            "subtype" => {
+                c.i += 1;
+                if ex.add_subtypes.len() >= gx_prog::filter::SUBTYPE_CELLS {
+                    return err(line, "token-copy-except: at most four added subtypes");
+                }
+                ex.add_subtypes.push(c.word("a subtype")?.to_string());
+            }
+            "no-cost" => {
+                c.i += 1;
+                ex.no_cost = true;
+            }
+            _ => break,
+        }
+    }
+    if ex.colours.is_none() && ex.pt.is_none() && ex.add_subtypes.is_empty() && !ex.no_cost {
+        return err(
+            line,
+            "token-copy-except: at least one of colour, pt, subtype or no-cost",
+        );
+    }
+    d.cr2_tokens.copy_except = Some(ex);
+    Ok(())
+}
+
 /// The `tokens` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -612,6 +677,11 @@ pub const WORDS: &[Word] = &[
         parse: incubate,
         help: "incubate N \"NAME\": create token NAME with N +1/+1 counters (CR 701.53a)",
     },
+    Word {
+        name: "token-copy-except",
+        parse: token_copy_except,
+        help: "token-copy-except [colour C...] [pt P/T] [subtype NAME]... [no-cost]: copy target with exceptions (CR 707.9b)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `tokens` lane adds; the
@@ -620,17 +690,27 @@ pub const TRIGGERS: &[&str] = &["turned-face-up", "manifests-dread"];
 
 /// The `tokens` lane's check after the whole `def` line.
 pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
-    if d.cr2_tokens.incubate.is_some()
-        && (d.does.is_some()
-            || !d.effects.list.is_empty()
-            || d.token.is_some()
-            || d.cr2_tokens.emblem.is_some()
-            || d.cr2_tokens.populate)
-    {
+    let has_other = d.does.is_some()
+        || !d.effects.list.is_empty()
+        || d.token.is_some()
+        || d.cr2_tokens.emblem.is_some()
+        || d.cr2_tokens.populate;
+    if d.cr2_tokens.incubate.is_some() && (has_other || d.cr2_tokens.copy_except.is_some()) {
         return err(
             line,
-            "incubate writes the routine: no does, effect, token, emblem or populate word",
+            "incubate writes the routine: no does, effect, token, emblem, populate or token-copy-except word",
         );
+    }
+    if d.cr2_tokens.copy_except.is_some() {
+        if has_other {
+            return err(
+                line,
+                "token-copy-except writes the routine: no does, effect, token, emblem or populate word",
+            );
+        }
+        if d.targets.len() != 1 {
+            return err(line, "token-copy-except: the spell takes one target");
+        }
     }
     Ok(())
 }
