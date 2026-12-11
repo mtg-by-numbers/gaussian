@@ -87,6 +87,7 @@ not listed here does not exist.
 | | `walk` | every effect of a body, the nested ones included | `compile` |
 | | `link` | doc comment only: a table's program is linked once in `gx-bench::real_cmdr::link` (pool, deck lists, legality word, `RealBook::of`) | `compile` |
 | `gx-prog` | `op` | the op set and its 8-byte encoding | `op` |
+| | `copy` | compiled copy-exception templates (`CopyExcept`, `CREATE_TOKEN_COPY_EXCEPT` operand packing; CR 707.9b) | `table` |
 | | `card`, `table` | card definitions, deck facts, static tables (types, subtypes, counters, colours, names) | `table` |
 | | `count` | **planned** (D28): the one bit table of a count's `arg` and `ext` words, shared by `gx-view` and `gx-compile` | `table` |
 | | `filter` | filter records, clauses and read-sets | `filter` |

@@ -17,7 +17,6 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::copy_val;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
@@ -399,11 +398,8 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 let cv = e.copy;
-                let face = self
-                    .work
-                    .derive
-                    .prog
-                    .face(copy_val::card(cv), copy_val::face(cv));
+                let face =
+                    gx_view::chars::face_of_patched(self.work.derive.prog, g.regions().patches, cv);
                 let v = if Self::imm(c) == 0 {
                     face.power
                 } else {

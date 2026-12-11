@@ -48,15 +48,8 @@ where
             chosen = None;
             continue;
         }
-        let cand = probe(
-            g,
-            pcx.prog,
-            &idx,
-            &ch,
-            &ev,
-            &rows.applied_of(cursor),
-            rows.rows(),
-        );
+        let (ap, rs) = (rows.applied_of(cursor), rows.rows());
+        let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
         if let Some(c) = chosen.take() {
             if let Some(i) = answer_row(
                 &mut Reads {
@@ -115,7 +108,35 @@ where
             decider,
         });
     }
+    if rows.result & result::HAS_PATCH != 0 {
+        prune_orphan_patches(rows);
+    }
     Ok(Phase1::Done)
+}
+
+/// Drops any staged `PatchAdd` whose token creation was replaced away in phase 1 (CR 707.9b).
+#[cold]
+#[inline(never)]
+fn prune_orphan_patches(rows: &mut Rows<'_>) {
+    rows.result &= !result::HAS_PATCH;
+    if rows.rows().iter().any(|e| e.kind == K::CeAdd as u8) {
+        return;
+    }
+    for i in (0..rows.n).rev() {
+        let Some(ev) = rows.ev.get(i).filter(|e| e.kind == K::PatchAdd as u8) else {
+            continue;
+        };
+        let id = ev.c() as u8;
+        let held = rows.rows().iter().any(|r| {
+            r.kind == K::ZoneMove as u8
+                && r.cause == gx_state::zone::Cause::Create as u8
+                && r.flags() & gx_state::event::emit::CREATE_PATCH != 0
+                && (r.b >> 24) as u8 == id
+        });
+        if !held {
+            rows.remove(i);
+        }
+    }
 }
 
 /// The decider's answer `c` for row `at` among candidates `cand`: apply

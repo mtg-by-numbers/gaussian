@@ -440,5 +440,6 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     spell_modes(row, b)?;
     modal_check(row.modes, &row.targets)?;
     row.created = r.created;
+    row.copy_excepts = r.copy_excepts;
     Ok(())
 }

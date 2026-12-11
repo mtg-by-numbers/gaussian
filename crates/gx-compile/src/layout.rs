@@ -116,6 +116,9 @@ pub struct AbilityRow {
     /// [`crate::replace::created`]), served by its routine id
     /// (`Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
+    /// Copy-exception templates this ability's `CREATE_TOKEN_COPY_EXCEPT` ops
+    /// reference (CR 707.9b), 1-based by template id.
+    pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -168,6 +171,9 @@ pub struct TriggerRow {
     /// [`crate::replace::created`]), served by its routine id
     /// (`Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
+    /// Copy-exception templates this trigger's `CREATE_TOKEN_COPY_EXCEPT` ops
+    /// reference (CR 707.9b), 1-based by template id.
+    pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
 }
 
 impl Default for TriggerRow {
@@ -194,6 +200,7 @@ impl Default for TriggerRow {
             zone: 0,
             tally: Box::default(),
             created: Vec::new(),
+            copy_excepts: Vec::new(),
         }
     }
 }
@@ -334,6 +341,9 @@ pub struct Row {
     pub bestow: Option<crate::bestow::Bestow>,
     /// The tallies its spell routine compares with a constant (`Compiled::tally`).
     pub tally: gx_prog::spell::tally::Clamp,
+    /// Copy-exception templates its spell routine's `CREATE_TOKEN_COPY_EXCEPT`
+    /// ops reference (CR 707.9b), 1-based by template id.
+    pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
 }
 
 impl Row {

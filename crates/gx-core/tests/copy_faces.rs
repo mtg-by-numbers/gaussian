@@ -6,17 +6,29 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types::{INSTANT, SORCERY};
+use gx_core::act;
 use gx_core::exec::{Context, Done, Exec, ExecError, Routine, Work};
-use gx_prog::op::assemble;
+use gx_prog::copy::{self as copy_ex, CopyExcept, flag as copy_flag};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_state::event::{Event, EventKind as K, emit};
+use gx_prog::op::{Ctx, assemble};
+use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, patch_to_words};
+use gx_state::event::verify::PatchRefs;
+use gx_state::event::{Event, EventKind as K, emit, emit_batch};
 use gx_state::event::{Purpose, SourceFlag};
 use gx_state::journal::{Full, FullLog, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, Part, Program, Static};
-use gx_view::derive::PullCx;
+use gx_view::ce::part::{Face, Filter, Op as CeOp, Part, Program, Static, copy_val, layer};
+use gx_view::chars;
+use gx_view::derive::{Buffer, PullCx};
+
+const GOBLIN: u16 = 1;
+const ZOMBIE: u16 = 2;
+const SPIRIT: u16 = 3;
+const WHITE: u8 = 1;
+const BLACK: u8 = 4;
+const RED: u8 = 8;
 
 /// Card 7: a 1/1 whose back face (1) is a 3/3. Card 8: a 4/5 with no back.
 /// Card 9: a 2/2 whose back face is a sorcery (02-signature bit 13).
@@ -43,14 +55,36 @@ impl Program for Faces {
             (10, 1) => c(0, 0, 1 << 3 | 1 << 9),
             (11, 0) => c(0, 0, INSTANT),
             (12, 0) => c(0, 0, SORCERY),
+            (13, 0) => Face { colours: RED, mana_value: 3, ..c(2, 3, 1 << 3) },
             _ => Face::default(),
         }
+    }
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+        [if card == 13 { GOBLIN } else { 0 }, 0, 0, 0]
+    }
+    fn subtype_types(&self, id: u16) -> u16 {
+        u16::from(matches!(id, GOBLIN | ZOMBIE | SPIRIT)) << 3
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
     }
-    fn part(&self, _: u16, _: u8) -> Option<Part> {
-        None
+    fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        (routine == 99 && part == 0).then_some(Part {
+            layer: layer::L1A, op: CeOp::Copy, filter: Filter::default(),
+            arg: 0, p: 6, t: 7, from_regs: true, cda: false, ext: 0,
+        })
+    }
+    fn copy_except(&self, id: u16) -> CopyExcept {
+        let mk = |flags, colours, (power, toughness), sub| CopyExcept {
+            flags, colours, power, toughness, add_subtypes: [sub, 0, 0, 0],
+        };
+        let (sc, sp, nc) = (copy_flag::SET_COLOURS, copy_flag::SET_PT, copy_flag::NO_COST);
+        match id {
+            1 => mk(sc | sp | nc, BLACK, (4, 4), ZOMBIE),
+            2 => mk(sc | nc, WHITE, (0, 0), ZOMBIE),
+            3 => mk(sc, WHITE, (0, 0), SPIRIT),
+            _ => CopyExcept::NONE,
+        }
     }
 }
 
@@ -136,6 +170,7 @@ struct Game {
     log: Count,
     next: u16,
     card_id: u16,
+    source: u32,
 }
 
 impl Game {
@@ -152,6 +187,7 @@ impl Game {
             log: Count::new(),
             next: 0,
             card_id: 7,
+            source: 0,
         }
     }
 
@@ -185,8 +221,10 @@ impl Game {
         let mut staged = [Event::ZERO; 64];
         let mut payload = [0u16; 128];
         let armed = gx_alloc::check::arm();
+        let mut ctx = Context::seats(0, 0);
+        ctx.slots[Ctx::Source as usize] = self.source;
         let mut ex = Exec::new(
-            Context::seats(0, 0),
+            ctx,
             Work {
                 staged: &mut staged,
                 payload: &mut payload,
@@ -422,4 +460,77 @@ fn turn_face_up_reveals_and_leaves_instant_or_sorcery_face_down() {
             "card {card} emits no TurnFaceUp"
         );
     }
+}
+
+impl Game {
+    fn check_patched(&mut self, o: ObjRef, want: (i16, i16, u8, u8), subs: &[u16]) {
+        chars::pull(&*self.g, &mut *self.d, &Faces, &mut *self.x).unwrap();
+        let e = chars::get(&self.d.view(), o.slot as usize).unwrap();
+        assert_eq!((e.power, e.toughness, e.mana_value, chars::colours(&e)), want);
+        assert!(subs.iter().all(|&s| chars::has_subtype(&Faces, &e, s)));
+        assert_eq!(self.g.check_patches(), Ok(()));
+    }
+}
+
+/// Red-first on origin/main: plain `CREATE_TOKEN_COPY` keeps the source's patch (CR 707.9b, 707.3).
+#[test]
+fn token_copy_preserves_patch_chain() {
+    let (mut t, mut pay, mut out) = (Game::new(), [0u16; 4], [ObjRef::NONE; 2]);
+    assert!(patch_to_words(0, 1, &mut pay));
+    let mut rows = [
+        Event::new(K::PatchAdd, 1).with_a(0).with_c(1),
+        Event::zone_move(1, 13u32 << 16, pack_dest(zone::battlefield(4), Pos::Top), Cause::Create)
+            .with_b(13 | (1 << 24)).with_seat(0).with_flags(CREATE_TOKEN | CREATE_PATCH),
+    ];
+    emit_batch::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &mut rows, &pay, &mut out).unwrap();
+    let (_, r) = t.run("CREATE_TOKEN_COPY r1, r0, ctx.controller\nRET", &[out[1].to_u32()]).unwrap();
+    let copy = ObjRef::from_u32(r[1]);
+    assert_eq!(copy_val::patch(t.g.slots[copy.slot as usize].base), 1);
+    t.check_patched(copy, (4, 4, 0, BLACK), &[GOBLIN, ZOMBIE]);
+}
+
+/// CR 707.9b, 702.129a, 702.128a, 608.2h, 613.2a, 111.7: copy exceptions on exiled-graveyard
+/// LKI (eternalize + `BASE_PT`, embalm), chained patches + layer-1a `COPY_VALUE`, batch share & free.
+#[test]
+fn copy_exceptions_lki_chain_layer1a_and_batch() {
+    let mut t = Game::new();
+    t.card_id = 13;
+    let card = t.card(0, zone::graveyard(0));
+    t.card_id = 8;
+    let clone = t.bf(0);
+    let ab = Event::new(K::PushAbility, 0).with_a(2).with_b(card.to_u32()).with_c(99).with_seat(0);
+    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
+    let ex = Event::zone_move(0, card.to_u32(), pack_dest(zone::exile(4), Pos::Top), Cause::Cost);
+    let mut pcx = PullCx::new(&Faces, &mut *t.x);
+    act::act::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &mut pcx, &[ex], &[], &[]).unwrap();
+    t.source = card.to_u32();
+    let p = |r, id| copy_ex::pack_op(r, false, id);
+    let text = format!(
+        "CREATE_TOKEN_COPY_EXCEPT #{}, ctx.self, ctx.controller\nBASE_PT r4, r1, #0\n\
+         CREATE_TOKEN_COPY_EXCEPT #{}, ctx.self, ctx.controller\n\
+         CREATE_TOKEN_COPY_EXCEPT #{}, r1, ctx.controller\nCOPY_VALUE r6, r3\nADD_EFFECT #0, r0, #0\nRET",
+        p(1, 1), p(2, 2), p(3, 3),
+    );
+    let (_, r) = t.run(&text, &[clone.to_u32()]).unwrap();
+    assert_eq!(r[4], 4);
+    t.check_patched(ObjRef::from_u32(r[1]), (4, 4, 0, BLACK), &[GOBLIN, ZOMBIE]);
+    t.check_patched(ObjRef::from_u32(r[2]), (2, 3, 0, WHITE), &[GOBLIN, ZOMBIE]);
+    for obj in [ObjRef::from_u32(r[3]), clone] {
+        t.check_patched(obj, (4, 4, 0, WHITE), &[GOBLIN, ZOMBIE, SPIRIT]);
+    }
+    let (mut t2, b) = (Game::new(), format!(
+        "BATCH_OPEN\nCREATE_TOKEN_COPY_EXCEPT #{}, r0, ctx.controller\nCREATE_TOKEN_COPY_EXCEPT #{}, r0, ctx.controller\nBATCH_CLOSE\nRET",
+        p(1, 1), p(2, 1),
+    ));
+    t2.card_id = 13;
+    let s2 = t2.bf(0);
+    let (_, r2) = t2.run(&b, &[s2.to_u32()]).unwrap();
+    assert_eq!(t2.g.patches[0].refs, 2);
+    for &raw in &r2[1..=2] {
+        let tok = ObjRef::from_u32(raw);
+        t2.check_patched(tok, (4, 4, 0, BLACK), &[GOBLIN, ZOMBIE]);
+        let cease = Event::zone_move(0, tok.to_u32(), pack_dest(zone::NONE, Pos::Top), Cause::Cease);
+        emit::<Full, Count, St>(&mut t2.g, &mut t2.d, &mut Count::new(), &cease, &[]).unwrap();
+    }
+    assert_eq!((t2.g.patches[0].refs, t2.g.patches_free[0] & 1, t2.g.check_patches()), (0, 1, Ok(())));
 }

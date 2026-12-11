@@ -30,7 +30,7 @@ pub(crate) fn enters_seat<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Optio
         return None;
     }
     if ev.cause == Cause::Create as u8 {
-        return Some((ev.b >> 24) as u8);
+        return Some(super::create_owner(ev));
     }
     if ev.seat() != SEAT_NONE && usize::from(ev.seat()) < n {
         return Some(ev.seat());

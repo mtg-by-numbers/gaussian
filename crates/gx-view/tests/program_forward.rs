@@ -636,6 +636,9 @@ impl Program for NonDefault {
     fn mutate_target(&self, _: u16) -> Option<&gx_prog::filter::Filter> {
         Some(&SAMPLE_MUTATE)
     }
+    fn copy_except(&self, _: u16) -> gx_prog::copy::CopyExcept {
+        gx_prog::copy::CopyExcept { flags: 4, ..gx_prog::copy::CopyExcept::NONE }
+    }
 }
 
 struct Wrap(NonDefault);
@@ -736,13 +739,11 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.enters_prepared(1, 0));
     assert!(p.has_mutate());
     assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
+    assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
 }
 
 #[test]
 fn forwarder_does_not_fall_back_to_defaults() {
-    let wrapped = Wrap(NonDefault);
-    let inner = NonDefault;
-    let borrowed: &NonDefault = &inner;
-    assert_forwards_non_default(&wrapped);
-    assert_forwards_non_default(&borrowed);
+    assert_forwards_non_default(&Wrap(NonDefault));
+    assert_forwards_non_default(&&NonDefault);
 }

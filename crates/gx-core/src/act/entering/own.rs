@@ -15,6 +15,18 @@ use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 use super::{chapter, chosen, enter_face_of, grant, insert};
 use crate::replace::{ReplError, Rows};
 
+/// The owner/controller seat of a `Cause::Create` `ZoneMove` row: `ev.seat()`
+/// when `CREATE_PATCH` places the patch id in `ev.b`'s high byte (CR 707.9b),
+/// else `(ev.b >> 24) as u8`.
+#[inline(never)]
+pub(crate) fn create_owner(ev: &Event) -> u8 {
+    if ev.flags() & gx_state::event::emit::CREATE_PATCH != 0 {
+        ev.seat()
+    } else {
+        (ev.b >> 24) as u8
+    }
+}
+
 /// The entry of `(card, face)`, if non-empty and active at Class level 1
 /// (CR 717.2a). Normalizes prototyped faces (`face == 1`, `layout::PROTOTYPE`)
 /// via `chars::printed_face` so prototyped permanents and token copies of them
@@ -125,7 +137,7 @@ where
 fn entering_ctl<G: EmitStore>(g: &mut G, (si, ev): (usize, &Event)) -> (u8, u32) {
     let create = ev.cause == Cause::Create as u8;
     let ctl = if create {
-        (ev.b >> 24) as u8
+        super::create_owner(ev)
     } else {
         let r = g.regions();
         let named = ev.cause == Cause::Effect as u8 && usize::from(ev.seat()) < r.n;
