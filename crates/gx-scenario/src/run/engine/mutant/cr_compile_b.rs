@@ -160,6 +160,12 @@ group! {
     /// recipient instead of once per source with summed amount (wrong, CR
     /// 603.2c, 120.3, 510.2).
     DamageGroupingSourcePerPair,
+    /// Required additional spell cost lowering drops fixed life and move
+    /// non-mana parts (wrong, CR 118.3, 118.8).
+    RequiredAdditionalLifeMoveDropped,
+    /// Required additional spell cost lowering drops tap-untapped non-mana
+    /// parts (wrong, CR 601.2b, 601.2h).
+    RequiredAdditionalTapDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -425,6 +431,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
             "a-real-per-source-damage-aura-sums-trample-damage",
         ],
     ),
+    (
+        M::RequiredAdditionalLifeMoveDropped,
+        &["118.3"],
+        &["a-real-spell-pays-required-life-and-move-additional-costs"],
+    ),
+    (
+        M::RequiredAdditionalTapDropped,
+        &["601.2g"],
+        &["a-real-spell-pays-required-tap-additional-cost"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -516,6 +532,14 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::DamageGroupingSourcePerPair,
         "gx-front::lower::dmgtrig",
     ),
+    (
+        M::RequiredAdditionalLifeMoveDropped,
+        "gx-front::lower::casting",
+    ),
+    (
+        M::RequiredAdditionalTapDropped,
+        "gx-front::lower::casting",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -565,5 +589,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExileReturnUnderController => "exile-return-under-controller",
         M::PutUnderOwnerDropsTapped => "put-under-owner-drops-tapped",
         M::DamageGroupingSourcePerPair => "dmgtrig-source-as-source-recipient",
+        M::RequiredAdditionalLifeMoveDropped => "required-additional-life-move-dropped",
+        M::RequiredAdditionalTapDropped => "required-additional-tap-dropped",
     }
 }

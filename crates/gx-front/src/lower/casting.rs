@@ -9,8 +9,9 @@
 //! - a `ReduceCost` of the spell itself by constant amounts, generic or one
 //!   colour (CR 601.2f, 118.7);
 //! - an `AdditionalCost` that is mana only, once and not optional, or that has
-//!   one non-random discard or one sacrifice (and at most one mana part), to
-//!   `Casting::AdditionalCost` (CR 601.2b, 601.2h, 118.8);
+//!   one non-random discard, sacrifice, fixed life payment, tap of untapped
+//!   permanents, or supported zone move (and at most one mana part), to
+//!   `Casting::AdditionalCost` (CR 601.2b, 601.2h, 118.3, 118.8);
 //! - an `AlternativeCost` whose parts are empty (`{0}`), mana, or mana plus
 //!   at most one non-mana leg: tap of `n` untapped permanents its caster
 //!   controls, zone sacrifice, non-random discard, fixed life payment, or zone
@@ -41,8 +42,8 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost, Pips};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::Mana;
-use gx_ir::filter::{CardType, Colour, ObjSet};
+use gx_ir::effect::{Destination, Mana};
+use gx_ir::filter::{CardType, Colour, ObjSet, PlayerRef, PlayerSet, Zone};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -288,7 +289,8 @@ fn reduce_by_count(r: &Value) -> Option<ObjSet> {
 }
 
 /// A required additional cost, once (CR 601.2b): mana only, or with one
-/// discard or sacrifice part (CR 601.2h, 118.8), beside at most one mana part.
+/// discard, sacrifice, fixed life, tap, or move part (CR 601.2h, 118.3,
+/// 118.8), beside at most one mana part.
 fn additional(a: &Value) -> Result<Casting, Refusal> {
     let cost = a.get("cost").unwrap_or(&Value::Null);
     let once = a.get("repetition").and_then(Value::str) == Some("Once")
@@ -312,22 +314,93 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
     Ok(Casting::AdditionalMana(pips))
 }
 
-/// An additional cost with a part past mana (CR 601.2b, 601.2h): at most one
-/// `Mana` part and exactly one non-random discard or one sacrifice. Any other
-/// part, a second one or a random discard keeps `shape:additional cost parts`.
+/// Whether a `Move` cost part is a required additional spell cost leg the
+/// engine can pay (CR 118.3, 118.8, 601.2b, 601.2h): at least one permanent
+/// you control returned to hand or exiled, card(s) exiled from your hand, or
+/// card(s) exiled or returned to hand from your graveyard.
+fn move_additional(set: &ObjSet, count: u8, to: Destination) -> bool {
+    if count == 0 {
+        return false;
+    }
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    match (set, to) {
+        (
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players,
+                ..
+            },
+            Destination::Hand | Destination::Exile,
+        ) => players.is_none() || *players == you,
+        (
+            ObjSet::Zone {
+                zone: Zone::Hand,
+                players,
+                ..
+            },
+            Destination::Exile,
+        ) => *players == you,
+        (
+            ObjSet::Zone {
+                zone: Zone::Graveyard,
+                players,
+                ..
+            },
+            Destination::Exile | Destination::Hand,
+        ) => *players == you,
+        _ => false,
+    }
+}
+
+/// An additional cost with a part past mana (CR 601.2b, 601.2h, 118.3, 118.8):
+/// at most one `Mana` part and exactly one non-random discard, sacrifice,
+/// fixed positive life payment, tap of untapped permanents, or supported zone
+/// move. Any other part, a second one, a zero count, or a random discard keeps
+/// `shape:additional cost parts`.
 fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
     let bad = || shape("additional cost parts");
     let c = super::ability::cost(cost).map_err(|_| bad())?;
     let (mut mana, mut other) = (0, 0);
+    let (mut life_or_move, mut tap) = (false, false);
     for p in &c.parts {
         match p {
             CostPart::Mana(_) => mana += 1,
             CostPart::Discard { random: false, .. } | CostPart::Sacrifice { .. } => other += 1,
+            CostPart::PayLife(gx_ir::value::Value::Fixed(n))
+                if *n > 0 && u16::try_from(*n).is_ok() =>
+            {
+                other += 1;
+                life_or_move = true;
+            }
+            CostPart::TapUntapped {
+                count,
+                set:
+                    ObjSet::Zone {
+                        zone: Zone::Battlefield,
+                        players,
+                        ..
+                    },
+            } if *count > 0
+                && (players.is_none() || *players == Some(PlayerSet::One(PlayerRef::You))) =>
+            {
+                other += 1;
+                tap = true;
+            }
+            CostPart::Move { set, count, to } if move_additional(set, *count, *to) => {
+                other += 1;
+                life_or_move = true;
+            }
             _ => return Err(bad()),
         }
     }
     if mana > 1 || other != 1 {
         return Err(bad());
+    }
+    // Wrong-lowering toggles for CR 118.8 / 601.2b compile mutants.
+    if (life_or_move && crate::toggle::on("required-additional-life-move-dropped"))
+        || (tap && crate::toggle::on("required-additional-tap-dropped"))
+    {
+        return Ok(Casting::AdditionalMana(Vec::new()));
     }
     Ok(Casting::AdditionalCost(Box::new(c)))
 }

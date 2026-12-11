@@ -97,9 +97,10 @@ impl super::Mutation {
             Self::Statics(super::statics::M::AttachedFilterIgnored) => {
                 Some("attached-to-filter-inverted")
             }
-            // A real mana ability that uses the stack (CR 605.3b): the 605.1a
-            // bit compiled clear, as for an ability that reads the library.
-            Self::Cr60(super::cr_60::M::ManaAbilityOnStack) => Some("mana-ability-on-stack"),
+            // A real mana ability that uses the stack (CR 605.3b, 601.2g): the
+            // 605.1a bit compiled clear, as for an ability that reads the library.
+            Self::Cr60(super::cr_60::M::ManaAbilityOnStack)
+            | Self::ManaBitIgnored => Some("mana-ability-on-stack"),
             // "A search for a quantity may find fewer" (CR 701.23c, 701.23d)
             // and the 701.23a search mutants break a real search the same way.
             Self::Cr701Search(super::cr_701_search::M::SearchIgnored) => Some("search-ignored"),
