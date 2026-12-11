@@ -9,6 +9,7 @@
 //! engine cannot state is an `unsupported` refusal under a counted kind,
 //! never a guessed value.
 
+mod alias;
 mod assign;
 mod cast;
 mod choice;
@@ -226,6 +227,9 @@ struct Driver<'a> {
     next_handle: usize,
     /// Last numeric suffix used for auto-named `$created_token_N` tokens.
     next_token: usize,
+    /// The auto-named `created_token_N` handles: action handles only, never
+    /// observation aliases (those number the survivors at the end).
+    auto_tokens: Vec<String>,
     /// Attack declarations with at least one attacker, per seat.
     attacks: Vec<u32>,
     conceded: Vec<bool>,
@@ -299,6 +303,7 @@ impl<'a> Driver<'a> {
             primary,
             next_handle,
             next_token: 0,
+            auto_tokens: Vec::new(),
             attacks: vec![0; n],
             conceded: vec![false; n],
             defending: Vec::new(),
@@ -392,8 +397,9 @@ impl<'a> Driver<'a> {
         }
     }
 
-    /// Assigns `$created_token_N` aliases to any battlefield tokens not yet
-    /// named by `creating`, so subsequent actions can target or attack with them.
+    /// Assigns `$created_token_N` action handles to any battlefield tokens not
+    /// yet named by `creating`, so subsequent actions can target or attack
+    /// with them.
     fn bind_unnamed_tokens(&mut self) {
         for slot in self.eng.unbound_tokens() {
             let alias = loop {
@@ -403,8 +409,23 @@ impl<'a> Driver<'a> {
                     break name;
                 }
             };
-            self.bind_created(&alias, slot);
+            let h = format!("v{}", self.next_handle);
+            self.next_handle += 1;
+            if self.eng.bind_slot(&h, slot) {
+                self.handles.insert(alias.clone(), h);
+                self.auto_tokens.push(alias);
+            }
         }
+    }
+
+    /// The fixture's and `creating`'s aliases: handles minus the auto-named
+    /// tokens, whose observed numbers are assigned at the end.
+    fn named_handles(&self) -> BTreeMap<String, String> {
+        let mut m = self.handles.clone();
+        for a in &self.auto_tokens {
+            m.remove(a);
+        }
+        m
     }
 
     /// Answers one decision with a scenario action.

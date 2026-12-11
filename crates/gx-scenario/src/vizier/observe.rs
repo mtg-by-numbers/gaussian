@@ -2,13 +2,13 @@
 //! the version-1 observation ([docs/compliance.md](../../../../docs/compliance.md#observations)).
 //! Each fact gaussian cannot state yet refuses the case under its kind.
 
+use super::alias::token_aliases;
 use super::{Driver, STEPS};
 use crate::dsl::Zone;
 use crate::run::engine::{GameRead, ObjectRead, SeatRead};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::obs::{ManaUnit, Object, Obs, Player};
 use gx_state::event::mana;
-use std::collections::BTreeMap;
 
 /// Card type names in 02-signature bit order (CR 205.2a).
 const TYPES: [&str; 15] = [
@@ -58,7 +58,7 @@ impl Driver<'_> {
             labels: self.case.labels.clone(),
             ..Obs::default()
         };
-        let gen_alias = token_aliases(&r.zones, &self.primary, &self.handles);
+        let gen_alias = token_aliases(&r.zones, &self.primary, &self.named_handles());
         for (z, seat, objs) in &r.zones {
             let mut names = Vec::new();
             for o in objs {
@@ -259,7 +259,11 @@ fn object(
             (Zone::Battlefield, false) => 0,
             _ => -1,
         },
-        counters: o.counters.clone(),
+        counters: o
+            .counters
+            .iter()
+            .map(|(k, v)| (counter_name(k), *v))
+            .collect(),
         name,
         chars: face_up.then(|| {
             [
@@ -349,42 +353,14 @@ fn object_subtypes(o: &ObjectRead) -> Vec<String> {
     out
 }
 
-/// Deterministic `created_token_N` and `stack_ability_N` aliases in ascending
-/// object-arena (`slot`) order, skipping fixture aliases already in use.
-fn token_aliases(
-    zones: &[(Zone, Option<u8>, Vec<ObjectRead>)],
-    alias_of: &BTreeMap<String, String>,
-    used: &BTreeMap<String, String>,
-) -> BTreeMap<usize, String> {
-    let mut out = BTreeMap::new();
-    for (prefix, want_tok) in [("created_token", true), ("stack_ability", false)] {
-        let mut slots: Vec<usize> = zones
-            .iter()
-            .flat_map(|(z, _, objs)| objs.iter().map(move |o| (*z, o)))
-            .filter(|(z, o)| {
-                let hit = if want_tok {
-                    o.token()
-                } else {
-                    *z == Zone::Stack && o.stack_ability
-                };
-                hit && !o.handles.iter().any(|h| alias_of.contains_key(h))
-            })
-            .map(|(_, o)| o.slot)
-            .collect();
-        slots.sort_unstable();
-        let mut next = 1u32;
-        for slot in slots {
-            let alias = loop {
-                let cand = format!("{prefix}_{next}");
-                next += 1;
-                if !used.contains_key(&cand) {
-                    break cand;
-                }
-            };
-            out.insert(slot, alias);
-        }
+/// A counter's observed name: a keyword counter (CR 122.1b) is spelled with
+/// spaces (`double strike`), not the scenario word's hyphens.
+fn counter_name(k: &str) -> String {
+    if gx_view::chars::kw::NAMES.contains(&k.replace('-', "_").as_str()) {
+        k.replace('-', " ")
+    } else {
+        k.to_string()
     }
-    out
 }
 
 fn passed_seats(seats: &[SeatRead], n: usize, holder: usize, passes: usize) -> Vec<usize> {
@@ -731,18 +707,11 @@ mod tests {
     }
 
     #[test]
-    fn token_aliases_orders_by_slot_and_skips_fixture_aliases() {
-        let mk = |slot: usize| ObjectRead {
-            slot,
-            status: status::TOKEN,
-            ..ObjectRead::default()
-        };
-        // Zone lists top-first (slot 7 before slot 4); aliases follow slot order.
-        let zones = vec![(Zone::Battlefield, None, vec![mk(7), mk(4)])];
-        let mut used = BTreeMap::new();
-        used.insert("created_token_1".into(), "v0".into());
-        let map = token_aliases(&zones, &BTreeMap::new(), &used);
-        assert_eq!(map.get(&4).map(String::as_str), Some("created_token_2"));
-        assert_eq!(map.get(&7).map(String::as_str), Some("created_token_3"));
+    fn keyword_counters_are_spelled_with_spaces() {
+        assert_eq!(counter_name("double-strike"), "double strike");
+        assert_eq!(counter_name("first-strike"), "first strike");
+        assert_eq!(counter_name("flying"), "flying");
+        assert_eq!(counter_name("-1/-1"), "-1/-1");
+        assert_eq!(counter_name("+1/+1"), "+1/+1");
     }
 }
