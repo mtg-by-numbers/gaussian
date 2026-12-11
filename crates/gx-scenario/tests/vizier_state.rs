@@ -150,3 +150,28 @@ fn battlefield_planeswalkers_start_with_printed_loyalty_unless_the_fixture_says_
     let (_, three) = run_once(&walker("counters = {\"loyalty\": 3};"), "A pass priority;");
     assert!(three.contains("$w.counter[\"loyalty\"] = 3;"), "{three}");
 }
+
+#[test]
+fn upcoming_turns_out_of_seat_order_are_queued_extra_turns() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_state: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let turn = |upcoming: &str| {
+        format!(
+            "turn {{ number = 2; active = A; phase = ending; step = end; upcoming = {upcoming}; }}\n\
+             priority {{ holder = A; started_with = A; passed = []; }}\n\
+             card oracle \"{BEAR}\" as $a_lib {{ owner = A; zone = library; }}\n\
+             card oracle \"{BEAR}\" as $b_lib {{ owner = B; zone = library; }}"
+        )
+    };
+    let pass = "A pass priority;\nB pass priority;";
+    // A's extra turn comes first, then B's (CR 500.7).
+    let (code, extra) = run_once(&turn("[A, B]"), pass);
+    assert_eq!(code, Code::Legal, "{extra}");
+    assert!(extra.contains("turn.active_player = A;"), "{extra}");
+    assert!(extra.contains("turn.number = 3;"), "{extra}");
+    let (code, plain) = run_once(&turn("[B, A]"), pass);
+    assert_eq!(code, Code::Legal, "{plain}");
+    assert!(plain.contains("turn.active_player = B;"), "{plain}");
+}

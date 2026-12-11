@@ -199,6 +199,8 @@ pub struct Case {
     pub mana: Vec<(usize, Vec<(String, u32)>)>,
     pub turn_number: u32,
     pub active: usize,
+    /// The seats of the next turns, in order (`turn { upcoming = [...]; }`).
+    pub upcoming: Vec<usize>,
     /// The profile's phase and step words.
     pub phase: String,
     pub step: String,
@@ -482,8 +484,13 @@ impl Reader<'_> {
                 (Some("active"), t) => self.turn = Some(self.player(t)?),
                 (Some("phase"), Some(Tok::Word(w))) => self.case.phase.clone_from(w),
                 (Some("step"), Some(Tok::Word(w))) => self.case.step.clone_from(w),
-                // The upcoming turns follow seat order unless a case changes it.
-                (Some("upcoming"), Some(Tok::Group('[', _))) => {}
+                // The seats of the turns that follow, in order (CR 500.1, 500.7).
+                (Some("upcoming"), Some(Tok::Group('[', l))) => {
+                    self.case.upcoming = items(l)
+                        .into_iter()
+                        .map(|it| self.player(it.first()))
+                        .collect::<Result<_, _>>()?;
+                }
                 (Some(k), _) => return Err(Refusal::unsupported("state:turn", k.to_string())),
                 _ => return Err(Refusal::invalid("turn field")),
             }

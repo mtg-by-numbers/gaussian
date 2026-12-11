@@ -16,6 +16,7 @@ mod choice;
 mod drive;
 mod observe;
 mod payment;
+mod turns;
 mod units;
 
 use crate::dsl::{self, Action, Arg, Seat, Verb};
@@ -327,6 +328,13 @@ impl<'a> Driver<'a> {
         })?;
         eng.enable_autopay();
         eng.set_auto_flex(true);
+        // The newest queued extra turn is taken first, so queue the last first.
+        let extra = turns::extra_turns(case.labels.len(), case.active, &case.upcoming);
+        for &s in extra.iter().rev() {
+            if let Some(Err(e)) = eng.queue_extra_turn(s as u8) {
+                return Err(Refusal::fault(format!("extra turn: {e:?}")));
+            }
+        }
         if let Some(Err(e)) = eng.mark_battlefield_echo() {
             return Err(match e {
                 RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),

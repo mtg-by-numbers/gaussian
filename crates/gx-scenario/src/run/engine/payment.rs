@@ -79,6 +79,10 @@ impl CoreEngine {
     pub fn seed_printed_loyalty(&mut self, handle: &str) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.seed_printed_loyalty(handle))
     }
+    /// Queues one extra turn for `seat` (CR 500.7), ahead of those queued before it.
+    pub fn queue_extra_turn(&mut self, seat: u8) -> Option<Result<(), Refusal>> {
+        on_game!(self, g => g.queue_extra_turn(seat))
+    }
     pub fn mark_battlefield_echo(&mut self) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.mark_battlefield_echo())
     }
@@ -205,6 +209,12 @@ impl<G: Layout> Game<G> {
         }
         let kind = "loyalty".to_string();
         self.flags(obj, &[crate::dsl::Flag::Counter(kind, n as u32)])
+    }
+
+    fn queue_extra_turn(&mut self, seat: u8) -> Result<(), Refusal> {
+        use gx_state::event::{Event, EventKind};
+        self.emit(Event::new(EventKind::AddTurn, 1).with_seat(seat))
+            .map(|_| ())
     }
 
     fn mark_battlefield_echo(&mut self) -> Result<(), Refusal> {
