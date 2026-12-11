@@ -58,9 +58,21 @@ use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
+mod pool;
+
+use pool::{GamePool, Saved, Slot};
+
 use super::arm::Arm;
 use super::game::{Dv, N, Played, St, Tables};
 use super::stats;
+
+/// One answered decision handed to [`Trainer::asked`].
+pub struct Asked<'a> {
+    pub dec: &'a Decision,
+    pub codes: &'a [u32],
+    pub at: u64,
+    pub choice: u16,
+}
 
 /// The encoder a training record reads unless `--train-encoder` names one.
 pub const ENCODER: &str = "rows/2";
@@ -136,6 +148,8 @@ pub struct Trainer {
     /// targets (`cands`). Faster searches still record state and value targets
     /// with an empty candidate list (KataGo playout-cap policy gating).
     pol_min_sims: u32,
+    /// Per-game root/leaf sampling reservoirs (active when capped or recording leaves).
+    pool: GamePool,
     /// The turn each seat was seen gone at; 0 while in.
     left: [u32; N],
     cells: Vec<i32>,
@@ -145,6 +159,8 @@ pub struct Trainer {
     x: Box<Scratch>,
     games: u64,
     samples: u64,
+    /// Mid-game leaf positions written (`--train-record-leaves`).
+    leaf_samples: u64,
     /// Searched decisions not written: refused by the encoder or the writer.
     unfit: u64,
     /// Recorded samples whose policy targets were gated (`o.sims < pol_min_sims`).
@@ -186,6 +202,7 @@ impl Trainer {
             seat: 0,
             all_seats: false,
             pol_min_sims: 0,
+            pool: GamePool::new(None, 0),
             left: [0; N],
             cells: vec![0; s.cells()],
             rows: vec![0; s.blocks.len()],
@@ -194,6 +211,7 @@ impl Trainer {
             x: Box::new(Scratch::ZERO),
             games: 0,
             samples: 0,
+            leaf_samples: 0,
             unfit: 0,
             pol_gated: 0,
             lands_first_skipped: 0,
@@ -217,6 +235,20 @@ impl Trainer {
         self
     }
 
+    /// Records `leaves` mid-game leaf positions per recorded seat per game,
+    /// sampled uniformly over the game with a deterministic per-game seed.
+    pub fn with_record_leaves(mut self, leaves: u32) -> Self {
+        self.pool = GamePool::new(self.pool.root_cap(), leaves);
+        self
+    }
+
+    /// Caps root samples at `cap` per recorded seat per game (`None` = uncapped),
+    /// sampled uniformly over the game with a deterministic per-game seed.
+    pub fn with_samples_per_seat(mut self, cap: Option<u32>) -> Self {
+        self.pool = GamePool::new(cap, self.pool.leaf_cap());
+        self
+    }
+
     /// Creates an in-memory buffered worker [`Trainer`] with the same schema,
     /// header and seat settings as `self`, for parallel seed execution.
     pub fn buffered_like(&self) -> Trainer {
@@ -233,6 +265,7 @@ impl Trainer {
             seat: 0,
             all_seats: self.all_seats,
             pol_min_sims: self.pol_min_sims,
+            pool: GamePool::new(self.pool.root_cap(), self.pool.leaf_cap()),
             left: [0; N],
             cells: vec![0; s.cells()],
             rows: vec![0; s.blocks.len()],
@@ -241,6 +274,7 @@ impl Trainer {
             x: Box::new(Scratch::ZERO),
             games: 0,
             samples: 0,
+            leaf_samples: 0,
             unfit: 0,
             pol_gated: 0,
             lands_first_skipped: 0,
@@ -265,17 +299,19 @@ impl Trainer {
         }
         self.games += other.games;
         self.samples += other.samples;
+        self.leaf_samples += other.leaf_samples;
         self.unfit += other.unfit;
         self.pol_gated += other.pol_gated;
         self.lands_first_skipped += other.lands_first_skipped;
         self.bytes += other.bytes;
     }
 
-    /// Starts a game in rotation `rotation`: the listed-first arm's seat.
-    pub fn start(&mut self, rotation: usize) {
+    /// Starts a game of `seed` in `rotation`: the listed-first arm's seat.
+    pub fn start(&mut self, seed: u64, rotation: usize) {
         self.seat = rotation as u8;
         self.left = [0; N];
         *self.dv = Dv::ZERO;
+        self.pool.reset(seed, self.seat);
     }
 
     /// Notes the seats `g` shows gone, at its turn.
@@ -288,52 +324,70 @@ impl Trainer {
         }
     }
 
-    /// After `arm` answered `dec` over `codes` at `g` (nothing applied yet,
-    /// `at` decisions before it): the sample, when the recorded seat searched.
-    pub fn asked(
-        &mut self,
-        t: &Tables,
-        g: &mut St,
-        dec: &Decision,
-        codes: &[u32],
-        at: u64,
-        arm: &mut dyn Arm,
-    ) {
+    /// After `arm` answered `asked` at `g` (nothing applied yet): records a
+    /// searched root decision or samples an unsearched mid-game leaf position.
+    pub fn asked(&mut self, t: &Tables, g: &mut St, asked: Asked<'_>, arm: &mut dyn Arm) {
         self.seen(g);
-        if !self.all_seats && dec.answerer != self.seat {
+        if !self.all_seats && asked.dec.answerer != self.seat {
             return;
         }
-        let Some(o) = arm.take_root() else {
+        let root = arm.take_root();
+        if let Some(o) = root.filter(|o| o.searched) {
+            self.record_root(t, g, &asked, &o);
             return;
-        };
-        if !o.searched {
-            if o.lands_first > 0 {
-                self.lands_first_skipped += 1;
+        }
+        if root.is_some_and(|o| o.lands_first > 0) {
+            self.lands_first_skipped += 1;
+        }
+        if self.pool.leaf_cap() > 0 && g.turn_plan.turn_no >= 1 {
+            self.record_leaf(t, g, &asked);
+        }
+    }
+
+    fn record_root(&mut self, t: &Tables, g: &mut St, asked: &Asked<'_>, o: &Outcome) {
+        if !self.pool.buffered() {
+            match self.stream_root(t, g, asked, o) {
+                Ok(()) => self.samples += 1,
+                Err(()) => self.unfit += 1,
             }
             return;
         }
-        match self.sample(t, g, dec, codes, at, &o) {
-            Ok(()) => self.samples += 1,
+        let seat = usize::from(asked.dec.answerer);
+        let slot = self.pool.pick_root(seat);
+        if slot == Slot::Skip {
+            return;
+        }
+        match self.make_saved(t, g, asked, Some(o)) {
+            Ok(saved) => self.pool.put_root(seat, slot, saved),
             Err(()) => self.unfit += 1,
         }
     }
 
-    /// Encodes and writes one searched decision.
-    fn sample(
+    fn record_leaf(&mut self, t: &Tables, g: &mut St, asked: &Asked<'_>) {
+        let seat = usize::from(asked.dec.answerer);
+        let slot = self.pool.pick_leaf(seat);
+        if slot == Slot::Skip {
+            return;
+        }
+        match self.make_saved(t, g, asked, None) {
+            Ok(saved) => self.pool.put_leaf(seat, slot, saved),
+            Err(()) => self.unfit += 1,
+        }
+    }
+
+    /// Encodes `asked`'s seat view and legal options into reusable buffers,
+    /// returning `(option_count, option_cells)`.
+    fn encode_pos(
         &mut self,
         t: &Tables,
         g: &mut St,
-        dec: &Decision,
-        codes: &[u32],
-        at: u64,
-        o: &Outcome,
-    ) -> Result<(), ()> {
+        asked: &Asked<'_>,
+    ) -> Result<(usize, usize), ()> {
         let program: &dyn Program = &t.book;
         let ok = gx_view::chars::pull(&*g, &mut *self.dv, &program, &mut *self.x).is_ok();
         let chars = ok.then(|| self.dv.view());
-        let turn = g.turn_plan.turn_no;
-        let v = SeatView::new(Board::new(g, chars), dec.answerer);
-        let p = Pending::of(dec, codes)
+        let v = SeatView::new(Board::new(g, chars), asked.dec.answerer);
+        let p = Pending::of(asked.dec, asked.codes)
             .with_names(program.choosable_names())
             .with_name_count(program.name_count());
         let e = seat_encoder(&self.reg, &self.name).map_err(|_| ())?;
@@ -343,18 +397,26 @@ impl Trainer {
             rows: &mut self.rows,
         };
         e.encode(&v, &mut out).map_err(|_| ())?;
-        self.options.resize(s.option_cells(codes.len() + 1), 0);
+        self.options
+            .resize(s.option_cells(asked.codes.len() + 1), 0);
         let k = e
             .encode_options(&v, &p, &mut self.options)
             .map_err(|_| ())?;
-        if k != codes.len() {
+        if k != asked.codes.len() || k > usize::from(self.h.options.max) {
             return Err(());
         }
+        Ok((k, s.option_cells(k)))
+    }
+
+    /// Root candidates, backed-up root values, and whether policy was gated.
+    fn root_targets(&self, o: &Outcome) -> (Vec<Cand>, Vec<i64>, bool) {
         let n = usize::from(o.root_n);
         let visits: i64 = (0..n).map(|i| i64::from(o.root_visits[i])).sum();
         let value: Vec<i64> = o.root_value.iter().map(|v| v / visits.max(1)).collect();
-        let record_pol = o.sims >= self.pol_min_sims;
-        let cands: Vec<Cand> = if record_pol {
+        let gated = o.sims < self.pol_min_sims;
+        let cands = if gated {
+            Vec::new()
+        } else {
             let uniform = (POT / n.max(1) as i64) as u32;
             (0..n)
                 .map(|i| Cand {
@@ -368,27 +430,105 @@ impl Trainer {
                     q: o.root_q[i],
                 })
                 .collect()
-        } else {
-            self.pol_gated += 1;
-            Vec::new()
         };
+        (cands, value, gated)
+    }
+
+    /// Encodes and immediately writes one searched root decision (unbuffered mode).
+    fn stream_root(
+        &mut self,
+        t: &Tables,
+        g: &mut St,
+        asked: &Asked<'_>,
+        o: &Outcome,
+    ) -> Result<(), ()> {
+        let (_, opt_cells) = self.encode_pos(t, g, asked)?;
+        let (cands, value, gated) = self.root_targets(o);
         let d = rec::Decision {
-            at,
-            turn,
-            seat: dec.answerer,
+            at: asked.at,
+            turn: g.turn_plan.turn_no,
+            seat: asked.dec.answerer,
             choice: o.choice,
             rows: &self.rows,
             cells: &self.cells,
-            options: &self.options[..s.option_cells(k)],
+            options: &self.options[..opt_cells],
             cands: &cands,
             value: &value,
         };
-        self.w.sample(&self.h, &d).map_err(|_| ())
+        self.w.sample(&self.h, &d).map_err(|_| ())?;
+        if gated {
+            self.pol_gated += 1;
+        }
+        Ok(())
+    }
+
+    /// Encodes one root (`root = Some`) or leaf (`root = None`) decision into
+    /// a compact buffered sample.
+    fn make_saved(
+        &mut self,
+        t: &Tables,
+        g: &mut St,
+        asked: &Asked<'_>,
+        root: Option<&Outcome>,
+    ) -> Result<Saved, ()> {
+        let (k, opt_cells) = self.encode_pos(t, g, asked)?;
+        let (choice, cands, value, is_leaf, pol_gated) = match root {
+            Some(o) => {
+                let (cands, value, gated) = self.root_targets(o);
+                (o.choice, cands, value, false, gated)
+            }
+            None => (asked.choice, Vec::new(), vec![0; N], true, false),
+        };
+        if usize::from(choice) >= k || cands.iter().any(|c| usize::from(c.option) >= k) {
+            return Err(());
+        }
+        Ok(Saved {
+            at: asked.at,
+            turn: g.turn_plan.turn_no,
+            seat: asked.dec.answerer,
+            choice,
+            rows: self.rows.clone(),
+            cells: pool::pack_cells(&self.h, &self.rows, &self.cells),
+            options: self.options[..opt_cells].to_vec(),
+            cands,
+            value,
+            is_leaf,
+            pol_gated,
+        })
+    }
+
+    /// Writes every buffered sample of the current game in ascending `at` order.
+    fn flush_pool(&mut self) {
+        for s in self.pool.drain_sorted() {
+            pool::unpack_cells(&self.h, &s.rows, &s.cells, &mut self.cells);
+            let d = rec::Decision {
+                at: s.at,
+                turn: s.turn,
+                seat: s.seat,
+                choice: s.choice,
+                rows: &s.rows,
+                cells: &self.cells,
+                options: &s.options,
+                cands: &s.cands,
+                value: &s.value,
+            };
+            match self.w.sample(&self.h, &d) {
+                Ok(()) => {
+                    self.samples += 1;
+                    self.leaf_samples += u64::from(s.is_leaf);
+                    self.pol_gated += u64::from(s.pol_gated);
+                }
+                Err(_) => self.unfit += 1,
+            }
+        }
     }
 
     /// The game's frame: seed `seed`, the result `r`, the store at the end.
     pub fn end(&mut self, seed: u64, r: &Result<Played, String>, g: &St) {
         self.seen(g);
+        if self.pool.buffered() {
+            self.flush_pool();
+        }
         let (end, place2, shares) = match r {
             Ok(p) => {
                 let share = stats::shares(p);
@@ -447,13 +587,19 @@ impl Trainer {
         } else {
             String::new()
         };
+        let leaves = if self.leaf_samples > 0 {
+            format!(", {} leaves", self.leaf_samples)
+        } else {
+            String::new()
+        };
         Ok(format!(
-            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}), \
+            "pair: train-recorded {} games, {} samples ({} searched decisions not written{}{}), \
              {} bytes ({} a sample) with {} -> {}{}",
             self.games,
             self.samples,
             self.unfit,
             gated,
+            leaves,
             self.bytes,
             self.bytes.checked_div(self.samples).unwrap_or(0),
             self.name,

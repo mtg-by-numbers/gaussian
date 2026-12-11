@@ -108,6 +108,10 @@ struct Args {
     /// `--train-pol-min-sims N`: gate root policy targets (`cands`) on searches
     /// with at least `N` simulations (`0` = record policy on all searches).
     train_pol_min_sims: u32,
+    /// `--train-record-leaves N`: mid-game leaf positions recorded per seat per game.
+    train_record_leaves: u32,
+    /// `--train-samples-per-seat K`: cap on root samples per seat per game (`None` = uncapped).
+    train_samples_per_seat: Option<u32>,
     /// `--jobs N`: parallel worker threads across seeds (1 = serial).
     jobs: usize,
     /// `--rotations N`: rotations per seed (`1..=4`, default `4`).
@@ -176,7 +180,9 @@ impl Args {
             sinks.train = Some(
                 train::Trainer::create(&path, &self.encoder, &self.commit, &label, digest)?
                     .with_all_seats(self.train_all_seats)
-                    .with_pol_min_sims(self.train_pol_min_sims),
+                    .with_pol_min_sims(self.train_pol_min_sims)
+                    .with_record_leaves(self.train_record_leaves)
+                    .with_samples_per_seat(self.train_samples_per_seat),
             );
         }
         Ok(sinks)

@@ -178,3 +178,128 @@ fn a_training_record_samples_every_searched_decision() {
         Err(Refused::Encoder { .. })
     ));
 }
+
+fn pair_dir(name: &str) -> std::path::PathBuf {
+    let base = std::env::var_os("TEST_TMPDIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
+    base.join("target")
+        .join("pair-tests")
+        .join(format!("{name}-{}", std::process::id()))
+}
+
+fn run_pair(args: &[&str]) -> Result<(), String> {
+    let argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+    gx_run::pair::run(&argv, &Policies::builtin())
+}
+
+fn seat_counts(g: &tr::Game) -> ([usize; 4], [usize; 4]) {
+    let (mut roots, mut leaves) = ([0usize; 4], [0usize; 4]);
+    for s in &g.samples {
+        if s.cands.is_empty() {
+            leaves[usize::from(s.seat)] += 1;
+        } else {
+            roots[usize::from(s.seat)] += 1;
+        }
+    }
+    (roots, leaves)
+}
+
+#[test]
+fn train_record_leaves_and_per_seat_cap_are_exact_and_jobs_identical() {
+    let dir = pair_dir("leaves-cap");
+    let dir_s = dir.to_string_lossy().into_owned();
+    let (out1, out2) = (
+        dir.join("j1.json").to_string_lossy().into_owned(),
+        dir.join("j2.json").to_string_lossy().into_owned(),
+    );
+    let base = [
+        "--candidate", SEARCH, "--field", SEARCH, "--seeds", "1..2", "--rotations", "1",
+        "--cap", "400", "--commit", COMMIT, "--train-record", &dir_s, "--train-all-seats",
+        "--train-samples-per-seat", "3", "--train-record-leaves", "5",
+    ];
+    for (jobs, out) in [("1", &out1), ("2", &out2)] {
+        let mut a = base.to_vec();
+        a.extend(["--jobs", jobs, "--out", out]);
+        run_pair(&a).expect("pair with leaf recording and per-seat cap");
+    }
+    let b1 = std::fs::read(dir.join("j1.gxtrain")).expect("j1.gxtrain");
+    let b2 = std::fs::read(dir.join("j2.gxtrain")).expect("j2.gxtrain");
+    assert_eq!(b1, b2, "--jobs 1 and --jobs 2 must be byte-identical");
+
+    let r = tr::read(&b1).expect("gxtrain/1 parses");
+    assert_eq!((r.games.len(), r.torn), (2, 0));
+    for g in &r.games {
+        let mut last_at = 0u64;
+        let mut seen = std::collections::BTreeSet::new();
+        for (idx, s) in g.samples.iter().enumerate() {
+            assert!(idx == 0 || s.at >= last_at, "samples non-decreasing in at");
+            last_at = s.at;
+            assert!(seen.insert((s.at, s.seat)), "duplicate (at, seat)");
+            assert!(usize::from(s.choice) < usize::from(s.n) && s.n >= 1);
+            if s.cands.is_empty() {
+                assert!(s.turn >= 1 && s.value == vec![0; 4]);
+            }
+        }
+        assert_eq!(seat_counts(g), ([3; 4], [5; 4]));
+        let share_sum: u64 = g.result.shares.iter().sum();
+        assert!((65_533..=65_536).contains(&share_sum), "{:?}", g.result.shares);
+    }
+    tr::inspect(&b1).expect("inspects");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn train_record_leaves_flags_and_edge_modes() {
+    let base = [
+        "--candidate", SEARCH, "--field", SEARCH, "--seeds", "1..1", "--commit", COMMIT,
+    ];
+    for extra in [&["--train-record-leaves", "4"][..], &["--train-samples-per-seat", "4"]] {
+        let mut a = base.to_vec();
+        a.extend_from_slice(extra);
+        assert!(run_pair(&a).is_err(), "{extra:?} requires --train-record");
+    }
+    let dir = pair_dir("leaves-edge");
+    let dir_s = dir.to_string_lossy().into_owned();
+    for extra in [&["--train-record-leaves", "abc"][..], &["--train-samples-per-seat", "abc"]] {
+        let mut a = base.to_vec();
+        a.extend(["--train-record", &dir_s]);
+        a.extend_from_slice(extra);
+        assert!(run_pair(&a).is_err(), "{extra:?} rejects non-integer");
+    }
+    type Case<'a> = (&'a str, &'a [&'a str], ([usize; 4], [usize; 4]));
+    let cases: &[Case<'_>] = &[
+        (
+            "leaf-only",
+            &["--train-all-seats", "--train-samples-per-seat", "0", "--train-record-leaves", "4"],
+            ([0; 4], [4; 4]),
+        ),
+        (
+            "single",
+            &["--train-samples-per-seat", "2", "--train-record-leaves", "3"],
+            ([2, 0, 0, 0], [3, 0, 0, 0]),
+        ),
+    ];
+    for (stem, extra, want) in cases {
+        let out = dir.join(format!("{stem}.json")).to_string_lossy().into_owned();
+        let mut a = base.to_vec();
+        a.extend(["--rotations", "1", "--cap", "400", "--train-record", &dir_s, "--out", &out]);
+        a.extend_from_slice(extra);
+        run_pair(&a).expect(stem);
+        let r = tr::read(&std::fs::read(dir.join(format!("{stem}.gxtrain"))).expect("file")).expect("read");
+        assert_eq!((r.games.len(), seat_counts(&r.games[0])), (1, *want));
+    }
+    // Uncapped roots + leaves: keeps all root samples plus exact leaf count per seat.
+    let out = dir.join("uncapped.json").to_string_lossy().into_owned();
+    let mut a = base.to_vec();
+    a.extend([
+        "--rotations", "1", "--cap", "400", "--train-record", &dir_s,
+        "--train-all-seats", "--train-record-leaves", "4", "--out", &out,
+    ]);
+    run_pair(&a).expect("uncapped");
+    let r = tr::read(&std::fs::read(dir.join("uncapped.gxtrain")).expect("file")).expect("read");
+    let (roots, leaves) = seat_counts(&r.games[0]);
+    assert!(roots.iter().all(|&c| c > 0), "uncapped roots: {roots:?}");
+    assert_eq!(leaves, [4; 4]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
