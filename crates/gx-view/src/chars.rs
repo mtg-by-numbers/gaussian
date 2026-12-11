@@ -118,7 +118,7 @@ mod members;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use members::words_visited;
-use members::{Fixed, FixedSets, counter_pt_pass, seed_walk};
+use members::{counter_pt_pass, seed_walk};
 mod patch;
 mod protect;
 pub use protect::{face_entry, protected_from};
@@ -244,8 +244,9 @@ struct Walk<'w, 'f> {
     words: usize,
     /// Full `S/32` stride of fixed sets in `sets` and locked sets in `f.locked`.
     stride: usize,
-    /// Fixed member sets of started dynamic-scope multi-part effects (CR 613.6).
-    fixed: FixedSets,
+    /// Effect ids holding a fixed member set, by set index - 1.
+    fixed: [u16; 63],
+    nfixed: usize,
     /// Whether any static's scope carries a program filter, read once per
     /// walk (06 "Static scopes").
     pfs: bool,
@@ -271,23 +272,16 @@ struct Walk<'w, 'f> {
 }
 
 impl Walk<'_, '_> {
-    pub(super) fn fixed_set(&self, effect: u16) -> Option<Fixed> {
-        self.fixed.get(effect)
+    fn fixed_set(&self, effect: u16) -> Option<usize> {
+        self.fixed
+            .get(..self.nfixed)?
+            .iter()
+            .position(|&x| x == effect)
+            .map(|i| i + 1)
     }
 
-    pub(super) fn fixed_has(&self, fixed: Fixed, o: usize) -> bool {
-        match fixed {
-            Fixed::Empty => false,
-            Fixed::One(s) => usize::from(s) == o,
-            Fixed::Set(k) => self
-                .sets
-                .get(k * self.stride..k * self.stride + self.words)
-                .is_some_and(|set| derive::has(set, o)),
-        }
-    }
-
-    /// Applies `e` to its members in R. More than 63 started multi-member
-    /// dynamic multi-part effects is a capacity stall (06 "Cost and allocation", F7).
+    /// Applies `e` to its members in R. More than 63 started multi-part
+    /// effects is a capacity stall (06 "Cost and allocation", F7).
     fn apply_entry(&mut self, e: &CeEntry, mem_buf: &mut [u32]) -> Result<(), DeriveError> {
         let Some(mut p) = ce::part_of(self.prog, e.routine, e.part) else {
             return Ok(());
@@ -308,13 +302,25 @@ impl Walk<'_, '_> {
         let record_new = !started
             && e.flags & flag::MULTI != 0
             && e.scope == gx_state::event::emit::ce_scope::NONE;
+        if record_new && self.nfixed >= self.fixed.len() {
+            return Err(DeriveError::Capacity(ID));
+        }
         let w = self.words;
         let mem = mem_buf.get_mut(..w).ok_or(DeriveError::Mismatch)?;
         mem.fill(0);
         self.members(e, &p, fixed, mem);
         if record_new {
-            self.fixed
-                .record(e.effect, mem, self.sets, self.stride, w)?;
+            let k = self.nfixed + 1;
+            let stride = self.stride;
+            let dst = self
+                .sets
+                .get_mut(k * stride..k * stride + w)
+                .ok_or(DeriveError::Mismatch)?;
+            dst.copy_from_slice(mem);
+            if let Some(slot) = self.fixed.get_mut(self.nfixed) {
+                *slot = e.effect;
+            }
+            self.nfixed += 1;
         }
         // One branch per entry, not per member: the trace reports a layer-6
         // entry once, with the member set the walk fixed for it (613.6).
@@ -605,7 +611,8 @@ fn walk_layers<'a>(
         sets: &mut *r.work.sets,
         words: r_words,
         stride,
-        fixed: FixedSets::new(),
+        fixed: [0; 63],
+        nfixed: 0,
         pfs: r.prog.has_part_filters(),
         declined: [0; 16],
         ndeclined: 0,

@@ -43,11 +43,15 @@ fn barrable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     for slot in bits(&sources) {
         let si = usize::from(slot);
-        let Some(s) = cx.g.regions().slots.get(si).copied() else {
-            continue;
-        };
         let v = cx.d.view();
-        let mut want = act_sets::to_decode_full(&v, &s, prog, si, true, false);
+        let m = act_sets::masks(&v, si);
+        let mut want = if !act_sets::is_overflow(m) {
+            u64::from(m[1])
+        } else {
+            cx.g.regions().slots.get(si).map_or(0, |s| {
+                act_sets::to_decode_overflow(&v, s, prog, si, true, false)
+            })
+        };
         let mut halves = [false; 2];
         while want != 0 && !(halves[0] && halves[1]) {
             let i = want.trailing_zeros() as u8;

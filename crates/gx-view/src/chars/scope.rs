@@ -16,7 +16,6 @@ mod count;
 mod host;
 
 use super::dep::trial;
-use super::members::Fixed;
 use super::{ChEntry, ID, Walk, ch_flag, effect_controller, field, sig, sig_of};
 use crate::ce::part::{Part, Rel, zone_bit};
 use crate::ce::{self, NO_RECORD};
@@ -257,7 +256,7 @@ impl Walk<'_, '_> {
 
     /// `e`'s members in R, decided for every slot before any slot changes
     /// (613.6, F3): its fixed set once started, else its scope now.
-    pub(super) fn members(&self, e: &CeEntry, p: &Part, fixed: Option<Fixed>, out: &mut [u32]) {
+    pub(super) fn members(&self, e: &CeEntry, p: &Part, fixed: Option<usize>, out: &mut [u32]) {
         let w = self.words;
         let stride = self.stride;
         let you = effect_controller(self.f, self.walk, e);
@@ -269,14 +268,7 @@ impl Walk<'_, '_> {
         // A fixed set (613.6) or a locked set (611.2c): its members in R, a
         // word at a time.
         let set = match fixed {
-            Some(Fixed::Empty) => return,
-            Some(Fixed::One(o)) => {
-                if derive::has(r, usize::from(o)) {
-                    derive::put(out, usize::from(o), true);
-                }
-                return;
-            }
-            Some(Fixed::Set(k)) => self.sets.get(k * stride..k * stride + w),
+            Some(k) => self.sets.get(k * stride..k * stride + w),
             None => ce_scope::set(e.scope)
                 .map(|k| self.f.locked.get(k * stride..k * stride + w).unwrap_or(&[])),
         };
@@ -305,7 +297,7 @@ impl Walk<'_, '_> {
         &self,
         e: &CeEntry,
         p: &Part,
-        fixed: Option<Fixed>,
+        fixed: Option<usize>,
         win: (usize, usize),
         out: &mut [u32],
     ) {
@@ -317,15 +309,7 @@ impl Walk<'_, '_> {
             .flatten();
         let r = self.sets.get(..w).unwrap_or(&[]);
         let set = match fixed {
-            Some(Fixed::Empty) => return,
-            Some(Fixed::One(o)) => {
-                let o = usize::from(o);
-                if o >= win.0 && o < win.1 && derive::has(r, o) {
-                    derive::put(out, o, true);
-                }
-                return;
-            }
-            Some(Fixed::Set(k)) => self.sets.get(k * stride..k * stride + w),
+            Some(k) => self.sets.get(k * stride..k * stride + w),
             None => ce_scope::set(e.scope)
                 .map(|k| self.f.locked.get(k * stride..k * stride + w).unwrap_or(&[])),
         };

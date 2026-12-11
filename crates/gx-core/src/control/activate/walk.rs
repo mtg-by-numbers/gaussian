@@ -62,15 +62,22 @@ fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mut words: u64,
     mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u64) -> Result<bool, StepError>,
 ) -> Result<(), StepError> {
-    let mut want = [0u64; 32];
+    let mut want = [0u8; 32];
     while words != 0 {
         let k = words.trailing_zeros() as usize;
         words &= words - 1;
-        let mut live = live_word(cx, (seat, mana), k, masked.then_some(&mut want));
+        let (mut live, overflow) = live_word(cx, (seat, mana), k, masked.then_some(&mut want));
+        if overflow != 0 {
+            if !walk_word_overflow(cx, mana, k, live, overflow, &want, &mut f)? {
+                return Ok(());
+            }
+            continue;
+        }
         while live != 0 {
             let b = live.trailing_zeros() as usize;
             live &= live - 1;
-            if !f(cx, (32 * k + b) as u16, want.get(b).copied().unwrap_or(0))? {
+            let w = u64::from(want.get(b).copied().unwrap_or(0));
+            if !f(cx, (32 * k + b) as u16, w)? {
                 return Ok(());
             }
         }
@@ -79,34 +86,96 @@ fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Word `k` of [`each`]'s set with the slots off the battlefield or phased
-/// out removed; with `want`, less those with no mask (`want[b]`, [`walk`]).
+/// out removed; with `want`, less those with no mask (`want[b]`, [`walk`]),
+/// and a second bitmask of slots that overflowed inline 8-ability storage.
 fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, mana): (u8, bool),
     k: usize,
-    mut want: Option<&mut [u64; 32]>,
-) -> u32 {
+    mut want: Option<&mut [u8; 32]>,
+) -> (u32, u32) {
     let v = cx.d.view();
-    let prog = cx.env.derive.prog;
     let mut m = act_sets::walked(&v, usize::from(seat), mana).word(k);
     let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
     let mut live = 0u32;
+    let mut overflow = 0u32;
     while m != 0 {
         let b = m.trailing_zeros() as usize;
         m &= m - 1;
         let si = 32 * k + b;
-        let slot = r.slots.get(si).filter(|s| s.zone == bf);
-        let st = slot.map_or(status::PHASED_OUT, |s| s.status);
+        let st = r
+            .slots
+            .get(si)
+            .filter(|s| s.zone == bf)
+            .map_or(status::PHASED_OUT, |s| s.status);
         let mut on = st & status::PHASED_OUT == 0;
-        if let (true, Some(s), Some(c)) = (on, slot, want.as_deref_mut().and_then(|w| w.get_mut(b)))
-        {
-            *c = act_sets::to_decode_full(&v, s, prog, si, mana, st & status::TAPPED != 0);
-            on = *c != 0;
+        if let (true, Some(c)) = (on, want.as_deref_mut().and_then(|w| w.get_mut(b))) {
+            let m3 = act_sets::masks(&v, si);
+            if act_sets::is_overflow(m3) {
+                overflow |= 1u32 << b;
+            } else {
+                let [nonmana, mana_m, tap] = m3;
+                *c = (if mana { mana_m } else { nonmana })
+                    & if st & status::TAPPED != 0 { !tap } else { 0xFF };
+                on = *c != 0;
+            }
         }
         live |= u32::from(on) << b;
     }
-    live
+    (live, overflow)
+}
+
+#[cold]
+#[inline(never)]
+fn walk_word_overflow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mana: bool,
+    k: usize,
+    mut live: u32,
+    overflow: u32,
+    small: &[u8; 32],
+    f: &mut impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u64) -> Result<bool, StepError>,
+) -> Result<bool, StepError> {
+    let mut wide = [0u64; 32];
+    {
+        let v = cx.d.view();
+        let prog = cx.env.derive.prog;
+        let slots = cx.g.regions().slots;
+        let mut bits = live;
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            let w = if overflow & (1u32 << b) != 0 {
+                let si = 32 * k + b;
+                slots.get(si).map_or(0, |s| {
+                    act_sets::to_decode_overflow(
+                        &v,
+                        s,
+                        prog,
+                        si,
+                        mana,
+                        s.status & status::TAPPED != 0,
+                    )
+                })
+            } else {
+                u64::from(small.get(b).copied().unwrap_or(0))
+            };
+            if w == 0 {
+                live &= !(1u32 << b);
+            } else if let Some(dst) = wide.get_mut(b) {
+                *dst = w;
+            }
+        }
+    }
+    while live != 0 {
+        let b = live.trailing_zeros() as usize;
+        live &= live - 1;
+        if !f(cx, (32 * k + b) as u16, wide.get(b).copied().unwrap_or(0))? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// [`each`]'s slots as a bitset (the eight-seat layout has the most slots,

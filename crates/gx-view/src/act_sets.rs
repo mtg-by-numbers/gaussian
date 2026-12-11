@@ -99,6 +99,11 @@ pub fn classify(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> O
     try_classify(f, v, prog, si).ok().flatten()
 }
 
+#[inline]
+fn granted_ignored() -> bool {
+    gx_state::mutant::on("granted-ability-ignored")
+}
+
 /// [`classify`], with its capacity stall: an object whose printed and
 /// granted activated abilities pass [`MAX_ABILITIES`] is a declared stall
 /// (06 "Cost and allocation"), never a dropped ability.
@@ -143,44 +148,32 @@ pub fn try_classify(
     if e.flags & ch_flag::LOST_ALL != 0 {
         m = [0; 3];
     }
-    let mut nonmana_any = m[0] != 0;
-    let mut mana_any = m[1] != 0;
-    let mut overflow = false;
-    if granted && !gx_state::mutant::on("granted-ability-ignored") {
-        fold_granted(
-            prog,
-            v,
-            si,
-            own,
-            &mut m,
-            (&mut nonmana_any, &mut mana_any, &mut overflow),
-        )?;
+    if granted && !granted_ignored() {
+        return classify_granted(prog, v, f.n, si, own, m, e.controller());
     }
-    if overflow {
-        m = [
-            OVERFLOW,
-            OVERFLOW,
-            u8::from(nonmana_any) | (u8::from(mana_any) << 1),
-        ];
-    }
+    let [nonmana, mana, _] = m;
     let seat = usize::from(e.controller());
-    Ok(((nonmana_any || mana_any) && seat < f.n).then_some(Class {
+    Ok((nonmana | mana != 0 && seat < f.n).then_some(Class {
         seat,
-        nonmana_any,
-        mana_any,
+        nonmana_any: nonmana != 0,
+        mana_any: mana != 0,
         masks: m,
     }))
 }
 
 /// Folds granted abilities (`own + j`) into `m` or marks overflow past 8.
-fn fold_granted(
+fn classify_granted(
     prog: &dyn Program,
     v: &View<'_>,
+    n_seats: usize,
     si: usize,
     own: u8,
-    m: &mut [u8; 3],
-    (nonmana_any, mana_any, overflow): (&mut bool, &mut bool, &mut bool),
-) -> Result<(), crate::derive::DeriveError> {
+    mut m: [u8; 3],
+    controller: u8,
+) -> Result<Option<Class>, crate::derive::DeriveError> {
+    let mut nonmana_any = m[0] != 0;
+    let mut mana_any = m[1] != 0;
+    let mut overflow = false;
     for (j, ab) in granted_abilities(prog, v, si).enumerate() {
         let i = usize::from(own) + j;
         if i >= usize::from(MAX_SLOT_ABILITIES) {
@@ -189,17 +182,32 @@ fn fold_granted(
             ));
         }
         if ab.mana {
-            *mana_any = true;
+            mana_any = true;
         } else {
-            *nonmana_any = true;
+            nonmana_any = true;
         }
-        if i < usize::from(MAX_ABILITIES) && !*overflow {
-            put_bits(m, i as u8, &ab);
+        if i < usize::from(MAX_ABILITIES) && !overflow {
+            put_bits(&mut m, i as u8, &ab);
         } else {
-            *overflow = true;
+            overflow = true;
         }
     }
-    Ok(())
+    if overflow {
+        m = [
+            OVERFLOW,
+            OVERFLOW,
+            u8::from(nonmana_any) | (u8::from(mana_any) << 1),
+        ];
+    }
+    let seat = usize::from(controller);
+    Ok(
+        ((nonmana_any || mana_any) && seat < n_seats).then_some(Class {
+            seat,
+            nonmana_any,
+            mana_any,
+            masks: m,
+        }),
+    )
 }
 
 /// Sets ability `i`'s bits in masks `m` (`[non-mana, mana, {T}]`).
@@ -513,9 +521,11 @@ pub fn to_decode_full(
     to_decode_overflow(v, slot, prog, si, mana, tapped)
 }
 
+/// Cold `u64` mask decode for a slot whose inline 3-byte masks overflowed
+/// ([`is_overflow`]).
 #[cold]
 #[inline(never)]
-fn to_decode_overflow(
+pub fn to_decode_overflow(
     v: &View<'_>,
     slot: &gx_state::store::d01_store_identity_zones::Slot,
     prog: &dyn Program,
@@ -538,7 +548,7 @@ fn to_decode_overflow(
             }
         }
     }
-    if !gx_state::mutant::on("granted-ability-ignored") {
+    if !granted_ignored() {
         for (j, ab) in granted_abilities(prog, v, si).enumerate() {
             let i = usize::from(own) + j;
             if i >= usize::from(MAX_SLOT_ABILITIES) {
