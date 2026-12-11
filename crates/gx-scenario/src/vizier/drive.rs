@@ -2,15 +2,17 @@
 //! and the passes that carry it to the profile's resting point
 //! ([docs/compliance.md](../../../../docs/compliance.md#driving)).
 //!
-//! - A cast or an activation without `hold` resolves: priority passes until
-//!   the stack is empty (or a non-priority decision stops it).
+//! - A cast or an activation without `hold` resolves back to its pre-action
+//!   stack depth (or until a non-priority decision stops it), so mana
+//!   abilities and non-`hold` activations preserve previously `hold`-pinned
+//!   stack items; a case ending on a non-`hold` cast still drains the stack.
 //! - An attack first passes priority on to the actor's declare-attackers
 //!   decision; without `hold` the combat runs past end-of-combat into the
 //!   postcombat main phase, with no blockers declared.
 //! - A block passes priority on to declare-blockers and leaves combat open
 //!   for follow-up actions; playing a land in combat, or ending the case on
-//!   a non-`hold` settling action after blockers, finishes combat into the
-//!   postcombat main phase.
+//!   a non-`hold` settling action from declare-attackers through
+//!   end-of-combat, finishes combat into the postcombat main phase.
 //! - A decision other than priority stops the passing and is left to the
 //!   case's next action.
 
@@ -362,7 +364,7 @@ impl Driver<'_> {
         }
         let before_stack = creating.is_some().then(|| self.stack_slots()).transpose()?;
         let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
-        let prep = self.begin_pay(at, *by, res_to)?;
+        let prep = self.begin_pay(at, *by)?;
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
         let mut args = vec![
@@ -384,7 +386,7 @@ impl Driver<'_> {
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }
-        self.finish_or_resolve(prep, *hold)?;
+        self.finish_or_resolve(prep, res_to)?;
         if let (Some(alias), Some(before)) = (creating, before_stack) {
             let new_stack = self.new_stack_slot(&before)?;
             let new_token = self.eng.unbound_tokens().into_iter().next();
@@ -448,11 +450,11 @@ impl Driver<'_> {
                 let h = self.handle(x)?;
                 self.apply(by, Verb::Attack, vec![h, at_arg.clone()])?;
             }
-            let prep = self.begin_pay(idx, by, None)?;
+            let prep = self.begin_pay(idx, by)?;
             self.done(by, "attackers", Verb::Attack)?;
             manual = prep.is_some();
             if prep.is_some() {
-                self.finish_or_resolve(prep, true)?;
+                self.finish_or_resolve(prep, None)?;
             } else if self.read()?.decision == Some((by as u8, "attackers")) {
                 self.auto_declined = true;
             }
@@ -481,11 +483,11 @@ impl Driver<'_> {
                     self.blockers.push(b.clone());
                 }
             }
-            let prep = self.begin_pay(idx, by, None)?;
+            let prep = self.begin_pay(idx, by)?;
             self.done(by, "blockers", Verb::Block)?;
             self.blockers_declared = true;
             if prep.is_some() {
-                self.finish_or_resolve(prep, true)?;
+                self.finish_or_resolve(prep, None)?;
             } else if self.read()?.decision == Some((by as u8, "blockers")) {
                 self.auto_declined = true;
             }
@@ -497,8 +499,10 @@ impl Driver<'_> {
         Ok(())
     }
 
-    /// Finishes an open post-block combat at the end of a case whose last
-    /// non-directive action was a settling action without `hold`.
+    /// Finishes an open combat (from declare-attackers through end-of-combat)
+    /// and drains remaining stack items on a final non-`hold` cast at the end
+    /// of a case whose last non-directive action was a settling action without
+    /// `hold`.
     pub(super) fn settle_end(&mut self) -> Result<(), Refusal> {
         let last = self
             .case
@@ -519,8 +523,11 @@ impl Driver<'_> {
         if !settling {
             return Ok(());
         }
+        if matches!(last, Some(Act::Cast { hold: false, .. })) {
+            self.resolve(0)?;
+        }
         let at = step_index(self.read()?.step);
-        if (step_index("blockers")..=step_index("end-combat")).contains(&at) {
+        if (step_index("attackers")..=step_index("end-combat")).contains(&at) {
             self.finish_combat()?;
         }
         Ok(())

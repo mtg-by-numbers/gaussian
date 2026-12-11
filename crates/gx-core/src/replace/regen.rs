@@ -8,7 +8,7 @@
 
 use super::{Event, K, ReplEntry, ReplError, Rows, owner_of, result, routine, slot_of};
 use gx_state::event::EmitStore;
-use gx_state::event::emit::{NO_REGEN, combat_role};
+use gx_state::event::emit::{NO_COLLECT, NO_REGEN, combat_role};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Source, View};
@@ -171,7 +171,14 @@ pub(super) fn apply_umbra<G: EmitStore + Source + ?Sized>(
         && let Some(owner) = owner_of(g, aura)
     {
         let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-        let destroy_aura = Event::zone_move(batch, aura, to, Cause::Destroy);
+        // CR 702.89a, 608.2c: destroying the Aura is the replacement's own
+        // move, not an original member of a collecting `MOVE_SET` batch.
+        let flags = if gx_state::mutant::on("umbra-aura-counted-in-batch") {
+            0
+        } else {
+            NO_COLLECT
+        };
+        let destroy_aura = Event::zone_move(batch, aura, to, Cause::Destroy).with_flags(flags);
         rows.insert_child(at, destroy_aura)?;
     }
     Ok(result::INSTEAD)

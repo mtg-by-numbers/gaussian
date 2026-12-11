@@ -577,6 +577,126 @@ fn flex_split_takes_each_symbols_first_payable_way() {
     assert_eq!(flex_split(&one, &[Flex::hybrid(G, U)], &islands[..1], 20), None);
 }
 
+/// A multi-mana source is not spent last (`canon.rs` grain rule 2): a {1} cost with a two-mana rock at the lower
+/// ref and a land takes the rock alone, as gaussian's planner does, and the surplus stays in the pool.
+#[test]
+fn payment_does_not_spend_multi_mana_sources_last() {
+    let c = |source| PaySource { source, produces: COLORLESS, opt: true, creature: false };
+    // The rock's two units (the second past every permanent's ref, as the glue gives it) and a land.
+    let sources = [c(0x10), c(0xE001), c(0x11)];
+    let owed = Owed { generic: 1, ..Owed::default() };
+    assert_eq!(plan_payment(&owed, &sources), Some(vec![(0, None)]));
+}
+
+/// A cost with two hybrid symbols is split once: step by step, the sources tapped are the ones the whole-cost
+/// split pays with (CR 107.4e), and the engine's remaining cost after each tap gives the same ones.
+#[test]
+fn hybrid_cost_is_split_once() {
+    let none = Owed::default();
+    let (b, r) = (2, R);
+    let lands = [src(16, &[b]), src(17, &[r]), src(18, &[b])];
+    let pips = [Flex::hybrid(b, r); 2];
+    let (owed, life) = flex_split(&none, &pips, &lands, 20).unwrap();
+    assert_eq!((owed.colored, life), ([0, 0, 2, 0, 0], 0));
+    assert_eq!(plan_payment(&owed, &lands), Some(vec![(0, Some(b)), (2, Some(b))]));
+    // After the first tap the engine's remaining cost is one hybrid and the lands left are 17 and 18.
+    let (rest, _) = flex_split(&none, &pips[..1], &lands[1..], 20).unwrap();
+    assert_eq!(plan_payment(&rest, &lands[1..]), Some(vec![(1, Some(b))]));
+}
+
+/// Every source pays as though its mana were of another kind where a static ability says so (CR 609.4b).
+#[test]
+fn spend_as_any_type_widens_every_source() {
+    let forests = [src(10, &[G]), src(11, &[G])];
+    // {B}{G}: no black source.
+    let owed = Owed { colored: [0, 0, 1, 0, 1], ..Owed::default() };
+    assert_eq!(plan_payment(&owed, &forests), None);
+    let mut any = forests;
+    widen(&mut any, Some(true));
+    assert_eq!(plan_payment(&owed, &any), Some(vec![(0, Some(2)), (1, Some(G))]).map(|mut v| {
+        // The lowest ref pays the first symbol it can: black.
+        v.sort();
+        v
+    }));
+    // Any type pays `{C}` too; any colour does not.
+    let c = Owed { colorless: 1, ..Owed::default() };
+    assert_eq!(plan_payment(&c, &forests), None);
+    let mut col = forests;
+    widen(&mut col, Some(false));
+    assert_eq!(plan_payment(&c, &col), None);
+    assert!(plan_payment(&owed, &col).is_some());
+    let mut ty = forests;
+    widen(&mut ty, Some(true));
+    assert!(plan_payment(&c, &ty).is_some());
+    // No static ability: nothing changes; a source that makes nothing stays so.
+    let mut same = forests;
+    widen(&mut same, None);
+    assert_eq!(same, forests);
+    let mut nothing = [PaySource { produces: 0, ..src(12, &[]) }];
+    widen(&mut nothing, Some(true));
+    assert_eq!(nothing[0].produces, 0);
+}
+
+/// The ways the flex symbols take, for the answer to partner B's question which Phyrexian symbols to pay with life.
+#[test]
+fn flex_split_ways_names_the_symbols_paid_with_life() {
+    let none = Owed::default();
+    let swamps = [src(10, &[2]), src(11, &[2])];
+    // {B/P}{B/P}{B/P} with two Swamps: the first two take black, the third life.
+    let (o, life, ways) = flex_split_ways(&none, &[Flex::Phyrexian(2); 3], &swamps, 20).unwrap();
+    assert_eq!((o.colored, life, ways), ([0, 0, 2, 0, 0], 2, vec![0, 0, 1]));
+    // No black source: every symbol takes life; too little life pays nothing.
+    let (_, life, ways) = flex_split_ways(&none, &[Flex::Phyrexian(2); 2], &[src(10, &[G])], 20).unwrap();
+    assert_eq!((life, ways), (4, vec![1, 1]));
+    assert_eq!(flex_split_ways(&none, &[Flex::Phyrexian(2); 2], &[src(10, &[G])], 3), None);
+}
+
+/// A counted yield names what it counts and whose permanents (CR 106.1): "you control" or "on the battlefield".
+#[test]
+fn counted_yield_nouns() {
+    assert_eq!(counted_noun("creature you control."), Some(("creature", true)));
+    assert_eq!(counted_noun("Elf on the battlefield."), Some(("Elf", false)));
+    assert_eq!(counted_noun("Elf you control and its friends"), Some(("Elf", true)));
+    assert_eq!(counted_noun("creature with flying you control"), None);
+    assert_eq!(counted_noun("card in your hand"), None);
+}
+
+/// A spell whose text ties `X` to a target's mana value takes the mana values of its candidate targets (CR 601.2b-c).
+#[test]
+fn x_fixed_by_the_target() {
+    let text = "Counter target spell with mana value X.";
+    assert_eq!(fixed_x_values(text, &[4, 4, 1]), Some(vec![4, 1]));
+    assert_eq!(fixed_x_values(text, &[]), None);
+    // X names a mana value of each permanent, not of a target: no fixing.
+    assert_eq!(fixed_x_values("{X}: Destroy each permanent with mana value X.", &[3]), None);
+    assert_eq!(fixed_x_values("Exile target permanent with mana value X or less.", &[3]), None);
+    assert_eq!(fixed_x_values("Draw X cards.", &[4]), None);
+    // Two Islands pay {X}{U} for X = 1 and not for X = 4.
+    let islands = [src(10, &[U]), src(11, &[U])];
+    assert!(plan_payment(&Owed { colored: [0, 1, 0, 0, 0], generic: 1, ..Owed::default() }, &islands).is_some());
+    assert!(plan_payment(&Owed { colored: [0, 1, 0, 0, 0], generic: 4, ..Owed::default() }, &islands).is_none());
+}
+
+/// A filter ("{1}, {T}: Add one mana of any color") is one unit of any colour paid for by another source: it adds
+/// the mana it spends to what is owed (CR 605.1a).
+#[test]
+fn filter_source_adds_its_cost_to_what_is_owed() {
+    let (b, g) = (2, G);
+    let islands = [src(10, &[U]), src(11, &[U])];
+    let filter = src(12, &[W, U, b, R, g]);
+    // {1}{G} with two Islands cannot be paid without the filter, and with it as {1}{G} plus the filter's {1}.
+    let cost = Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() };
+    assert!(plan_payment(&cost, &islands).is_none());
+    let mut with = islands.to_vec();
+    with.push(filter);
+    let paid = Owed { generic: cost.generic + 1, ..cost };
+    assert_eq!(plan_payment(&paid, &with).map(|p| p.len()), Some(3));
+    // One Island and the filter pay {G} (the Island pays the filter's {1}) but not {1}{G}.
+    let one = [islands[0], filter];
+    assert!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() }, &one).is_some());
+    assert!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 2, ..Owed::default() }, &one).is_none());
+}
+
 /// A kicked cast is its own option: the plain cast's code with `FLAG_KICKED` (`canon.rs`, flags bit 4).
 #[test]
 fn kicked_cast_record_carries_the_kicked_flag() {

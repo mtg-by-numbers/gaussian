@@ -75,6 +75,12 @@ group! {
     NinjutsuAllowsBlocked,
     /// Ninjutsu's cost skips binding the returned attacker's defender (CR 702.49c).
     NinjutsuDropsDefender,
+    /// Umbra armor's replacement-destroyed Aura is collected into a `MOVE_SET`
+    /// destroy batch as if it were an original member (CR 702.89a, 608.2c).
+    UmbraAuraCountedInBatch,
+    /// `MOVE_SET` with `Cause::Destroy` drops destroyed members redirected to
+    /// exile by a graveyard replacement (CR 701.8a, 614.1a).
+    DestroyBatchDropsRedirected,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -102,6 +108,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NinjutsuBeforeBlockers, "ninjutsu-before-blockers"),
     (M::NinjutsuAllowsBlocked, "ninjutsu-allows-blocked"),
     (M::NinjutsuDropsDefender, "ninjutsu-drops-defender"),
+    (M::UmbraAuraCountedInBatch, "umbra-aura-counted-in-batch"),
+    (M::DestroyBatchDropsRedirected, "destroy-batch-drops-redirected"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -241,6 +249,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.89", "702.89a"],
         &["umbra-armor-replaces-destruction-of-enchanted-permanent"],
     ),
+    (
+        M::UmbraAuraCountedInBatch,
+        &["702.89a"],
+        &["umbra-armor-aura-is-excluded-from-destroy-set-count"],
+    ),
+    (
+        M::DestroyBatchDropsRedirected,
+        &["701.8a", "614.1a"],
+        &["redirected-destruction-still-counts-as-destroyed-this-way"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -268,4 +286,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NinjutsuBeforeBlockers, "gx-core::control::combat::defended"),
     (M::NinjutsuAllowsBlocked, "gx-core::control::combat::defended"),
     (M::NinjutsuDropsDefender, "gx-core::control::activate::costs::power_x"),
+    (M::UmbraAuraCountedInBatch, "gx-core::replace::regen"),
+    (M::DestroyBatchDropsRedirected, "gx-core::exec::sets"),
 ];

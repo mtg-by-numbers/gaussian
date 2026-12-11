@@ -25,8 +25,7 @@ fn sorcery(body: Body) -> Card {
         cost: Some(ManaCost {
             pips: [0, 0, 1, 0, 0, 0],
             generic: 3,
-            x: 0,
-            flex: gx_ir::cost::FlexList::EMPTY,
+            ..ManaCost::default()
         }),
         pt: None,
         abilities: vec![Ability::Spell(body)],

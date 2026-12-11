@@ -19,7 +19,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{card_type, colour, number, player_set, supertype};
+use super::filter::{card_type, colour, number, player_set, subtype, supertype};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits};
@@ -113,7 +113,10 @@ fn face(d: &Value) -> Result<TokenFace, Refusal> {
     for s in strs("supertypes") {
         f.supertypes.push(supertype(s)?);
     }
-    f.subtypes = strs("subtypes").into_iter().map(str::to_owned).collect();
+    f.subtypes = strs("subtypes")
+        .into_iter()
+        .map(|s| subtype(s).to_owned())
+        .collect();
     for c in strs("colors") {
         f.colours
             .push(colour(c).ok_or_else(|| format!("Color::{c}"))?);
@@ -204,8 +207,10 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
 }
 
 /// Maximum fixed count unrolled into sequential Clue creations for
-/// `KeywordAction::Investigate` (CR 701.16a).
+/// `KeywordAction::Investigate` (CR 701.16a), or sequential proliferates for
+/// `KeywordAction::Proliferate` (CR 701.34a).
 const MAX_INVESTIGATE_TIMES: i32 = 8;
+const MAX_PROLIFERATE_TIMES: i32 = 8;
 
 /// The Clue artifact token face created by `KeywordAction::Investigate`
 /// (CR 111.10f, 701.16a).
@@ -257,7 +262,9 @@ fn explore(x: &Value) -> Result<Effect, Refusal> {
 fn amass(x: &Value) -> Result<Vec<Effect>, Refusal> {
     use gx_ir::filter::{Colour, Filter, Relation, Zone};
     let sub = match field(x, "creature_type").str() {
-        Some(s) if super::statics::check_keys(x, &["amount", "creature_type"]).is_ok() => s,
+        Some(s) if super::statics::check_keys(x, &["amount", "creature_type"]).is_ok() => {
+            subtype(s)
+        }
         _ => return Err(super::shape("amass")),
     };
     let n = number(field(x, "amount"))?;
@@ -341,18 +348,20 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
             _ => Err(super::shape("monarch actor")),
         };
     }
-    // CR 701.34a: "the player proliferates". `times` is null or 1 (the one
-    // keyword action); another count or another actor refuses by its shape.
+    // CR 701.34a: "the player proliferates". `times` is null (1) or a constant
+    // 0..=MAX_PROLIFERATE_TIMES unrolled into sequential proliferate actions;
+    // any other count or actor refuses by its shape.
     if let Some(p) = act.get("Proliferate") {
-        let times_ok = match p.get("times") {
-            None | Some(Value::Null) => true,
-            Some(t) => kind(t) == Some("Constant") && args(t).int() == Some(1),
+        let n = match p.get("times") {
+            None | Some(Value::Null) => 1,
+            Some(t) if kind(t) == Some("Constant") => match args(t).int() {
+                Some(n) if (0..=i64::from(MAX_PROLIFERATE_TIMES)).contains(&n) => n as usize,
+                _ => return Err(super::shape("proliferate times")),
+            },
+            Some(_) => return Err(super::shape("proliferate times")),
         };
-        if !times_ok {
-            return Err(super::shape("proliferate times"));
-        }
         return match player_set(field(a, "actor"))? {
-            PlayerSet::One(p) => Ok(vec![Effect::Proliferate(p)]),
+            PlayerSet::One(p) => Ok(vec![Effect::Proliferate(p); n]),
             _ => Err(super::shape("proliferate actor")),
         };
     }
@@ -392,7 +401,11 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         _ => return Err("engine:token controller".into()),
     };
     if let (Num::Expr(e), None) = (&count, seats)
-        && matches!(**e, gx_ir::arith::Expr::OpponentsWithMore(_))
+        && matches!(
+            **e,
+            gx_ir::arith::Expr::OpponentsWithMore(_)
+                | gx_ir::arith::Expr::Players(PlayerSet::Opponents(PlayerRef::You))
+        )
     {
         return Ok(investigate_counted(count, who));
     }

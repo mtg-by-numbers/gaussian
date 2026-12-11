@@ -126,9 +126,11 @@ fn arm_reg(t: &mut Text<'_>, i: usize) -> Result<u8, Refusal> {
 }
 
 /// Emits `op` for one single-object arm. Inside a simultaneous union batch
-/// (`alone`), skips if `oref` matches an earlier single-object arm, and when
-/// `moves` is true copies a target register so `exec::moved` does not clobber
-/// it for later arms in the same batch.
+/// (`alone`), skips if `oref` matches an earlier single-object arm (live
+/// equality only, so an illegal earlier target's dead register never skips a
+/// remaining legal target, CR 608.2b), and when `moves` is true copies a
+/// target register so `exec::moved` does not clobber it for later arms in the
+/// same batch.
 pub(super) fn one_obj(
     oref: ObjRef,
     alone: bool,
@@ -145,8 +147,11 @@ pub(super) fn one_obj(
         return Ok(());
     }
     let mut skips = Vec::new();
+    let dead_prev_skips = crate::toggle::on("union-batch-dead-prev-skips");
+    let mut cmp_reg = None;
     if !t.batch_ones.is_empty() {
         let k = arm_reg(t, 0)?;
+        cmp_reg = Some(k);
         let prevs = t.batch_ones.clone();
         for prev in prevs {
             let p = resolve_obj(prev, t)?;
@@ -154,7 +159,13 @@ pub(super) fn one_obj(
                 t.lines.push(format!("LOAD r{k}, #0"));
             }
             t.lines.push(format!("EQ r{k}, {o}, {p}"));
-            skips.push(skip_hole(&mut t.lines, k, true));
+            if dead_prev_skips {
+                skips.push(skip_hole(&mut t.lines, k, true));
+            } else {
+                let hole = t.lines.len();
+                t.lines.push(String::new());
+                skips.push(hole);
+            }
         }
     }
     let operand = if moves && matches!(oref, ObjRef::Target(_)) {
@@ -166,7 +177,15 @@ pub(super) fn one_obj(
     };
     t.lines.push(op(&operand));
     let after = t.lines.len();
-    patch_skips(&mut t.lines, &skips, after);
+    if dead_prev_skips {
+        patch_skips(&mut t.lines, &skips, after);
+    } else if let Some(k) = cmp_reg {
+        for &at in &skips {
+            if let Some(l) = t.lines.get_mut(at) {
+                *l = format!("JUMP_IF r{k}, #{after}");
+            }
+        }
+    }
     t.batch_ones.push(oref);
     Ok(())
 }

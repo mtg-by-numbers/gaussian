@@ -8,10 +8,14 @@
 
 gx_alloc::install!();
 
+use gx_core::control::combat::require::{EXERT_LINK, OBJ_EXERT, OBJ_SKIP_UNTAP, SKIP_UNTAP_BIT};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::exec::{Context, Exec, Routine, Work};
+use gx_prog::op::assemble;
+use gx_prog::op::d02_ir_program_filters::Op as ProgOp;
 use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
-use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -19,6 +23,7 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer};
+use gx_view::derive::PullCx;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -177,6 +182,111 @@ impl W {
     fn tapped(&self, o: ObjRef) -> bool {
         self.g.slots[o.slot as usize].status & status::TAPPED != 0
     }
+
+    fn bear(&mut self, ctl: u8, tapped: bool) -> ObjRef {
+        let o = self.tapped_bear(ctl);
+        if !tapped {
+            let ev = Event::untap(0, o.to_u32());
+            emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
+        }
+        o
+    }
+
+    fn hand_card(&mut self, owner: u8) -> ObjRef {
+        let slot = self.next;
+        self.next += 1;
+        let to = pack_dest(zone::hand(usize::from(owner)), Pos::Bottom);
+        let ev = Event::zone_move(0, slot, to, Cause::Create)
+            .with_b(u32::from(BEAR) | u32::from(owner) << 24);
+        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap()
+    }
+
+    fn tap(&mut self, o: ObjRef) {
+        let ev = Event::tap(0, o.to_u32());
+        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
+    }
+
+    fn run(&mut self, text: &str, regs: &[u32]) {
+        let mut ops = [ProgOp::ZERO; 16];
+        let n = assemble(text, &mut ops).expect("assembles");
+        let routine = Routine {
+            ops: &ops[..n + 1],
+            consts: &[],
+        };
+        let mut staged = [Event::ZERO; 32];
+        let mut payload = [0u16; 32];
+        let mut src = StoreRng;
+        let armed = gx_alloc::check::arm();
+        let mut ex = Exec::new(
+            Context::seats(0, 0),
+            Work {
+                staged: &mut staged,
+                payload: &mut payload,
+                derive: PullCx::new(&PROG, &mut *self.x),
+            },
+        );
+        ex.regs.r[..regs.len()].copy_from_slice(regs);
+        ex.run::<Full, Log, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut src,
+            &routine,
+            100,
+        )
+        .unwrap();
+        assert_eq!(armed.disarm(), 0, "exec allocated");
+    }
+
+    fn lock_skip_untap(&mut self, o: ObjRef) {
+        self.run(
+            &format!("DESIGNATE r0, #{OBJ_SKIP_UNTAP}, #0\nRET"),
+            &[o.to_u32()],
+        );
+    }
+
+    fn exert(&mut self, o: ObjRef, seat: u8) {
+        self.run(
+            &format!("DESIGNATE r0, #{OBJ_EXERT}, #{seat}\nRET"),
+            &[o.to_u32()],
+        );
+    }
+
+    fn exert_mask(&mut self, o: ObjRef) -> Option<u16> {
+        let r = self.g.regions();
+        gx_core::marks::used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .find(|rec| rec.owner == o.to_u32() && rec.link == EXERT_LINK)
+            .map(|rec| rec.value)
+    }
+
+    fn first_priority(&mut self) -> Decision {
+        let mut d = decision(self.step());
+        for _ in 0..2000 {
+            if d.kind == DecisionKind::Priority {
+                return d;
+            }
+            d = decision(self.apply(&d));
+        }
+        panic!("no initial priority");
+    }
+
+    fn next_turn_priority(&mut self, mut d: Decision, seat: u8) -> Decision {
+        let from = self.log.rows.len();
+        let armed = gx_alloc::check::arm();
+        for _ in 0..20_000 {
+            let began = self.log.rows[from..]
+                .iter()
+                .any(|r| r.0 == K::TurnBegin as u8);
+            let active = gx_core::control::step::active(&mut *self.g);
+            if d.kind == DecisionKind::Priority && d.seat == seat && active == seat && began {
+                assert_eq!(armed.disarm(), 0, "untap allocated");
+                return d;
+            }
+            d = decision(self.apply(&d));
+        }
+        panic!("no next turn for seat {seat}");
+    }
 }
 
 fn decision(o: Outcome) -> Decision {
@@ -243,4 +353,117 @@ fn the_untap_step_reads_the_layer_two_controller() {
     assert!(!w.tapped(gained), "502.3: controlled through layer 2");
     assert!(w.tapped(given), "502.3: B's by the store, C's by layer 2");
     assert!(w.tapped(plain), "502.3: not B's, not untapped");
+}
+
+/// CR 502.3, 611.2a: `OBJ_SKIP_UNTAP` follows layer-2 control changes in both
+/// turn orders: passing the original controller's untap step leaves the lock
+/// intact, the new controller's next untap step keeps the creature tapped and
+/// consumes the lock, and the following untap step untaps it.
+#[test]
+fn skip_untap_follows_layer_two_controller_change() {
+    let mut w = W::new();
+    let d = w.first_priority();
+    let (a, b, c) = (d.seat, (d.seat + 1) % 4, (d.seat + 2) % 4);
+    let _ = a;
+
+    let x = w.tapped_bear(b);
+    w.lock_skip_untap(x);
+    w.steal(0, x, c);
+    let y = w.tapped_bear(c);
+    w.lock_skip_untap(y);
+    w.steal(1, y, b);
+    let plain_b = w.tapped_bear(b);
+    let plain_c = w.tapped_bear(c);
+
+    let d = w.next_turn_priority(d, b);
+    assert!(!w.tapped(plain_b), "unlocked permanent under B untaps");
+    assert!(w.tapped(y), "new controller B skips untapping y");
+    assert_eq!(w.exert_mask(y), None, "y's lock consumed on B's untap step");
+    assert!(w.tapped(x), "x is controlled by C, stays tapped on B's turn");
+    assert_eq!(
+        w.exert_mask(x),
+        Some(SKIP_UNTAP_BIT),
+        "x's lock is not consumed on original controller B's untap step"
+    );
+
+    let d = w.next_turn_priority(d, c);
+    assert!(!w.tapped(plain_c), "unlocked permanent under C untaps");
+    assert!(w.tapped(x), "new controller C skips untapping x");
+    assert_eq!(w.exert_mask(x), None, "x's lock consumed on C's untap step");
+
+    let d = w.next_turn_priority(d, b);
+    assert!(!w.tapped(y), "y untaps on B's following untap step");
+    let _ = w.next_turn_priority(d, c);
+    assert!(!w.tapped(x), "x untaps on C's following untap step");
+}
+
+/// CR 502.3, 611.2a, 701.43a: a per-seat exert mark clears on the exerting
+/// seat's untap step and does not stop a new controller from untapping, while
+/// `SKIP_UNTAP_BIT` on the same permanent survives until its current
+/// controller's next untap step.
+#[test]
+fn exert_and_skip_untap_clear_independently_across_controller_change() {
+    let mut w = W::new();
+    let d = w.first_priority();
+    let (b, c) = ((d.seat + 1) % 4, (d.seat + 2) % 4);
+
+    let both = w.tapped_bear(b);
+    w.exert(both, b);
+    w.lock_skip_untap(both);
+    w.steal(0, both, c);
+
+    let exert_only = w.tapped_bear(b);
+    w.exert(exert_only, b);
+    w.steal(1, exert_only, c);
+
+    assert_eq!(w.exert_mask(both), Some((1u16 << b) | SKIP_UNTAP_BIT));
+    assert_eq!(w.exert_mask(exert_only), Some(1u16 << b));
+
+    let d = w.next_turn_priority(d, b);
+    assert_eq!(w.exert_mask(both), Some(SKIP_UNTAP_BIT));
+    assert_eq!(w.exert_mask(exert_only), None);
+
+    let d = w.next_turn_priority(d, c);
+    assert!(!w.tapped(exert_only), "701.43a: exert does not bind C");
+    assert!(w.tapped(both), "502.3: SKIP_UNTAP_BIT holds for C");
+    assert_eq!(w.exert_mask(both), None);
+
+    let _ = w.next_turn_priority(d, c);
+    assert!(!w.tapped(both), "untaps on C's following untap step");
+}
+
+/// CR 502.3, 608.2b, 702.26b: `OBJ_SKIP_UNTAP` is idempotent, ignores
+/// non-battlefield / phased-out / stale objects, and clears even if the locked
+/// permanent is untapped during its controller's next untap step.
+#[test]
+fn skip_untap_edges_and_untapped_consumption() {
+    let mut w = W::new();
+    let d = w.first_priority();
+    let b = (d.seat + 1) % 4;
+
+    let live = w.bear(b, false);
+    let hand = w.hand_card(b);
+    let out = w.tapped_bear(b);
+    w.run("PHASE_OUT r0\nRET", &[out.to_u32()]);
+
+    w.lock_skip_untap(live);
+    assert_eq!(w.exert_mask(live), Some(SKIP_UNTAP_BIT));
+
+    let before = w.log.rows.iter().filter(|r| r.0 == K::LinkSet as u8).count();
+    w.lock_skip_untap(live);
+    let stale = ObjRef {
+        slot: live.slot,
+        incarnation: live.incarnation.wrapping_add(1),
+    };
+    for o in [hand, out, stale] {
+        w.lock_skip_untap(o);
+    }
+    let after = w.log.rows.iter().filter(|r| r.0 == K::LinkSet as u8).count();
+    assert_eq!(after, before, "duplicate and invalid targets emit no LinkSet");
+
+    let d = w.next_turn_priority(d, b);
+    assert_eq!(w.exert_mask(live), None);
+    w.tap(live);
+    let _ = w.next_turn_priority(d, b);
+    assert!(!w.tapped(live), "consumed lock does not carry to a later untap");
 }

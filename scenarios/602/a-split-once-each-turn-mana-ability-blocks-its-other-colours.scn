@@ -1,0 +1,34 @@
+# A colour-choice mana ability with "Activate only once each turn" compiles to
+# one ability row per colour, all sharing the same per-turn activation limit
+# (CR 602.5b, 605.1a): activating one colour blocks every other colour for the
+# rest of the turn.
+scenario a-split-once-each-turn-mana-ability-blocks-its-other-colours
+cites 602.5b
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate mana restriction oracle
+def "Tin Filter" oracle a96814fe-dc74-4d02-a44e-f7daa794b647
+
+[setup]
+card p1 battlefield "Tin Filter" as @filter
+mana p1 {C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @filter 0
+offered activate @filter 1
+
+[actions]
+p1 activate @filter ability 0
+
+[expect]
+pool p1 2
+not-offered activate @filter 0
+not-offered activate @filter 1
+not-offered activate @filter 2
+not-offered activate @filter 3
+not-offered activate @filter 4

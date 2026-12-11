@@ -23,7 +23,8 @@
 //! - `UNDESIGNATE who, id`: the seat loses it.
 //!
 //! An object operand for `DESIGNATE`/`UNDESIGNATE` names an object
-//! designation: `OBJ_EXERT` the exerted bitmask (701.43a), `OBJ_MONSTROUS`
+//! designation: `OBJ_EXERT` the exerted bitmask (701.43a), `OBJ_SKIP_UNTAP`
+//! the controller-following next-untap lock (502.3, 611.2a), `OBJ_MONSTROUS`
 //! the monstrous flag of the object's facts word (701.37b, D-ARCH1), or, for
 //! `UNDESIGNATE`, `OBJ_SUSPECT` the end of suspect (701.60a), and
 //! `OBJ_RENOWNED` the renowned flag likewise (702.112b). Any other id
@@ -50,8 +51,8 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
-    EXERT_LINK, OBJ_EXERT, OBJ_MONSTROUS, OBJ_RENOWNED, OBJ_SUSPECT, RING_TEMPT_ACT,
-    RING_TEMPT_STEP,
+    EXERT_LINK, OBJ_EXERT, OBJ_MONSTROUS, OBJ_RENOWNED, OBJ_SKIP_UNTAP, OBJ_SUSPECT,
+    RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
 };
 
 impl Exec<'_> {
@@ -118,6 +119,9 @@ impl Exec<'_> {
                     }
                     if op == Opcode::Designate && id as u8 == OBJ_EXERT {
                         return self.exert(g, x, v, pc);
+                    }
+                    if op == Opcode::Designate && id as u8 == OBJ_SKIP_UNTAP {
+                        return self.skip_next_untap(g, x, pc);
                     }
                     if id as u8 == OBJ_MONSTROUS || id as u8 == OBJ_RENOWNED {
                         let des = if id as u8 == OBJ_MONSTROUS {
@@ -551,6 +555,55 @@ impl Exec<'_> {
         } else {
             prev | bit
         };
+        self.stage(
+            Event::new(K::LinkSet, 0)
+                .with_a(target)
+                .with_b(u32::from(EXERT_LINK) | (u32::from(mask) << 16)),
+            pc,
+        )
+    }
+
+    /// `DESIGNATE obj, OBJ_SKIP_UNTAP, #0` (CR 502.3, 611.2a): marks a live,
+    /// phased-in battlefield permanent so it does not untap during its current
+    /// controller's next untap step, stored as [`SKIP_UNTAP_BIT`] in
+    /// [`EXERT_LINK`].
+    fn skip_next_untap<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let Some(si) = live_existing(g, obj) else {
+            return Ok(());
+        };
+        let (target, ok, prev, base_ctl) = {
+            let r = g.regions();
+            let Some(sl) = r.slots.get(si) else {
+                return Ok(());
+            };
+            let target = ObjRef {
+                slot: si as u16,
+                incarnation: sl.incarnation,
+            }
+            .to_u32();
+            let ok = sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0;
+            let prev = crate::marks::used_rows(r.links_free, r.links.len())
+                .filter_map(|i| r.links.get(i))
+                .find(|rec| rec.owner == target && rec.link == EXERT_LINK)
+                .map_or(0, |rec| rec.value);
+            (target, ok, prev, sl.controller())
+        };
+        // Engine point (CR 502.3, 611.2a): pin the permanent's controller at
+        // resolution time instead of following controller changes.
+        let bit = if gx_state::mutant::on("skip-untap-pins-controller") {
+            1u16 << base_ctl
+        } else {
+            SKIP_UNTAP_BIT
+        };
+        if !ok || prev & bit != 0 {
+            return Ok(());
+        }
+        let mask = prev | bit;
         self.stage(
             Event::new(K::LinkSet, 0)
                 .with_a(target)

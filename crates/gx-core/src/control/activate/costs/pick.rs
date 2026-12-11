@@ -24,7 +24,7 @@ use super::{POOL_LEGS, power_x, tap, yard};
 /// as "this" (no candidate for another leg, [`removes_self`]), and a slot to
 /// count as already gone ([`lost`]).
 /// The last slot is one a mana ability has tapped: no candidate of a tap leg.
-pub(super) type Who = (u8, u16, bool, Option<u16>, Option<u16>);
+pub(in super::super) type Who = (u8, u16, bool, Option<u16>, Option<u16>);
 
 /// Loop-invariant filter context prepared once per leg walk ([`fit_ctx`]).
 struct FitCtx {
@@ -246,7 +246,12 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Calls `f` with each slot that may pay leg `l` for `seat` in zone-segment
 /// order (no 160-byte [`SlotSet`] build/scan), for callers that count or fill
 /// a set without needing ascending order.
-pub(super) fn each_unordered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in super::super) fn each_unordered<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
     who: Who,

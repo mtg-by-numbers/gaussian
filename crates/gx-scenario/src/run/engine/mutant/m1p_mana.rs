@@ -55,6 +55,16 @@ group! {
     /// paid with it gains haste too (wrong, CR 106.6, 205.3). Engine point
     /// `mana-rider-any-spell` in `gx-core::mana::rider`.
     RiderAnySpell,
+    /// Split once-each-turn mana abilities ignore their shared key, so
+    /// activating one colour leaves the other colours offered the same turn
+    /// (wrong, CR 602.5b, 605.1a). Engine point
+    /// `once-per-turn-shared-key-ignored` in `gx-core::control::activate::costs`.
+    SplitManaOncePerTurnNotShared,
+    /// Permanent-type ability mana restrictions ignore the source's zone, so
+    /// artifact-ability mana pays to cycle an artifact card in hand (wrong,
+    /// CR 106.6, 109.2). Engine point `mana-ability-zone-ignored` in
+    /// `gx-core::control::admit`.
+    AbilityRestrictionIgnoresZone,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -70,6 +80,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PayXIgnored, "pay-x-ignored"),
     (M::RiderIgnored, "mana-rider-ignored"),
     (M::RiderAnySpell, "mana-rider-any-spell"),
+    (
+        M::SplitManaOncePerTurnNotShared,
+        "once-per-turn-shared-key-ignored",
+    ),
+    (M::AbilityRestrictionIgnoresZone, "mana-ability-zone-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -134,6 +149,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["106.6"],
         &["mana-spent-on-a-creature-spell-gives-it-haste"],
     ),
+    (
+        M::SplitManaOncePerTurnNotShared,
+        &["602.5b"],
+        &["a-split-once-each-turn-mana-ability-blocks-its-other-colours"],
+    ),
+    (
+        M::AbilityRestrictionIgnoresZone,
+        &["106.6"],
+        &["artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -155,6 +180,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ColouredManaPaysAnySpell, "gx-compile::routine::mana"),
     (M::RiderIgnored, "gx-core::mana::rider"),
     (M::RiderAnySpell, "gx-core::mana::rider"),
+    (
+        M::SplitManaOncePerTurnNotShared,
+        "gx-core::control::activate::costs",
+    ),
+    (M::AbilityRestrictionIgnoresZone, "gx-core::control::admit"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -170,7 +200,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::PayAnyOffersNone
         | M::PayXIgnored
         | M::RiderIgnored
-        | M::RiderAnySpell => None,
+        | M::RiderAnySpell
+        | M::SplitManaOncePerTurnNotShared
+        | M::AbilityRestrictionIgnoresZone => None,
     }
 }
 

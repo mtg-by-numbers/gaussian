@@ -3,8 +3,8 @@
 //! activates it (CR 601.2g, 605.3a, 602.2b; issue #717). Invented cards only:
 //! "Stub Gem" ({T}, sacrifice this: add one mana of any colour, as five
 //! abilities, or one white ability when the program has no flexible mana),
-//! "Stub Pair" ({T}, sacrifice a permanent: add {G}, a choice the potential
-//! leaves out), "Stub Seer" ({1}: draw) and a library of spells costing {1}.
+//! "Stub Pair" ({T}, sacrifice another permanent: add {G}), "Stub Seer"
+//! ({1}: draw) and a library of spells costing {1}.
 //! Every seat controls no land. Every run is armed: zero allocations.
 
 gx_alloc::install!();
@@ -476,16 +476,21 @@ fn an_activation_payable_only_by_the_gem_is_listed() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// A mana ability whose cost sacrifices another permanent is a choice inside
-/// payment, so it stays out of the potential: with only that source (and a
-/// spare permanent to sacrifice) the cast is not listed.
+/// CR 605.1a, 601.2g: a mana ability whose cost sacrifices another permanent
+/// counts when a qualifying other permanent exists, and does not count alone.
 #[test]
-fn a_mana_ability_that_sacrifices_another_object_is_not_counted() {
+fn a_mana_ability_that_sacrifices_another_object_is_counted_with_a_candidate() {
     let mut w = World::new(&[PAIR, SEER], true);
     let armed = gx_alloc::check::arm();
     let d = w.priority();
-    assert!(w.find(&d, class::CAST).is_none());
+    assert!(w.find(&d, class::CAST).is_some(), "listed with candidate");
     assert!(!w.tapped(at(d.seat, 0)));
+    assert_eq!(armed.disarm(), 0);
+
+    let mut alone = World::new(&[PAIR], true);
+    let armed = gx_alloc::check::arm();
+    let d = alone.priority();
+    assert!(alone.find(&d, class::CAST).is_none(), "unlisted alone");
     assert_eq!(armed.disarm(), 0);
 }
 

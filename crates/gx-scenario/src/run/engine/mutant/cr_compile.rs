@@ -123,6 +123,7 @@ impl super::Mutation {
             // The rule-wide "activate only if" mutant (CR 602.1b, 602.5) drops a
             // real card's activation condition (`gx-front::lower::lanes::m1_t2`).
             Self::Cr60(super::cr_60::M::RestrictionDropped) => Some("activation-restriction-dropped"),
+            Self::Cr60(super::cr_60::M::OncePerTurnDropped) => Some("once-per-turn-dropped"),
             // The rule-wide colour mutants (CR 105.2, 105.2c, 202.2) change the
             // colours the compiler gives a real face (`gx-compile::layout`), as
             // their row hook does for a card-table face.

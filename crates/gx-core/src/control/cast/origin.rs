@@ -376,9 +376,10 @@ pub(in crate::control::cast) fn testable<
 
 /// The tests a graveyard cast permission shares with the printed cast, the
 /// total `spell` already carrying the cost its permission names: the printed
-/// cast's timing (CR 117.1a, 307.5), a legal candidate for every target
-/// (CR 601.2c) and a total payable from the pool and what could be made
-/// (CR 601.2g), under the battlefield's cost modifiers (CR 601.2f).
+/// cast's timing (CR 117.1a, 307.5), any required additional cost (CR 601.2b,
+/// 118.3, 118.8, 118.9d), a legal candidate for every target (CR 601.2c) and
+/// a total payable from the pool and what could be made (CR 601.2g), under
+/// the battlefield's cost modifiers (CR 601.2f).
 fn printed_testable<
     J: Journal,
     L: FullLog + ?Sized,
@@ -409,8 +410,18 @@ fn printed_testable<
             return Ok(false);
         }
     }
+    // CR 601.2b, 118.3, 118.8, 118.9d: a required additional cost nothing can
+    // pay is no cast; a cost choice whose sacrifice cannot be paid prices its
+    // mana surcharge into the total before target and mana pricing.
+    let mut own = None;
+    if cx.env.has_casting
+        && !gx_state::mutant::on("origin-additional-cost-unchecked")
+        && !super::required_cost::listed(cx, (seat, slot, face), spell, &mut own)?
+    {
+        return Ok(false);
+    }
     // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
-    let spell = &mut { *spell };
+    let spell = &mut own.unwrap_or(*spell);
     if !super::candidates::feasible_priced(cx, spell, slot, seat)? {
         return Ok(false);
     }

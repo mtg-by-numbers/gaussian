@@ -425,6 +425,18 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
         routine::UMBRA_ARMOR => regen::apply_umbra(g, ch, rows, at, &e)?,
         _ => rewrite(g, ch, rows, at, e.routine)?,
     };
+    // CR 614.6: a replacement matching destruction itself ("would be destroyed,
+    // exile it instead", `qual::DESTROYED`) replaces destruction away, so a
+    // `MOVE_SET` destroy collector does not count it.
+    if !unprev
+        && routine::form(e.routine) == routine::REDIRECT
+        && e.qualifier == repl_index::qual::DESTROYED
+        && let Some(r) = rows.ev.get_mut(at)
+        && r.event_kind() == Some(K::ZoneMove)
+        && r.cause == Cause::Destroy as u8
+    {
+        *r = r.with_flags(r.flags() | gx_state::event::emit::NO_COLLECT);
+    }
     let prevented = prevent && !unprev;
     rows.result |= if prevented { result::PREVENTED } else { bit };
     Ok(())

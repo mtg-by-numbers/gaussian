@@ -152,3 +152,15 @@ fn turned_face_up_lowers_with_its_object_filter() {
         Ok(TriggerEvent::TurnedFaceUp(Filter::Any))
     );
 }
+
+/// CR 601.2, 115.9b: uncounted `SpellTargeting` lowers; counted refuses.
+#[test]
+fn spell_targeting_event_lowers_uncounted_and_refuses_counted() {
+    let opp_c = r#"{"kind":"Zone","args":{"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}]},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}"#;
+    let ev = format!(r#"{{"SpellTargeting":{{"count":null,"players":{YOU},"spells":{AURA},"targets":{opp_c}}}}}"#);
+    let Ok(TriggerEvent::CastTargeting { players, spells, targets }) = event(&ev) else { panic!() };
+    assert_eq!((players, spells), (you(), Filter::Subtype("Aura".into())));
+    assert!(format!("{targets:?}").contains("Opponent"));
+    let counted = format!(r#"{{"SpellTargeting":{{"count":["GreaterOrEqual",{{"kind":"Constant","args":1}}],"players":{YOU},"spells":{{"kind":"Any"}},"targets":null}}}}"#);
+    assert_eq!(event(&counted), Err("EventSpec::SpellTargeting".into()));
+}

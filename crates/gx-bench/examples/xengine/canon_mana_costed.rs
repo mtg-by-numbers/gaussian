@@ -22,6 +22,7 @@ use gx_core::control::cast::autopay::pure_ops_admit;
 use gx_prog::spell::{Ability, leg};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::zone::{self, status};
+use gx_view::act_sets;
 use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::Buffer;
@@ -93,14 +94,17 @@ impl<P: Program> CanonSession<'_, P> {
                 {
                     continue;
                 }
-                let Some((card, face)) =
-                    chars::ability_face(self.book, copies, s, v.chars, usize::from(si))
-                else {
+                if e.flags & chars::ch_flag::LOST_ALL != 0 && e.granted == 0 {
                     continue;
-                };
+                }
+                let face = chars::ability_face(self.book, copies, s, v.chars, usize::from(si));
+                if face.is_none() && e.granted == 0 {
+                    continue;
+                }
                 for i in 0..MAX_ABILITIES {
-                    let Some(ab) = self.book.ability(card, face, i) else {
-                        break;
+                    let Some(ab) = act_sets::ability_at(self.book, &v, face, usize::from(si), i)
+                    else {
+                        continue;
                     };
                     if costed_shape(&ab) && pure_ops_admit(&ab, admit) != 0 {
                         *found.get_mut(nf)? = (si, i);
@@ -112,8 +116,8 @@ impl<P: Program> CanonSession<'_, P> {
         }
         for &(slot, i) in &found[..nf] {
             let obj_ref = self.refs.ref_of(self.g, slot)?;
-            let (card, face, creature) = self.slot_ability_face(slot)?;
-            let ab = self.book.ability(card, face, i)?;
+            let creature = self.slot_is_creature(slot);
+            let ab = self.slot_ability(slot, i)?;
             *cands.get_mut(n)? = fixed_cand_of(u32::from(obj_ref), creature, &ab, i)?;
             *costs.get_mut(n)? = ab.cost;
             n += 1;

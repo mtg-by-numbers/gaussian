@@ -34,8 +34,8 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{
-    FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, affinity, ask, costmods, costs, flag, kick,
-    required_cost, total, turn_bound,
+    FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, affinity, ask, costmods, costs, flag, kick, total,
+    turn_bound,
 };
 use super::{alt_record, face_of, printed_testable};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, commander};
@@ -96,14 +96,8 @@ pub(in crate::control::cast) fn alt_castable<
         0
     };
     spell.cost = total::with_generic(rec.cost(spell.cost), tax);
-    // CR 118.3, 118.8, 118.9d: the required additional costs stay on top of
-    // the alternative, as the printed listing prices them (a cost choice's
-    // mana when its sacrifice cannot be paid).
-    let mut own = None;
-    if !required_cost::listed(cx, (seat, slot, face), &spell, &mut own)? {
-        return Ok(false);
-    }
-    let spell = own.unwrap_or(spell);
+    // CR 118.3, 118.8, 118.9d: `printed_testable` enforces required additional
+    // costs and prices any unpayable cost-choice mana surcharge into `spell`.
     if !printed_testable(cx, seat, (slot, card), &spell, memo, false, face)? {
         return Ok(false);
     }

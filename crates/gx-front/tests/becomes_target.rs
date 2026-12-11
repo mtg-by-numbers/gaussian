@@ -110,3 +110,18 @@ fn other_shapes_refuse_by_name() {
         assert!(e.contains("becomes target"), "{why}: {e}");
     }
 }
+
+/// CR 603.2, 115.1: `WithPresentation(BecomesTarget)` with a target filter
+/// naming `ControlledBy(One(ControllerOf(EventStackObject)))` lowers to `Relation::EventSubject`.
+#[test]
+fn becomes_target_announcement_reads_stack_controller_and_unwraps_presentation() {
+    let ev = becomes_target("SpellOrAbility", OPPONENTS, "");
+    let raw = format!(
+        r#"{{"characteristics":{{"card_types":["Creature"],"supertypes":[],"subtypes":["Dragon"],"mana_cost":[{{"Generic":3}}],"power_toughness":[4,4]}},"abilities":[{{"kind":"WithPresentation","args":{{"label":"L","reminder":false,"ability":{{"kind":"Triggered","args":{{"announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],"count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},"distribute":null,"filter":{{"kind":"ControlledBy","args":{{"kind":"One","args":{{"kind":"ControllerOf","args":{{"kind":"EventStackObject"}}}}}}}},"kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},"players":null,"slot":0}}]}},"event":{ev},"intervening_if":null,"limits":{{"per_turn":null,"total":null}},"body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Destroy","args":{{"objects":{{"kind":"One","args":{{"kind":"Target","args":{{"index":0,"slot":0}}}}}},"regeneration":true}}}}}}}}]}}}}}}}}}}]}}"#
+    );
+    let mut rec = card(&ev, CONTROLLER_OF_STACK);
+    rec.card = json::parse(raw.as_bytes()).expect("card json");
+    let c = lower::lower(&rec).expect("wrapped becomes-target lowers");
+    let [Ability::Triggered { body, .. }] = c.abilities.as_slice() else { panic!() };
+    assert!(format!("{:?}", body.targets[0].filter).contains("EventSubject"));
+}

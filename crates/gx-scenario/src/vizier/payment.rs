@@ -9,7 +9,7 @@ use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, COLOURS, Payment};
 
 type Pool = [u32; 6];
-pub(super) type Prep = (usize, Pool, Option<usize>, bool, Pool);
+pub(super) type Prep = (usize, Pool, bool, Pool);
 
 /// Bookkeeping for an in-progress payment sequence.
 #[derive(Default)]
@@ -67,13 +67,37 @@ impl Driver<'_> {
         }
     }
 
-    fn pool_of(&mut self, seat: usize) -> Result<Pool, Refusal> {
+    pub(super) fn pool_of(&mut self, seat: usize) -> Result<Pool, Refusal> {
         self.eng
             .pool_by_colour(seat as u8)
             .ok_or_else(|| Refusal::fault("no game"))
     }
 
-    pub(super) fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
+    pub(super) fn mana_window_for(&mut self, by: usize) -> Result<bool, Refusal> {
+        Ok(matches!(
+            self.pay_state()?,
+            PaymentPending::Window { seat, .. } if usize::from(seat) == by
+        ))
+    }
+
+    pub(super) fn next_pays_or_cancels(&self, at: usize, by: usize) -> bool {
+        for a in self.case.actions.get(at + 1..).unwrap_or(&[]) {
+            match a {
+                Act::Checkpoint | Act::AssertReplay => continue,
+                Act::Payment { by: p, .. } | Act::Cancel(p) => return *p == by,
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    pub(super) fn pay_auto(&mut self, by: usize) -> Result<(), Refusal> {
+        let step = self.eng.turn_step();
+        map_eng(self.eng.pay_window_auto(by as u8), true)?;
+        self.sync_sticky_mana(step)
+    }
+
+    fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
         let step = self.eng.turn_step();
         map_eng(self.eng.pay_window_done(by as u8, abandon), true)?;
         self.sync_sticky_mana(step)
@@ -132,12 +156,7 @@ impl Driver<'_> {
         (act, sp, auto0, pl)
     }
 
-    pub(super) fn begin_pay(
-        &mut self,
-        at: usize,
-        by: usize,
-        res: Option<usize>,
-    ) -> Result<Option<Prep>, Refusal> {
+    pub(super) fn begin_pay(&mut self, at: usize, by: usize) -> Result<Option<Prep>, Refusal> {
         let (has_act, has_spend, first_auto, planned) = self.scan_payment(at, by);
         if !has_act && !has_spend && !first_auto {
             return Ok(None);
@@ -149,16 +168,16 @@ impl Driver<'_> {
         if has_act {
             self.eng.set_autopay(false);
         }
-        Ok(Some((by, before, res, has_act, planned)))
+        Ok(Some((by, before, has_act, planned)))
     }
 
     pub(super) fn finish_or_resolve(
         &mut self,
         prep: Option<Prep>,
-        hold: bool,
+        res_to: Option<usize>,
     ) -> Result<(), Refusal> {
-        let Some((by, before, res_to, paused, planned)) = prep else {
-            return if hold { Ok(()) } else { self.resolve(0) };
+        let Some((by, before, paused, planned)) = prep else {
+            return res_to.map_or(Ok(()), |b| self.resolve(b));
         };
         if matches!(self.pay_state()?, PaymentPending::Ask(_)) {
             if paused {
@@ -332,9 +351,7 @@ impl Driver<'_> {
                 self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
             }
             (Payment::Auto, PaymentPending::Window { seat, .. }) if usize::from(seat) == by => {
-                let step = self.eng.turn_step();
-                map_eng(self.eng.pay_window_auto(by as u8), true)?;
-                self.sync_sticky_mana(step)?;
+                self.pay_auto(by)?;
             }
             (Payment::Cancel, PaymentPending::Ask(s)) if usize::from(s) == by => {
                 self.auto_declined = false;

@@ -87,6 +87,11 @@ impl Exec<'_> {
                 let seat = Self::seat(g, s, pc, op)?;
                 // No answer yet is "no": a seat that leaves first declines.
                 self.set(a, 0);
+                // CR 122.5, 608.2d, 702.58a: skip posing a `may` choice when
+                // its sole guarded counter move is impossible.
+                if self.skip_impossible_move_counters(g, routine, a, pc) {
+                    return Ok(());
+                }
                 return Err(ExecError::Choose {
                     pc: pc.wrapping_add(1),
                     kind: kind::FLOW,

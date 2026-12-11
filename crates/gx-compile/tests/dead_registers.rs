@@ -9,7 +9,7 @@ use gx_compile::layout;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
-use gx_ir::cost::{FlexList, ManaCost};
+use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetBase, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -59,8 +59,7 @@ fn card(effects: Vec<Effect>) -> Card {
         cost: Some(ManaCost {
             pips: [0, 0, 2, 0, 0, 0],
             generic: 1,
-            x: 0,
-            flex: FlexList::EMPTY,
+            ..ManaCost::default()
         }),
         pt: None,
         abilities: vec![

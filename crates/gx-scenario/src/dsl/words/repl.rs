@@ -157,6 +157,21 @@ pub const NAMES: &[Name] = &[
             source: filter::ANY,
         },
     },
+    // Umbra armor (CR 702.89a, 614.1a): if enchanted permanent would be
+    // destroyed, instead remove all damage from it and destroy this Aura.
+    Name {
+        name: "umbra-armor",
+        def: ReplDef {
+            kind: EventKind::ZoneMove,
+            zq: 1 << ZoneClass::Die as u16,
+            qualifier: qual::DESTROYED,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::UMBRA_ARMOR, 0),
+            affected: filter::HOST,
+            source: filter::ANY,
+        },
+    },
 ];
 
 /// One `replacement-routine` entry attached to its owning routine (the spell,

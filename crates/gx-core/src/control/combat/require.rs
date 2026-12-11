@@ -56,9 +56,16 @@ pub const OBJ_MONSTROUS: u8 = 15;
 /// `DESIGNATE` or `UNDESIGNATE` object id that marks or unmarks a permanent
 /// renowned (CR 702.112b).
 pub const OBJ_RENOWNED: u8 = 16;
-/// `LinkSet` link id on an exerted permanent holding the bitmask of seats
-/// whose next untap step skips untapping it (CR 701.43a), from the engine mark
-/// registry.
+/// `DESIGNATE` object id that marks a permanent not to untap during its
+/// current controller's next untap step (CR 502.3, 611.2a).
+pub const OBJ_SKIP_UNTAP: u8 = 17;
+/// Bit in [`EXERT_LINK`]'s value marking a controller-following next-untap
+/// lock (CR 502.3, 611.2a), disjoint from the eight exerting-seat bits `0..8`.
+pub const SKIP_UNTAP_BIT: u16 = 1 << 8;
+/// `LinkSet` link id on a permanent holding the bitmask of seats whose next
+/// untap step skips untapping it (bits `0..8`, CR 701.43a) and
+/// [`SKIP_UNTAP_BIT`] for its current controller's next untap step
+/// (CR 502.3, 611.2a), from the engine mark registry.
 pub use crate::marks::link::EXERT as EXERT_LINK;
 /// Whether `p` is part of a suspect designation (CR 701.60).
 #[inline]

@@ -39,6 +39,7 @@ use gx_view::derive::Buffer;
 
 use super::CanonSession;
 use costed::{Payers, take_payers};
+use life::{LifeBudget, life_cost};
 use multi::{Multi, SlotYield, best_over};
 use yield_::LinearYield;
 
@@ -56,14 +57,14 @@ pub(crate) struct Answered {
 /// Fixed-capacity, allocation-free payment plan for one cast/activation's mana
 /// window (`refs` holds up to [`MAX_CANDS`] = 24 chosen canonical object refs).
 pub(super) struct ManaPlan {
-    frame: u16,
-    fallback: bool,
+    pub(super) frame: u16,
+    pub(super) fallback: bool,
     /// Chosen steps, sorted by ref: the follower's `pay_policy_diff` compares
     /// these refs with the leader's.
     pub(super) len: u8,
     pub(super) refs: [u16; MAX_CANDS],
-    abils: [u8; MAX_CANDS],
-    used: u32,
+    pub(super) abils: [u8; MAX_CANDS],
+    pub(super) used: u32,
 }
 
 impl ManaPlan {
@@ -109,17 +110,19 @@ fn branch_unit_only(ab: &Ability<'_>) -> Option<u16> {
     branch_unit_of(ab)
 }
 
-/// Whether the ability costs nothing but `{T}`: the engine's rule 1 reads a
-/// mana ability this way. A source with a mana, life or other sacrifice part is
-/// not part of this pass; one that sacrifices itself (with or without `{T}`;
-/// CR 605.1a, 701.21a) is, only when `sacrifice` is set (the second pass, CR
-/// 601.2g).
+/// Whether the ability costs nothing past `{T}` except control restrictions or
+/// fixed life payments (CR 118.3, 119.4, 605.1a); one that sacrifices itself
+/// (with or without `{T}`; CR 701.21a) is admitted only when `sacrifice` is set
+/// (the second pass, CR 601.2g).
 fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
     ab.mana
-        && (ab.tap || (sacrifice && ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)))
+        && (ab.tap
+            || life_cost(ab) > 0
+            || (sacrifice && ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)))
         && ab.cost == [0; 8]
         && ab.costs.iter().all(|l| {
-            l.kind == leg::REQUIRES_CONTROL || (sacrifice && l.kind == leg::SACRIFICE_SELF)
+            matches!(l.kind, leg::REQUIRES_CONTROL | leg::LIFE)
+                || (sacrifice && l.kind == leg::SACRIFICE_SELF)
         })
 }
 
@@ -393,7 +396,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// `stage` names the planning step that refused (`pips`, `cands`, `best`,
     /// `empty`, `assign`, `store`) or `next` when a planned source is not
     /// offered; the exception detail is `mana plan fallback: <stage>`.
-    fn note_mana_fallback(&mut self, frame: u16, stage: &str) {
+    pub(super) fn note_mana_fallback(&mut self, frame: u16, stage: &str) {
         self.mana_plan.frame = frame;
         self.mana_plan.fallback = true;
         // The greedy payment is in charge of this window from here. If the
@@ -435,7 +438,7 @@ impl<P: Program> CanonSession<'_, P> {
             return self.push_proved(m.slot, y, out, n, multi);
         }
         let obj_ref = self.refs.ref_of(self.g, m.slot)?;
-        let (_, _, creature) = self.slot_ability_face(m.slot)?;
+        let creature = self.slot_is_creature(m.slot);
         let cand = if m.units && m.mask.count_ones() >= 2 {
             PlanCand::flex(
                 u32::from(obj_ref),
@@ -471,38 +474,43 @@ impl<P: Program> CanonSession<'_, P> {
 
     fn collect_window_cands(
         &mut self,
-        seat: u8,
+        (seat, sacrifice, admit): (u8, bool, u128),
         codes: &[u32],
         out: &mut [PlanCand; MAX_CANDS],
         multi: &mut Multi,
-        sacrifice: bool,
-        admit: u128,
+        budget: &mut LifeBudget,
     ) -> Option<usize> {
         chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
         let mut n = 0usize;
         let mut cur: Option<SlotMech> = None;
         let mut cy = SlotYield::new();
+        let mut slot_life = 0u32;
         for &c in codes {
             let Action::Mana { slot, ability } = decode(c) else {
                 continue;
             };
-            let Some((card, face, _)) = self.slot_ability_face(slot) else {
+            if let Some(cm) = cur.as_ref()
+                && cm.slot != slot
+            {
+                budget.charge(slot_life);
+                self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
+                (cur, cy, slot_life) = (None, SlotYield::new(), 0);
+            }
+            let Some(ab) = self.slot_ability(slot, ability) else {
                 continue;
             };
-            let Some(ab) = self.book.ability(card, face, ability) else {
+            if !tap_only(&ab, sacrifice) || !ab.effect.targets.is_empty() {
                 continue;
-            };
-            // A source the plan cannot read is not a candidate: it costs more
-            // than `{T}` (or self-sacrifice in the second pass), or its effect
-            // neither yields admitted unbranched mana nor guarantees one unit
-            // of one type through a branch (CR 605.1a, 605.3a, 607.2).
+            }
+            let life = life_cost(&ab);
+            if !budget.fits(self, seat, life) {
+                continue;
+            }
             let (unit_key, y) = if let Some(k) = self.chosen_unit(slot, &ab, sacrifice) {
                 if !gx_core::mana::admits(admit, k) {
                     continue;
                 }
                 (Some(k), Some(LinearYield::single(k, 1)))
-            } else if !tap_only(&ab, sacrifice) || !ab.effect.targets.is_empty() {
-                continue;
             } else if !ab.effect.ops.iter().any(|&op| is_flow(op)) {
                 let Some(ly) = self.linear_yield(seat, slot, &ab, admit) else {
                     continue;
@@ -519,21 +527,13 @@ impl<P: Program> CanonSession<'_, P> {
                     .map(|(pk, amt)| LinearYield::single(pk, amt));
                 (Some(k), y)
             };
-            if let Some(cm) = cur.as_mut() {
-                if cm.slot == slot {
-                    cm.note(ability, unit_key);
-                    cy.note(ability, y);
-                    continue;
-                }
-                self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
-            }
-            let mut next = SlotMech::new(slot);
-            next.note(ability, unit_key);
-            cur = Some(next);
-            cy = SlotYield::new();
+            let cm = cur.get_or_insert_with(|| SlotMech::new(slot));
+            cm.note(ability, unit_key);
             cy.note(ability, y);
+            slot_life = slot_life.max(life);
         }
         if let Some(cm) = cur.as_ref() {
+            budget.charge(slot_life);
             self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
         }
         Some(n)
@@ -544,26 +544,40 @@ impl<P: Program> CanonSession<'_, P> {
         d: &Decision,
         codes: &[u32],
     ) -> Result<(), &'static str> {
+        match self.plan_with(d, codes, false) {
+            Err("life") => self.plan_with(d, codes, true),
+            res => res,
+        }
+    }
+
+    fn plan_with(
+        &mut self,
+        d: &Decision,
+        codes: &[u32],
+        budgeted: bool,
+    ) -> Result<(), &'static str> {
         let pips = self.locked_pips(d).ok_or("pips")?;
         let mut cands = [PlanCand::EMPTY; MAX_CANDS];
         let pool = gx_core::mana::pool(self.g, d.seat);
         let admit = self.cast_admit(d);
         let mut chosen = [false; MAX_CANDS];
-        // The second pass admits a `{T}`, sacrifice-this source, and runs only
-        // when the first finds no set, so a window that plans today is unchanged.
-        // The third admits a `{T}` source whose ability costs mana, with the
-        // sources that pay its cost (`canon_mana_costed.rs`, CR 601.2g, 605.3a).
         let mut found = None;
         let mut n = 0;
         let mut payers = Payers::new();
+        let mut budget = LifeBudget::default();
         for (sacrifice, costed) in [(false, false), (true, false), (false, true)] {
             let mut multi = Multi::new();
+            budget = LifeBudget::default();
+            budget.budgeted = budgeted;
             n = self
-                .collect_window_cands(d.seat, codes, &mut cands, &mut multi, sacrifice, admit)
+                .collect_window_cands(
+                    (d.seat, sacrifice, admit),
+                    codes,
+                    &mut cands,
+                    &mut multi,
+                    &mut budget,
+                )
                 .ok_or("cands")?;
-            if multi.over {
-                return Err("multi");
-            }
             if costed {
                 let mut costs = [[0u8; 8]; MAX_CANDS];
                 let m = self
@@ -573,6 +587,11 @@ impl<P: Program> CanonSession<'_, P> {
                     break;
                 }
                 n = take_payers(&mut cands, &costs, m, admit, &mut payers);
+            }
+            let p = &payers.steps[..payers.len];
+            n = self.add_altpay((d, codes, &pips), (&mut cands, &mut multi), n, p);
+            if multi.over {
+                return Err("multi");
             }
             chosen = [false; MAX_CANDS];
             found = best_over(
@@ -604,11 +623,14 @@ impl<P: Program> CanonSession<'_, P> {
             return Err("assign");
         }
         let (c, ch, a) = (&cands[..n], &chosen[..n], &assigned[..n]);
-        if self.store_mana_plan(d.frame, (c, ch, a), &payers.steps[..payers.len]) {
-            Ok(())
-        } else {
-            Err("store")
+        if !self.store_mana_plan(d.frame, (c, ch, a), &payers.steps[..payers.len]) {
+            return Err("store");
         }
+        if budget.saw_life && self.plan_life_cost(codes) > budget.limit {
+            self.mana_plan.clear();
+            return Err(if budgeted { "best" } else { "life" });
+        }
+        Ok(())
     }
 
     fn store_mana_plan(
@@ -659,6 +681,9 @@ impl<P: Program> CanonSession<'_, P> {
             }
             let want_ref = self.mana_plan.refs[pi];
             let want_ab = self.mana_plan.abils[pi];
+            if let Some(ci) = altpay::open_code(want_ab, codes) {
+                return Some(ci);
+            }
             for (ci, &c) in codes.iter().enumerate() {
                 let Action::Mana { slot, ability } = decode(c) else {
                     continue;
@@ -697,12 +722,20 @@ mod costed;
 #[path = "canon_mana_admit.rs"]
 mod admitted;
 
+#[path = "canon_mana_altpay.rs"]
+pub(super) mod altpay;
+#[path = "canon_mana_life.rs"]
+mod life;
 #[path = "canon_mana_yield.rs"]
 mod yield_;
 
 #[cfg(test)]
 #[path = "canon_mana_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "canon_mana_plan_tests.rs"]
+mod plan_tests;
 
 /// Where a frame kind keeps its locked mana total (8 bytes, the `Pips`
 /// layout): the cast and activate plan, or the reserve bytes of an attack or

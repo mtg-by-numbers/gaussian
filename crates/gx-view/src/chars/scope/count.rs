@@ -292,18 +292,27 @@ impl Walk<'_, '_> {
         };
         let subtype = (p.arg >> 32) as u16;
         let extra = Extra::of(p.arg, p.ext, self.f, e);
+        let prog = self.prog;
+        // Engine point: a counted P/T part with extra tests (other, untapped,
+        // supertype, keyword, negated types) drops its subtype filter
+        // (CR 205.3m, 611.3a, 613.4).
+        let check_sub = subtype != 0 && !gx_state::mutant::on("pt-count-extra-drops-subtype");
         let mut n = if p.arg & COUNT_YARD != 0 {
             0
         } else {
             match &extra {
                 None => self.count(types_any, rel, ctl, subtype),
-                Some(x) => self.count_if(types_any, rel, ctl, |w, o| x.passes(w, o)),
+                Some(x) => self.count_if(types_any, rel, ctl, |w, o| {
+                    x.passes(w, o) && (!check_sub || has_subtype(prog, w, subtype))
+                }),
             }
         };
         if p.arg & COUNT_YARDS != 0 {
             n += match &extra {
                 None => self.count_yards(types_any, rel, ctl, subtype),
-                Some(x) => self.count_yards_if(types_any, rel, ctl, |w, o| x.passes(w, o)),
+                Some(x) => self.count_yards_if(types_any, rel, ctl, |w, o| {
+                    x.passes(w, o) && (!check_sub || has_subtype(prog, w, subtype))
+                }),
             };
         }
         n

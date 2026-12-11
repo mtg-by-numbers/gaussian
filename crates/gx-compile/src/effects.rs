@@ -355,7 +355,11 @@ pub(crate) fn table_with(
                 event: d.event.clone(),
                 body: d.body.clone(),
             };
-            let k = crate::layout::granted::compile(&a, st, granted)?;
+            let k = if d.hold.is_some() {
+                crate::layout::granted::compile_held(&a, st, granted)?
+            } else {
+                crate::layout::granted::compile(&a, st, granted)?
+            };
             t.push(vec![EffectPart::new(Op::GrantTrigger(k), false)]);
         }
         // CR 603.12: a reflexive trigger's row, put by `REFLEX` alone. The

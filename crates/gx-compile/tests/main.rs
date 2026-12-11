@@ -272,6 +272,7 @@ files! {
     seat_guards = "seat_guards.rs",
     shared_name = "shared_name.rs",
     shuffle_after_batch = "shuffle_after_batch.rs",
+    snow_mana = "snow_mana.rs",
     soulshift = "soulshift.rs",
     source_became_cost = "source_became_cost.rs",
     spectacle = "spectacle.rs",

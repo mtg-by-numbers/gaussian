@@ -37,6 +37,7 @@ files! {
     controls_at_least_dependency = "controls_at_least_dependency.rs",
     copy_abilities = "copy_abilities.rs",
     counted_statics = "counted_statics.rs",
+    counted_subtype_extra = "counted_subtype_extra.rs",
     counter_quiet = "counter_quiet.rs",
     counter_repl_quiet = "counter_repl_quiet.rs",
     dep_loop_preemption = "dep_loop_preemption.rs",

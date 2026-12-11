@@ -1,0 +1,53 @@
+# A real instant (Oracle id 47f5ea79-2bf2-4e17-9c6d-e1cbcd9d30d1) taps up to
+# two target creatures in one union batch and draws a card. When the first
+# target leaves the battlefield before resolution, it becomes illegal (dead
+# register) while the second target stays legal: the spell still resolves, taps
+# the remaining legal target, and draws a card (CR 608.2b). When every chosen
+# target of a second copy leaves before resolution, the spell does not resolve
+# and draws no card.
+scenario a-multi-target-union-batch-acts-on-remaining-legal-target
+cites 608.2b
+source cr-rule 608.2b
+seats 2
+format duel
+tag target resolve oracle
+def "Pin Pair" oracle 47f5ea79-2bf2-4e17-9c6d-e1cbcd9d30d1
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Pin Pair" as @first
+card p1 hand "Pin Pair" as @second
+card p2 battlefield "Ash Bear" as @bear1
+card p2 battlefield "Ash Bear" as @bear2
+card p2 battlefield "Ash Bear" as @bear3
+mana p1 {4}{W}{W}
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first target @bear1 target @bear2
+p1 op EXILE @bear1
+p1 pass
+p2 pass
+
+[expect]
+zone @bear1 exile
+zone @bear2 battlefield
+tapped @bear2
+zone @first graveyard
+count p1 library 4
+
+[actions]
+p1 cast @second target @bear2 target @bear3
+p1 op EXILE @bear2
+p1 op EXILE @bear3
+p1 pass
+p2 pass
+
+[expect]
+zone @second graveyard
+zone @bear2 exile
+zone @bear3 exile
+count p1 library 4

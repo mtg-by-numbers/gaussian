@@ -73,7 +73,7 @@ impl Driver<'_> {
             return Ok(());
         };
         let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
-        let prep = self.begin_pay(at, *by, res_to)?;
+        let prep = self.begin_pay(at, *by)?;
         let Arg::Handle(h) = self.handle(card)? else {
             return Err(Refusal::fault("a handle"));
         };
@@ -95,24 +95,21 @@ impl Driver<'_> {
             }
         }
         let hm = prep.is_some();
+        let defer_mana = hm || self.next_pays_or_cancels(at, *by);
         if hm {
             args.push(Arg::Word("hold-mana".into()));
         }
         if choices.is_empty() && alt.is_none() && costs.iter().any(|(k, _)| *k == "exile") {
-            for m in sp {
-                args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
-            }
-            if let Some(x) = x {
-                args.extend([Arg::Word("x".into()), Arg::Int(i64::from(*x))]);
-            }
-            args.extend(self.target_args(targets)?);
-            for (k, o) in costs {
-                args.extend([Arg::Word((*k).into()), self.handle(o)?]);
-            }
-            self.apply(*by, Verb::Cast, args)?;
+            self.cast_with_exile((*by, *x, defer_mana), args, sp, targets, costs)?;
         } else {
             self.apply(*by, Verb::Cast, args)?;
-            self.step_cast((*by, *x, &h, info.2, alt, hm), sp, targets, choices, costs)?;
+            self.step_cast(
+                (*by, *x, &h, info.2, alt, defer_mana),
+                sp,
+                targets,
+                choices,
+                costs,
+            )?;
         }
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
@@ -120,7 +117,48 @@ impl Driver<'_> {
         if let Some(spell) = alias {
             self.alias_spell(card, spell)?;
         }
-        self.finish_or_resolve(prep, *hold)
+        let prep = self.defer_mana_prep(prep, *by, defer_mana)?;
+        self.finish_or_resolve(prep, res_to)
+    }
+
+    fn cast_with_exile(
+        &mut self,
+        (by, x, defer_mana): (usize, Option<u32>, bool),
+        mut args: Vec<Arg>,
+        sp: &[u32],
+        targets: &[Target],
+        costs: &[(&'static str, String)],
+    ) -> Result<(), Refusal> {
+        for m in sp {
+            args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
+        }
+        if let Some(x) = x {
+            args.extend([Arg::Word("x".into()), Arg::Int(i64::from(x))]);
+        }
+        args.extend(self.target_args(targets)?);
+        for (k, o) in costs {
+            args.extend([Arg::Word((*k).into()), self.handle(o)?]);
+        }
+        self.apply(by, Verb::Cast, args)?;
+        if !defer_mana && self.mana_window_for(by)? {
+            self.pay_auto(by)?;
+        }
+        Ok(())
+    }
+
+    fn defer_mana_prep(
+        &mut self,
+        prep: Option<super::payment::Prep>,
+        by: usize,
+        defer_mana: bool,
+    ) -> Result<Option<super::payment::Prep>, Refusal> {
+        match prep {
+            Some(p) => Ok(Some(p)),
+            None if defer_mana && self.mana_window_for(by)? => {
+                Ok(Some((by, self.pool_of(by)?, false, [0; 6])))
+            }
+            None => Ok(None),
+        }
     }
 
     fn step_cast(
@@ -134,7 +172,7 @@ impl Driver<'_> {
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
         for _ in 0..64 {
-            let (p, dn, win, ua) = ok(self.eng.cast_probe(h))?;
+            let (p, dn, _, ua) = ok(self.eng.cast_probe(h))?;
             ualt = ua;
             match p {
                 CP::None => break,
@@ -171,7 +209,7 @@ impl Driver<'_> {
                     let ch = self.handle(&costs[ci - 1].1)?;
                     self.pick(by, ch)?;
                 }
-                CP::Mana if win && !hold_mana => self.pay_done(by, false)?,
+                CP::Mana if !hold_mana => self.pay_auto(by)?,
                 _ => break,
             }
         }

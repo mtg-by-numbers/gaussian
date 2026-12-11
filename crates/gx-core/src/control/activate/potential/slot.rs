@@ -13,6 +13,7 @@ use gx_view::derive::Buffer;
 
 use super::alts::Alts;
 use super::branch::unmerge_units;
+use super::legs::{self, Budget};
 use super::{Ctx, GameStore, StepError, chosen_ty, mana_mask, merge_all};
 use crate::control::activate::bar::{self, Lost};
 use crate::control::activate::{costs, plain, try_ready};
@@ -86,6 +87,11 @@ impl LifeBudget {
             *rem = rem.saturating_sub(cost);
         }
     }
+
+    #[inline]
+    pub(super) fn rem(&self) -> u32 {
+        self.init.map_or(0, |(_, r)| r)
+    }
 }
 
 /// The card and face whose abilities the permanent in `slot` has (as
@@ -118,7 +124,7 @@ pub(super) fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     seat: u8,
     slot: u16,
     lost: Option<&Lost>,
-    budget: &mut LifeBudget,
+    budget: &mut Budget,
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let _ = source_tracked_with_want(cx, seat, slot, None, lost, budget, s)?;
@@ -132,7 +138,7 @@ pub(super) fn source_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     slot: u16,
     want: u64,
     lost: Option<&Lost>,
-    budget: &mut LifeBudget,
+    budget: &mut Budget,
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let _ = source_tracked_with_want(cx, seat, slot, Some(want), lost, budget, s)?;
@@ -148,33 +154,26 @@ pub(super) enum SourceKind {
 }
 
 pub(super) type Scanned<'e> = (Ability<'e>, u8, u8, Alts, Option<u8>);
+type ScanOut<'e> = (Option<Scanned<'e>>, u8, Option<(u16, u8)>);
 
-/// Scans `slot`'s ready cost-free mana abilities, returning the first ready
-/// ability, its index, the count of ready cost-free abilities, the single-unit
-/// alternatives accumulator, and any lazily-read `chosen_ty`.
+/// Scans `slot`'s ready cost-free mana abilities, separating tap/non-pool
+/// abilities from repeatable `!tap` pool-legged abilities (`pool_mask`).
 pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'e, J, L, G, C>,
     seat: u8,
     slot: u16,
     want: Option<u64>,
     lost: Option<&Lost>,
-    budget: &mut LifeBudget,
-) -> Result<Option<Scanned<'e>>, StepError> {
+    budget: &mut Budget,
+) -> Result<ScanOut<'e>, StepError> {
     let prog = cx.env.derive.prog;
     // A face-down permanent has no face, only granted abilities (CR 708.2a).
     let at = face_of(cx.g, &*cx.d, prog, slot);
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
-    let mut max_life = 0u32;
+    let (mut max_life, mut has_self_sac, mut pool_mask, mut tap_pool) = (0u32, false, 0u8, 0u8);
     // CR 607.2, 106.1: lazily read the colour the source chose at most once.
-    let mut chosen: Option<u8> = None;
-    let mut want = match want {
-        Some(w) => w,
-        None => mana_mask(cx, slot)?,
-    };
-    let mut alt = Alts::new();
-    // `try_ready` by `{T}` part: untapped-only and not.
-    let mut ok: [Option<bool>; 2] = [None; 2];
-    let mut saw = false;
+    let (mut chosen, mut alt, mut ok, mut saw) = (None, Alts::new(), [None; 2], false);
+    let mut want = want.map_or_else(|| mana_mask(cx, slot), Ok)?;
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
@@ -185,7 +184,12 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         if !ab.mana || lost_ab(lost, slot, &ab) || !super::coupled::free_or_mark(&ab, &mut saw) {
             continue;
         }
-        let life = life_cost(&ab);
+        let pooled = legs::has_pool_leg(&ab);
+        if !ab.tap && pooled {
+            pool_mask |= 1 << i;
+            continue;
+        }
+        let (self_sac, life) = (costs::sacrifices_self(&ab), life_cost(&ab));
         let k = usize::from(ab.tap);
         // The cache holds the answer for an instant-speed, targetless
         // ability only; any other ability neither reads nor writes it.
@@ -193,6 +197,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         // reads life/replacements (CR 119.4, 119.8), and a restriction reads
         // the board, so each is asked on its own too (CR 602.5).
         let plain = life == 0
+            && !pooled
             && ab.effect.targets.is_empty()
             && ab.effect.timing == gx_prog::spell::Timing::Instant
             && ab.identity == 0
@@ -212,9 +217,11 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 r
             }
         };
-        if !r || !budget.fits(cx, seat, life) {
+        if !r || !budget.tap_fits(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)? {
             continue;
         }
+        tap_pool |= u8::from(pooled) << i;
+        has_self_sac |= self_sac;
         max_life = max_life.max(life);
         n += 1;
         // A source's units are read only once it has a second ability, so
@@ -236,10 +243,15 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         }
     }
     if first.is_some() {
-        budget.charge(max_life);
+        budget.finish_source(
+            cx,
+            (seat, slot, at),
+            (max_life, has_self_sac, tap_pool),
+            lost,
+        )?;
     }
     super::coupled::note(cx, slot, saw);
-    Ok(first.map(|f| (f, first_idx, n, alt, chosen)))
+    Ok((first.map(|f| (f, first_idx, n, alt, chosen)), pool_mask, at))
 }
 
 /// Pushes one source whose one-unit abilities fall in `nb` restriction classes
@@ -269,8 +281,8 @@ pub(super) fn flex_unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     slot: u16,
     lost: Option<&Lost>,
 ) -> Result<Option<(u16, u8)>, StepError> {
-    let mut budget = LifeBudget::new(0);
-    let Some((_, _, n, alt, _)) = scan_source(cx, seat, slot, None, lost, &mut budget)? else {
+    let mut budget = Budget::new(0);
+    let Some((_, _, n, alt, _)) = scan_source(cx, seat, slot, None, lost, &mut budget)?.0 else {
         return Ok(None);
     };
     let mut bk = [(0u16, 0u8); unit::TYPES];
@@ -286,7 +298,7 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     seat: u8,
     slot: u16,
     lost: Option<&Lost>,
-    budget: &mut LifeBudget,
+    budget: &mut Budget,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
     source_tracked_with_want(cx, seat, slot, None, lost, budget, s)
@@ -298,12 +310,18 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     slot: u16,
     want: Option<u64>,
     lost: Option<&Lost>,
-    budget: &mut LifeBudget,
+    budget: &mut Budget,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
-    let Some((ab, first_idx, n, alt, chosen)) = scan_source(cx, seat, slot, want, lost, budget)?
-    else {
-        return Ok(SourceKind::None);
+    let (scanned, pool_mask, at) = scan_source(cx, seat, slot, want, lost, budget)?;
+    let pool_hit =
+        pool_mask != 0 && legs::emit_pools(cx, (seat, slot, at), (pool_mask, lost), budget, s)?;
+    let Some((ab, first_idx, n, alt, chosen)) = scanned else {
+        return Ok(if pool_hit {
+            SourceKind::Multi
+        } else {
+            SourceKind::None
+        });
     };
     if n >= 2 {
         let mut bk = [(0u16, 0u8); unit::TYPES];
@@ -363,6 +381,46 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         ab_idx: first_idx,
         single_sac: n == 1 && costs::sacrifices_self(&ab),
     })
+}
+
+/// Emits one activation of a `!tap` pool-legged mana ability group into `s`.
+pub(super) fn emit_pool_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    (ab, n, alt, chosen): (&Ability<'_>, u8, &Alts, Option<u8>),
+    s: &mut Supply,
+) {
+    let mut bk = [(0u16, 0u8); unit::TYPES];
+    if n >= 2 {
+        let nb = alt.buckets(&mut bk);
+        if !(nb == 1 && alt.mask.count_ones() == 1) {
+            let ok = if nb == 1 {
+                bk.get(..1).is_some_and(|u| s.flex.push_buckets(u))
+            } else if let Some((keys, amts)) = alt.multi_alts() {
+                if let (&[k], &[a]) = (keys, amts) {
+                    mana::merge(&mut s.cells, unit::word(k, a));
+                    true
+                } else {
+                    s.multi.push(keys, amts)
+                }
+            } else if let Some(g) = alt.grouped_alts() {
+                let sl = (
+                    g.keys.get(..g.len),
+                    g.amts.get(..g.len),
+                    g.masks.get(..g.len),
+                );
+                matches!(sl, (Some(k), Some(a), Some(mk)) if s.multi.push_with(k, a, mk))
+            } else {
+                nb > 1 && multi_buckets(&mut s.multi, &bk, nb)
+            };
+            if ok {
+                return;
+            }
+            cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+        }
+    }
+    let ch = chosen.unwrap_or_else(|| chosen_ty(cx, slot));
+    merge_all(cx, &mut s.cells, ab, seat, ch);
 }
 
 /// What admitted constant mana `slot` contributed to `potential_into` under
@@ -440,9 +498,21 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if want == 0 {
         return Ok(SlotMana::None);
     }
-    let mut budget = LifeBudget::new(0);
-    let Some((ab, _, n, alt, _)) = scan_source(cx, seat, slot, Some(want), None, &mut budget)?
-    else {
+    let mut budget = Budget::new(0);
+    let (scanned, pool_mask, at) = scan_source(cx, seat, slot, Some(want), None, &mut budget)?;
+    let mut tmp = Supply::of([0; unit::CELLS]);
+    if pool_mask != 0
+        && legs::emit_pools(
+            cx,
+            (seat, slot, at),
+            (pool_mask, None),
+            &mut budget,
+            &mut tmp,
+        )?
+    {
+        return Ok(SlotMana::Multi(MultiShape::Other));
+    }
+    let Some((ab, _, n, alt, _)) = scanned else {
         return Ok(SlotMana::None);
     };
     if n >= 2 {

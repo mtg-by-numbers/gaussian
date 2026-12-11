@@ -133,13 +133,6 @@ pub(in crate::control) fn face_payable<
         spell.cost = [0; 8];
         spell.x = 0;
     }
-    let mut own = None;
-    if cx.env.has_casting
-        && !super::required_cost::listed(cx, (seat, card.slot, face), &spell, &mut own)?
-    {
-        return Ok(false);
-    }
-    let spell = own.unwrap_or(spell);
     super::origin::testable(cx, seat, (card.slot, slot.card), &spell, !free, face)
 }
 

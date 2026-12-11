@@ -1,6 +1,6 @@
 //! `gx-ir::cost`: the typed IR: costs (CR 118, 602.1a).
 //!
-//! A [`ManaCost`] is pips per colour, colourless, generic and X (CR 107.4,
+//! A [`ManaCost`] is pips per colour, colourless, snow, generic and X (CR 107.4,
 //! 202.1); a [`Cost`] is its parts in printed order (CR 118.1, 601.2h:
 //! the player pays them in any order).
 //!
@@ -98,8 +98,8 @@ impl FlexList {
     }
 }
 
-/// A mana cost: one count per colour (WUBRG), colourless `{C}`, generic,
-/// `{X}` symbols, and an optional side-list of hybrid/Phyrexian pips
+/// A mana cost: one count per colour (WUBRG), colourless `{C}`, snow `{S}`,
+/// generic, `{X}` symbols, and an optional side-list of hybrid/Phyrexian pips
 /// (CR 107.3, 107.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ManaCost {
@@ -111,14 +111,17 @@ pub struct ManaCost {
     pub x: u8,
     /// Optional hybrid and Phyrexian symbols (empty for ordinary costs).
     pub flex: FlexList,
+    /// Snow mana `{S}` symbols (CR 107.4h).
+    pub snow: u8,
 }
 
 impl ManaCost {
-    /// Its mana value with X as 0 (CR 202.3, 107.3, 202.3f, 202.3g).
+    /// Its mana value with X as 0 (CR 202.3, 107.3, 107.4h, 202.3f, 202.3g).
     pub fn value(&self) -> u8 {
         self.pips
             .iter()
             .fold(self.generic, |a, &p| a.saturating_add(p))
+            .saturating_add(self.snow)
             .saturating_add(self.flex.mana_value())
     }
 

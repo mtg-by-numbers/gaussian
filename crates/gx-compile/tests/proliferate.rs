@@ -126,3 +126,14 @@ fn proliferate_adds_every_permanent_kind_lore_included() {
     let adds = ops().iter().filter(|&&o| o == Opcode::AddCounters).count();
     assert_eq!(adds, 9 + 3, "one add per counter kind");
 }
+
+/// CR 701.34a: "proliferate twice" compiles into two sequential batches.
+#[test]
+fn proliferate_twice_compiles_two_sequential_batches() {
+    let twice = sample().replace(r#""times":null"#, r#""times":{"kind":"Constant","args":2}"#);
+    let card = lower::lower(&face_rec(&twice)).expect("proliferate twice lowers");
+    let row = layout::compile(&card, &Subtypes::default()).expect("proliferate twice compiles");
+    let ops: Vec<Opcode> = row.ops.iter().filter_map(|&o| Instr::decode(o).ok().map(|i| i.op)).collect();
+    assert_eq!(ops.iter().filter(|&&o| o == Opcode::ChooseObjs).count(), 2);
+    assert_eq!(ops.iter().filter(|&&o| o == Opcode::BatchOpen).count(), 2);
+}

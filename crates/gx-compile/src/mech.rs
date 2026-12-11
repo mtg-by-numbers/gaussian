@@ -190,14 +190,7 @@ fn subtype(c: &Card, s: &str) -> bool {
 }
 
 fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
-    let mut p: Pips = [0; 8];
-    for (d, s) in p.iter_mut().zip(m.pips) {
-        *d = s;
-    }
-    if let Some(g) = p.get_mut(spell::GENERIC) {
-        *g = m.generic;
-    }
-    p
+    crate::layout::pips(m)
 }
 
 /// Converts a mana cost's optional flex-pip side-list into program [`spell::FlexPip`]s

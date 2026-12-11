@@ -2,17 +2,39 @@
 
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::REF_NONE;
+use gx_prog::spell::Ability;
 use gx_state::event::{EmitStore, mana as unit};
+use gx_view::act_sets;
 use gx_view::ce::part::Program;
+use gx_view::chars;
+use gx_view::derive::Buffer;
 
 use super::{CanonSession, may_add};
+use gx_compile::layout::types;
 
-impl<P: Program> CanonSession<'_, P> {
+impl<'a, P: Program> CanonSession<'a, P> {
+    /// Ability `ability` of `slot` (printed or granted, including face-down;
+    /// CR 113.10a, 708.2a). Caller must have pulled `chars` on `self.d`.
+    pub(super) fn slot_ability(&mut self, slot: u16, ability: u8) -> Option<Ability<'a>> {
+        let si = usize::from(slot);
+        let sl = *EmitStore::regions(self.g).slots.get(si)?;
+        let v = self.d.view();
+        let face = chars::ability_face(self.book, chars::copies(v.ce_orders), &sl, v.chars, si);
+        act_sets::ability_at(self.book, &v, face, si, ability)
+    }
+
+    /// Whether `slot` is currently a creature in layer-derived `chars`.
+    pub(super) fn slot_is_creature(&self, slot: u16) -> bool {
+        chars::get(&self.d.view(), usize::from(slot))
+            .is_some_and(|e| chars::types(&e) & types::CREATURE != 0)
+    }
+
     pub(super) fn pick_canonical_mana(
         &mut self,
         codes: &[u32],
         want: Option<u8>,
     ) -> Option<(u16, u32)> {
+        let pulled = chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).is_ok();
         let mut best_match: Option<(bool, u16, u8, u16, u32)> = None;
         let mut best_any: Option<(bool, u16, u8, u16, u32)> = None;
         for (i, &c) in codes.iter().enumerate() {
@@ -22,19 +44,18 @@ impl<P: Program> CanonSession<'_, P> {
             let Action::Mana { slot, ability } = decode(c) else {
                 continue;
             };
-            // The ability's face comes from the slot's ability source, so a
-            // copied or cloned mana source picks its own ability; the raw
-            // slot face is the last resort.
-            let (card, face) = self.slot_ability_face(slot).map_or_else(
-                || {
-                    EmitStore::regions(self.g)
-                        .slots
-                        .get(usize::from(slot))
-                        .map_or((0, 0), |s| (s.card, s.face))
-                },
-                |(c, f, _)| (c, f),
-            );
-            let Some(ab) = self.book.ability(card, face, ability) else {
+            // Read the ability through `act_sets::ability_at` (covering copied,
+            // cloned, face-down, and granted abilities); fall back to the raw
+            // slot face only if `chars::pull` stalled.
+            let ab = if pulled {
+                self.slot_ability(slot, ability)
+            } else {
+                EmitStore::regions(self.g)
+                    .slots
+                    .get(usize::from(slot))
+                    .and_then(|s| self.book.ability(s.card, s.face, ability))
+            };
+            let Some(ab) = ab else {
                 continue;
             };
             let key = (

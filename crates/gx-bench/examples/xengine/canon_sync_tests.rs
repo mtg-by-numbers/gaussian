@@ -143,7 +143,7 @@ impl Program for CombatBook {
 
 /// Puts `card` on the battlefield under `owner`, not summoning sick, stamped
 /// `at`, and returns its slot.
-pub(super) fn create_permanent<P: Program>(
+pub(in crate::canon_adapter) fn create_permanent<P: Program>(
     sess: &mut CanonSession<'_, P>,
     card: u16,
     owner: u8,

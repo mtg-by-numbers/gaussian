@@ -397,6 +397,46 @@ pub struct PaySource {
     pub creature: bool,
 }
 
+/// Lets every source pay as though its mana were of another kind (CR 609.4b): `Some(true)` any type (a source
+/// pays every symbol, `{C}` included), `Some(false)` any colour (a source pays every colour, and keeps its
+/// `{C}`); a source that makes nothing stays so.
+pub fn widen(sources: &mut [PaySource], any: Option<bool>) {
+    let Some(any_type) = any else { return };
+    for s in sources.iter_mut().filter(|s| s.produces != 0) {
+        s.produces |= if any_type { ALL_MANA } else { 0b1_1111 };
+    }
+}
+
+/// What a counted yield ("Add {G} for each Elf on the battlefield", CR 106.1) counts, read off the words after
+/// "for each": the noun, and whether only the permanents the seat controls count (" you control") or those of
+/// every player (" on the battlefield"). `None` for any other wording or a noun of more than one word.
+pub fn counted_noun(rest: &str) -> Option<(&str, bool)> {
+    let (noun, mine) = match (rest.split_once(" you control"), rest.split_once(" on the battlefield")) {
+        (Some((n, _)), _) => (n, true),
+        (None, Some((n, _))) => (n, false),
+        _ => return None,
+    };
+    (!noun.is_empty() && !noun.contains(' ')).then_some((noun, mine))
+}
+
+/// The values of `X` a spell whose target is fixed by it ("Counter target spell with mana value X") can take: the
+/// mana values of its candidate targets, each once, in order. `None` when its text does not tie `X` to a target's
+/// mana value, or it has no candidate target, so no value is fixed (CR 601.2b, 601.2c).
+pub fn fixed_x_values(text: &str, target_mana_values: &[u32]) -> Option<Vec<u32>> {
+    // "target spell with mana value X" ties it; "each permanent with mana value X" and "mana value X or less" do not.
+    let tied = text.split("target ").skip(1).any(|t| t.split(['.', '\n']).next().is_some_and(|c| c.contains("mana value X") && !c.contains("mana value X or")));
+    if !tied || target_mana_values.is_empty() {
+        return None;
+    }
+    let mut out: Vec<u32> = Vec::new();
+    for &v in target_mana_values {
+        if !out.contains(&v) {
+            out.push(v);
+        }
+    }
+    Some(out)
+}
+
 /// What is owed: colored symbols in `W, U, B, R, G` order, then `{C}` symbols, then generic.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Owed {
@@ -736,7 +776,13 @@ fn completes(owed: Owed, life: u32, rest: &[Flex], sources: &[PaySource], have: 
 /// way that some completion of the cast pays, a Phyrexian symbol's life way only while `have` covers the life
 /// locked so far plus 2 (CR 118.3, 119.4). The owed mana and the life, or `None` when no split pays.
 pub fn flex_split(base: &Owed, pips: &[Flex], sources: &[PaySource], have: i64) -> Option<(Owed, u32)> {
+    flex_split_ways(base, pips, sources, have).map(|(o, l, _)| (o, l))
+}
+
+/// `flex_split` with the way each symbol took (0 its first way, 1 its second), in the order of `pips`.
+pub fn flex_split_ways(base: &Owed, pips: &[Flex], sources: &[PaySource], have: i64) -> Option<(Owed, u32, Vec<u8>)> {
     let (mut owed, mut life) = (*base, 0u32);
+    let mut ways = Vec::new();
     for (i, &f) in pips.iter().enumerate() {
         let way = (0..2).find(|&w| {
             let (mut o, mut l) = (owed, life);
@@ -744,8 +790,9 @@ pub fn flex_split(base: &Owed, pips: &[Flex], sources: &[PaySource], have: i64) 
             completes(o, l, &pips[i + 1..], sources, have)
         })?;
         f.apply(way, &mut owed, &mut life);
+        ways.push(way);
     }
-    Some((owed, life))
+    Some((owed, life, ways))
 }
 
 /// The contract's creature-type list (`tools/xengine/parity/golden/creature_types.tsv`, `|`-separated here; the
