@@ -284,7 +284,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
         Cond::OpponentHasMore(m) => measure(m, seen),
-        Cond::Monarch(p) => player_ref(*p, seen),
+        Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
         Cond::EventSubjectIs(f) => filter(f, seen),

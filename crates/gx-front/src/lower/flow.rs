@@ -226,6 +226,7 @@ fn tests_source(e: &Effect) -> bool {
             // Seam M1-IR2 (M1L-17, M1L-22): none reads the source.
             Cond::OpponentHasMore(_)
             | Cond::Monarch(_)
+            | Cond::MaxSpeed(_)
             | Cond::HighestAmong(..)
             | Cond::SubjectHadCounters
             | Cond::SubjectCounters(..)

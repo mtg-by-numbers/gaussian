@@ -108,6 +108,9 @@ pub enum Cond {
     /// "attacks the player with the most life or tied for most life". Tested
     /// when the event occurs; false for a source that attacks no player.
     DefenderHasMostLife,
+    // #3947 Max speed (D-LABEL append)
+    /// The player has max speed (`speed >= 4`, CR 702.179e, 603.4).
+    MaxSpeed(PlayerRef),
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

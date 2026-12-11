@@ -57,6 +57,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::AltCostPaid => "AltCostPaid",
         C::Renowned => "Renowned",
         C::DefenderHasMostLife => "DefenderHasMostLife",
+        C::MaxSpeed(_) => "MaxSpeed",
     };
     Err(format!("engine:intervening if {name}"))
 }

@@ -59,3 +59,9 @@ pub const TURN_HISTORY: u8 = 16;
 /// the filter beside the row ([`super::StaticRow::cond_filter`], CR 611.3a,
 /// 303.4, 301.5): decided in the layer walk, never with no host.
 pub const HOST_MATCHES: u8 = 17;
+/// Applies only while the static's controller has max speed (`speed >= 4`,
+/// CR 702.178a, 702.179e, 611.3a).
+pub const MAX_SPEED: u8 = 18;
+/// Start your engines! on a permanent (CR 702.179a): 0-part static row checked
+/// by `gx-view::sba_cand` and `gx-core::control::sba`, never a layer entry.
+pub const START_YOUR_ENGINES: u8 = 19;

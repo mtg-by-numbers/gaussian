@@ -134,6 +134,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         // CR 702.37b: megamorph arrives as a `Mechanic` node with its cost.
         K::Megamorph(_) => None, // 702.37b: the turn-face-up mana cost
         K::Annihilator(_) => None, // 702.86a: the sacrifice count
+        K::StartYourEngines => None, // 702.179a: Start your engines!
     }
 }
 

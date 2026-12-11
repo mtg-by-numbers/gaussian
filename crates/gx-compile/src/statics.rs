@@ -455,6 +455,14 @@ fn cond_arg(
             let id = crate::routine::m1p::history::activation_tally(&own, h)?;
             (cond::TURN_HISTORY, (id, n))
         }
+        // CR 702.178a, 702.179e: controller has max speed (`speed >= 4`).
+        Some(StaticCond::MaxSpeed) => {
+            if crate::toggle::on("max-speed-static-gate-dropped") {
+                (cond::NONE, (0, 0))
+            } else {
+                (cond::MAX_SPEED, (0, 0))
+            }
+        }
     })
 }
 

@@ -32,6 +32,10 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerIsActive") if kind(a) == Some("AbilityController") => {
             Ok(StaticCond::DuringYourTurn)
         }
+        // CR 702.178a, 702.179e: "Max speed — ..." on a static ability.
+        Some("PlayerState") if crate::lower::lanes::m1_l17::is_max_speed_you(a) => {
+            Ok(StaticCond::MaxSpeed)
+        }
         // The `Not` around that count is the "unless" lift of the static's own
         // attack and block restrictions (CR 508.1c, 509.1b).
         Some("Not") => {

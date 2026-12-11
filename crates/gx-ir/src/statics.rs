@@ -110,6 +110,10 @@ pub enum StaticCond {
     /// equipped creature is legendary"; CR 611.3a, 303.4, 301.5): never holds
     /// with no host. The filter reads characteristics only.
     HostMatches(Box<Filter>),
+    // #3947 Max speed (D-LABEL append)
+    /// Applies only while the static's controller has max speed (`speed >= 4`,
+    /// CR 702.178a, 702.179e, 611.3a).
+    MaxSpeed,
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

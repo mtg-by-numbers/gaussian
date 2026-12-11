@@ -60,9 +60,10 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 31] = [
+pub const MECHANICS: [&str; 32] = [
     renown::NAME,
     "Annihilator",
+    "StartYourEngines",
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -570,6 +571,8 @@ fn plain_keyword(name: &str) -> Option<Keyword> {
         "Aftermath" => Keyword::Aftermath,
         // CR 702.155a: read ahead (CR 702.155c: a second instance is redundant).
         "ReadAhead" => Keyword::ReadAhead,
+        // CR 702.179a: start your engines! (a second instance is redundant).
+        "StartYourEngines" => Keyword::StartYourEngines,
         _ => return None,
     })
 }
