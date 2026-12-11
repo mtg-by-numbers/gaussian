@@ -2,7 +2,10 @@
 
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, commit_guard, emit, guard, undo_guard};
+use gx_state::facts;
 use gx_state::journal::{FullLog, Journal, MarkOps};
+use gx_state::store::{self, ObjRef};
+use gx_state::zone;
 
 use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
@@ -47,11 +50,16 @@ where
         && !g.regions().mb.is_open()
     {
         let mut row = Event { batch, ..*ev };
-        if kind_of(row.kind) == Some(K::Draw) {
+        let k = kind_of(row.kind);
+        let entered = k == Some(K::ZoneMove) && is_bf_entry(g, &row);
+        if k == Some(K::Draw) {
             row.a = draw_nth(g, row.seat(), 0);
         }
-        emit::<J, L, G>(g, d, log, &row, pay.words)
+        let made = emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: 0, err })?;
+        if entered {
+            emit_entered::<J, L, G>(g, d, log, made, batch, 0)?;
+        }
         return take_batch(g, batch);
     }
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
@@ -76,6 +84,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 ) -> Result<(), ActError> {
     take_batch(g, batch)?;
     let mut shuffled = 0u16;
+    let mut had_damage = false;
     for (i, ev) in rows.iter().enumerate() {
         if let Some(m) = shuffle::read(ev) {
             shuffle::settle::<J, L, G>(
@@ -89,13 +98,129 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         // The current top is the k-th card phase 2 named (`resolved`):
         // the batch's earlier draws took the k cards above it.
         let mut row = Event { batch, ..*ev };
-        if kind_of(row.kind) == Some(K::Draw) {
+        let k = kind_of(row.kind);
+        let entered = k == Some(K::ZoneMove) && is_bf_entry(g, &row);
+        if k == Some(K::Draw) {
             row.a = draw_nth(g, row.seat(), 0);
         }
-        emit::<J, L, G>(g, d, log, &row, pay.words)
+        let made = emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
+        if entered {
+            emit_entered::<J, L, G>(g, d, log, made, batch, i)?;
+        } else if k == Some(K::DamageDealt) {
+            had_damage = true;
+        }
+    }
+    if had_damage {
+        emit_batch_damage_history::<J, L, G>(g, d, log, rows, batch)?;
     }
     Ok(())
+}
+
+/// Emits damage turn-history flags (`WAS_DEALT_DAMAGE_THIS_TURN`,
+/// `DEALT_DAMAGE_THIS_TURN`) for positive `DamageDealt` rows in `rows`
+/// (CR 120.2a, 120.3, 120.3d, 701.15a).
+#[cold]
+#[inline(never)]
+fn emit_batch_damage_history<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &[Event],
+    batch: u16,
+) -> Result<(), ActError> {
+    use facts::{DEALT_DAMAGE_THIS_TURN as DLT, WAS_DEALT_DAMAGE_THIS_TURN as WAS, id};
+    for (i, row) in rows.iter().enumerate() {
+        if kind_of(row.kind) != Some(K::DamageDealt) || row.c() == 0 {
+            continue;
+        }
+        for (obj, field, fid) in [
+            (row.b, WAS, id::WAS_DEALT_DAMAGE_THIS_TURN),
+            (row.a, DLT, id::DEALT_DAMAGE_THIS_TURN),
+        ] {
+            if obj >= crate::exec::SEAT_LIMIT {
+                emit_bf_flag_if_unset::<J, L, G>((g, d, log), obj, (field, fid), (batch, i))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether `ZoneMove` `row` moves an object onto the battlefield from another
+/// zone or creates it there once a turn is under way (CR 103.6, 400.7, 403.4).
+#[inline]
+fn is_bf_entry<G: EmitStore + ?Sized>(g: &mut G, row: &Event) -> bool {
+    let r = g.regions();
+    if r.turn_plan.turn_no == 0 {
+        return false;
+    }
+    let bf = zone::battlefield(r.n);
+    if zone::unpack_dest(row.c()).0 != bf {
+        return false;
+    }
+    row.cause == zone::Cause::Create as u8
+        || store::resolve(r.slots, ObjRef::from_u32(row.a))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .is_some_and(|s| s.zone != bf)
+}
+
+/// Records `ENTERED_THIS_TURN` on the newly entered battlefield permanent
+/// `made` (CR 400.7, 403.4).
+#[cold]
+#[inline(never)]
+fn emit_entered<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    made: ObjRef,
+    batch: u16,
+    at: usize,
+) -> Result<(), ActError> {
+    if made.incarnation == 0 {
+        return Ok(());
+    }
+    let ev = Event::new(K::Designate, batch)
+        .with_a(made.to_u32())
+        .with_c(u32::from(facts::id::ENTERED_THIS_TURN));
+    emit::<J, L, G>(g, d, log, &ev, &[])
+        .map(|_| ())
+        .map_err(|err| ActError::Emit {
+            row: at as u16,
+            err,
+        })
+}
+
+/// Emits `Designate(id)` on `obj` if it is a live, phased-in battlefield
+/// permanent whose `field` bit is still 0.
+fn emit_bf_flag_if_unset<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    obj: u32,
+    (field, id): (facts::Field, u8),
+    (batch, at): (u16, usize),
+) -> Result<(), ActError> {
+    let needs = {
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        store::resolve(r.slots, ObjRef::from_u32(obj)).is_some_and(|si| {
+            let j = usize::from(si);
+            r.slots
+                .get(j)
+                .is_some_and(|s| s.zone == bf && s.status & zone::status::PHASED_OUT == 0)
+                && r.facts.get(j).is_some_and(|&w| facts::get(w, field) == 0)
+        })
+    };
+    if !needs {
+        return Ok(());
+    }
+    let ev = Event::new(K::Designate, batch)
+        .with_a(obj)
+        .with_c(u32::from(id));
+    emit::<J, L, G>(g, d, log, &ev, &[])
+        .map(|_| ())
+        .map_err(|err| ActError::Emit {
+            row: at as u16,
+            err,
+        })
 }
 
 /// The combat check's rows, emitted and observed (phase 4) until `chars`

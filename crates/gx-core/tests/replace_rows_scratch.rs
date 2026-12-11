@@ -122,9 +122,11 @@ fn three_damage_rows_with_optional_replacement_matches_origin_main() {
         (9_793_719_781_602_899_554, (8, 2_801_791_899_830_567_522));
     const EXP_FRAME2: (u16, u16) = (8, 0);
     const EXP_DONE: (u16, u16, u8) = (0, 8, 9);
+    // Updated from 25 to 29 log rows after #3607 PR 2 added per-object
+    // turn-history Designate rows (1 victim + 3 sources) after damage emit.
     const EXP_END: (u64, (usize, u64), u16, i32, u16) = (
         11_979_473_261_637_078_841,
-        (25, 13_161_820_885_358_352_491),
+        (29, 7_414_760_642_781_863_465),
         8,
         20,
         0,

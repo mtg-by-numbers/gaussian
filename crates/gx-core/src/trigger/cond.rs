@@ -316,7 +316,9 @@ fn tally<G: EmitStore + ?Sized>(
             incarnation: s.incarnation,
         }
         .to_u32();
-        if pf::test(f, &chars::candidate(prog, &e, o, f, Some(s)), cx) {
+        let mut c = chars::candidate(prog, &e, o, f, Some(s));
+        crate::facts::fill_turn_history(&mut c, f, &r, si);
+        if pf::test(f, &c, cx) {
             n += if power {
                 i32::from(chars::power(v, si).unwrap_or(0))
             } else {
@@ -362,12 +364,9 @@ pub(crate) fn first_match<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             incarnation: s.incarnation,
         }
         .to_u32();
-        pf::test(
-            &c.filter,
-            &chars::candidate(prog, &e, o, &c.filter, Some(s)),
-            &cx,
-        )
-        .then_some(o)
+        let mut cand = chars::candidate(prog, &e, o, &c.filter, Some(s));
+        crate::facts::fill_turn_history(&mut cand, &c.filter, &r, si);
+        pf::test(&c.filter, &cand, &cx).then_some(o)
     })
 }
 
@@ -564,6 +563,27 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
         .is_some_and(|w| i16::from(w) == value)
 }
 
+/// Whether live object `obj` matches `f` under `cx` (with counters if requested).
+fn obj_matches<G: EmitStore + ?Sized>(
+    (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
+    (obj, f, cx): (u32, &pf::Filter, &FilterCx),
+    counters: bool,
+) -> bool {
+    let r = g.regions();
+    gx_state::store::resolve(r.slots, ObjRef::from_u32(obj)).is_some_and(|si| {
+        let si = usize::from(si);
+        chars::get(v, si).is_some_and(|e| {
+            let slot = r.slots.get(si);
+            let mut k = chars::candidate(prog, &e, obj, f, slot);
+            crate::facts::fill_turn_history(&mut k, f, &r, si);
+            if counters {
+                chars::fill_counters(&mut k, f, r.counter_spill, slot);
+            }
+            pf::test(f, &k, cx)
+        })
+    })
+}
+
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
 /// a count or source test as the module says, an unknown kind never. `seen` is
@@ -602,34 +622,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     match c.kind {
         cond::NONE => true,
         cond::COUNT => compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value),
-        cond::SOURCE => {
-            let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
-            si.and_then(|si| chars::get(&v, usize::from(si)))
-                .is_some_and(|e| {
-                    let r = g.regions();
-                    let slot = si.and_then(|si| r.slots.get(usize::from(si)));
-                    let mut k = chars::candidate(prog, &e, source, &c.filter, slot);
-                    // CR 122.1: a count of counters reads the store's cells.
-                    chars::fill_counters(&mut k, &c.filter, r.counter_spill, slot);
-                    pf::test(&c.filter, &k, &cx)
-                })
-        }
+        cond::SOURCE => obj_matches((g, &v, prog), (source, &c.filter, &cx), true),
         cond::ATTACHED => {
             let host = super::attached_of(g.regions().slots, source);
-            let si = (host != 0)
-                .then(|| gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(host)))
-                .flatten();
-            si.and_then(|si| chars::get(&v, usize::from(si)))
-                .is_some_and(|e| {
-                    let k = chars::candidate(
-                        prog,
-                        &e,
-                        host,
-                        &c.filter,
-                        si.and_then(|si| g.regions().slots.get(usize::from(si))),
-                    );
-                    pf::test(&c.filter, &k, &cx)
-                })
+            host != 0 && obj_matches((g, &v, prog), (host, &c.filter, &cx), false)
         }
         cond::SUM_POWER_AT_LEAST => {
             compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)

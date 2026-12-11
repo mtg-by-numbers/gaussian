@@ -47,6 +47,61 @@ pub fn renowned(w: u64) -> u32 {
     )
 }
 
+/// The four per-object this-turn history bits of live slot `si` (CR 120.2a,
+/// 120.3, 403.4, 508.6).
+#[inline]
+pub(crate) fn turn_history_of<B: ?Sized>(
+    r: &gx_state::event::emit::Regions<'_, B>,
+    si: usize,
+) -> u8 {
+    r.facts
+        .get(si)
+        .map_or(0, |&w| get(w, gx_state::facts::TURN_HISTORY) as u8)
+}
+
+/// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
+/// for live slot `si` when `f` reads `needs::DEFENDER`.
+#[inline]
+pub(crate) fn fill_turn_history<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    si: usize,
+) {
+    if f.reads_defender() {
+        c.turn_history = turn_history_of(r, si);
+    }
+}
+
+/// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
+/// for optional live slot `si` when `f` reads `needs::DEFENDER`.
+#[inline]
+pub(crate) fn fill_turn_history_opt<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    si: Option<usize>,
+) {
+    if let Some(si) = si {
+        fill_turn_history(c, f, r, si);
+    }
+}
+
+/// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
+/// for live or departed `obj` (CR 608.2h) when `f` reads `needs::DEFENDER`.
+#[inline]
+pub(crate) fn fill_turn_history_obj<G: EmitStore + ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) {
+    if f.reads_defender() {
+        c.turn_history = get(of(g, group, obj), gx_state::facts::TURN_HISTORY) as u8;
+    }
+}
+
 /// The four per-object this-turn history flags and their designation ids
 /// (`gx_state::facts`: bits 53 to 56, ids 46 to 49).
 const TURN_HISTORY_FLAGS: [(Field, u8); 4] = [

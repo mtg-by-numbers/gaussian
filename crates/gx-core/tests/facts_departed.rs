@@ -287,10 +287,11 @@ fn a_source_destroyed_on_the_stack_keeps_its_word_in_its_row() {
 
     let armed = gx_alloc::check::arm();
     let mut perm = w.cast_promising_gift(card, bf);
+    let expected = (1 << 8) | gx_state::facts::ENTERED_THIS_TURN.mask();
     assert_eq!(
         w.g.facts[usize::from(perm.slot)],
-        1 << 8,
-        "CR 707.10: the carry keeps bit 8"
+        expected,
+        "CR 707.10, 403.4: the carry keeps bit 8 and entry sets ENTERED_THIS_TURN"
     );
     // Its enters trigger is pending, then on the stack, with the source live.
     let dec = w.put_pending_on_stack();
@@ -314,12 +315,12 @@ fn a_source_destroyed_on_the_stack_keeps_its_word_in_its_row() {
     assert_eq!(w.g.lki[usize::from(row)].old, perm.to_u32());
     assert_eq!(
         gx_state::event::emit::lki_row_facts(&w.g.lki[usize::from(row)], &w.g.lki_spill),
-        Some(1 << 8),
+        Some(expected),
         "the row's spill entry keeps the word"
     );
     assert_eq!(
         gx_core::facts::of(&mut *w.g, None, perm.to_u32()),
-        1 << 8,
+        expected,
         "the row keeps the word"
     );
     w.drain_stack(dec);
@@ -340,7 +341,8 @@ fn a_source_dead_before_trigger_put_keeps_its_word_in_its_lki_row() {
 
     let armed = gx_alloc::check::arm();
     let perm = w.cast_promising_gift(card, bf);
-    assert_eq!(w.g.facts[usize::from(perm.slot)], 1 << 8);
+    let expected = (1 << 8) | gx_state::facts::ENTERED_THIS_TURN.mask();
+    assert_eq!(w.g.facts[usize::from(perm.slot)], expected);
     // Stepping runs the state-based check (704.5f kills the 4/0 while its
     // trigger is still pending) and then puts the trigger on the stack.
     let dec = w.put_pending_on_stack();
@@ -357,7 +359,7 @@ fn a_source_dead_before_trigger_put_keeps_its_word_in_its_lki_row() {
     );
     assert_eq!(
         gx_core::facts::of(&mut *w.g, None, perm.to_u32()),
-        1 << 8,
+        expected,
         "the held LKI row keeps the word"
     );
     w.drain_stack(dec);
@@ -390,9 +392,10 @@ fn an_unwritten_word_reads_zero_and_the_reader_writes_nothing() {
     w.act_evs(&[mv]).expect("resolve");
     let perm = w.at(card.slot);
     let before = *w.g;
-    assert_eq!(gx_core::facts::of(&mut *w.g, None, perm.to_u32()), 0);
-    // The read wrote nothing: the live word is still 0 and the slot untouched.
-    assert_eq!(w.g.facts[usize::from(perm.slot)], 0);
+    let entered = gx_state::facts::ENTERED_THIS_TURN.mask();
+    assert_eq!(gx_core::facts::of(&mut *w.g, None, perm.to_u32()), entered);
+    // The read wrote nothing: the live word and slot are untouched.
+    assert_eq!(w.g.facts[usize::from(perm.slot)], entered);
     assert!(w.g.slots[usize::from(perm.slot)] == before.slots[usize::from(perm.slot)]);
     w.destroy(perm);
     let perm = w.at(perm.slot);

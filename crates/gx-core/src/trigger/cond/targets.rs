@@ -42,7 +42,10 @@ pub(super) fn any<G: EmitStore + ?Sized>(
             return false;
         };
         let slot = r.slots.get(usize::from(si));
-        chars::get(v, usize::from(si))
-            .is_some_and(|e| pf::test(f, &chars::candidate(prog, &e, t, f, slot), cx))
+        chars::get(v, usize::from(si)).is_some_and(|e| {
+            let mut c = chars::candidate(prog, &e, t, f, slot);
+            crate::facts::fill_turn_history(&mut c, f, &r, usize::from(si));
+            pf::test(f, &c, cx)
+        })
     })
 }

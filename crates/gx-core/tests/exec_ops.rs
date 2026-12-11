@@ -377,10 +377,9 @@ fn deal_damage_marks_or_loses() {
     assert_eq!((t.log.of(K::MarkDamage), t.log.of(K::LoseLife)), (1, 1));
     // Each dealing is also its `DamageDealt` occurrence (CR 120.9); 0 is none (120.8).
     assert_eq!(t.log.of(K::DamageDealt), 2);
-    // 07 "Damage": the occurrence and its result share one batch, the
-    // and each op is its own batch.
-    assert_eq!(t.log.batches[0], t.log.batches[1]);
-    assert_ne!(t.log.batches[1], t.log.batches[2]);
+    // 07 "Damage": occurrence, result, and turn-history designations share one batch.
+    assert!(t.log.of(K::Designate) == 2 && t.log.batches[..4].iter().all(|&b| b == t.log.batches[0]));
+    assert!(t.log.batches[4] != t.log.batches[0] && t.log.batches[4] == t.log.batches[5]);
 }
 
 /// CR 701.69a: removing marked damage is a `ClearDamage` with its amount;

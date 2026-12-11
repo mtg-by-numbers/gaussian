@@ -510,7 +510,8 @@ where
     };
     let v = d.view();
     let mut n = 0u32;
-    for (i, s) in g.regions().slots.iter().enumerate() {
+    let r = g.regions();
+    for (i, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             continue;
         }
@@ -522,11 +523,9 @@ where
             incarnation: s.incarnation,
         }
         .to_u32();
-        if pf::test(
-            &c.filter,
-            &chars::candidate(pcx.prog, &e, o, &c.filter, Some(s)),
-            &cx,
-        ) {
+        let mut cand = chars::candidate(pcx.prog, &e, o, &c.filter, Some(s));
+        crate::facts::fill_turn_history(&mut cand, &c.filter, &r, i);
+        if pf::test(&c.filter, &cand, &cx) {
             n = if c.cmp == gx_prog::enter::counted::MAX_POWER
                 && !gx_state::mutant::on("enter-counted-max-is-count")
             {

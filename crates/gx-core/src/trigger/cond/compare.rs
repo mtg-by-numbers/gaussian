@@ -107,7 +107,8 @@ fn highest<G: EmitStore + ?Sized>(
     ctl: u8,
 ) -> bool {
     let (mut best, mut mine) = (None::<i32>, None::<i32>);
-    for (si, s) in g.regions().slots.iter().enumerate() {
+    let r = g.regions();
+    for (si, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             continue;
         }
@@ -117,11 +118,9 @@ fn highest<G: EmitStore + ?Sized>(
             incarnation: s.incarnation,
         }
         .to_u32();
-        if !pf::test(
-            &c.filter,
-            &chars::candidate(prog, &e, o, &c.filter, Some(s)),
-            cx,
-        ) {
+        let mut cand = chars::candidate(prog, &e, o, &c.filter, Some(s));
+        crate::facts::fill_turn_history(&mut cand, &c.filter, &r, si);
+        if !pf::test(&c.filter, &cand, cx) {
             continue;
         }
         let Some(n) = property(v, si, c.value) else {

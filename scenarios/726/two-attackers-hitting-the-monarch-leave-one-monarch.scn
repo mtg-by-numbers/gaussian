@@ -67,5 +67,5 @@ p4 pass
 monarch p1
 not-designated p3 monarch
 events Undesignate 1
-# Three: the crown once, and each attacker's declared player (CR 508.7a).
-events Designate 3
+# Seven: the crown once, and each attacker's declared player (CR 508.7a), attacked this turn (CR 508.6), and dealt damage this turn (CR 120.2a).
+events Designate 7
