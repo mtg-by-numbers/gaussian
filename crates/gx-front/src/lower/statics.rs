@@ -416,10 +416,74 @@ fn cond_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The arguments of one `Ability::Conditional` (CR 611.3a): its `then` holds
-/// exactly one `Static`, which carries the condition it names. A `then` of two
-/// or more is the card path's [`conditional_list`]; what reaches here is one
-/// item, or an empty list, which keeps `shape:conditional list`.
+/// Whether `c` is `PlayerState { player: AbilityController, state: MaxSpeed }`.
+pub(super) fn is_max_speed(c: &Value) -> bool {
+    kind(c) == Some("PlayerState") && super::lanes::m1_l17::is_max_speed_you(args(c))
+}
+
+/// Whether `a` is a `Conditional` gated on the controller having max speed.
+pub(super) fn is_max_speed_conditional(a: &Value) -> bool {
+    kind(a) == Some("Conditional") && is_max_speed(args(a).get("condition").unwrap_or(&Value::Null))
+}
+
+/// CR 702.178a: "Max speed — [Activated | Triggered]" inside a `Conditional`.
+fn max_speed_non_static(one: &Value) -> Option<Result<Ability, Refusal>> {
+    use gx_ir::ability::ActCond;
+    use gx_ir::effect::Effect;
+    use gx_ir::filter::PlayerRef;
+    use gx_ir::flow::Cond;
+
+    let mut inner = one;
+    while kind(inner) == Some("WithPresentation") {
+        inner = args(inner).get("ability")?;
+    }
+    match kind(inner) {
+        Some("Activated") => Some((|| {
+            let Ability::Activated {
+                cost,
+                mut limits,
+                body,
+            } = super::ability::ability(inner)?
+            else {
+                return Err(shape("conditional then"));
+            };
+            if limits.cond.is_some() {
+                return Err(shape("conditional limits"));
+            }
+            if !crate::toggle::on("max-speed-activation-gate-dropped") {
+                limits.cond = Some(ActCond::MaxSpeed);
+            }
+            Ok(Ability::Activated { cost, limits, body })
+        })()),
+        Some("Triggered") => Some((|| {
+            let Ability::Triggered { event, mut body } = super::ability::ability(inner)? else {
+                return Err(shape("conditional then"));
+            };
+            if !crate::toggle::on("max-speed-trigger-gate-dropped") {
+                let gate = Cond::MaxSpeed(PlayerRef::You);
+                match body.effects.first_mut() {
+                    Some(Effect::Intervening(Cond::OnEvent(_))) => {
+                        return Err(shape("conditional trigger intervening"));
+                    }
+                    Some(Effect::Intervening(existing)) => {
+                        *existing = Cond::All(vec![gate, existing.clone()]);
+                    }
+                    _ => body
+                        .effects
+                        .insert(0, Effect::Intervening(Cond::OnEvent(Box::new(gate)))),
+                }
+            }
+            Ok(Ability::Triggered { event, body })
+        })()),
+        _ => None,
+    }
+}
+
+/// The arguments of one `Ability::Conditional` (CR 611.3a, 702.178a): its
+/// `then` holds one `Static` (or, for max speed, one `Activated` or
+/// `Triggered` ability), which carries the condition it names. A `then` of two
+/// or more statics is the card path's [`conditional_list`]; what reaches here
+/// is one item, or an empty list, which keeps `shape:conditional list`.
 pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     cond_keys(x, &["condition", "then", "otherwise"])?;
     if !is_inert(x.get("otherwise").unwrap_or(&Value::Null)) {
@@ -429,13 +493,19 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     let [one] = then else {
         return Err(shape("conditional list"));
     };
+    let c = x.get("condition").unwrap_or(&Value::Null);
+    if is_max_speed(c)
+        && let Some(r) = max_speed_non_static(one)
+    {
+        return r;
+    }
     if kind(one) != Some("Static") {
         return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
     }
     let Ability::Static(mut s) = super::ability::ability(one)? else {
         return Err(shape("conditional then"));
     };
-    s.cond = Some(cond(x.get("condition").unwrap_or(&Value::Null), &s)?);
+    s.cond = Some(cond(c, &s)?);
     Ok(Ability::Static(s))
 }
 

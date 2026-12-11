@@ -199,6 +199,10 @@ pub enum Keyword {
     /// 702.86a: annihilator N (whenever this creature attacks, defending player
     /// sacrifices N permanents; each instance triggers separately, 702.86b).
     Annihilator(u8),
+    // #3947 Start your engines! (D-LABEL append)
+    /// 702.179a: start your engines! (if you have no speed, it becomes 1 as a
+    /// state-based action while you control a permanent with this ability).
+    StartYourEngines,
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

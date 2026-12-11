@@ -307,6 +307,10 @@ pub enum ActCond {
         /// The constant.
         n: u8,
     },
+    // #3947 Max speed (D-LABEL append)
+    /// "Max speed — ...": activate only while the activator has max speed
+    /// (`speed >= 4`, CR 702.178a, 702.179e, 602.5b).
+    MaxSpeed,
 }
 
 /// Timing limits of an activated ability (CR 602.5).
