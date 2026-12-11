@@ -609,6 +609,8 @@ ctx.self, #prop::GIFT_PROMISED` in a routine and as a trigger's leading
 
 **Kicked-only targets** (`gx-front::lower::kicker_branch`, `gx-compile::layout::kicked`; CR 702.33g, 601.2c). A kicker `CostBranch` lowers to `Casting::Kicker` and a spell whose effects are `If(Kicked, paid, unpaid)`; the unpaid targets come first and each extra paid target is `TargetKind::KickedOnly(TargetBase)` (`shape:kicker branch targets` when the unpaid targets are not a prefix of the paid ones). It compiles as its base with `Target.kicked_only`, read only inside a `Cond::Kicked` then-branch (`compile:kicked target outside kick`; `engine:kicked target with` under `KickedWith`), never before an always target, in modes, divided, beside a gift-only target or outside a spell. A plain target read only when kicked still refuses `engine:kicked target`.
 
+**Overload and Cleave branches** (`gx-front::lower::kicker_branch`, `gx-compile::layout::alt_targets`; CR 702.96a, 702.148a, 118.9, 601.2c). An `Overload` or `Cleave` `CostBranch` on an instant or sorcery lowers to `Casting::Overload` or `Casting::Cleave` (fixed-pip mana-only alternative cost) and one spell `If(AltCostPaid, paid, unpaid)`. Any common prefix of `unpaid` and `paid` targets stays plain; remaining `unpaid` targets become `TargetKind::UnpaidAltOnly(TargetBase)` and remaining `paid` targets follow as `TargetKind::PaidAltOnly(TargetBase)`, with paid-branch target slots shifted past the unpaid-only ones.
+
 **Echo** (`gx-core::act::echo`; CR 702.30a, 603.4). A face whose entry
 carries `enter::flags::ECHO` is "echo due" for the seat that gains it: a
 facts-word entry (D-ARCH1: `ECHO_SEAT` holds `seat + 1`, `ECHO_ASKED` is a

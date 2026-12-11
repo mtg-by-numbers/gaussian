@@ -1,5 +1,6 @@
-//! `gx-front::lower::kicker_branch`: the kicker spell-branch lowering family
-//! (CR 702.33a, 702.33d, 702.33g).
+//! `gx-front::lower::kicker_branch`: the `CostBranch` spell-branch lowering
+//! family for Kicker (CR 702.33a, 702.33d, 702.33g), Overload (CR 702.96a) and
+//! Cleave (CR 702.148a).
 //!
 //! A kicker spell whose kicked part differs is given by the parser as an
 //! `Ability::CostBranch` with keyword `Kicker`, the kicker cost and a `paid`
@@ -14,6 +15,14 @@
 //! face, any other non-mana cost, a labelled presentation and any field the
 //! lowering does not read are refused by name.
 //!
+//! An `Overload` or `Cleave` `CostBranch` lowers to [`Casting::Overload`] or
+//! [`Casting::Cleave`] (mana-only alternative cost, CR 118.9, 702.96a,
+//! 702.148a) and one spell whose effects are `If AltCostPaid then paid else
+//! unpaid`. Any common prefix of `unpaid` and `paid` targets stays plain;
+//! remaining unpaid targets become [`TargetKind::UnpaidAltOnly`] and remaining
+//! paid targets follow as [`TargetKind::PaidAltOnly`], with paid-branch target
+//! slots shifted past the unpaid-only ones.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::ability::{announcement, cost};
@@ -21,9 +30,9 @@ use super::gift::{base, program};
 use super::{Refusal, args, kind, mech, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::casting::Casting;
+use gx_ir::casting::{Casting, Pips};
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Body, Effect, Target, TargetKind};
+use gx_ir::effect::{Body, Effect, Target, TargetBase, TargetKind};
 use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::flow::Cond;
 
@@ -32,15 +41,16 @@ use gx_ir::flow::Cond;
 pub const KINDS: &[&str] = &[];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "kicker_branch/2";
+pub const VERSION: &str = "kicker_branch/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// The abilities a printed kicker branch `a` lowers to, or `None` when `a`
+/// The abilities a printed `CostBranch` `a` lowers to, or `None` when `a`
 /// (through its presentation wrapper) is not a `CostBranch` with keyword
-/// `Kicker` or `Multikicker`. `earlier` is the face's abilities so far.
+/// `Kicker`, `Multikicker`, `Overload`, or `Cleave`. `earlier` is the face's
+/// abilities so far.
 pub fn abilities(
     a: &Value,
     one_shot: bool,
@@ -59,6 +69,8 @@ pub fn abilities(
     match field(x, "keyword").str() {
         Some("Kicker") => Some(lower(x, one_shot, labelled, earlier)),
         Some("Multikicker") => Some(Err(shape("kicker branch multikicker"))),
+        Some("Overload") => Some(lower_alt(x, one_shot, labelled, earlier, true)),
+        Some("Cleave") => Some(lower_alt(x, one_shot, labelled, earlier, false)),
         _ => None,
     }
 }
@@ -144,22 +156,183 @@ fn sacrifice(p: &CostPart) -> bool {
     )
 }
 
-/// One `Spell` branch's targets and effects.
-fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
+/// One `Spell` branch's targets and body JSON, checking every key.
+fn branch_parts<'a>(v: &'a Value, why: &str) -> Result<(Vec<Target>, &'a Value), Refusal> {
     if kind(v) != Some("Spell") || !only_keys(args(v), &["announcement", "body"]) {
-        return Err(shape("kicker branch fields"));
+        return Err(shape(why));
     }
     let a = field(args(v), "announcement");
     if !only_keys(a, &["modes", "targets"]) {
-        return Err(shape("kicker branch fields"));
+        return Err(shape(why));
     }
     let body = field(args(v), "body");
     if !only_keys(body, &["instructions"]) {
-        return Err(shape("kicker branch fields"));
+        return Err(shape(why));
     }
     let targets = announcement(args(v).get("announcement"))?;
-    let effects = program(body)?;
-    Ok((targets, effects))
+    Ok((targets, body))
+}
+
+/// One `Spell` branch's targets and effects.
+fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
+    let (targets, body) = branch_parts(v, "kicker branch fields")?;
+    Ok((targets, program(body)?))
+}
+
+/// Lowers an `Overload` (CR 702.96a) or `Cleave` (CR 702.148a) `CostBranch`
+/// to its alternative mana cost and one spell `If AltCostPaid then paid else
+/// unpaid`, gating branch-only targets and shifting paid-branch target slots.
+fn lower_alt(
+    x: &Value,
+    one_shot: bool,
+    labelled: bool,
+    earlier: &[Ability],
+    overload: bool,
+) -> Result<Vec<Ability>, Refusal> {
+    if !only_keys(x, &["keyword", "cost", "paid", "unpaid"]) || labelled {
+        return Err(shape("cost branch fields"));
+    }
+    if !one_shot {
+        return Err(shape("cost branch on a permanent"));
+    }
+    if earlier.iter().any(|a| matches!(a, Ability::Spell(_))) {
+        return Err(shape("two spell abilities"));
+    }
+    if earlier.iter().any(|a| {
+        matches!(
+            a,
+            Ability::Casting(c)
+                if matches!(**c, Casting::Overload(_) | Casting::Cleave(_) | Casting::AlternativeCost(_))
+        )
+    }) {
+        return Err(shape("cost branch with another alternative cost"));
+    }
+    let pips = alt_pips(x, if overload { "overload" } else { "cleave" })?;
+    let casting = if overload {
+        Casting::Overload(pips)
+    } else {
+        Casting::Cleave(pips)
+    };
+    let (paid_targets, paid_body) = branch_parts(field(x, "paid"), "cost branch fields")?;
+    let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "cost branch fields")?;
+    let (targets, prefix, shift) = alt_targets(&paid_targets, &unpaid_targets)?;
+    let paid_shifted;
+    let paid_body = if shift > 0 {
+        paid_shifted = shift_from(paid_body, prefix as i64, shift as i64);
+        &paid_shifted
+    } else {
+        paid_body
+    };
+    let paid = program(paid_body)?;
+    let unpaid = program(unpaid_body)?;
+    Ok(vec![
+        Ability::Casting(Box::new(casting)),
+        Ability::Spell(Body {
+            targets,
+            effects: vec![Effect::If {
+                cond: Cond::AltCostPaid,
+                then: paid,
+                otherwise: unpaid,
+            }],
+            ..Default::default()
+        }),
+    ])
+}
+
+/// Fixed-pip mana-only cost for Overload or Cleave (CR 702.96a, 702.148a).
+fn alt_pips(x: &Value, name: &str) -> Result<Pips, Refusal> {
+    let c = cost(field(x, "cost"))?;
+    match c.parts.as_slice() {
+        [CostPart::Mana(m)] if m.x == 0 && m.flex.is_empty() && m.snow == 0 => {
+            Ok(mech::pips(&m.pips, m.generic))
+        }
+        _ => Err(shape(&format!("{name} cost"))),
+    }
+}
+
+/// Plain (non-`UpTo`, non-`Either`, non-conditional) base of a target kind.
+fn plain_base(k: TargetKind) -> Option<TargetBase> {
+    match k {
+        TargetKind::Player => Some(TargetBase::Player),
+        TargetKind::Object(z) => Some(TargetBase::Object(z)),
+        TargetKind::Any => Some(TargetBase::Any),
+        _ => None,
+    }
+}
+
+/// Combines `unpaid` and `paid` targets for an Overload or Cleave branch:
+/// their common prefix stays plain, remaining unpaid targets become
+/// [`TargetKind::UnpaidAltOnly`], and remaining paid targets follow as
+/// [`TargetKind::PaidAltOnly`]. Returns `(targets, prefix_len, paid_shift)`.
+fn alt_targets(paid: &[Target], unpaid: &[Target]) -> Result<(Vec<Target>, usize, usize), Refusal> {
+    let prefix = unpaid
+        .iter()
+        .zip(paid.iter())
+        .take_while(|(u, p)| u == p)
+        .count();
+    let total = unpaid.len() + (paid.len() - prefix);
+    if prefix < unpaid.len().max(paid.len()) && total > 8 {
+        return Err(shape("cost branch targets"));
+    }
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(&unpaid[..prefix]);
+    for t in &unpaid[prefix..] {
+        let b = plain_base(t.kind).ok_or_else(|| shape("cost branch targets"))?;
+        out.push(Target {
+            kind: TargetKind::UnpaidAltOnly(b),
+            ..t.clone()
+        });
+    }
+    for t in &paid[prefix..] {
+        let b = plain_base(t.kind).ok_or_else(|| shape("cost branch targets"))?;
+        out.push(Target {
+            kind: TargetKind::PaidAltOnly(b),
+            ..t.clone()
+        });
+    }
+    Ok((out, prefix, unpaid.len() - prefix))
+}
+
+/// `v` with every target slot `>= from` moved up by `by` (`Target { slot }`
+/// and `Targets(slot)`).
+fn shift_from(v: &Value, from: i64, by: i64) -> Value {
+    match v {
+        Value::Arr(a) => Value::Arr(a.iter().map(|x| shift_from(x, from, by)).collect()),
+        Value::Obj(m) => {
+            let k = kind(v);
+            Value::Obj(
+                m.iter()
+                    .map(|(n, x)| {
+                        let moved = match (n.as_str(), k) {
+                            ("args", Some("Target")) | ("Target", _) => shift_slot(x, from, by),
+                            ("args", Some("Targets")) => match x.int() {
+                                Some(s) if s >= from => Value::Int(s + by),
+                                _ => x.clone(),
+                            },
+                            _ => shift_from(x, from, by),
+                        };
+                        (n.clone(), moved)
+                    })
+                    .collect(),
+            )
+        }
+        other => other.clone(),
+    }
+}
+
+/// A `Target`'s arguments with `slot >= from` moved up by `by`.
+fn shift_slot(a: &Value, from: i64, by: i64) -> Value {
+    match a {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(n, x)| match (n.as_str(), x.int()) {
+                    ("slot", Some(s)) if s >= from => (n.clone(), Value::Int(s + by)),
+                    _ => (n.clone(), shift_from(x, from, by)),
+                })
+                .collect(),
+        ),
+        other => shift_from(other, from, by),
+    }
 }
 
 /// The announced targets: the unpaid ones, then the paid-only extras as
