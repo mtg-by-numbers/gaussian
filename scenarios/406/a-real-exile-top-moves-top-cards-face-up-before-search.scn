@@ -1,0 +1,87 @@
+# Real cards that exile the top N cards of a library move all N top cards face
+# up to exile (known to every seat, CR 406.1, 406.2) before any subsequent
+# instruction runs (CR 608.2c):
+# - Rift Seer (ed6607f4-20ab-4d3f-a8af-bcc148423336): when a land enters under
+#   an opponent's control, that opponent (EventSubject) exiles the top 2 cards
+#   of their library face up and the controller draws 2 cards.
+# - Dusk Ledger (ae18580a-1753-4dc8-b437-8a779b1a6e4d): exiles the top 13
+#   cards of its controller's library face up, then searches the remaining
+#   library for a card, puts it into hand, and shuffles.
+scenario a-real-exile-top-moves-top-cards-face-up-before-search
+cites 406.1 406.2
+source cr-rule 406.1
+seats 2
+format duel
+tag resolve exile library trigger oracle
+def "Dusk Ledger" oracle ae18580a-1753-4dc8-b437-8a779b1a6e4d
+def "Rift Seer" oracle ed6607f4-20ab-4d3f-a8af-bcc148423336
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+tape shuffle p1 3 2 1
+card p1 hand "Dusk Ledger" as @bargain
+card p1 battlefield "Rift Seer" as @seer tapped
+card p1 battlefield "Black Mire" as @s1
+card p1 battlefield "Black Mire" as @s2
+card p1 battlefield "Black Mire" as @s3
+card p2 hand "Plain Forest" as @opp_land
+card p1 library "Filler Card" x 3
+card p1 library "Moss Bear" as @ex1
+card p1 library "Filler Card" x 11
+card p1 library "Moss Bear" as @ex13
+card p1 library "Moss Bear" as @found
+card p1 library "Filler Card" x 3
+card p2 library "Moss Bear" as @p2_top1
+card p2 library "Moss Bear" as @p2_top2
+card p2 library "Moss Bear" as @p2_rest
+card p2 library "Filler Card" x 3
+turn p2 main1
+priority p2
+
+# p2 plays a land, triggering Rift Seer: p2 exiles the top 2 cards of p2's
+# library face up (known to both seats) and p1 draws 2 cards.
+[actions]
+p2 play @opp_land
+p2 pass
+p1 pass
+
+[expect]
+zone @opp_land battlefield
+zone @p2_top1 exile
+zone @p2_top2 exile
+face-up @p2_top1
+face-up @p2_top2
+known-to @p2_top1 p1
+known-to @p2_top2 p2
+zone @p2_rest library
+count p2 library 4
+count p1 hand 3
+count p1 library 18
+
+# Advance to p1's main phase (p1 draws the third filler at draw step), then
+# cast Dusk Ledger: exiles the top 13 cards face up (including @ex1 and @ex13)
+# and searches the remaining four cards for @found.
+[actions]
+p2 pass-to p1 main1
+p1 activate @s1
+p1 activate @s2
+p1 activate @s3
+p1 cast @bargain
+p1 pass
+p2 pass
+p1 choose @found
+
+[expect]
+zone @bargain graveyard
+zone @ex1 exile
+zone @ex13 exile
+face-up @ex1
+face-up @ex13
+known-to @ex1 p1
+known-to @ex1 p2
+known-to @ex13 p2
+zone @found hand
+count p1 library 3
+count p1 exile 13

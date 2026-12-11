@@ -97,6 +97,7 @@ files! {
     event_subject_property = "event_subject_property.rs",
     event_subject_refs = "event_subject_refs.rs",
     exalted_flanking = "exalted_flanking.rs",
+    exile_top = "exile_top.rs",
     exiled_with = "exiled_with.rs",
     fields_ledger = "fields_ledger.rs",
     fight = "fight.rs",

@@ -174,6 +174,13 @@ group! {
     /// as plain `MustAttack`, allowing attackers to attack other opponents
     /// instead of the enchanted permanent's controller (wrong, CR 508.1d).
     MustAttackHostControllerAsAny,
+    /// Standalone `ExileTop` lowering replaces the named player with
+    /// `PlayerRef::You`, exiling from the controller's library instead of the
+    /// named player's (wrong, CR 401.1, 406.1).
+    ExileTopAlwaysYou,
+    /// Standalone `ExileTop` lowering clamps its count to `1` instead of
+    /// lowering `n` (wrong, CR 406.1, 608.2c).
+    ExileTopCountOne,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -459,6 +466,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["508.1d"],
         &["a-real-aura-forces-all-creatures-to-attack-hosts-controller"],
     ),
+    (
+        M::ExileTopAlwaysYou,
+        &["401.1"],
+        &["a-real-exile-top-removes-cards-from-the-named-players-library"],
+    ),
+    (
+        M::ExileTopCountOne,
+        &["406.1"],
+        &["a-real-exile-top-moves-top-cards-face-up-before-search"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -560,6 +577,8 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     ),
     (M::FilteredLureDropsFilter, "gx-front::lower::rule"),
     (M::MustAttackHostControllerAsAny, "gx-front::lower::rule"),
+    (M::ExileTopAlwaysYou, "gx-front::lower::library"),
+    (M::ExileTopCountOne, "gx-front::lower::library"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -613,5 +632,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::RequiredAdditionalTapDropped => "required-additional-tap-dropped",
         M::FilteredLureDropsFilter => "filtered-lure-drops-filter",
         M::MustAttackHostControllerAsAny => "must-attack-host-as-any",
+        M::ExileTopAlwaysYou => "exile-top-always-you",
+        M::ExileTopCountOne => "exile-top-count-one",
     }
 }
