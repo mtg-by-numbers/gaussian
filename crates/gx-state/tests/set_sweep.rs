@@ -7,7 +7,7 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    COLLECT_NONE, NO_BODY, RESOLVE_KIND, frame_bytes, frame_set, set_tail,
+    COLLECT_NONE, NO_BODY, NO_COLLECT, RESOLVE_KIND, frame_bytes, frame_set, set_tail,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
 use gx_state::journal::{Journal, NoJournal};
@@ -127,4 +127,38 @@ fn the_collect_batch_sets_the_bit() {
         "collected in s1"
     );
     assert!(!bit(&g, t, 1, b.slot), "another batch is not collected");
+}
+
+/// A `Cause::Destroy` move carrying `NO_COLLECT` is not collected into the
+/// collect register even in the collect batch, still clears other sets
+/// (CR 400.7), and rolls back byte-equally (D6).
+#[test]
+fn no_collect_destroy_move_is_skipped_and_rolls_back() {
+    let (mut g, mut d, t, [a, b]) = game();
+    set(&mut g, &mut d, t + set_tail::COLLECT, 1, 1);
+    set(&mut g, &mut d, t + set_tail::BATCH, 4, 7);
+    let at0 = t + set_tail::SETS + b.slot as usize / 8;
+    set(&mut g, &mut d, at0, 1, 1u64 << (b.slot % 8));
+    let snap = *g;
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    let to = pack_dest(zone::graveyard(0), Pos::Top);
+    em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::zone_move(7, a.to_u32(), to, Cause::Destroy),
+    )
+    .unwrap();
+    em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::zone_move(7, b.to_u32(), to, Cause::Destroy).with_flags(NO_COLLECT),
+    )
+    .unwrap();
+    assert!(bit(&g, t, 1, a.slot), "original member collected");
+    assert!(!bit(&g, t, 1, b.slot), "NO_COLLECT member not collected");
+    assert!(!bit(&g, t, 0, b.slot), "CR 400.7: cleared from other set");
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(*g == snap, "byte-equal after rollback");
 }

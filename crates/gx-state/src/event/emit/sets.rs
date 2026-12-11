@@ -215,7 +215,11 @@ impl<B: MarkOps> Regions<'_, B> {
             .get(t + tail::BATCH..t + tail::BATCH + 4)
             .and_then(|b| b.try_into().ok())
             .map(u32::from_le_bytes);
-        collect == Some(i as u8) && batch == Some(u32::from(ev.batch))
+        collect == Some(i as u8)
+            && batch == Some(u32::from(ev.batch))
+            && !(ev.event_kind() == Some(K::ZoneMove)
+                && ev.cause == Cause::Destroy as u8
+                && ev.flags() & NO_COLLECT != 0)
     }
 
     /// Slots `w` names: their count.
