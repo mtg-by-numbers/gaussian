@@ -13,7 +13,7 @@ use gx_view::derive::{Buffer, Program};
 
 use super::super::{pay, plain};
 use super::{
-    Ctx, GameStore, LifeBudget, StepError, chosen_ty, has_legged_free, is_flow_op, merge_all,
+    Budget, Ctx, GameStore, StepError, chosen_ty, has_legged_free, is_flow_op, merge_all,
     source_with_want, try_ready, walk, yield_of,
 };
 use crate::mana;
@@ -145,7 +145,7 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, want): (u8, u16, u8),
     lost: Option<&super::super::bar::Lost>,
-    budget: &mut LifeBudget,
+    budget: &mut Budget,
     s: &mut mana::Supply,
     memo: &mut plain::Memo,
 ) -> Result<(), StepError> {

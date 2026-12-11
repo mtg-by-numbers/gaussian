@@ -63,7 +63,8 @@ pub(super) use loyalty::counters as loyalty_counters;
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use moved::removes_self;
 use moved::sacrifice;
-use pick::{Who, chosen, each, each_unordered, fit_set, fits, needs_candidates, pool, pool_ok};
+pub(super) use pick::{Who, each_unordered};
+use pick::{chosen, each, fit_set, fits, needs_candidates, pool, pool_ok};
 
 const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);

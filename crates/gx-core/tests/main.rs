@@ -209,6 +209,7 @@ files! {
     mana_plan_empty_pool = "mana_plan_empty_pool.rs",
     mana_potential_any_colour = "mana_potential_any_colour.rs",
     mana_potential_branch = "mana_potential_branch.rs",
+    mana_potential_sac = "mana_potential_sac.rs",
     mana_rider = "mana_rider.rs",
     mana_spent = "mana_spent.rs",
     mana_window_exact = "mana_window_exact.rs",

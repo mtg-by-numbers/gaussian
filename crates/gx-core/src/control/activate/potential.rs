@@ -7,16 +7,17 @@ mod alts;
 mod branch;
 mod cells;
 mod coupled;
+mod legs;
 mod manatrig;
 pub mod proved;
 mod slot;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
-use slot::{
-    LifeBudget, SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked,
-    source_with_want,
-};
+use legs::Budget;
 pub(crate) use slot::{SlotMana, life_cost, slot_mana, unmerge_unit};
+use slot::{
+    SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
+};
 
 pub(crate) use branch::counted_yield;
 use branch::{
@@ -135,9 +136,8 @@ pub(super) fn single_add(ab: &Ability<'_>, chosen: u8) -> SingleAdd {
 }
 
 /// Whether `ab` is counted by the potential: no mana cost and no cost part
-/// past `{T}` except self-sacrifice, an "activate only if" restriction, or a
-/// fixed life payment (`leg::LIFE`, bounded by the seat's life total; CR
-/// 118.3, 119.4, 601.2g, 605.1a).
+/// past `{T}` except self-sacrifice, chosen battlefield sacrifice, a control
+/// restriction, or fixed life (CR 118.3, 119.4, 601.2g, 605.1a).
 pub(super) fn free(ab: &Ability<'_>) -> bool {
     use gx_prog::spell::leg;
     ab.cost == [0; 8]
@@ -145,7 +145,7 @@ pub(super) fn free(ab: &Ability<'_>) -> bool {
             matches!(
                 l.kind,
                 leg::SACRIFICE_SELF | leg::REQUIRES_CONTROL | leg::LIFE
-            )
+            ) || legs::is_pool_leg(l.kind)
         })
 }
 
@@ -314,7 +314,7 @@ impl SlotPot {
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.features().flex_mana;
         let note = coupled::begin(cx);
-        let mut budget = LifeBudget::new(0);
+        let mut budget = Budget::new(0);
         each(cx, seat, true, |cx, slot| {
             if skip == Some(slot) {
                 return Ok(true);
@@ -349,7 +349,7 @@ impl SlotPot {
             self.add_source(cx, seat, slot, lost, &mut budget)?;
             Ok(true)
         })?;
-        self.overflowed |= budget.touched;
+        self.overflowed |= budget.touched();
         if coupled::end(cx, note) {
             coupled::fill(cx, seat, ([skip, None], lost), &mut self.full)?;
             self.overflowed |= self.full.coupled.len != 0;
@@ -366,7 +366,7 @@ impl SlotPot {
         seat: u8,
         slot: u16,
         lost: Option<&super::bar::Lost>,
-        budget: &mut LifeBudget,
+        budget: &mut Budget,
     ) -> Result<(), StepError> {
         let before_approx = cx.env.mana_approx;
         let kind = source_tracked(cx, seat, slot, lost, budget, &mut self.full)?;
@@ -402,11 +402,11 @@ impl SlotPot {
         slot: u16,
         lost: Option<&super::bar::Lost>,
     ) -> Result<Option<Supply>, StepError> {
-        if !self.has_contributed(slot) {
-            return Ok(Some(self.full));
-        }
         if self.overflowed {
             return Ok(None);
+        }
+        if !self.has_contributed(slot) {
+            return Ok(Some(self.full));
         }
         if self.is_flex(slot) {
             let Some((key, mask)) = flex_unit_of(cx, seat, slot, lost)? else {
@@ -667,7 +667,7 @@ pub(crate) fn try_potential_into_without_life<
     s.multi.len = 0;
     s.coupled.len = 0;
     let note = coupled::begin(cx);
-    let mut budget = LifeBudget::new(extra_life);
+    let mut budget = Budget::new(extra_life);
     if !cx.env.derive.prog.features().flex_mana {
         let mut memo = super::plain::Memo::new();
         walk(cx, seat, true, true, |cx, slot, mut want| {
