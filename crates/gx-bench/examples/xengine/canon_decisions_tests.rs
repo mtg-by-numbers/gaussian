@@ -24,7 +24,7 @@ use crate::canon_view::{FactsTable, ViewBuffers, ViewError};
 use crate::self_check::{StandInBook, standin_decks};
 
 #[allow(clippy::too_many_arguments)] // a test helper that wires one session by hand
-pub(super) fn test_session<'a, P: Program>(
+pub(in crate::canon_adapter) fn test_session<'a, P: Program>(
     g: &'a mut St,
     d: &'a mut Dv,
     x: &'a mut Scratch,
@@ -62,6 +62,7 @@ pub(super) fn test_session<'a, P: Program>(
         combat_plans: Vec::new(),
         src_occ: Vec::new(),
         kick: Default::default(),
+        alt: Default::default(),
         commanders: [1, 1, 1, 1, 0, 0, 0, 0],
         k: 0,
         canon: 0,
@@ -693,7 +694,7 @@ fn canonical_payment_taps_creature_when_only_payer() {
 mod encoding;
 
 #[path = "canon_sync_tests.rs"]
-mod sync_tests;
+pub(in crate::canon_adapter) mod sync_tests;
 
 /// The contract's creature-type list (`creature_types.tsv`, gap G1): the
 /// program's creature names in byte order, tab-separated on one line, and the rank the

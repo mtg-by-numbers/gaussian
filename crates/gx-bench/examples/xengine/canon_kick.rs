@@ -30,7 +30,9 @@
 use std::mem::offset_of;
 
 use gx_bench::transition::n4::{Dv, St};
-use gx_core::control::{Ctx, Decision, Env, FrameKind, Outcome, Topic, apply, cast, frame_at};
+use gx_core::control::{
+    Ctx, Decision, Env, FrameKind, Outcome, StepError, Topic, apply, cast, frame_at,
+};
 use gx_core::legal::operand::{Action, decode};
 use gx_core::legal::{self};
 use gx_oracle::canon::{FLAG_KICKED, act, unpack};
@@ -47,9 +49,9 @@ use crate::canon_state::CountingRng;
 
 /// A second store the listing probes a cast in.
 pub(super) struct Probe {
-    g: Box<St>,
-    d: Box<Dv>,
-    x: Box<Scratch>,
+    pub(super) g: Box<St>,
+    pub(super) d: Box<Dv>,
+    pub(super) x: Box<Scratch>,
 }
 
 /// The kicker fold's state.
@@ -109,7 +111,8 @@ impl<P: Program> CanonSession<'_, P> {
         }
         for i in 0..self.cands.len() {
             let c = self.cands[i];
-            if unpack(c.code).act != act::CAST {
+            let u = unpack(c.code);
+            if u.act != act::CAST || u.x != 0 {
                 continue;
             }
             let Action::Cast { slot, face, .. } = decode(c.native_code) else {
@@ -148,9 +151,15 @@ impl<P: Program> CanonSession<'_, P> {
         matches!((kicks.next(), kicks.next()), (Some(k), None) if k.kicker())
     }
 
-    /// Whether beginning the cast of `d`'s option `idx` poses a kicker ask
-    /// that lists YES (the engine's own affordability rule).
-    pub(super) fn kick_offered(&mut self, d: &Decision, idx: u16) -> bool {
+    /// Forks the live store into the reusable probe buffer, applies `d`'s
+    /// native option `idx` there, and passes the result to `inspect` without
+    /// touching the live game.
+    pub(super) fn probe_apply<R>(
+        &mut self,
+        d: &Decision,
+        idx: u16,
+        inspect: impl FnOnce(&mut Probe, &P, &mut CountingRng, Result<Outcome, StepError>) -> R,
+    ) -> R {
         let mut p = self.kick.probe.take().unwrap_or_else(|| {
             Box::new(Probe {
                 g: Box::new(St::EMPTY),
@@ -168,21 +177,27 @@ impl<P: Program> CanonSession<'_, P> {
                 &mut p.g, &mut p.d, &mut log, &mut env, d.tag, idx,
             )
         };
-        let yes = match out {
+        let res = inspect(&mut p, self.book, &mut rng, out);
+        self.kick.probe = Some(p);
+        res
+    }
+
+    /// Whether beginning the cast of `d`'s option `idx` poses a kicker ask
+    /// that lists YES (the engine's own affordability rule).
+    pub(super) fn kick_offered(&mut self, d: &Decision, idx: u16) -> bool {
+        self.probe_apply(d, idx, |p, book, rng, out| match out {
             Ok(Outcome::Decision(d2)) => {
                 let mut buf = [0u32; 1024];
-                let n = probe_codes(&mut p, self.book, &mut rng, &d2, &mut buf);
+                let n = probe_codes(p, book, rng, &d2, &mut buf);
                 ask_shape(&mut p.g, &d2, &buf[..n]) == Some(true)
             }
             _ => false,
-        };
-        self.kick.probe = Some(p);
-        yes
+        })
     }
 }
 
 /// The codes the probe store lists for `d` (the live `list_codes`, on the probe).
-fn probe_codes<P: Program>(
+pub(super) fn probe_codes<P: Program>(
     p: &mut Probe,
     book: &P,
     rng: &mut CountingRng,
