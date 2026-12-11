@@ -261,10 +261,32 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 
 /// Whether `spell` (the card in `slot`, cast by `seat`) can have its
 /// targets chosen: a legal candidate for each (CR 601.2c), and at least one
-/// to divide per target (601.2d), skipping target indices set in `skip`
-/// (alt-branch inactive targets, CR 118.9, 702.96a, 702.148a). The listing,
-/// and a cast during a resolution, share it (no dead end).
+/// to divide per target (601.2d). The listing, and a cast during a
+/// resolution, share it (no dead end).
 pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &gx_prog::spell::Spell<'_>,
+    slot: u16,
+    seat: u8,
+) -> Result<bool, StepError> {
+    feasible_loop::<_, _, _, _, false>(cx, spell, slot, seat, 0)
+}
+
+/// [`targets_feasible`] skipping alt-branch targets in `skip` (CR 118.9, 702.96a, 702.148a).
+#[cold]
+#[inline(never)]
+pub(crate) fn targets_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &gx_prog::spell::Spell<'_>,
+    slot: u16,
+    seat: u8,
+    skip: u8,
+) -> Result<bool, StepError> {
+    feasible_loop::<_, _, _, _, true>(cx, spell, slot, seat, skip)
+}
+
+#[inline(always)]
+fn feasible_loop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const S: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &gx_prog::spell::Spell<'_>,
     slot: u16,
@@ -280,7 +302,7 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         // 702.174m: a gift-only target is only chosen after a promise;
         // 702.33g: a kicked-only one only when kicked (not yet announced);
         // 702.96a, 702.148a: an alt-branch target skipped for the other branch.
-        if t.gift_only || t.kicked_only || (i < 8 && (skip >> i) & 1 != 0) {
+        if t.gift_only || t.kicked_only || (S && i < 8 && (skip >> i) & 1 != 0) {
             continue;
         }
         // A spec whose filter reads X or earlier targets is judged by the
@@ -322,14 +344,25 @@ pub(crate) fn seats_only(spell: &gx_prog::spell::Spell<'_>) -> bool {
 /// by the least X that leaves every X-reading target a legal candidate, so
 /// paying it is paying some X that completes the cast; false when no X does.
 #[inline]
-pub(crate) fn feasible_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn feasible_priced<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const CASTING: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &mut gx_prog::spell::Spell<'_>,
     slot: u16,
     seat: u8,
     skip: u8,
 ) -> Result<bool, StepError> {
-    if !targets_feasible(cx, spell, slot, seat, skip)? {
+    let ok = if CASTING && skip != 0 {
+        targets_skip(cx, spell, slot, seat, skip)?
+    } else {
+        targets_feasible(cx, spell, slot, seat)?
+    };
+    if !ok {
         return Ok(false);
     }
     // A spell with no {X} announces X = 0 (CR 107.3), which the castability

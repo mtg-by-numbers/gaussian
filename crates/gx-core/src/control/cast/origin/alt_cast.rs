@@ -254,7 +254,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         .map(|(_, r)| *r)
         .filter(|r| r.has_alt_targets());
     let printed_tgts = match rec {
-        Some(r) => candidates::targets_feasible(cx, spell, o.slot, seat, r.paid_targets)?,
+        Some(r) => candidates::targets_skip(cx, spell, o.slot, seat, r.paid_targets)?,
         None => true,
     };
     let printed = printed_tgts
@@ -268,7 +268,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let fl = cx.read(at, 1) as u8;
     if printed {
         let alt_tgts = match rec {
-            Some(r) => candidates::targets_feasible(cx, spell, o.slot, seat, r.unpaid_targets)?,
+            Some(r) => candidates::targets_skip(cx, spell, o.slot, seat, r.unpaid_targets)?,
             None => true,
         };
         // The wrong engine (scoped point `AltOfferedUnpayable`) asks though

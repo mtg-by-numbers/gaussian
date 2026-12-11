@@ -188,18 +188,20 @@ pub(in crate::control::cast) fn alt_answer<
     Ok(true)
 }
 
-/// Inactive target mask of `(card, face)` for `alt_paid` (CR 118.9, 601.2c).
-#[inline]
+/// Inactive target mask of `(card, face)` for `alt_paid` (CR 118.9, 601.2c):
+/// callers gate on `has_casting`; out of line so listing hot paths stay small.
+#[cold]
+#[inline(never)]
 pub(in crate::control::cast) fn inactive_alt_mask_for(
     prog: &dyn Program,
     card: u16,
     face: u8,
     alt_paid: bool,
 ) -> u8 {
-    if !prog.has_casting() {
-        return 0;
-    }
-    alt_record(prog, card, face).map_or(0, |(_, c)| c.inactive_targets(alt_paid))
+    prog.casting(card, face)
+        .iter()
+        .find(|c| c.alternative())
+        .map_or(0, |c| c.inactive_targets(alt_paid))
 }
 
 /// Whether stack object `o` carries `facts::ALT` (CR 118.9, 707.10).
@@ -210,11 +212,14 @@ pub(in crate::control::cast) fn alt_paid_of<G: EmitStore + ?Sized>(g: &mut G, o:
 
 /// Inactive alt-branch target mask of stack object `o` (0 for abilities or
 /// faces without alt-gated targets; CR 118.9, 601.2c, 702.96a, 702.148a).
-#[inline]
-pub fn inactive_alt_mask<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, o: ObjRef) -> u8 {
-    if !prog.has_casting() {
-        return 0;
-    }
+/// Callers gate on `has_casting`.
+#[cold]
+#[inline(never)]
+pub(crate) fn inactive_alt_mask<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    o: ObjRef,
+) -> u8 {
     let Some((card, face)) = g
         .regions()
         .slots
@@ -224,22 +229,10 @@ pub fn inactive_alt_mask<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, o
     else {
         return 0;
     };
-    let Some((_, c)) = alt_record(prog, card, face).filter(|(_, c)| c.has_alt_targets()) else {
-        return 0;
-    };
-    c.inactive_targets(alt_paid_of(g, o))
-}
-
-/// Drops the alt-branch-inactive targets of `p` for stack object `o`.
-#[inline]
-pub(in crate::control::cast) fn restrict_alt<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn Program,
-    o: ObjRef,
-    p: super::super::modes::Picked,
-) -> super::super::modes::Picked {
-    let mask = inactive_alt_mask(g, prog, o);
-    if mask == 0 { p } else { p.without(mask) }
+    prog.casting(card, face)
+        .iter()
+        .find(|c| c.alternative() && c.has_alt_targets())
+        .map_or(0, |c| c.inactive_targets(alt_paid_of(g, o)))
 }
 
 /// CR 601.2b, 118.9: designate which alternative cost cast the spell

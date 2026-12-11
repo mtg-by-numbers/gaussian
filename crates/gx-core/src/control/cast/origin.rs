@@ -144,10 +144,9 @@ pub(in crate::control) mod top_permit;
 mod turn_permit;
 mod yard;
 
-pub use alt_ask::inactive_alt_mask;
+pub(crate) use alt_ask::inactive_alt_mask;
 pub(in crate::control::cast) use alt_ask::{
-    alt_answer, alt_list, announce, designate_alt, inactive_alt_mask_for, restrict_alt,
-    wants_announce,
+    alt_answer, alt_list, announce, designate_alt, inactive_alt_mask_for, wants_announce,
 };
 use alt_ask::{alt_record, face_of};
 
@@ -465,12 +464,12 @@ fn printed_testable_for<
     }
     // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
     let spell = &mut own.unwrap_or(*spell);
-    let skip = if cx.env.has_casting {
+    let skip = if cx.env.has_casting && !spell.targets.is_empty() {
         inactive_alt_mask_for(cx.env.derive.prog, card, face, alt_paid)
     } else {
         0
     };
-    if !super::candidates::feasible_priced(cx, spell, slot, seat, skip)? {
+    if !super::candidates::feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)? {
         return Ok(false);
     }
     if MODS {

@@ -273,17 +273,26 @@ pub(super) fn pay_first<
     C: ChanceSource,
     const MODS: bool,
     const FLEX: bool,
+    const CASTING: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
-    skip: u8,
 ) -> Result<bool, StepError> {
     let red = origin::listed_reduction(cx, seat, slot, (card, face))?;
     let ok = pays_plain(cx, memo, seat, (card, face), spell, &red)?;
-    Ok(ok && super::candidates::targets_feasible(cx, spell, slot, seat, skip)?)
+    if !ok {
+        return Ok(false);
+    }
+    if CASTING && !spell.targets.is_empty() {
+        let skip = origin::inactive_alt_mask_for(cx.env.derive.prog, card, face, false);
+        if skip != 0 {
+            return super::candidates::targets_skip(cx, spell, slot, seat, skip);
+        }
+    }
+    super::candidates::targets_feasible(cx, spell, slot, seat)
 }
 
 /// The plain path's pay test against the listing's filled potential: the
@@ -331,6 +340,7 @@ pub(super) fn copy_again<
     C: ChanceSource,
     const MODS: bool,
     const FLEX: bool,
+    const CASTING: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
@@ -353,10 +363,11 @@ pub(super) fn copy_again<
         memo.seats_only = Some((card, face));
         return Ok(true);
     }
-    let skip = if cx.env.has_casting {
-        origin::inactive_alt_mask_for(prog, card, face, false)
-    } else {
-        0
-    };
-    super::candidates::targets_feasible(cx, &spell, slot, seat, skip)
+    if CASTING {
+        let skip = origin::inactive_alt_mask_for(prog, card, face, false);
+        if skip != 0 {
+            return super::candidates::targets_skip(cx, &spell, slot, seat, skip);
+        }
+    }
+    super::candidates::targets_feasible(cx, &spell, slot, seat)
 }

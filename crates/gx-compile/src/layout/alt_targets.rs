@@ -10,23 +10,16 @@ use super::Row;
 use crate::filter::Refusal;
 use crate::routine;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Branch {
-    Outside,
-    Paid,
-    Unpaid,
+const OUTSIDE: u8 = 0;
+const PAID: u8 = 1;
+const UNPAID: u8 = 2;
+
+fn note(ctx: u8, out: &mut [u8; 2], m: u8) {
+    out[0] |= if ctx != PAID { m } else { 0 };
+    out[1] |= if ctx != UNPAID { m } else { 0 };
 }
 
-fn note(ctx: Branch, out: &mut [u8; 2], m: u8) {
-    if ctx != Branch::Paid {
-        out[0] |= m;
-    }
-    if ctx != Branch::Unpaid {
-        out[1] |= m;
-    }
-}
-
-fn walk(list: &[Effect], ctx: Branch, out: &mut [u8; 2]) {
+fn walk(list: &[Effect], ctx: u8, out: &mut [u8; 2]) {
     for e in list {
         match e {
             Effect::If {
@@ -35,15 +28,13 @@ fn walk(list: &[Effect], ctx: Branch, out: &mut [u8; 2]) {
                 otherwise,
             } => {
                 note(ctx, out, routine::targets::cond_mask(cond));
-                let (t_ctx, e_ctx) = match (ctx, cond) {
-                    (Branch::Outside, Cond::AltCostPaid) => (Branch::Paid, Branch::Unpaid),
-                    (Branch::Outside, Cond::Not(x)) if matches!(**x, Cond::AltCostPaid) => {
-                        (Branch::Unpaid, Branch::Paid)
-                    }
+                let (t, f) = match (ctx, cond) {
+                    (OUTSIDE, Cond::AltCostPaid) => (PAID, UNPAID),
+                    (OUTSIDE, Cond::Not(x)) if matches!(**x, Cond::AltCostPaid) => (UNPAID, PAID),
                     _ => (ctx, ctx),
                 };
-                walk(then, t_ctx, out);
-                walk(otherwise, e_ctx, out);
+                walk(then, t, out);
+                walk(otherwise, f, out);
             }
             Effect::May(v) => walk(v, ctx, out),
             Effect::ForEachPlayer(x) => walk(&x.body, ctx, out),
@@ -87,14 +78,13 @@ pub(super) fn apply(row: &mut Row, b: &Body) -> Result<(), Refusal> {
         return Err("compile:alt target divided".into());
     }
     let mut out = [0u8; 2];
-    walk(&b.effects, Branch::Outside, &mut out);
+    walk(&b.effects, OUTSIDE, &mut out);
     if out[0] & paid != 0 {
         return Err("compile:alt target outside paid branch".into());
     }
     if out[1] & unpaid != 0 {
         return Err("compile:alt target outside unpaid branch".into());
     }
-    rec.unpaid_targets = unpaid;
-    rec.paid_targets = paid;
+    (rec.unpaid_targets, rec.paid_targets) = (unpaid, paid);
     Ok(())
 }

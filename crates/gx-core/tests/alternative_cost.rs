@@ -40,9 +40,6 @@ const OVERLOAD: u16 = 4;
 const CLEAVE: u16 = 5;
 const COPY: u16 = 6;
 const ROUTINE: u16 = 100;
-const OV_ROUTINE: u16 = 101;
-const CL_ROUTINE: u16 = 102;
-const CP_ROUTINE: u16 = 103;
 
 use gx_compile::layout::types::CREATURE;
 
@@ -60,7 +57,7 @@ struct Book {
     ret: [Op; 2],
     ov: ([Op; 8], usize, [Casting; 1]),
     cl: ([Op; 8], usize, [Casting; 1]),
-    cp: ([Op; 4], usize),
+    cp: ([Op; 8], usize),
     alt: [Casting; 1],
 }
 
@@ -68,26 +65,23 @@ impl Book {
     fn new() -> Self {
         let mut ret = [Op::ZERO; 2];
         assemble("RET", &mut ret).unwrap();
-        let (mut ov_ops, mut cl_ops, mut cp_ops) = ([Op::ZERO; 8], [Op::ZERO; 8], [Op::ZERO; 4]);
-        let ov_n = assemble(
+        let asm = |src| {
+            let mut ops = [Op::ZERO; 8];
+            let n = assemble(src, &mut ops).unwrap() + 1;
+            (ops, n)
+        };
+        let (ov_ops, ov_n) = asm(
             "GET r1, ctx.self, #17\nJUMP_IF r1, #4\nLOSE_LIFE ctx.controller, #1\nRET\nLOSE_LIFE ctx.controller, #5\nRET",
-            &mut ov_ops,
-        )
-        .unwrap()
-            + 1;
-        let cl_n = assemble(
+        );
+        let (cl_ops, cl_n) = asm(
             "GET r2, ctx.self, #17\nJUMP_IF r2, #4\nLOSE_LIFE ctx.controller, #1\nRET\nLOSE_LIFE r1, #3\nRET",
-            &mut cl_ops,
-        )
-        .unwrap()
-            + 1;
-        let cp_n =
-            assemble("COPY_STACK_OBJECT r1, r0, ctx.controller\nRET", &mut cp_ops).unwrap() + 1;
-        let gated = |unpaid, paid| Casting {
+        );
+        let (cp_ops, cp_n) = asm("COPY_STACK_OBJECT r1, r0, ctx.controller\nRET");
+        let gated = |unpaid_targets, paid_targets| Casting {
             flags: flag::ALTERNATIVE,
             pips: THREE,
-            unpaid_targets: unpaid,
-            paid_targets: paid,
+            unpaid_targets,
+            paid_targets,
             ..Casting::NONE
         };
         Self {
@@ -130,31 +124,23 @@ impl Program for Book {
         None
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        let r = match card {
+        self.spell_by_routine(match card {
             TRAP => ROUTINE,
-            OVERLOAD => OV_ROUTINE,
-            CLEAVE => CL_ROUTINE,
-            COPY => CP_ROUTINE,
-            _ => return None,
-        };
-        self.spell_by_routine(r)
-    }
-    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        let mk = |cost, targets, ops, regs| Spell {
-            cost,
-            targets,
-            ops,
-            regs,
-            routine: r,
-            ..Spell::EMPTY
-        };
-        Some(match r {
-            ROUTINE => mk(THREE_WHITE, &[], &self.ret, 1),
-            OV_ROUTINE => mk(ONE, &OV_TGTS, &self.ov.0[..self.ov.1], 3),
-            CL_ROUTINE => mk(ONE, &CL_TGTS, &self.cl.0[..self.cl.1], 3),
-            CP_ROUTINE => mk([0; 8], &CP_TGTS, &self.cp.0[..self.cp.1], 3),
+            OVERLOAD => 101,
+            CLEAVE => 102,
+            COPY => 103,
             _ => return None,
         })
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        let (cost, targets, ops, regs): (Pips, &[Target], &[Op], u8) = match r {
+            ROUTINE => (THREE_WHITE, &[], &self.ret, 1),
+            101 => (ONE, &OV_TGTS, &self.ov.0[..self.ov.1], 3),
+            102 => (ONE, &CL_TGTS, &self.cl.0[..self.cl.1], 3),
+            103 => ([0; 8], &CP_TGTS, &self.cp.0[..self.cp.1], 3),
+            _ => return None,
+        };
+        Some(Spell { cost, targets, ops, regs, routine: r, ..Spell::EMPTY })
     }
     fn has_casting(&self) -> bool {
         true
@@ -437,39 +423,39 @@ fn an_unpayable_alternative_tap_is_not_offered() {
     assert_eq!(bears.iter().filter(|&&o| w.tapped(o)).count(), 0);
 }
 
+/// Casts `card` from seat 0's hand (optionally with an opponent's bear on board)
+/// and returns `(world, decision_after_cast, bear_slot_if_any)`.
+fn start_alt_cast(card: u16, with_bear: bool) -> (World, Decision, Option<u32>) {
+    let mut w = World::new();
+    let bear = with_bear.then(|| u32::from(w.board(1, &[BEAR])[0].slot));
+    let sp = w.hand(0, 0, card);
+    let d = w.until_cast();
+    let d = w.pick(&d, hand_code(sp));
+    (w, d, bear)
+}
+
 /// CR 702.96, 118.9, 601.2b, 601.2c, 707.10c: `UnpaidAltOnly` targets are
 /// skipped when overloaded, auto-taken on an empty board, and preserved on a
 /// stack copy.
 #[test]
 fn overload_gates_targets_and_copy_keeps_branch() {
-    let mut w = World::new();
-    let sp = w.hand(0, 0, OVERLOAD);
-    let d = w.until_cast();
-    let d = w.pick(&d, hand_code(sp));
+    let (mut w, d, _) = start_alt_cast(OVERLOAD, false);
     assert_eq!(d.kind, DecisionKind::Priority, "empty board auto-overloads");
     let _ = w.pass_all(d);
     assert_eq!(w.g.seats[0].life, 35);
 
-    let mut w = World::new();
-    let c = w.board(1, &[BEAR])[0];
-    let sp = w.hand(0, 0, OVERLOAD);
-    let d = w.until_cast();
-    let d = w.pick(&d, hand_code(sp));
+    let (mut w, d, bear) = start_alt_cast(OVERLOAD, true);
+    let tgt = 16 + bear.unwrap();
     assert_eq!(d.topic, Topic::Announce);
     let d = w.pick(&d, code(class::CHOOSE, 0));
-    assert_eq!(
-        (d.topic, w.target_args(&d)),
-        (Topic::Target, vec![16 + u32::from(c.slot)])
-    );
-    let d = w.pick(&d, code(class::CHOOSE, 16 + u32::from(c.slot)));
+    assert_eq!((d.topic, w.target_args(&d)), (Topic::Target, vec![tgt]));
+    let d = w.pick(&d, code(class::CHOOSE, tgt));
     let _ = w.pass_all(d);
     assert_eq!(w.g.seats[0].life, 39);
 
-    let mut w = World::new();
-    let _ = w.board(1, &[BEAR]);
-    let (sp, cp) = (w.hand(0, 0, OVERLOAD), w.hand(0, 1, COPY));
-    let d = w.until_cast();
-    let d = w.pick(&d, hand_code(sp));
+    let (mut w, d, _) = start_alt_cast(OVERLOAD, true);
+    let sp = in_hand(0, 0);
+    let cp = w.hand(0, 1, COPY);
     let d = w.pick(&d, code(class::CHOOSE, 1));
     assert_eq!(d.kind, DecisionKind::Priority);
     let d = w.pick(&d, hand_code(cp));
@@ -485,30 +471,18 @@ fn overload_gates_targets_and_copy_keeps_branch() {
 /// `PaidAltOnly` targets and auto-selects the feasible branch on an empty board.
 #[test]
 fn cleave_gates_unpaid_vs_paid_targets() {
-    let mut w = World::new();
-    let sp = w.hand(0, 0, CLEAVE);
-    let d = w.until_cast();
-    let d = w.pick(&d, hand_code(sp));
-    assert_eq!(
-        (d.topic, w.target_args(&d)),
-        (Topic::Target, vec![0, 1, 2, 3])
-    );
+    let (mut w, d, _) = start_alt_cast(CLEAVE, false);
+    assert_eq!((d.topic, w.target_args(&d)), (Topic::Target, vec![0, 1, 2, 3]));
     let d = w.pick(&d, code(class::CHOOSE, 1));
     let _ = w.pass_all(d);
     assert_eq!(w.g.seats[1].life, 37);
 
-    let mut w = World::new();
-    let c = w.board(1, &[BEAR])[0];
-    let sp = w.hand(0, 0, CLEAVE);
-    let d = w.until_cast();
-    let d = w.pick(&d, hand_code(sp));
+    let (mut w, d, bear) = start_alt_cast(CLEAVE, true);
+    let tgt = 16 + bear.unwrap();
     assert_eq!(d.topic, Topic::Announce);
     let d = w.pick(&d, code(class::CHOOSE, 0));
-    assert_eq!(
-        (d.topic, w.target_args(&d)),
-        (Topic::Target, vec![16 + u32::from(c.slot)])
-    );
-    let d = w.pick(&d, code(class::CHOOSE, 16 + u32::from(c.slot)));
+    assert_eq!((d.topic, w.target_args(&d)), (Topic::Target, vec![tgt]));
+    let d = w.pick(&d, code(class::CHOOSE, tgt));
     let _ = w.pass_all(d);
     assert_eq!(w.g.seats[0].life, 39);
 }
