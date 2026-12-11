@@ -27,6 +27,8 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `mutants_report.py` | report | summarises a `cargo-mutants` run for `report.sh` |
 | `report.sh` | report | coverage, mutants, advisories: prints, never fails (the `report` workflow) |
 | `headroom.py` | report | lists the `.rs` files within 50 lines of the 750-line cap, and those over it (`--cap`, `--margin`, `--json`); also `report.sh headroom` |
+| `diffbudget.py` | report | counts net-new logic lines against `--base` after git moved-code detection (`--color-moved=zebra`, `-M -C`), excluding deletions, tests, `#[cfg(test)]`, `scenarios/`, `docs/` and generated pins (#3876) |
+| `clones.py` | hard | token-level clone detector over added non-test Rust code against `--base`; fails on a new clone of 50+ normalized tokens, naming the original to extend (#3876) |
 | `engine_headroom.py` | report | free opcodes, listened kinds, internal kinds and count bits, with additions and weeks left from the git history (`--report`, `--days`); warns at 48, 16, 32 and 4 free; the `engine-headroom` gate step |
 | `ir_match_census.py` | report | per IR enum (`Effect`, `Cond`, `Keyword`, `Prop`): the files and functions in `crates/*/src` that match it, split exhaustive and wildcard (`--per-fn`, `--json`, `--write` for `docs/hld/spec/ir-match-census.json`, the "before" of #2740; not held fresh); tested by `test_ir_match_census.py`, run by the `pytests` step |
 | `fixtures.sh` | hard | proves each check above can fail, over `fixtures/` |

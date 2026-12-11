@@ -653,6 +653,11 @@ static_checks() {
 	# 1,367 Cargo test binaries before, one per file).
 	step test-binaries python3 tools/static/test_binaries.py
 	step test-binaries-tests python3 -m unittest tools/static/test_test_binaries.py
+	# Net-new logic line budget (report) and 50-token Rust clone gate (hard) over the pull request diff (#3876).
+	[ "$PR" != 1 ] || TIER=report step diffbudget python3 tools/static/diffbudget.py --base "$BASE"
+	step diffbudget-tests python3 -m unittest tools/static/test_diffbudget.py
+	[ "$PR" != 1 ] || step clones python3 tools/static/clones.py --base "$BASE"
+	step clones-tests python3 -m unittest tools/static/test_clones.py
 }
 
 # lint runs as lanes (`lanes`), one per Cargo target directory: target/ (clippy, install-check,
