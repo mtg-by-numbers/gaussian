@@ -407,6 +407,36 @@ pub fn widen(sources: &mut [PaySource], any: Option<bool>) {
     }
 }
 
+/// What a counted yield ("Add {G} for each Elf on the battlefield", CR 106.1) counts, read off the words after
+/// "for each": the noun, and whether only the permanents the seat controls count (" you control") or those of
+/// every player (" on the battlefield"). `None` for any other wording or a noun of more than one word.
+pub fn counted_noun(rest: &str) -> Option<(&str, bool)> {
+    let (noun, mine) = match (rest.split_once(" you control"), rest.split_once(" on the battlefield")) {
+        (Some((n, _)), _) => (n, true),
+        (None, Some((n, _))) => (n, false),
+        _ => return None,
+    };
+    (!noun.is_empty() && !noun.contains(' ')).then_some((noun, mine))
+}
+
+/// The values of `X` a spell whose target is fixed by it ("Counter target spell with mana value X") can take: the
+/// mana values of its candidate targets, each once, in order. `None` when its text does not tie `X` to a target's
+/// mana value, or it has no candidate target, so no value is fixed (CR 601.2b, 601.2c).
+pub fn fixed_x_values(text: &str, target_mana_values: &[u32]) -> Option<Vec<u32>> {
+    // "target spell with mana value X" ties it; "each permanent with mana value X" and "mana value X or less" do not.
+    let tied = text.split("target ").skip(1).any(|t| t.split(['.', '\n']).next().is_some_and(|c| c.contains("mana value X") && !c.contains("mana value X or")));
+    if !tied || target_mana_values.is_empty() {
+        return None;
+    }
+    let mut out: Vec<u32> = Vec::new();
+    for &v in target_mana_values {
+        if !out.contains(&v) {
+            out.push(v);
+        }
+    }
+    Some(out)
+}
+
 /// What is owed: colored symbols in `W, U, B, R, G` order, then `{C}` symbols, then generic.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Owed {

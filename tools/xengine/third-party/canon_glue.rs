@@ -235,16 +235,17 @@ fn spend_any(game: &Game, me: PlayerId, purpose: PayFor) -> Option<bool> {
     }
 }
 
-/// A cast's mana cost with the cost changes that apply before its targets are known (CR 601.2f): the card's own
-/// ("costs {1} less for each artifact you control") and those of permanents on the battlefield. A change that
-/// reads the targets sees none.
+/// A cast's or an activation's mana cost with the cost changes that apply before its targets are known (CR 601.2f,
+/// 602.2b): the card's own ("costs {1} less for each artifact you control"; an ability's "this ability costs {1}
+/// less to activate for each Island you control") and those of permanents on the battlefield. A change that reads
+/// the targets sees none.
 fn changed_cost(game: &Game, me: PlayerId, o: &ActionOption, mut cost: ManaCost) -> ManaCost {
-    let Some(s) = o.source.filter(|_| o.kind == ActionKind::CastSpell) else { return cost };
+    let Some(s) = o.source.filter(|_| matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)) else { return cost };
     // A change that reads the targets ("costs {3} less if it targets a tapped creature") is read with each
     // candidate target in turn; the cheapest total is the one a caster can reach (CR 601.2c, 601.2f).
-    let mut best = changed_with(game, me, s, cost, &[]);
+    let mut best = changed_with(game, me, o, s, cost, &[]);
     for t in o.target_candidates.iter().take(32) {
-        let c = changed_with(game, me, s, cost, &[*t]);
+        let c = changed_with(game, me, o, s, cost, &[*t]);
         if total_of(&c) < total_of(&best) {
             best = c;
         }
@@ -256,15 +257,27 @@ fn total_of(c: &ManaCost) -> u32 {
     c.generic + c.symbols.iter().sum::<u32>()
 }
 
-fn changed_with(game: &Game, me: PlayerId, s: ObjectId, mut cost: ManaCost, targets: &[Target]) -> ManaCost {
+fn changed_with(game: &Game, me: PlayerId, o: &ActionOption, s: ObjectId, mut cost: ManaCost, targets: &[Target]) -> ManaCost {
     let q: &dyn Query = game;
     let mut deltas = Vec::new();
-    for f in game.cards.get(game.state.obj(s).card).own_cost_changes {
-        deltas.push(f(q, s, me, Costed::Spell(s), targets));
-    }
+    let costed = if o.kind == ActionKind::CastSpell {
+        for f in game.cards.get(game.state.obj(s).card).own_cost_changes {
+            deltas.push(f(q, s, me, Costed::Spell(s), targets));
+        }
+        Costed::Spell(s)
+    } else {
+        let Some(ability) = game.chars(s).abilities().nth(o.index as usize) else { return cost };
+        let costed = Costed::Ability(s, ability, None);
+        if let AbilityDef::Activated(a) = game.cards.ability(ability)
+            && let Some(f) = a.cost_change
+        {
+            deltas.push(f(q, &Asker { source: s, controller: me, instance: None, by: None, spell: false }, costed, targets));
+        }
+        costed
+    };
     for &c in game.state.zone(Zone::BATTLEFIELD) {
         for f in game.cards.get(game.state.obj(c).card).cost_changes {
-            deltas.push(f(q, c, me, Costed::Spell(s), targets));
+            deltas.push(f(q, c, me, costed, targets));
         }
     }
     for d in deltas {
@@ -289,16 +302,54 @@ fn first_step(owed: &Owed, srcs: &[PaySource]) -> Pick {
 }
 
 /// Whether option `o` is a mana ability that sacrifices its own permanent for two or more mana in one activation.
-fn is_sacrifice_multi(game: &Game, o: &ActionOption) -> bool {
-    mana_ability(game, o).is_some_and(|a| a.cost.sacrifice_self && multi_units(a) > 1)
+fn is_sacrifice_multi(game: &Game, me: PlayerId, o: &ActionOption) -> bool {
+    mana_ability(game, o).is_some_and(|a| a.cost.sacrifice_self && multi_units(game, me, o.source, a) > 1)
+}
+
+/// Whether the `{T}` of ability `a` of `s` cannot be paid: a creature that has not been under its controller's
+/// control since their turn began (CR 302.6, 107.5). This engine lists such a mana ability.
+fn summoning_sick_tap(game: &Game, s: ObjectId, a: &ActivatedDef) -> bool {
+    a.cost.tap && is_creature(game, s) && summoning_sick(&game.cards, &game.state, &game.log, s)
+}
+
+/// Whether mana option `q` has a cost that sacrifices a permanent, and the only permanents it could sacrifice are
+/// the object whose own ability `o` activates and sacrifices as its cost (CR 601.2g-h, 602.2b, 701.21a): a
+/// permanent is not sacrificed twice, so `q` is no source for `o`.
+fn sacrifices_activated(game: &Game, me: PlayerId, q: &ActionOption, o: &ActionOption) -> bool {
+    let (Some(active), Some(qs)) = (o.source.filter(|_| o.kind == ActionKind::ActivateAbility), q.source) else { return false };
+    let own = game.chars(active).abilities().nth(o.index as usize).is_some_and(|ab| {
+        matches!(game.cards.ability(ab), AbilityDef::Activated(a) if a.cost.sacrifice_self)
+    });
+    let Some(pc) = mana_ability(game, q)
+        .and_then(|a| a.cost.permanents.as_ref())
+        .filter(|pc| own && matches!(pc.action, PermanentAction::Sacrifice))
+    else {
+        return false;
+    };
+    let asker = Asker { source: qs, controller: me, instance: None, by: None, spell: false };
+    let query: &dyn Query = game;
+    let others = game
+        .state
+        .zone(Zone::BATTLEFIELD)
+        .iter()
+        .filter(|&&p| p != active && game.state.obj(p).controller == me && Some(p) != pc.excluded && (pc.filter)(query, &asker, p))
+        .count();
+    others < pc.count.max(1) as usize
+}
+
+/// Whether the activation condition of `a`, an ability of `source`, holds now (true for none).
+fn condition_holds(game: &Game, me: PlayerId, source: Option<ObjectId>, a: &ActivatedDef) -> bool {
+    a.condition.is_none_or(|c| source.is_some_and(|s| c(game, &Asker { source: s, controller: me, instance: None, by: None, spell: false })))
 }
 
 /// The mana one activation of `a` surely adds net of its mana cost: its stated yield when no condition, yield
 /// function or sacrifice of another permanent stands between the activation and that yield (a land that adds
-/// two only beside two others, or one that sacrifices a creature, counts one).
-fn multi_units(a: &ActivatedDef) -> u32 {
+/// two only beside two others, or one that sacrifices a creature, counts one). A condition is read now.
+fn multi_units(game: &Game, me: PlayerId, source: Option<ObjectId>, a: &ActivatedDef) -> u32 {
     let net = mana_added(a).saturating_sub(mana_spent(a));
-    if a.condition.is_some() || a.cost.permanents.is_some() { net.min(1) } else { net }
+    // An activation condition that holds now ("activate only if you control five or more lands") stands between
+    // nothing and the yield (CR 605.1a, 602.5b).
+    if !condition_holds(game, me, source, a) || a.cost.permanents.is_some() { net.min(1) } else { net }
 }
 
 /// What a counted yield ("Add {G} for each creature you control", CR 106.1) makes for `me` now: the units and
@@ -315,7 +366,7 @@ fn counted_yield(game: &Game, me: PlayerId, text: &str) -> Option<(u32, u8)> {
         "C" => COLORLESS,
         _ => return None,
     };
-    let noun = rest.strip_suffix_owned_or(" you control")?;
+    let (noun, mine) = counted_noun(rest)?;
     let ty = match noun {
         "creature" => Some(CardType::Creature),
         "artifact" => Some(CardType::Artifact),
@@ -327,25 +378,13 @@ fn counted_yield(game: &Game, me: PlayerId, text: &str) -> Option<(u32, u8)> {
         .state
         .zone(Zone::BATTLEFIELD)
         .iter()
-        .filter(|&&c| game.state.obj(c).controller == me)
+        .filter(|&&c| !mine || game.state.obj(c).controller == me)
         .filter(|&&c| match ty {
             Some(t) => game.chars(c).types.has(t),
             None => format!("{:?}", game.cards.get(game.state.obj(c).card).subtypes).contains(noun),
         })
         .count() as u32;
     Some((n, made))
-}
-
-/// The text before " you control" that ends the first clause of `rest`, e.g. "creature".
-trait UpTo {
-    fn strip_suffix_owned_or(&self, end: &str) -> Option<&str>;
-}
-
-impl UpTo for str {
-    fn strip_suffix_owned_or(&self, end: &str) -> Option<&str> {
-        let (noun, _) = self.split_once(end)?;
-        (!noun.contains(' ') && !noun.is_empty()).then_some(noun)
-    }
 }
 
 /// Whether mana ability `a` adds more mana than its cost spends.
@@ -598,7 +637,7 @@ impl Canon {
                 ActionKind::ActivateAbility => {
                     // A mana ability that costs as much mana as it adds (CR 605.1a: "{1}: add one mana of any
                     // colour") adds nothing to what can be paid, so it is no source.
-                    if let Some(a) = mana_ability(game, o).filter(|a| adds_more_than_it_costs(a)) {
+                    if let Some(a) = mana_ability(game, o).filter(|a| adds_more_than_it_costs(a) && !o.source.is_some_and(|s| summoning_sick_tap(game, s, a))) {
                         let source = self.r(o.source);
                         // A source whose colour was chosen as it entered (CR 105.4) offers only that colour:
                         // the option lists the colours a tap can make.
@@ -629,7 +668,7 @@ impl Canon {
                         opts.push(Some(o));
                         // A tap that adds two or more (a land sacrificed for two, CR 605.3a) is one unit per
                         // mana: the units past the first take refs of their own, after every permanent's.
-                        let units = counted.map_or(multi_units(a), |(n, _)| n);
+                        let units = counted.map_or(multi_units(game, me, o.source, a), |(n, _)| n);
                         for _ in 1..units.max(1) {
                             extra += 1;
                             srcs.push(PaySource { source: EXTRA_REF + extra, produces: made, opt: true, creature });
@@ -698,7 +737,7 @@ impl Canon {
         let (srcs, opts) = self.pool_and_sources(game, me, options);
         let purpose = purpose_of_option(o);
         let mut srcs: Vec<PaySource> =
-            srcs.into_iter().zip(&opts).filter(|(_, q)| q.is_none_or(|q| restriction_admits(game, q, purpose))).map(|(s, _)| s).collect();
+            srcs.into_iter().zip(&opts).filter(|(_, q)| q.is_none_or(|q| restriction_admits(game, q, purpose) && !sacrifices_activated(game, me, q, o))).map(|(s, _)| s).collect();
         widen(&mut srcs, spend_any(game, me, purpose));
         let taps = self.tap_sources(game, me, o);
         srcs.extend(taps);
@@ -709,16 +748,68 @@ impl Canon {
         srcs
     }
 
+    /// The mana abilities that spend as much mana as they add (CR 605.1a: "{1}, {T}: Add one mana of any color"):
+    /// each turns one mana another source pays for it into one of its own, a filter. Ascending by ref.
+    fn filter_sources(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Vec<PaySource> {
+        let purpose = purpose_of_option(o);
+        let own = taps_itself(game, o).then(|| self.r(o.source));
+        let mut out = Vec::new();
+        for q in options {
+            let Some(a) = mana_ability(game, q).filter(|a| {
+                !adds_more_than_it_costs(a) && mana_added(a) == mana_spent(a) && a.cost.permanents.is_none() && !a.cost.sacrifice_self
+            }) else {
+                continue;
+            };
+            let mut made = produces(a);
+            if a.adds_any > 0 && !q.color_choices.is_empty() {
+                made &= !0b1_1111;
+                for c in q.color_choices.iter() {
+                    made |= bit(c as usize);
+                }
+            }
+            let source = self.r(q.source);
+            if made == 0 || own == Some(source) || q.source.is_some_and(|s| summoning_sick_tap(game, s, a)) || !condition_holds(game, me, q.source, a) || !restriction_admits(game, q, purpose) {
+                continue;
+            }
+            out.push(PaySource { source, produces: made, opt: true, creature: q.source.is_some_and(|s| is_creature(game, s)) });
+        }
+        out.sort_by_key(|s| s.source);
+        out
+    }
+
     /// Whether the canonical rule pays the option's cost from the pool and the mana abilities on offer. A spell
-    /// with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f).
+    /// with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f), or, where its text ties `X` to
+    /// a target's mana value, with the `X` of some candidate target (CR 601.2b, 601.2c). Up to three filters are
+    /// used, each adding the one mana it spends to what is owed.
     fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
         let Some(cost) = cost_of(game, o).map(|c| changed_cost(game, me, o, c)) else { return false };
         let srcs = self.pay_sources(game, me, options, o);
-        let Some(paid) = split(game, me, &cost, Some(0), &srcs) else {
-            self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
-            return false;
+        let filters = self.filter_sources(game, me, options, o);
+        let xs = match (cost.x > 0, o.source) {
+            (true, Some(s)) => {
+                let q: &dyn Query = game;
+                let mvs: Vec<u32> = o.target_candidates.iter().filter_map(|t| t.object()).map(|t| q.mana_value(t)).collect();
+                fixed_x_values(game.cards.get(game.state.obj(s).card).text, &mvs).unwrap_or_else(|| vec![0])
+            }
+            _ => vec![0],
         };
-        paid.is_some()
+        for x in xs {
+            for k in 0..=filters.len().min(3) {
+                let mut with = srcs.clone();
+                with.extend_from_slice(&filters[..k]);
+                let mut c = cost;
+                c.generic += k as u32;
+                match split(game, me, &c, Some(x), &with) {
+                    None => {
+                        self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
+                        return false;
+                    }
+                    Some(Some(_)) => return true,
+                    Some(None) => {}
+                }
+            }
+        }
+        false
     }
 
     /// The Phyrexian symbols of the chosen option's cost that gaussian pays with life, in the order partner B
@@ -1031,7 +1122,10 @@ impl Canon {
                 .enumerate()
                 .flat_map(|(i, &n)| std::iter::repeat_n(PaySource { source: POOL_REF, produces: bit(i), opt: true, creature: false }, n as usize))
                 .collect();
-            if !floating.is_empty() && matches!(split(game, me, remaining, Some(0), &floating), Some(Some(_))) {
+            // The engine keeps `remaining` net of the mana a tap made, so while a mana ability can still be tapped
+            // the pool is already counted: confirming then would be asked to assign a cost the pool does not cover.
+            let taps_left = options.iter().any(|o| mana_ability(game, o).is_some());
+            if !taps_left && !floating.is_empty() && matches!(split(game, me, remaining, Some(0), &floating), Some(Some(_))) {
                 return Answer::Act(Action::of(o));
             }
         }
@@ -1058,7 +1152,7 @@ impl Canon {
         // for two) is a candidate only when no set without one pays (`canon.rs`, grain rule 2): the plan without
         // such taps when it pays, else with them in place of the same permanents' one-mana taps. A multi-mana
         // source that does not sacrifice itself is an ordinary source: fewest sources, then lowest ref.
-        let multi: Vec<bool> = opts.iter().map(|o| o.is_some_and(|o| is_sacrifice_multi(game, o))).collect();
+        let multi: Vec<bool> = opts.iter().map(|o| o.is_some_and(|o| is_sacrifice_multi(game, me, o))).collect();
         let lean: Vec<bool> = multi.iter().map(|m| !m).collect();
         let lean_pays = {
             let s: Vec<PaySource> = srcs.iter().zip(&lean).filter(|(_, k)| **k).map(|(s, _)| *s).collect();

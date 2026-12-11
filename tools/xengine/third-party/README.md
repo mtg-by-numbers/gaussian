@@ -65,7 +65,7 @@ symbols gaussian's split pays with life (`canon_map::flex_split_ways`), as no de
 offered (F1). A cast or ability the rule cannot pay is
 not listed as an option (the engine lists unaffordable ones; gaussian does not), nor is an ability whose `{T}`
 its tapped permanent cannot pay; an ability that taps its own permanent does not count that permanent's mana,
-and a mana ability that spends as much mana as it adds is no source. A card with one kicker in a hand (mana, or a
+and a mana ability that spends as much mana as it adds is a filter: up to three count, each as one unit of what it makes with the mana it spends added to what is owed (the payment steps do not use them). A mana ability that sacrifices a permanent only the activated object could be is no source for that activation. A card with one kicker in a hand (mana, or a
 sacrifice of permanents the seat can make) is listed twice where the kicked total is payable: the kicked twin carries `FLAG_KICKED` and is announced
 with one kick. A mana ability that surely adds two or more (a land
 that sacrifices itself for two, or that adds two with a rider; not one with a condition or a sacrifice of
@@ -79,11 +79,11 @@ delve cast counts each other card in the seat's graveyard as `{1}`, paid through
 When multi-mana taps (`EXTRA_REF`) remain after the single-mana plan cannot pay, `plan_set` groups each
 permanent's units under its object id first (up to 14 permanents) so a multi-mana permanent still counts as one
 source; all single-mana payments go straight through `canon_map::plan_payment` with no 14-permanent limit. A
-cast's cost counts the cost changes
+cast's or activation's cost counts the cost changes
 (the card's own and the battlefield's) of each of its ways; one that reads the targets takes the cheapest
-candidate target. A cast with `{X}` and targets announces `X` (`NUMBER`, 0 to
+candidate target. A cast whose text ties `{X}` to a target's mana value is offered when some candidate's value is payable. A cast with `{X}` and targets announces `X` (`NUMBER`, 0 to
 the most payable) before its targets, as gaussian does (CR 601.2b). A counted yield ("Add {G} for each
-creature you control") counts the permanents it names, and is no source when they are none. An unless payment
+creature you control", or "Elf on the battlefield") counts the permanents it names, and is no source when they are none. An unless payment
 spends through the same plan, and mana the engine has already taken off its remaining cost is no source there.
 Mana made during a payment that the engine keeps in the pool without an `AssignMana` option is spent by
 confirming when the pool alone pays what remains (a convoke cast does not tap a creature for it).
