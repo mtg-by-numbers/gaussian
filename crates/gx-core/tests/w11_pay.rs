@@ -369,7 +369,8 @@ impl World {
 /// (one `{C}` source at a time, CR 601.2g) until a priority decision with an
 /// empty stack; returns it.
 fn pay_through(w: &mut World, q: Decision) -> Decision {
-    let mut d = decision(w.apply(&q, 1));
+    let yes = w.index(&q, code(class::CHOOSE, 1)).expect("yes");
+    let mut d = decision(w.apply(&q, yes));
     for _ in 0..50 {
         if d.kind == DecisionKind::Priority && w.stack_len() == 0 {
             return d;
@@ -379,9 +380,10 @@ fn pay_through(w: &mut World, q: Decision) -> Decision {
     panic!("the payment never ended");
 }
 
-/// CR 118.12, 608.2c, 601.2g, 601.2h: with two untapped sources and an empty
-/// pool the controller is asked yes or no; yes opens the mana window, the
-/// sources are tapped and two cards are drawn.
+/// CR 118.12, 608.2c, 601.2g, 601.2h, 605.3a: with two untapped sources and an
+/// empty pool the controller is asked yes or no (preceded by ready mana
+/// abilities); yes opens the mana window, the sources are tapped and two cards
+/// are drawn.
 #[test]
 fn yes_pays_through_the_window_and_the_effect_follows() {
     let mut w = World::new(&[TOLL, FIELD, FIELD]);
@@ -392,11 +394,13 @@ fn yes_pays_through_the_window_and_the_effect_follows() {
     let q = w.activate_and_pass(&d, 0);
     assert_eq!((q.kind, q.seat), (DecisionKind::Choose, seat));
     assert_eq!(w.posing(&q), Some(FrameKind::Choose));
-    assert_eq!(q.count, 2, "no and yes");
+    assert_eq!(q.count, 4, "two mana sources, no and yes");
     assert_eq!(q.topic, Topic::YesNo, "the payment is a yes or no question");
-    assert_eq!(w.code(&q, 0), code(class::CHOOSE, 0));
-    assert_eq!(w.code(&q, 1), code(class::CHOOSE, 1));
-    let win = decision(w.apply(&q, 1));
+    assert_eq!(w.code(&q, 0), code(class::MANA, operand(at(seat, 1) as u16, 0)));
+    assert_eq!(w.code(&q, 1), code(class::MANA, operand(at(seat, 2) as u16, 0)));
+    assert_eq!(w.code(&q, 2), code(class::CHOOSE, 0));
+    assert_eq!(w.code(&q, 3), code(class::CHOOSE, 1));
+    let win = decision(w.apply(&q, 3));
     assert_eq!((win.kind, win.topic), (DecisionKind::Choose, Topic::Mana));
     assert_eq!(win.count, 2, "both sources");
     assert_eq!(w.posing(&win), Some(FrameKind::Activate));
@@ -422,11 +426,36 @@ fn no_pays_nothing() {
     let hand = w.hand(seat);
     let q = w.activate_and_pass(&d, 0);
     assert_eq!(q.kind, DecisionKind::Choose);
-    let end = decision(w.apply(&q, 0));
+    let no = w.index(&q, code(class::CHOOSE, 0)).expect("no");
+    let end = decision(w.apply(&q, no));
     assert_eq!(end.kind, DecisionKind::Priority);
     assert_eq!(w.stack_len(), 0);
     assert!(!w.tapped(at(seat, 1)) && !w.tapped(at(seat, 2)));
     assert_eq!(w.hand(seat), hand);
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 605.3a, 118.12: activating a ready mana ability during an open `PAY`
+/// mana ask re-poses the ask, and declining still keeps the floating mana.
+#[test]
+fn mana_ability_during_pay_ask_reposes_and_decline_keeps_mana() {
+    let mut w = World::new(&[TOLL, FIELD, FIELD]);
+    let armed = gx_alloc::check::arm();
+    let d = w.priority();
+    let seat = d.seat;
+    let hand = w.hand(seat);
+    let q = w.activate_and_pass(&d, 0);
+    let m1 = w
+        .index(&q, code(class::MANA, operand(at(seat, 1) as u16, 0)))
+        .expect("mana ability offered during pay ask");
+    let q2 = decision(w.apply(&q, m1));
+    assert_eq!((q2.kind, q2.topic, q2.count), (DecisionKind::Choose, Topic::YesNo, 3));
+    assert!(w.tapped(at(seat, 1)) && w.pool_units(seat) == 1);
+    let no = w.index(&q2, code(class::CHOOSE, 0)).expect("no");
+    let end = decision(w.apply(&q2, no));
+    assert_eq!(end.kind, DecisionKind::Priority);
+    assert_eq!(w.pool_units(seat), 1, "mana stays floating after decline");
+    assert_eq!(w.hand(seat), hand, "declined: nothing drawn");
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -519,7 +548,8 @@ fn abandoning_inside_the_window_rolls_back_the_payment_only() {
     let seat = d.seat;
     let hand = w.hand(seat);
     let q = w.activate_and_pass(&d, 0);
-    let win = decision(w.apply(&q, 1));
+    let yes = w.index(&q, code(class::CHOOSE, 1)).expect("yes");
+    let win = decision(w.apply(&q, yes));
     assert_eq!(win.topic, Topic::Mana);
     // The second source stops being able to make mana (a card's effect, in a
     // real game) while the window is open.

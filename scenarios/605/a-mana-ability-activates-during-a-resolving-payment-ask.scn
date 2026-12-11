@@ -1,0 +1,51 @@
+# While a resolving upkeep trigger asks for an optional mana payment ("pay {2}
+# or sacrifice", CR 118.12), the payer may activate a ready mana ability
+# (CR 605.3a): the mana ability runs immediately, the payment ask re-poses,
+# and declining keeps the floating mana and the mana ability's side effect.
+scenario a-mana-ability-activates-during-a-resolving-payment-ask
+cites 605.3a 118.12
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate mana pay oracle
+def "Tax Beacon" oracle 7a756cd1-29a8-4edf-bb74-fbb5b4020022
+def "Pain Quarry" oracle 23467047-6dba-4498-b783-1ebc4f74b8c2
+def "Iron Trinket" oracle 39451b4d-cd7a-40da-b457-cb51b609173f
+
+[setup]
+card p2 battlefield "Tax Beacon" as @beacon
+card p1 battlefield "Iron Trinket" as @trinket
+card p1 battlefield "Pain Quarry" as @quarry
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose upkeep
+offered activate @quarry
+
+[actions]
+p1 activate @quarry
+
+[expect]
+decision p1 choose upkeep
+tapped @quarry
+pool p1 2
+life p1 18
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 priority upkeep
+zone @trinket graveyard
+tapped @quarry
+pool p1 2
+life p1 18

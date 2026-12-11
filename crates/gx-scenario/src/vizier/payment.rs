@@ -48,6 +48,18 @@ fn check_spent(actual: &Pool, explicit: &Pool, produced: &Pool) -> Result<(), Re
     Ok(())
 }
 
+fn pips_match(cost: &[u8; 8], pure_mana: bool, explicit: &Pool, produced: &Pool) -> bool {
+    if !pure_mana {
+        return false;
+    }
+    let total: u32 = cost.iter().map(|&p| u32::from(p)).sum();
+    let exp: u32 = explicit.iter().sum();
+    let avail: u32 = exp + produced.iter().sum::<u32>();
+    exp <= total
+        && total <= avail
+        && (0..6).all(|i| u32::from(cost[i]) <= explicit[i] + produced[i])
+}
+
 fn map_eng(r: Option<Result<(), RunRefusal>>, ill: bool) -> Result<(), Refusal> {
     r.ok_or_else(|| Refusal::fault("no game"))?
         .map_err(|e| match e {
@@ -78,6 +90,21 @@ impl Driver<'_> {
             self.pay_state()?,
             PaymentPending::Window { seat, .. } if usize::from(seat) == by
         ))
+    }
+
+    pub(super) fn pay_ask_for(&mut self, by: usize) -> Result<bool, Refusal> {
+        Ok(matches!(
+            self.pay_state()?,
+            PaymentPending::Ask(seat) if usize::from(seat) == by
+        ))
+    }
+
+    pub(super) fn note_pay_produced(&mut self, by: usize, before: &Pool) -> Result<(), Refusal> {
+        let added = diff(&self.pool_of(by)?, before);
+        if let Some(t) = self.pay.as_mut().filter(|t| t.seat == by) {
+            t.produced.iter_mut().zip(added).for_each(|(p, a)| *p += a);
+        }
+        Ok(())
     }
 
     /// Snapshot `(stack_count, priority_passes)` before a priority pass.
@@ -391,22 +418,14 @@ impl Driver<'_> {
         let (src_h, sac_h) = (h_of(src)?, sac.map(h_of).transpose()?);
         if self.pay.is_none() {
             let before = self.pool_of(by)?;
-            let paused = match self.pay_state()? {
-                PaymentPending::Window { seat: s, .. } if usize::from(s) == by => false,
-                PaymentPending::Ask(s) if usize::from(s) == by => {
-                    self.eng.set_autopay(false);
-                    if let Err(e) = self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())]) {
-                        self.eng.set_autopay(true);
-                        return Err(e);
-                    }
-                    true
-                }
+            match self.pay_state()? {
+                PaymentPending::Window { seat: s, .. } | PaymentPending::Ask(s)
+                    if usize::from(s) == by => {}
                 _ => return Err(Refusal::illegal("no payment is pending")),
-            };
+            }
             self.pay = Some(PayTracker {
                 seat: by,
                 before,
-                paused_autopay: paused,
                 ..Default::default()
             });
         }
@@ -476,9 +495,7 @@ impl Driver<'_> {
                 check_spent(&diff(&b, &self.pool_of(by)?), &explicit, &produced)?;
             }
             (Payment::Commit, PaymentPending::Ask(s)) if usize::from(s) == by => {
-                let b = self.pool_of(by)?;
-                self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
-                check_spent(&diff(&b, &self.pool_of(by)?), &explicit, &produced)?;
+                self.commit_pay_ask(by, &explicit, &produced)?;
             }
             (Payment::Auto, PaymentPending::None) if paid.is_some() => {}
             (Payment::Auto, PaymentPending::Ask(s)) if usize::from(s) == by => {
@@ -519,6 +536,46 @@ impl Driver<'_> {
             _ => return Err(Refusal::illegal("no payment decision pending")),
         }
         res_to.map_or(Ok(()), |b| self.resolve(b))
+    }
+
+    /// Commits a `kind::PAY` ask, declining leg 0 of a `CostPart::OneOf` when
+    /// the fixture's explicit spend selects leg 1 instead (CR 118.8, 118.12).
+    fn commit_pay_ask(
+        &mut self,
+        by: usize,
+        explicit: &Pool,
+        produced: &Pool,
+    ) -> Result<(), Refusal> {
+        let b = self.pool_of(by)?;
+        let advance = match self.eng.pay_ask_one_of() {
+            Some(Ok(Some(one))) => {
+                !pips_match(&one.leg0.0, one.leg0.1, explicit, produced)
+                    && pips_match(&one.leg1.0, one.leg1.1, explicit, produced)
+            }
+            Some(Ok(None)) | None => false,
+            Some(Err(RunRefusal::NotImpl(m))) => {
+                return Err(Refusal::unsupported("engine:not-impl", m));
+            }
+            Some(Err(RunRefusal::Refused(m))) => return Err(Refusal::fault(m)),
+        };
+        if advance {
+            self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
+            match self.pay_state()? {
+                PaymentPending::Ask(s) if usize::from(s) == by => {
+                    self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+                }
+                PaymentPending::Window {
+                    seat, commit: true, ..
+                } if usize::from(seat) == by => {
+                    self.pay_done(by, false)?;
+                }
+                PaymentPending::None => {}
+                _ => return Err(Refusal::illegal("no payment decision pending")),
+            }
+        } else {
+            self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+        }
+        check_spent(&diff(&b, &self.pool_of(by)?), explicit, produced)
     }
 
     /// Declines an optional payment, then each further leg the engine poses on

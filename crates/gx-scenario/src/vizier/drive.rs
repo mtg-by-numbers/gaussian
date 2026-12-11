@@ -377,6 +377,9 @@ impl Driver<'_> {
                 "an activation's X",
             ));
         }
+        if self.pay_ask_for(*by)? {
+            return self.activate_during_pay_ask(at, a);
+        }
         let before_stack = creating.is_some().then(|| self.stack_slots()).transpose()?;
         self.mana_floor = None;
         let before = self.stack_count()?;
@@ -433,6 +436,40 @@ impl Driver<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Activates a mana ability while a `kind::PAY` ask is open (CR 605.3a)
+    /// without consuming following payment actions or settling the stack.
+    fn activate_during_pay_ask(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        let Act::Activate {
+            by,
+            source,
+            ability,
+            targets,
+            costs,
+            producing,
+            ..
+        } = a
+        else {
+            return Ok(());
+        };
+        let before = self.pool_of(*by)?;
+        let index = self.printed(source, *ability, producing.as_deref())?;
+        let src = self.handle(source)?;
+        let mut args = vec![
+            src.clone(),
+            Arg::Word("ability".into()),
+            Arg::Int(i64::from(index)),
+        ];
+        args.extend(self.target_args(targets)?);
+        for (k, o) in costs {
+            args.extend([Arg::Word((*k).into()), self.handle(o)?]);
+        }
+        self.apply_activate(at, *by, &src, args, false, costs.is_empty())?;
+        if self.cost_stage_pending()? {
+            return Err(Refusal::illegal("incomplete cost payment"));
+        }
+        self.note_pay_produced(*by, &before)
     }
 
     fn stack_slots(&mut self) -> Result<Vec<usize>, Refusal> {

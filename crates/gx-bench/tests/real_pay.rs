@@ -213,15 +213,16 @@ impl World {
         }
         panic!("the spell is never offered");
     }
-    /// Whether `d` is a payment's question: no, then yes (`CHOOSE | 0`,
-    /// `CHOOSE | 1`), or a discard's pick list: a pick per card in hand, then
-    /// `DONE` to decline.
+    /// Whether `d` is a payment's question: optional ready mana abilities then
+    /// no, yes (`CHOOSE | 0`, `CHOOSE | 1`), or a discard's pick list: a pick
+    /// per card in hand, then `DONE` to decline.
     fn is_question(&mut self, d: &Decision) -> bool {
         let (l, n) = self.list(d);
         d.kind == DecisionKind::Choose
-            && ((n == 2
-                && l[0] == legal::code(class::CHOOSE, 0)
-                && l[1] == legal::code(class::CHOOSE, 1))
+            && ((n >= 2
+                && l[n - 2] == legal::code(class::CHOOSE, 0)
+                && l[n - 1] == legal::code(class::CHOOSE, 1)
+                && l[..n - 2].iter().all(|&x| class_of(x) == class::MANA))
                 || (n >= 2
                     && class_of(l[n - 1]) == class::DONE
                     && l[..n - 1].iter().all(|&x| class_of(x) == class::CHOOSE)))
@@ -242,7 +243,7 @@ impl World {
                 if pick_list {
                     (n as u16 - 1) * (1 - a)
                 } else {
-                    a
+                    (n as u16 - 2) + a
                 }
             } else {
                 self.plain(&d)

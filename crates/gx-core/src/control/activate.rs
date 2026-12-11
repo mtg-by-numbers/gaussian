@@ -83,7 +83,7 @@ pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
 pub use costs::{OBJECT_MARKS, clear_turn_marks};
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
-pub(crate) use listing::{try_any_mana_bar, try_list};
+pub(crate) use listing::{try_any_mana_bar, try_list, try_list_paying_bar};
 pub use potential::proved::proved_yield;
 pub(crate) use potential::{
     SlotMana, buckets, claimed_pools, counted_yield, one_unit, potential_cells_only, slot_mana,

@@ -310,7 +310,8 @@ fn the_payment_is_the_announced_x() {
     let hand = w.hand(seat);
     let q = w.activate_with_x(&d, 2);
     assert_eq!((q.kind, q.topic), (DecisionKind::Choose, Topic::YesNo));
-    let win = decision(w.apply(&q, 1));
+    let yes = w.index(&q, code(class::CHOOSE, 1)).expect("yes");
+    let win = decision(w.apply(&q, yes));
     assert_eq!(win.topic, Topic::Mana);
     finish(&mut w, win);
     let tapped = (1..4).filter(|&k| w.tapped(at(seat, k))).count();

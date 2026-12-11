@@ -261,6 +261,7 @@ impl Policy for Heuristic {
             DecisionKind::DeclareBlockers => combat::block(&mut self.m, v, p, cx),
             DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
             DecisionKind::Choose if p.topic == Topic::Target => target::pick(v, p, cx),
+            DecisionKind::Choose if p.topic == Topic::YesNo => first(p, class::CHOOSE),
             _ => None,
         };
         match p.kind {

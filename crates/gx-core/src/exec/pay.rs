@@ -411,16 +411,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         };
         if alt_ready {
             crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-            let spec = choose::Spec {
-                kind: kind::PAY | unless,
-                seat,
-                min: 0,
-                max: 1,
-                apnap: false,
-                dest: f.at,
-                reg,
-            };
-            choose::push(cx, &spec)?;
+            push_pay_ask(cx, f.at, seat, reg, unless, ab.cost != [0; 8])?;
         } else {
             crate::control::resolve::suspend(cx, f, regs, pc.wrapping_add(1), kept)?;
             begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg, 0)?;
@@ -429,16 +420,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     if max == 0 {
-        let spec = choose::Spec {
-            kind: kind::PAY | unless,
-            seat,
-            min: 0,
-            max: 1,
-            apnap: false,
-            dest: f.at,
-            reg,
-        };
-        choose::push(cx, &spec)?;
+        push_pay_ask(cx, f.at, seat, reg, unless, ab.cost != [0; 8])?;
         return Ok(Flow::Continue);
     }
     // An X payment writes the raw X into the same field (never beside a scale).
@@ -448,6 +430,32 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     };
     begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg, scale)?;
     Ok(Flow::Continue)
+}
+
+/// Pushes a `kind::PAY` ask frame for `seat` above `Resolve` frame `dest`,
+/// marking it as a mana payment ask when `has_mana` is true (CR 605.3a).
+fn push_pay_ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dest: u16,
+    seat: u8,
+    reg: u8,
+    unless: u8,
+    has_mana: bool,
+) -> Result<(), StepError> {
+    let spec = choose::Spec {
+        kind: kind::PAY | unless,
+        seat,
+        min: 0,
+        max: 1,
+        apnap: false,
+        dest,
+        reg,
+    };
+    let at = choose::push(cx, &spec)?;
+    if has_mana {
+        choose::pay::set_mana(cx, at)?;
+    }
+    Ok(())
 }
 
 /// The ask of an any-amount payment (CR 107.1b): the most units of `ab` that

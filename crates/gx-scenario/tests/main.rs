@@ -53,6 +53,7 @@ files! {
     optional_discard_pick = "optional_discard_pick.rs",
     oracle_face = "oracle_face.rs",
     owed_moves_dirty = "owed_moves_dirty.rs",
+    pay_ask_mana_mutant = "pay_ask_mana_mutant.rs",
     pay_x_mutant = "pay_x_mutant.rs",
     proliferate_mutants = "proliferate_mutants.rs",
     protection_arg_id = "protection_arg_id.rs",
