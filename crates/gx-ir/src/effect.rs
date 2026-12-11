@@ -13,6 +13,8 @@ use crate::value::Value;
 
 mod choose_cards;
 pub use choose_cards::ChooseCards;
+mod recipient;
+pub use recipient::Recipient;
 mod target;
 pub use target::Target;
 mod counter_names;
@@ -174,26 +176,6 @@ pub enum Counter {
     // #3950 (D-LABEL append)
     /// Poison (CR 122.1f, 704.5c): a player counter.
     Poison,
-}
-
-/// What damage is dealt to (CR 120.1).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Recipient {
-    /// The ability's target `i`: an object or a player.
-    Target(u8),
-    /// Each object of a set.
-    Objects(ObjSet),
-    /// Each object of a set as it stands whenever the effect is read: a
-    /// rules-only continuous effect over a live set ("creatures your
-    /// opponents control attack this turn if able"), which CR 611.2c does
-    /// not lock. Only [`Continuous`](crate::continuous::Continuous) uses it.
-    Live(ObjSet),
-    /// Each player of a set.
-    Players(PlayerSet),
-    // M1Z-10 (seam M1Z-3)
-    /// The player or planeswalker (or battle) the object is attacking
-    /// (CR 120.3, 506.3).
-    AttackedBy(ObjRef),
 }
 
 /// A destination of a move (CR 400.3: a card goes to its owner's zone).
@@ -738,6 +720,19 @@ pub enum Effect {
         counter: Counter,
         count: Value,
     },
+    // #4074 (D-LABEL append)
+    /// Prevent all damage (or combat damage only when `combat_only`) that would
+    /// be dealt to each player of `players` by sources passing `sources` this
+    /// turn (CR 615.1, 615.1a, 615.3, 510.2).
+    PreventToPlayers {
+        players: PlayerSet,
+        sources: Filter,
+        combat_only: bool,
+    },
+    /// If a permanent passing `objects` would die this turn, exile it instead
+    /// (CR 614.1a, 614.6): a turn-duration replacement evaluated live against
+    /// each dying permanent, including permanents that enter later in the turn.
+    DieExileMatching { objects: Filter },
 }
 
 /// An ability's announced targets and its effects in order.

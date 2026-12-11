@@ -221,6 +221,15 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             counter: *counter,
             count: number(count, k, r),
         },
+        Effect::PreventToPlayers {
+            players,
+            sources,
+            combat_only,
+        } => Effect::PreventToPlayers {
+            players: set(players, k, r),
+            sources: sources.clone(),
+            combat_only: *combat_only,
+        },
         Effect::If {
             cond: c,
             then,

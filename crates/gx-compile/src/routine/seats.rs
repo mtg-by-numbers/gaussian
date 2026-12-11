@@ -56,6 +56,7 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             | Effect::Draw(p, _)
             | Effect::Mill(p, _)
             | Effect::PutPlayerCounters { players: p, .. }
+            | Effect::PreventToPlayers { players: p, .. }
             | Effect::Sacrifice { players: p, .. } => {
                 classify_player_set(p, multi, player_arms);
             }

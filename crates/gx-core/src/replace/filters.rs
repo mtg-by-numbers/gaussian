@@ -175,8 +175,14 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
     if e.affected_filter == filter::OPPONENT_NONTOKEN_CREATURE {
         return matches!(affected(ev), Affected::Obj(v) if rider::nontoken_opponent_creature(g, ch, v, you));
     }
+    if e.affected_filter == filter::CREATURE {
+        return matches!(affected(ev), Affected::Obj(v) if creature_on_battlefield(g, ch, v));
+    }
     let (itself, seat) = match affected(ev) {
-        Affected::Seat(s) => (e.source == u32::from(s), Some(s)),
+        Affected::Seat(s) => (
+            e.source == u32::from(s),
+            (e.affected_filter != filter::YOUR_OBJECT).then_some(s),
+        ),
         // An entering permanent's own counters name the object its move
         // makes: it is "a permanent you control" as it enters (CR 614.1c).
         Affected::Obj(v) => (
@@ -187,6 +193,22 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
         Affected::Nothing => (false, None),
     };
     relation_ok(e.affected_filter, itself, seat, you)
+}
+
+/// Whether `obj` is a creature on the battlefield (`filter::CREATURE` as an
+/// affected filter, CR 614.1a, 615.1a).
+#[cold]
+#[inline(never)]
+fn creature_on_battlefield<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, obj: u32) -> bool {
+    let Some(si) = slot_of(g, obj) else {
+        return false;
+    };
+    let r = g.regions();
+    r.slots
+        .get(si)
+        .is_some_and(|s| s.zone == zone::battlefield(r.n))
+        && chars::get(ch, si)
+            .is_some_and(|c| chars::types(&c) & crate::control::combat::ty::CREATURE != 0)
 }
 
 /// The source of `ev`: the object or seat dealing the damage or causing the

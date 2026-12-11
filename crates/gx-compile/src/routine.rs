@@ -421,7 +421,6 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
             m1p::fight::line(e, t)?
         }
         Effect::CreateEmblem(_) => m1p::loyalty::not_built()?,
-        Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => m1p::created::line(e, c, t)?,
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
         Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
@@ -429,7 +428,8 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?
         }
-        _ => return Err("compile:not an m1p line".into()),
+        // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
+        _ => m1p::created::line(e, c, t)?,
     }
     Ok(())
 }
