@@ -32,4 +32,9 @@ pub struct Scoped {
     pub cycling: bool,
     /// The activated ability (CR 602.1).
     pub ability: Ability,
+    // #2967 reinforce in any zone (A30)
+    /// Whether it is a reinforce ability (CR 702.77a, 702.77b): the ability
+    /// exists in every zone, so a filter asking for a card with reinforce
+    /// finds it anywhere.
+    pub reinforce: bool,
 }

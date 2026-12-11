@@ -482,6 +482,7 @@ fn compile_class_refuses_ungated_abilities_at_level_2_and_3() {
             Ability::Scoped(Box::new(Scoped {
                 zone: ScopeZone::Hand,
                 cycling: true,
+                reinforce: false,
                 ability: activated_gain_life(1, 1),
             })),
             &[],

@@ -1,0 +1,61 @@
+# Reinforce is an ability that exists in every zone (CR 702.77b): a count of
+# the cards with reinforce reaches a graveyard, a hand and the battlefield, and
+# neither a cycling card nor a plain card is in any of the counts. Each census
+# draws a card for each card it counts: two in the graveyard, two in the hand
+# (the census itself is on the stack), three on the battlefield.
+scenario a-card-with-reinforce-is-counted-in-every-zone
+cites 702.77 702.77b
+source cr-rule 702.77b
+seats 2
+format duel
+tag filter
+def "Camp Guard" creature cost {2}{W} 2/2 reinforce 2 {1}{W}
+def "Banner Scout" creature cost {1}{G} 1/1 reinforce 1 {G}
+def "Travel Notes" sorcery cost {3}{U} cycling {1}
+def "Stone Idol" artifact
+def "Yard Census" sorcery cost {0} does "COUNT r0, #0; DRAW ctx.controller, r0; RET" filter "has-reinforce in-graveyard"
+def "Hand Census" sorcery cost {0} does "COUNT r0, #0; DRAW ctx.controller, r0; RET" filter "has-reinforce in-hand"
+def "Field Census" sorcery cost {0} does "COUNT r0, #0; DRAW ctx.controller, r0; RET" filter "has-reinforce"
+
+[setup]
+card p1 hand "Yard Census" as @yard
+card p1 hand "Hand Census" as @hand
+card p1 hand "Field Census" as @field
+card p1 hand "Camp Guard" x 2
+card p1 hand "Travel Notes" x 1
+card p1 graveyard "Camp Guard" x 2
+card p1 graveyard "Travel Notes" x 1
+card p1 graveyard "Stone Idol" x 2
+card p1 battlefield "Banner Scout" x 3
+card p1 battlefield "Stone Idol" x 2
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+count p1 hand 6
+
+[actions]
+p1 cast @yard
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 7
+
+[actions]
+p1 cast @hand
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 8
+
+[actions]
+p1 cast @field
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 10

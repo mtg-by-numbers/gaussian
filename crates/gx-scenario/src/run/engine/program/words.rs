@@ -281,6 +281,13 @@ fn apply_where(
         Where::HasCycling => {
             push_atom(f, atom::PRINTED, cmp::EQ, i16::from(atom::printed::CYCLING))?
         }
+        // CR 702.77b: the program's printed ability kinds, in any zone.
+        Where::HasReinforce => push_atom(
+            f,
+            atom::PRINTED,
+            cmp::EQ,
+            i16::from(atom::printed::REINFORCE),
+        )?,
         Where::ProtectorControls => protector_where(f, c, m)?,
         // CR 506.2: the controller is the source attacker's defending player
         // (the mutant reads "an opponent" instead).

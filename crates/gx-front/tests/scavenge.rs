@@ -44,10 +44,12 @@ fn scavenge_lowers_to_graveyard_exile_self_power_counters() {
     let Scoped {
         zone,
         cycling,
+        reinforce,
         ability,
     } = *scoped;
     assert_eq!(zone, ScopeZone::Graveyard);
     assert!(!cycling);
+    assert!(!reinforce);
     let Ability::Activated { cost, limits, body } = ability else {
         panic!("expected Ability::Activated, got {ability:?}");
     };

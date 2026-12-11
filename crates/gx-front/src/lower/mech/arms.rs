@@ -127,6 +127,7 @@ pub(super) fn ninjutsu(
     Ok(Ability::Scoped(Box::new(Scoped {
         zone: ScopeZone::Hand,
         cycling: false,
+        reinforce: false,
         ability: Ability::Activated {
             cost: Cost {
                 parts: vec![
@@ -176,6 +177,7 @@ pub(super) fn reinforce(
     Ok(Ability::Scoped(Box::new(Scoped {
         zone: ScopeZone::Hand,
         cycling: false,
+        reinforce: true,
         ability: Ability::Activated {
             cost: Cost {
                 parts: vec![

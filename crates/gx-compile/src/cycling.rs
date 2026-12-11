@@ -43,6 +43,11 @@ pub const HAND: u8 = 1;
 /// 702.84a; [`unearth`]).
 pub const GRAVEYARD: u8 = 2;
 
+/// The bit of `AbilityRow.zone` that marks a reinforce ability (CR 702.77a,
+/// 702.77b): the ability exists in every zone, so a filter asking for a card
+/// with reinforce finds it anywhere.
+pub const REINFORCE: u8 = 1 << 6;
+
 /// The bit of `AbilityRow.zone` that marks a cycling ability (CR 702.29a, 702.29e): the
 /// discard its cost makes is a cycling, which "when you cycle" triggers hear (702.29c).
 pub const CYCLING: u8 = 1 << 7;
@@ -78,7 +83,9 @@ pub fn row(
         return Err("engine:scoped mana".into());
     }
     a.zone = match x.zone {
-        ScopeZone::Hand => HAND | if x.cycling { CYCLING } else { 0 },
+        ScopeZone::Hand => {
+            HAND | if x.cycling { CYCLING } else { 0 } | if x.reinforce { REINFORCE } else { 0 }
+        }
         // CR 113.6b, 404.1: its owner's graveyard; the listing walks it
         // (`Program::has_graveyard_abilities`), as unearth's row.
         ScopeZone::Graveyard if !crate::toggle::on("yard-ability-from-hand") => GRAVEYARD,
@@ -103,7 +110,7 @@ pub fn yard_static(
     let Ability::Static(s) = &x.ability else {
         return Err("engine:scoped static".into());
     };
-    if x.zone != ScopeZone::Graveyard || x.cycling {
+    if x.zone != ScopeZone::Graveyard || x.cycling || x.reinforce {
         return Err("engine:scoped static".into());
     }
     if row.statics.len() == crate::statics::MAX_STATICS {
@@ -198,15 +205,23 @@ pub fn hand_mask(abilities: &[AbilityRow]) -> u8 {
 }
 
 /// The printed ability kinds of a card's rows (`Program::printed_abilities`,
-/// `gx_prog::filter::atom::printed` bits): cycling when a row has the cycling
-/// bit, a card in any zone (CR 702.29b).
+/// `gx_prog::filter::atom::printed` bits): cycling or reinforce when a row has
+/// the matching bit, a card in any zone (CR 702.29b, 702.77b).
 pub fn printed_mask(abilities: &[AbilityRow]) -> u8 {
-    let cycles = abilities.iter().any(|a| a.zone & CYCLING != 0);
-    u8::from(cycles) * gx_prog::filter::atom::printed::CYCLING
+    let mut mask = 0;
+    if abilities.iter().any(|a| a.zone & CYCLING != 0) {
+        mask |= gx_prog::filter::atom::printed::CYCLING;
+    }
+    if abilities.iter().any(|a| a.zone & REINFORCE != 0) {
+        mask |= gx_prog::filter::atom::printed::REINFORCE;
+    }
+    mask
 }
 
 /// Whether some row of `abilities` works from a graveyard
 /// (`Program::has_graveyard_abilities`).
 pub fn graveyard_any(abilities: &[AbilityRow]) -> bool {
-    abilities.iter().any(|a| a.zone & !CYCLING == GRAVEYARD)
+    abilities
+        .iter()
+        .any(|a| a.zone & !(CYCLING | REINFORCE) == GRAVEYARD)
 }

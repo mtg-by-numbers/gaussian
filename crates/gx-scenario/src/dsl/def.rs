@@ -155,6 +155,9 @@ pub enum Where {
     /// Has cycling, in any zone (CR 702.29b): the `PRINTED` atom, `EQ`, read
     /// from `Program::printed_abilities`.
     HasCycling,
+    /// Has reinforce, in any zone (CR 702.77b): the `PRINTED` atom, `EQ`, read
+    /// from `Program::printed_abilities`.
+    HasReinforce,
     /// Is controlled by the player who protects the filter's source
     /// (CR 310.9e): the `PROTECTOR` atom, `EQ`, which reads the source
     /// battle's stored protector (CR 310.9).

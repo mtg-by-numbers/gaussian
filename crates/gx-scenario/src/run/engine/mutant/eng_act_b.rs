@@ -26,8 +26,9 @@ group! {
     /// ability, so it is not offered from the hand where that cost can be
     /// paid (wrong, CR 113.6j).
     HandAbilityBattlefieldOnly,
-    /// "A card with cycling" is read only for a card in a hand, so one in a
-    /// library, graveyard or on the battlefield has none (wrong, CR 702.29b).
+    /// "A card with cycling/reinforce" is read only for a card in a hand, so
+    /// one in a library, graveyard or on the battlefield has none (wrong,
+    /// CR 702.29b, 702.77b).
     PrintedAbilityHandOnly,
 }
 
@@ -95,6 +96,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-library-search-finds-a-card-with-cycling",
             "a-card-with-cycling-is-counted-in-every-zone",
+        ],
+    ),
+    (
+        M::PrintedAbilityHandOnly,
+        &["702.77", "702.77b"],
+        &[
+            "a-library-search-finds-a-card-with-reinforce",
+            "a-card-with-reinforce-is-counted-in-every-zone",
         ],
     ),
 ];
