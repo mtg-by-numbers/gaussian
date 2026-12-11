@@ -317,13 +317,14 @@ fn combat_stage(
 }
 
 /// Subtypes of `o`, expanding `ch_flag::ALL_CREATURE_TYPES` (CR 205.3m, 702.73a)
-/// to every creature subtype while preserving non-creature subtypes.
+/// to every creature subtype of the advertised rules release while
+/// preserving non-creature subtypes.
 fn object_subtypes(o: &ObjectRead) -> Vec<String> {
     if !o.all_creature_types {
         return o.subtypes.clone();
     }
     let mut out = o.subtypes.clone();
-    out.extend(gx_prog::subtype_kinds::names("creature").map(str::to_string));
+    out.extend(super::creature_types(&super::rules()));
     out.sort();
     out.dedup();
     out
@@ -472,7 +473,8 @@ mod tests {
                 .expect("object")
         };
         let labels = vec!["A".into(), "B".into()];
-        let expected_creature_types: usize = gx_prog::subtype_kinds::names("creature").count();
+        let expected_creature_types: usize =
+            crate::vizier::creature_types(&crate::vizier::rules()).len();
 
         let bf_ob = object(
             "bf",
