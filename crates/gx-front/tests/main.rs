@@ -225,6 +225,7 @@ files! {
     transform = "transform.rs",
     trigger_subject_and_delayed = "trigger_subject_and_delayed.rs",
     turn_history = "turn_history.rs",
+    turn_history_filter = "turn_history_filter.rs",
     turns_begun = "turns_begun.rs",
     two_faced = "two_faced.rs",
     umbra_armor = "umbra_armor.rs",

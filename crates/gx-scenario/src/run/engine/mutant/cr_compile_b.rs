@@ -116,6 +116,14 @@ group! {
     /// `CreateReplacement(NextOccurrence)`) drops its source filter to
     /// `Filter::Any`, offering non-matching sources (wrong, CR 615.9, 608.2d).
     PreventSourceDropsFilter,
+    /// `EnteredThisTurn` candidate history filter inverts its polarity, so
+    /// positive filters match permanents from prior turns and negated filters
+    /// match only those that entered this turn (wrong, CR 403.4, 115.1, 603.4).
+    EnteredThisTurnFilterInverted,
+    /// `WasDealtDamageThisTurn` candidate history filter inverts its polarity,
+    /// so positive filters match undamaged permanents and negated filters match
+    /// damaged ones (wrong, CR 120.3, 115.1, 608.2h).
+    WasDealtDamageThisTurnFilterInverted,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -311,6 +319,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["615.9"],
         &["a-real-chosen-source-shield-filters-by-colour-and-consumes-once"],
     ),
+    (
+        M::EnteredThisTurnFilterInverted,
+        &["403.4", "603.4"],
+        &[
+            "a-real-spell-targets-only-a-creature-that-entered-this-turn",
+            "a-real-end-step-trigger-returns-only-if-it-did-not-enter-this-turn",
+        ],
+    ),
+    (
+        M::WasDealtDamageThisTurnFilterInverted,
+        &["120.3"],
+        &[
+            "a-real-spell-targets-only-a-creature-dealt-damage-this-turn",
+            "a-real-enters-trigger-draws-only-if-destroyed-creature-was-undamaged",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -358,6 +382,14 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::PreventSourceDropsFilter,
         "gx-front::lower::lanes::prevent_source",
     ),
+    (
+        M::EnteredThisTurnFilterInverted,
+        "gx-front::lower::lanes::m1_z12",
+    ),
+    (
+        M::WasDealtDamageThisTurnFilterInverted,
+        "gx-front::lower::lanes::m1_z12",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -396,5 +428,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::UmbraArmorDropped => "umbra-armor-dropped",
         M::PreventNextClampedToOne => "prevent-next-clamped-to-one",
         M::PreventSourceDropsFilter => "prevent-source-drops-filter",
+        M::EnteredThisTurnFilterInverted => "entered-this-turn-filter-inverted",
+        M::WasDealtDamageThisTurnFilterInverted => "was-dealt-damage-this-turn-filter-inverted",
     }
 }

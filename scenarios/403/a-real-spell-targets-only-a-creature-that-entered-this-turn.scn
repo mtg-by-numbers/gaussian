@@ -1,0 +1,52 @@
+# Real instant that destroys target nonblack creature that entered this turn
+# (Oracle id a86f9b53-ff44-4b08-a8e9-beef73595de1; CR 403.4, 115.1, 400.7):
+# a creature already on the battlefield from before the turn is not offered as
+# a legal target, while a creature cast this turn is offered and destroyed.
+scenario a-real-spell-targets-only-a-creature-that-entered-this-turn
+cites 403.4
+source cr-rule 403.4
+seats 2
+format duel
+tag zone target filter oracle
+def "Arrival Snare" oracle a86f9b53-ff44-4b08-a8e9-beef73595de1
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Bear" as @old
+card p1 hand "Moss Bear" as @fresh
+card p1 hand "Arrival Snare" as @snare
+mana p1 {2}{G}{B}
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @snare
+
+[actions]
+p1 cast @fresh
+p1 pass
+p2 pass
+
+[expect]
+zone @fresh battlefield
+castable @snare
+
+[actions]
+p1 cast @snare
+
+[expect]
+decision p1 choose
+offered target @fresh
+not-offered target @old
+
+[actions]
+p1 choose target @fresh
+p1 pass
+p2 pass
+
+[expect]
+zone @fresh graveyard
+zone @old battlefield
+zone @snare graveyard
