@@ -66,18 +66,21 @@ fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while words != 0 {
         let k = words.trailing_zeros() as usize;
         words &= words - 1;
-        let (mut live, overflow) = live_word(cx, (seat, mana), k, masked.then_some(&mut want));
-        if overflow != 0 {
-            if !walk_word_overflow(cx, mana, k, live, overflow, &want, &mut f)? {
-                return Ok(());
-            }
-            continue;
-        }
+        let mut live = live_word(cx, (seat, mana), k, masked.then_some(&mut want));
         while live != 0 {
             let b = live.trailing_zeros() as usize;
             live &= live - 1;
-            let w = u64::from(want.get(b).copied().unwrap_or(0));
-            if !f(cx, (32 * k + b) as u16, w)? {
+            let c = want.get(b).copied().unwrap_or(0);
+            let slot = (32 * k + b) as u16;
+            let w = if c != act_sets::OVERFLOW {
+                u64::from(c)
+            } else {
+                match decode_overflow_slot(cx, slot, mana, true) {
+                    0 => continue,
+                    mask => mask,
+                }
+            };
+            if !f(cx, slot, w)? {
                 return Ok(());
             }
         }
@@ -86,20 +89,18 @@ fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Word `k` of [`each`]'s set with the slots off the battlefield or phased
-/// out removed; with `want`, less those with no mask (`want[b]`, [`walk`]),
-/// and a second bitmask of slots that overflowed inline 8-ability storage.
+/// out removed; with `want`, less those with no mask (`want[b]`, [`walk`]).
 fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, mana): (u8, bool),
     k: usize,
     mut want: Option<&mut [u8; 32]>,
-) -> (u32, u32) {
+) -> u32 {
     let v = cx.d.view();
     let mut m = act_sets::walked(&v, usize::from(seat), mana).word(k);
     let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
     let mut live = 0u32;
-    let mut overflow = 0u32;
     while m != 0 {
         let b = m.trailing_zeros() as usize;
         m &= m - 1;
@@ -111,71 +112,40 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .map_or(status::PHASED_OUT, |s| s.status);
         let mut on = st & status::PHASED_OUT == 0;
         if let (true, Some(c)) = (on, want.as_deref_mut().and_then(|w| w.get_mut(b))) {
-            let m3 = act_sets::masks(&v, si);
-            if act_sets::is_overflow(m3) {
-                overflow |= 1u32 << b;
-            } else {
-                let [nonmana, mana_m, tap] = m3;
-                *c = (if mana { mana_m } else { nonmana })
-                    & if st & status::TAPPED != 0 { !tap } else { 0xFF };
-                on = *c != 0;
-            }
+            *c = act_sets::to_decode(&v, si, mana, st & status::TAPPED != 0);
+            on = *c != 0;
         }
         live |= u32::from(on) << b;
     }
-    (live, overflow)
+    live
 }
 
+/// Cold `u64` mask decode when an 8-bit inline mask equals [`act_sets::OVERFLOW`].
 #[cold]
 #[inline(never)]
-fn walk_word_overflow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn decode_overflow_slot<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
     mana: bool,
-    k: usize,
-    mut live: u32,
-    overflow: u32,
-    small: &[u8; 32],
-    f: &mut impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u64) -> Result<bool, StepError>,
-) -> Result<bool, StepError> {
-    let mut wide = [0u64; 32];
-    {
-        let v = cx.d.view();
-        let prog = cx.env.derive.prog;
-        let slots = cx.g.regions().slots;
-        let mut bits = live;
-        while bits != 0 {
-            let b = bits.trailing_zeros() as usize;
-            bits &= bits - 1;
-            let w = if overflow & (1u32 << b) != 0 {
-                let si = 32 * k + b;
-                slots.get(si).map_or(0, |s| {
-                    act_sets::to_decode_overflow(
-                        &v,
-                        s,
-                        prog,
-                        si,
-                        mana,
-                        s.status & status::TAPPED != 0,
-                    )
-                })
-            } else {
-                u64::from(small.get(b).copied().unwrap_or(0))
-            };
-            if w == 0 {
-                live &= !(1u32 << b);
-            } else if let Some(dst) = wide.get_mut(b) {
-                *dst = w;
-            }
-        }
-    }
-    while live != 0 {
-        let b = live.trailing_zeros() as usize;
-        live &= live - 1;
-        if !f(cx, (32 * k + b) as u16, wide.get(b).copied().unwrap_or(0))? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    check_tapped: bool,
+) -> u64 {
+    let si = usize::from(slot);
+    let v = cx.d.view();
+    cx.g.regions().slots.get(si).map_or(0, |s| {
+        act_sets::decode_maybe_overflow(
+            &v,
+            s,
+            cx.env.derive.prog,
+            si,
+            mana,
+            check_tapped && s.status & status::TAPPED != 0,
+        )
+    })
 }
 
 /// [`each`]'s slots as a bitset (the eight-seat layout has the most slots,
@@ -218,16 +188,15 @@ pub(crate) fn mana_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     slot: u16,
 ) -> Result<u64, StepError> {
     cx.pull(ViewId::SbaCand)?;
-    let si = usize::from(slot);
-    let Some(s) = cx.g.regions().slots.get(si) else {
-        return Ok(0);
-    };
-    Ok(act_sets::to_decode_full(
-        &cx.d.view(),
-        s,
-        cx.env.derive.prog,
-        si,
-        true,
-        s.status & status::TAPPED != 0,
-    ))
+    let tapped =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .is_some_and(|s| s.status & status::TAPPED != 0);
+    let c = act_sets::to_decode(&cx.d.view(), usize::from(slot), true, tapped);
+    Ok(if c != act_sets::OVERFLOW {
+        u64::from(c)
+    } else {
+        decode_overflow_slot(cx, slot, true, true)
+    })
 }

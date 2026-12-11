@@ -42,24 +42,39 @@ pub const MAX_ABILITIES: u8 = 8;
 /// permanent: fits one `u64` mask (>5x headroom over #3883's 12 abilities).
 pub const MAX_SLOT_ABILITIES: u8 = 64;
 
-/// Overflow sentinel in both `[0]` and `[1]` of a slot's 3-byte inline masks
-/// when total > 8 (impossible for <= 8 where `nonmana & mana == 0`).
-const OVERFLOW: u8 = 0xFF;
+/// Overflow sentinel stored in `[0]` and `[1]` (with `[2] == 0`) when total
+/// abilities > 8 (impossible for <= 8 where `nonmana & mana == 0`). Keeping
+/// `[2] == 0` guarantees `to_decode` returns `OVERFLOW` (`0xFF`) whether
+/// tapped or untapped, so hot loops need no extra mask loads or branches.
+pub const OVERFLOW: u8 = 0xFF;
 
-/// Whether a slot's 3-byte inline masks spilled to [`to_decode_full`].
+/// Whether a slot's 3-byte inline masks spilled to [`decode_maybe_overflow`].
 #[inline]
 pub const fn is_overflow(m: [u8; 3]) -> bool {
     m[0] & m[1] != 0
 }
 
-/// Whether a slot's 3-byte inline masks record any mana ability (handles overflow).
+/// Whether slot `si` has any mana ability (handles the overflow sentinel).
 #[inline]
-pub const fn has_mana(m: [u8; 3]) -> bool {
-    if is_overflow(m) {
-        m[2] & 2 != 0
+pub fn has_mana(v: &View<'_>, si: usize) -> bool {
+    let m1 = masks(v, si)[1];
+    if m1 != OVERFLOW {
+        m1 != 0
     } else {
-        m[1] != 0
+        has_mana_slow(v, si)
     }
+}
+
+#[cold]
+#[inline(never)]
+fn has_mana_slow(v: &View<'_>, si: usize) -> bool {
+    if !is_overflow(masks(v, si)) {
+        return true;
+    }
+    chars::get(v, si).is_some_and(|e| {
+        let w = set(v, usize::from(e.controller()), true).word(si / 32);
+        w & (1u32 << (si % 32)) != 0
+    })
 }
 
 /// Bytes of the activation sets plus the battlefield face-down set at `n`
@@ -203,11 +218,7 @@ fn classify_granted(
         }
     }
     if overflow {
-        m = [
-            OVERFLOW,
-            OVERFLOW,
-            u8::from(nonmana_any) | (u8::from(mana_any) << 1),
-        ];
+        m = [OVERFLOW, OVERFLOW, 0];
     }
     let seat = usize::from(controller);
     Ok(
@@ -512,30 +523,12 @@ pub fn to_decode(v: &View<'_>, si: usize, mana: bool, tapped: bool) -> u8 {
     (if mana { mana_m } else { nonmana }) & if tapped { !tap } else { 0xFF }
 }
 
-/// Two-tier [`to_decode`] returning a `u64` mask over `0..MAX_SLOT_ABILITIES`:
-/// inline 3-byte fast path for `<= 8` abilities, cold decode for `> 8`.
-#[inline]
-pub fn to_decode_full(
-    v: &View<'_>,
-    slot: &gx_state::store::d01_store_identity_zones::Slot,
-    prog: &dyn Program,
-    si: usize,
-    mana: bool,
-    tapped: bool,
-) -> u64 {
-    let m = masks(v, si);
-    if !is_overflow(m) {
-        let [nonmana, mana_m, tap] = m;
-        return u64::from((if mana { mana_m } else { nonmana }) & if tapped { !tap } else { 0xFF });
-    }
-    to_decode_overflow(v, slot, prog, si, mana, tapped)
-}
-
-/// Cold `u64` mask decode for a slot whose inline 3-byte masks overflowed
-/// ([`is_overflow`]).
+/// Cold `u64` mask decode invoked only when an 8-bit decoded mask equals
+/// [`OVERFLOW`] (`0xFF`): returns `0xFF` for a normal 8-ability slot, else
+/// decodes the full `0..MAX_SLOT_ABILITIES` mask.
 #[cold]
 #[inline(never)]
-pub fn to_decode_overflow(
+pub fn decode_maybe_overflow(
     v: &View<'_>,
     slot: &gx_state::store::d01_store_identity_zones::Slot,
     prog: &dyn Program,
@@ -543,6 +536,9 @@ pub fn to_decode_overflow(
     mana: bool,
     tapped: bool,
 ) -> u64 {
+    if !is_overflow(masks(v, si)) {
+        return u64::from(OVERFLOW);
+    }
     let face = chars::ability_face(prog, chars::copies(v.ce_orders), slot, v.chars, si);
     let lost_all = chars::flags_at(v.chars, si) & ch_flag::LOST_ALL != 0;
     let mut out = 0u64;

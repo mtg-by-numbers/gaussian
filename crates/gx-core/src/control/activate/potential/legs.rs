@@ -296,7 +296,7 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if rem == 0 {
                 return reps;
             }
-            let has_mana = act_sets::has_mana(act_sets::masks(v, usize::from(c)));
+            let has_mana = act_sets::has_mana(v, usize::from(c));
             if all || u8::from(has_mana) * (1 + u8::from(c != slot)) == pass {
                 pools.mark(l.kind, c, slot);
                 rem -= 1;
