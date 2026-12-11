@@ -1,0 +1,48 @@
+# Four seats. p1 controls a real changeling creature on the battlefield (Oracle
+# id d50b1d2e-1825-432a-ab73-068fdc356f50) and casts a real sorcery that returns
+# target nonland permanent to its owner's hand and then amasses Zombies 1
+# (Oracle id 9219b7d5-642d-4470-a7c4-f3e56bfae8c7) targeting the changeling.
+# The changeling moves to p1's hand (where it still has every creature type,
+# including Army, CR 702.73a). Amass then sees no Army creature on the
+# battlefield, creates a 0/0 black Zombie Army token, and puts the +1/+1
+# counter on that token without posing a choice over the changeling card in
+# hand (CR 109.2, 701.47a).
+scenario a-real-amass-ignores-an-army-off-the-battlefield
+cites 701.47a
+source cr-rule 701.47a
+seats 4
+format commander
+tag keyword token counters oracle multiplayer
+def "Tide Call" oracle 9219b7d5-642d-4470-a7c4-f3e56bfae8c7
+def "Shifting Frame" oracle d50b1d2e-1825-432a-ab73-068fdc356f50
+
+[setup]
+card p1 hand "Tide Call" as @call
+card p1 battlefield "Shifting Frame" as @kin
+await @army "0/0"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call target @kin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+count p1 stack 0
+zone @kin hand
+subtype @kin Army
+zone @call graveyard
+tokens p1 1 creature
+stats @army 1 1
+colour @army B
+subtype @army Zombie
+subtype @army Army
