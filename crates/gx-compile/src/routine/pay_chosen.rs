@@ -17,24 +17,20 @@ use super::{Compiled, Text, filter_ref_regs, player, put_from_hand, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{ChooseCards, Destination};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::pay::Pay;
 
-/// Compiles `x` when it is the payment of one card from among the cards the
-/// controller's mill took (see the module docs); `None` for any other payment.
+/// Compiles `x` when it is an optional single-object choice payment (milled
+/// card, discard, tap, sacrifice, or single-object move; CR 118.12, 608.2d);
+/// `None` for any other payment.
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
-    if let [
-        CostPart::Discard {
-            count: 1,
-            filter,
-            random: false,
-        },
-    ] = x.cost.parts.as_slice()
+    if let [part] = x.cost.parts.as_slice()
         && !crate::toggle::on("may-set-yes-no")
         && c.adds.is_empty()
         && !t.batched
+        && let Some(r) = single_pick(part, c, t)
     {
-        return Some(discard(filter, c, t));
+        return Some(r);
     }
     let [
         CostPart::Move {
@@ -60,23 +56,138 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
     Some(emit(&pick, c, t))
 }
 
-/// "You may discard a card" as a payment (CR 118.12, 701.9a): one pick list of
-/// the hand cards that pass `filter` with a decline, no yes or no before it
-/// (CR 608.2d); the discard is the pick, and `rK` counts the cards that moved.
-fn discard(filter: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Single-object optional payments compiled as one pick list with `DONE`
+/// (CR 118.12, 608.2d): discard, tap untapped, sacrifice, or zone move of 1.
+fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    let you = |p: &Option<PlayerSet>| p.is_none() || *p == Some(PlayerSet::One(PlayerRef::You));
+    let hw = |gy| put_from_hand::choose_word(1, true, gy);
+    let ow = sacrifice::CHOOSE_OBJ_UPTO;
+    let dst = |to| {
+        if to == Destination::Hand {
+            (1, 0)
+        } else {
+            (5, 3)
+        }
+    };
+    let spec = match part {
+        CostPart::TapUntapped {
+            count: 1,
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players,
+                    filter,
+                },
+        } if you(players) => return Some(tap_one(filter, c, t)),
+        CostPart::Discard {
+            count: 1,
+            filter,
+            random: false,
+        } => (filter, "CHOOSE_HAND", hw(false), (3, 4), "discard"),
+        CostPart::Sacrifice {
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players,
+                    filter,
+                },
+            count: 1,
+        } if you(players) => (filter, "CHOOSE_OBJ", ow, (3, 2), "sacrifice"),
+        CostPart::Move {
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players,
+                    filter,
+                },
+            count: 1,
+            to: to @ (Destination::Hand | Destination::Exile),
+        } if you(players) => (filter, "CHOOSE_OBJ", ow, dst(*to), "move"),
+        CostPart::Move {
+            set:
+                ObjSet::Zone {
+                    zone: z @ (Zone::Graveyard | Zone::Hand),
+                    players: Some(PlayerSet::One(PlayerRef::You)),
+                    filter,
+                },
+            count: 1,
+            to: to @ (Destination::Exile | Destination::Hand),
+        } if *z == Zone::Graveyard || *to == Destination::Exile => (
+            filter,
+            "CHOOSE_HAND",
+            hw(*z == Zone::Graveyard),
+            dst(*to),
+            "move",
+        ),
+        _ => return None,
+    };
+    Some(move_one(spec.0, spec.1, spec.2, spec.3, spec.4, c, t))
+}
+
+/// Emits an optional single-object pick (`CHOOSE_OBJ` or `CHOOSE_HAND` up to 1)
+/// and returns `(pay_ordinal, set_reg, paid_reg, scratch_mark)`.
+fn pick_one(
+    filter: &Filter,
+    op: &str,
+    word: u32,
+    what: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(usize, u8, u8, u8), Refusal> {
     let n = super::pay::ordinal(t);
-    let set = sacrifice::free_set(t, "discard")?;
+    let set = sacrifice::free_set(t, what)?;
+    let paid = t.reg()?;
+    let mark = t.next;
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(&PlayerRef::You, t)?;
     let k = t.reg()?;
-    let word = put_from_hand::choose_word(1, true, false);
     t.lines.push(format!("ADD r{k}, {seat}, #{word}"));
-    t.lines.push(format!("CHOOSE_HAND r{set}, {f}, r{k}"));
-    // CR 701.9a: the card goes to its owner's graveyard with cause discard.
-    t.lines.push(format!("MOVE_SET s{set}, #3, #4"));
-    let paid = t.reg()?;
+    t.lines.push(format!("{op} r{set}, {f}, r{k}"));
+    t.next = mark;
+    Ok((n, set, paid, mark))
+}
+
+/// Optional single-object pick + `MOVE_SET` + `COUNT_SET` into `t.chosen_pays`.
+fn move_one(
+    filter: &Filter,
+    op: &str,
+    word: u32,
+    (zone, cause): (u16, u8),
+    what: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (n, set, paid, _) = pick_one(filter, op, word, what, c, t)?;
+    t.lines.push(format!("MOVE_SET s{set}, #{zone}, #{cause}"));
     t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
-    // `Cond::Paid` numbers the ability's payments, not its effects.
+    t.chosen_pays.push((n, paid));
+    Ok(())
+}
+
+/// Optional single-permanent tap (`CHOOSE_OBJ` up to one over untapped + `TAP` batch).
+fn tap_one(filter: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let untapped = Filter::Not(Box::new(Filter::Tapped));
+    let fl = match filter {
+        x if *x == untapped => filter.clone(),
+        Filter::AllOf(v) if v.contains(&untapped) => filter.clone(),
+        Filter::AllOf(v) => Filter::AllOf(v.iter().cloned().chain([untapped]).collect()),
+        other => Filter::AllOf(vec![other.clone(), untapped]),
+    };
+    let (n, set, paid, mark) =
+        pick_one(&fl, "CHOOSE_OBJ", sacrifice::CHOOSE_OBJ_UPTO, "tap", c, t)?;
+    t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
+    let o = t.reg()?;
+    t.lines.push("BATCH_OPEN".into());
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("TAP r{o}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines.push("BATCH_CLOSE".into());
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
+    }
+    t.next = mark;
     t.chosen_pays.push((n, paid));
     Ok(())
 }

@@ -499,10 +499,15 @@ pub(super) fn unless(x: &gx_ir::flow::Cond, t: &mut Text<'_>) {
     if t.chosen_pays.iter().any(|p| p.0 == usize::from(*n)) {
         return;
     }
+    let prior = t
+        .chosen_pays
+        .iter()
+        .filter(|p| p.0 < usize::from(*n))
+        .count();
     let Some(reg) = ops(t)
         .into_iter()
         .filter(|o| !o.1)
-        .nth(usize::from(*n))
+        .nth(usize::from(*n).saturating_sub(prior))
         .map(|o| o.0)
     else {
         return;
@@ -536,8 +541,13 @@ pub(super) fn cond(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         t.lines.push(format!("MAX r{d}, r{k}, r{k}"));
         return Ok(format!("r{d}"));
     }
+    let prior = t
+        .chosen_pays
+        .iter()
+        .filter(|p| p.0 < usize::from(n))
+        .count();
     let asks: Vec<u8> = ops(t).iter().filter(|o| !o.1).map(|o| o.0).collect();
-    let Some(&k) = asks.get(usize::from(n)) else {
+    let Some(&k) = asks.get(usize::from(n).saturating_sub(prior)) else {
         return Err("compile:payment number".into());
     };
     let d = t.reg()?;

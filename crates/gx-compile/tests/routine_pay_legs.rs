@@ -60,8 +60,28 @@ fn head(kind: u8, n: u16) -> u32 {
     u32::from(kind) | u32::from(n) << 16
 }
 
+fn must_payment(p: CostPart) -> Body {
+    Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::PayMust(Box::new(Pay {
+                cost: Cost { parts: vec![p] },
+            })),
+            Effect::If {
+                cond: Cond::Paid(0),
+                then: vec![Effect::Draw(
+                    PlayerSet::One(PlayerRef::You),
+                    Value::Fixed(1),
+                )],
+                otherwise: Vec::new(),
+            },
+        ],
+        ..Default::default()
+    }
+}
+
 fn words(p: CostPart) -> Vec<u32> {
-    routine::compile(&payment(p), &Subtypes::default())
+    routine::compile(&must_payment(p), &Subtypes::default())
         .expect("compiles")
         .words
 }

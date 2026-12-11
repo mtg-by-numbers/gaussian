@@ -139,3 +139,85 @@ fn an_optional_discard_is_one_pick_list() {
     let ask = assemble_text("PAY_COST r0, #0, #0").expect("assembles")[0].code();
     assert!(!k.contains(&ask), "no yes-or-no is asked: {k:?}");
 }
+
+/// CR 118.12, 608.2d: optional single-object tap, sacrifice, move payments and
+/// `Effect::May` around `Sacrifice`/`ChooseMove` compile to one pick list
+/// without `PAY_COST` or `CHOOSE_MAY`.
+#[test]
+fn optional_single_object_picks_avoid_yes_no() {
+    use gx_ir::filter::{Relation, Zone};
+
+    let bf = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+        ]),
+    };
+    let own = |z| ObjSet::Zone {
+        zone: z,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    let op = |s| assemble_text(s).unwrap()[0].code();
+    let (ask, may) = (
+        op("PAY_COST r0, #0, #0"),
+        op("CHOOSE_MAY r0, ctx.controller"),
+    );
+    let (cobj, chand) = (op("CHOOSE_OBJ r0, #0, r0"), op("CHOOSE_HAND r0, #0, r0"));
+    let (cnt, tap, mset, jnz) = (
+        op("COUNT_SET r0, s0, #0"),
+        op("TAP r0"),
+        op("MOVE_SET s0, #3, #2"),
+        op("JUMP_IF_NOT r0, #0"),
+    );
+    let mv = |set, to| CostPart::Move { set, count: 1, to };
+    for (part, want) in [
+        (
+            CostPart::TapUntapped {
+                count: 1,
+                set: bf.clone(),
+            },
+            [cobj, cnt, tap],
+        ),
+        (
+            CostPart::Sacrifice {
+                set: bf.clone(),
+                count: 1,
+            },
+            [cobj, mset, cnt],
+        ),
+        (mv(bf.clone(), Destination::Hand), [cobj, mset, cnt]),
+        (mv(bf.clone(), Destination::Exile), [cobj, mset, cnt]),
+        (
+            mv(own(Zone::Graveyard), Destination::Exile),
+            [chand, mset, cnt],
+        ),
+        (mv(own(Zone::Hand), Destination::Exile), [chand, mset, cnt]),
+    ] {
+        let p = Effect::Pay(Box::new(Pay {
+            cost: Cost { parts: vec![part] },
+        }));
+        let k = codes(&compile(vec![p]).unwrap());
+        assert!(
+            !k.contains(&ask) && want.iter().all(|w| k.contains(w)),
+            "{k:?}"
+        );
+    }
+    let sac = Effect::Sacrifice {
+        players: PlayerSet::One(PlayerRef::You),
+        set: bf.clone(),
+        one: true,
+    };
+    let draw = Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1));
+    let kb = codes(&compile(vec![Effect::May(vec![sac, draw])]).unwrap());
+    assert!(!kb.contains(&may) && [cobj, cnt, jnz].iter().all(|w| kb.contains(w)));
+    let mv = Effect::ChooseMove {
+        player: PlayerRef::You,
+        set: bf,
+        to: Destination::Hand,
+    };
+    let km = codes(&compile(vec![Effect::May(vec![mv])]).unwrap());
+    assert!(!km.contains(&may) && km.contains(&cobj));
+}

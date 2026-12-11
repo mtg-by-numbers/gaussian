@@ -6,13 +6,18 @@
 gx_alloc::install!();
 
 use gx_bench::real::RealBook;
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
+use gx_core::legal::operand::{Action, OBJECT_BASE, decode};
 use gx_core::legal::{self, arg_of, class, class_of};
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::card::{Card, Layout};
 use gx_front::ir::cost::{Cost, CostPart, ManaCost};
 use gx_front::ir::effect::{Body, Effect, Players, Target, TargetKind};
-use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_front::ir::filter::{
+    CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone,
+};
+use gx_front::ir::flow::Cond;
+use gx_front::ir::keyword::Keyword;
 use gx_front::ir::pay::Pay;
 use gx_front::ir::value::Value;
 use gx_front::lower::Lowered;
@@ -21,7 +26,7 @@ use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef as Ref, n4};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use std::collections::BTreeSet;
 
 type St = n4::Store;
@@ -273,4 +278,185 @@ fn unpayable_may_pay_reflexive_poses_no_choice_with_zero_mana() {
         "trigger resolved straight back to priority without posing Choose: {dec:?}"
     );
     assert_eq!(g.zones[zone::stack(4) as usize].len, 0);
+}
+
+/// Issue #3881 (CR 608.2d, 118.12): an attack trigger with "you may tap
+/// another untapped creature you control. If you do, draw a card" poses ONE
+/// `Topic::Permanent` pick list with `[CHOOSE(ally), DONE]` and no `YES`/`NO`,
+/// runs/skips the `If(Paid(0))` body accordingly, and skips with 0 allies.
+#[test]
+fn attack_trigger_optional_tap_poses_one_pick_list_with_done() {
+    let bf = zone::battlefield(4);
+    let other_cre = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+        ]),
+    };
+    let trig = Ability::Triggered {
+        event: TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)),
+        body: Body {
+            effects: vec![
+                Effect::Pay(Box::new(Pay {
+                    cost: Cost {
+                        parts: vec![CostPart::TapUntapped {
+                            count: 1,
+                            set: other_cre,
+                        }],
+                    },
+                })),
+                Effect::If {
+                    cond: Cond::Paid(0),
+                    then: vec![Effect::Draw(
+                        PlayerSet::One(PlayerRef::You),
+                        Value::Fixed(1),
+                    )],
+                    otherwise: vec![],
+                },
+            ],
+            ..Default::default()
+        },
+    };
+    let mk = |id: u8, abilities| {
+        lowered(
+            &format!("00000000-0000-0000-0000-0000000000{id:02}"),
+            Card {
+                types: vec![CardType::Creature],
+                pt: Some((2, 2)),
+                cost: Some(ManaCost::default()),
+                abilities,
+                ..Card::default()
+            },
+        )
+    };
+    let cards = [
+        mk(1, vec![Ability::Keyword(Keyword::Haste), trig]),
+        mk(2, vec![]),
+        filler_card(),
+    ];
+    let refs: Vec<&Lowered> = cards.iter().collect();
+    let book = RealBook::of(&refs).expect("compiles");
+    let go = |g: &mut St, d: &mut Dv, x: &mut Scratch, a: Option<(u32, u16)>| {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &book, x);
+        let o = match a {
+            None => step::<J, (), St, StoreRng>(g, d, &mut (), &mut env).unwrap(),
+            Some((t, i)) => apply::<J, (), St, StoreRng>(g, d, &mut (), &mut env, t, i).unwrap(),
+        };
+        let Outcome::Decision(dec) = o else {
+            panic!("expected decision: {o:?}");
+        };
+        dec
+    };
+    let list = |g: &mut St, d: &mut Dv, x: &mut Scratch, dec: &Decision| {
+        let (mut out, mut src, mut log) = ([0u32; 64], StoreRng, ());
+        let mut env = Env::new(&mut src, &book, x);
+        let mut cx = Ctx::<J, (), St, StoreRng>::new(g, d, &mut log, &mut env);
+        let f = cx.frame(dec.frame).unwrap();
+        let mut sink = legal::Sink::all(&mut out);
+        legal::enumerate(&mut cx, f, dec.kind, &mut sink);
+        let n = sink.count() as usize;
+        out[..n].to_vec()
+    };
+
+    // mode 0: pick ally (tapped + draws 1); 1: DONE (untapped + no draw); 2: 0 allies (no Choose).
+    for mode in [0u8, 1, 2] {
+        let mut g = Box::new(St::EMPTY);
+        let mut d = Box::new(Dv::ZERO);
+        let mut x = Box::new(Scratch::ZERO);
+        g.set_rng(&Xoshiro256::from_seed(17));
+        let mut deck = vec![3u16; 60];
+        deck[..2].copy_from_slice(if mode < 2 { &[1, 2] } else { &[1, 3] });
+        let decks: [&[u16]; 4] = [&deck; 4];
+        {
+            use gx_core::control::game::{Options, Setup, start_with};
+            let (mut src, mut log) = (StoreRng, ());
+            let mut env = Env::new(&mut src, &book, &mut *x);
+            let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+            let s = Setup {
+                decks: &decks,
+                life: 20,
+                format: 0,
+            };
+            start_with(&mut cx, &s, Options { autopay: false }).unwrap();
+        }
+        let mut dec = go(&mut g, &mut d, &mut x, None);
+        while dec.kind != DecisionKind::Priority {
+            let k = list(&mut g, &mut d, &mut x, &dec)
+                .iter()
+                .position(|&c| class_of(c) == class::KEEP)
+                .unwrap_or(0) as u16;
+            dec = go(&mut g, &mut d, &mut x, Some((dec.tag, k)));
+        }
+        let seat = dec.seat;
+        let hand = |g: &St| g.zones[zone::hand(usize::from(seat)) as usize].len;
+        let mut put = |cid: u16| -> u16 {
+            let (mut src, mut log) = (StoreRng, ());
+            let mut env = Env::new(&mut src, &book, &mut *x);
+            let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+            let r = cx.g.regions();
+            let s = (0..r.slots.len())
+                .find(|&s| r.slots[s].card == cid && r.slots[s].owner() == seat)
+                .unwrap() as u16;
+            let o = Ref {
+                slot: s,
+                incarnation: r.slots[usize::from(s)].incarnation,
+            };
+            let b = cx.batch().unwrap();
+            let ev = Event::zone_move(b, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+            cx.emit_with(&ev, &[]).unwrap();
+            s
+        };
+        let (atk, ally) = (put(1), (mode < 2).then(|| put(2)));
+        while dec.kind != DecisionKind::DeclareAttackers {
+            dec = go(&mut g, &mut d, &mut x, Some((dec.tag, 0)));
+        }
+        let i = list(&mut g, &mut d, &mut x, &dec)
+            .iter()
+            .position(|&c| matches!(decode(c), Action::Attack { slot, .. } if slot == atk))
+            .unwrap() as u16;
+        dec = go(&mut g, &mut d, &mut x, Some((dec.tag, i)));
+        let hand0 = hand(&g);
+        if let Some(ally) = ally {
+            while dec.kind != DecisionKind::Choose {
+                dec = go(&mut g, &mut d, &mut x, Some((dec.tag, 0)));
+            }
+            assert_eq!(
+                (dec.kind, dec.topic),
+                (DecisionKind::Choose, Topic::Permanent),
+                "{dec:?}"
+            );
+            assert_eq!(
+                list(&mut g, &mut d, &mut x, &dec),
+                vec![
+                    legal::code(class::CHOOSE, OBJECT_BASE + u32::from(ally)),
+                    legal::code(class::DONE, 0)
+                ]
+            );
+            dec = go(&mut g, &mut d, &mut x, Some((dec.tag, u16::from(mode))));
+            let tapped = g.slots[usize::from(ally)].status & status::TAPPED != 0;
+            assert_eq!(
+                (dec.kind, tapped, hand(&g)),
+                (
+                    DecisionKind::Priority,
+                    mode == 0,
+                    hand0 + u16::from(mode == 0)
+                )
+            );
+        } else {
+            let mut saw = false;
+            for _ in 0..20 {
+                assert_ne!(dec.kind, DecisionKind::Choose);
+                saw |= g.zones[zone::stack(4) as usize].len > 0;
+                if saw && g.zones[zone::stack(4) as usize].len == 0 {
+                    break;
+                }
+                dec = go(&mut g, &mut d, &mut x, Some((dec.tag, 0)));
+            }
+            assert!(saw && hand(&g) == hand0);
+        }
+    }
 }

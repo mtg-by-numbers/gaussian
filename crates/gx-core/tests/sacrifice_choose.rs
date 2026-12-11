@@ -535,3 +535,61 @@ fn choose_obj_controller_relations_bind_to_spell_controller() {
     assert_eq!(done.kind, DecisionKind::Priority);
     assert_eq!(w.zone_of(foe_hound), zone::battlefield(4));
 }
+
+/// CR 608.2d: `CHOOSE_OBJ` with bit 15 (`0x8000`) offers candidates plus
+/// `DONE` (`min = 0, max = 1`); `DONE` moves nothing, and 0 candidates skips.
+#[test]
+fn choose_obj_upto_bit_offers_done_and_declines_cleanly() {
+    let mut ops = [Op::ZERO; 8];
+    let text = "ADD r0, ctx.controller, #32768\nCHOOSE_OBJ r0, #0, r0\nMOVE_SET s0, #3, #2\nRET";
+    let n = assemble(text, &mut ops).expect("assembles") + 1;
+    let resolve = |w: &mut World, spell: ObjRef| {
+        let (d, idx) = w.until_castable(spell);
+        let mut o = w.apply_armed(&d, idx);
+        for _ in 0..4 {
+            let Outcome::Decision(p) = o else {
+                panic!("{o:?}")
+            };
+            let pass = w.find(&p, code(class::PASS, 0)).unwrap();
+            o = w.apply_armed(&p, pass);
+        }
+        let Outcome::Decision(d) = o else {
+            panic!("{o:?}")
+        };
+        d
+    };
+    let book = || Book {
+        ops: ops[..n].to_vec(),
+        consts: vec![0; gx_prog::filter::MAX_WORDS],
+        regs: (1 << 4) | 1,
+        targets: Vec::new(),
+    };
+    for pick_done in [true, false] {
+        let mut w = World::new(book());
+        let spell = w.create_in(CARD_SPELL, zone::hand(0), 0, 0);
+        let h1 = w.create_in(CARD_HOUND, zone::battlefield(4), 0, 0);
+        let h2 = w.create_in(CARD_HOUND, zone::battlefield(4), 0, 0);
+        let ch = resolve(&mut w, spell);
+        assert_eq!(
+            w.offered(&ch),
+            vec![
+                code(class::CHOOSE, OBJECT_BASE + u32::from(h1.slot)),
+                code(class::CHOOSE, OBJECT_BASE + u32::from(h2.slot)),
+                code(class::DONE, 0)
+            ]
+        );
+        let Outcome::Decision(after) = w.apply_armed(&ch, if pick_done { 2 } else { 0 }) else {
+            panic!("expected priority");
+        };
+        assert_eq!(after.kind, DecisionKind::Priority);
+        let want = if pick_done {
+            zone::battlefield(4)
+        } else {
+            zone::graveyard(0)
+        };
+        assert_eq!((w.zone_of(h1), w.zone_of(h2)), (want, zone::battlefield(4)));
+    }
+    let mut w = World::new(book());
+    let spell = w.create_in(CARD_SPELL, zone::hand(0), 0, 0);
+    assert_eq!(resolve(&mut w, spell).kind, DecisionKind::Priority);
+}

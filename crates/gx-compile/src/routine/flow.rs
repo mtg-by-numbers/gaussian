@@ -10,6 +10,7 @@
 //! | `AddManaChoice` outside a mana ability ([`mana_pick`]) | `CHOOSE_VALUE rD, #(OPTION_BASE + n)`, then per type `EQ`, `JUMP_IF_NOT`, `ADD_MANA`, `JUMP #end` | 608.2d, 106.4 |
 //! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
 //! | `May([PutFromHand \| PutAttacking \| ChooseCards { n: 1 }])` | the step alone, its `CHOOSE_HAND` "up to one": one pick list and a done, no yes or no | 608.2d |
+//! | `May([Sacrifice { one: true } \| ChooseMove \| Discard(1), rest..])` | one up-to-one `CHOOSE_OBJ`/`CHOOSE_HAND` pick list + `MOVE_SET`, guarding `rest` (or its reflexive trigger) on a non-empty set, no yes or no | 608.2d |
 //! | `May([PayMust(p) \| Pay(p)])` or `May([PayMust(p) \| Pay(p), Reflexive { after: 0, .. }])` | `Pay(p)` directly (and the guarded `REFLEX`), so `PAY_COST` tests affordability before posing a choice | 118.3, 118.12, 608.2d |
 //! | `Intervening(c)` | `cond`, `JUMP_IF rD, #next`, `RET`, next: (first in the routine) | 603.4 |
 //!
@@ -130,6 +131,9 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         }
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
         Effect::May(steps) => {
+            if let Some(res) = try_may_pick(steps, c, t) {
+                return res;
+            }
             // A mana ability refuses a `May` in `layout` (CR 605.1a).
             let d = t.reg()?;
             t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
@@ -215,6 +219,105 @@ fn up_to_one(steps: &[Effect]) -> Option<Effect> {
         }
         _ => None,
     }
+}
+
+/// Compiles `Effect::May(steps)` as one up-to-one pick list whose empty answer
+/// skips `rest` (or its reflexive trigger) when `steps[0]` is a single-object
+/// choice by `You` (CR 608.2d); `None` for any other `May`.
+fn try_may_pick(
+    steps: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    use gx_ir::discard::Discard;
+    use gx_ir::effect::Destination;
+    use gx_ir::filter::{ObjSet, PlayerSet, Zone};
+    if crate::toggle::on("may-set-yes-no")
+        || crate::toggle::on("split-found-choice-skipped")
+        || t.batched
+    {
+        return None;
+    }
+    let (first, rest) = steps.split_first()?;
+    let run = match first {
+        Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::You),
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    ..
+                },
+            one: true,
+        } => super::sacrifice::line_optional(first, c, t),
+        Effect::ChooseMove {
+            player: PlayerRef::You,
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    ..
+                },
+            to: Destination::Hand,
+        } => super::sacrifice::choose_move_optional(first, c, t),
+        Effect::Discard(x)
+            if !t.this_way.read()
+                && matches!(
+                    **x,
+                    Discard::Cards {
+                        players: PlayerSet::One(PlayerRef::You),
+                        count: Value::Fixed(1),
+                        random: false,
+                    }
+                ) =>
+        {
+            if !c.adds.is_empty() {
+                return Some(Err("engine:discard in a mana ability".into()));
+            }
+            (|| -> Result<(), Refusal> {
+                let set = super::sacrifice::free_set(t, "discard")?;
+                let mark = t.next;
+                let f = filter_ref_regs(c, &Filter::Any, t)?;
+                let seat = super::player(&PlayerRef::You, t)?;
+                let k = t.reg()?;
+                let w = super::put_from_hand::choose_word(1, true, false);
+                t.lines.push(format!("ADD r{k}, {seat}, #{w}"));
+                t.lines.push(format!("CHOOSE_HAND r{set}, {f}, r{k}"));
+                t.next = mark;
+                t.lines.push(format!("MOVE_SET s{set}, #3, #4"));
+                Ok(())
+            })()
+        }
+        _ => return None,
+    };
+    Some(run.and_then(|()| {
+        if rest.is_empty() {
+            return Ok(());
+        }
+        if matches!(rest, [Effect::Reflexive { after: 0, .. }]) {
+            return super::line(&rest[0], c, t);
+        }
+        let Some(set) = t.lines.iter().rev().find_map(|l| {
+            l.strip_prefix("MOVE_SET s")?
+                .split(',')
+                .next()?
+                .parse::<u8>()
+                .ok()
+        }) else {
+            return Err("engine:flow".into());
+        };
+        let d = t.reg()?;
+        t.lines.push(format!("COUNT_SET r{d}, s{set}, #0"));
+        let jump = hole(t);
+        let found_before = t.found_live;
+        for i in 0..rest.len() {
+            super::reflexive::step(rest, i, c, t)?;
+        }
+        t.found_live |= found_before;
+        let end = t.pc();
+        fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+        Ok(())
+    }))
 }
 
 /// Folds `Effect::May` wrapping a single payment (optionally followed by its

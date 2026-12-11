@@ -62,16 +62,35 @@ fn a_move_is_counted_before_the_guard() {
 
 #[test]
 fn a_discard_is_measured_before_the_guard() {
-    // CR 701.9a, 603.12: the cards that left every hand say it was done.
+    // CR 701.9a, 603.12: a multi-card discard measures the cards that left every hand.
     let body = after(Effect::Discard(Box::new(Discard::Cards {
+        players: PlayerSet::One(PlayerRef::You),
+        count: Value::Fixed(2),
+        random: false,
+    })));
+    let ops_two = ops(&body).expect("a multi-card discard before a reflexive trigger compiles");
+    let want = [Opcode::Count, Opcode::Discard, Opcode::Count, Opcode::Sub];
+    assert!(in_order(&ops_two, &want), "{ops_two:?}");
+    assert!(in_order(&ops_two, &GUARDED), "{ops_two:?}");
+
+    // CR 608.2d, 701.9a: an optional one-card discard inside `May` folds into
+    // one up-to-one `CHOOSE_HAND` pick list with no `CHOOSE_MAY`.
+    let one = after(Effect::Discard(Box::new(Discard::Cards {
         players: PlayerSet::One(PlayerRef::You),
         count: Value::Fixed(1),
         random: false,
     })));
-    let ops = ops(&body).expect("a discard before a reflexive trigger compiles");
-    let want = [Opcode::Count, Opcode::Discard, Opcode::Count, Opcode::Sub];
-    assert!(in_order(&ops, &want), "{ops:?}");
-    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+    let ops_one =
+        ops(&one).expect("an optional one-card discard before a reflexive trigger compiles");
+    assert!(!ops_one.contains(&Opcode::ChooseMay), "{ops_one:?}");
+    assert!(
+        in_order(
+            &ops_one,
+            &[Opcode::ChooseHand, Opcode::MoveSet, Opcode::CountSet]
+        ),
+        "{ops_one:?}"
+    );
+    assert!(in_order(&ops_one, &GUARDED), "{ops_one:?}");
 }
 
 #[test]

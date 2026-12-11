@@ -4,8 +4,8 @@
 # the sacrifice was done (CR 603.12). The first copy sacrifices another
 # creature; its trigger goes on the stack and its target is chosen then (CR
 # 601.2c): the first copy itself is chosen and destroyed, the other candidate
-# is not. The second copy enters with no other creature: its controller says
-# yes, nothing is sacrificed and nothing triggers.
+# is not. The second copy enters with no other creature: with no candidate to
+# pick, no choice is posed and nothing triggers (CR 608.2d).
 scenario a-real-reflexive-trigger-follows-only-a-done-sacrifice
 cites 601.2c
 source cr-rule 601.2c
@@ -38,7 +38,6 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose yes
 p1 choose @fodder
 
 [expect]
@@ -69,7 +68,6 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose yes
 
 [expect]
 zone @second battlefield
