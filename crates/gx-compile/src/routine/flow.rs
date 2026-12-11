@@ -162,6 +162,22 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 
 /// Compiles the `then` arm of a batched `If` (see [`is_batch`]) into `t`.
 fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !t.batched
+        && t.this_way.read()
+        && let Some(Effect::Move(_, dest)) = then.first()
+        && then
+            .iter()
+            .all(|e| matches!(e, Effect::Move(_, d) if d == dest))
+    {
+        let sets = then
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Move(s, _) => Some(s.clone()),
+                _ => None,
+            })
+            .collect();
+        return super::sacrifice::move_this_way(&gx_ir::filter::ObjSet::Union(sets), *dest, c, t);
+    }
     if t.batched {
         for x in then {
             super::line(x, c, t)?;

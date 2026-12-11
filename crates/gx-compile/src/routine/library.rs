@@ -120,16 +120,23 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             c.library = true;
             let who = match to {
                 Dest::Battlefield => player(controller, t)?,
-                Dest::Zone(_) => String::new(),
+                Dest::BattlefieldUnderOwner | Dest::Zone(_) => String::new(),
             };
             put_found(*to, *tapped, &who, None, t)?;
         }
         Library::Put {
             from: Chosen::Set(set),
-            to: Dest::Battlefield,
+            to: to @ (Dest::Battlefield | Dest::BattlefieldUnderOwner),
             tapped,
             controller,
-        } => put_set_battlefield(set, *tapped, controller, c, t)?,
+        } => put_set_battlefield(
+            set,
+            *tapped,
+            controller,
+            *to == Dest::BattlefieldUnderOwner,
+            c,
+            t,
+        )?,
         Library::Put { .. } => return Err("engine:put of a set".into()),
         Library::Scry(who, n) => look(who, n, "SCRY", c, t)?,
         Library::Surveil(who, n) => look(who, n, "SURVEIL", c, t)?,
@@ -160,17 +167,26 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     Ok(())
 }
 
-/// Compiles `Library::Put { from: Chosen::Set(set), to: Dest::Battlefield, .. }`
+/// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
+const PUT_OWNER: u8 = 32;
+
+/// Compiles `Library::Put { from: Chosen::Set(set), to: Dest::Battlefield | Dest::BattlefieldUnderOwner, .. }`
 /// (CR 400.6, 614.1d, 110.2a, 400.7), iterating `Moved`/`MovedWhere` sets
 /// through `mill_this_way::each_moved`.
 fn put_set_battlefield(
     set: &ObjSet,
     tapped: bool,
     controller: &PlayerRef,
+    under_owner: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let tap = u8::from(tapped);
+    // Wrong compile (scenario mutant): drops tapped bit when setting PUT_OWNER.
+    let flags = if under_owner && crate::toggle::on("put-under-owner-drops-tapped") {
+        PUT_OWNER
+    } else {
+        u8::from(tapped) | if under_owner { PUT_OWNER } else { 0 }
+    };
     c.library = true;
     let moved_filter = match set {
         ObjSet::MovedWhere(k, f) => Some((*k, &**f)),
@@ -181,17 +197,25 @@ fn put_set_battlefield(
     };
     if let Some((k, f)) = moved_filter {
         let mark = t.next;
-        let who = player(controller, t)?;
+        let who = if under_owner {
+            "ctx.controller".to_owned()
+        } else {
+            player(controller, t)?
+        };
         super::mill_this_way::each_moved(k, f, !t.batched, c, t, |o| {
-            format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}")
+            format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}")
         })?;
         c.regs = c.regs.max(t.next);
         t.next = mark;
         return Ok(());
     }
-    let who = player(controller, t)?;
+    let who = if under_owner {
+        "ctx.controller".to_owned()
+    } else {
+        player(controller, t)?
+    };
     each_obj(set, t.batched, true, t, c, |o| {
-        format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}")
+        format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}")
     })
 }
 
@@ -216,7 +240,7 @@ fn split_found(
     if !searched(t) {
         return Err("compile:selected without search".into());
     }
-    if rest == Dest::Battlefield {
+    if matches!(rest, Dest::Battlefield | Dest::BattlefieldUnderOwner) {
         return Err("engine:split found rest".into());
     }
     let who = player(controller, t)?;
@@ -270,7 +294,18 @@ pub(in crate::routine) fn put_found(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     match to {
-        Dest::Battlefield => {
+        Dest::Battlefield | Dest::BattlefieldUnderOwner => {
+            let flags = u8::from(tapped)
+                | if to == Dest::BattlefieldUnderOwner {
+                    PUT_OWNER
+                } else {
+                    0
+                };
+            let seat = if to == Dest::BattlefieldUnderOwner {
+                "ctx.controller"
+            } else {
+                who
+            };
             let r = match r {
                 Some(r) => r,
                 None => t.reg()?,
@@ -278,10 +313,8 @@ pub(in crate::routine) fn put_found(
             t.lines.push("BATCH_OPEN".into());
             let head = t.pc();
             t.lines.push(String::new());
-            t.lines.push(format!(
-                "PUT_ONTO_BATTLEFIELD r{r}, {who}, #{}",
-                u8::from(tapped)
-            ));
+            t.lines
+                .push(format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #{flags}"));
             t.lines.push(format!("NEXT #{head}"));
             let end = t.pc();
             t.lines.push("BATCH_CLOSE".into());

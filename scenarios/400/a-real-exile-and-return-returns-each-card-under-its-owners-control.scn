@@ -1,0 +1,49 @@
+# A real multi-target instant (1225bee2-c829-4a93-9f75-3495277c23bc):
+# "Exile up to two target creatures you control, then return those cards to the
+# battlefield under their owner's control. Draw a card." Four seats (Commander).
+# p1 controls their own tapped, countered creature and a borrowed creature owned
+# by p2; resolving the spell exiles both and returns each as a new object (CR
+# 400.7) under its respective owner's control (CR 110.2a, 608.2c), untapped with
+# no counters, and draws a card.
+scenario a-real-exile-and-return-returns-each-card-under-its-owners-control
+cites 400.7
+source cr-rule 400.7
+seats 4
+format commander
+tag resolve exile multiplayer oracle
+def "Twin Shimmer" oracle 1225bee2-c829-4a93-9f75-3495277c23bc
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 hand "Twin Shimmer" as @spell
+mana p1 {3}{U}
+card p1 battlefield "Moss Bear" as @own tapped counter p1p1 1
+card p2 battlefield "Fire Pup" as @borrowed controller p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose target @own
+p1 choose target @borrowed
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+zone @own battlefield
+zone @borrowed battlefield
+new-object @own
+new-object @borrowed
+untapped @own
+counter @own p1p1 0
+controller @own p1
+controller @borrowed p2
+count p1 hand 1

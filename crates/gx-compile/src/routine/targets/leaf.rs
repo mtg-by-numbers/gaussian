@@ -85,7 +85,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
                 && *i < 8
             {
                 seen.moved_any |= 1 << *i;
-                if *to == Dest::Battlefield {
+                if matches!(*to, Dest::Battlefield | Dest::BattlefieldUnderOwner) {
                     seen.returned |= 1 << *i;
                 }
             }

@@ -341,19 +341,29 @@ fn put_selected(sel: Option<u8>, d: &Value) -> Option<Result<Effect, Refusal>> {
 }
 
 /// Resolves a `Battlefield` destination's `controller` for a non-selected set
-/// `from` (CR 110.2a, 400.3).
-fn bf_controller(c: &Value, from: &ObjSet) -> Result<PlayerRef, Refusal> {
+/// `from` (CR 110.2a, 400.3): the destination to put with and the controller.
+fn bf_controller(c: &Value, from: &ObjSet) -> Result<(Dest, PlayerRef), Refusal> {
     match (c.get("Player"), c.str()) {
-        (Some(p), _) => player_ref(p),
+        (Some(p), _) => Ok((Dest::Battlefield, player_ref(p)?)),
         (None, Some("Owner")) => match from {
-            ObjSet::One(o) => Ok(PlayerRef::OwnerOf(*o)),
+            ObjSet::One(o) => Ok((Dest::Battlefield, PlayerRef::OwnerOf(*o))),
             // CR 400.3: every card in a player's hand, graveyard, or library
             // is owned by that player.
             ObjSet::Zone {
                 zone: Zone::Hand | Zone::Graveyard | Zone::Library,
                 players: Some(PlayerSet::One(p)),
                 ..
-            } => Ok(*p),
+            } => Ok((Dest::Battlefield, *p)),
+            // CR 110.2a, 400.7, 608.2c: each moved card enters under its own
+            // owner's control (including multi-object exiles).
+            // Wrong lowering (scenario mutant): returns under controller instead of owner.
+            ObjSet::Moved(_) | ObjSet::MovedWhere(..) => {
+                if crate::toggle::on("exile-return-under-controller") {
+                    Ok((Dest::Battlefield, PlayerRef::You))
+                } else {
+                    Ok((Dest::BattlefieldUnderOwner, PlayerRef::You))
+                }
+            }
             _ => Err(shape("arrival")),
         },
         _ => Err(shape("arrival")),
@@ -365,9 +375,10 @@ fn bf_controller(c: &Value, from: &ObjSet) -> Result<PlayerRef, Refusal> {
 fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
     let (tapped, counters) = bf_arrival(b)?;
     let from = object_set(field(a, "objects"))?;
-    let controller = bf_controller(field(b, "controller"), &from)?;
+    let (to, controller) = bf_controller(field(b, "controller"), &from)?;
     // Wrong lowering (scenario mutant, CR 122.6): drop entering counters.
     if let Some((counter, count)) = counters
+        && to == Dest::Battlefield
         && !crate::toggle::on("bf-arrival-drops-counters")
     {
         if !tapped
@@ -390,7 +401,7 @@ fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
     }
     Ok(Effect::Library(Box::new(Library::Put {
         from: Chosen::Set(from),
-        to: Dest::Battlefield,
+        to,
         tapped,
         controller,
     })))

@@ -167,7 +167,7 @@ pub(super) fn until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         ),
         Dest::Zone(Destination::Hand) => "MOVE {o}, #1, #0".into(),
         Dest::Zone(Destination::Graveyard) => "MOVE {o}, #3, #0".into(),
-        Dest::Zone(_) => return Err("engine:put zone".into()),
+        Dest::BattlefieldUnderOwner | Dest::Zone(_) => return Err("engine:put zone".into()),
     };
     let f = filter_ref_regs(c, filter, t)?;
     c.library = true;

@@ -537,3 +537,52 @@ fn chained_exile_move_and_unrecorded_moved_refusals() {
         );
     }
 }
+
+/// CR 110.2a, 400.7, 608.2c, 608.2d, 608.2f: `Dest::BattlefieldUnderOwner` sets
+/// `put_flag::OWNER` (32), sentinel `Move` union batches compile through
+/// `move_this_way`, and `May([exile, return])` records and reads the exiled set.
+#[test]
+fn exile_batch_optional_and_under_owner_compile() {
+    use gx_ir::flow::Cond;
+    let put_owner = |tapped: bool| {
+        Effect::Library(Box::new(Library::Put {
+            from: Chosen::Set(in_exile(0)),
+            to: Dest::BattlefieldUnderOwner,
+            tapped,
+            controller: PlayerRef::You,
+        }))
+    };
+    let target = Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Creature),
+        players: Players::All,
+    };
+    let batch = Effect::If {
+        cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
+        then: vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+            Effect::Move(ObjSet::One(ObjRef::Target(1)), Destination::Exile),
+        ],
+        otherwise: Vec::new(),
+    };
+    let got = routine::compile(
+        &Body {
+            targets: vec![target.clone(), target],
+            effects: vec![batch, put_owner(true)],
+            ..Default::default()
+        },
+        &Subtypes::default(),
+    )
+    .expect("sentinel Move batch + Put(BattlefieldUnderOwner) compiles");
+    let put_code = op_code("PUT_ONTO_BATTLEFIELD r1, ctx.controller, #33");
+    let put_op = got.ops.iter().find(|o| o.code() == put_code).expect("PUT");
+    assert_eq!(put_op.c, 33, "tapped (1) | owner (32)");
+
+    let opt = targeted(vec![Effect::May(vec![
+        move_target(Destination::Exile),
+        put_owner(false),
+    ])])
+    .expect("May([exile, return]) compiles");
+    let put_op = opt.ops.iter().find(|o| o.code() == put_code).expect("PUT");
+    assert_eq!(put_op.c, 32, "owner flag (32)");
+}

@@ -147,6 +147,14 @@ group! {
     /// Battlefield `Move` arrival lowering with counters drops the `tapped`
     /// flag so the permanent enters untapped (wrong, CR 400.6, 614.1d).
     BattlefieldArrivalIgnoresTapped,
+    /// Returning exiled cards (`ObjSet::Moved` / `MovedWhere`) onto the
+    /// battlefield under their owner's control lowers to the ability's
+    /// controller instead of each card's owner (wrong, CR 400.7, 110.2a).
+    ExileReturnUnderController,
+    /// Compiling `Dest::BattlefieldUnderOwner` overwrites the tapped entry flag
+    /// with `PUT_OWNER` instead of combining them, so tapped returns enter
+    /// untapped (wrong, CR 406.1, 614.1d).
+    PutUnderOwnerDropsTapped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -394,6 +402,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["400.7e"],
         &["a-real-arrival-enters-tapped-with-counters-or-under-target-player"],
     ),
+    (
+        M::ExileReturnUnderController,
+        &["400.7"],
+        &["a-real-exile-and-return-returns-each-card-under-its-owners-control"],
+    ),
+    (
+        M::PutUnderOwnerDropsTapped,
+        &["406.1"],
+        &["a-real-exile-and-return-returns-tapped-and-drops-tokens"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -473,6 +491,14 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::BattlefieldArrivalIgnoresTapped,
         "gx-front::lower::library",
     ),
+    (
+        M::ExileReturnUnderController,
+        "gx-front::lower::library",
+    ),
+    (
+        M::PutUnderOwnerDropsTapped,
+        "gx-compile::routine::library",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -519,5 +545,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::SacrificeHistoryEverySeat => "sacrifice-history-every-seat",
         M::BattlefieldArrivalDropsCounters => "bf-arrival-drops-counters",
         M::BattlefieldArrivalIgnoresTapped => "bf-arrival-ignores-tapped",
+        M::ExileReturnUnderController => "exile-return-under-controller",
+        M::PutUnderOwnerDropsTapped => "put-under-owner-drops-tapped",
     }
 }
