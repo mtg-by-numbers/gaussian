@@ -3,9 +3,9 @@
 //! control, investigate") and the 001 enchantment ("... its controller loses 1
 //! life", which also makes its controller the monarch as it enters). Both
 //! lower and compile to one `On::Attacks` row carrying `seat::DEFENDER |
-//! seat::WALKERS`, and the life loss reads the active seat (`ctx.active`) as
-//! "its controller" (CR 102.1, 508.1a). Skips, saying so, when the release is
-//! absent.
+//! seat::WALKERS`, and the life loss reads the attacking creature's controller
+//! at resolution time via the event group (CR 508.3a, 608.2h). Skips, saying
+//! so, when the release is absent.
 
 gx_alloc::install!();
 
@@ -74,10 +74,11 @@ fn the_investigate_card_compiles_to_a_defender_row() {
     );
 }
 
-/// CR 508.3a: the life-loss card's second ability is the same row, and "its
-/// controller" is the active seat.
+/// CR 508.3a, 608.2h: the life-loss card's second ability is the same row, and
+/// "its controller" reads the attacking creature's controller from its
+/// one-member event group at resolution time (or LKI if departed).
 #[test]
-fn the_life_loss_card_reads_the_active_seat() {
+fn the_life_loss_card_reads_the_attacking_creatures_controller() {
     let Some(pool) = pool() else {
         return;
     };
@@ -86,11 +87,16 @@ fn the_life_loss_card_reads_the_active_seat() {
     let t = b.trigger(1, 0, 1).expect("a second triggered ability");
     assert_eq!(t.on, On::Attacks);
     assert_eq!(t.seat, DEFENDER);
+    assert_ne!(
+        t.this & gx_prog::spell::this::GROUP,
+        0,
+        "event group carried for resolution-time controller read"
+    );
     let mut text = String::new();
     let _ = gx_prog::op::disassemble(t.effect.ops, &mut text);
     assert!(
-        text.contains("LOSE_LIFE ctx.active, #1"),
-        "the attacker loses the life: {text}"
+        text.contains("FOR_EACH_OBJ") && text.contains("GET") && text.contains("LOSE_LIFE"),
+        "the attacker's controller at resolution loses the life: {text}"
     );
 }
 

@@ -22,10 +22,40 @@ pub(super) fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> bool {
         .is_some_and(|s| s.zone == zone::battlefield(r.n))
 }
 
+/// Characteristics of damage source `obj`: live `chars` when it resolves,
+/// else the last-known information held by the resolving stack ability when
+/// the source has left its zone (CR 113.7a, 608.2h, 615.1).
+fn source_chars<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    obj: u32,
+) -> Option<gx_state::store::d06_layers::ChEntry> {
+    slot_of(g, obj)
+        .and_then(|si| chars::get(ch, si))
+        .or_else(|| {
+            // Scoped wrong engine (CR 113.7a, 608.2h, 615.1): a departed
+            // damage source never falls back to its held LKI row.
+            if gx_state::mutant::on("source-lki-ignored") {
+                return None;
+            }
+            crate::act::held_lki(g, None, obj)
+        })
+}
+
+/// Last-known controller of departed damage source `obj` (CR 113.7a, 608.2h, 615.1).
+#[cold]
+#[inline(never)]
+pub(super) fn lki_controller<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<u8> {
+    if gx_state::mutant::on("source-lki-ignored") {
+        return None;
+    }
+    crate::act::held_lki(g, None, obj).map(|e| e.controller())
+}
+
 /// Whether `obj` is a creature with none of subtype `subtype` (CR 205.3,
-/// 615.2): the source clause of a created prevention, "a non-Spider
-/// creature". A source that is not a creature, or that has left, is no
-/// source this clause passes.
+/// 615.2, 113.7a, 608.2h): the source clause of a created prevention, "a
+/// non-Spider creature", reading last-known characteristics if the source
+/// left its zone.
 #[cold]
 #[inline(never)]
 pub(super) fn non_subtype_creature<G: EmitStore + ?Sized>(
@@ -35,10 +65,7 @@ pub(super) fn non_subtype_creature<G: EmitStore + ?Sized>(
     obj: u32,
     subtype: u16,
 ) -> bool {
-    let Some(si) = slot_of(g, obj) else {
-        return false;
-    };
-    let Some(e) = chars::get(ch, si) else {
+    let Some(e) = source_chars(g, ch, obj) else {
         return false;
     };
     chars::types(&e) & crate::control::combat::ty::CREATURE != 0
@@ -56,23 +83,21 @@ pub(super) fn recorded_ignored(e: &gx_state::store::d07_replacement::ReplEntry) 
         && gx_state::mutant::on("created-shield-any-source")
 }
 
-/// Whether damage source `obj` is a creature, in whatever zone it is
-/// (CR 609.7c): "damage dealt by creatures" reads a creature card off the
-/// battlefield as well as a creature permanent. A source that has left is no
-/// creature.
+/// Whether damage source `obj` is a creature, in whatever zone it is or as it
+/// last existed (CR 113.7a, 608.2h, 609.7c, 615.1): "damage dealt by
+/// creatures" reads a creature card off the battlefield as well as a creature
+/// permanent or a departed source's held LKI.
 #[cold]
 #[inline(never)]
 pub(super) fn creature<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, obj: u32) -> bool {
-    slot_of(g, obj)
-        .and_then(|si| chars::get(ch, si))
+    source_chars(g, ch, obj)
         .is_some_and(|e| chars::types(&e) & crate::control::combat::ty::CREATURE != 0)
 }
 
 /// Whether damage source `obj` passes a quality source filter `f`, in
-/// whatever zone it is (CR 609.7c): a colour (CR 105.2,
-/// [`filter::COLOUR_W`] to [`filter::COLOUR_G`]) or an artifact
-/// ([`filter::ARTIFACT`]); `None` for any other filter. A source that has
-/// left passes neither.
+/// whatever zone it is or as it last existed (CR 113.7a, 608.2h, 609.7c,
+/// 615.1): a colour (CR 105.2, [`filter::COLOUR_W`] to [`filter::COLOUR_G`])
+/// or an artifact ([`filter::ARTIFACT`]); `None` for any other filter.
 #[cold]
 #[inline(never)]
 pub(super) fn quality<G: EmitStore + ?Sized>(
@@ -93,9 +118,5 @@ pub(super) fn quality<G: EmitStore + ?Sized>(
     if gx_state::mutant::on("source-quality-ignored") {
         return Some(true);
     }
-    Some(
-        slot_of(g, obj)
-            .and_then(|si| chars::get(ch, si))
-            .is_some_and(|e| test(&e)),
-    )
+    Some(source_chars(g, ch, obj).is_some_and(|e| test(&e)))
 }

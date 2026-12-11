@@ -10,7 +10,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::value::Value as Num;
 use gx_prog::op::disassemble;
 use gx_prog::spell::{On, seat, this};
@@ -75,6 +75,27 @@ fn its_controller_compiles_to_the_active_seat() {
     let mut text = String::new();
     disassemble(&row.ops, &mut text).expect("the routine disassembles");
     assert_eq!(text, "LOSE_LIFE ctx.active, #1\nRET\nRET\n");
+}
+
+/// CR 508.3a, 608.2h: "its controller" on an attack trigger reads the
+/// attacking creature's controller from the one-member event group at
+/// resolution time (`this::GROUP`).
+#[test]
+fn its_controller_reads_event_group_at_resolution() {
+    let row = row(
+        &attack(true),
+        vec![Effect::LoseLife(
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::EventSubject)),
+            Num::Fixed(1),
+        )],
+    );
+    assert_ne!(row.this & this::GROUP, 0, "event group flag is set");
+    let mut text = String::new();
+    disassemble(&row.ops, &mut text).expect("the routine disassembles");
+    assert!(
+        text.contains("FOR_EACH_OBJ") && text.contains("GET") && text.contains("LOSE_LIFE"),
+        "expected event-group controller read, got:\n{text}"
+    );
 }
 
 /// The one player the engine reads as "you" in a body.

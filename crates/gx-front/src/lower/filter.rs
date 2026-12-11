@@ -291,29 +291,39 @@ pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
     match kind(v) {
         Some("AbilityController") => Ok(PlayerRef::You),
         Some("Target") => target_index(args(v)).map(PlayerRef::Target),
-        Some("ControllerOf") => match (super::atkdef::reads_event_subject(), kind(args(v))) {
-            // CR 508.3a, 508.1a: on an attack trigger, the controller of the
-            // attacking creature is the attacking (active) player.
-            (true, Some("EventSubject")) => Ok(PlayerRef::ActivePlayer),
+        Some("ControllerOf") => match kind(args(v)) {
+            // CR 508.3a, 603.2c: on a batched attack-defender trigger, the
+            // attacking creatures' shared controller is the active player.
+            Some("EventSubject") if super::atkdef::reads_event_subject() => {
+                Ok(PlayerRef::ActivePlayer)
+            }
             // CR 603.10a: in a zone-change trigger the controller the object had
             // at the event, which the pending trigger carries.
             // Wrong lowering (scenario mutant): the watcher's own controller.
-            (_, Some("EventSubject")) if super::evsubj::in_zone_change_body() => {
+            Some("EventSubject") if super::evsubj::in_zone_change_body() => {
                 Ok(if crate::toggle::on("event-subject-controller-is-you") {
                     PlayerRef::You
                 } else {
                     PlayerRef::EventSubject
                 })
             }
-            // CR 603.2, 608.2h: on a single-object trigger, read the object's
-            // current controller if still live, else its last-known controller.
-            (_, Some("EventSubject")) if super::evsubj::in_obj_body() => {
-                Ok(PlayerRef::ControllerOf(ObjRef::EventSubject))
+            // CR 603.2, 608.2h: on a single-object trigger (including
+            // `AttacksDefender`), read the object's current controller if still
+            // live, else its last-known controller.
+            // Wrong lowering (scenario mutant): read the active player at
+            // trigger time instead of the attacking creature's resolution-time
+            // controller.
+            Some("EventSubject") if super::evsubj::in_obj_body() => {
+                Ok(if crate::toggle::on("attack-controller-is-active") {
+                    PlayerRef::ActivePlayer
+                } else {
+                    PlayerRef::ControllerOf(ObjRef::EventSubject)
+                })
             }
             // CR 603.2, 608.2h: in a becomes-a-target trigger the controller of
             // the targeting spell or ability, the event's player, which the
             // pending trigger carries.
-            (_, Some("EventStackObject")) if super::evsubj::in_target_body() => {
+            Some("EventStackObject") if super::evsubj::in_target_body() => {
                 Ok(PlayerRef::EventSubject)
             }
             _ => obj_ref(args(v)).map(PlayerRef::ControllerOf),
