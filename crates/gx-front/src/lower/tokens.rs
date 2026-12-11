@@ -19,7 +19,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{card_type, colour, number, player_set, supertype};
+use super::filter::{card_type, colour, number, player_set, subtype, supertype};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits};
@@ -113,7 +113,10 @@ fn face(d: &Value) -> Result<TokenFace, Refusal> {
     for s in strs("supertypes") {
         f.supertypes.push(supertype(s)?);
     }
-    f.subtypes = strs("subtypes").into_iter().map(str::to_owned).collect();
+    f.subtypes = strs("subtypes")
+        .into_iter()
+        .map(|s| subtype(s).to_owned())
+        .collect();
     for c in strs("colors") {
         f.colours
             .push(colour(c).ok_or_else(|| format!("Color::{c}"))?);
@@ -257,7 +260,9 @@ fn explore(x: &Value) -> Result<Effect, Refusal> {
 fn amass(x: &Value) -> Result<Vec<Effect>, Refusal> {
     use gx_ir::filter::{Colour, Filter, Relation, Zone};
     let sub = match field(x, "creature_type").str() {
-        Some(s) if super::statics::check_keys(x, &["amount", "creature_type"]).is_ok() => s,
+        Some(s) if super::statics::check_keys(x, &["amount", "creature_type"]).is_ok() => {
+            subtype(s)
+        }
         _ => return Err(super::shape("amass")),
     };
     let n = number(field(x, "amount"))?;

@@ -73,5 +73,7 @@ fn behold(a: &Value) -> Result<CostPart, Refusal> {
     .then(|| o.get("form").and_then(Value::str))
     .flatten()
     .ok_or_else(|| shape("behold quality"))?;
-    Ok(CostPart::Behold(Filter::Subtype(name.to_owned())))
+    Ok(CostPart::Behold(Filter::Subtype(
+        crate::lower::filter::subtype(name).to_owned(),
+    )))
 }

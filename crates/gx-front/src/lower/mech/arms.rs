@@ -224,7 +224,7 @@ pub(super) fn affinity(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Abili
                 .str()
                 .filter(|s| !s.is_empty())
                 .ok_or_else(refused)?;
-            Casting::AffinitySubtype(s.to_owned())
+            Casting::AffinitySubtype(crate::lower::filter::subtype(s).to_owned())
         }
         _ => return Err(refused()),
     };

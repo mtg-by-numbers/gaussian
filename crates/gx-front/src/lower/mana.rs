@@ -288,12 +288,12 @@ fn clause(
             let Some(name) = args(a).str() else {
                 return Err(shape("mana restriction filter"));
             };
-            *subtype = Some(name.to_owned());
+            *subtype = Some(super::filter::subtype(name).to_owned());
             (&mut *spell, Use::Any)
         }
         "CastSpell" => match creature_of(a)? {
             Some(name) => {
-                *subtype = Some(name.to_owned());
+                *subtype = Some(super::filter::subtype(name).to_owned());
                 (&mut *spell, Use::Creature)
             }
             None => (&mut *spell, filter_use(a)?),
@@ -307,7 +307,7 @@ fn clause(
             if ability_sub.is_some() {
                 return Err(shape("mana restriction"));
             }
-            *ability_sub = Some(name.to_owned());
+            *ability_sub = Some(super::filter::subtype(name).to_owned());
             return Ok(());
         }
         "ActivateAbility" => (&mut *ability, filter_use(field(a, "sources"))?),
