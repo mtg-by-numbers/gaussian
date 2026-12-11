@@ -124,6 +124,7 @@ impl<P: Program> CanonSession<'_, P> {
                 }
             }
         }
+        self.fold_alt_casts(&d);
         self.add_kicked_casts(&d);
         let Some(ch) = self.pose_canon(d.answerer, kind::PRIORITY, 0) else {
             return Ok(Outcome::Decision(d));
@@ -132,6 +133,7 @@ impl<P: Program> CanonSession<'_, P> {
         // (`canon_kick.rs`); its payment windows carry the plain cast's code.
         self.kick.cast = ch.code & u64::from(FLAG_KICKED) != 0;
         let ch_code = ch.code & !u64::from(FLAG_KICKED);
+        self.alt.select(ch_code);
         match unpack(ch.code).act {
             act::PLAY_LAND => self.lands += 1,
             act::CAST => self.casts += 1,

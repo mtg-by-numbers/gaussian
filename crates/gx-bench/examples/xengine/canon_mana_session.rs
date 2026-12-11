@@ -38,6 +38,7 @@ pub(super) fn build_session<'a, P: Program>(
         combat_plans: Vec::new(),
         src_occ: Vec::new(),
         kick: Default::default(),
+        alt: Default::default(),
         commanders: [0; MAX_SEATS],
         k: 0,
         canon: 0,

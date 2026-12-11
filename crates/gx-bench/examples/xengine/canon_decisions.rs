@@ -317,6 +317,9 @@ impl<P: Program> CanonSession<'_, P> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         let purpose = self.purpose_of(&d);
+        if let Some(i) = self.alt_answer(&d, &buf[..n]) {
+            return self.apply_native(&d, i);
+        }
         // XPAY2b: the hybrid and Phyrexian announce is settled by the payment,
         // not by the policy (design §4.3 step 5), so it is answered here and
         // posed to nobody (`canon_flex_announce.rs`).

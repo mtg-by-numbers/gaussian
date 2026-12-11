@@ -3,6 +3,8 @@
 
 #[path = "canon_adapter_act.rs"]
 mod act_enc;
+#[path = "canon_alt.rs"]
+mod alt;
 #[path = "canon_arrange.rs"]
 mod arrange;
 #[path = "canon_adapter_chance.rs"]
@@ -244,6 +246,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     src_occ: Vec<(u16, u16)>,
     /// The kicker fold's state (`canon_kick.rs`).
     kick: kick::KickState,
+    /// The printed alternative-cost fold's state (`canon_alt.rs`).
+    alt: alt::AltState,
     out: TraceOut,
     kinds: Option<&'a mut crate::Kinds>,
 }
@@ -347,6 +351,7 @@ pub fn play_canon_with<P: Program>(
         combat_plans: Vec::new(),
         src_occ: Vec::new(),
         kick: kick::KickState::from_env(),
+        alt: alt::AltState::default(),
         out: TraceOut::new(cfg.game_idx, cfg.record_trace, cfg.verbose),
         kinds,
     };
