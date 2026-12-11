@@ -21,7 +21,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::Printed;
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Act, PickList, Target};
+use gx_oracle::vizier::case::{Act, Target};
 
 /// The most passes one fixture action may drive.
 pub(super) const PASSES: usize = 256;
@@ -226,70 +226,6 @@ impl Driver<'_> {
         }
     }
 
-    fn choose_many(&mut self, at: usize, by: usize, picks: &PickList) -> Result<(), Refusal> {
-        match picks {
-            PickList::Targets(targets) => {
-                if self.already_auto_chosen(by, targets)? {
-                    return Ok(());
-                }
-                if self.answer_state_based(by, targets.len())? {
-                    return Ok(());
-                }
-                if targets.is_empty() && self.yes_no_pending()? {
-                    return self.apply(by, Verb::Choose, vec![Arg::Word("no".into())]);
-                }
-                // An optional choice the engine skipped (nothing payable, nothing
-                // to pick; CR 608.2d) leaves an empty decline after an earlier action nothing to answer.
-                if at > 0
-                    && targets.is_empty()
-                    && self.pending_choice()?.is_none()
-                    && self.at_priority()?
-                {
-                    return Ok(());
-                }
-                if let [Target::Object(alias)] = targets.as_slice() {
-                    let v = self.handle(alias)?;
-                    if let Arg::Handle(h) = &v
-                        && self.yes_no_accepts(h)?
-                    {
-                        return self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())]);
-                    }
-                }
-                let picked = self.object_slots(targets);
-                let mut args = Vec::with_capacity(targets.len() + 1);
-                args.push(Arg::Word("list".into()));
-                for t in targets {
-                    args.push(self.target(t)?);
-                }
-                self.apply(by, Verb::Choose, args)?;
-                self.note_explicit_slots(&picked);
-                Ok(())
-            }
-            PickList::Ordinals(ordinals) => self.apply_choose_ordinals(by, ordinals),
-        }
-    }
-
-    fn choose_ordered(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
-        match picks {
-            PickList::Targets(targets) => {
-                let mut args = Vec::with_capacity(targets.len() + 1);
-                args.push(Arg::Word("ordered-list".into()));
-                for t in targets {
-                    args.push(self.target(t)?);
-                }
-                self.apply(by, Verb::Choose, args)
-            }
-            PickList::Ordinals(ordinals) => {
-                let mut args = Vec::with_capacity(ordinals.len() + 1);
-                args.push(Arg::Word("ordered-ordinals".into()));
-                for &o in ordinals {
-                    args.push(Arg::Int(i64::from(o)));
-                }
-                self.apply(by, Verb::Choose, args)
-            }
-        }
-    }
-
     /// The choice that answers a trigger's target lets the settling it paused
     /// (`resume`, from [`Driver::resolve`]) finish, unless the case passes
     /// priority for it next.
@@ -350,9 +286,9 @@ impl Driver<'_> {
         let resume = self.prepare_act(a)?;
         let res = match a {
             Act::Pass(p) => {
-                let n = self.stack_count()?;
+                let before = self.pass_snapshot()?;
                 self.apply(*p, Verb::Pass, Vec::new())?;
-                if n > 0 && self.stack_count()? < n {
+                if self.pass_started_resolution(before)? {
                     self.auto_declined = true;
                 }
                 Ok(())
@@ -651,15 +587,16 @@ impl Driver<'_> {
                 .iter()
                 .find(|z| z.0 == crate::dsl::Zone::Stack)
                 .map_or(0, |z| z.2.len());
+            let passes = r.priority_passes;
             match r.decision {
                 Some((p, "priority")) if stack > before => {
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?;
-                    if self.stack_count()? < stack {
+                    if self.pass_started_resolution((stack, passes))? {
                         resolved = true;
                     }
                 }
                 other => {
-                    if resolved {
+                    if resolved && self.pay_none()? {
                         self.auto_declined = true;
                     }
                     self.resume_to = (stack > before

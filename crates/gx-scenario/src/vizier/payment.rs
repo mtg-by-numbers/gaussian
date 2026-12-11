@@ -80,6 +80,44 @@ impl Driver<'_> {
         ))
     }
 
+    /// Snapshot `(stack_count, priority_passes)` before a priority pass.
+    pub(super) fn pass_snapshot(&mut self) -> Result<(usize, u8), Refusal> {
+        let r = self.read()?;
+        let stack = r
+            .zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Stack)
+            .map_or(0, |z| z.2.len());
+        Ok((stack, r.priority_passes))
+    }
+
+    /// Whether a priority pass with a non-empty stack began resolving the top
+    /// stack object without posing a payment decision: the stack shrank, a
+    /// replacement trigger reset priority passes, or resolution transitioned
+    /// directly to a non-payment `Choose` / `TriggerOrder` after auto-declining
+    /// an unpayable optional cost (CR 118.12).
+    pub(super) fn pass_started_resolution(
+        &mut self,
+        (stack_before, passes_before): (usize, u8),
+    ) -> Result<bool, Refusal> {
+        if stack_before == 0 || self.pay_state()? != PaymentPending::None {
+            return Ok(false);
+        }
+        let r = self.read()?;
+        let stack_after = r
+            .zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Stack)
+            .map_or(0, |z| z.2.len());
+        Ok(stack_after < stack_before
+            || matches!(r.decision, Some((_, "choose" | "trigger-order")))
+            || (matches!(r.decision, Some((_, "priority"))) && r.priority_passes <= passes_before))
+    }
+
+    pub(super) fn pay_none(&mut self) -> Result<bool, Refusal> {
+        Ok(self.pay_state()? == PaymentPending::None)
+    }
+
     pub(super) fn next_pays_or_cancels(&self, at: usize, by: usize) -> bool {
         for a in self.case.actions.get(at + 1..).unwrap_or(&[]) {
             match a {
@@ -469,7 +507,10 @@ impl Driver<'_> {
                     && tr.is_none()
                     && matches!(
                         self.read()?.decision,
-                        Some((_, "priority" | "attackers" | "blockers" | "choose"))
+                        Some((
+                            _,
+                            "priority" | "attackers" | "blockers" | "choose" | "trigger-order"
+                        ))
                     ) =>
             {
                 self.auto_declined = false;

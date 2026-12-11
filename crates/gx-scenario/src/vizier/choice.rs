@@ -10,7 +10,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::{GameRead, ObjectRead, PendingChoice};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Act, Target};
+use gx_oracle::vizier::case::{Act, PickList, Target};
 use std::collections::BTreeMap;
 
 /// How an integer answer maps onto the pending decision.
@@ -422,10 +422,11 @@ impl Driver<'_> {
     }
 
     /// Applies `PickList::Ordinals` and records any hand slots picked.
-    pub(super) fn apply_choose_ordinals(
+    fn apply_choose_ordinals(
         &mut self,
         by: usize,
         ordinals: &[u32],
+        ordered: bool,
     ) -> Result<(), Refusal> {
         let hand_slots: Vec<usize> = match self.pending_choice()? {
             Some(p) if p.topic == "hand" => ordinals
@@ -436,8 +437,13 @@ impl Driver<'_> {
                 .collect(),
             _ => Vec::new(),
         };
+        let word = if ordered {
+            "ordered-ordinals"
+        } else {
+            "ordinals"
+        };
         let mut args = Vec::with_capacity(ordinals.len() + 1);
-        args.push(Arg::Word("ordinals".into()));
+        args.push(Arg::Word(word.into()));
         for &o in ordinals {
             args.push(Arg::Int(i64::from(o)));
         }
@@ -578,5 +584,114 @@ impl Driver<'_> {
             }
             _ => Ok(()),
         }
+    }
+}
+
+impl Driver<'_> {
+    /// `choose for $x choice 0 = [...]` (CR 118.12, 608.2d, 700.2).
+    pub(super) fn choose_many(
+        &mut self,
+        at: usize,
+        by: usize,
+        picks: &PickList,
+    ) -> Result<(), Refusal> {
+        match picks {
+            PickList::Targets(targets) => {
+                if self.already_auto_chosen(by, targets)? {
+                    return Ok(());
+                }
+                if self.answer_state_based(by, targets.len())? {
+                    return Ok(());
+                }
+                // An optional choice the engine skipped (nothing payable, nothing
+                // to pick; CR 608.2d) leaves an empty decline after an earlier action nothing to answer.
+                if at > 0
+                    && targets.is_empty()
+                    && self.pending_choice()?.is_none()
+                    && self.at_priority()?
+                {
+                    return Ok(());
+                }
+                self.choose_targets(by, targets, false)
+            }
+            PickList::Ordinals(ordinals) => self.apply_choose_ordinals(by, ordinals, false),
+        }
+    }
+
+    /// `choose for $x choice 0 = ordered [...]` (CR 603.3b, 608.2d).
+    pub(super) fn choose_ordered(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
+        match picks {
+            PickList::Targets(targets) => self.choose_targets(by, targets, true),
+            PickList::Ordinals(ordinals) => self.apply_choose_ordinals(by, ordinals, true),
+        }
+    }
+
+    /// Answers a pick list of targets or objects: at `Topic::YesNo`, an empty
+    /// list declines (`no`) and a non-empty list answers `yes` first, then
+    /// feeds any follow-up cost-stage or pick-list choice (CR 118.12, 608.2d).
+    fn choose_targets(
+        &mut self,
+        by: usize,
+        targets: &[Target],
+        ordered: bool,
+    ) -> Result<(), Refusal> {
+        if targets.is_empty() && self.yes_no_pending()? {
+            return self.apply(by, Verb::Choose, vec![Arg::Word("no".into())]);
+        }
+        let picked = self.object_slots(targets);
+        let resolved: Vec<Arg> = targets
+            .iter()
+            .map(|t| self.target(t))
+            .collect::<Result<_, _>>()?;
+        if !resolved.is_empty() && self.yes_no_pending()? {
+            let accepted =
+                matches!(resolved.as_slice(), [Arg::Handle(h)] if self.yes_no_accepts(h)?);
+            self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+            if self.cost_stage_pending()? {
+                return self.choose_cost_objects(by, resolved, &picked);
+            }
+            if accepted {
+                return Ok(());
+            }
+            return self.choose_target_list(by, resolved, &picked, ordered);
+        }
+        if !resolved.is_empty() && self.cost_stage_pending()? {
+            return self.choose_cost_objects(by, resolved, &picked);
+        }
+        self.choose_target_list(by, resolved, &picked, ordered)
+    }
+
+    /// Feeds each object in `items` to an open `COST_ONLY` / cost stage one
+    /// decision at a time and refuses an incomplete payment (CR 118.12, 601.2h).
+    fn choose_cost_objects(
+        &mut self,
+        by: usize,
+        items: Vec<Arg>,
+        picked: &[usize],
+    ) -> Result<(), Refusal> {
+        for item in items {
+            self.apply(by, Verb::Choose, vec![item])?;
+        }
+        if self.cost_stage_pending()? {
+            return Err(Refusal::illegal("incomplete cost payment"));
+        }
+        self.note_explicit_slots(picked);
+        Ok(())
+    }
+
+    fn choose_target_list(
+        &mut self,
+        by: usize,
+        items: Vec<Arg>,
+        picked: &[usize],
+        ordered: bool,
+    ) -> Result<(), Refusal> {
+        let word = if ordered { "ordered-list" } else { "list" };
+        let mut args = Vec::with_capacity(items.len() + 1);
+        args.push(Arg::Word(word.into()));
+        args.extend(items);
+        self.apply(by, Verb::Choose, args)?;
+        self.note_explicit_slots(picked);
+        Ok(())
     }
 }
