@@ -5,8 +5,9 @@
 gx_alloc::install!();
 
 use gx_core::control::activate::operand;
+use gx_core::control::cast;
 use gx_core::control::game::{self, Options, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
 use gx_core::legal::{self, class, code};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
@@ -29,6 +30,7 @@ const CHOICE: u16 = 2;
 const RELIC: u16 = 3;
 const GY_RET: u16 = 4;
 const HAND_EX: u16 = 5;
+const OPT_CHOICE: u16 = 6;
 const ROUTINES: u16 = 100;
 const DECK: [u16; 20] = [1; 20];
 
@@ -59,6 +61,7 @@ const fn routine(card: u16) -> u16 {
 
 struct Book {
     choice: [Op; 8],
+    opt_choice: [Op; 8],
     gain: [Op; 3],
     ret: [Op; 2],
 }
@@ -77,11 +80,18 @@ impl Book {
         assemble("RET", &mut ret).unwrap();
         // Mandatory OneOf: option 0 = sacrifice another (PAY_OR = 4),
         // option 1 = discard a card (PAY_MUST | 1 = 33).
+        // Optional OneOf spell: option 0 = sacrifice another (0),
+        // option 1 = discard a card (1), if paid draw 2.
         Self {
             choice: text(
                 "PAY_COST r0, #4, #0\nPAY_COST r0, #16, #0\nJUMP_IF r0, #5\n\
                  PAY_COST r0, #33, #0\nPAY_COST r0, #17, #0\nJUMP_IF_NOT r0, #7\n\
                  GAIN_LIFE ctx.controller, #3\nRET",
+            ),
+            opt_choice: text(
+                "PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nJUMP_IF r0, #5\n\
+                 PAY_COST r0, #1, #0\nPAY_COST r0, #17, #0\nJUMP_IF_NOT r0, #7\n\
+                 DRAW ctx.controller, #2\nRET",
             ),
             gain,
             ret,
@@ -118,14 +128,35 @@ impl Book {
 }
 
 impl Program for Book {
-    fn face(&self, _: u16, _: u8) -> Face {
-        Face::default()
+    fn face(&self, card: u16, _: u8) -> Face {
+        if card == OPT_CHOICE {
+            Face {
+                types: gx_prog::subtype_kinds::ty::INSTANT,
+                ..Face::default()
+            }
+        } else {
+            Face::default()
+        }
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
     }
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
+    }
+    fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
+        (card == OPT_CHOICE).then(|| Spell {
+            ops: &self.opt_choice,
+            timing: Timing::Instant,
+            regs: 1,
+            routine: routine(OPT_CHOICE),
+            ..Spell::EMPTY
+        })
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        (r == routine(OPT_CHOICE))
+            .then(|| self.spell(OPT_CHOICE, 0))
+            .flatten()
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         self.ability_of(card, i)
@@ -137,7 +168,7 @@ impl Program for Book {
     fn cost_ability(&self, key: u16) -> Option<Ability<'_>> {
         let j = key >> 15;
         let base = key & 0x7fff;
-        if base != routine(CHOICE) {
+        if base != routine(CHOICE) && base != routine(OPT_CHOICE) {
             return None;
         }
         Some(Ability {
@@ -416,4 +447,109 @@ fn return_from_graveyard_and_exile_from_hand_legs_check_and_pay() {
     let d = decision(w.apply(&d, pick));
     assert_eq!(d.kind, DecisionKind::Priority);
     assert_eq!(w.g.slots[usize::from(c)].zone, zone::exile(4));
+}
+
+/// CR 118.12, 608.2d: an optional `OneOf` resolving spell ("you may sacrifice
+/// an artifact or discard a card; if you do, draw two cards") poses sequential
+/// `YesNo` pay asks (`CHOOSE 0` decline, `CHOOSE 1` pay) so the controller can
+/// pay either option or decline both without paying.
+#[test]
+fn optional_one_of_spell_poses_sequential_yes_no_and_allows_declining() {
+    let hand_count = |w: &World| -> usize {
+        let h = zone::hand(0);
+        w.g.slots.iter().filter(|s| s.zone == h).count()
+    };
+
+    // 1. Both options payable: decline option 0 -> asked option 1 -> decline -> draw 0.
+    let mut w = World::new();
+    let relic = w.put(RELIC, 0, zone::battlefield(4));
+    let spell = w.put(OPT_CHOICE, 0, zone::hand(0));
+    let card = w.put(RELIC, 0, zone::hand(0));
+    let d = w.reach_main();
+    let before = hand_count(&w);
+    let cast_i = w
+        .index(&d, code(class::CAST, cast::operand(spell, 0, 0)))
+        .expect("cast offered");
+    let d = decision(w.apply(&d, cast_i));
+    let d = w.pass_round(d);
+    assert_eq!((d.kind, d.topic), (DecisionKind::Choose, Topic::YesNo));
+    assert_eq!(
+        w.codes(&d),
+        vec![code(class::CHOOSE, 0), code(class::CHOOSE, 1)]
+    );
+    let no = w.index(&d, code(class::CHOOSE, 0)).unwrap();
+    let d = decision(w.apply(&d, no));
+    assert_eq!((d.kind, d.topic), (DecisionKind::Choose, Topic::YesNo));
+    let no = w.index(&d, code(class::CHOOSE, 0)).unwrap();
+    let d = decision(w.apply(&d, no));
+    assert_eq!(d.kind, DecisionKind::Priority);
+    assert_eq!(w.g.slots[usize::from(relic)].zone, zone::battlefield(4));
+    assert_eq!(w.g.slots[usize::from(card)].zone, zone::hand(0));
+    assert_eq!(hand_count(&w), before - 1);
+
+    // 2. Both options payable: decline option 0 -> accept option 1 -> discard & draw 2.
+    let mut w = World::new();
+    let relic = w.put(RELIC, 0, zone::battlefield(4));
+    let spell = w.put(OPT_CHOICE, 0, zone::hand(0));
+    let card = w.put(RELIC, 0, zone::hand(0));
+    let d = w.reach_main();
+    let before = hand_count(&w);
+    let cast_i = w
+        .index(&d, code(class::CAST, cast::operand(spell, 0, 0)))
+        .unwrap();
+    let d = decision(w.apply(&d, cast_i));
+    let d = w.pass_round(d);
+    let no = w.index(&d, code(class::CHOOSE, 0)).unwrap();
+    let d = decision(w.apply(&d, no));
+    let yes = w.index(&d, code(class::CHOOSE, 1)).unwrap();
+    let d = decision(w.apply(&d, yes));
+    let pick = w
+        .index(&d, code(class::CHOOSE, u32::from(card) + 16))
+        .expect("discard pick");
+    let d = decision(w.apply(&d, pick));
+    assert_eq!(d.kind, DecisionKind::Priority);
+    assert_eq!(w.g.slots[usize::from(relic)].zone, zone::battlefield(4));
+    assert_eq!(w.g.slots[usize::from(card)].zone, zone::graveyard(0));
+    assert_eq!(hand_count(&w), before);
+
+    // 3. Both options payable: accept option 0 -> sacrifice, skip option 1, draw 2.
+    let mut w = World::new();
+    let relic = w.put(RELIC, 0, zone::battlefield(4));
+    let spell = w.put(OPT_CHOICE, 0, zone::hand(0));
+    let card = w.put(RELIC, 0, zone::hand(0));
+    let d = w.reach_main();
+    let before = hand_count(&w);
+    let cast_i = w
+        .index(&d, code(class::CAST, cast::operand(spell, 0, 0)))
+        .unwrap();
+    let d = decision(w.apply(&d, cast_i));
+    let d = w.pass_round(d);
+    let yes = w.index(&d, code(class::CHOOSE, 1)).unwrap();
+    let d = decision(w.apply(&d, yes));
+    let pick = w
+        .index(&d, code(class::CHOOSE, u32::from(relic) + 16))
+        .expect("sacrifice pick");
+    let d = decision(w.apply(&d, pick));
+    assert_eq!(d.kind, DecisionKind::Priority);
+    assert_eq!(w.g.slots[usize::from(relic)].zone, zone::graveyard(0));
+    assert_eq!(w.g.slots[usize::from(card)].zone, zone::hand(0));
+    assert_eq!(hand_count(&w), before + 1);
+
+    // 4. Only option 1 payable (no permanent to sacrifice): skip option 0, decline option 1.
+    let mut w = World::new();
+    let spell = w.put(OPT_CHOICE, 0, zone::hand(0));
+    let card = w.put(RELIC, 0, zone::hand(0));
+    let d = w.reach_main();
+    let before = hand_count(&w);
+    let cast_i = w
+        .index(&d, code(class::CAST, cast::operand(spell, 0, 0)))
+        .unwrap();
+    let d = decision(w.apply(&d, cast_i));
+    let d = w.pass_round(d);
+    assert_eq!((d.kind, d.topic), (DecisionKind::Choose, Topic::YesNo));
+    let no = w.index(&d, code(class::CHOOSE, 0)).unwrap();
+    let d = decision(w.apply(&d, no));
+    assert_eq!(d.kind, DecisionKind::Priority);
+    assert_eq!(w.g.slots[usize::from(card)].zone, zone::hand(0));
+    assert_eq!(hand_count(&w), before - 1);
 }

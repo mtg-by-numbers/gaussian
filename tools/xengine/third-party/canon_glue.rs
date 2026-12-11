@@ -1270,7 +1270,9 @@ impl Canon {
                     && (eligible.len() == 2 || eligible.len() == 3)
                     && is_optional_or_cost(card.text)
                 {
-                    let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
+                    let types = game.chars(*source).types;
+                    let is_spell = types.has(CardType::Instant) || types.has(CardType::Sorcery);
+                    let recs = optional_or_cost_recs(is_spell);
                     if eligible.len() == 2 {
                         return match self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)) {
                             Some(0) => Answer::Modes(vec![eligible[0]]),

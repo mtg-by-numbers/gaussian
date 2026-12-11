@@ -646,9 +646,30 @@ fn optional_or_cost_matcher_is_narrow() {
     assert!(is_optional_or_cost(
         "When this creature enters, you may discard a card or sacrifice an artifact. If you do, put a +1/+1 counter on it."
     ));
+    assert!(is_optional_or_cost(
+        "You may sacrifice an artifact or discard a card. If you do, draw two cards."
+    ));
+    assert!(is_optional_or_cost(
+        "You may discard a card or sacrifice a land. If you do, draw two cards."
+    ));
     assert!(!is_optional_or_cost("Whenever a land enters, add {R} or {G}."));
     assert!(!is_optional_or_cost("Target player sacrifices a creature unless they pay {2}."));
     assert!(!is_optional_or_cost("You may draw a card or gain 2 life."));
+}
+
+/// Optional either-or resolution cost records follow `spell-pay-as-mode` (`MODE x=0` pays, `MODE x=1` declines)
+/// for resolving spells (CR 118.12, 608.2d; `decisions.tsv`) and `trigger-cost-pay` (`YES` / `NO`) for abilities.
+#[test]
+fn optional_or_cost_recs_distinguishes_spells_from_abilities() {
+    let spell = canonicalize(&optional_or_cost_recs(true));
+    assert_eq!(spell.codes, vec![0x9100_0000_0000_0000, 0x9100_0000_0000_0100]);
+    assert_eq!(canon::options_hash(&spell.codes), 0x3b83_7bf5_1a6d_8bda);
+    assert_eq!(spell.origin, vec![0, 1]);
+
+    let ability = canonicalize(&optional_or_cost_recs(false));
+    assert_eq!(ability.codes, vec![0xa000_0000_0000_0000, 0xa100_0000_0000_0000]);
+    assert_eq!(canon::options_hash(&ability.codes), 0x65aa_243c_8024_86f2);
+    assert_eq!(ability.origin, vec![0, 1]);
 }
 
 #[test]
