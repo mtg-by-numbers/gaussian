@@ -165,10 +165,13 @@ impl Driver<'_> {
         if first_auto && !has_act && !has_spend && before != [0; 6] {
             return Ok(None);
         }
-        if has_act {
+        // A lone `payment auto` follows: the window stays open for the adapter's
+        // own ordering (`pay_window_auto`), not the engine's (CR 605.3b).
+        let paused = has_act || !has_spend;
+        if paused {
             self.eng.set_autopay(false);
         }
-        Ok(Some((by, before, has_act, planned)))
+        Ok(Some((by, before, paused, planned)))
     }
 
     pub(super) fn finish_or_resolve(

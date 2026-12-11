@@ -127,14 +127,25 @@ impl Driver<'_> {
         if choices.is_empty() && alt.is_none() && costs.iter().any(|(k, _)| *k == "exile") {
             self.cast_with_exile((*by, *x, defer_mana), args, sp, targets, costs)?;
         } else {
-            self.apply(*by, Verb::Cast, args)?;
-            self.step_cast(
-                (*by, *x, &h, info.2, alt, defer_mana),
-                sp,
-                targets,
-                choices,
-                costs,
-            )?;
+            // The engine's own automatic payment would sacrifice a source before a
+            // free one it disables (CR 605.3b); the adapter orders the window itself.
+            let manual = !defer_mana;
+            if manual {
+                self.eng.set_autopay(false);
+            }
+            let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
+                self.step_cast(
+                    (*by, *x, &h, info.2, alt, defer_mana),
+                    sp,
+                    targets,
+                    choices,
+                    costs,
+                )
+            });
+            if manual {
+                self.eng.set_autopay(true);
+            }
+            res?;
         }
         if self.open_stage()?.0 {
             return Err(Refusal::illegal("incomplete cast announcement"));
