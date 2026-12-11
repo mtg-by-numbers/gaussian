@@ -138,6 +138,9 @@ fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             },
         },
     );
+    // CR 605.4a: a triggered mana ability resolves without the stack, so
+    // carry its routine id explicitly as in `stages::effect`.
+    ex.explicit_routine = Some(routine);
     match ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, 256) {
         Ok(_) => Ok(()),
         // A replacement on the added mana, a choice, or a long routine needs

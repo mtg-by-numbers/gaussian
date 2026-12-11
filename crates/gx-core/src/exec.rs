@@ -105,10 +105,11 @@ pub struct Exec<'w> {
     pub group: Option<u16>,
     /// The resolving stack object, 0 for none: `Opcode::Mode` reads its mode.
     pub(crate) stack_obj: u32,
-    /// The running routine's id when it is not the stack object's own: the
-    /// half a fused split spell is resolving (CR 702.102d), whose effect
-    /// parts and shields are that half's.
-    pub(crate) half_routine: Option<u16>,
+    /// The running routine's id when it is not the stack object's own: a
+    /// fused split spell's resolving half (CR 702.102d), or a non-stack mana
+    /// ability (CR 605.3b, 605.4a), whose effect parts, delayed triggers and
+    /// shields belong to that routine.
+    pub(crate) explicit_routine: Option<u16>,
     /// Pre-captured Snow supertype of a mana ability's source (CR 107.4h,
     /// 205.4g, 113.7a), so `ADD_MANA` neither re-pulls `chars` after `{T}`
     /// nor loses the supertype after a self-sacrifice cost.
@@ -157,7 +158,7 @@ impl<'w> Exec<'w> {
             since: None,
             group: None,
             stack_obj: 0,
-            half_routine: None,
+            explicit_routine: None,
             source_snow: None,
             work,
             staged: 0,

@@ -276,6 +276,17 @@ impl Exec<'_> {
             return Err(ExecError::Operand { pc, op });
         }
         let (routine, kind, qualifier) = if program {
+            // Engine point (CR 605.3b, 603.7): when a non-stack mana ability
+            // (`stack_obj == 0`) carries an explicit routine id, drop the
+            // delayed trigger as if `explicit_routine` were omitted so the
+            // scenario fails on the missing trigger fact rather than a refused
+            // activation.
+            if gx_state::mutant::on("nonstack-mana-routine-omitted")
+                && self.stack_obj == 0
+                && self.explicit_routine.is_some()
+            {
+                return Ok(());
+            }
             self.program_row(g, routine, source, pc)?
         } else {
             (routine, (key & 0x7F) as u8, ((key >> 8) & 0xFF) as u8)

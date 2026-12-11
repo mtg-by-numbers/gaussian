@@ -67,7 +67,7 @@ pub(super) fn half<'p>(prog: &'p dyn Program, card: u16, fl: u8, whole: Spell<'p
 }
 
 /// The routine id of the half [`half`] runs (CR 702.102d): its effect parts
-/// and shields are that half's (`Exec::half_routine`).
+/// and shields are that half's (`Exec::explicit_routine`).
 #[cold]
 #[inline(never)]
 pub(super) fn routine(prog: &dyn Program, card: u16, fl: u8, whole: Spell<'_>) -> u16 {

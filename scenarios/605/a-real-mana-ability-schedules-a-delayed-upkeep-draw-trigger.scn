@@ -1,0 +1,54 @@
+# A real artifact (Oracle id 97ba11a1-16cd-47ee-a187-1e919c468e4e) has a mana
+# ability whose cost sacrifices it and whose effect both adds one mana of any
+# colour and schedules a delayed draw trigger for the next turn's upkeep. A
+# mana ability never uses the stack (CR 605.3b), so its routine must still
+# carry its routine id into `Exec` for `DELAY` (`delayed::PROGRAM`) to resolve
+# its granted trigger part (CR 603.7); the mana enters the pool at once with an
+# empty stack, and the delayed trigger fires once at the next turn's upkeep
+# (CR 603.7b).
+scenario a-real-mana-ability-schedules-a-delayed-upkeep-draw-trigger
+cites 605.3b 603.7b
+source cr-rule 605.3b
+seats 2
+format duel
+tag activate mana delayed oracle
+def "Brass Compass" oracle 97ba11a1-16cd-47ee-a187-1e919c468e4e
+
+[setup]
+card p1 battlefield "Brass Compass" as @compass
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @compass
+
+[expect]
+zone @compass graveyard
+pool p1 1
+count p1 stack 0
+count p1 hand 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+count p1 stack 1
+count p1 hand 0
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 1
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+count p1 stack 0
+count p1 hand 1
