@@ -1,21 +1,28 @@
 //! A required additional cost with a part that is not mana (CR 601.2b, 601.2h,
-//! 118.8): "As an additional cost to cast this spell, discard a card" and the
-//! sacrifice form lower to `Casting::AdditionalCost`; a part the lowering does
-//! not take keeps `shape:additional cost parts`.
+//! 118.3, 118.8): discard, sacrifice, fixed life payment, tapping untapped
+//! permanents, and supported zone moves lower to `Casting::AdditionalCost`; a
+//! part the lowering does not take keeps `shape:additional cost parts`.
 //!
 //! A choice, "sacrifice a creature or pay {3}{B}" (CR 118.8), lowers to one
 //! `CostPart::OneOf` part (the M1P-13a lane), anywhere a cost is lowered.
 //!
 //! The samples are the release's own `AdditionalCost` bodies (Oracle ids
-//! `1cb0610b`, `498c10c9`, `540693f3`, `d437ecc2`).
+//! `1cb0610b`, `498c10c9`, `540693f3`, `d437ecc2`, `6d87415b`, `07c7e4d4`,
+//! `0ee28549`, `784108b9`, `03025ec0`).
 
 gx_alloc::install!();
 
+use gx_front::fields;
 use gx_front::json::{Value, parse};
 use gx_front::lower::casting;
+use gx_front::lower::index::Index;
+use gx_front::ogram::{self, Release};
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 use gx_ir::cost::CostPart;
+use gx_ir::effect::Destination;
+use gx_ir::filter::{ObjSet, Zone};
+use gx_ir::value::Value as Num;
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -43,11 +50,50 @@ const SACRIFICE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Sacrifice":{"ch
 
 const RANDOM: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":true}}]},"optional":false,"repetition":"Once"}}"#;
 
-const LIFE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"args":2,"kind":"Constant"}}]},"optional":false,"repetition":"Once"}}"#;
+const LIFE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"args":3,"kind":"Constant"}}]},"optional":false,"repetition":"Once"}}"#;
+
+const LIFE_WITH_MANA: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Mana":[{"Generic":1}]},{"Life":{"args":2,"kind":"Constant"}}]},"optional":false,"repetition":"Once"}}"#;
+
+const LIFE_X: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"kind":"AnnouncedX"}}]},"optional":false,"repetition":"Once"}}"#;
+
+const LIFE_ZERO: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"args":0,"kind":"Constant"}}]},"optional":false,"repetition":"Once"}}"#;
+
+const TAP_CREATURES: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"ChangeTapState":{"selections":[{"choose":{"Exactly":{"args":3,"kind":"Constant"}},"objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":"White","kind":"Color"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"kind":"Tapped"},"kind":"Not"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}],"symbol":false,"tapped":true}}]},"optional":false,"repetition":"Once"}}"#;
+
+const TAP_ANY: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"ChangeTapState":{"selections":[{"choose":"AnyNumber","objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"kind":"Tapped"},"kind":"Not"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}],"symbol":false,"tapped":true}}]},"optional":false,"repetition":"Once"}}"#;
+
+const BOUNCE_LAND: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"selections":[{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":[{"args":"Land","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const EXILE_CREATURE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const EXILE_GY: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"args":2,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const EXILE_HAND: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const RETURN_GY: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"selections":[{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const MOVE_SOURCE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":null,"objects":{"args":{"kind":"Source"},"kind":"One"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const MOVE_HAND_TO_HAND: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"selections":[{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Hand"}}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const MOVE_X: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]},"optional":false,"repetition":"Once"}}"#;
+
+const TWO_PARTS: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"args":2,"kind":"Constant"}},{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]},"optional":false,"repetition":"Once"}}"#;
 
 const MANA_ONLY: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Mana":[{"Generic":1}]}]},"optional":false,"repetition":"Once"}}"#;
 
 const OPTIONAL: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]},"optional":true,"repetition":"Once"}}"#;
+
+fn lowered_all_fields(x: &str) -> Casting {
+    let v = json(x);
+    let (res, ledger) = fields::armed(&v, || casting::ability(&v));
+    let Some(Ok(Ability::Casting(c))) = res else {
+        panic!("not a casting ability: {res:?}");
+    };
+    let unread = ledger.unread(&v);
+    assert!(unread.is_empty(), "unread fields for {x}: {unread:?}");
+    *c
+}
 
 /// CR 601.2b: a required discard of one card is the cost's own part.
 #[test]
@@ -76,11 +122,79 @@ fn a_sacrifice_additional_cost_lowers() {
     ));
 }
 
+/// CR 118.3, 118.8, 601.2b, 601.2h: fixed life, tap-untapped, and supported
+/// zone-move required additional costs lower with zero unread fields.
+#[test]
+fn life_tap_and_move_additional_costs_lower_and_read_all_fields() {
+    let Casting::AdditionalCost(c) = lowered_all_fields(LIFE) else {
+        panic!("not an additional cost");
+    };
+    assert_eq!(c.parts.as_slice(), &[CostPart::PayLife(Num::Fixed(3))]);
+
+    let Casting::AdditionalCost(c) = lowered_all_fields(LIFE_WITH_MANA) else {
+        panic!("not an additional cost");
+    };
+    assert!(matches!(
+        c.parts.as_slice(),
+        [CostPart::Mana(m), CostPart::PayLife(Num::Fixed(2))] if m.generic == 1
+    ));
+
+    let Casting::AdditionalCost(c) = lowered_all_fields(TAP_CREATURES) else {
+        panic!("not an additional cost");
+    };
+    assert!(matches!(
+        c.parts.as_slice(),
+        [CostPart::TapUntapped {
+            count: 3,
+            set: ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                ..
+            },
+        }]
+    ));
+
+    for (raw, want_zone, want_count, want_to) in [
+        (BOUNCE_LAND, Zone::Battlefield, 1, Destination::Hand),
+        (EXILE_CREATURE, Zone::Battlefield, 1, Destination::Exile),
+        (EXILE_GY, Zone::Graveyard, 2, Destination::Exile),
+        (EXILE_HAND, Zone::Hand, 1, Destination::Exile),
+        (RETURN_GY, Zone::Graveyard, 1, Destination::Hand),
+    ] {
+        let Casting::AdditionalCost(c) = lowered_all_fields(raw) else {
+            panic!("not an additional cost");
+        };
+        assert!(
+            matches!(
+                c.parts.as_slice(),
+                [CostPart::Move {
+                    set: ObjSet::Zone { zone, .. },
+                    count,
+                    to,
+                }] if *zone == want_zone && *count == want_count && *to == want_to
+            ),
+            "unexpected parts for {raw}: {:?}",
+            c.parts
+        );
+    }
+}
+
 /// A part the engine cannot pay while casting, a random discard, an optional
-/// cost and a repetition keep their refusal by name.
+/// cost, an announced-X or zero count, a source move, and two non-mana parts
+/// keep their refusal by name.
 #[test]
 fn other_shapes_keep_the_refusal() {
-    for x in [RANDOM, LIFE, OPTIONAL] {
+    for x in [
+        RANDOM,
+        LIFE_X,
+        LIFE_ZERO,
+        TAP_ANY,
+        MOVE_SOURCE,
+        MOVE_HAND_TO_HAND,
+        MOVE_X,
+        TWO_PARTS,
+        OPTIONAL,
+    ] {
         assert_eq!(refusal(x), "shape:additional cost parts", "{x}");
     }
 }
@@ -121,4 +235,56 @@ fn a_one_option_choice_is_refused() {
         gx_front::lower::ability::cost(&json(one)).err().as_deref(),
         Some("shape:cost choice")
     );
+}
+
+/// CR 118.3, 118.8, 601.2b, 601.2h: real pool cards previously blocked solely
+/// by `shape:additional cost parts` lower through `Index::open`, while
+/// announced-X and any-number forms stay refused.
+#[test]
+fn release_life_tap_and_move_additional_cost_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("additional_cost_parts: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    for (id, needle) in [
+        // Fixed life payment.
+        ("6d87415b-0618-48e1-9510-320c4611ecda", "PayLife(Fixed(3))"),
+        ("a9e33138-e1c0-4b69-b868-1ce8493c073d", "PayLife(Fixed(3))"),
+        // Tap untapped permanents.
+        ("07c7e4d4-6452-437b-9f17-b0ec1fd9f702", "TapUntapped"),
+        ("18ba355d-a25f-4a5d-b734-11739b0b86af", "TapUntapped"),
+        ("abec56eb-7b3d-4bd8-93c7-bd7049c859c3", "TapUntapped"),
+        ("dd8e9f28-39da-4336-9259-0e34358749d9", "TapUntapped"),
+        ("ee2c8714-6e85-4eb5-9bd6-057b6abfb136", "TapUntapped"),
+        // Move: battlefield to hand / exile, graveyard to exile.
+        ("0ee28549-5909-4372-8376-34010b7b6654", "to: Hand"),
+        ("1065eceb-9150-4ea4-bd6d-acaabda14e00", "to: Hand"),
+        ("20393369-fdee-45ea-8584-451f38b1c002", "to: Hand"),
+        ("3b6d773b-e2f7-4e74-9e77-f2e0d369a31e", "to: Hand"),
+        ("ea1fc580-a640-4f49-8f29-405c2830eca8", "to: Hand"),
+        ("784108b9-dc85-4344-8c71-d527c4f850c0", "to: Exile"),
+        ("03025ec0-75fe-439d-b0c1-9bdb0f0ff336", "zone: Graveyard"),
+        ("10fd868f-45b3-4e2f-89d9-5c0b8a92f9fe", "zone: Graveyard"),
+        ("498707db-258f-423a-9ff6-9e294fce84d6", "zone: Graveyard"),
+        ("51f1ceb9-2305-4a4e-b422-7dd7f8deef98", "zone: Graveyard"),
+    ] {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let dbg = format!("{:?}", lowered.card.abilities);
+        assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
+    }
+    for id in [
+        "00e36265-0cd8-4084-adf5-d1ed44f0d689",
+        "025939a0-424a-41bf-8fc9-2ef9ea5485f7",
+        "eb23bbb0-dd12-44f1-8645-d92f46cbe8ff",
+    ] {
+        assert!(
+            ix.lower_one(id).expect("lookup ok").is_none(),
+            "{id} should stay refused"
+        );
+    }
 }

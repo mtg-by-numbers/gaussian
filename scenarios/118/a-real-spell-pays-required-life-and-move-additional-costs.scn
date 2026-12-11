@@ -1,0 +1,110 @@
+# Required additional spell costs that pay fixed life or move a permanent or
+# graveyard card are enforced at listing and paid as the spell is cast
+# (CR 118.3, 118.8, 601.2b, 601.2h).
+# Four real cards exercise fixed life payment, battlefield bounce, battlefield
+# exile, and graveyard exile:
+# - Blood Ruin (a9e33138-e1c0-4b69-b868-1ce8493c073d): {3}{B}{R} Sorcery; pay
+#   3 life as an additional cost; destroy target creature and target land.
+# - Tide Glider (0ee28549-5909-4372-8376-34010b7b6654): {1}{U} Enchantment
+#   Creature; return a permanent you control to its owner's hand as an
+#   additional cost; Flying.
+# - Void Toll (784108b9-dc85-4344-8c71-d527c4f850c0): {1}{B}{B} Sorcery; exile
+#   a creature you control as an additional cost; exile target creature or
+#   planeswalker.
+# - Grave Drain (51f1ceb9-2305-4a4e-b422-7dd7f8deef98): {B} Sorcery; exile a
+#   creature card from your graveyard as an additional cost; target creature
+#   gets -3/-3 until end of turn.
+scenario a-real-spell-pays-required-life-and-move-additional-costs
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost additional life move oracle
+def "Blood Ruin" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Tide Glider" oracle 0ee28549-5909-4372-8376-34010b7b6654
+def "Void Toll" oracle 784108b9-dc85-4344-8c71-d527c4f850c0
+def "Grave Drain" oracle 51f1ceb9-2305-4a4e-b422-7dd7f8deef98
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Blood Ruin" as @ruin
+card p1 hand "Tide Glider" as @glider
+card p1 hand "Void Toll" as @toll
+card p1 hand "Grave Drain" as @drain
+card p1 battlefield "Moss Bear" as @ally
+card p1 battlefield "White Meadow" as @my_land
+card p2 battlefield "Moss Bear" as @foe1
+card p2 battlefield "Moss Bear" as @foe2
+card p2 battlefield "Moss Bear" as @foe3
+card p2 battlefield "White Meadow" as @foe_land
+mana p1 {5}{U}{B}{B}{B}{B}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# With no creature card in p1's graveyard, Grave Drain cannot be cast (CR 118.3).
+[expect]
+not-castable @drain
+castable @ruin
+castable @glider
+castable @toll
+
+# Blood Ruin pays 3 life as it is cast and destroys @foe1 and @foe_land.
+[actions]
+p1 cast @ruin target @foe1 target @foe_land
+
+[expect]
+life p1 17
+zone @ruin stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @foe1 graveyard
+zone @foe_land graveyard
+
+# Tide Glider returns @my_land to p1's hand as an additional cost and enters.
+[actions]
+p1 cast @glider
+p1 choose @my_land
+p1 pass
+p2 pass
+
+[expect]
+zone @my_land hand
+zone @glider battlefield
+
+# Void Toll exiles @ally as an additional cost and exiles @foe2 on resolution.
+[actions]
+p1 cast @toll target @foe2
+p1 choose @ally
+p1 pass
+p2 pass
+
+[expect]
+zone @ally exile
+zone @foe2 exile
+
+# Once a creature card enters p1's graveyard, Grave Drain becomes castable,
+# exiles @glider as its additional cost, and kills @foe3 with -3/-3.
+[actions]
+p1 op DESTROY @glider
+
+[expect]
+zone @glider graveyard
+castable @drain
+
+[actions]
+p1 cast @drain target @foe3
+p1 choose @glider
+p1 pass
+p2 pass
+
+[expect]
+zone @glider exile
+zone @foe3 graveyard
+pool p1 0
