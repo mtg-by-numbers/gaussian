@@ -26,7 +26,7 @@ const KICKED: u8 = 0x10;
 #[rustfmt::skip]
 const ACTS: &[(&str, u8)] = &[
     ("PASS", act::PASS), ("KEEP", act::KEEP), ("MULLIGAN", act::MULLIGAN),
-    ("PLAY_LAND", act::PLAY_LAND), ("CAST", act::CAST), ("ACTIVATE", act::ACTIVATE),
+    ("PLAY_LAND", act::PLAY_LAND), ("SPECIAL", act::SPECIAL), ("CAST", act::CAST), ("ACTIVATE", act::ACTIVATE),
     ("ORDER", act::ORDER), ("ATTACK", act::ATTACK), ("NO_ATTACK", act::NO_ATTACK),
     ("BLOCK", act::BLOCK), ("TARGET", act::TARGET),
     ("MODE", act::MODE), ("NUMBER", act::NUMBER), ("YES", act::YES), ("NO", act::NO),
