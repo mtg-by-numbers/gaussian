@@ -384,7 +384,7 @@ fn finish(
             } else if sh.flags & shield_flag::BODY != 0 {
                 let Some(def) = prog
                     .has_repl_routines()
-                    .then(|| prog.repl_routine(sh.rider))
+                    .then(|| prog.repl_routine_at(sh.rider, sh.source_filter))
                     .flatten()
                 else {
                     continue;

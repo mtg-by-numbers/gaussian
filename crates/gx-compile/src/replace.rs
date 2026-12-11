@@ -238,76 +238,22 @@ fn created_row(x: &CreatedShield, arg: u16) -> ReplDef {
     }
 }
 
-/// Adds the definitions of the shields the body `b` creates, in instruction
-/// order (CR 614.1, 615.1, 602.2, 603.3): served by the creating spell's,
-/// activated ability's or triggered ability's routine id
-/// (`Program::repl_routine`, D-M1S-3).
-pub fn created_body(
-    b: &gx_ir::effect::Body,
-    st: &Subtypes,
-    out: &mut Vec<ReplDef>,
-) -> Result<(), Refusal> {
-    created_effects(&b.effects, st, out)
-}
-
-/// The definitions of the shields an activated or triggered ability body `b`
-/// creates (CR 614.1, 615.1, 602.2, 603.3). A mana ability never uses the
-/// stack (CR 605.3b, 605.4a), so one that creates a shield refuses.
-pub(crate) fn created_ability(
-    b: &gx_ir::effect::Body,
-    st: &Subtypes,
+/// Finishes an activated or triggered ability's created shield definitions
+/// (CR 614.1, 615.1, 602.2, 603.3). A mana ability never uses the stack
+/// (CR 605.3b, 605.4a), so one that creates a shield refuses.
+pub(crate) fn finish_ability(
+    mut created: Vec<ReplDef>,
     mana: bool,
 ) -> Result<Vec<ReplDef>, Refusal> {
-    let mut out = Vec::new();
-    created_body(b, st, &mut out)?;
-    if mana && !out.is_empty() {
+    if mana && !created.is_empty() {
         return Err("engine:created shield in a mana ability".into());
     }
     // Wrong compile (scenario mutant `AbilityCreatedShieldDropped`): drops
     // ability-row definitions so the program serves none for ability shields.
     if crate::toggle::on("ability-created-shield-dropped") {
-        out.clear();
+        created.clear();
     }
-    Ok(out)
-}
-
-/// [`created_body`] over one instruction list, following the effects that
-/// hold another list (CR 608.2c, 608.2d, 608.2f, 603.12).
-fn created_effects(
-    effects: &[gx_ir::effect::Effect],
-    st: &Subtypes,
-    out: &mut Vec<ReplDef>,
-) -> Result<(), Refusal> {
-    use gx_ir::effect::Effect;
-    for e in effects {
-        match e {
-            Effect::CreateShield(x) => out.push(created(x, st)?),
-            Effect::DieExileThisTurn(_) | Effect::PreventToObject(_) => {
-                crate::routine::m1p::created::def(e, out)?;
-            }
-            Effect::If {
-                then, otherwise, ..
-            } => {
-                created_effects(then, st, out)?;
-                created_effects(otherwise, st, out)?;
-            }
-            Effect::May(list) => created_effects(list, st, out)?,
-            Effect::ChooseOne(arms) => {
-                for arm in arms.iter() {
-                    created_effects(arm, st, out)?;
-                }
-            }
-            Effect::ChooseAmong(lists) => {
-                for arm in lists {
-                    created_effects(arm, st, out)?;
-                }
-            }
-            Effect::Reflexive { body, .. } => created_effects(&body.effects, st, out)?,
-            Effect::ForEachPlayer(x) => created_effects(&x.body, st, out)?,
-            _ => {}
-        }
-    }
-    Ok(())
+    Ok(created)
 }
 
 /// The subtype id of "creatures that are not `<subtype>`" (CR 205.3,

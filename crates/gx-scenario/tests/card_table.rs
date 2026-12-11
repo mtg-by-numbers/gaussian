@@ -266,13 +266,19 @@ fn replacement_routine_serves_activated_and_triggered_abilities() {
         assert_eq!(def.source, filter::ANY);
     }
     assert!(prog.repl_routine(1).is_none(), "spell id has none");
-    let dup = format!(
-        "{head}def \"Dup\" creature 1/1 activated {{0}} \"RET\" \
-         replacement-routine damage prevent all affected=any combat \
-         replacement-routine damage prevent all affected=any combat\n[setup]\n"
+    let pair = format!(
+        "{head}def \"Pair\" creature 1/1 activated {{0}} \"SHIELD #0, #65535, #0; SHIELD #0, #65535, #1; RET\" \
+         replacement-routine damage prevent all affected=source combat \
+         replacement-routine damage prevent all affected=any combat from-recorded\n[setup]\n"
     );
-    assert!(
-        dsl::parse(&dup).is_err(),
-        "duplicate on one routine refuses"
-    );
+    let sc = dsl::parse(&pair).expect("two created defs on one routine parse");
+    let defs: Vec<_> = sc.defs.iter().map(|s| &s.item).collect();
+    let mut prog = ScenarioProgram::new(&defs, Mutation::None).expect("program builds");
+    prog.bind(1, 0).expect("binds");
+    let r = prog.ability(1, 0, 0).expect("activated").effect.routine;
+    let d0 = prog.repl_routine_at(r, 0).expect("def 0");
+    let d1 = prog.repl_routine_at(r, 1).expect("def 1");
+    assert_eq!((d0.affected, d0.source), (filter::SELF, filter::ANY));
+    assert_eq!((d1.affected, d1.source), (filter::ANY, filter::SELF));
+    assert!(prog.repl_routine_at(r, 2).is_none());
 }

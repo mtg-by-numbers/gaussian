@@ -22,8 +22,8 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, filter, kind};
 use gx_ir::effect::Effect;
-use gx_ir::filter::ObjSet;
-use gx_ir::shield::PreventToObject;
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::shield::{CreatedShield, PreventToObject};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -32,6 +32,7 @@ pub const KINDS: &[&str] = &[
     "Operation::ModifyEvent",
     "ReplacementEvent::ZoneChange",
     "ReplacementEvent::Damage",
+    "ReplacementEvent::Either",
     "EventChange::SetDestination",
     "EventChange::PreventDamage",
 ];
@@ -98,11 +99,15 @@ fn die_exile(z: &Value, a: &Value) -> Answer<Effect> {
     Some(same_object(field(z, "objects"))?.map(Effect::DieExileThisTurn))
 }
 
+fn damage_plain(d: &Value) -> bool {
+    field(d, "grouping").str() == Some("SourceRecipient")
+        && field(d, "subject").str() == Some("Recipient")
+}
+
 /// "Prevent all [combat] damage that would be dealt to it this turn"
 /// (CR 615.1a).
 fn prevent(d: &Value, a: &Value) -> Answer<Effect> {
-    if field(d, "grouping").str() != Some("SourceRecipient")
-        || field(d, "subject").str() != Some("Recipient")
+    if !damage_plain(d)
         || field(d, "source_kind").str() != Some("Any")
         || kind(field(d, "sources")) != Some("Any")
         || !crate::lower::replace::prevents_all(change(a)?)
@@ -117,4 +122,56 @@ fn prevent(d: &Value, a: &Value) -> Answer<Effect> {
     };
     let set = same_object(field(field(d, "recipients"), "Objects"))?;
     Some(set.map(|set| Effect::PreventToObject(Box::new(PreventToObject { set, combat_only }))))
+}
+
+/// "Prevent all [combat] damage that would be dealt to and dealt by target
+/// creature this turn" (CR 615.1, 615.3, 510.2, 611.2c, 400.7): an `Either` of
+/// two `Damage` arms over the same `SameObject(Target)` lowers to
+/// [`Effect::PreventToObject`] (to it) and [`Effect::CreateShield`] (by it).
+pub(crate) fn either(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    if field(a, "duration").str() != Some("EndOfTurn")
+        || field(a, "limit").str() != Some("UntilExpired")
+        || !crate::lower::replace::prevents_all(change(a)?)
+    {
+        return None;
+    }
+    let [x, y] = field(a, "event").get("Either")?.arr()? else {
+        return None;
+    };
+    let (x, y) = (x.get("Damage")?, y.get("Damage")?);
+    let (to, by) = match (field(x, "recipients").str(), field(y, "recipients").str()) {
+        (None, Some("Any")) => (x, y),
+        (Some("Any"), None) => (y, x),
+        _ => return None,
+    };
+    let combat_only = match field(to, "kind").str() {
+        Some("Combat") => true,
+        Some("Any") => false,
+        _ => return None,
+    };
+    if !damage_plain(to)
+        || !damage_plain(by)
+        || field(to, "kind") != field(by, "kind")
+        || field(to, "source_kind").str() != Some("Any")
+        || kind(field(to, "sources")) != Some("Any")
+        || !matches!(field(by, "source_kind").str(), Some("Permanent" | "Any"))
+    {
+        return None;
+    }
+    let obj_of = |f: &Value| (kind(f) == Some("SameObject")).then(|| filter::obj_ref(args(f)).ok()).flatten();
+    let obj = obj_of(field(field(to, "recipients"), "Objects"))?;
+    if !matches!(obj, ObjRef::Target(_)) || obj_of(field(by, "sources")) != Some(obj) {
+        return None;
+    }
+    Some(Ok(vec![
+        Effect::PreventToObject(Box::new(PreventToObject {
+            set: ObjSet::One(obj),
+            combat_only,
+        })),
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: Filter::SameObject(obj),
+            combat_only,
+            gain_prevented: false,
+        })),
+    ]))
 }

@@ -280,6 +280,10 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
                 .collect();
             Ok(batch(arms))
         }
+        Some("CreateReplacement") => match super::super::lanes::m1p_created::either(a) {
+            Some(r) => r,
+            None => effect(op).map(|e| vec![e]),
+        },
         _ => effect(op).map(|e| vec![e]),
     }
 }

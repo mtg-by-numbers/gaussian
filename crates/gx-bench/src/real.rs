@@ -521,6 +521,9 @@ impl Program for RealBook {
     fn repl_routine(&self, routine: u16) -> Option<gx_view::repl_index::ReplDef> {
         self.replace.created(routine)
     }
+    fn repl_routine_at(&self, routine: u16, index: u16) -> Option<gx_view::repl_index::ReplDef> {
+        self.replace.created_at(routine, index)
+    }
     fn combat_checks(&self, card: u16, f: u8) -> &[gx_prog::combat::Check] {
         self.row(self.dfc.row_of(card, f))
             .map_or(&[], |r| &r.combat)
@@ -721,9 +724,7 @@ pub fn load() -> Result<Real, Missing> {
             "fewer than four colours have a basic land".into(),
         ));
     }
-    let mut decks: [Vec<u16>; 4] = Default::default();
-    let mut colours = [0u8; 4];
-    let mut spells = [0usize; 4];
+    let (mut decks, mut colours, mut spells) = (<[Vec<u16>; 4]>::default(), [0u8; 4], [0usize; 4]);
     for (k, &c) in pick.iter().take(4).enumerate() {
         let mut d: Vec<u16> = by_colour[usize::from(c)].clone();
         d.extend(colourless.iter().copied());

@@ -144,6 +144,24 @@ pub struct Compiled {
     /// constant of each ([`gx_prog::spell::tally::Clamp`]; the loop
     /// fingerprint's cap, CR 104.4b, 733.4).
     pub tally: gx_prog::spell::tally::Clamp,
+    /// Definitions of the body shields this routine's `SHIELD` ops stage
+    /// (D-M1S-3; CR 614.1, 615.1), indexed by each op's third operand.
+    pub created: Vec<crate::replace::ReplDef>,
+}
+
+impl Compiled {
+    /// Appends one created body-shield definition and returns the `0..=0x7F`
+    /// form index the `SHIELD` op writes into `source_filter` (07-shield.toml).
+    pub(crate) fn push_shield(&mut self, def: crate::replace::ReplDef) -> Result<u8, Refusal> {
+        let Ok(i) = u8::try_from(self.created.len()) else {
+            return Err("engine:created replacements in one spell".into());
+        };
+        if i >= 0x80 {
+            return Err("engine:created replacements in one spell".into());
+        }
+        self.created.push(def);
+        Ok(i)
+    }
 }
 
 /// Routine text under construction: lines (one op each, so a line's index

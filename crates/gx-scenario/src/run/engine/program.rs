@@ -176,10 +176,10 @@ pub struct ScenarioProgram {
     mutation: Mutation,
     /// `protection-from` filters by row (`Program::protection_filters`).
     protection_filters: BTreeMap<usize, Vec<gx_prog::filter::Filter>>,
-    repl_defs: bool,                       // `program::repl`
-    routine_repls: BTreeMap<u16, ReplDef>, // `program::repl`
-    sagas: bool,                           // `program::saga`
-    tally: gx_prog::spell::tally::Clamp,   // `Program::tally_clamp`
+    repl_defs: bool,                            // `program::repl`
+    routine_repls: BTreeMap<u16, Vec<ReplDef>>, // `program::repl`
+    sagas: bool,                                // `program::saga`
+    tally: gx_prog::spell::tally::Clamp,        // `Program::tally_clamp`
 }
 
 impl ScenarioProgram {
@@ -256,7 +256,7 @@ impl ScenarioProgram {
                 if let Some(routine) = routine {
                     let mut def = r.def;
                     repl::source(r.excludes.as_deref(), &mut def, &mut ids).map_err(|e| (i, e))?;
-                    p.routine_repls.insert(routine, def);
+                    p.routine_repls.entry(routine).or_default().push(def);
                 }
             }
         }
@@ -673,6 +673,9 @@ impl Program for ScenarioProgram {
     }
     fn repl_routine(&self, routine: u16) -> Option<ReplDef> {
         repl::routine(self, routine)
+    }
+    fn repl_routine_at(&self, routine: u16, index: u16) -> Option<ReplDef> {
+        repl::routine_at(self, routine, index)
     }
     fn has_sagas(&self) -> bool {
         self.sagas

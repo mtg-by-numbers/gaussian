@@ -14,12 +14,16 @@ group! {
     /// creature would deal") prevents the damage of every source (CR 615.1,
     /// 611.2c).
     CreatedShieldAnySource,
+    /// A body shield row with definition index > 0 is dropped, so a second
+    /// shield created by the same routine never takes effect (CR 615.1, 615.3).
+    BodyShieldIndexIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CreatedRowOutlivesTurn, "created-row-outlives-turn"),
     (M::CreatedShieldAnySource, "created-shield-any-source"),
+    (M::BodyShieldIndexIgnored, "body-shield-index-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -39,6 +43,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.1"],
         &["a-shield-prevents-the-damage-of-its-target"],
     ),
+    (
+        M::BodyShieldIndexIgnored,
+        &["615.1"],
+        &["a-real-activated-ability-prevents-combat-damage-to-and-by-target-creature"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -48,6 +57,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::leave::shields::shield_ends",
     ),
     (M::CreatedShieldAnySource, "gx-core::replace::source_ok"),
+    (M::BodyShieldIndexIgnored, "gx-core::exec::effect::shield_step"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

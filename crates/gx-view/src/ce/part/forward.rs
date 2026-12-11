@@ -394,6 +394,9 @@ macro_rules! forward_program {
         fn repl_routine(&$s, routine: u16) -> Option<$crate::repl_index::ReplDef> {
             $inner.repl_routine(routine)
         }
+        fn repl_routine_at(&$s, routine: u16, index: u16) -> Option<$crate::repl_index::ReplDef> {
+            $inner.repl_routine_at(routine, index)
+        }
         fn has_sagas(&$s) -> bool {
             $inner.has_sagas()
         }

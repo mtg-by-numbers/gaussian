@@ -6,7 +6,7 @@ fields = [
   { name = "recipient", bytes = 4, type = "ObjRef or seat", kind = "identity", note = "the object or player the shield protects; a stale ObjRef makes the shield inert (CR 400.7); 0 = no fixed recipient (the def's filter decides)" },
   { name = "source", bytes = 4, type = "ObjRef", kind = "identity", note = "the object that created the effect (CR 615.6 source choice reads it)" },
   { name = "remaining", bytes = 2, type = "u16", kind = "counters", note = "damage left to prevent; 0xFFFF = all; or one bound value for a body row" },
-  { name = "source_filter", short = "src filt", bytes = 2, type = "u16", kind = "effects" },
+  { name = "source_filter", short = "src filt", bytes = 2, type = "u16", kind = "effects", note = "source filter for a plain shield; definition index of the creating routine for a body row" },
   { name = "rider", bytes = 2, type = "u16", kind = "effects", note = "routine run on use (CR 615.5), 0 = none; or a body row's creating routine id" },
   { name = "controller", short = "ctl", bits = 4, type = "u4", kind = "identity" },
   { name = "expires", short = "exp", bits = 4, type = "u4", kind = "status", note = "duration code: 0 = end of turn (CR 514.2), 1 = until the controller's next turn (CR 611.2b), 2 = static, no clock ends it, 3 = end of combat (CR 511.3); codes 4 to 15 read as static" },

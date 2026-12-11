@@ -123,7 +123,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         up_to: upto::mask(&body.targets),
         mode_history,
         zone: 0,
-        created: crate::replace::created_ability(body, st, for_mana)?,
+        created: crate::replace::finish_ability(c.created, for_mana)?,
     })
 }
 
