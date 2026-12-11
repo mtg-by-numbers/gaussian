@@ -573,7 +573,8 @@ pub(super) fn move_this_way(
     // room for the reads of the set (a count of a filtered graveyard, then
     // its tokens, fits the budget of 8).
     let mark = t.next;
-    each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
+    super::mill_this_way::collect_into(s, reg, c, t)?;
+    c.regs = c.regs.max(t.next);
     t.next = mark;
     capture(reg, !matches!(s, ObjSet::One(_)), t)?;
     t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));

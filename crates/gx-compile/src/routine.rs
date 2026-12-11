@@ -319,8 +319,11 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if t.batched && !t.after_batch.is_empty() && dest::reads_or_moves_library(e) {
         return Err("engine:library read after a batched shuffle".into());
     }
-    // CR 608.2f: a set of named objects is the union batch of those objects.
-    if let Some(b) = members::as_batch(e) {
+    // CR 608.2f: a set of named objects is the union batch of those objects
+    // (a read `Move` collects them into its set register directly).
+    if !(matches!(e, Effect::Move(..)) && t.this_way.read() && !t.this_way.returns())
+        && let Some(b) = members::as_batch(e)
+    {
         return flow::line(&b, c, t);
     }
     let alone = t.batched;

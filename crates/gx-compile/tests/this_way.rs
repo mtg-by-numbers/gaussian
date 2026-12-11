@@ -13,8 +13,10 @@ use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::keyword::Keyword;
+use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value;
+use gx_prog::filter::prop;
 
 fn creatures(filter: Filter) -> ObjSet {
     ObjSet::Zone {
@@ -369,4 +371,169 @@ fn a_filtered_count_of_an_exiled_graveyard_reads_the_set() {
     assert!(mv < at, "{}", text(&got));
     let want = assemble_text("MOVE_SET s0, #5, #3").expect("assembles");
     assert_eq!(format!("{:?}", got.ops[mv]), format!("{:?}", want[0]));
+}
+
+fn op_code(text: &str) -> u16 {
+    assemble_text(text).expect("assembles")[0].code()
+}
+
+fn in_exile(k: u8) -> ObjSet {
+    ObjSet::MovedWhere(k, Box::new(Filter::Zone(Zone::Exile)))
+}
+
+fn put_bf(from: ObjSet, tapped: bool, controller: PlayerRef) -> Effect {
+    Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(from),
+        to: Dest::Battlefield,
+        tapped,
+        controller,
+    }))
+}
+
+/// CR 400.7, 406.1, 608.2c: exiling a target creature then returning cards
+/// remaining in exile (`MovedWhere(0, Zone(Exile))`) to the battlefield emits
+/// `MOVE_SET`, `FOR_EACH_IN`, live-zone `TEST`, and `PUT_ONTO_BATTLEFIELD`.
+#[test]
+fn exile_then_put_moved_where_in_exile_to_battlefield_compiles() {
+    let got = targeted(vec![
+        move_target(Destination::Exile),
+        put_bf(in_exile(0), false, PlayerRef::You),
+    ])
+    .expect("exile + Put(MovedWhere(Zone::Exile)) compiles");
+    let k = codes(&got);
+    let mv = k.iter().position(|&c| c == 0x56).expect("MOVE_SET");
+    let each = k
+        .iter()
+        .position(|&c| c == op_code("FOR_EACH_IN r1, s0, #0"))
+        .expect("FOR_EACH_IN");
+    let test = k
+        .iter()
+        .position(|&c| c == op_code("TEST r2, #0, r1"))
+        .expect("TEST");
+    let put = k
+        .iter()
+        .position(|&c| c == op_code("PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0"))
+        .expect("PUT_ONTO_BATTLEFIELD");
+    assert!(mv < each && each < test && test < put);
+    assert!(got.library && got.regs >> 4 == 1 && (got.regs & 0x0f) >= 3);
+}
+
+/// CR 400.7, 110.2a, 614.1d: returning an exiled target tapped under its
+/// owner's control reads `OWNER` from the target copy and sets the tapped flag.
+#[test]
+fn exile_then_put_moved_where_tapped_under_owner_compiles() {
+    let got = targeted(vec![
+        move_target(Destination::Exile),
+        put_bf(in_exile(0), true, PlayerRef::OwnerOf(ObjRef::Target(0))),
+    ])
+    .expect("exile + tapped Put under OwnerOf compiles");
+    let k = codes(&got);
+    assert!(k.contains(&op_code(&format!("GET r2, r1, #{}", prop::OWNER))));
+    let put_code = op_code("PUT_ONTO_BATTLEFIELD r3, r2, #1");
+    let put_op = got.ops.iter().find(|o| o.code() == put_code).expect("PUT");
+    assert_eq!(put_op.c, 1, "tapped flag set");
+}
+
+/// CR 400.7, 608.2c: bare `ObjSet::Moved(0)` as `Library::Put` or `Move` source
+/// iterates `s0` without a redundant `TEST`.
+#[test]
+fn exile_then_bare_moved_to_battlefield_and_hand_compile() {
+    for (follow, want_op) in [
+        (
+            put_bf(ObjSet::Moved(0), false, PlayerRef::You),
+            "PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0",
+        ),
+        (
+            Effect::Move(ObjSet::Moved(0), Destination::Hand),
+            "MOVE r1, #1, #0",
+        ),
+    ] {
+        let got = targeted(vec![move_target(Destination::Exile), follow]).expect("compiles");
+        let k = codes(&got);
+        assert!(k.contains(&op_code("FOR_EACH_IN r1, s0, #0")));
+        assert!(!k.contains(&op_code("TEST r2, #0, r1")));
+        assert!(k.contains(&op_code(want_op)));
+    }
+}
+
+/// CR 400.7, 608.2c: `Effect::Move(ObjSet::MovedWhere(0, Zone(Exile)), d)`
+/// compiles for non-mill movers (hand, graveyard, library).
+#[test]
+fn exile_then_move_moved_where_to_zones_compiles() {
+    for (dest, expected) in [
+        (Destination::Hand, "MOVE r1, #1, #0"),
+        (Destination::Graveyard, "MOVE r1, #3, #0"),
+        (Destination::LibraryBottom, "MOVE r1, #256, #0"),
+    ] {
+        let got = targeted(vec![
+            move_target(Destination::Exile),
+            Effect::Move(in_exile(0), dest),
+        ])
+        .expect("exile + Move(MovedWhere) compiles");
+        let k = codes(&got);
+        assert!(k.contains(&op_code("TEST r2, #0, r1")));
+        assert!(k.contains(&op_code(expected)));
+    }
+}
+
+/// CR 608.2f, 400.7: exiling a union of two targets then returning cards
+/// remaining in exile collects both targets into `s0` before `MOVE_SET`.
+#[test]
+fn exile_target_union_then_put_moved_where_compiles() {
+    let target = Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Creature),
+        players: Players::All,
+    };
+    let union = ObjSet::Union(vec![
+        ObjSet::One(ObjRef::Target(0)),
+        ObjSet::One(ObjRef::Target(1)),
+    ]);
+    let got = routine::compile(
+        &Body {
+            targets: vec![target.clone(), target],
+            effects: vec![
+                Effect::Move(union, Destination::Exile),
+                put_bf(in_exile(0), false, PlayerRef::You),
+            ],
+            ..Default::default()
+        },
+        &Subtypes::default(),
+    )
+    .expect("exile union + Put(MovedWhere) compiles");
+    let add = op_code("SET_ADD s0, r0, #0");
+    assert_eq!(got.ops.iter().filter(|o| o.code() == add).count(), 2);
+}
+
+/// CR 608.2c: chained this-way moves (exile -> hand -> draw count) record the
+/// second move into a fresh set register `s1`, and unrecorded sources refuse.
+#[test]
+fn chained_exile_move_and_unrecorded_moved_refusals() {
+    let got = compile(vec![
+        Effect::Move(
+            creatures(Filter::Type(CardType::Creature)),
+            Destination::Exile,
+        ),
+        Effect::Move(in_exile(0), Destination::Hand),
+        Effect::Draw(PlayerSet::One(PlayerRef::You), moved(1)),
+    ])
+    .expect("chained move_this_way compiles");
+    assert_eq!(got.regs >> 4, 2, "two set registers (s0 and s1)");
+    let count_op = got
+        .ops
+        .iter()
+        .find(|o| o.code() == 0x2E)
+        .expect("COUNT_SET");
+    assert_eq!(count_op.b, 1, "counts s1");
+    for eff in [
+        Effect::Move(ObjSet::Moved(0), Destination::Hand),
+        Effect::Move(in_exile(0), Destination::Hand),
+        put_bf(ObjSet::Moved(0), false, PlayerRef::You),
+        put_bf(in_exile(0), false, PlayerRef::You),
+    ] {
+        assert_eq!(
+            compile(vec![eff]).expect_err("refuses"),
+            "compile:this way set"
+        );
+    }
 }
