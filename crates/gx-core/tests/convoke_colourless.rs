@@ -8,11 +8,12 @@ gx_alloc::install!();
 use gx_compile::layout::types::{CREATURE, SORCERY};
 use gx_core::control::cast::{self, convoke};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{self, Sink, class, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{GENERIC, Pips, Spell, Timing};
+use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -303,14 +304,11 @@ fn convoke_spell_with_colourless_pip_uses_creatures_for_colour_and_generic_only(
             !codes1.contains(&code(class::CHOOSE, convoke::encode(m1, 5))),
             "convoke must not offer {{C}} pip: {codes1:#x?}"
         );
-        w.apply_code(win1, code(class::CHOOSE, convoke::encode(m1, 4)));
-
-        let win2 = w.step_dec();
-        assert_eq!(win2.kind, DecisionKind::Choose);
-        w.apply_code(
-            win2,
-            code(class::CHOOSE, convoke::encode(m2, GENERIC as u8)),
-        );
+        w.apply_code(win1, code(class::CHOOSE, convoke::OPEN));
+        let l1 = w.step_dec();
+        w.apply_code(l1, code(class::CHOOSE, OBJECT_BASE + u32::from(m1)));
+        let l2 = w.step_dec();
+        w.apply_code(l2, code(class::CHOOSE, OBJECT_BASE + u32::from(m2)));
 
         // Remaining cost is {C}, paid from pool; spell is now on the stack.
         let after = w.step_dec();

@@ -6,15 +6,13 @@ use super::{Counts, Full, Game, Layout, ScenarioTape, not_impl, refused};
 use crate::dsl::{Action, Seat, Verb};
 use crate::run::{CoreEngine, Refusal};
 use core::mem::offset_of;
-use gx_core::control::cast::{ABANDON, convoke, delve};
+use gx_core::control::cast::{ABANDON, convoke};
 use gx_core::control::choose::kind as ck;
 use gx_core::control::{self as ctl, DecisionKind, FrameKind, Topic, activate};
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{arg_of, class, class_of, code};
-use gx_prog::spell::GENERIC;
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::store::d04_control_stack::FrameChoose;
-use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone;
 
 /// Pending payment decision in the engine.
@@ -215,25 +213,23 @@ impl<G: Layout> Game<G> {
         let slot = self.slot_of(src)? as u16;
         let sac_slot = sac.map(|h| self.slot_of(h)).transpose()?;
         let legal = self.legal_codes(&dec)?;
-        let mut want = legal
+        let want = legal
             .iter()
             .copied()
             .find(|&c| class_of(c) == class::MANA && activate::split(arg_of(c)).0 == slot);
-        if want.is_none() && sac_slot.is_none() {
-            let at = usize::from(dec.frame) + offset_of!(CastFrame, plan);
-            let pl = self.g.regions().frames.get(at..at + 8).unwrap_or(&[]);
-            let ok = |c: u32| {
-                class_of(c) == class::CHOOSE && !delve::is_code(c) && convoke::decode(c).0 == slot
-            };
-            let pick = |f: fn(usize, &[u8], &[u32; 6]) -> bool| {
-                legal
-                    .iter()
-                    .copied()
-                    .find(|&c| ok(c) && f(usize::from(convoke::decode(c).1), pl, planned))
-            };
-            want = pick(|p, pl, pd| p < 5 && pl.get(p).is_some_and(|&v| u32::from(v) > pd[p]))
-                .or_else(|| pick(|p, _, _| p == GENERIC))
-                .or_else(|| legal.into_iter().find(|&c| ok(c)));
+        let (open, done) = (code(class::CHOOSE, convoke::OPEN), code(class::DONE, 0));
+        if want.is_none() && sac_slot.is_none() && legal.contains(&open) {
+            let _ = planned;
+            self.send(seat, open, Kind::Pay)?;
+            let pick = code(class::CHOOSE, OBJECT_BASE + u32::from(slot));
+            if !self.listed(pick)? {
+                return Err(refused("source cannot be activated in payment"));
+            }
+            self.send(seat, pick, Kind::Pay)?;
+            if self.pending()?.is_some_and(|d| d.topic != Topic::Mana) && self.listed(done)? {
+                self.send(seat, done, Kind::Pay)?;
+            }
+            return Ok(());
         }
         let want = want.ok_or_else(|| refused("source cannot be activated in payment"))?;
         self.send(seat, want, Kind::Pay)?;

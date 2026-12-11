@@ -780,12 +780,15 @@ frame whose spell face carries a `flag::TAP_PAY` casting record
 untapped, phased-in permanent its controller controls meets the record's
 `per_types` and can pay a nonzero pip of the locked plan (matching colour for
 W–G, or any matching permanent for generic; summoning sickness does not stop
-tapping). The window lists these as `CHOOSE` codes (`pip | (slot << 3)`,
-ascending by slot then pip) between `MANA` abilities and `DONE`/`ABANDON`.
-Answering one taps the permanent through `act` (so tap replacements and
-triggers see it) and lowers that plan pip by one inside the cast's undo mark,
-so an abandoned payment rolls the taps back. Cast listing affordability and
-`pay::stuck` count tap-pay permanents alongside mana potential without
+tapping). The window lists one action, `CHOOSE | convoke::OPEN` (before
+`delve::OPEN` and `DONE`/`ABANDON`), which poses one `OBJECT` `Choose` frame of
+the eligible permanents capped at the payable pips in `PLAN` (offering only
+candidates that keep the pick set assignable, plus `DONE`). Picks change nothing
+until the list closes; on delivery, picks match coloured pips first (maximum
+matching) with remaining picks paying generic, tap in one `act` batch (tap
+replacements and triggers see it; suspended batches hold their delta on the
+`Cast` frame), and lower `PLAN` inside the cast's undo mark. Cast listing
+affordability and `pay::stuck` count tap-pay permanents alongside mana potential
 double-counting ready free mana sources, and generic-only tap-pay permanents
 (colourless creatures for convoke, artifacts for improvise) reduce generic
 demand without ever paying `{C}`.

@@ -125,8 +125,7 @@ pub enum Verb {
     PassTo,
     /// Run one op directly, as from a resolving effect this seat controls.
     Op,
-    /// Tap an untapped permanent in the mana window for convoke or improvise
-    /// (CR 702.51a, 702.126a).
+    /// Open convoke/improvise's pick list in the mana window (CR 702.51a, 702.126a).
     Convoke,
     /// Open delve's pick list in the mana window: the caster's graveyard
     /// cards, picked with `choose @h` and closed with `choose done`

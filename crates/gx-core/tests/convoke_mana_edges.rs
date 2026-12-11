@@ -27,13 +27,14 @@ use gx_core::control::cast::{self, autopay, convoke};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, apply, step,
 };
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{self, Sink, class, class_of, code};
 use gx_core::mana as core_mana;
 use gx_prog::casting::{Casting, flag};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, Timing, leg, mana_bit};
+use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing, leg, mana_bit};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -526,7 +527,7 @@ fn item2_cant_tap_blocks_convoke_listing_and_affordability() {
 
     let mut w2 = World::new(true);
     let chant = w2.add_card(0, zone::hand(0), CHANT_2W);
-    let wisp = w2.add_card(0, bf, WISP);
+    let _wisp = w2.add_card(0, bf, WISP);
     let _lock2 = w2.add_card(0, bf, LOCK_TAP);
     let _w_src = w2.add_card(0, bf, WHITE_SHARD);
     w2.add_mana(0, 5, 2);
@@ -539,7 +540,7 @@ fn item2_cant_tap_blocks_convoke_listing_and_affordability() {
         "CANT tap replacement must omit convoke codes: {codes:#x?}"
     );
     assert_eq!(
-        w2.pay_answer_raw(win, code(class::CHOOSE, convoke::encode(wisp, 0))),
+        w2.pay_answer_raw(win, code(class::CHOOSE, convoke::OPEN)),
         Err(StepError::OutOfRange),
         "convoke::answer must refuse a permanent blocked by CANT tap"
     );
@@ -559,13 +560,13 @@ fn item2_mandatory_dropped_tap_still_pays_the_pip() {
     w.apply_code(d, code(class::CAST, cast::operand(spell, 0, 0)));
     let win = w.step_dec();
     let cast_frame = win.frame;
-    let pick = code(class::CHOOSE, convoke::encode(sprout, 4));
-    assert_eq!(w.cast_plan(cast_frame)[4], 1);
-    w.apply_code(win, pick);
+    w.apply_code(win, code(class::CHOOSE, convoke::OPEN));
+    let list = w.step_dec();
+    w.apply_code(list, code(class::CHOOSE, OBJECT_BASE + u32::from(sprout)));
     let after = w.step_dec();
     assert!(!w.tapped(sprout), "the replaced tap does not happen");
     assert_eq!(w.cast_plan(cast_frame)[4], 0, "CR 118.11: pip still paid");
-    assert!(!w.list(after).contains(&pick), "paid pip offered again");
+    assert!(w.list(after).contains(&code(class::DONE, 0)));
 }
 
 /// #1397 item 4: during a convoke spell's mana window, a self-sacrificing mana
@@ -594,15 +595,11 @@ fn item3_sac_mana_allowed_during_convoke_window() {
     w.apply_code(win1, sac_code);
 
     let win2 = w.step_dec();
-    w.apply_code(
-        win2,
-        code(class::CHOOSE, convoke::encode(s1, GENERIC as u8)),
-    );
-    let win3 = w.step_dec();
-    w.apply_code(
-        win3,
-        code(class::CHOOSE, convoke::encode(s2, GENERIC as u8)),
-    );
+    w.apply_code(win2, code(class::CHOOSE, convoke::OPEN));
+    let l1 = w.step_dec();
+    w.apply_code(l1, code(class::CHOOSE, OBJECT_BASE + u32::from(s1)));
+    let l2 = w.step_dec();
+    w.apply_code(l2, code(class::CHOOSE, OBJECT_BASE + u32::from(s2)));
     assert_eq!(w.step_dec().kind, DecisionKind::Priority);
 }
 

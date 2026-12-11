@@ -117,8 +117,9 @@ pub(super) fn decodes<G: EmitStore + ?Sized>(
                 "action {c:#x} ({op:?}) decoded to {a:?}, the code names {want:?}"
             )));
         }
-        if matches!(operand::decode(c), Action::Choose { .. })
+        if let Action::Choose { n } = operand::decode(c)
             && kit_library::is_obj(op)
+            && !(op == Operand::TapPay && gx_core::control::cast::convoke::is_open_arg(n))
             && !matches!(a.subject, Named::Object(_))
         {
             return Err(cx.fail(format!(
@@ -169,6 +170,7 @@ fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref>) {
             Operand::Object { base } => (n.checked_sub(base).map(|s| Ref::Object(s as u16)), None),
             Operand::Library => (Some(Ref::Object(n as u16)), None),
             Operand::Seat if (n as usize) < k => (Some(Ref::Seat(n as u8)), None),
+            Operand::TapPay if gx_core::control::cast::convoke::is_open_arg(n) => (None, None),
             Operand::TapPay => {
                 let (slot, _) = gx_core::control::cast::convoke::decode(n);
                 (Some(Ref::Object(slot)), None)
