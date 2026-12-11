@@ -6,16 +6,19 @@
 
 A tools/gate.sh step (`ratchet`). It counts, per item, what these find:
 
-  complexity  clippy cognitive_complexity, too_many_lines, too_many_arguments
-              (thresholds in clippy.toml), every crate's lib and bin targets
-  panic       clippy indexing_slicing, unwrap_used, expect_used, panic, unreachable,
-              todo, unimplemented: the core crates' lib targets only, never tests
-  allow       an `allow`/`expect` attribute naming one of those lints, in any
-              crate's src/ (it would hide the item from the ratchet)
-  file-length a .rs file under crates/ longer than FILE_CAP lines
-  literal     a full literal of a shared struct (`Body`) with no `..base`
-              (tools/static/struct_literals.py); keyed by item and ordinal
-  machete     a dependency cargo-machete finds unused
+  complexity     clippy cognitive_complexity, too_many_lines, too_many_arguments
+                 (thresholds in clippy.toml), every crate's lib and bin targets
+  fn-length      non-test prod fn body > 80 code lines (tools/static/fn_limits.py)
+  fn-nesting     non-test prod fn control-flow nesting depth > 4 (fn_limits.py)
+  fn-complexity  non-test prod fn cognitive complexity > 25 (fn_limits.py)
+  panic          clippy indexing_slicing, unwrap_used, expect_used, panic, unreachable,
+                 todo, unimplemented: the core crates' lib targets only, never tests
+  allow          an `allow`/`expect` attribute naming one of those lints, in any
+                 crate's src/ (it would hide the item from the ratchet)
+  file-length    warning only: a .rs file under crates/ longer than FILE_CAP (750) lines
+  literal        a full literal of a shared struct (`Body`) with no `..base`
+                 (tools/static/struct_literals.py); keyed by item and ordinal
+  machete        a dependency cargo-machete finds unused
 
 Each violation is keyed `check crate file item` (item: the enclosing `impl`, `mod`
 and `fn` path, never a line number, so edits elsewhere do not churn it). A key
@@ -33,14 +36,16 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import diffbudget  # noqa: E402
+import fn_limits  # noqa: E402
 import struct_literals  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "tools" / "static" / "baseline" / "ratchet.txt"
 CORE = ("gx-state", "gx-prog", "gx-view", "gx-core")
-# Why 800: today's p95 is 532 lines and only two files pass 764; the project
-# already split a 1,372-line file. 800 holds every file but the two outliers.
-FILE_CAP = 800
+# Warning-only file-size threshold (#3876); function-level limits in fn_limits.py
+# replace the old hard file cap.
+FILE_CAP = 750
 COMPLEXITY = ("cognitive_complexity", "too_many_lines", "too_many_arguments")
 PANIC = ("indexing_slicing", "unwrap_used", "expect_used", "panic", "unreachable", "todo", "unimplemented")
 
@@ -231,27 +236,34 @@ def sources(root):
 
 
 def text_checks(root):
-    keys = set()
+    keys, warnings, details = set(), [], {}
     allow = re.compile(r"#!?\[\s*(?:allow|expect)\s*\(([^\]]*)\)")
     for p in sources(root):
         text = p.read_text(encoding="utf-8")
-        name, crate = str(p.relative_to(root)), crate_of(p, root)
+        rel_path = p.relative_to(root)
+        name, crate = str(rel_path), crate_of(p, root)
         lines = text.count("\n") + (not text.endswith("\n") and bool(text))
         if lines > FILE_CAP:
-            keys.add(f"file-length\t{crate}\t{name}\t-")
+            warnings.append(f"file-length\t{crate}\t{name}\t({lines} > {FILE_CAP} lines)")
         stripped, seen = strip(text), {}
         for line, ty in struct_literals.literals(stripped):
             item = item_at(p, line)
             seen[item, ty] = seen.get((item, ty), 0) + 1
             keys.add(f"literal:{ty}\t{crate}\t{name}\t{item}#{seen[item, ty]}")
-        if "src" not in p.relative_to(root).parts:
+        parts = rel_path.parts
+        if ("src" in parts or "bin" in parts) and not diffbudget.is_test_path(name):
+            for check, _, line, val, lim in fn_limits.violations(text):
+                k = f"{check}\t{crate}\t{name}\t{item_at(p, line)}"
+                keys.add(k)
+                details[k] = f"({val} > {lim})"
+        if "src" not in parts:
             continue
         for m in allow.finditer(text):
             for lint in re.findall(r"clippy::(\w+)", m.group(1)):
                 if lint in COMPLEXITY + PANIC:
                     line = text.count("\n", 0, m.start()) + 1
                     keys.add(f"allow:{lint}\t{crate}\t{name}\t{item_at(p, line + 1)}")
-    return keys
+    return keys, warnings, details
 
 
 def machete(args, root):
@@ -276,17 +288,20 @@ def load(path):
     return {l for l in path.read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")}
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=ROOT, help="tree to check (a fixture's root)")
     ap.add_argument("--manifest-path", type=Path, help="check this crate instead of the workspace")
     ap.add_argument("--core", nargs="*", default=list(CORE), help="crates the panic lints cover")
     ap.add_argument("--baseline", type=Path, default=BASELINE)
     ap.add_argument("--target-dir", type=Path, default=ROOT / "target" / "static")
+    ap.add_argument("--text-only", action="store_true", help="run text checks only (skip clippy and machete)")
     ap.add_argument("--update", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    _ITEMS.clear()
     root = args.root.resolve()
-    found = clippy(args, root) | text_checks(root) | machete(args, root)
+    text_keys, warnings, details = text_checks(root)
+    found = text_keys if args.text_only else (clippy(args, root) | text_keys | machete(args, root))
     held = load(args.baseline)
     if args.update:
         header = "# The static ratchet's baseline (tools/static/ratchet.py): check, crate, file, item.\n"
@@ -294,16 +309,20 @@ def main():
         args.baseline.write_text(header + "".join(k + "\n" for k in sorted(found)), encoding="utf-8")
         print(f"ratchet: wrote {len(found)} entries to {args.baseline}")
         return 0
+    for w in sorted(warnings):
+        print("ratchet: WARN " + w.replace("\t", "  "))
     new = sorted(found - held)
     for k in new:
-        print("ratchet: NEW " + k.replace("\t", "  "))
+        tail = f"  {details[k]}" if k in details else ""
+        print("ratchet: NEW " + k.replace("\t", "  ") + tail)
     for k in sorted(held - found):
         print("ratchet: stale, remove me: " + k.replace("\t", "  "))
     by = {}
     for k in found & held:
         by[k.split("\t")[0].split(":")[0]] = by.get(k.split("\t")[0].split(":")[0], 0) + 1
     summary = ", ".join(f"{c} {n}" for c, n in sorted(by.items())) or "none"
-    print(f"ratchet: {len(new)} new, {len(held - found)} stale, held in baseline: {summary} [tier: ratchet]")
+    warn_note = f", {len(warnings)} warning(s)" if warnings else ""
+    print(f"ratchet: {len(new)} new, {len(held - found)} stale{warn_note}, held in baseline: {summary} [tier: ratchet]")
     if new:
         print(f"ratchet: fix the code; {args.baseline.relative_to(ROOT) if args.baseline.is_relative_to(ROOT) else args.baseline} only shrinks")
     return 1 if new else 0
