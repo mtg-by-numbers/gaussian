@@ -61,6 +61,7 @@ files! {
     mark_nesting = "mark_nesting.rs",
     mark_savepoint_and_link_reclaim = "mark_savepoint_and_link_reclaim.rs",
     mark_source_bit = "mark_source_bit.rs",
+    meld_pile = "meld_pile.rs",
     memo_records = "memo_records.rs",
     monstrous = "monstrous.rs",
     mutant_switch = "mutant_switch.rs",

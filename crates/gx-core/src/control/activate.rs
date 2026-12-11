@@ -86,8 +86,8 @@ pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list};
 pub use potential::proved::proved_yield;
 pub(crate) use potential::{
-    SlotMana, buckets, counted_yield, one_unit, potential_cells_only, slot_mana, try_potential,
-    try_potential_into, try_potential_into_bar, try_potential_into_without,
+    SlotMana, buckets, claimed_pools, counted_yield, one_unit, potential_cells_only, slot_mana,
+    try_potential, try_potential_into, try_potential_into_bar, try_potential_into_without,
     try_potential_into_without_life, unmerge_unit, yield_of,
 };
 pub use potential::{

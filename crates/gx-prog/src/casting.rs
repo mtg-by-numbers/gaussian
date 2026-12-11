@@ -89,6 +89,10 @@ pub mod flag {
     /// game, CR 102.2, 800.4a) instead of counting permanents; the alternative
     /// cost is offered only while that tally reaches [`super::Casting::at_least`].
     pub const TALLY: u32 = 131072;
+    /// CR 702.81a: retrace — its owner may cast this card from their graveyard
+    /// by discarding a land card as an additional cost to cast it; it is not
+    /// exiled when it leaves the stack.
+    pub const RETRACE: u32 = 262144;
 }
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
@@ -200,6 +204,11 @@ impl Casting {
     /// Whether this record is a flashback permission (CR 702.34a).
     pub const fn flashback(&self) -> bool {
         self.flags & flag::FLASHBACK != 0
+    }
+
+    /// Whether this record is a retrace permission (CR 702.81a).
+    pub const fn retrace(&self) -> bool {
+        self.flags & flag::RETRACE != 0
     }
 
     /// Whether this record is a permission to cast the card from its owner's

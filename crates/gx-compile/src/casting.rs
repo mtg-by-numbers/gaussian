@@ -230,11 +230,12 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
-        // Convoke, improvise, delve and dash's, blitz's, warp's or buyback's
-        // rider write `rows` themselves.
+        // Convoke, improvise, delve, retrace and dash's, blitz's, warp's or
+        // buyback's rider write `rows` themselves.
         Casting::Convoke
         | Casting::Improvise
         | Casting::Delve
+        | Casting::Retrace
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
@@ -289,8 +290,30 @@ fn pushed(x: &Casting, rows: &mut Rows) -> Result<(), Refusal> {
                 ..Default::default()
             },
         ),
+        Casting::Retrace => retrace(rows),
         _ => rider(x, rows),
     }
+}
+
+/// CR 702.81a: retrace grants a graveyard cast permission with a required
+/// discard-a-land additional cost. Multiple instances are redundant; never
+/// combined with an alternative cost or another non-mana cost leg (stage
+/// `COSTS` pays one leg per cast).
+fn retrace(rows: &mut Rows) -> Result<(), Refusal> {
+    if rows
+        .records
+        .iter()
+        .any(|r| r.alternative() || r.alt.kind != 0)
+    {
+        return Err("engine:retrace cost".into());
+    }
+    push_unique(
+        rows,
+        prog::Casting {
+            flags: flag::RETRACE,
+            ..Default::default()
+        },
+    )
 }
 
 /// The face's one flash-for permission at the surcharge `m` (CR 601.3c,
@@ -329,7 +352,7 @@ fn only_alternative(
     if rows
         .records
         .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0)
+        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
     {
         return Err("engine:alternative cost".into());
     }
@@ -386,7 +409,7 @@ fn additional_cost(
     if rows
         .records
         .iter()
-        .any(|r| r.alternative() || r.alt.kind != 0)
+        .any(|r| r.alternative() || r.alt.kind != 0 || r.retrace())
     {
         return Err("engine:additional cost count".into());
     }
@@ -501,7 +524,7 @@ fn kick(x: &Casting, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusa
             // cost's own leg.
             if rows.records.iter().filter(|r| r.kicker()).count() >= 2
                 || rows.records.iter().any(prog::Casting::multikicker)
-                || rows.records.iter().any(|r| r.alt.kind != 0)
+                || rows.records.iter().any(|r| r.alt.kind != 0 || r.retrace())
             {
                 return Err("engine:kicker count".into());
             }

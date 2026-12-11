@@ -58,7 +58,8 @@ const COUNT_READS: gx_state::event::facet::FacetSet = gx_state::event::facet::ZO
     | gx_state::event::facet::PHASING
     | gx_state::event::facet::FACE_DOWN
     | gx_state::event::facet::DESIGNATION
-    | gx_state::event::facet::COUNTERS;
+    | gx_state::event::facet::COUNTERS
+    | gx_state::event::facet::PILE;
 const _: () = assert!(COUNT_READS & STATUS_ONLY == 0);
 
 /// What the entries' reach can add to R, on top of the dirty slots.

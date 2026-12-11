@@ -225,8 +225,6 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     if let Some(r) = damage_amount::source(g, ch, e, src) {
         return r;
     }
-    let you = you_of(g, ch, e);
-    let seat = controller_of(g, ch, src);
     if gx_state::mutant::on("source-filter-battlefield-only") && !source_mod::on_battlefield(g, src)
     {
         return false;
@@ -237,6 +235,8 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     if let Some(r) = source_mod::quality(g, ch, e.source_filter, src) {
         return r;
     }
+    let you = you_of(g, ch, e);
+    let seat = controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src));
     relation_ok(e.source_filter, src == e.source, seat, you)
 }
 

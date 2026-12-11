@@ -15,7 +15,9 @@ pub mod face_change {
     pub const CONVERT: u8 = 1;
     /// Flip a flip card (CR 710); one way only (710.4).
     pub const FLIP: u8 = 2;
-    /// Meld (CR 701.37). Not built: refused.
+    /// Meld (CR 701.42, 713.1a): allocates a pile holding both physical meld
+    /// cards (`slots[a]` and `b`) and sets the permanent's combined back face
+    /// from `c` (`meld_card | meld_face << 16`), with a new timestamp (613.7g).
     pub const MELD: u8 = 3;
     /// Merge (CR 731). Not built: refused.
     pub const MERGE: u8 = 4;
@@ -131,10 +133,14 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// `SetFace` (11 "Face changes"): face `c` is up, with a new timestamp
     /// (CR 613.7g, 712.15). Transform and convert toggle `TRANSFORMED`;
-    /// flip sets `FLIPPED` (710.4). Meld, merge, unlock and day-night are
+    /// flip sets `FLIPPED` (710.4); meld allocates a pile and shows the
+    /// combined back face (701.42a, 713.5c). Merge, unlock and day-night are
     /// not built and refused.
     pub(super) fn fold_set_face(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::SetFace;
+        if ev.cause == face_change::MELD {
+            return self.fold_meld_face(ev);
+        }
         let si = self.live(ev.a)?;
         if ev.cause == face_change::CLASS_LEVEL {
             let level = ev.c();

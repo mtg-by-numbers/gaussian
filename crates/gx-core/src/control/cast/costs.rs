@@ -63,9 +63,11 @@ fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
         let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-        // CR 601.2b, 601.2h, 118.8: else the required additional cost's part.
+        // CR 601.2b, 601.2h, 118.8, 702.81a: else the required additional
+        // cost's part or retrace's mandatory discard-a-land leg.
         return super::kick_cost::leg(cx.g, prog, o.slot, addl)
-            .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl));
+            .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
+            .or_else(|| super::origin::retrace::leg(cx.g, o.slot));
     }
     let (card, face) =
         cx.g.regions()
@@ -536,7 +538,8 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let owed = !alt
         && ((addl != 0 && super::kick_cost::leg(cx.g, prog, o.slot, addl).is_some())
             || (cx.env.has_casting
-                && super::required_cost::of_slot(cx.g, prog, o.slot, addl).is_some()));
+                && (super::required_cost::of_slot(cx.g, prog, o.slot, addl).is_some()
+                    || super::origin::retrace::leg(cx.g, o.slot).is_some())));
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits
     // without paying the leg.
     if owed && !gx_state::mutant::on("cost-leg-skipped-after-mana") {

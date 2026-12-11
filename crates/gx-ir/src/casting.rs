@@ -124,4 +124,8 @@ pub enum Casting {
     /// owner to cast it from exile on a later turn. The cost itself is the
     /// face's [`Casting::AlternativeCost`].
     WarpRider,
+    /// CR 702.81a: its owner may cast it from their graveyard by discarding a
+    /// land card as an additional cost to cast it; it is not exiled when it
+    /// leaves the stack.
+    Retrace,
 }
