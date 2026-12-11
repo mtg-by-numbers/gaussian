@@ -1,36 +1,42 @@
 //! Meld-entry helpers and battlefield face-down blocks for `act::entering`
 //! (CR 701.42a, 712.13, 713.5c, 713.6, 713.7, 731.2j, 614.12).
 
-use gx_state::event::emit::{face_change, kind_of};
+use gx_state::event::emit::face_change;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause};
 use gx_view::ce::part::layout;
 use gx_view::derive::Program;
 
-use super::{Scan, made, made_ref};
+use super::{made, made_ref};
 
 #[inline]
 pub(crate) fn is_meld_face(ev: &Event) -> bool {
-    kind_of(ev.kind) == Some(K::SetFace) && ev.cause == face_change::MELD
+    ev.kind == K::SetFace as u8 && ev.cause == face_change::MELD
 }
 
 #[inline]
 pub(crate) fn is_meld_cease(ev: &Event) -> bool {
-    kind_of(ev.kind) == Some(K::ZoneMove) && ev.cause == Cause::Cease as u8 && ev.b != 0
+    ev.kind == K::ZoneMove as u8 && ev.cause == Cause::Cease as u8 && ev.b != 0
 }
 
 #[inline]
 pub(super) fn is_child_after_move(ev: &Event) -> bool {
-    matches!(kind_of(ev.kind), Some(K::Attach | K::TurnFaceDown)) || is_meld_face(ev)
+    ev.kind == K::Attach as u8 || ev.kind == K::TurnFaceDown as u8 || is_meld_face(ev)
 }
 
 /// Melded `(card, face)` of a `SetFace{MELD}` naming `ZoneMove{Cause::Meld}`'s target.
-#[inline]
+#[inline(always)]
 pub(crate) fn face(rows: &[Event], ev: &Event) -> Option<(u16, u8)> {
     if ev.cause != Cause::Meld as u8 || rows.len() <= 1 {
         return None;
     }
+    face_cold(rows, ev)
+}
+
+#[cold]
+#[inline(never)]
+fn face_cold(rows: &[Event], ev: &Event) -> Option<(u16, u8)> {
     let me = made_ref(ev);
     rows.iter()
         .find(|r| is_meld_face(r) && r.a == me)
@@ -47,19 +53,6 @@ pub(super) fn names_made<G: EmitStore + ?Sized>(
     (is_meld_face(ev) && made(g, rows, at, ev.a)) || (is_meld_cease(ev) && made(g, rows, at, ev.b))
 }
 
-#[inline(always)]
-pub(super) fn scan_non_move<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn Program,
-    ev: &Event,
-) -> u8 {
-    if blocked_face_down(g, prog, ev) {
-        Scan::STRANDED
-    } else {
-        0
-    }
-}
-
 /// CR 712.13, 713.7, 731.2j: double-faced, meld-card, and piled battlefield
 /// permanents cannot be turned face down.
 #[inline(always)]
@@ -68,7 +61,7 @@ pub(super) fn blocked_face_down<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     ev: &Event,
 ) -> bool {
-    kind_of(ev.kind) == Some(K::TurnFaceDown) && blocked_face_down_cold(g, prog, ev)
+    ev.kind == K::TurnFaceDown as u8 && blocked_face_down_cold(g, prog, ev)
 }
 
 #[cold]

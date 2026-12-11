@@ -16,6 +16,8 @@ use gx_view::derive::View;
 /// counters). A move that was replaced elsewhere or dropped leaves nothing
 /// to name: the row goes. Cost: a slot lookup per such row, nothing for
 /// others.
+#[cold]
+#[inline(never)]
 pub(super) fn attach_holds<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &Rows<'_>,

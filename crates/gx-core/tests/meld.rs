@@ -62,22 +62,15 @@ impl Program for MeldBook {
     }
     fn layout(&self, card: u16) -> u8 {
         match card {
-            PAIR_A | PAIR_B | MELDED | OTHER_A | OTHER_B | OTHER_MELDED | PW_A | PW_B
-            | PW_MELDED => layout::MELD,
+            PAIR_A..=OTHER_MELDED | PW_A..=PW_MELDED => layout::MELD,
             DFC => layout::TRANSFORMING,
             _ => layout::NORMAL,
         }
     }
     fn meld_pair(&self, card: u16) -> Option<(u16, u16)> {
-        match card {
-            PAIR_A => Some((PAIR_B, MELDED)),
-            PAIR_B => Some((PAIR_A, MELDED)),
-            OTHER_A => Some((OTHER_B, OTHER_MELDED)),
-            OTHER_B => Some((OTHER_A, OTHER_MELDED)),
-            PW_A => Some((PW_B, PW_MELDED)),
-            PW_B => Some((PW_A, PW_MELDED)),
-            _ => None,
-        }
+        [(PAIR_A, PAIR_B, MELDED), (OTHER_A, OTHER_B, OTHER_MELDED), (PW_A, PW_B, PW_MELDED)]
+            .into_iter()
+            .find_map(|(a, b, m)| (card == a).then_some((b, m)).or_else(|| (card == b).then_some((a, m))))
     }
     fn has_entries(&self) -> bool { true }
     fn entry(&self, card: u16, face: u8) -> Entry {

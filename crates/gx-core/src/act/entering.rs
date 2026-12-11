@@ -80,13 +80,11 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::Cond;
-use gx_state::event::emit::enter_face;
-use gx_state::event::emit::kind_of;
+use gx_state::event::emit::{enter_face, kind_of};
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::status;
-use gx_state::zone::{self, Cause};
+use gx_state::zone::{self, Cause, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
@@ -266,7 +264,7 @@ fn dropped_move<G: EmitStore + ?Sized>(
     events: &[Event],
     ev: &Event,
 ) -> bool {
-    if kind_of(ev.kind) != Some(K::ZoneMove) {
+    if ev.kind != K::ZoneMove as u8 {
         return meld::blocked_face_down(g, prog, ev);
     }
     if ev.cause == Cause::Cease as u8 || ev.cause == Cause::Create as u8 {
@@ -369,8 +367,8 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
     let (mut bf, mut grant) = (None, None);
     let mut seen = stamps::Seen::default();
     for ev in events {
-        if kind_of(ev.kind) != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
-            flags |= meld::scan_non_move(g, prog, ev);
+        if ev.kind != K::ZoneMove as u8 || ev.cause == Cause::Cease as u8 {
+            flags |= u8::from(meld::blocked_face_down(g, prog, ev)) * Scan::STRANDED;
             continue;
         }
         let to_bf = zone::unpack_dest(ev.c()).0
@@ -697,15 +695,17 @@ pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, 
     mv.is_some() && g.regions().makes(mv, v)
 }
 
-/// Whether `ev` names the object a move before it makes: an `Attach`, an
-/// entering `TurnFaceDown`, or an object row of the move (`AddCounters`,
-/// `Designate`, and the chosen-type/colour marks of [`chosen`]).
+/// Whether `ev` names the object a move before it makes: `Attach`, `TurnFaceDown`,
+/// `AddCounters`/`Designate`, chosen marks, or meld `SetFace`/`Cease`.
+#[inline]
 pub(crate) fn names_moved(ev: &Event) -> bool {
-    match kind_of(ev.kind) {
-        Some(K::Attach | K::TurnFaceDown) => true,
-        Some(K::AddCounters | K::Designate) => ev.a != 0,
-        Some(K::LinkSet) => chosen::is_mark(ev),
-        _ => meld::is_meld_face(ev) || meld::is_meld_cease(ev),
+    match ev.kind {
+        k if k == K::Attach as u8 || k == K::TurnFaceDown as u8 => true,
+        k if k == K::AddCounters as u8 || k == K::Designate as u8 => ev.a != 0,
+        k if k == K::LinkSet as u8 => chosen::is_mark(ev),
+        k if k == K::SetFace as u8 => ev.cause == gx_state::event::emit::face_change::MELD,
+        k if k == K::ZoneMove as u8 => ev.cause == Cause::Cease as u8 && ev.b != 0,
+        _ => false,
     }
 }
 
