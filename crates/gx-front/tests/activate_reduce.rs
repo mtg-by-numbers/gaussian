@@ -10,7 +10,8 @@ use gx_front::census::Schema;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::cost::{CostPart, ManaCost};
 use gx_front::ir::effect::{Counter, Effect};
-use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, Supertype};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Supertype};
+use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
@@ -289,9 +290,9 @@ fn yard_face(counters: &str) -> FaceRec {
 }
 
 /// CR 400.6, 110.2a, 122.6, 113.6b: the graveyard ability returns its source
-/// with one +1/+1 counter (`PutWithCounter`), and its cost carries the
-/// conditional reduction; a counter of another kind or count still refuses
-/// `shape:arrival`.
+/// with +1/+1 counters (`PutOntoBattlefieldWithCounters`), and its cost carries
+/// the conditional reduction; an unsupported counter kind or multi-counter
+/// arrival refuses.
 #[test]
 fn a_graveyard_return_with_a_counter_lowers() {
     let Some(dir) = ogram::default_dir() else {
@@ -299,30 +300,49 @@ fn a_graveyard_return_with_a_counter_lowers() {
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
-    let plus = r#"[[{"PowerToughness":[1,1]},{"kind":"Constant","args":1}]]"#;
-    let l = lower::judge(&schema, &yard_face(plus)).expect("lowers");
-    let [Ability::Scoped(x)] = &l.card.abilities[..] else {
-        panic!("one scoped ability");
-    };
-    let Ability::Activated { cost, body, .. } = &x.ability else {
-        panic!("activated");
-    };
-    assert!(matches!(
-        cost.parts[1],
-        CostPart::ReduceGenericIf { amount: 4, .. }
-    ));
-    assert_eq!(
-        body.effects,
-        [Effect::PutWithCounter {
-            set: ObjSet::One(ObjRef::Source),
-            counter: Counter::PlusOne,
-        }]
-    );
-    for bad in [
-        r#"[[{"PowerToughness":[1,1]},{"kind":"Constant","args":2}]]"#,
-        r#"[[{"PowerToughness":[2,2]},{"kind":"Constant","args":1}]]"#,
+    for (counters, want) in [
+        (
+            r#"[[{"PowerToughness":[1,1]},{"kind":"Constant","args":1}]]"#,
+            Effect::PutWithCounter {
+                set: ObjSet::One(ObjRef::Source),
+                counter: Counter::PlusOne,
+            },
+        ),
+        (
+            r#"[[{"PowerToughness":[1,1]},{"kind":"Constant","args":2}]]"#,
+            Effect::PutOntoBattlefieldWithCounters {
+                set: ObjSet::One(ObjRef::Source),
+                controller: PlayerRef::You,
+                tapped: false,
+                counter: Counter::PlusOne,
+                count: Num::Fixed(2),
+            },
+        ),
+    ] {
+        let l = lower::judge(&schema, &yard_face(counters)).expect("lowers");
+        let [Ability::Scoped(x)] = &l.card.abilities[..] else {
+            panic!("one scoped ability");
+        };
+        let Ability::Activated { cost, body, .. } = &x.ability else {
+            panic!("activated");
+        };
+        assert!(matches!(
+            cost.parts[1],
+            CostPart::ReduceGenericIf { amount: 4, .. }
+        ));
+        assert_eq!(body.effects, [want]);
+    }
+    for (bad, want) in [
+        (
+            r#"[[{"PowerToughness":[2,2]},{"kind":"Constant","args":1}]]"#,
+            "CounterKind::PowerToughness",
+        ),
+        (
+            r#"[[{"PowerToughness":[1,1]},{"kind":"Constant","args":1}],[{"PowerToughness":[-1,-1]},{"kind":"Constant","args":1}]]"#,
+            "shape:arrival",
+        ),
     ] {
         let got = lower::judge(&schema, &yard_face(bad)).expect_err("refuses");
-        assert!(got.contains(&"shape:arrival".to_owned()), "{got:?}");
+        assert!(got.contains(&want.to_owned()), "{got:?}");
     }
 }

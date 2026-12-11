@@ -5,8 +5,9 @@
 //! | `Search` of one choice of up to or exactly N constant cards from your library, searched by you | `Library::Search` (`UpTo(n)`: `max n`, not exact; `Exactly(n)`: exact; `AnyNumber`: `max 255`, not exact, CR 701.23a, 701.23b) |
 //! | `Shuffle` of players, excluding none | `Library::Shuffle` |
 //! | `Scry` or `Surveil` of a constant 0 to 6 for you | `Library::Scry`, `Library::Surveil` |
-//! | `Move` of `Selected(0)` onto the battlefield (tapped or not, under your control), or to your hand or graveyard | `Library::Put` |
+//! | `Move` of `Selected(0)` onto the battlefield (tapped or not, under any supported player or owner), or to your hand or graveyard | `Library::Put` |
 //! | `Move` of an object set onto the battlefield (tapped or not, plain arrival) | `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }` |
+//! | `Move` of an object set onto the battlefield with one counter entry (tapped or not, under any supported player or owner) | `Effect::PutOntoBattlefieldWithCounters` |
 //! | `LookAt` + optional (`ChooseObjects` + optional `Reveal` + `Move`) + `ReorderLibrary` Random Bottom (`look`) | `Library::LookTake` |
 //! | `RevealUntil` + `Move` + `ReorderLibrary` Random Bottom (`look`) | `Library::RevealUntil` |
 //! | `Reveal` of `Selected(i)` after a `Search` (`look`) | `Library::RevealFound(i)` |
@@ -29,20 +30,21 @@
 //! "exactly" or "any number" (an "any number" elsewhere in the ability, a
 //! target's count, keeps `Count::AnyNumber`); a searcher who is not you (`shape:search searcher`); another
 //! player's library (`engine:search another library`); a shuffle that
-//! excludes cards (`shape:shuffle excluding`); an arrival with counters (but the
-//! source returning with one +1/+1 or -1/-1 counter, `with_counter`),
-//! states or an unsupported controller (`shape:arrival`).
+//! excludes cards (`shape:shuffle excluding`); an arrival with states,
+//! multiple counter entries, a negative fixed count, an arrival controller
+//! override, a `Selected` move with counters, or an unsupported controller
+//! (`shape:arrival`).
 //! "Reveal it" is its own operation (`Operation::Reveal`) and keeps its refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 pub(crate) mod look;
 
-use super::filter::{filter, player_ref, player_set, set as object_set};
+use super::filter::{filter, number, player_ref, player_set, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
-use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::effect::{Counter, Destination, Effect};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value as Amount;
 
@@ -62,7 +64,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/4";
+pub const VERSION: &str = "library/5";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -140,24 +142,18 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     if !takes(kind, a) {
         return None;
     }
-    if kind == "Move"
-        && let Some(e) = with_counter(a)
-    {
-        return Some(Ok(e));
-    }
     match kind {
-        "Search" => Some(search(a)),
-        "Shuffle" => Some(shuffle(a)),
+        "Search" => Some(search(a).map(|l| Effect::Library(Box::new(l)))),
+        "Shuffle" => Some(shuffle(a).map(|l| Effect::Library(Box::new(l)))),
         "Scry" | "Surveil" => look(a).map(|n| {
-            Ok(if kind == "Scry" {
+            Ok(Effect::Library(Box::new(if kind == "Scry" {
                 Library::Scry(PlayerRef::You, Amount::Fixed(n))
             } else {
                 Library::Surveil(PlayerRef::You, Amount::Fixed(n))
-            })
+            })))
         }),
         _ => put(a),
     }
-    .map(|r| r.map(|l| Effect::Library(Box::new(l))))
 }
 
 /// The most cards one scry or surveil looks at (`gx-core::exec::library`).
@@ -255,38 +251,40 @@ fn plain(a: &Value) -> bool {
     empty(arr.get("counters")) && empty(arr.get("states"))
 }
 
-/// "Return this card from your graveyard to the battlefield with a +1/+1
-/// counter on it" (CR 400.6, 110.2a, 122.6): a `Move` of the ability's own
-/// source onto the battlefield under its controller's control, untapped, with
-/// no states and one counter of +1/+1 or -1/-1. Any other arrival with
-/// counters is not this shape (`None`) and keeps `shape:arrival`.
-fn with_counter(a: &Value) -> Option<Effect> {
-    let b = field(field(a, "destination"), "Battlefield");
+/// Parses a `Battlefield` arrival's tapped flag and optional single counter
+/// placement (CR 122.1, 122.6, 614.1c, 614.1d). Refuses arrival controller
+/// overrides, arrival states, multi-counter arrivals, and negative fixed
+/// counts with `shape:arrival`, and delegates counter kind and count lowering
+/// to [`super::counter::kind`] and [`number`].
+fn bf_arrival(b: &Value) -> Result<(bool, Option<(Counter, Amount)>), Refusal> {
     let arr = field(b, "arrival");
-    let objects = field(a, "objects");
-    let src = kind(objects) == Some("One") && kind(args(objects)) == Some("Source");
-    let you = kind(field(field(b, "controller"), "Player")) == Some("AbilityController");
-    let [one] = arr.get("counters")?.arr()? else {
-        return None;
+    if !null(arr.get("controller")) || !empty(arr.get("states")) {
+        return Err(shape("arrival"));
+    }
+    let tapped = match arr.get("tapped") {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return Err(shape("arrival")),
     };
-    let [k, n] = one.arr()? else {
-        return None;
+    let counters = match arr.get("counters") {
+        None | Some(Value::Null) => None,
+        Some(v) => match v.arr() {
+            Some([]) => None,
+            Some([one]) => {
+                let Some([k, n]) = one.arr() else {
+                    return Err(shape("arrival"));
+                };
+                let counter = super::counter::kind(k)?;
+                let count = number(n)?;
+                if matches!(count, Amount::Fixed(n) if n < 0) {
+                    return Err(shape("arrival"));
+                }
+                Some((counter, count))
+            }
+            _ => return Err(shape("arrival")),
+        },
     };
-    let counter = match k.get("PowerToughness")?.arr()? {
-        [p, t] if p.int() == Some(1) && t.int() == Some(1) => gx_ir::effect::Counter::PlusOne,
-        [p, t] if p.int() == Some(-1) && t.int() == Some(-1) => gx_ir::effect::Counter::MinusOne,
-        _ => return None,
-    };
-    let once = kind(n) == Some("Constant") && args(n).int() == Some(1);
-    let flat = null(arr.get("controller")) && empty(arr.get("states"));
-    let untapped = matches!(
-        arr.get("tapped"),
-        None | Some(Value::Null | Value::Bool(false))
-    );
-    (src && you && once && flat && untapped).then_some(Effect::PutWithCounter {
-        set: ObjSet::One(gx_ir::filter::ObjRef::Source),
-        counter,
-    })
+    Ok((tapped, counters))
 }
 
 /// Parses a plain `Battlefield` arrival's tapped flag (no counters, states, or
@@ -303,73 +301,109 @@ fn bf_tapped(b: &Value) -> Result<bool, Refusal> {
     }
 }
 
-/// A `Move` of selected objects or onto the battlefield (CR 400.6): `None` to
-/// keep today's arm.
-fn put(a: &Value) -> Option<Result<Library, Refusal>> {
-    let d = field(a, "destination");
-    if let Some(sel) = selected(a) {
-        let r = (|| {
-            let Some(n) = sel.filter(|&n| n == 0) else {
-                return Err(shape("selected"));
-            };
-            let (to, tapped, controller) = if let Some(b) = d.get("Battlefield") {
-                let tapped = bf_tapped(b)?;
-                // CR 110.2a: under whose control it enters. Your own library's
-                // cards are your own: you, or their owner, are the same seat.
-                let c = field(b, "controller");
-                let controller = match (c.get("Player"), c.str()) {
-                    (Some(p), _) => you(p, &shape("arrival"))?,
-                    (None, Some("Owner")) => PlayerRef::You,
-                    _ => return Err(shape("arrival")),
-                };
-                (Dest::Battlefield, tapped, controller)
-            } else if let Some(h) = d.get("OwnersHand") {
-                plain_zone(h, Destination::Hand)?
-            } else if let Some(g) = d.get("OwnersGraveyard") {
-                plain_zone(g, Destination::Graveyard)?
-            } else {
-                // A destination the family does not put into: today's refusal.
-                return Err(String::new());
-            };
-            Ok(Library::Put {
-                from: Chosen::Selected(n),
-                to,
-                tapped,
-                controller,
-            })
-        })();
-        return match r {
-            Err(e) if e.is_empty() => None,
-            r => Some(r),
+/// A `Move` of selected objects onto the battlefield, hand, or graveyard
+/// (CR 400.6, 110.2a); `None` for any destination this family does not take.
+fn put_selected(sel: Option<u8>, d: &Value) -> Option<Result<Effect, Refusal>> {
+    let r = (|| {
+        let Some(n) = sel.filter(|&n| n == 0) else {
+            return Err(shape("selected"));
         };
-    }
-    let b = d.get("Battlefield")?;
-    Some((|| {
-        let tapped = bf_tapped(b)?;
-        let from = object_set(field(a, "objects"))?;
-        let c = field(b, "controller");
-        let controller = match (c.get("Player"), c.str()) {
-            (Some(p), _) => player_ref(p)?,
-            (None, Some("Owner")) => match &from {
-                ObjSet::One(o) => PlayerRef::OwnerOf(*o),
-                // CR 400.3: every card in a player's hand, graveyard, or library
-                // is owned by that player.
-                ObjSet::Zone {
-                    zone: Zone::Hand | Zone::Graveyard | Zone::Library,
-                    players: Some(PlayerSet::One(p)),
-                    ..
-                } => *p,
+        let (to, tapped, controller) = if let Some(b) = d.get("Battlefield") {
+            let tapped = bf_tapped(b)?;
+            // CR 110.2a: under whose control it enters. Your own library's
+            // cards are your own: their owner is you.
+            let c = field(b, "controller");
+            let controller = match (c.get("Player"), c.str()) {
+                (Some(p), _) => player_ref(p)?,
+                (None, Some("Owner")) => PlayerRef::You,
                 _ => return Err(shape("arrival")),
-            },
-            _ => return Err(shape("arrival")),
+            };
+            (Dest::Battlefield, tapped, controller)
+        } else if let Some(h) = d.get("OwnersHand") {
+            plain_zone(h, Destination::Hand)?
+        } else if let Some(g) = d.get("OwnersGraveyard") {
+            plain_zone(g, Destination::Graveyard)?
+        } else {
+            // A destination the family does not put into: today's refusal.
+            return Err(String::new());
         };
-        Ok(Library::Put {
-            from: Chosen::Set(from),
-            to: Dest::Battlefield,
+        Ok(Effect::Library(Box::new(Library::Put {
+            from: Chosen::Selected(n),
+            to,
             tapped,
             controller,
-        })
-    })())
+        })))
+    })();
+    match r {
+        Err(e) if e.is_empty() => None,
+        r => Some(r),
+    }
+}
+
+/// Resolves a `Battlefield` destination's `controller` for a non-selected set
+/// `from` (CR 110.2a, 400.3).
+fn bf_controller(c: &Value, from: &ObjSet) -> Result<PlayerRef, Refusal> {
+    match (c.get("Player"), c.str()) {
+        (Some(p), _) => player_ref(p),
+        (None, Some("Owner")) => match from {
+            ObjSet::One(o) => Ok(PlayerRef::OwnerOf(*o)),
+            // CR 400.3: every card in a player's hand, graveyard, or library
+            // is owned by that player.
+            ObjSet::Zone {
+                zone: Zone::Hand | Zone::Graveyard | Zone::Library,
+                players: Some(PlayerSet::One(p)),
+                ..
+            } => Ok(*p),
+            _ => Err(shape("arrival")),
+        },
+        _ => Err(shape("arrival")),
+    }
+}
+
+/// A `Move` of a non-selected object set onto the battlefield (CR 400.6,
+/// 110.2a, 122.1, 122.6, 614.1d).
+fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
+    let (tapped, counters) = bf_arrival(b)?;
+    let from = object_set(field(a, "objects"))?;
+    let controller = bf_controller(field(b, "controller"), &from)?;
+    // Wrong lowering (scenario mutant, CR 122.6): drop entering counters.
+    if let Some((counter, count)) = counters
+        && !crate::toggle::on("bf-arrival-drops-counters")
+    {
+        if !tapped
+            && from == ObjSet::One(ObjRef::Source)
+            && controller == PlayerRef::You
+            && count == Amount::Fixed(1)
+            && matches!(counter, Counter::PlusOne | Counter::MinusOne)
+        {
+            return Ok(Effect::PutWithCounter { set: from, counter });
+        }
+        // Wrong lowering (scenario mutant, CR 614.1d, 400.6): enter untapped.
+        let tapped = tapped && !crate::toggle::on("bf-arrival-ignores-tapped");
+        return Ok(Effect::PutOntoBattlefieldWithCounters {
+            set: from,
+            controller,
+            tapped,
+            counter,
+            count,
+        });
+    }
+    Ok(Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(from),
+        to: Dest::Battlefield,
+        tapped,
+        controller,
+    })))
+}
+
+/// A `Move` of selected objects or onto the battlefield (CR 400.6, 110.2a,
+/// 122.1, 122.6): `None` to keep today's arm.
+fn put(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let d = field(a, "destination");
+    if let Some(sel) = selected(a) {
+        return put_selected(sel, d);
+    }
+    d.get("Battlefield").map(|b| put_battlefield(a, b))
 }
 
 fn plain_zone(a: &Value, z: Destination) -> Result<(Dest, bool, PlayerRef), Refusal> {

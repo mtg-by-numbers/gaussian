@@ -1,0 +1,87 @@
+# Moving a card onto the battlefield with an arrival tapped modifier, entering
+# counters, or a controller override applies all arrival modifiers as it enters
+# (CR 400.6, 110.2a, 122.6, 614.1d).
+# Three real cards exercise tapped+counters self-return, granted dies return
+# under owner's control tapped with a counter, and search-to-battlefield under
+# target player's control:
+# - Crypt Strider (058dae67-807e-4542-ae51-f2b1216ffaed): {3}{B}: Return this
+#   card from your graveyard to the battlefield tapped with two +1/+1 counters.
+# - Deathbound Grace (f718e507-296b-4f22-842b-5fb91322069b): grants a creature
+#   a dies trigger returning it tapped under its owner's control with a +1/+1
+#   counter.
+# - Grove Guide (6d1a1ea3-6d83-4bee-a7fe-0ddd0f3019cf): ETB may search your
+#   library for a Forest card and put it onto the battlefield tapped under
+#   target player's control, then shuffle.
+scenario a-real-arrival-enters-tapped-with-counters-or-under-target-player
+cites 400.7e 110.2a
+source cr-rule 400.7e
+seats 2
+format duel
+tag zone entry tapped counters owner oracle
+def "Crypt Strider" oracle 058dae67-807e-4542-ae51-f2b1216ffaed
+def "Deathbound Grace" oracle f718e507-296b-4f22-842b-5fb91322069b
+def "Grove Guide" oracle 6d1a1ea3-6d83-4bee-a7fe-0ddd0f3019cf
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+tape shuffle p1 3 2 1
+card p1 graveyard "Crypt Strider" as @walker
+card p2 battlefield "Moss Bear" as @borrowed controller p1
+card p1 hand "Deathbound Grace" as @grace
+card p1 hand "Grove Guide" as @guide
+card p1 library "Plain Forest" as @forest
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+mana p1 {4}{B}{B}{G}{G}
+turn p1 main1
+priority p1
+
+# Crypt Strider returns itself from the graveyard tapped with two +1/+1 counters.
+[actions]
+p1 activate @walker
+p1 pass
+p2 pass
+
+[expect]
+zone @walker battlefield
+tapped @walker
+controller @walker p1
+now-counter @walker +1/+1 2
+power @walker 3
+toughness @walker 3
+
+# Deathbound Grace grants a dies trigger to a creature p2 owns and p1 controls;
+# when it dies, it returns tapped under p2's control with a +1/+1 counter.
+[actions]
+p1 cast @grace target @borrowed
+p1 pass
+p2 pass
+p1 op DESTROY @borrowed
+p1 pass
+p2 pass
+
+[expect]
+zone @borrowed battlefield
+tapped @borrowed
+controller @borrowed p2
+now-counter @borrowed +1/+1 1
+power @borrowed 3
+toughness @borrowed 3
+
+# Grove Guide enters, targets p2, searches for a Forest, and puts it onto the
+# battlefield tapped under p2's control.
+[actions]
+p1 cast @guide
+p1 pass
+p2 pass
+p1 choose p2
+p1 pass
+p2 pass
+p1 choose yes
+p1 choose @forest
+
+[expect]
+zone @forest battlefield
+tapped @forest
+controller @forest p2
