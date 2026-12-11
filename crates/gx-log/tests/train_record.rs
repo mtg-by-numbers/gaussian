@@ -365,24 +365,48 @@ fn minor_version_allows_trailing_bytes_in_header_and_game() {
     h_body.extend_from_slice(&[0xca, 0xfe]);
 
     let (g_len, g_start) = read_var(&b, at[0]);
-    let mut g_body = b[g_start..g_start + g_len].to_vec();
+    let g_orig = &b[g_start..g_start + g_len];
+    let mut g_body = g_orig.to_vec();
     g_body.extend_from_slice(&[0xba, 0xbe]);
 
-    let build = |minor: u16| {
+    // Also append trailing bytes inside the first sample frame of game 0:
+    // skip seed(var), rot+end(2), turn(var), place2(2), shares(2 vars), left(2 vars), samples(var).
+    let mut sp = 0usize;
+    (_, sp) = read_var(g_orig, sp); // seed
+    sp += 2; // rotation, end
+    (_, sp) = read_var(g_orig, sp); // turn
+    sp += 2; // place2 (seats == 2)
+    for _ in 0..5 {
+        (_, sp) = read_var(g_orig, sp); // 2 shares, 2 left, sample count
+    }
+    let (s0_len, s0_start) = read_var(g_orig, sp);
+    let mut g_sample_ext = g_orig[..sp].to_vec();
+    push_var(&mut g_sample_ext, s0_len + 2);
+    g_sample_ext.extend_from_slice(&g_orig[s0_start..s0_start + s0_len]);
+    g_sample_ext.extend_from_slice(&[0xde, 0xad]);
+    g_sample_ext.extend_from_slice(&g_orig[s0_start + s0_len..]);
+    g_sample_ext.extend_from_slice(&[0xba, 0xbe]);
+
+    let build = |minor: u16, hb: &[u8], gb: &[u8]| {
         let mut out = Vec::new();
         out.extend_from_slice(&b[..9]);
         out.extend_from_slice(&minor.to_le_bytes());
-        push_var(&mut out, h_body.len());
-        out.extend_from_slice(&h_body);
-        push_var(&mut out, g_body.len());
-        out.extend_from_slice(&g_body);
-        out.extend_from_slice(&fnv64(&g_body).to_le_bytes());
+        push_var(&mut out, hb.len());
+        out.extend_from_slice(hb);
+        push_var(&mut out, gb.len());
+        out.extend_from_slice(gb);
+        out.extend_from_slice(&fnv64(gb).to_le_bytes());
         out
     };
 
-    assert_eq!(read(&build(0)), Err(Refused::Header));
-    let r = read(&build(1)).expect("minor > 0 skips trailing bytes");
+    assert_eq!(read(&build(0, &h_body, &g_body)), Err(Refused::Header));
+    assert_eq!(
+        read(&build(0, &b[h_start..at[0]], &g_sample_ext)),
+        Err(Refused::Frame(0))
+    );
+    let r = read(&build(1, &h_body, &g_sample_ext)).expect("minor > 0 skips trailing bytes");
     assert_eq!(r.header, head());
     assert_eq!(r.games.len(), 1);
+    assert_eq!(r.games[0].result.place2, vec![2, 4]);
     assert_eq!(r.games[0].samples.len(), 4);
 }

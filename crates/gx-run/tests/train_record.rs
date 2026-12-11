@@ -143,6 +143,7 @@ fn a_training_record_samples_every_searched_decision() {
     assert_eq!(samples as u64, searched, "one sample per searched decision");
     for (g, rot) in r.games.iter().zip([0u8, 3]) {
         assert_eq!(g.result.rotation, rot);
+        assert_valid_place2(g);
         for s in &g.samples {
             assert_eq!(s.seat, rot, "only the recorded seat");
             assert!(s.cands.len() >= 2 && usize::from(s.choice) < usize::from(s.n));
@@ -191,6 +192,27 @@ fn pair_dir(name: &str) -> std::path::PathBuf {
 fn run_pair(args: &[&str]) -> Result<(), String> {
     let argv: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     gx_run::pair::run(&argv, &Policies::builtin())
+}
+
+fn assert_valid_place2(g: &tr::Game) {
+    let p2 = &g.result.place2;
+    assert_eq!(p2.len(), 4, "place2 has one entry per seat: {p2:?}");
+    if g.result.end == gx_log::game::End::Stalled {
+        assert_eq!(p2, &[0; 4]);
+        return;
+    }
+    assert!(
+        p2.iter().all(|&p| (2..=8).contains(&p)),
+        "doubled placements in 2..=8: {p2:?}"
+    );
+    let sum: u32 = p2.iter().map(|&p| u32::from(p)).sum();
+    assert_eq!(sum, 20, "four doubled places sum to 20: {p2:?}");
+    let best = *p2.iter().min().expect("non-empty");
+    for (&share, &p) in g.result.shares.iter().zip(p2) {
+        if share > 0 {
+            assert_eq!(p, best, "share-holding seat must hold top place: {p2:?}");
+        }
+    }
 }
 
 fn seat_counts(g: &tr::Game) -> ([usize; 4], [usize; 4]) {
@@ -242,6 +264,7 @@ fn train_record_leaves_and_per_seat_cap_are_exact_and_jobs_identical() {
             }
         }
         assert_eq!(seat_counts(g), ([3; 4], [5; 4]));
+        assert_valid_place2(g);
         let share_sum: u64 = g.result.shares.iter().sum();
         assert!((65_533..=65_536).contains(&share_sum), "{:?}", g.result.shares);
     }

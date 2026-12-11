@@ -12,7 +12,7 @@
 //! level is `GX_SIMD`'s (`Level::from_env`); neither it nor `--threads`
 //! changes a weight.
 
-gx_alloc::install!();
+gx_alloc::install!(root);
 
 use gx_bench::real_cmdr;
 use gx_encode::Registry;
@@ -564,5 +564,24 @@ fn main() -> ExitCode {
             eprintln!("gx-train: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_encode::rows::ROWS_2;
+
+    #[test]
+    fn binary_installs_checking_allocator_for_kit_gold() {
+        let bytes = gx_infer::Uniform::file(4, &ROWS_2);
+        let m = gx_infer::load(
+            &bytes,
+            &Registry::builtin(),
+            &Archs::for_level(Level::SCALAR),
+        )
+        .expect("uniform net loads");
+        gx_infer::kit::gold(m.as_ref(), &ROWS_2)
+            .expect("gx-train binary must install checking allocator for kit::gold");
     }
 }
