@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
-load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 rust_library(
     name = "gx_train",
@@ -47,4 +47,12 @@ rust_binary(
         "//crates/gx-simd:gx_simd",
     ],
     visibility = ["//visibility:public"],
+)
+
+# `gx-train`'s own tests (`cargo test -p gx-train --bin gx-train`): verifies the binary
+# installs the checking allocator and exports a net.
+gx_unit_test(
+    name = "gx_train_bin_test",
+    crate = ":gx-train",
+    deps = ["//crates/gx-log:gx_log"],
 )
