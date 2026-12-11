@@ -3,6 +3,18 @@
 
 use super::*;
 
+fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
+    crate::walk::all(effects).iter().any(|e| {
+        matches!(
+            e,
+            gx_ir::effect::Effect::May(_)
+                | gx_ir::effect::Effect::ChooseOne(_)
+                | gx_ir::effect::Effect::ChooseAmong(_)
+                | gx_ir::effect::Effect::ChooseCreatureType
+        )
+    })
+}
+
 pub(super) fn ability_row(
     cost: &gx_ir::cost::Cost,
     limits: &gx_ir::ability::Limits,
@@ -73,17 +85,7 @@ pub(super) fn ability_row(
     }
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
-    if mana
-        && crate::walk::all(&body.effects).iter().any(|e| {
-            matches!(
-                e,
-                gx_ir::effect::Effect::May(_)
-                    | gx_ir::effect::Effect::ChooseOne(_)
-                    | gx_ir::effect::Effect::ChooseAmong(_)
-                    | gx_ir::effect::Effect::ChooseCreatureType
-            )
-        })
-    {
+    if mana && has_mana_choice(&body.effects) {
         return Err("engine:may in a mana ability".into());
     }
     parts::check_announced(&legs, mana, paid)?;
@@ -118,8 +120,53 @@ pub(super) fn ability_row(
         up_to: upto::mask(&body.targets),
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
+        copy_excepts: c.copy_excepts,
         ..AbilityRow::default()
     })
+}
+
+/// Row-aligned token and effect tables for `row.triggers`.
+struct TrigTables {
+    tok: std::vec::IntoIter<Vec<crate::tokens::Face>>,
+    eff: std::vec::IntoIter<crate::effects::Table>,
+    tt: Vec<Vec<crate::tokens::Face>>,
+    et: Vec<crate::effects::Table>,
+}
+
+impl TrigTables {
+    fn take(row: &mut Row) -> Self {
+        Self {
+            tok: core::mem::take(&mut row.tokens.triggers).into_iter(),
+            eff: core::mem::take(&mut row.effects.triggers).into_iter(),
+            tt: Vec::new(),
+            et: Vec::new(),
+        }
+    }
+    fn pad(&mut self, len: usize) {
+        self.tt.resize(len, Vec::new());
+        self.et.resize(len, crate::effects::Table::new());
+    }
+    fn push_triggered(
+        &mut self,
+        event: &gx_ir::ability::TriggerEvent,
+        body: &Body,
+        st: &Subtypes,
+        row: &mut Row,
+    ) -> Result<(), Refusal> {
+        paid::none(body)?;
+        if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
+            return Err("engine:triggers per face".into());
+        }
+        row.enter.echo |= crate::enter::is_echo(body);
+        row.triggers.push(trigger_row(event, body, st)?);
+        self.tt.push(self.tok.next().unwrap_or_default());
+        self.et.push(self.eff.next().unwrap_or_default());
+        chapter::note(event, row);
+        Ok(())
+    }
+    fn finish(self, row: &mut Row) {
+        (row.tokens.triggers, row.effects.triggers) = (self.tt, self.et);
+    }
 }
 
 /// Compiles a face's keyword, activated, triggered and static abilities
@@ -135,6 +182,7 @@ pub(super) fn abilities<'a>(
 ) -> Result<Option<&'a Body>, Refusal> {
     let mut tok = core::mem::take(&mut row.tokens.abilities).into_iter();
     let mut eff = core::mem::take(&mut row.effects.abilities).into_iter();
+    let mut trig = TrigTables::take(row);
     let (mut ta, mut ea) = (Vec::new(), Vec::new());
     let mut spell_body = None;
     for (idx, a) in c.abilities.iter().enumerate() {
@@ -144,6 +192,7 @@ pub(super) fn abilities<'a>(
                 crate::cycling::unearth::keyword(k, c, row, st, (&mut ta, &mut ea))?;
                 ta.resize(row.abilities.len(), Vec::new());
                 ea.resize(row.abilities.len(), Vec::new());
+                trig.pad(row.triggers.len());
             }
             Ability::Spell(b) => {
                 paid::none(b)?;
@@ -182,15 +231,7 @@ pub(super) fn abilities<'a>(
                     ea.push(e.clone());
                 }
             }
-            Ability::Triggered { event, body } => {
-                paid::none(body)?;
-                if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
-                    return Err("engine:triggers per face".into());
-                }
-                row.enter.echo |= crate::enter::is_echo(body);
-                row.triggers.push(trigger_row(event, body, st)?);
-                chapter::note(event, row);
-            }
+            Ability::Triggered { event, body } => trig.push_triggered(event, body, st, row)?,
             Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
                 crate::player_rule::seat_static(s, st, row)?;
             }
@@ -205,7 +246,13 @@ pub(super) fn abilities<'a>(
             Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
             // CR 607.2m: an ability anchored to a word is its trigger with the
             // word's own trigger-time condition (`crate::anchor`).
-            Ability::Anchored { word, ability } => crate::anchor::row(*word, ability, st, row)?,
+            Ability::Anchored { word, ability } => {
+                crate::anchor::row(*word, ability, st, row)?;
+                if matches!(&**ability, Ability::Triggered { .. }) {
+                    trig.tt.push(trig.tok.next().unwrap_or_default());
+                }
+                trig.pad(row.triggers.len());
+            }
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
             Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
             // CR 113.6b, 604.2: a static that works from its owner's graveyard.
@@ -231,5 +278,6 @@ pub(super) fn abilities<'a>(
     }
     row.tokens.abilities = ta;
     row.effects.abilities = ea;
+    trig.finish(row);
     Ok(spell_body)
 }

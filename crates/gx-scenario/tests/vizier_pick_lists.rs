@@ -257,3 +257,37 @@ fn graft_skips_may_choice_when_donor_or_receiver_leaves() {
         ],
     );
 }
+
+/// A creature spell whose entry trigger returns up to two target creature
+/// cards from the graveyard to the hand (CR 603.3d, 601.2c).
+const UP_TO_TWO: &str = "55a0a40c-cb40-469d-9bf3-9c33b378f4f7";
+/// A creature card for the graveyard.
+const YARD: &str = "32c10a3e-85b0-49af-9b23-81d0b7e407df";
+
+#[test]
+fn trigger_target_list_fills_each_slot_and_closes_an_up_to_stage() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ colorless: 4, black: 1, green: 1 }};\n\
+         card oracle \"{UP_TO_TWO}\" as $subject {{ owner = A; controller = A; zone = hand; }}\n\
+         card oracle \"{YARD}\" as $first {{ owner = A; zone = graveyard; }}\n\
+         card oracle \"{YARD}\" as $second {{ owner = A; zone = graveyard; }}\n\
+         card oracle \"{YARD}\" as $third {{ owner = A; zone = graveyard; }}"
+    );
+    for (list, back) in [
+        ("[$first, $second]", ["$first", "$second"]),
+        ("[$first]", ["$first", ""]),
+    ] {
+        let acts = format!(
+            "A cast $subject;\nA choose for $subject choice 0 = {list};\n\
+             A pass priority;\nB pass priority;\nA pass priority;\nB pass priority;"
+        );
+        let (code, out) = run(&state, &acts);
+        assert_eq!(code, Code::Legal, "{list}\n{out}");
+        for h in back.iter().filter(|h| !h.is_empty()) {
+            has(&out, &[&format!("{h}.zone = A.hand")]);
+        }
+    }
+}

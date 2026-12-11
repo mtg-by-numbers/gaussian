@@ -9,6 +9,7 @@
 //! proven, and a wrong-compile toggle (`gx_front::toggle`, `gx_compile::toggle`)
 //! can break the producer itself.
 
+mod lines;
 pub(super) mod printed;
 mod program;
 
@@ -291,6 +292,8 @@ struct Opened {
     /// The per-card refusal kinds (the verdicts cache), loaded on the first
     /// not-lowered miss; `None` when the cache cannot be read.
     verdicts: OnceLock<Option<Verdicts>>,
+    /// The rules text by Oracle id, loaded on the first face with two keywords.
+    texts: OnceLock<Option<BTreeMap<String, String>>>,
 }
 
 impl Opened {
@@ -309,6 +312,52 @@ impl Opened {
             })
             .as_ref()
             .map_err(String::as_str)
+    }
+
+    /// The keyword line grouping of face `fi` (`c`) of `l` (see [`lines`]);
+    /// read from the rules text only for a face with two or more keywords.
+    fn keyword_groups(&self, l: &Lowered, fi: usize, c: &gx_front::ir::card::Card) -> Vec<usize> {
+        use gx_front::ir::ability::Ability;
+        let keywords: Vec<String> = c
+            .abilities
+            .iter()
+            .filter(|a| matches!(a, Ability::Keyword(_)))
+            .map(|a| match a {
+                Ability::Keyword(k) => lines::keyword_name(&format!("{k:?}")),
+                _ => String::new(),
+            })
+            .collect();
+        if keywords.len() < 2 {
+            return Vec::new();
+        }
+        let texts = self.texts.get_or_init(|| self.release.rules_text().ok());
+        let Some(text) = texts.as_ref().and_then(|t| t.get(&l.oracle_id)) else {
+            return Vec::new();
+        };
+        let parts: Vec<&str> = text.split("\n//\n").collect();
+        let face = if parts.len() == 1 + l.faces.len() {
+            parts[fi]
+        } else {
+            text
+        };
+        lines::keyword_groups(face, &keywords)
+    }
+
+    /// The printed lines of each face of `l` (`lines::printed_lines`); `None`
+    /// for a face that does not compile alone.
+    fn printed_faces(&self, l: &Lowered) -> Vec<Option<Vec<core::ops::Range<usize>>>> {
+        let bars: Vec<u16> = l.levels.iter().map(|b| b.first).collect();
+        std::iter::once(&l.card)
+            .chain(&l.faces)
+            .enumerate()
+            .map(|(fi, c)| {
+                let st = gx_compile::filter::Subtypes::default();
+                let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
+                let groups = self.keyword_groups(l, fi, c);
+                let bars = if fi == 0 { bars.as_slice() } else { &[] };
+                Some(lines::printed_lines(c, &rows, &groups, bars))
+            })
+            .collect()
     }
 
     fn missing_reason(&self, id: &str) -> String {
@@ -372,6 +421,7 @@ fn gate() -> &'static Gate {
                 index,
                 membership: OnceLock::new(),
                 verdicts: OnceLock::new(),
+                texts: OnceLock::new(),
             })
         }) {
             Ok(o) => Gate::Open(Box::new(o)),
@@ -425,6 +475,7 @@ pub(super) fn build(
                         a,
                         Ability::Replacement(
                             Repl::DamageMultiply { .. }
+                                | Repl::DamagePlus { .. }
                                 | Repl::DiesExileInstead { .. }
                                 | Repl::ToGraveyardInstead { .. }
                                 | Repl::DiesInstead { .. }
@@ -453,20 +504,9 @@ pub(super) fn build(
                     .collect()
             })
             .collect();
-        let (subtypes, mana_spent) = subtype_ids(&refs);
-        let printed = cards
-            .iter()
-            .map(|l| {
-                std::iter::once(&l.card)
-                    .chain(&l.faces)
-                    .map(|c| {
-                        let st = gx_compile::filter::Subtypes::default();
-                        let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
-                        Some(printed_lines(c, &rows))
-                    })
-                    .collect()
-            })
-            .collect();
+        let mana_spent = reads_mana_spent(&refs);
+        let subtypes = program_subtypes(&book);
+        let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
         let vehicle_subtype = subtypes.get("Vehicle").copied();
         let facts = cards
             .iter()
@@ -561,41 +601,19 @@ fn face_names(
     out
 }
 
-/// The printed lines of face `c`, each the activated rows it compiled to
-/// (`rows`, one per `c.abilities` entry). A colour indicator and the
-/// commander permission print no ability line; a run of keywords with no
-/// activation is one line ("Flying, first strike"), as a fixture counts
-/// `ability printed N`.
-fn printed_lines(
-    c: &gx_front::ir::card::Card,
-    rows: &[core::ops::Range<usize>],
-) -> Vec<core::ops::Range<usize>> {
-    use gx_front::ir::ability::Ability;
-    let mut out: Vec<core::ops::Range<usize>> = Vec::new();
-    let mut keywords = false;
-    for (a, r) in c.abilities.iter().zip(rows) {
-        let plain = matches!(a, Ability::Keyword(_)) && r.is_empty();
-        match a {
-            Ability::ColourIndicator(_) | Ability::CanBeCommander => continue,
-            _ if plain && keywords => {}
-            _ => out.push(r.clone()),
-        }
-        keywords = plain;
-    }
-    out
+/// The subtype ids the program numbers, by name: those of every face, token and
+/// filter it compiled (CR 205.3m).
+fn program_subtypes(book: &RealBook) -> BTreeMap<String, u16> {
+    (1..Program::subtype_id_end(book))
+        .filter_map(|id| Some((Program::subtype_name(book, id)?.to_string(), id)))
+        .collect()
 }
 
-/// The subtype id of each subtype name `cards` use, as the real program numbers
-/// them, and whether any compiled row reads mana spent (`Program::has_mana_spent`).
-fn subtype_ids(cards: &[&Lowered]) -> (BTreeMap<String, u16>, bool) {
+/// Whether any compiled row of `cards` reads mana spent (`Program::has_mana_spent`).
+fn reads_mana_spent(cards: &[&Lowered]) -> bool {
     let st = gx_compile::filter::Subtypes::default();
-    match gx_bench::real::case::compile_all(cards, &st) {
-        Ok((rows, _)) => (
-            st.names().into_iter().collect(),
-            rows.iter().any(gx_compile::layout::Row::reads_mana_spent),
-        ),
-        Err(_) => (BTreeMap::new(), false),
-    }
+    gx_bench::real::case::compile_all(cards, &st)
+        .is_ok_and(|(rows, _)| rows.iter().any(gx_compile::layout::Row::reads_mana_spent))
 }
 
 /// The deck check's facts of def `i`: identity, produced colours and land

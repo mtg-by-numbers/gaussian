@@ -34,6 +34,7 @@ mod observe;
 mod ops;
 mod oracle;
 mod payment;
+mod pending;
 mod program;
 #[cfg(test)]
 mod seams;
@@ -50,6 +51,7 @@ pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
 pub use oracle::{Printed, Prog};
 pub use payment::PaymentPending;
+pub use pending::{PendingChoice, ckind};
 pub use program::ScenarioProgram;
 pub use snapshot::{GameRead, ObjectRead, SeatRead};
 pub use tape::ScenarioTape;
@@ -177,6 +179,9 @@ pub struct Game<G: Layout> {
     /// Consecutive priority passes recorded by `priority SEAT passed N`,
     /// written into the `Priority` frame when `turn::enter` pushes it.
     initial_passes: u8,
+    /// An `activate` answers its hybrid and Phyrexian symbols itself (the
+    /// compliance adapter); scenarios answer them as lines.
+    auto_flex: bool,
 }
 
 /// A refusal: the scenario fails at that line.

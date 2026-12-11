@@ -23,29 +23,17 @@ use gx_view::ce::part::layer;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Source};
 
-use super::{Expect, blob};
+use super::blob;
 
-/// The three #3883 round-19 view-stall repro blobs.
-pub const BLOBS: [(&str, &[u8], Expect); 3] = [
-    (
-        "r19-g000600345",
-        include_bytes!("r19-g000600345.blob"),
-        Expect::View("chars"),
-    ),
-    (
-        "r19-g000601081",
-        include_bytes!("r19-g000601081.blob"),
-        Expect::View("chars"),
-    ),
-    (
-        "r19-g000601106",
-        include_bytes!("r19-g000601106.blob"),
-        Expect::View("sbacand"),
-    ),
+/// The three #3883 round-19 view-stall regression blobs.
+const BLOBS: [(&str, &[u8]); 3] = [
+    ("r19-g000600345", include_bytes!("r19-g000600345.blob")),
+    ("r19-g000601081", include_bytes!("r19-g000601081.blob")),
+    ("r19-g000601106", include_bytes!("r19-g000601106.blob")),
 ];
 
 #[test]
-fn issue_3883_view_stall_demand_is_measured() {
+fn issue_3883_view_stalls_reach_next_decision() {
     let pool = match CardPool::load() {
         Ok(p) => p,
         Err(Missing::Absent) => {
@@ -60,8 +48,9 @@ fn issue_3883_view_stall_demand_is_measured() {
         let r = blob::read(BLOBS[0].1).expect("r19-g000600345 reads");
         let l = blob::program(&pool, &r.ids).expect("r19-g000600345 links");
         let out = blob::replay_derived(&r, &l).expect("r19-g000600345 replays");
-        let stall = out.outcome.expect("r19-g000600345 stalls");
-        assert!(stall.contains("what: View, need: 1"), "{stall}");
+        let again = blob::replay_derived(&r, &l).expect("r19-g000600345 replays twice");
+        assert_eq!(out.outcome, Err("it posed the next decision".to_owned()));
+        assert_eq!(again.outcome, out.outcome);
         let v = out.derived.view();
         let total_entries = ce::count(&v);
         let mut multi_effects = BTreeSet::new();
@@ -99,8 +88,9 @@ fn issue_3883_view_stall_demand_is_measured() {
         let r = blob::read(BLOBS[1].1).expect("r19-g000601081 reads");
         let l = blob::program(&pool, &r.ids).expect("r19-g000601081 links");
         let out = blob::replay_derived(&r, &l).expect("r19-g000601081 replays");
-        let stall = out.outcome.expect("r19-g000601081 stalls");
-        assert!(stall.contains("what: View, need: 1"), "{stall}");
+        let again = blob::replay_derived(&r, &l).expect("r19-g000601081 replays twice");
+        assert_eq!(out.outcome, Err("it posed the next decision".to_owned()));
+        assert_eq!(again.outcome, out.outcome);
         let v = out.derived.view();
         let total_entries = ce::count(&v);
         let mut l4_total = 0usize;
@@ -142,8 +132,9 @@ fn issue_3883_view_stall_demand_is_measured() {
         let r = blob::read(BLOBS[2].1).expect("r19-g000601106 reads");
         let l = blob::program(&pool, &r.ids).expect("r19-g000601106 links");
         let out = blob::replay_derived(&r, &l).expect("r19-g000601106 replays");
-        let stall = out.outcome.expect("r19-g000601106 stalls");
-        assert!(stall.contains("what: View, need: 4"), "{stall}");
+        let again = blob::replay_derived(&r, &l).expect("r19-g000601106 replays twice");
+        assert_eq!(out.outcome, Err("it posed the next decision".to_owned()));
+        assert_eq!(again.outcome, out.outcome);
         let f = out.store.facts();
         let v = out.derived.view();
         let mut max_total = 0usize;

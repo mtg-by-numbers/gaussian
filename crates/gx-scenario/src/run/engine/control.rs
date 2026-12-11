@@ -295,11 +295,18 @@ impl<G: Layout> Game<G> {
             self.tape.asker = Some(a.seat.0);
         }
         for ans in answers {
-            let r = self.answer(a, ans);
+            let r = if ans.want == super::verbs::DONE_IF_OPEN {
+                self.done_if_open(a)
+            } else {
+                self.answer(a, ans)
+            };
             if r.is_err() {
                 self.tape.asker = None;
             }
             n += r?;
+            if a.verb == Verb::Activate && self.auto_flex {
+                n += self.answer_activate_flex(a)?;
+            }
         }
         let follow = if let Some(bottom) = follow_bottom {
             self.apply_or_stash_scry_bottom(a, bottom)
@@ -324,6 +331,22 @@ impl<G: Layout> Game<G> {
         self.cleanup_mutation()?;
         self.after(before)?;
         Ok(n)
+    }
+
+    /// Closes a target stage the picks left open with `DONE`; nothing when
+    /// the picks filled it (CR 601.2c, 603.3d).
+    fn done_if_open(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(0);
+        };
+        let open = dec.answerer == a.seat.0
+            && dec.topic == ctl::Topic::Target
+            && self.legal_codes(&dec)?.contains(&code(class::DONE, 0));
+        if open {
+            self.answer(a, Answer::done())
+        } else {
+            Ok(0)
+        }
     }
 
     fn action_answers(&mut self, a: &Action) -> Result<ActionPlan, Refusal> {
@@ -508,6 +531,7 @@ impl<G: Layout> Game<G> {
                 dec.answerer + 1
             )));
         }
+        self.note_library_pick(&dec, want);
         // `choose @h` at a `Replace` frame names the replacement whose source
         // is `@h` (CR 616.1): its code is the candidate entry, not the slot.
         let source = match (a.verb, a.args.as_slice()) {

@@ -85,14 +85,16 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
         | static_cond::CONTROLS_COMMANDER
         | static_cond::DURING_YOUR_TURN
         | static_cond::HOST_CONTROLLER_MONARCH
-        | static_cond::HOST_CONTROLLER_NOT_MONARCH => u16::from(code),
+        | static_cond::HOST_CONTROLLER_NOT_MONARCH
+        | static_cond::MAX_SPEED => u16::from(code),
         static_cond::CONTROLS_AT_LEAST
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START
         | static_cond::YARD_AT_LEAST
         | static_cond::LINKED_CREATURE_CARD
         | static_cond::HOST_MATCHES
-        | static_cond::TURN_HISTORY => u16::from(code) | (u16::from(idx) << 8),
+        | static_cond::TURN_HISTORY
+        | static_cond::OPPONENT_SEAT_COUNTERS => u16::from(code) | (u16::from(idx) << 8),
         _ => 0,
     }
 }
@@ -137,11 +139,12 @@ pub(super) fn dynamic_holds(
         | static_cond::YARD_AT_LEAST
         | static_cond::LINKED_CREATURE_CARD
         | static_cond::HOST_MATCHES
-        | static_cond::TURN_HISTORY => true,
-        // `UNLESS_OTHER_POWER`: combat checks it when a creature is declared
-        // (CR 508.1c, 509.1b, 613.4c), so the static is never an entry and its
-        // `Rule` parts never set a rule bit.
-        static_cond::UNLESS_OTHER_POWER => false,
+        | static_cond::TURN_HISTORY
+        | static_cond::MAX_SPEED
+        | static_cond::OPPONENT_SEAT_COUNTERS => true,
+        // `UNLESS_OTHER_POWER` (checked by combat) and `START_YOUR_ENGINES`
+        // (checked by SBAs, CR 702.179a) never produce layer entries.
+        static_cond::UNLESS_OTHER_POWER | static_cond::START_YOUR_ENGINES => false,
         _ => true,
     }
 }

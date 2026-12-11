@@ -272,6 +272,10 @@ impl Exec<'_> {
             return Ok(gx_view::chars::get(&v, si).is_some_and(|e| {
                 let r = g.regions();
                 let mut c = gx_view::chars::candidate(prog, &e, o, f, r.slots.get(si));
+                if f.reads_defender() {
+                    c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+                    c.turn_history = crate::facts::turn_history_of(&r, si);
+                }
                 // CR 122.1: the count of counters on the live object.
                 gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
                 gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
@@ -283,11 +287,9 @@ impl Exec<'_> {
         };
         let prog = self.work.derive.prog;
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, o);
-        Ok(pf::test(
-            f,
-            &gx_view::chars::candidate(prog, &e, o, f, slot),
-            &cx,
-        ))
+        let mut c = gx_view::chars::candidate(prog, &e, o, f, slot);
+        crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, o);
+        Ok(pf::test(f, &c, &cx))
     }
 
     /// `MODE` (CR 601.2b: the mode word, a bit per chosen mode) or

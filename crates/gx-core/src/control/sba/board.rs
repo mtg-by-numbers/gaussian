@@ -69,9 +69,9 @@ pub(super) fn stage_rows<G: EmitStore>(
     let has_tail = protector::has_tail(f, b.slots.len());
     for leaving in [false, true] {
         // Checks not built yet have no candidates (`OBJ_BUILT`).
-        for c in (0..OBJ_CHECKS)
-            .filter(|&c| OBJ_BUILT & (1 << c) != 0 && protector::MASK & (1 << c) == 0)
-        {
+        for c in (0..OBJ_CHECKS).filter(|&c| {
+            OBJ_BUILT & (1 << c) != 0 && protector::MASK & (1 << c) == 0 && c != obj::START_ENGINES
+        }) {
             if stays(c) != leaving && (!leaving || !destroys(c)) {
                 b.stage_check(c, obj_set(r.frames, f, sb, c), &mut moved, &mut rows)?;
             }
@@ -89,6 +89,14 @@ pub(super) fn stage_rows<G: EmitStore>(
     for c in DESTROYS {
         b.stage_check(c, obj_set(r.frames, f, sb, c), &mut moved, &mut rows)?;
     }
+    stage_start_engines(
+        &r,
+        b.hi,
+        v,
+        obj_set(r.frames, f, sb, obj::START_ENGINES),
+        live,
+        &mut rows,
+    )?;
     let mut m = losers;
     while m != 0 {
         let seat = m.trailing_zeros();
@@ -186,4 +194,41 @@ impl Board<'_> {
         }
         Ok(n)
     }
+}
+
+/// CR 702.179a: stages one `Designate(SPEED = 1)` per live `speed == 0` seat
+/// controlling a phased-in battlefield permanent in `set` (`obj::START_ENGINES`).
+fn stage_start_engines<M>(
+    r: &gx_state::event::Regions<'_, M>,
+    hi: usize,
+    v: &gx_view::derive::View<'_>,
+    set: &[u8],
+    live: u8,
+    rows: &mut Rows<'_>,
+) -> Result<(), StepError> {
+    let bf = zone::battlefield(r.n);
+    let mut mask = 0u8;
+    for si in bits(set, hi) {
+        let Some(s) = r
+            .slots
+            .get(si)
+            .filter(|s| s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
+        else {
+            continue;
+        };
+        let ctl = gx_view::chars::controller_at(v, si).unwrap_or_else(|| s.controller());
+        let bit = 1u8.checked_shl(u32::from(ctl)).unwrap_or(0);
+        if live & bit != 0 && r.seats.get(usize::from(ctl)).is_some_and(|x| x.speed == 0) {
+            mask |= bit;
+        }
+    }
+    while mask != 0 {
+        let seat = mask.trailing_zeros() as u8;
+        mask &= mask - 1;
+        let ev = Event::new(K::Designate, 0)
+            .with_seat(seat)
+            .with_c(u32::from(designation::SPEED) | (1u32 << 8));
+        rows.push(ev)?;
+    }
+    Ok(())
 }

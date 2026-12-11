@@ -1,6 +1,8 @@
 //! `gx-scenario::run::engine::payment`: payment queries and window-close
 //! answers on [`CoreEngine`] (CR 118.12, 601.2g, 601.2h).
 
+mod ordered;
+
 use super::verbs::{Answer, Kind};
 use super::{Counts, Full, Game, Layout, ScenarioTape, not_impl, refused};
 use crate::dsl::{Action, Seat, Verb};
@@ -72,8 +74,22 @@ impl CoreEngine {
     pub fn add_pool_mana(&mut self, s: u8, u: &[u32; unit::TYPES]) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.add_pool_mana(s, u))
     }
+    /// Puts the printed starting loyalty (CR 306.5b) on the planeswalker `handle`
+    /// names; `None` before a game, `Ok` and no counters for any other object.
+    pub fn seed_printed_loyalty(&mut self, handle: &str) -> Option<Result<(), Refusal>> {
+        on_game!(self, g => g.seed_printed_loyalty(handle))
+    }
+    /// Queues one extra turn for `seat` (CR 500.7), ahead of those queued before it.
+    pub fn queue_extra_turn(&mut self, seat: u8) -> Option<Result<(), Refusal>> {
+        on_game!(self, g => g.queue_extra_turn(seat))
+    }
     pub fn mark_battlefield_echo(&mut self) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.mark_battlefield_echo())
+    }
+    /// Gives every permanent currently on the battlefield the same initial
+    /// timestamp (CR 704.5k, 613.7), strictly older than any later entry.
+    pub fn tie_battlefield_timestamps(&mut self) {
+        let _ = on_game!(self, g => g.tie_battlefield_timestamps());
     }
     pub fn pay_window_activate(
         &mut self,
@@ -187,6 +203,25 @@ impl<G: Layout> Game<G> {
         })
     }
 
+    fn seed_printed_loyalty(&mut self, handle: &str) -> Result<(), Refusal> {
+        let obj = self.handle(handle)?;
+        let s = self.g.regions().slots[obj.slot as usize];
+        let is_pw =
+            gx_view::ce::part::Program::face(&self.prog, s.card, s.face).types & (1 << 11) != 0;
+        let n = gx_view::ce::part::Program::printed_loyalty(&self.prog, s.card, s.face);
+        if !is_pw || n <= 0 {
+            return Ok(());
+        }
+        let kind = "loyalty".to_string();
+        self.flags(obj, &[crate::dsl::Flag::Counter(kind, n as u32)])
+    }
+
+    fn queue_extra_turn(&mut self, seat: u8) -> Result<(), Refusal> {
+        use gx_state::event::{Event, EventKind};
+        self.emit(Event::new(EventKind::AddTurn, 1).with_seat(seat))
+            .map(|_| ())
+    }
+
     fn mark_battlefield_echo(&mut self) -> Result<(), Refusal> {
         let r = self.g.regions();
         let bf = zone::battlefield(r.n);
@@ -203,6 +238,32 @@ impl<G: Layout> Game<G> {
             self.emit(gx_core::act::echo::seat_row(obj, ctl, 0))?;
         }
         Ok(())
+    }
+
+    fn tie_battlefield_timestamps(&mut self) {
+        let (bf, hi, base) = {
+            let r = self.g.regions();
+            let bf = zone::battlefield(r.n);
+            let hi = usize::from(r.header.slot_high).min(r.slots.len());
+            let Some(base) = r.slots[..hi]
+                .iter()
+                .filter(|s| s.zone == bf)
+                .map(|s| s.timestamp)
+                .min()
+            else {
+                return;
+            };
+            (bf, hi, base)
+        };
+        for si in 0..hi {
+            let needs = {
+                let s = self.g.regions().slots[si];
+                s.zone == bf && s.timestamp != base
+            };
+            if needs {
+                self.write_slot(si, |s| s.timestamp = base);
+            }
+        }
     }
 
     fn pay_window_activate(
@@ -276,6 +337,7 @@ impl<G: Layout> Game<G> {
         let legal = self.legal_codes(dec)?;
         if let Some(info) = self.mana_window_info(seat, dec.frame)? {
             if let Some(c) = auto_step_code(info.4, &legal) {
+                let c = self.free_before_sacrifice(seat, &info.1, &legal, c)?;
                 return self.send(seat, c, Kind::Pay);
             }
             if self.try_window_helper(seat, &info, &legal, tried)? {

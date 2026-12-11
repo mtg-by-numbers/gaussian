@@ -60,8 +60,10 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 29] = [
+pub const MECHANICS: [&str; 32] = [
     renown::NAME,
+    "Annihilator",
+    "StartYourEngines",
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -75,6 +77,7 @@ pub const MECHANICS: [&str; 29] = [
     "Convoke",
     "Improvise",
     "Delve",
+    "Retrace",
     "LivingWeapon",
     "Kicker",
     "Toxic",
@@ -514,6 +517,9 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Improvise" => unit_casting(x, Casting::Improvise, &refused),
         // CR 702.66a: delve — exiling a card from your graveyard pays for {1}.
         "Delve" => unit_casting(x, Casting::Delve, &refused),
+        // CR 702.81a: retrace — cast this card from your graveyard by
+        // discarding a land card as an additional cost.
+        "Retrace" => unit_casting(x, Casting::Retrace, &refused),
         // CR 702.92a: living weapon — when this Equipment enters, create a 0/0
         // black Phyrexian Germ creature token, then attach this Equipment to it.
         "LivingWeapon" => living_weapon(x, &refused),
@@ -525,6 +531,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed toxic N (granted toxic stays refused).
         "Toxic" => kw2::toxic(x, &refused),
+        // CR 702.86a: printed or granted annihilator N.
+        "Annihilator" => kw2::annihilator(x, &refused),
         // CR 702.75a: "When this permanent enters, look at the top N cards
         // of your library, exile one of them face down, put the rest on the
         // bottom in a random order." The first link id is 0: the face's own
@@ -563,6 +571,8 @@ fn plain_keyword(name: &str) -> Option<Keyword> {
         "Aftermath" => Keyword::Aftermath,
         // CR 702.155a: read ahead (CR 702.155c: a second instance is redundant).
         "ReadAhead" => Keyword::ReadAhead,
+        // CR 702.179a: start your engines! (a second instance is redundant).
+        "StartYourEngines" => Keyword::StartYourEngines,
         _ => return None,
     })
 }

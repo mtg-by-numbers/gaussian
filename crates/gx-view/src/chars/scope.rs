@@ -147,9 +147,14 @@ impl Cx<'_, '_> {
         if !gx_state::mutant::on("static-scope-counters-unread") {
             super::fill_counters(&mut c, f, facts.counter_spill, Some(slot));
         }
-        if f.reads_defender() && !gx_state::mutant::on("static-attacked-seat-unseen") {
-            // CR 508.1b: the seat the combat table says it attacks.
-            c.defender = super::attacked::code(facts, o, you);
+        if f.reads_defender() {
+            if !gx_state::mutant::on("static-attacked-seat-unseen") {
+                // CR 508.1b: the seat the combat table says it attacks.
+                c.defender = super::attacked::code(facts, o, you);
+            }
+            c.turn_history = facts.slot_facts.get(o).map_or(0, |&w| {
+                gx_state::facts::get(w, gx_state::facts::TURN_HISTORY) as u8
+            });
         }
         let mut cx = FilterCx {
             controller: you,
@@ -501,6 +506,7 @@ impl Walk<'_, '_> {
         let ctl = effect_controller(self.f, self.walk, e);
         match e.reserve as u8 {
             static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
+            static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
             static_cond::CONTROLS_AT_LEAST => {
                 let src = e.src as u16 as usize;
                 let Some(slot) = self.f.slots.get(src) else {
@@ -533,6 +539,7 @@ impl Walk<'_, '_> {
             }
             static_cond::YARD_AT_LEAST => self.yard_holds(e, ctl),
             static_cond::TURN_HISTORY => self.history_holds(e, ctl),
+            static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(e, ctl),
             static_cond::LINKED_CREATURE_CARD => {
                 crate::ce::linked::entry_holds(self.f, self.prog, e.src, (e.reserve >> 8) as u8)
             }
@@ -593,6 +600,35 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// Whether some living opponent of `ctl` has at least `n` seat counters of
+    /// kind `id` (CR 122.1f, 611.3a, 102.2, 800.4a).
+    #[cold]
+    #[inline(never)]
+    fn opponent_seat_counters_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+            return false;
+        };
+        let face = super::printed_face(self.prog, slot.card, slot.face);
+        let (id, n) = self
+            .prog
+            .static_cond_arg(slot.card, face, (e.reserve >> 8) as u8);
+        let need = u16::from(n);
+        let kind = id as u8;
+        (0..self.f.n_seats.min(8)).any(|s| {
+            s != usize::from(ctl)
+                && (self.f.left & (1u8 << s)) == 0
+                && self.f.seats.get(s).is_some_and(|st| {
+                    let have = match kind {
+                        gx_state::event::counter::POISON => st.poison,
+                        gx_state::event::counter::RAD => st.rad,
+                        gx_state::event::counter::ENERGY => st.energy,
+                        _ => 0,
+                    };
+                    have >= need
+                })
+        })
+    }
+
     /// Whether the controller of the host of `e`'s source holds the monarch
     /// designation, with the host's controller as the walk has it (CR 726.2,
     /// 611.3a, 613.1b): `None` with no host (unattached or gone, CR 400.7) or
@@ -615,6 +651,7 @@ impl Walk<'_, '_> {
         let ctl = effect_controller(self.f, self.walk, e);
         match e.reserve as u8 {
             static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
+            static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
             static_cond::CONTROLS_AT_LEAST => self
                 .controls_over(e, over, trial::ALL)
                 .is_some_and(|(have, need)| need == 0 || have >= need),
@@ -639,6 +676,7 @@ impl Walk<'_, '_> {
             }
             static_cond::YARD_AT_LEAST => self.yard_holds(e, ctl),
             static_cond::TURN_HISTORY => self.history_holds(e, ctl),
+            static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(e, ctl),
             static_cond::LINKED_CREATURE_CARD => {
                 crate::ce::linked::entry_holds(self.f, self.prog, e.src, (e.reserve >> 8) as u8)
             }

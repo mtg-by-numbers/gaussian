@@ -122,6 +122,13 @@ pub const MADNESS: u8 = 16;
 /// this one, past the nibble like [`MADNESS`].
 pub const TOP_GRANT: u8 = 20;
 
+/// The cast-as mode of a spell cast from its owner's graveyard with retrace
+/// (CR 702.81a, [`retrace`]): the operand's mode is [`YARD`] with face nibble
+/// [`retrace::FACE`], and only `cast::begin` writes this one, past the nibble
+/// like [`TOP_GRANT`]. The spell costs its own mana cost plus discarding a
+/// land card from hand, and is not exiled when it leaves the stack.
+pub const RETRACE: u8 = 21;
+
 mod aftermath;
 mod alt_ask;
 pub(super) mod alt_cast;
@@ -130,14 +137,16 @@ pub(crate) mod foretell;
 pub(super) mod madness;
 pub(in crate::control::cast) mod plot;
 pub(in crate::control) mod rebound;
+pub(in crate::control::cast) mod retrace;
 pub(in crate::control) mod rider;
 pub(in crate::control::cast) mod target_match;
 pub(in crate::control) mod top_permit;
 mod turn_permit;
 mod yard;
 
+pub(crate) use alt_ask::inactive_alt_mask;
 pub(in crate::control::cast) use alt_ask::{
-    alt_answer, alt_list, announce, designate_alt, wants_announce,
+    alt_answer, alt_list, alt_skip, announce, designate_alt, inactive_alt_mask_for, wants_announce,
 };
 use alt_ask::{alt_record, face_of};
 
@@ -273,7 +282,8 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
             x.status & (status::TOKEN | status::COPY) == 0
                 && ((casting
-                    && chars::casting_active(prog, x.card, 0).any(|c| c.flashback() || c.yard()))
+                    && chars::casting_active(prog, x.card, 0)
+                        .any(|c| c.flashback() || c.yard() || c.retrace()))
                     || (after && aftermath::has(prog, x.card)))
         });
         if record {
@@ -306,7 +316,12 @@ fn record_codes<
         return false;
     }
     let owed = yard::yard_castable(cx, seat, (slot, card), memo).unwrap_or(false);
-    !owed || sink.push(code(class::CAST, operand(slot, 0, YARD)))
+    if owed && !sink.push(code(class::CAST, operand(slot, 0, YARD))) {
+        return false;
+    }
+    // CR 702.81a: retrace from the owner's graveyard (face nibble 1 under YARD).
+    let retr = retrace::castable(cx, seat, (slot, card), memo).unwrap_or(false);
+    !retr || sink.push(code(class::CAST, operand(slot, retrace::FACE, YARD)))
 }
 
 /// Whether `seat` may cast the card `(slot, card)` of its graveyard with
@@ -396,6 +411,33 @@ fn printed_testable<
     printed_cost: bool,
     face: u8,
 ) -> Result<bool, StepError> {
+    printed_testable_for(
+        cx,
+        seat,
+        (slot, card, face),
+        spell,
+        memo,
+        (printed_cost, false),
+    )
+}
+
+/// `printed_testable` for the printed branch (`alt_paid = false`) or the face's
+/// alternative-cost branch (`alt_paid = true`), gating alt-branch targets.
+fn printed_testable_for<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    (printed_cost, alt_paid): (bool, bool),
+) -> Result<bool, StepError> {
     let printed = cx.env.derive.prog.face(card, face);
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.
     if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
@@ -422,7 +464,12 @@ fn printed_testable<
     }
     // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
     let spell = &mut own.unwrap_or(*spell);
-    if !super::candidates::feasible_priced(cx, spell, slot, seat)? {
+    let skip = if cx.env.has_casting && !spell.targets.is_empty() {
+        inactive_alt_mask_for(cx.env.derive.prog, card, face, alt_paid)
+    } else {
+        0
+    };
+    if !super::candidates::feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)? {
         return Ok(false);
     }
     if MODS {
@@ -478,7 +525,7 @@ pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, fac
     let mut red: Pips = [0; 8];
     if prog.has_casting() {
         for c in chars::casting_active(prog, card, face)
-            .filter(|c| c.reduces() && !c.counted() && !c.targets_match())
+            .filter(|c| c.reduces() && !c.counted() && !c.targets_match() && !c.seat_counter())
         {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
@@ -586,9 +633,9 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return (!(no_cost && c.flags & gx_prog::casting::flag::PRINTED != 0))
             .then(|| c.cost(spell.cost));
     }
-    // CR 601.3, 118.6: a yard permission and a this-turn one cost the card's
-    // own mana cost, so a face with none is unpayable.
-    if as_ == YARD || as_ == TURN {
+    // CR 601.3, 118.6, 702.81a: a yard permission, a this-turn one, and
+    // retrace cost the card's own mana cost, so a face with none is unpayable.
+    if as_ == YARD || as_ == TURN || as_ == RETRACE {
         return (!no_cost).then_some(spell.cost);
     }
     (!no_cost).then(|| super::fused_cost::paid(prog, card, as_, spell.cost))

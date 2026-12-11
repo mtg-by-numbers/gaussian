@@ -143,9 +143,9 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 /// only. Any other slot or ability goes to `source` unchanged.
 pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot, want): (u8, u16, u8),
+    (seat, slot, want): (u8, u16, u64),
     lost: Option<&super::super::bar::Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut mana::Supply,
     memo: &mut plain::Memo,
 ) -> Result<(), StepError> {

@@ -57,6 +57,31 @@ impl Driver<'_> {
         self.apply(by, Verb::Choose, vec![a])
     }
 
+    /// Answers a hybrid or Phyrexian symbol with the first payment the engine
+    /// lists (CR 107.4e, 107.4f, 601.2b): it lists only those some completion
+    /// of the cast pays.
+    fn pick_flex(&mut self, by: usize) -> Result<(), Refusal> {
+        for opt in 0..4 {
+            match self.pick(by, Arg::Int(opt)) {
+                Err(e) if e.code == gx_oracle::vizier::Code::Illegal => {}
+                r => return r,
+            }
+        }
+        Err(Refusal::illegal("no payment for the symbol"))
+    }
+
+    /// The one mode whose first target accepts the fixture's first target, when
+    /// the fixture names no mode (CR 601.2b, 700.2a); none when two modes or
+    /// none do.
+    fn unique_mode(&mut self, by: usize, h: &str, t: &Target) -> Result<Option<u32>, Refusal> {
+        let arg = self.target(t)?;
+        let modes = ok(self.eng.modes_accepting(by as u8, h, &arg))?;
+        Ok(match modes[..] {
+            [m] => Some(m),
+            _ => None,
+        })
+    }
+
     pub(super) fn cast(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         let Act::Cast {
             by,
@@ -102,14 +127,28 @@ impl Driver<'_> {
         if choices.is_empty() && alt.is_none() && costs.iter().any(|(k, _)| *k == "exile") {
             self.cast_with_exile((*by, *x, defer_mana), args, sp, targets, costs)?;
         } else {
-            self.apply(*by, Verb::Cast, args)?;
-            self.step_cast(
-                (*by, *x, &h, info.2, alt, defer_mana),
-                sp,
-                targets,
-                choices,
-                costs,
-            )?;
+            // The engine's own automatic payment would sacrifice a source before a
+            // free one it disables (CR 605.3b); the adapter orders the window itself.
+            let manual = !defer_mana;
+            if manual {
+                self.eng.set_autopay(false);
+            }
+            let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
+                self.step_cast(
+                    (*by, *x, &h, info.2, alt, defer_mana),
+                    sp,
+                    targets,
+                    choices,
+                    costs,
+                )
+            });
+            if manual {
+                self.eng.set_autopay(true);
+            }
+            res?;
+        }
+        if self.open_stage()?.0 {
+            return Err(Refusal::illegal("incomplete cast announcement"));
         }
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
@@ -118,7 +157,11 @@ impl Driver<'_> {
             self.alias_spell(card, spell)?;
         }
         let prep = self.defer_mana_prep(prep, *by, defer_mana)?;
-        self.finish_or_resolve(prep, res_to)
+        self.finish_or_resolve(prep, res_to)?;
+        if res_to == Some(0) {
+            self.settle_combat_after_cast()?;
+        }
+        Ok(())
     }
 
     fn cast_with_exile(
@@ -171,6 +214,7 @@ impl Driver<'_> {
     ) -> Result<(), Refusal> {
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
+        let mut inferred = false;
         for _ in 0..64 {
             let (p, dn, _, ua) = ok(self.eng.cast_probe(h))?;
             ualt = ua;
@@ -190,10 +234,19 @@ impl Driver<'_> {
                     let v = pick_ch(choices, &mut used, u32::from(i), g)?;
                     self.pick(by, Arg::Int(v))?;
                 }
+                CP::Mode if sp.is_empty() && !targets.is_empty() && !inferred => {
+                    inferred = true;
+                    if let Some(m) = self.unique_mode(by, h, &targets[0])? {
+                        self.pick(by, Arg::Int(i64::from(m)))?;
+                    } else {
+                        break;
+                    }
+                }
                 CP::Mode if mi < sp.len() => {
                     mi += 1;
                     self.pick(by, Arg::Int(i64::from(sp[mi - 1]) - 1))?;
                 }
+                CP::Flex => self.pick_flex(by)?,
                 CP::X => match xl.take() {
                     Some(v) => self.pick(by, Arg::Int(i64::from(v)))?,
                     None => break,
@@ -223,6 +276,14 @@ impl Driver<'_> {
             if !matches!(ch, CC::Bool(false) | CC::Count(0)) {
                 return Err(Refusal::illegal("kicker cost cannot be paid"));
             }
+        }
+        if let ([Target::Player(_)], 0) = (targets, ti)
+            && self.eng.spell_target_slots(h) == Some(0)
+        {
+            return Err(Refusal::unsupported(
+                "corpus:untargeted-spell-target",
+                "a player target for a spell with no target",
+            ));
         }
         if mi < sp.len() || ti < targets.len() || xl.is_some() {
             return Err(Refusal::illegal("extra spell choice"));

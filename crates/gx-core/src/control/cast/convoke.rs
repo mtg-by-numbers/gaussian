@@ -605,8 +605,9 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<u8, StepError> {
     let (records, n) = collect_records(cx.env.derive.prog, card, face);
     let recs = records.get(..n).unwrap_or(&[]);
+    let claimed = activate::claimed_pools(cx, seat, skip)?;
     let mut gen_only = if super::delve::has_delve(cx.env.derive.prog, card, face) {
-        super::delve::units_slow(cx, seat, skip)?
+        super::delve::units_slow(cx, seat, skip, claimed.as_ref().map(|(_, y)| y))?
     } else {
         0
     };
@@ -621,7 +622,12 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
         for &si in zone::segment(r.order, r.zones, r.index, bf) {
-            if skip == Some(si) {
+            if skip == Some(si)
+                || claimed.as_ref().is_some_and(|(t, _)| {
+                    t.get(usize::from(si) / 32)
+                        .is_some_and(|w| w & (1 << (si % 32)) != 0)
+                })
+            {
                 continue;
             }
             let Some(s) = r.slots.get(usize::from(si)) else {

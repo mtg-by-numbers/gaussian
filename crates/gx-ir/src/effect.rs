@@ -13,6 +13,8 @@ use crate::value::Value;
 
 mod choose_cards;
 pub use choose_cards::ChooseCards;
+mod target;
+pub use target::Target;
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 
@@ -55,6 +57,13 @@ pub enum TargetKind {
     /// spell or permanent", one target whose legal set is the union of both
     /// zones rather than a mode announced first.
     Either(Zone, Zone),
+    // #3942 (D-LABEL append)
+    /// Chosen only when the spell's alternative cost was not paid (CR 118.9,
+    /// 601.2c, 702.96a, 702.148a).
+    UnpaidAltOnly(TargetBase),
+    /// Chosen only when the spell's alternative cost was paid (CR 118.9,
+    /// 601.2c, 702.148a).
+    PaidAltOnly(TargetBase),
 }
 
 /// Which players a target that may name a player may name (CR 102.2, 115.1c).
@@ -65,18 +74,6 @@ pub enum Players {
     All,
     /// Only an opponent of the controller ("target opponent").
     Opponents,
-}
-
-/// One target specification: its kind and the filter an object target
-/// must pass (CR 115.1, 115.2).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Target {
-    /// What it may be.
-    pub kind: TargetKind,
-    /// What an object target must also be.
-    pub filter: Filter,
-    /// Which players it may name, when it may name one.
-    pub players: Players,
 }
 
 /// How many objects or players one target word announces (CR 115.1, 601.2c).
@@ -174,6 +171,9 @@ pub enum Counter {
     /// A keyword counter (CR 122.1b): its object has the keyword while it
     /// has the counter, named by its index in [`KEYWORD_COUNTERS`].
     Keyword(u8),
+    // #3950 (D-LABEL append)
+    /// Poison (CR 122.1f, 704.5c): a player counter.
+    Poison,
 }
 
 /// What damage is dealt to (CR 120.1).
@@ -708,6 +708,25 @@ pub enum Effect {
         to: Recipient,
         /// Total damage prevented across events this turn.
         amount: Value,
+    },
+    // #3943 (D-LABEL append)
+    /// Choose a source of damage passing `sources` as this effect resolves
+    /// (CR 608.2d, 609.7a, 120.7); the next time that source would deal damage
+    /// to `to` (or to any recipient when `to` is `None`) this turn, prevent
+    /// that damage (CR 615.1, 615.6, 615.7, 615.8).
+    PreventNextFromChosenSource {
+        /// Which damage sources may be chosen (battlefield, stack, or command
+        /// zone; CR 120.7, 609.7a).
+        sources: Filter,
+        /// Who or what the shield protects, or `None` for any recipient.
+        to: Option<Recipient>,
+    },
+    // #3950 (D-LABEL append)
+    /// Put `count` counters of seat kind `counter` on each `players` (CR 122.1f, 122.6).
+    PutPlayerCounters {
+        players: PlayerSet,
+        counter: Counter,
+        count: Value,
     },
 }
 

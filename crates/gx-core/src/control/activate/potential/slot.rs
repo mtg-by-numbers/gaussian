@@ -124,7 +124,7 @@ pub(super) fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     seat: u8,
     slot: u16,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let _ = source_tracked_with_want(cx, seat, slot, None, lost, budget, s)?;
@@ -136,9 +136,9 @@ pub(super) fn source_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    want: u8,
+    want: u64,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let _ = source_tracked_with_want(cx, seat, slot, Some(want), lost, budget, s)?;
@@ -154,7 +154,7 @@ pub(super) enum SourceKind {
 }
 
 pub(super) type Scanned<'e> = (Ability<'e>, u8, u8, Alts, Option<u8>);
-type ScanOut<'e> = (Option<Scanned<'e>>, u8, Option<(u16, u8)>);
+type ScanOut<'e> = (Option<Scanned<'e>>, u64, Option<(u16, u8)>);
 
 /// Scans `slot`'s ready cost-free mana abilities, separating tap/non-pool
 /// abilities from repeatable `!tap` pool-legged abilities (`pool_mask`).
@@ -162,15 +162,15 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     cx: &mut Ctx<'_, 'e, J, L, G, C>,
     seat: u8,
     slot: u16,
-    want: Option<u8>,
+    want: Option<u64>,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
 ) -> Result<ScanOut<'e>, StepError> {
     let prog = cx.env.derive.prog;
     // A face-down permanent has no face, only granted abilities (CR 708.2a).
     let at = face_of(cx.g, &*cx.d, prog, slot);
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
-    let (mut max_life, mut has_self_sac, mut pool_mask, mut tap_pool) = (0u32, false, 0u8, 0u8);
+    let (mut max_life, mut has_self_sac, mut pool_mask, mut tap_pool) = (0u32, false, 0u64, 0u64);
     // CR 607.2, 106.1: lazily read the colour the source chose at most once.
     let (mut chosen, mut alt, mut ok, mut saw) = (None, Alts::new(), [None; 2], false);
     let mut want = want.map_or_else(|| mana_mask(cx, slot), Ok)?;
@@ -186,7 +186,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         }
         let pooled = legs::has_pool_leg(&ab);
         if !ab.tap && pooled {
-            pool_mask |= 1 << i;
+            pool_mask |= 1u64 << i;
             continue;
         }
         let (self_sac, life) = (costs::sacrifices_self(&ab), life_cost(&ab));
@@ -220,7 +220,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         if !r || !budget.tap_fits(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)? {
             continue;
         }
-        tap_pool |= u8::from(pooled) << i;
+        tap_pool |= u64::from(pooled) << i;
         has_self_sac |= self_sac;
         max_life = max_life.max(life);
         n += 1;
@@ -298,7 +298,7 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     seat: u8,
     slot: u16,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
     source_tracked_with_want(cx, seat, slot, None, lost, budget, s)
@@ -308,9 +308,9 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    want: Option<u8>,
+    want: Option<u64>,
     lost: Option<&Lost>,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
     let (scanned, pool_mask, at) = scan_source(cx, seat, slot, want, lost, budget)?;
@@ -606,7 +606,7 @@ pub(crate) fn unmerge_unit(cells: &mut [u32; unit::CELLS], key: u16) -> bool {
 pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    mut want: u8,
+    mut want: u64,
 ) -> bool {
     let prog = cx.env.derive.prog;
     while want != 0 {

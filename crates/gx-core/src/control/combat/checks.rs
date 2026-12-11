@@ -502,8 +502,10 @@ fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(e) = chars::get(&v, usize::from(u.obj.slot)) else {
         return false;
     };
-    let slot = cx.g.regions().slots.get(usize::from(u.obj.slot));
-    let c = chars::candidate(prog, &e, u.obj.to_u32(), f, slot);
+    let si = usize::from(u.obj.slot);
+    let r = cx.g.regions();
+    let mut c = chars::candidate(prog, &e, u.obj.to_u32(), f, r.slots.get(si));
+    crate::facts::fill_turn_history(&mut c, f, &r, si);
     pf::test(f, &c, &fcx)
 }
 

@@ -1,14 +1,16 @@
-//! The attack-event family (`gx_front::lower::atkdef`; CR 508.3a, 603.2):
+//! The attack-event family (`gx_front::lower::atkdef`; CR 508.3a, 603.2, 608.2h):
 //! "whenever a creature attacks you", alone or "or a planeswalker you
 //! control", lowers to `TriggerEvent::AttacksDefender`; every other shape of
 //! the `Attack` event refuses by shape, and the body of such a trigger reads
-//! "its controller" as `PlayerRef::ActivePlayer` (CR 102.1, 508.1a).
+//! "its controller" as `PlayerRef::ControllerOf(ObjRef::EventSubject)` so the
+//! attacking creature's controller is read at resolution time (or via LKI if
+//! it departed).
 
 gx_alloc::install!();
 
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::effect::{Effect, Players, Target, TargetKind};
-use gx_front::ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Zone};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, anyof, atkdef, families};
@@ -101,10 +103,11 @@ fn attacks_you_or_a_planeswalker_lowers_with_walkers() {
     );
 }
 
-/// CR 508.3a: "its controller" — the attacking player — is the active player
-/// (CR 102.1, 508.1a), so the body's `ControllerOf(EventSubject)` lowers.
+/// CR 508.3a, 608.2h: "its controller" on an attack trigger reads the
+/// attacking creature's controller at resolution time (or LKI if departed),
+/// not the active player at trigger time.
 #[test]
-fn its_controller_is_the_active_player() {
+fn its_controller_reads_the_attacking_creature() {
     let (_, effects) = triggered(&attacked(
         &format!(r#"{{"PlayersAndPlaneswalkers":{YOU}}}"#),
         &lose_life(&format!(r#"{{"args":{ITS_CONTROLLER},"kind":"One"}}"#)),
@@ -112,7 +115,7 @@ fn its_controller_is_the_active_player() {
     assert_eq!(
         effects,
         [Effect::LoseLife(
-            PlayerSet::One(PlayerRef::ActivePlayer),
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::EventSubject)),
             Num::Fixed(1)
         )]
     );

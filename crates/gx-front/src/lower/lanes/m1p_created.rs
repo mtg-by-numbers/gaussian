@@ -124,10 +124,11 @@ fn prevent(d: &Value, a: &Value) -> Answer<Effect> {
     Some(set.map(|set| Effect::PreventToObject(Box::new(PreventToObject { set, combat_only }))))
 }
 
-/// "Prevent all [combat] damage that would be dealt to and dealt by target
-/// creature this turn" (CR 615.1, 615.3, 510.2, 611.2c, 400.7): an `Either` of
-/// two `Damage` arms over the same `SameObject(Target)` lowers to
-/// [`Effect::PreventToObject`] (to it) and [`Effect::CreateShield`] (by it).
+/// "Prevent all [combat] damage that would be dealt to and dealt by [target
+/// creature | this creature] this turn" (CR 615.1, 615.3, 510.2, 611.2c,
+/// 400.7): an `Either` of two `Damage` arms over the same `SameObject(Target)`
+/// or `SameObject(Source)` lowers to [`Effect::PreventToObject`] (to it) and
+/// [`Effect::CreateShield`] (by it).
 pub(crate) fn either(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     if field(a, "duration").str() != Some("EndOfTurn")
         || field(a, "limit").str() != Some("UntilExpired")
@@ -160,7 +161,7 @@ pub(crate) fn either(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     }
     let obj_of = |f: &Value| (kind(f) == Some("SameObject")).then(|| filter::obj_ref(args(f)).ok()).flatten();
     let obj = obj_of(field(field(to, "recipients"), "Objects"))?;
-    if !matches!(obj, ObjRef::Target(_)) || obj_of(field(by, "sources")) != Some(obj) {
+    if !matches!(obj, ObjRef::Target(_) | ObjRef::Source) || obj_of(field(by, "sources")) != Some(obj) {
         return None;
     }
     Some(Ok(vec![

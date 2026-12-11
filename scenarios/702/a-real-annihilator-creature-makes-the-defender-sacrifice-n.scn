@@ -1,0 +1,62 @@
+# CR 702.86a, 508.5, 508.5a: a real creature with printed annihilator 2
+# (Oracle id 1e9053b5-5cca-486c-9dd8-b198a7b666bf) attacks p2 in a four-seat
+# game while a second annihilator creature (Oracle id
+# 25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c) stays back. Only the attacking creature
+# triggers, and only the defending player p2 sacrifices two permanents; p3's
+# permanents are untouched.
+scenario a-real-annihilator-creature-makes-the-defender-sacrifice-n
+cites 702.86 702.86a 508.5 508.5a
+source cr-rule 702.86a
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer
+def "Void Titan" oracle 1e9053b5-5cca-486c-9dd8-b198a7b666bf
+def "Void Scout" oracle 25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Void Titan" as @titan
+card p1 battlefield "Void Scout" as @scout
+card p2 battlefield "Field Hound" as @p2a
+card p2 battlefield "Field Hound" as @p2b
+card p2 battlefield "Field Hound" as @p2c
+card p3 battlefield "Field Hound" as @p3a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @titan p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+decision p2 choose
+
+[actions]
+p2 choose @p2a
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2b
+
+[expect]
+zone @p2a graveyard
+zone @p2b graveyard
+zone @p2c battlefield
+zone @p3a battlefield
+zone @titan battlefield
+zone @scout battlefield

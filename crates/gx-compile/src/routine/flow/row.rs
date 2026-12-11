@@ -65,6 +65,9 @@ pub(super) enum Fold {
     /// Mana spent to cast the source (`false`) or the event's subject (`true`),
     /// query byte `arg`, compared with a number (CR 601.2h, 207.2c, 603.4).
     ManaSpent(bool, u8, Cmp, i32),
+    /// Seat `0` (controller), `1` (event seat) or `2` (active) has max speed
+    /// (`speed >= 4`, CR 702.179e, 603.4); negated when the bool is set.
+    MaxSpeed(u8, bool),
 }
 
 /// The resolution re-test of a source-state condition: echo due (CR 702.30a),
@@ -124,6 +127,40 @@ fn counters_vs(s: &ObjSet, op: Cmp, e: &Expr, k: &C) -> Result<Fold, Refusal> {
     }
 }
 
+/// Encodes `Cond::MaxSpeed(p)`'s seat selector for `cond::MAX_SPEED` (CR 702.179e).
+fn max_speed_seat(p: &PlayerRef) -> Result<u8, Refusal> {
+    match p {
+        PlayerRef::You => Ok(0),
+        PlayerRef::EventSubject => Ok(1),
+        PlayerRef::ActivePlayer => Ok(2),
+        _ => Err("engine:intervening if MaxSpeed other".into()),
+    }
+}
+
+/// Negates a folded condition for `C::Not(x)`.
+fn fold_not(x: &C, k: &C) -> Result<Fold, Refusal> {
+    if matches!(x, C::ActivePlayerIs(_)) {
+        return Ok(Fold::Versus(k.clone()));
+    }
+    Ok(match fold(x).or_else(|_| refuse(k))? {
+        Fold::Renowned(on) => Fold::Renowned(!on),
+        Fold::MaxSpeed(s, neg) => Fold::MaxSpeed(s, !neg),
+        Fold::ManaSpent(ev, arg, op, n) => Fold::ManaSpent(ev, arg, negate(op), n),
+        Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
+        Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
+        Fold::CountVsCounters(s, op, c) => Fold::CountVsCounters(s, negate(op), c),
+        Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
+        Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
+        Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
+        Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
+        Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
+        Fold::Kicked(m) => Fold::NotKicked(m),
+        Fold::NotKicked(_) | Fold::Step(_) | Fold::Gift | Fold::Versus(_) | Fold::HadCounters => {
+            return refuse(k);
+        }
+    })
+}
+
 /// `k` folded into one row test: a count of objects or of the controller's
 /// opponents compared with a fixed number (either side), a source test, and
 /// `Not`, `All`, `Any` of source tests or `Not` of a count; anything else
@@ -164,22 +201,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         C::EchoDue | C::AltCostPaid => Fold::Versus(k.clone()),
         // CR 702.112a, 702.112b: the source's renowned designation.
         C::Renowned => Fold::Renowned(true),
-        C::Not(x) if matches!(**x, C::ActivePlayerIs(_)) => Fold::Versus(k.clone()),
-        C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
-            Fold::Renowned(on) => Fold::Renowned(!on),
-            Fold::ManaSpent(ev, arg, op, n) => Fold::ManaSpent(ev, arg, negate(op), n),
-            Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
-            Fold::CountVs(a, op, b) => Fold::CountVs(a, negate(op), b),
-            Fold::CountVsCounters(s, op, c) => Fold::CountVsCounters(s, negate(op), c),
-            Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
-            Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
-            Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
-            Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
-            Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
-            Fold::Kicked(m) => Fold::NotKicked(m),
-            Fold::NotKicked(_) | Fold::Step(_) => return refuse(k),
-            Fold::Gift | Fold::Versus(_) | Fold::HadCounters => return refuse(k),
-        },
+        // CR 702.178a, 702.179e: seat has max speed (`speed >= 4`).
+        C::MaxSpeed(p) => Fold::MaxSpeed(max_speed_seat(p)?, false),
+        C::Not(x) => return fold_not(x, k),
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
                 return match fold(one) {
@@ -196,7 +220,8 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Versus(_)
                         | Fold::HadCounters
                         | Fold::Renowned(_)
-                        | Fold::ManaSpent(..),
+                        | Fold::ManaSpent(..)
+                        | Fold::MaxSpeed(..),
                     )
                     | Err(_) => refuse(k),
                     ok => ok,
@@ -377,6 +402,12 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
                 i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             )
         }
+        Fold::MaxSpeed(seat, neg) => Cond {
+            kind: cond::MAX_SPEED,
+            cmp: u8::from(neg),
+            value: i16::from(seat),
+            ..Cond::NONE
+        },
     })
 }
 

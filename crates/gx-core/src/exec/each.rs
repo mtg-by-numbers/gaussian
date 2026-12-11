@@ -158,6 +158,7 @@ impl Exec<'_> {
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+                c.turn_history = crate::facts::turn_history_of(&r, si);
             }
             if pf::test(f, &c, &cx) && !related_colour_fails(f, &c) {
                 return Some(o);
@@ -264,6 +265,7 @@ impl Exec<'_> {
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+                c.turn_history = crate::facts::turn_history_of(&r, si);
             }
             return pf::test(f, &c, &cx);
         }
@@ -273,7 +275,9 @@ impl Exec<'_> {
         // CR 903.3: a departed member that is a physical card still answers the
         // marker its slot keeps; a token or copy names no slot (903.3a, 707.2).
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, raw);
-        pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f, slot), &cx)
+        let mut c = gx_view::chars::candidate(prog, &e, raw, f, slot);
+        crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
+        pf::test(f, &c, &cx)
     }
 
     /// Resolves one `targets`-pool event-group entry to its member `ObjRef`:
@@ -477,14 +481,6 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// `GET` of `LIFE` (CR 119.1, 800.4i): the life total of seat `v`, or its
-    /// last-known life total before leaving if the seat has left the game; no
-    /// value for a non-seat.
-    fn life_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
-        let s = usize::try_from(v).ok().filter(|&s| s < seats(g))?;
-        g.regions().seats.get(s).map(|x| x.life as u32)
-    }
-
     /// `GET` of `MONARCH` (CR 726.2, 726.3): 1 when seat `v` holds the monarch
     /// designation, 0 when it does not or nobody does; no value for a non-seat.
     fn monarch_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
@@ -503,6 +499,27 @@ impl Exec<'_> {
         Some(u32::from(
             (held || none) && !gx_state::mutant::on("monarch-read-zero"),
         ))
+    }
+
+    /// Seat-valued `GET` properties (`LIFE`, `MONARCH`, `ATTACKED_THIS_TURN`,
+    /// `SPEED`, `MAX_SPEED`): `Some(val)` for a seat property, `None` otherwise.
+    fn seat_prop<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8) -> Option<Option<u32>> {
+        if !matches!(
+            p,
+            prop::LIFE | prop::MONARCH | prop::ATTACKED_THIS_TURN | prop::SPEED | prop::MAX_SPEED
+        ) {
+            return None;
+        }
+        let s = usize::try_from(v).ok().filter(|&s| s < seats(g));
+        Some(match p {
+            prop::LIFE => s.and_then(|i| g.regions().seats.get(i).map(|x| x.life as u32)),
+            prop::MONARCH => Self::monarch_of(g, v),
+            prop::ATTACKED_THIS_TURN => {
+                s.map(|i| u32::from(crate::trigger::cond::attacked_this_turn(g, i as u8)))
+            }
+            prop::SPEED => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed))),
+            _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),
+        })
     }
 
     /// Decodes a `KICKS`, `KICK_0` or `KICK_1` property from masked kick bits
@@ -579,18 +596,8 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        if p == prop::LIFE {
-            return Ok(Self::life_of(g, v));
-        }
-        if p == prop::MONARCH {
-            return Ok(Self::monarch_of(g, v));
-        }
-        // CR 508.1, 508.4: whether the seat declared an attacker this turn.
-        if p == prop::ATTACKED_THIS_TURN {
-            return Ok(u8::try_from(v)
-                .ok()
-                .filter(|&s| usize::from(s) < seats(g))
-                .map(|s| u32::from(crate::trigger::cond::attacked_this_turn(g, s))));
+        if let Some(ans) = Self::seat_prop(g, v, p) {
+            return Ok(ans);
         }
         if p == PIPS {
             return self.pips_of(g, d, v, arg, pc);

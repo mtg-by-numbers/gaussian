@@ -9,11 +9,18 @@
 //! engine cannot state is an `unsupported` refusal under a counted kind,
 //! never a guessed value.
 
+mod alias;
 mod assign;
 mod cast;
+mod choice;
 mod drive;
 mod observe;
 mod payment;
+mod turns;
+mod types;
+mod units;
+
+pub use types::creature_types;
 
 use crate::dsl::{self, Action, Arg, Seat, Verb};
 use crate::run::engine::{CombatDivision, GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
@@ -30,15 +37,64 @@ use std::fmt::Write;
 pub fn capabilities() -> String {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
     gx_oracle::vizier::capabilities(
-        &env("GX_VIZIER_RULES", gx_oracle::vizier::CORPUS_RULES),
+        &rules(),
         &env("GX_VIZIER_ORACLE", gx_oracle::vizier::CORPUS_ORACLE),
     )
+}
+
+/// The rules release the adapter advertises: `GX_VIZIER_RULES`, else the
+/// corpus pin.
+fn rules() -> String {
+    std::env::var("GX_VIZIER_RULES").unwrap_or_else(|_| gx_oracle::vizier::CORPUS_RULES.into())
 }
 
 /// Runs one case: its observation text, or why there is none.
 pub fn run(src: &str) -> Result<String, Refusal> {
     let case = case::read(src)?;
-    let mut d = Driver::new(&case)?;
+    let (obs, drew) = run_seeded(&case, 0)?;
+    if drew {
+        // The corpus draws with `sha256_case_id_v1`, which the adapter cannot
+        // reproduce, so an observation that another seed changes is a result
+        // the corpus did not mean: counted unsupported, never a mismatch.
+        for salt in 1..=RNG_PROBES {
+            if run_seeded(&case, salt).is_ok_and(|(o, _)| canon(&o) == canon(&obs)) {
+                continue;
+            }
+            return Err(Refusal::unsupported(
+                "rng:sha256-case-id",
+                "the observation depends on a random draw the corpus's generator decides",
+            ));
+        }
+    }
+    Ok(obs)
+}
+
+/// An observation with its facts in sorted order and each library's object
+/// list sorted too: a shuffle reorders a hidden library without changing any
+/// fact a case can check, so only the facts themselves are compared.
+fn canon(obs: &str) -> Vec<String> {
+    let mut lines: Vec<String> = obs
+        .lines()
+        .map(|l| match l.split_once(".library.objects = [") {
+            Some((seat, rest)) => {
+                let mut items: Vec<&str> = rest.trim_end_matches("];").split(", ").collect();
+                items.sort_unstable();
+                format!("{seat}.library.objects = [{}];", items.join(", "))
+            }
+            None => l.to_string(),
+        })
+        .collect();
+    lines.sort_unstable();
+    lines
+}
+
+/// Extra seeds a case that drew at random is re-run under.
+const RNG_PROBES: u64 = 3;
+
+/// One run of a case under the seed `salt` selects: its observation, and
+/// whether the engine's own generator answered a draw with several results.
+fn run_seeded(case: &Case, salt: u64) -> Result<(String, bool), Refusal> {
+    let mut d = Driver::new(case, salt)?;
     for (i, a) in case.actions.iter().enumerate() {
         if *a == Act::AssertReplay {
             d.assert_replay(i)?;
@@ -47,7 +103,9 @@ pub fn run(src: &str) -> Result<String, Refusal> {
         }
     }
     d.settle_end()?;
-    d.observe()
+    d.refuse_unscripted_rule_choice()?;
+    let obs = d.observe()?;
+    Ok((obs, d.eng.fallback_draws() != (0, 0)))
 }
 
 /// Runs one case for a transport: the result code and the bytes to send.
@@ -225,6 +283,9 @@ struct Driver<'a> {
     next_handle: usize,
     /// Last numeric suffix used for auto-named `$created_token_N` tokens.
     next_token: usize,
+    /// The auto-named `created_token_N` handles: action handles only, never
+    /// observation aliases (those number the survivors at the end).
+    auto_tokens: Vec<String>,
     /// Attack declarations with at least one attacker, per seat.
     attacks: Vec<u32>,
     conceded: Vec<bool>,
@@ -237,14 +298,21 @@ struct Driver<'a> {
     /// True right after a stack resolution or combat payment rollback where
     /// `gx-core` auto-declines an unpayable cost (CR 118.12, 734.1).
     auto_declined: bool,
+    /// The stack depth a final non-`hold` mana ability settles back to at case
+    /// end (what it triggered resolves; what was held stays).
+    mana_floor: Option<usize>,
     /// Aliases declared as blockers in the current combat.
     blockers: Vec<String>,
     /// Unspent initial-state `mana` per seat (non-expiring across step ends).
     sticky_mana: Vec<[u32; 6]>,
+    /// The seed variant this run draws under (0 is the case's own).
+    salt: u64,
+    /// Handles in a hand or library before the last non-choice action.
+    discardable: Vec<String>,
 }
 
 impl<'a> Driver<'a> {
-    fn new(case: &'a Case) -> Result<Self, Refusal> {
+    fn new(case: &'a Case, salt: u64) -> Result<Self, Refusal> {
         let handles = case
             .cards
             .iter()
@@ -262,18 +330,30 @@ impl<'a> Driver<'a> {
         }
         let text = scenario(case, &handles)?;
         let sc = dsl::parse(&text).map_err(|p| Refusal::fault(format!("scenario text: {p}")))?;
-        let mut eng = CoreEngine::with_rng_fallback(case_seed(&text));
+        let mut eng = CoreEngine::with_rng_fallback(
+            case_seed(&text) ^ salt.wrapping_mul(0x9e37_79b9_7f4a_7c15),
+        );
         eng.setup(&sc).map_err(|l| match l.item {
             RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
             RunRefusal::Refused(m) => Refusal::unsupported(setup_refusal_kind(&m), m),
         })?;
         eng.enable_autopay();
+        eng.set_auto_flex(true);
+        // The newest queued extra turn is taken first, so queue the last first.
+        let extra = turns::extra_turns(case.labels.len(), case.active, &case.upcoming);
+        for &s in extra.iter().rev() {
+            if let Some(Err(e)) = eng.queue_extra_turn(s as u8) {
+                return Err(Refusal::fault(format!("extra turn: {e:?}")));
+            }
+        }
         if let Some(Err(e)) = eng.mark_battlefield_echo() {
             return Err(match e {
                 RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
                 RunRefusal::Refused(m) => Refusal::fault(m),
             });
         }
+        seed_loyalty(&mut eng, case, &handles)?;
+        eng.tie_battlefield_timestamps();
         let primary = handles
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
@@ -297,14 +377,18 @@ impl<'a> Driver<'a> {
             primary,
             next_handle,
             next_token: 0,
+            auto_tokens: Vec::new(),
             attacks: vec![0; n],
             conceded: vec![false; n],
             defending: Vec::new(),
             blockers_declared: false,
             pay: None,
             auto_declined: false,
+            mana_floor: None,
             blockers: Vec::new(),
             sticky_mana,
+            salt,
+            discardable: Vec::new(),
         })
     }
 
@@ -313,6 +397,22 @@ impl<'a> Driver<'a> {
             Some(Ok(r)) => Ok(r),
             Some(Err(e)) => Err(Refusal::fault(format!("reading the game: {e}"))),
             None => Err(Refusal::fault("no game")),
+        }
+    }
+
+    /// A replacement or state-based choice (CR 616.1, 903.9b) still open at the
+    /// end of a case is one the fixture never scripted: the reference engine
+    /// settles it by its own convention, so it is counted unsupported.
+    fn refuse_unscripted_rule_choice(&mut self) -> Result<(), Refusal> {
+        match self.eng.rule_choice_pending() {
+            Some(Ok(true)) => Err(Refusal::unsupported(
+                "choice:unscripted-rule",
+                "a replacement or state-based choice the case does not script",
+            )),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("reading the game: {m}")))
+            }
+            _ => Ok(()),
         }
     }
 
@@ -390,8 +490,9 @@ impl<'a> Driver<'a> {
         }
     }
 
-    /// Assigns `$created_token_N` aliases to any battlefield tokens not yet
-    /// named by `creating`, so subsequent actions can target or attack with them.
+    /// Assigns `$created_token_N` action handles to any battlefield tokens not
+    /// yet named by `creating`, so subsequent actions can target or attack
+    /// with them.
     fn bind_unnamed_tokens(&mut self) {
         for slot in self.eng.unbound_tokens() {
             let alias = loop {
@@ -401,8 +502,23 @@ impl<'a> Driver<'a> {
                     break name;
                 }
             };
-            self.bind_created(&alias, slot);
+            let h = format!("v{}", self.next_handle);
+            self.next_handle += 1;
+            if self.eng.bind_slot(&h, slot) {
+                self.handles.insert(alias.clone(), h);
+                self.auto_tokens.push(alias);
+            }
         }
+    }
+
+    /// The fixture's and `creating`'s aliases: handles minus the auto-named
+    /// tokens, whose observed numbers are assigned at the end.
+    fn named_handles(&self) -> BTreeMap<String, String> {
+        let mut m = self.handles.clone();
+        for a in &self.auto_tokens {
+            m.remove(a);
+        }
+        m
     }
 
     /// Answers one decision with a scenario action.
@@ -420,6 +536,31 @@ impl<'a> Driver<'a> {
         })?;
         self.sync_sticky_mana(before_step)
     }
+}
+
+/// CR 306.5b: a planeswalker the fixture places on the battlefield without an
+/// explicit loyalty counter starts with its printed loyalty.
+fn seed_loyalty(
+    eng: &mut CoreEngine,
+    case: &Case,
+    handles: &BTreeMap<String, String>,
+) -> Result<(), Refusal> {
+    for c in &case.cards {
+        let explicit = c
+            .counters
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("loyalty"));
+        if c.zone == Zone::Battlefield
+            && !explicit
+            && let Some(Err(e)) = eng.seed_printed_loyalty(&handles[&c.alias])
+        {
+            return Err(match e {
+                RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
+                RunRefusal::Refused(m) => Refusal::fault(m),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Deterministic FNV-1a 64-bit seed from a case's starting scenario text,

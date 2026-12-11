@@ -1,0 +1,66 @@
+# Four seats. A real {1}{B}{B} sorcery with cleave {4}{W}{B} that destroys
+# all creatures [with mana value 2 or less] (Oracle id
+# d41987b0-2ea0-4cc7-8608-70c486db76eb, CR 702.148a, 601.2b): neither branch
+# targets; cast for {1}{B}{B} it destroys only the mana-value-2 creature and
+# spares the mana-value-4 creature; cast cleaved for {4}{W}{B} it destroys the
+# mana-value-4 creature too.
+scenario a-real-cleave-sorcery-without-targets-widens-its-destroy-effect
+cites 702.148 702.148a
+source cr-rule 702.148a
+seats 4
+format commander
+tag keyword cost alternative oracle multiplayer
+def "Pale Sweep" oracle d41987b0-2ea0-4cc7-8608-70c486db76eb
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Guard" oracle d838969a-b219-4964-bc7e-df0348392bbe
+
+[setup]
+card p1 hand "Pale Sweep" as @sweep1
+card p1 hand "Pale Sweep" as @sweep2
+card p2 battlefield "Plain Bear" as @small
+card p2 battlefield "Tall Guard" as @big
+mana p1 {4}{W}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Cast @sweep1 for {1}{B}{B}: destroys @small (MV 2), leaves @big (MV 4).
+[actions]
+p1 cast @sweep1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @small graveyard
+zone @big battlefield
+pool p1 6
+
+# Cast @sweep2 cleaved for {4}{W}{B}: destroys @big too.
+[actions]
+p1 cast @sweep2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @big graveyard
+pool p1 0
+zone @sweep2 graveyard

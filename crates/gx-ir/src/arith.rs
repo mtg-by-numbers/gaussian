@@ -60,6 +60,18 @@ pub enum History {
     /// Combat damage dealt to a player this turn by an Assassin or a commander
     /// the player controlled (CR 702.173a, 510.2).
     FreerunningDamage,
+    // #4070 (D-LABEL append)
+    /// Spells the player cast this turn, one each (CR 601.2i, 500.4).
+    SpellsCast,
+    /// Noncreature spells the player cast this turn, one each (CR 601.2i,
+    /// 205.2a, 500.4).
+    NoncreatureSpellsCast,
+    /// Instant and sorcery spells the player cast this turn, one each
+    /// (CR 601.2i, 205.2a, 500.4).
+    InstantSorcerySpellsCast,
+    /// Permanents the player sacrificed this turn, one each (CR 701.21a,
+    /// 500.4).
+    Sacrifices,
 }
 
 /// A number computed from other numbers (CR 107.1).
@@ -139,4 +151,8 @@ pub enum Expr {
     /// Greatest number of mana of any single colour (WUBRG) spent to cast
     /// the object (CR 601.2h, 207.2c: colourless adamant).
     ManaSpentMaxColour(ObjRef),
+    // #3950 (D-LABEL append)
+    /// Total number of counters of seat kind `Counter` across `PlayerSet`
+    /// (CR 122.1f: a player's poison counters, or summed over a player set).
+    PlayerCounters(crate::effect::Counter, PlayerSet),
 }

@@ -6,7 +6,8 @@
 //! |---|---|---|
 //! | `RevealUntil { count 1, at_most null, filter, library }` then `Move { Observed(that result) in the library -> OwnersGraveyard }` (a plain move), anywhere in a body | `Library::RevealUntilRest { player: library, filter, to: graveyard, rest: Graveyard, cast_free: None, into: 0 }` | 701.20a |
 //! | `Keyword { action: Discover { amount: Constant(N) }, actor: One(AbilityController) }` | `Library::RevealUntilRest { player: You, filter: not a land and mana value at most N, to: hand, rest: Bottom, cast_free: Some(N), into: 0 }` | 701.57a, 118.9 |
-//! | `RevealUntil { count 1, filter, library }` then `Move(Observed -> Exile, face up)`, `PayCost(optional, PlayerAction(PlayCards: cast free, count 1, the moved card if its mana value is at most C))` and `If(not PaymentChosen, then Move(that card in exile -> OwnersHand))` | `Library::RevealUntilRest { player: library, filter, to: hand, rest: Exile, cast_free: Some(C), into: 0 }` | 701.20a, 118.9, 608.2c |
+//! | `ExileLibraryUntil { actor: you, library, stop: Matching { count 1, filter } }`, `PayCost(optional, PlayerAction(PlayCards: cast free, count 1, ExileUntilMatches if mana value <= C))` and `If(not PaymentChosen, then Move(InZone(Exile, ExileUntilMatches) -> OwnersHand))` | `Library::RevealUntilRest { player: library, filter, to: hand, rest: Exile, cast_free: Some(C), into: 0 }` | 701.20a, 118.9, 608.2c |
+//! | `ExileLibraryUntil { actor: you, library: you, stop: Matching { count 1, filter } }` then `Optional(you, PlayCards: cast free, count 1, ExileUntilMatches)` | `Library::RevealUntilRest { player: You, filter, to: exile, rest: Exile, cast_free: Some(0xFFFF), into: 0 }` | 701.20a, 118.9, 608.2c |
 //! | `Recorded(k)` after a discover whose result is `k` in the same body | `ObjSet::Found(k)` | 701.57a, 608.2h |
 //!
 //! Both rewrite in the `ability` hook: it finds the shape anywhere in the
@@ -53,14 +54,20 @@ const UNTIL: &str = "M1pRevealUntilRest";
 const DISCOVER: &str = "M1pDiscover";
 /// The lane-private object set of a discover's found card.
 const FOUND: &str = "M1pFound";
-/// The chain kinds exempted inside an ability holding the chain.
+/// The chain kinds exempted inside an ability holding the graveyard chain.
 const CHAIN: &[&str] = &[
     "Operation::RevealUntil",
     "ObjectSet::Observed",
     "ObjectSet::InZone",
 ];
-/// The exile chain's own kind beside [`CHAIN`]'s.
-const EXILE_CHAIN: &[&str] = &["CostPart::PlayerAction"];
+/// The kinds exempted inside an ability holding an `ExileLibraryUntil` chain.
+const EXILE_UNTIL: &[&str] = &[
+    "Operation::ExileLibraryUntil",
+    "ExileLibraryStop::Matching",
+    "ObjectSet::ExileUntilMatches",
+];
+/// Additional kinds exempted only for the hand-fallback exile chain.
+const EXILE_HAND_EXTRA: &[&str] = &["CostPart::PlayerAction", "ObjectSet::InZone"];
 
 /// The value of a member, or null.
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -115,48 +122,47 @@ fn chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value)> {
         .then(|| (res, field(ra, "library"), field(ra, "filter")))
 }
 
-/// `One(Query(index 0, Matching(filter, Transition(After, r))))`: the card a
-/// move numbered `r` moved, passing `filter`.
-fn moved_card(v: &Value, r: Option<i64>, filter: &Value) -> bool {
-    let q = args(v);
-    let m = field(args(q), "objects");
-    let tr = field(args(m), "objects");
-    kind(v) == Some("One")
-        && kind(q) == Some("Query")
-        && field(args(q), "index").int() == Some(0)
-        && kind(m) == Some("Matching")
-        && field(args(m), "filter") == filter
-        && kind(tr) == Some("Transition")
-        && field(args(tr), "phase").str() == Some("After")
-        && field(args(tr), "result").int() == r
+/// `ExileLibraryUntil { actor: you, library, stop: Matching { count: 1, filter } }`:
+/// returns `(result, library, filter)`.
+fn exile_until_head(inst: &Value) -> Option<(&Value, &Value, &Value)> {
+    let (res, "ExileLibraryUntil", ea) = effect_op(inst)? else {
+        return None;
+    };
+    if kind(field(ea, "actor")) != Some("AbilityController") {
+        return None;
+    }
+    let m = field(ea, "stop").get("Matching")?;
+    let one = field(m, "count");
+    if kind(one) != Some("Constant") || args(one).int() != Some(1) {
+        return None;
+    }
+    Some((res, field(ea, "library"), field(m, "filter")))
 }
 
-/// A reveal-until of one card into exile, the found card cast free when its
+/// Whether `v` is `ExileUntilMatches(r)`.
+fn is_exile_match(v: &Value, r: Option<i64>) -> bool {
+    kind(v) == Some("ExileUntilMatches") && args(v).int() == r
+}
+
+/// Whether `pc` is a `PlayCards` free cast of one card by the controller.
+fn free_cast_one(pc: &Value) -> bool {
+    let count = field(field(pc, "count"), "Exactly");
+    let actor = field(pc, "actor");
+    let one_you = kind(actor) == Some("One") && kind(args(actor)) == Some("AbilityController");
+    field(pc, "action").str() == Some("CastSpell")
+        && crate::lower::play::plain_terms(pc)
+            .is_some_and(|(cost, exile)| cost.str() == Some("Free") && exile == &Value::Bool(false))
+        && one_you
+        && kind(count) == Some("Constant")
+        && args(count).int() == Some(1)
+}
+
+/// An `ExileLibraryUntil` of one card, the found card cast free when its
 /// mana value is at most C, else to its owner's hand, at `ins[at]`: the
 /// chain's `(result, library, filter, C)`.
 fn exile_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value, &Value)> {
-    let (res, "RevealUntil", ra) = effect_op(ins.get(at)?)? else {
-        return None;
-    };
-    let (one, flt) = (field(ra, "count"), field(ra, "filter"));
-    if kind(one) != Some("Constant") || args(one).int() != Some(1) || !null(ra.get("at_most")) {
-        return None;
-    }
-    let (r1, "Move", ma) = effect_op(ins.get(at + 1)?)? else {
-        return None;
-    };
-    let seen = field(ma, "objects");
-    let ex = field(ma, "destination").get("Exile")?;
-    if kind(seen) != Some("Observed")
-        || args(seen).int() != res.int()
-        || !empty(ma.get("qualifiers"))
-        || field(ex, "visibility").str() != Some("FaceUp")
-        || !empty(field(ex, "arrival").get("counters"))
-        || !empty(field(ex, "arrival").get("states"))
-    {
-        return None;
-    }
-    let (r2, "PayCost", pa) = effect_op(ins.get(at + 2)?)? else {
+    let (res, library, flt) = exile_until_head(ins.get(at)?)?;
+    let (r1, "PayCost", pa) = effect_op(ins.get(at + 1)?)? else {
         return None;
     };
     let [part] = field(field(pa, "cost"), "parts").arr()? else {
@@ -173,29 +179,22 @@ fn exile_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value, &Val
     let mv = field(args(cards), "filter");
     let test = field(args(mv), "test");
     let cap = field(args(test), "value");
-    let count = field(field(pc, "count"), "Exactly");
     let you = |v: &Value| kind(v) == Some("AbilityController");
-    let one_you = |v: &Value| kind(v) == Some("One") && you(args(v));
     if !matches!(pa.get("optional"), Some(Value::Bool(true)))
         || !you(field(pa, "player"))
         || !you(field(act, "player"))
-        || field(pc, "action").str() != Some("CastSpell")
-        || !crate::lower::play::plain_terms(pc)
-            .is_some_and(|(cost, exile)| cost.str() == Some("Free") && exile == &Value::Bool(false))
-        || !one_you(field(pc, "actor"))
-        || kind(count) != Some("Constant")
-        || args(count).int() != Some(1)
+        || !free_cast_one(pc)
         || kind(cards) != Some("Matching")
         || kind(mv) != Some("Property")
         || field(args(mv), "property").str() != Some("ManaValue")
         || kind(test) != Some("Compare")
         || field(args(test), "comparison").str() != Some("LessOrEqual")
         || kind(cap) != Some("Constant")
-        || !moved_card(field(args(cards), "objects"), r1.int(), flt)
+        || !is_exile_match(field(args(cards), "objects"), res.int())
     {
         return None;
     }
-    let iff = ins.get(at + 3)?;
+    let iff = ins.get(at + 2)?;
     let ia = args(iff);
     let cond = field(ia, "condition");
     let [back] = field(field(ia, "then"), "instructions").arr()? else {
@@ -208,7 +207,7 @@ fn exile_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value, &Val
     let hand = field(ba, "destination").get("OwnersHand")?;
     let not_paid = kind(cond) == Some("Not")
         && kind(args(cond)) == Some("PaymentChosen")
-        && args(args(cond)).int() == r2.int();
+        && args(args(cond)).int() == r1.int();
     let other = field(field(ia, "otherwise"), "instructions");
     (kind(iff) == Some("If")
         && not_paid
@@ -218,20 +217,43 @@ fn exile_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value, &Val
         && empty(hand.get("states"))
         && kind(from) == Some("InZone")
         && field(args(from), "zone").str() == Some("Exile")
-        && moved_card(field(args(from), "objects"), r1.int(), flt))
-    .then(|| (res, field(ra, "library"), flt, cap))
+        && is_exile_match(field(args(from), "objects"), res.int()))
+    .then_some((res, library, flt, cap))
 }
 
-/// Whether `v` holds a chain (`exile`: an exile chain) or a discover anywhere.
-fn holds(v: &Value, chains: bool, discovers: bool) -> bool {
-    holds_any(v, chains, false, discovers)
+/// An `ExileLibraryUntil` of one card from your library, optionally cast free
+/// with no mana value cap, uncast card and rest staying in exile, at `ins[at]`:
+/// `(result, library, filter)`.
+fn exile_stay_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value)> {
+    let (res, library, flt) = exile_until_head(ins.get(at)?)?;
+    if kind(library) != Some("AbilityController") {
+        return None;
+    }
+    let opt = ins.get(at + 1)?;
+    if kind(opt) != Some("Optional") {
+        return None;
+    }
+    let oa = args(opt);
+    if kind(field(oa, "decider")) != Some("AbilityController") {
+        return None;
+    }
+    let [play] = field(field(oa, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let (_, "PlayCards", pc) = effect_op(play)? else {
+        return None;
+    };
+    (free_cast_one(pc) && is_exile_match(field(pc, "cards"), res.int()))
+        .then_some((res, library, flt))
 }
 
-/// [`holds`], the exile chain counted when `exile`.
-fn holds_any(v: &Value, chains: bool, exile: bool, discovers: bool) -> bool {
+/// Whether `v` holds a chain (`grave`: graveyard chain, `exile_hand`: hand
+/// exile chain, `exile_stay`: stay-in-exile chain, `discovers`: discover).
+fn holds_any(v: &Value, grave: bool, exile_hand: bool, exile_stay: bool, discovers: bool) -> bool {
     let at = |ins: &[Value], i| {
-        (chains && (chain(ins, i).is_some() || exile_chain(ins, i).is_some()))
-            || (exile && exile_chain(ins, i).is_some())
+        (grave && chain(ins, i).is_some())
+            || (exile_hand && exile_chain(ins, i).is_some())
+            || (exile_stay && exile_stay_chain(ins, i).is_some())
     };
     match v {
         Value::Obj(m) => {
@@ -240,10 +262,12 @@ fn holds_any(v: &Value, chains: bool, exile: bool, discovers: bool) -> bool {
                     let own = k == "instructions"
                         && x.arr()
                             .is_some_and(|ins| (0..ins.len()).any(|i| at(ins, i)));
-                    own || holds_any(x, chains, exile, discovers)
+                    own || holds_any(x, grave, exile_hand, exile_stay, discovers)
                 })
         }
-        Value::Arr(xs) => xs.iter().any(|x| holds_any(x, chains, exile, discovers)),
+        Value::Arr(xs) => xs
+            .iter()
+            .any(|x| holds_any(x, grave, exile_hand, exile_stay, discovers)),
         _ => false,
     }
 }
@@ -356,7 +380,27 @@ fn rewrite_body(ins: &[Value]) -> Option<Value> {
                 ("args", obj(&[("result", res.clone()), ("operation", op)])),
             ]));
             changed = true;
-            i += 4;
+            i += 3;
+            continue;
+        }
+        if let Some((res, library, flt)) = exile_stay_chain(ins, i) {
+            let op = obj(&[
+                ("kind", Value::Str(UNTIL.into())),
+                (
+                    "args",
+                    obj(&[
+                        ("library", library.clone()),
+                        ("filter", flt.clone()),
+                        ("stay_exile", Value::Bool(true)),
+                    ]),
+                ),
+            ]);
+            out.push(obj(&[
+                ("kind", Value::Str("Effect".into())),
+                ("args", obj(&[("result", res.clone()), ("operation", op)])),
+            ]));
+            changed = true;
+            i += 2;
             continue;
         }
         if let Some((res, library, flt)) = chain(ins, i) {
@@ -398,7 +442,7 @@ fn rewrite_body(ins: &[Value]) -> Option<Value> {
 /// An ability holding a chain or a discover: lowered from a copy with each
 /// replaced by its lane-private effect; `None` for any other.
 fn ability(a: &Value) -> Answer<Ability> {
-    if !holds(a, true, true) {
+    if !holds_any(a, true, true, true, true) {
         return None;
     }
     rewrite(a).map(|copy| lower_ability(&copy))
@@ -410,10 +454,19 @@ fn ability(a: &Value) -> Answer<Ability> {
 fn exempt(a: &Value, k: &str) -> bool {
     match k {
         "ObjectSet::Recorded" => {
-            holds(a, false, true) && rewrite(a).is_some_and(|c| !has_kind(&c, "Recorded"))
+            holds_any(a, false, false, false, true)
+                && rewrite(a).is_some_and(|c| !has_kind(&c, "Recorded"))
         }
-        _ if EXILE_CHAIN.contains(&k) => holds_any(a, false, true, false),
-        _ => CHAIN.contains(&k) && holds(a, true, false),
+        _ if EXILE_UNTIL.contains(&k) => {
+            holds_any(a, false, true, true, false)
+                && rewrite(a)
+                    .is_some_and(|c| !has_kind(&c, "ExileLibraryUntil") && !has_kind(&c, "ExileUntilMatches"))
+        }
+        _ if EXILE_HAND_EXTRA.contains(&k) => {
+            holds_any(a, false, true, false, false)
+                || (k == "ObjectSet::InZone" && holds_any(a, true, false, false, false))
+        }
+        _ => CHAIN.contains(&k) && holds_any(a, true, false, false, false),
     }
 }
 
@@ -441,9 +494,13 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
 /// (CR 701.20a), or, with a cap, every card into exile and the found one
 /// cast free or put into the hand (CR 118.9, 608.2c).
 fn until(a: &Value) -> Result<Effect, Refusal> {
-    let (to, rest, cast_free) = match field(a, "cap") {
-        Value::Null => (Destination::Graveyard, Rest::Graveyard, None),
-        c => (Destination::Hand, Rest::Exile, Some(number(c)?)),
+    let (to, rest, cast_free) = if matches!(field(a, "stay_exile"), Value::Bool(true)) {
+        (Destination::Exile, Rest::Exile, Some(Num::Fixed(0xFFFF)))
+    } else {
+        match field(a, "cap") {
+            Value::Null => (Destination::Graveyard, Rest::Graveyard, None),
+            c => (Destination::Hand, Rest::Exile, Some(number(c)?)),
+        }
     };
     Ok(Effect::Library(Box::new(Library::RevealUntilRest {
         player: player_ref(field(a, "library"))?,

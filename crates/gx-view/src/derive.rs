@@ -37,6 +37,7 @@ use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::d10_combat::Combatant;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::ZoneHeader;
 
 /// A view, numbered in dependency order (D4): a view depends only on views
@@ -268,6 +269,11 @@ pub struct Facts<'a> {
     /// The combatant rows (10): a static filter that tests whom an attacker
     /// attacks (CR 508.1b) reads the seat here.
     pub combatants: &'a [Combatant],
+    /// The copy-exception patch pool (11): layer 0 and sublayer 1a walk a
+    /// `CopyVal`'s patch chain here (CR 707.9b).
+    pub patches: &'a [Patch],
+    /// The pile pool: melded and merged permanents (11, CR 713, 731).
+    pub piles: &'a [gx_state::store::d11_copy_faces::Pile],
 }
 
 impl Facts<'_> {

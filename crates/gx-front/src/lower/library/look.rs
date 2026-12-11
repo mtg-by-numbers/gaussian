@@ -371,7 +371,7 @@ fn permanent_card_filter() -> Filter {
     ])
 }
 
-fn restrict_to_permanent(pick: Filter) -> Filter {
+pub(crate) fn restrict_to_permanent(pick: Filter) -> Filter {
     if implies_permanent_type(&pick) {
         pick
     } else if pick == Filter::Any {

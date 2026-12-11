@@ -120,6 +120,30 @@ group! {
     /// Freerunning drops its combat-damage condition, offering the alternative
     /// cost unconditionally (wrong, CR 702.173a).
     FreerunningConditionDropped,
+    /// Printed annihilator N is not compiled into an attack trigger (wrong,
+    /// CR 702.86a).
+    AnnihilatorNotCompiled,
+    /// Annihilator N always sacrifices 1 permanent instead of N (wrong,
+    /// CR 702.86a).
+    AnnihilatorCountOne,
+    /// Granted annihilator N compiles to an inert row that never triggers
+    /// (wrong, CR 702.86a, 702.86b).
+    AnnihilatorGrantDropped,
+    /// A retrace face compiles without `flag::RETRACE`, so it is never offered
+    /// from its owner's graveyard (wrong, CR 702.81a).
+    RetraceNotCompiled,
+    /// Printed Start your engines! is not compiled into its 0-part static row,
+    /// so SBAs never start a player's speed at 1 (wrong, CR 702.179a).
+    StartEnginesNotCompiled,
+    /// Max speed static condition compiles as unconditional, applying below
+    /// speed 4 (wrong, CR 702.178a, 702.179e).
+    MaxSpeedStaticGateDropped,
+    /// Max speed triggered ability drops its max-speed gate, triggering below
+    /// speed 4 (wrong, CR 702.178a, 702.179e).
+    MaxSpeedTriggerGateDropped,
+    /// Max speed activated ability drops its ActCond::MaxSpeed gate, offering
+    /// the ability below speed 4 (wrong, CR 702.178a-b, 702.179e).
+    MaxSpeedActivationGateDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -320,6 +344,55 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-freerunning-spell-is-enabled-by-commander-combat-damage",
         ],
     ),
+    (
+        M::AnnihilatorNotCompiled,
+        &["702.86", "702.86a"],
+        &[
+            "a-real-annihilator-creature-makes-the-defender-sacrifice-n",
+            "a-real-annihilator-trigger-resolves-when-attacker-leaves",
+        ],
+    ),
+    (
+        M::AnnihilatorCountOne,
+        &["702.86", "702.86a"],
+        &["a-real-annihilator-creature-makes-the-defender-sacrifice-n"],
+    ),
+    (
+        M::AnnihilatorGrantDropped,
+        &["702.86a", "702.86b"],
+        &["a-real-granted-annihilator-triggers-stacks-and-expires"],
+    ),
+    (
+        M::RetraceNotCompiled,
+        &["702.81", "702.81a"],
+        &[
+            "a-real-retrace-spell-casts-from-the-graveyard-by-discarding-a-land",
+            "a-real-retrace-spell-countered-returns-to-the-graveyard",
+        ],
+    ),
+    (
+        M::StartEnginesNotCompiled,
+        &["702.179", "702.179a", "702.179b", "702.179c", "702.179d", "702.179e", "702.179f"],
+        &[
+            "a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger",
+            "a-real-max-speed-activates-on-battlefield-and-from-graveyard",
+        ],
+    ),
+    (
+        M::MaxSpeedStaticGateDropped,
+        &["702.178", "702.178a", "702.179e"],
+        &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
+    ),
+    (
+        M::MaxSpeedTriggerGateDropped,
+        &["702.178", "702.178a", "702.179e"],
+        &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
+    ),
+    (
+        M::MaxSpeedActivationGateDropped,
+        &["702.178", "702.178a", "702.178b", "702.179e"],
+        &["a-real-max-speed-activates-on-battlefield-and-from-graveyard"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -368,6 +441,14 @@ pub const HOMES: &[(M, &str)] = &[
         M::FreerunningConditionDropped,
         "gx-front::lower::mech::kw2::freerunning",
     ),
+    (M::AnnihilatorNotCompiled, "gx-compile::mech::annihilator"),
+    (M::AnnihilatorCountOne, "gx-compile::mech::annihilator"),
+    (M::AnnihilatorGrantDropped, "gx-compile::layout::granted"),
+    (M::RetraceNotCompiled, "gx-compile::casting"),
+    (M::StartEnginesNotCompiled, "gx-compile::mech"),
+    (M::MaxSpeedStaticGateDropped, "gx-compile::statics"),
+    (M::MaxSpeedTriggerGateDropped, "gx-front::lower::statics"),
+    (M::MaxSpeedActivationGateDropped, "gx-front::lower::statics"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -412,5 +493,13 @@ pub const fn toggle(m: M) -> &'static str {
         M::NinjutsuEntersUntapped => "ninjutsu-enters-untapped",
         M::NinjutsuNotAttacking => "ninjutsu-not-attacking",
         M::FreerunningConditionDropped => "freerunning-condition-dropped",
+        M::AnnihilatorNotCompiled => "annihilator-not-compiled",
+        M::AnnihilatorCountOne => "annihilator-count-one",
+        M::AnnihilatorGrantDropped => "annihilator-grant-dropped",
+        M::RetraceNotCompiled => "retrace-not-compiled",
+        M::StartEnginesNotCompiled => "start-engines-not-compiled",
+        M::MaxSpeedStaticGateDropped => "max-speed-static-gate-dropped",
+        M::MaxSpeedTriggerGateDropped => "max-speed-trigger-gate-dropped",
+        M::MaxSpeedActivationGateDropped => "max-speed-activation-gate-dropped",
     }
 }

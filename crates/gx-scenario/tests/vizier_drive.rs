@@ -503,3 +503,144 @@ fn settle_end_finishes_combat_from_declare_attackers() {
         ],
     );
 }
+
+#[test]
+fn attackers_and_blockers_declare_in_either_written_order() {
+    if !have_release() {
+        return;
+    }
+    // The engine takes attackers in ascending slot order (CR 508.1a); a case
+    // may write them either way round, and every ordering must be legal.
+    let state = format!(
+        "{}\n{}\n{}\n{}",
+        bear("one", "A"),
+        bear("two", "A"),
+        bear("x", "B"),
+        bear("y", "B")
+    );
+    for (atk, blk) in [
+        ("[$one, $two]", "[$x -> $one, $y -> $two]"),
+        ("[$two, $one]", "[$y -> $two, $x -> $one]"),
+        ("[$two, $one]", "[$x -> $one, $y -> $two]"),
+    ] {
+        let (code, out) = run(
+            &state,
+            &format!("A attack {atk} at B hold;\nB block {blk};"),
+        );
+        assert_eq!(code, Code::Legal, "{atk} {blk}\n{out}");
+        has(&out, &["$one.zone = A.graveyard", "$x.zone = B.graveyard"]);
+    }
+}
+
+/// An aura: whenever enchanted creature becomes tapped, its controller draws.
+const TAP_AURA: &str = "9c3d2e1f-a5da-47f4-aea8-5861ef7e1b90";
+/// A creature with a `{T}: add` mana ability.
+const TAP_MANA_CREATURE: &str = "d3039b42-25d5-4fe2-955a-0d910d7395bd";
+
+#[test]
+fn mana_ability_leaves_the_trigger_it_caused_on_the_stack() {
+    if !have_release() {
+        return;
+    }
+    // CR 605.3b, 117.5: tapping the enchanted creature for mana puts the aura's
+    // trigger on the stack; a non-hold activation must not resolve it.
+    let state = format!(
+        "mana A = {{ blue: 5 }};\n\
+         card oracle \"{TAP_AURA}\" as $aura {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{TAP_MANA_CREATURE}\" as $host {{ owner = B; controller = B; zone = battlefield; \
+         controlled_since = before_current_turn; }}\n\
+         card oracle \"{BEAR}\" as $draw {{ owner = A; zone = A.library; }}"
+    );
+    let (code, out) = run(
+        &state,
+        "A cast $aura targeting $host;\nA pass priority;\nB activate $host ability printed 1;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(
+        out.contains("stack.objects = [") && !out.contains("stack.objects = []"),
+        "{out}"
+    );
+    has(&out, &["$host.tapped = true", "$draw.zone = A.library"]);
+
+    // As the case's last action, the same activation settles what it triggered.
+    let (code, out) = run(
+        &state,
+        "A cast $aura targeting $host;\nA pass priority;\nB activate $host ability printed 1;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["stack.objects = []", "$draw.zone = A.hand"]);
+}
+
+/// Two keywords on their own lines, then an activated ability.
+const SEPARATE_KEYWORDS: &str = "755ab107-0f65-4536-aa4b-8e9d35a9e524";
+/// A comma-joined keyword line, then a mana ability.
+const JOINED_KEYWORDS: &str = "8ca3852a-fa37-46ef-a74d-3c7487ae50fc";
+
+#[test]
+fn printed_ability_numbers_follow_the_text_lines() {
+    if !have_release() {
+        return;
+    }
+    let on_bf = |id: &str| {
+        format!(
+            "card oracle \"{id}\" as $c {{ owner = A; controller = A; zone = battlefield; \
+             controlled_since = before_current_turn; }}\nmana A = {{ red: 1, colorless: 2 }};"
+        )
+    };
+    // Each keyword on its own line is an ability of its own: the activation is third.
+    let (code, out) = run(&on_bf(SEPARATE_KEYWORDS), "A activate $c ability printed 3;");
+    assert_eq!(code, Code::Legal, "{out}");
+    let (code, _) = run(&on_bf(SEPARATE_KEYWORDS), "A activate $c ability printed 2;");
+    assert_ne!(code, Code::Legal);
+    // "Deathtouch, lifelink" is one line: the mana ability is second.
+    let (code, out) = run(&on_bf(JOINED_KEYWORDS), "A activate $c ability printed 2;");
+    assert_eq!(code, Code::Legal, "{out}");
+}
+
+#[test]
+fn non_hold_cast_after_blocks_runs_combat_to_its_end() {
+    if !have_release() {
+        return;
+    }
+    // The trick resolves before damage; the combat then runs to its end, so
+    // one explicit pass pair leaves main2 for the end step instead of
+    // stepping from declare blockers to combat damage.
+    let state = format!(
+        "mana A = {{ red: 1 }};\ncard oracle \"{JAB}\" as $trick {{ owner = A; zone = A.hand; }}\n{}\n{}",
+        bear("mine", "A"),
+        bear("theirs", "B")
+    );
+    let (code, out) = run(
+        &state,
+        "A attack [$mine] at B hold;\nB block [$theirs -> $mine];\n\
+         A cast $trick targeting $theirs;\nA pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$theirs.zone = B.graveyard",
+            "$mine.zone = battlefield",
+            "combat.present = false",
+            "turn.phase = ending",
+        ],
+    );
+}
+
+/// A Class with a level 2 and a level 3 bar.
+const CLASS: &str = "36f68aa3-9955-46f1-bc87-497f16ef5222";
+
+#[test]
+fn class_level_bars_are_printed_lines() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "card oracle \"{CLASS}\" as $c {{ owner = A; controller = A; zone = battlefield; }}\n\
+         mana A = {{ blue: 10 }};"
+    );
+    // Lines: the level 1 ability, the level 2 bar, its trigger, the level 3 bar.
+    let (code, out) = run(&state, "A activate $c ability printed 2;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert_eq!(run(&state, "A activate $c ability printed 4 hold;").0, Code::Illegal);
+}

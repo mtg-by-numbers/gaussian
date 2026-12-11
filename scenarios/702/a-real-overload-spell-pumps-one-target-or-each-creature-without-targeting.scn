@@ -1,0 +1,71 @@
+# Four seats. "Overload [cost]" means "You may choose to pay [cost] rather
+# than pay this spell's mana cost. If you do, change its text by replacing all
+# instances of 'target' with 'each'" (CR 702.96a, 601.2b, 601.2c). A real {R}
+# instant with overload {2}{R} that gives target creature you control +2/+0
+# until end of turn (Oracle id 61869f52-51a8-4126-af06-5f5c3d80c28c): cast for
+# {R} it asks for one target and pumps only that creature; cast overloaded for
+# {2}{R} it asks for no target and pumps every creature its controller controls.
+scenario a-real-overload-spell-pumps-one-target-or-each-creature-without-targeting
+cites 702.96 702.96a
+source cr-rule 702.96a
+seats 4
+format commander
+tag keyword cost alternative target oracle multiplayer
+def "Spark Surge" oracle 61869f52-51a8-4126-af06-5f5c3d80c28c
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Spark Surge" as @surge1
+card p1 hand "Spark Surge" as @surge2
+card p1 battlefield "Plain Bear" as @bear1
+card p1 battlefield "Plain Bear" as @bear2
+card p2 battlefield "Plain Bear" as @foe
+mana p1 {2}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Cast @surge1 for its printed cost {R}: asks a target and pumps only @bear1.
+[actions]
+p1 cast @surge1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+p1 choose @bear1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @bear1 4 2
+stats @bear2 2 2
+stats @foe 2 2
+pool p1 3
+
+# Cast @surge2 overloaded for {2}{R}: asks no target and pumps both bears.
+[actions]
+p1 cast @surge2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @bear1 6 2
+stats @bear2 4 2
+stats @foe 2 2
+pool p1 0
+zone @surge2 graveyard

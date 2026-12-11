@@ -246,10 +246,8 @@ pub mod filter {
     /// The source itself in whatever zone it is (CR 113.6). An entry with this
     /// affected filter is listed while its source is in any zone ([`super::everywhere`]).
     pub const SELF_ANYWHERE: u16 = 12;
-    // Rules chunk r13: the source clauses and recipient of a fixed-amount
-    // static prevention (CR 615.10; `gx-core::replace::source::quality`).
-    /// A white source, as a damage source, in whatever zone it is (CR 105.2,
-    /// 609.7c); [`COLOUR_U`] to [`COLOUR_G`] follow it in WUBRG order.
+    // Rules chunk r13: source clauses and host for fixed-amount prevention (CR 615.10).
+    /// White damage source, in any zone (CR 105.2, 609.7c); U/B/R/G follow in WUBRG order.
     pub const COLOUR_W: u16 = 14;
     /// A blue damage source.
     pub const COLOUR_U: u16 = 15;
@@ -259,20 +257,24 @@ pub mod filter {
     pub const COLOUR_R: u16 = 17;
     /// A green damage source.
     pub const COLOUR_G: u16 = 18;
-    /// An artifact, as a damage source, in whatever zone it is (CR 609.7c).
+    /// An artifact damage source, in any zone (CR 609.7c).
     pub const ARTIFACT: u16 = 19;
-    /// The object the entry's source is attached to, as the affected object
-    /// (CR 301.5, 303.4): "equipped creature", "enchanted creature".
+    /// Object the source is attached to (CR 301.5, 303.4): equipped/enchanted creature.
     pub const HOST: u16 = 20;
-    /// A creature a player other than the entry's source's controller
-    /// controls, token or not (CR 614.1a, 700.4): "if a creature an opponent
-    /// controls would die" (sb-run16, `gx-core::replace::zone_redirect`).
+    /// A creature an opponent controls, token or not (CR 614.1a, 700.4).
     pub const OPPONENT_CREATURE: u16 = 21;
-    /// An object the source's controller controls, as the affected object
-    /// (CR 615.1, 109.4): "creatures you control", never the player.
+    /// An object the source's controller controls, never the player (CR 615.1, 109.4).
     pub const YOUR_OBJECT: u16 = 22;
     /// A nontoken creature card owned by an opponent (CR 614.1a, 614.6).
     pub const OPPONENT_OWNED_NONTOKEN_CREATURE: u16 = 23;
+    /// Chosen damage source in `Shield::source`, fixed recipient (CR 615.6).
+    pub const SHIELD_SOURCE: u16 = 24;
+    /// Chosen damage source in `Shield::source`, any recipient (CR 615.6).
+    pub const SHIELD_SOURCE_ANY: u16 = 25;
+    /// A red instant or sorcery spell you control (CR 112.1, 105.2, 614.1a).
+    pub const RED_SPELL_YOU: u16 = 26;
+    /// A red planeswalker permanent you control (CR 306.1, 105.2, 614.1a).
+    pub const RED_PLANESWALKER_YOU: u16 = 27;
 
     /// The WUBRG bit a colour source filter names, if `f` is one.
     pub const fn colour_bit(f: u16) -> Option<u8> {
@@ -707,8 +709,13 @@ pub const DAMAGE_KIND: EventKind = EventKind::DamageDealt;
 
 /// The shield entry of a row: prevention of damage to its recipient, an
 /// object or a seat (CR 615.7); [`routine::SHIELD`] prevents up to the row's
-/// remaining amount.
-fn shield_def() -> ReplDef {
+/// remaining amount. `SHIELD_SOURCE` / `SHIELD_SOURCE_ANY` key on `Shield::source`.
+fn shield_def(source_filter: u16) -> ReplDef {
+    let (affected, source) = match source_filter {
+        filter::SHIELD_SOURCE => (filter::SELF, filter::SHIELD_SOURCE),
+        filter::SHIELD_SOURCE_ANY => (filter::ANY, filter::SHIELD_SOURCE),
+        _ => (filter::SELF, filter::ANY),
+    };
     ReplDef {
         kind: DAMAGE_KIND,
         zq: 0,
@@ -716,8 +723,8 @@ fn shield_def() -> ReplDef {
         class: class::OTHER,
         flags: flags::PREVENTION | flags::RULES,
         routine: routine::code(routine::SHIELD, 0),
-        affected: filter::SELF,
-        source: filter::ANY,
+        affected,
+        source,
     }
 }
 

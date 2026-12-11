@@ -57,7 +57,13 @@ pub(super) fn castable_card<
         && let Some((c, f, ok)) = memo.paid
         && (c, f) == (card, face)
     {
-        list_help::copy_again(cx, memo, seat, (slot, card, face), ok && in_hand)?
+        list_help::copy_again::<_, _, _, _, MODS, FLEX, CASTING>(
+            cx,
+            memo,
+            seat,
+            (slot, card, face),
+            ok && in_hand,
+        )?
     } else if lean || !records(cx, card, face) {
         lean = true;
         printed::<J, L, G, C, MODS, FLEX, false>(cx, seat, slot, at, face, memo, command)?
@@ -178,12 +184,14 @@ fn printed<
         && (!FLEX || cx.env.derive.prog.flex_pips(card, face).is_empty())
         && list_help::cells_first(cx, memo, seat, spell.x != 0)
     {
-        return list_help::pay_first(cx, memo, seat, (slot, card, face), spell);
+        let at = (slot, card, face);
+        return list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, at, spell);
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
     let mut spell = *spell;
-    if !candidates::feasible_priced(cx, &mut spell, slot, seat)? {
+    let skip = origin::alt_skip::<CASTING>(prog, (card, face), &spell);
+    if !candidates::feasible_priced::<_, _, _, _, CASTING>(cx, &mut spell, slot, seat, skip)? {
         return Ok(false);
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.

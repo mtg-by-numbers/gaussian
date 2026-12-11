@@ -148,12 +148,13 @@ fn slot_restore_facets(off: usize, len: usize, was: u16, now: u16) -> FacetSet {
 struct Restore<'r, 'a, 'd, B> {
     r: &'r mut Regions<'a, B>,
     d: &'r mut DerivedRegions<'d>,
+    piles: &'r mut super::pile::PilePool<'a>,
     facets: FacetSet,
     /// End of the highest frame bytes restored.
     frames_hi: usize,
 }
 
-impl<B: MarkOps> Restore<'_, '_, '_, B> {
+impl<B> Restore<'_, '_, '_, B> {
     /// A shield restore: one row's `remaining`, or a whole freed row.
     fn shield(&mut self, target: u16, off: usize, p: &[u8]) -> bool {
         let ok = if target == pool::SHIELD_ROW {
@@ -269,11 +270,16 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
     }
 
     fn word(&mut self, pool_id: u16, off: usize, p: &[u8]) -> bool {
-        if let pool::LINKS | pool::LINKS_FREE = pool_id {
-            return super::link::restore(self.r, self.d, &mut self.facets, pool_id, off, p);
-        }
-        if let pool::PATCHES | pool::PATCHES_FREE = pool_id {
-            return super::patch::restore(self.r, &mut self.facets, pool_id, off, p);
+        if pool_id >= pool::LINKS {
+            if let pool::LINKS | pool::LINKS_FREE = pool_id {
+                return super::link::restore(self.r, self.d, &mut self.facets, pool_id, off, p);
+            }
+            if let pool::PATCHES | pool::PATCHES_FREE = pool_id {
+                return super::patch::restore(self.r, &mut self.facets, pool_id, off, p);
+            }
+            if let pool::PILES | pool::PILES_FREE = pool_id {
+                return super::pile::restore(self.piles, &mut self.facets, (pool_id, off), p);
+            }
         }
         let &[b0, b1, b2, b3] = p else {
             return false;
@@ -328,7 +334,7 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
     }
 }
 
-impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
+impl<B> UndoTarget for Restore<'_, '_, '_, B> {
     fn restore(&mut self, rec: &UndoRec, p: &[u8]) -> bool {
         let (t, off) = (rec.target as usize, rec.offset as usize);
         match rec.region {
@@ -399,7 +405,7 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
     }
 }
 
-impl<B: MarkOps> Restore<'_, '_, '_, B> {
+impl<B> Restore<'_, '_, '_, B> {
     /// The record regions: `ce` records (06) and the trigger records,
     /// pending area, delayed records and LKI rows (08, D17).
     fn records(&mut self, reg: u8, target: u16, off: usize, p: &[u8]) -> bool {
@@ -437,7 +443,7 @@ static HEADER_SEATS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU
 #[path = "marks_header_tests.rs"]
 mod header_tests;
 
-impl<B: MarkOps> Restore<'_, '_, '_, B> {
+impl<B> Restore<'_, '_, '_, B> {
     /// A header record: `p` back at byte `off` (a range past the end is
     /// refused). Past every byte [`Self::header_seats`] reads (the rng,
     /// `next_ts`, `batch_next`, `slot_high`, the `ce` counters and the damage
@@ -578,7 +584,7 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     words: &mut [u16],
 ) -> Result<Option<usize>, EmitError> {
     let nkeep = {
-        let mut r = g.regions();
+        let (mut r, mut piles) = g.regions_piles();
         let mut dr = d.regions();
         let full = if J::RECORDS_EVENTS {
             // A `Full` rollback restores the log too: a mark with no `FULL`
@@ -606,12 +612,13 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         let used_now = r.control.used as usize;
         // The mark buffer walks its records while the target writes every
         // other region: split it out in place, no copy of it.
-        let mut stub = MarkBuffer::<STUB_BYTES>::ZERO;
+        let mut stub = ();
         let (state, nkeep, facets, frames_hi) = {
             let (mb, mut rest) = regions::split_marks(&mut r, &mut stub);
             let mut t = Restore {
                 r: &mut rest,
                 d: &mut dr,
+                piles: &mut piles,
                 facets: 0,
                 frames_hi: 0,
             };
@@ -645,10 +652,6 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     reemit_keeps::<J, L, G>(g, d, log, kept, words)?;
     Ok(Some(nkeep))
 }
-
-/// The stand-in mark buffer a restore target holds while the real one is
-/// borrowed by its own walk: the smallest valid buffer.
-pub(super) const STUB_BYTES: usize = 16;
 
 /// Re-emits the keep records in order under a mark of their own (an outer
 /// mark's records, or a top-level one): an error at any of them rolls that

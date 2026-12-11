@@ -246,7 +246,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let n = t.effect.targets.len().min(8);
     let rg = {
         let prog = cx.env.derive.prog;
-        modes::range(cx.g, prog, &t.effect, o)
+        modes::range_with(cx.g, prog, &t.effect, o, false)
     };
     if i >= n || !rg.has(i) {
         return match rg.next_from(i) {
@@ -370,7 +370,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         write_mode(cx, o, MODE_TAG | 1u32 << m)?;
         let first = {
             let prog = cx.env.derive.prog;
-            modes::range(cx.g, prog, &t.effect, o).next_from(0)
+            modes::range_with(cx.g, prog, &t.effect, o, false).next_from(0)
         };
         return cx.set_pc(f.at, first.map_or(0, |k| BASE + k as u16));
     }

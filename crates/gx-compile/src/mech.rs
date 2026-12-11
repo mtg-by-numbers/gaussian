@@ -71,6 +71,7 @@ use crate::filter::{Refusal, Site, Subtypes, compile, zone_code};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
+pub(crate) mod annihilator;
 mod dethrone;
 mod foretell;
 mod plot;
@@ -440,6 +441,25 @@ fn enchant_where(
     Ok(())
 }
 
+/// CR 702.179a: Start your engines! as a 0-part static row checked by SBAs.
+fn start_your_engines(row: &mut Row) -> Result<(), Refusal> {
+    if crate::toggle::on("start-engines-not-compiled") {
+        return Ok(());
+    }
+    if row.statics.len() == crate::statics::MAX_STATICS {
+        return Err("engine:static count".into());
+    }
+    row.statics.push(crate::statics::StaticRow {
+        parts: Vec::new(),
+        cond: crate::statics::cond::START_YOUR_ENGINES,
+        arg: (0, 0),
+        cond_filter: None,
+        ascend: false,
+        yard: false,
+    });
+    Ok(())
+}
+
 /// Applies one keyword of card `c` to its row: the bit, then what the
 /// parameterised ones expand into. `st` numbers the subtypes a filter names
 /// (CR 205.3).
@@ -528,6 +548,10 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::HexproofFrom(f) => return hexproof_from(f, row),
         // CR 702.105a, 702.105b: one trigger row per instance.
         Keyword::Dethrone => return dethrone::keyword(row, st),
+        // CR 702.86a, 702.86b: one attack trigger row per instance.
+        Keyword::Annihilator(n) => return annihilator::keyword(*n, row),
+        // CR 702.179a: 0-part static row checked by SBAs to set speed 0 -> 1.
+        Keyword::StartYourEngines => return start_your_engines(row),
         Keyword::Myriad => return crate::routine::m1p::combat::not_built(),
         Keyword::Rebound => return rebound(c, row),
         _ => return Ok(()),

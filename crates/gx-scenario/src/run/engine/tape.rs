@@ -86,9 +86,19 @@ pub struct ScenarioTape {
     /// Opt-in deterministic RNG consulted only after all queued records are
     /// read; `None` keeps strict exhaustion for scripted `.sc` scenarios.
     rng_fallback: Option<Rng>,
+    /// Fallback draws taken: `chance` results of bound 2 or more, and
+    /// shuffles of 2 or more cards (a result the corpus's own generator would
+    /// give differently).
+    fallback_draws: (u32, u32),
 }
 
 impl ScenarioTape {
+    /// `(chances, shuffles)` the fallback has answered so far, counting only
+    /// draws with more than one possible result.
+    pub fn fallback_draws(&self) -> (u32, u32) {
+        self.fallback_draws
+    }
+
     /// Enables a deterministic RNG fallback once every queued record is read.
     pub fn enable_rng_fallback(&mut self, seed: u64) {
         self.rng_fallback = Some(Rng::new(Xoshiro256::from_seed(seed)));
@@ -130,6 +140,7 @@ impl ChanceSource for ScenarioTape {
         if self.at >= self.recs.len()
             && let Some(rng) = &mut self.rng_fallback
         {
+            self.fallback_draws.0 += u32::from(bound > 1);
             return rng.chance(purpose, bound);
         }
         let expected = Ask::chance(purpose, bound);
@@ -174,6 +185,7 @@ impl ChanceSource for ScenarioTape {
         if self.at >= self.recs.len()
             && let Some(rng) = &mut self.rng_fallback
         {
+            self.fallback_draws.1 += u32::from(order.len() > 1);
             return rng.shuffle(order);
         }
         let expected = Ask::shuffle(order.len());

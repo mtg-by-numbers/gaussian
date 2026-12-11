@@ -89,6 +89,18 @@ pub mod flag {
     /// game, CR 102.2, 800.4a) instead of counting permanents; the alternative
     /// cost is offered only while that tally reaches [`super::Casting::at_least`].
     pub const TALLY: u32 = 131072;
+    /// CR 702.81a: retrace — its owner may cast this card from their graveyard
+    /// by discarding a land card as an additional cost to cast it; it is not
+    /// exiled when it leaves the stack.
+    pub const RETRACE: u32 = 262144;
+    /// With [`AT_LEAST`] on a [`REDUCE`] or [`ALTERNATIVE`] record (CR 122.1f,
+    /// 601.2f, 118.7, 118.9): the condition reads a seat counter
+    /// (`gx_state::event::counter` id in [`super::Casting::subtype`], with
+    /// [`crate::spell::tally::ANY_OPPONENT`] for some living opponent, CR
+    /// 102.2, 800.4a) instead of counting permanents; the reduction or
+    /// alternative cost applies while that count reaches
+    /// [`super::Casting::at_least`].
+    pub const SEAT_COUNTER: u32 = 524288;
 }
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
@@ -172,6 +184,14 @@ pub struct Casting {
     /// With [`flag::AT_LEAST`], the least count for which the reduction
     /// applies (1 to 255); 0 otherwise.
     pub at_least: u8,
+    /// Target index mask of unpaid-alternative-only targets on this face's
+    /// spell (bit `i` for target `i`, CR 118.9, 601.2c, 702.96a, 702.148a):
+    /// chosen only when this alternative cost is not paid; 0 when none.
+    pub unpaid_targets: u8,
+    /// Target index mask of paid-alternative-only targets on this face's spell
+    /// (bit `i` for target `i`, CR 118.9, 601.2c, 702.148a): chosen only when
+    /// this alternative cost is paid; 0 when none.
+    pub paid_targets: u8,
 }
 
 impl Default for Casting {
@@ -195,11 +215,18 @@ impl Casting {
         },
         min_turns: 0,
         at_least: 0,
+        unpaid_targets: 0,
+        paid_targets: 0,
     };
 
     /// Whether this record is a flashback permission (CR 702.34a).
     pub const fn flashback(&self) -> bool {
         self.flags & flag::FLASHBACK != 0
+    }
+
+    /// Whether this record is a retrace permission (CR 702.81a).
+    pub const fn retrace(&self) -> bool {
+        self.flags & flag::RETRACE != 0
     }
 
     /// Whether this record is a permission to cast the card from its owner's
@@ -251,6 +278,12 @@ impl Casting {
     /// ([`flag::TALLY`]) instead of counting permanents (CR 702.137a).
     pub const fn tally(&self) -> bool {
         self.flags & flag::TALLY != 0
+    }
+
+    /// Whether an [`flag::AT_LEAST`] condition reads a seat counter
+    /// ([`flag::SEAT_COUNTER`]) instead of counting permanents (CR 122.1f).
+    pub const fn seat_counter(&self) -> bool {
+        self.flags & flag::SEAT_COUNTER != 0
     }
 
     /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost)
@@ -332,5 +365,21 @@ impl Casting {
         } else {
             self.pips
         }
+    }
+
+    /// Target indices inactive for this alternative cost when `alt_paid` is
+    /// true (unpaid-only targets) or false (paid-only targets) (CR 118.9,
+    /// 601.2c, 702.96a, 702.148a).
+    pub const fn inactive_targets(&self, alt_paid: bool) -> u8 {
+        if alt_paid {
+            self.unpaid_targets
+        } else {
+            self.paid_targets
+        }
+    }
+
+    /// Whether this record has any alternative-cost-gated targets.
+    pub const fn has_alt_targets(&self) -> bool {
+        (self.unpaid_targets | self.paid_targets) != 0
     }
 }

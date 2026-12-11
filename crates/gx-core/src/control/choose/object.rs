@@ -188,10 +188,16 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                     slot: i as u16,
                     incarnation: sl.incarnation,
                 };
-                (sl.zone == field || sources && super::mixed::source_zone(sl, n))
+                let in_zone = if sources {
+                    super::mixed::source_zone(sl, n)
+                } else {
+                    sl.zone == field
+                };
+                in_zone
                     && chars::get(&v, i).is_some_and(|e| {
                         let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
                         c.defender = defender;
+                        crate::facts::fill_turn_history(&mut c, f, &r, i);
                         // CR 122.1: the count of counters on the object.
                         chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
                         chars::fill_printed(&mut c, f, prog, Some(sl)); // CR 702.29b

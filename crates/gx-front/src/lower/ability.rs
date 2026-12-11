@@ -357,10 +357,13 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
             i += used;
             continue;
         }
-        // A choice of one permanent and its move (`super::lanes::m1_t15`), or
-        // of a colour and what it names (`super::lanes::sb_colour`).
-        if let Some((used, res)) =
-            super::lanes::m1_t15::pair(ins, i).or_else(|| super::lanes::sb_colour::split(ins, i))
+        // A choice of one permanent and its move (`super::lanes::m1_t15`),
+        // of a colour and what it names (`super::lanes::sb_colour`), or of a
+        // damage source and its next-occurrence prevention
+        // (`super::lanes::prevent_source`).
+        if let Some((used, res)) = super::lanes::m1_t15::pair(ins, i)
+            .or_else(|| super::lanes::sb_colour::split(ins, i))
+            .or_else(|| super::lanes::prevent_source::pair(ins, i))
         {
             out.push(res?);
             i += used;
@@ -462,9 +465,9 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // name the triggering event's player (`ControllerOf(EventStackObject)`).
     let mut b = super::evsubj::body(&event, || {
         let ann = announcement(x.get("announcement"));
-        // CR 508.3a: an attack trigger's body reads "its controller" as the
-        // attacking player (the active player); any other body reads it as
-        // refused.
+        // CR 508.3a, 603.2c: a batched attack trigger reads "their controller"
+        // as the attacking player (the active player); single-creature attack
+        // triggers go through `evsubj` to resolve controller at resolution time.
         super::atkdef::body(&event, || {
             super::dmgtrig::body(&event, || {
                 if !null(field(x, "announcement").get("modes")) {

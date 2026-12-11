@@ -266,6 +266,18 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         // attacker's blockers in `c`, the amount the trigger tests at
         // resolution (`ctx.event_n`).
         Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED => ev.c(),
+        // CR 508.5: the defending player at declaration time (`def + 1`), kept
+        // on the trigger so it still resolves if the attacker leaves combat or
+        // the battlefield (CR 113.7a).
+        Some(K::DeclareAttacker) => {
+            if ev.c() != 0 {
+                ev.c()
+            } else if ev.b < crate::exec::SEAT_LIMIT {
+                ev.b + 1
+            } else {
+                0
+            }
+        }
         // CR 603.10a: what the look-back match kept (`carry`).
         Some(K::ZoneMove) => u32::from(x.amount),
         _ => 0,
@@ -317,13 +329,10 @@ where
             let live_unattach = live_unattach(&e, &ev);
             let obj_ctl = player::event_controller(&*d, &e, &ev);
             let mut p = record(&e, &ev, batch, x, obj_ctl);
-            // CR 120.3: a per-recipient damage trigger's amount is the group's sum.
-            if ev.kind == K::DamageDealt as u8 {
-                let n = match x.amount {
-                    0 => dmgtrig::amount(rows, m, mi, x),
-                    excess => u32::from(excess), // CR 120.10
-                };
-                p.amount = u16::try_from(n).unwrap_or(u16::MAX);
+            // CR 120.3, 120.10: a grouped damage trigger's summed amount, or an
+            // excess-damage trigger's excess, carried on the match.
+            if ev.kind == K::DamageDealt as u8 && x.amount != 0 {
+                p.amount = x.amount;
             }
             (e, live_unattach, p)
         };

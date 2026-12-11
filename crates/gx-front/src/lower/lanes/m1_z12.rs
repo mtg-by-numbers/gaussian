@@ -1,18 +1,39 @@
-//! `gx-front::lower::lanes::m1_z12`: the M1Z-12 lane's lowering. A filter that
-//! asks whether a candidate attacked the ability's controller this combat
-//! (CR 508.7a, 506.4) lowers to [`Filter::AttackedControllerThisCombat`]. The
-//! release spells it `Condition { Compare { EventHistory { Attack { attackers:
-//! SameObject(Candidate), by: null, defenders: Players(One(AbilityController))
-//! }, Occurrences, ThisCombat }, GreaterOrEqual, Constant 1 } }`. Exactly that
-//! tree lowers; any other measure, window, event shape, count or comparison
-//! refuses by shape. The kinds `ObjectFilter::Condition`, `ObjectRef::Candidate`
-//! and `HistoryWindow::ThisCombat` are exempted only inside an ability in
-//! which every one of them belongs to that one tree ([`exempt`]), so none of
-//! them lowers anywhere else. `Matching { Attacking, Zone }` (the attackers
-//! among a zone's objects, CR 506.4) lowers to the zone set with `Attacking`
-//! added to its filter; any other `Matching` is another lane's or refuses.
-//! The history family (`EventHistory`,
-//! `Occurrences`) is the damage-history lane's ([`super::m1_s7`]).
+//! `gx-front::lower::lanes::m1_z12`: candidate event-history object filters
+//! (M1Z-12 and #3607).
+//!
+//! - Whether a candidate attacked the ability's controller this combat
+//!   (CR 508.7a, 506.4) lowers to [`Filter::AttackedControllerThisCombat`]:
+//!   `Condition { Compare { EventHistory { Attack { attackers:
+//!   SameObject(Candidate), by: null, defenders: Players(One(AbilityController))
+//!   }, Occurrences, ThisCombat }, GreaterOrEqual, Constant 1 } }`.
+//! - Whether a candidate entered the battlefield this turn (CR 400.7, 403.4)
+//!   lowers to [`Filter::EnteredThisTurn`] (or its `Filter::Not` when wrapped
+//!   in `Condition::Not`): `ZoneChange { from: null, objects:
+//!   SameObject(Candidate), to: Battlefield }`, `Occurrences`, `ThisTurn`, `>= 1`.
+//! - Whether a candidate was dealt damage this turn (CR 120.3, 120.3d, 701.15a)
+//!   lowers to [`Filter::WasDealtDamageThisTurn`] (or its `Filter::Not` when
+//!   wrapped in `Condition::Not`): `Damage { grouping: SourceRecipient, kind:
+//!   Any, recipients: Objects(SameObject(Candidate)), source_kind: Any,
+//!   sources: Any, subject: Recipient }`, `Occurrences`, `ThisTurn`, `>= 1`.
+//! - Whether a candidate attacked this turn (CR 508.6) lowers to
+//!   [`Filter::AttackedThisTurn`] (or its `Filter::Not` when wrapped in
+//!   `Condition::Not`): `Object { event: Attacks, objects: SameObject(Candidate)
+//!   }`, `Occurrences`, `ThisTurn`, `>= 1`.
+//! - Whether a candidate permanent dealt damage this turn (CR 120.2a, 120.3)
+//!   lowers to [`Filter::DealtDamageThisTurn`] (or its `Filter::Not` when
+//!   wrapped in `Condition::Not`): `Damage { grouping: SourceRecipient, kind:
+//!   Any, recipients: Any, source_kind: Permanent, sources:
+//!   SameObject(Candidate), subject: Source }`, `Occurrences`, `ThisTurn`, `>= 1`.
+//!
+//! Exactly these trees lower; any other measure, window, event shape, count or
+//! comparison refuses by shape. `ObjectFilter::Condition` and
+//! `ObjectRef::Candidate` are exempted only inside an ability where every
+//! occurrence belongs to one of these trees, and `HistoryWindow::ThisCombat`
+//! only when every `ThisCombat` window belongs to the attack-controller shape
+//! ([`exempt`]). `Matching { Attacking, Zone }` (CR 506.4) lowers to the zone
+//! set with `Attacking` added to its filter. The history family
+//! (`EventHistory`, `Occurrences`, `ThisTurn`) is the damage-history lane's
+//! ([`super::m1_s7`]).
 
 use super::super::filter::{and, set as lower_set};
 use super::super::{args, kind, shape};
@@ -37,6 +58,22 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
+/// Exact object key check: refuses unexpected schema fields rather than
+/// ignoring them.
+fn keys(v: &Value, want: &[&str]) -> bool {
+    v.obj().is_some_and(|m| {
+        m.len() == want.len() && want.iter().all(|k| m.iter().any(|(n, _)| n == k))
+    })
+}
+
+/// Whether `v` is `SameObject(Candidate)` (CR 115.1).
+fn same_candidate(v: &Value) -> bool {
+    keys(v, &["kind", "args"])
+        && kind(v) == Some("SameObject")
+        && keys(args(v), &["kind"])
+        && kind(args(v)) == Some("Candidate")
+}
+
 /// `Players(One(AbilityController))`: the ability's controller as the defender.
 fn controller_defenders(d: &Value) -> bool {
     let one = at(d, "Players");
@@ -57,6 +94,93 @@ fn attack(ev: &Value) -> Result<(), String> {
     }
 }
 
+/// `ZoneChange { from: null, objects: SameObject(Candidate), to: Battlefield }`
+/// (CR 400.7, 403.4).
+fn entered_this_turn(z: &Value) -> Result<(Filter, bool), String> {
+    if !keys(z, &["from", "objects", "to"]) {
+        return Err(shape("history event"));
+    }
+    let from_unset = at(z, "from").is_null();
+    let to_bf = at(z, "to").str() == Some("Battlefield");
+    if from_unset && to_bf && same_candidate(at(z, "objects")) {
+        Ok((
+            Filter::EnteredThisTurn,
+            crate::toggle::on("entered-this-turn-filter-inverted"),
+        ))
+    } else {
+        Err(shape("history event"))
+    }
+}
+
+/// `Object { event: Attacks, objects: SameObject(Candidate) }` (CR 508.6).
+fn attacked_this_turn(o: &Value) -> Result<(Filter, bool), String> {
+    if !keys(o, &["event", "objects"]) {
+        return Err(shape("history event"));
+    }
+    if at(o, "event").str() == Some("Attacks") && same_candidate(at(o, "objects")) {
+        Ok((
+            Filter::AttackedThisTurn,
+            crate::toggle::on("attacked-this-turn-filter-inverted"),
+        ))
+    } else {
+        Err(shape("history event"))
+    }
+}
+
+/// Candidate-relative `Damage` this-turn history events:
+/// - `subject: Recipient`, `source_kind: Any`, `sources: Any`, `recipients:
+///   Objects(SameObject(Candidate))` → [`Filter::WasDealtDamageThisTurn`]
+///   (CR 120.3, 120.3d, 701.15a).
+/// - `subject: Source`, `source_kind: Permanent`, `sources:
+///   SameObject(Candidate)`, `recipients: Any` → [`Filter::DealtDamageThisTurn`]
+///   (CR 120.2a, 120.3).
+fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
+    if !keys(
+        d,
+        &[
+            "grouping",
+            "kind",
+            "recipients",
+            "source_kind",
+            "sources",
+            "subject",
+        ],
+    ) {
+        return Err(shape("history event"));
+    }
+    if at(d, "grouping").str() != Some("SourceRecipient") || at(d, "kind").str() != Some("Any") {
+        return Err(shape("history event"));
+    }
+    let src_kind = at(d, "source_kind").str();
+    let sources = at(d, "sources");
+    let rec = at(d, "recipients");
+    match at(d, "subject").str() {
+        Some("Recipient") => {
+            let any_src = keys(sources, &["kind"]) && kind(sources) == Some("Any");
+            let rec_obj = keys(rec, &["Objects"]) && rec.get("Objects").is_some_and(same_candidate);
+            if src_kind == Some("Any") && any_src && rec_obj {
+                Ok((
+                    Filter::WasDealtDamageThisTurn,
+                    crate::toggle::on("was-dealt-damage-this-turn-filter-inverted"),
+                ))
+            } else {
+                Err(shape("history event"))
+            }
+        }
+        Some("Source") => {
+            if src_kind == Some("Permanent") && rec.str() == Some("Any") && same_candidate(sources) {
+                Ok((
+                    Filter::DealtDamageThisTurn,
+                    crate::toggle::on("dealt-damage-this-turn-filter-inverted"),
+                ))
+            } else {
+                Err(shape("history event"))
+            }
+        }
+        _ => Err(shape("history event")),
+    }
+}
+
 /// "At least one": `Compare { comparison GreaterOrEqual, value Constant 1 }`.
 fn at_least_one(t: &Value) -> Result<(), String> {
     let a = args(t);
@@ -68,35 +192,74 @@ fn at_least_one(t: &Value) -> Result<(), String> {
     }
 }
 
-/// Checks the whole tree of `Condition`'s argument `c`, naming the first part
-/// that is not the one shape.
-fn check(c: &Value) -> Result<(), String> {
-    let h = at(args(c), "left");
-    if kind(c) != Some("Compare") || kind(h) != Some("EventHistory") {
+/// Checks the whole tree of `Condition`'s argument `c`, returning the lowered
+/// filter and whether it consumed a `HistoryWindow::ThisCombat` window.
+fn check(c: &Value) -> Result<(Filter, bool), String> {
+    let (neg, inner) = if kind(c) == Some("Not") {
+        (true, args(c))
+    } else {
+        (false, c)
+    };
+    let h = at(args(inner), "left");
+    if kind(inner) != Some("Compare") || kind(h) != Some("EventHistory") {
         return Err(shape("history condition"));
     }
     let h = args(h);
+    if !keys(h, &["event", "measure", "window"]) {
+        return Err(shape("history event"));
+    }
     if at(h, "measure").str() != Some("Occurrences") {
         return Err(shape("history measure"));
     }
-    if at(h, "window").str() != Some("ThisCombat") {
-        return Err(shape("history window"));
-    }
-    attack(at(h, "event"))?;
-    at_least_one(at(args(c), "test"))
+    let ev = at(h, "event");
+    let (base, flip, this_combat) = match at(h, "window").str() {
+        Some("ThisCombat") if !neg => {
+            attack(ev)?;
+            (Filter::AttackedControllerThisCombat, false, true)
+        }
+        Some("ThisTurn") => {
+            if keys(ev, &["ZoneChange"])
+                && let Some(z) = ev.get("ZoneChange")
+            {
+                let (f, flip) = entered_this_turn(z)?;
+                (f, flip, false)
+            } else if keys(ev, &["Damage"])
+                && let Some(d) = ev.get("Damage")
+            {
+                let (f, flip) = damage_this_turn(d)?;
+                (f, flip, false)
+            } else if keys(ev, &["Object"])
+                && let Some(o) = ev.get("Object")
+            {
+                let (f, flip) = attacked_this_turn(o)?;
+                (f, flip, false)
+            } else {
+                return Err(shape("history event"));
+            }
+        }
+        _ => return Err(shape("history window")),
+    };
+    at_least_one(at(args(inner), "test"))?;
+    let f = if neg ^ flip {
+        Filter::Not(Box::new(base))
+    } else {
+        base
+    };
+    Ok((f, this_combat))
 }
 
-/// An object filter `Condition` of an attack history count.
+/// An object filter `Condition` of a candidate event-history count.
 fn condition(v: &Value) -> Answer<Filter> {
     if kind(v) != Some("Condition") {
         return None;
     }
     let c = args(v);
+    let inner = if kind(c) == Some("Not") { args(c) } else { c };
     // Any other condition is no history count: the shared lowering's refusal.
-    if kind(at(args(c), "left")) != Some("EventHistory") {
+    if kind(at(args(inner), "left")) != Some("EventHistory") {
         return None;
     }
-    Some(check(c).map(|()| Filter::AttackedControllerThisCombat))
+    Some(check(c).map(|(f, _)| f))
 }
 
 /// `Matching { filter: Attacking, objects: Zone }`: the zone set that passes
@@ -124,9 +287,9 @@ fn attackers_of(v: &Value) -> Answer<ObjSet> {
     }))
 }
 
-/// Counts in `v`: `Condition` nodes, those that are the one shape, `Candidate`
-/// nodes and `ThisCombat` windows.
-fn tally(v: &Value, n: &mut [u32; 4]) {
+/// Counts in `v`: `[Condition, matched Condition, Candidate, ThisCombat,
+/// matched ThisCombat]`.
+fn tally(v: &Value, n: &mut [u32; 5]) {
     if let Some(items) = v.arr() {
         items.iter().for_each(|x| tally(x, n));
     }
@@ -136,7 +299,10 @@ fn tally(v: &Value, n: &mut [u32; 4]) {
     match kind(v) {
         Some("Condition") => {
             n[0] += 1;
-            n[1] += u32::from(check(args(v)).is_ok());
+            if let Ok((_, this_combat)) = check(args(v)) {
+                n[1] += 1;
+                n[4] += u32::from(this_combat);
+            }
         }
         Some("Candidate") => n[2] += 1,
         _ => {}
@@ -149,8 +315,11 @@ fn tally(v: &Value, n: &mut [u32; 4]) {
     }
 }
 
-/// Whether kind `k` is one of the three this lane lowers and every use of
-/// them in ability `a` is the one shape (CR 508.7a).
+/// Whether kind `k` is exempted inside ability `a`: `ObjectFilter::Condition`
+/// and `ObjectRef::Candidate` when every occurrence belongs to a lowered
+/// candidate-history tree; `HistoryWindow::ThisCombat` only when every
+/// `ThisCombat` window belongs to `AttackedControllerThisCombat`
+/// (CR 508.7a, 508.6, 403.4, 120.2a, 120.3).
 fn exempt(a: &Value, k: &str) -> bool {
     if !matches!(
         k,
@@ -158,7 +327,10 @@ fn exempt(a: &Value, k: &str) -> bool {
     ) {
         return false;
     }
-    let mut n = [0; 4];
+    let mut n = [0; 5];
     tally(a, &mut n);
-    n[0] > 0 && n[0] == n[1] && n[2] == n[1] && n[3] == n[1]
+    match k {
+        "HistoryWindow::ThisCombat" => n[4] > 0 && n[3] == n[4] && n[0] == n[1] && n[2] == n[1],
+        _ => n[0] > 0 && n[0] == n[1] && n[2] == n[1],
+    }
 }

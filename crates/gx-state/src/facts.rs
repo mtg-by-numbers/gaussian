@@ -173,7 +173,8 @@ pub const ATTACKED_THIS_TURN: Field = field(55, 1, false);
 pub const DEALT_DAMAGE_THIS_TURN: Field = field(56, 1, false);
 
 /// Bits 53-56: the four per-object this-turn history flags together, in the
-/// same bit order as `gx_prog::filter::turn_history` (bits 0..=3).
+/// same bit order as `gx_prog::filter::turn_history` (bits 0..=3). The folds
+/// of the events that make them write them, in no write-set (`emit::history`).
 pub const TURN_HISTORY: Field = field(53, 4, false);
 
 /// The bits a stack-to-battlefield move keeps: bits 0 to 27.

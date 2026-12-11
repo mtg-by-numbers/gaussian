@@ -59,6 +59,18 @@ impl CoreEngine {
         on_game!(self, g => g.live_slot(handle), None)
     }
 
+    /// `(chances, shuffles)` the RNG fallback answered with more than one
+    /// possible result (`(0, 0)` before setup).
+    pub fn fallback_draws(&mut self) -> (u32, u32) {
+        on_game!(self, g => g.tape.fallback_draws(), (0, 0))
+    }
+
+    /// Whether the pending decision is a replacement-effect or state-based
+    /// choice (CR 616.1, 903.9a), which only a `choose` action answers.
+    pub fn rule_choice_pending(&mut self) -> Option<Result<bool, Refusal>> {
+        on_game!(self, g => Some(g.rule_choice_pending()), None)
+    }
+
     /// Whether the object `handle` names currently holds a live blocker combat row.
     pub fn is_blocking(&mut self, handle: &str) -> bool {
         on_game!(self, g => g.row_of(handle, combat_role::BLOCKER).is_some(), false)
@@ -72,6 +84,14 @@ impl CoreEngine {
 }
 
 impl<G: Layout> Game<G> {
+    fn rule_choice_pending(&mut self) -> Result<bool, Refusal> {
+        use gx_core::control::{DecisionKind, Topic};
+        Ok(self.pending()?.is_some_and(|d| {
+            d.kind == DecisionKind::Choose
+                && matches!(d.topic, Topic::Replacement | Topic::StateBased)
+        }))
+    }
+
     /// The action code an `attack` or `block` names.
     pub(super) fn combat_code(&mut self, a: &Action) -> Result<u32, Refusal> {
         let attack = a.verb == crate::dsl::Verb::Attack;

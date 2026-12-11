@@ -222,6 +222,10 @@ fn parts(
                         true,
                     )
                 }
+                Change::GrantKeyword(gx_ir::keyword::Keyword::Annihilator(n)) => {
+                    let ab = Ability::Keyword(gx_ir::keyword::Keyword::Annihilator(n));
+                    grant_part(&ab, st, granted, &mut more)?
+                }
                 Change::GrantKeyword(k) => granted_keyword(k, st)?,
                 Change::LoseKeyword(k) => EffectPart::new(
                     Op::RemoveKeywords(crate::statics::lost_keyword_bits(k)?),

@@ -466,6 +466,19 @@ fn cond_arg(
             let id = crate::routine::m1p::history::activation_tally(&own, h)?;
             (cond::TURN_HISTORY, (id, n))
         }
+        // CR 702.178a, 702.179e: controller has max speed (`speed >= 4`).
+        Some(StaticCond::MaxSpeed) => {
+            if crate::toggle::on("max-speed-static-gate-dropped") {
+                (cond::NONE, (0, 0))
+            } else {
+                (cond::MAX_SPEED, (0, 0))
+            }
+        }
+        // CR 122.1f, 611.3a, 102.2, 800.4a: living opponent seat counter id and threshold.
+        Some(&StaticCond::OpponentCountersAtLeast(k, n)) => {
+            let id = crate::routine::counter::seat_of(k)?;
+            (cond::OPPONENT_SEAT_COUNTERS, (u16::from(id), n))
+        }
     })
 }
 
@@ -551,6 +564,7 @@ pub(crate) fn lost_keyword_bits(k: Keyword) -> Result<u64, Refusal> {
         Keyword::Ward(_) | Keyword::WardLife(_) => Err("engine:lose ward cost".to_owned()),
         Keyword::HexproofFrom(_) => Err("engine:lose hexproof quality".to_owned()),
         Keyword::Toxic(_) => Err("engine:lose toxic".to_owned()),
+        Keyword::Annihilator(_) => Err("engine:lose annihilator".to_owned()),
         k => match crate::layout::keyword_bit(k) {
             0 => Err("engine:keyword bit".to_owned()),
             m => Ok(m),
@@ -576,6 +590,12 @@ pub fn row_with(
                 power: Amount::Fixed(p),
                 toughness: Amount::Fixed(t),
             } => Op::ModPt { p, t },
+            Change::GrantKeyword(Keyword::Annihilator(n)) => {
+                let ab = gx_ir::ability::Ability::Keyword(Keyword::Annihilator(n));
+                let ops = crate::layout::granted::grant_all(&ab, st, granted)?;
+                parts.extend(ops.into_iter().map(|op| PartRow::plain(op, sc)));
+                continue;
+            }
             Change::GrantKeyword(k) => Op::AddKeywords(granted_keyword_bits(k, st)?),
             Change::LoseKeyword(k) => Op::RemoveKeywords(lost_keyword_bits(k)?),
             Change::Control if sc.attached => Op::Control,

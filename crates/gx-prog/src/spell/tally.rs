@@ -45,6 +45,20 @@ pub const CREATURE_ENTERED: u16 = 11;
 /// seat controlled (CR 702.173a, 510.2): the row's fifth open id, written
 /// beside combat `DamageDealt` rows in `gx-core::act::tally`.
 pub const FREERUNNING_DAMAGE: u16 = 12;
+/// Whether the seat's CR 702.179d inherent speed-up trigger has already
+/// triggered this turn (1 once triggered, 0 before): the row's sixth open id,
+/// written by `gx-core::trigger::inherent` and cleared at `TurnBegin`.
+pub const SPEED_TRIGGERED: u16 = 13;
+/// Noncreature spells the seat cast this turn (CR 601.2i, 205.2a): the row's
+/// seventh open id, written beside `CastCommitted` in `gx-core::act::tally`.
+pub const NONCREATURE_SPELLS_CAST: u16 = 14;
+/// Instant and sorcery spells the seat cast this turn (CR 601.2i, 205.2a): the
+/// row's eighth open id, written beside `CastCommitted` in
+/// `gx-core::act::tally`.
+pub const INSTANT_SORCERY_SPELLS_CAST: u16 = 15;
+/// Permanents the seat sacrificed this turn (CR 701.21a): the row's ninth open
+/// id, written beside sacrifice `ZoneMove` rows in `gx-core::act::tally`.
+pub const SACRIFICES: u16 = 16;
 /// A flag on an id `GET_TALLY` and a [`super::cond::TURN_HISTORY`] row read:
 /// the tally summed over every seat of the game, a seat that left included,
 /// in place of the named seat's ("a creature died this turn", CR 700.4).

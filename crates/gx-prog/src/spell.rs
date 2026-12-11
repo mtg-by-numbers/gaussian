@@ -473,6 +473,10 @@ pub mod leg {
     /// own source instead of counting permanents: activate only if the source
     /// passes the leg's filter (CR 602.5b), as it is offered.
     pub const SOURCE_MATCHES: u16 = 0x0400;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests max speed:
+    /// activate only if the activator has max speed (`speed >= 4`, CR 702.178a,
+    /// 702.179e, 602.5b). The rest of `n` and the filter are unused.
+    pub const MAX_SPEED: u16 = 0x0100;
     /// Pay life equal to the number of colours in the activator's commanders'
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.

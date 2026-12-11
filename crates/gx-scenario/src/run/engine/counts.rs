@@ -16,8 +16,15 @@ const RING: usize = 4096;
 #[derive(Clone, Debug)]
 pub struct Counts {
     by_kind: [u32; 256],
-    /// Kept `Shuffle` and `LibraryRandomBottom` events per seat (CR 701.24a, 401.4).
+    /// Kept `Shuffle` events per seat (CR 701.24a).
     shuffles: [u32; 8],
+    /// Kept `LibraryRandomBottom` events per seat (CR 401.4): not a shuffle,
+    /// it orders cards the player has seen.
+    bottoms: [u32; 8],
+    /// Cards taken out of a seat's library by a pick from it (a search's
+    /// finds, a look's choice; CR 701.23, 701.20e), each a change of the
+    /// library's hidden contents.
+    picks: [u32; 8],
     /// `(batch, seat_mask)` from the most recent `SbaChecked` row (CR 704.5b).
     sba_drew: Option<(u16, u8)>,
     /// Seats that left via a `SeatLeaves(LOSE)` in the same batch as `SbaChecked`.
@@ -34,6 +41,8 @@ impl Default for Counts {
         Counts {
             by_kind: [0; 256],
             shuffles: [0; 8],
+            bottoms: [0; 8],
+            picks: [0; 8],
             sba_drew: None,
             drew_empty_lost: 0,
             rows: vec![(0u8, 0u8); RING].into_boxed_slice(),
@@ -52,6 +61,27 @@ impl Counts {
     /// Kept `Shuffle` events for `seat`'s library since the first action (CR 701.24a).
     pub fn shuffles_of(&self, seat: usize) -> u32 {
         self.shuffles.get(seat).copied().unwrap_or(0)
+    }
+
+    /// `seat`'s library identity epoch since the first action: each shuffle
+    /// (CR 701.24a) starts a new identity; so do cards put on the bottom in a
+    /// random order (CR 401.4), but only once a pick took a card from the seen
+    /// ones (CR 701.20e): ordering all of them back changes nothing.
+    pub fn epoch_of(&self, seat: usize) -> u32 {
+        let at = |a: &[u32; 8]| a.get(seat).copied().unwrap_or(0);
+        at(&self.shuffles)
+            + if at(&self.picks) > 0 {
+                at(&self.bottoms)
+            } else {
+                0
+            }
+    }
+
+    /// Records one card picked out of `seat`'s library.
+    pub(super) fn note_pick(&mut self, seat: u8) {
+        if let Some(c) = self.picks.get_mut(usize::from(seat)) {
+            *c = c.saturating_add(1);
+        }
     }
 
     /// Whether `seat` lost to an empty-library draw SBA check (CR 704.5b).
@@ -98,7 +128,12 @@ impl FullLog for Counts {
         let mut extra = 0u8;
         if k == EventKind::Shuffle as u8 || k == EventKind::LibraryRandomBottom as u8 {
             let s = ev.seat();
-            if let Some(c) = self.shuffles.get_mut(usize::from(s)) {
+            let counter = if k == EventKind::Shuffle as u8 {
+                &mut self.shuffles
+            } else {
+                &mut self.bottoms
+            };
+            if let Some(c) = counter.get_mut(usize::from(s)) {
                 *c = c.saturating_add(1);
             }
             extra = s;
@@ -161,7 +196,12 @@ impl FullLog for Counts {
                 *c = c.saturating_sub(1);
             }
             if k == EventKind::Shuffle as u8 || k == EventKind::LibraryRandomBottom as u8 {
-                if let Some(c) = self.shuffles.get_mut(usize::from(extra)) {
+                let counter = if k == EventKind::Shuffle as u8 {
+                    &mut self.shuffles
+                } else {
+                    &mut self.bottoms
+                };
+                if let Some(c) = counter.get_mut(usize::from(extra)) {
                     *c = c.saturating_sub(1);
                 }
             } else if k == EventKind::SbaChecked as u8 {

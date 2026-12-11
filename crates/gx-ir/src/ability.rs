@@ -307,6 +307,10 @@ pub enum ActCond {
         /// The constant.
         n: u8,
     },
+    // #3947 Max speed (D-LABEL append)
+    /// "Max speed — ...": activate only while the activator has max speed
+    /// (`speed >= 4`, CR 702.178a, 702.179e, 602.5b).
+    MaxSpeed,
 }
 
 /// Timing limits of an activated ability (CR 602.5).
@@ -431,6 +435,23 @@ pub enum Repl {
     /// destroyed, instead remove all damage marked on it and destroy this
     /// Aura."
     UmbraArmor,
+    // #3752 (D-LABEL append)
+    /// "If a source passing `sources` would deal damage of `kind` to an object
+    /// passing `objects` or a player in `players`, it deals that much damage
+    /// plus `amount` instead" (CR 614.1a); several apply in the order the
+    /// affected player or controller chooses (CR 616.1).
+    DamagePlus {
+        /// The sources whose damage is increased.
+        sources: Filter,
+        /// The objects it applies to as recipients.
+        objects: Filter,
+        /// The players it applies to as recipients.
+        players: PlayerSet,
+        /// Combat damage, noncombat damage or both (CR 120.2).
+        kind: DamageClass,
+        /// How much extra damage is dealt.
+        amount: u8,
+    },
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.

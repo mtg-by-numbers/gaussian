@@ -1,0 +1,55 @@
+# Real instant whose additional casting cost sacrifices a creature that dealt
+# damage this turn (Oracle id 5483f787-7aca-4efe-a39a-ea29f8c07f0d; CR 120.2a,
+# 601.2h): before any creature deals damage the spell cannot be cast; after one
+# of p1's creatures deals damage to another, the spell becomes castable,
+# sacrifices only the creature that dealt damage (leaving the damaged recipient
+# on the battlefield), draws three cards, and drains 3 life.
+scenario a-real-spell-sacrifices-only-a-creature-that-dealt-damage-this-turn
+cites 120.3
+source cr-rule 120.3
+seats 2
+format duel
+tag damage cost filter oracle
+def "Crimson Offering" oracle 5483f787-7aca-4efe-a39a-ea29f8c07f0d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @dealer
+card p1 battlefield "Moss Bear" as @victim
+card p1 hand "Crimson Offering" as @offer
+mana p1 {1}{W}{B}
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @offer
+
+[actions]
+p1 op DEAL_DAMAGE @dealer @victim 1
+
+[expect]
+damage @victim 1
+castable @offer
+
+[actions]
+p1 cast @offer
+
+[expect]
+decision p1 choose
+offered choose @dealer
+not-offered choose @victim
+
+[actions]
+p1 choose @dealer
+p1 pass
+p2 pass
+
+[expect]
+zone @dealer graveyard
+zone @victim battlefield
+zone @offer graveyard
+count p1 hand 3
+life p1 23
+life p2 17

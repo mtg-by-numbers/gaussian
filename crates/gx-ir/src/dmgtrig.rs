@@ -37,6 +37,9 @@ pub enum Per {
     SourceRecipient,
     /// One occurrence per recipient, for several sources at once.
     Recipient,
+    /// One occurrence per source, for several recipients at once (CR 603.2c,
+    /// 120.3, 510.2).
+    Source,
 }
 
 /// A damage trigger event (CR 603.2, 120.1).

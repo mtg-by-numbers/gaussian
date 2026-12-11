@@ -1,7 +1,6 @@
 //! The `Regions` type-erasing view and the per-layout `EmitStore` impls
 //! (a pure move out of `mod.rs`, which sits at its size cap).
 
-use super::marks::STUB_BYTES;
 use super::*;
 
 impl<'a, B: MarkOps + 'static> Regions<'a, B> {
@@ -112,9 +111,17 @@ macro_rules! layout {
             type Derived = crate::store::$m::Derived;
             type Marks = crate::store::$m::Marks;
             const SLOTS: usize = crate::store::$m::S;
+            #[inline(always)]
+            fn is_pile_leave(&mut self, ev: &Event) -> bool {
+                pile::is_pile_leave(&self.slots, ev)
+            }
             #[inline]
             fn regions(&mut self) -> Regions<'_, Self::Marks> {
-                Regions {
+                self.regions_piles().0
+            }
+            #[inline]
+            fn regions_piles(&mut self) -> (Regions<'_, Self::Marks>, pile::PilePool<'_>) {
+                let r = Regions {
                     n: crate::store::$m::N,
                     slots: &mut self.slots,
                     free: &mut self.free,
@@ -160,7 +167,8 @@ macro_rules! layout {
                     combatants: &mut self.combatants,
                     block_pairs: &mut self.block_pairs,
                     mb: &mut self.mark_buffer,
-                }
+                };
+                (r, (&mut self.piles, &mut self.piles_free))
             }
         }
         impl EmitDerived for crate::store::$m::Derived {
@@ -187,8 +195,8 @@ layout!(n8);
 #[inline]
 pub(super) fn split_marks<'x, B: ?Sized>(
     r: &'x mut Regions<'_, B>,
-    stub: &'x mut MarkBuffer<STUB_BYTES>,
-) -> (&'x mut B, Regions<'x, MarkBuffer<STUB_BYTES>>) {
+    stub: &'x mut (),
+) -> (&'x mut B, Regions<'x, ()>) {
     let Regions {
         n,
         slots,

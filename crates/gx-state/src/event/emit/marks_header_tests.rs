@@ -82,9 +82,11 @@ fn a_header_record_past_the_seat_fields_restores_in_place() {
         let before = HEADER_SEATS.load(Ordering::Relaxed);
         let now = {
             let (mut r, mut dr) = (g1.regions(), d1.regions());
+            let mut piles: crate::event::emit::pile::PilePool<'_> = (&mut [], &mut []);
             let mut t = Restore {
                 r: &mut r,
                 d: &mut dr,
+                piles: &mut piles,
                 facets: 0,
                 frames_hi: 0,
             };
@@ -94,9 +96,11 @@ fn a_header_record_past_the_seat_fields_restores_in_place() {
         let entered = HEADER_SEATS.load(Ordering::Relaxed) - before;
         let was = {
             let (mut r, mut dr) = (g2.regions(), d2.regions());
+            let mut piles: crate::event::emit::pile::PilePool<'_> = (&mut [], &mut []);
             let mut t = Restore {
                 r: &mut r,
                 d: &mut dr,
+                piles: &mut piles,
                 facets: 0,
                 frames_hi: 0,
             };

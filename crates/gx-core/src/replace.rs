@@ -82,6 +82,8 @@ pub mod result {
     pub const SKIPPED: u8 = 4;
     /// A member was prevented (CR 615).
     pub const PREVENTED: u8 = 8;
+    /// Internal flag: staged batch contains a `PatchAdd` row (cleared on `Phase1::Done`).
+    pub(crate) const HAS_PATCH: u8 = 0x80;
 }
 
 /// A self-replacement of the proposing effect (CR 614.15): `routine` runs on

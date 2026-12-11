@@ -83,3 +83,19 @@ pub(super) fn toxic(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability,
         .ok_or_else(refused)?;
     Ok(Ability::Keyword(Keyword::Toxic(n)))
 }
+
+/// The `Annihilator` arm of [`super::mechanic`] (CR 702.86a): printed or
+/// granted `annihilator N` with a constant `1 <= N <= 127`.
+pub(super) fn annihilator(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) {
+        return Err(refused());
+    }
+    let n = x
+        .get("amount")
+        .filter(|v| kind(v) == Some("Constant"))
+        .and_then(|v| args(v).int())
+        .and_then(|v| u8::try_from(v).ok())
+        .filter(|&v| (1..=127).contains(&v))
+        .ok_or_else(refused)?;
+    Ok(Ability::Keyword(Keyword::Annihilator(n)))
+}
