@@ -596,3 +596,33 @@ fn printed_ability_numbers_follow_the_text_lines() {
     let (code, out) = run(&on_bf(JOINED_KEYWORDS), "A activate $c ability printed 2;");
     assert_eq!(code, Code::Legal, "{out}");
 }
+
+#[test]
+fn non_hold_cast_after_blocks_runs_combat_to_its_end() {
+    if !have_release() {
+        return;
+    }
+    // The trick resolves before damage; the combat then runs to its end, so
+    // one explicit pass pair leaves main2 for the end step instead of
+    // stepping from declare blockers to combat damage.
+    let state = format!(
+        "mana A = {{ red: 1 }};\ncard oracle \"{JAB}\" as $trick {{ owner = A; zone = A.hand; }}\n{}\n{}",
+        bear("mine", "A"),
+        bear("theirs", "B")
+    );
+    let (code, out) = run(
+        &state,
+        "A attack [$mine] at B hold;\nB block [$theirs -> $mine];\n\
+         A cast $trick targeting $theirs;\nA pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$theirs.zone = B.graveyard",
+            "$mine.zone = battlefield",
+            "combat.present = false",
+            "turn.phase = ending",
+        ],
+    );
+}

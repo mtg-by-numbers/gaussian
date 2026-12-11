@@ -574,6 +574,22 @@ impl Driver<'_> {
         Ok(())
     }
 
+    /// A cast without `hold` made once combat has its blockers (declare
+    /// blockers up to end of combat) and back to an empty stack runs the
+    /// combat to its end, as an attack or a block without `hold` does
+    /// (docs/compliance.md, Driving): the spell resolved first, so a trick
+    /// lands before combat damage and its effect meets the rest of combat.
+    pub(super) fn settle_combat_after_cast(&mut self) -> Result<(), Refusal> {
+        if self.pay.is_some() || self.stack_count()? > 0 {
+            return Ok(());
+        }
+        let at = step_index(self.read()?.step);
+        if (step_index("blockers")..step_index("end-combat")).contains(&at) {
+            self.finish_combat()?;
+        }
+        Ok(())
+    }
+
     /// Ends a declaration the engine has not closed itself (it closes one
     /// when no other creature can join it).
     fn done(&mut self, by: usize, kind: &str, verb: Verb) -> Result<(), Refusal> {

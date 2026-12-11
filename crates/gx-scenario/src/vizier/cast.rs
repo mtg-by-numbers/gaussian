@@ -134,7 +134,11 @@ impl Driver<'_> {
             self.alias_spell(card, spell)?;
         }
         let prep = self.defer_mana_prep(prep, *by, defer_mana)?;
-        self.finish_or_resolve(prep, res_to)
+        self.finish_or_resolve(prep, res_to)?;
+        if res_to == Some(0) {
+            self.settle_combat_after_cast()?;
+        }
+        Ok(())
     }
 
     fn cast_with_exile(

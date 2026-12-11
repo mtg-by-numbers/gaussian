@@ -209,7 +209,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the
   postcombat main phase before a land play in combat or at the end of a case whose last action is a
-  settling action without `hold` in declare-attackers through end-of-combat;
+  settling action without `hold` in declare-attackers through end-of-combat; a cast without `hold` that
+  leaves an empty stack once blockers are declared runs the combat to its end after the spell resolves;
 - `assign combat_damage from $src = [...]` passes combat priority to the engine's combat damage
   assignment choice (`kind::DAMAGE`, CR 510.1c, 702.19b-e), validates the division, answers every
   open amount for `$src`, and finishes combat into the postcombat main phase unless `hold` or
