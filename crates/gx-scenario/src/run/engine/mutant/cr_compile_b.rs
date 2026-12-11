@@ -112,6 +112,10 @@ group! {
     /// A one-shot total-damage prevention shield (`ReplacementLimit::TotalDamage`)
     /// clamps its amount to 1 instead of lowering N (wrong, CR 615.7).
     PreventNextClampedToOne,
+    /// A chosen-source prevention shield (`ChooseObjects(DamageSources)` +
+    /// `CreateReplacement(NextOccurrence)`) drops its source filter to
+    /// `Filter::Any`, offering non-matching sources (wrong, CR 615.9, 608.2d).
+    PreventSourceDropsFilter,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -302,6 +306,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["615.7"],
         &["a-real-spell-prevents-the-next-three-damage-to-any-target"],
     ),
+    (
+        M::PreventSourceDropsFilter,
+        &["615.9"],
+        &["a-real-chosen-source-shield-filters-by-colour-and-consumes-once"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -345,6 +354,10 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::PreventNextClampedToOne,
         "gx-front::lower::lanes::prevent_next",
     ),
+    (
+        M::PreventSourceDropsFilter,
+        "gx-front::lower::lanes::prevent_source",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -382,5 +395,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::LoseKeywordDropsBits => "lose-keyword-drops-bits",
         M::UmbraArmorDropped => "umbra-armor-dropped",
         M::PreventNextClampedToOne => "prevent-next-clamped-to-one",
+        M::PreventSourceDropsFilter => "prevent-source-drops-filter",
     }
 }

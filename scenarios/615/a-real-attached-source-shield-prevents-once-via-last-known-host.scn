@@ -1,0 +1,74 @@
+# Real Aura sacrificed to prevent the next damage from a chosen source to the
+# enchanted creature via last-known host (Oracle id
+# 35e2730e-b3aa-4080-aae8-7b3ad1e59848; CR 120.7, 303.4, 608.2h, 615.8, 615.9).
+# 1) In response to a red instant targeting the enchanted creature, p1
+#    sacrifices the first Aura, sees both the stack spell and permanents
+#    offered, chooses the spell, and prevents its damage.
+# 2) p1 sacrifices a second Aura and chooses the opponent's creature: the first
+#    hit from that creature is prevented and consumes the ONCE shield, so a
+#    second hit from the same creature lands.
+scenario a-real-attached-source-shield-prevents-once-via-last-known-host
+cites 615.9
+source cr-rule 615.9
+seats 2
+format duel
+tag replace damage attach choose oracle
+def "Shield Mantle" oracle 35e2730e-b3aa-4080-aae8-7b3ad1e59848
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Moss Bear" as @host
+card p1 battlefield "Shield Mantle" attached @host as @aura1
+card p1 battlefield "Shield Mantle" attached @host as @aura2
+card p2 battlefield "Moss Bear" as @foe
+card p2 hand "Red Bolt" as @bolt
+mana p2 {R}
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bolt target @host
+p2 pass
+p1 activate @aura1 ability 0
+p1 pass
+p2 pass
+
+[expect]
+zone @aura1 graveyard
+decision p1 choose
+offered choose @bolt
+offered choose @foe
+
+[actions]
+p1 choose @bolt
+p2 pass
+p1 pass
+
+[expect]
+zone @bolt graveyard
+zone @host battlefield
+damage @host 0
+events ShieldUse 1
+
+[actions]
+p2 pass
+p1 activate @aura2 ability 0
+p1 pass
+p2 pass
+p1 choose @foe
+p2 op DEAL_DAMAGE @foe @host 1
+
+[expect]
+zone @aura2 graveyard
+damage @host 0
+events ShieldUse 2
+
+[actions]
+p2 op DEAL_DAMAGE @foe @host 1
+
+[expect]
+damage @host 1
+events ShieldUse 2
