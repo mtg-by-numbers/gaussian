@@ -52,7 +52,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/6";
+pub const VERSION: &str = "modal/7";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -235,8 +235,14 @@ fn shift_ann(ann: &Value, by: i64) -> Value {
 
 /// `v` with every target slot it names moved up by `by`: a mode's body is
 /// written for its own targets from 0, and the body's list holds the modes'
-/// in order (`Target { slot, index }` and `Targets(slot)`).
+/// in order (`Target { slot, index }` and `Targets(slot)`, both adjacently
+/// tagged and externally tagged as in `DamageRecipients`).
 fn shift(v: &Value, by: i64) -> Value {
+    // Wrong lowering (scenario mutant `ModalShiftSkipsExternalTarget`): skips
+    // externally-tagged `DamageRecipients::Target` / `Targets` when shifting a
+    // mode's target slots, leaving mode 2+ prevention shields on slot 0
+    // (CR 601.2b, 601.2c, 615.7, 700.2a).
+    let skip_ext = crate::toggle::on("modal-shift-skips-external-target");
     match v {
         Value::Arr(a) => Value::Arr(a.iter().map(|x| shift(x, by)).collect()),
         Value::Obj(m) => {
@@ -246,9 +252,14 @@ fn shift(v: &Value, by: i64) -> Value {
                     .map(|(n, x)| {
                         let moved = match (n.as_str(), k) {
                             ("args", Some("Target")) => slot(x, by),
+                            ("Target", _) if !skip_ext => slot(x, by),
                             ("args", Some("Targets")) => match x.int() {
                                 Some(s) => Value::Int(s + by),
-                                None => x.clone(),
+                                None => shift(x, by),
+                            },
+                            ("Targets", _) if !skip_ext => match x.int() {
+                                Some(s) => Value::Int(s + by),
+                                None => shift(x, by),
                             },
                             _ => shift(x, by),
                         };
@@ -268,10 +279,10 @@ fn slot(a: &Value, by: i64) -> Value {
             m.iter()
                 .map(|(n, x)| match (n.as_str(), x.int()) {
                     ("slot", Some(s)) => (n.clone(), Value::Int(s + by)),
-                    _ => (n.clone(), x.clone()),
+                    _ => (n.clone(), shift(x, by)),
                 })
                 .collect(),
         ),
-        other => other.clone(),
+        other => shift(other, by),
     }
 }

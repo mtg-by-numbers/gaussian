@@ -10,7 +10,7 @@ gx_alloc::install!();
 
 use gx_front::fields;
 use gx_front::ir::ability::Ability;
-use gx_front::ir::effect::{Effect, Recipient};
+use gx_front::ir::effect::{Effect, Recipient, TargetKind};
 use gx_front::ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
@@ -297,5 +297,121 @@ fn release_total_damage_cards_lower() {
             _ => false,
         });
         assert!(has, "{id}: expected {want:?} in {:?}", lowered.card.abilities);
+    }
+}
+
+/// CR 601.2b, 601.2c, 615.1, 615.7, 700.2a: a modal spell whose later mode
+/// holds an externally-tagged `DamageRecipients::Target` shifts its target
+/// slot past earlier modes' targets (both offset 1 and offset 2).
+#[test]
+fn modal_prevent_next_shifts_externally_tagged_target_slot() {
+    let player_target = r#"{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},
+        "distribute":null,"filter":{"kind":"Any"},"kind":"Player","players":{"kind":"All"},"slot":0}"#;
+    let any_target = r#"{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},
+        "distribute":null,"filter":{"kind":"Any"},"kind":"DamageRecipient","players":null,"slot":0}"#;
+    let gain_op = r#"{"args":{"amount":{"args":3,"kind":"Constant"},
+        "players":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}},"kind":"GainLife"}"#;
+    let prevent_op = r#"{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"change":{"PreventDamage":"All"}},
+        "kind":"ModifyEvent"},"result":4294967294},"kind":"Effect"}]},"duration":"EndOfTurn",
+        "event":{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":{"Target":{"index":0,"slot":0}},
+        "source_kind":"Any","sources":{"kind":"Any"},"subject":"Recipient"}},
+        "limit":{"TotalDamage":{"args":3,"kind":"Constant"}}},"kind":"CreateReplacement"}"#;
+
+    let mode = |target: &str, op: &str| {
+        format!(
+            r#"{{"announcement":{{"modes":null,"targets":[{target}]}},"body":{},"requires":null,"weight":1}}"#,
+            body_of(&[op])
+        )
+    };
+    let spell = json(&format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":{{"budget":null,
+        "count":{{"maximum":{{"args":1,"kind":"Constant"}},"minimum":{{"args":1,"kind":"Constant"}}}},
+        "mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},
+        "options":[{},{},{}],
+        "rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}}}},
+        "targets":[]}},"body":{{"instructions":[]}}}}}}"#,
+        mode(player_target, gain_op),
+        mode(any_target, prevent_op),
+        mode(any_target, prevent_op),
+    ));
+
+    let Ability::Spell(body) = ability::ability(&spell).expect("modal prevent_next spell lowers")
+    else {
+        panic!("expected Spell ability");
+    };
+    assert_eq!(body.targets.len(), 3);
+    assert_eq!(body.targets[0].kind, TargetKind::Player);
+    assert_eq!(body.targets[1].kind, TargetKind::Any);
+    assert_eq!(body.targets[2].kind, TargetKind::Any);
+    let [Effect::Modal(modal)] = body.effects.as_slice() else {
+        panic!("expected single Effect::Modal, got {:?}", body.effects);
+    };
+    assert_eq!(modal.modes.len(), 3);
+    assert_eq!(modal.modes[0].0, 0);
+    assert_eq!(
+        modal.modes[1],
+        (
+            1,
+            vec![Effect::PreventNext {
+                to: Recipient::Target(1),
+                amount: Num::Fixed(3),
+            }]
+        )
+    );
+    assert_eq!(
+        modal.modes[2],
+        (
+            2,
+            vec![Effect::PreventNext {
+                to: Recipient::Target(2),
+                amount: Num::Fixed(3),
+            }]
+        )
+    );
+}
+
+/// CR 601.2b, 601.2c, 615.1, 615.7, 700.2a: real modal damage-prevention
+/// spells lower mode 2's externally-tagged `DamageRecipients::Target` to
+/// `Recipient::Target(1)`.
+#[test]
+fn release_modal_prevent_next_cards_shift_mode_two_target() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("prevent_next: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+
+    for id in [
+        "8da8644c-75a1-4fe9-8e94-900d948d631c",
+        "9c675e7a-1d68-44b2-9c1a-543b73782437",
+    ] {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let Some(Ability::Spell(body)) = lowered
+            .card
+            .abilities
+            .iter()
+            .find(|a| matches!(a, Ability::Spell(_)))
+        else {
+            panic!("{id}: expected Spell ability in {:?}", lowered.card.abilities);
+        };
+        assert_eq!(body.targets.len(), 2, "{id}: expected 2 mode targets");
+        let [Effect::Modal(modal)] = body.effects.as_slice() else {
+            panic!("{id}: expected single Effect::Modal, got {:?}", body.effects);
+        };
+        assert_eq!(
+            modal.modes[1],
+            (
+                1,
+                vec![Effect::PreventNext {
+                    to: Recipient::Target(1),
+                    amount: Num::Fixed(3),
+                }]
+            ),
+            "{id}: mode 2 must target slot 1"
+        );
     }
 }
