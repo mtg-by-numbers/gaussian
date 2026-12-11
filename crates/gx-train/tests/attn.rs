@@ -211,3 +211,243 @@ fn obs_arena_i32_codec_roundtrip() {
     decode_i32s(&encoded, &mut decoded).expect("decode_i32s");
     assert_eq!(decoded, src);
 }
+
+fn scratch_dir(name: &str) -> std::path::PathBuf {
+    let base = std::env::var_os("TEST_TMPDIR")
+        .or_else(|| option_env!("CARGO_TARGET_TMPDIR").map(Into::into))
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let d = base.join(format!("gx-train-attn-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).expect("scratch dir");
+    d
+}
+
+fn write_gxtrain_fixture(place2s: &[[u8; 4]], minor: u16, trailing: bool) -> Vec<u8> {
+    use gx_encode::rows::SEAT2_W;
+    use gx_log::game::{End, fnv64};
+    use gx_log::train::{self as rec, Cand, Decision, Ending, Header, Shape, Writer};
+
+    let shape = |b: &gx_encode::schema::Block| Shape {
+        name: b.name.to_owned(),
+        width: b.width() as u16,
+        max: b.rows.max() as u16,
+    };
+    let h = Header {
+        commit: "test".to_owned(),
+        cards: "none".to_owned(),
+        label: "fixture".to_owned(),
+        record: 0,
+        encoder: gx_infer::mlp::ENCODER.to_owned(),
+        hash: ROWS_2.hash(),
+        seats: 4,
+        one: 65_536,
+        blocks: ROWS_2.blocks.iter().map(shape).collect(),
+        options: shape(&ROWS_2.options),
+    };
+    let mut out = Vec::new();
+    rec::header(&h, &mut out);
+    if minor > 0 {
+        out[9..11].copy_from_slice(&minor.to_le_bytes());
+    }
+    let mut w = Writer::default();
+    for (g, &p2) in place2s.iter().enumerate() {
+        let win = g % 4;
+        for step in 0..4u64 {
+            let mut x = fixed(&ROWS_2, ((g as u64 + step) % 2) as u8);
+            x.rows[1] = 4;
+            for s in 0..4usize {
+                x.cells[ROWS_2.offset(1) + s * usize::from(SEAT2_W)] = s as i32;
+            }
+            let n = usize::from(x.n).max(2);
+            x.n = n as u16;
+            x.options.resize(ROWS_2.option_cells(n), 0);
+            let is_leaf = step % 2 == 1;
+            let cands = if is_leaf {
+                Vec::new()
+            } else {
+                vec![
+                    Cand {
+                        option: 0,
+                        visits: 12,
+                        prior: 32_768,
+                        q: 40_000,
+                    },
+                    Cand {
+                        option: 1,
+                        visits: 4,
+                        prior: 32_768,
+                        q: 25_000,
+                    },
+                ]
+            };
+            let value = if is_leaf {
+                vec![0i64; 4]
+            } else {
+                let mut v = vec![10_000i64; 4];
+                v[win] = 35_536;
+                v
+            };
+            let d = Decision {
+                at: step * 5,
+                turn: (step + 1) as u32,
+                seat: (step % 4) as u8,
+                choice: 0,
+                rows: &x.rows,
+                cells: &x.cells,
+                options: &x.options,
+                cands: &cands,
+                value: &value,
+            };
+            w.sample(&h, &d).expect("sample fits");
+        }
+        let end = Ending {
+            seed: 10 + g as u64,
+            rotation: (g % 4) as u8,
+            end: End::Over,
+            turn: 12,
+            place2: p2.to_vec(),
+            shares: (0..4)
+                .map(|s| if s == win { 65_536 } else { 0 })
+                .collect(),
+            left: (0..4)
+                .map(|s| if s == win { 0 } else { 8 + s as u32 })
+                .collect(),
+        };
+        let start = out.len();
+        w.finish(&h, &end, &mut out).expect("game finishes");
+        if trailing {
+            let (mut g_len, mut pos, mut shift) = (0usize, start, 0u32);
+            loop {
+                let b = out[pos];
+                pos += 1;
+                g_len |= usize::from(b & 0x7f) << shift;
+                if b < 0x80 {
+                    break;
+                }
+                shift += 7;
+            }
+            let mut body = out[pos..pos + g_len].to_vec();
+            body.extend_from_slice(&[0xba, 0xbe]);
+            out.truncate(start);
+            let mut rem = body.len();
+            while rem >= 0x80 {
+                out.push((rem as u8) | 0x80);
+                rem >>= 7;
+            }
+            out.push(rem as u8);
+            out.extend_from_slice(&body);
+            out.extend_from_slice(&fnv64(&body).to_le_bytes());
+        }
+    }
+    out
+}
+
+#[test]
+fn gxtrain_place2_aux_head_outcome_value_and_compat_files() {
+    let dir = scratch_dir("place2");
+    let place2s = [
+        [2, 4, 6, 8],
+        [8, 2, 5, 5],
+        [6, 8, 2, 4],
+        [5, 5, 8, 2],
+        [2, 6, 4, 8],
+        [4, 2, 8, 6],
+    ];
+    let p_cur = dir.join("cur.gxtrain");
+    std::fs::write(&p_cur, write_gxtrain_fixture(&place2s, 0, false)).expect("write cur");
+
+    // 1. Streamed gxtrain/1: place2 populates aux_place2 (rotated to relative seat rows)
+    //    while value stays strictly the outcome share vector (for both root and leaf samples).
+    let base_s = AttnSettings {
+        seed: 11,
+        epochs: 2,
+        batch: 8,
+        lr: 5e-3,
+        holdout: 0.25,
+        threads: 1,
+        agree: 8,
+        cfg: AttnTrainCfg {
+            model: Cfg::DEFAULT,
+            val_mix: 0.0,
+            val_smooth: 0.0,
+            aux: true,
+            aux_place2_w: 0.5,
+            aux_surv_w: 0.0,
+            aux_lead4_w: 0.0,
+            aux_opt_q_w: 0.0,
+            ..AttnTrainCfg::default()
+        },
+        ..AttnSettings::default()
+    };
+    let (_, data) = AttnData::load_stream(core::slice::from_ref(&p_cur), &base_s, None)
+        .expect("load_stream cur");
+    assert_eq!(data.targets.len(), place2s.len() * 4);
+    for (g, &p2) in place2s.iter().enumerate() {
+        let win = g % 4;
+        for step in 0..4usize {
+            let t = &data.targets[g * 4 + step];
+            let seat = step % 4;
+            let raw: [f64; 4] = core::array::from_fn(|row| {
+                let abs = (seat + row) % 4;
+                (8.0 - f64::from(p2[abs])).max(0.0)
+            });
+            let sum: f64 = raw.iter().sum();
+            let want_p2: Vec<f32> = raw.iter().map(|&v| (v / sum) as f32).collect();
+            assert_eq!(t.place2(), want_p2.as_slice(), "g={g} step={step}");
+            let want_val: Vec<f32> = (0..4)
+                .map(|row| if (seat + row) % 4 == win { 1.0 } else { 0.0 })
+                .collect();
+            assert_eq!(t.value(), want_val.as_slice(), "value stays outcome vector");
+            assert_eq!(t.outcome(), want_val.as_slice());
+        }
+    }
+
+    // 2. aux_place2 actively trains the shared trunk and is dropped on gxnet/2 export.
+    let p_with = fit(Level::SCALAR, &base_s, &data, |_| {}).expect("fit with aux_place2");
+    let mut no_p2 = base_s;
+    no_p2.cfg.aux_place2_w = 0.0;
+    let p_without = fit(Level::SCALAR, &no_p2, &data, |_| {}).expect("fit without aux_place2");
+    assert_ne!(
+        p_with.digest(),
+        p_without.digest(),
+        "aux_place2_w > 0 must train shared trunk weights"
+    );
+    let rep = report(Level::SCALAR, &data, &p_with, "place2-aux").expect("export");
+    let loaded = gx_infer::load(&rep.file, &Registry::builtin(), &Archs::for_level(Level::SCALAR))
+        .expect("load exported net");
+    assert_eq!(
+        loaded.info().heads.len(),
+        2,
+        "aux_place2 is training-only and dropped on export"
+    );
+    check(loaded.as_ref(), &ROWS_2, &[]).expect("kit::check");
+
+    // 3. Files without placement (zeroed place2) load cleanly and skip aux_place2.
+    let zeros = [[0u8; 4]; 6];
+    let p_zero = dir.join("zero-place2.gxtrain");
+    std::fs::write(&p_zero, write_gxtrain_fixture(&zeros, 0, false)).expect("write zero");
+    let (_, d_zero) = AttnData::load_stream(core::slice::from_ref(&p_zero), &base_s, None)
+        .expect("load_stream zero place2");
+    assert!(d_zero.targets.iter().all(|t| t.place2().is_empty()));
+    assert!(d_zero.targets.iter().all(|t| t.value().len() == 4));
+    let p_z = fit(Level::SCALAR, &base_s, &d_zero, |_| {}).expect("fit without placement");
+    let rep_z = report(Level::SCALAR, &d_zero, &p_z, "no-place2").expect("export zero");
+    let loaded_z = gx_infer::load(&rep_z.file, &Registry::builtin(), &Archs::for_level(Level::SCALAR))
+        .expect("load zero net");
+    check(loaded_z.as_ref(), &ROWS_2, &[]).expect("kit::check zero");
+
+    // 4. Minor-version files with trailing bytes load identically to 1.0.
+    let p_m1 = dir.join("minor1.gxtrain");
+    std::fs::write(&p_m1, write_gxtrain_fixture(&place2s, 1, true)).expect("write minor1");
+    let (_, d_m1) = AttnData::load_stream(core::slice::from_ref(&p_m1), &base_s, None)
+        .expect("load_stream minor 1");
+    assert_eq!(d_m1.targets.len(), data.targets.len());
+    for (a, b) in d_m1.targets.iter().zip(&data.targets) {
+        assert_eq!(a.place2(), b.place2());
+        assert_eq!(a.value(), b.value());
+    }
+    let p_m1_fit = fit(Level::SCALAR, &base_s, &d_m1, |_| {}).expect("fit minor 1");
+    assert_eq!(p_m1_fit.digest(), p_with.digest());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
