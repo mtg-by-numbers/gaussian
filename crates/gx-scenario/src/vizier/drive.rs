@@ -161,7 +161,7 @@ impl Driver<'_> {
     /// `assert_replay` at action `at`: a fresh game driven through the
     /// actions before it must hold the same state, blob for blob.
     pub(super) fn assert_replay(&mut self, at: usize) -> Result<(), Refusal> {
-        let mut again = Driver::new(self.case)?;
+        let mut again = Driver::new(self.case, self.salt)?;
         for (i, a) in self.case.actions[..at].iter().enumerate() {
             again.act(i, a)?;
         }

@@ -299,7 +299,10 @@ The run adds the kinds only a game shows: `setup:refused` (a card the census doe
 `engine:not-impl`, `action:assign-blocker`, `action:assign-order`, `action:assign-unasked`,
 `drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
 `fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
-`fact:unnamed-object` and `fact:result.reason`.
+`fact:unnamed-object`, `fact:result.reason`, `rng:sha256-case-id` (the observation changes with the
+seed: the corpus draws with `sha256_case_id_v1`, which is not implemented, so a case whose facts depend on a
+random draw is counted unsupported) and `choice:unscripted-rule` (a replacement or state-based choice left
+open at the end of a case).
 
 ### Running it in quarantine
 

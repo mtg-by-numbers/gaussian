@@ -41,7 +41,50 @@ pub fn capabilities() -> String {
 /// Runs one case: its observation text, or why there is none.
 pub fn run(src: &str) -> Result<String, Refusal> {
     let case = case::read(src)?;
-    let mut d = Driver::new(&case)?;
+    let (obs, drew) = run_seeded(&case, 0)?;
+    if drew {
+        // The corpus draws with `sha256_case_id_v1`, which the adapter cannot
+        // reproduce, so an observation that another seed changes is a result
+        // the corpus did not mean: counted unsupported, never a mismatch.
+        for salt in 1..=RNG_PROBES {
+            if run_seeded(&case, salt).is_ok_and(|(o, _)| canon(&o) == canon(&obs)) {
+                continue;
+            }
+            return Err(Refusal::unsupported(
+                "rng:sha256-case-id",
+                "the observation depends on a random draw the corpus's generator decides",
+            ));
+        }
+    }
+    Ok(obs)
+}
+
+/// An observation with its facts in sorted order and each library's object
+/// list sorted too: a shuffle reorders a hidden library without changing any
+/// fact a case can check, so only the facts themselves are compared.
+fn canon(obs: &str) -> Vec<String> {
+    let mut lines: Vec<String> = obs
+        .lines()
+        .map(|l| match l.split_once(".library.objects = [") {
+            Some((seat, rest)) => {
+                let mut items: Vec<&str> = rest.trim_end_matches("];").split(", ").collect();
+                items.sort_unstable();
+                format!("{seat}.library.objects = [{}];", items.join(", "))
+            }
+            None => l.to_string(),
+        })
+        .collect();
+    lines.sort_unstable();
+    lines
+}
+
+/// Extra seeds a case that drew at random is re-run under.
+const RNG_PROBES: u64 = 3;
+
+/// One run of a case under the seed `salt` selects: its observation, and
+/// whether the engine's own generator answered a draw with several results.
+fn run_seeded(case: &Case, salt: u64) -> Result<(String, bool), Refusal> {
+    let mut d = Driver::new(case, salt)?;
     for (i, a) in case.actions.iter().enumerate() {
         if *a == Act::AssertReplay {
             d.assert_replay(i)?;
@@ -50,7 +93,9 @@ pub fn run(src: &str) -> Result<String, Refusal> {
         }
     }
     d.settle_end()?;
-    d.observe()
+    d.refuse_unscripted_rule_choice()?;
+    let obs = d.observe()?;
+    Ok((obs, d.eng.fallback_draws() != (0, 0)))
 }
 
 /// Runs one case for a transport: the result code and the bytes to send.
@@ -250,10 +295,12 @@ struct Driver<'a> {
     blockers: Vec<String>,
     /// Unspent initial-state `mana` per seat (non-expiring across step ends).
     sticky_mana: Vec<[u32; 6]>,
+    /// The seed variant this run draws under (0 is the case's own).
+    salt: u64,
 }
 
 impl<'a> Driver<'a> {
-    fn new(case: &'a Case) -> Result<Self, Refusal> {
+    fn new(case: &'a Case, salt: u64) -> Result<Self, Refusal> {
         let handles = case
             .cards
             .iter()
@@ -271,7 +318,9 @@ impl<'a> Driver<'a> {
         }
         let text = scenario(case, &handles)?;
         let sc = dsl::parse(&text).map_err(|p| Refusal::fault(format!("scenario text: {p}")))?;
-        let mut eng = CoreEngine::with_rng_fallback(case_seed(&text));
+        let mut eng = CoreEngine::with_rng_fallback(
+            case_seed(&text) ^ salt.wrapping_mul(0x9e37_79b9_7f4a_7c15),
+        );
         eng.setup(&sc).map_err(|l| match l.item {
             RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
             RunRefusal::Refused(m) => Refusal::unsupported(setup_refusal_kind(&m), m),
@@ -318,6 +367,7 @@ impl<'a> Driver<'a> {
             mana_floor: None,
             blockers: Vec::new(),
             sticky_mana,
+            salt,
         })
     }
 
@@ -326,6 +376,22 @@ impl<'a> Driver<'a> {
             Some(Ok(r)) => Ok(r),
             Some(Err(e)) => Err(Refusal::fault(format!("reading the game: {e}"))),
             None => Err(Refusal::fault("no game")),
+        }
+    }
+
+    /// A replacement or state-based choice (CR 616.1, 903.9b) still open at the
+    /// end of a case is one the fixture never scripted: the reference engine
+    /// settles it by its own convention, so it is counted unsupported.
+    fn refuse_unscripted_rule_choice(&mut self) -> Result<(), Refusal> {
+        match self.eng.rule_choice_pending() {
+            Some(Ok(true)) => Err(Refusal::unsupported(
+                "choice:unscripted-rule",
+                "a replacement or state-based choice the case does not script",
+            )),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("reading the game: {m}")))
+            }
+            _ => Ok(()),
         }
     }
 
