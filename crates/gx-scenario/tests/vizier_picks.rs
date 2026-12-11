@@ -97,3 +97,22 @@ fn an_unscripted_replacement_order_is_answered_before_the_next_cast() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["A.life = 29", "$two.zone = battlefield"]);
 }
+
+/// A creature with "annihilator 2".
+const ANNIHILATOR_TWO: &str = "597bce51-af89-4d13-9a97-667b4f4f4694";
+
+#[test]
+fn a_forced_sacrifice_choice_is_answered_when_the_fixture_scripts_none() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "card oracle \"{ANNIHILATOR_TWO}\" as $atk {{ owner = A; controller = A; zone = battlefield; \
+         controlled_since = before_current_turn; }}\n\
+         card oracle \"{BEAR}\" as $one {{ owner = B; controller = B; zone = battlefield; }}\n\
+         card oracle \"{BLUE_LAND}\" as $two {{ owner = B; controller = B; zone = battlefield; }}"
+    );
+    let (code, out) = run(&state, "A attack [$atk] at B;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$one.zone = B.graveyard", "$two.zone = B.graveyard"]);
+}

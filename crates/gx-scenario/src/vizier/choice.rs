@@ -479,20 +479,33 @@ impl Driver<'_> {
 }
 
 impl Driver<'_> {
-    /// Before an action that is not an answer, answers the first option of a replacement
-    /// order or a commander's return the fixture left unscripted: its arms
-    /// commute, or leaving the card where it is (CR 616.1, 903.9a).
+    /// Before an action that is not an answer, or at a case's end, answers
+    /// what the fixture left unscripted: the first option of a replacement
+    /// order or a commander's return (CR 616.1, 903.9a), and a mandatory pick
+    /// of permanents with no more candidates than picks, which has no choice
+    /// in it (CR 101.3, 701.17a).
     pub(super) fn answer_unscripted(&mut self) -> Result<(), Refusal> {
         for _ in 0..16 {
             let Some(p) = self.pending_choice()? else {
                 return Ok(());
             };
-            let open = p.topic == "replacement" || (p.topic == "statebased" && p.choices == [0, 1]);
-            let Some((seat, _)) = self.read()?.decision.filter(|_| open) else {
+            let rule = p.topic == "replacement" || (p.topic == "statebased" && p.choices == [0, 1]);
+            let forced = p.topic == "permanent"
+                && !p.done
+                && p.required > 0
+                && p.choices.len() <= usize::from(p.required);
+            let Some((seat, _)) = self.read()?.decision.filter(|_| rule || forced) else {
                 return Ok(());
             };
-            let first = p.choices.first().map_or(0, |&c| i64::from(c));
-            self.apply(usize::from(seat), Verb::Choose, vec![Arg::Int(first)])?;
+            let seat = usize::from(seat);
+            if forced {
+                for &c in &p.choices {
+                    self.apply(seat, Verb::Choose, vec![Arg::Int(i64::from(c))])?;
+                }
+            } else {
+                let first = p.choices.first().map_or(0, |&c| i64::from(c));
+                self.apply(seat, Verb::Choose, vec![Arg::Int(first)])?;
+            }
         }
         Ok(())
     }

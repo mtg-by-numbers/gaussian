@@ -104,6 +104,7 @@ fn run_seeded(case: &Case, salt: u64) -> Result<(String, bool), Refusal> {
         }
     }
     d.settle_end()?;
+    d.answer_unscripted()?;
     d.refuse_unscripted_rule_choice()?;
     let obs = d.observe()?;
     Ok((obs, d.eng.fallback_draws() != (0, 0)))
