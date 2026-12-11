@@ -39,6 +39,8 @@ pub(super) struct Afford {
     barrable: Option<super::bar::Lost>,
     /// Whether [`ruled_out_first`] has tried the cells-only walk.
     tried: bool,
+    /// Cached answer to [`super::potential::has_tap_pool`] for this listing.
+    tap_pool: Option<bool>,
 }
 
 impl Afford {
@@ -49,7 +51,21 @@ impl Afford {
             exact: true,
             barrable: None,
             tried: false,
+            tap_pool: None,
         }
+    }
+
+    fn has_tap_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        slot_cache: &mut Option<bool>,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> Result<bool, StepError> {
+        if let Some(has) = *slot_cache {
+            return Ok(has);
+        }
+        let has = super::potential::has_tap_pool(cx, seat)?;
+        *slot_cache = Some(has);
+        Ok(has)
     }
 }
 
@@ -262,7 +278,9 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
     // candidate (CR 601.2h, 602.2b), is left out of the potential.
     let lost = costs::lost_with(cx, seat, slot, ab, &mut af.barrable)?;
-    let reserved = (ab.tap && is_source(cx, seat, slot)?).then_some(slot);
+    let reserved = (ab.tap
+        && (is_source(cx, seat, slot)? || Afford::has_tap_pool(&mut af.tap_pool, cx, seat)?))
+    .then_some(slot);
     if reserved.is_some() || lost.is_some() {
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
         less::walk_less(cx, seat, [reserved, None], lost.as_ref(), &mut s)?;

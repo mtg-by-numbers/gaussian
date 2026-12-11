@@ -107,12 +107,15 @@ fn exile_prohibited<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// Visits eligible card slots (never tokens or copies, CR 111.7) in `seat`'s
-/// graveyard in ascending slot order, excluding `skip` and any card blocked by
-/// a `CANT` exile replacement. Stops early when `f` returns `false`.
+/// graveyard in ascending slot order, excluding `skip`, any slot in `claimed`
+/// (already reserved by a graveyard-exile mana ability, CR 118.10), and any
+/// card blocked by a `CANT` exile replacement. Stops early when `f` returns
+/// `false`.
 fn visit_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     skip: Option<u16>,
+    claimed: Option<&[u32; super::super::activate::SLOT_WORDS]>,
     mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16) -> Result<bool, StepError>,
 ) -> Result<(), StepError> {
     let check_exile = pull_zone_repl(cx)?;
@@ -124,7 +127,12 @@ fn visit_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let r = cx.g.regions();
         let gy = zone::graveyard(usize::from(seat));
         for &si in zone::segment(r.order, r.zones, r.index, gy) {
-            if skip == Some(si) {
+            if skip == Some(si)
+                || claimed.is_some_and(|c| {
+                    c.get(usize::from(si) / 32)
+                        .is_some_and(|w| w & (1 << (si % 32)) != 0)
+                })
+            {
                 continue;
             }
             if r.slots
@@ -209,7 +217,7 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         reg: 0,
     };
     let at = choose::push(cx, &spec)?;
-    visit_yard(cx, seat, None, |cx, slot| {
+    visit_yard(cx, seat, None, None, |cx, slot| {
         choose::object::mark(cx, at, slot).map(|()| true)
     })
 }
@@ -241,16 +249,19 @@ pub(crate) fn exile_row(o: ObjRef, n: usize) -> Event {
 }
 
 /// Counts exilable cards in `seat`'s graveyard (excluding optional `skip`, a
-/// spell priced for casting from the graveyard, CR 601.2a), capped at `u8::MAX`.
+/// spell priced for casting from the graveyard, CR 601.2a, and any slot in
+/// `claimed` already used by a graveyard-exile mana ability, CR 118.10),
+/// capped at `u8::MAX`.
 #[cold]
 #[inline(never)]
 pub(super) fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     skip: Option<u16>,
+    claimed: Option<&[u32; super::super::activate::SLOT_WORDS]>,
 ) -> Result<u8, StepError> {
     let mut count = 0u8;
-    visit_yard(cx, seat, skip, |_, _| {
+    visit_yard(cx, seat, skip, claimed, |_, _| {
         count = count.saturating_add(1);
         Ok(count < u8::MAX)
     })?;

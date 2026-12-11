@@ -132,7 +132,7 @@ pub(super) fn bonus<
 ) -> Result<(), StepError> {
     let (rows, n) = for_mana_rows(cx, seat)?;
     let mut gain = [0u32; unit::CELLS];
-    let mut budget = super::slot::LifeBudget::new(extra_life);
+    let mut budget = super::legs::Budget::with_skip(extra_life, &skip);
     each(cx, seat, true, |cx, slot| {
         if skip.skipped(slot) {
             return Ok(true);
@@ -147,15 +147,17 @@ pub(super) fn bonus<
             };
             // CR 106.12a: a `{T}` in the cost is the tap the row hears.
             let life = super::life_cost(&ab);
+            let pooled = super::legs::has_pool_leg(&ab);
+            let self_sac = crate::control::activate::costs::sacrifices_self(&ab);
             if !free(&ab)
                 || !ab.tap
                 || lost_ab(lost, slot, &ab)
                 || !try_ready(cx, seat, slot, &ab, true)?
-                || !budget.fits(cx, seat, life)
+                || !budget.tap_fits(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)?
             {
                 continue;
             }
-            budget.charge(life);
+            budget.commit_single(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)?;
             let mut made = 0u16;
             for &op in ab.effect.ops {
                 if let Some(w) = yield_of(op, ab.effect.consts) {
