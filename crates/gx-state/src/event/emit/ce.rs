@@ -409,7 +409,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
 /// Rollback's side of [`region::CE`]: writes `p` back at (`target`, `off`)
 /// and sets dirty `CE` on the records' sources. False on a bad record.
-pub(super) fn restore<B: MarkOps>(
+pub(super) fn restore<B>(
     r: &mut Regions<'_, B>,
     d: &mut DerivedRegions<'_>,
     target: u16,

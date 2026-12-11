@@ -193,7 +193,7 @@ fn touched(slot: u16) -> Touched {
 }
 
 /// Rollback of a `LINKS` or `LINKS_FREE` record.
-pub(super) fn restore<B: MarkOps>(
+pub(super) fn restore<B>(
     r: &mut Regions<'_, B>,
     d: &mut DerivedRegions<'_>,
     facets: &mut FacetSet,

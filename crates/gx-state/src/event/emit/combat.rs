@@ -650,7 +650,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
 /// Rollback of one `COMBAT` record (marks' restore): the header bytes, a
 /// row, or a pair. Sets `COMBAT` dirty on the slots the restored row names.
-pub(super) fn restore<B: MarkOps>(
+pub(super) fn restore<B>(
     r: &mut Regions<'_, B>,
     d: &mut DerivedRegions<'_>,
     target: u16,

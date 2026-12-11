@@ -272,6 +272,8 @@ pub struct Facts<'a> {
     /// The copy-exception patch pool (11): layer 0 and sublayer 1a walk a
     /// `CopyVal`'s patch chain here (CR 707.9b).
     pub patches: &'a [Patch],
+    /// The pile pool: melded and merged permanents (11, CR 713, 731).
+    pub piles: &'a [gx_state::store::d11_copy_faces::Pile],
 }
 
 impl Facts<'_> {

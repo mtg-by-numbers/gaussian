@@ -116,6 +116,7 @@ macro_rules! layout {
                     combat: &self.combat,
                     combatants: &self.combatants,
                     patches: &self.patches,
+                    piles: &self.piles,
                 }
             }
         }
