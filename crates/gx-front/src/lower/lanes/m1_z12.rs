@@ -15,6 +15,15 @@
 //!   wrapped in `Condition::Not`): `Damage { grouping: SourceRecipient, kind:
 //!   Any, recipients: Objects(SameObject(Candidate)), source_kind: Any,
 //!   sources: Any, subject: Recipient }`, `Occurrences`, `ThisTurn`, `>= 1`.
+//! - Whether a candidate attacked this turn (CR 508.6) lowers to
+//!   [`Filter::AttackedThisTurn`] (or its `Filter::Not` when wrapped in
+//!   `Condition::Not`): `Object { event: Attacks, objects: SameObject(Candidate)
+//!   }`, `Occurrences`, `ThisTurn`, `>= 1`.
+//! - Whether a candidate permanent dealt damage this turn (CR 120.2a, 120.3)
+//!   lowers to [`Filter::DealtDamageThisTurn`] (or its `Filter::Not` when
+//!   wrapped in `Condition::Not`): `Damage { grouping: SourceRecipient, kind:
+//!   Any, recipients: Any, source_kind: Permanent, sources:
+//!   SameObject(Candidate), subject: Source }`, `Occurrences`, `ThisTurn`, `>= 1`.
 //!
 //! Exactly these trees lower; any other measure, window, event shape, count or
 //! comparison refuses by shape. `ObjectFilter::Condition` and
@@ -103,10 +112,29 @@ fn entered_this_turn(z: &Value) -> Result<(Filter, bool), String> {
     }
 }
 
-/// `Damage { grouping: SourceRecipient, kind: Any, recipients:
-/// Objects(SameObject(Candidate)), source_kind: Any, sources: Any, subject:
-/// Recipient }` (CR 120.3, 120.3d, 701.15a).
-fn was_dealt_damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
+/// `Object { event: Attacks, objects: SameObject(Candidate) }` (CR 508.6).
+fn attacked_this_turn(o: &Value) -> Result<(Filter, bool), String> {
+    if !keys(o, &["event", "objects"]) {
+        return Err(shape("history event"));
+    }
+    if at(o, "event").str() == Some("Attacks") && same_candidate(at(o, "objects")) {
+        Ok((
+            Filter::AttackedThisTurn,
+            crate::toggle::on("attacked-this-turn-filter-inverted"),
+        ))
+    } else {
+        Err(shape("history event"))
+    }
+}
+
+/// Candidate-relative `Damage` this-turn history events:
+/// - `subject: Recipient`, `source_kind: Any`, `sources: Any`, `recipients:
+///   Objects(SameObject(Candidate))` → [`Filter::WasDealtDamageThisTurn`]
+///   (CR 120.3, 120.3d, 701.15a).
+/// - `subject: Source`, `source_kind: Permanent`, `sources:
+///   SameObject(Candidate)`, `recipients: Any` → [`Filter::DealtDamageThisTurn`]
+///   (CR 120.2a, 120.3).
+fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
     if !keys(
         d,
         &[
@@ -120,21 +148,36 @@ fn was_dealt_damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
     ) {
         return Err(shape("history event"));
     }
-    let grouping = at(d, "grouping").str() == Some("SourceRecipient");
-    let dmg_kind = at(d, "kind").str() == Some("Any");
-    let src_kind = at(d, "source_kind").str() == Some("Any");
+    if at(d, "grouping").str() != Some("SourceRecipient") || at(d, "kind").str() != Some("Any") {
+        return Err(shape("history event"));
+    }
+    let src_kind = at(d, "source_kind").str();
     let sources = at(d, "sources");
-    let any_src = keys(sources, &["kind"]) && kind(sources) == Some("Any");
-    let subject = at(d, "subject").str() == Some("Recipient");
     let rec = at(d, "recipients");
-    let rec_obj = keys(rec, &["Objects"]) && rec.get("Objects").is_some_and(same_candidate);
-    if grouping && dmg_kind && src_kind && any_src && subject && rec_obj {
-        Ok((
-            Filter::WasDealtDamageThisTurn,
-            crate::toggle::on("was-dealt-damage-this-turn-filter-inverted"),
-        ))
-    } else {
-        Err(shape("history event"))
+    match at(d, "subject").str() {
+        Some("Recipient") => {
+            let any_src = keys(sources, &["kind"]) && kind(sources) == Some("Any");
+            let rec_obj = keys(rec, &["Objects"]) && rec.get("Objects").is_some_and(same_candidate);
+            if src_kind == Some("Any") && any_src && rec_obj {
+                Ok((
+                    Filter::WasDealtDamageThisTurn,
+                    crate::toggle::on("was-dealt-damage-this-turn-filter-inverted"),
+                ))
+            } else {
+                Err(shape("history event"))
+            }
+        }
+        Some("Source") => {
+            if src_kind == Some("Permanent") && rec.str() == Some("Any") && same_candidate(sources) {
+                Ok((
+                    Filter::DealtDamageThisTurn,
+                    crate::toggle::on("dealt-damage-this-turn-filter-inverted"),
+                ))
+            } else {
+                Err(shape("history event"))
+            }
+        }
+        _ => Err(shape("history event")),
     }
 }
 
@@ -183,7 +226,12 @@ fn check(c: &Value) -> Result<(Filter, bool), String> {
             } else if keys(ev, &["Damage"])
                 && let Some(d) = ev.get("Damage")
             {
-                let (f, flip) = was_dealt_damage_this_turn(d)?;
+                let (f, flip) = damage_this_turn(d)?;
+                (f, flip, false)
+            } else if keys(ev, &["Object"])
+                && let Some(o) = ev.get("Object")
+            {
+                let (f, flip) = attacked_this_turn(o)?;
                 (f, flip, false)
             } else {
                 return Err(shape("history event"));
@@ -271,7 +319,7 @@ fn tally(v: &Value, n: &mut [u32; 5]) {
 /// and `ObjectRef::Candidate` when every occurrence belongs to a lowered
 /// candidate-history tree; `HistoryWindow::ThisCombat` only when every
 /// `ThisCombat` window belongs to `AttackedControllerThisCombat`
-/// (CR 508.7a, 403.4, 120.3).
+/// (CR 508.7a, 508.6, 403.4, 120.2a, 120.3).
 fn exempt(a: &Value, k: &str) -> bool {
     if !matches!(
         k,
