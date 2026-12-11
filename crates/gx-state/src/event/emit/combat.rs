@@ -356,7 +356,6 @@ impl<B: MarkOps> Regions<'_, B> {
             Touched {
                 slot: Some(si as u16),
                 seats: 1 << atk | 1 << def,
-                library: hist.then_some(super::history::MARK),
                 ..Touched::default()
             },
         ))

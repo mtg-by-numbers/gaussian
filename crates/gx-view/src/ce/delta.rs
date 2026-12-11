@@ -704,29 +704,33 @@ pub(super) fn colour_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool 
 }
 
 /// Whether some static entry's program filter reads a status-only facet of
-/// the object it tests (tapped, attacking or blocking; CR 611.3a, 506.4) or
-/// a per-object this-turn history flag (CR 508.6), or
+/// the object it tests (tapped, attacking or blocking; CR 611.3a, 506.4), or
 /// some counted P/T part counts untapped objects (CR 110.5, 604.3): gates
 /// `head::special::STATUS_SCOPE`, so `chars` walks a slot whose status alone
-/// moved only when an entry reads it.
+/// moved only when an entry reads it. Second: whether some static entry's
+/// filter reads a per-object this-turn history flag (CR 400.7, 508.6).
 #[cold]
 #[inline(never)]
-pub(super) fn status_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+pub(super) fn status_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> (bool, bool) {
     use crate::ce::part::COUNT_UNTAPPED;
     use gx_state::event::facet;
     if !prog.has_part_filters() && !prog.has_count_status() {
-        return false;
+        return (false, false);
     }
-    // A history flag is read through the facts word (`DESIGNATION`), as few others are.
-    let history = |f: &ProgFilter| f.self_reads & facet::DESIGNATION != 0 && f.reads_turn_history();
-    (0..n).any(|i| {
+    (0..n).fold((false, false), |(st, hi), i| {
         let e = entry_from_bytes(entry_at_bytes(ents, i));
-        e.record == NO_RECORD
-            && (prog
-                .part_filter(e.routine, e.part)
-                .is_some_and(|f| f.self_reads & (facet::TAPPED | facet::COMBAT) != 0 || history(f))
-                || prog
-                    .part(e.routine, e.part)
-                    .is_some_and(|p| p.op.is_pt_count() && p.arg & COUNT_UNTAPPED != 0))
+        let f = (e.record == NO_RECORD).then(|| prog.part_filter(e.routine, e.part));
+        let f = f.flatten();
+        let counts = e.record == NO_RECORD
+            && prog
+                .part(e.routine, e.part)
+                .is_some_and(|p| p.op.is_pt_count() && p.arg & COUNT_UNTAPPED != 0);
+        let reads = f.map_or(0, |f| f.self_reads);
+        // A history flag is read through the facts word (`DESIGNATION`).
+        let history = reads & facet::DESIGNATION != 0 && f.is_some_and(|f| f.reads_turn_history());
+        (
+            st || counts || reads & (facet::TAPPED | facet::COMBAT) != 0,
+            hi || history,
+        )
     })
 }

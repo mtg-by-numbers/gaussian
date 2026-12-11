@@ -581,10 +581,22 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), De
     if b.n >= 2 && r.prog.has_part_filters() && delta::colour_reached(r.prog, b.out, b.n) {
         special |= head::special::COLOUR_REACHED;
     }
-    if delta::status_scoped(r.prog, b.out, b.n) {
+    let (status, history) = delta::status_scoped(r.prog, b.out, b.n);
+    if status {
         special |= head::special::STATUS_SCOPE;
     }
-    Ok((b.n, special, b.dyn_codes))
+    // CR 611.3a: a scope that reads the this-turn history flags (written with the
+    // seat's this-turn facts, `TALLY` and `HISTORY`) is re-walked as a turn-history condition is.
+    let codes = b.dyn_codes
+        | if history {
+            head::dyn_code::TURN_HISTORY
+        } else {
+            0
+        };
+    if history {
+        special |= head::special::DYNAMIC | head::special::FULL_WALK_ANY;
+    }
+    Ok((b.n, special, codes))
 }
 
 /// Rebuilds the entries from the store and program (06 "`ce` refresh"),
@@ -664,8 +676,6 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     // The fresh mask carries the bit the pull reads with it (gx-state
     // `set_dyn`): set only when the last build saw a live-zone dynamic static.
     r.parts.dr.set_dyn(dyn_codes != 0);
-    let scoped = special & head::special::STATUS_SCOPE != 0; // gx-state `history::mark`
-    r.parts.dr.set_history_scope(scoped);
     if let Some(x) = o.get_mut(head::SUM..head::SUM + 4) {
         x.copy_from_slice(&sum.to_le_bytes());
     }

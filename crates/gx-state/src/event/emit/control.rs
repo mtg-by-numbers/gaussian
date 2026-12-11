@@ -400,7 +400,7 @@ impl<B: MarkOps> Regions<'_, B> {
         p.set_n_ins(0);
         p.inserted = [0; 16];
         *self.turn_plan = p;
-        let hist = self.clear_sick(s);
+        self.clear_sick(s);
         self.marks_sweep_put(swept);
         self.this_turn_put(fresh);
         if let Some(x) = self.seats.get_mut(s) {
@@ -414,7 +414,6 @@ impl<B: MarkOps> Regions<'_, B> {
                     | u16::from(fresh.0)
                     | u16::from(fresh.1),
                 controlled: Some(s as u8),
-                library: hist.then_some(super::history::MARK),
                 ..Touched::default()
             },
         ))
@@ -539,10 +538,9 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// CR 302.6: as seat `s`'s turn begins, every permanent it controls has
     /// been under its control continuously since then (`CONTROL_SINCE`).
-    /// Every permanent's this-turn history flags clear (CR 500.1): whether
-    /// one was set.
-    fn clear_sick(&mut self, s: usize) -> bool {
-        let (bf, mut any) = (zone::battlefield(self.n), false);
+    /// Every permanent's this-turn history flags clear (CR 500.1).
+    fn clear_sick(&mut self, s: usize) {
+        let bf = zone::battlefield(self.n);
         for &si in zone::segment(self.order, self.zones, self.index, bf) {
             let i = usize::from(si);
             if let Some(x) = self.slots.get_mut(i)
@@ -551,11 +549,9 @@ impl<B: MarkOps> Regions<'_, B> {
                 x.status &= !status::SICK;
             }
             if let Some(w) = self.facts.get_mut(i) {
-                any |= *w & TURN_HISTORY.mask() != 0;
                 *w &= !TURN_HISTORY.mask();
             }
         }
-        any
     }
 
     /// `DropTurn` (CR 500.11, 800.4j): the newest queued extra turn, which

@@ -606,10 +606,10 @@ impl DerivedRegions<'_> {
     }
     /// Replaces the fresh mask: `gx-view`'s pull sets the bits of the views
     /// it found or made fresh and clears their dependents' (D4). The rebuild
-    /// owed bits, [`Self::DYN`] and [`Self::HISTORY_SCOPE`] are kept.
+    /// owed bits and [`Self::DYN`] are kept.
     #[inline]
     pub fn set_fresh(&mut self, m: u32) {
-        let keep = self.generation(64 + FRESH_WORD) & 0x3_FF00;
+        let keep = self.generation(64 + FRESH_WORD) & 0x1_FF00;
         self.set_generation(64 + FRESH_WORD, keep | (m & 0xFF));
     }
     /// The fresh-mask bit a `ce` build sets when it recorded a dynamic static
@@ -624,15 +624,6 @@ impl DerivedRegions<'_> {
         let w = self.generation(64 + FRESH_WORD);
         let w = if on { w | Self::DYN } else { w & !Self::DYN };
         self.set_generation(64 + FRESH_WORD, w);
-    }
-    /// Set by a `ce` build when a static's filter may read a per-object
-    /// this-turn history flag (gx-view `STATUS_SCOPE`; `history::mark`).
-    pub const HISTORY_SCOPE: u32 = 1 << 17;
-    /// Records [`Self::HISTORY_SCOPE`].
-    #[inline]
-    pub fn set_history_scope(&mut self, on: bool) {
-        let w = self.generation(64 + FRESH_WORD) & !Self::HISTORY_SCOPE;
-        self.set_generation(64 + FRESH_WORD, w | u32::from(on) << 17);
     }
     /// Clears the fresh bits `views`.
     #[inline]

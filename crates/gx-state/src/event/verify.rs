@@ -394,7 +394,7 @@ macro_rules! touched {
                 if a.facts
                     .iter()
                     .zip(b.facts.iter())
-                    // The history flags are no write-set's: `history::mark` tells `chars`.
+                    // The history flags are no write-set's (`emit::history`; CR 611.3a re-walk in gx-view `ce`).
                     .any(|(x, y)| (x ^ y) & !(MARK_SRC.mask() | TURN_HISTORY.mask()) != 0)
                 {
                     f |= facet::DESIGNATION;

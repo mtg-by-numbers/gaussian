@@ -9,9 +9,6 @@
 use super::*;
 use crate::facts::{self as reg, Field};
 
-/// `Touched::library` of a fold that set or cleared a flag (no seat's).
-pub(super) const MARK: u8 = u8::MAX;
-
 impl<B: MarkOps> Regions<'_, B> {
     /// The slot of `obj` if it is a phased-in permanent with `field` 0.
     fn history_slot(&self, obj: u32, field: Field) -> Option<usize> {
@@ -36,54 +33,14 @@ impl<B: MarkOps> Regions<'_, B> {
         let (o, mut t) = self.damage_dealt_body(ev)?;
         for (si, f) in h.into_iter().zip(fs) {
             if let Some(w) = si.and_then(|si| self.facts.get_mut(si)) {
-                (*w, t.library) = (reg::put(*w, f, 1), Some(MARK));
+                *w = reg::put(*w, f, 1);
+            }
+            // The controller's this-turn facts moved (`TALLY`): a static
+            // whose filter reads the flags re-walks (gx-view `ce` build).
+            if let Some(s) = si.and_then(|si| self.slots.get(si)) {
+                t.seats |= 1 << (s.controller() & 15);
             }
         }
         Ok((o, t))
-    }
-}
-
-/// `Touched::library` `s`: every card of seat `s`'s library dirty in `w`, or
-/// with [`MARK`] the slots of a history flag ([`mark`]).
-pub(super) fn library<G: EmitStore + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    s: u8,
-    w: FacetSet,
-    (kind, ev): (K, &Event),
-) {
-    if s == MARK {
-        mark(g, d, kind, ev);
-        return;
-    }
-    let (r, mut dr) = (g.regions(), d.regions());
-    for &slot in zone::segment(r.order, r.zones, r.index, zone::library(s as usize)) {
-        dr.set_dirty_slot(slot as usize, w);
-    }
-}
-
-/// Marks the slots `ev`'s fold changed a flag on (`TurnBegin`: every
-/// permanent) `DESIGNATION` dirty when the last `ce` build held a static whose
-/// filter may read the flags (`HISTORY_SCOPE`, CR 611.3a): no other view does.
-#[cold]
-#[inline(never)]
-fn mark<G: EmitStore + ?Sized>(g: &mut G, d: &mut G::Derived, kind: K, ev: &Event) {
-    let mut dr = d.regions();
-    if dr.fresh_mask() & DerivedRegions::HISTORY_SCOPE == 0 {
-        return;
-    }
-    let r = g.regions();
-    let f = facet::DESIGNATION;
-    dr.bump_stale(f, derived::stale_of(f));
-    if kind == K::TurnBegin {
-        for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
-            dr.set_dirty_slot(usize::from(si), f);
-        }
-        return;
-    }
-    for o in [ev.a, ev.b] {
-        if let Some(si) = crate::store::resolve(r.slots, ObjRef::from_u32(o)) {
-            dr.set_dirty_slot(usize::from(si), f);
-        }
     }
 }
