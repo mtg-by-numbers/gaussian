@@ -196,6 +196,9 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         | Effect::PutAttacking { .. } => true,
         // "Create a token, then attach this to it": the one token created.
         Effect::CreateTokenAndAttach(_) => true,
+        // `Reveal`/`LookAt` + `ChooseObjects` + `DiscardObjects` (`lanes::hand_discard`):
+        // picks up to `count` (as many as possible, CR 609.3).
+        Effect::Discard(d) => matches!(**d, gx_front::ir::discard::Discard::ChosenFromHand { .. }),
         // "Search your library for a card": an exact search (CR 701.23d).
         // "Put one onto the battlefield and the other into your hand": the
         // split's `take` is that count of the found cards, all of them when

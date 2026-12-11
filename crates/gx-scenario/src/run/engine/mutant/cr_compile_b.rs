@@ -181,6 +181,10 @@ group! {
     /// Standalone `ExileTop` lowering clamps its count to `1` instead of
     /// lowering `n` (wrong, CR 406.1, 608.2c).
     ExileTopCountOne,
+    /// Revealed-hand discard lowering (`hand_discard`) drops its card filter
+    /// to `Filter::Any`, offering non-matching cards (e.g. lands or creatures)
+    /// in the `CHOOSE_OBJS` pick list (wrong, CR 608.2d, 701.9a).
+    HandDiscardDropsFilter,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -476,6 +480,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["406.1"],
         &["a-real-exile-top-moves-top-cards-face-up-before-search"],
     ),
+    (
+        M::HandDiscardDropsFilter,
+        &["700.2"],
+        &["a-real-revealed-hand-discard-offers-one-filtered-pick-list"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -579,6 +588,10 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
     (M::MustAttackHostControllerAsAny, "gx-front::lower::rule"),
     (M::ExileTopAlwaysYou, "gx-front::lower::library"),
     (M::ExileTopCountOne, "gx-front::lower::library"),
+    (
+        M::HandDiscardDropsFilter,
+        "gx-front::lower::lanes::hand_discard",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -634,5 +647,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::MustAttackHostControllerAsAny => "must-attack-host-as-any",
         M::ExileTopAlwaysYou => "exile-top-always-you",
         M::ExileTopCountOne => "exile-top-count-one",
+        M::HandDiscardDropsFilter => "hand-discard-drops-filter",
     }
 }

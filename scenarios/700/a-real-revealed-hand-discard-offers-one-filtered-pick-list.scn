@@ -1,0 +1,75 @@
+# Real revealed-hand discard (Oracle id 33d405ea-7a9a-4970-b70f-9c05d90dd6f0;
+# CR 608.2d, 609.3, 701.9a, 701.20a): target opponent reveals their hand, the
+# caster chooses one noncreature nonland card via one CHOOSE_OBJS pick list
+# (never a yes/no loop), and that opponent discards it. When no matching card
+# is in hand, no choice is posed and the spell resolves cleanly.
+scenario a-real-revealed-hand-discard-offers-one-filtered-pick-list
+cites 700.2 701.9a
+source cr-rule 700.2
+seats 2
+format duel
+tag choose discard oracle
+def "Hand Probe" oracle 33d405ea-7a9a-4970-b70f-9c05d90dd6f0
+def "Root Path" oracle 8b755881-a72d-4e21-a369-d2924eb4585a
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Deep Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Hand Probe" as @probe1
+card p1 hand "Hand Probe" as @probe2
+card p1 hand "Hand Probe" as @probe3
+card p2 hand "Root Path" as @spell_a
+card p2 hand "Root Path" as @spell_b
+card p2 hand "Ash Bear" as @bear
+card p2 hand "Deep Wood" as @land
+mana p1 {B}{B}{B}
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @probe1 target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @spell_a
+offered choose @spell_b
+not-offered choose @bear
+not-offered choose @land
+not-offered choose done
+events Reveal 4
+
+[actions]
+p1 choose @spell_a
+
+[expect]
+decision p1 priority
+zone @spell_a graveyard
+zone @spell_b hand
+zone @bear hand
+zone @land hand
+
+[actions]
+p1 cast @probe2 target p2
+p1 pass
+p2 pass
+p1 choose @spell_b
+
+[expect]
+decision p1 priority
+zone @spell_b graveyard
+zone @bear hand
+zone @land hand
+
+[actions]
+p1 cast @probe3 target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+zone @bear hand
+zone @land hand

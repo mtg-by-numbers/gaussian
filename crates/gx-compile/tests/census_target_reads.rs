@@ -555,6 +555,16 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             Discard::AnyNumber => {}
             Discard::Objects(s) => obj_set(s, seen),
+            Discard::ChosenFromHand {
+                chooser,
+                from,
+                filter: f,
+                ..
+            } => {
+                player_ref(*chooser, seen);
+                player_ref(*from, seen);
+                filter(f, seen);
+            }
         },
         Effect::Reveal(s) => obj_set(s, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
