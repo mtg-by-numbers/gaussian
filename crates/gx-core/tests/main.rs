@@ -252,6 +252,7 @@ files! {
     resolve_choice = "resolve_choice.rs",
     resolve_review = "resolve_review.rs",
     restricted_mana_potential = "restricted_mana_potential.rs",
+    retrace = "retrace.rs",
     reveal_until_rest = "reveal_until_rest.rs",
     ring_bearer_blocks = "ring_bearer_blocks.rs",
     ring_level_facts = "ring_level_facts.rs",

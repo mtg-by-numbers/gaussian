@@ -196,7 +196,8 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
-        | Casting::WarpRider => 0,
+        | Casting::WarpRider
+        | Casting::Retrace => 0,
         // CR 903.4: the alternative cost's mana symbols count, as they do
         // in the other cast costs above (the Bringer cycle's five colours).
         Casting::AlternativeCost(c) | Casting::KickerCost(c) | Casting::AdditionalCost(c) => {

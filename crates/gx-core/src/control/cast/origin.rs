@@ -122,6 +122,13 @@ pub const MADNESS: u8 = 16;
 /// this one, past the nibble like [`MADNESS`].
 pub const TOP_GRANT: u8 = 20;
 
+/// The cast-as mode of a spell cast from its owner's graveyard with retrace
+/// (CR 702.81a, [`retrace`]): the operand's mode is [`YARD`] with face nibble
+/// [`retrace::FACE`], and only `cast::begin` writes this one, past the nibble
+/// like [`TOP_GRANT`]. The spell costs its own mana cost plus discarding a
+/// land card from hand, and is not exiled when it leaves the stack.
+pub const RETRACE: u8 = 21;
+
 mod aftermath;
 mod alt_ask;
 pub(super) mod alt_cast;
@@ -130,6 +137,7 @@ pub(crate) mod foretell;
 pub(super) mod madness;
 pub(in crate::control::cast) mod plot;
 pub(in crate::control) mod rebound;
+pub(in crate::control::cast) mod retrace;
 pub(in crate::control) mod rider;
 pub(in crate::control::cast) mod target_match;
 pub(in crate::control) mod top_permit;
@@ -273,7 +281,8 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
             x.status & (status::TOKEN | status::COPY) == 0
                 && ((casting
-                    && chars::casting_active(prog, x.card, 0).any(|c| c.flashback() || c.yard()))
+                    && chars::casting_active(prog, x.card, 0)
+                        .any(|c| c.flashback() || c.yard() || c.retrace()))
                     || (after && aftermath::has(prog, x.card)))
         });
         if record {
@@ -306,7 +315,12 @@ fn record_codes<
         return false;
     }
     let owed = yard::yard_castable(cx, seat, (slot, card), memo).unwrap_or(false);
-    !owed || sink.push(code(class::CAST, operand(slot, 0, YARD)))
+    if owed && !sink.push(code(class::CAST, operand(slot, 0, YARD))) {
+        return false;
+    }
+    // CR 702.81a: retrace from the owner's graveyard (face nibble 1 under YARD).
+    let retr = retrace::castable(cx, seat, (slot, card), memo).unwrap_or(false);
+    !retr || sink.push(code(class::CAST, operand(slot, retrace::FACE, YARD)))
 }
 
 /// Whether `seat` may cast the card `(slot, card)` of its graveyard with
@@ -586,9 +600,9 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return (!(no_cost && c.flags & gx_prog::casting::flag::PRINTED != 0))
             .then(|| c.cost(spell.cost));
     }
-    // CR 601.3, 118.6: a yard permission and a this-turn one cost the card's
-    // own mana cost, so a face with none is unpayable.
-    if as_ == YARD || as_ == TURN {
+    // CR 601.3, 118.6, 702.81a: a yard permission, a this-turn one, and
+    // retrace cost the card's own mana cost, so a face with none is unpayable.
+    if as_ == YARD || as_ == TURN || as_ == RETRACE {
         return (!no_cost).then_some(spell.cost);
     }
     (!no_cost).then(|| super::fused_cost::paid(prog, card, as_, spell.cost))
