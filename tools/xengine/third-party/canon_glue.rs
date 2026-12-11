@@ -17,7 +17,7 @@ use third_party_engine::*;
 use crate::canon::{self, REF_NONE, act, kind, seat_ref};
 use crate::canon_map::*;
 use crate::trace::ExceptionClass;
-use crate::{GameStats, Policy, cost_of, find, first_filled, mana_ability};
+use crate::{GameStats, Policy, cost_of, find, first_filled, mana_ability, special_cost_of, special_ordinal};
 
 /// The most `X` the glue offers; far beyond what any hand pays.
 const MAX_X: u32 = 30;
@@ -762,10 +762,21 @@ impl Canon {
                     // The engine's `index` counts every ability of the object; the contract's ACTIVATE
                     // ordinal counts only the activated, non-mana ones.
                     let Some(source) = o.source else { continue };
+                    // Turning a permanent face up, plotting and foretelling are `SPECIAL` actions (`x` the
+                    // special-action ordinal), not abilities: they leave the activated-ability ordinal.
+                    if let Some(ability) = game.chars(source).abilities().nth(o.index as usize)
+                        && let Some(ord) = special_ordinal(game, ability)
+                    {
+                        if special_cost_of(game, o).is_none() {
+                            self.sess.exception(ExceptionClass::Unencodable, "special action cost outside the payment rule");
+                            continue;
+                        }
+                        (act::SPECIAL, ord)
+                    } else {
                     let kinds: Vec<bool> = game
                         .chars(source)
                         .abilities()
-                        .map(|a| matches!(game.cards.ability(a), AbilityDef::Activated(d) if !d.is_mana_ability()))
+                        .map(|a| matches!(game.cards.ability(a), AbilityDef::Activated(d) if !d.is_mana_ability()) && special_ordinal(game, a).is_none())
                         .collect();
                     match ability_ordinal(&kinds, o.index as usize) {
                         Some(ord) => (act::ACTIVATE, ord),
@@ -773,6 +784,7 @@ impl Canon {
                             self.sess.exception(ExceptionClass::Unencodable, "activated ability ordinal");
                             continue;
                         }
+                    }
                     }
                 }
                 ActionKind::ActivateAbility | ActionKind::AssignMana => continue,

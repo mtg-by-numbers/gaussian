@@ -219,9 +219,51 @@ fn mana_ability(game: &Game, o: &ActionOption) -> Option<&'static ActivatedDef> 
     }
 }
 
+/// Which special action with a canonical form (`canon::special`) an ability is: turning a face-down permanent face up
+/// (CR 116.2b), plotting (CR 116.2k, 702.170a) or foretelling (CR 702.143a, an own-turn special action from a hand).
+fn special_ordinal(game: &Game, ability: AbilityRef) -> Option<u16> {
+    if game.cards.turn_up(ability).is_some() {
+        return Some(canon::special::TURN_UP);
+    }
+    match game.cards.ability(ability) {
+        AbilityDef::Activated(d) if d.special_action && d.plot => Some(canon::special::PLOT),
+        AbilityDef::Activated(d) if d.special_action && d.timing == Timing::OwnTurn => Some(canon::special::FORETELL),
+        _ => None,
+    }
+}
+
+/// The mana cost of a special action option (`special_ordinal`) where it is only mana: the card's mana cost for a
+/// manifested or cloaked permanent, the morph, megamorph or disguise cost it would have face up, the plot cost, the
+/// foretell cost. `None` when the cost asks for more than mana (life, a discard, permanents), which the payment rule
+/// does not cover. A cost change from another permanent is not applied (the engine's own payment steps ask the total).
+fn special_cost_of(game: &Game, o: &ActionOption) -> Option<ManaCost> {
+    let source = o.source?;
+    let ability = game.chars(source).abilities().nth(o.index as usize)?;
+    let AbilityDef::Activated(d) = game.cards.ability(ability) else { return None };
+    let whole = match game.cards.turn_up(ability) {
+        Some(TurnUp::ManaCost) => return Some(ManaCost { x: 0, ..game.cards.get(game.state.obj(source).card).cost }),
+        Some(by) => game.turn_up_way(source, by)?.turn_up,
+        None => d.cost,
+    };
+    let mana_only = whole.life == 0
+        && whole.energy == 0
+        && !whole.tap
+        && !whole.sacrifice_self
+        && !whole.discard_self
+        && whole.permanents.is_none()
+        && whole.exile_from_graveyard == 0;
+    mana_only.then_some(whole.mana)
+}
+
 /// The mana cost an option's action would ask for, where the engine can tell it ahead of the payment.
 fn cost_of(game: &Game, o: &ActionOption) -> Option<ManaCost> {
     let source = o.source?;
+    if o.kind == ActionKind::ActivateAbility
+        && let Some(ability) = game.chars(source).abilities().nth(o.index as usize)
+        && special_ordinal(game, ability).is_some()
+    {
+        return special_cost_of(game, o);
+    }
     match o.kind {
         ActionKind::CastSpell => {
             let def = game.cards.get(game.state.obj(source).card);
