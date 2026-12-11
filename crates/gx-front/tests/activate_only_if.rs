@@ -316,9 +316,11 @@ fn history_cond(event: &str, measure: &str, cmp: &str, value: i64) -> String {
 const DIED: &str = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard","objects":{"kind":"CardType","args":"Creature"}}}"#;
 const GAINED: &str = r#"{"Player":{"event":"GainsLife","objects":null,"players":{"kind":"One","args":{"kind":"AbilityController"}}}}"#;
 const CAST: &str = r#"{"Spell":{"event":"Cast","players":{"kind":"One","args":{"kind":"AbilityController"}},"spells":{"kind":"Any"}}}"#;
+const DISCARD: &str = r#"{"Player":{"event":"Discards","objects":null,"players":{"kind":"One","args":{"kind":"AbilityController"}}}}"#;
 
-/// CR 602.5b, 500.4: "only if a creature died this turn" and "only if you
-/// gained life this turn" are a tally of this turn against a constant.
+/// CR 602.5b, 500.4: "only if a creature died this turn", "only if you gained
+/// life this turn" and "only if you cast a spell this turn" are a tally of
+/// this turn against a constant.
 #[test]
 fn a_turn_history_condition_lowers_to_its_tally() {
     use gx_front::ir::arith::History;
@@ -341,15 +343,24 @@ fn a_turn_history_condition_lowers_to_its_tally() {
             n: 1
         })
     );
+    assert_eq!(
+        limits(&history_cond(CAST, "Occurrences", "GreaterOrEqual", 1)).cond,
+        Some(ActCond::TurnHistory {
+            who: PlayerSet::One(PlayerRef::You),
+            history: History::SpellsCast,
+            cmp: Cmp::Ge,
+            n: 1
+        })
+    );
 }
 
-/// A tally the engine keeps none for (a spell cast), a count of life events
+/// A tally the engine keeps none for (a discard), a count of life events
 /// that is not "at least once", or a constant past a byte refuses by name.
 #[test]
 fn an_unkept_tally_or_count_refuses() {
     for (c, why) in [
         (
-            history_cond(CAST, "Occurrences", "GreaterOrEqual", 1),
+            history_cond(DISCARD, "Occurrences", "GreaterOrEqual", 1),
             "shape:activation limits",
         ),
         (
