@@ -184,6 +184,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::ControlledBy",
     "ObjectFilter::OwnedBy",
     "ObjectFilter::SameObject",
+    "ObjectFilter::AttachedTo",
     "ObjectFilter::Property",
     "ObjectFilter::Token",
     "ObjectFilter::Tapped",

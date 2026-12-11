@@ -238,6 +238,22 @@ fn paid_object(v: &Value) -> Option<u8> {
     Some(k)
 }
 
+/// Permanents attached to the source or a target (`SameObject(Source | Target)`
+/// or direct `Source | Target`; CR 301.5, 303.4, 608.2c).
+fn attached_to(v: &Value) -> Result<Filter, Refusal> {
+    let target = if kind(v) == Some("SameObject") {
+        args(v)
+    } else {
+        v
+    };
+    let obj = match kind(target) {
+        Some("Source") => ObjRef::Source,
+        Some("Target") => ObjRef::Target(target_index(args(target))?),
+        _ => return Err(shape("attached to")),
+    };
+    Ok(Filter::AttachedTo(obj))
+}
+
 /// A `SameObject` object filter: an `ObjectRef`, or the card a trigger's source
 /// became in the zone it moved to (CR 400.7: "not the card this became in the
 /// graveyard", 400.7e, 603.6). The second only lowers inside a trigger on the
@@ -516,6 +532,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             _ => return Err(shape("relation")),
         },
         Some("SameObject") => same_object(a)?,
+        Some("AttachedTo") => attached_to(a)?,
         Some("Property") => {
             let p = a.get("property").unwrap_or(&Value::Null);
             let t = a.get("test").unwrap_or(&Value::Null);

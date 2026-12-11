@@ -235,6 +235,7 @@ fn keyword_at(k: Keyword) -> Result<u32, Refusal> {
 /// Compiles `Filter::AttachedTo(o)` (CR 301.5, 303.4, 608.2c): permanent
 /// attached to the ability's source or an earlier/resolving target.
 fn attached_to_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+    let neg = neg ^ crate::toggle::on("attached-to-filter-inverted");
     match o {
         ObjRef::Source => Ok(Lit::Atom(
             atom::ATTACHED_TO_SOURCE,
