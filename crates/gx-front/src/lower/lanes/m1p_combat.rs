@@ -26,12 +26,12 @@
 
 use super::Hooks;
 use crate::json::Value;
-use crate::lower::filter::filter;
+use crate::lower::filter::{filter, player_set};
 use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{PlayerSet, Relation};
+use gx_ir::filter::{PlayerRef, PlayerSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -46,6 +46,7 @@ pub const HOOKS: Hooks = Hooks {
     relation: Some(relation),
     effect: Some(effect),
     trigger_event: Some(trigger_event),
+    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -54,32 +55,98 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// `{"Batch":{...}}`, uncounted and whole, around an `Attack` on any
-/// defender whose `by` is null: this lane's event; `None` for every other
-/// event spec, which keeps today's lowering or refusal.
+fn batch_min(count: &Value) -> Option<u8> {
+    if count.is_null() {
+        return Some(1);
+    }
+    match count.arr()? {
+        [cmp, n] if cmp.str() == Some("GreaterOrEqual") && kind(n) == Some("Constant") => {
+            u8::try_from(args(n).int()?).ok().filter(|&n| n >= 1)
+        }
+        _ => None,
+    }
+}
+
+/// Uncounted `Batch { per: "Defender" }` attacking you [or a planeswalker you control] (CR 508.3b).
+pub(super) fn single_defender_batch(b: &Value) -> Option<bool> {
+    if at(b, "per").str() != Some("Defender")
+        || !at(b, "count").is_null()
+        || !at(b, "including").is_null()
+    {
+        return None;
+    }
+    let a = at(b, "event").get("Attack")?;
+    let by = at(a, "by");
+    let extra = a.obj().is_some_and(|kv| {
+        kv.iter()
+            .any(|(k, x)| !matches!(k.as_str(), "attackers" | "by" | "defenders") && !x.is_null())
+    });
+    let by_ok = by.is_null()
+        || (matches!(kind(by), Some("OpponentsOf" | "OthersThan"))
+            && kind(args(by)) == Some("AbilityController"));
+    if extra || !by_ok {
+        return None;
+    }
+    match at(a, "defenders").obj()? {
+        [(k, set)] if matches!(k.as_str(), "Players" | "PlayersAndPlaneswalkers") => {
+            (player_set(set).ok() == Some(PlayerSet::One(PlayerRef::You)))
+                .then_some(k == "PlayersAndPlaneswalkers")
+        }
+        _ => None,
+    }
+}
+
+/// Whole `by: null` `Attack` batch on `Any`, or uncounted single-defender batch on you.
 fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
     let b = v.get("Batch")?;
     let a = at(b, "event").get("Attack")?;
-    let whole = at(b, "per").str() == Some("Whole")
-        && at(b, "count").is_null()
-        && at(b, "including").is_null();
-    if !at(a, "by").is_null() || !whole || at(a, "defenders").str() != Some("Any") {
+    if let Some(walkers) = single_defender_batch(b) {
+        return Some(filter(at(a, "attackers")).map(|attackers| {
+            TriggerEvent::Batch(Box::new(TriggerEvent::AttacksDefender { attackers, walkers }))
+        }));
+    }
+    let min = batch_min(at(b, "count"))?;
+    if !at(a, "by").is_null()
+        || at(b, "per").str() != Some("Whole")
+        || !at(b, "including").is_null()
+        || at(a, "defenders").str() != Some("Any")
+    {
         return None;
     }
-    Some(one_or_more_attack(a))
+    Some(one_or_more_attack(a, min))
+}
+
+fn scan_defender_batches(v: &Value, total: &mut usize, ok: &mut usize) {
+    if let Value::Obj(kv) = v {
+        if let Some(b) = v.get("Batch") && at(b, "per").str() == Some("Defender") {
+            *total += 1;
+            *ok += usize::from(single_defender_batch(b).is_some());
+        }
+        kv.iter().for_each(|(_, x)| scan_defender_batches(x, total, ok));
+    } else if let Value::Arr(xs) = v {
+        xs.iter().for_each(|x| scan_defender_batches(x, total, ok));
+    }
+}
+
+fn exempt(a: &Value, k: &str) -> bool {
+    let (mut total, mut ok) = (0, 0);
+    if k == "BatchPer::Defender" {
+        scan_defender_batches(a, &mut total, &mut ok);
+    }
+    total > 0 && total == ok
 }
 
 /// "Whenever one or more [attackers] attack" (CR 508.3d, 603.2c): the
-/// declaration in which at least one creature passing `attackers` attacks.
-fn one_or_more_attack(a: &Value) -> Result<TriggerEvent, Refusal> {
+/// declaration in which at least `min` creatures passing `attackers` attack.
+fn one_or_more_attack(a: &Value, min: u8) -> Result<TriggerEvent, Refusal> {
     // Scoped wrong lowering (CR 508.3d): one trigger per attacking creature.
-    if crate::toggle::on("attack-batch-per-attacker") {
+    if min == 1 && crate::toggle::on("attack-batch-per-attacker") {
         return Ok(TriggerEvent::Attacks(filter(at(a, "attackers"))?));
     }
     Ok(TriggerEvent::AttacksWith {
         players: PlayerSet::All,
         attackers: filter(at(a, "attackers"))?,
-        min: 1,
+        min,
     })
 }
 

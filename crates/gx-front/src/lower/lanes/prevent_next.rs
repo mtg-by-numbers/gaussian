@@ -1,0 +1,155 @@
+//! `gx-front::lower::lanes::prevent_next`: one-shot prevention shields limited
+//! to a total amount of damage (`ReplacementLimit::TotalDamage`; CR 615.1,
+//! 615.7).
+//!
+//! A `CreateReplacement` with `duration` `EndOfTurn`, `limit` `TotalDamage` of
+//! a positive constant `N` (`1..u16::MAX`), a `Damage` event (`grouping`
+//! `SourceRecipient`, `kind` `Any`, `source_kind` `Any`, `sources` `Any`,
+//! `subject` `Recipient`), and a body of one `ModifyEvent` `PreventDamage`
+//! `All` lowers to [`Effect::PreventNext`] for three recipient shapes:
+//!
+//! - `DamageRecipients::Target` (`Recipient::Target`);
+//! - `DamageRecipients::Objects` of `SameObject` (`Recipient::Objects`);
+//! - `DamageRecipients::Players` of `One(You | Target(_))` (`Recipient::Players`).
+//!
+//! Lowered across spells, activated abilities and triggered abilities alike: a
+//! plain prevention shield row needs no created definition. Every other shape
+//! (combat-only, `RedirectDamage`, extra body instructions, non-constant or
+//! zero limit) answers `None` and keeps today's refusal.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::{Refusal, args, filter, kind};
+use gx_ir::effect::{Effect, Recipient};
+use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet};
+use gx_ir::value::Value as Num;
+
+/// The parser kinds this lane lowers (joined to `lower::lowered`).
+pub const KINDS: &[&str] = &[
+    "Operation::CreateReplacement",
+    "ReplacementLimit::TotalDamage",
+    "Operation::ModifyEvent",
+    "ReplacementEvent::Damage",
+    "DamageRecipients::Target",
+    "EventChange::PreventDamage",
+];
+
+/// This lane's hooks: asked before the shared lowering, `None` leaves today's
+/// lowering and refusal unchanged.
+pub const HOOKS: Hooks = Hooks {
+    effect: Some(effect),
+    ..Hooks::NONE
+};
+
+const CREATE_KEYS: &[&str] = &["body", "duration", "event", "limit"];
+const DAMAGE_KEYS: &[&str] = &[
+    "grouping",
+    "kind",
+    "recipients",
+    "source_kind",
+    "sources",
+    "subject",
+];
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+fn keys(v: &Value, want: &[&str]) -> bool {
+    v.obj().is_some_and(|m| {
+        m.len() == want.len() && want.iter().all(|k| m.iter().any(|(n, _)| n == k))
+    })
+}
+
+/// One `Operation` by its kind: a plain `TotalDamage` prevention shield, else
+/// `None`.
+fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    if k != "CreateReplacement"
+        || !keys(a, CREATE_KEYS)
+        || field(a, "duration").str() != Some("EndOfTurn")
+    {
+        return None;
+    }
+    let amount = limit_amount(field(a, "limit"))?;
+    let event = field(a, "event");
+    if !keys(event, &["Damage"]) {
+        return None;
+    }
+    let damage = event.get("Damage")?;
+    if !plain_damage(damage) || !prevents_all_only(field(a, "body")) {
+        return None;
+    }
+    let to = recipient(field(damage, "recipients"))?;
+    Some(to.map(|to| Effect::PreventNext { to, amount }))
+}
+
+/// The positive constant damage total of `ReplacementLimit::TotalDamage`
+/// (CR 615.7), or `None` for any other limit or non-constant / out-of-range
+/// expression.
+fn limit_amount(limit: &Value) -> Option<Num> {
+    if !keys(limit, &["TotalDamage"]) {
+        return None;
+    }
+    let expr = limit.get("TotalDamage")?;
+    if kind(expr) != Some("Constant") {
+        return None;
+    }
+    let n = args(expr).int().and_then(|v| i32::try_from(v).ok())?;
+    if n <= 0 || n >= i32::from(u16::MAX) {
+        return None;
+    }
+    // Wrong lowering (scenario mutant `PreventNextClampedToOne`): clamps a
+    // multi-point prevention total to 1 (CR 615.7).
+    let n = if crate::toggle::on("prevent-next-clamped-to-one") {
+        1
+    } else {
+        n
+    };
+    Some(Num::Fixed(n))
+}
+
+/// Whether `d` is an unrestricted `Damage` event (`Any` kind, `Any` source,
+/// `SourceRecipient` grouping, `Recipient` subject).
+fn plain_damage(d: &Value) -> bool {
+    keys(d, DAMAGE_KEYS)
+        && field(d, "grouping").str() == Some("SourceRecipient")
+        && field(d, "kind").str() == Some("Any")
+        && field(d, "source_kind").str() == Some("Any")
+        && kind(field(d, "sources")) == Some("Any")
+        && field(d, "subject").str() == Some("Recipient")
+}
+
+/// Whether the replacement's body is exactly one `ModifyEvent` `PreventDamage`
+/// `All` instruction (CR 615.1).
+fn prevents_all_only(body: &Value) -> bool {
+    let Some([one]) = field(body, "instructions").arr() else {
+        return false;
+    };
+    if kind(one) != Some("Effect") {
+        return false;
+    }
+    let op = field(args(one), "operation");
+    kind(op) == Some("ModifyEvent")
+        && crate::lower::replace::prevents_all(field(args(op), "change"))
+}
+
+/// The damage recipient of a plain prevention shield: `Target`, `Objects`
+/// `SameObject`, or `Players` `One(You | Target(_))`; `None` for any other
+/// recipient shape.
+fn recipient(r: &Value) -> Option<Result<Recipient, Refusal>> {
+    if let Some(t) = r.get("Target") {
+        return Some(filter::target_index(t).map(Recipient::Target));
+    }
+    if let Some(o) = r.get("Objects") {
+        return (kind(o) == Some("SameObject"))
+            .then(|| filter::obj_ref(args(o)).map(|x| Recipient::Objects(ObjSet::One(x))));
+    }
+    if let Some(p) = r.get("Players") {
+        let ps = filter::player_set(p).ok()?;
+        return matches!(ps, PlayerSet::One(PlayerRef::You | PlayerRef::Target(_)))
+            .then_some(Ok(Recipient::Players(ps)));
+    }
+    None
+}

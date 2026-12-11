@@ -82,11 +82,15 @@ fn by(v: &Value) -> Result<PlayerSet, Refusal> {
     }
 }
 
-/// Whether the kind `k` is lowered here inside ability `a`: a trigger whose
-/// event this lane lowers.
+/// Whether `k` is lowered here inside `a` (unwrapping `WithPresentation`).
 fn exempt(a: &Value, k: &str) -> bool {
+    let mut cur = a;
+    while kind(cur) == Some("WithPresentation") {
+        cur = args(cur).get("ability").unwrap_or(&Value::Null);
+    }
     OWN.contains(&k)
-        && a.get("args")
+        && cur
+            .get("args")
             .and_then(|t| t.get("event"))
             .and_then(|e| e.get("BecomesTarget"))
             .is_some_and(|b| becomes_target(b).is_ok())

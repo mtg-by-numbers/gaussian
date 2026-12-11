@@ -99,6 +99,7 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     let who = player(p, t)?;
     let f = filter_ref(c, &Filter::Any, t.st)?;
+    let mark = t.next;
     // `o` walks objects and seats, `n` is the scratch of one kind, `mask` the
     // chosen seats, `p2` and `tmp` the power-of-two scratch.
     let o = t.reg()?;
@@ -141,5 +142,7 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         format!("FOR_EACH_SEAT r{o}, #{}, #{end}", seats::ALL),
     );
     t.lines.push("BATCH_CLOSE".into());
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
     Ok(())
 }

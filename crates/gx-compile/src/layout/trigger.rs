@@ -24,6 +24,15 @@ use crate::routine;
 /// trigger whose routine adds mana is an ordinary triggered ability (CR
 /// 605.5). Stray event-group reads are refused.
 pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
+    trigger_row_with(ev, body, st, false)
+}
+
+pub(super) fn trigger_row_with(
+    ev: &TriggerEvent,
+    body: &Body,
+    st: &Subtypes,
+    held: bool,
+) -> Result<TriggerRow, Refusal> {
     use TriggerEvent as T;
     let batch = matches!(ev, T::Batch(_));
     let ev = if let T::Batch(inner) = ev {
@@ -58,7 +67,11 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
     let mode_history = routine::m1p::fight::mode_history(body)?;
-    let c = routine::compile_trigger(body, st, routine::became_in(ev))?;
+    let c = if held {
+        routine::compile_trigger_held(body, st, routine::became_in(ev))?
+    } else {
+        routine::compile_trigger(body, st, routine::became_in(ev))?
+    };
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
@@ -74,7 +87,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     // CR 303.4, 603.2: a step row about the enchanted object's controller names
     // that object, "that creature" (`gx-core::trigger::subject::step_host`).
     let host_step = seat == seat::HOST_CONTROLLER && !batch;
-    if c.reads_group && !((routine::carries_group(&on) && damage_groups) || host_step) {
+    if c.reads_group && !((routine::carries_group(&on) && damage_groups) || host_step || held) {
         return Err("engine:event group without a batch of objects".into());
     }
     // Every event kind a trigger row listens for names a player (its seat, or
@@ -83,21 +96,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if c.reads_event_subject && batch {
         return Err("engine:event subject on a batch trigger".into());
     }
-    this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
-    if let T::ZoneChange {
-        from: Some(gx_ir::filter::Zone::Graveyard),
-        to: gx_ir::filter::Zone::Battlefield,
-        ..
-    } = ev
-    {
-        this |= this::FROM_GRAVEYARD;
-    }
-    if let T::Damage(x) = ev {
-        this |= crate::dmgtrig::this_bits(x);
-    }
-    if let T::CountersPut { counter, .. } = ev {
-        this |= counters::this_bits(*counter, nth);
-    }
+    this |= event_bits(ev, batch, nth, c.reads_group);
     let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
     let got = statetrig::cond(ev, blocked::cond(ev, got)?, st)?;
     let (cond, once) = targeting::cond(ev, got, st)?;
@@ -125,6 +124,22 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         zone: 0,
         created: crate::replace::finish_ability(c.created, for_mana)?,
     })
+}
+
+/// The `this` bits of an event row: batch, group read, and the event kind's own (CR 603.2).
+fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u8 {
+    let flags = (u8::from(batch) * this::BATCH) | (u8::from(group) * this::GROUP);
+    flags
+        | match ev {
+            TriggerEvent::ZoneChange {
+                from: Some(gx_ir::filter::Zone::Graveyard),
+                to: gx_ir::filter::Zone::Battlefield,
+                ..
+            } => this::FROM_GRAVEYARD,
+            TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
+            TriggerEvent::CountersPut { counter, .. } => counters::this_bits(*counter, nth),
+            _ => 0,
+        }
 }
 
 /// "Any object", the filter of a row about no object.

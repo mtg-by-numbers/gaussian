@@ -74,6 +74,13 @@ fn turns_face_up(v: &Value) -> Option<&Value> {
         .filter(|p| at(p, "event").str() == Some("TurnsFaceUp"))
 }
 
+/// The `SpellTargeting` event spec, when uncounted and carrying an object
+/// target set that [`target_filter`] lowers (CR 601.2, 115.9b).
+fn spell_targeting(v: &Value) -> Option<&Value> {
+    let p = v.get("SpellTargeting")?;
+    (at(p, "count").is_null() && !at(p, "targets").is_null()).then_some(p)
+}
+
 /// The two events of this lane; `None` for any other event, and for a cast
 /// whose spell filter holds no `TargetsAny` this lane lowers.
 fn event(v: &Value) -> Answer<TriggerEvent> {
@@ -83,6 +90,15 @@ fn event(v: &Value) -> Answer<TriggerEvent> {
             return Some(Ok(TriggerEvent::TurnedFaceUp(Filter::Any)));
         }
         return Some(filter(at(p, "objects")).map(TriggerEvent::TurnedFaceUp));
+    }
+    if let Some(p) = spell_targeting(v) {
+        return Some((|| {
+            Ok(TriggerEvent::CastTargeting {
+                players: player_set(at(p, "players"))?,
+                spells: filter(at(p, "spells"))?,
+                targets: target_filter(at(p, "targets"))?,
+            })
+        })());
     }
     let p = spell_cast(v)?;
     let spells = at(p, "spells");
@@ -140,32 +156,33 @@ fn target_filter(v: &Value) -> Result<Filter, Refusal> {
     }
 }
 
-/// Counts in `v`: `[uses of TargetsAny, uses this lane lowers]`.
-fn tally(v: &Value, n: &mut [u32; 2]) {
+/// Counts in `v`: `[uses of k, uses this lane lowers]` for `TargetsAny` or `SpellTargeting`.
+fn tally(v: &Value, st: bool, n: &mut [u32; 2]) {
     if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally(x, n));
+        items.iter().for_each(|x| tally(x, st, n));
     }
-    let Some(members) = v.obj() else {
-        return;
-    };
-    if kind(v) == Some("TargetsAny") {
-        n[0] += 1;
+    let Some(members) = v.obj() else { return };
+    if st {
+        if v.get("SpellTargeting").is_some() {
+            n[0] += 1;
+            n[1] += u32::from(spell_targeting(v).is_some_and(|p| target_filter(at(p, "targets")).is_ok()));
+        }
+    } else {
+        n[0] += u32::from(kind(v) == Some("TargetsAny"));
+        if let Some(p) = spell_cast(v) {
+            n[1] += lowered_members(at(p, "spells")).len() as u32;
+        }
     }
-    if let Some(p) = spell_cast(v) {
-        n[1] += lowered_members(at(p, "spells")).len() as u32;
-    }
-    for (_, x) in members {
-        tally(x, n);
-    }
+    members.iter().for_each(|(_, x)| tally(x, st, n));
 }
 
-/// Whether `k` is `ObjectFilter::TargetsAny` and every use of it in ability
-/// `a` is a cast event's spell filter this lane lowers.
 fn exempt(a: &Value, k: &str) -> bool {
-    if k != "ObjectFilter::TargetsAny" {
-        return false;
-    }
+    let st = match k {
+        "ObjectFilter::TargetsAny" => false,
+        "EventSpec::SpellTargeting" => true,
+        _ => return false,
+    };
     let mut n = [0; 2];
-    tally(a, &mut n);
+    tally(a, st, &mut n);
     n[0] > 0 && n[0] == n[1]
 }

@@ -148,3 +148,20 @@ fn a_return_of_no_exile_refuses() {
             .starts_with("shape:delayed return")
     );
 }
+
+/// CR 111.1, 603.7c, 701.21a: `CreateTokens` then next-end-step delayed
+/// sacrifice/exile of `Created(0)` lowers to `DelayedTrigger` holding `Created(0)`
+/// with `ObjSet::Held` in the delayed body.
+#[test]
+fn create_tokens_then_delayed_sacrifice_or_exile_holds_created() {
+    let make = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"CreateTokens","args":{"entry":{"controller":null,"counters":[],"states":[],"tapped":false},"players":{"kind":"One","args":{"kind":"AbilityController"}},"tokens":[{"amount":{"kind":"Constant","args":1},"recipe":{"Defined":{"abilities":[],"abilities_of":null,"card_types":["Creature"],"chosen_color":false,"chosen_creature_type":false,"colors":["Red"],"name":"FromSubtypes","power_toughness":[{"kind":"Constant","args":2},{"kind":"Constant","args":1}],"subtypes":["Elemental"],"supertypes":[]}},"words":"CreatingEffect"}]}}}}"#;
+    let delay = |op: &str| format!(r#"{{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"CreateDelayedTrigger","args":{{"body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{op}}}}}]}} ,"event":{{"Turn":{{"players":{{"kind":"All"}},"point":"EndStepBegins"}}}},"expires":null,"intervening_if":null,"start":"Immediately"}}}}}}}}"#);
+    let sac = delay(r#"{"kind":"Sacrifice","args":{"choose":null,"objects":{"kind":"Created","args":0},"players":{"kind":"One","args":{"kind":"AbilityController"}}}}"#);
+    let exile = delay(r#"{"kind":"Move","args":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"objects":{"kind":"Created","args":0},"qualifiers":[]}}"#);
+    let got = effects(&[make, &sac]).expect("created token delayed sacrifice lowers");
+    assert!(matches!(&got[1], Effect::DelayedTrigger(d) if d.next && d.once && d.hold == Some(ObjSet::Created(0))
+        && matches!(d.body.effects.as_slice(), [Effect::Sacrifice { set: ObjSet::Held, one: false, .. }])));
+    let got = effects(&[make, &exile]).expect("created token delayed exile lowers");
+    assert!(matches!(&got[1], Effect::DelayedTrigger(d) if d.hold == Some(ObjSet::Created(0))
+        && d.body.effects == [Effect::Move(ObjSet::Held, Destination::Exile)]));
+}

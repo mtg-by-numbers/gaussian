@@ -115,10 +115,15 @@ fn every_other_shape_refuses() {
     }
 }
 
-/// A batch whose `by` is null is any player's creatures: not this lane's, so
-/// today's lowering keeps it (a count on it still refuses `batch count`).
+/// A batch whose `by` is null lowers in `m1p_combat` for `GreaterOrEqual`
+/// counts (`PlayerSet::All`), while an `Equal` count still refuses `batch count`.
 #[test]
-fn a_batch_with_no_attacking_player_is_not_this_lanes() {
-    let err = event(&batch(TWO, "null", r#""Any""#, "Whole", "null")).expect_err("refused");
+fn a_batch_with_no_attacking_player_lowers_ge_and_refuses_equal() {
+    assert_eq!(
+        event(&batch(TWO, "null", r#""Any""#, "Whole", "null")),
+        Ok(with(PlayerSet::All, 2))
+    );
+    let exactly = r#"["Equal",{"kind":"Constant","args":2}]"#;
+    let err = event(&batch(exactly, "null", r#""Any""#, "Whole", "null")).expect_err("refused");
     assert!(err.contains("batch count"), "{err}");
 }

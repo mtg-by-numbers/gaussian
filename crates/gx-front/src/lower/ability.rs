@@ -457,14 +457,16 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     });
     // The announcement's targets are not the body's: a target filter that reads
     // the damage amount ("that much") is refused like any other number outside a
-    // damage trigger's body (CR 603.2), so it lowers before the flag is set.
-    let ann = announcement(x.get("announcement"));
-    // CR 508.3a: an attack trigger's body reads "its controller" as the
-    // attacking player (the active player); any other body reads it as
-    // refused.
-    let mut b = super::atkdef::body(&event, || {
-        super::dmgtrig::body(&event, || {
-            super::evsubj::body(&event, || {
+    // damage trigger's body (CR 603.2), so it lowers before `dmgtrig::body`,
+    // while `evsubj::body` lets a becomes-target or zone-change target filter
+    // name the triggering event's player (`ControllerOf(EventStackObject)`).
+    let mut b = super::evsubj::body(&event, || {
+        let ann = announcement(x.get("announcement"));
+        // CR 508.3a: an attack trigger's body reads "its controller" as the
+        // attacking player (the active player); any other body reads it as
+        // refused.
+        super::atkdef::body(&event, || {
+            super::dmgtrig::body(&event, || {
                 if !null(field(x, "announcement").get("modes")) {
                     super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
                 } else {

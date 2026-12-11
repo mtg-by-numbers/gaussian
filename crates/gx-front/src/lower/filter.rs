@@ -416,6 +416,7 @@ fn relation(v: &Value) -> Result<Relation, Refusal> {
     match player_set(v)? {
         PlayerSet::One(PlayerRef::You) => Ok(Relation::You),
         PlayerSet::Opponents(PlayerRef::You) => Ok(Relation::Opponent),
+        PlayerSet::One(PlayerRef::EventSubject) => Ok(Relation::EventSubject),
         _ => Err(shape("relation")),
     }
 }
