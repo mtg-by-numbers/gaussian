@@ -91,15 +91,16 @@ pub fn undo_guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     if J::RECORDS_EVENTS {
         log.check(full).map_err(mark)?;
     }
-    let mut r = g.regions();
+    let (mut r, mut piles) = g.regions_piles();
     let mut dr = d.regions();
     let used_now = r.control.used as usize;
-    let mut stub = MarkBuffer::<STUB_BYTES>::ZERO;
+    let mut stub = ();
     let (facets, frames_hi) = {
         let (mb, mut rest) = regions::split_marks(&mut r, &mut stub);
         let mut t = Restore {
             r: &mut rest,
             d: &mut dr,
+            piles: &mut piles,
             facets: 0,
             frames_hi: 0,
         };

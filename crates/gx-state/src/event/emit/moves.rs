@@ -153,14 +153,17 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    pub(super) fn fold_zone_move(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+    pub(super) fn fold_zone_move<const PILE: bool>(
+        &mut self,
+        ev: &Event,
+        mut pile_ctx: Option<pile::PileCtx<'_, '_>>,
+    ) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::ZoneMove;
         let cause = Cause::from_u8(ev.cause).ok_or(EmitError::BadOperand(k))?;
         let (to, pos) = zone::unpack_dest(ev.c());
         let create = cause == Cause::Create;
         let si = if create {
-            let r = ObjRef::from_u32(ev.a);
-            r.slot as usize
+            ObjRef::from_u32(ev.a).slot as usize
         } else {
             self.live(ev.a)?
         };
@@ -216,14 +219,15 @@ impl<B: MarkOps> Regions<'_, B> {
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         self.patch_move_save(patch, cease, k, ev.batch)?;
+        let pile = self.pile_opt::<PILE>((si, &plan, ev), pile_ctx.as_deref_mut())?;
         // Write physical fields only after every fallible journal save has
         // succeeded so an error leaves `slots[si]` untouched (all or nothing).
         if create && let Some(sl) = self.slots.get_mut(si) {
-            sl.card = card;
-            sl.face = face;
+            (sl.card, sl.face) = (card, face);
             sl.set_owner(owner);
         }
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
+        self.pile_done::<PILE>((si, to), pile, pile_ctx);
         self.enter_under(ev, (si, from, to), cause);
         self.header.damaged = damaged;
         let rekeyed = ce_moves && self.ce_carry_put(ev.a, r);
@@ -439,7 +443,11 @@ impl<B: MarkOps> Regions<'_, B> {
             SEAT_NONE => None,
             _ => Some(self.seat(ev, k)? as u8),
         };
-        let from = self.slots.get(si).ok_or(EmitError::Stale(ev.a))?.zone;
+        let sl = self.slots.get(si).ok_or(EmitError::Stale(ev.a))?;
+        if sl.pile != 0 {
+            return Err(EmitError::BadOperand(k));
+        }
+        let from = sl.zone;
         let stack = zone::stack(self.n);
         let plan = self.plan_move(si as u16, from, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;

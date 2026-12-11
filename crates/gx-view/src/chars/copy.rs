@@ -91,6 +91,16 @@ pub(super) fn apply_patch_face(
     }
 }
 
+/// Layer 0 and 1b of `slot`: dispatches piled permanents to `pile_layer0`.
+#[inline(always)]
+pub(super) fn layer0_of(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
+    if slot.pile != 0 {
+        pile_layer0(f, prog, slot)
+    } else {
+        layer0(prog, slot)
+    }
+}
+
 /// Layer 0 and 1b of `slot`: the face values and the copy value. A token or
 /// copy names its `base` patch (CR 111.4, 707.10); a face-down permanent
 /// shows its profile (708.2), and copying it copies the profile (707.2).
@@ -115,6 +125,42 @@ pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
         f.mana_value = prog.face(slot.card, 0).mana_value;
     }
     (f, v)
+}
+
+/// Layer 0 for a piled permanent (CR 713.5c melded, CR 731.2a merged).
+#[cold]
+#[inline(never)]
+pub(super) fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
+    use gx_state::event::emit::pile::{self, PILE_MELD, PILE_MERGE};
+    if slot.status & status::FACE_DOWN != 0 {
+        return layer0(prog, slot);
+    }
+    let p = f
+        .piles
+        .get(usize::from(slot.pile.saturating_sub(1)))
+        .filter(|p| p.refs != 0);
+    if let Some(p) = p.filter(|p| p.flags & PILE_MERGE != 0) {
+        let v = copy_val::pack(
+            pile::comp_card(p.comp_0_top),
+            pile::comp_face(p.comp_0_top),
+            0,
+        );
+        return (face_of(prog, v), v);
+    }
+    let (v, mut face) = (
+        copy_val::pack(slot.card, slot.face, 0),
+        face_of(prog, copy_val::pack(slot.card, slot.face, 0)),
+    );
+    if let Some(p) = p.filter(|p| p.flags & PILE_MELD != 0) {
+        let n = usize::from(p.len).min(pile::MAX_COMPONENTS);
+        face.mana_value = (0..n).fold(0u8, |mv, i| {
+            mv.saturating_add(
+                prog.face(pile::comp_card(pile::pile_comp(p, i)), 0)
+                    .mana_value,
+            )
+        });
+    }
+    (face, v)
 }
 
 /// The face a copy value names: a face row, or a face-down profile.

@@ -309,6 +309,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Saves the prior byte of every tail bit the sweep of `w` will change
     /// (the frame-write rule), before the fold writes anything.
+    #[inline(always)]
     pub(super) fn sweep_save(
         &mut self,
         w: Swept,
@@ -336,6 +337,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Writes the sweep of `w` once its fold succeeded.
     /// Returns whether it wrote a frame byte (then `CONTROL` is bumped).
+    #[inline(always)]
     pub(super) fn sweep_put(&mut self, w: Swept, ev: &Event, payload: &[u16]) -> bool {
         let Some((t, k)) = self.set_tail() else {
             return false;

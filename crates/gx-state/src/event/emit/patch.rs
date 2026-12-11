@@ -356,7 +356,7 @@ pub(super) fn check_batch_patches<G: EmitStore + ?Sized>(
 }
 
 /// Rollback of a `PATCHES` or `PATCHES_FREE` pool record.
-pub(super) fn restore<B: MarkOps>(
+pub(super) fn restore<B>(
     r: &mut Regions<'_, B>,
     facets: &mut FacetSet,
     target: u16,

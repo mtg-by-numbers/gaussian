@@ -61,7 +61,6 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::Unattach
             | K::ControlChange
             | K::TurnFaceUp
-            | K::SetFace
             | K::PhaseOut
             | K::PhaseIn
             | K::PushSpell
@@ -69,6 +68,9 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::RemoveFromCombat
             | K::CastCommitted
             | K::StackWord => live(ev.a),
+            K::SetFace => {
+                live(ev.a) || (ev.cause == faces::face_change::MELD && self.makes(prev, ev.a))
+            }
             K::Designate | K::Undesignate => ev.seat() != SEAT_NONE || live(ev.a),
             K::AddCounters | K::RemoveCounters => ev.a == 0 || live(ev.a),
             K::MarkDamage => live(ev.a) && source(ev.b),

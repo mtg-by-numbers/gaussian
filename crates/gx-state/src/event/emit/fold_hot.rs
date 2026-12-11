@@ -16,9 +16,11 @@ use super::*;
 #[inline(always)]
 pub(super) fn fold<G: EmitStore + ?Sized>(
     g: &mut G,
+    d: &mut G::Derived,
     kind: K,
     ev: &Event,
     payload: &[u16],
+    w: FacetSet,
 ) -> Result<(ObjRef, Touched), EmitError> {
     match kind {
         K::Tap => g.regions().fold_tap(ev, true),
@@ -28,6 +30,7 @@ pub(super) fn fold<G: EmitStore + ?Sized>(
         K::AddMana => g.regions().fold_add_mana(ev),
         K::SpendMana => g.regions().fold_spend_mana(ev),
         K::EmptyPool => g.regions().fold_empty_pool(ev),
+        K::ZoneMove if g.is_pile_leave(ev) => pile::fold_pile_leave(g, d, ev, w),
         _ => fold_cold(g, kind, ev, payload),
     }
 }
@@ -40,7 +43,10 @@ fn fold_cold<G: EmitStore + ?Sized>(
     ev: &Event,
     payload: &[u16],
 ) -> Result<(ObjRef, Touched), EmitError> {
-    g.regions().fold(kind, ev, payload)
+    if kind != K::SetFace {
+        return g.regions().fold(kind, ev, payload);
+    }
+    pile::fold_set_face_cold(g, ev, payload)
 }
 
 /// [`EventKind::from_u8`] for each byte, built from it at compile time.

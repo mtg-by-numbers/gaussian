@@ -58,7 +58,8 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::FACE_DOWN
     | facet::COMBAT
     | facet::CONTROL_SINCE
-    | facet::STACK;
+    | facet::STACK
+    | facet::PILE;
 
 // gx-state sets the slot's `chars` dirty-summary bit from exactly these facets
 // (03 "Incremental behaviour"); keep the two in step at compile time, as

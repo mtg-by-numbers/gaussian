@@ -177,7 +177,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
 /// Rollback of one `FACTS` record (marks' restore): a slot's facts word, or
 /// bytes of a seat's facts record. Sets `DESIGNATION` dirty on the slot or seat.
-pub(super) fn restore<B: MarkOps>(
+pub(super) fn restore<B>(
     r: &mut Regions<'_, B>,
     d: &mut DerivedRegions<'_>,
     target: u16,

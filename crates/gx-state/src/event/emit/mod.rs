@@ -52,6 +52,7 @@ mod moves;
 mod objects;
 pub mod patch;
 mod phase;
+pub mod pile;
 mod random;
 mod regions;
 mod resolves;
@@ -268,6 +269,14 @@ pub trait EmitStore {
     const SLOTS: usize;
     /// The regions `emit` works on.
     fn regions(&mut self) -> Regions<'_, Self::Marks>;
+    /// True when `ev` (`ZoneMove`) targets a slot carrying a pile.
+    fn is_pile_leave(&mut self, ev: &Event) -> bool {
+        pile::is_pile_leave(self.regions().slots, ev)
+    }
+    /// Borrows `regions()` together with the pile pool (`piles`, `piles_free`).
+    fn regions_piles(&mut self) -> (Regions<'_, Self::Marks>, pile::PilePool<'_>) {
+        (self.regions(), (&mut [], &mut []))
+    }
 }
 
 /// A `derived` `emit` sets dirty.
@@ -322,7 +331,7 @@ struct MovePlan {
 const ORDER_REMOVED: u8 = 1;
 const ORDER_INSERTED: u8 = 2;
 
-impl<'a, B: MarkOps> Regions<'a, B> {
+impl<'a, B> Regions<'a, B> {
     /// The zone fold's regions.
     pub fn parts(&mut self) -> Parts<'_> {
         Parts {
@@ -366,7 +375,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         h.ce_watch = u16::from_le_bytes([b[60], b[61]]);
         h.damaged = u16::from_le_bytes([b[62], b[63]]);
     }
+}
 
+impl<'a, B: MarkOps> Regions<'a, B> {
     // ------------------------------------------------ resolve
 
     #[inline]
@@ -409,7 +420,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         payload: &[u16],
     ) -> Result<(ObjRef, Touched), EmitError> {
         match kind {
-            K::ZoneMove => self.fold_zone_move(ev),
+            K::ZoneMove => self.fold_zone_move::<false>(ev, None),
             K::Draw => self.fold_draw(ev),
             K::PushSpell => self.fold_push_spell(ev),
             K::Tap | K::Untap => self.fold_tap(ev, kind == K::Tap),
@@ -613,7 +624,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     // the mode is a constant, the kind one compare).
     let staging = J::RECORDS_EVENTS && kind == K::Shuffle && log.staged().is_some();
     let rng = staging.then(|| staged::rng_before(&g.regions(), kind, ev));
-    let (obj, t) = match fold_hot::fold(g, kind, ev, payload) {
+    let (obj, t) = match fold_hot::fold(g, d, kind, ev, payload, w) {
         Ok(x) => x,
         Err(e) => {
             g.regions().mb.truncate_to(head);
