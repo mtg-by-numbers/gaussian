@@ -15,21 +15,16 @@
 
 use super::{ChEntry, colour_byte, field, set_field, sig, sig_of};
 use crate::ce::part::{Face, Program, copy_val, layout};
-use crate::derive::Facts;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::status;
 
 /// Layer 0 and 1b of `slot`: the face values and the copy value. A token or
 /// copy names its `base` patch (CR 111.4, 707.10); a face-down permanent
-/// shows its profile (708.2), and copying it copies the profile (707.2); a
-/// melded or merged permanent reads its pile (CR 713.5c, 731.2a).
-pub(super) fn layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
+/// shows its profile (708.2), and copying it copies the profile (707.2).
+pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     if slot.status & status::FACE_DOWN != 0 {
         let v = copy_val::pack(slot.card, copy_val::PROFILE | slot.down, 0);
         return (prog.face_down(slot.down), v);
-    }
-    if slot.pile != 0 {
-        return pile_layer0(f, prog, slot);
     }
     let patch = if slot.status & (status::TOKEN | status::COPY) != 0 {
         copy_val::patch(slot.base)
@@ -37,44 +32,16 @@ pub(super) fn layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u
         0
     };
     let v = copy_val::pack(slot.card, slot.face, patch);
-    let mut face = face_of(prog, v);
+    let mut f = face_of(prog, v);
     // CR 712.6d, 710.1c: a transformed or flipped permanent's mana value
     // comes from its front face's mana cost (a copy has its own values).
     if slot.face != 0
         && patch == 0
         && matches!(prog.layout(slot.card), layout::TRANSFORMING | layout::FLIP)
     {
-        face.mana_value = prog.face(slot.card, 0).mana_value;
+        f.mana_value = prog.face(slot.card, 0).mana_value;
     }
-    (face, v)
-}
-
-/// Layer 0 for a piled permanent (CR 713.5c melded, CR 731.2a merged).
-#[cold]
-#[inline(never)]
-fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
-    use gx_state::event::emit::pile::{self, PILE_MELD, PILE_MERGE};
-    let p = slot
-        .pile
-        .checked_sub(1)
-        .map(usize::from)
-        .filter(|&r| !gx_state::zone::bit(f.piles_free, r))
-        .and_then(|r| f.piles.get(r));
-    if let Some(p) = p.filter(|p| p.flags & PILE_MERGE != 0) {
-        let (c, fa) = (pile::comp_card(p.comp_0_top), pile::comp_face(p.comp_0_top));
-        let v = copy_val::pack(c, fa, 0);
-        return (face_of(prog, v), v);
-    }
-    let v = copy_val::pack(slot.card, slot.face, 0);
-    let mut face = face_of(prog, v);
-    if let Some(p) = p.filter(|p| p.flags & PILE_MELD != 0) {
-        let n = usize::from(p.len).min(pile::MAX_COMPONENTS);
-        face.mana_value = (0..n).fold(0u8, |mv, i| {
-            let c = pile::comp_card(pile::pile_comp(p, i));
-            mv.saturating_add(prog.face(c, 0).mana_value)
-        });
-    }
-    (face, v)
+    (f, v)
 }
 
 /// The face a copy value names: a face row, or a face-down profile.
