@@ -214,6 +214,15 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     let Some(src) = source(ev) else {
         return false;
     };
+    // CR 615.6, 400.7: a chosen-source plain shield matches only the exact
+    // source incarnation recorded in its shield row's `source` field.
+    if e.source_filter == filter::SHIELD_SOURCE {
+        return e.shield != gx_view::repl_index::NIL
+            && g.regions()
+                .shields
+                .get(usize::from(e.shield))
+                .is_some_and(|sh| sh.source != 0 && sh.source == src);
+    }
     // The source clause of a created prevention (CR 615.2): every creature
     // but the one subtype its routine names.
     if e.source_filter == filter::NON_SUBTYPE_CREATURE {

@@ -523,6 +523,12 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 recipient(to, seen);
                 value(amount, seen);
             }
+            Effect::PreventNextFromChosenSource { sources, to } => {
+                filter(sources, seen);
+                if let Some(to) = to {
+                    recipient(to, seen);
+                }
+            }
             Effect::DamageFrom { source, to, amount } => damage_from(*source, to, amount, seen),
             Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
             Effect::Destroy(s)
