@@ -297,6 +297,7 @@ files! {
     step_end_pulls = "step_end_pulls.rs",
     store_rng = "store_rng.rs",
     stun_counters = "stun_counters.rs",
+    tap_any_controller = "tap_any_controller.rs",
     tap_cost_dead_end = "tap_cost_dead_end.rs",
     tap_legs = "tap_legs.rs",
     tapped_skip = "tapped_skip.rs",
