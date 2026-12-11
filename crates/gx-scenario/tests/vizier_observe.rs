@@ -290,11 +290,7 @@ fn created_tokens_are_numbered_in_object_arena_order() {
              B pass priority;\n\
              A pass priority;\n\
              B pass priority;\n\
-             B pass priority;\n\
-             A pass priority;\n\
-             B pass priority;\n\
-             A pass priority;\n\
-             B cast oracle \"{RIG}\" as $r2;"
+             B pass priority;"
         ),
     );
     assert_eq!(code, Code::Legal, "{out}");
@@ -309,6 +305,42 @@ fn created_tokens_are_numbered_in_object_arena_order() {
         out.contains("$created_token_1.definition = \"portable:token:"),
         "token definition missing:\n{out}"
     );
+}
+
+#[test]
+fn ceased_tokens_leave_no_gap_in_the_final_numbering() {
+    if !have_release() {
+        return;
+    }
+    // The first token dies to a spell addressed by its action handle; the
+    // second survives and is the only token, so it is $created_token_1.
+    let (code, out) = run(
+        &format!(
+            "turn {{ number = 1; active = A; phase = postcombat_main; step = none; upcoming = [B, A]; }}\n\
+             priority {{ holder = A; started_with = A; passed = []; }}\n\
+             card oracle \"{BEAR}\" as $b_lib {{ owner = B; zone = B.library; }}"
+        ),
+        &format!(
+            "A cast oracle \"{RIG}\" as $r1;\n\
+             A pass priority;\n\
+             B pass priority;\n\
+             A pass priority;\n\
+             B pass priority;\n\
+             B cast oracle \"{JAB}\" as $j targeting $created_token_1;\n\
+             B pass priority;\n\
+             A pass priority;\n\
+             B pass priority;\n\
+             A pass priority;\n\
+             B cast oracle \"{RIG}\" as $r2;\n\
+             B pass priority;\n\
+             A pass priority;\n\
+             B pass priority;\n\
+             A pass priority;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$created_token_1.controller = B"]);
+    assert!(!out.contains("created_token_2"), "{out}");
 }
 
 #[test]
