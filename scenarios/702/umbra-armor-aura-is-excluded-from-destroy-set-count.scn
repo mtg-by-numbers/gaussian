@@ -1,0 +1,46 @@
+# A sorcery destroys every creature on the battlefield in one MOVE_SET batch
+# and its controller gains 1 life for each creature destroyed this way. One
+# creature is enchanted by two umbra armor Auras, so destroying it suspends
+# MOVE_SET on a CR 616.1 replacement choice and destroys the chosen Aura
+# instead (CR 702.89a). The replacement-destroyed Aura is excluded from the
+# collected set, so only the one destroyed creature counts (life 21, not 22).
+scenario umbra-armor-aura-is-excluded-from-destroy-set-count
+cites 702.89a 616.1 701.8a 400.7j
+source cr-rule 702.89a
+seats 2
+format duel
+tag replace attach set keyword
+
+def "Ash Harvest" sorcery cost {B} filter "creature" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; MOVE_SET s0, #3, #1; COUNT_SET r1, s0, #0; GAIN_LIFE ctx.controller, r1; RET"
+def "Filler Bear" creature 2/2
+def "Shell Mantle" enchantment aura cost {W} target creature replacement umbra-armor
+def "Bark Mantle" enchantment aura cost {W} target creature replacement umbra-armor
+
+[setup]
+card p1 hand "Ash Harvest" as @harvest
+mana p1 {B}
+card p2 battlefield "Filler Bear" as @plain
+card p2 battlefield "Filler Bear" as @shielded
+card p2 battlefield "Shell Mantle" attached @shielded as @aura1
+card p2 battlefield "Bark Mantle" attached @shielded as @aura2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @harvest
+p1 pass
+p2 pass
+p2 choose @aura1
+
+[expect]
+zone @plain graveyard
+zone @shielded battlefield
+live @shielded
+stale @aura1
+zone @aura2 battlefield
+attached @aura2 @shielded
+life p1 21
+zone @harvest graveyard
+decision p1 priority main1

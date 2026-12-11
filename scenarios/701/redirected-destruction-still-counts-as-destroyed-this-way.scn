@@ -1,0 +1,35 @@
+# A sorcery destroys every creature on the battlefield in one MOVE_SET batch
+# and its controller gains 1 life for each creature destroyed this way. A
+# replacement redirects a dying creature to exile instead of its owner's
+# graveyard (CR 614.1a); the creature was still destroyed (CR 701.8a), so
+# MOVE_SET retains it in the collected set (life 21, not 20).
+scenario redirected-destruction-still-counts-as-destroyed-this-way
+cites 701.8a 614.1a 400.7j
+source cr-rule 701.8a
+seats 2
+format duel
+tag replace set
+
+def "Ash Harvest" sorcery cost {B} filter "creature" does "FOR_EACH_OBJ r0, #0, #3; SET_ADD s0, r0, #0; NEXT #0; MOVE_SET s0, #3, #1; COUNT_SET r1, s0, #0; GAIN_LIFE ctx.controller, r1; RET"
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 hand "Ash Harvest" as @harvest
+mana p1 {B}
+card p2 battlefield "Filler Bear" as @bear
+card p2 battlefield "Stub Die To Exile" as @rip
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @harvest
+p1 pass
+p2 pass
+
+[expect]
+zone @bear exile
+life p1 21
+zone @harvest graveyard
+decision p1 priority main1

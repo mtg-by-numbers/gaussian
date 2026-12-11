@@ -538,17 +538,23 @@ impl Exec<'_> {
         Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)?;
         // A suspension leaves the collect set; the restart ends it.
         self.flush::<J, L, G>(g, d, log, pc)?;
-        self.end_collect::<J, L, G>(g, d, log, zop, pc)
+        self.end_collect::<J, L, G>(g, d, log, zop, cause, pc)
     }
 
-    /// Ends a `MOVE_SET`'s collect: `collect` back to none, and members
-    /// that are not now in their owner's zone of code `zop` dropped (614.1a).
+    /// Ends a `MOVE_SET`'s collect: `collect` back to none. For `Cause::Destroy`,
+    /// an original member whose destruction succeeded stays in the set even when
+    /// a replacement redirected its destination (e.g. exile instead of graveyard,
+    /// CR 701.8a, 614.1a), while any battlefield object (such as a token created
+    /// by an `EXILE_RIDER` replacement in the same batch) is dropped. For every
+    /// other cause, members not now in their owner's zone of code `zop` are
+    /// dropped (CR 614.1a).
     pub(super) fn end_collect<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
         zop: u16,
+        cause: Cause,
         pc: u16,
     ) -> Result<(), ExecError> {
         let Ok(t) = self.tail(g, pc, Opcode::MoveSet) else {
@@ -558,18 +564,28 @@ impl Exec<'_> {
         let sh = 8 * set_tail::COLLECT;
         let i = (head >> sh & 0xff) as usize;
         let reset = (head & !(0xff << sh)) | u64::from(COLLECT_NONE) << sh;
+        let keep_redirected =
+            cause == Cause::Destroy && !gx_state::mutant::on("destroy-batch-drops-redirected");
         if let Some(reg) = t.reg(i) {
             let n = g.regions().n;
+            let bf = zone::battlefield(n);
             for w in (0..t.len).step_by(8) {
                 let mut v = Self::word(g, reg + w);
                 let mut bits = v;
                 while bits != 0 {
                     let si = w * 8 + bits.trailing_zeros() as usize;
                     bits &= bits - 1;
-                    let here = g.regions().slots.get(si).and_then(|s| {
-                        zone_of(zop as u8, s.owner() as usize, n).map(|z| z == s.zone)
-                    });
-                    if here != Some(true) {
+                    let keep = if keep_redirected {
+                        g.regions()
+                            .slots
+                            .get(si)
+                            .is_some_and(|s| s.zone != bf && s.zone != zone::NONE)
+                    } else {
+                        g.regions().slots.get(si).and_then(|s| {
+                            zone_of(zop as u8, s.owner() as usize, n).map(|z| z == s.zone)
+                        }) == Some(true)
+                    };
+                    if !keep {
                         v &= !(1 << (si % 64));
                     }
                 }

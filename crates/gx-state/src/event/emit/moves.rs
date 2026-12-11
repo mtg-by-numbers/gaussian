@@ -189,7 +189,8 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.flags() & CREATE_TOKEN != 0,
             ev.flags() & CREATE_COPY != 0,
         );
-        if !create && (made.0 || made.1 || ev.flags() & enter_face::CREATE_TAPPED != 0) {
+        let bad_tapped = cause != Cause::Destroy && ev.flags() & enter_face::CREATE_TAPPED != 0;
+        if !create && (made.0 || made.1 || bad_tapped) {
             return Err(EmitError::BadOperand(k));
         }
         let carry = self.face_carry(si, (from, to, cause), ev.batch)?;
@@ -623,6 +624,11 @@ pub const CYCLED: u8 = 4;
 /// regenerated, so no regeneration shield applies to this destruction (CR
 /// 701.19c).
 pub const NO_REGEN: u8 = 4;
+/// `ZoneMove` cause `Destroy`, `flags` bit 3: a replacement staged or replaced
+/// this destruction away from the resolving op's original batch (e.g., Umbra
+/// Armor destroying its Aura, CR 702.89a, or a `qual::DESTROYED` redirect, CR
+/// 614.1a), so the stale-slot sweep does not collect it (CR 608.2c, 400.7j).
+pub const NO_COLLECT: u8 = 8;
 
 /// A slot whose u16 incarnation would wrap: a counted capacity stall (01
 /// "Failure modes"), so an old ObjRef never resolves again (CR 400.7).
