@@ -132,7 +132,7 @@ pub(super) fn bonus<
 ) -> Result<(), StepError> {
     let (rows, n) = for_mana_rows(cx, seat)?;
     let mut gain = [0u32; unit::CELLS];
-    let mut budget = super::LifeBudget::new(extra_life);
+    let mut budget = super::slot::LifeBudget::new(extra_life);
     each(cx, seat, true, |cx, slot| {
         if skip.skipped(slot) {
             return Ok(true);
