@@ -101,12 +101,12 @@ pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// One op per created object: `op(r)` in a `FOR_EACH_IN` loop over `s0`,
-/// inside its own batch unless `alone` (CR 608.2c).
-pub(super) fn each(
+/// Multiple ops per created object in a `FOR_EACH_IN` loop over `s0`, inside
+/// its own batch unless `alone` (CR 608.2c).
+pub(super) fn each_ops(
     alone: bool,
     t: &mut Text<'_>,
-    op: impl Fn(&str) -> String,
+    emit: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
     ready(t)?;
     let r = t.reg()?;
@@ -115,7 +115,7 @@ pub(super) fn each(
     }
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(op(&format!("r{r}")));
+    emit(&format!("r{r}"), &mut t.lines);
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {

@@ -29,6 +29,10 @@ pub(super) fn batch_ones_of(arms: &[Effect]) -> Vec<ObjRef> {
             | Effect::Tap(ObjSet::One(o))
             | Effect::Untap(ObjSet::One(o))
             | Effect::Move(ObjSet::One(o), _)
+            | Effect::PutOntoBattlefieldWithCounters {
+                set: ObjSet::One(o),
+                ..
+            }
             | Effect::AddCounters {
                 on: ObjSet::One(o), ..
             }

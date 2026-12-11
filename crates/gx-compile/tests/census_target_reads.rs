@@ -455,6 +455,16 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Unprepare(s) => obj_set(s, seen),
         Effect::ReselectAttack(o) | Effect::Explore(o) => obj_ref(*o, seen),
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
+        Effect::PutOntoBattlefieldWithCounters {
+            set,
+            controller,
+            count,
+            ..
+        } => {
+            obj_set(set, seen);
+            player_ref(*controller, seen);
+            value(count, seen);
+        }
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
             value(count, seen);

@@ -25,6 +25,11 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, amount, each, live_existing};
 
+/// `ADD_COUNTERS` counter-operand flag bit (`b`): places the counters as the
+/// object enters the battlefield on a staged `ZoneMove` in the current batch
+/// (CR 122.6, 614.1c).
+pub const ENTERING_COUNTER: u16 = 0x100;
+
 impl Exec<'_> {
     /// `DRAW`: CR 121.2 draws one card at a time, each in its own batch.
     pub(super) fn draw<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -162,6 +167,37 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// `ADD_COUNTERS` with [`ENTERING_COUNTER`]: stages counters on the object
+    /// made by a staged battlefield `ZoneMove` in the current batch (CR 122.6,
+    /// 614.1c), put by the controller it enters under (CR 122.6a). Does nothing
+    /// if `o` is not made by a staged battlefield move.
+    fn entering_counters<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        o: u32,
+        cw: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        if o < SEAT_LIMIT {
+            return Err(ExecError::Operand {
+                pc,
+                op: Opcode::AddCounters,
+            });
+        }
+        let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        if !crate::act::entering::made(g, staged, staged.len(), o) {
+            return Ok(());
+        }
+        let seat = crate::act::entering::chosen::chooser_in(g, staged, staged.len(), o)
+            .unwrap_or(self.ctx_of(Ctx::Controller) as u8);
+        let ev = Event::new(K::AddCounters, 0)
+            .with_a(o)
+            .with_c(cw)
+            .with_b(self.ctx_of(Ctx::Source))
+            .with_seat(seat);
+        self.stage(ev, pc)
+    }
+
     /// `ADD_COUNTERS`/`REMOVE_COUNTERS`: CR 122.1 puts them on a permanent or
     /// a player; a negative count does nothing (CR 107.1b).
     pub(super) fn counters<G: EmitStore + ?Sized>(
@@ -177,7 +213,13 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        let id = Self::imm(b);
+        let raw_b = Self::imm(b);
+        let entering = op == Opcode::AddCounters && raw_b & ENTERING_COUNTER != 0;
+        let id = if entering {
+            raw_b & !ENTERING_COUNTER
+        } else {
+            raw_b
+        };
         let count = amount(n);
         if id == 0 || id > 0xff || count > 0xFFFF {
             return Err(ExecError::Operand { pc, op });
@@ -185,12 +227,15 @@ impl Exec<'_> {
         if count == 0 {
             return Ok(());
         }
+        let cw = u32::from(id) | count << 8;
+        if entering {
+            return self.entering_counters(g, o, cw, pc);
+        }
         let kind = if op == Opcode::AddCounters {
             K::AddCounters
         } else {
             K::RemoveCounters
         };
-        let cw = id as u32 | count << 8;
         let ev = if o < SEAT_LIMIT {
             let s = Self::seat(g, o, pc, op)?;
             // CR 800.4a, 101.3: a departed seat takes no counters. An object

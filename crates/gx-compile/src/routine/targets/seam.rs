@@ -33,6 +33,22 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
             player_set(players, seen);
             value(count, seen);
         }
+        Effect::PutOntoBattlefieldWithCounters {
+            set,
+            controller,
+            count,
+            ..
+        } => {
+            obj_set(set, seen);
+            player_ref(*controller, seen);
+            value(count, seen);
+            if let ObjSet::One(ObjRef::Target(i)) = set
+                && *i < 8
+            {
+                seen.moved_any |= 1 << *i;
+                seen.returned |= 1 << *i;
+            }
+        }
         Effect::PutSelfAttacking { paid } => {
             if *paid < 8 {
                 seen.paid_attacked |= 1 << *paid;

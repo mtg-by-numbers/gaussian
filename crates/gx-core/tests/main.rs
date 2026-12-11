@@ -242,6 +242,7 @@ files! {
     protection_chosen = "protection_chosen.rs",
     protection_filters = "protection_filters.rs",
     prototype = "prototype.rs",
+    put_battlefield_counters = "put_battlefield_counters.rs",
     put_under_control = "put_under_control.rs",
     regen_batch = "regen_batch.rs",
     regeneration_shield = "regeneration_shield.rs",
