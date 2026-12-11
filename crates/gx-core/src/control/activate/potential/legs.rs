@@ -16,6 +16,7 @@ use super::alts::Alts;
 use super::slot::{LifeBudget, emit_pool_unit, life_cost, lost_ab};
 use super::{Ctx, GameStore, StepError, chosen_ty};
 use crate::control::activate::bar::{self, Lost};
+use crate::control::activate::walk::decode_overflow_slot;
 use crate::control::activate::{SLOT_WORDS, bits, costs, pay, plain, try_ready};
 use crate::mana::Supply;
 
@@ -113,7 +114,7 @@ impl<'a> Budget<'a> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         who: (u8, u16, Option<(u16, u8)>),
-        (max_life, self_sac, mask): (u32, bool, u8),
+        (max_life, self_sac, mask): (u32, bool, u64),
         lost: Option<&Lost>,
     ) -> Result<(), StepError> {
         self.life.charge(max_life);
@@ -151,7 +152,7 @@ impl<'a> Budget<'a> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (seat, slot, at): (u8, u16, Option<(u16, u8)>),
-        (self_sac, mut mask): (bool, u8),
+        (self_sac, mut mask): (bool, u64),
         lost: Option<&Lost>,
     ) -> Result<(), StepError> {
         let (prog, mut any_tap) = (cx.env.derive.prog, false);
@@ -275,15 +276,15 @@ fn take_same<D: Buffer + ?Sized>(
     prog: &dyn Program,
     (slot, at): (u16, Option<(u16, u8)>),
     want: &[Leg],
-    mask: &mut u8,
-) -> u8 {
-    let (mut same, mut scan) = (0u8, *mask);
+    mask: &mut u64,
+) -> u64 {
+    let (mut same, mut scan) = (0u64, *mask);
     while scan != 0 {
         let j = scan.trailing_zeros() as u8;
         scan &= scan - 1;
         if plain::ability_in(d, prog, at, slot, j).is_some_and(|(ab, _)| ab.costs == want) {
-            *mask &= !(1u8 << j);
-            same |= 1u8 << j;
+            *mask &= !(1u64 << j);
+            same |= 1u64 << j;
         }
     }
     same
@@ -315,7 +316,7 @@ fn pool_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, at): (u8, u16, Option<(u16, u8)>),
-    (mut mask, lost): (u8, Option<&Lost>),
+    (mut mask, lost): (u64, Option<&Lost>),
     budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<bool, StepError> {
@@ -365,8 +366,12 @@ fn is_counted_tap_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     lost: Option<&Lost>,
     pools: &Pools,
 ) -> Result<bool, StepError> {
-    let [_, mana, tap] = act_sets::masks(&cx.d.view(), usize::from(cand));
-    let mut want = mana & tap;
+    let m = act_sets::masks(&cx.d.view(), usize::from(cand));
+    let mut want = if m[1] != act_sets::OVERFLOW || !act_sets::is_overflow(m) {
+        u64::from(m[1] & m[2])
+    } else {
+        decode_overflow_slot(cx, cand, true, false)
+    };
     if want == 0 || !pay::can_tap(cx, cand) {
         return Ok(false);
     }
@@ -518,8 +523,8 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if rem == 0 {
                 return Ok(reps);
             }
-            let [_, mana, _] = act_sets::masks(v, usize::from(c));
-            if all || u8::from(mana != 0) * (1 + u8::from(c != slot)) == pass {
+            let has_mana = act_sets::has_mana(v, usize::from(c));
+            if all || u8::from(has_mana) * (1 + u8::from(c != slot)) == pass {
                 pools.mark(l.kind, c, slot);
                 rem -= 1;
             }

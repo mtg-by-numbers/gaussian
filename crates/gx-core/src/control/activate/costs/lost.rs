@@ -25,6 +25,7 @@ use gx_view::derive::Buffer;
 use super::super::super::{Ctx, GameStore, StepError};
 use super::super::bar::{self, Lost};
 use super::super::potential::has_tap_pool;
+use super::super::walk::decode_overflow_slot;
 use super::super::{SLOT_WORDS, ability_of, bits, try_controlled};
 use super::{Who, each_unordered, needs_candidates, payable_without, removes_self, tap};
 
@@ -43,8 +44,12 @@ fn barrable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let sources = try_controlled(cx, seat, true)?;
     let prog = cx.env.derive.prog;
     for slot in bits(&sources) {
-        let v = cx.d.view();
-        let mut want = act_sets::masks(&v, usize::from(slot))[1];
+        let m1 = act_sets::masks(&cx.d.view(), usize::from(slot))[1];
+        let mut want = if m1 != act_sets::OVERFLOW {
+            u64::from(m1)
+        } else {
+            decode_overflow_slot(cx, slot, true, false)
+        };
         let mut halves = [false; 2];
         while want != 0 && !(halves[0] && halves[1]) {
             let i = want.trailing_zeros() as u8;

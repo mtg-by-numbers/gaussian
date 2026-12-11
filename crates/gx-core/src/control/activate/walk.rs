@@ -43,7 +43,7 @@ pub(super) fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     mana: bool,
     masked: bool,
-    f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u8) -> Result<bool, StepError>,
+    f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u64) -> Result<bool, StepError>,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::SbaCand)?;
     let words = act_sets::walked(&cx.d.view(), usize::from(seat), mana).mask();
@@ -60,7 +60,7 @@ fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mana: bool,
     masked: bool,
     mut words: u64,
-    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u8) -> Result<bool, StepError>,
+    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u64) -> Result<bool, StepError>,
 ) -> Result<(), StepError> {
     let mut want = [0u8; 32];
     while words != 0 {
@@ -70,7 +70,17 @@ fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         while live != 0 {
             let b = live.trailing_zeros() as usize;
             live &= live - 1;
-            if !f(cx, (32 * k + b) as u16, want.get(b).copied().unwrap_or(0))? {
+            let c = want.get(b).copied().unwrap_or(0);
+            let slot = (32 * k + b) as u16;
+            let w = if c != act_sets::OVERFLOW {
+                u64::from(c)
+            } else {
+                match decode_overflow_slot(cx, slot, mana, true) {
+                    0 => continue,
+                    mask => mask,
+                }
+            };
+            if !f(cx, slot, w)? {
                 return Ok(());
             }
         }
@@ -108,6 +118,34 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         live |= u32::from(on) << b;
     }
     live
+}
+
+/// Cold `u64` mask decode when an 8-bit inline mask equals [`act_sets::OVERFLOW`].
+#[cold]
+#[inline(never)]
+pub(super) fn decode_overflow_slot<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    mana: bool,
+    check_tapped: bool,
+) -> u64 {
+    let si = usize::from(slot);
+    let v = cx.d.view();
+    cx.g.regions().slots.get(si).map_or(0, |s| {
+        act_sets::decode_maybe_overflow(
+            &v,
+            s,
+            cx.env.derive.prog,
+            si,
+            mana,
+            check_tapped && s.status & status::TAPPED != 0,
+        )
+    })
 }
 
 /// [`each`]'s slots as a bitset (the eight-seat layout has the most slots,
@@ -148,17 +186,17 @@ pub(crate) fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 pub(crate) fn mana_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-) -> Result<u8, StepError> {
+) -> Result<u64, StepError> {
     cx.pull(ViewId::SbaCand)?;
     let tapped =
         cx.g.regions()
             .slots
             .get(usize::from(slot))
             .is_some_and(|s| s.status & status::TAPPED != 0);
-    Ok(act_sets::to_decode(
-        &cx.d.view(),
-        usize::from(slot),
-        true,
-        tapped,
-    ))
+    let c = act_sets::to_decode(&cx.d.view(), usize::from(slot), true, tapped);
+    Ok(if c != act_sets::OVERFLOW {
+        u64::from(c)
+    } else {
+        decode_overflow_slot(cx, slot, true, true)
+    })
 }

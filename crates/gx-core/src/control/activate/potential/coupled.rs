@@ -102,7 +102,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return Ok(true);
         }
         let prog = cx.env.derive.prog;
-        let (mut found, mut frees) = (None, 0u8);
+        let (mut found, mut frees) = (None, 0u64);
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
@@ -145,7 +145,7 @@ fn free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    mut frees: u8,
+    mut frees: u64,
 ) -> Result<Option<u32>, StepError> {
     let prog = cx.env.derive.prog;
     let mut out = Some(0);
