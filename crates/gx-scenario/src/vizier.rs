@@ -17,7 +17,10 @@ mod drive;
 mod observe;
 mod payment;
 mod turns;
+mod types;
 mod units;
+
+pub use types::creature_types;
 
 use crate::dsl::{self, Action, Arg, Seat, Verb};
 use crate::run::engine::{CombatDivision, GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
@@ -34,9 +37,15 @@ use std::fmt::Write;
 pub fn capabilities() -> String {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
     gx_oracle::vizier::capabilities(
-        &env("GX_VIZIER_RULES", gx_oracle::vizier::CORPUS_RULES),
+        &rules(),
         &env("GX_VIZIER_ORACLE", gx_oracle::vizier::CORPUS_ORACLE),
     )
+}
+
+/// The rules release the adapter advertises: `GX_VIZIER_RULES`, else the
+/// corpus pin.
+fn rules() -> String {
+    std::env::var("GX_VIZIER_RULES").unwrap_or_else(|_| gx_oracle::vizier::CORPUS_RULES.into())
 }
 
 /// Runs one case: its observation text, or why there is none.
