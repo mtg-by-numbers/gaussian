@@ -1,41 +1,103 @@
-//! The restriction classes a cast's mana payment admits (CR 106.6, 106.6a),
-//! for the canonical plan (`canon_mana.rs`).
+//! The restriction classes a cast or activation's mana payment admits
+//! (CR 106.6, 106.6a, 602.2b, 702.73a, 708.2a), for `canon_mana.rs`.
 
 use std::mem::offset_of;
 
-use gx_core::control::admit;
-use gx_core::control::{Decision, FrameKind, frame_at};
+use gx_core::control::{Decision, FrameKind, activate, admit, frame_at};
 use gx_state::event::EmitStore;
+use gx_state::event::emit::cast_as;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::zone::status;
 use gx_view::ce::part::Program;
+use gx_view::chars::{self, ch_flag, kw};
+use gx_view::derive::Buffer;
 
 use super::CanonSession;
 
+/// Mirrors `gx_core::control::admit::mask_with`, adding changeling creature
+/// subtype classes when `all_creature` is true (CR 702.73a, 106.6).
+fn mask_with<P: Program>(
+    book: &P,
+    (spell, ability): (Option<u16>, Option<u16>),
+    subs: &[u16],
+    all: bool,
+) -> u128 {
+    let list = book.mana_subtypes();
+    let mut out = admit::mask(spell, ability, subs, list);
+    if !all || (spell.is_none() && ability.is_none()) {
+        return out;
+    }
+    for (k, &e) in list.iter().take(64).enumerate() {
+        let id = admit::entry_id(e);
+        if id != 0
+            && book.is_creature_subtype(id)
+            && spell.map_or_else(
+                || admit::entry_pays_ability(e),
+                |t| admit::entry_admits(e, t),
+            )
+        {
+            out |= 1u128 << (64 + k as u32);
+        }
+    }
+    out
+}
+
 impl<P: Program> CanonSession<'_, P> {
-    /// The restriction classes a cast's payment admits (CR 106.6, 106.6a): the
-    /// spell's card types and subtypes decide which restricted units pay it.
-    /// 0 for any other frame.
+    /// Matches `gx_core::control::admit::admit_slow`: handles `FrameKind::Cast`
+    /// (face-down and changeling) and non-`COST_ONLY` `FrameKind::Activate`.
     pub(super) fn cast_admit(&mut self, d: &Decision) -> u128 {
-        let (card, face) = {
+        if !self.book.has_restricted_mana() {
+            return 0;
+        }
+        let (kind, slot, cost_only) = {
             let r = EmitStore::regions(self.g);
-            let Some(f) =
-                frame_at(r.frames, r.control.used, d.frame).filter(|f| f.kind == FrameKind::Cast)
-            else {
+            let Some(f) = frame_at(r.frames, r.control.used, d.frame) else {
                 return 0;
             };
             let off = usize::from(f.at) + offset_of!(CastFrame, obj);
             let Some(ob) = r.frames.get(off..off + 4) else {
                 return 0;
             };
-            let o = ObjRef::from_u32(u32::from_le_bytes([ob[0], ob[1], ob[2], ob[3]]));
-            let Some(sl) = r.slots.get(usize::from(o.slot)) else {
-                return 0;
-            };
-            (sl.card, sl.face)
+            let o = ObjRef::from_u32(u32::from_le_bytes(ob.try_into().unwrap()));
+            let fl = r
+                .frames
+                .get(usize::from(f.at) + offset_of!(CastFrame, flags))
+                .copied()
+                .unwrap_or(0);
+            (f.kind, o.slot, fl & activate::flag::COST_ONLY != 0)
         };
-        let f = self.book.face(card, face);
-        let subs = self.book.subtypes(card, face);
-        admit::mask(Some(f.types), None, &subs, self.book.mana_subtypes())
+        let _ = chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x);
+        match kind {
+            FrameKind::Cast => {
+                let Some(sl) = EmitStore::regions(self.g)
+                    .slots
+                    .get(usize::from(slot))
+                    .copied()
+                else {
+                    return 0;
+                };
+                if sl.status & status::FACE_DOWN != 0 || sl.cast_as == cast_as::FACE_DOWN {
+                    let t = self.book.face_down(sl.down).types;
+                    return admit::mask(Some(t), None, &[], self.book.mana_subtypes());
+                }
+                let f = self.book.face(sl.card, sl.face);
+                let subs = self.book.subtypes(sl.card, sl.face);
+                let all = chars::get(&self.d.view(), usize::from(slot))
+                    .map_or(f.keywords & kw::CHANGELING != 0, |e| {
+                        e.flags & ch_flag::ALL_CREATURE_TYPES != 0
+                    });
+                mask_with(self.book, (Some(f.types), None), &subs, all)
+            }
+            FrameKind::Activate if !cost_only => {
+                let Some(e) = chars::get(&self.d.view(), usize::from(slot)) else {
+                    return 0;
+                };
+                let all = e.flags & ch_flag::ALL_CREATURE_TYPES != 0;
+                let subs = chars::subtypes(self.book, &e);
+                mask_with(self.book, (None, Some(chars::types(&e))), &subs, all)
+            }
+            _ => 0,
+        }
     }
 }

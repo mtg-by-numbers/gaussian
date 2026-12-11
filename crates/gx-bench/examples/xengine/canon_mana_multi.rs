@@ -258,7 +258,7 @@ impl<P: Program> CanonSession<'_, P> {
         multi: &mut Multi,
     ) -> Option<()> {
         let obj_ref = self.refs.ref_of(self.g, slot)?;
-        let (_, _, creature) = self.slot_ability_face(slot)?;
+        let creature = self.slot_is_creature(slot);
         let mut cands = [PlanCand::EMPTY; MAX_ALTS];
         for (c, alt) in cands.iter_mut().zip(&y.alts[..y.n]) {
             *c = PlanCand::fixed(
