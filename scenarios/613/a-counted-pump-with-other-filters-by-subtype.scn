@@ -1,0 +1,50 @@
+# "This creature gets +1/+1 for each other Rat you control" counts only the
+# controller's other permanents that have that subtype (CR 205.3m, 611.3a,
+# 613.4c): the source itself is excluded by "other", a creature without the
+# subtype does not count, an opponent's Rat does not count, and another Rat
+# entering under the same control adds +1/+1 at once.
+scenario a-counted-pump-with-other-filters-by-subtype
+cites 613.4c 611.3a
+source cr-rule 613.4c
+seats 2
+format duel
+tag layers count
+def "Tunnel Counter" creature 1/1 subtype Rat static pump-per creature yours other subtype Rat self
+def "Cellar Vermin" creature 1/1 subtype Rat
+def "Timber Bruin" creature 2/2 subtype Bear
+
+[setup]
+card p1 battlefield "Tunnel Counter" as @counter counter +1/+1 1
+card p1 battlefield "Cellar Vermin" as @vermin
+card p1 battlefield "Timber Bruin" as @bruin
+card p2 battlefield "Cellar Vermin" as @theirs
+card p1 hand "Cellar Vermin" as @spare
+card p1 hand "Timber Bruin" as @other_bruin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Only @vermin is another Rat p1 controls: @counter is skipped by "other",
+# @bruin lacks the Rat subtype, and @theirs is controlled by p2. A 1/1 with
+# one +1/+1 counter and +1/+1 from @vermin is 3/3.
+[expect]
+power @counter 3
+toughness @counter 3
+
+[actions]
+p1 op MOVE @spare battlefield
+
+# A second Rat under p1's control adds +1/+1.
+[expect]
+power @counter 4
+toughness @counter 4
+
+[actions]
+p1 op MOVE @other_bruin battlefield
+
+# A non-Rat creature entering under p1's control changes nothing.
+[expect]
+power @counter 4
+toughness @counter 4
+power @bruin 2

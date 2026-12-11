@@ -152,12 +152,13 @@ fn set_pt(line: u32, w: &str) -> Result<SubOp, Problem> {
 /// relation, an optional `in-graveyards` (the graveyards alone) or
 /// `plus-graveyards` (the battlefield and the graveyards), and any of `other`
 /// (the source is not counted), `other-attached` (its host is not), `untapped`,
-/// `supertype WORD` (CR 205.4, the counted object has that supertype, `ext`),
-/// `with KEYWORD` (CR 702) and `without TYPE` (CR 205.2, a type it must not
-/// have). The `arg` `gx_view::ce::part` reads. `commanders` is the greatest
-/// mana value among the controller's commanders in whatever zone they are
-/// (CR 202.3, 903.3, 903.3e) and takes no relation or graveyard word.
-pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<(u64, u16), Problem> {
+/// `subtype NAME` (CR 205.3m), `supertype WORD` (CR 205.4, the counted object
+/// has that supertype, `ext`), `with KEYWORD` (CR 702) and `without TYPE`
+/// (CR 205.2, a type it must not have). The `arg` `gx_view::ce::part` reads.
+/// `commanders` is the greatest mana value among the controller's commanders in
+/// whatever zone they are (CR 202.3, 903.3, 903.3e) and takes no relation or
+/// graveyard word.
+pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<(u64, u16, String), Problem> {
     let line = c.line;
     let w = c.word(if commanders {
         "a card type, permanent, card, hand, host-hand or commanders"
@@ -168,7 +169,7 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<(u64, u16),
         if !commanders {
             return err(line, "a counted size cannot read commanders");
         }
-        return Ok((COUNT_CMDR_MV, 0));
+        return Ok((COUNT_CMDR_MV, 0, String::new()));
     }
     let mut arg = if w == "host-hand" {
         COUNT_HAND | COUNT_HAND_HOST
@@ -205,7 +206,8 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<(u64, u16),
         _ => {}
     }
     let mut ext = 0u16;
-    // The tests past the type mask (CR 110.5, 611.3a, 702, 205.2), any order.
+    let mut subtype = String::new();
+    // The tests past the type mask (CR 110.5, 611.3a, 702, 205.2, 205.3m), any order.
     loop {
         match c.peek_word() {
             Some("other") => {
@@ -215,6 +217,13 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<(u64, u16),
             Some("other-attached") => {
                 c.i += 1;
                 arg |= COUNT_OTHER_ATTACHED;
+            }
+            Some("subtype") => {
+                c.i += 1;
+                if !subtype.is_empty() {
+                    return err(line, "counted subtype: at most one");
+                }
+                subtype = c.word("a subtype name")?.to_string();
             }
             // "basic": a supertype bit of the second word (CR 205.4).
             Some("supertype") => {
@@ -248,7 +257,7 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<(u64, u16),
                 };
                 arg |= 1u64 << (u32::try_from(i).unwrap_or(0) + COUNT_TYPES_NOT_SHIFT);
             }
-            _ => return Ok((arg, ext)),
+            _ => return Ok((arg, ext, subtype)),
         }
     }
 }
@@ -333,8 +342,8 @@ fn sub_static(
         "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
         // CR 613.4c, 107.1a: "this gets +1/+1 for each ..." of a count.
         "pump-per" => {
-            let (arg, ext) = count_arg(c, true)?;
-            (SubOp::PumpPer(1, 1, arg, ext), String::new())
+            let (arg, ext, sub) = count_arg(c, true)?;
+            (SubOp::PumpPer(1, 1, arg, ext), sub)
         }
         "grant" => keyword_op(c, "grant", SubOp::Grant)?,
         "lose-keyword" => keyword_op(c, "lose-keyword", SubOp::Lose)?,
