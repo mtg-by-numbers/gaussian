@@ -70,6 +70,18 @@ impl Driver<'_> {
         Err(Refusal::illegal("no payment for the symbol"))
     }
 
+    /// The one mode whose first target accepts the fixture's first target, when
+    /// the fixture names no mode (CR 601.2b, 700.2a); none when two modes or
+    /// none do.
+    fn unique_mode(&mut self, by: usize, h: &str, t: &Target) -> Result<Option<u32>, Refusal> {
+        let arg = self.target(t)?;
+        let modes = ok(self.eng.modes_accepting(by as u8, h, &arg))?;
+        Ok(match modes[..] {
+            [m] => Some(m),
+            _ => None,
+        })
+    }
+
     pub(super) fn cast(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         let Act::Cast {
             by,
@@ -191,6 +203,7 @@ impl Driver<'_> {
     ) -> Result<(), Refusal> {
         let mut used = vec![false; choices.len()];
         let (mut aok, mut ualt, mut mi, mut ti, mut ci) = (false, false, 0, 0, 0);
+        let mut inferred = false;
         for _ in 0..64 {
             let (p, dn, _, ua) = ok(self.eng.cast_probe(h))?;
             ualt = ua;
@@ -209,6 +222,14 @@ impl Driver<'_> {
                     };
                     let v = pick_ch(choices, &mut used, u32::from(i), g)?;
                     self.pick(by, Arg::Int(v))?;
+                }
+                CP::Mode if sp.is_empty() && !targets.is_empty() && !inferred => {
+                    inferred = true;
+                    if let Some(m) = self.unique_mode(by, h, &targets[0])? {
+                        self.pick(by, Arg::Int(i64::from(m)))?;
+                    } else {
+                        break;
+                    }
                 }
                 CP::Mode if mi < sp.len() => {
                     mi += 1;

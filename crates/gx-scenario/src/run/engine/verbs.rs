@@ -37,6 +37,7 @@ pub enum CastPending {
 }
 
 pub(super) mod cast_costs;
+mod mode_infer;
 
 /// What an answer chooses, for the mutations that misread one kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
