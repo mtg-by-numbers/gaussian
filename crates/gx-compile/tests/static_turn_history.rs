@@ -49,3 +49,25 @@ fn a_tally_no_lane_reads_refuses() {
         Some("engine:m1p raid not built")
     );
 }
+
+/// CR 611.3a, 601.2i, 701.21a: spell-cast and sacrifice tallies compile into
+/// `TURN_HISTORY` static conditions with their tally ids.
+#[test]
+fn spell_cast_and_sacrifice_static_turn_histories_compile() {
+    for (h, id) in [
+        (History::SpellsCast, tally::CASTS),
+        (
+            History::NoncreatureSpellsCast,
+            tally::NONCREATURE_SPELLS_CAST,
+        ),
+        (
+            History::InstantSorcerySpellsCast,
+            tally::INSTANT_SORCERY_SPELLS_CAST,
+        ),
+        (History::Sacrifices, tally::SACRIFICES),
+    ] {
+        let r = compile(h, 2).expect("compiles");
+        assert_eq!(r.cond, cond::TURN_HISTORY);
+        assert_eq!(r.arg, (id, 2));
+    }
+}

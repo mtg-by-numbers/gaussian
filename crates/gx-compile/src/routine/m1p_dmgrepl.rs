@@ -28,7 +28,7 @@
 use crate::filter::Refusal;
 use crate::replace::{ReplDef, class, filter, flags, kind, qual, routine};
 use gx_ir::ability::{DamageClass, Repl};
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// The M1P-8a lane's compile path for `r`, pushing its definitions onto
 /// `out`; any other variant refuses.
@@ -45,6 +45,26 @@ pub(crate) fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
                 qual::ANY,
                 0,
                 routine::code(routine::MULTIPLY, u16::from(*factor)),
+                affected,
+                source,
+            ));
+            Ok(())
+        }
+        Repl::DamagePlus {
+            sources,
+            objects,
+            players,
+            kind: dk,
+            amount,
+        } => {
+            if *amount == 0 {
+                return Err("engine:damage plus amount 0".into());
+            }
+            let (source, affected) = plus(sources, objects, players)?;
+            out.push(def(
+                qual_of(*dk),
+                0,
+                routine::code(routine::ADD, u16::from(*amount)),
                 affected,
                 source,
             ));
@@ -123,6 +143,33 @@ fn multiply(
             Ok((filter::CREATURE_YOU, filter::ANY))
         }
         _ => Err("engine:damage multiply recipients".into()),
+    }
+}
+
+/// The source and affected codes of an additive damage replacement (CR 614.1a).
+fn plus(sources: &Filter, objects: &Filter, players: &PlayerSet) -> Result<(u16, u16), Refusal> {
+    if *objects != Filter::Any || *players != PlayerSet::All {
+        return Err("engine:damage plus recipients".into());
+    }
+    let red_spell_you = Filter::AllOf(vec![
+        Filter::Colour(Colour::R),
+        Filter::AnyOf(vec![
+            Filter::Type(CardType::Instant),
+            Filter::Type(CardType::Sorcery),
+        ]),
+        Filter::Controller(Relation::You),
+    ]);
+    let red_pw_you = Filter::AllOf(vec![
+        Filter::Type(CardType::Planeswalker),
+        Filter::Colour(Colour::R),
+        Filter::Controller(Relation::You),
+    ]);
+    if *sources == red_spell_you {
+        Ok((filter::RED_SPELL_YOU, filter::ANY))
+    } else if *sources == red_pw_you {
+        Ok((filter::RED_PLANESWALKER_YOU, filter::ANY))
+    } else {
+        Err("engine:damage plus sources".into())
     }
 }
 
@@ -371,6 +418,77 @@ mod tests {
                 filter::COLOUR_W + 3,
                 flags::PREVENTION
             )])
+        );
+    }
+
+    #[test]
+    fn damage_plus_shapes_compile_and_unknown_refuse() {
+        let red_spell = Filter::AllOf(vec![
+            Filter::Colour(Colour::R),
+            Filter::AnyOf(vec![
+                Filter::Type(CardType::Instant),
+                Filter::Type(CardType::Sorcery),
+            ]),
+            Filter::Controller(Relation::You),
+        ]);
+        let red_pw = Filter::AllOf(vec![
+            Filter::Type(CardType::Planeswalker),
+            Filter::Colour(Colour::R),
+            Filter::Controller(Relation::You),
+        ]);
+        let mut out = Vec::new();
+        row(
+            &Repl::DamagePlus {
+                sources: red_spell.clone(),
+                objects: Filter::Any,
+                players: PlayerSet::All,
+                kind: DamageClass::Any,
+                amount: 2,
+            },
+            &mut out,
+        )
+        .expect("red spell compiles");
+        row(
+            &Repl::DamagePlus {
+                sources: red_pw,
+                objects: Filter::Any,
+                players: PlayerSet::All,
+                kind: DamageClass::Any,
+                amount: 2,
+            },
+            &mut out,
+        )
+        .expect("red planeswalker compiles");
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].routine, routine::code(routine::ADD, 2));
+        assert_eq!(
+            (out[0].source, out[0].affected),
+            (filter::RED_SPELL_YOU, filter::ANY)
+        );
+        assert_eq!(out[1].routine, routine::code(routine::ADD, 2));
+        assert_eq!(
+            (out[1].source, out[1].affected),
+            (filter::RED_PLANESWALKER_YOU, filter::ANY)
+        );
+        assert_eq!(
+            compile(Repl::DamagePlus {
+                sources: red_spell,
+                objects: Filter::Any,
+                players: PlayerSet::All,
+                kind: DamageClass::Any,
+                amount: 0,
+            }),
+            Err("engine:damage plus amount 0".into())
+        );
+        assert_eq!(
+            compile(Repl::DamagePlus {
+                sources: Filter::Any,
+                objects: Filter::Any,
+                players: PlayerSet::All,
+                kind: DamageClass::Any,
+                amount: 2,
+            }),
+            Err("engine:damage plus sources".into())
         );
     }
 }

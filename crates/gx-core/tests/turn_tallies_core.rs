@@ -10,11 +10,13 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::{ARTIFACT, CREATURE, LAND};
+use gx_compile::layout::types::{ARTIFACT, CREATURE, INSTANT, LAND, SORCERY};
 use gx_core::act::{self, Acted};
 use gx_prog::filter::Subtypes;
-use gx_prog::spell::tally::FREERUNNING_DAMAGE;
-use gx_state::event::tally::{CREATURES_DIED, NONLAND_ENTERED};
+use gx_prog::spell::tally::{
+    FREERUNNING_DAMAGE, INSTANT_SORCERY_SPELLS_CAST, NONCREATURE_SPELLS_CAST, SACRIFICES,
+};
+use gx_state::event::tally::{CASTS, CREATURES_DIED, NONLAND_ENTERED};
 use gx_state::event::{
     EmitStore, Event, EventKind as K, SEAT_NONE, designation, emit::CREATE_TOKEN,
 };
@@ -34,8 +36,14 @@ const RELIC: u16 = 503;
 const SPROUT: u16 = 504;
 const ASSASSIN: u16 = 505;
 const CHANGELING: u16 = 506;
+const BOLT: u16 = 507;
+const RITUAL: u16 = 508;
+const GOLEM: u16 = 509;
 const SUB_ASSASSIN: u16 = 1;
 const FREE: usize = FREERUNNING_DAMAGE as usize;
+const NONCREATURE_CAST: usize = NONCREATURE_SPELLS_CAST as usize;
+const INSTANT_SORCERY_CAST: usize = INSTANT_SORCERY_SPELLS_CAST as usize;
+const SACRIFICE_COUNT: usize = SACRIFICES as usize;
 
 struct Book;
 
@@ -44,6 +52,9 @@ impl Program for Book {
         let types = match card {
             FIELD => LAND,
             RELIC => ARTIFACT,
+            BOLT => INSTANT,
+            RITUAL => SORCERY,
+            GOLEM => ARTIFACT | CREATURE,
             _ => CREATURE,
         };
         Face {
@@ -305,5 +316,104 @@ fn freerunning_combat_damage_tallies_assassin_changeling_and_commander() {
     gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
     for s in 0..4 {
         assert_eq!(g.history[s][FREE], 0);
+    }
+}
+
+/// CR 601.2i, 205.2a, 500.4: committed spell casts record filtered
+/// noncreature and instant/sorcery tallies beside `CASTS`; creature spells
+/// (including artifact creatures) and activated abilities do not.
+#[test]
+fn cast_committed_records_filtered_spell_cast_tallies() {
+    let (mut g, mut d, mut x) = world();
+    let stack = zone::stack(4);
+    let bear = put(&mut g, &mut d, 1, stack, BEAR);
+    let golem = put(&mut g, &mut d, 1, stack, GOLEM);
+    let relic = put(&mut g, &mut d, 1, stack, RELIC);
+    let bolt = put(&mut g, &mut d, 1, stack, BOLT);
+    let ritual = put(&mut g, &mut d, 2, stack, RITUAL);
+    // An activated ability on the stack (`stack_source != 0`) is not a spell.
+    let src = put(&mut g, &mut d, 3, zone::battlefield(4), RELIC);
+    let ab_slot = free_slot(&mut g);
+    let push_ab = Event::new(K::PushAbility, 0)
+        .with_a(ab_slot as u32)
+        .with_b(src.to_u32())
+        .with_seat(3);
+    let ab = gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &push_ab, &[])
+        .expect("push ability");
+
+    for obj in [bear, golem, relic, bolt, ritual, ab] {
+        let ev = Event::new(K::CastCommitted, 0).with_a(obj.to_u32());
+        run(&mut g, &mut d, &mut x, &[ev]);
+    }
+
+    assert_eq!(g.history[1][CASTS], 4);
+    assert_eq!(g.history[1][NONCREATURE_CAST], 2);
+    assert_eq!(g.history[1][INSTANT_SORCERY_CAST], 1);
+    assert_eq!(g.history[2][CASTS], 1);
+    assert_eq!(g.history[2][NONCREATURE_CAST], 1);
+    assert_eq!(g.history[2][INSTANT_SORCERY_CAST], 1);
+    for s in [0, 3] {
+        assert_eq!(g.history[s][CASTS], 0);
+        assert_eq!(g.history[s][NONCREATURE_CAST], 0);
+        assert_eq!(g.history[s][INSTANT_SORCERY_CAST], 0);
+    }
+
+    let tb = Event::new(K::TurnBegin, 0).with_seat(0);
+    gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
+    for s in 0..4 {
+        assert_eq!(g.history[s][CASTS], 0);
+        assert_eq!(g.history[s][NONCREATURE_CAST], 0);
+        assert_eq!(g.history[s][INSTANT_SORCERY_CAST], 0);
+    }
+}
+
+/// CR 701.21a, 614.6, 111.7, 500.4: sacrificing a permanent increments its
+/// battlefield controller's sacrifice tally (including tokens, stolen
+/// permanents, and replacement-exiled sacrifices); destroys and discards do
+/// not.
+#[test]
+fn sacrifice_moves_record_controller_sacrifice_tally() {
+    let (mut g, mut d, mut x) = world();
+    let bf = zone::battlefield(4);
+    let bear = put(&mut g, &mut d, 1, bf, BEAR);
+    let relic = put(&mut g, &mut d, 1, bf, RELIC);
+    let destroyed = put(&mut g, &mut d, 1, bf, BEAR);
+    let held = put(&mut g, &mut d, 1, zone::hand(1), BEAR);
+    let (make, tok) = token(&mut g, 1);
+    run(&mut g, &mut d, &mut x, &[make]);
+    // Stolen permanent: owned by seat 0, put onto the battlefield under seat 2's
+    // control (CR 110.2a).
+    let stolen_gy = put(&mut g, &mut d, 0, zone::graveyard(0), BEAR);
+    let stolen_ev = Event::zone_move(0, stolen_gy.to_u32(), to(bf), Cause::Effect).with_seat(2);
+    let stolen = gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &stolen_ev, &[])
+        .expect("put stolen");
+
+    let gy1 = to(zone::graveyard(1));
+    let gy0 = to(zone::graveyard(0));
+    let ex = to(zone::exile(4));
+
+    run(
+        &mut g,
+        &mut d,
+        &mut x,
+        &[
+            Event::zone_move(0, bear.to_u32(), gy1, Cause::Sacrifice),
+            Event::zone_move(0, relic.to_u32(), ex, Cause::Sacrifice),
+            Event::zone_move(0, tok.to_u32(), gy1, Cause::Sacrifice),
+            Event::zone_move(0, stolen.to_u32(), gy0, Cause::Sacrifice),
+            Event::zone_move(0, destroyed.to_u32(), gy1, Cause::Destroy),
+            Event::zone_move(0, held.to_u32(), gy1, Cause::Discard),
+        ],
+    );
+    assert_eq!(g.history[1][SACRIFICE_COUNT], 3);
+    assert_eq!(g.history[2][SACRIFICE_COUNT], 1);
+    for s in [0, 3] {
+        assert_eq!(g.history[s][SACRIFICE_COUNT], 0);
+    }
+
+    let tb = Event::new(K::TurnBegin, 0).with_seat(0);
+    gx_state::event::emit::<Full, _, St>(&mut g, &mut d, &mut NoLog, &tb, &[]).expect("turn");
+    for s in 0..4 {
+        assert_eq!(g.history[s][SACRIFICE_COUNT], 0);
     }
 }

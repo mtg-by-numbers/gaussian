@@ -35,7 +35,7 @@ pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Res
     // records that target as the row's object (CR 611.2c): the op makes no
     // row when it no longer resolves (CR 608.2b).
     let recipient = match &x.sources {
-        Filter::SameObject(o @ ObjRef::Target(_)) => resolve_obj(*o, t)?,
+        Filter::SameObject(o @ (ObjRef::Target(_) | ObjRef::Source)) => resolve_obj(*o, t)?,
         _ => "#0".to_owned(),
     };
     let idx = c.push_shield(crate::replace::created(x, t.st)?)?;

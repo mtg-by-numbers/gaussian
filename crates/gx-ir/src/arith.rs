@@ -60,6 +60,18 @@ pub enum History {
     /// Combat damage dealt to a player this turn by an Assassin or a commander
     /// the player controlled (CR 702.173a, 510.2).
     FreerunningDamage,
+    // #4070 (D-LABEL append)
+    /// Spells the player cast this turn, one each (CR 601.2i, 500.4).
+    SpellsCast,
+    /// Noncreature spells the player cast this turn, one each (CR 601.2i,
+    /// 205.2a, 500.4).
+    NoncreatureSpellsCast,
+    /// Instant and sorcery spells the player cast this turn, one each
+    /// (CR 601.2i, 205.2a, 500.4).
+    InstantSorcerySpellsCast,
+    /// Permanents the player sacrificed this turn, one each (CR 701.21a,
+    /// 500.4).
+    Sacrifices,
 }
 
 /// A number computed from other numbers (CR 107.1).

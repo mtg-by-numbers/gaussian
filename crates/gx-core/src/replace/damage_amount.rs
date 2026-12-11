@@ -40,8 +40,49 @@ fn creature_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, obj: u32, you: O
             .is_some_and(|e| chars::types(&e) & crate::control::combat::ty::CREATURE != 0)
 }
 
-/// Whether damage source `src` passes source filter [`filter::CREATURE_YOU`]
-/// of `e`; `None` for any other filter.
+/// Card type bits of an instant or sorcery (02-signature order).
+const INSTANT_OR_SORCERY: u16 = (1 << 6) | (1 << 13);
+
+/// Whether damage source `src` is a red instant/sorcery spell on the stack
+/// (`want_spell = true`) or a red planeswalker permanent on the battlefield
+/// (`want_spell = false`) controlled by `you`, falling back to held LKI if the
+/// source left its zone (CR 112.1, 113.7a, 306.1, 608.2h, 614.1a).
+fn red_source_of<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    src: u32,
+    you: Option<u8>,
+    want_spell: bool,
+) -> bool {
+    let Some(you) = you else {
+        return false;
+    };
+    let red = filter::colour_bit(filter::COLOUR_R).unwrap_or(0);
+    let want_types = if want_spell {
+        INSTANT_OR_SORCERY
+    } else {
+        crate::control::combat::ty::PLANESWALKER
+    };
+    let matches_entry = |e: &gx_state::store::d06_layers::ChEntry| {
+        chars::colours(e) & red != 0 && chars::types(e) & want_types != 0
+    };
+    if let Some(si) = slot_of(g, src) {
+        let r = g.regions();
+        let want_zone = if want_spell {
+            zone::stack(r.n)
+        } else {
+            zone::battlefield(r.n)
+        };
+        let in_zone = r.slots.get(si).is_some_and(|s| s.zone == want_zone);
+        return in_zone
+            && controller_of(g, ch, src) == Some(you)
+            && chars::get(ch, si).is_some_and(|e| matches_entry(&e));
+    }
+    crate::act::held_lki(g, None, src).is_some_and(|e| e.controller() == you && matches_entry(&e))
+}
+
+/// Whether damage source `src` passes a `damage_amount` source filter of `e`;
+/// `None` for any other filter.
 pub(super) fn source<G: EmitStore + ?Sized>(
     g: &mut G,
     ch: &View<'_>,
@@ -50,6 +91,14 @@ pub(super) fn source<G: EmitStore + ?Sized>(
 ) -> Option<bool> {
     if e.source_filter == filter::HOST {
         return Some(is_host(g, e, src));
+    }
+    if e.source_filter == filter::RED_SPELL_YOU {
+        let you = you_of(g, ch, e);
+        return Some(red_source_of(g, ch, src, you, true));
+    }
+    if e.source_filter == filter::RED_PLANESWALKER_YOU {
+        let you = you_of(g, ch, e);
+        return Some(red_source_of(g, ch, src, you, false));
     }
     (e.source_filter == filter::CREATURE_YOU).then(|| {
         let you = you_of(g, ch, e);

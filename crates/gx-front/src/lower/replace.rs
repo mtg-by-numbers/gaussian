@@ -310,7 +310,7 @@ fn change(i: &Value) -> Option<&Value> {
 }
 
 /// `EventAmount + N` (either operand order) as `N` (CR 107.1, 614.1a).
-fn add_constant(v: &Value) -> Option<u8> {
+pub(crate) fn add_constant(v: &Value) -> Option<u8> {
     if kind(v) != Some("Add") {
         return None;
     }
