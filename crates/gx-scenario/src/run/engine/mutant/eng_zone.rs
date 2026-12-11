@@ -17,6 +17,10 @@ group! {
     /// behind: the permanent is a new object no record names (CR 400.7a,
     /// 112.4).
     SpellEffectsDropped,
+    /// A permanent spell that resolves leaves live prevention shields naming
+    /// it behind: the permanent is a new object no shield row names
+    /// (CR 400.7b, 609.7a, 615.8).
+    SpellShieldsDropped,
     /// A rebound spell cast from anywhere, not only a hand, is exiled as it
     /// resolves (wrong, CR 702.88a).
     ReboundIgnoresCastZone,
@@ -47,6 +51,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::AuraNewObjectLost, "aura-new-object-lost"),
     (M::SpellEffectsDropped, "ce-carry-dropped"),
+    (M::SpellShieldsDropped, "shield-carry-dropped"),
     (M::ReboundIgnoresCastZone, "rebound-ignores-cast-zone"),
     (M::ReboundAnyUpkeep, "rebound-any-upkeep"),
     (M::ReboundNotOnce, "rebound-not-once"),
@@ -75,6 +80,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-effect-on-a-creature-spell-carries-to-the-permanent",
             "a-control-effect-on-a-creature-spell-carries-to-the-permanent",
         ],
+    ),
+    (
+        M::SpellShieldsDropped,
+        &["400.7b", "609.7a"],
+        &["a-chosen-source-prevention-shield-carries-to-the-permanent"],
     ),
     (
         M::ReboundIgnoresCastZone,
@@ -124,6 +134,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::AuraNewObjectLost, "gx-core::act::lki::read"),
     (M::SpellEffectsDropped, "gx-state::event::emit::ce"),
+    (M::SpellShieldsDropped, "gx-state::event::emit::shields"),
     (M::ReboundIgnoresCastZone, "gx-core::control::cast::origin::rebound"),
     (M::ReboundAnyUpkeep, "gx-core::trigger::rebound"),
     (M::ReboundNotOnce, "gx-core::trigger::rebound"),

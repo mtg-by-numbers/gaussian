@@ -352,3 +352,45 @@ fn compiled_prevent_next_from_chosen_source_offers_all_source_zones() {
     }
     assert_ne!(f.g.shields_free[0] & 1, 0);
 }
+
+/// CR 400.7b, 609.7a, 615.8: a chosen-source `ONCE` shield naming a permanent
+/// spell on the stack (in `source` or `recipient`) carries to the resolved
+/// permanent on the battlefield, invalidates cached `repl_index`, prevents the
+/// first damage event, and consumes itself so the second lands.
+#[test]
+fn once_chosen_source_shield_carries_across_permanent_spell_resolution() {
+    let mut f = Fix::new(Cards::default());
+    let stack = pack_dest(zone::stack(n4::N), Pos::Top);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let spell = f.spawn(RED_BEAR, stack, 0);
+    let other = f.spawn(BLUE_BEAR, bf, 0);
+    let fixed = format!("SHIELD r0, r1, #{SHIELD_ONCE_SOURCE}\nRET");
+
+    // Shield 0: chosen source is the permanent spell on the stack, recipient is seat 1.
+    f.run(1, 1, spell.to_u32(), &fixed);
+    // Shield 1: recipient is the permanent spell on the stack, chosen source is `other`.
+    f.run(0, spell.to_u32(), other.to_u32(), &fixed);
+    // Prime `repl_index` before resolution so stale-view invalidation is exercised.
+    gx_view::repl_index::pull(&*f.g, &mut *f.d, &f.prog, &mut *f.x).unwrap();
+
+    let armed = gx_alloc::check::arm();
+    let mv = Event::zone_move(1, spell.to_u32(), bf, Cause::Resolve);
+    let perm = emit::<J, (), St>(&mut f.g, &mut f.d, &mut (), &mv, &[]).unwrap();
+    assert_ne!(perm, spell);
+
+    assert!(f.deal(perm, 1, 3), "first hit from resolved permanent is prevented");
+    assert_ne!(f.g.shields_free[0] & 1, 0, "ONCE shield consumed");
+    assert_eq!(f.g.seats[1].life, 20);
+    assert!(!f.deal(perm, 1, 3), "second hit lands after ONCE shield spent");
+    assert_eq!(f.g.seats[1].life, 17);
+
+    assert!(
+        f.deal(other, perm.to_u32(), 2),
+        "carried recipient shield prevents damage to resolved permanent"
+    );
+    assert_ne!(f.g.shields_free[0] & 2, 0, "recipient ONCE shield consumed");
+    assert_eq!(f.g.slots[perm.slot as usize].damage, 0);
+    assert!(!f.deal(other, perm.to_u32(), 2), "second hit marks damage");
+    assert_eq!(f.g.slots[perm.slot as usize].damage, 2);
+    assert_eq!(armed.disarm(), 0);
+}
