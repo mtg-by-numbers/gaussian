@@ -36,6 +36,11 @@ fn numbering(p: &PendingChoice) -> Numbering {
 
 /// The engine's answer to a fixture's `true`/`false` at an option list: the
 /// first arm is `true`, the second `false` (`ChooseOne`, CR 608.2d).
+/// Whether the decision is an object pick list (not a yes/no or an option).
+fn is_pick_list(p: &PendingChoice) -> bool {
+    matches!(p.topic, "permanent" | "hand" | "library")
+}
+
 fn option_answer(p: &PendingChoice, word: &str) -> Option<i64> {
     if p.ckind != Some(crate::run::engine::ckind::OPTION) {
         return None;
@@ -89,11 +94,42 @@ impl Driver<'_> {
 
     /// `choose for $x choice 0 = <word>`.
     pub(super) fn choose_word(&mut self, by: usize, word: &str) -> Result<(), Refusal> {
-        if let Some(p) = self.pending_choice()?
-            && let Some(i) = option_answer(&p, word)
-        {
-            return self.apply(by, Verb::Choose, vec![Arg::Int(i)]);
+        if let Some(p) = self.pending_choice()? {
+            if let Some(i) = option_answer(&p, word) {
+                return self.apply(by, Verb::Choose, vec![Arg::Int(i)]);
+            }
+            // An optional pick ("you may discard a card") is one pick list
+            // with `DONE`: `false` is `DONE`, `true` leaves the pick to the
+            // fixture's next answer (CR 608.2d).
+            if p.done && is_pick_list(&p) {
+                if word.eq_ignore_ascii_case("false") {
+                    return self.apply(by, Verb::Choose, vec![Arg::Word("done".into())]);
+                }
+                if word.eq_ignore_ascii_case("true") {
+                    return Ok(());
+                }
+            }
         }
         self.apply(by, Verb::Choose, vec![word_arg(word)])
+    }
+
+    /// Whether the fixture names `handle`, the decision's own source, at a
+    /// pick list that offers `DONE`: the sentinel of "put none" (a surveil
+    /// keeping every card, CR 701.25a) answers `DONE`.
+    pub(super) fn unlisted_for_done(&mut self, handle: &str) -> Result<bool, Refusal> {
+        let Some(p) = self.pending_choice()? else {
+            return Ok(false);
+        };
+        if !(p.done && is_pick_list(&p)) {
+            return Ok(false);
+        }
+        match self.eng.is_decision_source(handle) {
+            Some(Ok(source)) => Ok(source),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("reading the game: {m}")))
+            }
+            None => Ok(false),
+        }
     }
 }

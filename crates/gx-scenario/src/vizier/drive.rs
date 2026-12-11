@@ -310,6 +310,10 @@ impl Driver<'_> {
                     && self.yes_no_accepts(h)?
                 {
                     self.apply(*by, Verb::Choose, vec![Arg::Word("yes".into())])
+                } else if let Arg::Handle(h) = &v
+                    && self.unlisted_for_done(h)?
+                {
+                    self.apply(*by, Verb::Choose, vec![Arg::Word("done".into())])
                 } else {
                     self.apply(*by, Verb::Choose, vec![v])
                 }

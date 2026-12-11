@@ -2,6 +2,7 @@
 //! is, for the corpus adapter (docs/compliance.md), which must translate a
 //! fixture's answer to the engine's own numbering (CR 700.2a, 105.1, 702.136a).
 
+use super::snapshot::{resolve_dest, resolve_obj, source_slot};
 use super::{CoreEngine, Either, Game, Layout};
 use crate::run::Refusal;
 use gx_core::control::{self as ctl, FrameKind};
@@ -46,7 +47,33 @@ impl CoreEngine {
     }
 }
 
+impl CoreEngine {
+    /// Whether `handle` is the source of the pending `Choose` decision (the
+    /// ability or spell that poses it); `None` before a setup.
+    pub fn is_decision_source(&mut self, handle: &str) -> Option<Result<bool, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.is_decision_source(handle)),
+            Some(Either::N4(g)) => Some(g.is_decision_source(handle)),
+            Some(Either::N8(g)) => Some(g.is_decision_source(handle)),
+            None => None,
+        }
+    }
+}
+
 impl<G: Layout> Game<G> {
+    fn is_decision_source(&mut self, handle: &str) -> Result<bool, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        let Some(slot) = self.live_slot(handle).or_else(|| self.follow(handle)) else {
+            return Ok(false);
+        };
+        let r = self.g.regions();
+        let obj = resolve_dest(r.frames, r.control.used, dec.frame)
+            .and_then(|res| resolve_obj(r.frames, res));
+        Ok(obj.is_some_and(|o| source_slot(r.slots, o) == Some(slot)))
+    }
+
     fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
         use gx_core::control::{DecisionKind, Topic};
         let Some(dec) = self.pending()? else {
