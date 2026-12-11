@@ -52,6 +52,7 @@ rm -rf "$R" && mkdir -p "$(dirname "$R")" && cp -r "$F/ratchet-crate" "$R"
 	echo "/// Deeply nested and long."
 	echo "pub fn tangle(x: u8) -> u8 {"
 	echo "    let mut y = x;"
+	echo "    if y > 0 { if y > 1 { if y > 2 { if y > 3 { if y > 4 { y = y.wrapping_sub(1); } } } } }"
 	for n in $(seq 20); do echo "    if y > $n && y < 200 || y == $n { y = y.wrapping_sub(1); }"; done
 	for _ in $(seq 120); do echo "    y = y.wrapping_add(1);"; done
 	echo "    y"
@@ -62,10 +63,18 @@ python3 tools/static/ratchet.py --root "$R" --manifest-path "$R/Cargo.toml" --co
 	--baseline "$R/no-baseline.txt" --target-dir target/static-fixtures >"$R.out" 2>&1
 rc=$?
 for want in complexity:cognitive_complexity complexity:too_many_lines complexity:too_many_arguments \
-	panic:indexing_slicing panic:unwrap_used allow:too_many_arguments file-length machete literal:Body; do
+	fn-length fn-nesting fn-complexity \
+	panic:indexing_slicing panic:unwrap_used allow:too_many_arguments machete literal:Body; do
 	# shellcheck disable=SC2016 # $1 and $2 are the inner shell's arguments
 	expect "ratchet-$want" "NEW $want" sh -c 'cat "$1"; exit "$2"' _ "$R.out" "$rc"
 done
+# File length over 750 lines is a warning only (#3876).
+if ! grep -qF -- "WARN file-length" "$R.out"; then
+	echo "fixture ratchet-file-length-warn: expected 'WARN file-length' in output"
+	bad=1
+else
+	echo "fixture ratchet-file-length-warn: warns as it must (WARN file-length)"
+fi
 
 if [ "$bad" -ne 0 ]; then
 	echo "static fixtures: a check could not fail (above)"
