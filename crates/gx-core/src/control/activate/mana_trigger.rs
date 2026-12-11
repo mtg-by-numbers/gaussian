@@ -281,8 +281,9 @@ fn subject_ok<G: EmitStore, D: Buffer + ?Sized>(
     let Some(ch) = chars::get(&v, si) else {
         return false;
     };
-    let slot = g.regions().slots.get(si);
-    let c = chars::candidate(prog, &ch, src.to_u32(), &t.filter, slot);
+    let r = g.regions();
+    let mut c = chars::candidate(prog, &ch, src.to_u32(), &t.filter, r.slots.get(si));
+    crate::facts::fill_turn_history(&mut c, &t.filter, &r, si);
     let mut fcx = FilterCx {
         controller: ctl,
         source: entry_source,

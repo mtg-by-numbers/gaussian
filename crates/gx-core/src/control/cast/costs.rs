@@ -130,7 +130,8 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let prog = cx.env.derive.prog;
     let r = cx.g.regions();
-    let cand = chars::candidate(prog, &e, obj.to_u32(), &l.filter, r.slots.get(si));
+    let mut cand = chars::candidate(prog, &e, obj.to_u32(), &l.filter, r.slots.get(si));
+    crate::facts::fill_turn_history(&mut cand, &l.filter, &r, si);
     let fx = FilterCx {
         controller: seat,
         source: o.to_u32(),

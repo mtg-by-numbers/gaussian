@@ -581,10 +581,22 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16), De
     if b.n >= 2 && r.prog.has_part_filters() && delta::colour_reached(r.prog, b.out, b.n) {
         special |= head::special::COLOUR_REACHED;
     }
-    if delta::status_scoped(r.prog, b.out, b.n) {
+    let (status, history) = delta::status_scoped(r.prog, b.out, b.n);
+    if status {
         special |= head::special::STATUS_SCOPE;
     }
-    Ok((b.n, special, b.dyn_codes))
+    // CR 611.3a: a scope that reads the this-turn history flags (written with the
+    // seat's this-turn facts, `TALLY` and `HISTORY`) is re-walked as a turn-history condition is.
+    let codes = b.dyn_codes
+        | if history {
+            head::dyn_code::TURN_HISTORY
+        } else {
+            0
+        };
+    if history {
+        special |= head::special::DYNAMIC | head::special::FULL_WALK_ANY;
+    }
+    Ok((b.n, special, codes))
 }
 
 /// Rebuilds the entries from the store and program (06 "`ce` refresh"),

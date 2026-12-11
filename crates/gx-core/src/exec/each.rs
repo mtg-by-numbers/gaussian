@@ -158,6 +158,7 @@ impl Exec<'_> {
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+                c.turn_history = crate::facts::turn_history_of(&r, si);
             }
             if pf::test(f, &c, &cx) && !related_colour_fails(f, &c) {
                 return Some(o);
@@ -264,6 +265,7 @@ impl Exec<'_> {
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+                c.turn_history = crate::facts::turn_history_of(&r, si);
             }
             return pf::test(f, &c, &cx);
         }
@@ -273,7 +275,9 @@ impl Exec<'_> {
         // CR 903.3: a departed member that is a physical card still answers the
         // marker its slot keeps; a token or copy names no slot (903.3a, 707.2).
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, raw);
-        pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f, slot), &cx)
+        let mut c = gx_view::chars::candidate(prog, &e, raw, f, slot);
+        crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
+        pf::test(f, &c, &cx)
     }
 
     /// Resolves one `targets`-pool event-group entry to its member `ObjRef`:

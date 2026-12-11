@@ -251,7 +251,8 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let slot = si
         .and_then(|si| slots.get(si))
         .or_else(|| crate::act::lki_card_slot(slots, &ch, obj));
-    let c = chars::candidate(prog, &ch, obj, &t.filter, slot);
+    let mut c = chars::candidate(prog, &ch, obj, &t.filter, slot);
+    crate::facts::fill_turn_history_obj(&mut c, &t.filter, g, None, obj);
     let mut cx = FilterCx {
         controller: ctl,
         source: e.source,

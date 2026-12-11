@@ -155,7 +155,8 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     controller: seat,
                     ..FilterCx::EMPTY
                 };
-                let c = chars::candidate(prog, &e, o.to_u32(), &rec.alt.filter, Some(s));
+                let mut c = chars::candidate(prog, &e, o.to_u32(), &rec.alt.filter, Some(s));
+                crate::facts::fill_turn_history(&mut c, &rec.alt.filter, &r, usize::from(si));
                 pf::test(&rec.alt.filter, &c, &fcx)
                     || gx_state::mutant::on("filtered-count-ignores-filter")
             } else if rec.per_types != 0 {

@@ -235,11 +235,12 @@ impl Exec<'_> {
         let mut c =
             gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si));
         // CR 508.1b: whom the creature attacks, from the combat table.
+        let r = g.regions();
         if f.reads_defender() {
-            c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller, f);
+            c.defender = crate::control::combat::defender_code(&r, si, cx.controller, f);
+            c.turn_history = crate::facts::turn_history_of(&r, si);
         }
         // CR 122.1: the count of counters on the object.
-        let r = g.regions();
         gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
         let prog = self.work.derive.prog;
         gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
