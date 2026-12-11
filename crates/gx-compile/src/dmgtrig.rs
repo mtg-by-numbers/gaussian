@@ -14,8 +14,10 @@
 //!
 //! Damage grouped by recipient (one trigger per recipient of a batch for every
 //! source that passes, CR 603.2, 510.2) sets [`this::PER_RECIPIENT`] on the row's
-//! `this` byte ([`this_bits`]): the `seat` byte has no free bit. Its body's
-//! `Expr::EventAmount` reads the sum dealt to that recipient (CR 120.3).
+//! `this` byte ([`this_bits`]), and damage grouped by source (one trigger per
+//! source of a batch for every recipient that passes, CR 603.2c, 510.2) sets
+//! [`this::PER_SOURCE`]: the `seat` byte has no free bit. Either body's
+//! `Expr::EventAmount` reads the group's summed damage (CR 120.3).
 //!
 //! Design: [08-triggers.md](../../../docs/hld/08-triggers.md#algorithms); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -66,23 +68,27 @@ pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
 }
 
 /// The extra bits of a damage row's `this` byte: [`this::PER_RECIPIENT`] for
-/// damage grouped by recipient (CR 603.2, 510.2), else none.
+/// damage grouped by recipient (CR 603.2, 510.2), [`this::PER_SOURCE`] for
+/// damage grouped by source (CR 603.2c, 510.2), else none.
 pub fn this_bits(x: &DamageEvent) -> u8 {
     match x.per {
         Per::Recipient => this::PER_RECIPIENT,
+        Per::Source => this::PER_SOURCE,
         Per::SourceRecipient => 0,
     }
 }
 
 /// Whether a damage row can read its event group, "that creature" (CR 603.2, 120.3):
 /// one occurrence names one object, the source or the recipient. Damage grouped by
-/// recipient with the source side has several sources in one record, which no group
-/// of objects is built for: refused by the caller.
+/// recipient with the source side has several sources in one record, and damage
+/// grouped by source with the recipient side has several recipients in one record;
+/// no group of objects is built for either, so both are refused by the caller.
 pub fn groups(x: &DamageEvent) -> bool {
     match (x.per, row(x)) {
         (Per::SourceRecipient, _) => true,
         (Per::Recipient, Ok((_, seat, _))) => seat & bits::ON_RECIPIENT != 0,
-        (Per::Recipient, Err(_)) => false,
+        (Per::Source, Ok((_, seat, _))) => seat & bits::ON_RECIPIENT == 0,
+        (Per::Recipient | Per::Source, Err(_)) => false,
     }
 }
 
