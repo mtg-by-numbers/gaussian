@@ -1,0 +1,59 @@
+# A real creature with "All creatures with flying able to block this creature
+# do so" (Oracle id d18e60ed-ab6e-4b73-88f6-caa3f8e9c78e; CR 509.1c) compels a
+# defending flyer to block it while leaving a non-flying defender free to block
+# another attacker or stay back. Four seats.
+scenario a-real-creature-lures-all-flyers-to-block-it
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Horned Taunter" oracle d18e60ed-ab6e-4b73-88f6-caa3f8e9c78e
+def "Gale Drake" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Horned Taunter" as @taunter
+card p1 battlefield "Moss Bear" as @bear
+card p2 battlefield "Gale Drake" as @drake
+card p2 battlefield "Moss Bear" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @taunter p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @drake @taunter
+not-offered block @drake @bear
+offered block @guard @bear
+
+[actions]
+p2 block @drake @taunter
+
+[expect]
+decision p2 blockers blockers
+done-offered
+
+[actions]
+p2 block done
+
+[expect]
+blocking @drake
+blocked @taunter
+out-of-combat @guard

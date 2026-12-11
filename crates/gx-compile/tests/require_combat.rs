@@ -97,3 +97,69 @@ fn must_attack_host_controller_and_refusals() {
     };
     assert_eq!(layout::compile(&spell, &st).unwrap_err(), "engine:combat req effect");
 }
+
+#[test]
+fn release_require_combat_cards_compile_to_checks() {
+    let Some(dir) = gx_front::ogram::default_dir() else {
+        println!("require_combat: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
+    let ix = gx_front::lower::index::Index::open(&rel).expect("lowered cache index");
+    let st = Subtypes::default();
+
+    let must_be_blocked = [
+        "d91d5d22-9f94-4a41-9970-0a8ddd2f7711",
+        "1c4918e6-3810-458e-a11b-949bbc43e7cc",
+        "a23293cf-4352-4ce6-8a68-3b30f908e137",
+        "61f84dbb-e9bb-45b1-a30e-c631be6ad25c",
+        "cb69e07c-c831-4992-8089-3a3a1278c45b",
+    ];
+    for id in must_be_blocked {
+        let lowered = ix.lower_one(id).expect("read").expect("lowered");
+        let compiled = layout::compile(&lowered.card, &st)
+            .unwrap_or_else(|e| panic!("compile({id}) failed: {e}"));
+        assert!(
+            compiled.combat.iter().any(|c| {
+                c.kind == Kind::BeBlockedRequire
+                    && c.scope == CheckScope::SelfOnly
+                    && c.by == ProgFilter::ANY
+            }),
+            "{id}: expected BeBlockedRequire in {:?}",
+            compiled.combat
+        );
+    }
+
+    let host_id = "c5f360dc-fe4e-4796-b5c1-468cbd0f6d24";
+    let host = layout::compile(&ix.lower_one(host_id).expect("read").expect("lowered").card, &st)
+        .expect("host-controller attack aura compiles");
+    assert!(
+        host.combat.iter().any(|c| {
+            c.kind == Kind::AttackHostController && c.scope == CheckScope::AllCreatures
+        }),
+        "{host_id}: expected AttackHostController in {:?}",
+        host.combat
+    );
+
+    let lure_id = "d18e60ed-ab6e-4b73-88f6-caa3f8e9c78e";
+    let lure = layout::compile(&ix.lower_one(lure_id).expect("read").expect("lowered").card, &st)
+        .expect("flying lure creature compiles");
+    let check = lure
+        .combat
+        .iter()
+        .find(|c| c.kind == Kind::LureRequire && c.scope == CheckScope::SelfOnly)
+        .expect("LureRequire check");
+    let creature = u128::from(gx_compile::layout::types::CREATURE);
+    let flying = u128::from(gx_prog::op::d02_ir_program_filters::signature_keywords::FLYING)
+        << gx_prog::filter::sig::KEYWORDS;
+    assert!(filter_test(
+        &check.by,
+        &Candidate { sig: creature | flying, ..Candidate::default() },
+        &FilterCx::EMPTY
+    ));
+    assert!(!filter_test(
+        &check.by,
+        &Candidate { sig: creature, ..Candidate::default() },
+        &FilterCx::EMPTY
+    ));
+}

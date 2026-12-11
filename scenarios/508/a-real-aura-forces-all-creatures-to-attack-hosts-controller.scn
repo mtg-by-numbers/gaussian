@@ -1,0 +1,54 @@
+# A real Aura with "All creatures attack enchanted creature's controller each
+# combat if able" (Oracle id c5f360dc-fe4e-4796-b5c1-468cbd0f6d24; CR 508.1d):
+# once attached to a creature p2 controls, p3's creature must attack p2 in
+# p3's combat and may neither stay home nor attack p1 or p4. Four seats.
+scenario a-real-aura-forces-all-creatures-to-attack-hosts-controller
+cites 508.1d
+source cr-rule 508.1d
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Bounty Mark" oracle c5f360dc-fe4e-4796-b5c1-468cbd0f6d24
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 hand "Bounty Mark" as @mark
+card p2 battlefield "Moss Bear" as @host
+card p3 battlefield "Moss Bear" as @raider
+mana p3 {2}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1 number 3
+priority p3
+
+[actions]
+p3 cast @mark target @host
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+attached @mark @host
+
+[actions]
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-not-offered
+offered attack @raider p2
+not-offered attack @raider p1
+not-offered attack @raider p4
+
+[actions]
+p3 attack @raider p2
+
+[expect]
+attacking @raider

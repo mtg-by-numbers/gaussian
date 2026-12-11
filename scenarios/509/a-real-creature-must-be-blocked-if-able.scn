@@ -1,0 +1,48 @@
+# A real creature with "This creature must be blocked if able" (Oracle id
+# d91d5d22-9f94-4a41-9970-0a8ddd2f7711; CR 509.1c) compels the defending player's
+# lone blocker: DONE is withheld and blocking another attacker is not offered
+# while blocking the required attacker is legal. Four seats.
+scenario a-real-creature-must-be-blocked-if-able
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Briar Sentinel" oracle d91d5d22-9f94-4a41-9970-0a8ddd2f7711
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Briar Sentinel" as @sentinel
+card p1 battlefield "Moss Bear" as @bear
+card p2 battlefield "Moss Bear" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sentinel p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @guard @sentinel
+not-offered block @guard @bear
+
+[actions]
+p2 block @guard @sentinel
+
+[expect]
+blocking @guard
+blocked @sentinel

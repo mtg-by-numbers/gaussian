@@ -180,6 +180,7 @@ files! {
     reduce_by_power = "reduce_by_power.rs",
     reflexive_trigger = "reflexive_trigger.rs",
     regenerate = "regenerate.rs",
+    require_combat = "require_combat.rs",
     reselect_trigger = "reselect_trigger.rs",
     resolution_choices = "resolution_choices.rs",
     retain_mana = "retain_mana.rs",

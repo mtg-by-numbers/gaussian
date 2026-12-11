@@ -232,6 +232,30 @@ impl Program for OracleBook {
         self.mana_spent
     }
 
+    fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck] {
+        let checks = self.book.combat_checks(card, face);
+        if self.mutation == Mutation::Cr2Combat(mutant::cr2_combat::M::BlockReqDropped)
+            && checks.iter().all(|c| {
+                matches!(
+                    c.kind,
+                    gx_prog::combat::Kind::BlockRequire
+                        | gx_prog::combat::Kind::BeBlockedRequire
+                        | gx_prog::combat::Kind::LureRequire
+                )
+            })
+        {
+            return &[];
+        }
+        if self.mutation == Mutation::Cr2Combat(mutant::cr2_combat::M::MustAttackDropped)
+            && checks
+                .iter()
+                .all(|c| c.kind == gx_prog::combat::Kind::AttackHostController)
+        {
+            return &[];
+        }
+        checks
+    }
+
     fwd! {
         fn subtypes(&self, card: u16, face: u8) -> Subtypes;
         fn subtype_types(&self, id: u16) -> u16;
@@ -307,7 +331,6 @@ impl Program for OracleBook {
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
         fn has_combat_checks(&self) -> bool;
-        fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck];
         fn has_player_rules(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
