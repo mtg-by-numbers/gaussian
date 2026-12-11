@@ -58,6 +58,21 @@ impl super::Filter {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::UNBLOCKED)
     }
 
+    /// Whether an atom tests a combat-defender fact (`UNBLOCKED`,
+    /// `ATTACKING_SEAT` or `ATTACKED_CONTROLLER_THIS_COMBAT`; CR 508.1b,
+    /// 508.7a, 509.1h): shares [`needs::DEFENDER`](super::needs::DEFENDER)
+    /// with the turn-history atoms.
+    pub fn reads_combat_defender(&self) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+            matches!(
+                a.kind,
+                super::atom::UNBLOCKED
+                    | super::atom::ATTACKING_SEAT
+                    | super::atom::ATTACKED_CONTROLLER_THIS_COMBAT
+            )
+        })
+    }
+
     /// Whether an atom tests a per-object this-turn history flag (CR 120.2a,
     /// 120.3, 403.4, 508.6): shares [`needs::DEFENDER`](super::needs::DEFENDER).
     pub fn reads_turn_history(&self) -> bool {

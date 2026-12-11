@@ -139,6 +139,7 @@ gx_tests(
         "proliferate_mutants": LEDGER_DATA,
         "revfix_b1_mutants": LEDGER_DATA,
         "sagas_mutants": LEDGER_DATA,
+        "target_defender_mutant": LEDGER_DATA,
     },
     deps = [
         "//crates/gx-blob:gx_blob",

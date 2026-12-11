@@ -366,7 +366,12 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     chars::fill_counters(&mut c, &spec.filter, regions.counter_spill, slot);
     chars::fill_printed(&mut c, &spec.filter, prog, slot); // CR 702.29b
     if spec.filter.reads_defender() {
-        if spec.filter.reads_unblocked() {
+        let fill_defender = if gx_state::mutant::on("target-defender-unblocked-only") {
+            spec.filter.reads_unblocked()
+        } else {
+            spec.filter.reads_combat_defender()
+        };
+        if fill_defender {
             c.defender = crate::control::combat::defender_code(&regions, si, by, &spec.filter);
         }
         c.turn_history = crate::facts::turn_history_of(&regions, si);
