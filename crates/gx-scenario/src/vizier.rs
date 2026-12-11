@@ -268,6 +268,7 @@ impl<'a> Driver<'a> {
             RunRefusal::Refused(m) => Refusal::unsupported(setup_refusal_kind(&m), m),
         })?;
         eng.enable_autopay();
+        eng.set_auto_flex(true);
         if let Some(Err(e)) = eng.mark_battlefield_echo() {
             return Err(match e {
                 RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
