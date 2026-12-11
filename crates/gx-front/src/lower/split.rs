@@ -77,6 +77,7 @@ fn sum_cost(a: Option<&ManaCost>, b: Option<&ManaCost>) -> Result<Option<ManaCos
         *o = o.checked_add(p).ok_or_else(bad)?;
     }
     out.generic = out.generic.checked_add(b.generic).ok_or_else(bad)?;
+    out.snow = out.snow.checked_add(b.snow).ok_or_else(bad)?;
     out.x = out.x.checked_add(b.x).ok_or_else(bad)?;
     for pip in b.flex.iter() {
         if !out.flex.push(pip) {

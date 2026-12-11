@@ -44,6 +44,7 @@ fn mini_schema() -> Value {
                                 ["Generic", {"Tuple": [{"Named": "u32"}]}],
                                 ["Color", {"Tuple": [{"Named": "ManaColor"}]}],
                                 ["Snow", "Unit"],
+                                ["Rainbow", "Unit"],
                                 ["X", "Unit"]
                             ]
                         }
@@ -173,8 +174,8 @@ fn prototype_unreadable_mana_refuses_by_named_kind() {
     );
 
     // Unsupported mana symbol refuses with `engine:prototype cost` in direct lowering.
-    let f_snow = face("prototype", "Known", &stub_prototype_json(r#"["Snow"]"#));
-    assert_eq!(lower::lower(&f_snow).unwrap_err(), "engine:prototype cost");
+    let f_rainbow = face("prototype", "Known", &stub_prototype_json(r#"["Rainbow"]"#));
+    assert_eq!(lower::lower(&f_rainbow).unwrap_err(), "engine:prototype cost");
 }
 
 #[test]

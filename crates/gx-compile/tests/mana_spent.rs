@@ -88,8 +88,7 @@ fn intervening_if_and_enter_mana_spent_compile() {
         cost: Some(ManaCost {
             pips: [0, 0, 0, 1, 0, 0],
             generic: 2,
-            x: 0,
-            flex: Default::default(),
+            ..ManaCost::default()
         }),
         pt: Some((2, 2)),
         abilities: vec![Ability::Enter(Box::new(Entry {

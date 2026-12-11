@@ -26,7 +26,7 @@ use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Body;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{self, GENERIC, Pips, Timing};
+use gx_prog::spell::{self, GENERIC, Pips, SNOW, Timing};
 
 use crate::filter::{self, Refusal, Subtypes};
 use crate::routine;
@@ -384,6 +384,9 @@ pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
     let mut p: Pips = [0; 8];
     for (d, s) in p.iter_mut().zip(m.pips) {
         *d = s;
+    }
+    if let Some(s) = p.get_mut(SNOW) {
+        *s = m.snow;
     }
     if let Some(g) = p.get_mut(GENERIC) {
         *g = m.generic;

@@ -579,7 +579,7 @@ fn kicker_cost(
         return Err(refused());
     }
     let m = c()?;
-    if !m.flex.is_empty() {
+    if !m.flex.is_empty() || m.snow > 0 {
         return Err(refused());
     }
     Ok(pips(&m.pips, m.generic))

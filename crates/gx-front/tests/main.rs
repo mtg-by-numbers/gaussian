@@ -186,6 +186,7 @@ files! {
     scavenge = "scavenge.rs",
     search_any_number = "search_any_number.rs",
     shared_name = "shared_name.rs",
+    snow_mana = "snow_mana.rs",
     source_cache = "source_cache.rs",
     spectacle = "spectacle.rs",
     spell_colour_change = "spell_colour_change.rs",

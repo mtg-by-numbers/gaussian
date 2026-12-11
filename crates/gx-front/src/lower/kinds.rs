@@ -110,6 +110,7 @@ pub const LOWERED: &[&str] = &[
     "SelectionConstraint::TotalProperty",
     "ManaSymbol::Generic",
     "ManaSymbol::Color",
+    "ManaSymbol::Snow",
     "ManaSymbol::X",
     "ManaSymbol::Hybrid",
     "ManaSymbol::MonocoloredHybrid",
