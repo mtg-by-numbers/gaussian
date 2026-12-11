@@ -2,7 +2,7 @@
 //! seat names (`[seat.eval] net = PATH`), loaded once, and the read of its
 //! heads at a leaf through the searching seat's view.
 //!
-//! Design: [blog 24](../../../../docs/blog/24-one-interface-for-nets.md)
+//! Design: [the net contract](../../../../docs/search-bot.md#nets-the-model-contract)
 //! ("The rules a model keeps inside a search"); module map row in
 //! [00-overview](../../../../docs/hld/00-overview.md#module-map); the keys in
 //! [runs/README.md](../../../../runs/README.md#search-settings).

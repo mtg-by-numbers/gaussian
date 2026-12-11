@@ -3,7 +3,7 @@
 //! any [`Level`]. Floats live in the trainer only; inference stays exact
 //! integer (the crate doc).
 //!
-//! Design: [blog 24](../../../docs/blog/24-one-interface-for-nets.md) and the
+//! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract) and the
 //! nets plan's trainer section ("the same weights on any box"); crate graph
 //! and module map in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!

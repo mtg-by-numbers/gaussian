@@ -1,8 +1,7 @@
 //! `gx-search::eval::mix`: the mixer, signals to a score per seat, and the
 //! normaliser, scores to a value per seat.
 //!
-//! Design: [blog 25](../../../../docs/blog/25-belief-signals-mixing.md)
-//! sections 1 and 8; module map row in
+//! Design: [the leaf evaluator](../../../../docs/search-bot.md#the-leaf-evaluator); module map row in
 //! [00-overview](../../../../docs/hld/00-overview.md#module-map).
 //!
 //! Integer throughout. A mixer reads the signals and nothing else; a

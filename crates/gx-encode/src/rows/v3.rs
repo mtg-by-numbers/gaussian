@@ -2,7 +2,7 @@
 //! observations and live [`SeatView`](crate::view::SeatView)s, enriched with
 //! [`CardFacts`](crate::facts::CardFacts).
 //!
-//! Design: `docs/reports/commander-bot-iterations/arch-and-rows3-design.md` (§2).
+//! Design: `docs/search-bot.md` ("rows/3 and attn/1").
 //!
 //! `rows/3` keeps `rows/2`'s wire/log schema (`ROWS_2`, hash unchanged) intact
 //! so existing `.gxtrain` corpora and `v5.gxn` remain 100% compatible, while

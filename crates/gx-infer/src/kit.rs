@@ -1,8 +1,7 @@
 //! `gx-infer::kit`: the conformance kit every model passes.
 //!
 //! Design: [22-encoders.md](../../../docs/hld/22-encoders.md) ("Model
-//! kit"), [blog 24](../../../docs/blog/24-one-interface-for-nets.md) ("The
-//! contract"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! kit"), [the net contract](../../../docs/search-bot.md#nets-the-model-contract); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
 //! Test support, public so a downstream crate runs it over its own models
 //! and nets: hand [`check`] a [`Model`], the schema of the encoder it reads
