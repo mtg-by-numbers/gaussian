@@ -268,6 +268,10 @@ pub struct Facts<'a> {
     /// The combatant rows (10): a static filter that tests whom an attacker
     /// attacks (CR 508.1b) reads the seat here.
     pub combatants: &'a [Combatant],
+    /// The pile pool: melded and merged permanents (11, CR 713, 731).
+    pub piles: &'a [gx_state::store::d11_copy_faces::Pile],
+    /// The pile pool free mask (set = free).
+    pub piles_free: &'a [u32],
 }
 
 impl Facts<'_> {
