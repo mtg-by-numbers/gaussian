@@ -29,6 +29,7 @@ files! {
     another_card_dies = "another_card_dies.rs",
     any_player_activation = "any_player_activation.rs",
     attached_to = "attached_to.rs",
+    attached_to_filter = "attached_to_filter.rs",
     attack_history = "attack_history.rs",
     attacked_by_damage = "attacked_by_damage.rs",
     attacks_defender = "attacks_defender.rs",

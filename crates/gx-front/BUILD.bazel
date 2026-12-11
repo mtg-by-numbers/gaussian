@@ -83,6 +83,7 @@ gx_tests(
         "adventure",
         "after_move",
         "anchor_words",
+        "attached_to_filter",
         "backup",
         "attack_history",
         "cant_be_countered",
@@ -155,6 +156,7 @@ gx_tests(
     census_data = [
         "backup",
         "adventure",
+        "attached_to_filter",
         "case_layout",
         "census_out",
         "choose_objects_shapes",

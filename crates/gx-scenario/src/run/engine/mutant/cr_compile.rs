@@ -91,6 +91,12 @@ impl super::Mutation {
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
             }
+            // The rule-wide attached-to filter mutant (`statics`, CR 301.5a,
+            // 303.4b) breaks a real card's `Filter::AttachedTo` compile the
+            // same way it breaks the card-table attached-to filter.
+            Self::Statics(super::statics::M::AttachedFilterIgnored) => {
+                Some("attached-to-filter-inverted")
+            }
             // A real mana ability that uses the stack (CR 605.3b): the 605.1a
             // bit compiled clear, as for an ability that reads the library.
             Self::Cr60(super::cr_60::M::ManaAbilityOnStack) => Some("mana-ability-on-stack"),
