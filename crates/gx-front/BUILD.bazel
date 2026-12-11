@@ -82,6 +82,7 @@ gx_tests(
         "activate_reduce",
         "adventure",
         "after_move",
+        "alternative_cost_parts",
         "anchor_words",
         "attached_to_filter",
         "backup",
@@ -159,6 +160,7 @@ gx_tests(
     census_data = [
         "backup",
         "adventure",
+        "alternative_cost_parts",
         "attached_to_filter",
         "battlefield_arrival_counters",
         "case_layout",

@@ -11,8 +11,10 @@
 //! - an `AdditionalCost` that is mana only, once and not optional, or that has
 //!   one non-random discard or one sacrifice (and at most one mana part), to
 //!   `Casting::AdditionalCost` (CR 601.2b, 601.2h, 118.8);
-//! - an `AlternativeCost` whose every part is mana or one tap of `n` untapped
-//!   permanents its caster controls (CR 601.2b, 118.9);
+//! - an `AlternativeCost` whose parts are empty (`{0}`), mana, or mana plus
+//!   at most one non-mana leg: tap of `n` untapped permanents its caster
+//!   controls, zone sacrifice, non-random discard, fixed life payment, or zone
+//!   move (CR 118.3, 118.9, 601.2b, 601.2h);
 //! - a `Flash` permission whose additional cost is mana only ("as though it
 //!   had flash if you pay {2} more"), to `Casting::FlashFor` (CR 601.3c,
 //!   702.8a); any other cost is `shape:flash cost`.
@@ -20,7 +22,8 @@
 //! Refused by shape, each counted under its own name:
 //! `shape:additional cost parts` (any other part, a second non-mana part, a
 //! random discard), `shape:alternative cost
-//! parts` (a part of an alternative cost that is not mana or one tap of a set),
+//! parts` (a part of an alternative cost outside mana plus at most one
+//! supported non-mana leg, or a second non-mana leg),
 //! `shape:alternative cost taps` (a tap selection that is not one `Exactly n`),
 //! `shape:conditional cast cost` (`CastingRule::If`, `Ability::CostBranch`),
 //! `shape:cast permission` (another origin, another zone, another player, a
@@ -58,12 +61,15 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/6";
+pub const VERSION: &str = "casting/7";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
     match v.obj()? {
-        [(k, x)] => Some((k.as_str(), x)),
+        [(k, x)] => {
+            crate::fields::read(x);
+            Some((k.as_str(), x))
+        }
         _ => None,
     }
 }
@@ -369,27 +375,62 @@ fn tap_part(a: &Value) -> Result<CostPart, Refusal> {
     Ok(CostPart::TapUntapped { count: n, set })
 }
 
-/// An alternative cost (CR 601.2b, 118.9): every part is mana or one tap of a
-/// set of untapped permanents its caster controls.
+/// Whether a lowered non-mana cost part is supported on a `flag::ALTERNATIVE`
+/// casting record (`gx-compile::casting::alternative`; CR 118.3, 118.9, 601.2h).
+fn supported_alt_part(part: &CostPart) -> bool {
+    match part {
+        CostPart::Sacrifice {
+            set: ObjSet::Zone { .. },
+            count,
+        }
+        | CostPart::Move {
+            set: ObjSet::Zone { .. },
+            count,
+            ..
+        } => *count > 0,
+        CostPart::Discard {
+            count,
+            random: false,
+            ..
+        } => *count > 0,
+        CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => u16::try_from(*n).is_ok(),
+        _ => false,
+    }
+}
+
+/// An alternative cost (CR 118.3, 118.9, 601.2b, 601.2h): empty (`{0}`),
+/// mana, or mana with at most one non-mana leg (tap of untapped permanents,
+/// zone sacrifice, non-random discard, fixed life payment, or zone move).
 pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
     let parts = cost
         .get("parts")
         .and_then(Value::arr)
         .ok_or_else(|| shape("alternative cost parts"))?;
-    if parts.is_empty() {
-        return Err(shape("alternative cost parts"));
-    }
     let mut out = Vec::with_capacity(parts.len());
-    let mut taps = 0u8;
+    let mut non_mana = 0u8;
     for p in parts {
         match only(p) {
             Some(("Mana", syms)) => out.push(CostPart::Mana(mana_part(syms)?)),
             Some(("ChangeTapState", a)) => {
-                taps = taps.saturating_add(1);
-                if taps > 1 {
+                non_mana = non_mana.saturating_add(1);
+                if non_mana > 1 {
                     return Err(shape("alternative cost parts"));
                 }
                 out.push(tap_part(a)?);
+            }
+            Some(("Sacrifice" | "Discard" | "Life" | "Move", _)) => {
+                non_mana = non_mana.saturating_add(1);
+                if non_mana > 1 {
+                    return Err(shape("alternative cost parts"));
+                }
+                let part = super::ability::cost_part(p)?;
+                if !supported_alt_part(&part) {
+                    return Err(shape("alternative cost parts"));
+                }
+                // CR 118.9, 601.2h: wrong compile drops non-mana alternative-cost legs.
+                if !crate::toggle::on("alternative-cost-non-mana-dropped") {
+                    out.push(part);
+                }
             }
             _ => return Err(shape("alternative cost parts")),
         }

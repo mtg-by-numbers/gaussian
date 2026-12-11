@@ -25,8 +25,8 @@ pub(crate) mod tapcost;
 mod unions;
 mod ward;
 
-pub(in crate::lower) use costs::count_one;
 pub use costs::{cost, mana, mana_cost};
+pub(in crate::lower) use costs::{cost_part, count_one};
 pub use event::trigger_event;
 pub use parts::effects_of;
 

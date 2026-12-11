@@ -85,6 +85,10 @@ group! {
     /// combat" drops the event-time wrapper and re-checks current attacking
     /// power at resolution (wrong, CR 603.4, 508.4).
     PackTacticsRecheckedOnResolution,
+    /// Non-mana alternative-cost parts (sacrifice, discard, life, move) are
+    /// dropped during lowering so the spell casts without paying the non-mana
+    /// leg (wrong, CR 118.9, 601.2h).
+    AlternativeCostNonManaDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -221,6 +225,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["pack-tactics-holds-after-an-attacker-leaves"],
     ),
+    (
+        M::AlternativeCostNonManaDropped,
+        &["118.3", "601.2h"],
+        &[
+            "a-real-spell-pays-sacrifice-discard-and-exile-alternative-costs",
+            "a-real-alternative-cost-bounces-a-land-tapped-for-mana-at-payment",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -257,6 +269,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::PackTacticsRecheckedOnResolution,
         "gx-front::lower::lanes::m1p_history",
     ),
+    (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -286,5 +299,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::TargetsEffectOnSource => "targets-effect-on-source",
         M::PackTacticsCountsEveryCreature => "pack-tactics-counts-every-creature",
         M::PackTacticsRecheckedOnResolution => "pack-tactics-rechecked-on-resolution",
+        M::AlternativeCostNonManaDropped => "alternative-cost-non-mana-dropped",
     }
 }

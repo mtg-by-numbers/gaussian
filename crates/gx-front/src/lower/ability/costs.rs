@@ -107,13 +107,14 @@ fn source_only(sel: &Value) -> bool {
         && kind(args(field(s, "objects"))) == Some("Source"))
 }
 
-fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
+pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if p.str() == Some("TapSymbol") {
         return Ok(CostPart::Tap);
     }
     let Some([(k, a)]) = p.obj() else {
         return Err(format!("CostPart::{}", p.str().unwrap_or("?")));
     };
+    crate::fields::read(a);
     // A cost that taps other permanents (CR 602.2b, 702.122a) is the tap
     // cost module's, before "untap this" and the by-kind refusal.
     if let Some(r) = tapcost::part(k, a) {
