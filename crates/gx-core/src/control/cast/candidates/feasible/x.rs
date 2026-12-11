@@ -178,13 +178,13 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             if !sink.push_range(code(class::CHOOSE, base), 64) {
                 return Ok(());
             }
-        } else {
-            while m != 0 {
-                let b = m.trailing_zeros();
-                m &= m - 1;
-                if !sink.push(code(class::CHOOSE, base + b)) {
-                    return Ok(());
-                }
+            continue;
+        }
+        while m != 0 {
+            let b = m.trailing_zeros();
+            m &= m - 1;
+            if !sink.push(code(class::CHOOSE, base + b)) {
+                return Ok(());
             }
         }
     }

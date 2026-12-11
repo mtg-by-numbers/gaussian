@@ -14,7 +14,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use crate::control::{Ctx, GameStore, StepError};
-use crate::cost::{PipCost, WidePips};
+use crate::cost::PipCost;
 
 pub mod coupled;
 pub mod multi;
@@ -373,23 +373,10 @@ impl<const N: usize> Match<N> {
     /// Matches every pip of `pips` in group order; false at the first
     /// that finds no unit (the matching is maximum, so none can).
     #[inline]
-    fn fill(&mut self, pips: &WidePips) -> bool {
+    fn fill(&mut self, pips: &Pips) -> bool {
         for g in 0..GROUPS {
-            let mut need = pips.count(pip_of(g));
-            while need > 0 {
-                if let Some(c) = self.direct(g) {
-                    let k = need.min(self.free(c));
-                    if let (Some(l), Some(t)) = (
-                        self.left.get_mut(c),
-                        self.take.get_mut(g).and_then(|t| t.get_mut(c)),
-                    ) {
-                        *l -= k;
-                        *t += k;
-                    }
-                    need -= k;
-                } else if self.augment_path(g) {
-                    need -= 1;
-                } else {
+            for _ in 0..pips.get(pip_of(g)).copied().unwrap_or(0) {
+                if !self.augment(g) {
                     return false;
                 }
             }
@@ -508,11 +495,16 @@ pub fn owed(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Pips {
 /// units of their type, `{S}` pips snow units, generic pips generic-able
 /// units, matched by augmenting paths, so no cell order makes a payable
 /// cost look unpayable.
-pub fn plan(cells: &[u32; mana::CELLS], p: &impl PipCost, a: u128) -> Option<[u16; mana::CELLS]> {
-    let pips = p.wide();
+#[inline(always)]
+pub fn plan(c: &[u32; mana::CELLS], p: &impl PipCost, a: u128) -> Option<[u16; mana::CELLS]> {
+    p.as_pips()
+        .map_or_else(|| flex::plan_wide(c, p, a), |q| plan_pips(c, &q, a))
+}
+
+fn plan_pips(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u16; mana::CELLS]> {
     // Nothing to pay (most mana abilities' costs, which every listing
     // checks): no matching to build.
-    if pips.is_zero() {
+    if *pips == [0; 8] {
         return Some([0; mana::CELLS]);
     }
     // An empty pool pays no non-zero cost: every pip is a count of units to
@@ -525,17 +517,17 @@ pub fn plan(cells: &[u32; mana::CELLS], p: &impl PipCost, a: u128) -> Option<[u1
     // Specialise the common unrestricted case (`admit == 0`) so LLVM folds
     // the constant mask and packs the 12 cell-key loads/stores instead of
     // spilling them one by one (#791).
-    if a == 0 {
-        plan_with(cells, &pips, 0)
+    if admit == 0 {
+        plan_with(cells, pips, 0)
     } else {
-        plan_with(cells, &pips, a)
+        plan_with(cells, pips, admit)
     }
 }
 
 #[inline(always)]
-fn plan_with(cells: &[u32; mana::CELLS], p: &WidePips, admit: u128) -> Option<[u16; mana::CELLS]> {
+fn plan_with(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u16; mana::CELLS]> {
     let mut m = Match::of(cells, admit);
-    m.fill(p).then(|| m.spent())
+    m.fill(pips).then(|| m.spent())
 }
 
 /// [`plan`] over a supply with flexible buckets (CR 601.2g, 601.2h, 106.1):
@@ -551,15 +543,14 @@ fn plan_with(cells: &[u32; mana::CELLS], p: &WidePips, admit: u128) -> Option<[u
 /// fixed mana does not. Cost: one supply node per distinct bucket; with none
 /// it is [`plan`]. Ignores `s.multi` (autopay pays by real activations and
 /// never builds a `Multi`; callers must pass `s.multi.len == 0`).
-pub fn plan_flex(
+pub fn plan_flex<P: PipCost>(
     s: &Supply,
-    pips: &impl PipCost,
-    admit: u128,
+    p: &P,
+    a: u128,
 ) -> Option<([u16; mana::CELLS], [u8; FLEX])> {
-    let pips = pips.wide();
     debug_assert!(s.multi.len == 0);
-    let mut m = Match::of_supply(s, admit);
-    if !m.fill(&pips) {
+    let mut m = Match::of_supply(s, a);
+    if !m.fill_cost(p) {
         return None;
     }
     let mut ty = [mana::NO_TYPE; FLEX];
@@ -586,13 +577,20 @@ pub fn plan_flex(
 /// Fast exact payability over fixed cells when there are no `{S}` pips: each
 /// unit pays at most one typed pip and (if `GENERIC`) generic pips, so spending
 /// non-generic units on typed pips first is necessary and sufficient.
-pub(crate) fn pays_cells(cells: &[u32; mana::CELLS], pips: &impl PipCost, admit: u128) -> bool {
-    let pips = pips.wide();
-    if pips.is_zero() {
+#[inline(always)]
+pub(crate) fn pays_cells(c: &[u32; mana::CELLS], p: &impl PipCost, a: u128) -> bool {
+    p.as_pips().map_or_else(
+        || flex::plan_wide(c, p, a).is_some(),
+        |q| pays_cells_pips(c, &q, a),
+    )
+}
+
+fn pays_cells_pips(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool {
+    if *pips == [0; 8] {
         return true;
     }
-    if pips.typed[SNOW] != 0 {
-        return plan(cells, &pips, admit).is_some();
+    if pips.get(SNOW).copied().unwrap_or(0) != 0 {
+        return plan(cells, pips, admit).is_some();
     }
     let mut by_type = [0u32; mana::TYPES];
     let mut non_gen = [0u32; mana::TYPES];
@@ -618,8 +616,8 @@ pub(crate) fn pays_cells(cells: &[u32; mana::CELLS], pips: &impl PipCost, admit:
             gen_total += n;
         }
     }
-    let mut need_gen = u32::from(pips.generic);
-    for ((&p, &bt), &ng) in pips.typed.iter().zip(&by_type).zip(&non_gen) {
+    let mut need_gen = u32::from(pips.get(GENERIC).copied().unwrap_or(0));
+    for ((&p, &bt), &ng) in pips.iter().zip(&by_type).zip(&non_gen) {
         let p = u32::from(p);
         if bt < p && !gx_state::mutant::on("typed-pip-paid-by-any-mana") {
             return false;
@@ -634,21 +632,20 @@ pub(crate) fn pays_cells(cells: &[u32; mana::CELLS], pips: &impl PipCost, admit:
 /// coupled sources activated ([`coupled`], CR 605.3a).
 #[inline]
 pub fn pays(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
-    let pips = pips.wide();
-    pays_base(s, &pips, admit) || (s.coupled.len != 0 && coupled::pays(s, &pips, admit))
+    pays_base(s, pips, admit) || (s.coupled.len != 0 && coupled::pays(s, &pips.wide(), admit))
 }
 
 /// [`pays`] leaving the coupled sources out.
 #[inline]
-fn pays_base(s: &Supply, pips: &WidePips, admit: u128) -> bool {
+fn pays_base(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
     if s.multi.len != 0 {
         multi::pays_multi(s, pips, admit)
     } else if s.flex.len == 0 {
         pays_cells(&s.cells, pips, admit)
-    } else if pips.is_zero() {
+    } else if pips.as_pips() == Some([0; 8]) {
         true
     } else {
-        Match::of_supply(s, admit).fill(pips)
+        Match::of_supply(s, admit).fill_cost(pips)
     }
 }
 

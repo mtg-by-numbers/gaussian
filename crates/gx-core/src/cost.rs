@@ -23,16 +23,26 @@ pub struct WidePips {
 
 /// A cost's pip counts: byte-lane [`Pips`] or 16-bit-generic [`WidePips`].
 pub trait PipCost {
+    /// Narrows to [`Pips`] when `generic <= u8::MAX`.
+    fn as_pips(&self) -> Option<Pips>;
     /// Widens `self` to [`WidePips`].
     fn wide(&self) -> WidePips;
 }
 impl PipCost for Pips {
+    #[inline(always)]
+    fn as_pips(&self) -> Option<Pips> {
+        Some(*self)
+    }
     #[inline(always)]
     fn wide(&self) -> WidePips {
         WidePips::with_generic(*self, u16::from(self[GENERIC]))
     }
 }
 impl PipCost for WidePips {
+    #[inline(always)]
+    fn as_pips(&self) -> Option<Pips> {
+        (self.generic <= 255).then(|| self.saturating_pips())
+    }
     #[inline(always)]
     fn wide(&self) -> WidePips {
         *self
@@ -49,69 +59,62 @@ impl WidePips {
             generic,
         }
     }
-    /// Decodes `PLAN..PLAN + 8` (`lo`) and `PLAN + 8` (`hi`).
+    /// Decodes a 9-byte `PLAN..PLAN + 9` slice.
     #[inline]
-    pub const fn from_frame_bytes(lo: [u8; 8], hi: u8) -> Self {
-        Self::with_generic(lo, u16::from_le_bytes([lo[7], hi]))
+    pub fn from_slice(s: Option<&[u8]>) -> Option<Self> {
+        let &[w, u, b, r, g, c, s, lo, hi] = s? else {
+            return None;
+        };
+        Some(Self::with_generic(
+            [w, u, b, r, g, c, s, 0],
+            u16::from_le_bytes([lo, hi]),
+        ))
     }
     /// Encodes into `PLAN..PLAN + 8` (`u64`) and `PLAN + 8` (`u8`).
     #[inline]
     pub const fn to_frame_bytes(self) -> (u64, u8) {
-        let mut b = self.saturating_pips();
-        b[GENERIC] = self.generic as u8;
-        (u64::from_le_bytes(b), (self.generic >> 8) as u8)
-    }
-    /// Whether every pip count is zero.
-    #[inline]
-    pub const fn is_zero(&self) -> bool {
         let [w, u, b, r, g, c, s] = self.typed;
-        (w | u | b | r | g | c | s) == 0 && self.generic == 0
+        let lo = [w, u, b, r, g, c, s, self.generic as u8];
+        (u64::from_le_bytes(lo), (self.generic >> 8) as u8)
     }
     /// Count of pip index `pip` (`0..7` typed/snow, `7` generic).
     #[inline]
     pub fn count(&self, pip: usize) -> u16 {
-        match self.typed.get(pip) {
-            Some(&n) => u16::from(n),
-            None if pip == GENERIC => self.generic,
-            None => 0,
-        }
+        let fb = if pip == GENERIC { self.generic } else { 0 };
+        self.typed.get(pip).map_or(fb, |&n| u16::from(n))
     }
     /// Narrows to [`Pips`], saturating `generic` at `u8::MAX`.
     #[inline]
-    pub const fn saturating_pips(&self) -> Pips {
+    pub fn saturating_pips(&self) -> Pips {
         let [w, u, b, r, g, c, s] = self.typed;
-        let x = self.generic;
-        [w, u, b, r, g, c, s, if x > 255 { 255 } else { x as u8 }]
+        [w, u, b, r, g, c, s, self.generic.min(255) as u8]
     }
 }
 
 /// [`total`] over a 16-bit generic lane (CR 107.3a, 601.2f, 118.7); `None` if
 /// the net generic total after reductions exceeds `u16::MAX`.
-pub fn total_wide(
-    base: &WidePips,
-    additional: &[Pips],
-    inc: &Pips,
-    red: &Pips,
-) -> Option<WidePips> {
-    let (mut typed, mut generic) = (base.typed, u32::from(base.generic));
-    for a in additional.iter().chain(core::iter::once(inc)) {
-        for (x, &y) in typed.iter_mut().zip(a) {
-            *x = x.saturating_add(y);
-        }
-        generic = generic.saturating_add(u32::from(a[GENERIC]));
+pub fn total_wide(base: &WidePips, addl: &[Pips], inc: &Pips, red: &Pips) -> Option<WidePips> {
+    let [w, u, b, r, g, c, s] = base.typed;
+    let mut t = [w, u, b, r, g, c, s, 0];
+    let mut generic = u32::from(base.generic);
+    for a in addl {
+        add(&mut t, a);
+        generic += u32::from(a[GENERIC]);
     }
+    add(&mut t, inc);
+    generic += u32::from(inc[GENERIC]);
     if *red != [0; 8] {
         let mut extra = u32::from(red[SNOW]);
-        for (p, &r) in typed.iter_mut().take(SNOW).zip(red) {
+        for (p, &r) in t.iter_mut().take(SNOW).zip(red) {
             let n = (*p).min(r);
             *p -= n;
-            extra = extra.saturating_add(u32::from(r - n));
+            extra += u32::from(r - n);
         }
-        generic = generic.saturating_sub(u32::from(red[GENERIC]).saturating_add(extra));
+        generic = generic.saturating_sub(u32::from(red[GENERIC]) + extra);
     }
     u16::try_from(generic)
         .ok()
-        .map(|generic| WidePips { typed, generic })
+        .map(|g| WidePips::with_generic(t, g))
 }
 
 fn add(a: &mut Pips, b: &Pips) {
@@ -199,7 +202,11 @@ mod tests {
     fn wide_pips_round_trip_and_total_wide() {
         let w = WidePips::with_generic(pips(&[(1, 2)]), 1198);
         let (lo, hi) = w.to_frame_bytes();
-        assert_eq!(WidePips::from_frame_bytes(lo.to_le_bytes(), hi), w);
+        let lo = lo.to_le_bytes();
+        assert_eq!(
+            WidePips::with_generic(lo, u16::from_le_bytes([lo[7], hi])),
+            w
+        );
         let t = total_wide(&w, &[], &[0; 8], &pips(&[(1, 3), (SNOW, 1), (GENERIC, 4)])).unwrap();
         assert_eq!((t.typed[1], t.generic), (0, 1192));
         let max = WidePips::with_generic([0; 8], u16::MAX);

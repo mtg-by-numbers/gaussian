@@ -50,8 +50,7 @@ pub fn asked<G: EmitStore>(
         ob.copy_from_slice(bytes(OBJ, 4)?);
         let mut plan = [0u8; 8];
         plan.copy_from_slice(bytes(PLAN, 8)?);
-        let gen_hi = *bytes(PLAN + 8, 1)?.first()?;
-        if gen_hi != 0 {
+        if *bytes(PLAN + 8, 1)?.first()? != 0 {
             plan[gx_prog::spell::GENERIC] = u8::MAX;
         }
         let seat = *bytes(SEAT, 1)?.first()?;
@@ -99,13 +98,8 @@ pub fn asked_plan<G: EmitStore>(g: &mut G, at: u16) -> Option<crate::cost::WideP
     let r = g.regions();
     let f = super::super::frame_at(r.frames, r.control.used, at)?;
     matches!(f.kind, FrameKind::Cast | FrameKind::Activate).then_some(())?;
-    let s = r
-        .frames
-        .get(usize::from(at) + PLAN..usize::from(at) + PLAN + 9)?;
-    Some(crate::cost::WidePips::from_frame_bytes(
-        s.get(..8)?.try_into().ok()?,
-        *s.get(8)?,
-    ))
+    let i = usize::from(at) + PLAN;
+    crate::cost::WidePips::from_slice(r.frames.get(i..i + 9))
 }
 
 /// The restricted-mana `admit` mask for the `Cast` or `Activate` frame at

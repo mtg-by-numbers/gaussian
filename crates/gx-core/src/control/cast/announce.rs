@@ -269,14 +269,12 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                     }
                     Some(Announce::X) => {
                         let hi = x_max(cx, f, seat, &spell, o)?;
-                        let Ok(xv) = u16::try_from(v) else {
-                            return Err(StepError::OutOfRange);
-                        };
                         // CR 601.2b, 601.2c: not an X that leaves a target spec empty.
-                        if xv > hi || !x::allows(cx, &spell, (o.slot, seat, 0), xv)? {
+                        if v > u32::from(hi) || !x::allows(cx, &spell, (o.slot, seat, 0), v as u16)?
+                        {
                             return Err(StepError::OutOfRange);
                         }
-                        cx.set(at + X_AT, 2, u64::from(xv))?;
+                        cx.set(at + X_AT, 2, u64::from(v))?;
                         cx.set(at + PART, 1, 3)?;
                         (stack_word::X, 0, 1, v)
                     }
@@ -428,10 +426,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
     let per = u32::from(spell.x.max(1));
     let pays = |x: u16| {
-        let Some(g) = u32::from(x)
-            .checked_mul(per)
-            .and_then(|xg| u16::try_from(u32::from(generic) + xg).ok())
-        else {
+        let Ok(g) = u16::try_from(u32::from(generic) + u32::from(x) * per) else {
             return false;
         };
         let b = crate::cost::WidePips::with_generic(own, g);

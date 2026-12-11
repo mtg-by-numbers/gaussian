@@ -508,7 +508,7 @@ impl<G: Layout> Game<G> {
         self.control(|g, d, log, env| {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
-            Ok(find_code(&mut cx, posing, dec.kind, dec.count, want, None).is_some())
+            Ok(find_code(&mut cx, posing, dec, want, None).is_some())
         })
     }
 
@@ -564,7 +564,7 @@ impl<G: Layout> Game<G> {
                     }
                     _ => want,
                 };
-                Ok(find_code(&mut cx, posing, dec.kind, dec.count, want, alt))
+                Ok(find_code(&mut cx, posing, dec, want, alt))
             })?,
         };
         let index = index.ok_or_else(|| {
@@ -612,17 +612,16 @@ impl<G: Layout> Game<G> {
 fn find_code<G: Layout>(
     cx: &mut Ctx<'_, '_, Full, Counts, G, ScenarioTape>,
     posing: ctl::FrameRef,
-    kind: ctl::DecisionKind,
-    count: u16,
+    dec: ctl::Decision,
     want: u32,
     alt: Option<u32>,
 ) -> Option<u32> {
     let mut hit = None;
     for target in [Some(want), alt].into_iter().flatten() {
-        let (mut lo, mut hi) = (0u32, u32::from(count));
+        let (mut lo, mut hi) = (0u32, u32::from(dec.count));
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
-            match legal::nth(cx, posing, kind, mid)? {
+            match legal::nth(cx, posing, dec.kind, mid)? {
                 c if c < target => lo = mid + 1,
                 c if c > target => hi = mid,
                 _ => {

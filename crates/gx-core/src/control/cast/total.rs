@@ -26,19 +26,15 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ctx<'_, '_,
     /// Reads `PLAN..PLAN + 9` from frame offset `at` into a [`WidePips`].
     #[inline]
     pub(in crate::control) fn read_plan(&mut self, at: usize) -> WidePips {
-        let lo = self.read(at + PLAN, 8).to_le_bytes();
-        WidePips::from_frame_bytes(lo, self.read(at + PLAN + 8, 1) as u8)
+        WidePips::from_slice(self.g.regions().frames.get(at + PLAN..at + PLAN + 9))
+            .unwrap_or_default()
     }
     /// Writes `w` to `PLAN..PLAN + 9`, touching `PLAN + 8` only when needed.
     #[inline]
-    pub(in crate::control) fn write_plan(
-        &mut self,
-        at: usize,
-        w: WidePips,
-    ) -> Result<(), StepError> {
+    pub(super) fn write_plan(&mut self, at: usize, w: WidePips) -> Result<(), StepError> {
         let (lo, hi) = w.to_frame_bytes();
         self.set(at + PLAN, 8, lo)?;
-        if hi != 0 || self.read(at + PLAN + 8, 1) != 0 {
+        if hi != 0 || self.g.regions().frames.get(at + PLAN + 8) > Some(&0) {
             self.set(at + PLAN + 8, 1, u64::from(hi))?;
         }
         Ok(())

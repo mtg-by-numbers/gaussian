@@ -214,7 +214,7 @@ pub fn useful(cells: &[u32; unit::CELLS], pips: &impl PipCost, mask: u8, admit: 
             .map(|&c| u32::from(unit::count(c)))
             .sum();
         pips.typed
-            .get(usize::from(t))
+            .get(t as usize)
             .is_some_and(|&n| u32::from(n) > have)
     };
     let any = (0..unit::TYPES as u8).any(short);
@@ -282,7 +282,7 @@ fn short_colour(cells: &[u32; unit::CELLS], pips: &WidePips, admit: u128) -> Opt
             .map(|&c| u32::from(unit::count(c)))
             .sum();
         pips.typed
-            .get(usize::from(t))
+            .get(t as usize)
             .is_some_and(|&n| u32::from(n) > have)
     })
 }
@@ -623,8 +623,8 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     // The canonical plan first, flexible sources included (D-XPAR1); the
     // flexible step and the greedy loop are its fallback.
-    if pips.generic <= u8::MAX as u16
-        && let Some(a) = canonical_step(cx, seat, &pips.saturating_pips(), &cells, reserved, admit)?
+    if let Some(p) = pips.as_pips()
+        && let Some(a) = canonical_step(cx, seat, &p, &cells, reserved, admit)?
     {
         return Ok(a);
     }

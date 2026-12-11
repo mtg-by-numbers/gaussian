@@ -475,40 +475,31 @@ fn two_xs_at_two_count_four_in_the_stack_mana_value() {
     assert_eq!(ch.mana_value, 4);
 }
 
-/// CR 107.3a, 121.4, 601.2b, 601.2f, 601.2h: announcing X = 1198 on `{X}{U}{U}`
-/// with 1200 floating `{U}` lists every payable X beyond u8::MAX, locks and
-/// pays the full u16 generic cost, and resolves `DRAW` in bounded work on an
-/// exhausted library.
+/// CR 107.3a, 121.4, 601.2b, 601.2f, 601.2h: wide X = 1198 on `{X}{U}{U}`
+/// with 1200 `{U}` lists, locks, pays, and resolves `DRAW` in bounded work.
 #[test]
 fn wide_x_above_u8_announces_pays_and_resolves_draw() {
     let mut book = Book::new("DRAW r0, ctx.x\nRET", &ONE);
     (book.cost, book.x) = ([0, 2, 0, 0, 0, 0, 0, 0], 1);
     let mut w = World::new(book);
-    let mut o = w.step();
-    let d = loop {
-        let d = decision(o);
-        if d.kind == DecisionKind::Priority && d.count > 1 {
-            break d;
-        }
+    let mut d = decision(w.step());
+    while !(d.kind == DecisionKind::Priority && d.count > 1) {
         if d.kind == DecisionKind::Priority {
             w.with(|cx| {
                 let (b, k) = (cx.batch().unwrap(), mana::key(0, 1, mana::GENERIC));
-                for s in 0..4u8 {
-                    for n in [255, 255, 255, 255, 180] {
-                        let ev = Event::new(K::AddMana, b).with_seat(s).with_c(mana::word(k, n));
-                        cx.emit_with(&ev, &[]).unwrap();
-                    }
+                for n in [255, 255, 255, 255, 180] {
+                    let ev = Event::new(K::AddMana, b).with_seat((d.seat + 1) % 4);
+                    cx.emit_with(&ev.with_c(mana::word(k, n)), &[]).unwrap();
                 }
             });
         }
-        o = w.apply(&d, 0);
-    };
+        d = decision(w.apply(&d, 0));
+    }
     let (seat, tgt) = (d.seat, (d.seat + 1) % 4);
     let lib = u32::from(w.g.zones[zone::library(usize::from(tgt)) as usize].len);
     let armed = gx_alloc::check::arm();
     let xd = decision(w.apply(&d, 1));
-    assert_eq!(xd.count, 1199, "X from 0 to 1198 for {{X}}{{U}}{{U}} with 1200 {{U}}");
-    assert_eq!(arg_of(w.code(&xd, 1198)), 1198);
+    assert_eq!((xd.count, arg_of(w.code(&xd, 1198))), (1199, 1198));
     let td = decision(w.apply(&xd, 1198));
     let mut cur = decision(w.apply(&td, u16::from(tgt)));
     assert_eq!(w.g.slots[usize::from(top(&mut w).slot)].cast_x, 1198);
@@ -537,7 +528,6 @@ fn wide_x_above_u8_announces_pays_and_resolves_draw() {
         );
         cur = decision(r.unwrap());
     }
-    assert_eq!((w.stack_len(), log.0), (0, lib + 1));
+    assert_eq!((w.stack_len(), log.0, armed.disarm()), (0, lib + 1, 0));
     assert_ne!(w.g.header.seat_fields[4] & (1 << tgt), 0);
-    assert_eq!(armed.disarm(), 0);
 }
