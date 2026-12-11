@@ -33,6 +33,34 @@ pub fn pool<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> [u32; mana::CELLS] {
     out
 }
 
+/// Snow supertype bit in a `chars` entry's supertype byte (CR 205.4g;
+/// `docs/hld/layouts/02-signature.toml`).
+pub(crate) const SUP_SNOW: u8 = 1 << 3;
+
+/// `mana::SNOW` positioned in the attribute nibble (bits 12..16) of a unit
+/// key or mana word (CR 107.4h, 205.4g).
+pub(crate) const SNOW_BIT: u16 = (mana::SNOW as u16) << 12;
+
+/// Whether `e` carries the Snow supertype in layered `chars` (CR 205.4g).
+#[inline]
+pub(crate) fn entry_is_snow(e: &gx_state::store::d06_layers::ChEntry) -> bool {
+    !gx_state::mutant::on("snow-mana-untagged") && gx_view::sba_cand::supertypes(e) & SUP_SNOW != 0
+}
+
+/// Whether the object in `slot` carries the Snow supertype in `d`'s `chars`
+/// view (CR 205.4g). Callers pull `ViewId::Chars` first.
+#[inline]
+pub(crate) fn slot_is_snow<D: gx_view::derive::Buffer + ?Sized>(d: &D, slot: u16) -> bool {
+    gx_view::chars::get(&d.view(), usize::from(slot)).is_some_and(|e| entry_is_snow(&e))
+}
+
+/// ORs [`mana::SNOW`] into mana word `w`'s attribute nibble when `snow` is true
+/// (CR 107.4h, 205.4g).
+#[inline]
+pub(crate) const fn with_snow(w: u32, snow: bool) -> u32 {
+    if snow { w | SNOW_BIT as u32 } else { w }
+}
+
 /// Whether a mana unit with `key` is admitted by restriction mask `admit`
 /// (CR 106.6): class 0 (unrestricted) and rider classes (`>= 128`) always are;
 /// class `c` (`1..=127`) when bit `c` of `admit` is set.

@@ -364,11 +364,14 @@ pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 && try_ready(cx, seat, slot, &ab, true)?
             {
                 n += 1;
-                let ch = *chosen.get_or_insert_with(|| chosen_ty(cx, slot));
+                let src = (
+                    *chosen.get_or_insert_with(|| chosen_ty(cx, slot)),
+                    crate::mana::slot_is_snow(&*cx.d, slot),
+                );
                 if n == 2 {
-                    alt.note(cx, seat, &ab0, ch);
+                    alt.note(cx, seat, &ab0, src);
                 }
-                alt.note(cx, seat, &ab, ch);
+                alt.note(cx, seat, &ab, src);
             }
         }
         let (mut cap, lc) = pool_cap(cx, seat, &ab0, &mut budget.life);

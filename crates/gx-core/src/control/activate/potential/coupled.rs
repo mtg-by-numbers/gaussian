@@ -144,6 +144,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
+    let snow = crate::mana::slot_is_snow(&*cx.d, slot);
     let (chosen, mut free_tap, mut used_tap, mut used_sac, mut spent) =
         (chosen_ty(cx, slot), None, false, false, 0u32);
     while cmask != 0 {
@@ -152,7 +153,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab0) = ability_of(cx.g, &*cx.d, prog, slot, i0) else {
             continue;
         };
-        let Some(words) = group_yield(cx, slot, chosen, &ab0, &mut cmask) else {
+        let Some(words) = group_yield(cx, slot, (chosen, snow), &ab0, &mut cmask) else {
             continue;
         };
         let self_sac = costs::sacrifices_self(&ab0);
@@ -161,7 +162,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         let fw = if !ab0.tap {
             0
-        } else if let Some(w) = *free_tap.get_or_insert(free_word(cx, seat, slot, frees)?) {
+        } else if let Some(w) = *free_tap.get_or_insert(free_word(cx, seat, slot, frees, snow)?) {
             w
         } else {
             continue;
@@ -196,7 +197,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    chosen: u8,
+    src: (u8, bool),
     ab0: &Ability<'_>,
     cmask: &mut u64,
 ) -> Option<[u32; COUPLED_WORDS]> {
@@ -210,7 +211,7 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             (*cmask, peers) = (*cmask & !(1u64 << j), peers | (1u64 << j));
         }
     }
-    let first = const_words(ab0, chosen)?;
+    let first = const_words(ab0, src)?;
     if peers == 0 || gx_state::mutant::on("coupled-filter-first-colour-only") {
         return Some(first);
     }
@@ -220,7 +221,7 @@ fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let j = peers.trailing_zeros() as u8;
         peers &= peers - 1;
         if let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, j) {
-            if let Some([w, 0]) = const_words(&ab, chosen)
+            if let Some([w, 0]) = const_words(&ab, src)
                 && (unit::key_of(w) & 0xf0ff) == rest
                 && ((w >> 16) & 0xff) == 1
             {
@@ -249,6 +250,7 @@ fn free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     slot: u16,
     mut frees: u64,
+    snow: bool,
 ) -> Result<Option<u32>, StepError> {
     let prog = cx.env.derive.prog;
     let mut out = Some(0);
@@ -264,7 +266,7 @@ fn free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if out != Some(0) || !ab.costs.is_empty() {
             return Ok(None);
         }
-        out = match const_words(&ab, chosen_ty(cx, slot)) {
+        out = match const_words(&ab, (chosen_ty(cx, slot), snow)) {
             Some([w, 0]) => Some(w),
             _ => return Ok(None),
         };
@@ -274,10 +276,10 @@ fn free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Up to [`COUPLED_WORDS`] unbranched constant `ADD_MANA` words of `ab`
 /// (merging equal keys), or `None` for branched/non-constant/overflow yields.
-fn const_words(ab: &Ability<'_>, chosen: u8) -> Option<[u32; COUPLED_WORDS]> {
+fn const_words(ab: &Ability<'_>, src: (u8, bool)) -> Option<[u32; COUPLED_WORDS]> {
     let (mut out, mut len) = ([0u32; COUPLED_WORDS], 0usize);
     for &op in ab.effect.ops {
-        if let Some(w) = yield_chosen(op, ab.effect.consts, chosen) {
+        if let Some(w) = yield_chosen(op, ab.effect.consts, src) {
             let (k, n) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
             if n == 0 || usize::from(unit::ty(k)) >= unit::TYPES {
                 return None;

@@ -25,6 +25,7 @@ use branch::{
     has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, unmerge_branched,
     unmerge_units,
 };
+use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
@@ -35,7 +36,7 @@ use crate::mana::{self, Supply};
 
 /// The mana word an `ADD_MANA` op adds when its amount is a constant or an
 /// immediate (a register amount is not known before the ability runs).
-pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Option<u32> {
+pub(crate) fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
     use gx_prog::op::{Arg, Instr, Opcode};
     if !op.is(Opcode::AddMana) {
         return None;
@@ -48,17 +49,13 @@ pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u3
     }
 }
 
-/// `yield_of` with `chosen` applied (CR 607.2, 106.1): a word of the colour
-/// the source chose resolves to it, and a source that chose none
-/// ([`unit::NO_TYPE`]) adds no such word at all (CR 106.5).
+/// `yield_of` with `chosen` and Snow supertype applied (CR 607.2, 106.1,
+/// 107.4h, 205.4g): unresolved `CHOSEN` returns `None` (CR 106.5).
 #[inline]
-pub(super) fn yield_chosen(
-    op: gx_prog::op::d02_ir_program_filters::Op,
-    consts: &[u32],
-    chosen: u8,
-) -> Option<u32> {
+pub(super) fn yield_chosen(op: Op, consts: &[u32], (chosen, snow): (u8, bool)) -> Option<u32> {
     let w = yield_of(op, consts)?;
-    mana::resolved(w, (chosen < unit::TYPES as u8).then_some(chosen))
+    let w = mana::resolved(w, (chosen < unit::TYPES as u8).then_some(chosen))?;
+    Some(mana::with_snow(w, snow))
 }
 
 /// The colour index the permanent in `slot` chose as it entered, as the mana
@@ -80,8 +77,8 @@ enum ManaOp {
 }
 
 #[inline]
-fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32], chosen: u8) -> ManaOp {
-    if let Some(w) = yield_chosen(op, consts, chosen) {
+fn classify_op(op: Op, consts: &[u32], src: (u8, bool)) -> ManaOp {
+    if let Some(w) = yield_chosen(op, consts, src) {
         ManaOp::Add(w)
     } else if is_flow_op(&op) {
         ManaOp::Branch
@@ -105,11 +102,11 @@ pub(super) enum SingleAdd {
 /// Reads an ability as a single unbranched constant `ADD_MANA` word in one
 /// pass over its ops (used by [`alts::Alts::note`] for sources with `>= 2`
 /// ready cost-free mana abilities).
-pub(super) fn single_add(ab: &Ability<'_>, chosen: u8) -> SingleAdd {
+pub(super) fn single_add(ab: &Ability<'_>, src: (u8, bool)) -> SingleAdd {
     use gx_prog::op::Opcode;
     let mut out = None;
     for &op in ab.effect.ops {
-        match classify_op(op, ab.effect.consts, chosen) {
+        match classify_op(op, ab.effect.consts, src) {
             ManaOp::Add(w) => {
                 let k = unit::key_of(w);
                 let n = ((w >> 16) & 0xff) as u8;
@@ -151,22 +148,22 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
-    chosen: u8,
+    src: (u8, bool),
 ) {
     let (mut first, mut counted) = (None, false);
     for &op in ab.effect.ops {
-        match classify_op(op, ab.effect.consts, chosen) {
+        match classify_op(op, ab.effect.consts, src) {
             ManaOp::Add(w) => {
                 if let Some(prev) = first.replace(w) {
                     if has_branch(ab.effect.ops) {
-                        merge_branched(cx, cells, ab, seat, chosen);
+                        merge_branched(cx, cells, ab, seat, src);
                         return;
                     }
                     mana::merge(cells, prev);
                 }
             }
             ManaOp::Branch => {
-                merge_branched(cx, cells, ab, seat, chosen);
+                merge_branched(cx, cells, ab, seat, src);
                 return;
             }
             ManaOp::Other => counted |= op.is(gx_prog::op::Opcode::AddMana),
@@ -176,7 +173,7 @@ pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         mana::merge(cells, w);
     }
     if counted {
-        merge_counted(cx, cells, ab, seat);
+        merge_counted(cx, cells, ab, seat, src.1);
     }
 }
 
@@ -189,7 +186,7 @@ fn unmerge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
     seat: u8,
-    chosen: u8,
+    src: (u8, bool),
 ) -> bool {
     if cells.iter().any(|&c| unit::count(c) == 0xffff) || cells.iter().all(|&c| unit::count(c) > 0)
     {
@@ -197,17 +194,17 @@ fn unmerge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut next = *cells;
     for &op in ab.effect.ops {
-        match classify_op(op, ab.effect.consts, chosen) {
+        match classify_op(op, ab.effect.consts, src) {
             ManaOp::Add(w) => {
                 if !unmerge_units(&mut next, unit::key_of(w), ((w >> 16) & 0xff) as u16) {
                     return if has_branch(ab.effect.ops) {
-                        unmerge_branched(cx, cells, ab, seat, chosen)
+                        unmerge_branched(cx, cells, ab, seat, src)
                     } else {
                         false
                     };
                 }
             }
-            ManaOp::Branch => return unmerge_branched(cx, cells, ab, seat, chosen),
+            ManaOp::Branch => return unmerge_branched(cx, cells, ab, seat, src),
             ManaOp::Other => {}
         }
     }
@@ -328,8 +325,8 @@ impl SlotPot {
                     coupled::note(cx, slot, saw);
                     if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                         self.mark_contributed(slot);
-                        let chosen = chosen_ty(cx, slot);
-                        merge_all(cx, &mut self.full.cells, &ab, seat, chosen);
+                        let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+                        merge_all(cx, &mut self.full.cells, &ab, seat, src);
                     } else {
                         self.add_source(cx, seat, slot, lost, &mut budget)?;
                     }
@@ -421,8 +418,8 @@ impl SlotPot {
             return Ok(None);
         };
         let mut s = self.full;
-        let chosen = chosen_ty(cx, slot);
-        Ok(unmerge_all(cx, &mut s.cells, &ab, seat, chosen).then_some(s))
+        let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+        Ok(unmerge_all(cx, &mut s.cells, &ab, seat, src).then_some(s))
     }
 }
 
@@ -431,23 +428,25 @@ pub(crate) fn one_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
     seat: u8,
+    snow: bool,
 ) -> Option<u16> {
     let mut out = None;
+    let src = (unit::NO_TYPE, snow);
     for &op in ab.effect.ops {
-        match classify_op(op, ab.effect.consts, unit::NO_TYPE) {
+        match classify_op(op, ab.effect.consts, src) {
             ManaOp::Add(w) => {
                 let k = unit::key_of(w);
                 if out.is_some() || (w >> 16) & 0xff != 1 || usize::from(unit::ty(k)) >= unit::TYPES
                 {
                     return if has_branch(ab.effect.ops) {
-                        one_unit_branched(cx, ab, seat, unit::NO_TYPE)
+                        one_unit_branched(cx, ab, seat, src)
                     } else {
                         None
                     };
                 }
                 out = Some(k);
             }
-            ManaOp::Branch => return one_unit_branched(cx, ab, seat, unit::NO_TYPE),
+            ManaOp::Branch => return one_unit_branched(cx, ab, seat, src),
             ManaOp::Other => {}
         }
     }
@@ -689,8 +688,8 @@ pub(crate) fn try_potential_into_without_life<
                         }
                         coupled::note(cx, slot, saw);
                         if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
-                            let chosen = chosen_ty(cx, slot);
-                            merge_all(cx, &mut s.cells, &ab, seat, chosen);
+                            let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+                            merge_all(cx, &mut s.cells, &ab, seat, src);
                         } else {
                             // A sacrifice/restriction leg on this source: the flag may
                             // not count it, so read all alternatives, never just first.
@@ -710,7 +709,10 @@ pub(crate) fn try_potential_into_without_life<
                 }
                 coupled::note(cx, slot, saw);
                 if want == 0 || !has_legged_free(cx, slot, want) {
-                    mana::merge(&mut s.cells, w);
+                    mana::merge(
+                        &mut s.cells,
+                        mana::with_snow(w, mana::slot_is_snow(&*cx.d, slot)),
+                    );
                 } else {
                     source(cx, seat, slot, lost, &mut budget, s)?;
                 }

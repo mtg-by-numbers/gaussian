@@ -303,6 +303,7 @@ files! {
     siege_watch = "siege_watch.rs",
     skip_stacking = "skip_stacking.rs",
     smoke = "smoke.rs",
+    snow_mana = "snow_mana.rs",
     source_lki_prevent = "source_lki_prevent.rs",
     source_lki_rows = "source_lki_rows.rs",
     stack_ability_counters = "stack_ability_counters.rs",

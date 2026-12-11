@@ -340,20 +340,20 @@ impl Alts {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         ab: &Ability<'_>,
-        chosen: u8,
+        src: (u8, bool),
     ) {
-        match single_add(ab, chosen) {
+        match single_add(ab, src) {
             SingleAdd::Const(k, amt) => self.record_const(k, amt),
             SingleAdd::Branched => {
                 // CR 605.3a: a proved arm that is one typed constant is that
                 // constant, at its amount (two units for "add two instead").
-                if let Some((k, amt)) = branched_const(cx, ab, seat, chosen) {
+                if let Some((k, amt)) = branched_const(cx, ab, seat, src) {
                     self.record_const(k, amt);
                     return;
                 }
                 self.mode = MultiMode::Approx;
                 if self.units {
-                    match one_unit_branched(cx, ab, seat, chosen) {
+                    match one_unit_branched(cx, ab, seat, src) {
                         Some(k) => self.record_unit(k),
                         None => self.units = false,
                     }

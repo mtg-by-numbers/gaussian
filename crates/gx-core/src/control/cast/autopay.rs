@@ -220,13 +220,15 @@ pub fn useful(cells: &[u32; unit::CELLS], pips: &Pips, mask: u8, admit: u128) ->
 
 /// The source the rule chooses among the untaken slots of `mine`: the
 /// fewest types, then the lowest slot; with `want`, only a source with a
-/// mechanical ability adding that type. Returns (slot, ability index).
+/// mechanical ability adding that type; with `want_snow`, only a snow source.
+/// Returns (slot, ability index).
 fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     mine: &[u32; SLOT_WORDS],
     taken: &[u32; SLOT_WORDS],
     want: Option<u8>,
+    want_snow: bool,
     admit: u128,
 ) -> Result<Option<(u16, u8)>, StepError> {
     let prog = cx.env.derive.prog;
@@ -235,7 +237,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let gone = taken
             .get(usize::from(slot) / 32)
             .is_some_and(|w| w & (1 << (slot % 32)) != 0);
-        if gone {
+        if gone || (want_snow && !mana::slot_is_snow(&*cx.d, slot)) {
             continue;
         }
         let (mut all, mut first) = (0u8, None);
@@ -281,6 +283,23 @@ fn short_colour(cells: &[u32; unit::CELLS], pips: &Pips, admit: u128) -> Option<
     })
 }
 
+/// Whether `{S}` pips outnumber the admitted snow units in `cells`.
+fn short_snow(cells: &[u32; unit::CELLS], pips: &Pips, admit: u128) -> bool {
+    let need = u32::from(pips.get(gx_prog::spell::SNOW).copied().unwrap_or(0));
+    if need == 0 {
+        return false;
+    }
+    let have: u32 = cells
+        .iter()
+        .filter(|&&c| {
+            let k = unit::key_of(c);
+            mana::admits(admit, k) && unit::attr(k) & unit::SNOW != 0
+        })
+        .map(|&c| u32::from(unit::count(c)))
+        .sum();
+    need > have
+}
+
 /// Adds what ability `i` of the permanent in `slot` makes to `cells`.
 fn add_yield<G: EmitStore, D: gx_view::derive::Buffer + ?Sized>(
     (g, d): (&mut G, &D),
@@ -290,9 +309,10 @@ fn add_yield<G: EmitStore, D: gx_view::derive::Buffer + ?Sized>(
     cells: &mut [u32; unit::CELLS],
 ) {
     if let Some(ab) = act_::ability_of(g, d, prog, slot, i) {
+        let snow = mana::slot_is_snow(d, slot);
         for &op in ab.effect.ops {
             if let Some(w) = act_::yield_of(op, ab.effect.consts) {
-                mana::merge(cells, w);
+                mana::merge(cells, mana::with_snow(w, snow));
             }
         }
     }
@@ -360,6 +380,7 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     admit: u128,
 ) -> Result<Mech, StepError> {
     let prog = cx.env.derive.prog;
+    let snow = mana::slot_is_snow(&*cx.d, slot);
     let mut m = Mech::EMPTY;
     let mut want = act_::mana_mask(cx, slot)?;
     while want != 0 {
@@ -377,7 +398,7 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             m.first = Some(i);
         }
-        match act_::one_unit(cx, &ab, seat) {
+        match act_::one_unit(cx, &ab, seat, snow) {
             Some(k) => {
                 let t = usize::from(unit::ty(k));
                 if m.mask & (1 << t) == 0 {
@@ -620,7 +641,8 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let sources: u32 = mine.iter().map(|w| w.count_ones()).sum();
     for _ in 0..sources {
         let want = short_colour(&cells, pips, admit);
-        let Some((slot, i)) = pick(cx, seat, &mine, &taken, want, admit)? else {
+        let want_snow = want.is_none() && short_snow(&cells, pips, admit);
+        let Some((slot, i)) = pick(cx, seat, &mine, &taken, want, want_snow, admit)? else {
             return Ok(Auto::Ask);
         };
         if let Some(w) = taken.get_mut(usize::from(slot) / 32) {

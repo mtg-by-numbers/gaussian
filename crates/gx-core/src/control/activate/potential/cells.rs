@@ -97,8 +97,8 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                     }
                     super::coupled::note(cx, slot, saw);
                     if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
-                        let chosen = chosen_ty(cx, slot);
-                        merge_all(cx, cells, &ab, seat, chosen);
+                        let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+                        merge_all(cx, cells, &ab, seat, src);
                         return Ok(true);
                     }
                     ok = false;
@@ -114,7 +114,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             }
             super::coupled::note(cx, slot, saw);
             if want == 0 || !has_legged_free(cx, slot, want) {
-                mana::merge(cells, w);
+                mana::merge(cells, mana::with_snow(w, mana::slot_is_snow(&*cx.d, slot)));
                 return Ok(true);
             }
             ok = false;
@@ -173,7 +173,10 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         }
     };
     if !lost.is_some_and(|l| super::super::bar::lost_bit(l, 1, slot)) && pay::can_tap(cx, slot) {
-        mana::merge(&mut s.cells, w);
+        mana::merge(
+            &mut s.cells,
+            mana::with_snow(w, mana::slot_is_snow(&*cx.d, slot)),
+        );
     }
     Ok(())
 }

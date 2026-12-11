@@ -18,6 +18,9 @@ pub mod flag {
     /// makes, with no ability of its own (`activate/cost_only.rs`; CR
     /// 118.1, 608.2c).
     pub const COST_ONLY: u8 = 4;
+    /// A mana ability whose source carried the Snow supertype in layered
+    /// `chars` before costs were paid (CR 107.4h, 205.4g, 113.7a).
+    pub const SOURCE_SNOW: u8 = 8;
 
     /// Whether an `Activate` frame with flags `fl` pays under an undo
     /// mark: every stack ability's, and a [`MARKED`] mana ability's.

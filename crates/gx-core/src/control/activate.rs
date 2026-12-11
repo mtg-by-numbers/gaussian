@@ -394,6 +394,8 @@ pub struct Ready {
     mana: bool,
     /// A mana ability with cost parts ([`flag::MARKED`]).
     parts: bool,
+    /// A mana ability whose source carries the Snow supertype (CR 205.4g).
+    source_snow: bool,
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -427,10 +429,12 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(&mut body, OBJ - H, &src.to_u32().to_le_bytes());
     put(&mut body, ABILITY - H, &ab.effect.routine.to_le_bytes());
     put(&mut body, SEAT - H, &[seat]);
+    let source_snow = ab.mana && crate::mana::slot_is_snow(&*cx.d, slot);
     Ok(Ready {
         body,
         mana: ab.mana,
         parts: !ab.costs.is_empty(),
+        source_snow,
     })
 }
 
@@ -441,15 +445,16 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     r: Ready,
 ) -> Result<(), StepError> {
     let mut body = r.body;
+    let snow = if r.source_snow { flag::SOURCE_SNOW } else { 0 };
     if r.mana && !r.parts {
-        put(&mut body, FLAGS - H, &[flag::NO_STACK]);
+        put(&mut body, FLAGS - H, &[flag::NO_STACK | snow]);
         cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
         return Ok(());
     }
     let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(&mut body, MARK - H, &h.0.to_le_bytes());
     let (fl, pc) = if r.mana {
-        (flag::NO_STACK | flag::MARKED, stage::TOTAL)
+        (flag::NO_STACK | flag::MARKED | snow, stage::TOTAL)
     } else {
         (0, stage::PROPOSE)
     };
@@ -561,6 +566,17 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // leg that sees no candidate and abandons the activation with
             // `env.stalls == 0` (D5).
             cx.pull(ViewId::Chars)?;
+            if no_stack && live {
+                let fl = cx.read(at + FLAGS, 1) as u8;
+                let snow = if crate::mana::slot_is_snow(&*cx.d, src.slot) {
+                    flag::SOURCE_SNOW
+                } else {
+                    0
+                };
+                if fl & flag::SOURCE_SNOW != snow {
+                    cx.set(at + FLAGS, 1, u64::from((fl & !flag::SOURCE_SNOW) | snow))?;
+                }
+            }
             match costs::run(cx, f, src, &ab)? {
                 costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),
                 costs::Paid::On(flow) => Ok(flow),
