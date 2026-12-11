@@ -98,6 +98,7 @@ files! {
     counter_ability = "counter_ability.rs",
     countered_trigger = "countered_trigger.rs",
     counters_put_trigger = "counters_put_trigger.rs",
+    created_filtered_shields = "created_filtered_shields.rs",
     created_replacements = "created_replacements.rs",
     created_shield = "created_shield.rs",
     damage_batch = "damage_batch.rs",

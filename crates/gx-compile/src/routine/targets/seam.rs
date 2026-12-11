@@ -61,6 +61,13 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
         | Effect::SkipNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),
+        Effect::PreventToPlayers {
+            players, sources, ..
+        } => {
+            player_set(players, seen);
+            filter(sources, seen);
+        }
+        Effect::DieExileMatching { objects } => filter(objects, seen),
         Effect::CreateTokenCopies(k) => {
             obj_ref(k.of, seen);
             player_ref(k.who, seen);

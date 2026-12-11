@@ -107,6 +107,8 @@ pub mod filter {
     pub const HOST: u16 = 20;
     /// A creature an opponent controls, token or not, as the affected object.
     pub const OPPONENT_CREATURE: u16 = 21;
+    /// A permanent the source's controller controls, never the player.
+    pub const YOUR_OBJECT: u16 = 22;
     /// A nontoken creature card owned by an opponent (CR 614.1a, 614.6).
     pub const OPPONENT_OWNED_NONTOKEN_CREATURE: u16 = 23;
     /// A red instant or sorcery spell you control (CR 112.1, 105.2, 614.1a).
