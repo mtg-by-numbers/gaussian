@@ -392,7 +392,7 @@ fn mana_ability_and_non_hold_activation_preserve_held_stack() {
         ],
     );
 
-    // A non-hold non-mana activation resolves only back to the pre-action stack depth.
+    // A non-hold non-mana activation settles the whole stack, held spells included.
     let act_above_held = format!(
         "mana A = {{ red: 1 }};\n\
          card oracle \"{MAKER}\" as $maker {{ owner = A; controller = A; zone = battlefield; counters = {{\"spore\": 6}}; }}\n\
@@ -408,33 +408,9 @@ fn mana_ability_and_non_hold_activation_preserve_held_stack() {
         &out,
         &[
             "$tok.zone = battlefield",
-            "$spell.zone = stack",
-            "stack.objects = [$spell]",
-            "B.life = 20",
-        ],
-    );
-
-    // A mid-case non-hold cast resolves back to the held spell so explicit passes resolve it
-    // without advancing out of the current phase.
-    let mid_cast = format!(
-        "mana A = {{ red: 2 }};\n\
-         card oracle \"{JAB}\" as $first {{ owner = A; zone = A.hand; }}\n\
-         card oracle \"{JAB}\" as $second {{ owner = A; zone = A.hand; }}"
-    );
-    let (code, out) = run(
-        &mid_cast,
-        "A cast $first targeting B hold;\n\
-         A cast $second targeting B;\n\
-         A pass priority;\n\
-         B pass priority;",
-    );
-    assert_eq!(code, Code::Legal, "{out}");
-    has(
-        &out,
-        &[
-            "B.life = 16",
+            "$spell.zone = A.graveyard",
             "stack.objects = []",
-            "turn.phase = precombat_main",
+            "B.life = 18",
         ],
     );
 }

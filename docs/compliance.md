@@ -198,10 +198,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   colourless for `{C}`, generic pips and announced `{X}`, excluding hybrid, Phyrexian, snow and
   no-cost faces); a player who declared `mana` in `state` pays from that pool and its battlefield
   mana sources alone;
-- a cast or an activation without `hold` resolves back to its pre-action stack depth (or until a
-  non-priority decision stops it), so mana abilities and non-`hold` activations preserve previously
-  `hold`-pinned stack items (a case ending on a non-`hold` cast still drains the remaining stack),
-  and a forced singleton self-cost on an activation (such as
+- a cast or a non-mana activation without `hold` settles the whole stack, `hold`-pinned items
+  included (or until a non-priority decision stops it); a mana ability (CR 605.3b) and an action an
+  explicit payment interrupts resolve back to their pre-action stack depth only, so they preserve
+  previously `hold`-pinned stack items, and a forced singleton self-cost on an activation (such as
   cycling's discard of itself) is answered automatically; `cast $card as $spell` binds `$spell` as a
   secondary alias for the cast card without replacing its canonical alias, and `activate ... creating
   $alias` binds `$alias` to the stacked activation with `hold` or to the created token on resolution;
@@ -209,8 +209,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the
   postcombat main phase before a land play in combat or at the end of a case whose last action is a
-  settling action without `hold` in declare-attackers through end-of-combat; a cast without `hold` that
-  leaves an empty stack once blockers are declared runs the combat to its end after the spell resolves;
+  settling action without `hold` in declare-attackers through end-of-combat; a cast or non-mana activation
+  without `hold` made in combat that leaves an empty stack runs the combat to its end after it
+  resolves (from declare-attackers on, unless a later `block` or `assign` of the case follows);
 - `assign combat_damage from $src = [...]` passes combat priority to the engine's combat damage
   assignment choice (`kind::DAMAGE`, CR 510.1c, 702.19b-e), validates the division, answers every
   open amount for `$src`, and finishes combat into the postcombat main phase unless `hold` or

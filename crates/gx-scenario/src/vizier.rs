@@ -17,6 +17,7 @@ mod drive;
 mod observe;
 mod payment;
 mod reserve;
+mod settle;
 mod turns;
 mod types;
 mod units;
@@ -316,6 +317,9 @@ struct Driver<'a> {
     /// The stack depth a final non-`hold` mana ability settles back to at case
     /// end (what it triggered resolves; what was held stays).
     mana_floor: Option<usize>,
+    /// The stack depth a settling stopped short of at a non-priority decision (a
+    /// trigger's target); the choice that answers it resumes settling to it.
+    resume_to: Option<usize>,
     /// Aliases declared as blockers in the current combat.
     blockers: Vec<String>,
     /// Unspent initial-state `mana` per seat (non-expiring across step ends).
@@ -401,6 +405,7 @@ impl<'a> Driver<'a> {
             auto_declined: false,
             option_false: false,
             mana_floor: None,
+            resume_to: None,
             blockers: Vec::new(),
             sticky_mana,
             salt,
