@@ -5,8 +5,8 @@
 
 Lists every tracked .rs file within MARGIN lines of CAP, and every file over it, longest
 first, one line each `<lines> <path> (<room> left)` (`<over> over` past the cap), then one
-summary line. It always exits 0: ratchet.py holds the failing file-size rule; this shows
-which files a feature would have to split first. The default cap is the one
+summary line. It always exits 0: ratchet.py warns on files over 750 lines and enforces
+function-level limits instead. The default cap is the one
 tools/orch/preflight.sh reads (GX_SOFT_CAP's default), the 750 CONTRIBUTING.md states.
 """
 import argparse
