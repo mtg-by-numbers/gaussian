@@ -491,11 +491,11 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
         crate::facts::fill_turn_history_opt(&mut c, &t.filter, &r, si);
-        let attached = t
-            .filter
-            .reads_attached()
-            .then(|| super::attached_of(r.slots, e.source))
-            .unwrap_or(0);
+        let attached = if t.filter.reads_attached() {
+            super::attached_of(r.slots, e.source)
+        } else {
+            0
+        };
         let mut cx = FilterCx {
             controller: ctl,
             source: e.source,
