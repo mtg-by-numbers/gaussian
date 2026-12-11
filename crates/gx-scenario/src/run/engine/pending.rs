@@ -58,6 +58,38 @@ impl CoreEngine {
             None => None,
         }
     }
+
+    /// `(log_tail, resolutions)` of the run's event log; `None` before a setup.
+    pub fn auto_choice_log(&self) -> Option<(u64, u32)> {
+        match &self.game {
+            Some(Either::N2(g)) => Some((g.log.tail(), g.log.resolutions())),
+            Some(Either::N4(g)) => Some((g.log.tail(), g.log.resolutions())),
+            Some(Either::N8(g)) => Some((g.log.tail(), g.log.resolutions())),
+            None => None,
+        }
+    }
+
+    /// `(batch, slot)` of every kept `Cause::Discard` move at or after `since`.
+    pub fn discarded_since(&self, since: u64) -> Vec<(u16, u16)> {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.discarded_since(since),
+            Some(Either::N4(g)) => g.log.discarded_since(since),
+            Some(Either::N8(g)) => g.log.discarded_since(since),
+            None => Vec::new(),
+        }
+    }
+
+    /// When an APNAP `HAND` discard round is open for another seat and `seat`
+    /// has already been auto-picked (CR 101.3, 101.4), returns `Some(slots)`;
+    /// `None` otherwise or before a setup.
+    pub fn apnap_hand_picked(&mut self, seat: u8) -> Option<Result<Option<Vec<usize>>, Refusal>> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.apnap_hand_picked(seat)),
+            Some(Either::N4(g)) => Some(g.apnap_hand_picked(seat)),
+            Some(Either::N8(g)) => Some(g.apnap_hand_picked(seat)),
+            None => None,
+        }
+    }
 }
 
 impl<G: Layout> Game<G> {
@@ -72,6 +104,64 @@ impl<G: Layout> Game<G> {
         let obj = resolve_dest(r.frames, r.control.used, dec.frame)
             .and_then(|res| resolve_obj(r.frames, res));
         Ok(obj.is_some_and(|o| source_slot(r.slots, o) == Some(slot)))
+    }
+
+    fn apnap_hand_picked(&mut self, seat: u8) -> Result<Option<Vec<usize>>, Refusal> {
+        use core::mem::offset_of;
+        use gx_core::control::choose::{APNAP, kind};
+        use gx_state::store::d04_control_stack::FrameChoose;
+        use gx_state::zone;
+
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        if dec.kind != ctl::DecisionKind::Choose || dec.answerer == seat {
+            return Ok(None);
+        }
+        let n = self.n().max(1);
+        let r = self.g.regions();
+        let Some(f) = ctl::frame_at(r.frames, r.control.used, dec.frame)
+            .filter(|f| f.kind == FrameKind::Choose)
+        else {
+            return Ok(None);
+        };
+        let at = usize::from(f.at);
+        let ck = r
+            .frames
+            .get(at + offset_of!(FrameChoose, ckind))
+            .copied()
+            .unwrap_or(0);
+        if ck & APNAP == 0 || ck & 0x0f != kind::HAND {
+            return Ok(None);
+        }
+        let reg = r
+            .frames
+            .get(at + offset_of!(FrameChoose, reg))
+            .copied()
+            .unwrap_or(0);
+        if reg.checked_sub(2) == Some(seat) {
+            return Ok(None);
+        }
+        let start = r
+            .frames
+            .get(at + offset_of!(FrameChoose, start))
+            .copied()
+            .unwrap_or(0);
+        let rel = |s: u8| (usize::from(s) % n + n - usize::from(start) % n) % n;
+        if rel(seat) >= rel(dec.answerer) {
+            return Ok(None);
+        }
+        let set_at = at + FrameChoose::SIZE;
+        let hand = zone::hand(usize::from(seat));
+        let mut picked = Vec::new();
+        for &sl in zone::segment(r.order, r.zones, r.index, hand) {
+            let si = usize::from(sl);
+            let b = r.frames.get(set_at + si / 8).copied().unwrap_or(0);
+            if b & (1 << (si % 8)) != 0 {
+                picked.push(si);
+            }
+        }
+        Ok(Some(picked))
     }
 
     fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {

@@ -8,6 +8,8 @@
 
 use gx_state::event::{Event, EventKind, emit::leave_cause};
 use gx_state::journal::{FullLog, FullLogError, FullMark};
+use gx_state::store::ObjRef;
+use gx_state::zone::Cause;
 
 /// Rows the ring holds: a mark older than this many rows cannot roll back.
 const RING: usize = 4096;
@@ -29,8 +31,12 @@ pub struct Counts {
     sba_drew: Option<(u16, u8)>,
     /// Seats that left via a `SeatLeaves(LOSE)` in the same batch as `SbaChecked`.
     drew_empty_lost: u8,
-    /// `(kind, extra)` per appended row: seat for `Shuffle`, added loss mask for `SeatLeaves`.
-    rows: Box<[(u8, u8)]>,
+    /// Completed spell or ability resolutions (`Cause::Resolve` on `PopStack` or `ZoneMove`).
+    resolutions: u32,
+    /// `(kind, extra, batch, slot)` per appended row: `extra` holds seat for `Shuffle`,
+    /// added loss mask for `SeatLeaves`, or cause byte for `PopStack` / `ZoneMove`;
+    /// `slot` holds the moving object's slot on `Cause::Discard` moves.
+    rows: Box<[(u8, u8, u16, u16)]>,
     tail: u64,
     /// The last row of each kind, so a test can read a field (a cause).
     last: Box<[Option<Event>]>,
@@ -45,7 +51,8 @@ impl Default for Counts {
             picks: [0; 8],
             sba_drew: None,
             drew_empty_lost: 0,
-            rows: vec![(0u8, 0u8); RING].into_boxed_slice(),
+            resolutions: 0,
+            rows: vec![(0u8, 0u8, 0u16, 0u16); RING].into_boxed_slice(),
             tail: 0,
             last: vec![None; 256].into_boxed_slice(),
         }
@@ -94,12 +101,38 @@ impl Counts {
         self.last.get(usize::from(kind)).copied().flatten()
     }
 
+    /// Current monotonic row tail of the log.
+    pub fn tail(&self) -> u64 {
+        self.tail
+    }
+
+    /// Completed spell or ability resolutions kept since the first action.
+    pub fn resolutions(&self) -> u32 {
+        self.resolutions
+    }
+
+    /// `(batch, slot)` of every kept `Cause::Discard` zone move at or after `since`.
+    pub fn discarded_since(&self, since: u64) -> Vec<(u16, u16)> {
+        let start = since.max(self.tail.saturating_sub(RING as u64));
+        let mut out = Vec::new();
+        for t in start..self.tail {
+            if let Some(&(k, extra, batch, slot)) = self.at(t).and_then(|i| self.rows.get(i))
+                && k == EventKind::ZoneMove as u8
+                && extra == Cause::Discard as u8
+            {
+                out.push((batch, slot));
+            }
+        }
+        out
+    }
+
     /// Forgets every row: `events` counts from the first action (16).
     pub fn clear(&mut self) {
         self.by_kind = [0; 256];
         self.shuffles = [0; 8];
         self.sba_drew = None;
         self.drew_empty_lost = 0;
+        self.resolutions = 0;
         self.tail = 0;
         self.last.iter_mut().for_each(|l| *l = None);
     }
@@ -126,6 +159,7 @@ impl FullLog for Counts {
             *c = c.saturating_add(1);
         }
         let mut extra = 0u8;
+        let mut slot = 0u16;
         if k == EventKind::Shuffle as u8 || k == EventKind::LibraryRandomBottom as u8 {
             let s = ev.seat();
             let counter = if k == EventKind::Shuffle as u8 {
@@ -147,6 +181,13 @@ impl FullLog for Counts {
             let added = (ev.b as u8 & mask) & !self.drew_empty_lost;
             self.drew_empty_lost |= added;
             extra = added;
+        } else if k == EventKind::PopStack as u8 || k == EventKind::ZoneMove as u8 {
+            extra = ev.cause;
+            if ev.cause == Cause::Resolve as u8 {
+                self.resolutions = self.resolutions.saturating_add(1);
+            } else if k == EventKind::ZoneMove as u8 && ev.cause == Cause::Discard as u8 {
+                slot = ObjRef::from_u32(ev.a).slot;
+            }
         }
         if let Some(l) = self.last.get_mut(usize::from(k)) {
             *l = Some(*ev);
@@ -154,7 +195,7 @@ impl FullLog for Counts {
         if let Some(i) = self.at(self.tail)
             && let Some(r) = self.rows.get_mut(i)
         {
-            *r = (k, extra);
+            *r = (k, extra, ev.batch, slot);
         }
         self.tail += 1;
     }
@@ -187,11 +228,11 @@ impl FullLog for Counts {
         self.check(mark)?;
         while self.tail > mark.ring_tail {
             self.tail -= 1;
-            let (k, extra) = self
+            let (k, extra, _, _) = self
                 .at(self.tail)
                 .and_then(|i| self.rows.get(i))
                 .copied()
-                .unwrap_or((0, 0));
+                .unwrap_or((0, 0, 0, 0));
             if let Some(c) = self.by_kind.get_mut(usize::from(k)) {
                 *c = c.saturating_sub(1);
             }
@@ -208,6 +249,10 @@ impl FullLog for Counts {
                 self.sba_drew = None;
             } else if k == EventKind::SeatLeaves as u8 {
                 self.drew_empty_lost &= !extra;
+            } else if (k == EventKind::PopStack as u8 || k == EventKind::ZoneMove as u8)
+                && extra == Cause::Resolve as u8
+            {
+                self.resolutions = self.resolutions.saturating_sub(1);
             }
         }
         Ok(())
@@ -249,5 +294,32 @@ mod tests {
         assert!(!log.drew_empty_lost(1));
         log.clear();
         assert_eq!(log.shuffles_of(0), 0);
+    }
+
+    #[test]
+    fn resolutions_and_discards_track_and_rollback() {
+        let mut log = Counts::default();
+        let o1 = ObjRef {
+            slot: 3,
+            incarnation: 1,
+        };
+        let o2 = ObjRef {
+            slot: 7,
+            incarnation: 2,
+        };
+        let before = log.tail();
+        log.append(&Event::zone_move(1, o1.to_u32(), 0, Cause::Discard));
+        log.append(&Event::new(EventKind::PopStack, 1).with_cause(Cause::Resolve as u8));
+        let mark = log.mark();
+        log.append(&Event::zone_move(2, o2.to_u32(), 0, Cause::Discard));
+        log.append(&Event::zone_move(2, o2.to_u32(), 0, Cause::Resolve));
+        assert_eq!(log.resolutions(), 2);
+        assert_eq!(log.discarded_since(before), vec![(1, 3), (2, 7)]);
+        log.restore(mark).expect("restore");
+        assert_eq!(log.resolutions(), 1);
+        assert_eq!(log.discarded_since(before), vec![(1, 3)]);
+        log.clear();
+        assert_eq!(log.resolutions(), 0);
+        assert!(log.discarded_since(0).is_empty());
     }
 }
