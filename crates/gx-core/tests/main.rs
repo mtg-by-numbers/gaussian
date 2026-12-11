@@ -222,6 +222,7 @@ files! {
     new_targets_frame = "new_targets_frame.rs",
     no_mana_cost = "no_mana_cost.rs",
     opp_each = "opp_each.rs",
+    origin_required_cost = "origin_required_cost.rs",
     pay_by_yard = "pay_by_yard.rs",
     pay_x = "pay_x.rs",
     pf6_act = "pf6_act.rs",
