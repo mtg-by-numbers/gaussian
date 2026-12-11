@@ -46,7 +46,7 @@ pub(super) fn held_back(pool: &Pool, cost: &[u8; 8], later: &Pool) -> Option<Poo
 
 impl Driver<'_> {
     /// The coloured pips of the casts `by` makes after action `at`.
-    fn later_pips(&mut self, at: usize, by: usize) -> Pool {
+    pub(super) fn later_pips(&mut self, at: usize, by: usize) -> Pool {
         let mut later = [0u32; 6];
         let casts: Vec<_> = self
             .case

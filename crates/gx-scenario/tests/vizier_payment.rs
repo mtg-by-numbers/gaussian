@@ -197,3 +197,139 @@ fn a_cast_spends_the_colour_no_later_cast_needs() {
         ],
     );
 }
+
+const CONVOKE_GREEN_PUMP: &str = "072288da-5ba0-4176-b0e6-b3e43ecab2ec";
+const CONVOKE_WHITE_PUMP: &str = "d7fa5c42-7cd5-42e7-a42e-724c1a3df96a";
+const WHITE_CREATURE: &str = "014d00fc-434a-4b06-84b2-afd930677d61";
+const UTILITY_LAND: &str = "cf438848-da86-4db6-b3b8-4dd8570be3b8";
+const HYBRID_SAC_MANA: &str = "24472823-d33c-4d96-add1-233116f6f4f7";
+const HYBRID_BR_COUNTER: &str = "4eafe158-abff-43e9-aeae-596430c5ce21";
+const DESTROY_1BB: &str = "4c054431-3667-4e28-9d68-03b43447c35b";
+const BLACK_LAND: &str = "56719f6a-1a6c-4c0a-8d21-18f7d7350b68";
+const GREEN_LAND: &str = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
+
+fn bf(id: &str, alias: &str, extra: &str) -> String {
+    format!("card oracle \"{id}\" as ${alias} {{ owner = A; controller = A; zone = battlefield;{extra} }}\n")
+}
+
+fn hand(id: &str, alias: &str) -> String {
+    format!("card oracle \"{id}\" as ${alias} {{ owner = A; zone = A.hand; }}\n")
+}
+
+#[test]
+fn convoke_autopay_avoids_tapping_later_attackers() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let old = " controlled_since = before_current_turn;";
+    let green = format!(
+        "mana A = {{}};\n{}{}{}{}{}",
+        bf(BEAR, "attacker", old),
+        bf(BEAR, "h1", old),
+        bf(BEAR, "h2", old),
+        bf(BEAR, "h3", old),
+        hand(CONVOKE_GREEN_PUMP, "pump"),
+    );
+    check(
+        &green,
+        "A cast $pump targeting $attacker;\nA attack [$attacker] at B;",
+        &["$pump.zone = A.graveyard", "$h1.tapped = true", "$h2.tapped = true", "$h3.tapped = true", "$attacker.tapped = true", "B.life = 15"],
+    );
+    let white = format!(
+        "mana A = {{}};\n{}{}{}{}",
+        bf(WHITE_CREATURE, "attacker", old),
+        bf(WHITE_CREATURE, "h1", old),
+        bf(WHITE_CREATURE, "h2", old),
+        hand(CONVOKE_WHITE_PUMP, "pump"),
+    );
+    check(
+        &white,
+        "A cast $pump targeting $attacker;\nA attack [$attacker] at B;",
+        &["$pump.zone = A.graveyard", "$h1.tapped = true", "$h2.tapped = true", "$attacker.tapped = true"],
+    );
+}
+
+#[test]
+fn autopay_avoids_tapping_later_activated_land() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ green: 1 }};\n{}{}{}",
+        bf(UTILITY_LAND, "util", ""),
+        bf(RED_LAND, "spare", ""),
+        hand(BEAR, "bear"),
+    );
+    check(
+        &state,
+        "A cast $bear;\nA activate $util ability printed 2 producing blue;",
+        &["$bear.zone = battlefield", "$spare.tapped = true", "$util.zone = A.graveyard"],
+    );
+    let empty_pool = format!(
+        "mana A = {{}};\n{}{}{}{}",
+        bf(UTILITY_LAND, "util", ""),
+        bf(GREEN_LAND, "forest", ""),
+        bf(RED_LAND, "spare", ""),
+        hand(BEAR, "bear"),
+    );
+    check(
+        &empty_pool,
+        "A cast $bear;\nA payment auto;\nA activate $util ability printed 2 producing blue;",
+        &["$bear.zone = battlefield", "$forest.tapped = true", "$spare.tapped = true", "$util.zone = A.graveyard"],
+    );
+    let multi = format!(
+        "mana A = {{ green: 1 }};\n{}{}{}{}{}",
+        bf(UTILITY_LAND, "util", ""),
+        bf(RED_LAND, "s1", ""),
+        bf(RED_LAND, "s2", ""),
+        bf(BEAR, "target", ""),
+        hand(CONVOKE_GREEN_PUMP, "pump"),
+    );
+    check(
+        &multi,
+        "A cast $pump targeting $target;\nA activate $util ability printed 2 producing blue;",
+        &["$pump.zone = A.graveyard", "$s1.tapped = true", "$s2.tapped = true", "$util.zone = A.graveyard"],
+    );
+}
+
+#[test]
+fn pick_flex_prefers_floating_surplus_over_sacrifice() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let sac = format!(
+        "mana A = {{ green: 1 }};\n{}{}",
+        bf(HYBRID_SAC_MANA, "bf", " controlled_since = before_current_turn;"),
+        hand(HYBRID_SAC_MANA, "hand"),
+    );
+    check(
+        &sac,
+        "A cast $hand;\nA activate $bf ability printed 1 producing blue;",
+        &["$hand.zone = battlefield", "$bf.zone = A.graveyard"],
+    );
+}
+
+#[test]
+fn pick_flex_prefers_floating_surplus_over_later_needed_colours() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let targets = format!(
+        "card oracle \"{BEAR}\" as $t1 {{ owner = B; controller = B; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $t2 {{ owner = B; controller = B; zone = battlefield; }}\n"
+    );
+    let want = ["$hyb.zone = A.graveyard", "$kill.zone = A.graveyard", "$t1.power = 1", "$t2.zone = B.graveyard"];
+    let hybrid_pool = format!(
+        "mana A = {{ black: 2, red: 2 }};\n{targets}{}{}",
+        hand(HYBRID_BR_COUNTER, "hyb"),
+        hand(DESTROY_1BB, "kill"),
+    );
+    check(&hybrid_pool, "A cast $hyb targeting $t1;\nA cast $kill targeting $t2;", &want);
+    let black_only = format!(
+        "mana A = {{ black: 2, colorless: 1 }};\n{targets}{}{}{}",
+        hand(BLACK_LAND, "swamp"),
+        hand(HYBRID_BR_COUNTER, "hyb"),
+        hand(DESTROY_1BB, "kill"),
+    );
+    check(&black_only, "A cast $hyb targeting $t1;\nA play $swamp;\nA cast $kill targeting $t2;", &want);
+}

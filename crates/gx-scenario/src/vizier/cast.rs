@@ -7,6 +7,7 @@ use crate::run::Refusal as RunRefusal;
 use crate::run::engine::{CastInfo, CastPending as CP};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, CastChoice as CC, Target};
+use gx_prog::spell::{FlexPip, GENERIC, Pips};
 use gx_view::ce::part::layout as L;
 
 fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
@@ -84,12 +85,23 @@ impl Driver<'_> {
         self.apply(by, Verb::Choose, vec![a])
     }
 
-    /// Answers a hybrid or Phyrexian symbol with the first payment the engine
-    /// lists (CR 107.4e, 107.4f, 601.2b): it lists only those some completion
-    /// of the cast pays.
-    fn pick_flex(&mut self, by: usize) -> Result<(), Refusal> {
-        for opt in 0..4 {
-            match self.pick(by, Arg::Int(opt)) {
+    /// Answers a hybrid or Phyrexian symbol (CR 107.4e, 107.4f, 601.2b),
+    /// preferring floating surplus mana over sacrifice/scarce options before
+    /// falling back to canonical engine order.
+    fn pick_flex(&mut self, at: usize, by: usize) -> Result<(), Refusal> {
+        let mut order: Vec<u8> = if let Some((pip, com, legal)) = ok(self.eng.pending_flex())? {
+            let (pool, later) = (self.pool_of(by)?, self.later_pips(at, by));
+            rank_flex_options(pip, &com, &legal, &pool, &later)
+        } else {
+            Vec::new()
+        };
+        for opt in 0..4u8 {
+            if !order.contains(&opt) {
+                order.push(opt);
+            }
+        }
+        for opt in order {
+            match self.pick(by, Arg::Int(i64::from(opt))) {
                 Err(e) if e.code == gx_oracle::vizier::Code::Illegal => {}
                 r => return r,
             }
@@ -152,7 +164,7 @@ impl Driver<'_> {
             args.push(Arg::Word("hold-mana".into()));
         }
         if choices.is_empty() && alt.is_none() && costs.iter().any(|(k, _)| *k == "exile") {
-            self.cast_with_exile((*by, *x, defer_mana), args, sp, targets, costs)?;
+            self.cast_with_exile((at, *by, *x, defer_mana), args, sp, targets, costs)?;
         } else {
             // The engine's own automatic payment would sacrifice a source before a
             // free one it disables (CR 605.3b); the adapter orders the window itself.
@@ -164,7 +176,7 @@ impl Driver<'_> {
             let held = self.hold_back(skip, (at, *by), (card, face, *x))?;
             let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
                 self.step_cast(
-                    (*by, *x, &h, info, alt, defer_mana),
+                    (at, *by, *x, &h, info, alt, defer_mana),
                     sp,
                     targets,
                     choices,
@@ -217,7 +229,7 @@ impl Driver<'_> {
 
     fn cast_with_exile(
         &mut self,
-        (by, x, defer_mana): (usize, Option<u32>, bool),
+        (at, by, x, defer_mana): (usize, usize, Option<u32>, bool),
         mut args: Vec<Arg>,
         sp: &[u32],
         targets: &[Target],
@@ -235,7 +247,7 @@ impl Driver<'_> {
         }
         self.apply(by, Verb::Cast, args)?;
         if !defer_mana && self.mana_window_for(by)? {
-            self.pay_auto(by)?;
+            self.pay_auto(at, by)?;
         }
         Ok(())
     }
@@ -261,7 +273,8 @@ impl Driver<'_> {
 
     fn step_cast(
         &mut self,
-        (by, mut xl, h, info, alt, hold_mana): (
+        (at, by, mut xl, h, info, alt, hold_mana): (
+            usize,
             usize,
             Option<u32>,
             &str,
@@ -312,7 +325,7 @@ impl Driver<'_> {
                     mi += 1;
                     self.pick(by, Arg::Int(i64::from(sp[mi - 1]) - 1))?;
                 }
-                CP::Flex => self.pick_flex(by)?,
+                CP::Flex => self.pick_flex(at, by)?,
                 CP::X => match xl.take() {
                     Some(v) => self.pick(by, Arg::Int(i64::from(v)))?,
                     None => break,
@@ -328,7 +341,7 @@ impl Driver<'_> {
                     let ch = self.handle(&costs[ci - 1].1)?;
                     self.pick(by, ch)?;
                 }
-                CP::Mana if !hold_mana => self.pay_auto(by)?,
+                CP::Mana if !hold_mana => self.pay_auto(at, by)?,
                 _ => break,
             }
         }
@@ -362,5 +375,82 @@ fn unused_spell_choice(modes: bool, targets: bool, x: bool) -> Result<(), Refusa
         )),
         (false, false) => Ok(()),
         _ => Err(Refusal::illegal("extra spell choice")),
+    }
+}
+
+/// Ranks legal flex-pip options to prefer floating surplus mana over options
+/// draining later-needed colours or battlefield sources, then engine order.
+fn rank_flex_options(
+    pip: FlexPip,
+    committed: &Pips,
+    legal: &[u8],
+    pool: &[u32; 6],
+    later: &[u32; 6],
+) -> Vec<u8> {
+    let avail: [u32; 6] = core::array::from_fn(|t| pool[t].saturating_sub(u32::from(committed[t])));
+    let gen_c = u32::from(committed[GENERIC]);
+    let avail_all = avail.iter().sum::<u32>().saturating_sub(gen_c);
+    let sur_all = (0..6)
+        .map(|t| avail[t].saturating_sub(later[t]))
+        .sum::<u32>()
+        .saturating_sub(gen_c);
+    let mut ranked = legal.to_vec();
+    ranked.sort_by_key(|&opt| {
+        if pip.is_life(opt) {
+            return (3u8, 0u32, 0i64, opt);
+        }
+        let (mut add, mut life) = ([0u8; 8], 0u16);
+        pip.apply(opt, &mut add, &mut life);
+        let (need, has_pool, surplus, is_sur) = match (0..5).find(|&t| add[t] > 0) {
+            Some(c) => {
+                let (n, s) = (u32::from(add[c]), i64::from(avail[c]) - i64::from(later[c]));
+                (n, avail[c] >= n, s, s >= i64::from(n))
+            }
+            None => {
+                let n = u32::from(add[GENERIC]);
+                (
+                    n,
+                    avail_all >= n,
+                    i64::from(sur_all) - i64::from(n),
+                    sur_all >= n,
+                )
+            }
+        };
+        let tier = u8::from(!has_pool) + u8::from(!is_sur);
+        (tier, need, -surplus, opt)
+    });
+    ranked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rank_flex_options;
+    use gx_prog::spell::FlexPip;
+
+    #[test]
+    fn rank_flex_prefers_floating_surplus_over_sacrifice_and_scarce_colours() {
+        let cases = [
+            (FlexPip::hybrid(3, 4), [0, 0, 0, 0, 1, 0], [0; 6], [1, 0]),
+            (
+                FlexPip::hybrid(2, 3),
+                [0, 0, 2, 2, 0, 0],
+                [0, 0, 2, 0, 0, 0],
+                [1, 0],
+            ),
+            (FlexPip::two_generic(0), [1, 0, 0, 0, 0, 4], [0; 6], [0, 1]),
+            (
+                FlexPip::two_generic(0),
+                [1, 0, 0, 0, 0, 2],
+                [1, 0, 0, 0, 0, 0],
+                [1, 0],
+            ),
+            (FlexPip::phyrexian(4), [0; 6], [0; 6], [0, 1]),
+        ];
+        for (pip, pool, later, want) in cases {
+            assert_eq!(
+                rank_flex_options(pip, &[0; 8], &[0, 1], &pool, &later),
+                want
+            );
+        }
     }
 }

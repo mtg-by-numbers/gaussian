@@ -91,10 +91,96 @@ impl Driver<'_> {
         false
     }
 
-    pub(super) fn pay_auto(&mut self, by: usize) -> Result<(), Refusal> {
+    /// Slots of permanents referenced by `by`'s later `attack`, `block`,
+    /// `activate`, `cast` cost, or `payment activate` actions (CR 508.1,
+    /// 602.2, 605.3a, 702.51a).
+    fn future_avoid_slots(&mut self, at: usize, by: usize) -> Vec<u16> {
+        let mut aliases: Vec<&str> = Vec::new();
+        for a in self.case.actions.get(at + 1..).unwrap_or(&[]) {
+            match a {
+                Act::Attack {
+                    by: p, attackers, ..
+                } if *p == by => {
+                    aliases.extend(attackers.iter().map(String::as_str));
+                }
+                Act::Block { by: p, pairs, .. } if *p == by => {
+                    aliases.extend(pairs.iter().map(|(b, _)| b.as_str()));
+                }
+                Act::Activate {
+                    by: p,
+                    source,
+                    costs,
+                    ..
+                } if *p == by => {
+                    aliases.push(source.as_str());
+                    aliases.extend(costs.iter().map(|(_, o)| o.as_str()));
+                }
+                Act::Cast { by: p, costs, .. } if *p == by => {
+                    aliases.extend(costs.iter().map(|(_, o)| o.as_str()));
+                }
+                Act::Payment {
+                    by: p,
+                    kind: Payment::Activate { source, sacrifice },
+                } if *p == by => {
+                    aliases.push(source.as_str());
+                    aliases.extend(sacrifice.as_deref());
+                }
+                _ => {}
+            }
+        }
+        let mut slots: Vec<u16> = aliases
+            .into_iter()
+            .filter_map(|a| match self.handle(a).ok()? {
+                Arg::Handle(h) => self.eng.handle_slot(&h).and_then(|s| u16::try_from(s).ok()),
+                _ => None,
+            })
+            .collect();
+        slots.sort_unstable();
+        slots.dedup();
+        slots
+    }
+
+    pub(super) fn pay_auto(&mut self, at: usize, by: usize) -> Result<(), Refusal> {
         let step = self.eng.turn_step();
-        map_eng(self.eng.pay_window_auto(by as u8), true)?;
+        let avoid = self.future_avoid_slots(at, by);
+        map_eng(self.eng.pay_window_auto_avoiding(by as u8, &avoid), true)?;
         self.sync_sticky_mana(step)
+    }
+
+    /// Applies an `Activate` verb, driving any unscripted mana window through
+    /// [`Self::pay_auto`] so later-needed permanents stay untapped.
+    pub(super) fn apply_activate(
+        &mut self,
+        at: usize,
+        by: usize,
+        src: &Arg,
+        args: Vec<Arg>,
+        manual_pay: bool,
+        no_costs: bool,
+    ) -> Result<(), Refusal> {
+        if manual_pay {
+            self.eng.set_autopay(false);
+        }
+        let res = (|| {
+            self.apply(by, Verb::Activate, args)?;
+            if self.open_stage()?.1 {
+                self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])?;
+            }
+            if manual_pay && self.mana_window_for(by)? {
+                self.pay_auto(at, by)?;
+            }
+            if no_costs
+                && let Arg::Handle(h) = src
+                && self.singleton_self_cost(by, h)?
+            {
+                self.apply(by, Verb::Choose, vec![src.clone()])?;
+            }
+            self.close_cost_stage(by, no_costs)
+        })();
+        if manual_pay {
+            self.eng.set_autopay(true);
+        }
+        res
     }
 
     fn pay_done(&mut self, by: usize, abandon: bool) -> Result<(), Refusal> {
@@ -215,7 +301,7 @@ impl Driver<'_> {
         Ok(())
     }
 
-    pub(super) fn payment(&mut self, by: usize, kind: &Payment) -> Result<(), Refusal> {
+    pub(super) fn payment(&mut self, at: usize, by: usize, kind: &Payment) -> Result<(), Refusal> {
         match kind {
             Payment::Spend(colour) => self.pay_spend(by, colour),
             Payment::SpendFrom(colour, src) => {
@@ -225,7 +311,7 @@ impl Driver<'_> {
             Payment::Activate { source, sacrifice } => {
                 self.pay_activate(by, source, sacrifice.as_deref())
             }
-            Payment::Commit | Payment::Auto | Payment::Cancel => self.pay_finish(by, kind),
+            Payment::Commit | Payment::Auto | Payment::Cancel => self.pay_finish(at, by, kind),
         }
     }
 
@@ -307,9 +393,9 @@ impl Driver<'_> {
         Ok(())
     }
 
-    fn pay_finish(&mut self, by: usize, kind: &Payment) -> Result<(), Refusal> {
+    fn pay_finish(&mut self, at: usize, by: usize, kind: &Payment) -> Result<(), Refusal> {
         let tr = self.pay.take();
-        let res = self.pay_finish_inner(by, kind, tr.as_ref());
+        let res = self.pay_finish_inner(at, by, kind, tr.as_ref());
         if tr.is_some_and(|t| t.paused_autopay) {
             self.eng.set_autopay(true);
         }
@@ -318,6 +404,7 @@ impl Driver<'_> {
 
     fn pay_finish_inner(
         &mut self,
+        at: usize,
         by: usize,
         kind: &Payment,
         tr: Option<&PayTracker>,
@@ -360,7 +447,7 @@ impl Driver<'_> {
                 self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
             }
             (Payment::Auto, PaymentPending::Window { seat, .. }) if usize::from(seat) == by => {
-                self.pay_auto(by)?;
+                self.pay_auto(at, by)?;
             }
             (Payment::Cancel, PaymentPending::Ask(s)) if usize::from(s) == by => {
                 self.auto_declined = false;
