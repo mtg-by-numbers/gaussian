@@ -424,6 +424,8 @@ impl<G: Layout> Game<G> {
             else {
                 return Ok(None);
             };
+            let wide = cast::asked_plan(cx.g, frame)
+                .unwrap_or_else(|| gx_core::cost::PipCost::wide(&plan));
             let admit = {
                 let v = cx.d.view();
                 cast::asked_admit(cx.g, Some(&v), cx.env.derive.prog, frame)
@@ -436,7 +438,7 @@ impl<G: Layout> Game<G> {
             let (auto, supply) = ordered::plan_and_supply(
                 &mut cx,
                 seat,
-                &plan,
+                &wide,
                 (bar, admit),
                 (legal, avoid, defer_avoid),
             );

@@ -262,6 +262,18 @@ pub(in crate::control::cast) fn generic(cost: Pips) -> Pips {
     out
 }
 
+/// [`generic`] over a 16-bit generic pip count (CR 609.4b, 107.3a).
+pub(in crate::control::cast) fn generic_wide(
+    mut cost: crate::cost::WidePips,
+) -> crate::cost::WidePips {
+    if !gx_state::mutant::on("permit-any-mana-ignored") {
+        for p in cost.typed.iter_mut().take(gx_prog::spell::SNOW) {
+            cost.generic = cost.generic.saturating_add(u16::from(core::mem::take(p)));
+        }
+    }
+    cost
+}
+
 /// What a listing offers: the slots with a play permission and the
 /// permissions behind them.
 pub(super) struct Offers {
@@ -539,8 +551,8 @@ pub(in crate::control::cast) fn any_mana<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
-    t: Pips,
-) -> Result<Pips, StepError> {
+    t: crate::cost::WidePips,
+) -> Result<crate::cost::WidePips, StepError> {
     let Some((card, caster)) =
         cx.g.regions()
             .slots
@@ -550,7 +562,7 @@ pub(in crate::control::cast) fn any_mana<
         return Ok(t);
     };
     let any = spends_any(cx, caster, card)?;
-    Ok(if any { generic(t) } else { t })
+    Ok(if any { generic_wide(t) } else { t })
 }
 
 /// Whether `seat` may spend mana of any type on the spell `card` (CR 609.4b):

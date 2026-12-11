@@ -113,9 +113,7 @@ fn framed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(mut t) = super::total::locked(cx, f, o, spell, more)? else {
             return Ok(false);
         };
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-            *g = g.saturating_sub(gen_only);
-        }
+        t.generic = t.generic.saturating_sub(u16::from(gen_only));
         Ok(crate::mana::pays(&cells, &t, admit))
     })
 }

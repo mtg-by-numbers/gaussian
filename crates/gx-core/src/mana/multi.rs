@@ -11,10 +11,10 @@
 //! bucket in [`Multi`]; [`pays_multi`] enumerates every split of each bucket's
 //! count across its alternatives and checks the fixed-plus-flex matching.
 
-use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
 
 use super::Supply;
+use crate::cost::{PipCost, WidePips};
 
 /// Distinct multi-unit alternative buckets a seat's potential holds.
 pub const MULTI: usize = 8;
@@ -289,7 +289,7 @@ fn choice_pays(
     s: &Supply,
     splits: &[[usize; ALTS]; MULTI],
     nb: usize,
-    pips: &Pips,
+    pips: &WidePips,
     admit: u128,
 ) -> bool {
     // CR 106.6: mana the payment does not admit pays nothing, so it takes no
@@ -332,10 +332,9 @@ fn choice_pays(
                     }
                 }
                 GEN_ONLY => {
-                    if let Some(g) = left.get_mut(GENERIC) {
-                        let take = u32::from(*g).min((k as u32).saturating_mul(u32::from(amt)));
-                        *g -= take as u8;
-                    }
+                    let take =
+                        u32::from(left.generic).min((k as u32).saturating_mul(u32::from(amt)));
+                    left.generic -= take as u16;
                 }
                 mask if mask & ONE_TYPE != 0 => {
                     let Some(o) = one.get_mut(one_n) else {
@@ -372,7 +371,8 @@ fn choice_pays(
         return leaf(&cells);
     }
     // More mana never stops a payment, so no more sources than pips choose.
-    let budget: u32 = left.iter().map(|&p| u32::from(p)).sum();
+    let budget: u32 =
+        left.typed.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(left.generic);
     let Some(one) = one.get_mut(..one_n) else {
         return false;
     };
@@ -441,7 +441,7 @@ fn pick_types(
 /// 106.6). The singletons are the per-group check; the larger sets catch two
 /// groups that only one bucket can pay, which the per-group check lets through
 /// (#1615).
-fn within_bounds(s: &Supply, pips: &Pips, admit: u128) -> bool {
+fn within_bounds(s: &Supply, pips: &WidePips, admit: u128) -> bool {
     use super::{G_GENERIC, GROUPS, TYPE_BITS, accepts, admits, pip_of, type_mask};
     let flex_n = usize::from(s.flex.len).min(super::FLEX);
     let nb = usize::from(s.multi.len).min(MULTI);
@@ -449,7 +449,7 @@ fn within_bounds(s: &Supply, pips: &Pips, admit: u128) -> bool {
         let mut need = 0u32;
         for g in 0..GROUPS {
             if (set >> g) & 1 != 0 {
-                need = need.saturating_add(u32::from(pips.get(pip_of(g)).copied().unwrap_or(0)));
+                need = need.saturating_add(u32::from(pips.count(pip_of(g))));
             }
         }
         if need == 0 {
@@ -511,12 +511,14 @@ fn within_bounds(s: &Supply, pips: &Pips, admit: u128) -> bool {
 /// choice whose merged cells plus `s.flex` pay `pips` under `admit`.
 #[cold]
 #[inline(never)]
-pub(crate) fn pays_multi(s: &Supply, pips: &Pips, admit: u128) -> bool {
-    let pips_total: u32 = pips.iter().map(|&p| u32::from(p)).sum();
+pub(crate) fn pays_multi(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
+    let pips = pips.wide();
+    let pips_total: u32 =
+        pips.typed.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(pips.generic);
     if pips_total == 0 {
         return true;
     }
-    if s.units() < pips_total || !within_bounds(s, pips, admit) {
+    if s.units() < pips_total || !within_bounds(s, &pips, admit) {
         return false;
     }
     let nb = usize::from(s.multi.len).min(MULTI);
@@ -529,7 +531,7 @@ pub(crate) fn pays_multi(s: &Supply, pips: &Pips, admit: u128) -> bool {
         }
     }
     loop {
-        if choice_pays(s, &splits, nb, pips, admit) {
+        if choice_pays(s, &splits, nb, &pips, admit) {
             return true;
         }
         let mut advanced = false;
@@ -553,6 +555,11 @@ pub(crate) fn pays_multi(s: &Supply, pips: &Pips, admit: u128) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gx_prog::spell::Pips;
+
+    fn within_bounds(s: &Supply, p: &Pips, a: u128) -> bool {
+        super::within_bounds(s, &p.wide(), a)
+    }
 
     const fn key(ty: u8) -> u16 {
         mana::key(0, ty, mana::GENERIC)

@@ -114,7 +114,7 @@ impl SacCache {
         slot: u16,
         bar: &Bar,
         ab: &gx_prog::spell::Ability<'_>,
-        total: &[u8; 8],
+        total: &crate::cost::WidePips,
     ) -> Result<bool, StepError> {
         let mut s = self.without(cx, seat, slot, bar, life_cost(ab))?;
         let (chosen, snow, paid) = (
@@ -130,7 +130,7 @@ impl SacCache {
             seat,
             (chosen, snow),
         );
-        let ok = |s: &Supply, t: &[u8; 8]| {
+        let ok = |s: &Supply, t: &crate::cost::WidePips| {
             if paid {
                 mana::coupled::pays_after(s, (&ab.cost, &added), t, self.admit)
             } else {
@@ -151,9 +151,7 @@ impl SacCache {
             &mut s,
         )?;
         let mut t = *total;
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-            *g = g.saturating_sub(gen_only);
-        }
+        t.generic = t.generic.saturating_sub(u16::from(gen_only));
         Ok(ok(&s, &t))
     }
 }
@@ -162,7 +160,7 @@ impl SacCache {
 /// "supply without this source" cache and the plain-ability memo.
 struct Lister<'a> {
     bar: &'a Bar,
-    total: &'a [u8; 8],
+    total: &'a crate::cost::WidePips,
     /// The pool pays `total` now: nothing is a dead end, nothing is tested.
     pooled: bool,
     af: Afford,
@@ -175,7 +173,7 @@ impl<'a> Lister<'a> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         bar: &'a Bar,
-        total: &'a [u8; 8],
+        total: &'a crate::cost::WidePips,
         (admit, tap_pay): (u128, Option<(u16, u8)>),
     ) -> Self {
         Self {
@@ -332,11 +330,12 @@ pub(crate) fn try_list_paying_for_tap_pay<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bar: Bar,
-    total: &[u8; 8],
+    total: &impl crate::cost::PipCost,
     how: (u128, Option<(u16, u8)>),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let mut l = Lister::new(cx, seat, &bar, total, how);
+    let total = total.wide();
+    let mut l = Lister::new(cx, seat, &bar, &total, how);
     walk(cx, seat, true, true, |cx, slot, want| {
         if bar.reserved() == Some(slot) {
             return Ok(true);
@@ -361,7 +360,7 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bar: Bar,
-    total: &[u8; 8],
+    total: &impl crate::cost::PipCost,
     how: (u128, Option<(u16, u8)>),
     (slot, i): (u16, u8),
 ) -> Result<bool, StepError> {
@@ -379,7 +378,8 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     {
         return Ok(true);
     }
-    let mut l = Lister::new(cx, seat, &bar, total, how);
+    let total = total.wide();
+    let mut l = Lister::new(cx, seat, &bar, &total, how);
     Ok(l.source(cx, seat, slot, want)? & bit != 0)
 }
 
@@ -412,10 +412,10 @@ pub(crate) fn try_first_sacrificing<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bar: Bar,
-    total: &[u8; 8],
+    total: &impl crate::cost::PipCost,
     admit: u128,
 ) -> Result<Option<(u16, u8)>, StepError> {
-    try_first_extra(cx, seat, bar, total, admit, false)
+    try_first_extra(cx, seat, bar, &total.wide(), admit, false)
 }
 
 /// Automatic payment's step after free mechanical sources and before
@@ -425,17 +425,17 @@ pub(crate) fn try_first_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bar: Bar,
-    total: &[u8; 8],
+    total: &impl crate::cost::PipCost,
     admit: u128,
 ) -> Result<Option<(u16, u8)>, StepError> {
-    try_first_extra(cx, seat, bar, total, admit, true)
+    try_first_extra(cx, seat, bar, &total.wide(), admit, true)
 }
 
 fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bar: Bar,
-    total: &[u8; 8],
+    total: &crate::cost::WidePips,
     admit: u128,
     life_only: bool,
 ) -> Result<Option<(u16, u8)>, StepError> {

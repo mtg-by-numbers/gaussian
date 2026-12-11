@@ -88,6 +88,12 @@ fn cast_forms_and_choosing_choices_drive() {
     let d2 = h(dash, "red: 1, colorless: 1");
     ok(&h(dash, "red: 2"), m2, "$s.zone = battlefield");
     ok(&d2, m2, "$s.zone = battlefield");
+    // CR 107.3a, 121.4 (#4137): X = 1198 on `{X}{U}{U}` draw spell with 1200 {U}.
+    ok(
+        &h("9908e597-9470-4c13-8387-39431b380138", "blue: 1200"),
+        "A cast $s targeting B choosing { variable x = 1198; };",
+        "result.reason = empty_library",
+    );
     let ks = h(
         "e5481431-c952-4ad9-94fe-355076ef632b",
         "green: 3, colorless: 4",

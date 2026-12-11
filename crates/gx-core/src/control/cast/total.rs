@@ -12,7 +12,38 @@ use gx_state::store::ObjRef;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, stall};
 use super::{ADDL_AT, FLAGS, PLAN, X_AT, announce, costmods, flag, kick, modes, stage};
-use crate::cost;
+use crate::cost::{self, WidePips};
+
+fn pool_stall(need: u64) -> StepError {
+    stall(gx_state::journal::CapacityExceeded {
+        what: gx_state::journal::Capacity::Pool,
+        need: need.min(u64::from(u32::MAX)) as u32,
+        free: u32::from(u16::MAX),
+    })
+}
+
+impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ctx<'_, '_, J, L, G, C> {
+    /// Reads `PLAN..PLAN + 9` from frame offset `at` into a [`WidePips`].
+    #[inline]
+    pub(in crate::control) fn read_plan(&mut self, at: usize) -> WidePips {
+        let lo = self.read(at + PLAN, 8).to_le_bytes();
+        WidePips::from_frame_bytes(lo, self.read(at + PLAN + 8, 1) as u8)
+    }
+    /// Writes `w` to `PLAN..PLAN + 9`, touching `PLAN + 8` only when needed.
+    #[inline]
+    pub(in crate::control) fn write_plan(
+        &mut self,
+        at: usize,
+        w: WidePips,
+    ) -> Result<(), StepError> {
+        let (lo, hi) = w.to_frame_bytes();
+        self.set(at + PLAN, 8, lo)?;
+        if hi != 0 || self.read(at + PLAN + 8, 1) != 0 {
+            self.set(at + PLAN + 8, 1, u64::from(hi))?;
+        }
+        Ok(())
+    }
+}
 
 /// Stage `TOTAL` (CR 601.2f): the locked total with the commander tax and
 /// X as generic, into the frame's plan.
@@ -28,7 +59,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
         return super::abandon(cx, f);
     };
-    cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
+    cx.write_plan(at, t)?;
     // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
     // its picks counted from zero, before the mana window (its taps must not
     // be spent on mana); every other cast goes to the mana window. A kick
@@ -55,7 +86,7 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     o: ObjRef,
     spell: &Spell<'_>,
     more_red: &Pips,
-) -> Result<Option<Pips>, StepError> {
+) -> Result<Option<WidePips>, StepError> {
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
     // 118.9: cast without paying its mana cost; additional costs stay.
@@ -95,30 +126,23 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
     let x = cx.read(at + X_AT, 2) * u64::from(spell.x.max(1));
     let tax = u64::from(announce::command_tax(cx, f, o));
-    if let Some(g) = base.get_mut(gx_prog::spell::GENERIC) {
-        let sum = u64::from(*g) + x + tax;
-        *g = u8::try_from(sum).map_err(|_| {
-            stall(gx_state::journal::CapacityExceeded {
-                what: gx_state::journal::Capacity::Pool,
-                need: sum as u32,
-                free: u32::from(u8::MAX),
-            })
-        })?;
-    }
+    let sum = u64::from(base[gx_prog::spell::GENERIC]) + x + tax;
+    let wide = WidePips::with_generic(base, u16::try_from(sum).map_err(|_| pool_stall(sum))?);
     let addl = cx.read(at + ADDL_AT, 2) as u16;
     // 702.120a: a surcharge for each chosen mode past the first joins the
     // additional costs (a spell that is not modal pays one test).
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o);
     let t = if addl == 0 && more.is_none() {
-        cost::total(&base, &[spell.additional], &inc, &red)
+        cost::total_wide(&wide, &[spell.additional], &inc, &red)
     } else {
         let prog = cx.env.derive.prog;
         let kicks = kick::sum(cx.g, prog, o.slot, addl);
         let more = more.unwrap_or([0; 8]);
         // CR 601.2b, 118.8: the mana a required cost's choice took.
         let chosen = super::required_cost::pips(cx.g, prog, o.slot, addl);
-        cost::total(&base, &[spell.additional, kicks, more, chosen], &inc, &red)
-    };
+        cost::total_wide(&wide, &[spell.additional, kicks, more, chosen], &inc, &red)
+    }
+    .ok_or_else(|| pool_stall(u64::from(u16::MAX) + 1))?;
     // CR 609.4b: a cast from the library's top may spend mana of any type.
     super::origin::top_permit::any_mana(cx, o, t).map(Some)
 }
