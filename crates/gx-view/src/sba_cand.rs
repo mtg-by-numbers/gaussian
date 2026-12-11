@@ -112,6 +112,7 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::PROTECTOR_ILLEGAL
     | 1 << obj::ROLE
     | 1 << obj::SAGA_FINAL
+    | 1 << obj::START_ENGINES
     | 1 << obj::COMMANDER_RETURN;
 
 /// Object counter kinds the checks read. The program owns counter kinds and
@@ -205,7 +206,9 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     if types & ty::ENCHANTMENT != 0 && prog.has_sagas() {
         b |= saga::bit(f, v, prog, s, si, &e);
     }
-    b | attach::bits(f, v, prog, si, &e) | role::bits(f, v, prog, si, s, &e)
+    b | attach::bits(f, v, prog, si, &e)
+        | role::bits(f, v, prog, si, s, &e)
+        | seat::start_engines_bit(f, v, prog, s, si, &e)
 }
 
 mod commander;
@@ -365,7 +368,7 @@ fn retest_changed(
 fn refresh_objects(
     r: &mut Refresh<'_, '_, '_>,
     lay: Layout,
-    seat_left_dirty: bool,
+    (seat_left_dirty, seat_desig_dirty): (bool, bool),
 ) -> Result<(u32, u32), DeriveError> {
     let s = r.parts.dr.s;
     let v = View {
@@ -426,10 +429,9 @@ fn refresh_objects(
             &v,
             (lay, r.prog, &mut act, &mut live),
         );
-        if seat_left_dirty {
-            tested +=
-                battle::retest_departed(r.facts, r.parts.sba_cand, &v, lay, r.prog, &mut live);
-        }
+        let sd = (seat_left_dirty, seat_desig_dirty);
+        tested +=
+            seat::retest_seat_driven(r.facts, r.parts.sba_cand, &v, lay, r.prog, &mut live, sd);
         // A seat that left owes the 704.5k set a rebuild only if it holds a bit.
         let owed = seat_left_dirty && live & (1 << obj::WORLD) != 0;
         (tested, now || seat_left_dirty, world || owed)
@@ -515,11 +517,11 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         }
     }
     let mut taken = [0 as FacetSet; 8];
-    let (mut entries, status_dirty) = seat_masks(r, n, &mut masks, &mut taken);
+    let (mut entries, status_dirty, desig_dirty) = seat_masks(r, n, &mut masks, &mut taken);
     if r.full {
         r.parts.sba_cand.fill(0);
     }
-    let (objs, tested) = refresh_objects(r, lay, status_dirty)?;
+    let (objs, tested) = refresh_objects(r, lay, (status_dirty, desig_dirty))?;
     r.parts.dr.clear_owed(OWED);
     // Seat dirty bits are taken only once the object refresh, which can
     // stall, has succeeded: a stalled refresh leaves them (REVIEW F15).

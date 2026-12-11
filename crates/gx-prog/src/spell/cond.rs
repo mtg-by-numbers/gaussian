@@ -144,3 +144,7 @@ pub const OBJ_TURN_NTH: u8 = 35;
 /// the query byte and subject flag sit in the filter slot (`tally_id`); build
 /// it with [`super::mana_spent`].
 pub const MANA_SPENT: u8 = 36;
+/// The tested seat has max speed (`speed >= 4`, CR 702.179e, 603.4): `value` 0
+/// tests the controller, 1 tests the event's seat ("that player"), 2 tests the
+/// active player; a non-zero `cmp` negates the test.
+pub const MAX_SPEED: u8 = 37;

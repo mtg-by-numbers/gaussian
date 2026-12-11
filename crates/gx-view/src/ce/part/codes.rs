@@ -170,9 +170,19 @@ pub mod static_cond {
     /// kept with `FULL_WALK` and decided by `chars::Walk::cond_holds` against
     /// the host's walk entry as the layers stand; with no host it never holds.
     pub const HOST_MATCHES: u8 = 17;
+    /// Applies only while the source's controller has max speed (`speed >= 4`,
+    /// CR 702.178a, 702.179e, 611.3a): kept with `FULL_WALK` and decided by
+    /// `chars::Walk::cond_holds` against the walk's layer-2 controller and the
+    /// seat's `speed` byte.
+    pub const MAX_SPEED: u8 = 18;
+    /// Start your engines! on a permanent (CR 702.179a): carried as a 0-part
+    /// static row; checked by `gx-view::sba_cand` and `gx-core::control::sba`,
+    /// never a layer entry.
+    pub const START_YOUR_ENGINES: u8 = 19;
     /// The first dynamic code: codes at or above it read board state
-    /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
-    /// it but is not dynamic: its result never changes during a layer build.
+    /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] and
+    /// [`START_YOUR_ENGINES`] are above it but are not dynamic: neither changes
+    /// entries during a layer build.
     pub const DYNAMIC: u8 = SOURCE_UNTAPPED;
 
     /// Whether a static with condition `code` applies given `monarch` and
