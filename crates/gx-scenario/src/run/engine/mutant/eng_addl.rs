@@ -14,6 +14,9 @@ group! {
     /// The listing offers a spell whose required additional cost nothing can
     /// pay (CR 601.2b, 118.3).
     AdditionalCostUnchecked,
+    /// Alternate-origin and permission cast listing omits the required
+    /// additional cost check (CR 601.2b, 118.8, 118.9d).
+    OriginAdditionalCostUnchecked,
     /// After the mana is paid, the cast commits without paying its required
     /// additional sacrifice (CR 601.2g, 601.2h).
     CostLegSkippedAfterMana,
@@ -31,6 +34,10 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::AdditionalCostWrongCard, "additional-cost-wrong-card"),
     (M::AdditionalCostUnchecked, "additional-cost-unchecked"),
+    (
+        M::OriginAdditionalCostUnchecked,
+        "origin-additional-cost-unchecked",
+    ),
     (M::CostLegSkippedAfterMana, "cost-leg-skipped-after-mana"),
     (M::AltTapIgnoresMana, "alt-tap-ignores-mana"),
     (M::AltTapOnePickAtATime, "alt-tap-one-pick-at-a-time"),
@@ -51,6 +58,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AdditionalCostUnchecked,
         &["601.2", "601.2h", "118.3"],
         &["a-spell-with-nothing-to-discard-is-not-castable"],
+    ),
+    (
+        M::OriginAdditionalCostUnchecked,
+        &["601.2h", "702.34a"],
+        &["an-origin-cast-checks-required-additional-costs"],
     ),
     (
         M::CostLegSkippedAfterMana,
@@ -76,6 +88,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::AdditionalCostWrongCard, "gx-core::control::cast::required_cost"),
     (M::AdditionalCostUnchecked, "gx-core::control::cast::required_cost"),
+    (
+        M::OriginAdditionalCostUnchecked,
+        "gx-core::control::cast::origin",
+    ),
     (M::CostLegSkippedAfterMana, "gx-core::control::cast::costs"),
     (M::AltTapIgnoresMana, "gx-core::control::cast::costs"),
     (M::AltTapOnePickAtATime, "gx-core::control::cast::costs"),

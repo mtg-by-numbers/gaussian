@@ -17,7 +17,7 @@ use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::{UNCASTABLE, required_cost};
+use super::super::UNCASTABLE;
 use crate::control::{Ctx, GameStore, StepError};
 
 /// The madness cost stage `TOTAL` locks for face `face` of card `card`
@@ -61,10 +61,5 @@ pub(in crate::control::cast) fn payable<
     }
     spell.cost = cost(prog, card, face, &spell).unwrap_or(c);
     spell.timing = Timing::Instant;
-    let mut own = None;
-    if cx.env.has_casting && !required_cost::listed(cx, (seat, slot, face), &spell, &mut own)? {
-        return Ok(false);
-    }
-    let spell = own.unwrap_or(spell);
     super::testable(cx, seat, (slot, card), &spell, false, face)
 }
