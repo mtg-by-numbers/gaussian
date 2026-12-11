@@ -136,8 +136,11 @@ impl Driver<'_> {
         else {
             return Ok(());
         };
-        let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
+        let before = self.stack_count()?;
         let prep = self.begin_pay(at, *by)?;
+        // A non-`hold` cast settles the whole stack, held items included; one
+        // an explicit payment interrupts keeps what was under it.
+        let res_to = (!*hold).then_some(if prep.is_some() { before } else { 0 });
         let Arg::Handle(h) = self.handle(card)? else {
             return Err(Refusal::fault("a handle"));
         };
@@ -191,7 +194,7 @@ impl Driver<'_> {
             }
             res?;
         }
-        self.finish_cast(a, prep, defer_mana, res_to)
+        self.finish_cast(at, a, prep, defer_mana, res_to)
     }
 
     /// What a cast leaves to settle once its payment is made: an incomplete
@@ -199,6 +202,7 @@ impl Driver<'_> {
     /// cast not held resolves (then its combat settles).
     fn finish_cast(
         &mut self,
+        at: usize,
         a: &Act,
         prep: Option<super::payment::Prep>,
         defer_mana: bool,
@@ -222,7 +226,7 @@ impl Driver<'_> {
         let prep = self.defer_mana_prep(prep, *by, defer_mana)?;
         self.finish_or_resolve(prep, res_to)?;
         if res_to == Some(0) {
-            self.settle_combat_after_cast()?;
+            self.settle_combat_after_cast(at)?;
         }
         Ok(())
     }

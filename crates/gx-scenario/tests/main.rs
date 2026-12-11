@@ -81,6 +81,7 @@ files! {
     vizier_picks = "vizier_picks.rs",
     vizier_producing = "vizier_producing.rs",
     vizier_rng = "vizier_rng.rs",
+    vizier_settle = "vizier_settle.rs",
     vizier_state = "vizier_state.rs",
     word_claims = "word_claims.rs",
 }

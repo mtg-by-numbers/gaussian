@@ -53,7 +53,11 @@ impl<'a> DeclareStep<'a> {
 
     fn observe(&mut self, turn: u32, active: u8, step: &str) {
         if self.kind == "blockers" || usize::from(active) == self.by {
-            self.turn.get_or_insert(turn);
+            // A turn whose declare step is already behind (the actor sits in a
+            // later step) is not the window; wait for the actor's next turn.
+            if step_index(step) <= self.target {
+                self.turn.get_or_insert(turn);
+            }
             if self.turn == Some(turn) && step_index(step) <= self.target {
                 self.armed = true;
             }
@@ -286,11 +290,52 @@ impl Driver<'_> {
         }
     }
 
-    pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+    /// The choice that answers a trigger's target lets the settling it paused
+    /// (`resume`, from [`Driver::resolve`]) finish, unless the case passes
+    /// priority for it next.
+    fn resume_settling(
+        &mut self,
+        at: usize,
+        a: &Act,
+        resume: Option<usize>,
+    ) -> Result<(), Refusal> {
+        let chose = matches!(
+            a,
+            Act::Choose { .. }
+                | Act::ChooseMany { .. }
+                | Act::ChooseOrdered { .. }
+                | Act::ChooseNumber { .. }
+                | Act::ChooseWord { .. }
+        );
+        match resume {
+            Some(b) if chose && self.next_action_acts(at) => self.resolve(b),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether the next non-directive action after `at` takes a game action
+    /// (a cast, activation, play or combat declaration) and so needs the
+    /// stack settled first.
+    fn next_action_acts(&self, at: usize) -> bool {
+        let mut next = self.case.actions.get(at + 1..).unwrap_or(&[]).iter();
+        matches!(
+            next.find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay)),
+            Some(
+                Act::Cast { .. }
+                    | Act::Activate { .. }
+                    | Act::Play { .. }
+                    | Act::Attack { .. }
+                    | Act::Block { .. }
+            )
+        )
+    }
+
+    fn prepare_act(&mut self, a: &Act) -> Result<Option<usize>, Refusal> {
         self.eng.rebind_handles();
         if !matches!(a, Act::Checkpoint | Act::AssertReplay | Act::Payment { .. }) {
             self.auto_declined = false;
         }
+        let resume = self.resume_to.take();
         if !matches!(
             a,
             Act::Checkpoint | Act::AssertReplay | Act::Choose { .. } | Act::ChooseMany { .. }
@@ -298,6 +343,11 @@ impl Driver<'_> {
             self.snapshot_auto_choice()?;
         }
         self.answer_unscripted_before(a)?;
+        Ok(resume)
+    }
+
+    pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        let resume = self.prepare_act(a)?;
         let res = match a {
             Act::Pass(p) => {
                 let n = self.stack_count()?;
@@ -365,7 +415,7 @@ impl Driver<'_> {
                 hold,
             } => self.assign(*by, source, shares, *hold),
         };
-        res?;
+        res.and_then(|()| self.resume_settling(at, a, resume))?;
         self.bind_unnamed_tokens();
         Ok(())
     }
@@ -393,8 +443,12 @@ impl Driver<'_> {
         }
         let before_stack = creating.is_some().then(|| self.stack_slots()).transpose()?;
         self.mana_floor = None;
-        let mut res_to = (!*hold).then(|| self.stack_count()).transpose()?;
+        let before = self.stack_count()?;
         let prep = self.begin_pay(at, *by)?;
+        // A non-`hold` activation settles the whole stack, held items included
+        // (the scenario's high-level action settles); one an explicit payment
+        // interrupts keeps what was under it.
+        let mut res_to = (!*hold).then_some(if prep.is_some() { before } else { 0 });
         let pool_before: u32 = self.pool_of(*by)?.iter().sum();
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
@@ -421,11 +475,15 @@ impl Driver<'_> {
         // CR 605.3b: a mana ability never uses the stack, so what it triggered
         // (put on the stack under CR 117.5, before its controller next gets
         // priority) stays there for the case's own passes.
-        if prep.is_none() && self.pool_of(*by)?.iter().sum::<u32>() > pool_before {
-            self.mana_floor = res_to;
+        let mana = prep.is_none() && self.pool_of(*by)?.iter().sum::<u32>() > pool_before;
+        if mana {
+            self.mana_floor = (!*hold).then_some(before);
             res_to = res_to.map(|_| self.stack_count()).transpose()?;
         }
         self.finish_or_resolve(prep, res_to)?;
+        if res_to == Some(0) && !mana {
+            self.settle_combat_after_cast(at)?;
+        }
         if let (Some(alias), Some(before)) = (creating, before_stack) {
             let new_stack = self.new_stack_slot(&before)?;
             let new_token = self.eng.unbound_tokens().into_iter().next();
@@ -563,60 +621,6 @@ impl Driver<'_> {
         Ok(())
     }
 
-    /// Finishes an open combat (from declare-attackers through end-of-combat)
-    /// and drains remaining stack items on a final non-`hold` cast at the end
-    /// of a case whose last non-directive action was a settling action without
-    /// `hold`.
-    pub(super) fn settle_end(&mut self) -> Result<(), Refusal> {
-        let last = self
-            .case
-            .actions
-            .iter()
-            .rev()
-            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
-        let settling = matches!(
-            last,
-            Some(
-                Act::Block { hold: false, .. }
-                    | Act::Assign { hold: false, .. }
-                    | Act::Cast { hold: false, .. }
-                    | Act::Activate { hold: false, .. }
-                    | Act::Attack { hold: false, .. }
-            )
-        );
-        if !settling {
-            return Ok(());
-        }
-        if matches!(last, Some(Act::Cast { hold: false, .. })) {
-            self.resolve(0)?;
-        } else if matches!(last, Some(Act::Activate { hold: false, .. }))
-            && let Some(floor) = self.mana_floor.take()
-        {
-            self.resolve(floor)?;
-        }
-        let at = step_index(self.read()?.step);
-        if (step_index("attackers")..=step_index("end-combat")).contains(&at) {
-            self.finish_combat()?;
-        }
-        Ok(())
-    }
-
-    /// A cast without `hold` made once combat has its blockers (declare
-    /// blockers up to end of combat) and back to an empty stack runs the
-    /// combat to its end, as an attack or a block without `hold` does
-    /// (docs/compliance.md, Driving): the spell resolved first, so a trick
-    /// lands before combat damage and its effect meets the rest of combat.
-    pub(super) fn settle_combat_after_cast(&mut self) -> Result<(), Refusal> {
-        if self.pay.is_some() || self.stack_count()? > 0 {
-            return Ok(());
-        }
-        let at = step_index(self.read()?.step);
-        if (step_index("blockers")..step_index("end-combat")).contains(&at) {
-            self.finish_combat()?;
-        }
-        Ok(())
-    }
-
     /// Ends a declaration the engine has not closed itself (it closes one
     /// when no other creature can join it).
     fn done(&mut self, by: usize, kind: &str, verb: Verb) -> Result<(), Refusal> {
@@ -654,10 +658,13 @@ impl Driver<'_> {
                         resolved = true;
                     }
                 }
-                _ => {
+                other => {
                     if resolved {
                         self.auto_declined = true;
                     }
+                    self.resume_to = (stack > before
+                        && matches!(other, Some((_, k)) if k != "priority"))
+                    .then_some(before);
                     return Ok(());
                 }
             }
@@ -700,30 +707,6 @@ impl Driver<'_> {
         Err(Refusal::illegal(format!(
             "no {kind} declaration for that player"
         )))
-    }
-
-    /// Runs the combat past its end-of-combat step into the postcombat main phase.
-    pub(super) fn finish_combat(&mut self) -> Result<(), Refusal> {
-        let end = step_index("end-combat");
-        for _ in 0..PASSES {
-            let r = self.read()?;
-            let at = step_index(r.step);
-            let in_combat = (step_index("begin-combat")..=end).contains(&at);
-            match r.decision {
-                Some((p, "blockers")) => {
-                    self.apply(usize::from(p), Verb::Block, vec![Arg::Word("done".into())])?;
-                    self.blockers_declared = true;
-                }
-                Some((p, "priority")) if in_combat => {
-                    self.apply(usize::from(p), Verb::Pass, Vec::new())?
-                }
-                _ => return Ok(()),
-            }
-        }
-        Err(Refusal::unsupported(
-            "drive:no-rest",
-            "the combat did not end",
-        ))
     }
 }
 
