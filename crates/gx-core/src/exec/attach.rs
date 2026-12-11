@@ -14,10 +14,11 @@
 //! "attach"); `ATTACH_TO` pulls `chars` once and reads two entries and the
 //! attachment's face.
 
-use gx_prog::op::{Instr, Opcode};
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::{self, ObjRef};
-use gx_state::zone;
+use gx_state::zone::{self, Cause};
+use gx_view::ce::part::attach;
 use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, live_existing};
@@ -37,10 +38,13 @@ impl Exec<'_> {
     {
         let op = ins.op;
         let [a, b, _] = ins.args;
-        let Some(x) = self
-            .val(routine, a, pc, op)?
-            .and_then(|v| live_existing(g, v))
-        else {
+        let Some(a_val) = self.val(routine, a, pc, op)? else {
+            return Ok(());
+        };
+        let Some(x) = live_existing(g, a_val) else {
+            if op == Opcode::AttachTo && self.open {
+                return self.attach_entering_token(g, d, routine, (a, a_val, b), pc);
+            }
             return Ok(());
         };
         let (xs, bf) = {
@@ -114,5 +118,108 @@ impl Exec<'_> {
             .with_a(me.to_u32())
             .with_b(host.to_u32());
         self.stage(ev, pc)
+    }
+
+    /// Handles `ATTACH_TO token, host` inside an open batch where `token` is a
+    /// staged `Cause::Create` `ZoneMove` not yet committed to the store
+    /// (CR 111.1, 303.4h, 303.4i, 301.5e, 400.7, 702.16c).
+    fn attach_entering_token<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        (a, a_val, b): (Arg, u32, Arg),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        let Some(idx) = staged.iter().rposition(|ev| {
+            ev.event_kind() == Some(K::ZoneMove)
+                && ev.cause == Cause::Create as u8
+                && g.regions().makes(Some(ev), a_val)
+        }) else {
+            return Ok(());
+        };
+        let ev_b = self.work.staged.get(idx).map_or(0, |ev| ev.b);
+        let (card, face, seat) = (ev_b as u16, (ev_b >> 16) as u8, (ev_b >> 24) as u8);
+        let kind = self.work.derive.prog.face(card, face).attach;
+        if kind == attach::NONE {
+            return Ok(());
+        }
+        let host = self
+            .val(routine, b, pc, Opcode::AttachTo)?
+            .and_then(|v| live_existing(g, v))
+            .and_then(|h| {
+                let inc = g.regions().slots.get(h)?.incarnation;
+                Some((
+                    h,
+                    ObjRef {
+                        slot: h as u16,
+                        incarnation: inc,
+                    },
+                ))
+            });
+        let fits = if let Some((h, _)) = host {
+            self.work
+                .derive
+                .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                .map_err(super::derive_err(pc))?;
+            let prog = self.work.derive.prog;
+            let mut e = gx_view::chars::face_entry(prog, card, face);
+            e.set_controller(seat);
+            crate::act::entering::aura::fits(&g.regions(), &d.view(), prog, (usize::MAX, &e), h)
+        } else {
+            false
+        };
+        if let Some((_, host)) = host.filter(|_| fits) {
+            let ev = Event::new(K::Attach, 0).with_a(a_val).with_b(host.to_u32());
+            return self.stage_after(idx, ev, pc);
+        }
+        if kind == attach::AURA {
+            self.cancel_staged_create(idx, a);
+        }
+        Ok(())
+    }
+
+    /// Removes a staged `Cause::Create` row for an Aura token whose host is
+    /// gone or illegal (CR 303.4i, 303.4g) and kills its destination register.
+    fn cancel_staged_create(&mut self, idx: usize, a: Arg) {
+        let slot = self
+            .work
+            .staged
+            .get(idx)
+            .map(|ev| usize::from(ObjRef::from_u32(ev.a).slot));
+        if idx + 1 < self.staged {
+            self.work.staged.copy_within(idx + 1..self.staged, idx);
+        }
+        self.staged = self.staged.saturating_sub(1);
+        if let Some(last) = self.work.staged.get_mut(self.staged) {
+            *last = Event::ZERO;
+        }
+        if let Some(s) = slot
+            && s + 1 == self.create_floor
+        {
+            self.create_floor = s;
+        }
+        self.kill(a);
+    }
+
+    /// Inserts `ev` directly after staged row `idx`.
+    fn stage_after(&mut self, idx: usize, ev: Event, pc: u16) -> Result<(), ExecError> {
+        let at = idx + 1;
+        if at >= self.staged {
+            return self.stage(ev, pc);
+        }
+        if self.staged >= self.work.staged.len() {
+            return Err(ExecError::Staging(pc));
+        }
+        self.work.staged.copy_within(at..self.staged, at + 1);
+        if let Some(dst) = self.work.staged.get_mut(at) {
+            *dst = ev;
+        }
+        self.staged += 1;
+        Ok(())
     }
 }

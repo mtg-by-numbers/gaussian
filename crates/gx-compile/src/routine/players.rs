@@ -106,6 +106,8 @@ fn makes_or_moves(e: &Effect) -> bool {
         e,
         Effect::CreateTokens(_)
             | Effect::CreateTokenAndAttach(_)
+            | Effect::CreateTokensAttached(..)
+            | Effect::PutAttached { .. }
             | Effect::Move(..)
             | Effect::PutOntoBattlefieldWithCounters { .. }
     )
@@ -257,8 +259,33 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             player: player(p, k, r),
             n: *n,
         },
-        other => other.clone(),
+        other => bind_attached(other, k, r).unwrap_or_else(|| other.clone()),
     }
+}
+
+/// `bind` for the attached-arrival effects; `None` for any other effect.
+fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
+    Some(match e {
+        Effect::CreateTokensAttached(tokens, host, tapped) => Effect::CreateTokensAttached(
+            Box::new(gx_ir::tokens::CreateTokens {
+                count: number(&tokens.count, k, r),
+                who: player(&tokens.who, k, r),
+                face: tokens.face.clone(),
+            }),
+            *host,
+            *tapped,
+        ),
+        Effect::PutAttached {
+            set,
+            controller,
+            host,
+        } => Effect::PutAttached {
+            set: set.clone(),
+            controller: player(controller, k, r),
+            host: *host,
+        },
+        _ => return None,
+    })
 }
 
 /// The `GET` code of a property.

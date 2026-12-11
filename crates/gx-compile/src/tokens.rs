@@ -81,6 +81,7 @@ fn makes_tokens(b: &Body) -> bool {
             Effect::CreateTokens(_)
                 | Effect::CreateTokensTapped(_)
                 | Effect::CreateTokenAndAttach(_)
+                | Effect::CreateTokensAttached(..)
         )
     })
 }
@@ -129,18 +130,14 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
 pub(crate) fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     let mut out = Vec::new();
     for e in crate::walk::all(&b.effects) {
-        let (Effect::CreateTokens(k)
-        | Effect::CreateTokensTapped(k)
-        | Effect::CreateTokenAndAttach(k)) = e
-        else {
-            continue;
+        let (k, tapped) = match e {
+            Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => (k, false),
+            Effect::CreateTokensTapped(k) => (k, true),
+            Effect::CreateTokensAttached(k, _, tapped) => (k, *tapped),
+            _ => continue,
         };
         if k.count != Value::Fixed(0) {
-            out.push(made(
-                &k.face,
-                matches!(e, Effect::CreateTokensTapped(_)),
-                st,
-            )?);
+            out.push(made(&k.face, tapped, st)?);
         }
     }
     Ok(out)

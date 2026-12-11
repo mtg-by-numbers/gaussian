@@ -17,6 +17,8 @@ mod recipient;
 pub use recipient::Recipient;
 mod target;
 pub use target::Target;
+mod who;
+pub use who::Players;
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 
@@ -66,16 +68,6 @@ pub enum TargetKind {
     /// Chosen only when the spell's alternative cost was paid (CR 118.9,
     /// 601.2c, 702.148a).
     PaidAltOnly(TargetBase),
-}
-
-/// Which players a target that may name a player may name (CR 102.2, 115.1c).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Players {
-    /// Any player in the game.
-    #[default]
-    All,
-    /// Only an opponent of the controller ("target opponent").
-    Opponents,
 }
 
 /// How many objects or players one target word announces (CR 115.1, 601.2c).
@@ -733,6 +725,14 @@ pub enum Effect {
     /// (CR 614.1a, 614.6): a turn-duration replacement evaluated live against
     /// each dying permanent, including permanents that enter later in the turn.
     DieExileMatching { objects: Filter },
+    /// Create tokens entering attached to `ObjRef` (`bool`: enters tapped; CR 111.1, 303.4i, 701.7a).
+    CreateTokensAttached(Box<crate::tokens::CreateTokens>, ObjRef, bool),
+    /// Put `set` onto the battlefield under `controller`, attached to `host` (CR 303.4h-i, 110.2a).
+    PutAttached {
+        set: ObjSet,
+        controller: crate::filter::PlayerRef,
+        host: ObjRef,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

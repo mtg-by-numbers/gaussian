@@ -428,6 +428,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?
         }
+        Effect::CreateTokensAttached(..) | Effect::PutAttached { .. } => attach::later(e, c, t)?,
         // The created shields (`DieExile*`, `PreventTo*`) are `created::line`'s own.
         _ => m1p::created::line(e, c, t)?,
     }

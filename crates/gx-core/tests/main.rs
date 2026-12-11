@@ -118,6 +118,7 @@ files! {
     echo = "echo.rs",
     end_turn_combat = "end_turn_combat.rs",
     end_turn_stack = "end_turn_stack.rs",
+    enter_attached = "enter_attached.rs",
     enter_blocking = "enter_blocking.rs",
     entry_choice = "entry_choice.rs",
     entry_choice_copy_remove_all = "entry_choice_copy_remove_all.rs",
