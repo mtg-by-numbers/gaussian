@@ -117,7 +117,7 @@ pub(super) fn ability_row(
         identity,
         up_to: upto::mask(&body.targets),
         tally: Box::new(tally),
-        created: crate::replace::created_ability(body, st, mana)?,
+        created: crate::replace::finish_ability(c.created, mana)?,
         ..AbilityRow::default()
     })
 }

@@ -226,8 +226,8 @@ fn replacement(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let owner = d.last;
-    if d.repl.routines.iter().any(|r| r.owner == owner) {
-        return err(line, "one created replacement a routine");
+    if d.repl.routines.iter().filter(|r| r.owner == owner).count() >= 0x80 {
+        return err(line, "too many created replacements on one routine");
     }
     let first = c.word("a replacement kind")?;
     if first == "die-exile" {

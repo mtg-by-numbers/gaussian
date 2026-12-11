@@ -196,6 +196,35 @@ fn any_damage_is_not_combat_only() {
     );
 }
 
+/// CR 615.1, 615.3, 510.2, 611.2c, 400.7: "prevent all combat damage that
+/// would be dealt to and dealt by [target creature] this turn" (`Either` of
+/// recipient and permanent-source arms over the same `SameObject(Target)`)
+/// lowers to `PreventToObject` followed by `CreateShield` in one body.
+#[test]
+fn to_and_by_target_creature_lowers() {
+    let want = [
+        Effect::PreventToObject(Box::new(PreventToObject {
+            set: first_target(),
+            combat_only: true,
+        })),
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: Filter::SameObject(ObjRef::Target(0)),
+            combat_only: true,
+            gain_prevented: false,
+        })),
+    ];
+    visit_many(&["38a12bd7", "6c270e6a", "d39a492e"], |id, schema, f| {
+        let l = lower::judge(schema, f).unwrap_or_else(|r| panic!("{id}: {r:?}"));
+        let has = l.card.abilities.iter().any(|a| match a {
+            Ability::Activated { body, .. } | Ability::Spell(body) => {
+                body.effects.windows(2).any(|w| w == want)
+            }
+            _ => false,
+        });
+        assert!(has, "{id}: expected to-and-by pair in {:?}", l.card.abilities);
+    });
+}
+
 /// Another destination, duration, change or event stays refused by the
 /// operation's own kind.
 #[test]

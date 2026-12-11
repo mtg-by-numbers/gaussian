@@ -417,6 +417,6 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
     spell_modes(row, b)?;
     modal_check(row.modes, &row.targets)?;
-    crate::replace::created_body(b, st, &mut row.created)?;
+    row.created = r.created;
     Ok(())
 }

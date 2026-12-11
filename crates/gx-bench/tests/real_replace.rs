@@ -186,6 +186,24 @@ fn ability_and_trigger_created_shields_prevent_expire_and_rollback() {
         },
         ..Lowered::default()
     };
+    let to = Effect::PreventToObject(Box::new(gx_front::ir::shield::PreventToObject {
+        set: ObjSet::One(ObjRef::Target(0)),
+        combat_only: true,
+    }));
+    let by = Effect::CreateShield(Box::new(CreatedShield {
+        sources: Filter::SameObject(ObjRef::Target(0)),
+        combat_only: true,
+        gain_prevented: false,
+    }));
+    let pair = Body {
+        targets: vec![Target {
+            kind: TargetKind::Object(Zone::Battlefield),
+            filter: Filter::Type(CardType::Creature),
+            players: Players::All,
+        }],
+        effects: vec![to, by],
+        ..Default::default()
+    };
     let b = book(&[
         mk(Ability::Activated {
             cost: Cost::default(),
@@ -196,8 +214,17 @@ fn ability_and_trigger_created_shields_prevent_expire_and_rollback() {
             event: TriggerEvent::BecomesBlocked(Filter::SameObject(ObjRef::Source)),
             body,
         }),
+        mk(Ability::Activated {
+            cost: Cost::default(),
+            limits: Default::default(),
+            body: pair,
+        }),
     ]);
     let (ab, tr) = (b.ability(1, 0, 0).unwrap(), b.trigger(2, 0, 0).unwrap());
+    let pr = b.ability(3, 0, 0).unwrap().effect.routine;
+    let (d0, d1) = (b.repl_routine_at(pr, 0).unwrap(), b.repl_routine_at(pr, 1).unwrap());
+    assert_eq!((d0.affected, d0.source, d1.affected, d1.source), (filter::SELF, filter::ANY, filter::ANY, filter::SELF));
+    assert!(b.repl_routine_at(pr, 2).is_none());
     assert!(
         b.has_repl_routines() && b.repl_routine(1).is_none() && b.repl_routine(0x7C00).is_none()
     );

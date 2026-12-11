@@ -25,7 +25,7 @@ pub const SHIELD_ALL: u16 = 0xFFFF;
 /// Compiles the shield `x` into `t`: the `SHIELD` op that stages its row.
 /// The definition the row is served by is [`crate::replace::created`]'s;
 /// `x`'s source clause and combat qualifier live there, not in the routine.
-pub(super) fn line(x: &CreatedShield, _c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+pub(super) fn line(x: &CreatedShield, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // A shield's recipient is its definition's affected filter's (`0`), and
     // its amount is all of the event's. A shield from one target's damage
     // records that target as the row's object (CR 611.2c): the op makes no
@@ -34,8 +34,9 @@ pub(super) fn line(x: &CreatedShield, _c: &mut Compiled, t: &mut Text<'_>) -> Re
         Filter::SameObject(o @ ObjRef::Target(_)) => resolve_obj(*o, t)?,
         _ => "#0".to_owned(),
     };
+    let idx = c.push_shield(crate::replace::created(x, t.st)?)?;
     t.lines
-        .push(format!("SHIELD {recipient}, #{SHIELD_ALL}, #0"));
+        .push(format!("SHIELD {recipient}, #{SHIELD_ALL}, #{idx}"));
     Ok(())
 }
 

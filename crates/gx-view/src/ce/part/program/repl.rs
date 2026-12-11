@@ -36,6 +36,12 @@ macro_rules! items {
             let _ = routine;
             None
         }
+        /// Created replacement definition `index` for `routine` (D-M1S-3; CR
+        /// 614.1, 615.1): defaults to [`Self::repl_routine`] for index `0`, and
+        /// `None` above it.
+        fn repl_routine_at(&self, routine: u16, index: u16) -> Option<crate::repl_index::ReplDef> {
+            (index == 0).then(|| self.repl_routine(routine)).flatten()
+        }
     };
 }
 

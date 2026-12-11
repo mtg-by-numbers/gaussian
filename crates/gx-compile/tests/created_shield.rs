@@ -16,7 +16,7 @@ use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Effect, Mana, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::shield::CreatedShield;
+use gx_ir::shield::{CreatedShield, PreventToObject};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value;
 use gx_prog::op::disassemble;
@@ -353,4 +353,34 @@ fn prevent_next_refuses_non_constant_and_zero_amounts() {
     check(Value::Fixed(0), "engine:prevent next zero");
     check(Value::Fixed(-1), "engine:prevent next zero");
     check(Value::Fixed(0xFFFF), "engine:prevent next amount");
+}
+
+/// CR 615.1, 615.3, 510.2: a body creating both a `PreventToObject` and a
+/// `CreateShield` over `Target(0)` stages `SHIELD r0, #65535, #0` and
+/// `SHIELD r0, #65535, #1` with the two definitions in instruction order.
+#[test]
+fn to_and_by_pair_emits_indexed_shields() {
+    let mut card = spell(vec![
+        Effect::PreventToObject(Box::new(PreventToObject {
+            set: ObjSet::One(ObjRef::Target(0)),
+            combat_only: true,
+        })),
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: Filter::SameObject(ObjRef::Target(0)),
+            combat_only: true,
+            gain_prevented: false,
+        })),
+    ]);
+    if let Some(Ability::Spell(b)) = card.abilities.first_mut() {
+        b.targets = vec![creature_target()];
+    }
+    let row = layout::compile(&card, &Subtypes::default()).expect("pair compiles");
+    let mut text = String::new();
+    disassemble(&row.ops, &mut text).expect("disassembles");
+    assert!(text.contains("SHIELD r0, #65535, #0"), "{text}");
+    assert!(text.contains("SHIELD r0, #65535, #1"), "{text}");
+    assert_eq!(row.created.len(), 2);
+    assert_eq!((row.created[0].affected, row.created[0].source), (filter::SELF, filter::ANY));
+    assert_eq!((row.created[1].affected, row.created[1].source), (filter::ANY, filter::SELF));
+    assert_eq!((row.created[0].qualifier, row.created[1].qualifier), (qual::COMBAT, qual::COMBAT));
 }

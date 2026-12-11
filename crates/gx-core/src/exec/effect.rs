@@ -249,8 +249,10 @@ impl Exec<'_> {
     }
 
     /// Runs `SHIELD recipient, remaining, form` (D-M1S-3; CR 614.1, 615.1,
-    /// 615.7): `form == 0` stages a body row whose creating routine is the
-    /// resolving stack object's; `form == SHIELD_PLAIN` (`0x80`) stages a plain
+    /// 615.7): `form` in `0x00..=0x7F` stages a body row whose creating routine
+    /// is the resolving stack object's, `form` recording which of that
+    /// routine's definitions serves the row in `source_filter`
+    /// (07-shield.toml); `form == SHIELD_PLAIN` (`0x80`) stages a plain
     /// prevention row (`flags = 0`, `rider = 0`, `remaining` the damage left).
     fn shield_step<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -262,11 +264,11 @@ impl Exec<'_> {
         let op = Opcode::Shield;
         let bad = ExecError::Operand { pc, op };
         let [a, b, c] = ins.args;
-        let plain = match Self::imm(c) {
-            0 => false,
-            gx_prog::op::SHIELD_PLAIN => true,
-            _ => return Err(bad),
-        };
+        let form = Self::imm(c);
+        let plain = form == gx_prog::op::SHIELD_PLAIN;
+        if form > 0x7F && !plain {
+            return Err(bad);
+        }
         let Some(recipient) = self.val(routine, a, pc, op)? else {
             return Ok(());
         };
@@ -283,6 +285,9 @@ impl Exec<'_> {
         if recipient >= SEAT_LIMIT && live(g, recipient).is_none() {
             return Ok(());
         }
+        if !plain && form > 0 && gx_state::mutant::on("body-shield-index-ignored") {
+            return Ok(());
+        }
         let sh = Shield {
             recipient,
             source: self
@@ -292,7 +297,7 @@ impl Exec<'_> {
                 .copied()
                 .unwrap_or(0),
             remaining,
-            source_filter: 0,
+            source_filter: if plain { 0 } else { form },
             rider: if plain { 0 } else { self.routine_id(g) },
             bits_controller: self
                 .ctx

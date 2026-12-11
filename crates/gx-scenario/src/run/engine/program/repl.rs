@@ -98,7 +98,15 @@ pub(super) fn serve(p: &ScenarioProgram, card: u16, face: u8) -> &[ReplDef] {
 /// routine no def created. Under `ShieldIgnoresSourceFilter` the served
 /// definition passes every source (CR 615.2).
 pub(super) fn routine(p: &ScenarioProgram, routine: u16) -> Option<ReplDef> {
-    let mut def = p.routine_repls.get(&routine).copied()?;
+    routine_at(p, routine, 0)
+}
+
+pub(super) fn routine_at(p: &ScenarioProgram, routine: u16, index: u16) -> Option<ReplDef> {
+    let mut def = p
+        .routine_repls
+        .get(&routine)?
+        .get(usize::from(index))
+        .copied()?;
     if p.mutation == Mutation::BodyDefIgnored
         || (p.mutation == Mutation::PreventionIgnored && def.flags & flags::PREVENTION != 0)
     {

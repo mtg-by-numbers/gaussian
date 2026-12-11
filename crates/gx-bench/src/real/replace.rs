@@ -51,13 +51,13 @@ pub struct Replaces {
     by_card: Vec<Vec<ReplDef>>,
     /// Per card, the shield its spell's resolution creates
     /// (`Program::repl_routine`, D-M1S-3; CR 615.1), if any.
-    created: Vec<Option<ReplDef>>,
+    created: Vec<Vec<ReplDef>>,
     /// Per card, each activated ability's created shield (in `Row::abilities`
     /// order), served by its routine id (`ABILITIES + card * 8 + i`; CR 602.2).
-    ability_created: Vec<Vec<Option<ReplDef>>>,
+    ability_created: Vec<Vec<Vec<ReplDef>>>,
     /// Per card, each triggered ability's created shield (in `Row::triggers`
     /// order), served by its routine id (`TRIGGERS + card * 8 + i`; CR 603.3).
-    trigger_created: Vec<Vec<Option<ReplDef>>>,
+    trigger_created: Vec<Vec<Vec<ReplDef>>>,
     /// Per card, the token card id of each exile rider (`Program::repl_token`).
     riders: Vec<Vec<u16>>,
     /// Some card serves a definition (`Program::has_repl_defs`).
@@ -79,8 +79,8 @@ impl Replaces {
             let v: Vec<ReplDef> = r.repl.iter().map(def).collect::<Result<_, _>>()?;
             any |= !v.is_empty();
             by_card.push(v);
-            let one = r.created.first().map(def).transpose()?;
-            routines |= one.is_some();
+            let one: Vec<ReplDef> = r.created.iter().map(def).collect::<Result<_, _>>()?;
+            routines |= !one.is_empty();
             created.push(one);
             ability_created.push(created_list(
                 r.abilities.iter().map(|a| a.created.as_slice()),
@@ -113,18 +113,23 @@ impl Replaces {
     /// (`ABILITIES + card * 8 + i`), and a triggered ability's is
     /// `TRIGGERS + card * 8 + i` below `ENGINE_BASE`.
     pub fn created(&self, routine: u16) -> Option<ReplDef> {
+        self.created_at(routine, 0)
+    }
+
+    pub fn created_at(&self, routine: u16, index: u16) -> Option<ReplDef> {
+        let idx = usize::from(index);
         if routine < super::statics::BASE {
             let i = usize::from(routine).checked_sub(1)?;
-            return self.created.get(i).copied().flatten();
+            return self.created.get(i)?.get(idx).copied();
         }
         if let Some((card, i)) = super::trig::printed_ability(routine) {
             let c = usize::from(card).checked_sub(1)?;
             return self
                 .ability_created
                 .get(c)?
-                .get(usize::from(i))
-                .copied()
-                .flatten();
+                .get(usize::from(i))?
+                .get(idx)
+                .copied();
         }
         let k = (routine < gx_core::trigger::keyword::ENGINE_BASE)
             .then(|| routine.checked_sub(super::TRIGGERS))
@@ -132,9 +137,9 @@ impl Replaces {
         let c = usize::from(k / 8).checked_sub(1)?;
         self.trigger_created
             .get(c)?
-            .get(usize::from(k % 8))
+            .get(usize::from(k % 8))?
+            .get(idx)
             .copied()
-            .flatten()
     }
 
     /// Whether any card serves a definition.
@@ -161,20 +166,20 @@ impl Replaces {
     }
 }
 
-/// Maps each ability or trigger row's first created definition, returning an
-/// empty vector when no row on the face creates one.
+/// Maps each ability or trigger row's created definitions, returning an empty
+/// vector when no row on the face creates one.
 fn created_list<'a>(
     items: impl ExactSizeIterator<Item = &'a [c::ReplDef]> + Clone,
     routines: &mut bool,
-) -> Result<Vec<Option<ReplDef>>, String> {
+) -> Result<Vec<Vec<ReplDef>>, String> {
     if !items.clone().any(|x| !x.is_empty()) {
         return Ok(Vec::new());
     }
     items
         .map(|x| {
-            let d = x.first().map(def).transpose()?;
-            *routines |= d.is_some();
-            Ok(d)
+            let defs: Vec<ReplDef> = x.iter().map(def).collect::<Result<_, _>>()?;
+            *routines |= !defs.is_empty();
+            Ok(defs)
         })
         .collect()
 }

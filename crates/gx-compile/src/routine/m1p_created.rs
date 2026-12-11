@@ -31,17 +31,16 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::PreventToObject(x) => &x.set,
         _ => return Err("compile:not a created replacement line".into()),
     };
+    let idx = c.push_shield(def(e)?)?;
     let alone = t.batched;
     each_obj(set, alone, false, t, c, |o| {
-        format!("SHIELD {o}, #{SHIELD_ALL}, #0")
+        format!("SHIELD {o}, #{SHIELD_ALL}, #{idx}")
     })
 }
 
-/// The definition of the replacement effect `e` creates, appended to `out` (a
-/// spell's one definition: `Program::repl_routine` serves one per card, so a
-/// body that already created another refuses). `Ok(false)` for any other
-/// effect.
-pub(crate) fn def(e: &Effect, out: &mut Vec<ReplDef>) -> Result<bool, Refusal> {
+/// The definition of the replacement effect `e` creates (CR 614.1a, 614.6,
+/// 615.1a), served by `Program::repl_routine_at`.
+fn def(e: &Effect) -> Result<ReplDef, Refusal> {
     let one = match e {
         Effect::PreventToObject(x) => ReplDef {
             kind: kind::DAMAGE_DEALT,
@@ -67,11 +66,7 @@ pub(crate) fn def(e: &Effect, out: &mut Vec<ReplDef>) -> Result<bool, Refusal> {
             affected: filter::SELF,
             source: filter::ANY,
         },
-        _ => return Ok(false),
+        _ => return Err("compile:not a created replacement line".into()),
     };
-    if !out.is_empty() {
-        return Err("engine:created replacements in one spell".into());
-    }
-    out.push(one);
-    Ok(true)
+    Ok(one)
 }

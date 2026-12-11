@@ -1,0 +1,61 @@
+# Real activated ability: untap target attacking creature and prevent all combat
+# damage to and by it this turn (Oracle id 38a12bd7-4394-44a8-91a0-6a4ff7fa4f71;
+# CR 615.1, 615.3, 510.2, 611.2c, 514.2).
+scenario a-real-activated-ability-prevents-combat-damage-to-and-by-target-creature
+cites 615.1 615.3
+source cr-rule 615.1
+seats 2
+format duel
+tag replace combat damage oracle
+def "Quiet Crossing" oracle 38a12bd7-4394-44a8-91a0-6a4ff7fa4f71
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+card p1 battlefield "Quiet Crossing" as @crossing
+card p1 battlefield "Moss Bear" as @blocker
+card p2 battlefield "Moss Bear" as @attacker
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p2 main1
+priority p2
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @attacker p1
+p2 pass
+p1 pass
+p1 block @blocker @attacker
+p2 pass
+p1 activate @crossing ability 0 target @attacker
+p1 pass
+p2 pass
+p2 pass-to p2 main2
+[expect]
+untapped @attacker
+damage @attacker 0
+damage @blocker 0
+events ShieldUse 2
+[actions]
+p2 op DEAL_DAMAGE @attacker p1 1
+p2 op DEAL_DAMAGE @blocker @attacker 1
+[expect]
+life p1 19
+damage @attacker 1
+events ShieldUse 2
+[actions]
+p2 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @attacker p1
+p2 pass
+p1 pass
+p1 block done
+p2 pass-to p2 main2
+[expect]
+life p1 17

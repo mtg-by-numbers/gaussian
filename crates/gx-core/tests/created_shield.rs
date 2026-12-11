@@ -30,6 +30,7 @@ type St = n4::Store;
 type Dv = n4::Derived;
 
 const R_PREVENT_COMBAT: u16 = 11;
+const R_TO_AND_BY: u16 = 12;
 
 struct Cards;
 
@@ -53,15 +54,24 @@ impl Program for Cards {
         true
     }
     fn repl_routine(&self, r: u16) -> Option<ReplDef> {
-        (r == R_PREVENT_COMBAT).then_some(ReplDef {
+        self.repl_routine_at(r, 0)
+    }
+    fn repl_routine_at(&self, r: u16, index: u16) -> Option<ReplDef> {
+        let (affected, source) = match (r, index) {
+            (R_PREVENT_COMBAT, 0) => (filter::ANY, filter::ANY),
+            (R_TO_AND_BY, 0) => (filter::SELF, filter::ANY),
+            (R_TO_AND_BY, 1) => (filter::ANY, filter::SELF),
+            _ => return None,
+        };
+        Some(ReplDef {
             kind: K::DamageDealt,
             zq: 0,
             qualifier: qual::COMBAT,
             class: class::OTHER,
             flags: flags::PREVENTION,
             routine: routine::code(routine::SHIELD, 0),
-            affected: filter::ANY,
-            source: filter::ANY,
+            affected,
+            source,
         })
     }
 }
@@ -496,6 +506,43 @@ fn plain_shield_prevents_across_events_on_seat_and_creature_and_skips_stale() {
     ex.run::<NoJournal, (), St, Rng>(&mut g, &mut d, &mut (), &mut rng, &rt, 100)
         .expect("stale plain shield skips");
     assert_ne!(g.shields_free[0] & 1, 0, "stale target creates no row");
+    assert_eq!(armed.disarm(), 0);
+}
 
+/// CR 615.1, 615.3, 510.2: `SHIELD`'s form operand (`0x00..=0x7F`) records the
+/// definition index in `source_filter` (07-shield.toml), serving two body rows
+/// from one routine; operands above `0x7F` fail with `ExecError::Operand`.
+#[test]
+fn shield_op_form_index_serves_two_body_rows_and_rejects_bad_form() {
+    let (mut g, mut d, mut x, target, spell) = setup_two_seat();
+    g.slots[spell.slot as usize].stack_ability = R_TO_AND_BY;
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let ev = Event::zone_move(0, 2, bf, Cause::Create).with_b(3);
+    let other = emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+
+    let armed = gx_alloc::check::arm();
+    let (mut ops, mut staged, mut payload) = ([Op::ZERO; 8], [Event::ZERO; 16], [0u16; 64]);
+    let n = assemble("SHIELD r0, #65535, #0\nSHIELD r0, #65535, #1\nRET", &mut ops).unwrap();
+    let mut ctx = Context::seats(1, 0);
+    ctx.slots[Ctx::Source as usize] = spell.to_u32();
+    let w = Work { staged: &mut staged, payload: &mut payload, derive: PullCx::new(&Cards, &mut *x) };
+    let mut ex = Exec::new(ctx, w);
+    ex.regs.r[0] = target.to_u32();
+    let mut rng = Rng::new(Xoshiro256::from_seed(1));
+    ex.run::<NoJournal, (), St, Rng>(&mut g, &mut d, &mut (), &mut rng, &Routine { ops: &ops[..n], consts: &[] }, 100)
+        .expect("two body rows stage");
+    assert_eq!((g.shields[0].source_filter, g.shields[1].source_filter), (0, 1));
+
+    let mut pcx = PullCx::new(&Cards, &mut *x);
+    let (t, o) = (target.to_u32(), other.to_u32());
+    for (a, b, both) in [(o, t, false), (t, o, false), (t, t, true)] {
+        let hit = Event::new(K::DamageDealt, 0).with_a(a).with_b(b).with_c(2).with_flags(DEALT_COMBAT);
+        let out = act::act::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut pcx, &[hit], &[], &[]).unwrap();
+        assert!(if both { matches!(out, Acted::Suspended { .. }) } else { matches!(out, Acted::Done { result: r, .. } if r & result::PREVENTED != 0) });
+    }
+    assert_eq!((g.slots[target.slot as usize].damage, g.slots[other.slot as usize].damage), (0, 0));
+
+    let bad = run_routine(&mut g, &mut d, &mut x, &Cards, spell, 1, "SHIELD #0, #1, #129\nRET");
+    assert_eq!(bad.unwrap_err(), ExecError::Operand { pc: 0, op: Opcode::Shield });
     assert_eq!(armed.disarm(), 0);
 }

@@ -152,7 +152,11 @@ impl Program for OracleBook {
     }
 
     fn repl_routine(&self, routine: u16) -> Option<ReplDef> {
-        let def = self.book.repl_routine(routine)?;
+        self.repl_routine_at(routine, 0)
+    }
+
+    fn repl_routine_at(&self, routine: u16, index: u16) -> Option<ReplDef> {
+        let def = self.book.repl_routine_at(routine, index)?;
         if self.mutation == Mutation::BodyDefIgnored
             || (self.mutation == Mutation::PreventionIgnored
                 && def.flags & gx_view::repl_index::flags::PREVENTION != 0)
