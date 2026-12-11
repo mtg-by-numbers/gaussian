@@ -33,6 +33,11 @@ pub(crate) fn owner_of(game: &Game, id: ObjectId) -> Option<u8> {
     game.state.objects.get(id.index()).map(|o| o.owner.0)
 }
 
+/// Whether `id` is currently a creature on the battlefield (`canon.rs`, grain rule 2a).
+fn is_creature(game: &Game, id: ObjectId) -> bool {
+    game.state.zone(Zone::BATTLEFIELD).contains(&id) && game.chars(id).types.has(CardType::Creature)
+}
+
 /// The mana one tap of a mana ability can make: one bit per color, and `COLORLESS` for `{C}`. A source that
 /// makes more than one mana is modeled one tap at a time: a `PaySource` is one mana per tap, and the payment
 /// rule taps a permanent once (README, "Payment rule").
@@ -197,8 +202,7 @@ fn changed_with(game: &Game, me: PlayerId, s: ObjectId, mut cost: ManaCost, targ
     cost
 }
 
-/// The first step of the rule's whole plan for `owed` (`canon_map::plan_payment`): the rule's own pick unless
-/// it would leave a later symbol short.
+/// The first step of the rule's whole plan for `owed` (`canon_map::plan_payment`, grain rule 2).
 fn first_step(owed: &Owed, srcs: &[PaySource]) -> Pick {
     match plan_payment(owed, srcs) {
         Some(steps) => steps.first().map_or(Pick::Done, |&(i, sym)| Pick::Source(i, sym)),
@@ -495,7 +499,7 @@ impl Canon {
                 continue;
             }
             for _ in 0..(*n as usize) {
-                srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: false });
+                srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: false, creature: false });
                 opts.push(o);
             }
         }
@@ -506,7 +510,7 @@ impl Canon {
                         && pool.get(m as usize).is_none_or(|&n| n == 0)
                     {
                         // An option for mana the pool row does not show (the row is per kind; this is the rest).
-                        srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize), opt: true });
+                        srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize), opt: true, creature: false });
                         opts.push(Some(o));
                     }
                 }
@@ -539,14 +543,15 @@ impl Canon {
                                 made |= bit(c as usize);
                             }
                         }
-                        srcs.push(PaySource { source, produces: made, opt: true });
+                        let creature = o.source.is_some_and(|s| is_creature(game, s));
+                        srcs.push(PaySource { source, produces: made, opt: true, creature });
                         opts.push(Some(o));
                         // A tap that adds two or more (a land sacrificed for two, CR 605.3a) is one unit per
                         // mana: the units past the first take refs of their own, after every permanent's.
                         let units = counted.map_or(multi_units(a), |(n, _)| n);
                         for _ in 1..units.max(1) {
                             extra += 1;
-                            srcs.push(PaySource { source: EXTRA_REF + extra, produces: made, opt: true });
+                            srcs.push(PaySource { source: EXTRA_REF + extra, produces: made, opt: true, creature });
                             opts.push(Some(o));
                         }
                     }
@@ -555,7 +560,7 @@ impl Canon {
                 ActionKind::TapToPay => {
                     if let Some(c) = o.source {
                         let source = self.r(Some(c));
-                        srcs.push(PaySource { source, produces: tap_pays(game, c), opt: true });
+                        srcs.push(PaySource { source, produces: tap_pays(game, c), opt: true, creature: is_creature(game, c) });
                         opts.push(Some(o));
                     }
                 }
@@ -563,7 +568,7 @@ impl Canon {
                 ActionKind::ExileToPay => {
                     if let Some(c) = o.source {
                         let source = self.r(Some(c));
-                        srcs.push(PaySource { source, produces: COLORLESS, opt: true });
+                        srcs.push(PaySource { source, produces: COLORLESS, opt: true, creature: false });
                         opts.push(Some(o));
                     }
                 }
@@ -587,10 +592,10 @@ impl Canon {
             let types = game.chars(c).types;
             if with.convoke && types.has(CardType::Creature) {
                 let source = self.r(Some(c));
-                out.push(PaySource { source, produces: tap_pays(game, c), opt: false });
+                out.push(PaySource { source, produces: tap_pays(game, c), opt: false, creature: true });
             } else if with.improvise && types.has(CardType::Artifact) {
                 let source = self.r(Some(c));
-                out.push(PaySource { source, produces: COLORLESS, opt: false });
+                out.push(PaySource { source, produces: COLORLESS, opt: false, creature: types.has(CardType::Creature) });
             }
         }
         // Delve (CR 702.66a): each card exiled from the graveyard pays {1}.
@@ -598,7 +603,7 @@ impl Canon {
             for &c in game.state.zone(Zone::graveyard(me)) {
                 if c != s {
                     let source = self.r(Some(c));
-                    out.push(PaySource { source, produces: COLORLESS, opt: false });
+                    out.push(PaySource { source, produces: COLORLESS, opt: false, creature: false });
                 }
             }
         }
@@ -870,7 +875,9 @@ impl Canon {
         srcs.retain(|_| *it.next().unwrap_or(&true));
         let mut it = keep.iter();
         opts.retain(|_| *it.next().unwrap_or(&true));
-        if let Some(keep) = self.plan_set(game, me, remaining, &srcs, &opts) {
+        if srcs.iter().any(|s| s.source >= EXTRA_REF)
+            && let Some(keep) = self.plan_set(game, me, remaining, &srcs, &opts)
+        {
             let mut it = keep.iter();
             srcs.retain(|_| *it.next().unwrap_or(&true));
             let mut it = keep.iter();
@@ -908,7 +915,7 @@ impl Canon {
             let floating: Vec<PaySource> = pool
                 .iter()
                 .enumerate()
-                .flat_map(|(i, &n)| std::iter::repeat_n(PaySource { source: POOL_REF, produces: bit(i), opt: true }, n as usize))
+                .flat_map(|(i, &n)| std::iter::repeat_n(PaySource { source: POOL_REF, produces: bit(i), opt: true, creature: false }, n as usize))
                 .collect();
             if !floating.is_empty() && matches!(split(game, me, remaining, Some(0), &floating), Some(Some(_))) {
                 return Answer::Act(Action::of(o));
@@ -943,9 +950,11 @@ impl Canon {
         srcs.retain(|_| *it.next().unwrap_or(&true));
         let mut it = keep.iter();
         opts.retain(|_| *it.next().unwrap_or(&true));
-        // gaussian's automatic payment (`autopay/plan.rs`): of the permanents that can pay, the set with the
-        // fewest creatures, then the fewest permanents, then the lowest refs; the rule's steps then pay from it.
-        if let Some(keep) = self.plan_set(game, me, remaining, &srcs, &opts) {
+        // `canon_map::plan_payment` picks the optimal set over single-mana sources directly (no 14-permanent
+        // limit); when multi-mana `EXTRA_REF` units are present, `plan_set` groups them under their permanent first.
+        if srcs.iter().any(|s| s.source >= EXTRA_REF)
+            && let Some(keep) = self.plan_set(game, me, remaining, &srcs, &opts)
+        {
             let mut it = keep.iter();
             srcs.retain(|_| *it.next().unwrap_or(&true));
             let mut it = keep.iter();
@@ -998,8 +1007,7 @@ impl Canon {
         let mut perms: Vec<(bool, u16, ObjectId)> = Vec::new();
         for &q in perm.iter().flatten() {
             if !perms.iter().any(|e| e.2 == q) {
-                let creature = game.state.zone(Zone::BATTLEFIELD).contains(&q) && game.chars(q).types.has(CardType::Creature);
-                perms.push((creature, self.r(Some(q)), q));
+                perms.push((is_creature(game, q), self.r(Some(q)), q));
             }
         }
         if perms.len() < 2 || perms.len() > 14 {

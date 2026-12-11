@@ -49,11 +49,13 @@ copies `xengine.rs`, `canon_glue.rs`, `canon_choose.rs`, `canon_map.rs`, `xe_ops
 Test the engine-neutral part on any machine:
 `rustc --edition 2024 --test tools/xengine/third-party/test_canon_map.rs -o target/tcm && target/tcm`.
 
-Payment rule (`canon.rs`, grain rule 2; `canon_map::next_payment`): colored symbols first in `W, U, B, R, G`
-order, then `{C}`, then generic; each paid from the unused source with the lowest ref that produces it (a
-colored symbol: that color; `{C}`: one whose `produces` has `COLORLESS`; generic: that produces anything). A
-mana-pool entry is paid ahead of any source, through the `AssignMana` option that names it; a bare pool entry
-exists only for the affordability test and is never a payment step. A permanent pays once, and a source that
+Payment rule (`canon.rs`, grain rule 2; `canon_map::plan_payment`, `canon_map::next_payment`): among all sets
+of untapped sources whose mana, with the pool, pays the locked cost, chooses the set smallest by (a) fewest
+creature sources (`PaySource.creature`, set from the source's current types), (b) fewest sources in total, and
+(c) ascending refs, then pays pool entries first (through the `AssignMana` option that names each unit; a bare
+pool entry exists only for the affordability test and is never a payment step) and taps the chosen sources in
+ascending ref order, each for the symbol the set was proved with (a colored symbol: that color; `{C}`: one whose
+`produces` has `COLORLESS`; generic: that produces anything). A permanent pays once, and a source that
 makes two mana is modeled one tap at a time: a `PaySource` is one mana per tap, and `produces` lists every
 color one tap can make (colorless included), so nothing is truncated to a single color silently. Hybrid,
 `{2/c}` and Phyrexian symbols are split as gaussian splits them (`canon_map::flex_split`, gaussian's
@@ -73,11 +75,10 @@ offers that colour only. Restricted mana counts toward a cast only when its rest
 card type, and toward an ability only when it names abilities. A convoke or improvise cast counts the seat's
 untapped creatures (their colours) or artifacts (generic), paid through the engine's `TapToPay` options; a
 delve cast counts each other card in the seat's graveyard as `{1}`, paid through its `ExileToPay` options.
-Before the steps run, the permanents that pay are chosen as gaussian's automatic payment chooses them
-(`autopay/plan.rs`): the paying set with the fewest creatures, then the fewest permanents, then the lowest
-refs (up to 14 permanents; more are paid by the steps alone). A step pays one symbol from the
-source the rule names, unless that leaves a later symbol unpaid; then the next source in the rule's order is
-tried (a two-colour land is not spent on a colour a basic also makes). A cast's cost counts the cost changes
+When multi-mana taps (`EXTRA_REF`) remain after the single-mana plan cannot pay, `plan_set` groups each
+permanent's units under its object id first (up to 14 permanents) so a multi-mana permanent still counts as one
+source; all single-mana payments go straight through `canon_map::plan_payment` with no 14-permanent limit. A
+cast's cost counts the cost changes
 (the card's own and the battlefield's) of each of its ways; one that reads the targets takes the cheapest
 candidate target. A cast with `{X}` and targets announces `X` (`NUMBER`, 0 to
 the most payable) before its targets, as gaussian does (CR 601.2b). A counted yield ("Add {G} for each
