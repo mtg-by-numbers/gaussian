@@ -3,12 +3,12 @@
 //! Each fact gaussian cannot state yet refuses the case under its kind.
 
 use super::alias::token_aliases;
+use super::units::mana_units;
 use super::{Driver, STEPS};
 use crate::dsl::Zone;
 use crate::run::engine::{GameRead, ObjectRead, SeatRead};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::obs::{ManaUnit, Object, Obs, Player};
-use gx_state::event::mana;
+use gx_oracle::vizier::obs::{Object, Obs, Player};
 
 /// Card type names in 02-signature bit order (CR 205.2a).
 const TYPES: [&str; 15] = [
@@ -32,8 +32,6 @@ const TYPES: [&str; 15] = [
 const SUPERTYPES: [&str; 5] = ["Basic", "Legendary", "Ongoing", "Snow", "World"];
 /// Colour words in signature bit order (CR 105.1).
 const COLOURS: [&str; 5] = ["white", "blue", "black", "red", "green"];
-/// Mana unit kinds in `gx_state::event::mana` pip order (CR 106.1).
-const MANA_KINDS: [&str; mana::TYPES] = ["white", "blue", "black", "red", "green", "colorless"];
 
 fn bits(mask: u32, names: &[&str]) -> Vec<String> {
     names
@@ -102,7 +100,7 @@ impl Driver<'_> {
     fn players(&self, r: &GameRead, obs: &mut Obs) -> Result<(), Refusal> {
         let n = self.case.labels.len();
         for (i, s) in r.seats.iter().enumerate().take(n) {
-            let mana = mana_units(&s.pool_cells)?;
+            let mana = mana_units(&s.pool_cells, &self.sticky_mana[i])?;
             let p = slot(obs, i, n);
             p.life = i64::from(s.life);
             p.participation = match (s.left, self.conceded[i]) {
@@ -162,10 +160,9 @@ impl Driver<'_> {
         obs.active = (!left).then_some(active);
         obs.phase = phase;
         obs.step = step;
-        obs.upcoming = (1..=n)
-            .map(|k| (active + k) % n)
-            .filter(|&s| !r.seats.get(s).is_some_and(|st| st.left))
-            .collect();
+        // The queued extra turns, next first; normal turns follow the seat order
+        // and are not listed (CR 500.7).
+        obs.upcoming = r.extra_turns.iter().map(|&s| usize::from(s)).collect();
         if let Some((p, "priority")) = r.decision {
             let holder = usize::from(p);
             obs.priority = Some(holder);
@@ -204,6 +201,15 @@ fn slot(obs: &mut Obs, i: usize, n: usize) -> &mut Player {
     &mut obs.players[i]
 }
 
+/// The observed name: a predefined token's name is its subtype (CR 111.10a),
+/// without the engine's ` Token` suffix.
+fn card_name(n: &str, token: bool) -> String {
+    match n.strip_suffix(" Token") {
+        Some(b) if token && ["Treasure", "Food", "Map", "Powerstone"].contains(&b) => b.into(),
+        _ => n.into(),
+    }
+}
+
 fn object(
     alias: &str,
     o: &ObjectRead,
@@ -229,7 +235,9 @@ fn object(
         _ => ("zone_card", None),
     };
     let (creature, face_up) = (o.types & (1 << 3) != 0, !o.face_down());
-    let name = face_up.then(|| o.name.clone()).flatten();
+    let name = face_up
+        .then(|| o.name.as_deref().map(|n| card_name(n, o.token())))
+        .flatten();
     let definition = o
         .token()
         .then(|| name.as_ref().map(|n| format!("portable:token:{n}")))
@@ -278,38 +286,6 @@ fn object(
         loyalty: printed(1 << 11, o.printed_loyalty),
         defense: printed(1 << 1, o.printed_defense),
     }
-}
-
-/// Converts unrestricted mana pool cells into observation entries; refuses
-/// restricted, non-generic, or rider mana whose protocol strings are not yet
-/// modelled (`fact:mana`, CR 106.6).
-fn mana_units(cells: &[u32; mana::CELLS]) -> Result<Vec<ManaUnit>, Refusal> {
-    let mut out = Vec::new();
-    for &c in cells {
-        let amount = u32::from(mana::count(c));
-        if amount == 0 {
-            continue;
-        }
-        let key = mana::key_of(c);
-        let ty = usize::from(mana::ty(key));
-        let attr = mana::attr(key);
-        if mana::class(key) != 0 || attr & mana::GENERIC == 0 || ty >= MANA_KINDS.len() {
-            return Err(Refusal::unsupported(
-                "fact:mana",
-                "restricted or rider mana in a pool",
-            ));
-        }
-        out.push(ManaUnit {
-            kind: MANA_KINDS[ty],
-            amount,
-            snow: attr & mana::SNOW != 0,
-            restrictions: Vec::new(),
-            riders: Vec::new(),
-            expires: "step",
-            source: None,
-        });
-    }
-    Ok(out)
 }
 
 /// The protocol `combat.stage` word for the current step and combat progress
@@ -556,55 +532,6 @@ mod tests {
     }
 
     #[test]
-    fn mana_units_renders_unrestricted_and_snow_and_refuses_restricted_or_rider() {
-        let mut cells = [0u32; mana::CELLS];
-        let u = |ty: u8, attr: u8, n: u16| u32::from(mana::key(0, ty, attr)) | (u32::from(n) << 16);
-        cells[0] = u(0, mana::GENERIC, 2);
-        cells[2] = u(5, mana::GENERIC | mana::SNOW, 1);
-        let got = mana_units(&cells).expect("unrestricted");
-        assert_eq!(
-            got,
-            vec![
-                ManaUnit {
-                    kind: "white",
-                    amount: 2,
-                    snow: false,
-                    restrictions: Vec::new(),
-                    riders: Vec::new(),
-                    expires: "step",
-                    source: None,
-                },
-                ManaUnit {
-                    kind: "colorless",
-                    amount: 1,
-                    snow: true,
-                    restrictions: Vec::new(),
-                    riders: Vec::new(),
-                    expires: "step",
-                    source: None,
-                },
-            ]
-        );
-
-        let mut restricted = [0u32; mana::CELLS];
-        restricted[0] = u32::from(mana::key(1, 3, mana::GENERIC)) | (1 << 16);
-        assert_eq!(
-            mana_units(&restricted)
-                .expect_err("restricted")
-                .diagnostic(),
-            "unsupported fact:mana: restricted or rider mana in a pool\n"
-        );
-
-        let mut no_generic = [0u32; mana::CELLS];
-        no_generic[0] = u32::from(mana::key(0, 4, 0)) | (1 << 16);
-        assert!(mana_units(&no_generic).is_err());
-
-        let mut rider = [0u32; mana::CELLS];
-        rider[0] = u32::from(mana::key(128, 1, mana::GENERIC)) | (1 << 16);
-        assert!(mana_units(&rider).is_err());
-    }
-
-    #[test]
     fn combat_stage_maps_every_step_and_omits_non_combat() {
         assert_eq!(combat_stage("precombat_main", "none", None, false), None);
         assert_eq!(
@@ -713,5 +640,13 @@ mod tests {
         assert_eq!(counter_name("flying"), "flying");
         assert_eq!(counter_name("-1/-1"), "-1/-1");
         assert_eq!(counter_name("+1/+1"), "+1/+1");
+    }
+
+    #[test]
+    fn predefined_token_names_drop_the_token_suffix() {
+        assert_eq!(card_name("Treasure Token", true), "Treasure");
+        assert_eq!(card_name("Clue Token", true), "Clue Token");
+        assert_eq!(card_name("Treasure Token", false), "Treasure Token");
+        assert_eq!(card_name("Forest", false), "Forest");
     }
 }
