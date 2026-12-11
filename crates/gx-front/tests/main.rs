@@ -203,6 +203,7 @@ files! {
     sweep_m1l_21 = "sweep_m1l_21.rs",
     sweep_m1l_22 = "sweep_m1l_22.rs",
     sweep_m1t15 = "sweep_m1t15.rs",
+    tap_any_controller = "tap_any_controller.rs",
     tap_any_number = "tap_any_number.rs",
     tap_costs = "tap_costs.rs",
     tapped_for_mana = "tapped_for_mana.rs",
