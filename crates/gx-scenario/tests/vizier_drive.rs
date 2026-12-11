@@ -626,3 +626,21 @@ fn non_hold_cast_after_blocks_runs_combat_to_its_end() {
         ],
     );
 }
+
+/// A Class with a level 2 and a level 3 bar.
+const CLASS: &str = "36f68aa3-9955-46f1-bc87-497f16ef5222";
+
+#[test]
+fn class_level_bars_are_printed_lines() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "card oracle \"{CLASS}\" as $c {{ owner = A; controller = A; zone = battlefield; }}\n\
+         mana A = {{ blue: 10 }};"
+    );
+    // Lines: the level 1 ability, the level 2 bar, its trigger, the level 3 bar.
+    let (code, out) = run(&state, "A activate $c ability printed 2;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert_eq!(run(&state, "A activate $c ability printed 4 hold;").0, Code::Illegal);
+}

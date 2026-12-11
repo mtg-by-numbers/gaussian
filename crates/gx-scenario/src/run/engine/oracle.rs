@@ -343,6 +343,23 @@ impl Opened {
         lines::keyword_groups(face, &keywords)
     }
 
+    /// The printed lines of each face of `l` (`lines::printed_lines`); `None`
+    /// for a face that does not compile alone.
+    fn printed_faces(&self, l: &Lowered) -> Vec<Option<Vec<core::ops::Range<usize>>>> {
+        let bars: Vec<u16> = l.levels.iter().map(|b| b.first).collect();
+        std::iter::once(&l.card)
+            .chain(&l.faces)
+            .enumerate()
+            .map(|(fi, c)| {
+                let st = gx_compile::filter::Subtypes::default();
+                let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
+                let groups = self.keyword_groups(l, fi, c);
+                let bars = if fi == 0 { bars.as_slice() } else { &[] };
+                Some(lines::printed_lines(c, &rows, &groups, bars))
+            })
+            .collect()
+    }
+
     fn missing_reason(&self, id: &str) -> String {
         match self.membership() {
             Ok(m) => {
@@ -486,22 +503,9 @@ pub(super) fn build(
                     .collect()
             })
             .collect();
-        let (subtypes, mana_spent) = subtype_ids(&refs);
-        let printed = cards
-            .iter()
-            .map(|l| {
-                std::iter::once(&l.card)
-                    .chain(&l.faces)
-                    .enumerate()
-                    .map(|(fi, c)| {
-                        let st = gx_compile::filter::Subtypes::default();
-                        let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
-                        let groups = opened.keyword_groups(l, fi, c);
-                        Some(lines::printed_lines(c, &rows, &groups))
-                    })
-                    .collect()
-            })
-            .collect();
+        let mana_spent = reads_mana_spent(&refs);
+        let subtypes = program_subtypes(&book);
+        let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
         let vehicle_subtype = subtypes.get("Vehicle").copied();
         let facts = cards
             .iter()
@@ -596,17 +600,19 @@ fn face_names(
     out
 }
 
-/// The subtype id of each subtype name `cards` use, as the real program numbers
-/// them, and whether any compiled row reads mana spent (`Program::has_mana_spent`).
-fn subtype_ids(cards: &[&Lowered]) -> (BTreeMap<String, u16>, bool) {
+/// The subtype ids the program numbers, by name: those of every face, token and
+/// filter it compiled (CR 205.3m).
+fn program_subtypes(book: &RealBook) -> BTreeMap<String, u16> {
+    (1..Program::subtype_id_end(book))
+        .filter_map(|id| Some((Program::subtype_name(book, id)?.to_string(), id)))
+        .collect()
+}
+
+/// Whether any compiled row of `cards` reads mana spent (`Program::has_mana_spent`).
+fn reads_mana_spent(cards: &[&Lowered]) -> bool {
     let st = gx_compile::filter::Subtypes::default();
-    match gx_bench::real::case::compile_all(cards, &st) {
-        Ok((rows, _)) => (
-            st.names().into_iter().collect(),
-            rows.iter().any(gx_compile::layout::Row::reads_mana_spent),
-        ),
-        Err(_) => (BTreeMap::new(), false),
-    }
+    gx_bench::real::case::compile_all(cards, &st)
+        .is_ok_and(|(rows, _)| rows.iter().any(gx_compile::layout::Row::reads_mana_spent))
 }
 
 /// The deck check's facts of def `i`: identity, produced colours and land

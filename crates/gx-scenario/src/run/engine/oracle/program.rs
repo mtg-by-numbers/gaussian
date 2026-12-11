@@ -317,6 +317,7 @@ impl Program for OracleBook {
         fn enchant_filter(&self, card: u16, face: u8) -> Option<&Filter>;
         fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16);
         fn protection_filters(&self, card: u16, face: u8) -> &[Filter];
+        fn granted_protection_filter(&self, id: u8) -> Option<&Filter>;
         fn trigger_batch(&self, routine: u16) -> bool;
         fn has_static_conds(&self) -> bool;
         fn static_cond(&self, card: u16, face: u8, i: u8) -> u8;
