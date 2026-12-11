@@ -430,6 +430,7 @@ impl<P: Program> CanonSession<'_, P> {
             let code = match decode(c) {
                 Action::Choose { n: 0 } => pack(act::NO, 0, 0, 0, 0),
                 Action::Choose { n: 1 } => pack(act::YES, 0, 0, 0, 0),
+                Action::Mana { .. } => continue,
                 _ => {
                     self.stop_with(ExceptionClass::Unencodable, "unexpected yes/no code");
                     return None;

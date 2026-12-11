@@ -287,7 +287,7 @@ impl Policy for Fixed {
     }
 
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx) -> u16 {
-        let window = p.kind == DecisionKind::Choose && first(p, class::MANA).is_some();
+        let window = p.kind == DecisionKind::Choose && p.topic == Topic::Mana;
         if !window {
             self.m.n = 0;
         }
@@ -301,7 +301,8 @@ impl Policy for Fixed {
             }
             // CR 509.1: nothing blocks.
             DecisionKind::DeclareBlockers => first(p, class::DONE),
-            DecisionKind::Choose => self.window(p, v.turn()).or_else(|| target(v, p)),
+            DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
+            DecisionKind::Choose => first(p, class::DONE).or_else(|| target(v, p)),
             _ => None,
         };
         i.and_then(|i| u16::try_from(i).ok()).unwrap_or(0)

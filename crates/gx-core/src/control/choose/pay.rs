@@ -18,11 +18,68 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::View;
 
-use super::Pick;
-use crate::control::{Ctx, FrameKind, GameStore, StepError};
+use super::{FILTER, Pick, SEAT, byte};
+use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate};
+use crate::legal::{Sink, arg_of, class, code};
 
 /// The kind's picks are answers (yes or no, as `kind::YES_NO`), not objects.
 pub(super) const ANSWERS: bool = true;
+
+/// Marks `PAY` `Choose` frame `at` as asking for a mana payment (CR 605.3a),
+/// so ready mana abilities (`class::MANA`) are offered while the ask is open.
+pub(crate) fn allow_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<(), StepError> {
+    cx.set(usize::from(at) + FILTER, 2, 1)
+}
+
+/// Whether `PAY` `Choose` frame at `at` asks for a mana payment (CR 605.3a).
+fn allows_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> bool {
+    cx.read(at + FILTER, 2) != 0
+}
+
+/// Lists a `PAY` ask in canonical order: the payer's ready mana abilities
+/// (`class::MANA`) when the payment asks for mana (CR 605.3a), then `CHOOSE 0`
+/// (no) and `CHOOSE 1` (yes).
+pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    if allows_mana(cx, at) {
+        let seat = byte(cx.g, at + SEAT);
+        activate::try_list_paying_bar(cx, seat, activate::Bar::NONE, sink)?;
+    }
+    if sink.push(code(class::CHOOSE, 0)) {
+        sink.push(code(class::CHOOSE, 1));
+    }
+    Ok(())
+}
+
+/// Activates a ready mana ability while a mana `PAY` ask is open (CR 605.3a):
+/// pushes the mana ability's `Activate` frame above `f` without answering `f`,
+/// so `f` is posed again once the mana ability resolves and the payer may still
+/// decline (CR 118.12).
+pub(super) fn answer_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    action: u32,
+) -> Result<(), StepError> {
+    if !allows_mana(cx, f.at as usize) {
+        return Err(StepError::OutOfRange);
+    }
+    let (slot, i) = activate::split(arg_of(action));
+    if !activate::try_activatable(cx, seat, slot, i, true)? {
+        return Err(StepError::OutOfRange);
+    }
+    activate::begin(cx, seat, slot, i)
+}
 
 /// Whether slot `i` is a candidate for `seat`: none (the picks are answers).
 pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usize) -> bool {

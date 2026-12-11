@@ -69,7 +69,7 @@ mod modal;
 pub mod name;
 pub(crate) mod object;
 pub mod option;
-mod pay;
+pub(crate) mod pay;
 pub mod player;
 mod round;
 pub(crate) mod set;
@@ -452,6 +452,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             return cx.set(at + PICKED, 1, max as u64);
         }
+        class::MANA if k == kind::PAY => return pay::answer_mana(cx, f, d.seat, action),
         class::CHOOSE => {}
         _ => return Err(StepError::OutOfRange),
     }
@@ -511,6 +512,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if ckind(cx, f) & 0x0f == kind::OPTION {
         option::list(cx, f, sink);
         return Ok(());
+    }
+    if ckind(cx, f) & 0x0f == kind::PAY {
+        return pay::list(cx, f, sink);
     }
     if ckind(cx, f) & 0x0f == kind::PLAYER {
         player::list(cx, f, sink);

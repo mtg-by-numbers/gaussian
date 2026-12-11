@@ -334,6 +334,35 @@ fn has_x(ab: &Ability<'_>) -> bool {
         .any(|l| l.kind == gx_prog::spell::leg::X_MANA)
 }
 
+/// Whether `ab` asks for any mana payment (pips or `{X}`, CR 605.3a).
+fn asks_mana(ab: &Ability<'_>) -> bool {
+    ab.cost.iter().any(|&p| p != 0) || has_x(ab)
+}
+
+/// Pushes a `kind::PAY` `Choose` frame and allows mana abilities on it when
+/// `mana` is true (CR 605.3a).
+fn push_pay_ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (seat, unless, reg): (u8, u8, u8),
+    mana: bool,
+) -> Result<(), StepError> {
+    let spec = choose::Spec {
+        kind: kind::PAY | unless,
+        seat,
+        min: 0,
+        max: 1,
+        apnap: false,
+        dest: f.at,
+        reg,
+    };
+    let at = choose::push(cx, &spec)?;
+    if mana {
+        choose::pay::allow_mana(cx, at)?;
+    }
+    Ok(())
+}
+
 /// The pay family's choice in a resolution: the module docs' two phases.
 pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -401,26 +430,17 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         }
         return Ok(Flow::Continue);
     }
+    let mana = asks_mana(&ab);
     // CR 118.8, 118.12: the first option of a mandatory `OneOf` asks only when
     // the second option (`j = 1`) is also payable; otherwise it pays at once
     // and skips its paired pay op.
     if max == 3 {
-        let alt_ready = match prog.cost_ability(entry_key(r, 1)) {
-            Some(alt) => activate::cost_only::ready(cx, seat, src.slot, &alt)?,
-            None => false,
-        };
-        if alt_ready {
+        let alt = prog.cost_ability(entry_key(r, 1));
+        if let Some(alt) = alt
+            && activate::cost_only::ready(cx, seat, src.slot, &alt)?
+        {
             crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-            let spec = choose::Spec {
-                kind: kind::PAY | unless,
-                seat,
-                min: 0,
-                max: 1,
-                apnap: false,
-                dest: f.at,
-                reg,
-            };
-            choose::push(cx, &spec)?;
+            push_pay_ask(cx, f, (seat, unless, reg), mana || asks_mana(&alt))?;
         } else {
             crate::control::resolve::suspend(cx, f, regs, pc.wrapping_add(1), kept)?;
             begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg, 0)?;
@@ -429,16 +449,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     if max == 0 {
-        let spec = choose::Spec {
-            kind: kind::PAY | unless,
-            seat,
-            min: 0,
-            max: 1,
-            apnap: false,
-            dest: f.at,
-            reg,
-        };
-        choose::push(cx, &spec)?;
+        push_pay_ask(cx, f, (seat, unless, reg), mana)?;
         return Ok(Flow::Continue);
     }
     // An X payment writes the raw X into the same field (never beside a scale).

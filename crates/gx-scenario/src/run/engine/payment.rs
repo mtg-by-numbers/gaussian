@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::payment`: payment queries and window-close
 //! answers on [`CoreEngine`] (CR 118.12, 601.2g, 601.2h).
 
+mod one_of;
 mod ordered;
 
 use super::verbs::{Answer, Kind};
@@ -157,7 +158,11 @@ impl<G: Layout> Game<G> {
 
     fn pay_window_done(&mut self, seat: u8, abandon: bool) -> Result<(), Refusal> {
         let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
-        if (dec.kind, dec.topic, dec.answerer) != (DecisionKind::Choose, Topic::Mana, seat) {
+        let ask = dec.topic == Topic::YesNo && self.payment_state()? == PaymentPending::Ask(seat);
+        if dec.kind != DecisionKind::Choose
+            || dec.answerer != seat
+            || (dec.topic != Topic::Mana && !ask)
+        {
             return Err(refused("no mana window is open"));
         }
         let a = Action {
@@ -281,7 +286,11 @@ impl<G: Layout> Game<G> {
         planned: &[u32; unit::TYPES],
     ) -> Result<(), Refusal> {
         let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
-        if (dec.kind, dec.topic, dec.answerer) != (DecisionKind::Choose, Topic::Mana, seat) {
+        let ask = dec.topic == Topic::YesNo && self.payment_state()? == PaymentPending::Ask(seat);
+        if dec.kind != DecisionKind::Choose
+            || dec.answerer != seat
+            || (dec.topic != Topic::Mana && !ask)
+        {
             return Err(refused("no mana window is open"));
         }
         let slot = self.slot_of(src)? as u16;

@@ -82,6 +82,7 @@ impl<P: Program> CanonSession<'_, P> {
             let v = match decode(c) {
                 Action::Choose { n: 1 } => 0,
                 Action::Choose { n: 0 } => 1,
+                Action::Mana { .. } => continue,
                 _ => {
                     self.stop_with(ExceptionClass::Unencodable, "unexpected pay ask code");
                     return None;

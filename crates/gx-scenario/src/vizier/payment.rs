@@ -4,7 +4,7 @@
 use super::Driver;
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
-use crate::run::engine::PaymentPending;
+use crate::run::engine::{PaymentPending, Printed};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, COLOURS, Payment};
 
@@ -48,6 +48,25 @@ fn check_spent(actual: &Pool, explicit: &Pool, produced: &Pool) -> Result<(), Re
     Ok(())
 }
 
+fn matches_mana_cost(pips: &gx_prog::spell::Pips, explicit: &Pool, produced: &Pool) -> bool {
+    let total: u32 = pips.iter().map(|&p| u32::from(p)).sum();
+    let exp_sum: u32 = explicit.iter().sum();
+    let prod_sum: u32 = produced.iter().sum();
+    if exp_sum > total || total > exp_sum + prod_sum {
+        return false;
+    }
+    let flex = u32::from(pips[gx_prog::spell::SNOW]) + u32::from(pips[gx_prog::spell::GENERIC]);
+    let excess: u32 = (0..6)
+        .map(|i| explicit[i].saturating_sub(u32::from(pips[i])))
+        .sum();
+    excess <= flex && (0..6).all(|i| explicit[i] + produced[i] >= u32::from(pips[i]))
+}
+
+fn pool_can_pay(pool: &Pool, pips: &gx_prog::spell::Pips) -> bool {
+    let total: u32 = pips.iter().map(|&p| u32::from(p)).sum();
+    pool.iter().sum::<u32>() >= total && (0..6).all(|i| pool[i] >= u32::from(pips[i]))
+}
+
 fn map_eng(r: Option<Result<(), RunRefusal>>, ill: bool) -> Result<(), Refusal> {
     r.ok_or_else(|| Refusal::fault("no game"))?
         .map_err(|e| match e {
@@ -78,6 +97,130 @@ impl Driver<'_> {
             self.pay_state()?,
             PaymentPending::Window { seat, .. } if usize::from(seat) == by
         ))
+    }
+
+    /// `ability printed N [producing COLOUR]`: N counts the printed lines of
+    /// the face from 1 (CR 113.1), and names the activated ability on that
+    /// line; past them it counts on into the abilities the face has without
+    /// printing. When `producing` is set, selects the split mana ability of
+    /// that line producing that mana type (CR 106.1, 605.1a).
+    pub(super) fn printed(
+        &mut self,
+        source: &str,
+        n: u32,
+        producing: Option<&str>,
+    ) -> Result<u8, Refusal> {
+        let at = format!("${source} ability printed {n}");
+        let Arg::Handle(h) = self.handle(source)? else {
+            return Err(Refusal::fault("a handle"));
+        };
+        let i = (n as usize)
+            .checked_sub(1)
+            .ok_or_else(|| Refusal::invalid(at.clone()))?;
+        let want = match producing {
+            Some(c) => Some(
+                COLOURS
+                    .iter()
+                    .position(|&w| w == c)
+                    .map(|p| p as u8)
+                    .ok_or_else(|| Refusal::invalid(format!("{at} producing {c}")))?,
+            ),
+            None => None,
+        };
+        match self.eng.printed_ability(&h, i, want) {
+            Printed::Activated(k) => Ok(k),
+            Printed::Other => Err(Refusal::unsupported("action:ability-kind", at)),
+            Printed::Past(k) => Ok(k),
+            Printed::NoColour => Err(Refusal::illegal(format!(
+                "{at} does not produce {}",
+                producing.unwrap_or("")
+            ))),
+            Printed::Missing => Err(Refusal::unsupported("action:ability-printed", at)),
+        }
+    }
+
+    pub(super) fn payment_ask_for(&mut self, by: usize) -> Result<bool, Refusal> {
+        Ok(matches!(
+            self.pay_state()?,
+            PaymentPending::Ask(seat) if usize::from(seat) == by
+        ))
+    }
+
+    fn followed_by_payment(&self, at: usize, by: usize) -> bool {
+        for a in self.case.actions.get(at + 1..).unwrap_or(&[]) {
+            match a {
+                Act::Checkpoint | Act::AssertReplay => continue,
+                Act::Activate { by: p, .. } if *p == by => continue,
+                Act::Payment { by: p, .. } | Act::Cancel(p) => return *p == by,
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    /// Routes a top-level `Act::Activate` while a `kind::PAY` ask is pending
+    /// (CR 605.3a): activates the mana ability on the open ask, records
+    /// produced mana for follow-up payment actions, and leaves the ask open so
+    /// the player may still pay or decline.
+    pub(super) fn activate_during_ask(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        let Act::Activate {
+            by,
+            source,
+            ability,
+            targets,
+            costs,
+            producing,
+            x,
+            ..
+        } = a
+        else {
+            return Ok(());
+        };
+        if x.is_some() {
+            return Err(Refusal::unsupported(
+                "action:activate-x",
+                "an activation's X",
+            ));
+        }
+        let before = self.pool_of(*by)?;
+        let index = self.printed(source, *ability, producing.as_deref())?;
+        let src = self.handle(source)?;
+        let mut args = vec![
+            src.clone(),
+            Arg::Word("ability".into()),
+            Arg::Int(i64::from(index)),
+        ];
+        args.extend(self.target_args(targets)?);
+        for (k, o) in costs {
+            args.extend([Arg::Word((*k).into()), self.handle(o)?]);
+        }
+        self.apply(*by, Verb::Activate, args)?;
+        if costs.is_empty()
+            && let Arg::Handle(h) = &src
+            && self.singleton_self_cost(*by, h)?
+        {
+            self.apply(*by, Verb::Choose, vec![src])?;
+        }
+        if self.open_stage()?.1 {
+            self.apply(*by, Verb::Choose, vec![Arg::Word("done".into())])?;
+        }
+        self.close_cost_stage(*by, costs.is_empty())?;
+        if self.cost_stage_pending()? {
+            return Err(Refusal::illegal("incomplete cost payment"));
+        }
+        let added = diff(&self.pool_of(*by)?, &before);
+        if self.pay.is_none() && self.followed_by_payment(at, *by) {
+            self.pay = Some(PayTracker {
+                seat: *by,
+                before,
+                ..PayTracker::default()
+            });
+        }
+        if let Some(t) = self.pay.as_mut().filter(|t| t.seat == *by) {
+            t.produced.iter_mut().zip(added).for_each(|(p, a)| *p += a);
+        }
+        self.auto_declined = false;
+        Ok(())
     }
 
     pub(super) fn next_pays_or_cancels(&self, at: usize, by: usize) -> bool {
@@ -354,14 +497,10 @@ impl Driver<'_> {
         if self.pay.is_none() {
             let before = self.pool_of(by)?;
             let paused = match self.pay_state()? {
-                PaymentPending::Window { seat: s, .. } if usize::from(s) == by => false,
-                PaymentPending::Ask(s) if usize::from(s) == by => {
-                    self.eng.set_autopay(false);
-                    if let Err(e) = self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())]) {
-                        self.eng.set_autopay(true);
-                        return Err(e);
-                    }
-                    true
+                PaymentPending::Window { seat: s, .. } | PaymentPending::Ask(s)
+                    if usize::from(s) == by =>
+                {
+                    false
                 }
                 _ => return Err(Refusal::illegal("no payment is pending")),
             };
@@ -438,9 +577,7 @@ impl Driver<'_> {
                 check_spent(&diff(&b, &self.pool_of(by)?), &explicit, &produced)?;
             }
             (Payment::Commit, PaymentPending::Ask(s)) if usize::from(s) == by => {
-                let b = self.pool_of(by)?;
-                self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
-                check_spent(&diff(&b, &self.pool_of(by)?), &explicit, &produced)?;
+                self.commit_ask(by, &explicit, &produced)?;
             }
             (Payment::Auto, PaymentPending::None) if paid.is_some() => {}
             (Payment::Auto, PaymentPending::Ask(s)) if usize::from(s) == by => {
@@ -478,6 +615,55 @@ impl Driver<'_> {
             _ => return Err(Refusal::illegal("no payment decision pending")),
         }
         res_to.map_or(Ok(()), |b| self.resolve(b))
+    }
+
+    fn commit_ask(&mut self, by: usize, explicit: &Pool, produced: &Pool) -> Result<(), Refusal> {
+        let b = self.pool_of(by)?;
+        if self.decline_for_one_of_alt(by, &b, explicit, produced)? {
+            if self.payment_ask_for(by)? {
+                self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+            } else if self.mana_window_for(by)? {
+                self.pay_done(by, false)?;
+            }
+        } else {
+            self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+        }
+        check_spent(&diff(&b, &self.pool_of(by)?), explicit, produced)
+    }
+
+    fn ask_one_of_pips(
+        &mut self,
+    ) -> Result<Option<(gx_prog::spell::Pips, gx_prog::spell::Pips, bool)>, Refusal> {
+        match self.eng.ask_one_of_pips() {
+            Some(Ok(v)) => Ok(v),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => Err(Refusal::fault(m)),
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
+    /// Declines leg 0 of a `CostPart::OneOf` payment ask when the fixture's
+    /// explicit/produced spend does not match leg 0 but matches leg 1 and the
+    /// player's pool can pay leg 1 (CR 118.8, 118.12).
+    fn decline_for_one_of_alt(
+        &mut self,
+        by: usize,
+        pool: &Pool,
+        explicit: &Pool,
+        produced: &Pool,
+    ) -> Result<bool, Refusal> {
+        let Some((leg0, leg1, mana_only)) = self.ask_one_of_pips()? else {
+            return Ok(false);
+        };
+        if !mana_only
+            || matches_mana_cost(&leg0, explicit, produced)
+            || !matches_mana_cost(&leg1, explicit, produced)
+            || !pool_can_pay(pool, &leg1)
+        {
+            return Ok(false);
+        }
+        self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
+        Ok(true)
     }
 
     /// Declines an optional payment, then each further leg the engine poses on

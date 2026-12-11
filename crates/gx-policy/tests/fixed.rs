@@ -93,7 +93,7 @@ impl Scan {
         let i = usize::from(i);
         let chosen = codes.get(i).copied().unwrap_or(0);
         let k = class_of(chosen);
-        if !(p.kind == DecisionKind::Choose && Self::first(codes, class::MANA).is_some()) {
+        if !(p.kind == DecisionKind::Choose && p.topic == Topic::Mana) {
             self.taken[s].clear();
         }
         match p.kind {
@@ -205,7 +205,9 @@ impl Scan {
             return;
         }
         let taken = &self.taken[s];
-        if let Some(w) = Self::at(codes, |c| class_of(c) == class::MANA && !taken.contains(&c)) {
+        if p.topic == Topic::Mana
+            && let Some(w) = Self::at(codes, |c| class_of(c) == class::MANA && !taken.contains(&c))
+        {
             assert_eq!(i, w, "the first mana option not taken in this payment");
             let first = Self::first(codes, class::MANA);
             self.seen.skipped_taken += u32::from(first != Some(i));

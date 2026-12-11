@@ -333,3 +333,94 @@ fn pick_flex_prefers_floating_surplus_over_later_needed_colours() {
     );
     check(&black_only, "A cast $hyb targeting $t1;\nA play $swamp;\nA cast $kill targeting $t2;", &want);
 }
+
+const UPKEEP_ARTIFACT_PAY: &str = "7a756cd1-29a8-4edf-bb74-fbb5b4020022";
+const PAIN_MANA_LAND: &str = "23467047-6dba-4498-b783-1ebc4f74b8c2";
+const ONE_OF_COUNTER: &str = "3cae0e4b-1827-4ed2-832f-98f8e79941a5";
+
+/// CR 605.3a, 118.12: while an optional mana payment ask (`kind::PAY`) is open,
+/// the payer may activate a ready mana ability and still decline the payment,
+/// keeping the added mana and any side effect (damage) from the mana ability.
+#[test]
+fn mana_ability_during_pay_ask_keeps_mana_and_damage_on_cancel() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "turn {{ number = 1; active = B; phase = ending; step = end; }}\n\
+         priority {{ holder = B; started_with = B; passed = []; }}\n\
+         card oracle \"{UPKEEP_ARTIFACT_PAY}\" as $ench {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{ARTIFACT}\" as $art {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{PAIN_MANA_LAND}\" as $land {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let actions = "B pass priority;\nA pass priority;\nA pass priority;\nB pass priority;\n\
+                   A activate $land ability printed 1;\nA payment cancel;";
+    check(
+        &state,
+        actions,
+        &[
+            "A.life = 18",
+            "$land.tapped = true",
+            "$art.zone = A.graveyard",
+            "A.mana[0].kind = colorless",
+            "A.mana[0].amount = 2",
+        ],
+    );
+    let pay_act = "B pass priority;\nA pass priority;\nA pass priority;\nB pass priority;\n\
+                   A payment activate $land;\nA payment cancel;";
+    check(
+        &state,
+        pay_act,
+        &[
+            "A.life = 18",
+            "$land.tapped = true",
+            "$art.zone = A.graveyard",
+            "A.mana[0].kind = colorless",
+            "A.mana[0].amount = 2",
+        ],
+    );
+}
+
+/// CR 118.8, 118.12: when a resolving `CostPart::OneOf` payment asks `{B}` then
+/// `{3}` and the fixture explicitly spends three black mana, the adapter
+/// declines the `{B}` leg and pays the `{3}` leg.
+#[test]
+fn one_of_mana_payment_selects_matching_alternative() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ black: 6 }};\n\
+         mana B = {{ black: 2 }};\n\
+         card oracle \"{MAY_PAY_ETB}\" as $spell {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{ONE_OF_COUNTER}\" as $counter {{ owner = B; controller = B; zone = battlefield; controlled_since = before_current_turn; }}"
+    );
+    let actions = "A cast $spell hold;\nA pass priority;\n\
+                   B activate $counter ability printed 1 targeting $spell;\n\
+                   A payment spend black;\nA payment spend black;\nA payment spend black;\n\
+                   A payment commit;\nA pass priority;\nB pass priority;";
+    let (code, out) = run_once(&state, actions);
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(!out.contains("A.mana["), "all 3 black mana spent:\n{out}");
+    check(&state, actions, &["$spell.zone = battlefield"]);
+    // Spending 1 black still pays the first leg (`{B}`), leaving 2 black floating.
+    let one = "A cast $spell hold;\nA pass priority;\n\
+               B activate $counter ability printed 1 targeting $spell;\n\
+               A payment spend black;\nA payment commit;\nA pass priority;\nB pass priority;";
+    check(
+        &state,
+        one,
+        &[
+            "$spell.zone = battlefield",
+            "A.mana[0].kind = black",
+            "A.mana[0].amount = 2",
+        ],
+    );
+    // Spending 4 black matches neither `{B}` nor `{3}` and stays illegal.
+    let state7 = state.replace("black: 6", "black: 7");
+    let four = "A cast $spell hold;\nA pass priority;\n\
+                B activate $counter ability printed 1 targeting $spell;\n\
+                A payment spend black;\nA payment spend black;\n\
+                A payment spend black;\nA payment spend black;\nA payment commit;";
+    assert_eq!(run_once(&state7, four).0, Code::Illegal);
+}

@@ -19,7 +19,6 @@
 use super::{Driver, STEPS};
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
-use crate::run::engine::Printed;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 
@@ -110,41 +109,6 @@ pub(super) fn word_arg(w: &str) -> Arg {
 }
 
 impl Driver<'_> {
-    /// `ability printed N [producing COLOUR]`: N counts the printed lines of
-    /// the face from 1 (CR 113.1), and names the activated ability on that
-    /// line; past them it counts on into the abilities the face has without
-    /// printing. When `producing` is set, selects the split mana ability of
-    /// that line producing that mana type (CR 106.1, 605.1a).
-    fn printed(&mut self, source: &str, n: u32, producing: Option<&str>) -> Result<u8, Refusal> {
-        let at = format!("${source} ability printed {n}");
-        let Arg::Handle(h) = self.handle(source)? else {
-            return Err(Refusal::fault("a handle"));
-        };
-        let i = (n as usize)
-            .checked_sub(1)
-            .ok_or_else(|| Refusal::invalid(at.clone()))?;
-        let want = match producing {
-            Some(c) => Some(
-                gx_oracle::vizier::case::COLOURS
-                    .iter()
-                    .position(|&w| w == c)
-                    .map(|p| p as u8)
-                    .ok_or_else(|| Refusal::invalid(format!("{at} producing {c}")))?,
-            ),
-            None => None,
-        };
-        match self.eng.printed_ability(&h, i, want) {
-            Printed::Activated(k) => Ok(k),
-            Printed::Other => Err(Refusal::unsupported("action:ability-kind", at)),
-            Printed::Past(k) => Ok(k),
-            Printed::NoColour => Err(Refusal::illegal(format!(
-                "{at} does not produce {}",
-                producing.unwrap_or("")
-            ))),
-            Printed::Missing => Err(Refusal::unsupported("action:ability-printed", at)),
-        }
-    }
-
     /// `checkpoint`: the game saved to its blob and restored, its views
     /// rebuilt. A round trip that changes the state is a fault.
     fn checkpoint(&mut self) -> Result<(), Refusal> {
@@ -385,6 +349,9 @@ impl Driver<'_> {
         else {
             return Ok(());
         };
+        if self.payment_ask_for(*by)? {
+            return self.activate_during_ask(at, a);
+        }
         if x.is_some() {
             return Err(Refusal::unsupported(
                 "action:activate-x",

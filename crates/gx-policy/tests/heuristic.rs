@@ -124,6 +124,15 @@ impl Scan {
                 }
             }
             DecisionKind::Choose if p.topic == Topic::Target => self.target(v, p, i),
+            DecisionKind::Choose if p.topic == Topic::YesNo => {
+                let want = p
+                    .codes
+                    .iter()
+                    .position(|&c| class_of(c) == class::CHOOSE)
+                    .unwrap_or(0);
+                assert_eq!(i, want, "Choose/YesNo: first choose");
+                self.seen.other_first += 1;
+            }
             _ => {
                 assert_eq!(i, 0, "{:?}/{:?}: first listed", p.kind, p.topic);
                 self.seen.other_first += 1;
