@@ -88,7 +88,8 @@ pub(crate) fn fill_turn_history_opt<B: ?Sized>(
 }
 
 /// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
-/// for live or departed `obj` (CR 608.2h) when `f` reads `needs::DEFENDER`.
+/// (when `reads_defender`) and departed LKI [`Candidate::attached_to`](gx_prog::filter::Candidate::attached_to)
+/// (when `reads_attached`, CR 301.5, 303.4) for live or departed `obj` (CR 608.2h).
 #[inline]
 pub(crate) fn fill_turn_history_obj<G: EmitStore + ?Sized>(
     c: &mut gx_prog::filter::Candidate,
@@ -99,6 +100,13 @@ pub(crate) fn fill_turn_history_obj<G: EmitStore + ?Sized>(
 ) {
     if f.reads_defender() {
         c.turn_history = get(of(g, group, obj), gx_state::facts::TURN_HISTORY) as u8;
+    }
+    if f.reads_attached()
+        && c.attached_to == 0
+        && gx_state::store::resolve(g.regions().slots, gx_state::store::ObjRef::from_u32(obj))
+            .is_none()
+    {
+        c.attached_to = crate::act::lki::held_lki_host(g, group, obj).unwrap_or(0);
     }
 }
 

@@ -1,0 +1,127 @@
+//! Compilation of `Filter::AttachedTo(ObjRef)` (CR 301.5, 303.4, 115.3,
+//! 608.2c): source and target forms, negation, site gating, forward-ref
+//! refusal, static program scopes, and routine target-read tracking.
+
+gx_alloc::install!();
+
+use gx_compile::filter::{Site, Subtypes, compile, compile_with, fills, type_bit};
+use gx_compile::{layout, statics};
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::change::Change;
+use gx_ir::cost::ManaCost;
+use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::keyword::Keyword;
+use gx_ir::statics::{Scope as IrScope, StaticAbility};
+use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, cmp, needs, sig};
+use gx_prog::op::spec::facet;
+
+fn aura_cand(attached_to: u32) -> Candidate {
+    Candidate {
+        sig: 1u128 << (sig::TYPES + type_bit(CardType::Enchantment)),
+        attached_to,
+        ..Candidate::default()
+    }
+}
+
+#[test]
+fn attached_to_source_compiles_pos_and_neg_and_evaluates() {
+    let st = Subtypes::default();
+    let (host, other) = (0x0001_0005, 0x0001_0006);
+    let cx = FilterCx { source: host, ..FilterCx::default() };
+
+    let pos_ir = Filter::AllOf(vec![Filter::Type(CardType::Enchantment), Filter::AttachedTo(ObjRef::Source)]);
+    let pos = compile(&pos_ir, Site::Other, &st).expect("positive compiles");
+    assert_eq!((pos.atoms_n, pos.atoms[0].kind, pos.atoms[0].cmp, pos.needs), (1, atom::ATTACHED_TO_SOURCE, cmp::EQ, needs::ATTACHED));
+    assert_ne!(pos.self_reads & facet::ATTACH, 0);
+    assert_ne!(pos.ctx_reads & facet::ZONE, 0);
+    assert!(pf::test(&pos, &aura_cand(host), &cx));
+    assert!(!pf::test(&pos, &aura_cand(other), &cx));
+    assert!(!pf::test(&pos, &aura_cand(0), &cx));
+
+    let neg_ir = Filter::AllOf(vec![Filter::Type(CardType::Enchantment), Filter::Not(Box::new(Filter::AttachedTo(ObjRef::Source)))]);
+    let neg = compile(&neg_ir, Site::Other, &st).expect("negated compiles");
+    assert_eq!((neg.atoms[0].kind, neg.atoms[0].cmp), (atom::ATTACHED_TO_SOURCE, cmp::NE));
+    assert!(!pf::test(&neg, &aura_cand(host), &cx));
+    assert!(pf::test(&neg, &aura_cand(other), &cx));
+    assert!(pf::test(&neg, &aura_cand(0), &cx));
+}
+
+#[test]
+fn attached_to_target_compiles_at_target_and_routine_and_refuses_elsewhere() {
+    let st = Subtypes::default();
+    let ir = Filter::AttachedTo(ObjRef::Target(0));
+
+    let at_target = compile_with(&ir, Site::SpellTarget, &st, fills::TARGET).expect("target site");
+    assert_eq!((at_target.atoms[0].kind, at_target.atoms[0].cmp, at_target.atoms[0].value), (atom::ATTACHED_TO_TARGET, cmp::EQ, 0));
+    assert_eq!(at_target.needs, needs::ATTACHED | needs::TARGETS);
+    assert_eq!(compile_with(&ir, Site::Routine, &st, fills::ROUTINE).unwrap().atoms[0].kind, atom::ATTACHED_TO_TARGET);
+
+    let cx = FilterCx { targets: [0x0001_0009, 0, 0, 0], ..FilterCx::default() };
+    assert!(pf::test(&at_target, &aura_cand(0x0001_0009), &cx));
+    assert!(!pf::test(&at_target, &aura_cand(0x0001_000a), &cx));
+    assert!(!pf::test(&at_target, &aura_cand(0), &cx));
+
+    assert_eq!(compile(&ir, Site::Other, &st).unwrap_err(), "engine:filter same object site");
+    assert_eq!(compile_with(&ir, Site::Static, &st, fills::SCOPE).unwrap_err(), "engine:filter same object site");
+    assert_eq!(
+        compile_with(&Filter::AttachedTo(ObjRef::Target(4)), Site::Routine, &st, fills::ROUTINE).unwrap_err(),
+        "engine:filter attached to target"
+    );
+    assert_eq!(compile(&Filter::AttachedTo(ObjRef::SourceCard), Site::Other, &st).unwrap_err(), "engine:filter attached to atom");
+}
+
+#[test]
+fn static_scope_and_spell_targets_handle_attached_to() {
+    let st = Subtypes::default();
+    let ab = StaticAbility {
+        scope: IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![Filter::Type(CardType::Enchantment), Filter::AttachedTo(ObjRef::Source)]),
+        }),
+        changes: vec![Change::GrantKeyword(Keyword::Hexproof)],
+        cond: None,
+    };
+    let mut checks = Vec::new();
+    let row = statics::row(&ab, &st, &mut checks).expect("static compiles");
+    let pf = row.parts[0].scope.prog.expect("uses program filter");
+    assert!(pf.reads_attached());
+    assert_eq!(pf.atoms[0].kind, atom::ATTACHED_TO_SOURCE);
+
+    let bf = |filter: Filter| Target { kind: TargetKind::Object(Zone::Battlefield), filter, players: Players::All };
+    let spell = |targets: Vec<Target>, filter: Filter| Card {
+        types: vec![CardType::Sorcery],
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        cost: Some(ManaCost { pips: [0, 0, 0, 0, 1, 0], generic: 1, ..ManaCost::default() }),
+        pt: None,
+        abilities: vec![Ability::Spell(Body {
+            targets,
+            effects: vec![Effect::Destroy(ObjSet::Zone { zone: Zone::Battlefield, players: None, filter })],
+            ..Body::default()
+        })],
+    };
+
+    // Routine reads Target(0) solely via Filter::AttachedTo(Target(0)).
+    let ok = spell(
+        vec![bf(Filter::Type(CardType::Creature))],
+        Filter::AllOf(vec![Filter::Type(CardType::Enchantment), Filter::AttachedTo(ObjRef::Target(0))]),
+    );
+    assert_eq!(layout::compile(&ok, &st).expect("destroys attached").targets.len(), 1);
+
+    // Target 1 attached to target 0 compiles; forward ref target 0 -> target 0 refuses.
+    let pair = spell(
+        vec![
+            bf(Filter::Type(CardType::Creature)),
+            bf(Filter::AllOf(vec![Filter::Type(CardType::Enchantment), Filter::AttachedTo(ObjRef::Target(0))])),
+        ],
+        Filter::SameObject(ObjRef::Target(1)),
+    );
+    let t1 = &layout::compile(&pair, &st).expect("pair compiles").targets[1].filter;
+    assert_eq!((t1.atoms[0].kind, t1.atoms[0].value), (atom::ATTACHED_TO_TARGET, 0));
+
+    let fwd = spell(vec![bf(Filter::AttachedTo(ObjRef::Target(0)))], Filter::SameObject(ObjRef::Target(0)));
+    assert!(layout::compile(&fwd, &st).is_err());
+}

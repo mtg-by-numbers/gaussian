@@ -232,6 +232,20 @@ fn keyword_at(k: Keyword) -> Result<u32, Refusal> {
     Ok(sig::KEYWORDS + m.trailing_zeros())
 }
 
+/// Compiles `Filter::AttachedTo(o)` (CR 301.5, 303.4, 608.2c): permanent
+/// attached to the ability's source or an earlier/resolving target.
+fn attached_to_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+    match o {
+        ObjRef::Source => Ok(Lit::Atom(
+            atom::ATTACHED_TO_SOURCE,
+            [cmp::EQ, cmp::NE][usize::from(neg)],
+            1,
+        )),
+        ObjRef::Target(i) => relation::attached_to(i, neg),
+        _ => Err("engine:filter attached to atom".into()),
+    }
+}
+
 /// Compiles a per-object this-turn history filter literal (CR 120.2a, 120.3,
 /// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
 fn turn_history_lit(f: &Filter, neg: bool) -> Option<Lit> {
@@ -355,6 +369,7 @@ pub(super) fn literal(
         }
         Filter::SameObject(ObjRef::Target(i)) => relation::compile(*i, neg, site)?,
         Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
+        Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }

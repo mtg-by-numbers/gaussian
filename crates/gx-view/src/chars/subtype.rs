@@ -269,6 +269,13 @@ pub fn candidate(
         // Per-object this-turn history bits live in the store's facts word;
         // filled by callers with the store when `reads_defender` holds.
         turn_history: 0,
+        // CR 301.5, 303.4, 608.2c: the object this candidate is attached to,
+        // read from its live slot only when the filter asks.
+        attached_to: if f.reads_attached() {
+            slot.map_or(0, |s| s.attached)
+        } else {
+            0
+        },
     }
 }
 
