@@ -22,6 +22,20 @@ pub(super) fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> bool {
         .is_some_and(|s| s.zone == zone::battlefield(r.n))
 }
 
+/// Held last-known information for departed damage source `obj`
+/// (CR 113.7a, 608.2h, 615.1).
+fn source_lki<G: EmitStore + ?Sized>(
+    g: &mut G,
+    obj: u32,
+) -> Option<gx_state::store::d06_layers::ChEntry> {
+    // Scoped wrong engine (CR 113.7a, 608.2h, 615.1): a departed
+    // damage source never falls back to its held LKI row.
+    if gx_state::mutant::on("source-lki-ignored") {
+        return None;
+    }
+    crate::act::held_lki(g, None, obj)
+}
+
 /// Characteristics of damage source `obj`: live `chars` when it resolves,
 /// else the last-known information held by the resolving stack ability when
 /// the source has left its zone (CR 113.7a, 608.2h, 615.1).
@@ -32,24 +46,14 @@ fn source_chars<G: EmitStore + ?Sized>(
 ) -> Option<gx_state::store::d06_layers::ChEntry> {
     slot_of(g, obj)
         .and_then(|si| chars::get(ch, si))
-        .or_else(|| {
-            // Scoped wrong engine (CR 113.7a, 608.2h, 615.1): a departed
-            // damage source never falls back to its held LKI row.
-            if gx_state::mutant::on("source-lki-ignored") {
-                return None;
-            }
-            crate::act::held_lki(g, None, obj)
-        })
+        .or_else(|| source_lki(g, obj))
 }
 
 /// Last-known controller of departed damage source `obj` (CR 113.7a, 608.2h, 615.1).
 #[cold]
 #[inline(never)]
 pub(super) fn lki_controller<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<u8> {
-    if gx_state::mutant::on("source-lki-ignored") {
-        return None;
-    }
-    crate::act::held_lki(g, None, obj).map(|e| e.controller())
+    source_lki(g, obj).map(|e| e.controller())
 }
 
 /// Whether `obj` is a creature with none of subtype `subtype` (CR 205.3,

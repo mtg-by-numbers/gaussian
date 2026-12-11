@@ -199,28 +199,33 @@ struct World<'a> {
 
 impl<'a> World<'a> {
     fn new(book: &'a Book) -> Self {
-        let (mut g, mut d, mut x) = (
-            Box::new(n4::Store::EMPTY),
-            Box::new(n4::Derived::ZERO),
-            Box::new(Scratch::ZERO),
-        );
+        let mut g = Box::new(n4::Store::EMPTY);
+        let (mut d, mut x) = (Box::new(n4::Derived::ZERO), Box::new(Scratch::ZERO));
         g.set_rng(&Xoshiro256::from_seed(17));
         let (decks, mut rng, mut log) = ([&DECK[..]; 4], StoreRng, ());
         let mut env = Env::new(&mut rng, book, &mut *x);
-        let mut cx = Ctx::<NoJournal, (), n4::Store, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
-        game::start(&mut cx, &Setup { decks: &decks, life: 20, format: 0 }).expect("start");
+        let mut cx = Ctx::<NoJournal, _, _, _>::new(&mut *g, &mut *d, &mut log, &mut env);
+        let setup = Setup {
+            decks: &decks,
+            life: 20,
+            format: 0,
+        };
+        game::start(&mut cx, &setup).expect("start");
         Self { g, d, x, book }
     }
 
     fn turn(&mut self, pick: Option<(u32, u16)>) -> (Decision, Vec<u32>) {
         let mut rng = StoreRng;
         let mut env = Env::new(&mut rng, self.book, &mut *self.x);
+        let (g, d) = (&mut *self.g, &mut *self.d);
         let out = match pick {
-            None => step::<NoJournal, (), n4::Store, StoreRng>(&mut *self.g, &mut *self.d, &mut (), &mut env),
-            Some((t, i)) => apply::<NoJournal, (), n4::Store, StoreRng>(&mut *self.g, &mut *self.d, &mut (), &mut env, t, i),
+            None => step::<NoJournal, _, _, _>(g, d, &mut (), &mut env),
+            Some((t, i)) => apply::<NoJournal, _, _, _>(g, d, &mut (), &mut env, t, i),
         }
         .expect("step");
-        let Outcome::Decision(d) = out else { panic!("ended: {out:?}") };
+        let Outcome::Decision(d) = out else {
+            panic!("ended: {out:?}")
+        };
         (d, env.legal[..usize::from(d.count)].to_vec())
     }
 
@@ -235,19 +240,30 @@ impl<'a> World<'a> {
 
     fn act_evs(&mut self, evs: &[Event], words: &[u16]) {
         let mut pcx = PullCx::new(self.book, &mut *self.x);
-        act::act::<NoJournal, (), n4::Store>(&mut *self.g, &mut *self.d, &mut (), &mut pcx, evs, &[], words).expect("act");
+        let (g, d) = (&mut *self.g, &mut *self.d);
+        act::act::<NoJournal, _, _>(g, d, &mut (), &mut pcx, evs, &[], words).expect("act");
     }
 
     fn spawn(&mut self, owner: u8, card: u16) -> ObjRef {
-        let slot = (0..self.g.slots.len()).find(|&i| zone::bit(&self.g.free, i)).expect("slot");
+        let slot = (0..self.g.slots.len())
+            .find(|&i| zone::bit(&self.g.free, i))
+            .expect("slot");
         let dest = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
-        let ev = Event::zone_move(0, slot as u32, dest, Cause::Create).with_b(u32::from(card) | (u32::from(owner) << 24));
-        self.act_evs(&[ev], &[]);
-        ObjRef { slot: slot as u16, incarnation: self.g.slots[slot].incarnation }
+        let b = u32::from(card) | (u32::from(owner) << 24);
+        self.act_evs(
+            &[Event::zone_move(0, slot as u32, dest, Cause::Create).with_b(b)],
+            &[],
+        );
+        let inc = self.g.slots[slot].incarnation;
+        ObjRef {
+            slot: slot as u16,
+            incarnation: inc,
+        }
     }
 
     fn stack_len(&self) -> usize {
-        zone::segment(&self.g.order, &self.g.zones, &n4::ZONE_HEADER_IDX, zone::stack(n4::N)).len()
+        let z = zone::stack(n4::N);
+        zone::segment(&self.g.order, &self.g.zones, &n4::ZONE_HEADER_IDX, z).len()
     }
 
     fn drain(&mut self, mut d: Decision) {
@@ -259,11 +275,15 @@ impl<'a> World<'a> {
     fn drive_pick(&mut self, kind: DecisionKind, want: u32, follow: Option<u32>) -> Decision {
         let (mut d, mut legal) = self.turn(None);
         loop {
-            if d.kind == kind && let Some(i) = legal.iter().position(|&c| c == want) {
+            if d.kind == kind
+                && let Some(i) = legal.iter().position(|&c| c == want)
+            {
                 (d, legal) = self.turn(Some((d.tag, i as u16)));
                 while d.kind != DecisionKind::Priority {
-                    let p = follow.and_then(|w| legal.iter().position(|&c| c == w)).unwrap_or(0) as u16;
-                    (d, legal) = self.turn(Some((d.tag, p)));
+                    let p = follow
+                        .and_then(|w| legal.iter().position(|&c| c == w))
+                        .unwrap_or(0);
+                    (d, legal) = self.turn(Some((d.tag, p as u16)));
                 }
                 return d;
             }
@@ -275,7 +295,12 @@ impl<'a> World<'a> {
 #[test]
 fn sacrificed_source_damage_is_prevented_via_lki() {
     let book = Book::new();
-    for (label, ward_card) in [("creature", WARD_CREATURE), ("red", WARD_RED), ("artifact", WARD_ARTIFACT)] {
+    let cases = [
+        ("creature", WARD_CREATURE),
+        ("red", WARD_RED),
+        ("artifact", WARD_ARTIFACT),
+    ];
+    for (label, ward_card) in cases {
         let mut w = World::new(&book);
         let (s0, s1) = w.main1();
         let (flinger, ward) = (w.spawn(s0, FLINGER), w.spawn(s1, ward_card));
@@ -283,9 +308,10 @@ fn sacrificed_source_damage_is_prevented_via_lki() {
         let want_tgt = code(class::CHOOSE, operand::OBJECT_BASE + u32::from(ward.slot));
         let d = w.drive_pick(DecisionKind::Priority, want_act, Some(want_tgt));
         assert_eq!(w.stack_len(), 1);
-        assert_eq!(w.g.slots[usize::from(flinger.slot)].zone, zone::graveyard(usize::from(s0)));
+        let (fl, wd) = (usize::from(flinger.slot), usize::from(ward.slot));
+        assert_eq!(w.g.slots[fl].zone, zone::graveyard(usize::from(s0)));
         w.drain(d);
-        assert_eq!(w.g.slots[usize::from(ward.slot)].damage, 0, "{label} prevention via LKI");
+        assert_eq!(w.g.slots[wd].damage, 0, "{label} prevention via LKI");
     }
 }
 
@@ -296,10 +322,19 @@ fn attack_trigger_reads_controller_at_resolution_and_lki() {
         let mut w = World::new(&book);
         let (s0, s1) = w.main1();
         let (raider, _) = (w.spawn(s0, RAIDER), w.spawn(s1, WATCHER));
-        let want = code(class::ATTACK, control::combat::operand(raider.slot, u32::from(s1)));
-        let d = w.drive_pick(DecisionKind::DeclareAttackers, want, None);
+        let op = control::combat::operand(raider.slot, u32::from(s1));
+        let d = w.drive_pick(
+            DecisionKind::DeclareAttackers,
+            code(class::ATTACK, op),
+            None,
+        );
         assert_eq!(w.stack_len(), 1);
-        let mut rec = CeRecord { routine: RT_STEAL + u16::from(s1), scope: raider.to_u32(), dur_kind: dur::INDEFINITE, ..CeRecord::ZERO };
+        let mut rec = CeRecord {
+            routine: RT_STEAL + u16::from(s1),
+            scope: raider.to_u32(),
+            dur_kind: dur::INDEFINITE,
+            ..CeRecord::ZERO
+        };
         rec.set_controller(s1);
         rec.set_flags(ce_flag::LOCKED);
         let mut words = [0u16; RECORD_WORDS];
@@ -307,9 +342,14 @@ fn attack_trigger_reads_controller_at_resolution_and_lki() {
         w.act_evs(&[Event::new(K::CeAdd, 0).with_c(0)], &words);
         if destroy {
             let gy = pack_dest(zone::graveyard(usize::from(s0)), Pos::Top);
-            w.act_evs(&[Event::zone_move(3, raider.to_u32(), gy, Cause::Destroy)], &[]);
+            let ev = Event::zone_move(3, raider.to_u32(), gy, Cause::Destroy);
+            w.act_evs(&[ev], &[]);
         }
         w.drain(d);
-        assert_eq!((w.g.seats[usize::from(s0)].life, w.g.seats[usize::from(s1)].life), (20, 19), "destroy={destroy}");
+        let life = (
+            w.g.seats[usize::from(s0)].life,
+            w.g.seats[usize::from(s1)].life,
+        );
+        assert_eq!(life, (20, 19), "destroy={destroy}");
     }
 }
