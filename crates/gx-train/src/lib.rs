@@ -1,7 +1,7 @@
 //! `gx-train`: the native trainer of `mlp/1`, its float shadow trained in
 //! `f32` and reproducible to the bit.
 //!
-//! Design: [blog 24](../../../docs/blog/24-one-interface-for-nets.md) and the
+//! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract) and the
 //! nets plan's trainer section ("the same weights on any box"); crate graph
 //! and module map in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!

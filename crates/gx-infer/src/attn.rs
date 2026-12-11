@@ -1,8 +1,7 @@
 //! `gx-infer::attn`: `attn/1`, the exact integer Perceiver / ISAB architecture
 //! over `rows/3` features (`front = 3`).
 //!
-//! Design: `docs/reports/commander-bot-iterations/arch-and-rows3-design.md` (§3.2)
-//! and `docs/reports/commander-bot-iterations/offline-net-architectures.md` (`M4b`).
+//! Design: `docs/search-bot.md` ("rows/3 and attn/1").
 //!
 //! Every kernel is exact integer arithmetic (`#![forbid(unsafe_code)]`, zero
 //! floating point, zero heap allocation during `eval` / `eval_view`), so every

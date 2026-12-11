@@ -1,7 +1,7 @@
 //! `gx-infer::fixed`: the integer softmax a net's value head and a policy
 //! prior share, [`softmax_q16`], and its `exp2` table, [`EXP2`].
 //!
-//! Design: [blog 24](../../../docs/blog/24-one-interface-for-nets.md)
+//! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract)
 //! ("The rules a model keeps inside a search"); module map row in
 //! [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!

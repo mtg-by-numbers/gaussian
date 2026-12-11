@@ -1,8 +1,7 @@
 //! `gx-search::eval::signals`: the named measurements a leaf is mixed from,
 //! each read through the searching seat's view of the world.
 //!
-//! Design: [blog 25](../../../../docs/blog/25-belief-signals-mixing.md)
-//! section 6; module map row in
+//! Design: [the leaf evaluator](../../../../docs/search-bot.md#the-leaf-evaluator); module map row in
 //! [00-overview](../../../../docs/hld/00-overview.md#module-map).
 //!
 //! A signal is one number per seat, measured on a [`SeatView`]: the seat's

@@ -1,7 +1,7 @@
 //! `gx-infer::file`: the `gxnet/2` net file, the architecture registry and
 //! the one loader, [`load`].
 //!
-//! Design: [blog 24](../../../docs/blog/24-one-interface-for-nets.md)
+//! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract)
 //! ("The contract"), [22-encoders.md](../../../docs/hld/22-encoders.md)
 //! ("Net header"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!

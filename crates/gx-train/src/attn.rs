@@ -2,8 +2,7 @@
 //! `M4` training-only auxiliary heads and value regularization, and `gxnet/2`
 //! quantization/export.
 //!
-//! Design: `docs/reports/commander-bot-iterations/arch-and-rows3-design.md` and
-//! `docs/reports/commander-bot-iterations/offline-net-architectures.md` (`M4b`).
+//! Design: `docs/search-bot.md` ("rows/3 and attn/1").
 
 pub mod data;
 pub mod fit;

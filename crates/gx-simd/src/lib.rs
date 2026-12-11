@@ -2,7 +2,7 @@
 //! each, and the dispatch [`Level`] that picks an instruction set once per
 //! process.
 //!
-//! Design: [blog 24](../../../docs/blog/24-one-interface-for-nets.md); crate
+//! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract); crate
 //! graph and module map in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
 //! **The numbers.** Activations are `u8` in `0..=127`, weights `i8`, sums

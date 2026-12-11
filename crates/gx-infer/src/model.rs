@@ -1,7 +1,7 @@
 //! `gx-infer::model`: the `Model` trait a net implements, what it reads and
 //! writes, and [`Uniform`], the model with no weights.
 //!
-//! Design: [blog 24](../../../docs/blog/24-one-interface-for-nets.md)
+//! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract)
 //! ("The contract", "The rules a model keeps inside a search"); module map
 //! row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
