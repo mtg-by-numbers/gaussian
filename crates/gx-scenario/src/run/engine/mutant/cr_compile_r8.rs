@@ -35,6 +35,9 @@ group! {
     AmassCountersDropped,
     /// The chosen Army does not become the amass subtype (wrong, CR 701.47a).
     AmassTypeNotAdded,
+    /// Amass omits the battlefield zone filter and counts Army cards in hand
+    /// or other off-battlefield zones (wrong, CR 109.2, 701.47a).
+    AmassCountsOffBattlefield,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -94,6 +97,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.47a"],
         &["a-real-amass-grows-the-army-you-control-and-adds-the-type"],
     ),
+    (
+        M::AmassCountsOffBattlefield,
+        &["701.47a"],
+        &["a-real-amass-ignores-an-army-off-the-battlefield"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -107,6 +115,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AmassTokenAlways, "gx-front::lower::tokens"),
     (M::AmassCountersDropped, "gx-compile::routine::seam::amass"),
     (M::AmassTypeNotAdded, "gx-compile::routine::seam::amass"),
+    (
+        M::AmassCountsOffBattlefield,
+        "gx-compile::routine::seam::amass",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -122,5 +134,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AmassTokenAlways => "amass-token-always",
         M::AmassCountersDropped => "amass-counters-dropped",
         M::AmassTypeNotAdded => "amass-type-not-added",
+        M::AmassCountsOffBattlefield => "amass-counts-off-battlefield",
     }
 }

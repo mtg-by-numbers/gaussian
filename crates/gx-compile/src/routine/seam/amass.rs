@@ -20,16 +20,23 @@
 use super::super::{Compiled, Text, amount, counter::PLUS_ONE, filter_ref};
 use crate::effects::{INDEFINITE, next_part};
 use crate::filter::Refusal;
-use gx_ir::filter::{CardType, Filter, Relation};
+use gx_ir::filter::{CardType, Filter, Relation, Zone};
 use gx_ir::value::Value;
 
-/// An Army creature its controller controls (CR 701.47a).
+/// An Army creature its controller controls on the battlefield (CR 109.2,
+/// 701.47a).
 pub(crate) fn army() -> Filter {
-    Filter::AllOf(vec![
+    let mut parts = vec![
         Filter::Type(CardType::Creature),
         Filter::Subtype("Army".to_owned()),
         Filter::Controller(Relation::You),
-    ])
+    ];
+    // Scoped wrong compile (CR 109.2, 701.47a): omit the battlefield zone
+    // filter so non-battlefield Army/changeling cards are counted too.
+    if !crate::toggle::on("amass-counts-off-battlefield") {
+        parts.push(Filter::Zone(Zone::Battlefield));
+    }
+    Filter::AllOf(parts)
 }
 
 /// Compiles `Effect::Amass { n, .. }` into `t`; the subtype rides the
@@ -81,4 +88,23 @@ pub(in crate::routine) fn line(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn army_filter_restricts_to_battlefield_unless_mutated() {
+        let Filter::AllOf(parts) = army() else {
+            panic!("expected AllOf");
+        };
+        assert!(parts.contains(&Filter::Zone(Zone::Battlefield)));
+        crate::toggle::with(Some("amass-counts-off-battlefield"), || {
+            let Filter::AllOf(bad) = army() else {
+                panic!("expected AllOf");
+            };
+            assert!(!bad.contains(&Filter::Zone(Zone::Battlefield)));
+        });
+    }
 }

@@ -310,6 +310,35 @@ mod tests {
         }
     }
 
+    /// CR 109.2, 701.47a, 702.73a: real amass counts only Army creatures on
+    /// the battlefield, ignoring a bounced changeling in hand; omitting the
+    /// battlefield zone filter poses an illegal choice and fails at `[expect]`.
+    #[test]
+    fn real_amass_ignores_off_battlefield_army_and_mutant_fails_at_expect() {
+        use run::engine::Mutation as M;
+        let root = ledger::root().expect("repo root");
+        let inputs = ledger::inputs(&root).expect("ledger inputs");
+        let rel = "scenarios/701/a-real-amass-ignores-an-army-off-the-battlefield.scn";
+        let path = root.join(rel);
+        let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{rel}: {good:?}");
+        let m = M::by_name("AmassCountsOffBattlefield").expect("AmassCountsOffBattlefield");
+        let (bad, why) =
+            run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(
+            why,
+            Some(run::Failure::Expectation),
+            "{rel} on {m}: {bad:?}"
+        );
+        let run::Outcome::Fail(fails) = &bad.outcome else {
+            panic!("{rel} on {m}: expected Fail, got {:?}", bad.outcome);
+        };
+        assert!(
+            fails.iter().any(|f| f.msg.contains("Decision")),
+            "{rel} on {m}: expected Decision mismatch in {fails:?}"
+        );
+    }
+
     /// `SingleEventGroupDropped` kills the three single-event group reads at
     /// the fact the group feeds (CR 603.2): no counter on the entering
     /// creature, no life for the departed one, no life for the entering one.
