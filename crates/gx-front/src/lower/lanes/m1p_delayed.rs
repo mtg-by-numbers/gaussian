@@ -27,7 +27,7 @@ use crate::lower::ability::{ability as lower_ability, instructions};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::{Ability, DelayedTrigger};
 use gx_ir::effect::Effect;
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[
@@ -65,8 +65,48 @@ fn denied() -> Refusal {
 fn ability(a: &Value) -> Answer<Ability> {
     match body_map(a, rewrite) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
-        Ok(None) => None,
+        Ok(None) => match modal_created(a) {
+            Ok(Some(copy)) => Some(lower_ability(&copy)),
+            Ok(None) => None,
+            Err(e) => Some(Err(e)),
+        },
         Err(e) => Some(Err(e)),
+    }
+}
+
+/// Maps `held_created` across each modal option's body instructions.
+fn modal_created(a: &Value) -> Result<Option<Value>, Refusal> {
+    let x = args(a);
+    match kind(a) {
+        Some("WithPresentation") => {
+            let inner = x.get("ability").unwrap_or(&Value::Null);
+            Ok(modal_created(inner)?.map(|v| with(a, "args", with(x, "ability", v))))
+        }
+        Some("Spell" | "Triggered" | "Activated") => {
+            let ann = x.get("announcement").unwrap_or(&Value::Null);
+            let modes = ann.get("modes").unwrap_or(&Value::Null);
+            let Some(opts) = modes.get("options").and_then(Value::arr) else {
+                return Ok(None);
+            };
+            let mut out = opts.to_vec();
+            let mut changed = false;
+            for opt in &mut out {
+                let body = opt.get("body").unwrap_or(&Value::Null);
+                let Some(ins) = body.get("instructions").and_then(Value::arr) else {
+                    continue;
+                };
+                if let Some(new) = rewrite_arm(&[], body) {
+                    let _ = ins;
+                    *opt = with(opt, "body", new);
+                    changed = true;
+                }
+            }
+            Ok(changed.then(|| {
+                let ann = with(ann, "modes", with(modes, "options", Value::Arr(out)));
+                with(a, "args", with(x, "announcement", ann))
+            }))
+        }
+        _ => Ok(None),
     }
 }
 
@@ -77,20 +117,25 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         OP => Some(lower(a)),
         OP_HELD => Some(lower_held(a)),
         "CreateDelayedTrigger" if is_next_upkeep(a) => Some(lower_next_upkeep(a)),
-        "CreateDelayedTrigger" if is_next_end_plain(a) => Some(lower_next_end(a, None)),
+        "CreateDelayedTrigger" if immediate_next(a).is_some() => Some(lower_immediate(a, None)),
         "CreateDelayedTrigger" => Some(Err(denied())),
         _ => None,
     }
 }
 
-/// Whether `d` is a `CreateDelayedTrigger` starting immediately at any
-/// player's next end step with no expiry and no intervening "if" (CR 603.7a).
-fn is_next_end_step(d: &Value) -> bool {
-    only(d, &["body", "event", "expires", "intervening_if", "start"])
-        && d.get("start").and_then(Value::str) == Some("Immediately")
-        && null(d.get("expires"))
-        && null(d.get("intervening_if"))
-        && next_end_step(d.get("event").unwrap_or(&Value::Null))
+/// Whether `d` is an immediate `CreateDelayedTrigger` with a supported expiry:
+/// `Some(true)` for `null` (next occurrence), `Some(false)` for `"EndOfTurn"`.
+fn immediate_next(d: &Value) -> Option<bool> {
+    if !only(d, &["body", "event", "expires", "intervening_if", "start"])
+        || d.get("start").and_then(Value::str) != Some("Immediately")
+    {
+        return None;
+    }
+    match d.get("expires") {
+        None | Some(Value::Null) => Some(true),
+        Some(Value::Str(s)) if s == "EndOfTurn" => Some(false),
+        _ => None,
+    }
 }
 
 /// Whether `v` names a creating-body reference that a delayed trigger's body
@@ -106,18 +151,46 @@ fn has_outer_ref(v: &Value) -> bool {
     }
 }
 
-fn is_next_end_plain(d: &Value) -> bool {
-    is_next_end_step(d) && !has_outer_ref(d.get("body").unwrap_or(&Value::Null))
-}
-
-fn lower_next_end(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
-    match crate::lower::ability::triggered(d, d.get("event").unwrap_or(&Value::Null))? {
+/// Generic lowering for `DelayedStart::Immediately` (CR 603.7a, 603.7b, 603.7c).
+fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
+    let Some(next) = immediate_next(d) else {
+        return Err(denied());
+    };
+    let raw_ev = d.get("event").unwrap_or(&Value::Null);
+    if raw_ev.get("Turn").and_then(|t| t.get("point")).and_then(Value::str)
+        == Some("MainPhaseBegins")
+    {
+        return Err(denied());
+    }
+    let (ev, subject) = super::sb_delayed::split_event(raw_ev).map_err(|_| denied())?;
+    if has_outer_ref(&ev) || has_outer_ref(d.get("intervening_if").unwrap_or(&Value::Null)) {
+        return Err(denied());
+    }
+    if hold.is_some() && (subject.is_some() || !null(d.get("intervening_if"))) {
+        return Err(denied());
+    }
+    let body = d.get("body").unwrap_or(&Value::Null);
+    if hold.is_none() && has_outer_ref(body) {
+        if subject.is_some() || !null(d.get("intervening_if")) {
+            return Err(denied());
+        }
+        let mut target = None;
+        let body2 = swap_outer(body, &mut target, &|v| {
+            (kind(v) == Some("One") && kind(args(v)) == Some("Target"))
+                .then(|| crate::lower::filter::target_index(args(args(v))).ok())?
+        })
+        .ok_or_else(denied)?;
+        let i = target.ok_or_else(denied)?;
+        return lower_immediate(&with(d, "body", body2), Some(ObjSet::One(ObjRef::Target(i))));
+    }
+    let d_clean = with(d, "event", ev.clone());
+    match crate::lower::ability::triggered(&d_clean, &ev)? {
         Ability::Triggered { event, body } => Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
             event,
             body,
-            subject: None,
+            subject,
             once: true,
-            next: true,
+            next,
             hold,
         }))),
         _ => Err(denied()),
@@ -218,40 +291,69 @@ fn lower_held(a: &Value) -> Result<Effect, Refusal> {
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
         .ok_or_else(denied)?;
-    lower_next_end(a.get("delayed").ok_or_else(denied)?, Some(ObjSet::Created(i)))
+    let hold = match a.get("hold").and_then(Value::str) {
+        Some("moved") => ObjSet::Moved(i),
+        _ => ObjSet::Created(i),
+    };
+    lower_immediate(a.get("delayed").ok_or_else(denied)?, Some(hold))
 }
 
-/// Replaces the sole `Created(r)` in `v` with [`HELD_SET`]; returns `None` if
-/// another outer reference or a second `Created` id appears.
-fn swap_created(v: &Value, seen: &mut Option<i64>) -> Option<Value> {
+/// Replaces every node matched by `take` (all yielding one equal id `T`) with
+/// [`HELD_SET`], refusing if any other outer reference appears.
+fn swap_outer<T: PartialEq>(
+    v: &Value,
+    seen: &mut Option<T>,
+    take: &impl Fn(&Value) -> Option<T>,
+) -> Option<Value> {
+    if let Some(id) = take(v) {
+        if seen.as_ref().is_some_and(|p| *p != id) {
+            return None;
+        }
+        *seen = Some(id);
+        return Some(Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_SET.into()))]));
+    }
     match v {
-        Value::Arr(xs) => xs.iter().map(|x| swap_created(x, seen)).collect::<Option<Vec<_>>>().map(Value::Arr),
-        Value::Obj(kv) => match kind(v) {
-            Some("Created") => {
-                let r = args(v).int()?;
-                if seen.is_some_and(|p| p != r) {
-                    return None;
-                }
-                *seen = Some(r);
-                Some(Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_SET.into()))]))
+        Value::Arr(xs) => xs.iter().map(|x| swap_outer(x, seen, take)).collect::<Option<Vec<_>>>().map(Value::Arr),
+        Value::Obj(kv) => {
+            if matches!(kind(v), Some("Target" | "Targets" | "Created" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query")) {
+                return None;
             }
-            Some("Target" | "Targets" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query") => None,
-            _ => kv.iter().map(|(k, x)| Some((k.clone(), swap_created(x, seen)?))).collect::<Option<Vec<_>>>().map(Value::Obj),
-        },
+            kv.iter().map(|(k, x)| Some((k.clone(), swap_outer(x, seen, take)?))).collect::<Option<Vec<_>>>().map(Value::Obj)
+        }
         other => Some(other.clone()),
     }
 }
 
-/// Rewrites a next-end-step `CreateDelayedTrigger` referencing only `Created(r)`
-/// of a single earlier `CreateTokens` into [`OP_HELD`] (CR 603.7c, 400.7).
-fn held_created(ins: &[Value], j: usize, inst: &Value, d: &Value) -> Option<Value> {
-    if !is_next_end_step(d) {
+fn can_hold(d: &Value) -> bool {
+    immediate_next(d).is_some()
+        && null(d.get("intervening_if"))
+        && !has_outer_ref(d.get("event").unwrap_or(&Value::Null))
+}
+
+fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64, hold: &str) -> Value {
+    let at = |k: &str, v: Value| (k.to_owned(), v);
+    let op = Value::Obj(vec![
+        at("kind", Value::Str(OP_HELD.into())),
+        at("args", Value::Obj(vec![
+            at("effect", Value::Int(n)),
+            at("hold", Value::Str(hold.into())),
+            at("delayed", with(d, "body", body2)),
+        ])),
+    ]);
+    with(inst, "args", with(args(inst), "operation", op))
+}
+
+/// Rewrites an immediate `CreateDelayedTrigger` referencing only `Created(r)`
+/// of a single earlier `CreateTokens` in `before` into [`OP_HELD`] (CR 603.7c, 400.7).
+fn held_created(before: &[Value], inst: &Value, d: &Value) -> Option<Value> {
+    if !can_hold(d) {
         return None;
     }
     let mut r = None;
-    let body2 = swap_created(d.get("body")?, &mut r)?;
+    let body2 = swap_outer(d.get("body")?, &mut r, &|v| {
+        (kind(v) == Some("Created")).then(|| args(v).int())?
+    })?;
     let r = r?;
-    let before = ins.get(..j)?;
     let is_create = |x: &Value| {
         kind(x) == Some("Effect")
             && kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("CreateTokens")
@@ -262,44 +364,106 @@ fn held_created(ins: &[Value], j: usize, inst: &Value, d: &Value) -> Option<Valu
     if before.iter().filter(|x| is_create(x)).count() != 1 {
         return None;
     }
-    let n = instructions(before.get(..i)?).ok()?.len();
-    if instructions(before.get(..=i)?).ok()?.len() != n + 1 {
-        return None;
-    }
-    let at = |k: &str, v: Value| (k.to_owned(), v);
-    let op = Value::Obj(vec![
-        at("kind", Value::Str(OP_HELD.into())),
-        at("args", Value::Obj(vec![
-            at("effect", Value::Int(i64::try_from(n).ok()?)),
-            at("delayed", with(d, "body", body2)),
-        ])),
-    ]);
-    Some(with(inst, "args", with(args(inst), "operation", op)))
+    let n = if i == 0
+        && args(args(&before[0]).get("operation").unwrap_or(&Value::Null))
+            .get("tokens")
+            .and_then(Value::arr)
+            .is_some_and(|t| t.len() == 1)
+    {
+        0
+    } else {
+        let n = instructions(before.get(..i)?).ok()?.len();
+        if instructions(before.get(..=i)?).ok()?.len() != n + 1 {
+            return None;
+        }
+        i64::try_from(n).ok()?
+    };
+    Some(wrap_held(inst, d, body2, n, "created"))
 }
 
-/// The instructions with each delayed return or held next-end-step trigger
-/// rewritten; `Ok(None)` when the body holds none needing a rewrite.
-fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
+/// Rewrites an immediate `CreateDelayedTrigger` referencing an earlier top-level
+/// `Move` to exile (`InZone(Exile, Transition(After, r))` or `Transition(After, r)`)
+/// into [`OP_HELD`] holding `ObjSet::Moved(n)` (CR 603.7c, 400.7).
+fn held_exiled(before: &[Value], inst: &Value, d: &Value) -> Option<Value> {
+    if !can_hold(d) {
+        return None;
+    }
+    let mut r = None;
+    let body2 = swap_outer(d.get("body")?, &mut r, &|v| {
+        let t = match kind(v) {
+            Some("InZone") if args(v).get("zone").and_then(Value::str) == Some("Exile") => {
+                args(v).get("objects")?
+            }
+            Some("Transition") => v,
+            _ => return None,
+        };
+        (kind(t) == Some("Transition")
+            && args(t).get("phase").and_then(Value::str) == Some("After"))
+        .then(|| args(t).get("result").and_then(Value::int))?
+    })?;
+    let n = exile_index(before, before.len(), r?).ok()?;
+    Some(wrap_held(inst, d, body2, n, "moved"))
+}
+
+/// Rewrites `CreateDelayedTrigger` inside a nested arm (`If` branch, `Optional`,
+/// or modal option): local `CreateTokens` first, else outer `Move` to exile.
+fn rewrite_arm(outer: &[Value], body: &Value) -> Option<Value> {
+    let nested = body.get("instructions").and_then(Value::arr)?;
     let mut out: Option<Vec<Value>> = None;
-    for (j, inst) in ins.iter().enumerate() {
+    for (k, inst) in nested.iter().enumerate() {
         let op = args(inst).get("operation").unwrap_or(&Value::Null);
         if kind(inst) != Some("Effect") || kind(op) != Some("CreateDelayedTrigger") {
             continue;
         }
         let d = args(op);
-        if is_next_upkeep(d) {
-            continue;
+        if let Some(v) = held_created(&nested[..k], inst, d).or_else(|| held_exiled(outer, inst, d)) {
+            out.get_or_insert_with(|| nested.to_vec())[k] = v;
         }
-        let new = match one(ins, j, inst, d) {
-            Ok(v) => v,
-            Err(_) => match held_created(ins, j, inst, d) {
-                Some(v) => v,
-                None if is_next_end_plain(d) => continue,
-                None => return Err(denied()),
-            },
-        };
-        if let Some(slot) = out.get_or_insert_with(|| ins.to_vec()).get_mut(j) {
-            *slot = new;
+    }
+    out.map(|v| with(body, "instructions", Value::Arr(v)))
+}
+
+/// Rewrites one top-level instruction at `j` of `ins`, if needed.
+fn rewrite_inst(ins: &[Value], j: usize, inst: &Value) -> Option<Value> {
+    match kind(inst)? {
+        "If" => {
+            let mut a = args(inst).clone();
+            let mut hit = false;
+            for arm in ["then", "otherwise"] {
+                if let Some(new) = rewrite_arm(&ins[..j], a.get(arm).unwrap_or(&Value::Null)) {
+                    a = with(&a, arm, new);
+                    hit = true;
+                }
+            }
+            hit.then(|| with(inst, "args", a))
+        }
+        "Optional" => {
+            let a = args(inst);
+            let new = rewrite_arm(&ins[..j], a.get("body").unwrap_or(&Value::Null))?;
+            Some(with(inst, "args", with(a, "body", new)))
+        }
+        "Effect" => {
+            let op = args(inst).get("operation").unwrap_or(&Value::Null);
+            if kind(op) != Some("CreateDelayedTrigger") || is_next_upkeep(args(op)) {
+                return None;
+            }
+            let d = args(op);
+            one(ins, j, inst, d)
+                .ok()
+                .or_else(|| held_created(&ins[..j], inst, d))
+                .or_else(|| held_exiled(&ins[..j], inst, d))
+        }
+        _ => None,
+    }
+}
+
+/// The instructions with each delayed return or held immediate trigger
+/// rewritten; `Ok(None)` when the body holds none needing a rewrite.
+fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
+    let mut out: Option<Vec<Value>> = None;
+    for (j, inst) in ins.iter().enumerate() {
+        if let Some(v) = rewrite_inst(ins, j, inst) {
+            out.get_or_insert_with(|| ins.to_vec())[j] = v;
         }
     }
     Ok(out)
@@ -397,7 +561,8 @@ fn exile_index(ins: &[Value], j: usize, r: i64) -> Result<i64, Refusal> {
     let exiles = args(op)
         .get("destination")
         .is_some_and(|d| d.get("Exile").is_some());
-    if kind(op) != Some("Move") || !exiles {
+    let selected = kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Selected");
+    if kind(op) != Some("Move") || !exiles || selected {
         return Err(denied());
     }
     let n = instructions(before.get(..i).unwrap_or(&[]))?.len();

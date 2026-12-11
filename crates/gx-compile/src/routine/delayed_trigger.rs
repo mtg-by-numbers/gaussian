@@ -1,5 +1,5 @@
 //! `gx-compile::routine::delayed_trigger`: a delayed triggered ability made as
-//! the routine resolves, lasting until end of turn (CR 603.7a, 603.7b).
+//! the routine resolves (CR 603.7a, 603.7b, 603.7c).
 //!
 //! The trigger's event and body compile as one of the card's trigger rows that
 //! is not printed (`layout::granted`), and the routine's effect table names it
@@ -8,50 +8,79 @@
 //!
 //! | Trigger | Ops |
 //! |---|---|
-//! | its event names target `i` ("when that creature dies this turn") | `LINK ri, #LINK`, then `DELAY #part, #PROGRAM, #key` with the named bit |
+//! | its event names target `i` ("when that creature dies") | `LINK rSrc, #LINK`, then `DELAY #part, #PROGRAM, #key` with `NAMED` |
+//! | its body holds `Created(_)` or `Moved(k)` | `DELAY #part, #PROGRAM, #(key \| held(reg))` over the existing set register |
+//! | its body holds `One(Target(i))` | `SET_OP sR, sR, #0`; `SET_ADD sR, rSrc, #0`; `DELAY #part, #PROGRAM, #(key \| held(R))` |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
-//! The key (`gx_prog::delayed`) says "until end of turn" and, when the card
-//! says so, "once". An illegal target writes no link, so no trigger is made
-//! for it (CR 608.2b).
+//! The key (`gx_prog::delayed`) sets `THIS_TURN` when `!d.next`, `NAMED` when
+//! `d.subject.is_some()`, `HELD` when `d.hold.is_some()`, and `ONCE` when
+//! `d.once`. An illegal target writes no link (or an empty held set), so the
+//! delayed trigger cannot affect it (CR 608.2b).
 
 use super::{Compiled, Text};
 use crate::filter::Refusal;
-use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
-use gx_ir::filter::{ObjSet, PlayerSet};
+use gx_ir::ability::{DelayedTrigger, TriggerEvent};
+use gx_ir::filter::{ObjRef, ObjSet};
 use gx_prog::delayed;
+
+/// Whether `ev` is a regular event a delayed record can watch (CR 603.7):
+/// state triggers, Saga chapters, Class levels, mana triggers, per-turn
+/// wrappers and unbuilt layout triggers are refused.
+fn supported_event(ev: &TriggerEvent) -> bool {
+    match ev {
+        TriggerEvent::Batch(inner) => supported_event(inner),
+        TriggerEvent::State(_)
+        | TriggerEvent::Chapter(_)
+        | TriggerEvent::ClassLevel { .. }
+        | TriggerEvent::TappedForMana { .. }
+        | TriggerEvent::OnceEachTurn(_)
+        | TriggerEvent::NthEachTurn(..)
+        | TriggerEvent::UnlocksThisDoor
+        | TriggerEvent::FullyUnlocks(_)
+        | TriggerEvent::Mutates(_) => false,
+        _ => true,
+    }
+}
 
 /// Compiles the creation of delayed trigger `d` into `t`.
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let held_created = match &d.hold {
-        None => false,
-        Some(ObjSet::Created(_)) if d.next && d.once && d.subject.is_none() => {
+    if !supported_event(&d.event) || (d.next && !d.once) {
+        return Err("engine:delayed trigger next occurrence".into());
+    }
+    if d.subject.is_some() && d.hold.is_some() {
+        return Err("engine:held set".into());
+    }
+    let held_reg = match &d.hold {
+        None => None,
+        Some(ObjSet::Created(_)) => {
             super::created::ready(t)?;
-            true
+            Some(0)
+        }
+        Some(ObjSet::Moved(k)) => Some(super::sacrifice::moved_reg(*k, t)?),
+        Some(ObjSet::One(ObjRef::Target(i))) => {
+            if t.batched {
+                return Err("engine:held set".into());
+            }
+            c.targets = c.targets.max(*i + 1);
+            let reg = super::sacrifice::free_set(t, "delay")?;
+            let src = t.copy(*i);
+            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+            t.lines.push(format!("SET_ADD s{reg}, r{src}, #0"));
+            Some(reg)
         }
         Some(_) => return Err("engine:held set".into()),
     };
-    if d.next {
-        let next_step = matches!(
-            d.event,
-            TriggerEvent::Step {
-                step: Step::Upkeep | Step::End,
-                players: PlayerSet::All,
-            }
-        );
-        if !next_step || !d.once || d.subject.is_some() {
-            return Err("engine:delayed trigger next occurrence".into());
-        }
-    }
     let part = crate::effects::next_part(t)?;
     if let Some(i) = d.subject {
         c.targets = c.targets.max(i + 1);
-        t.lines.push(format!("LINK r{i}, #{}", delayed::LINK));
+        let src = t.copy(i);
+        t.lines.push(format!("LINK r{src}, #{}", delayed::LINK));
     }
     let once = d.once && !crate::toggle::on("delayed-fires-every-time");
     let mut key = delayed::key(!d.next, d.subject.is_some(), once);
-    if held_created {
-        key |= delayed::held(0);
+    if let Some(reg) = held_reg {
+        key |= delayed::held(reg);
     }
     t.lines
         .push(format!("DELAY #{part}, #{}, #{key}", delayed::PROGRAM));

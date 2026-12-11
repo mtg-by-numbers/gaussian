@@ -1,0 +1,68 @@
+# A real instant (Oracle id 67c4b1d5-757c-46cf-8bb1-9889d9ed1a1f): "{0}: Destroy
+# target nonblack creature. At the beginning of your next upkeep, pay {2}{B}. If
+# you don't, you lose the game." On p1's precombat main phase, p1 casts it
+# targeting p2's creature: the creature is destroyed, p2's upkeep does not trigger
+# the delayed ability ("your next upkeep", CR 603.7a), p1's next upkeep puts the
+# delayed trigger on the stack, p1 pays {2}{B} and survives, and p1's following
+# upkeep does not trigger it again (CR 603.7b).
+scenario a-real-immediate-delayed-trigger-fires-at-your-next-upkeep
+cites 603.7b
+source cr-rule 603.7b
+seats 2
+format duel
+tag effect delayed oracle
+def "Zero Pact" oracle 67c4b1d5-757c-46cf-8bb1-9889d9ed1a1f
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Zero Pact" as @pact
+card p1 battlefield "Dark Fen" as @b1
+card p1 battlefield "Dark Fen" as @b2
+card p1 battlefield "Dark Fen" as @b3
+card p2 battlefield "Plain Cub" as @cub
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pact target @cub
+p1 pass
+p2 pass
+
+[expect]
+zone @pact graveyard
+zone @cub graveyard
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+count p1 stack 0
+count p2 stack 0
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 activate @b1
+p1 activate @b2
+p1 activate @b3
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+pool p1 0
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+count p1 stack 0

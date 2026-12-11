@@ -103,7 +103,7 @@ fn split_objects(objects: &Value) -> Option<Result<(Value, u8), Refusal>> {
 /// The event `ev` without the creating ability's target and that target's
 /// index (`None` when it names none): only an object event's `objects`
 /// (a zone change, an object or player event) may name it.
-fn split_event(ev: &Value) -> Result<(Value, Option<u8>), Refusal> {
+pub(super) fn split_event(ev: &Value) -> Result<(Value, Option<u8>), Refusal> {
     let n = targets_in(ev);
     if n == 0 {
         return Ok((ev.clone(), None));
