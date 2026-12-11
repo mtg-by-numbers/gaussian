@@ -475,6 +475,7 @@ pub(super) fn build(
                         a,
                         Ability::Replacement(
                             Repl::DamageMultiply { .. }
+                                | Repl::DamagePlus { .. }
                                 | Repl::DiesExileInstead { .. }
                                 | Repl::ToGraveyardInstead { .. }
                                 | Repl::DiesInstead { .. }

@@ -15,7 +15,7 @@ use gx_compile::replace as c;
 use gx_core::replace::{self, Chosen, Phase1, Rows, result};
 use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::card::Card;
-use gx_ir::filter::{CardType, Filter, ObjRef as IrRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef as IrRef, PlayerRef, PlayerSet, Relation};
 use gx_state::event::emit::DEALT_COMBAT;
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
@@ -38,6 +38,13 @@ const NONCOMBAT: u16 = 4;
 const UNIT: u16 = 5;
 const HOST_AURA: u16 = 6;
 const YOUR_FOG: u16 = 7;
+const RED_PLUS: u16 = 8;
+const RED_INSTANT: u16 = 9;
+const RED_SORCERY: u16 = 10;
+const BLUE_INSTANT: u16 = 11;
+const RED_PW: u16 = 12;
+const BLUE_PW: u16 = 13;
+const RED_CREATURE: u16 = 14;
 
 /// The compiled code tables agree with the view's, for the codes this lane
 /// adds (the bench's own equality asserts are protected).
@@ -45,8 +52,11 @@ const _: () = {
     assert!(c::filter::CREATURE_YOU == repl_index::filter::CREATURE_YOU);
     assert!(c::filter::OTHER_CREATURE_YOU == repl_index::filter::OTHER_CREATURE_YOU);
     assert!(c::filter::CREATURE == repl_index::filter::CREATURE);
+    assert!(c::filter::RED_SPELL_YOU == repl_index::filter::RED_SPELL_YOU);
+    assert!(c::filter::RED_PLANESWALKER_YOU == repl_index::filter::RED_PLANESWALKER_YOU);
     assert!(c::qual::NONCOMBAT == repl_index::qual::NONCOMBAT);
     assert!(c::routine::MULTIPLY == repl_index::routine::MULTIPLY);
+    assert!(c::routine::ADD == repl_index::routine::ADD);
     assert!(c::routine::PREVENT == repl_index::routine::PREVENT);
 };
 
@@ -95,6 +105,7 @@ struct Prog {
     noncombat: Vec<ReplDef>,
     host: Vec<ReplDef>,
     creatures_fog: Vec<ReplDef>,
+    red_plus: Vec<ReplDef>,
 }
 
 impl Prog {
@@ -145,14 +156,52 @@ impl Prog {
                 }),
             ]
             .concat(),
+            red_plus: [
+                defs_of(Repl::DamagePlus {
+                    sources: Filter::AllOf(vec![
+                        Filter::Colour(Colour::R),
+                        Filter::AnyOf(vec![
+                            Filter::Type(CardType::Instant),
+                            Filter::Type(CardType::Sorcery),
+                        ]),
+                        you(),
+                    ]),
+                    objects: Filter::Any,
+                    players: PlayerSet::All,
+                    kind: DamageClass::Any,
+                    amount: 2,
+                }),
+                defs_of(Repl::DamagePlus {
+                    sources: Filter::AllOf(vec![
+                        Filter::Type(CardType::Planeswalker),
+                        Filter::Colour(Colour::R),
+                        you(),
+                    ]),
+                    objects: Filter::Any,
+                    players: PlayerSet::All,
+                    kind: DamageClass::Any,
+                    amount: 2,
+                }),
+            ]
+            .concat(),
         }
     }
 }
 
 impl Program for Prog {
     fn face(&self, card: u16, _face: u8) -> Face {
+        let (card_types, colours) = match card {
+            RED_INSTANT => (types::INSTANT, 1 << 3),
+            RED_SORCERY => (types::SORCERY, 1 << 3),
+            BLUE_INSTANT => (types::INSTANT, 1 << 1),
+            RED_PW => (types::PLANESWALKER, 1 << 3),
+            BLUE_PW => (types::PLANESWALKER, 1 << 1),
+            RED_CREATURE => (types::CREATURE, 1 << 3),
+            _ => (types::CREATURE, 0),
+        };
         Face {
-            types: types::CREATURE,
+            types: card_types,
+            colours,
             power: 2,
             toughness: 3,
             name: u32::from(card),
@@ -176,6 +225,7 @@ impl Program for Prog {
             NONCOMBAT => &self.noncombat,
             HOST_AURA => &self.host,
             YOUR_FOG => &self.creatures_fog,
+            RED_PLUS => &self.red_plus,
             _ => &[],
         }
     }
@@ -213,9 +263,14 @@ impl World {
 
     /// `card` on the battlefield under `seat`.
     fn create(&mut self, seat: u8, card: u16) -> ObjRef {
+        self.create_in(seat, card, zone::battlefield(4))
+    }
+
+    /// `card` in zone `z` under `seat`.
+    fn create_in(&mut self, seat: u8, card: u16, z: u8) -> ObjRef {
         let slot = self.next_slot;
         self.next_slot += 1;
-        let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+        let to = pack_dest(z, Pos::Bottom);
         let b = u32::from(card) | u32::from(seat) << 24;
         let ev = Event::zone_move(0, slot, to, Cause::Create).with_b(b);
         let r = emit::<J, (), St>(&mut self.g, &mut self.d, &mut (), &ev, &[]).expect("emit");
@@ -516,4 +571,51 @@ fn to_and_by_creatures_you_control_prevents_both_directions_of_combat_damage() {
         Some(3),
         "combat damage between opponents' creatures is dealt"
     );
+}
+
+/// CR 614.1a, 614.6, 616.1: "if a red instant or sorcery spell you control or
+/// a red planeswalker you control would deal damage to a permanent or player,
+/// it deals that much damage plus 2 instead" (`ReplacementEvent::Either`, two
+/// `Repl::DamagePlus` rows) adds 2 only for matching sources and lets the
+/// affected player order it with a doubler.
+#[test]
+fn red_spell_or_planeswalker_plus_two_adds_only_for_matching_sources() {
+    let mut w = World::new();
+    w.create(0, RED_PLUS);
+    let (bf, stack, gy0) = (zone::battlefield(4), zone::stack(4), zone::graveyard(0));
+    let target = w.create(1, UNIT);
+    let own_red_inst = w.create_in(0, RED_INSTANT, stack);
+    let own_red_sorc = w.create_in(0, RED_SORCERY, stack);
+    let own_red_pw = w.create_in(0, RED_PW, bf);
+    let own_blue_inst = w.create_in(0, BLUE_INSTANT, stack);
+    let foe_red_inst = w.create_in(1, RED_INSTANT, stack);
+    let own_red_cr = w.create_in(0, RED_CREATURE, bf);
+    let own_blue_pw = w.create_in(0, BLUE_PW, bf);
+    let foe_red_pw = w.create_in(1, RED_PW, bf);
+    let gy_red_inst = w.create_in(0, RED_INSTANT, gy0);
+    let stack_red_pw = w.create_in(0, RED_PW, stack);
+
+    assert_eq!(w.deal(own_red_inst, World::seat(1), 3, false, 0).amount, Some(5));
+    assert_eq!(w.deal(own_red_inst, target.to_u32(), 3, false, 0).amount, Some(5));
+    assert_eq!(w.deal(own_red_sorc, World::seat(1), 2, false, 0).amount, Some(4));
+    assert_eq!(w.deal(own_red_pw, World::seat(1), 1, false, 0).amount, Some(3));
+    assert_eq!(w.deal(own_red_pw, target.to_u32(), 1, false, 0).amount, Some(3));
+
+    assert_eq!(w.deal(own_blue_inst, World::seat(1), 3, false, 0).amount, Some(3));
+    assert_eq!(w.deal(foe_red_inst, World::seat(0), 3, false, 0).amount, Some(3));
+    assert_eq!(w.deal(own_red_cr, World::seat(1), 2, true, 0).amount, Some(2));
+    assert_eq!(w.deal(own_blue_pw, World::seat(1), 1, false, 0).amount, Some(1));
+    assert_eq!(w.deal(foe_red_pw, World::seat(0), 1, false, 0).amount, Some(1));
+    assert_eq!(w.deal(gy_red_inst, World::seat(1), 2, false, 0).amount, Some(2));
+    assert_eq!(w.deal(stack_red_pw, World::seat(1), 2, false, 0).amount, Some(2));
+
+    // CR 616.1: with a doubler too, the affected player chooses +2 then x2 (10) or x2 then +2 (8).
+    w.create(0, OPP_DOUBLER);
+    let first = w.deal(own_red_inst, World::seat(1), 3, false, 0);
+    let second = w.deal(own_red_inst, World::seat(1), 3, false, 1);
+    assert_eq!(first.asked, [1]);
+    assert_eq!(second.asked, [1]);
+    let mut totals = [first.amount.unwrap(), second.amount.unwrap()];
+    totals.sort();
+    assert_eq!(totals, [8, 10]);
 }

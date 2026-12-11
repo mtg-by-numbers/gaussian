@@ -109,6 +109,10 @@ pub mod filter {
     pub const OPPONENT_CREATURE: u16 = 21;
     /// A nontoken creature card owned by an opponent (CR 614.1a, 614.6).
     pub const OPPONENT_OWNED_NONTOKEN_CREATURE: u16 = 23;
+    /// A red instant or sorcery spell you control (CR 112.1, 105.2, 614.1a).
+    pub const RED_SPELL_YOU: u16 = 26;
+    /// A red planeswalker permanent you control (CR 306.1, 105.2, 614.1a).
+    pub const RED_PLANESWALKER_YOU: u16 = 27;
 }
 
 /// The entry routines (`gx_view::repl_index::routine`).
@@ -188,10 +192,13 @@ pub const DIE: u16 = 1 << 1;
 /// routine's targets is `filter::SELF` (the row's recorded object). Any other
 /// source filter has no code in the table yet, so the shield refuses.
 pub fn created(x: &CreatedShield, st: &Subtypes) -> Result<ReplDef, Refusal> {
-    // CR 615.1, 611.2c: "damage target creature would deal": the row records
-    // the target as its object (`SHIELD`'s recipient operand), and the source
-    // clause is that object itself.
-    if matches!(&x.sources, Filter::SameObject(ObjRef::Target(_))) {
+    // CR 615.1, 611.2c: "damage [target creature | this creature] would deal":
+    // the row records that object (`SHIELD`'s recipient operand), and the
+    // source clause is that object itself.
+    if matches!(
+        &x.sources,
+        Filter::SameObject(ObjRef::Target(_) | ObjRef::Source)
+    ) {
         return Ok(ReplDef {
             source: filter::SELF,
             ..created_row(x, 0)
@@ -336,6 +343,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
     let def = match r {
         // M1P-0d: each lane builds its own rows; refused by name until it does.
         Repl::DamageMultiply { .. }
+        | Repl::DamagePlus { .. }
         | Repl::PreventDamage { .. }
         | Repl::PreventDamageAmount { .. } => {
             return crate::routine::m1p::dmgrepl::row(r, out);
