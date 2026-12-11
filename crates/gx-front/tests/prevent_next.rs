@@ -1,0 +1,301 @@
+//! Lowering of one-shot `ReplacementLimit::TotalDamage` prevention shields
+//! (`gx_front::lower::lanes::prevent_next`; CR 615.1, 615.7): "prevent the
+//! next N damage that would be dealt to [any target | target creature | this |
+//! you | target player] this turn" lowers to `Effect::PreventNext { to, amount }`
+//! across spells, activated abilities and triggered abilities, while out-of-scope
+//! shapes (combat-only, `RedirectDamage`, extra body instructions, non-constant
+//! or zero limits) keep their refusal.
+
+gx_alloc::install!();
+
+use gx_front::fields;
+use gx_front::ir::ability::Ability;
+use gx_front::ir::effect::{Effect, Recipient};
+use gx_front::ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_front::ir::value::Value as Num;
+use gx_front::json::{Value, parse};
+use gx_front::lower::ability;
+use gx_front::lower::index::Index;
+use gx_front::ogram::{self, Release};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+const PREVENT: &str = r#"{"args":{"change":{"PreventDamage":"All"}},"kind":"ModifyEvent"}"#;
+const TARGET_REC: &str = r#"{"Target":{"index":0,"slot":0}}"#;
+const SAME_TARGET: &str =
+    r#"{"Objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"SameObject"}}"#;
+const SAME_SOURCE: &str = r#"{"Objects":{"args":{"kind":"Source"},"kind":"SameObject"}}"#;
+const YOU_REC: &str = r#"{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}}"#;
+const TARGET_PLAYER_REC: &str =
+    r#"{"Players":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}}"#;
+
+fn body_of(ops: &[&str]) -> String {
+    let items: Vec<String> = ops
+        .iter()
+        .map(|op| format!(r#"{{"args":{{"operation":{op},"result":4294967295}},"kind":"Effect"}}"#))
+        .collect();
+    format!(r#"{{"instructions":[{}]}}"#, items.join(","))
+}
+
+fn total_damage_op(
+    recipients: &str,
+    limit: &str,
+    kind: &str,
+    duration: &str,
+    source_kind: &str,
+    sources: &str,
+    body_ops: &[&str],
+) -> Value {
+    json(&format!(
+        r#"{{"kind":"CreateReplacement","args":{{"body":{},"duration":{duration:?},
+        "event":{{"Damage":{{"grouping":"SourceRecipient","kind":{kind:?},
+        "recipients":{recipients},"source_kind":{source_kind:?},"sources":{sources},
+        "subject":"Recipient"}}}},"limit":{limit}}}}}"#,
+        body_of(body_ops)
+    ))
+}
+
+fn plain_total(recipients: &str, n: i64) -> Value {
+    total_damage_op(
+        recipients,
+        &format!(r#"{{"TotalDamage":{{"args":{n},"kind":"Constant"}}}}"#),
+        "Any",
+        "EndOfTurn",
+        "Any",
+        r#"{"kind":"Any"}"#,
+        &[PREVENT],
+    )
+}
+
+/// CR 615.1, 615.7: the three recipient shapes (`Target`, `Objects` `SameObject`,
+/// `Players` `One`) lower to `Effect::PreventNext` with zero unread fields.
+#[test]
+fn recipient_shapes_lower_and_read_all_fields() {
+    let cases = [
+        (
+            plain_total(TARGET_REC, 3),
+            Effect::PreventNext {
+                to: Recipient::Target(0),
+                amount: Num::Fixed(3),
+            },
+        ),
+        (
+            plain_total(SAME_TARGET, 2),
+            Effect::PreventNext {
+                to: Recipient::Objects(ObjSet::One(ObjRef::Target(0))),
+                amount: Num::Fixed(2),
+            },
+        ),
+        (
+            plain_total(SAME_SOURCE, 1),
+            Effect::PreventNext {
+                to: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+                amount: Num::Fixed(1),
+            },
+        ),
+        (
+            plain_total(YOU_REC, 2),
+            Effect::PreventNext {
+                to: Recipient::Players(PlayerSet::One(PlayerRef::You)),
+                amount: Num::Fixed(2),
+            },
+        ),
+        (
+            plain_total(TARGET_PLAYER_REC, 4),
+            Effect::PreventNext {
+                to: Recipient::Players(PlayerSet::One(PlayerRef::Target(0))),
+                amount: Num::Fixed(4),
+            },
+        ),
+    ];
+    for (op, want) in cases {
+        let (res, ledger) = fields::armed(&op, || ability::effect(&op));
+        assert_eq!(res.expect("lowers"), want);
+        let unread: Vec<String> = ledger
+            .unread(&op)
+            .into_iter()
+            .filter(|p| !p.ends_with(".result"))
+            .collect();
+        assert!(unread.is_empty(), "unread fields: {unread:?}");
+    }
+}
+
+/// Out-of-scope shapes keep their `Operation::CreateReplacement` refusal:
+/// combat-only, `RedirectDamage`, extra body instruction, non-constant or zero
+/// limit, non-`EndOfTurn` duration, non-`Any` source filter, `Players(All)` and
+/// non-`SameObject` object filters.
+#[test]
+fn out_of_scope_shapes_stay_refused() {
+    let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"Players"}}}},"kind":"ModifyEvent"}"#;
+    let gain_life = r#"{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"}"#;
+    let limit_3 = r#"{"TotalDamage":{"args":3,"kind":"Constant"}}"#;
+    let limit_x = r#"{"TotalDamage":{"kind":"AnnouncedX"}}"#;
+    let limit_0 = r#"{"TotalDamage":{"args":0,"kind":"Constant"}}"#;
+    let any_src = r#"{"kind":"Any"}"#;
+
+    let refused = [
+        // Combat-only damage.
+        total_damage_op(
+            TARGET_REC,
+            limit_3,
+            "Combat",
+            "EndOfTurn",
+            "Any",
+            any_src,
+            &[PREVENT],
+        ),
+        // RedirectDamage body.
+        total_damage_op(
+            SAME_TARGET,
+            limit_3,
+            "Any",
+            "EndOfTurn",
+            "Any",
+            any_src,
+            &[redirect],
+        ),
+        // Extra instruction in body (gain life rider).
+        total_damage_op(
+            TARGET_REC,
+            limit_3,
+            "Any",
+            "EndOfTurn",
+            "Any",
+            any_src,
+            &[PREVENT, gain_life],
+        ),
+        // Non-constant limit (AnnouncedX).
+        total_damage_op(
+            TARGET_REC,
+            limit_x,
+            "Any",
+            "EndOfTurn",
+            "Any",
+            any_src,
+            &[PREVENT],
+        ),
+        // Zero limit.
+        total_damage_op(
+            TARGET_REC,
+            limit_0,
+            "Any",
+            "EndOfTurn",
+            "Any",
+            any_src,
+            &[PREVENT],
+        ),
+        // Non-EndOfTurn duration.
+        total_damage_op(
+            TARGET_REC,
+            limit_3,
+            "Any",
+            "Indefinite",
+            "Any",
+            any_src,
+            &[PREVENT],
+        ),
+        // Restricted source kind.
+        total_damage_op(
+            TARGET_REC,
+            limit_3,
+            "Any",
+            "EndOfTurn",
+            "Permanent",
+            any_src,
+            &[PREVENT],
+        ),
+        // Restricted sources filter.
+        total_damage_op(
+            TARGET_REC,
+            limit_3,
+            "Any",
+            "EndOfTurn",
+            "Any",
+            r#"{"args":"Creature","kind":"CardType"}"#,
+            &[PREVENT],
+        ),
+        // Players(All) recipient.
+        total_damage_op(
+            r#"{"Players":{"kind":"All"}}"#,
+            limit_3,
+            "Any",
+            "EndOfTurn",
+            "Any",
+            any_src,
+            &[PREVENT],
+        ),
+        // Objects filter other than SameObject.
+        total_damage_op(
+            r#"{"Objects":{"args":"Creature","kind":"CardType"}}"#,
+            limit_3,
+            "Any",
+            "EndOfTurn",
+            "Any",
+            any_src,
+            &[PREVENT],
+        ),
+    ];
+    for op in &refused {
+        let err = ability::effect(op).expect_err("must refuse");
+        assert!(err.contains("CreateReplacement"), "{err}");
+    }
+}
+
+/// CR 615.1, 615.7: real release cards with `ReplacementLimit::TotalDamage`
+/// across spell (`Target`), activated (`Target`, `Objects` `SameObject(Target)`,
+/// `Players` `One(You)`) lower whole through `Index::open`.
+#[test]
+fn release_total_damage_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("prevent_next: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+
+    let cases = [
+        (
+            "4ed55e9c-84ea-42a3-a32f-469da56b3eb5",
+            Effect::PreventNext {
+                to: Recipient::Target(0),
+                amount: Num::Fixed(3),
+            },
+        ),
+        (
+            "541b7b2f-7bb0-4858-8dc5-6e50de443c33",
+            Effect::PreventNext {
+                to: Recipient::Target(0),
+                amount: Num::Fixed(1),
+            },
+        ),
+        (
+            "80240b6b-d20d-4dfb-a2c5-c272c3b43a70",
+            Effect::PreventNext {
+                to: Recipient::Objects(ObjSet::One(ObjRef::Target(0))),
+                amount: Num::Fixed(2),
+            },
+        ),
+        (
+            "1940e56d-0972-4ca4-946c-bbd42dde1dcb",
+            Effect::PreventNext {
+                to: Recipient::Players(PlayerSet::One(PlayerRef::You)),
+                amount: Num::Fixed(2),
+            },
+        ),
+    ];
+    for (id, want) in cases {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let has = lowered.card.abilities.iter().any(|a| match a {
+            Ability::Spell(b) | Ability::Activated { body: b, .. } | Ability::Triggered { body: b, .. } => {
+                b.effects.contains(&want)
+            }
+            _ => false,
+        });
+        assert!(has, "{id}: expected {want:?} in {:?}", lowered.card.abilities);
+    }
+}
