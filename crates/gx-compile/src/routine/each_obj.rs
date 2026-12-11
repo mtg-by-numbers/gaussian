@@ -17,75 +17,112 @@ pub(super) fn each_obj(
     c: &mut Compiled,
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
+    each_obj_ops(s, (alone, moves, false), t, c, |o, lines| lines.push(op(o)))
+}
+
+/// Multi-op [`each_obj`]: `opts` is `(alone, moves, batch_one)`. When
+/// `batch_one` is true, single-object arms outside a union batch also open and
+/// close a batch and keep their object in a register so a follow-up op can
+/// reference the object made by the first op (CR 122.6, 614.1c).
+pub(super) fn each_obj_ops(
+    s: &ObjSet,
+    opts @ (alone, moves, batch_one): (bool, bool, bool),
+    t: &mut Text<'_>,
+    c: &mut Compiled,
+    emit: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
     match s {
         ObjSet::One(ObjRef::SourceBecame) => {
-            each_obj(&follow::source_became(t.became)?, alone, moves, t, c, op)?
+            each_obj_ops(&follow::source_became(t.became)?, opts, t, c, emit)
         }
-        ObjSet::One(oref) => one_obj(*oref, alone, moves, t, op)?,
+        ObjSet::One(oref) => one_obj_ops(*oref, (alone, moves, batch_one), t, emit),
         ObjSet::Moved(k) if sacrifice::drawn_reg(*k, t).is_some() => {
             let reg = sacrifice::drawn_reg(*k, t).unwrap();
-            t.lines.push(op(&format!("r{reg}")));
-        }
-        ObjSet::Created(_) => created::each(alone, t, op)?,
-        ObjSet::Held if t.held => each_obj(&ObjSet::EventGroup, alone, moves, t, c, op)?,
-        set => {
-            let mut zs = set_filter_owner(set)?;
-            if alone {
-                for &o in &t.batch_zone_skip {
-                    if !zs.excluded.contains(&o) {
-                        zs.excluded.push(o);
-                    }
-                }
-            }
-            let owner_guard = zs
-                .owner
-                .as_ref()
-                .is_some_and(|(p, _)| owner_needs_live_guard(p));
-            let owner = match zs.owner {
-                Some((p, want_eq)) => Some((player(&p, t)?, want_eq)),
-                None => None,
-            };
-            let eval = eval_guards(&zs.guards, c, t)?;
-            let f = if zs.event_group {
-                event_group_filter_ref(c)
-            } else {
-                filter_ref(c, &zs.filter, t.st)?
-            };
-            let r = t.reg()?;
-            let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
-                t.lines.push(format!("LOAD r{r}, #0"));
-                t.lines.push(format!("EQ r{r}, {who}, {who}"));
-                let at = t.pc();
-                t.lines.push(String::new());
-                Some(at)
-            } else {
-                None
-            };
-            if !alone {
+            if batch_one && !alone {
                 t.lines.push("BATCH_OPEN".into());
             }
-            let head = t.pc();
-            // The exit is patched once the loop's length is known.
-            t.lines.push(String::new());
-            let skips = emit_guards(r, &zs.excluded, owner, &eval, t)?;
-            t.lines.push(op(&format!("r{r}")));
-            let next = t.pc();
-            t.lines.push(format!("NEXT #{head}"));
-            let end = t.pc();
-            if !alone {
+            emit(&format!("r{reg}"), &mut t.lines);
+            if batch_one && !alone {
                 t.lines.push("BATCH_CLOSE".into());
             }
-            let after = t.pc();
-            if let Some(l) = t.lines.get_mut(head) {
-                *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
+            Ok(())
+        }
+        ObjSet::Created(_) => created::each_ops(alone, t, emit),
+        ObjSet::Held if t.held => each_obj_ops(&ObjSet::EventGroup, opts, t, c, emit),
+        set => each_zone_ops(set, alone, t, c, emit),
+    }
+}
+
+/// Emits the live-owner pre-check jump before a zone loop when needed.
+fn dead_owner_jump(
+    r: u8,
+    owner: Option<&(String, bool)>,
+    need: bool,
+    t: &mut Text<'_>,
+) -> Option<usize> {
+    let (who, _) = owner.filter(|_| need)?;
+    t.lines.push(format!("LOAD r{r}, #0"));
+    t.lines.push(format!("EQ r{r}, {who}, {who}"));
+    let at = t.pc();
+    t.lines.push(String::new());
+    Some(at)
+}
+
+/// Emits a `FOR_EACH_OBJ` loop over a zone/event-group set, running `emit`
+/// for each surviving member register.
+fn each_zone_ops(
+    set: &ObjSet,
+    alone: bool,
+    t: &mut Text<'_>,
+    c: &mut Compiled,
+    emit: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
+    let mut zs = set_filter_owner(set)?;
+    if alone {
+        for &o in &t.batch_zone_skip {
+            if !zs.excluded.contains(&o) {
+                zs.excluded.push(o);
             }
-            if let Some(at) = dead_skip
-                && let Some(l) = t.lines.get_mut(at)
-            {
-                *l = format!("JUMP_IF_NOT r{r}, #{after}");
-            }
-            patch_guards(&skips, next, t);
         }
     }
+    let need_guard = zs
+        .owner
+        .as_ref()
+        .is_some_and(|(p, _)| owner_needs_live_guard(p));
+    let owner = zs
+        .owner
+        .map(|(p, eq)| Ok::<_, Refusal>((player(&p, t)?, eq)))
+        .transpose()?;
+    let eval = eval_guards(&zs.guards, c, t)?;
+    let f = if zs.event_group {
+        event_group_filter_ref(c)
+    } else {
+        filter_ref(c, &zs.filter, t.st)?
+    };
+    let r = t.reg()?;
+    let dead_skip = dead_owner_jump(r, owner.as_ref(), need_guard, t);
+    if !alone {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    let head = t.pc();
+    t.lines.push(String::new());
+    let skips = emit_guards(r, &zs.excluded, owner, &eval, t)?;
+    emit(&format!("r{r}"), &mut t.lines);
+    let next = t.pc();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if !alone {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    let after = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
+    }
+    if let Some(at) = dead_skip
+        && let Some(l) = t.lines.get_mut(at)
+    {
+        *l = format!("JUMP_IF_NOT r{r}, #{after}");
+    }
+    patch_guards(&skips, next, t);
     Ok(())
 }

@@ -728,6 +728,16 @@ pub enum Effect {
         counter: Counter,
         count: Value,
     },
+    // #4075 (D-LABEL append)
+    /// Put `set` onto the battlefield under `controller` (optionally `tapped`)
+    /// entering with `count` counters of `counter` (CR 110.2a, 122.1, 122.6, 400.6, 608.2c).
+    PutOntoBattlefieldWithCounters {
+        set: ObjSet,
+        controller: crate::filter::PlayerRef,
+        tapped: bool,
+        counter: Counter,
+        count: Value,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

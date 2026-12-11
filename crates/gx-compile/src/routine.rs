@@ -70,7 +70,7 @@ pub(crate) mod m1p;
 mod mana;
 mod members;
 mod mill_this_way;
-use members::one_obj;
+use members::{one_obj, one_obj_ops};
 mod delayed_trigger;
 pub(crate) mod m1z_10;
 mod m1z_13;
@@ -82,7 +82,7 @@ mod pay_any;
 mod pay_chosen;
 pub(in crate::routine) mod players;
 mod proliferate;
-mod put_counter;
+pub mod put_counter;
 mod put_from_hand;
 pub(crate) mod reflexive;
 pub mod renowned;
@@ -96,7 +96,7 @@ pub mod untap_next;
 pub mod until;
 mod value;
 
-use each_obj::each_obj;
+use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, host_lki, owner_needs_live_guard, patch_guards,
     patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
@@ -369,7 +369,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             flow::line(e, c, t)?
         }
         Effect::Library(x) => library::line(x, c, t)?,
-        Effect::PutWithCounter { set, counter } => put_counter::line(set, *counter, c, t)?,
+        Effect::PutWithCounter { .. } | Effect::PutOntoBattlefieldWithCounters { .. } => {
+            put_counter::effect(e, c, t)?
+        }
         Effect::Modal(x) => modal::line(x, c, t)?,
         Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {

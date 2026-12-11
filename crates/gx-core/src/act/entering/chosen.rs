@@ -122,8 +122,9 @@ pub(crate) fn chooser<G: EmitStore + ?Sized>(g: &mut G, me: u32) -> Option<u8> {
 /// The seat that chooses for staged mark `row` in `rows` naming `me`: looks
 /// backwards from `row` for the nearest `ZoneMove` of `me`'s slot so a
 /// `Cause::Create` token copy (whose uncommitted slot is still free) returns
-/// its controller `(mv.b >> 24) as u8` (CR 707.2, 614.1c, 614.12); any other
-/// move falls back to [`chooser`].
+/// its controller `(mv.b >> 24) as u8` (CR 707.2, 614.1c, 614.12) and a
+/// `Cause::Effect` move with an explicit seat returns `mv.seat()` (CR 110.2a,
+/// 400.6); any other move falls back to [`chooser`].
 pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &[Event],
@@ -137,10 +138,14 @@ pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
         .iter()
         .rev()
         .find(|m| m.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot)
-        && mv.cause == zone::Cause::Create as u8
     {
-        let seat = super::create_owner(mv);
-        return (usize::from(seat) < g.regions().n).then_some(seat);
+        if mv.cause == zone::Cause::Create as u8 {
+            let seat = super::create_owner(mv);
+            return (usize::from(seat) < g.regions().n).then_some(seat);
+        }
+        if mv.cause == zone::Cause::Effect as u8 && usize::from(mv.seat()) < g.regions().n {
+            return Some(mv.seat());
+        }
     }
     chooser(g, me)
 }

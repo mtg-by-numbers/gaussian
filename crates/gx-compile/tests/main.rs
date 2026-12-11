@@ -243,6 +243,7 @@ files! {
     prototype = "prototype.rs",
     prowess = "prowess.rs",
     put_battlefield = "put_battlefield.rs",
+    put_battlefield_counters = "put_battlefield_counters.rs",
     put_from_hand = "put_from_hand.rs",
     raid = "raid.rs",
     random_discard_payment = "random_discard_payment.rs",

@@ -97,6 +97,25 @@ pub(super) fn as_batch(e: &Effect) -> Option<Effect> {
             });
             return Some(batch(then.collect()));
         }
+        Effect::PutOntoBattlefieldWithCounters {
+            set,
+            controller,
+            tapped,
+            counter,
+            count,
+        } => {
+            let then = members(set)
+                .or_else(|| target_union(set))?
+                .into_iter()
+                .map(|o| Effect::PutOntoBattlefieldWithCounters {
+                    set: ObjSet::One(o),
+                    controller: *controller,
+                    tapped: *tapped,
+                    counter: *counter,
+                    count: count.clone(),
+                });
+            return Some(batch(then.collect()));
+        }
         _ => return None,
     };
     let then = named(s)?.into_iter().map(|o| arm(ObjSet::One(o))).collect();
@@ -139,14 +158,46 @@ pub(super) fn one_obj(
     t: &mut Text<'_>,
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
-    let o = resolve_obj(oref, t)?;
-    if !alone {
-        t.lines.push(op(&o));
+    one_obj_ops(oref, (alone, moves, false), t, |o, lines| lines.push(op(o)))
+}
+
+/// Direct single-object emission; `batch_one` loads non-registers and wraps in a batch.
+fn one_obj_direct(
+    oref: ObjRef,
+    batch_one: bool,
+    t: &mut Text<'_>,
+    emit: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
+    let mut o = resolve_obj(oref, t)?;
+    if !batch_one {
+        emit(&o, &mut t.lines);
         return Ok(());
+    }
+    if !o.starts_with('r') {
+        let tmp = t.reg()?;
+        t.lines.push(format!("LOAD r{tmp}, {o}"));
+        o = format!("r{tmp}");
+    }
+    t.lines.push("BATCH_OPEN".into());
+    emit(&o, &mut t.lines);
+    t.lines.push("BATCH_CLOSE".into());
+    Ok(())
+}
+
+/// Multi-op single-object emission; `opts` is `(alone, moves, batch_one)`.
+pub(super) fn one_obj_ops(
+    oref: ObjRef,
+    (alone, moves, batch_one): (bool, bool, bool),
+    t: &mut Text<'_>,
+    emit: impl Fn(&str, &mut Vec<String>),
+) -> Result<(), Refusal> {
+    if !alone {
+        return one_obj_direct(oref, batch_one, t, emit);
     }
     if t.batch_ones.contains(&oref) {
         return Ok(());
     }
+    let o = resolve_obj(oref, t)?;
     let mut skips = Vec::new();
     let dead_prev_skips = crate::toggle::on("union-batch-dead-prev-skips");
     let mut cmp_reg = None;
@@ -169,14 +220,16 @@ pub(super) fn one_obj(
             }
         }
     }
-    let operand = if moves && matches!(oref, ObjRef::Target(_)) {
+    let need_copy =
+        (moves && matches!(oref, ObjRef::Target(_))) || (batch_one && !o.starts_with('r'));
+    let operand = if need_copy {
         let tmp = arm_reg(t, 1)?;
         t.lines.push(format!("LOAD r{tmp}, {o}"));
         format!("r{tmp}")
     } else {
         o
     };
-    t.lines.push(op(&operand));
+    emit(&operand, &mut t.lines);
     let after = t.lines.len();
     if dead_prev_skips {
         patch_skips(&mut t.lines, &skips, after);

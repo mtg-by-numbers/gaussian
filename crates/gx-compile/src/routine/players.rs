@@ -104,7 +104,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
 fn makes_or_moves(e: &Effect) -> bool {
     matches!(
         e,
-        Effect::CreateTokens(_) | Effect::CreateTokenAndAttach(_) | Effect::Move(..)
+        Effect::CreateTokens(_)
+            | Effect::CreateTokenAndAttach(_)
+            | Effect::Move(..)
+            | Effect::PutOntoBattlefieldWithCounters { .. }
     )
 }
 
@@ -165,6 +168,13 @@ fn cond(c: &Cond, k: u8, r: u8) -> Cond {
     }
 }
 
+fn bind_recipient(to: &Recipient, k: u8, r: u8) -> Recipient {
+    match to {
+        Recipient::Players(p) => Recipient::Players(set(p, k, r)),
+        other => other.clone(),
+    }
+}
+
 /// `e` with the bound player `k` read from register `r`, through nested
 /// conditions, optional steps and inner loops (an inner loop that rebinds `k`
 /// keeps its own).
@@ -172,26 +182,17 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
     let all = |v: &[Effect]| v.iter().map(|x| bind(x, k, r)).collect();
     match e {
         Effect::Damage { to, amount } => Effect::Damage {
-            to: match to {
-                Recipient::Players(p) => Recipient::Players(set(p, k, r)),
-                other => other.clone(),
-            },
+            to: bind_recipient(to, k, r),
             amount: number(amount, k, r),
         },
         Effect::PreventNext { to, amount } => Effect::PreventNext {
-            to: match to {
-                Recipient::Players(p) => Recipient::Players(set(p, k, r)),
-                other => other.clone(),
-            },
+            to: bind_recipient(to, k, r),
             amount: number(amount, k, r),
         },
         Effect::PreventNextFromChosenSource { sources, to } => {
             Effect::PreventNextFromChosenSource {
                 sources: sources.clone(),
-                to: to.as_ref().map(|to| match to {
-                    Recipient::Players(p) => Recipient::Players(set(p, k, r)),
-                    other => other.clone(),
-                }),
+                to: to.as_ref().map(|to| bind_recipient(to, k, r)),
             }
         }
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
@@ -204,6 +205,19 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             count,
         } => Effect::PutPlayerCounters {
             players: set(players, k, r),
+            counter: *counter,
+            count: number(count, k, r),
+        },
+        Effect::PutOntoBattlefieldWithCounters {
+            set,
+            controller,
+            tapped,
+            counter,
+            count,
+        } => Effect::PutOntoBattlefieldWithCounters {
+            set: set.clone(),
+            controller: player(controller, k, r),
+            tapped: *tapped,
             counter: *counter,
             count: number(count, k, r),
         },
@@ -221,10 +235,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::ChooseAmong(a) => Effect::ChooseAmong(a.iter().map(|v| all(v)).collect()),
         Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
             source: *source,
-            to: match to {
-                Recipient::Players(p) => Recipient::Players(set(p, k, r)),
-                other => other.clone(),
-            },
+            to: bind_recipient(to, k, r),
             amount: number(amount, k, r),
         },
         Effect::ForEachPlayer(x) if x.binding != k => Effect::ForEachPlayer(Box::new(ForEach {

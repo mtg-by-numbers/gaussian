@@ -63,6 +63,7 @@ use counters::counters_on;
 pub use error::ExecError;
 use error::derive_err;
 use obj_ops::live_existing;
+pub use seat_ops::ENTERING_COUNTER;
 pub use sets::{cast_flag, set_op};
 pub use types::{Context, Done, Regs, Routine, Work};
 
