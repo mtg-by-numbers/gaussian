@@ -1,7 +1,10 @@
 //! `gx-scenario::run::engine::payment`: payment queries and window-close
 //! answers on [`CoreEngine`] (CR 118.12, 601.2g, 601.2h).
 
+mod one_of;
 mod ordered;
+
+pub use one_of::OneOfAsk;
 
 use super::verbs::{Answer, Kind};
 use super::{Counts, Full, Game, Layout, ScenarioTape, not_impl, refused};
@@ -50,6 +53,11 @@ impl CoreEngine {
     /// Reads the pending payment decision, if any; `None` before setup.
     pub fn payment_state(&mut self) -> Option<Result<PaymentPending, Refusal>> {
         on_game!(self, g => g.payment_state())
+    }
+
+    /// Reads both legs of a pending `CostPart::OneOf` `kind::PAY` ask, if any.
+    pub fn pay_ask_one_of(&mut self) -> Option<Result<Option<OneOfAsk>, Refusal>> {
+        on_game!(self, g => g.pay_ask_one_of())
     }
 
     /// Reads `seat`'s mana pool counts indexed by `[W, U, B, R, G, C]`.
@@ -125,6 +133,17 @@ impl<G: Layout> Game<G> {
         out
     }
 
+    pub(super) fn is_pay_ask(&mut self, dec: &ctl::Decision) -> bool {
+        if (dec.kind, dec.topic) != (DecisionKind::Choose, Topic::YesNo) {
+            return false;
+        }
+        let r = self.g.regions();
+        ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
+            let at = usize::from(f.at) + offset_of!(FrameChoose, ckind);
+            f.kind == FrameKind::Choose && r.frames.get(at).is_some_and(|&c| c & 0x0f == ck::PAY)
+        })
+    }
+
     fn payment_state(&mut self) -> Result<PaymentPending, Refusal> {
         let Some(dec) = self.pending()? else {
             return Ok(PaymentPending::None);
@@ -133,19 +152,7 @@ impl<G: Layout> Game<G> {
             return Ok(PaymentPending::None);
         }
         Ok(match dec.topic {
-            Topic::YesNo => {
-                let r = self.g.regions();
-                let ask = ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
-                    let at = usize::from(f.at) + offset_of!(FrameChoose, ckind);
-                    f.kind == FrameKind::Choose
-                        && r.frames.get(at).is_some_and(|&c| c & 0x0f == ck::PAY)
-                });
-                if ask {
-                    PaymentPending::Ask(dec.answerer)
-                } else {
-                    PaymentPending::None
-                }
-            }
+            Topic::YesNo if self.is_pay_ask(&dec) => PaymentPending::Ask(dec.answerer),
             Topic::Mana => PaymentPending::Window {
                 seat: dec.answerer,
                 commit: self.listed(code(class::DONE, 0))?,
@@ -157,7 +164,10 @@ impl<G: Layout> Game<G> {
 
     fn pay_window_done(&mut self, seat: u8, abandon: bool) -> Result<(), Refusal> {
         let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
-        if (dec.kind, dec.topic, dec.answerer) != (DecisionKind::Choose, Topic::Mana, seat) {
+        let open = dec.kind == DecisionKind::Choose
+            && dec.answerer == seat
+            && (dec.topic == Topic::Mana || self.is_pay_ask(&dec));
+        if !open {
             return Err(refused("no mana window is open"));
         }
         let a = Action {
@@ -281,7 +291,10 @@ impl<G: Layout> Game<G> {
         planned: &[u32; unit::TYPES],
     ) -> Result<(), Refusal> {
         let dec = self.pending()?.ok_or_else(|| refused("the game is over"))?;
-        if (dec.kind, dec.topic, dec.answerer) != (DecisionKind::Choose, Topic::Mana, seat) {
+        let open = dec.kind == DecisionKind::Choose
+            && dec.answerer == seat
+            && (dec.topic == Topic::Mana || self.is_pay_ask(&dec));
+        if !open {
             return Err(refused("no mana window is open"));
         }
         let slot = self.slot_of(src)? as u16;

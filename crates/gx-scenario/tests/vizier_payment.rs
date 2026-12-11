@@ -525,3 +525,72 @@ fn yes_no_accepts_multi_object_sacrifice_lists_and_empty_ordered() {
         ],
     );
 }
+
+const UPKEEP_ARTIFACT_PAY_TWO: &str = "7a756cd1-29a8-4edf-bb74-fbb5b4020022";
+const DAMAGING_TWO_MANA_LAND: &str = "23467047-6dba-4498-b783-1ebc4f74b8c2";
+const COUNTER_BLACK_UNLESS_B_OR_3: &str = "3cae0e4b-1827-4ed2-832f-98f8e79941a5";
+
+#[test]
+fn mana_ability_during_pay_ask_keeps_mana_and_damage_on_cancel() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "turn {{ number = 1; active = B; phase = ending; step = end; }}\n\
+         priority {{ holder = B; }}\nmana A = {{}};\n\
+         card oracle \"{UPKEEP_ARTIFACT_PAY_TWO}\" as $tax {{ owner = B; controller = B; zone = battlefield; }}\n\
+         card oracle \"{ARTIFACT}\" as $art {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{DAMAGING_TWO_MANA_LAND}\" as $land {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    let to_ask = "B pass priority;\nA pass priority;\nA pass priority;\nB pass priority;";
+    let declined = [
+        "$art.zone = A.graveyard",
+        "$land.tapped = true",
+        "A.life = 18",
+        "A.mana[0].kind = colorless",
+        "A.mana[0].amount = 2",
+    ];
+    for act in ["A activate $land ability printed 1;", "A payment activate $land;"] {
+        check(&state, &format!("{to_ask}\n{act}\nA payment cancel;"), &declined);
+    }
+    check(
+        &state,
+        &format!(
+            "{to_ask}\nA activate $land ability printed 1;\n\
+             A payment spend colorless;\nA payment spend colorless;\nA payment commit;"
+        ),
+        &["$art.zone = battlefield", "$land.tapped = true", "A.life = 18"],
+    );
+}
+
+#[test]
+fn one_of_mana_payment_selects_matching_alternative() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let mk = |black: u32| {
+        format!(
+            "mana A = {{ black: {black} }};\nmana B = {{ black: 2 }};\n\
+             card oracle \"{DESTROY_1BB}\" as $spell {{ owner = A; zone = A.hand; }}\n\
+             card oracle \"{BEAR}\" as $tgt {{ owner = B; controller = B; zone = battlefield; }}\n\
+             card oracle \"{COUNTER_BLACK_UNLESS_B_OR_3}\" as $ctr {{ owner = B; controller = B; zone = battlefield; controlled_since = before_current_turn; }}"
+        )
+    };
+    let head = "A cast $spell targeting $tgt hold;\nA pass priority;\n\
+                B activate $ctr ability printed 1 targeting $spell;";
+    let spend = |n: usize| "A payment spend black;\n".repeat(n);
+    check(
+        &mk(6),
+        &format!("{head}\n{}A payment commit;\nA pass priority;\nB pass priority;", spend(3)),
+        &["$tgt.zone = B.graveyard", "$spell.zone = A.graveyard"],
+    );
+    check(
+        &mk(6),
+        &format!("{head}\n{}A payment commit;\nA pass priority;\nB pass priority;", spend(1)),
+        &["$tgt.zone = B.graveyard", "$spell.zone = A.graveyard", "A.mana[0].kind = black", "A.mana[0].amount = 2"],
+    );
+    assert_eq!(
+        run_once(&mk(7), &format!("{head}\n{}A payment commit;", spend(4))).0,
+        Code::Illegal
+    );
+}

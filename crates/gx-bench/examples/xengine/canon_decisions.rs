@@ -428,6 +428,7 @@ impl<P: Program> CanonSession<'_, P> {
         self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
             let code = match decode(c) {
+                Action::Mana { .. } => continue,
                 Action::Choose { n: 0 } => pack(act::NO, 0, 0, 0, 0),
                 Action::Choose { n: 1 } => pack(act::YES, 0, 0, 0, 0),
                 _ => {
