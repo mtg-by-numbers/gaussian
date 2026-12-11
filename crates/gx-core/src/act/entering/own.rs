@@ -55,7 +55,16 @@ pub(super) fn active_entry(prog: &dyn Program, card: u16, face: u8) -> Option<En
 /// The entry of the object in slot `s` moved onto the battlefield by `ev`, if
 /// active at Class level 1 (CR 717.2a).
 #[inline]
-pub(super) fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot, n: usize) -> Option<Entry> {
+pub(super) fn entry_for(
+    prog: &dyn Program,
+    rows: &[Event],
+    ev: &Event,
+    s: &Slot,
+    n: usize,
+) -> Option<Entry> {
+    if let Some((card, face)) = super::meld::face(rows, ev) {
+        return active_entry(prog, card, face);
+    }
     // CR 708.2, 708.4, 614.12: an already face-down object on the stack enters
     // face down without its hidden front face's own entry modifiers; a
     // face-down object off the stack enters face up unless turned face down.
@@ -81,6 +90,7 @@ pub(super) fn create_entry(prog: &dyn Program, ev: &Event) -> Option<Entry> {
 pub(super) fn entering_move<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
+    rows: &[Event],
     ev: &Event,
     has_entries: bool,
     has_grants: bool,
@@ -102,7 +112,9 @@ pub(super) fn entering_move<G: EmitStore + ?Sized>(
     }
     let si = store::resolve(r.slots, ObjRef::from_u32(ev.a))? as usize;
     let s = r.slots.get(si)?;
-    let own = has_entries.then(|| entry_for(prog, ev, s, r.n)).flatten();
+    let own = has_entries
+        .then(|| entry_for(prog, rows, ev, s, r.n))
+        .flatten();
     if own.is_none() && !has_grants {
         return None;
     }

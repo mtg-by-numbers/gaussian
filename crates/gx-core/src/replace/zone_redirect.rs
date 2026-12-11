@@ -86,7 +86,7 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
             };
             let si = ObjRef::from_u32(ev.a).slot as usize;
             let down = crate::act::entering::face_down_profile(staged, ev);
-            crate::act::entering::grant::entering_info(g, prog, si, ev, down)
+            crate::act::entering::grant::entering_info(g, prog, staged, si, ev, down)
                 .is_some_and(|i| i.is_creature() && i.controller() != you)
         }
         _ => return None,

@@ -226,6 +226,7 @@ files! {
     mana_window_exact = "mana_window_exact.rs",
     marks_registry = "marks_registry.rs",
     may_move_counters = "may_move_counters.rs",
+    meld = "meld.rs",
     modal_trigger_runtime = "modal_trigger_runtime.rs",
     modes_divided_up_to = "modes_divided_up_to.rs",
     move_set_destroy = "move_set_destroy.rs",

@@ -22,6 +22,9 @@ pub(super) fn attach_holds<G: EmitStore + ?Sized>(
     at: usize,
     ev: &Event,
 ) -> bool {
+    if crate::act::entering::meld::is_meld_cease(ev) {
+        return crate::act::entering::made(g, rows.rows(), at, ev.b);
+    }
     if slot_of(g, ev.a).is_some() {
         return true;
     }

@@ -166,6 +166,7 @@ fn matches_entering(e: &Entering, prog: &dyn Program, gr: &Grant, subtype: u16) 
 pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
+    rows: &[Event],
     si: usize,
     ev: &Event,
     down: Option<u8>,
@@ -196,6 +197,9 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     }
     if let Some(profile) = down {
         return Some(Entering::face_down(prog, profile, ctl));
+    }
+    if let Some((card, face)) = super::meld::face(rows, ev) {
+        return Some(Entering::face(prog, (card, face), ctl));
     }
     let face = super::enter_face_of(ev, slot);
     Some(Entering::face(prog, (slot.card, face), ctl))

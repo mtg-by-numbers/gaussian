@@ -15,7 +15,7 @@ use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, copy_val};
+use gx_view::ce::part::{Face, copy_val, layout};
 use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
@@ -492,12 +492,17 @@ impl Exec<'_> {
         let r = g.regions();
         let s = r.slots.get(si)?;
         let face = match code {
-            // CR 712.12a: a face-down permanent does not transform.
-            face_change::TRANSFORM | face_change::CONVERT if s.status & status::FACE_DOWN == 0 => {
+            // CR 712.12a, 713.1c: face-down permanents, meld cards and piled
+            // permanents cannot transform or convert.
+            face_change::TRANSFORM | face_change::CONVERT
+                if s.status & status::FACE_DOWN == 0
+                    && s.pile == 0
+                    && self.work.derive.prog.layout(s.card) != layout::MELD =>
+            {
                 u8::from(s.face == 0)
             }
-            // CR 710.4: flipping is one way.
-            face_change::FLIP if s.status & status::FLIPPED == 0 => want,
+            // CR 710.4: flipping is one way (and a piled permanent cannot flip).
+            face_change::FLIP if s.status & status::FLIPPED == 0 && s.pile == 0 => want,
             _ => return None,
         };
         let row = self.prog_face(s.card, face);

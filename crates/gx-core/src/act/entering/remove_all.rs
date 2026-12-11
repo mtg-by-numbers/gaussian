@@ -123,7 +123,9 @@ struct EnterInfo {
     prev_inc: u16,
 }
 
-fn enter_info<B: ?Sized>(r: &Regions<'_, B>, si: usize, ev: &Event) -> Option<EnterInfo> {
+type Target = (usize, Option<(u16, u8)>);
+
+fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf): Target, ev: &Event) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
         if face & copy_val::PROFILE != 0 {
@@ -149,9 +151,10 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, si: usize, ev: &Event) -> Option<En
     } else {
         owner
     };
+    let (card, face) = mf.unwrap_or((slot.card, super::enter_face_of(ev, slot)));
     Some(EnterInfo {
-        card: slot.card,
-        face: super::enter_face_of(ev, slot),
+        card,
+        face,
         ctl,
         owner,
         is_token: slot.status & status::TOKEN != 0,
@@ -169,11 +172,11 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, si: usize, ev: &Event) -> Option<En
 fn prospective<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
-    si: usize,
+    target: Target,
     ev: &Event,
 ) -> Option<Prospective> {
-    let r = g.regions();
-    let info = enter_info(&r, si, ev)?;
+    let (r, si) = (g.regions(), target.0);
+    let info = enter_info(&r, target, ev)?;
     let printed = prog.face(info.card, info.face);
     let subtypes = pf::object_subtypes(prog.subtypes(info.card, info.face));
     // CR 712.6d, 710.1c: a transformed or flipped back face's mana value comes
@@ -638,7 +641,7 @@ pub(super) fn check<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    si: usize,
+    target: Target,
     ev: &Event,
 ) -> Result<bool, ReplError>
 where
@@ -646,7 +649,7 @@ where
 {
     pcx.pull(&*g, d, ViewId::Ce).map_err(ReplError::Derive)?;
     if ce::has_remove_all(&d.view()) {
-        loses_abilities(g, d, pcx, si, ev)
+        loses_abilities(g, d, pcx, target, ev)
     } else {
         Ok(false)
     }
@@ -661,13 +664,13 @@ pub(super) fn loses_abilities<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    si: usize,
+    target: Target,
     ev: &Event,
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
-    Ok(project(g, d, pcx, si, ev)?.is_some_and(|(_, lost)| lost))
+    Ok(project(g, d, pcx, target, ev)?.is_some_and(|(_, lost)| lost))
 }
 
 /// The types and subtypes an entering face-up permanent has on the battlefield.
@@ -685,7 +688,7 @@ pub(super) fn project<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    si: usize,
+    target: Target,
     ev: &Event,
 ) -> Result<Option<(Projected, bool)>, ReplError>
 where
@@ -693,9 +696,8 @@ where
 {
     pcx.pull(&*g, d, ViewId::Ce).map_err(ReplError::Derive)?;
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let ch = d.view();
-    let prog = pcx.prog;
-    let Some(mut ent) = prospective(g, prog, si, ev) else {
+    let (ch, prog, si) = (d.view(), pcx.prog, target.0);
+    let Some(mut ent) = prospective(g, prog, target, ev) else {
         return Ok(None);
     };
     let r = g.regions();

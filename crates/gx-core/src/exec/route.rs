@@ -50,6 +50,8 @@ mod m1p_impulse;
 mod m1p_look;
 #[path = "may_cast.rs"]
 mod may_cast;
+#[path = "meld.rs"]
+mod meld;
 #[path = "query.rs"]
 mod query;
 #[path = "reselect.rs"]
@@ -178,6 +180,8 @@ impl Exec<'_> {
             | Opcode::Note
             | Opcode::Reveal
             | Opcode::LookAt => self.query_step::<J, L, G, C>(g, d, log, chance, at)?,
+            // CR 701.42a-c, 713.6: exile pair and enter as one melded pile.
+            Opcode::Meld => self.meld_step::<J, L, G, C>(g, d, log, chance, at)?,
             Opcode::CreateEmblem | Opcode::Manifest => {
                 self.token_ops_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
@@ -206,6 +210,11 @@ impl Exec<'_> {
 pub(super) fn resumes_itself(op: Opcode) -> bool {
     matches!(
         op,
-        Opcode::Draw | Opcode::Manifest | Opcode::EndTurn | Opcode::EndCombat | Opcode::Reselect
+        Opcode::Draw
+            | Opcode::Manifest
+            | Opcode::Meld
+            | Opcode::EndTurn
+            | Opcode::EndCombat
+            | Opcode::Reselect
     )
 }

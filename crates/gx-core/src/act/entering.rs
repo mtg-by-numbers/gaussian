@@ -98,6 +98,7 @@ pub(crate) mod chapter;
 pub(crate) mod chosen;
 mod gate;
 pub(crate) mod grant;
+pub(crate) mod meld;
 mod own;
 mod remove_all;
 pub(crate) mod stamps;
@@ -229,8 +230,8 @@ fn is_stranded_slot(ev: &Event, s: &Slot, bf: u8) -> bool {
 /// (CR 708.2).
 #[inline]
 fn is_spell_entry(prog: &dyn Program, events: &[Event], ev: &Event, s: &Slot, n: usize) -> bool {
-    let face = enter_face_of(ev, s);
-    prog.face(s.card, face).types & crate::exec::faces::SPELL_TYPES != 0
+    let (card, face) = meld::face(events, ev).unwrap_or((s.card, enter_face_of(ev, s)));
+    prog.face(card, face).types & crate::exec::faces::SPELL_TYPES != 0
         && !(s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n))
         && !turned_face_down(events, ev)
 }
@@ -265,10 +266,10 @@ fn dropped_move<G: EmitStore + ?Sized>(
     events: &[Event],
     ev: &Event,
 ) -> bool {
-    if kind_of(ev.kind) != Some(K::ZoneMove)
-        || ev.cause == Cause::Cease as u8
-        || ev.cause == Cause::Create as u8
-    {
+    if kind_of(ev.kind) != Some(K::ZoneMove) {
+        return meld::blocked_face_down(g, prog, ev);
+    }
+    if ev.cause == Cause::Cease as u8 || ev.cause == Cause::Create as u8 {
         return false;
     }
     let r = g.regions();
@@ -350,7 +351,7 @@ fn scan_move<G: EmitStore + ?Sized>(
     }
     if seen & Scan::ENTRIES == 0
         && prog.has_entries()
-        && own::entry_for(prog, ev, s, r.n).is_some()
+        && own::entry_for(prog, events, ev, s, r.n).is_some()
         && !turned_face_down(events, ev)
     {
         return Scan::ENTRIES;
@@ -369,6 +370,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
     let mut seen = stamps::Seen::default();
     for ev in events {
         if kind_of(ev.kind) != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
+            flags |= meld::scan_non_move(g, prog, ev);
             continue;
         }
         let to_bf = zone::unpack_dest(ev.c()).0
@@ -609,7 +611,8 @@ where
     let mut i = 0;
     while i < rows.n {
         let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
-        let Some((si, own_entry)) = own::entering_move(g, pcx.prog, &ev, has_entries, has_grants)
+        let Some((si, own_entry)) =
+            own::entering_move(g, pcx.prog, rows.rows(), &ev, has_entries, has_grants)
         else {
             i += 1;
             continue;
@@ -617,8 +620,9 @@ where
         let down = (ev.cause != Cause::Create as u8)
             .then(|| face_down_profile(rows.rows(), &ev))
             .flatten();
+        let mf = meld::face(rows.rows(), &ev);
         let own_entry = match own_entry.filter(|_| down.is_none()) {
-            Some(e) if !remove_all::check(g, d, pcx, si, &ev)? => Some(e),
+            Some(e) if !remove_all::check(g, d, pcx, (si, mf), &ev)? => Some(e),
             _ => None,
         };
         if own_entry.is_none() && !has_grants {
@@ -628,9 +632,11 @@ where
         let me = made_ref_of(g, &ev, si);
         let seat = entry_seat(g, pcx.prog, si, &ev);
         let mut at = i + 1;
-        while rows.ev.get(at).is_some_and(|r| {
-            at < rows.n && matches!(kind_of(r.kind), Some(K::Attach | K::TurnFaceDown)) && r.a == me
-        }) {
+        while rows
+            .ev
+            .get(at)
+            .is_some_and(|r| at < rows.n && meld::is_child_after_move(r) && r.a == me)
+        {
             at += 1;
         }
         let mut acc: grant::Counters = [(0, 0); grant::KINDS];
@@ -644,13 +650,13 @@ where
             }
         }
         if let Some(gs) = granters.as_mut()
-            && let Some(mut ent) = grant::entering_info(g, pcx.prog, si, &ev, down)
+            && let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, &ev, down)
         {
             // CR 614.12, 701.7b: the grant reads the object as it would exist
             // on the battlefield, continuous effects included.
             if ent.is_printed()
                 && !gx_state::mutant::on("entry-grant-reads-printed-only")
-                && let Some((p, _)) = remove_all::project(g, d, pcx, si, &ev)?
+                && let Some((p, _)) = remove_all::project(g, d, pcx, (si, mf), &ev)?
             {
                 ent.project(p);
             }
@@ -699,7 +705,7 @@ pub(crate) fn names_moved(ev: &Event) -> bool {
         Some(K::Attach | K::TurnFaceDown) => true,
         Some(K::AddCounters | K::Designate) => ev.a != 0,
         Some(K::LinkSet) => chosen::is_mark(ev),
-        _ => false,
+        _ => meld::is_meld_face(ev) || meld::is_meld_cease(ev),
     }
 }
 
@@ -716,6 +722,7 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
             (aura::host_pending(ev) || live(g, ev.b)) && (live(g, ev.a) || made(g, rows, at, ev.a))
         }
         Some(K::TurnFaceDown) => live(g, ev.a) || made(g, rows, at, ev.a),
+        Some(K::SetFace) if meld::is_meld_face(ev) => live(g, ev.a) || made(g, rows, at, ev.a),
         Some(K::AddCounters | K::Designate) if ev.a != 0 => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
@@ -738,5 +745,6 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
                 && ev.a != 0
                 && made(g, rows, at, ev.a))
             || (chosen::is_mark(ev) && made(g, rows, at, ev.a))
+            || meld::names_made(g, rows, at, ev)
     })
 }
