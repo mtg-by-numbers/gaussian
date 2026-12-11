@@ -1,18 +1,23 @@
 //! `gx-core::control::step::untap`: the untap turn-based action (CR 502.3)
-//! and exerted permanents (CR 701.43, 701.43a).
+//! and next-untap locks (CR 502.3, 611.2a, 701.43, 701.43a).
 //!
 //! Permanents the active seat controls untap simultaneously (one event batch).
-//! An exerted permanent holds a `LinkSet` record with link [`EXERT_LINK`]
-//! whose `value` is the bitmask of seats whose next untap step skips untapping
-//! it. During active seat `a`'s untap step, any permanent with bit `a` set is
-//! skipped and bit `a` is cleared from every such record (`LinkClear` when no
-//! other seat remains or the owner left, else `LinkSet` with the remaining
-//! seats), so the permanent untaps on its controller's following untap step.
+//! A locked permanent holds a `LinkSet` record with link [`EXERT_LINK`] whose
+//! `value` stores the bitmask of exerting seats (bits `0..8`, CR 701.43a) and
+//! [`SKIP_UNTAP_BIT`] (bit 8) for a controller-following "doesn't untap during
+//! its controller's next untap step" lock (CR 502.3, 611.2a). During active
+//! seat `a`'s untap step, any permanent with bit `a` set, or with
+//! [`SKIP_UNTAP_BIT`] set while its current layer-2 controller is `a`, is
+//! skipped and the matching bit(s) are cleared from the record (`LinkClear`
+//! when no other bit remains or the owner left, else `LinkSet` with the
+//! remaining bits), so the permanent untaps on its controller's following untap
+//! step.
 //!
 //! A permanent whose signature says it does not untap (CR 502.3, the rules
-//! layer's spare bit; `chars::cant_untap`) is skipped too. Its exert mark, if
-//! any, still clears at that step: the next untap step has happened, so
-//! CR 701.43a's effect is used up even when another effect also kept it tapped.
+//! layer's spare bit; `chars::cant_untap`) is skipped too. Its exert or
+//! next-untap mark, if any, still clears at that step: the next untap step has
+//! happened, so the one-shot effect is used up even when another effect also
+//! kept it tapped.
 //!
 //! Cost: one free-mask check (`none_used(r.links_free, r.links.len())`) per
 //! untap step when no link records are live; the cold helpers run only when
@@ -21,124 +26,158 @@
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
 use gx_view::chars;
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::{Buffer, View, ViewId};
 
-use super::super::combat::require::EXERT_LINK;
+use super::super::combat::require::{EXERT_LINK, SKIP_UNTAP_BIT};
 use super::{Ctx, GameStore, StepError, ends, entry, propose, stage};
 
 /// Up to 1,280 slots (the eight-seat store's S), one bit per slot.
-struct Exerted {
-    bits: [u64; 20],
-    any: bool,
-}
+struct SlotBits([u64; 20]);
 
-impl Exerted {
-    const EMPTY: Self = Self {
-        bits: [0; 20],
-        any: false,
-    };
+impl SlotBits {
+    const EMPTY: Self = Self([0; 20]);
 
     fn set(&mut self, slot: u16) {
         let i = usize::from(slot);
-        if let Some(w) = self.bits.get_mut(i / 64) {
+        if let Some(w) = self.0.get_mut(i / 64) {
             *w |= 1u64 << (i % 64);
         }
     }
 
     fn has(&self, slot: u16) -> bool {
         let i = usize::from(slot);
-        self.bits
+        self.0
             .get(i / 64)
             .is_some_and(|w| w & (1u64 << (i % 64)) != 0)
     }
 }
 
-/// Collects every live permanent exerted for `seat`'s next untap step
-/// (CR 701.43a). `any` is also true when a stale or untapped [`EXERT_LINK`]
-/// row names `seat`, so [`clear`] still reclaims it.
+/// Permanents locked for the active seat's untap step.
+struct Exerted {
+    /// Slots that must stay tapped during this untap step.
+    skip: SlotBits,
+    /// Slots whose [`SKIP_UNTAP_BIT`] matched the active seat as its current
+    /// layer-2 controller and must be cleared when this untap step finishes.
+    ctl_clear: SlotBits,
+    any: bool,
+}
+
+impl Exerted {
+    const EMPTY: Self = Self {
+        skip: SlotBits::EMPTY,
+        ctl_clear: SlotBits::EMPTY,
+        any: false,
+    };
+}
+
+/// Current controller of live slot `si`, reading layer 2 from `view` when
+/// present (CR 613.1b, D12).
+fn controller_of(slots: &[Slot], view: &View<'_>, si: u16) -> Option<usize> {
+    let i = usize::from(si);
+    let base = slots.get(i)?.controller();
+    let ctl = chars::get(view, i).map_or(base, |e| e.controller());
+    Some(usize::from(ctl))
+}
+
+/// Collects every live permanent locked for `seat`'s next untap step: exerted
+/// by `seat` (CR 701.43a) or carrying [`SKIP_UNTAP_BIT`] while currently
+/// controlled by `seat` (CR 502.3, 611.2a). `any` is also true when a stale or
+/// untapped matching [`EXERT_LINK`] row exists, so [`clear`] still reclaims it.
 #[inline(never)]
-fn collect<G: GameStore>(g: &mut G, seat: usize) -> Exerted {
+fn collect<G: GameStore>(g: &mut G, view: &View<'_>, seat: usize) -> Exerted {
     let mut out = Exerted::EMPTY;
     let Some(bit) = 1u16.checked_shl(seat as u32) else {
         return out;
     };
     let r = g.regions();
-    let len = r.links.len();
-    for (w_idx, &word) in r.links_free.iter().enumerate() {
-        let base = w_idx * 32;
-        if base >= len {
+    for i in crate::marks::used_rows(r.links_free, r.links.len()) {
+        let Some(rec) = r.links.get(i) else {
             break;
+        };
+        if rec.link != EXERT_LINK {
+            continue;
         }
-        let mut live = !word;
-        while live != 0 {
-            let b = live.trailing_zeros() as usize;
-            live &= live - 1;
-            let i = base + b;
-            let Some(rec) = r.links.get(i) else {
-                break;
-            };
-            if rec.link != EXERT_LINK || rec.value & bit == 0 {
-                continue;
-            }
-            out.any = true;
-            if let Some(si) = store::resolve(r.slots, ObjRef::from_u32(rec.owner)) {
-                out.set(si);
+        let bit_hit = rec.value & bit != 0;
+        let has_ctl = rec.value & SKIP_UNTAP_BIT != 0;
+        if !bit_hit && !has_ctl {
+            continue;
+        }
+        let resolved = store::resolve(r.slots, ObjRef::from_u32(rec.owner));
+        let ctl_hit =
+            has_ctl && resolved.is_none_or(|si| controller_of(r.slots, view, si) == Some(seat));
+        if !bit_hit && !ctl_hit {
+            continue;
+        }
+        out.any = true;
+        if let Some(si) = resolved {
+            out.skip.set(si);
+            if ctl_hit {
+                out.ctl_clear.set(si);
             }
         }
     }
     out
 }
 
-/// Collects up to `ops.len()` [`EXERT_LINK`] rows holding `bit` as
-/// `(row, owner, remaining_mask)`; `remaining_mask == 0` clears the row.
-fn next_clears<G: GameStore>(g: &mut G, bit: u16, ops: &mut [(usize, u32, u16)]) -> usize {
+/// Collects up to `ops.len()` [`EXERT_LINK`] rows matching `bit` or
+/// `ctl_clear` as `(row, owner, remaining_mask)`; `remaining_mask == 0` clears
+/// the row.
+fn next_clears<G: GameStore>(
+    g: &mut G,
+    bit: u16,
+    ctl_clear: &SlotBits,
+    ops: &mut [(usize, u32, u16)],
+) -> usize {
     let mut k = 0;
     let r = g.regions();
-    let len = r.links.len();
-    for (w_idx, &word) in r.links_free.iter().enumerate() {
-        let base = w_idx * 32;
-        if base >= len || k == ops.len() {
+    for i in crate::marks::used_rows(r.links_free, r.links.len()) {
+        if k == ops.len() {
             break;
         }
-        let mut live = !word;
-        while live != 0 && k < ops.len() {
-            let b = live.trailing_zeros() as usize;
-            live &= live - 1;
-            let i = base + b;
-            let Some(rec) = r.links.get(i) else {
-                break;
-            };
-            if rec.link != EXERT_LINK || rec.value & bit == 0 {
-                continue;
-            }
-            let rest = rec.value & !bit;
-            let keep = rest != 0 && store::resolve(r.slots, ObjRef::from_u32(rec.owner)).is_some();
-            if let Some(slot) = ops.get_mut(k) {
-                *slot = (i, rec.owner, if keep { rest } else { 0 });
-                k += 1;
-            }
+        let Some(rec) = r.links.get(i) else {
+            break;
+        };
+        if rec.link != EXERT_LINK {
+            continue;
+        }
+        let bit_hit = rec.value & bit != 0;
+        let resolved = store::resolve(r.slots, ObjRef::from_u32(rec.owner));
+        let ctl_hit =
+            rec.value & SKIP_UNTAP_BIT != 0 && resolved.is_none_or(|si| ctl_clear.has(si));
+        if !bit_hit && !ctl_hit {
+            continue;
+        }
+        let drop = (if bit_hit { bit } else { 0 }) | (if ctl_hit { SKIP_UNTAP_BIT } else { 0 });
+        let rest = rec.value & !drop;
+        let keep = rest != 0 && resolved.is_some();
+        if let Some(slot) = ops.get_mut(k) {
+            *slot = (i, rec.owner, if keep { rest } else { 0 });
+            k += 1;
         }
     }
     k
 }
 
-/// Consumes `seat`'s bit from every live [`EXERT_LINK`] row at `seat`'s untap
-/// step (CR 701.43a), emitting `LinkClear` when no other seat remains (or the
-/// owner left) and `LinkSet` otherwise.
+/// Consumes `seat`'s bit and any matched [`SKIP_UNTAP_BIT`] from every live
+/// [`EXERT_LINK`] row at `seat`'s untap step (CR 502.3, 611.2a, 701.43a),
+/// emitting `LinkClear` when no other bit remains (or the owner left) and
+/// `LinkSet` otherwise.
 #[inline(never)]
 fn clear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: usize,
+    ctl_clear: &SlotBits,
 ) -> Result<(), StepError> {
     let Some(bit) = 1u16.checked_shl(seat as u32) else {
         return Ok(());
     };
     let mut ops = [(0usize, 0u32, 0u16); 16];
     loop {
-        let k = next_clears(cx.g, bit, &mut ops);
+        let k = next_clears(cx.g, bit, ctl_clear, &mut ops);
         if k == 0 {
             return Ok(());
         }
@@ -169,8 +208,10 @@ fn untap_event<G: GameStore>(g: &mut G, o: ObjRef) -> Event {
 /// CR 502.3: the permanents the active seat controls untap, simultaneously
 /// (one event batch); control is the layer-2 controller from `chars` (D12,
 /// CR 613.1b). Phased-out permanents are treated as though
-/// they do not exist (702.26b); permanents exerted for `a` stay tapped for
-/// this untap step and clear their exert mark (CR 701.43a).
+/// they do not exist (702.26b); permanents exerted for `a` or carrying a
+/// controller-following next-untap lock while controlled by `a` stay tapped
+/// for this untap step and clear their matched lock (CR 502.3, 611.2a,
+/// 701.43a).
 pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
@@ -183,7 +224,8 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         !ends::none_used(r.links_free, r.links.len())
     };
     let exerted = if has_links {
-        collect(cx.g, a)
+        let view = cx.d.view();
+        collect(cx.g, &view, a)
     } else {
         Exerted::EMPTY
     };
@@ -201,7 +243,7 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         if chars::cant_untap(&cx.d.view(), usize::from(o.slot)) {
             continue;
         }
-        if exerted.any && exerted.has(o.slot) {
+        if exerted.any && exerted.skip.has(o.slot) {
             continue;
         }
         let ev = untap_event(cx.g, o);
@@ -210,7 +252,7 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     propose(cx, f, n)?;
     if exerted.any {
-        clear(cx, a)?;
+        clear(cx, a, &exerted.ctl_clear)?;
     }
     Ok(())
 }
