@@ -185,6 +185,18 @@ group! {
     /// to `Filter::Any`, offering non-matching cards (e.g. lands or creatures)
     /// in the `CHOOSE_OBJS` pick list (wrong, CR 608.2d, 701.9a).
     HandDiscardDropsFilter,
+    /// Filtered turn-duration die-exile lowering (`DieExileMatching`) drops
+    /// its permanent filter to `Filter::Any`, exiling every dying permanent
+    /// instead of only matching ones (wrong, CR 614.1a, 614.6).
+    DieExileMatchingDropsFilter,
+    /// Player damage-prevention lowering (`PreventToPlayers`) drops its source
+    /// filter to `Filter::Any`, preventing non-matching sources too (wrong, CR
+    /// 615.1, 615.1a).
+    PreventToPlayersDropsSource,
+    /// `ObjectsAndPlayers` damage-prevention lowering drops its permanent
+    /// prevention half (`PreventToObject`), leaving permanents unprotected
+    /// (wrong, CR 615.1, 615.1a, 615.3).
+    PreventObjectsAndPlayersDropsObjects,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -485,6 +497,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["700.2"],
         &["a-real-revealed-hand-discard-offers-one-filtered-pick-list"],
     ),
+    (
+        M::DieExileMatchingDropsFilter,
+        &["614.6"],
+        &["a-real-spell-exiles-dying-opponents-creatures-this-turn"],
+    ),
+    (
+        M::PreventToPlayersDropsSource,
+        &["615.1"],
+        &["a-real-spell-prevents-creature-damage-to-players-this-turn"],
+    ),
+    (
+        M::PreventObjectsAndPlayersDropsObjects,
+        &["615.1", "615.3"],
+        &["a-real-spell-prevents-damage-to-you-and-your-permanents"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -592,6 +619,18 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::HandDiscardDropsFilter,
         "gx-front::lower::lanes::hand_discard",
     ),
+    (
+        M::DieExileMatchingDropsFilter,
+        "gx-front::lower::lanes::m1p_created",
+    ),
+    (
+        M::PreventToPlayersDropsSource,
+        "gx-front::lower::lanes::m1p_created",
+    ),
+    (
+        M::PreventObjectsAndPlayersDropsObjects,
+        "gx-front::lower::lanes::m1p_created",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -648,5 +687,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExileTopAlwaysYou => "exile-top-always-you",
         M::ExileTopCountOne => "exile-top-count-one",
         M::HandDiscardDropsFilter => "hand-discard-drops-filter",
+        M::DieExileMatchingDropsFilter => "die-exile-matching-drops-filter",
+        M::PreventToPlayersDropsSource => "prevent-to-players-drops-source",
+        M::PreventObjectsAndPlayersDropsObjects => "prevent-objects-and-players-drops-objects",
     }
 }

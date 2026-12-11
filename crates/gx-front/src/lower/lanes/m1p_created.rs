@@ -1,20 +1,29 @@
-//! `gx-front::lower::lanes::m1p_created`: the M1P-7 lane's lowering (CR 614.1a,
-//! 614.6, 615.1a). A resolving spell's `Operation::CreateReplacement` over the
-//! one object it targets, for the turn:
+//! `gx-front::lower::lanes::m1p_created`: the M1P-7 lane's lowering (CR 510.2,
+//! 614.1a, 614.6, 615.1, 615.1a, 615.3). A resolving spell or ability's
+//! `Operation::CreateReplacement` for the turn (`duration: EndOfTurn`,
+//! `limit: UntilExpired`):
 //!
-//! - a `ZoneChange` from the battlefield to the graveyard of that object whose
-//!   body is one `ModifyEvent` `SetDestination` of exile: "if that creature
-//!   would die this turn, exile it instead" lowers to
-//!   [`Effect::DieExileThisTurn`];
-//! - a `Damage` event of that object as the recipient (kind `Combat`, or
-//!   `Any`, from any source) whose body is one `ModifyEvent` `PreventDamage`:
-//!   "prevent all combat damage that would be dealt to it this turn" lowers to
-//!   [`Effect::PreventToObject`].
+//! - a `ZoneChange` from the battlefield to the graveyard whose body is one
+//!   `ModifyEvent` `SetDestination` of exile: a `SameObject` filter lowers to
+//!   [`Effect::DieExileThisTurn`], and any other lowered permanent filter
+//!   lowers to [`Effect::DieExileMatching`];
+//! - a `Damage` event (`grouping: SourceRecipient`, `subject: Recipient`,
+//!   `kind: Combat | Any`) whose body is one `ModifyEvent` `PreventDamage`
+//!   (`All`):
+//!   - `recipients: Objects` (with `source_kind: Any`, `sources: Any`):
+//!     `SameObject`, `InSet`, or a battlefield permanent filter lowers to
+//!     [`Effect::PreventToObject`] (one per union arm for `InSet`);
+//!   - `recipients: Players` (with `source_kind: Any | Permanent` and any
+//!     lowered `sources` filter): lowers to [`Effect::PreventToPlayers`];
+//!   - `recipients: ObjectsAndPlayers` (with `source_kind: Any`, `sources:
+//!     Any`): lowers to [`Effect::PreventToPlayers`] followed by
+//!     [`Effect::PreventToObject`] (via [`multi`]);
+//! - an `Either` of two `Damage` arms over the same `SameObject(Target |
+//!   Source)` ("dealt to and dealt by it") lowers via [`multi`] to
+//!   [`Effect::PreventToObject`] followed by [`Effect::CreateShield`].
 //!
-//! Both need `duration` `EndOfTurn` and `limit` `UntilExpired`; every other
-//! shape answers `None` and keeps today's refusal by the operation's kind.
-//! The object is the `SameObject` reference, lowered through the shared
-//! `obj_ref` (a target reference).
+//! Every other shape answers `None` and keeps today's refusal by the
+//! operation's kind.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -22,7 +31,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, filter, kind};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::shield::{CreatedShield, PreventToObject};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -35,6 +44,10 @@ pub const KINDS: &[&str] = &[
     "ReplacementEvent::Either",
     "EventChange::SetDestination",
     "EventChange::PreventDamage",
+    "DamageRecipients::Objects",
+    "DamageRecipients::Players",
+    "DamageRecipients::ObjectsAndPlayers",
+    "ObjectFilter::InSet",
 ];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
@@ -79,7 +92,16 @@ fn change(a: &Value) -> Option<&Value> {
         return None;
     }
     let op = field(args(one), "operation");
-    (kind(op) == Some("ModifyEvent")).then(|| field(args(op), "change"))
+    if kind(op) != Some("ModifyEvent") {
+        return None;
+    }
+    if let Some(r) = args(one).get("result") {
+        crate::fields::consume(
+            r,
+            "CR 614.1: single-instruction replacement body has no follower reading its result slot",
+        );
+    }
+    Some(field(args(op), "change"))
 }
 
 /// The object a `SameObject` filter names, lowered as a reference (CR 400.7:
@@ -88,7 +110,8 @@ fn same_object(f: &Value) -> Option<Result<ObjSet, Refusal>> {
     (kind(f) == Some("SameObject")).then(|| filter::obj_ref(args(f)).map(ObjSet::One))
 }
 
-/// "If it would die this turn, exile it instead" (CR 614.1a, 614.6).
+/// "If it (or a matching permanent) would die this turn, exile it instead"
+/// (CR 614.1a, 614.6).
 fn die_exile(z: &Value, a: &Value) -> Answer<Effect> {
     if field(z, "from").str() != Some("Battlefield")
         || field(z, "to").str() != Some("Graveyard")
@@ -96,7 +119,19 @@ fn die_exile(z: &Value, a: &Value) -> Answer<Effect> {
     {
         return None;
     }
-    Some(same_object(field(z, "objects"))?.map(Effect::DieExileThisTurn))
+    let objs = field(z, "objects");
+    if let Some(one) = same_object(objs) {
+        return Some(one.map(Effect::DieExileThisTurn));
+    }
+    Some(filter::filter(objs).map(|objects| Effect::DieExileMatching {
+        // Wrong lowering (scenario mutant `DieExileMatchingDropsFilter`): drops
+        // the dying-permanent filter to `Filter::Any`.
+        objects: if crate::toggle::on("die-exile-matching-drops-filter") {
+            Filter::Any
+        } else {
+            objects
+        },
+    }))
 }
 
 fn damage_plain(d: &Value) -> bool {
@@ -104,24 +139,152 @@ fn damage_plain(d: &Value) -> bool {
         && field(d, "subject").str() == Some("Recipient")
 }
 
-/// "Prevent all [combat] damage that would be dealt to it this turn"
-/// (CR 615.1a).
+fn combat_only(d: &Value) -> Option<bool> {
+    match field(d, "kind").str() {
+        // CR 510.2: combat damage only.
+        Some("Combat") => Some(true),
+        Some("Any") => Some(false),
+        _ => None,
+    }
+}
+
+fn any_sources(d: &Value) -> bool {
+    field(d, "source_kind").str() == Some("Any") && kind(field(d, "sources")) == Some("Any")
+}
+
+/// Source filter of a `PreventToPlayers` event (`source_kind: Any | Permanent`;
+/// `Spell` stays refused).
+fn player_sources(d: &Value) -> Option<Result<Filter, Refusal>> {
+    let sources = field(d, "sources");
+    match field(d, "source_kind").str() {
+        Some("Any") => Some(filter::filter(sources)),
+        Some("Permanent") => Some(if kind(sources) == Some("Any") {
+            Ok(Filter::Permanent)
+        } else {
+            filter::filter(sources)
+        }),
+        _ => None,
+    }
+}
+
+/// Lowers an object-recipient filter (`SameObject`, `InSet`, or a battlefield
+/// permanent filter) into one or more [`ObjSet`]s.
+fn object_sets(f: &Value) -> Result<Vec<ObjSet>, Refusal> {
+    if let Some(one) = same_object(f) {
+        return one.map(|s| vec![s]);
+    }
+    if kind(f) == Some("InSet") {
+        let mut sets = Vec::new();
+        filter::set_list(args(f), &mut sets)?;
+        return Ok(sets);
+    }
+    filter::filter(f).map(|filter| {
+        vec![ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }]
+    })
+}
+
+fn prevent_to_object(set: ObjSet, combat_only: bool) -> Effect {
+    Effect::PreventToObject(Box::new(PreventToObject { set, combat_only }))
+}
+
+/// "Prevent all [combat] damage that would be dealt to [objects | players] this
+/// turn" (CR 510.2, 615.1, 615.1a, 615.3).
 fn prevent(d: &Value, a: &Value) -> Answer<Effect> {
-    if !damage_plain(d)
-        || field(d, "source_kind").str() != Some("Any")
-        || kind(field(d, "sources")) != Some("Any")
+    if !damage_plain(d) || !crate::lower::replace::prevents_all(change(a)?) {
+        return None;
+    }
+    let combat_only = combat_only(d)?;
+    let rec = field(d, "recipients");
+    if let Some(players_v) = rec.get("Players") {
+        let sources = player_sources(d)?;
+        return Some(filter::player_set(players_v).and_then(|players| {
+            sources.map(|sources| Effect::PreventToPlayers {
+                players,
+                // Wrong lowering (scenario mutant `PreventToPlayersDropsSource`):
+                // drops the source filter to `Filter::Any`.
+                sources: if crate::toggle::on("prevent-to-players-drops-source") {
+                    Filter::Any
+                } else {
+                    sources
+                },
+                combat_only,
+            })
+        }));
+    }
+    let objs_v = rec.get("Objects")?;
+    if !any_sources(d) {
+        return None;
+    }
+    match object_sets(objs_v) {
+        Ok(sets) if sets.len() == 1 => {
+            Some(Ok(prevent_to_object(sets.into_iter().next().unwrap(), combat_only)))
+        }
+        Ok(_) => None,
+        Err(e) => Some(Err(e)),
+    }
+}
+
+/// Multi-effect `CreateReplacement` shapes expanded by `ability::unions`:
+///
+/// - `Either` of two `Damage` arms over the same `SameObject(Target | Source)`
+///   ("prevent all [combat] damage that would be dealt to and dealt by it this
+///   turn");
+/// - `Damage` with `recipients: ObjectsAndPlayers` (with `source_kind: Any`,
+///   `sources: Any`), lowered to `PreventToPlayers` followed by
+///   `PreventToObject`;
+/// - `Damage` with `recipients: Objects(InSet(...))` (e.g. spread multi-target
+///   `Targets(0)`), lowered to one `PreventToObject` per set.
+pub(crate) fn multi(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    if let Some(r) = either(a) {
+        return Some(r);
+    }
+    if field(a, "duration").str() != Some("EndOfTurn")
+        || field(a, "limit").str() != Some("UntilExpired")
         || !crate::lower::replace::prevents_all(change(a)?)
     {
         return None;
     }
-    let combat_only = match field(d, "kind").str() {
-        // CR 510.2: combat damage only.
-        Some("Combat") => true,
-        Some("Any") => false,
-        _ => return None,
-    };
-    let set = same_object(field(field(d, "recipients"), "Objects"))?;
-    Some(set.map(|set| Effect::PreventToObject(Box::new(PreventToObject { set, combat_only }))))
+    let d = field(a, "event").get("Damage")?;
+    if !damage_plain(d) || !any_sources(d) {
+        return None;
+    }
+    let combat_only = combat_only(d)?;
+    let rec = field(d, "recipients");
+    if let Some(oap) = rec.get("ObjectsAndPlayers") {
+        let players = filter::player_set(field(oap, "players"));
+        let sets = object_sets(field(oap, "objects"));
+        return Some(players.and_then(|players| {
+            sets.map(|sets| {
+                let mut out = vec![Effect::PreventToPlayers {
+                    players,
+                    sources: Filter::Any,
+                    combat_only,
+                }];
+                // Wrong lowering (scenario mutant
+                // `PreventObjectsAndPlayersDropsObjects`): drops the permanent
+                // prevention half of `ObjectsAndPlayers`.
+                if !crate::toggle::on("prevent-objects-and-players-drops-objects") {
+                    out.extend(sets.into_iter().map(|s| prevent_to_object(s, combat_only)));
+                }
+                out
+            })
+        }));
+    }
+    let objs_v = rec.get("Objects")?;
+    if kind(objs_v) != Some("InSet") {
+        return None;
+    }
+    Some(
+        object_sets(objs_v).map(|sets| {
+            sets.into_iter()
+                .map(|s| prevent_to_object(s, combat_only))
+                .collect()
+        }),
+    )
 }
 
 /// "Prevent all [combat] damage that would be dealt to and dealt by [target
@@ -129,7 +292,7 @@ fn prevent(d: &Value, a: &Value) -> Answer<Effect> {
 /// 400.7): an `Either` of two `Damage` arms over the same `SameObject(Target)`
 /// or `SameObject(Source)` lowers to [`Effect::PreventToObject`] (to it) and
 /// [`Effect::CreateShield`] (by it).
-pub(crate) fn either(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+fn either(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     if field(a, "duration").str() != Some("EndOfTurn")
         || field(a, "limit").str() != Some("UntilExpired")
         || !crate::lower::replace::prevents_all(change(a)?)

@@ -178,9 +178,12 @@ impl Program for OracleBook {
 
     fn repl_routine_at(&self, routine: u16, index: u16) -> Option<ReplDef> {
         let def = self.book.repl_routine_at(routine, index)?;
-        if self.mutation == Mutation::BodyDefIgnored
-            || (self.mutation == Mutation::PreventionIgnored
-                && def.flags & gx_view::repl_index::flags::PREVENTION != 0)
+        let is_prevention = def.flags & gx_view::repl_index::flags::PREVENTION != 0;
+        if matches!(
+            self.mutation,
+            Mutation::BodyDefIgnored | Mutation::NoReplacements
+        ) || (self.mutation == Mutation::PreventionIgnored && is_prevention)
+            || (self.mutation == Mutation::InsteadIgnored && !is_prevention)
         {
             return None;
         }
