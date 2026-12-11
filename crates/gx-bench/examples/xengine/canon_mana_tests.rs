@@ -549,7 +549,7 @@ fn with_edge_cast<R>(
     )
 }
 
-fn with_book_cast<P: Program, R>(
+pub(super) fn with_book_cast<P: Program, R>(
     book: &P,
     spell_card: u16,
     board: &[(u32, u16)],
@@ -667,9 +667,9 @@ fn with_book_cast<P: Program, R>(
 }
 
 /// The objects the harness created for seat 0.
-struct EdgeBoard {
-    slots: Vec<u16>,
-    refs: Vec<u16>,
+pub(super) struct EdgeBoard {
+    pub(super) slots: Vec<u16>,
+    pub(super) refs: Vec<u16>,
 }
 
 /// Runs [`with_edge_cast`] through the cast's mana window and returns what the
