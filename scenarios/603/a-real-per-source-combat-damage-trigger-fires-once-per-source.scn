@@ -1,0 +1,66 @@
+# Real enchantment with "whenever a creature you control deals combat damage,
+# you gain that much life" (Oracle id 84528204-faf2-45cb-bce0-365b8adf5339;
+# CR 603.2c, 510.2, 120.3): simultaneous combat damage from one trampler split
+# across a 2/2 blocker (2) and the defending player (3) triggers once for that
+# source with event amount 5, alongside one trigger for a second unblocked 2/2
+# attacker (event amount 2) — two triggers in all, gaining 7 life total, while
+# subsequent noncombat damage does not trigger the combat-only ability.
+scenario a-real-per-source-combat-damage-trigger-fires-once-per-source
+cites 603.2c
+source cr-rule 603.2c
+seats 2
+format duel
+tag combat damage trigger oracle
+def "Grove Anthem" oracle 84528204-faf2-45cb-bce0-365b8adf5339
+def "Bramble Stomper" oracle 0eb41c36-5910-41fd-97fc-1cae2332e5c5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grove Anthem"
+card p1 battlefield "Bramble Stomper" as @stomper
+card p1 battlefield "Moss Bear" as @bear
+card p2 battlefield "Moss Bear" as @blocker
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stomper p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p2 block @blocker @stomper
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 trigger-order
+zone @blocker graveyard
+life p2 15
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+life p1 27
+events TriggerPend 2
+
+[actions]
+p1 op DEAL_DAMAGE @bear p2 2
+p1 pass
+p2 pass
+
+[expect]
+life p2 13
+life p1 27
+events TriggerPend 2

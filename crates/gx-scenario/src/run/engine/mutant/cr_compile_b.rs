@@ -155,6 +155,11 @@ group! {
     /// with `PUT_OWNER` instead of combining them, so tapped returns enter
     /// untapped (wrong, CR 406.1, 614.1d).
     PutUnderOwnerDropsTapped,
+    /// `DamageGrouping::Source` lowers as `Per::SourceRecipient`, so a source
+    /// dealing simultaneous damage to several recipients triggers once per
+    /// recipient instead of once per source with summed amount (wrong, CR
+    /// 603.2c, 120.3, 510.2).
+    DamageGroupingSourcePerPair,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -412,6 +417,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["406.1"],
         &["a-real-exile-and-return-returns-tapped-and-drops-tokens"],
     ),
+    (
+        M::DamageGroupingSourcePerPair,
+        &["120.3", "603.2c"],
+        &[
+            "a-real-per-source-combat-damage-trigger-fires-once-per-source",
+            "a-real-per-source-damage-aura-sums-trample-damage",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -499,6 +512,10 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::PutUnderOwnerDropsTapped,
         "gx-compile::routine::library",
     ),
+    (
+        M::DamageGroupingSourcePerPair,
+        "gx-front::lower::dmgtrig",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -547,5 +564,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::BattlefieldArrivalIgnoresTapped => "bf-arrival-ignores-tapped",
         M::ExileReturnUnderController => "exile-return-under-controller",
         M::PutUnderOwnerDropsTapped => "put-under-owner-drops-tapped",
+        M::DamageGroupingSourcePerPair => "dmgtrig-source-as-source-recipient",
     }
 }

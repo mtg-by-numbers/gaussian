@@ -78,6 +78,15 @@ impl OracleBook {
         }
         s
     }
+    fn mutate_trigger<'a>(&self, mut t: Trigger<'a>) -> Trigger<'a> {
+        if self.mutation == Mutation::AttacksReadAsBlocks && t.on == gx_prog::spell::On::Attacks {
+            t.on = gx_prog::spell::On::Blocks;
+        }
+        if self.mutation == Mutation::BatchTriggerPerObject && t.on == gx_prog::spell::On::Damage {
+            t.this &= !gx_prog::spell::this::PER_SOURCE;
+        }
+        t
+    }
 }
 
 impl Program for OracleBook {
@@ -123,11 +132,15 @@ impl Program for OracleBook {
     }
 
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
-        let mut t = self.book.trigger(card, face, i)?;
-        if self.mutation == Mutation::AttacksReadAsBlocks && t.on == gx_prog::spell::On::Attacks {
-            t.on = gx_prog::spell::On::Blocks;
-        }
-        Some(t)
+        self.book
+            .trigger(card, face, i)
+            .map(|t| self.mutate_trigger(t))
+    }
+
+    fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
+        self.book
+            .trigger_by_routine(routine)
+            .map(|t| self.mutate_trigger(t))
     }
 
     fn trigger_cond(&self, routine: u16) -> Cond {
@@ -240,7 +253,6 @@ impl Program for OracleBook {
         fn basic_land_subtypes(&self) -> [u16; 5];
         fn siege_subtype(&self) -> u16;
         fn role_subtype(&self) -> u16;
-        fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>>;
         fn has_entries(&self) -> bool;
         fn entry(&self, card: u16, face: u8) -> Entry;
         fn printed_defense(&self, card: u16, face: u8) -> i16;
