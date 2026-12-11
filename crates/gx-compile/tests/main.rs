@@ -234,6 +234,7 @@ files! {
     player_event_subject = "player_event_subject.rs",
     player_rule = "player_rule.rs",
     player_set_union = "player_set_union.rs",
+    poison_counters = "poison_counters.rs",
     pool_digital_default = "pool_digital_default.rs",
     proliferate = "proliferate.rs",
     protection_quality = "protection_quality.rs",

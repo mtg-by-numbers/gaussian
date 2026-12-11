@@ -139,4 +139,8 @@ pub enum Expr {
     /// Greatest number of mana of any single colour (WUBRG) spent to cast
     /// the object (CR 601.2h, 207.2c: colourless adamant).
     ManaSpentMaxColour(ObjRef),
+    // #3950 (D-LABEL append)
+    /// Total number of counters of seat kind `Counter` across `PlayerSet`
+    /// (CR 122.1f: a player's poison counters, or summed over a player set).
+    PlayerCounters(crate::effect::Counter, PlayerSet),
 }

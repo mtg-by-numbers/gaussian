@@ -53,6 +53,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::DuringStep(_) => "DuringStep",
         C::ActivePlayerIs(_) => "ActivePlayerIs",
         C::OpponentHistory(..) => "OpponentHistory",
+        C::OpponentCounters(..) => "OpponentCounters",
         C::EchoDue => "EchoDue",
         C::AltCostPaid => "AltCostPaid",
         C::Renowned => "Renowned",

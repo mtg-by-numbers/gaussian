@@ -98,6 +98,9 @@ pub(crate) fn conditional(
             ..base
         });
     }
+    if let Some(rec) = seat_counter(cond, rule, st, earlier)? {
+        return Ok(rec);
+    }
     let Cond::Compare(Value::Count(set), Cmp::Ge, Value::Fixed(n)) = cond else {
         return Err("engine:conditional cast cost condition".into());
     };
@@ -158,6 +161,45 @@ pub(crate) fn conditional(
 
 /// The refusal of a count the record cannot hold.
 const COUNT: &str = "engine:conditional cast cost count";
+
+/// A casting reduction or alternative cost gated on a living opponent having
+/// at least `n` seat counters (CR 122.1f, 601.2f, 118.7, 118.9; corrupted).
+fn seat_counter(
+    cond: &Cond,
+    rule: &Casting,
+    st: &Subtypes,
+    earlier: &[prog::Casting],
+) -> Result<Option<prog::Casting>, Refusal> {
+    let Cond::OpponentCounters(k, Cmp::Ge, Value::Fixed(n)) = cond else {
+        return Ok(None);
+    };
+    let at_least =
+        u8::try_from(*n).map_err(|_| "engine:conditional cast cost condition".to_owned())?;
+    if at_least == 0 {
+        return Err("engine:conditional cast cost condition".into());
+    }
+    let id = u16::from(crate::routine::counter::seat_of(*k)?) | gx_prog::spell::tally::ANY_OPPONENT;
+    let base = match rule {
+        Casting::ReduceSelf(pips) => prog::Casting {
+            flags: flag::REDUCE,
+            pips: pips_of(pips)?,
+            ..Default::default()
+        },
+        Casting::AlternativeCost(c) => {
+            if earlier.iter().any(|r| r.alternative() || r.alt.kind != 0) {
+                return Err("engine:alternative cost".into());
+            }
+            crate::casting::alternative(c, st)?
+        }
+        _ => return Err("engine:conditional cast cost rule".into()),
+    };
+    Ok(Some(prog::Casting {
+        flags: base.flags | flag::AT_LEAST | flag::SEAT_COUNTER,
+        subtype: id,
+        at_least,
+        ..base
+    }))
+}
 
 /// A this-turn tally threshold condition for a tally-gated alternative cost:
 /// `(history, tally_flag_mask, threshold)` for `OpponentHistory` (CR 702.137a)

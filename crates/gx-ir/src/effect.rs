@@ -13,6 +13,8 @@ use crate::value::Value;
 
 mod choose_cards;
 pub use choose_cards::ChooseCards;
+mod target;
+pub use target::Target;
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 
@@ -72,18 +74,6 @@ pub enum Players {
     All,
     /// Only an opponent of the controller ("target opponent").
     Opponents,
-}
-
-/// One target specification: its kind and the filter an object target
-/// must pass (CR 115.1, 115.2).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Target {
-    /// What it may be.
-    pub kind: TargetKind,
-    /// What an object target must also be.
-    pub filter: Filter,
-    /// Which players it may name, when it may name one.
-    pub players: Players,
 }
 
 /// How many objects or players one target word announces (CR 115.1, 601.2c).
@@ -181,6 +171,9 @@ pub enum Counter {
     /// A keyword counter (CR 122.1b): its object has the keyword while it
     /// has the counter, named by its index in [`KEYWORD_COUNTERS`].
     Keyword(u8),
+    // #3950 (D-LABEL append)
+    /// Poison (CR 122.1f, 704.5c): a player counter.
+    Poison,
 }
 
 /// What damage is dealt to (CR 120.1).
@@ -727,6 +720,13 @@ pub enum Effect {
         sources: Filter,
         /// Who or what the shield protects, or `None` for any recipient.
         to: Option<Recipient>,
+    },
+    // #3950 (D-LABEL append)
+    /// Put `count` counters of seat kind `counter` on each `players` (CR 122.1f, 122.6).
+    PutPlayerCounters {
+        players: PlayerSet,
+        counter: Counter,
+        count: Value,
     },
 }
 
