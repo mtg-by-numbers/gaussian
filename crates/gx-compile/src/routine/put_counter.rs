@@ -57,7 +57,9 @@ fn line(set: &ObjSet, counter: Counter, c: &mut Compiled, t: &mut Text<'_>) -> R
         _ => return Err("engine:put with a counter".into()),
     };
     // A target put back would need its copy register followed (CR 608.2h).
-    if !matches!(set, ObjSet::One(o) if !matches!(o, ObjRef::Target(_))) {
+    if !matches!(set, ObjSet::Held)
+        && !matches!(set, ObjSet::One(o) if !matches!(o, ObjRef::Target(_)))
+    {
         return Err("engine:put with a counter".into());
     }
     let flags = flag::OWNER | kind;

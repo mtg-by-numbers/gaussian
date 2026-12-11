@@ -357,7 +357,7 @@ fn bf_controller(c: &Value, from: &ObjSet) -> Result<(Dest, PlayerRef), Refusal>
             // CR 110.2a, 400.7, 608.2c: each moved card enters under its own
             // owner's control (including multi-object exiles).
             // Wrong lowering (scenario mutant): returns under controller instead of owner.
-            ObjSet::Moved(_) | ObjSet::MovedWhere(..) => {
+            ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::Held => {
                 if crate::toggle::on("exile-return-under-controller") {
                     Ok((Dest::Battlefield, PlayerRef::You))
                 } else {
@@ -376,6 +376,23 @@ fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
     let (tapped, counters) = bf_arrival(b)?;
     let from = object_set(field(a, "objects"))?;
     let (to, controller) = bf_controller(field(b, "controller"), &from)?;
+    // CR 122.6: held exile returns with a single +1/+1 or -1/-1 counter under owner.
+    if let Some((counter, count)) = &counters
+        && to == Dest::BattlefieldUnderOwner
+        && from == ObjSet::Held
+        && !crate::toggle::on("bf-arrival-drops-counters")
+    {
+        if !tapped
+            && *count == Amount::Fixed(1)
+            && matches!(counter, Counter::PlusOne | Counter::MinusOne)
+        {
+            return Ok(Effect::PutWithCounter {
+                set: from,
+                counter: *counter,
+            });
+        }
+        return Err(shape("arrival"));
+    }
     // Wrong lowering (scenario mutant, CR 122.6): drop entering counters.
     if let Some((counter, count)) = counters
         && to == Dest::Battlefield

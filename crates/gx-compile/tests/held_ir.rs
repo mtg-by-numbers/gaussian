@@ -28,14 +28,24 @@ fn end_step() -> TriggerEvent {
     }
 }
 
-/// CR 603.7a, 603.7b: a delayed trigger with `next: true` refuses by name.
+/// CR 603.7a, 603.7b: a one-shot `next: true` delayed trigger compiles;
+/// a repeating `next: true, once: false` delayed trigger refuses by name.
 #[test]
 fn a_next_occurrence_delayed_trigger_refuses_by_name() {
-    let got = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+    let ok = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
         event: end_step(),
         body: Body::default(),
         subject: None,
         once: true,
+        next: true,
+        hold: None,
+    })));
+    assert_eq!(ok, None);
+    let got = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+        event: end_step(),
+        body: Body::default(),
+        subject: None,
+        once: false,
         next: true,
         hold: None,
     })));
@@ -45,16 +55,26 @@ fn a_next_occurrence_delayed_trigger_refuses_by_name() {
     );
 }
 
-/// CR 603.7c: a delayed trigger with `hold: Some(_)` refuses by name.
+/// CR 603.7c: a delayed trigger holding an unsupported set refuses `engine:held set`,
+/// and holding `Moved(0)` without a preceding move refuses `compile:this way set`.
 #[test]
 fn a_held_delayed_trigger_refuses_by_name() {
-    let got = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+    let missing = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
         event: end_step(),
         body: Body::default(),
         subject: None,
         once: true,
         next: false,
         hold: Some(ObjSet::Moved(0)),
+    })));
+    assert_eq!(missing.as_deref(), Some("compile:this way set"));
+    let got = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
+        event: end_step(),
+        body: Body::default(),
+        subject: None,
+        once: true,
+        next: false,
+        hold: Some(ObjSet::Found(0)),
     })));
     assert_eq!(got.as_deref(), Some("engine:held set"));
 }

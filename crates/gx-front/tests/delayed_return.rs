@@ -31,7 +31,7 @@ fn delayed(start: &str, point: &str, players: &str, arrival: &str, controller: &
     format!(
         r#"{{"kind": "Effect", "args": {{"result": 4294967294, "operation": {{"kind": "CreateDelayedTrigger", "args": {{
         "body": {{"instructions": [{{"kind": "Effect", "args": {{"result": 4294967295, "operation": {{"kind": "Move", "args": {{
-            "destination": {{"Battlefield": {{"arrival": {arrival}, "controller": "{controller}"}}}},
+            "destination": {{"Battlefield": {{"arrival": {arrival}, "controller": {controller}}}}},
             "objects": {{"kind": "InZone", "args": {{
                 "objects": {{"kind": "Transition", "args": {{"phase": "After", "result": 0}}}},
                 "zone": "Exile"}}}},
@@ -45,7 +45,7 @@ const PLAIN: &str = r#"{"controller": null, "counters": [], "states": [], "tappe
 const ALL: &str = r#"{"kind": "All"}"#;
 
 fn plain() -> String {
-    delayed("Immediately", "EndStepBegins", ALL, PLAIN, "Owner")
+    delayed("Immediately", "EndStepBegins", ALL, PLAIN, r#""Owner""#)
 }
 
 /// A sorcery whose one spell ability is `instructions`, one creature target.
@@ -107,36 +107,54 @@ fn exile_then_return_at_the_next_end_step() {
     assert_eq!(got, Ok(vec![exile, back]));
 }
 
-/// CR 603.7: "your next end step" is a different delayed trigger.
+/// CR 603.7: immediate returns at another step/seat lower to a held
+/// `DelayedTrigger`; `NextTurn` at end step still refuses.
 #[test]
-fn a_return_at_another_point_refuses() {
+fn a_return_at_another_point_lowers_or_refuses() {
+    use gx_ir::ability::{Step, TriggerEvent};
+    use gx_ir::filter::{PlayerRef, PlayerSet};
     let one = r#"{"args": {"kind": "AbilityController"}, "kind": "One"}"#;
-    let mine = delayed("Immediately", "EndStepBegins", one, PLAIN, "Owner");
-    assert!(refused(&mine).starts_with("shape:delayed return"));
-    let upkeep = delayed("Immediately", "UpkeepBegins", ALL, PLAIN, "Owner");
-    assert!(refused(&upkeep).starts_with("shape:delayed return"));
-    let later = delayed("NextTurn", "EndStepBegins", ALL, PLAIN, "Owner");
+    let mine = delayed("Immediately", "EndStepBegins", one, PLAIN, r#""Owner""#);
+    let got = effects(&[EXILE, &mine]).expect("your next end step return lowers");
+    assert!(matches!(&got[1], Effect::DelayedTrigger(d)
+        if d.event == TriggerEvent::Step { step: Step::End, players: PlayerSet::One(PlayerRef::You) }
+        && d.once && d.next && d.hold == Some(ObjSet::Moved(0))));
+    let upkeep = delayed("Immediately", "UpkeepBegins", ALL, PLAIN, r#""Owner""#);
+    let got = effects(&[EXILE, &upkeep]).expect("next upkeep return lowers");
+    assert!(matches!(&got[1], Effect::DelayedTrigger(d)
+        if d.event == TriggerEvent::Step { step: Step::Upkeep, players: PlayerSet::All }
+        && d.once && d.next && d.hold == Some(ObjSet::Moved(0))));
+    let later = delayed("NextTurn", "EndStepBegins", ALL, PLAIN, r#""Owner""#);
     assert!(refused(&later).starts_with("shape:delayed return"));
 }
 
-/// CR 400.7: a return that changes the object (tapped, a counter, another
-/// controller) is not a plain return.
+/// CR 400.7: tapped, under-your-control, and +1/+1 counter returns lower to
+/// held `DelayedTrigger`; unknown counter shapes still refuse.
 #[test]
-fn a_changed_arrival_or_controller_refuses() {
+fn a_changed_arrival_or_controller_lowers_or_refuses() {
+    use gx_ir::effect::Counter;
     let tapped = r#"{"controller": null, "counters": [], "states": [], "tapped": true}"#;
-    let d = delayed("Immediately", "EndStepBegins", ALL, tapped, "Owner");
-    assert!(refused(&d).starts_with("shape:delayed return"));
+    let d = delayed("Immediately", "EndStepBegins", ALL, tapped, r#""Owner""#);
+    let got = effects(&[EXILE, &d]).expect("tapped return lowers");
+    assert!(matches!(&got[1], Effect::DelayedTrigger(d) if d.hold == Some(ObjSet::Moved(0))));
+    let plus_one = r#"{"controller": null, "counters": [[{"PowerToughness": [1, 1]}, {"args": 1, "kind": "Constant"}]], "states": [], "tapped": false}"#;
+    let d = delayed("Immediately", "EndStepBegins", ALL, plus_one, r#""Owner""#);
+    let got = effects(&[EXILE, &d]).expect("counter return lowers");
+    assert!(matches!(&got[1], Effect::DelayedTrigger(d)
+        if d.hold == Some(ObjSet::Moved(0))
+        && d.body.effects == [Effect::PutWithCounter { set: ObjSet::Held, counter: Counter::PlusOne }]));
     let counter = r#"{"controller": null, "counters": [{"x": 1}], "states": [], "tapped": false}"#;
-    let d = delayed("Immediately", "EndStepBegins", ALL, counter, "Owner");
-    assert!(refused(&d).starts_with("shape:delayed return"));
+    let d = delayed("Immediately", "EndStepBegins", ALL, counter, r#""Owner""#);
+    assert!(effects(&[EXILE, &d]).is_err());
     let d = delayed(
         "Immediately",
         "EndStepBegins",
         ALL,
         PLAIN,
-        "AbilityController",
+        r#"{"Player": {"kind": "AbilityController"}}"#,
     );
-    assert!(refused(&d).starts_with("shape:delayed return"));
+    let got = effects(&[EXILE, &d]).expect("under your control return lowers");
+    assert!(matches!(&got[1], Effect::DelayedTrigger(d) if d.hold == Some(ObjSet::Moved(0))));
 }
 
 /// CR 608.2c: a delayed return of a result no earlier exile made refuses.
@@ -164,4 +182,52 @@ fn create_tokens_then_delayed_sacrifice_or_exile_holds_created() {
     let got = effects(&[make, &exile]).expect("created token delayed exile lowers");
     assert!(matches!(&got[1], Effect::DelayedTrigger(d) if d.hold == Some(ObjSet::Created(0))
         && d.body.effects == [Effect::Move(ObjSet::Held, Destination::Exile)]));
+}
+
+/// CR 603.7a, 603.7b, 603.7c: generic `DelayedStart::Immediately` lowers for
+/// any supported event, `null` or `EndOfTurn` expiry, held creating target,
+/// held exiled card (any arrival/step), held created tokens on non-end events,
+/// and event-targeted triggers.
+#[test]
+fn generic_immediate_delayed_triggers_lower() {
+    use gx_ir::ability::{Step, TriggerEvent};
+    use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    let draw = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Draw","args":{{"amount":{{"kind":"Constant","args":1}},"players":{you}}}}}}}}}"#
+    );
+    let make_cdt = |ev: &str, exp: &str, body_ins: &str| {
+        format!(
+            r#"{{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"CreateDelayedTrigger","args":{{"body":{{"instructions":[{body_ins}]}} ,"event":{ev},"expires":{exp},"intervening_if":null,"start":"Immediately"}}}}}}}}"#
+        )
+    };
+    // 1. Your next upkeep (plain, no expiry).
+    let upk_you = format!(r#"{{"Turn":{{"players":{you},"point":"UpkeepBegins"}}}}"#);
+    let got = effects(&[&make_cdt(&upk_you, "null", &draw)]).expect("your next upkeep lowers");
+    assert!(matches!(&got[0], Effect::DelayedTrigger(d)
+        if d.event == TriggerEvent::Step { step: Step::Upkeep, players: PlayerSet::One(PlayerRef::You) }
+        && d.once && d.next && d.subject.is_none() && d.hold.is_none()));
+
+    // 2. Beginning of combat this turn (`expires: EndOfTurn`).
+    let combat = r#"{"Turn":{"players":{"kind":"All"},"point":"CombatBegins"}}"#;
+    let got = effects(&[&make_cdt(combat, r#""EndOfTurn""#, &draw)]).expect("combat this turn lowers");
+    assert!(matches!(&got[0], Effect::DelayedTrigger(d)
+        if d.event == TriggerEvent::Step { step: Step::BeginCombat, players: PlayerSet::All }
+        && d.once && !d.next && d.subject.is_none() && d.hold.is_none()));
+
+    // 3. Held creating target (`One(Target(0))` sacrificed at next end step).
+    let sac_tgt = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Sacrifice","args":{{"choose":null,"objects":{{"kind":"One","args":{{"kind":"Target","args":{{"index":0,"slot":0}}}}}},"players":{you}}}}}}}}}"#
+    );
+    let end_all = r#"{"Turn":{"players":{"kind":"All"},"point":"EndStepBegins"}}"#;
+    let got = effects(&[&make_cdt(end_all, "null", &sac_tgt)]).expect("held target lowers");
+    assert!(matches!(&got[0], Effect::DelayedTrigger(d)
+        if d.once && d.next && d.hold == Some(ObjSet::One(ObjRef::Target(0)))
+        && matches!(d.body.effects.as_slice(), [Effect::Sacrifice { set: ObjSet::Held, one: false, .. }])));
+
+    // 4. Named creating target in event (`LeavesBattlefield(SameObject(Target(0)))`).
+    let leaves_tgt = r#"{"Object":{"event":"LeavesBattlefield","objects":{"kind":"SameObject","args":{"kind":"Target","args":{"index":0,"slot":0}}}}}"#;
+    let got = effects(&[&make_cdt(leaves_tgt, "null", &draw)]).expect("named event target lowers");
+    assert!(matches!(&got[0], Effect::DelayedTrigger(d)
+        if d.event == TriggerEvent::Leaves(Filter::Any) && d.subject == Some(0) && d.once && d.next && d.hold.is_none()));
 }

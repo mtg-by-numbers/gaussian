@@ -57,3 +57,68 @@ fn a_return_of_anything_else_refuses() {
     ]);
     assert_eq!(theirs, Err(why.to_owned()));
 }
+
+/// CR 603.7a, 603.7b, 603.7c: generic immediate delayed triggers compile onto
+/// the 24 B delayed record for arbitrary step/object events, `EndOfTurn`
+/// expiry, held creating targets, held moved objects, and named event targets.
+#[test]
+fn generic_immediate_delayed_triggers_compile() {
+    use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
+    use gx_ir::effect::{Counter, Players, Target, TargetKind};
+    use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
+    use gx_ir::value::Value;
+    use gx_prog::delayed;
+    use gx_prog::op::{Arg, Instr};
+
+    let st = Subtypes::default();
+    let draw = Body {
+        effects: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+        ..Default::default()
+    };
+    let tgt = Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Any,
+        players: Players::All,
+    };
+    let dt = |event, body, subject, hold| {
+        Effect::DelayedTrigger(Box::new(DelayedTrigger {
+            event,
+            body,
+            subject,
+            once: true,
+            next: true,
+            hold,
+        }))
+    };
+    let check = |targets: Vec<Target>, effects: Vec<Effect>| -> (Vec<Opcode>, u16, u8) {
+        let body = Body { targets, effects, ..Default::default() };
+        let c = compile(&body, &st).expect("delayed trigger compiles");
+        let ops = c.ops.iter().map(|&o| Instr::decode(o).unwrap().op).collect();
+        let d = c.ops.iter().map(|&o| Instr::decode(o).unwrap()).find(|i| i.op == Opcode::Delay).unwrap();
+        assert_eq!(d.args[1], Arg::Imm(delayed::PROGRAM));
+        let Arg::Imm(key) = d.args[2] else { panic!("immediate key") };
+        (ops, key, c.targets)
+    };
+    let upk_you = TriggerEvent::Step { step: Step::Upkeep, players: PlayerSet::One(PlayerRef::You) };
+    let end_all = TriggerEvent::Step { step: Step::End, players: PlayerSet::All };
+
+    let (_, key, _) = check(vec![], vec![dt(upk_you.clone(), draw.clone(), None, None)]);
+    assert_eq!(key, delayed::key(false, false, true));
+
+    let sac = Body {
+        effects: vec![Effect::Sacrifice { players: PlayerSet::One(PlayerRef::You), set: ObjSet::Held, one: false }],
+        ..Default::default()
+    };
+    let (ops, key, tgts) = check(vec![tgt.clone()], vec![dt(end_all, sac, None, Some(ObjSet::One(ObjRef::Target(0))))]);
+    assert!(ops.contains(&Opcode::SetAdd) && delayed::held_of(key) == Some(0) && tgts == 1);
+
+    let ret_ctr = Body {
+        effects: vec![Effect::PutWithCounter { set: ObjSet::Held, counter: Counter::PlusOne }],
+        ..Default::default()
+    };
+    let (ops, key, tgts) = check(vec![tgt.clone()], vec![exile(ObjRef::Target(0)), dt(upk_you, ret_ctr, None, Some(ObjSet::Moved(0)))]);
+    assert!(ops.contains(&Opcode::MoveSet) && delayed::held_of(key) == Some(0) && tgts == 1);
+
+    let (ops, key, tgts) = check(vec![tgt], vec![dt(TriggerEvent::Leaves(Filter::Any), draw, Some(0), None)]);
+    assert!(ops.contains(&Opcode::Link) && key == delayed::key(false, true, true) && tgts == 1);
+}

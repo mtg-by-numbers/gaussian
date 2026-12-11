@@ -89,9 +89,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 t.next = n;
             }
             let found_before = t.found_live;
-            for x in otherwise {
-                super::line(x, c, t)?;
-            }
+            super::created::lines(otherwise, c, t)?;
             let found_otherwise = t.found_live;
             let skip = hole(t);
             let other = t.pc();
@@ -140,9 +138,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
             let jump = hole(t);
             let found_before = t.found_live;
-            for i in 0..steps.len() {
-                super::reflexive::step(steps, i, c, t)?;
-            }
+            super::created::lines(steps, c, t)?;
             t.found_live |= found_before;
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));

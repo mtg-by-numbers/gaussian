@@ -110,11 +110,14 @@ fn planned(e: &Effect, seen: &mut Seen) {
             player_ref(*player, seen);
             obj_set(set, seen);
         }
-        // CR 603.7c: the target a delayed trigger's event follows; its body is
-        // its own routine's (`routine::delayed_trigger`).
+        // CR 603.7c: the target a delayed trigger's event follows or the set it
+        // holds; its body is its own routine's (`routine::delayed_trigger`).
         Effect::DelayedTrigger(d) => {
             if let Some(i) = d.subject {
                 obj_ref(ObjRef::Target(i), seen);
+            }
+            if let Some(s) = &d.hold {
+                obj_set(s, seen);
             }
         }
         // CR 601.3: the card the permission allows to be cast; the cast
