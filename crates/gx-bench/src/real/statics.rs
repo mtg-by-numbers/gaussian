@@ -103,6 +103,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v, false),
         COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0, false),
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0, false),
+        COp::SetSubtypes(a) => (layer::L4, Op::SetSubtypes, a, 0, 0, false),
         // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).
         COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0, false),
         // CR 607.2a, 613.4b, 613.1d: the last linked card's size and creature

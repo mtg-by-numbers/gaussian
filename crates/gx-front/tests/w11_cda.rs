@@ -40,6 +40,7 @@ fn registered_with_its_kinds() {
     assert!(families::lowered("Change::ReplaceCardTypes"));
     assert!(families::lowered("Change::AllCreatureTypes"));
     assert!(families::lowered("SubtypeReplacement::Creature"));
+    assert!(families::lowered("SubtypeReplacement::Land"));
     assert!(!families::lowered("SubtypeEdit::Add[NonCreature]"));
     assert!(!families::lowered("SubtypeEdit::Remove"));
     assert!(families::lowered("StaticKind::CharacteristicDefining"));
@@ -92,10 +93,17 @@ fn creature_types_set_add_listed_and_all() {
             set: Types::Listed(vec!["Stub".into()]),
         })
     );
-    // Another card type's subtypes, a removal and a clearing are no creature
-    // type change (CR 205.3g to 205.3i).
+    assert_eq!(
+        lower(&k("Subtypes", r#"{"Replace":{"Land":["Forest"]}}"#)),
+        Ok(CdaChange::LandTypes {
+            mode: Mode::Set,
+            types: vec!["Forest".into()],
+        })
+    );
+    // Another card type's subtypes, a removal and a clearing are neither a
+    // creature-type nor a land-type replacement (CR 205.3g to 205.3i).
     for other in [
-        r#"{"Replace":{"Land":["Forest"]}}"#,
+        r#"{"Replace":{"Artifact":["Clue"]}}"#,
         r#"{"Remove":["Stub"]}"#,
         r#"{"Clear":"Land"}"#,
     ] {

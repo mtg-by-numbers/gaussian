@@ -1,0 +1,134 @@
+# Real-card CR 305.7 basic-land-type replacement, ability stripping, and
+# restoration across static Aura, global nonbasic, and one-shot EOT effects:
+# 1. A real Aura (c8f8fbf0-4f51-4a5c-82f9-99917513df6d) replaces an Island's
+#    land type with Mountain, Forest, and Plains, removing {U} and granting
+#    {R}, {G}, and {W}; destroying the Aura restores Island and {U}.
+# 2. A real global nonbasic-to-Mountain static (6800d01c-345d-4932-a2a4-8df0fb1902f2)
+#    causes an enters-tapped nonbasic land (20b549e9-26db-40a5-8bcc-e8de6c559d32)
+#    to enter untapped as a Mountain (CR 614.12, 305.7), stripping its printed
+#    {W}/{U} ability and granting {R}, while leaving a basic Island untouched.
+# 3. A real activated EOT effect (9a1bc869-08a1-4a70-9c9f-2e02e47cd95b) turns
+#    that land into an Island until end of turn, then cleanup restores Mountain.
+scenario a-real-card-replaces-basic-land-types
+cites 305.7
+source cr-rule 305.7
+seats 2
+format duel
+tag land layer mana subtype static oracle
+def "Tri Canopy" oracle c8f8fbf0-4f51-4a5c-82f9-99917513df6d
+def "Shore Turner" oracle 9a1bc869-08a1-4a70-9c9f-2e02e47cd95b
+def "Cinder Sage" oracle 6800d01c-345d-4932-a2a4-8df0fb1902f2
+def "Dusk Gate" oracle 20b549e9-26db-40a5-8bcc-e8de6c559d32
+def "Shatter Charm" oracle 2f87ebc6-68b0-4121-bfaf-b412b077d75b
+def "Sea Stand" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Green Wood" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Blue Cub" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Red Cub" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+def "Green Cub" oracle 96b3c4ff-b5f7-4315-9b39-2e2146ef10d1
+def "White Cub" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Sea Stand" as @isle
+card p1 battlefield "Tri Canopy" as @tri attached @isle
+card p1 battlefield "Shore Turner" as @shaper
+card p1 hand "Blue Cub" as @u_cub
+card p1 hand "Red Cub" as @r_cub
+card p1 hand "Green Cub" as @g_cub
+card p1 hand "White Cub" as @w_cub
+card p1 hand "Dusk Gate" as @dual
+card p2 battlefield "Pale Field" as @p2_w1
+card p2 battlefield "Pale Field" as @p2_w2
+card p2 battlefield "Red Peak" as @p2_r1
+card p2 battlefield "Red Peak" as @p2_r2
+card p2 battlefield "Red Peak" as @p2_r3
+card p2 hand "Shatter Charm" as @wipe
+card p2 hand "Cinder Sage" as @sage
+card p1 library "Green Wood" x 5
+card p2 library "Green Wood" x 5
+turn p1 main1
+priority p1
+
+[expect]
+# Part 1: Aura replaces Island with Mountain, Forest, Plains and strips {U}.
+subtype @isle Mountain
+subtype @isle Forest
+subtype @isle Plains
+not-subtype @isle Island
+not-castable @u_cub
+castable @r_cub
+castable @g_cub
+castable @w_cub
+
+[actions]
+# p2 destroys the Aura in p1's main1; Island and its intrinsic {U} return.
+p1 pass
+p2 activate @p2_w1
+p2 activate @p2_w2
+p2 cast @wipe target @tri
+p2 pass
+p1 pass
+
+[expect]
+subtype @isle Island
+not-subtype @isle Mountain
+castable @u_cub
+not-castable @r_cub
+not-castable @g_cub
+not-castable @w_cub
+
+[actions]
+# Part 2: p2 casts Cinder Sage; p1 plays enters-tapped nonbasic Dusk Gate.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @p2_r1
+p2 activate @p2_r2
+p2 activate @p2_r3
+p2 cast @sage
+p2 pass
+p1 pass
+p2 pass-to p1 main1
+p1 play @dual
+
+[expect]
+# Under Cinder Sage, Dusk Gate enters untapped as a Mountain, losing its
+# printed {W}/{U} ability and gaining {R} (CR 305.7, 614.12); basic Island stays.
+untapped @dual
+subtype @dual Mountain
+castable @r_cub
+not-castable @w_cub
+subtype @isle Island
+not-subtype @isle Mountain
+
+[actions]
+# Part 3: Shore Turner turns @dual into an Island until EOT (newer timestamp),
+# then cleanup restores Mountain.
+p1 activate @shaper target @dual
+p1 pass
+p2 pass
+
+[expect]
+subtype @dual Island
+not-subtype @dual Mountain
+not-castable @r_cub
+castable @u_cub
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+subtype @dual Mountain
+not-subtype @dual Island
+castable @r_cub
+not-castable @w_cub

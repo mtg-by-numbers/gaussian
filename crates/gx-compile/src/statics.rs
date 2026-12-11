@@ -132,6 +132,10 @@ pub enum Op {
     /// Layer 4: the creature types become these ids, 16 bits each; the
     /// other subtypes stay (CR 205.3m, 613.1d).
     SetCreatureTypes(u64),
+    /// Layer 4: replaces existing subtypes of the matching card-type kinds
+    /// with these ids, 16 bits each; basic land types also strip printed
+    /// abilities and grant intrinsic mana abilities (CR 205.3i, 305.7, 613.1d).
+    SetSubtypes(u64),
     /// Layer 7a, a characteristic-defining ability (CR 604.3, 613.4a): base
     /// power and toughness each become `n`, the count `arg` names
     /// ([`crate::count`]): low 16 bits card types (0 any), bits 16..18 the
@@ -502,9 +506,14 @@ pub fn row(
 }
 
 /// CR 614.12: an entering permanent is tested against a "loses all abilities"
-/// scope before it has counters, so that scope may not count them.
+/// scope (including CR 305.7 basic-land type replacement) before it has
+/// counters, so that scope may not count them.
 fn counter_site(sc: &Scope, parts: &[PartRow]) -> Result<(), Refusal> {
-    if sc.prog.is_some_and(|f| f.reads_counters()) && parts.iter().any(|p| p.op == Op::RemoveAll) {
+    if sc.prog.is_some_and(|f| f.reads_counters())
+        && parts
+            .iter()
+            .any(|p| matches!(p.op, Op::RemoveAll | Op::SetSubtypes(_)))
+    {
         return Err(crate::filter::COUNTER_SITE.into());
     }
     Ok(())

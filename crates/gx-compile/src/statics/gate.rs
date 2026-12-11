@@ -38,6 +38,7 @@ fn late(op: Op) -> bool {
             | Op::AddColors(_)
             | Op::SetColors(_)
             | Op::AddSubtypes(_)
+            | Op::SetSubtypes(_)
             | Op::AddChosenType
             | Op::AddTypesLinked(_)
             | Op::SetCreatureTypes(_)

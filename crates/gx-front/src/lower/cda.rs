@@ -4,7 +4,8 @@
 //! ability and from a continuous effect a resolution makes. It lowers
 //! `AddCardType`, `SetCardTypes` and `ReplaceCardTypes` (layer 4), creature types (layer 4:
 //! `Subtypes` adding a list or replacing the creature types with one, and
-//! `AllCreatureTypes`), `Colors` (layer 5), `SetBasePowerToughness` of
+//! `AllCreatureTypes`), land types (layer 4: `Subtypes` replacing the land
+//! types with a list, CR 205.3i, 305.7), `Colors` (layer 5), `SetBasePowerToughness` of
 //! constants, both sides or one (layer 7b), and `RemoveAllAbilities` (layer 6) to a [`Cda`] with `cda`
 //! false. [`size_count`] is asked for a `CharacteristicDefining` static
 //! (CR 604.3) whose size is a count: base power and toughness each become
@@ -17,10 +18,10 @@
 //! needs a value part) or is a count the front end cannot carry, a colour or
 //! card type the tables lack (`CardType::*`), a colour list of another shape
 //! (`shape:colours`) and a subtype edit of another shape
-//! (`shape:creature types`). A `Subtypes` edit that removes or clears, that
-//! replaces the subtypes of another card type or that adds a subtype that is
-//! not a creature type refuses by its kind in the census
-//! (`SubtypeEdit::Remove`, `SubtypeReplacement::Land`,
+//! (`shape:creature types`, `shape:land types`). A `Subtypes` edit that
+//! removes or clears, that replaces the subtypes of another card type or that
+//! adds a subtype that is not a creature type refuses by its kind in the census
+//! (`SubtypeEdit::Remove`, `SubtypeEdit::Clear`,
 //! `SubtypeEdit::Add[NonCreature]`), as its own `Change` did until schema 238.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -45,6 +46,7 @@ pub const KINDS: &[&str] = &[
     "SubtypeEdit::Add",
     "SubtypeEdit::Replace",
     "SubtypeReplacement::Creature",
+    "SubtypeReplacement::Land",
     "Change::Colors",
     "Change::RemoveAllAbilities",
     "Change::ChosenType",
@@ -54,7 +56,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/8";
+pub const VERSION: &str = "cda/9";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -83,11 +85,21 @@ fn strings(v: &Value) -> Option<Vec<&str>> {
     v.arr()?.iter().map(Value::str).collect()
 }
 
-/// The creature types one `Subtypes` edit `e` adds (`Add`) or sets
-/// (`Replace` of the creature types), CR 205.3m. The census refuses an added
-/// subtype that is not a creature type before this is asked
-/// (`SubtypeEdit::Add[NonCreature]`, `crate::census`).
+/// The subtypes one `Subtypes` edit `e` adds (`Add`, creature types) or
+/// replaces (`Replace` of the creature types, CR 205.3m, or of the land types,
+/// CR 205.3i, 305.7). The census refuses an added subtype that is not a
+/// creature type before this is asked (`SubtypeEdit::Add[NonCreature]`,
+/// `crate::census`).
 fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
+    if let Some(land) = e.get("Replace").and_then(|r| r.get("Land")) {
+        let names = strings(land)
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| shape("land types"))?;
+        return Ok(CdaChange::LandTypes {
+            mode: Mode::Set,
+            types: names.into_iter().map(|n| subtype(n).to_owned()).collect(),
+        });
+    }
     let (mode, list) = match (e.get("Add"), e.get("Replace").map(|r| r.get("Creature"))) {
         (Some(names), None) => (Mode::Add, Some(names)),
         (None, Some(names)) => (Mode::Set, names),
