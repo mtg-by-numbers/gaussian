@@ -37,6 +37,7 @@ const TO_AND_BY: u16 = 3;
 const NONCOMBAT: u16 = 4;
 const UNIT: u16 = 5;
 const HOST_AURA: u16 = 6;
+const YOUR_FOG: u16 = 7;
 
 /// The compiled code tables agree with the view's, for the codes this lane
 /// adds (the bench's own equality asserts are protected).
@@ -93,6 +94,7 @@ struct Prog {
     to_and_by: Vec<ReplDef>,
     noncombat: Vec<ReplDef>,
     host: Vec<ReplDef>,
+    creatures_fog: Vec<ReplDef>,
 }
 
 impl Prog {
@@ -128,6 +130,21 @@ impl Prog {
                 players: None,
                 kind: DamageClass::Noncombat,
             }),
+            creatures_fog: [
+                defs_of(Repl::PreventDamage {
+                    sources: Filter::Any,
+                    objects: Filter::AllOf(vec![creature(), you()]),
+                    players: None,
+                    kind: DamageClass::Combat,
+                }),
+                defs_of(Repl::PreventDamage {
+                    sources: Filter::AllOf(vec![creature(), you()]),
+                    objects: Filter::Any,
+                    players: Some(PlayerSet::All),
+                    kind: DamageClass::Combat,
+                }),
+            ]
+            .concat(),
         }
     }
 }
@@ -158,6 +175,7 @@ impl Program for Prog {
             TO_AND_BY => &self.to_and_by,
             NONCOMBAT => &self.noncombat,
             HOST_AURA => &self.host,
+            YOUR_FOG => &self.creatures_fog,
             _ => &[],
         }
     }
@@ -461,4 +479,41 @@ fn a_doubler_and_a_prevention_are_ordered_by_the_affected_player() {
     // Combat damage: the prevention does not apply, so only the doubler does.
     let got = w.deal(mine, theirs.to_u32(), 3, true, 0);
     assert_eq!((got.amount, got.asked), (Some(6), vec![]));
+}
+
+/// CR 614.1, 615.1a, 510.2: "prevent all combat damage that would be dealt to
+/// and dealt by creatures you control" (two `PreventDamage` registrations from
+/// `ReplacementEvent::Either`) prevents combat damage in both directions for
+/// your creatures, while leaving noncombat damage, damage to you, and combat
+/// damage between opponents' creatures untouched.
+#[test]
+fn to_and_by_creatures_you_control_prevents_both_directions_of_combat_damage() {
+    let mut w = World::new();
+    w.create(0, YOUR_FOG);
+    let mine = w.create(0, UNIT);
+    let foe_a = w.create(1, UNIT);
+    let foe_b = w.create(2, UNIT);
+    assert_eq!(w.deal(foe_a, mine.to_u32(), 3, true, 0).amount, None);
+    assert_eq!(w.deal(mine, foe_a.to_u32(), 3, true, 0).amount, None);
+    assert_eq!(w.deal(mine, World::seat(1), 3, true, 0).amount, None);
+    assert_eq!(
+        w.deal(foe_a, mine.to_u32(), 3, false, 0).amount,
+        Some(3),
+        "noncombat damage to your creature is dealt"
+    );
+    assert_eq!(
+        w.deal(mine, foe_a.to_u32(), 3, false, 0).amount,
+        Some(3),
+        "noncombat damage by your creature is dealt"
+    );
+    assert_eq!(
+        w.deal(foe_a, World::seat(0), 3, true, 0).amount,
+        Some(3),
+        "combat damage to you (the player) is dealt"
+    );
+    assert_eq!(
+        w.deal(foe_a, foe_b.to_u32(), 3, true, 0).amount,
+        Some(3),
+        "combat damage between opponents' creatures is dealt"
+    );
 }

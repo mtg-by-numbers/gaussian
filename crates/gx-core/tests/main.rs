@@ -238,6 +238,7 @@ files! {
     regeneration_shield = "regeneration_shield.rs",
     remove_all_614_12 = "remove_all_614_12.rs",
     remove_all_own_statics = "remove_all_own_statics.rs",
+    replace_either = "replace_either.rs",
     replace_fixes = "replace_fixes.rs",
     replace_frame = "replace_frame.rs",
     replace_frame_decode = "replace_frame_decode.rs",

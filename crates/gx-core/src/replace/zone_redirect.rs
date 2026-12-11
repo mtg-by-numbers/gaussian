@@ -77,6 +77,9 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
         filter::OPPONENT_CREATURE => {
             matches!(affected(ev), Affected::Obj(v) if opponent_creature(g, ch, e, v))
         }
+        filter::OPPONENT_OWNED_NONTOKEN_CREATURE => {
+            matches!(affected(ev), Affected::Obj(v) if opponent_owned_nontoken_creature(g, ch, e, v))
+        }
         filter::ENTERING_OPPONENT_CREATURE => {
             let Some(you) = you_of(g, ch, e) else {
                 return Some(false);
@@ -104,6 +107,26 @@ fn opponent_creature<G: EmitStore + ?Sized>(
         return false;
     };
     seat != you
+        && gx_view::chars::get(ch, si)
+            .is_some_and(|c| gx_view::chars::types(&c) & gx_view::trig_index::TYPE_CREATURE != 0)
+}
+
+/// Whether object `v` is a nontoken creature card owned by a player other than
+/// entry `e`'s source's controller, as it is now (CR 614.1a, 614.6).
+fn opponent_owned_nontoken_creature<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    v: u32,
+) -> bool {
+    let (Some(you), Some(si)) = (you_of(g, ch, e), slot_of(g, v)) else {
+        return false;
+    };
+    let Some(s) = g.regions().slots.get(si).copied() else {
+        return false;
+    };
+    s.owner() != you
+        && s.status & (status::TOKEN | status::COPY) == 0
         && gx_view::chars::get(ch, si)
             .is_some_and(|c| gx_view::chars::types(&c) & gx_view::trig_index::TYPE_CREATURE != 0)
 }

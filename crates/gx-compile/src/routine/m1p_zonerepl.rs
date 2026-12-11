@@ -29,15 +29,18 @@ use crate::filter::Refusal;
 use crate::replace::{ReplDef, class, filter, kind, qual, routine};
 use gx_ir::ability::Repl;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, Relation, Zone};
 
 /// The zone-move class bit of any zone to the battlefield (`ZoneClass::Enter`).
 pub const ENTER: u16 = 1 << 0;
 
+/// The zone-move class bit of any zone other than the battlefield to a
+/// graveyard (`ZoneClass::ToGraveyard`: discard, mill, countered, resolved).
+pub const TO_GRAVEYARD: u16 = 1 << 7;
+
 /// The zone-move class bits of every move to a graveyard: from the battlefield
-/// (`ZoneClass::Die`) or from any other zone (`ZoneClass::ToGraveyard`;
-/// discard, mill, countered, resolved).
-pub const GRAVEYARD: u16 = 1 << 1 | 1 << 7;
+/// (`ZoneClass::Die`) or from any other zone (`ZoneClass::ToGraveyard`).
+pub const GRAVEYARD: u16 = 1 << 1 | TO_GRAVEYARD;
 
 /// [`routine::ZONE_REPL`]'s argument: the entering object enters tapped.
 pub const TAPPED: u16 = 2;
@@ -74,10 +77,31 @@ fn spell_card(f: &Filter) -> bool {
     ])
 }
 
+/// "A nontoken creature an opponent owns", as the front lowers it.
+fn opponent_owned_nontoken_creature(f: &Filter) -> bool {
+    *f == Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Owner(Relation::Opponent),
+        Filter::Not(Box::new(Filter::Token)),
+    ])
+}
+
+/// "A creature card not on the battlefield owned by an opponent", as the front
+/// lowers it.
+fn opponent_owned_off_battlefield_creature(f: &Filter) -> bool {
+    *f == Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Not(Box::new(Filter::Zone(Zone::Battlefield))),
+        Filter::Owner(Relation::Opponent),
+    ])
+}
+
 /// [`Repl::DiesInstead`] (sb-run16; CR 614.1a, 700.4): each move of the
 /// affected object from the battlefield to a graveyard (`ZoneClass::Die`)
 /// goes to exile by `REDIRECT`: the source itself (`SELF`), any permanent
-/// (`ANY`), or a creature an opponent controls ([`filter::OPPONENT_CREATURE`]).
+/// (`ANY`), a creature an opponent controls ([`filter::OPPONENT_CREATURE`]),
+/// or a nontoken creature an opponent owns
+/// ([`filter::OPPONENT_OWNED_NONTOKEN_CREATURE`]).
 fn dies_instead(objects: &Filter, to: &Destination) -> Result<(u16, u16, u16), Refusal> {
     if *to != Destination::Exile {
         return Err("engine:zonerepl dies destination".into());
@@ -86,6 +110,7 @@ fn dies_instead(objects: &Filter, to: &Destination) -> Result<(u16, u16, u16), R
         Filter::SameObject(ObjRef::Source) => filter::SELF,
         Filter::Any => filter::ANY,
         f if opponent_creature(f) => filter::OPPONENT_CREATURE,
+        f if opponent_owned_nontoken_creature(f) => filter::OPPONENT_OWNED_NONTOKEN_CREATURE,
         _ => return Err("engine:zonerepl dies objects".into()),
     };
     let affected = if crate::toggle::on("dies-instead-any-object") {
@@ -116,15 +141,18 @@ fn def(r: &Repl) -> Result<ReplDef, Refusal> {
         Repl::EntersTapped(_) => return Err("engine:zonerepl entering objects".into()),
         Repl::ToGraveyardInstead { objects, to } => {
             // sb-run16: every card or token (CR 614.1a).
-            let affected = match objects {
-                Filter::Any => filter::ANY,
-                f if spell_card(f) => filter::SPELL_CARD,
+            let (zq, affected) = match objects {
+                Filter::Any => (GRAVEYARD, filter::ANY),
+                f if spell_card(f) => (GRAVEYARD, filter::SPELL_CARD),
+                f if opponent_owned_off_battlefield_creature(f) => {
+                    (TO_GRAVEYARD, filter::OPPONENT_OWNED_NONTOKEN_CREATURE)
+                }
                 _ => return Err("engine:zonerepl graveyard objects".into()),
             };
             if *to != Destination::Exile {
                 return Err("engine:zonerepl graveyard destination".into());
             }
-            (GRAVEYARD, routine::code(routine::REDIRECT, EXILE), affected)
+            (zq, routine::code(routine::REDIRECT, EXILE), affected)
         }
         Repl::DiesInstead { objects, to } => dies_instead(objects, to)?,
         Repl::SelfToLibraryShuffled { reveal } => (

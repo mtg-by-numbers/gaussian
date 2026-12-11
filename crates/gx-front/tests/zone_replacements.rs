@@ -12,9 +12,9 @@ gx_alloc::install!();
 
 use gx_front::census::Schema;
 use gx_front::ir::effect::Destination;
-use gx_front::ir::filter::{CardType, Filter, Relation};
+use gx_front::ir::filter::{CardType, Filter, Relation, Zone};
 use gx_front::json::{Value, parse};
-use gx_front::lower::{self, ability};
+use gx_front::lower::{self, ability, replace};
 use gx_front::ogram;
 use gx_ir::ability::{Ability, Repl};
 
@@ -220,4 +220,53 @@ fn every_other_shape_keeps_its_refusal() {
         let err = ability::ability(a).expect_err("refused");
         assert!(!err.is_empty(), "{a:?}");
     }
+}
+
+/// CR 614.1a, 614.6: `ReplacementEvent::Either` of an opponent-owned nontoken
+/// creature dying or an opponent-owned creature card not on the battlefield
+/// going to a graveyard (Oracle id ebfafabc) lowers as two replacement
+/// registrations sharing one body; an `Either` where one leg refuses stays
+/// refused as a whole.
+#[test]
+fn the_either_opponent_creature_exile_lowers() {
+    visit("ebfafabc", |schema, f| {
+        let l = lower::judge(schema, f).unwrap_or_else(|e| panic!("ebfafabc: {e:?}"));
+        let repls: Vec<&Repl> = l
+            .card
+            .abilities
+            .iter()
+            .filter_map(|a| match a {
+                Ability::Replacement(r) => Some(r),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            repls,
+            vec![
+                &Repl::DiesInstead {
+                    objects: Filter::AllOf(vec![
+                        Filter::Type(CardType::Creature),
+                        Filter::Owner(Relation::Opponent),
+                        Filter::Not(Box::new(Filter::Token)),
+                    ]),
+                    to: Destination::Exile,
+                },
+                &Repl::ToGraveyardInstead {
+                    objects: Filter::AllOf(vec![
+                        Filter::Type(CardType::Creature),
+                        Filter::Not(Box::new(Filter::Zone(Zone::Battlefield))),
+                        Filter::Owner(Relation::Opponent),
+                    ]),
+                    to: Destination::Exile,
+                },
+            ]
+        );
+    });
+    // One supported leg beside one unsupported leg must refuse the whole Either.
+    let exile = effect(r#"{"SetDestination":"Exile"}"#);
+    let good = to_graveyard(r#""Battlefield""#, r#"{"kind":"Any"}"#);
+    let bad = to_graveyard("null", r#"{"args":"Creature","kind":"CardType"}"#);
+    let partial = replacement_ability("Battlefield", &format!(r#"{{"Either":[{good},{bad}]}}"#), &[exile]);
+    assert!(replace::abilities(&partial).is_none());
+    assert!(ability::ability(&partial).is_err());
 }

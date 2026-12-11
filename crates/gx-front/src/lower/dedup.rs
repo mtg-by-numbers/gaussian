@@ -75,6 +75,12 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         card.abilities.extend(abs?);
         return Ok(());
     }
+    // A replacement on either of several events: one registration per
+    // alternative sharing the one body (CR 614.1, 614.6).
+    if let Some(abs) = super::replace::abilities(a) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
     // One printed sentence with several static effects under one condition
     // (CR 611.3a): one static per effect, each carrying the condition.
     if let Some(abs) = super::statics::conditional_list(a) {

@@ -39,6 +39,7 @@ use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
+    "ReplacementEvent::Either",
     "ReplacementEvent::Damage",
     "ReplacementEvent::Player",
     "DamageGrouping::SourceRecipient",
@@ -58,7 +59,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/3";
+pub const VERSION: &str = "replace/4";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -96,10 +97,68 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     Some(Ok(Ability::Replacement(r)))
 }
 
+/// Splits a `Replacement` ability whose event is `ReplacementEvent::Either`
+/// into one `Ability::Replacement` per alternative, each lowered with the
+/// shared active zone and body (CR 614.1, 614.6).
+///
+/// Returns `None` when `a` is not an `Either` replacement, when an M1 lane
+/// already lowers `a` as a single registration, or when any alternative refuses
+/// (keeping today's `Ability::Replacement` refusal).
+pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let mut inner = a;
+    while kind(inner) == Some("WithPresentation") {
+        inner = args(inner).get("ability")?;
+    }
+    if kind(inner) != Some("Replacement") || super::lanes::ability(a).is_some() {
+        return None;
+    }
+    let Value::Obj(members) = args(inner) else {
+        return None;
+    };
+    let alts = args(inner)
+        .get("event")
+        .and_then(|e| e.get("Either"))
+        .and_then(Value::arr)?;
+    if alts.is_empty() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(alts.len());
+    collect_either(members, alts, &mut out).then_some(Ok(out))
+}
+
+fn collect_either(members: &[(String, Value)], alts: &[Value], out: &mut Vec<Ability>) -> bool {
+    for ev in alts {
+        if let Some(nested) = ev.get("Either").and_then(Value::arr) {
+            if nested.is_empty() || !collect_either(members, nested, out) {
+                return false;
+            }
+            continue;
+        }
+        let single_args = Value::Obj(
+            members
+                .iter()
+                .map(|(k, v)| match k.as_str() {
+                    "event" => (k.clone(), ev.clone()),
+                    _ => (k.clone(), v.clone()),
+                })
+                .collect(),
+        );
+        let single = Value::Obj(vec![
+            ("args".into(), single_args),
+            ("kind".into(), Value::Str("Replacement".into())),
+        ]);
+        match super::ability::ability(&single) {
+            Ok(ab @ Ability::Replacement(_)) => out.push(ab),
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// Whether `a` (through any `WithPresentation` wrapper) is a battlefield
-/// replacement that [`ability`] lowers (`super::judge` uses this to exempt
-/// `ReplacementActive::Battlefield` from that ability's missing kinds without
-/// adding it to [`KINDS`]).
+/// replacement that [`ability`] or [`abilities`] lowers (`super::judge` uses
+/// this to exempt `ReplacementActive::Battlefield` from that ability's missing
+/// kinds without adding it to [`KINDS`]).
 pub(crate) fn lowers_battlefield(mut a: &Value) -> bool {
     while kind(a) == Some("WithPresentation") {
         let Some(inner) = args(a).get("ability") else {
@@ -107,7 +166,9 @@ pub(crate) fn lowers_battlefield(mut a: &Value) -> bool {
         };
         a = inner;
     }
-    kind(a) == Some("Replacement") && matches!(ability(args(a)), Some(Ok(_)))
+    kind(a) == Some("Replacement")
+        && field(args(a), "active").str() == Some("Battlefield")
+        && (matches!(ability(args(a)), Some(Ok(_))) || matches!(abilities(a), Some(Ok(_))))
 }
 
 /// "Prevent all combat damage that would be dealt to this permanent"
