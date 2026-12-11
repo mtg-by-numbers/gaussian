@@ -44,6 +44,7 @@ fn registers_its_kinds_and_version() {
     assert!(dmgtrig::KINDS.contains(&"EventSpec::Damage"));
     assert!(dmgtrig::KINDS.contains(&"DamageRecipients::Players"));
     assert!(dmgtrig::KINDS.contains(&"DamageGrouping::Recipient"));
+    assert!(dmgtrig::KINDS.contains(&"DamageGrouping::Source"));
     assert!(dmgtrig::KINDS.contains(&"Expr::EventAmount"));
     let f = families::ALL
         .iter()
@@ -126,6 +127,29 @@ fn grouped_by_recipient() {
     let o = format!(r#"{{"Objects":{SRC}}}"#);
     let d = lower(&spec(ANY, &o, "Any", "Recipient", "Recipient")).unwrap();
     assert_eq!((d.per, d.subject), (Per::Recipient, Subject::Recipient));
+}
+
+/// CR 603.2c, 510.2: damage grouped by source ("whenever this creature deals
+/// damage", "whenever a creature you control deals combat damage").
+#[test]
+fn grouped_by_source() {
+    let d = lower(&spec(SRC, r#""Any""#, "Any", "Source", "Source")).unwrap();
+    assert_eq!(
+        (d.per, d.subject, d.combat_only, d.recipients),
+        (Per::Source, Subject::Source, false, Recipients::Either)
+    );
+    let d = lower(&spec(
+        r#"{"kind":"CardType","args":"Creature"}"#,
+        r#""Any""#,
+        "Combat",
+        "Source",
+        "Source",
+    ))
+    .unwrap();
+    assert_eq!(
+        (d.per, d.subject, d.combat_only, d.recipients),
+        (Per::Source, Subject::Source, true, Recipients::Either)
+    );
 }
 
 /// A whole ability: "whenever this is dealt damage, you gain that much life" lowers

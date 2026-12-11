@@ -3,8 +3,9 @@
 //! "Whenever this deals combat damage to a player" and its relatives lower to
 //! [`DamageEvent`]. Lowered: damage from permanents (or from any source with no
 //! test on it), combat damage or damage of any kind, to players, to objects or to
-//! either, one occurrence for each source and recipient or one for each
-//! recipient (CR 510.2: several sources at once). In such a trigger's body,
+//! either, one occurrence for each source and recipient, one for each
+//! recipient (CR 510.2: several sources at once), or one for each source
+//! (CR 603.2c, 510.2: several recipients at once). In such a trigger's body,
 //! `EventAmount` ("that much") lowers to `Expr::EventAmount` (CR 603.2, 120.3);
 //! anywhere else it refuses by its kind as before. Refused by name: other
 //! groupings, kinds and source kinds, and a recipient that names a target or
@@ -27,6 +28,7 @@ pub const KINDS: &[&str] = &[
     "EventSpec::Damage",
     "DamageGrouping::SourceRecipient",
     "DamageGrouping::Recipient",
+    "DamageGrouping::Source",
     "DamageRecipients::Players",
     "DamageRecipients::Objects",
     "DamageRecipients::ObjectsAndPlayers",
@@ -39,7 +41,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/3";
+pub const VERSION: &str = "dmgtrig/4";
 
 std::thread_local! {
     /// Whether the body being lowered is a damage trigger's.
@@ -96,6 +98,13 @@ fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
     let per = match field(a, "grouping").str() {
         Some("SourceRecipient") => Per::SourceRecipient,
         Some("Recipient") => Per::Recipient,
+        Some("Source") => {
+            if crate::toggle::on("dmgtrig-source-as-source-recipient") {
+                Per::SourceRecipient
+            } else {
+                Per::Source
+            }
+        }
         _ => return Err(shape("damage grouping")),
     };
     let subject = match field(a, "subject").str() {

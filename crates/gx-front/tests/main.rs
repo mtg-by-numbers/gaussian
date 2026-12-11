@@ -84,6 +84,7 @@ files! {
     devoid_cda = "devoid_cda.rs",
     dies_exile_instead = "dies_exile_instead.rs",
     divided_share = "divided_share.rs",
+    dmgtrig_per_source = "dmgtrig_per_source.rs",
     dmgtrig_target_filter = "dmgtrig_target_filter.rs",
     double_size = "double_size.rs",
     draw_history = "draw_history.rs",
