@@ -22,7 +22,7 @@ use gx_ir::effect::{Counter, Effect};
 pub const KINDS: &[&str] = &["Operation::Counter", "ObjectKind::Spell"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "counter/2";
+pub const VERSION: &str = "counter/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -90,11 +90,22 @@ pub fn kind(k: &Value) -> Result<Counter, Refusal> {
         "ChargeCounter" => Ok(Counter::Charge),
         // CR 306.5b, 122.1: the loyalty lane (`lanes::m1p_loyalty`) owns the kind.
         "LoyaltyCounter" => Ok(Counter::Loyalty),
+        // CR 122.1f, 704.5c: poison is a player counter.
+        "PoisonCounter" => Ok(Counter::Poison),
         // CR 122.1: a kind with no rules meaning of its own, by its index;
         // CR 122.1b: a keyword counter, by its index.
         _ => plain(name)
             .or_else(|| keyword(name))
             .ok_or_else(|| format!("CounterName::{name}")),
+    }
+}
+
+/// Like [`kind`], refusing player-only counter kinds (`Counter::Poison`,
+/// CR 122.1f) where only an object counter is legal.
+pub fn object_kind(k: &Value) -> Result<Counter, Refusal> {
+    match kind(k)? {
+        Counter::Poison => Err(shape("poison counter on object")),
+        c => Ok(c),
     }
 }
 

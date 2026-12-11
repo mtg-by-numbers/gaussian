@@ -274,7 +274,7 @@ fn bf_arrival(b: &Value) -> Result<(bool, Option<(Counter, Amount)>), Refusal> {
                 let Some([k, n]) = one.arr() else {
                     return Err(shape("arrival"));
                 };
-                let counter = super::counter::kind(k)?;
+                let counter = super::counter::object_kind(k)?;
                 let count = number(n)?;
                 if matches!(count, Amount::Fixed(n) if n < 0) {
                     return Err(shape("arrival"));

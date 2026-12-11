@@ -19,7 +19,7 @@
 
 use super::Hooks;
 use crate::json::Value;
-use crate::lower::counter::kind as counter_kind;
+use crate::lower::counter::{kind as counter_kind, object_kind};
 use crate::lower::{Refusal, args, filter, kind, null, shape};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Counter, Effect};
@@ -45,6 +45,7 @@ pub const KINDS: &[&str] = &[
     "CounterName::BaitCounter",
     "CounterName::StashCounter",
     "CounterName::ChargeCounter",
+    "CounterName::PoisonCounter",
     "CostPart::PutCounters",
     "CostPart::RemoveCounters",
     "CounterAmount::Count",
@@ -88,6 +89,22 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     // `±1/±1` keeps the shared arm.
     kind_v.get("Named")?;
     let counter = match counter_kind(kind_v) {
+        Ok(Counter::Poison) => {
+            return Some((|| {
+                if !null(p.get("selection")) {
+                    return Err(shape("counter selection"));
+                }
+                let rec = p.get("recipients").unwrap_or(&Value::Null);
+                if kind(rec) != Some("Players") {
+                    return Err(shape("poison counter on object"));
+                }
+                Ok(Effect::PutPlayerCounters {
+                    players: filter::player_set(args(rec))?,
+                    counter: Counter::Poison,
+                    count: filter::number(p.get("amount").unwrap_or(&Value::Null))?,
+                })
+            })());
+        }
         Ok(
             c @ (Counter::Stun
             | Counter::Page
@@ -138,7 +155,7 @@ fn put_on_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
     if !source_only(p.get("recipients").unwrap_or(&Value::Null)) || !null(p.get("selection")) {
         return None;
     }
-    let Ok(kind) = counter_kind(p.get("kind").unwrap_or(&Value::Null)) else {
+    let Ok(kind) = object_kind(p.get("kind").unwrap_or(&Value::Null)) else {
         return None;
     };
     Some(
@@ -168,7 +185,7 @@ fn remove_from_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
         None if kind(count) == Some("Constant") => count,
         None => return Some(Err(shape("counter cost"))),
     };
-    let Ok(kind) = counter_kind(p.get("kind").unwrap_or(&Value::Null)) else {
+    let Ok(kind) = object_kind(p.get("kind").unwrap_or(&Value::Null)) else {
         return None;
     };
     Some(constant(count).map(|count| CostPart::RemoveCounters {

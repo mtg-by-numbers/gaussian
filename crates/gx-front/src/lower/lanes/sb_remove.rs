@@ -49,14 +49,14 @@ fn removal(a: &Value) -> Result<Effect, Refusal> {
     if kind(player) != Some("AbilityController") {
         return Err(shape("counter remover"));
     }
-    let k = match r.get("kind").unwrap_or(&Value::Null) {
-        Value::Null => return Err(shape("counter removal kind")),
-        k => counter::kind(k)?,
-    };
     let rec = r.get("recipients").unwrap_or(&Value::Null);
     if kind(rec) != Some("Objects") {
         return Err(shape("counter removal recipients"));
     }
+    let k = match r.get("kind").unwrap_or(&Value::Null) {
+        Value::Null => return Err(shape("counter removal kind")),
+        k => counter::object_kind(k)?,
+    };
     let on = filter::set(args(rec))?;
     let amount = r.get("amount").unwrap_or(&Value::Null);
     let count = match (amount, &on) {

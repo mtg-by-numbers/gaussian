@@ -153,8 +153,72 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
         if kind(cond) == Some("PlayerIsActive") {
             return super::m1p_history::opponent_active(bound, cond);
         }
+        // CR 122.1f, 102.2: "an opponent has N or more poison counters" (corrupted).
+        if kind(cond) == Some("Compare")
+            && kind(field(args(cond), "left")) == Some("CountCounters")
+        {
+            return opponent_counters(bound, cond);
+        }
         measure(bound, cond).map(Cond::OpponentHasMore)
     })
+}
+
+/// If `c` is an `ExistsPlayer` over the controller's opponents comparing a
+/// bound player's `CountCounters`, lowers it to `Cond::OpponentCounters`
+/// (CR 122.1f, 102.2; corrupted).
+pub(crate) fn opponent_counters_exists(c: &Value) -> Option<Result<Cond, Refusal>> {
+    if kind(c) != Some("ExistsPlayer") {
+        return None;
+    }
+    let a = args(c);
+    if !opponents(field(a, "players")) {
+        return None;
+    }
+    let cond = field(a, "condition");
+    if kind(cond) != Some("Compare") || kind(field(args(cond), "left")) != Some("CountCounters") {
+        return None;
+    }
+    Some(opponent_counters(field(a, "binding"), cond))
+}
+
+/// Compares a bound opponent's seat counter count (`CountCounters` on
+/// `Players(One(Bound(b)))`) against a number that does not mention `b`.
+fn opponent_counters(binding: &Value, cond: &Value) -> Result<Cond, Refusal> {
+    let b = binding
+        .int()
+        .ok_or_else(|| shape("exists player binding"))?;
+    let a = args(cond);
+    let (left, t) = (field(a, "left"), field(a, "test"));
+    if kind(t) != Some("Compare") {
+        return Err(shape("exists player condition"));
+    }
+    let la = args(left);
+    if la.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
+        return Err(shape("counter information"));
+    }
+    let rec = field(la, "recipients");
+    let one = args(rec);
+    if kind(rec) != Some("Players")
+        || kind(one) != Some("One")
+        || kind(args(one)) != Some("Bound")
+        || args(args(one)).int() != Some(b)
+    {
+        return Err(shape("exists player counter recipient"));
+    }
+    let k = match field(la, "kind") {
+        Value::Null => return Err(shape("player counter kind")),
+        k => super::super::counter::kind(k)?,
+    };
+    if k != gx_ir::effect::Counter::Poison {
+        return Err(shape("player counter kind"));
+    }
+    let ta = args(t);
+    let op = comparison(field(ta, "comparison"))?;
+    let right = field(ta, "value");
+    if unbound(right, b) != *right {
+        return Err(shape("exists player condition"));
+    }
+    Ok(Cond::OpponentCounters(k, op, number(right)?))
 }
 
 /// Whether `v` holds a `PlayerState` of `Monarch` for the controller.

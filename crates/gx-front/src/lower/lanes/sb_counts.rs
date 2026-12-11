@@ -32,12 +32,17 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-/// `CountCounters` as [`Expr::CountersOn`].
+/// `CountCounters` as [`Expr::CountersOn`]; player recipients fall through to
+/// `arith::number` (`Expr::PlayerCounters`, CR 122.1f).
 fn number(v: &Value) -> Answer<Num> {
     if kind(v) != Some("CountCounters") {
         return None;
     }
-    Some(counted(args(v)).map(|(k, o)| Num::Expr(Box::new(Expr::CountersOn(k, o)))))
+    let a = args(v);
+    if kind(a.get("recipients").unwrap_or(&Value::Null)) == Some("Players") {
+        return None;
+    }
+    Some(counted(a).map(|(k, o)| Num::Expr(Box::new(Expr::CountersOn(k, o)))))
 }
 
 /// The kind (`None`: every kind) and the object of a `CountCounters`.
@@ -47,7 +52,7 @@ fn counted(a: &Value) -> Result<(Option<Counter>, ObjRef), Refusal> {
     }
     let k = match a.get("kind").unwrap_or(&Value::Null) {
         Value::Null => None,
-        k => Some(counter::kind(k)?),
+        k => Some(counter::object_kind(k)?),
     };
     let rec = a.get("recipients").unwrap_or(&Value::Null);
     if kind(rec) != Some("Objects") {
@@ -67,7 +72,7 @@ fn effect(op: &str, a: &Value) -> Answer<Effect> {
     Some((|| {
         let k = match a.get("kind").unwrap_or(&Value::Null) {
             Value::Null => return Err(shape("double counters")),
-            k => counter::kind(k)?,
+            k => counter::object_kind(k)?,
         };
         let ObjSet::One(o) = filter::set(a.get("objects").unwrap_or(&Value::Null))? else {
             return Err(shape("double counters"));
