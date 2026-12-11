@@ -258,6 +258,7 @@ def main(argv=None):
     ap.add_argument("--head", default="HEAD", help="head commit/ref (default HEAD)")
     ap.add_argument("--root", default=ROOT, help="repository root")
     ap.add_argument("--min-tokens", type=int, default=DEFAULT_MIN_TOKENS, help="minimum clone window in tokens")
+    ap.add_argument("--report", action="store_true", help="report tier: print the findings and exit 0")
     a = ap.parse_args(argv)
     if not a.base:
         print("clones: skipped (no base)")
@@ -267,6 +268,9 @@ def main(argv=None):
         print(note)
     for apath, aline, length, opath, oline in findings:
         print(f"clones: {apath}:{aline} ({length} tokens) duplicates {opath}:{oline} — extend the original instead")
+    if findings and a.report:
+        print(f"clones: REPORT {len(findings)} new clone(s) of >= {a.min_tokens} tokens found (report tier, not failing)")
+        return 0
     if findings:
         print(f"clones: FAIL {len(findings)} new clone(s) of >= {a.min_tokens} tokens found")
         return 1
