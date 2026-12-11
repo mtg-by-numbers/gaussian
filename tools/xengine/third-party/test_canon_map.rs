@@ -848,3 +848,57 @@ fn special_actions_encode_by_ordinal_and_map_back() {
     // No target or mode is asked while one is taken, so its decisions carry no purpose (grain rule 10).
     assert_eq!(purpose_of(act::SPECIAL, 9, Some(1)), 0);
 }
+
+/// Madness may-cast gating (CR 702.35a-b, 601.2f-h, 608.2g): when a discarded madness stand-in's cost has no
+/// payable plan, the glue declines silently without posing a decision or counting an elision; when payable,
+/// it poses `YES` / `NO` (`kind::CHOOSE`).
+#[test]
+fn madness_may_cast_gates_on_payable_plan() {
+    let at = At { turn: 4, step: STEP_OTHER, active: 0, stack_empty: false };
+    let madness_1r = Owed { colored: [0, 0, 0, 1, 0], generic: 1, ..Owed::default() };
+
+    // All lands tapped, empty pool: madness {1}{R} has no payable plan and must not surface a decision.
+    let mut s = Session::new(PolicyName::Fixed, 1, 42, 2, false);
+    let payable = has_payable_plan(&madness_1r, &[], &[], &[], 20);
+    assert!(!payable, "madness {{1}}{{R}} with empty board and pool is unpayable");
+    assert!(!decide_madness_may(&mut s, 0, 0, payable, &at));
+    assert_eq!((s.k, s.elided), (0, 0), "unpayable madness must not pose or elide a decision");
+    assert!(s.lines.is_empty());
+
+    // Short by one mana (1 red land) or wrong colours (2 green lands): still unpayable, no decision.
+    assert!(!has_payable_plan(&madness_1r, &[], &[src(0x10, &[R])], &[], 20));
+    assert!(!has_payable_plan(&madness_1r, &[], &[src(0x10, &[G]), src(0x11, &[G])], &[], 20));
+
+    // Two untapped red lands: payable, poses YES / NO (1 decision, 1 D line).
+    let two_red = [src(0x10, &[R]), src(0x11, &[R])];
+    let payable = has_payable_plan(&madness_1r, &[], &two_red, &[], 20);
+    assert!(payable, "two untapped red lands pay madness {{1}}{{R}}");
+    assert!(decide_madness_may(&mut s, 0, 0, payable, &at));
+    assert_eq!((s.k, s.elided), (1, 0));
+    assert_eq!(s.lines.lines().count(), 1);
+    assert!(s.lines.starts_with(&format!("D\t1\t0\t0\t{}\t", kind::CHOOSE)));
+
+    // One red land plus a mana creature, floating colourless mana, or two blue lands plus a filter: all payable.
+    assert!(has_payable_plan(&madness_1r, &[], &[src(0x10, &[R]), creature_src(0x12, &[G])], &[], 20));
+    assert!(has_payable_plan(
+        &madness_1r,
+        &[],
+        &[src(0x10, &[R]), PaySource { source: POOL_REF, produces: COLORLESS, opt: false, creature: false }],
+        &[],
+        20,
+    ));
+    let filter = src(0x15, &[W, U, 2, R, G]);
+    assert!(has_payable_plan(&madness_1r, &[], &[src(0x10, &[U]), src(0x11, &[U])], &[filter], 20));
+    // Lone filter with no other mana source cannot pay its own activation plus madness {1}{R}.
+    assert!(!has_payable_plan(&madness_1r, &[], &[], &[filter], 20));
+
+    // Madness {0}: payable with no sources; taxed to {1} with no sources: unpayable.
+    let zero = Owed::default();
+    assert!(has_payable_plan(&zero, &[], &[], &[], 20));
+    let taxed = Owed { generic: 1, ..zero };
+    assert!(!has_payable_plan(&taxed, &[], &[], &[], 20));
+
+    // Flex madness cost ({R/P}): payable with 2 life, unpayable with 1 life and no red source.
+    assert!(has_payable_plan(&zero, &[Flex::Phyrexian(R)], &[], &[], 2));
+    assert!(!has_payable_plan(&zero, &[Flex::Phyrexian(R)], &[], &[], 1));
+}

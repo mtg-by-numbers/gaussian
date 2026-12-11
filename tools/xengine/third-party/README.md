@@ -104,6 +104,9 @@ cost takes its first way without a decision, as gaussian does. A "you may sacrif
 `YES` / `NO`, then the pick without `DONE`. A payment asked through the engine's unless request is `YES` /
 `NO` when it reads "pay {cost} to <effect>?" and `PAY` / `DECLINE` otherwise (a bare "pay {cost}?", or
 "..., or ..."); it is not asked when it cannot be paid now (gaussian's `exec/pay.rs`), a ward's excepted. A
+madness may-cast (`Purpose::CastForMadness`, CR 702.35a-b) is posed as `YES` / `NO` only when its madness cost
+has a payable plan (`canon_map::has_payable_plan`, `decide_madness_may`), otherwise declined inside the glue
+without surfacing a decision (matching gaussian's `check_may` gate, CR 608.2g). A
 creature that must attack is not offered `NO_ATTACK` when its attack has no cost. Blocks are the
 pick list, a choice of cards (a discard, a search, a sacrifice) is one `PICK` per card, and a scry or surveil
 is an `ARRANGE`, triggers' order is one `ORDER` per trigger and a "you may" is `YES` / `NO`; `canon-random` randomises those, priority, payment steps, attackers and targets.

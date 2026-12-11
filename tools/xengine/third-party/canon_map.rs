@@ -795,6 +795,37 @@ pub fn flex_split_ways(base: &Owed, pips: &[Flex], sources: &[PaySource], have: 
     Some((owed, life, ways))
 }
 
+/// Whether `base` and `flex` have a payable plan from `sources`, up to three `filters` (each adding `{1}` to what
+/// is owed, CR 605.1a) and `have` life (for Phyrexian symbols, CR 107.4f).
+pub fn has_payable_plan(base: &Owed, flex: &[Flex], sources: &[PaySource], filters: &[PaySource], have: i64) -> bool {
+    for k in 0..=filters.len().min(3) {
+        let mut with = sources.to_vec();
+        with.extend_from_slice(&filters[..k]);
+        let owed = Owed { generic: base.generic + k as u32, ..*base };
+        let ok = if flex.is_empty() {
+            plan_payment(&owed, &with).is_some()
+        } else {
+            flex_split(&owed, flex, &with, have).is_some()
+        };
+        if ok {
+            return true;
+        }
+    }
+    false
+}
+
+/// Poses a madness may-cast (`YES` / `NO`, CR 702.35a-b, 601.2f-h) only when `payable` is true: when the madness
+/// cost has no payable plan, returns `false` without posing a decision or incrementing `elided`, matching
+/// gaussian's `check_may` gate (CR 608.2g).
+pub fn decide_madness_may(sess: &mut Session, seat: u8, purpose: u64, payable: bool, at: &At) -> bool {
+    if !payable {
+        return false;
+    }
+    let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
+    let i = sess.decide(seat, kind::CHOOSE, purpose, &recs, at).unwrap_or(0);
+    recs[i].kind == act::YES
+}
+
 /// The contract's creature-type list (`tools/xengine/parity/golden/creature_types.tsv`, `|`-separated here; the
 /// engine-neutral test checks the two agree): a chosen creature type's `MODE` is its place in it.
 pub const CREATURE_TYPES: &str = "Advisor|Aenar|Aetherborn|Alien|Ally|Andorian|Android|Angel|Antelope|Ape|Archer|Archon|Armadillo|Army|\

@@ -777,12 +777,11 @@ impl Canon {
         out
     }
 
-    /// Whether the canonical rule pays the option's cost from the pool and the mana abilities on offer. A spell
-    /// with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f), or, where its text ties `X` to
-    /// a target's mana value, with the `X` of some candidate target (CR 601.2b, 601.2c). Up to three filters are
-    /// used, each adding the one mana it spends to what is owed.
-    fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
-        let Some(cost) = cost_of(game, o).map(|c| changed_cost(game, me, o, c)) else { return false };
+    /// Whether `cost` of option `o` has a payable plan from `options` and the seat's pool (`canon_map::has_payable_plan`).
+    /// A spell with `{X}` is checked at `X = 0` (CR 107.3, 601.2f), or at candidate target mana values when its text
+    /// ties `X` to a target's mana value (CR 601.2b-c). When `report` is true, a cost outside the payment rule records
+    /// an `Unencodable` exception.
+    fn plan_payable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption, cost: ManaCost, report: bool) -> bool {
         let srcs = self.pay_sources(game, me, options, o);
         let filters = self.filter_sources(game, me, options, o);
         let xs = match (cost.x > 0, o.source) {
@@ -793,23 +792,66 @@ impl Canon {
             }
             _ => vec![0],
         };
+        let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
         for x in xs {
-            for k in 0..=filters.len().min(3) {
-                let mut with = srcs.clone();
-                with.extend_from_slice(&filters[..k]);
-                let mut c = cost;
-                c.generic += k as u32;
-                match split(game, me, &c, Some(x), &with) {
-                    None => {
-                        self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
-                        return false;
-                    }
-                    Some(Some(_)) => return true,
-                    Some(None) => {}
+            let Some((base, flex)) = owed(&cost, Some(x)) else {
+                if report {
+                    self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
                 }
+                return false;
+            };
+            if has_payable_plan(&base, &flex, &srcs, &filters, have) {
+                return true;
             }
         }
         false
+    }
+
+    /// Whether the canonical rule pays the option's cost from the pool and the mana abilities on offer.
+    fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
+        let Some(cost) = cost_of(game, o).map(|c| changed_cost(game, me, o, c)) else { return false };
+        self.plan_payable(game, me, options, o, cost, true)
+    }
+
+    /// Mana abilities `me` can activate during a payment (CR 601.2g, 605.3a), with net-positive mana abilities
+    /// whose own mana cost cannot actually be paid from the real pool and payable sources filtered out (since
+    /// `payment_mana_options_with_mana_to_spare` evaluates them with an inflated pool).
+    fn payable_mana_options(&mut self, game: &Game, me: PlayerId) -> Vec<ActionOption> {
+        let raw = payment_mana_options_with_mana_to_spare(game, me);
+        let (mut kept, mut paid): (Vec<ActionOption>, Vec<ActionOption>) = raw
+            .into_iter()
+            .partition(|o| mana_ability(game, o).is_none_or(|a| mana_spent(a) == 0 || !adds_more_than_it_costs(a)));
+        loop {
+            let before = kept.len();
+            let mut rest = Vec::new();
+            for o in paid {
+                let ok = mana_ability(game, &o).is_some_and(|a| {
+                    let cost = changed_cost(game, me, &o, a.cost.mana);
+                    self.plan_payable(game, me, &kept, &o, cost, false)
+                });
+                if ok {
+                    kept.push(o);
+                } else {
+                    rest.push(o);
+                }
+            }
+            paid = rest;
+            if kept.len() == before {
+                break;
+            }
+        }
+        kept
+    }
+
+    /// Whether `source`'s madness cost has a payable plan now (CR 702.35a-b, 601.2f-h): its madness cost with
+    /// cost changes applied, checked against `me`'s real pool and currently payable mana abilities.
+    fn madness_affordable(&mut self, game: &Game, me: PlayerId, source: ObjectId) -> bool {
+        let Some(raw) = game.cards.get(game.state.obj(source).card).madness else { return false };
+        self.follow(game);
+        let cast_opt = ActionOption::on(ActionKind::CastSpell, source, 0);
+        let cost = changed_cost(game, me, &cast_opt, raw);
+        let opts = self.payable_mana_options(game, me);
+        self.plan_payable(game, me, &opts, &cast_opt, cost, true)
     }
 
     /// The Phyrexian symbols of the chosen option's cost that gaussian pays with life, in the order partner B
@@ -1624,6 +1666,18 @@ impl Canon {
                 let a = self.two_modes(game, me);
                 self.revealing = matches!(a, Answer::Yes).then_some(*source);
                 a
+            }
+            // Madness (CR 702.35a-b, 601.2f-h, 608.2g): gaussian poses YES / NO only when the madness cost
+            // has a payable plan; partner B asks unconditionally, so an unpayable madness cost is declined
+            // inside the glue without surfacing a decision.
+            RequestKind::May { purpose: Purpose::CastForMadness, source, .. } => {
+                let payable = self.madness_affordable(game, me, *source);
+                let purpose = self.asked_purpose(game, p, *source);
+                if decide_madness_may(&mut self.sess, me.0, purpose, payable, &at(game)) {
+                    Answer::Yes
+                } else {
+                    Answer::No
+                }
             }
             RequestKind::May { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
