@@ -188,13 +188,13 @@ fn two_different_counts_refuse_as_an_amount() {
 }
 
 #[test]
-fn a_count_times_two_refuses_as_an_amount() {
-    // CR 613.4c: the part carries no multiplier past the count itself.
+fn an_out_of_range_multiplier_refuses_as_an_amount() {
+    // CR 613.4c: signed 4-bit multipliers (-8..=7) pack into `ext`; larger ones refuse.
     let set = Value::Count(Box::new(battlefield(Filter::Type(CardType::Creature))));
-    let twice = Value::Expr(Box::new(Expr::Mul(Value::Fixed(2), set)));
+    let huge = Value::Expr(Box::new(Expr::Mul(Value::Fixed(10), set)));
     let c = Change::PumpExpr {
-        power: twice.clone(),
-        toughness: twice,
+        power: huge.clone(),
+        toughness: huge,
     };
     assert_eq!(
         part(IrScope::This, c),
@@ -423,4 +423,45 @@ fn a_count_of_two_subtypes_still_refuses_as_an_amount() {
         part(IrScope::This, counted_pump(set)),
         Err("engine:static amount".to_owned())
     );
+}
+
+#[test]
+fn scaled_counted_pump_packs_multipliers_and_host_yard_uses_rel_host() {
+    use gx_ir::arith::Expr;
+    use gx_ir::value::Value as Num;
+    use gx_prog::count::{REL_HOST, pack_scale, unpack_scale};
+    let set = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::ControllerOf(
+            ObjRef::AttachedToSource,
+        ))),
+        filter: Filter::AllOf(vec![Filter::Card, Filter::Type(CardType::Creature)]),
+    };
+    let mul = |k: i32| {
+        Num::Expr(Box::new(Expr::Mul(
+            Num::Fixed(k),
+            Num::Count(Box::new(set.clone())),
+        )))
+    };
+    let p = part(
+        IrScope::Attached,
+        Change::PumpExpr {
+            power: mul(-1),
+            toughness: mul(-1),
+        },
+    )
+    .expect("scaled host-yard pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(u64::from(CREATURE) | REL_HOST | COUNT_YARD));
+    assert_eq!(p.ext, pack_scale(-1, -1));
+    assert_eq!(unpack_scale(p.ext, 1, 1), (-1, -1));
+
+    let p2 = part(
+        IrScope::This,
+        Change::PumpExpr {
+            power: mul(2),
+            toughness: Num::Fixed(0),
+        },
+    )
+    .expect("asymmetric scaled pump compiles");
+    assert_eq!(unpack_scale(p2.ext, 1, 1), (2, 0));
 }

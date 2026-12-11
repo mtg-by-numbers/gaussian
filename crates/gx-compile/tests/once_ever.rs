@@ -64,3 +64,47 @@ fn an_ability_without_once_has_no_leg() {
     let row = compile(&card(Limits::default()), &Subtypes::default()).expect("compiles");
     assert!(row.abilities[0].legs.is_empty());
 }
+
+/// CR 602.5b, 605.1a, 702.178a: a split mana choice with `once: true` assigns
+/// the same shared `ONCE_EVER` key (> 1) to every split colour row so using
+/// one colour exhausts the whole ability.
+#[test]
+fn split_mana_once_ever_shares_one_key_across_rows() {
+    use gx_ir::effect::Mana;
+    let c = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::Tap],
+            },
+            limits: Limits {
+                once: true,
+                ..Limits::default()
+            },
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::AddManaChoice {
+                    colours: vec![Mana::W, Mana::U],
+                    amount: 1,
+                    identity: false,
+                }],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    };
+    let row = compile(&c, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.abilities.len(), 2);
+    let keys: Vec<u16> = row
+        .abilities
+        .iter()
+        .map(|a| {
+            a.legs
+                .iter()
+                .find(|l| l.kind == ONCE_EVER)
+                .expect("ONCE_EVER leg")
+                .n
+        })
+        .collect();
+    assert!(keys[0] > 1 && keys[0] == keys[1], "keys={keys:?}");
+}

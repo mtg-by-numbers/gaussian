@@ -45,6 +45,11 @@ const S_LAND_LORD: [Static; 1] = [Static {
     parts: 1,
     zones: 0,
 }];
+const S_HOST_YARD_SCALED: [Static; 1] = [Static {
+    routine: 5,
+    parts: 1,
+    zones: 0,
+}];
 
 fn simple(layer: u8, op: Op, arg: u64, cda: bool) -> Part {
     Part {
@@ -116,6 +121,10 @@ impl Program for Prog {
                 types: LAND,
                 ..Face::default()
             },
+            8 => Face {
+                types: ENCHANTMENT,
+                ..Face::default()
+            },
             _ => Face {
                 types: ARTIFACT,
                 ..Face::default()
@@ -129,6 +138,7 @@ impl Program for Prog {
             2 => &S_COUNT_BOTH,
             4 => &S_COUNT_ANY_OF,
             6 => &S_LAND_LORD,
+            8 => &S_HOST_YARD_SCALED,
             _ => &[],
         }
     }
@@ -166,6 +176,16 @@ impl Program for Prog {
                     layer::L7C,
                     Op::ModPtCount,
                     u64::from(LAND) | (1 << 16),
+                    false,
+                )
+            },
+            5 => Part {
+                ext: gx_prog::count::pack_scale(-2, -1),
+                filter: Filter::ATTACHED,
+                ..simple(
+                    layer::L7C,
+                    Op::ModPtCount,
+                    u64::from(CREATURE) | gx_prog::count::REL_HOST | COUNT_YARD,
                     false,
                 )
             },
@@ -512,4 +532,28 @@ fn a_graveyard_count_reads_an_untouched_graveyard_card() {
         "the untouched graveyard card still counts"
     );
     assert_oracle(&g, &mut d, &mut x, "a batch that does not touch the yard");
+}
+
+/// CR 303.4m, 613.4c: an Aura with `REL_HOST` and signed multipliers in `ext`
+/// scales its host's P/T by the host controller's graveyard count, not the
+/// Aura controller's.
+#[test]
+fn scaled_host_yard_aura_counts_hosts_controller_graveyard() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 3, 1); // host: 2/2 creature controlled by seat 1
+    create(&mut g, &mut d, 1, 8, 0); // Aura controlled by seat 0 (-2/-1 per host's yard creature)
+    let ev = Event::new(EventKind::Attach, 0)
+        .with_a(obj(&g, 1))
+        .with_b(obj(&g, 0));
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).expect("attach");
+    create_in(&mut g, &mut d, 2, 3, 1, zone::graveyard(1));
+    create_in(&mut g, &mut d, 3, 3, 1, zone::graveyard(1));
+    create_in(&mut g, &mut d, 4, 3, 0, zone::graveyard(0)); // Aura controller's yard: ignored
+
+    let _arm = gx_alloc::check::arm();
+    pull_chars(&g, &mut d, &mut x);
+    let v = d.view();
+    assert_eq!(chars::power(&v, 0), Some(-2), "2 + (-2 * 2)");
+    assert_eq!(chars::toughness(&v, 0), Some(0), "2 + (-1 * 2)");
+    assert_oracle(&g, &mut d, &mut x, "scaled host yard aura");
 }

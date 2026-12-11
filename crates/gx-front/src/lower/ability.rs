@@ -499,7 +499,11 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     }
     let any_player = super::activators::any_player(l)?;
     let once = super::activators::once(l)?;
-    if !(null(l.get("condition")) && null(l.get("keyword")) && empty(l.get("modifiers"))) {
+    let exhaust = l.get("keyword").and_then(Value::str) == Some("Exhaust") && once;
+    if !(null(l.get("condition"))
+        && (null(l.get("keyword")) || exhaust)
+        && empty(l.get("modifiers")))
+    {
         return Err(shape("activation limits"));
     }
     Ok(Limits {

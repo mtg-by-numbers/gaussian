@@ -39,6 +39,9 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
         other => (other, None, false),
     };
+    if nth.is_some() && !once && matches!(ev, T::Cast { spells, .. } if *spells != Filter::Any) {
+        return Err("engine:nth each turn".into());
+    }
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;

@@ -458,6 +458,7 @@ fn life<G: EmitStore + ?Sized>(
 /// amount.
 fn tally_nth<G: EmitStore + ?Sized>(
     g: &mut G,
+    v: &gx_view::derive::View<'_>,
     ctl: u8,
     c: &Cond,
     seen: Option<(&Event, &[Event])>,
@@ -476,15 +477,23 @@ fn tally_nth<G: EmitStore + ?Sized>(
         return false;
     }
     let id = usize::from(raw & !tally::YOUR_TURN);
+    let seat = if id as u16 == tally::CASTS {
+        let Some(s) = event_seat(g, v, ev) else {
+            return false;
+        };
+        s
+    } else {
+        ctl
+    };
     let counted = g
         .regions()
         .history
-        .get(usize::from(ctl))
+        .get(usize::from(seat))
         .and_then(|row| row.get(id))
         .copied();
     let Some(counted) = counted else { return false };
     match id as u16 {
-        tally::DRAWS => i32::from(counted) == i32::from(c.value),
+        tally::DRAWS | tally::CASTS => i32::from(counted) == i32::from(c.value),
         tally::LIFE_GAINED => ev.is_some_and(|e| {
             // CR 119.9: a gain of 0 is no gain event, so it is never "the
             // first time" either. CR 603.2, 120.3f: gains of one batch (two
@@ -658,7 +667,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // gained is the event's points (119.9), so a first gain (n = 1) holds
         // when nothing was gained before it, i.e. when the tally is this
         // gain's own amount.
-        cond::TALLY_NTH => tally_nth(g, ctl, c, seen),
+        cond::TALLY_NTH => tally_nth(g, &v, ctl, c, seen),
         // CR 603.2: per-object this-turn count under the link id in the filter slot.
         cond::OBJ_TURN_NTH => turn_count::obj_turn_nth(g, c, seen),
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which

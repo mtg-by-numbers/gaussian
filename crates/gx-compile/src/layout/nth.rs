@@ -31,6 +31,7 @@ fn tally(on: On, n: u8, body: &Body, st: &Subtypes) -> Result<spell::Cond, Refus
     }
     let id = match on {
         On::Draw => spell::tally::DRAWS,
+        On::Cast => spell::tally::CASTS,
         On::GainLife if n == 1 => spell::tally::LIFE_GAINED,
         // No M1 card gains life a second or later time in a turn: the tally
         // counts points, so "the second time" is not the tally's `2`.
@@ -67,7 +68,7 @@ pub(super) fn cond(
             routine::trigger_cond_on(body, on, st)?,
             this::ONCE_EACH_TURN,
         ),
-        Some(n) if matches!(on, On::Draw | On::GainLife) => (tally(on, n, body, st)?, 0),
+        Some(n) if matches!(on, On::Draw | On::GainLife | On::Cast) => (tally(on, n, body, st)?, 0),
         // CR 603.2h, 603.4: once each turn, and any intervening "if" too.
         Some(1) => (
             routine::trigger_cond_on(body, on, st)?,

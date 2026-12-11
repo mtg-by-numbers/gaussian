@@ -42,8 +42,9 @@ use gx_ir::value::Value;
 pub use gx_prog::count::{
     COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED,
     COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD,
-    REL_OPPONENT, REL_YOU,
+    REL_HOST, REL_OPPONENT, REL_YOU,
 };
+use gx_prog::count::{SCALE_MAX, SCALE_MIN, pack_scale};
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
 /// attached to, in [`ZoneCount::other`].
@@ -145,16 +146,44 @@ fn reads(f: &Filter, is: &dyn Fn(&Filter) -> bool) -> bool {
     }
 }
 
-/// The `arg` of a static pump whose two sides are the one count `power`
-/// (CR 613.4c): the part adds `n` to power and to toughness. The greatest
-/// mana value among the controller's commanders is the other amount this
-/// reads (CR 202.3, 903.3). `None` for unequal sides, or an amount that is
-/// neither a count nor that maximum.
-pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16)> {
-    if power != toughness {
-        return None;
+/// Extracts `(scale, Some(inner))` from a counted pump side (or `(0, None)`
+/// for `0` / `0 * inner`), accepting signed integer multipliers in `-8..=7`.
+fn scaled_part(v: &Value) -> Option<(i8, Option<&Value>)> {
+    match v {
+        Value::Fixed(0) => Some((0, None)),
+        Value::Expr(e) => match &**e {
+            Expr::Mul(Value::Fixed(k), inner) | Expr::Mul(inner, Value::Fixed(k))
+                if (SCALE_MIN..=SCALE_MAX).contains(k) =>
+            {
+                if *k == 0 {
+                    Some((0, None))
+                } else {
+                    Some((*k as i8, Some(inner)))
+                }
+            }
+            _ => Some((1, Some(v))),
+        },
+        _ => Some((1, Some(v))),
     }
-    packed(power, st).or_else(|| commander_mv(power).map(|a| (a, 0)))
+}
+
+/// The `(arg, ext)` of a static pump whose sides read one count with signed
+/// multipliers in `-8..=7` (CR 613.4c), or `+1/+1` times the greatest mana
+/// value among the controller's commanders (CR 202.3, 903.3).
+pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<(u64, u16)> {
+    let (sp, pv) = scaled_part(power)?;
+    let (sm, tv) = scaled_part(toughness)?;
+    let base = match (pv, tv) {
+        (Some(a), Some(b)) if a == b => a,
+        (Some(a), None) | (None, Some(a)) => a,
+        _ => return None,
+    };
+    let (arg, ext) = packed(base, st).or_else(|| {
+        (sp == 1 && sm == 1)
+            .then(|| commander_mv(base).map(|a| (a, 0)))
+            .flatten()
+    })?;
+    Some((arg, ext | pack_scale(sp, sm)))
 }
 
 /// The layer-7c part of a static pump `power`/`toughness` over one count
@@ -334,6 +363,7 @@ fn owner_rel(players: &Option<PlayerSet>) -> Option<u64> {
         None | Some(PlayerSet::All) => Some(0),
         Some(PlayerSet::One(PlayerRef::You)) => Some(REL_YOU),
         Some(PlayerSet::Opponents(PlayerRef::You)) => Some(REL_OPPONENT),
+        Some(PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource))) => Some(REL_HOST),
         _ => None,
     }
 }
