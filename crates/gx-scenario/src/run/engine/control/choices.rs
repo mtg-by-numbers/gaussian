@@ -190,7 +190,10 @@ impl<G: Layout> Game<G> {
     }
 
     /// All legal action codes of the pending decision `dec`, in canonical order.
-    fn legal_codes(&mut self, dec: &ctl::Decision) -> Result<Vec<u32>, Refusal> {
+    pub(in crate::run::engine) fn legal_codes(
+        &mut self,
+        dec: &ctl::Decision,
+    ) -> Result<Vec<u32>, Refusal> {
         if let Some(codes) = self.posed(dec) {
             return Ok(codes.to_vec());
         }

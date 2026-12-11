@@ -66,6 +66,11 @@ pub enum Payment {
     Cancel,
     Commit,
     Spend(String),
+    SpendFrom(String, String),
+    Activate {
+        source: String,
+        sacrifice: Option<String>,
+    },
 }
 
 /// One `choice N = ...` inside a cast's `choosing { ... }` block (CR 601.2b).
@@ -166,6 +171,9 @@ pub enum Act {
         by: usize,
         kind: Payment,
     },
+    /// `P cancel decision`: declines or ends an optional pending decision
+    /// (CR 608.2d, 700.2).
+    Cancel(usize),
     Concede(usize),
     /// `checkpoint`: the state saved and restored before the next action.
     Checkpoint,
@@ -247,6 +255,7 @@ pub fn read(src: &str) -> Result<Case, Refusal> {
                 ),
                 None,
             ) => {}
+            (Some("definitions"), Some(b)) if b.is_empty() => {}
             (Some("definitions"), Some(_)) => return Err(uns("lang:definitions", s)),
             (Some("template"), Some(_)) => return Err(uns("lang:template", s)),
             (Some("state"), Some(b)) => state = Some(statements(b)?),

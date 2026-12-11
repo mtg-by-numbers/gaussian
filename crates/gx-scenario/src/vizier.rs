@@ -239,6 +239,8 @@ struct Driver<'a> {
     auto_declined: bool,
     /// Aliases declared as blockers in the current combat.
     blockers: Vec<String>,
+    /// Unspent initial-state `mana` per seat (non-expiring across step ends).
+    sticky_mana: Vec<[u32; 6]>,
 }
 
 impl<'a> Driver<'a> {
@@ -266,12 +268,28 @@ impl<'a> Driver<'a> {
             RunRefusal::Refused(m) => Refusal::unsupported(setup_refusal_kind(&m), m),
         })?;
         eng.enable_autopay();
+        if let Some(Err(e)) = eng.mark_battlefield_echo() {
+            return Err(match e {
+                RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
+                RunRefusal::Refused(m) => Refusal::fault(m),
+            });
+        }
         let primary = handles
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
             .collect::<BTreeMap<_, _>>();
         let next_handle = case.cards.len();
         let n = case.labels.len();
+        let mut sticky_mana = vec![[0u32; 6]; n];
+        for (p, units) in &case.mana {
+            if let Some(row) = sticky_mana.get_mut(*p) {
+                for (c, amt) in units {
+                    if let Some(i) = case::COLOURS.iter().position(|k| k == c) {
+                        row[i] += *amt;
+                    }
+                }
+            }
+        }
         Ok(Self {
             case,
             eng,
@@ -286,6 +304,7 @@ impl<'a> Driver<'a> {
             pay: None,
             auto_declined: false,
             blockers: Vec::new(),
+            sticky_mana,
         })
     }
 
@@ -389,6 +408,7 @@ impl<'a> Driver<'a> {
     /// Answers one decision with a scenario action.
     fn apply(&mut self, by: usize, verb: Verb, args: Vec<Arg>) -> Result<(), Refusal> {
         self.eng.rebind_handles();
+        let before_step = self.eng.turn_step();
         let a = Action {
             seat: seat(by),
             verb,
@@ -397,7 +417,8 @@ impl<'a> Driver<'a> {
         self.eng.apply(&a).map(|_| ()).map_err(|e| match e {
             RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
             RunRefusal::Refused(m) => Refusal::illegal(m),
-        })
+        })?;
+        self.sync_sticky_mana(before_step)
     }
 }
 

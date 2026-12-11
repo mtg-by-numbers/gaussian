@@ -372,7 +372,13 @@ impl<G: Layout> Game<G> {
     fn finish_cast_window(&mut self, a: &Action, cast_costs: bool) -> Result<u32, Refusal> {
         if cast_costs {
             self.cast_with_costs(a)
-        } else if matches!(a.verb, Verb::Cast | Verb::Play) && self.window_open()? {
+        } else if matches!(a.verb, Verb::Cast | Verb::Play)
+            && !a
+                .args
+                .iter()
+                .any(|x| matches!(x, Arg::Word(w) if w == "hold-mana"))
+            && self.window_open()?
+        {
             self.answer(a, Answer::done())
         } else {
             Ok(0)

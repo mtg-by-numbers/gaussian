@@ -97,3 +97,56 @@ fn payment_auto_cancel_spend_and_commit() {
         assert_eq!(run_once(&tap, act).0, Code::Illegal, "{act}");
     }
 }
+
+#[test]
+fn defs_spend_from_activate_cancel_and_sticky_mana() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let src = format!(
+        "compliance = 5;\nid = \"gx.defs\";\ncase = \"d\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\ndefinitions {{}}\nstate {{\n\
+         card oracle \"{JAB}\" as $j {{ owner = A; zone = A.hand; }}\n}}\n\
+         actions {{\nA cast $j targeting B;\n}}\n"
+    );
+    assert_eq!(answer(src.as_bytes()).0, Code::Legal);
+
+    let land = format!(
+        "mana A = {{}};\ncard oracle \"{RED_LAND}\" as $m {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{JAB}\" as $j {{ owner = A; zone = A.hand; }}"
+    );
+    check(
+        &land,
+        "A activate $m ability printed 1;\nA cast $j targeting B;\nA payment spend red from $m;\nA payment commit;",
+        &["$m.tapped = true", "B.life = 18"],
+    );
+    check(
+        &land,
+        "A cast $j targeting B;\nA payment activate $m;\nA payment commit;",
+        &["$m.tapped = true", "B.life = 18"],
+    );
+    assert_eq!(
+        run_once(&land, "A cast $j targeting B;\nA payment activate $m;\nA payment activate $m;\nA payment commit;").0,
+        Code::Illegal
+    );
+
+    let bc = format!(
+        "mana A = {{ red: 1 }};\ncard oracle \"{JAB}\" as $j {{ owner = A; zone = A.hand; }}"
+    );
+    check(
+        &bc,
+        "A pass priority;\nB pass priority;\nA cast $j targeting B;",
+        &["B.life = 18"],
+    );
+    assert_eq!(run_once(&bc, "A cancel decision;").0, Code::Illegal);
+
+    let opt = format!(
+        "mana A = {{ black: 3 }};\ncard oracle \"{MAY_PAY_ETB}\" as $c {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BEAR}\" as $b {{ owner = B; controller = B; zone = battlefield; controlled_since = before_current_turn; }}"
+    );
+    check(
+        &opt,
+        "A cast $c;\nA cancel decision;",
+        &["A.life = 20", "$b.power = 2"],
+    );
+}

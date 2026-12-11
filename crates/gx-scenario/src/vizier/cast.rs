@@ -94,6 +94,10 @@ impl Driver<'_> {
                 args.extend([Arg::Word(k.into()), Arg::Int(i64::from(v))]);
             }
         }
+        let hm = prep.is_some();
+        if hm {
+            args.push(Arg::Word("hold-mana".into()));
+        }
         if choices.is_empty() && alt.is_none() && costs.iter().any(|(k, _)| *k == "exile") {
             for m in sp {
                 args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
@@ -108,7 +112,7 @@ impl Driver<'_> {
             self.apply(*by, Verb::Cast, args)?;
         } else {
             self.apply(*by, Verb::Cast, args)?;
-            self.step_cast((*by, *x, &h, info.2, alt), sp, targets, choices, costs)?;
+            self.step_cast((*by, *x, &h, info.2, alt, hm), sp, targets, choices, costs)?;
         }
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
@@ -121,7 +125,7 @@ impl Driver<'_> {
 
     fn step_cast(
         &mut self,
-        (by, mut xl, h, ks, alt): (usize, Option<u32>, &str, u8, Option<bool>),
+        (by, mut xl, h, ks, alt, hold_mana): (usize, Option<u32>, &str, u8, Option<bool>, bool),
         sp: &[u32],
         targets: &[Target],
         choices: &[(u32, CC)],
@@ -167,7 +171,7 @@ impl Driver<'_> {
                     let ch = self.handle(&costs[ci - 1].1)?;
                     self.pick(by, ch)?;
                 }
-                CP::Mana if win => self.pay_done(by, false)?,
+                CP::Mana if win && !hold_mana => self.pay_done(by, false)?,
                 _ => break,
             }
         }

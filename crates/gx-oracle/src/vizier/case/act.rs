@@ -98,7 +98,11 @@ impl Reader<'_> {
             Some("choose") => self.choose(by, rest, s)?,
             Some("payment") => self.payment(by, rest, s)?,
             Some("assign") => self.assign(by, rest, s)?,
-            Some(v @ ("begin_cast" | "take" | "cancel" | "variables" | "keep" | "mulligan")) => {
+            Some("cancel") => match rest {
+                [Tok::Word(w)] if w == "decision" => Act::Cancel(by),
+                _ => return Err(Refusal::unsupported("action:cancel", "cancel")),
+            },
+            Some(v @ ("begin_cast" | "take" | "variables" | "keep" | "mulligan")) => {
                 return Err(Refusal::unsupported(verb_kind(v), v.to_string()));
             }
             _ => return Err(uns("action:verb", s)),
@@ -114,16 +118,29 @@ impl Reader<'_> {
             [Tok::Word(w)] if w == "cancel" => Payment::Cancel,
             [Tok::Word(w)] if w == "commit" => Payment::Commit,
             [Tok::Word(w), Tok::Word(c)] if w == "spend" && col(c) => Payment::Spend(c.clone()),
-            [Tok::Word(w), Tok::Word(c), Tok::Word(f), Tok::Alias(_)]
+            [Tok::Word(w), Tok::Word(c), Tok::Word(f), Tok::Alias(src)]
                 if w == "spend" && col(c) && f == "from" =>
             {
-                return Err(Refusal::unsupported("action:payment-spend-from", "from"));
+                Payment::SpendFrom(c.clone(), src.clone())
             }
             [Tok::Word(w), Tok::Word(c), Tok::Word(f), Tok::Int(_)]
                 if w == "spend" && col(c) && f == "for" =>
             {
                 return Err(Refusal::unsupported("action:payment-spend-for", "for"));
             }
+            [Tok::Word(w), Tok::Alias(src)] if w == "activate" => Payment::Activate {
+                source: src.clone(),
+                sacrifice: None,
+            },
+            [
+                Tok::Word(w),
+                Tok::Alias(src),
+                Tok::Word(sac),
+                Tok::Alias(vic),
+            ] if w == "activate" && sac == "sacrificing" => Payment::Activate {
+                source: src.clone(),
+                sacrifice: Some(vic.clone()),
+            },
             [Tok::Word(w), ..] if w == "activate" => {
                 return Err(Refusal::unsupported("action:payment-activate", w.clone()));
             }
@@ -497,7 +514,6 @@ fn verb_kind(v: &str) -> &'static str {
     match v {
         "begin_cast" => "action:begin_cast",
         "take" => "action:take",
-        "cancel" => "action:cancel",
         "variables" => "action:variables",
         "keep" => "action:keep",
         _ => "action:mulligan",
