@@ -444,10 +444,11 @@ fn buyback(rows: &mut Rows) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The record of a required additional cost with one discard or sacrifice (CR
-/// 601.2b, 601.2h, 118.8): its one mana part becomes `pips` (added to the
-/// total like [`Casting::AdditionalMana`]), its other part the `alt` leg stage
-/// `COSTS` pays. One leg a face (the stage pays one), never beside an
+/// The record of a required additional cost with one non-mana part — discard,
+/// sacrifice, life payment, tap of untapped permanents, or zone move (CR
+/// 601.2b, 601.2h, 118.3, 118.8): its one mana part becomes `pips` (added to
+/// the total like [`Casting::AdditionalMana`]), its other part the `alt` leg
+/// stage `COSTS` pays. One leg a face (the stage pays one), never beside an
 /// alternative cost or a kicker's own leg; any other part refuses the face.
 fn additional_cost(
     c: &gx_ir::cost::Cost,
@@ -477,10 +478,31 @@ fn additional_cost(
             | CostPart::Sacrifice {
                 set: ObjSet::Zone { .. },
                 ..
+            }
+            | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
+            | CostPart::TapUntapped {
+                set: ObjSet::Zone { .. },
+                ..
+            }
+            | CostPart::Move {
+                set: ObjSet::Zone { .. },
+                ..
             } if alt.is_none() => {
                 let l = crate::layout::parts::leg(part, st)?;
                 // "Another" would leave the source out; a spell has none.
-                if !matches!(l.kind, leg::DISCARD | leg::SACRIFICE) || l.n == 0 {
+                if !matches!(
+                    l.kind,
+                    leg::DISCARD
+                        | leg::SACRIFICE
+                        | leg::LIFE
+                        | leg::TAP_UNTAPPED
+                        | leg::MOVE
+                        | leg::MOVE_EXILE
+                        | gx_prog::spell_legs::EXILE_FROM_HAND
+                        | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+                        | gx_prog::spell_legs::RETURN_FROM_GRAVEYARD
+                ) || l.n == 0
+                {
                     return Err(bad());
                 }
                 alt = Some(l);

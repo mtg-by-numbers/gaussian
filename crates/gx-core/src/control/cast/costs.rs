@@ -127,6 +127,9 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     si: usize,
     check_tap: bool,
 ) -> Option<ObjRef> {
+    if l.kind == leg::LIFE {
+        return None;
+    }
     let (z, st, inc, n) = {
         let r = cx.g.regions();
         let s = r.slots.get(si)?;
@@ -198,6 +201,9 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     l: &Leg,
     mut f: impl FnMut(ObjRef) -> bool,
 ) -> Result<(), StepError> {
+    if l.kind == leg::LIFE {
+        return Ok(());
+    }
     cx.pull(ViewId::Chars)?;
     let check_tap = l.kind == leg::TAP_UNTAPPED && super::convoke::pull_tap_repl(cx)?;
     let mut walk = if matches!(l.kind, leg::DISCARD | spell_legs::EXILE_FROM_HAND) {
@@ -252,9 +258,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let next = if alt { stage::MANA } else { stage::COMMIT };
         return cx.set_pc(f.at, next).map(|()| Flow::Continue);
     };
-    // Only an alternative cost's tap leg runs before the mana window; every
-    // other leg (post-mana alt legs, kick sacrifices, required costs) commits.
-    let next = if alt && l.kind == leg::TAP_UNTAPPED {
+    // Tap legs (alternative or required additional) run before the mana window;
+    // every other leg (post-mana alt legs, kick sacrifices, required costs) commits.
+    let next = if l.kind == leg::TAP_UNTAPPED {
         stage::MANA
     } else {
         stage::COMMIT
@@ -278,7 +284,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(ask(seat))
 }
 
-/// Pays a [`leg::LIFE`] alternative-cost leg (CR 119.4, 119.8, 601.2h) with
+/// Pays a [`leg::LIFE`] cost leg (CR 119.4, 119.8, 601.2h) with
 /// no object choice: `CURSOR` 0 = unpaid, 1 = paid (after a resumed
 /// replacement), 2 = dropped by a replacement (unpayable, abandon).
 fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -409,7 +415,6 @@ fn guards_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     l: &Leg,
 ) -> bool {
     l.kind == leg::TAP_UNTAPPED
-        && cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0
         && super::convoke::tap_pay_face(cx, f).is_none()
         // The wrong engine (scoped point `AltTapIgnoresMana`) offers every
         // permanent, one that leaves the mana unpayable among them.
@@ -651,6 +656,20 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(have)
 }
 
+/// Whether the cast in frame `f` has a required additional [`leg::TAP_UNTAPPED`]
+/// leg to pay before the mana window (CR 601.2b, 601.2g, 601.2h): tapping
+/// before `MANA` keeps tapped permanents from also being tapped for mana.
+#[inline(never)]
+pub(super) fn pre_mana_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> bool {
+    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
+    super::required_cost::of_slot(cx.g, cx.env.derive.prog, o.slot, addl)
+        .is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
+}
+
 /// After stage `PAY` (CR 601.2g, 601.2h): a cast with a kick's sacrifice or
 /// a required additional sacrifice or discard pays it now, at `COSTS`, its
 /// picks counted from zero; every other cast commits. Mana abilities are
@@ -672,7 +691,8 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     } else {
         (addl != 0 && super::kick_cost::leg(cx.g, prog, o.slot, addl).is_some())
             || (cx.env.has_casting
-                && (super::required_cost::of_slot(cx.g, prog, o.slot, addl).is_some()
+                && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
+                    .is_some_and(|l| l.kind != leg::TAP_UNTAPPED)
                     || super::origin::retrace::leg(cx.g, o.slot).is_some()))
     };
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits

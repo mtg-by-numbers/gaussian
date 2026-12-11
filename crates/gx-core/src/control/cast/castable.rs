@@ -172,26 +172,32 @@ fn printed<
         return Ok(false);
     }
     // CR 601.2b, 118.3, 118.8: a required cost nothing can pay is no cast.
-    let mut own = None;
-    if CASTING && !required_cost::listed(cx, (seat, slot, face), spell, &mut own)? {
+    let (mut own, mut tap) = (None, false);
+    if CASTING && !required_cost::listed(cx, (seat, slot, card, face), spell, (&mut own, &mut tap))?
+    {
         return Ok(false);
     }
     let spell = own.as_ref().unwrap_or(spell);
     // A program with hybrid or Phyrexian pips still pays first for a card
     // with none: its answer is the plain one (#3031).
+    let at = (slot, card, face);
     if !MODS
         && !command
         && (!FLEX || cx.env.derive.prog.flex_pips(card, face).is_empty())
         && list_help::cells_first(cx, memo, seat, spell.x != 0)
     {
-        let at = (slot, card, face);
-        return list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, at, spell);
+        return required_cost::pay_first_or_tap::<_, _, _, _, MODS, FLEX, CASTING>(
+            cx, memo, seat, at, spell, tap,
+        );
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
     let mut spell = *spell;
     let skip = origin::alt_skip::<CASTING>(prog, (card, face), &spell);
-    if !candidates::feasible_priced::<_, _, _, _, CASTING>(cx, &mut spell, slot, seat, skip)? {
+    let id = (seat, slot, card, face);
+    if !candidates::feasible_priced::<_, _, _, _, CASTING>(cx, &mut spell, slot, seat, skip)?
+        || !required_cost::check_tap(cx, memo, id, &spell, (command, true, CASTING && tap))?
+    {
         return Ok(false);
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.

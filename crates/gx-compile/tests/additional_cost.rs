@@ -14,10 +14,12 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::Body;
-use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
+use gx_ir::effect::{Body, Destination};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::value::Value;
 use gx_prog::casting::flag;
 use gx_prog::spell::leg;
+use gx_prog::spell_legs;
 
 fn discard(count: u8, random: bool) -> CostPart {
     CostPart::Discard {
@@ -84,12 +86,91 @@ fn the_mana_part_is_the_records_pips() {
     assert_eq!(rec.pips[gx_prog::spell::GENERIC], 2);
 }
 
+fn tap_untapped(count: u8) -> CostPart {
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    };
+    CostPart::TapUntapped { count, set }
+}
+
+fn move_zone(zone: Zone, you: bool, count: u8, to: Destination) -> CostPart {
+    let players = you.then_some(PlayerSet::One(PlayerRef::You));
+    let filter = if zone == Zone::Battlefield {
+        Filter::Type(CardType::Land)
+    } else {
+        Filter::Any
+    };
+    let set = ObjSet::Zone {
+        zone,
+        players,
+        filter,
+    };
+    CostPart::Move { count, set, to }
+}
+
+#[test]
+fn life_tap_and_move_compile_to_additional_records() {
+    use Destination::{Exile, Hand};
+    use Zone::{Battlefield as Bf, Graveyard as Gy, Hand as H};
+    let cases = [
+        (vec![CostPart::PayLife(Value::Fixed(3))], leg::LIFE, 3, 0),
+        (
+            vec![mana(1, 0), CostPart::PayLife(Value::Fixed(2))],
+            leg::LIFE,
+            2,
+            1,
+        ),
+        (vec![tap_untapped(2)], leg::TAP_UNTAPPED, 2, 0),
+        (vec![mana(2, 0), tap_untapped(1)], leg::TAP_UNTAPPED, 1, 2),
+        (vec![move_zone(Bf, false, 1, Hand)], leg::MOVE, 1, 0),
+        (vec![move_zone(Bf, false, 2, Exile)], leg::MOVE_EXILE, 2, 0),
+        (
+            vec![move_zone(H, true, 1, Exile)],
+            spell_legs::EXILE_FROM_HAND,
+            1,
+            0,
+        ),
+        (
+            vec![move_zone(Gy, true, 2, Exile)],
+            spell_legs::EXILE_FROM_GRAVEYARD,
+            2,
+            0,
+        ),
+        (
+            vec![move_zone(Gy, true, 1, Hand)],
+            spell_legs::RETURN_FROM_GRAVEYARD,
+            1,
+            0,
+        ),
+    ];
+    for (parts, want_kind, want_n, want_generic) in cases {
+        let row = compiled(parts).expect("compiles");
+        let [rec] = row.casting.records.as_slice() else {
+            panic!("one casting record, got {}", row.casting.records.len());
+        };
+        assert_eq!(rec.flags, flag::ADDITIONAL);
+        assert_eq!((rec.alt.kind, rec.alt.n), (want_kind, want_n));
+        assert_eq!(rec.pips[gx_prog::spell::GENERIC], want_generic);
+    }
+}
+
 #[test]
 fn other_shapes_are_refused_by_name() {
     for parts in [
         vec![discard(1, true)],
         vec![discard(1, false), sacrifice(1)],
         vec![CostPart::Tap],
+        vec![CostPart::PayLife(Value::Fixed(0))],
+        vec![CostPart::PayLife(Value::X)],
+        vec![tap_untapped(0)],
+        vec![CostPart::Move {
+            set: ObjSet::One(ObjRef::Source),
+            count: 1,
+            to: Destination::Exile,
+        }],
+        vec![CostPart::PayLife(Value::Fixed(2)), tap_untapped(1)],
     ] {
         assert_eq!(
             compiled(parts).err().as_deref(),

@@ -455,10 +455,10 @@ fn printed_testable_for<
     // CR 601.2b, 118.3, 118.8, 118.9d: a required additional cost nothing can
     // pay is no cast; a cost choice whose sacrifice cannot be paid prices its
     // mana surcharge into the total before target and mana pricing.
-    let mut own = None;
+    let (mut own, mut tap) = (None, false);
     if cx.env.has_casting
         && !gx_state::mutant::on("origin-additional-cost-unchecked")
-        && !super::required_cost::listed(cx, (seat, slot, face), spell, &mut own)?
+        && !super::required_cost::listed(cx, (seat, slot, card, face), spell, (&mut own, &mut tap))?
     {
         return Ok(false);
     }
@@ -469,7 +469,10 @@ fn printed_testable_for<
     } else {
         0
     };
-    if !super::candidates::feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)? {
+    let id = (seat, slot, card, face);
+    if !super::candidates::feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)?
+        || !super::required_cost::check_tap(cx, memo, id, spell, (false, printed_cost, tap))?
+    {
         return Ok(false);
     }
     if MODS {

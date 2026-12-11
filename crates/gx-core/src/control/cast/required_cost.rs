@@ -28,7 +28,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::casting::{Casting, flag};
-use gx_prog::spell::{Leg, Pips, Spell};
+use gx_prog::spell::{Leg, Pips, Spell, leg};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -101,7 +101,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spell: &Spell<'_>,
     c: &Casting,
 ) -> Result<(bool, bool), StepError> {
-    let sac = costs::count(cx, o, seat, &c.alt)? >= c.alt.n;
+    let sac = leg_payable(cx, o, seat, &c.alt)?;
     let mana = kick::Pay::build(cx, f, seat, spell, o)?.is_some_and(|p| p.pays_extra(c.pips));
     Ok((sac, mana))
 }
@@ -191,40 +191,55 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     Ok(true)
 }
 
-/// The listing's required additional cost for the card in `slot` cast as
-/// `face` (CR 601.2b, 118.3, 118.8): `false` when `seat` cannot pay it; for a
-/// cost choice whose sacrifice it cannot pay, `own` takes `spell` with the
-/// choice's mana added, the cast's only way.
+/// The listing's required additional cost for `(card, face)` in `slot`
+/// (CR 601.2b, 118.3, 118.8): `false` when `seat` cannot pay it; sets `*tap`
+/// when a required [`leg::TAP_UNTAPPED`] leg still needs [`tap_ok`]; for a
+/// cost choice whose leg cannot be paid, `own` takes `spell` with the choice's
+/// mana added, the cast's only way.
+#[inline]
 pub(super) fn listed<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot, face): (u8, u16, u8),
+    (seat, slot, card, face): (u8, u16, u16, u8),
     spell: &Spell<'p>,
-    own: &mut Option<Spell<'p>>,
+    (own, tap): (&mut Option<Spell<'p>>, &mut bool),
 ) -> Result<bool, StepError> {
-    let Some((card, _)) = card_of(cx.g, slot) else {
+    let recs = cx.env.derive.prog.casting(card, face);
+    if !recs
+        .iter()
+        .any(|c| (c.flags & flag::ADDITIONAL != 0 && c.alt.kind != 0) || c.choice())
+    {
         return Ok(true);
-    };
+    }
+    listed_slow(cx, (seat, slot, card, face), spell, (own, tap))
+}
+
+#[cold]
+#[inline(never)]
+fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    spell: &Spell<'p>,
+    (own, tap): (&mut Option<Spell<'p>>, &mut bool),
+) -> Result<bool, StepError> {
     if refuses(cx, seat, slot, (card, face))? {
         return Ok(false);
     }
-    let Some(c) = cx
-        .env
-        .derive
-        .prog
-        .casting(card, face)
+    let recs = cx.env.derive.prog.casting(card, face);
+    let choice = recs.iter().find(|c| c.choice()).copied();
+    *tap = recs
         .iter()
-        .find(|c| c.choice())
-        .copied()
-    else {
-        return Ok(true);
-    };
-    let o = slot_obj(cx, slot);
-    if costs::count(cx, o, seat, &c.alt)? < c.alt.n {
-        let mut s = *spell;
-        for (a, p) in s.additional.iter_mut().zip(c.pips) {
-            *a = a.saturating_add(p);
+        .find(|c| c.flags & flag::ADDITIONAL != 0 && c.alt.kind != 0)
+        .is_some_and(|c| c.alt.kind == leg::TAP_UNTAPPED)
+        && !recs.iter().any(Casting::tap_pay);
+    if let Some(c) = choice {
+        let o = slot_obj(cx, slot);
+        if !leg_payable(cx, o, seat, &c.alt)? {
+            let mut s = *spell;
+            for (a, p) in s.additional.iter_mut().zip(c.pips) {
+                *a = a.saturating_add(p);
+            }
+            *own = Some(s);
         }
-        *own = Some(s);
     }
     Ok(true)
 }
@@ -241,9 +256,24 @@ fn slot_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ObjRef { slot, incarnation }
 }
 
+/// Whether `seat` can pay required additional cost leg `l` for spell `o`
+/// (CR 601.2b, 118.3, 119.4): life total (and no life-loss prohibition) for
+/// [`leg::LIFE`], else at least `l.n` legal candidates.
+fn leg_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    seat: u8,
+    l: &Leg,
+) -> Result<bool, StepError> {
+    if l.kind == leg::LIFE {
+        return Ok(super::super::pay::can_pay_life(cx, seat, i32::from(l.n)));
+    }
+    Ok(costs::count(cx, o, seat, l)? >= l.n)
+}
+
 /// Whether the card in `slot`, listed for `seat`, has a required additional cost
-/// the seat cannot pay: fewer cards in its hand (the spell excepted) or
-/// permanents it controls than the leg asks (CR 601.2b, 118.3).
+/// the seat cannot pay: insufficient life or fewer legal candidates than the
+/// leg asks (CR 601.2b, 118.3, 119.4).
 fn refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -257,7 +287,196 @@ fn refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     let o = slot_obj(cx, slot);
-    Ok(costs::count(cx, o, seat, &l)? < l.n)
+    Ok(!leg_payable(cx, o, seat, &l)?)
+}
+
+/// `castable::printed`'s `pay_first` branch: tail-calls `list_help::pay_first`
+/// when no required tap check applies, or delegates to cold [`pay_first_tap`].
+#[inline(always)]
+pub(super) fn pay_first_or_tap<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut super::Listing<MODS, FLEX>,
+    seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+    tap: bool,
+) -> Result<bool, StepError> {
+    if CASTING && tap {
+        return pay_first_tap::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell);
+    }
+    super::list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell)
+}
+
+#[cold]
+#[inline(never)]
+fn pay_first_tap<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut super::Listing<MODS, FLEX>,
+    seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+) -> Result<bool, StepError> {
+    let ok =
+        super::list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell)?
+            && tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (false, true))?;
+    if !ok {
+        memo.paid = Some((id.1, id.2, false));
+    }
+    Ok(ok)
+}
+
+/// Inline fast-path gate over cold [`tap_ok`]: returns `true` at once unless `tap`.
+#[inline(always)]
+pub(super) fn check_tap<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    _memo: &super::Listing<MODS, FLEX>,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+    spell: &Spell<'_>,
+    (command, printed_cost, tap): (bool, bool, bool),
+) -> Result<bool, StepError> {
+    if !tap {
+        return Ok(true);
+    }
+    tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, face), spell, (command, printed_cost))
+}
+
+/// Whether a required additional [`leg::TAP_UNTAPPED`] leg on `(card, face)`
+/// leaves `spell`'s mana cost payable once `l.n` untapped candidates are tapped
+/// together (CR 601.2b, 601.2g, 601.2h).
+#[cold]
+#[inline(never)]
+fn tap_ok<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+    flags: (bool, bool),
+) -> Result<bool, StepError> {
+    let (slot, card, face) = id;
+    let prog = cx.env.derive.prog;
+    let Some(l) = of_face(prog, card, face, 0).filter(|l| l.kind == leg::TAP_UNTAPPED) else {
+        return Ok(true);
+    };
+    if prog.casting(card, face).iter().any(Casting::tap_pay) {
+        return Ok(true);
+    }
+    let o = slot_obj(cx, slot);
+    let (mut cands, mut m, mut over) = ([0u16; costs::GUARD_MAX], 0usize, false);
+    costs::each(cx, o, seat, &l, |c| {
+        if let Some(x) = cands.get_mut(m) {
+            *x = c.slot;
+        } else {
+            over = true;
+        }
+        m += 1;
+        true
+    })?;
+    let n = usize::from(l.n);
+    if m < n {
+        return Ok(false);
+    }
+    let mut pays = |skip: [Option<u16>; 4]| {
+        pays_without::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, flags, skip)
+    };
+    if !over && n <= costs::TAP_SET_MAX {
+        return costs::some_set(cands.get(..m).unwrap_or(&[]), None, n, &mut pays);
+    }
+    let mut have = 0u16;
+    for &c in cands.iter().take(m) {
+        if have >= l.n {
+            break;
+        }
+        have += u16::from(pays([Some(c), None, None, None])?);
+    }
+    Ok(have >= l.n)
+}
+
+/// Whether `spell`'s mana cost stays payable from `seat`'s potential without `skip`.
+fn pays_without<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+    (command, printed_cost): (bool, bool),
+    skip: [Option<u16>; 4],
+) -> Result<bool, StepError> {
+    let (slot, card, face) = id;
+    let mut m = super::Listing::<MODS, FLEX>::new();
+    let s = m
+        .full
+        .insert(crate::mana::Supply::of([0; gx_state::event::mana::CELLS]));
+    super::super::activate::try_potential_into_without(cx, seat, (skip, None), s)?;
+    if MODS {
+        let a = m.active.insert(super::costmods::Active::NONE);
+        super::costmods::Active::collect(cx, seat, a)?;
+        let opt = super::costmods::PayOpt {
+            command,
+            face_down: None,
+            printed_cost,
+        };
+        return super::costmods::pays(cx, &mut m, seat, id, spell, opt);
+    }
+    let red = super::origin::listed_reduction(cx, seat, slot, (card, face))?;
+    if FLEX
+        && printed_cost
+        && let Some(ok) =
+            super::flex::listing_pays(cx, seat, id, spell, m.supply(), (&[0; 8], &red), command)
+    {
+        return Ok(ok);
+    }
+    let admit = super::super::admit::listing_spell(cx, (card, face), None);
+    let tax = if command {
+        super::super::commander::tax(cx.g, slot)
+    } else {
+        0
+    };
+    let t = super::total::with_generic(super::locked_total(spell, &red), tax);
+    Ok(m.pays(&t, admit)
+        || super::convoke::pays_slow_skip(
+            cx,
+            (seat, Some(slot)),
+            (card, face),
+            m.supply(),
+            &t,
+            admit,
+        )?)
 }
 
 /// The card or permanent the caster picked for the leg, or under the
