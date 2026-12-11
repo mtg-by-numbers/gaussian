@@ -30,6 +30,7 @@ files! {
     another_target = "another_target.rs",
     ascend_lapsed = "ascend_lapsed.rs",
     ascend_static = "ascend_static.rs",
+    attached_event_subject = "attached_event_subject.rs",
     attached_to = "attached_to.rs",
     attack_cost_taps = "attack_cost_taps.rs",
     attack_every_candidate = "attack_every_candidate.rs",

@@ -30,6 +30,12 @@ pub const TAG_BITS: u32 = !GROUP_TAG_MASK;
 /// Bit 16 of a group word: every member in the `targets` run holds one LKI
 /// reference that `PopStack` releases (and `CopyStack` clones).
 pub const GROUP_LKI_BIT: u32 = 1 << 16;
+/// Bit 17 of a group word: the one-member group holds a named object for
+/// `ctx.event_a` (Ward/Exalted/Flanking or a non-program delayed `named`
+/// trigger, CR 603.7, 610.3, 702.21a), rather than a compiled trigger's event
+/// group whose `ctx.event_a` carries the event's player seat (CR 603.2,
+/// 603.10a, 608.2h).
+pub const GROUP_NAMED_BIT: u32 = 1 << 17;
 
 /// The most tag words a triggered ability's `choices` run holds: its
 /// event-group word ([`GROUP_TAG`]) and its chosen mode word ([`MODE_TAG`],
@@ -92,6 +98,13 @@ pub fn ability_group_word_offset(slots: &[Slot], choices: &[u32], si: usize) -> 
 pub fn ability_group(slots: &[Slot], choices: &[u32], si: usize) -> Option<(u16, bool)> {
     let (_, tags) = tag_run(slots, choices, si)?;
     tags.iter().find_map(|&w| decode_group(w))
+}
+
+/// Whether stack ability `si`'s event-group word carries [`GROUP_NAMED_BIT`]
+/// (its member 0 belongs in `ctx.event_a` as a named object rather than a
+/// compiled trigger's event group).
+pub fn ability_group_is_named(slots: &[Slot], choices: &[u32], si: usize) -> bool {
+    ability_tag_word(slots, choices, si, GROUP_TAG).is_some_and(|w| w & GROUP_NAMED_BIT != 0)
 }
 
 /// Maximum distinct LKI rows touched by one trigger: subject + source + 32
@@ -551,6 +564,11 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: u16,
     ) -> Result<PutGroupPlan, EmitError> {
         let has_lki = p.flags & pflag::GROUP_LKI != 0;
+        let named_bit = if p.flags & pflag::PROGRAM == 0 {
+            GROUP_NAMED_BIT
+        } else {
+            0
+        };
         if let Some(si) = held {
             if self.slots.get(si).is_none_or(|s| s.choice_at != 0) {
                 return Err(EmitError::BadOperand(K::TriggerPut));
@@ -561,7 +579,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.save_slot(si, slot_at::CHOICE_AT, 2, ev)?;
             return Ok(PutGroupPlan {
                 choice_at: Some(at),
-                group_word: encode_group(p.group_at, has_lki),
+                group_word: encode_group(p.group_at, has_lki) | named_bit,
                 free_run: None,
                 lki_drops: LkiDeltas::EMPTY,
             });
