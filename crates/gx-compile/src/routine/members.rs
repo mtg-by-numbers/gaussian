@@ -75,6 +75,11 @@ fn target_union(s: &ObjSet) -> Option<Vec<ObjRef>> {
     refs.collect::<Option<Vec<_>>>().filter(|r| r.len() > 1)
 }
 
+/// The named members of `s` (`members` or `target_union`).
+pub(super) fn named(s: &ObjSet) -> Option<Vec<ObjRef>> {
+    members(s).or_else(|| target_union(s))
+}
+
 /// `e` as a union batch of single-object arms (the sentinel `If` that
 /// `routine::flow` opens one batch for), when its set names its members.
 pub(super) fn as_batch(e: &Effect) -> Option<Effect> {
@@ -94,11 +99,7 @@ pub(super) fn as_batch(e: &Effect) -> Option<Effect> {
         }
         _ => return None,
     };
-    let then = members(s)
-        .or_else(|| target_union(s))?
-        .into_iter()
-        .map(|o| arm(ObjSet::One(o)))
-        .collect();
+    let then = named(s)?.into_iter().map(|o| arm(ObjSet::One(o))).collect();
     Some(batch(then))
 }
 

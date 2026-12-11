@@ -35,7 +35,7 @@ pub(in crate::routine) mod look;
 use super::{Compiled, Text, each_obj, each_seat, filter_ref, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, PlayerRef};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 
@@ -129,14 +129,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             to: Dest::Battlefield,
             tapped,
             controller,
-        } => {
-            let who = player(controller, t)?;
-            let tap = u8::from(*tapped);
-            c.library = true;
-            each_obj(set, t.batched, true, t, c, |o| {
-                format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}")
-            })?;
-        }
+        } => put_set_battlefield(set, *tapped, controller, c, t)?,
         Library::Put { .. } => return Err("engine:put of a set".into()),
         Library::Scry(who, n) => look(who, n, "SCRY", c, t)?,
         Library::Surveil(who, n) => look(who, n, "SURVEIL", c, t)?,
@@ -165,6 +158,41 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         } => split_found(*take, (*to, *tapped, controller), *rest, c, t)?,
     }
     Ok(())
+}
+
+/// Compiles `Library::Put { from: Chosen::Set(set), to: Dest::Battlefield, .. }`
+/// (CR 400.6, 614.1d, 110.2a, 400.7), iterating `Moved`/`MovedWhere` sets
+/// through `mill_this_way::each_moved`.
+fn put_set_battlefield(
+    set: &ObjSet,
+    tapped: bool,
+    controller: &PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let tap = u8::from(tapped);
+    c.library = true;
+    let moved_filter = match set {
+        ObjSet::MovedWhere(k, f) => Some((*k, &**f)),
+        ObjSet::Moved(k) if super::sacrifice::drawn_reg(*k, t).is_none() => {
+            Some((*k, &Filter::Any))
+        }
+        _ => None,
+    };
+    if let Some((k, f)) = moved_filter {
+        let mark = t.next;
+        let who = player(controller, t)?;
+        super::mill_this_way::each_moved(k, f, !t.batched, c, t, |o| {
+            format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}")
+        })?;
+        c.regs = c.regs.max(t.next);
+        t.next = mark;
+        return Ok(());
+    }
+    let who = player(controller, t)?;
+    each_obj(set, t.batched, true, t, c, |o| {
+        format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}")
+    })
 }
 
 /// `SEARCH`'s counts flag for a look's choice among `s1`

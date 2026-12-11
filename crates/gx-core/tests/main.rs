@@ -226,6 +226,7 @@ files! {
     modes_divided_up_to = "modes_divided_up_to.rs",
     move_set_destroy = "move_set_destroy.rs",
     move_set_destroy_replace = "move_set_destroy_replace.rs",
+    moved_source_exec = "moved_source_exec.rs",
     multi_seats = "multi_seats.rs",
     myriad_prims = "myriad_prims.rs",
     nested_guards = "nested_guards.rs",

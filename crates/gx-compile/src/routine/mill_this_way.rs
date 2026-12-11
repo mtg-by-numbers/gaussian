@@ -15,10 +15,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, amount, dest, filter_ref, player, sacrifice};
+use super::{Compiled, Text, amount, dest, filter_ref, filter_ref_regs, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
@@ -135,8 +135,9 @@ pub(super) fn count(
     Ok(format!("r{acc}"))
 }
 
-/// `Move(MovedWhere(k, f), d)`: moves every card effect `k` milled that is
-/// still in the graveyard and passes `f` to `d` (CR 608.2c, 400.7j, 701.17a).
+/// `Move(Moved(k) | MovedWhere(k, f), d)`: moves every card in effect `k`'s
+/// recorded set that passes `f` (and is still in the graveyard when effect `k`
+/// was a mill or discard) to `d` (CR 400.7, 608.2c, 701.17a).
 pub(super) fn move_matching(
     k: u8,
     f: &Filter,
@@ -144,30 +145,61 @@ pub(super) fn move_matching(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !t.this_way.is_milled(k) {
-        return Err(sacrifice::THIS_WAY.into());
-    }
-    let reg = sacrifice::moved_reg(k, t)?;
     let op = dest::move_op(d, c)?;
+    each_moved(k, f, !t.batched, c, t, |o| op.replace("{o}", o))
+}
+
+/// Iterates every member of effect `k`'s recorded set register that passes `f`
+/// (conjoined with `Filter::Zone(Zone::Graveyard)` when effect `k` was a mill
+/// or discard, CR 400.7j, 701.17a) and emits `op` on each member. When `wrap`
+/// is true, wraps the loop in `BATCH_OPEN` / `BATCH_CLOSE` (CR 400.6, 608.2f).
+pub(super) fn each_moved(
+    k: u8,
+    f: &Filter,
+    wrap: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
+    let reg = sacrifice::moved_reg(k, t)?;
+    let milled = t.this_way.is_milled(k);
     // Test-only wrong compile: drop the filter and move every milled card.
-    let f = if crate::toggle::on("milled-move-ignores-filter") {
+    let f = if milled && crate::toggle::on("milled-move-ignores-filter") {
         &Filter::Any
     } else {
         f
     };
-    let both = Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), f.clone()]);
-    let flt = filter_ref(c, &both, t.st)?;
-    let (o, yes) = (t.reg()?, t.reg()?);
-    let wrap = !t.batched;
+    let effective = if milled {
+        Some(Filter::AllOf(vec![
+            Filter::Zone(Zone::Graveyard),
+            f.clone(),
+        ]))
+    } else if *f != Filter::Any {
+        Some(f.clone())
+    } else {
+        None
+    };
+    let mark = t.next;
+    let flt = match &effective {
+        Some(filt) => Some(filter_ref_regs(c, filt, t)?),
+        None => None,
+    };
+    let o = t.reg()?;
+    let yes = if flt.is_some() { Some(t.reg()?) } else { None };
     if wrap {
         t.lines.push("BATCH_OPEN".into());
     }
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(format!("TEST r{yes}, {flt}, r{o}"));
-    let skip = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(op.replace("{o}", &format!("r{o}")));
+    let skip = if let (Some(flt), Some(yes)) = (&flt, yes) {
+        t.lines.push(format!("TEST r{yes}, {flt}, r{o}"));
+        let at = t.pc();
+        t.lines.push(String::new());
+        Some((at, yes))
+    } else {
+        None
+    };
+    t.lines.push(op(&format!("r{o}")));
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
@@ -177,10 +209,56 @@ pub(super) fn move_matching(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s{reg}, #{end}");
     }
-    if let Some(l) = t.lines.get_mut(skip) {
+    if let Some((at, yes)) = skip
+        && let Some(l) = t.lines.get_mut(at)
+    {
         *l = format!("JUMP_IF_NOT r{yes}, #{next}");
     }
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
     Ok(())
+}
+
+/// Collects every object of `s` into set register `reg` via `SET_ADD` for a
+/// `Move` whose moved set a later instruction reads (CR 608.2c, 608.2f).
+pub(super) fn collect_into(
+    s: &ObjSet,
+    reg: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match s {
+        ObjSet::One(oref) => super::one_obj(*oref, false, false, t, |o| {
+            format!("SET_ADD s{reg}, {o}, #0")
+        }),
+        ObjSet::Union(arms) => {
+            for arm in arms {
+                collect_into(arm, reg, c, t)?;
+            }
+            Ok(())
+        }
+        ObjSet::MovedWhere(k, f) => {
+            each_moved(*k, f, false, c, t, |o| format!("SET_ADD s{reg}, {o}, #0"))
+        }
+        ObjSet::Moved(k) if sacrifice::drawn_reg(*k, t).is_none() => {
+            each_moved(*k, &Filter::Any, false, c, t, |o| {
+                format!("SET_ADD s{reg}, {o}, #0")
+            })
+        }
+        other => {
+            if let Some(refs) = super::members::named(other) {
+                for oref in refs {
+                    super::one_obj(oref, false, false, t, |o| {
+                        format!("SET_ADD s{reg}, {o}, #0")
+                    })?;
+                }
+                return Ok(());
+            }
+            super::each_obj(other, true, false, t, c, |o| {
+                format!("SET_ADD s{reg}, {o}, #0")
+            })
+        }
+    }
 }
 
 /// `Sum(p, Moved(k))` (`op = "ADD"`) or `Most(p, Moved(k))` (`op = "MAX"`):

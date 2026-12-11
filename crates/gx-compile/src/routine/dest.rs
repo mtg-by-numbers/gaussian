@@ -47,11 +47,14 @@ pub(super) fn line(
     if t.this_way.returns() {
         return super::until::exile(s, d, c, t);
     }
+    if t.this_way.read() && matches!(s, ObjSet::Moved(_) | ObjSet::MovedWhere(..)) {
+        return super::sacrifice::move_this_way(s, d, c, t);
+    }
     if let ObjSet::MovedWhere(k, f) = s {
         return super::mill_this_way::move_matching(*k, f, d, c, t);
     }
     if let ObjSet::Moved(k) = s
-        && t.this_way.is_milled(*k)
+        && super::sacrifice::drawn_reg(*k, t).is_none()
     {
         return super::mill_this_way::move_matching(*k, &Filter::Any, d, c, t);
     }
