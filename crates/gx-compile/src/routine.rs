@@ -148,6 +148,9 @@ pub struct Compiled {
     /// Definitions of the body shields this routine's `SHIELD` ops stage
     /// (D-M1S-3; CR 614.1, 615.1), indexed by each op's third operand.
     pub created: Vec<crate::replace::ReplDef>,
+    /// Copy-exception templates this routine's `CREATE_TOKEN_COPY_EXCEPT` ops
+    /// reference (CR 707.9b), 1-based by template id.
+    pub copy_excepts: Vec<gx_prog::copy::CopyExcept>,
 }
 
 impl Compiled {

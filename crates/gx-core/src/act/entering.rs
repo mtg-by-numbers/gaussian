@@ -102,6 +102,8 @@ mod own;
 mod remove_all;
 pub(crate) mod stamps;
 
+pub(crate) use own::create_owner;
+
 /// What [`any`] saw in a single pass over a proposed batch.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Scan(u8);
@@ -500,7 +502,7 @@ where
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let controller = if ev.cause == Cause::Create as u8 {
-        (ev.b >> 24) as u8
+        create_owner(ev)
     } else {
         g.regions().slots.get(si).map_or(0, |s| s.controller())
     };
@@ -567,7 +569,7 @@ fn insert_counter(
 #[inline]
 fn entry_seat<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, si: usize, ev: &Event) -> u8 {
     if ev.cause == Cause::Create as u8 {
-        let ctl = (ev.b >> 24) as u8;
+        let ctl = create_owner(ev);
         return prog.entry_counter_seat(ctl, ctl);
     }
     let r = g.regions();

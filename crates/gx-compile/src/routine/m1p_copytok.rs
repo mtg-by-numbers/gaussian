@@ -13,10 +13,11 @@
 //! token. Inside an enclosing simultaneous batch the pair is omitted, as
 //! `routine::tokens` does.
 
-use crate::filter::Refusal;
+use crate::filter::{Refusal, Subtypes};
 use crate::routine::{Compiled, Text, amount, guards::resolve_obj, player};
-use gx_ir::tokens::CopyTokens;
+use gx_ir::tokens::{CopyExcept, CopyTokens};
 use gx_ir::value::Value;
+use gx_prog::copy::{self, CopyExcept as ProgCopyExcept};
 
 /// Fixed counts up to this are unrolled; past it, a loop.
 const UNROLL: u16 = crate::routine::tokens::UNROLL;
@@ -24,6 +25,42 @@ const UNROLL: u16 = crate::routine::tokens::UNROLL;
 /// The M1P-6 lane's compile path for an IR shape it has not built.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
     Err("engine:m1p copytok not built".into())
+}
+
+/// Compiles IR copy exceptions into a program [`ProgCopyExcept`] (CR 707.9b).
+fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyExcept, Refusal> {
+    let mut out = ProgCopyExcept::NONE;
+    if let Some(cols) = &e.set_colours {
+        out.flags |= copy::flag::SET_COLOURS;
+        out.colours = cols.iter().fold(0u8, |m, &c| m | (1 << (c as u8)));
+    }
+    if let Some((p, t)) = e.set_pt {
+        out.flags |= copy::flag::SET_PT;
+        out.power = p;
+        out.toughness = t;
+    }
+    if e.no_mana_cost {
+        out.flags |= copy::flag::NO_COST;
+    }
+    if e.add_subtypes.len() > out.add_subtypes.len() {
+        return Err("engine:copy exception subtypes".into());
+    }
+    for (dst, name) in out.add_subtypes.iter_mut().zip(&e.add_subtypes) {
+        *dst = st.id(name)?;
+    }
+    Ok(out)
+}
+
+fn push_except(c: &mut Compiled, ex: ProgCopyExcept) -> Result<u16, Refusal> {
+    if let Some(i) = c.copy_excepts.iter().position(|e| *e == ex) {
+        return Ok(i as u16 + 1);
+    }
+    let id = u16::try_from(c.copy_excepts.len() + 1)
+        .ok()
+        .filter(|&id| id <= copy::MAX_TEMPLATES)
+        .ok_or("engine:copy exception templates")?;
+    c.copy_excepts.push(ex);
+    Ok(id)
 }
 
 /// Compiles `Effect::CreateTokenCopies`.
@@ -55,7 +92,14 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
             d
         }
     };
-    let op = format!("CREATE_TOKEN_COPY r{d}, {of}, {who}");
+    let op = if k.except.is_empty() {
+        format!("CREATE_TOKEN_COPY r{d}, {of}, {who}")
+    } else {
+        let ex = compile_except(&k.except, t.st)?;
+        let tmpl = push_except(c, ex)?;
+        let packed = copy::pack_op(d, false, tmpl);
+        format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, {of}, {who}")
+    };
     let alone = t.batched;
     let open = |t: &mut Text<'_>, s: &str| {
         if !alone {

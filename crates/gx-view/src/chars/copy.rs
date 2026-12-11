@@ -15,8 +15,81 @@
 
 use super::{ChEntry, colour_byte, field, set_field, sig, sig_of};
 use crate::ce::part::{Face, Program, copy_val, layout};
+use crate::derive::Facts;
+use gx_prog::copy::flag as copy_flag;
+use gx_prog::filter::{OBJECT_SUBTYPE_CELLS, object_subtypes};
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::status;
+
+const MAX_PATCH_DEPTH: usize = 16;
+
+fn patch_chain(patches: &[Patch], mut patch: u8) -> ([u16; MAX_PATCH_DEPTH], usize) {
+    let (mut chain, mut len) = ([0u16; MAX_PATCH_DEPTH], 0usize);
+    while patch != 0 && len < MAX_PATCH_DEPTH {
+        let Some(p) = patches.get(usize::from(patch - 1)) else {
+            break;
+        };
+        if let Some(dst) = chain.get_mut(len) {
+            *dst = p.template;
+            len += 1;
+        }
+        patch = p.parent;
+    }
+    (chain, len)
+}
+
+/// Applies the copy-exception patch chain of `v` root-to-leaf onto `f` (and
+/// `x`'s subtypes when given; CR 707.9b).
+#[cold]
+#[inline(never)]
+pub(super) fn apply_patch_face(
+    prog: &dyn Program,
+    patches: &[Patch],
+    v: u32,
+    f: &mut Face,
+    x: Option<&mut ChEntry>,
+) {
+    let (chain, len) = patch_chain(patches, copy_val::patch(v));
+    if len == 0 {
+        return;
+    }
+    let fi = copy_val::face(v);
+    let mut cur = if x.is_none() || fi & copy_val::PROFILE != 0 {
+        [0; OBJECT_SUBTYPE_CELLS]
+    } else {
+        object_subtypes(prog.subtypes(copy_val::card(v), fi))
+    };
+    let mut changed = false;
+    for &tmpl in chain.get(..len).unwrap_or(&[]).iter().rev() {
+        let ex = prog.copy_except(tmpl);
+        if ex.flags & copy_flag::SET_COLOURS != 0 {
+            f.colours = ex.colours;
+        }
+        if ex.flags & copy_flag::SET_PT != 0 {
+            (f.power, f.toughness) = (ex.power, ex.toughness);
+        }
+        if ex.flags & copy_flag::NO_COST != 0 {
+            (f.mana_value, f.no_cost) = (0, true);
+        }
+        if x.is_some() {
+            for id in ex.add_subtypes.into_iter().filter(|&i| i != 0) {
+                let kind = prog.subtype_types(id);
+                if !cur.contains(&id)
+                    && (kind == 0 || kind & f.types != 0)
+                    && let Some(free) = cur.iter_mut().find(|c| **c == 0)
+                {
+                    *free = id;
+                    changed = true;
+                }
+            }
+        }
+    }
+    if changed && let Some(e) = x {
+        e.subtypes = cur;
+        e.flags |= super::ch_flag::SUBTYPES;
+    }
+}
 
 /// Layer 0 and 1b of `slot`: the face values and the copy value. A token or
 /// copy names its `base` patch (CR 111.4, 707.10); a face-down permanent
@@ -54,18 +127,33 @@ pub fn face_of(prog: &dyn Program, v: u32) -> Face {
     }
 }
 
+/// The face a copy value names with its copy-exception patch chain applied (CR 707.9b).
+pub fn face_of_patched(prog: &dyn Program, patches: &[Patch], v: u32) -> Face {
+    let mut f = face_of(prog, v);
+    if copy_val::patch(v) != 0 {
+        apply_patch_face(prog, patches, v, &mut f, None);
+    }
+    f
+}
+
 /// Sublayer 1a: `x`'s copiable values become `v` (CR 707.2, 613.2a); its
 /// zone, status, controller and owner stay. A face-down member keeps its
 /// profile, which 1b applies after 1a (708.10): it is the copy once turned
 /// face up.
-pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, v: u32) {
+pub(super) fn apply(prog: &dyn Program, facts: &Facts<'_>, x: &mut ChEntry, regs: [i16; 3]) {
+    let v = copy_val::from_regs(regs);
     let mut s = sig_of(x);
     if field(s, sig::STATUS, 16) as u16 & status::FACE_DOWN != 0
         && !gx_state::mutant::on("face-down-copy-shows-copied-values")
     {
         return;
     }
-    let f = face_of(prog, v);
+    let mut f = face_of(prog, v);
+    x.subtypes = [0; OBJECT_SUBTYPE_CELLS];
+    x.flags &= !super::ch_flag::SUBTYPES;
+    if copy_val::patch(v) != 0 {
+        apply_patch_face(prog, facts.patches, v, &mut f, Some(x));
+    }
     set_field(&mut s, sig::TYPES, 16, f.types as u64);
     set_field(&mut s, sig::SUPER, 8, f.supertypes as u64);
     set_field(&mut s, sig::COLOURS, 8, colour_byte(f.colours as u64));

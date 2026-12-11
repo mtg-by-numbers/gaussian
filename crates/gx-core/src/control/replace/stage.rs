@@ -13,7 +13,7 @@
 //! words it will write, so [`super::suspend_step`] sizes the frame on what it
 //! will hold rather than on the staging slice a batch may alias.
 
-use gx_state::event::emit::{RECORD_WORDS, SHIELD_WORDS, ce_scope, record_from_words};
+use gx_state::event::emit::{PATCH_WORDS, RECORD_WORDS, SHIELD_WORDS, ce_scope, record_from_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone;
 
@@ -59,6 +59,11 @@ fn row_payload<'a, G: EmitStore>(
             .and_then(|end| payload.get(at..end))
             .map(Some)
             .ok_or(StepError::Derive),
+        Some(K::PatchAdd) => at
+            .checked_add(PATCH_WORDS)
+            .and_then(|end| payload.get(at..end))
+            .map(Some)
+            .ok_or(StepError::Derive),
         // The header word holds the listed-card count in its low byte
         // (`library_order::order_head`); the slot ids follow it.
         Some(K::LibraryOrder) => {
@@ -97,6 +102,12 @@ fn row_payload<'a, G: EmitStore>(
     }
 }
 
+const PAYLOAD_LO: u128 = (1 << K::Shuffle as u8)
+    | (1 << K::LibraryOrder as u8)
+    | (1 << K::CeAdd as u8)
+    | (1 << K::ShieldAdd as u8)
+    | (1 << K::LibraryRandomBottom as u8);
+
 /// Writes every row into `body` at `rows_at`, each row's payload words (see
 /// [`row_payload`]) copied from `payload` to `pay_at` and the row's operand
 /// (`c` of a `Shuffle`/`LibraryOrder`, `a` of a `ShieldAdd`/`CeAdd`) rebased
@@ -113,6 +124,10 @@ pub(super) fn put_rows<G: EmitStore>(
     let mut p = 0;
     for (i, ev) in rows.rows().iter().enumerate() {
         let mut ev = *ev;
+        if ev.kind != K::PatchAdd as u8 && (ev.kind >= 128 || (PAYLOAD_LO >> ev.kind) & 1 == 0) {
+            put(body, rows_at + 16 * i, &ev.to_bytes());
+            continue;
+        }
         match ev.event_kind() {
             Some(K::Shuffle) => {
                 ev = match row_payload(g, &ev, payload)? {
@@ -125,7 +140,7 @@ pub(super) fn put_rows<G: EmitStore>(
                     None => ev.with_c(NO_ORDER),
                 };
             }
-            Some(K::ShieldAdd) | Some(K::CeAdd) => {
+            Some(K::ShieldAdd) | Some(K::CeAdd) | Some(K::PatchAdd) => {
                 let words = row_payload(g, &ev, payload)?.ok_or(StepError::Derive)?;
                 put_pay(body, pay_at, p, words)?;
                 ev = ev.with_a(p as u32);
