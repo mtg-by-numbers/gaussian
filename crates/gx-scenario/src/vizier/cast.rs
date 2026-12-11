@@ -73,7 +73,7 @@ impl Driver<'_> {
             return Ok(());
         };
         let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
-        let prep = self.begin_pay(at, *by, res_to)?;
+        let prep = self.begin_pay(at, *by)?;
         let Arg::Handle(h) = self.handle(card)? else {
             return Err(Refusal::fault("a handle"));
         };
@@ -117,8 +117,8 @@ impl Driver<'_> {
         if let Some(spell) = alias {
             self.alias_spell(card, spell)?;
         }
-        let prep = self.defer_mana_prep(prep, *by, res_to, defer_mana)?;
-        self.finish_or_resolve(prep, *hold)
+        let prep = self.defer_mana_prep(prep, *by, defer_mana)?;
+        self.finish_or_resolve(prep, res_to)
     }
 
     fn cast_with_exile(
@@ -150,13 +150,12 @@ impl Driver<'_> {
         &mut self,
         prep: Option<super::payment::Prep>,
         by: usize,
-        res_to: Option<usize>,
         defer_mana: bool,
     ) -> Result<Option<super::payment::Prep>, Refusal> {
         match prep {
             Some(p) => Ok(Some(p)),
             None if defer_mana && self.mana_window_for(by)? => {
-                Ok(Some((by, self.pool_of(by)?, res_to, false, [0; 6])))
+                Ok(Some((by, self.pool_of(by)?, false, [0; 6])))
             }
             None => Ok(None),
         }

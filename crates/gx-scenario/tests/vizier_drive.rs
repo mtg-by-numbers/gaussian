@@ -31,6 +31,10 @@ const CASCADE: &str = "2afbaa9a-c171-4a8b-90f3-5250d8498356";
 const FOX: &str = "008290c2-499d-425b-9a6c-c4aeb47c33ff";
 /// A card with basic landcycling `{1}{B}` as printed ability 2.
 const LANDCYCLER: &str = "04ea7e88-7ea5-4b4c-9a7c-2a6ac0bc0682";
+/// A 1/1 flier with a `{W}{W}` self-pump as printed ability 2.
+const PUMP: &str = "dbdf076c-18ce-45e3-8f70-0a32391ea4b6";
+/// A creature whose printed ability 2 removes three counters to create a 1/1 token.
+const MAKER: &str = "46abaabe-7015-4d82-a5aa-2706b1f51bed";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -329,4 +333,173 @@ fn battlefield_mana_source_taps_to_pay_cast() {
     );
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$land.tapped = true", "B.life = 18"]);
+}
+
+#[test]
+fn mana_ability_and_non_hold_activation_preserve_held_stack() {
+    if !have_release() {
+        return;
+    }
+    // Activating a mana ability between two held casts keeps the first spell on the stack.
+    let mana_between = format!(
+        "mana A = {{ red: 1 }};\n\
+         card oracle \"{RED_LAND}\" as $land {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{JAB}\" as $first {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{JAB}\" as $second {{ owner = A; zone = A.hand; }}"
+    );
+    let (code, out) = run(
+        &mana_between,
+        "A cast $first targeting B hold;\n\
+         A activate $land ability printed 1;\n\
+         A cast $second targeting B hold;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$land.tapped = true",
+            "$first.zone = stack",
+            "$second.zone = stack",
+            "stack.objects = [$first, $second]",
+            "B.life = 20",
+        ],
+    );
+
+    // Opponent activating a mana ability while a held spell is on the stack preserves priority.
+    let opp_mana = format!(
+        "mana A = {{ red: 1 }};\n\
+         mana B = {{}};\n\
+         card oracle \"{BLUE_LAND}\" as $land {{ owner = B; controller = B; zone = battlefield; }}\n\
+         card oracle \"{JAB}\" as $spell {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{BOUNCE}\" as $reply {{ owner = B; zone = B.hand; }}\n\
+         {}",
+        bear("target", "B")
+    );
+    let (code, out) = run(
+        &opp_mana,
+        "A cast $spell targeting $target hold;\n\
+         A pass priority;\n\
+         B activate $land ability printed 1;\n\
+         B cast $reply targeting $target hold;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$land.tapped = true",
+            "$target.zone = battlefield",
+            "stack.objects = [$spell, $reply]",
+        ],
+    );
+
+    // A non-hold non-mana activation resolves only back to the pre-action stack depth.
+    let act_above_held = format!(
+        "mana A = {{ red: 1 }};\n\
+         card oracle \"{MAKER}\" as $maker {{ owner = A; controller = A; zone = battlefield; counters = {{\"spore\": 6}}; }}\n\
+         card oracle \"{JAB}\" as $spell {{ owner = A; zone = A.hand; }}"
+    );
+    let (code, out) = run(
+        &act_above_held,
+        "A cast $spell targeting B hold;\n\
+         A activate $maker ability printed 2 creating $tok;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$tok.zone = battlefield",
+            "$spell.zone = stack",
+            "stack.objects = [$spell]",
+            "B.life = 20",
+        ],
+    );
+
+    // A mid-case non-hold cast resolves back to the held spell so explicit passes resolve it
+    // without advancing out of the current phase.
+    let mid_cast = format!(
+        "mana A = {{ red: 2 }};\n\
+         card oracle \"{JAB}\" as $first {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{JAB}\" as $second {{ owner = A; zone = A.hand; }}"
+    );
+    let (code, out) = run(
+        &mid_cast,
+        "A cast $first targeting B hold;\n\
+         A cast $second targeting B;\n\
+         A pass priority;\n\
+         B pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 16",
+            "stack.objects = []",
+            "turn.phase = precombat_main",
+        ],
+    );
+}
+
+#[test]
+fn settle_end_finishes_combat_from_declare_attackers() {
+    if !have_release() {
+        return;
+    }
+    // Non-hold pump activation during declare-attackers resolves and finishes combat to main2.
+    let pump_state = format!(
+        "mana A = {{ white: 2 }};\n\
+         card oracle \"{PUMP}\" as $attacker {{ owner = A; controller = A; \
+         zone = battlefield; controlled_since = before_current_turn; }}"
+    );
+    let (code, out) = run(
+        &pump_state,
+        "A attack [$attacker] at B hold;\n\
+         A activate $attacker ability printed 2;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 17",
+            "turn.phase = postcombat_main",
+            "combat.present = false",
+        ],
+    );
+
+    // Non-hold cast during declare-attackers resolves and finishes combat to main2.
+    let cast_state = format!(
+        "mana A = {{ red: 1 }};\n\
+         card oracle \"{JAB}\" as $jab {{ owner = A; zone = A.hand; }}\n\
+         {}",
+        bear("mine", "A")
+    );
+    let (code, out) = run(
+        &cast_state,
+        "A attack [$mine] at B hold;\n\
+         A cast $jab targeting B;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 16",
+            "turn.phase = postcombat_main",
+            "combat.present = false",
+        ],
+    );
+
+    // A held cast during declare-attackers keeps combat open in declare-attackers.
+    let (code, out) = run(
+        &cast_state,
+        "A attack [$mine] at B hold;\n\
+         A cast $jab targeting B hold;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "B.life = 20",
+            "turn.step = declare_attackers",
+            "stack.objects = [$jab]",
+        ],
+    );
 }

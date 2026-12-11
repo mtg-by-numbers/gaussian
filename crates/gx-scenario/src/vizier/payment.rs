@@ -9,7 +9,7 @@ use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, COLOURS, Payment};
 
 type Pool = [u32; 6];
-pub(super) type Prep = (usize, Pool, Option<usize>, bool, Pool);
+pub(super) type Prep = (usize, Pool, bool, Pool);
 
 /// Bookkeeping for an in-progress payment sequence.
 #[derive(Default)]
@@ -156,12 +156,7 @@ impl Driver<'_> {
         (act, sp, auto0, pl)
     }
 
-    pub(super) fn begin_pay(
-        &mut self,
-        at: usize,
-        by: usize,
-        res: Option<usize>,
-    ) -> Result<Option<Prep>, Refusal> {
+    pub(super) fn begin_pay(&mut self, at: usize, by: usize) -> Result<Option<Prep>, Refusal> {
         let (has_act, has_spend, first_auto, planned) = self.scan_payment(at, by);
         if !has_act && !has_spend && !first_auto {
             return Ok(None);
@@ -173,16 +168,16 @@ impl Driver<'_> {
         if has_act {
             self.eng.set_autopay(false);
         }
-        Ok(Some((by, before, res, has_act, planned)))
+        Ok(Some((by, before, has_act, planned)))
     }
 
     pub(super) fn finish_or_resolve(
         &mut self,
         prep: Option<Prep>,
-        hold: bool,
+        res_to: Option<usize>,
     ) -> Result<(), Refusal> {
-        let Some((by, before, res_to, paused, planned)) = prep else {
-            return if hold { Ok(()) } else { self.resolve(0) };
+        let Some((by, before, paused, planned)) = prep else {
+            return res_to.map_or(Ok(()), |b| self.resolve(b));
         };
         if matches!(self.pay_state()?, PaymentPending::Ask(_)) {
             if paused {
