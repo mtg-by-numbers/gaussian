@@ -203,10 +203,24 @@ pub fn program(pool: &CardPool, ids: &[String]) -> Result<link::Linked, String> 
     Ok(l)
 }
 
+/// The state and outcome of [`replay_derived`].
+pub struct Replayed {
+    pub store: Box<St>,
+    pub derived: Box<Dv>,
+    pub outcome: Result<String, String>,
+}
+
 /// Decodes `r`'s store and answers its decision: the stall's debug text, or
 /// `Ok` text for an outcome that is no stall. `Err` when the blob no longer
 /// decodes.
 pub fn replay(r: &Repro, l: &link::Linked) -> Result<(Box<St>, Result<String, String>), String> {
+    let out = replay_derived(r, l)?;
+    Ok((out.store, out.outcome))
+}
+
+/// Like [`replay`], returning `derived` alongside the store so a caller can
+/// inspect views that refreshed before a downstream view stalled.
+pub fn replay_derived(r: &Repro, l: &link::Linked) -> Result<Replayed, String> {
     let mut g = Box::new(St::EMPTY);
     g.decode(&r.blob)
         .map_err(|e| format!("the store blob does not decode: {e:?}"))?;
@@ -230,10 +244,14 @@ pub fn replay(r: &Repro, l: &link::Linked) -> Result<(Box<St>, Result<String, St
     }
     let o =
         apply::<Full, Reach, St, StoreRng>(&mut g, &mut d, &mut log, &mut env, dec.tag, r.index);
-    let o = match o {
+    let outcome = match o {
         Err(e) => Ok(format!("{e:?}")),
         Ok(Outcome::Decision(_)) => Err("it posed the next decision".to_owned()),
         Ok(other) => Err(format!("{other:?}")),
     };
-    Ok((g, o))
+    Ok(Replayed {
+        store: g,
+        derived: d,
+        outcome,
+    })
 }

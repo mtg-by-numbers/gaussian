@@ -52,6 +52,8 @@ mod loops;
 mod play;
 #[path = "stall_repro/pools.rs"]
 mod pools;
+#[path = "stall_repro/view_stalls.rs"]
+mod view_stalls;
 
 /// A [`BLOBS`] row: the file `stall_repro/<name>.blob` and its outcome.
 macro_rules! blob {
@@ -510,7 +512,7 @@ fn the_stalls_replay_from_state_blobs() {
             bad.push(format!("{}: no repro file {pre}*.blob", case_name(c)));
         }
     }
-    for &(stem, file, expect) in &BLOBS {
+    for &(stem, file, expect) in BLOBS.iter().chain(&view_stalls::BLOBS) {
         let name = format!("{stem}.blob");
         let read = blob::read(file).and_then(|r| Ok((blob::program(&pool, &r.ids)?, r)));
         let (l, r) = match read {
@@ -574,7 +576,7 @@ fn the_stalls_replay_from_state_blobs() {
 #[test]
 fn a_repro_this_build_cannot_read_is_an_error() {
     use gx_blob::StoreCodec;
-    // A view stall spells its view, as `Report::outcome` does (none is recorded now).
+    // A view stall spells its view, as `Report::outcome` does.
     assert_eq!(want(Expect::View("chars")), "View(chars)");
     let file = BLOBS[0].1;
     let r = blob::read(file).expect("the recorded file reads");
