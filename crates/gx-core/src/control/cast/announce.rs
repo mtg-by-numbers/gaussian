@@ -238,7 +238,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         } else {
             v | other << 16
         };
-        let next = modes::divided(cx.g, prog, &spell, o)
+        let next = modes::divided(cx.g, prog, &spell, o, cx.env.has_casting)
             .next_from(i + 1)
             .unwrap_or(spell.targets.len().min(8));
         cx.set(at + CURSOR, 1, next as u64)?;
@@ -356,7 +356,7 @@ pub(super) fn share_bounds<G: EmitStore>(
     (i, total): (usize, u16),
 ) -> (u16, u16) {
     let n = spell.targets.len().min(8);
-    let rg = modes::divided(g, prog, spell, o);
+    let rg = modes::divided(g, prog, spell, o, prog.has_casting());
     let given: u16 = (0..i)
         .filter(|&k| rg.has(k))
         .map(|k| share_of(g, o, k))

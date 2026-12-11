@@ -180,6 +180,8 @@ pub struct ScenarioProgram {
     routine_repls: BTreeMap<u16, Vec<ReplDef>>, // `program::repl`
     sagas: bool,                                // `program::saga`
     tally: gx_prog::spell::tally::Clamp,        // `Program::tally_clamp`
+    /// Copy-exception templates (`Program::copy_except`, 1-based; CR 707.9b).
+    copy_excepts: Vec<gx_prog::copy::CopyExcept>,
 }
 
 impl ScenarioProgram {
@@ -700,6 +702,12 @@ impl Program for ScenarioProgram {
     }
     fn read_ahead(&self, card: u16, face: u8) -> bool {
         saga::read_ahead(self, card, face)
+    }
+    fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept {
+        usize::from(id)
+            .checked_sub(1)
+            .and_then(|i| self.copy_excepts.get(i).copied())
+            .unwrap_or(gx_prog::copy::CopyExcept::NONE)
     }
 }
 

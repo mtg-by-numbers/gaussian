@@ -153,7 +153,11 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    pub(super) fn fold_zone_move(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+    pub(super) fn fold_zone_move<const PILE: bool>(
+        &mut self,
+        ev: &Event,
+        mut pile_ctx: Option<pile::PileCtx<'_, '_>>,
+    ) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::ZoneMove;
         let cause = Cause::from_u8(ev.cause).ok_or(EmitError::BadOperand(k))?;
         let (to, pos) = zone::unpack_dest(ev.c());
@@ -215,16 +219,15 @@ impl<B: MarkOps> Regions<'_, B> {
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         self.patch_move_save(patch, cease, k, ev.batch)?;
-        let pile = self.pile_opt(si, &plan, ev)?;
+        let pile = self.pile_opt::<PILE>((si, &plan, ev), pile_ctx.as_deref_mut())?;
         // Write physical fields only after every fallible journal save has
         // succeeded so an error leaves `slots[si]` untouched (all or nothing).
         if create && let Some(sl) = self.slots.get_mut(si) {
-            sl.card = card;
-            sl.face = face;
+            (sl.card, sl.face) = (card, face);
             sl.set_owner(owner);
         }
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
-        let (extra_slots, extra_len) = self.pile_done(si, to, pile);
+        self.pile_done::<PILE>((si, to), pile, pile_ctx);
         self.enter_under(ev, (si, from, to), cause);
         self.header.damaged = damaged;
         let rekeyed = ce_moves && self.ce_carry_put(ev.a, r);
@@ -238,8 +241,16 @@ impl<B: MarkOps> Regions<'_, B> {
         self.release_put(si, release);
         self.combat_leave_put(combat);
         let owner_seat = self.commander_move_put(cmdr);
-        // CR 302.6: summoning sickness once a turn is under way (10).
-        self.mark_sick(si, to);
+        // CR 302.6: a permanent that enters is not yet under its controller's
+        // control since that seat's most recent turn began. Before the first
+        // `TurnBegin` no turn has begun, and each seat's first one clears it,
+        // so the bit is set only once a turn is under way (10 "Summoning sickness").
+        if to == zone::battlefield(self.n)
+            && self.turn_plan.turn_no != 0
+            && let Some(sl) = self.slots.get_mut(si)
+        {
+            sl.status |= status::SICK;
+        }
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);
         self.enter_face_put(si, ev.b, ev.flags(), to, create);
@@ -250,8 +261,6 @@ impl<B: MarkOps> Regions<'_, B> {
             r,
             Touched {
                 slot: Some(si as u16),
-                extra_slots,
-                extra_len,
                 seats,
                 hosts: super::attach::hosts_moved(
                     was,
@@ -262,15 +271,6 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
-    }
-
-    pub(super) fn mark_sick(&mut self, si: usize, to: u8) {
-        if to == zone::battlefield(self.n)
-            && self.turn_plan.turn_no != 0
-            && let Some(sl) = self.slots.get_mut(si)
-        {
-            sl.status |= status::SICK;
-        }
     }
 
     /// A move's card, face, owner and patch operands (`b`; with `CREATE_PATCH`,

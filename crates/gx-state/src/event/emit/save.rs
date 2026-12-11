@@ -92,7 +92,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let prior = b.get(off..off + len).ok_or(CapacityExceeded::record(len))?;
         self.save::<{ region::HEADER }>(0, off, prior, ev)
     }
+}
 
+impl<B> Regions<'_, B> {
     /// The header's u16 field at byte `off` past the seat fields, if one
     /// starts there: `save_header` and the header restore read and write it
     /// alone (01-header.toml).
@@ -134,7 +136,9 @@ impl<B: MarkOps> Regions<'_, B> {
             }
         }
     }
+}
 
+impl<B: MarkOps> Regions<'_, B> {
     pub(super) fn save_word(
         &mut self,
         pool_id: u16,

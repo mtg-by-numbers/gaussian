@@ -114,6 +114,25 @@ fn cast_forms_and_choosing_choices_drive() {
     for (s, a) in [(h(afm, all) + &va, m2c), (d2, m1), (bb0, bt)] {
         assert_eq!(once(&s, a).0, Code::Illegal);
     }
+    let rt = "05eccdee-84f8-42d5-b79c-36d081656915";
+    let land = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
+    let rt_ok = c(rt, "graveyard", "red: 1") + &card(land, "l", "A", "hand");
+    let rt_act = "A cast $s targeting B choosing { discard = $l; target_group 1 = [B]; };";
+    let out = ok(&rt_ok, rt_act, "$s.zone = A.graveyard");
+    assert!(out.contains("$l.zone = A.graveyard;\n"), "land discarded");
+    assert!(out.contains("B.life = 19;\n"), "retrace damage dealt");
+    let rt_nonland = c(rt, "graveyard", "red: 1") + &card(VAN, "l", "A", "hand");
+    let rt_foreign_land = c(rt, "graveyard", "red: 1") + &card(land, "l", "B", "hand");
+    let rt_foreign_spell =
+        card(rt, "s", "B", "graveyard") + &card(land, "l", "A", "hand") + "mana A = { red: 1 };";
+    for (s, a) in [
+        (c(rt, "graveyard", "red: 1"), "A cast $s targeting B;"),
+        (rt_nonland, rt_act),
+        (rt_foreign_land, rt_act),
+        (rt_foreign_spell, rt_act),
+    ] {
+        assert_eq!(once(&s, a).0, Code::Illegal);
+    }
 }
 
 #[test]
@@ -160,4 +179,81 @@ fn library_top_cast_permissions_drive() {
     // and grants haste, allowing the creature to attack on the turn it enters.
     let s5 = card(top_haste, "src", "A", "battlefield") + &card(beast_4p, "top", "A", "A.library");
     ok(&s5, "A cast $top; A attack [$top] at B;", "B.life = 16");
+}
+
+const MODAL_NO_MODES: &str = "e858d26f-db45-4c56-b40a-bbaeedbf5549";
+const UP_TO_TARGETS: &str = "b74082da-435c-4e45-9424-1188ad7ef5b3";
+const CREATURE: &str = "29233aa4-3fa0-4074-ad0f-c8e7101052f3";
+
+#[test]
+fn a_cast_left_at_its_announce_stage_is_illegal() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = format!("{}mana A = {{ white: 2, colorless: 3 }};", card(MODAL_NO_MODES, "s", "A", "hand"));
+    let (code, out) = once(&st, "A cast $s choosing { mode_group 1 = []; };");
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+#[test]
+fn an_activation_closes_an_optional_target_group_it_filled_in_part() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let bf = |a: &str, id: &str, o: &str| {
+        format!("card oracle \"{id}\" as ${a} {{ owner = {o}; controller = {o}; zone = battlefield; }} ")
+    };
+    let st = format!(
+        "mana A = {{ colorless: 8, green: 2, white: 2 }};{}{}{}",
+        bf("subject", UP_TO_TARGETS, "A"),
+        bf("first", CREATURE, "A"),
+        bf("second", CREATURE, "B"),
+    );
+    let act = "A activate $subject ability printed 1 choosing { target_group 1 = [$first, $second]; };\n\
+               A activate $subject ability printed 1 choosing { target_group 1 = [$first]; };";
+    let (code, out) = once(&st, act);
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("stack.objects = [];"), "{out}");
+    assert!(out.contains("$first.counter[\"+1/+1\"] = 2;"), "{out}");
+}
+
+const DRAW_A_CARD: &str = "c81ca8ff-92f3-481e-82f7-0673b6c74ea0";
+
+#[test]
+fn a_player_target_for_an_untargeted_spell_is_unsupported_not_illegal() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = c(DRAW_A_CARD, "A.hand", "blue: 1");
+    let (code, out) = once(&st, "A cast $s targeting A;");
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("corpus:untargeted-spell-target"), "{out}");
+    let (code, out) = once(&st, "A cast $s;");
+    assert_eq!(code, Code::Legal, "{out}");
+}
+
+const MODAL_BLAST: &str = "65e1558c-6b09-4ddc-b520-f19f4fb972af";
+const RED_CREATURE: &str = "b40c5f3e-7080-4828-9215-79727c7a911f";
+
+#[test]
+fn a_modal_cast_without_a_mode_takes_the_one_mode_its_target_leaves() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = format!(
+        "{}card oracle \"{RED_CREATURE}\" as $creature {{ owner = B; controller = B; zone = battlefield; }} \
+         mana A = {{ blue: 1 }};",
+        card(MODAL_BLAST, "blast", "A", "hand")
+    );
+    let (code, out) = once(&st, "A cast $blast targeting $creature;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$creature.zone = B.graveyard;"), "{out}");
+    // A target no mode accepts stays refused.
+    let none = format!(
+        "{}card oracle \"{VAN}\" as $creature {{ owner = B; controller = B; zone = battlefield; }} \
+         mana A = {{ blue: 1 }};",
+        card(MODAL_BLAST, "blast", "A", "hand")
+    );
+    let (code, out) = once(&none, "A cast $blast targeting $creature;");
+    assert_eq!(code, Code::Illegal, "{out}");
 }

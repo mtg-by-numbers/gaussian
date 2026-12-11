@@ -4,6 +4,7 @@
 //! nothing the run reads: counters are counted as `observe` counts them.
 
 mod read;
+pub(super) use read::{resolve_dest, resolve_obj, source_slot};
 
 use super::*;
 use gx_state::event::tally;
@@ -82,6 +83,8 @@ pub struct SeatRead {
     /// Mana units in the pool and raw mana pool cells (`gx_state::event::mana`).
     pub pool: u32,
     pub pool_cells: [u32; gx_state::event::mana::CELLS],
+    /// The library's identity epoch: shuffles, and random-order bottom
+    /// placements that followed a pick (see `Counts::epoch_of`).
     pub library_shuffles: u32,
 }
 
@@ -101,6 +104,8 @@ pub struct GameRead {
     pub priority_passes: u8,
     /// Triggered abilities waiting to be put on the stack.
     pub pending_triggers: usize,
+    /// The seats of the queued extra turns, next turn first (CR 500.7).
+    pub extra_turns: Vec<u8>,
 }
 
 impl CoreEngine {
@@ -449,7 +454,7 @@ impl<G: Layout> Game<G> {
                     rad: s.rad,
                     pool,
                     pool_cells,
-                    library_shuffles: self.log.shuffles_of(i),
+                    library_shuffles: self.log.epoch_of(i),
                 }
             })
             .collect::<Vec<_>>();
@@ -461,6 +466,8 @@ impl<G: Layout> Game<G> {
             r.turn_plan.active,
             usize::from(r.turn_plan.cursor),
         );
+        let q = &r.turn_plan;
+        let extra_turns = (0..usize::from(q.n_extra())).map(|i| q.extra_turns[2 * i]);
         Ok(GameRead {
             seats,
             zones,
@@ -470,6 +477,7 @@ impl<G: Layout> Game<G> {
             decision,
             priority_passes,
             pending_triggers,
+            extra_turns: extra_turns.collect(),
         })
     }
 
@@ -521,41 +529,6 @@ impl<G: Layout> Game<G> {
             out.push(o);
         }
         Ok(out)
-    }
-}
-
-/// The `Resolve` frame that a `Choose` frame at `choose_at` delivers to.
-fn resolve_dest(frames: &[u8], used: u16, choose_at: u16) -> Option<gx_core::control::FrameRef> {
-    use gx_core::control::{FrameKind, frame_at};
-    use gx_state::store::d04_control_stack::FrameChoose;
-    let choose = frame_at(frames, used, choose_at)?;
-    if choose.kind != FrameKind::Choose {
-        return None;
-    }
-    let at = usize::from(choose.at) + core::mem::offset_of!(FrameChoose, dest);
-    let dest = u16::from_le_bytes(frames.get(at..at + 2)?.try_into().ok()?);
-    let res = frame_at(frames, used, dest)?;
-    (res.kind == FrameKind::Resolve).then_some(res)
-}
-
-/// The resolving stack object stored in a `Resolve` frame.
-fn resolve_obj(frames: &[u8], res: gx_core::control::FrameRef) -> Option<ObjRef> {
-    use gx_state::store::d04_control_stack::FrameResolve;
-    let at = usize::from(res.at) + core::mem::offset_of!(FrameResolve, obj);
-    let raw = u32::from_le_bytes(frames.get(at..at + 4)?.try_into().ok()?);
-    Some(ObjRef::from_u32(raw))
-}
-
-/// The source slot of the resolving stack object `obj`: the spell's own slot
-/// when it is a spell, or its ability source's slot when it is an ability.
-fn source_slot(slots: &[StoreSlot], obj: ObjRef) -> Option<usize> {
-    let s = slots.get(usize::from(obj.slot))?;
-    if s.stack_source == 0 {
-        Some(usize::from(obj.slot))
-    } else if s.stack_source != gx_state::event::emit::SOURCELESS {
-        Some(usize::from(ObjRef::from_u32(s.stack_source).slot))
-    } else {
-        None
     }
 }
 

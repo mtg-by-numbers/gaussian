@@ -156,7 +156,8 @@ pub(in crate::control::cast) fn passes<
     let Some(e) = chars::get(&v, usize::from(si)) else {
         return false;
     };
-    let slot = cx.g.regions().slots.get(usize::from(si));
-    let c = chars::candidate(prog, &e, o, f, slot);
+    let r = cx.g.regions();
+    let mut c = chars::candidate(prog, &e, o, f, r.slots.get(usize::from(si)));
+    crate::facts::fill_turn_history(&mut c, f, &r, usize::from(si));
     pf::test(f, &c, &fcx)
 }

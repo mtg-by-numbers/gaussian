@@ -8,7 +8,7 @@
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Dependency order").
 
 use super::{Entry, MAX};
-use crate::ce::part::{Op, Part, copy_val};
+use crate::ce::part::{Op, Part};
 use crate::ce::{self, NO_RECORD};
 use crate::chars::{ID, MAX_WORDS, Walk, apply, copy, effect_controller, subtype, types};
 use crate::derive::{self, DeriveError};
@@ -65,7 +65,7 @@ fn apply_one(
     regs: Option<[i16; 3]>,
 ) -> Result<(), DeriveError> {
     match (p.op, regs) {
-        (Op::Copy, Some(r)) => copy::apply(w.prog, x, copy_val::from_regs(r)),
+        (Op::Copy, Some(r)) => copy::apply(w.prog, w.f, x, r),
         (Op::Copy, None) => {}
         (Op::SetTypes | Op::RemoveTypes, _) => {
             apply(p, x, (ctl, w.f.left), regs);

@@ -51,10 +51,52 @@ const PENDING: usize = offset_of!(CastFrame, reserve);
 /// A candidate's code operand: slot `i` is `i + 16`, as targets are.
 const SLOT_BASE: u32 = crate::legal::operand::OBJECT_BASE;
 
-/// The leg this cast pays at stage `COSTS`: the alternative cost's tap part
-/// when the frame took the alternative (CR 601.2b, 118.9), else the sacrifice
-/// of a kicker the caster paid (CR 702.33a, 118.3). One `flags` test for an
-/// alternative cost whose record has no tap part, and for any other cast.
+/// Whether `kind` is a non-mana leg an alternative cost pays at stage `COSTS`
+/// (CR 118.3, 118.9, 601.2b, 601.2h).
+const fn alt_leg_kind(kind: u8) -> bool {
+    matches!(
+        kind,
+        leg::TAP_UNTAPPED
+            | leg::SACRIFICE
+            | leg::DISCARD
+            | leg::LIFE
+            | leg::MOVE
+            | leg::MOVE_EXILE
+            | spell_legs::EXILE_FROM_HAND
+            | spell_legs::EXILE_FROM_GRAVEYARD
+            | spell_legs::RETURN_FROM_GRAVEYARD
+    )
+}
+
+/// The alternative cost's non-mana leg of the spell in `slot`, if any.
+fn alt_leg<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+) -> Option<Leg> {
+    let (card, face) = g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .map(|s| (s.card, s.face))?;
+    let rec = prog.casting(card, face).iter().find(|c| c.alternative())?;
+    alt_leg_kind(rec.alt.kind).then_some(rec.alt)
+}
+
+/// Whether the spell in `slot` has an alternative-cost tap leg that must be
+/// paid before the mana window (CR 601.2g, 601.2h).
+pub(super) fn pre_mana_alt<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+) -> bool {
+    alt_leg(g, prog, slot).is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
+}
+
+/// The leg this cast pays at stage `COSTS`: the alternative cost's non-mana
+/// part when the frame took the alternative (CR 601.2b, 118.9), else the
+/// sacrifice of a kicker the caster paid (CR 702.33a, 118.3) or a required
+/// additional cost / retrace discard leg.
 fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -69,13 +111,7 @@ fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
             .or_else(|| super::origin::retrace::leg(cx.g, o.slot));
     }
-    let (card, face) =
-        cx.g.regions()
-            .slots
-            .get(usize::from(o.slot))
-            .map(|s| (s.card, s.face))?;
-    let rec = prog.casting(card, face).iter().find(|c| c.alternative())?;
-    (rec.alt.kind == leg::TAP_UNTAPPED).then_some(rec.alt)
+    alt_leg(cx.g, prog, o.slot)
 }
 
 /// The permanent in `si` as a candidate for leg `l` (CR 602.2b, 601.2h): on
@@ -97,19 +133,31 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (s.zone, s.status, s.incarnation, r.n)
     };
     let taps = l.kind == leg::TAP_UNTAPPED;
-    // CR 701.9a, 118.3: a discard's candidates are the caster's hand, never the
-    // spell itself (it has left the hand for the stack as it is cast).
-    let discard = l.kind == leg::DISCARD;
+    // CR 701.9a, 118.3, 406.2: a discard or exile-from-hand leg draws from the
+    // caster's hand, never the spell itself (it leaves the hand for the stack).
+    let hand_only = matches!(l.kind, leg::DISCARD | spell_legs::EXILE_FROM_HAND);
+    // CR 118.3, 400.3, 406.2: graveyard move legs draw from the caster's graveyard.
+    let yard_only = matches!(
+        l.kind,
+        spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::RETURN_FROM_GRAVEYARD
+    );
     // CR 701.4a: a behold leg takes a permanent its caster controls or a
     // card in their hand, never the spell itself (on the stack, 601.2a).
     let behold = l.kind == spell_legs::BEHOLD;
     let hand = zone::hand(usize::from(seat));
-    let from = if discard { hand } else { zone::battlefield(n) };
-    let in_hand = z == hand && (discard || behold);
+    let yard = zone::graveyard(usize::from(seat));
+    let from = if hand_only {
+        hand
+    } else if yard_only {
+        yard
+    } else {
+        zone::battlefield(n)
+    };
+    let non_bf = (z == hand && (hand_only || behold)) || (z == yard && yard_only);
     let itself =
         si == usize::from(o.slot) && !(behold && gx_state::mutant::on("behold-counts-itself"));
-    if (z != from && !in_hand)
-        || (in_hand && itself)
+    if (z != from && !non_bf)
+        || (non_bf && itself)
         || st & status::PHASED_OUT != 0
         || (taps && st & status::TAPPED != 0)
     {
@@ -124,13 +172,14 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let v = cx.d.view();
     let e = chars::get(&v, si)?;
-    // A card in a hand has its owner's seat, not a controller.
-    if !in_hand && e.controller() != seat {
+    // A card in a hand or graveyard has its owner's seat, not a controller.
+    if !non_bf && e.controller() != seat {
         return None;
     }
     let prog = cx.env.derive.prog;
     let r = cx.g.regions();
-    let cand = chars::candidate(prog, &e, obj.to_u32(), &l.filter, r.slots.get(si));
+    let mut cand = chars::candidate(prog, &e, obj.to_u32(), &l.filter, r.slots.get(si));
+    crate::facts::fill_turn_history(&mut cand, &l.filter, &r, si);
     let fx = FilterCx {
         controller: seat,
         source: o.to_u32(),
@@ -151,8 +200,19 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let check_tap = l.kind == leg::TAP_UNTAPPED && super::convoke::pull_tap_repl(cx)?;
-    let mut walk = if l.kind == leg::DISCARD {
+    let mut walk = if matches!(l.kind, leg::DISCARD | spell_legs::EXILE_FROM_HAND) {
         super::SlotWalk::hand(cx.g, seat)
+    } else if matches!(
+        l.kind,
+        spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::RETURN_FROM_GRAVEYARD
+    ) {
+        let mut w = super::SlotWalk::empty();
+        let r = cx.g.regions();
+        let gy = zone::graveyard(usize::from(seat));
+        for &si in zone::segment(r.order, r.zones, r.index, gy) {
+            w.insert(si);
+        }
+        w
     } else {
         // CR 701.4a: a behold leg also reads the caster's hand.
         let mut w = if l.kind == spell_legs::BEHOLD && !gx_state::mutant::on("cast-behold-no-hand")
@@ -178,25 +238,30 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Ok(())
 }
 
-/// Stage `COSTS` (CR 601.2b, 601.2h): pay the alternative cost's tap part, or
-/// go on to the mana window. Abandons the cast when fewer candidates remain
-/// than picks are owed (CR 118.6).
+/// Stage `COSTS` (CR 601.2b, 601.2h): pay the cast's non-mana leg, or move
+/// on to the next stage (`MANA` after a pre-mana alternative tap leg, else
+/// `COMMIT`). Abandons the cast when the leg cannot be paid (CR 118.6).
 pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
-    // An alternative cost's tap part comes before the mana window; a kick's
-    // or a required cost's part after it (`after_pay`), so the cast commits.
-    let next = if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0 {
+    let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
+    let Some(l) = cost_leg(cx, f, o) else {
+        let next = if alt { stage::MANA } else { stage::COMMIT };
+        return cx.set_pc(f.at, next).map(|()| Flow::Continue);
+    };
+    // Only an alternative cost's tap leg runs before the mana window; every
+    // other leg (post-mana alt legs, kick sacrifices, required costs) commits.
+    let next = if alt && l.kind == leg::TAP_UNTAPPED {
         stage::MANA
     } else {
         stage::COMMIT
     };
-    let Some(l) = cost_leg(cx, f, o) else {
-        return cx.set_pc(f.at, next).map(|()| Flow::Continue);
-    };
+    if l.kind == leg::LIFE {
+        return pay_life(cx, f, o, seat, l.n, next);
+    }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     if picked >= l.n {
         return cx.set_pc(f.at, next).map(|()| Flow::Continue);
@@ -211,6 +276,48 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return abandon(cx, f);
     }
     Ok(ask(seat))
+}
+
+/// Pays a [`leg::LIFE`] alternative-cost leg (CR 119.4, 119.8, 601.2h) with
+/// no object choice: `CURSOR` 0 = unpaid, 1 = paid (after a resumed
+/// replacement), 2 = dropped by a replacement (unpayable, abandon).
+fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    seat: u8,
+    n: u16,
+    next: u16,
+) -> Result<Flow, StepError> {
+    match cx.read(f.at as usize + CURSOR, 1) {
+        1 => return cx.set_pc(f.at, next).map(|()| Flow::Continue),
+        2 => return abandon(cx, f),
+        _ => {}
+    }
+    if !super::super::pay::can_pay_life(cx, seat, i32::from(n)) {
+        return abandon(cx, f);
+    }
+    if n == 0 {
+        return cx.set_pc(f.at, next).map(|()| Flow::Continue);
+    }
+    cx.set(f.at as usize + PENDING, 1, 1)?;
+    let ev = [Event::lose_life(0, seat, u32::from(n), o.to_u32())];
+    let env = &mut *cx.env;
+    let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
+        .map_err(|e| super::super::replace::step_error(e, f))?;
+    match acted {
+        Acted::Done {
+            emitted, result, ..
+        } => {
+            cx.set(f.at as usize + PENDING, 1, 0)?;
+            if emitted > 0 && result & crate::replace::result::SKIPPED == 0 {
+                cx.set_pc(f.at, next).map(|()| Flow::Continue)
+            } else {
+                abandon(cx, f)
+            }
+        }
+        Acted::Suspended { .. } => Ok(Flow::Continue),
+    }
 }
 
 /// Candidates a tap pick lists past which the mana guard is not applied.
@@ -329,6 +436,9 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(l) = cost_leg(cx, f, o) else {
         return Ok(());
     };
+    if l.kind == leg::LIFE {
+        return Ok(());
+    }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     if picked >= l.n {
         return Ok(());
@@ -400,6 +510,9 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some(l) = cost_leg(cx, f, o) else {
         return Err(StepError::OutOfRange);
     };
+    if l.kind == leg::LIFE {
+        return Err(StepError::OutOfRange);
+    }
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     if picked >= l.n {
         return Err(StepError::OutOfRange);
@@ -416,23 +529,32 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return behold(cx, f, obj);
     }
     cx.set(f.at as usize + PENDING, 1, u64::from(si) + 1)?;
-    // CR 701.21a: a sacrifice moves the permanent to its owner's graveyard.
-    // CR 701.9a: a discard moves the card from the hand to its owner's graveyard.
-    let ev = if matches!(l.kind, leg::SACRIFICE | leg::DISCARD) {
-        let owner =
-            cx.g.regions()
-                .slots
-                .get(si as usize)
-                .map_or(0, |s| s.owner());
-        let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-        let cause = if l.kind == leg::DISCARD {
-            Cause::Discard
-        } else {
-            Cause::Sacrifice
-        };
-        [Event::zone_move(0, obj.to_u32(), to, cause)]
-    } else {
-        [Event::tap(0, obj.to_u32())]
+    let (owner, n) = {
+        let r = cx.g.regions();
+        (r.slots.get(si as usize).map_or(0, |s| s.owner()), r.n)
+    };
+    let ev = match l.kind {
+        // CR 701.21a, 701.9a: sacrifice or discard moves to owner's graveyard.
+        leg::SACRIFICE | leg::DISCARD => {
+            let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
+            let cause = if l.kind == leg::DISCARD {
+                Cause::Discard
+            } else {
+                Cause::Sacrifice
+            };
+            [Event::zone_move(0, obj.to_u32(), to, cause)]
+        }
+        // CR 118.3, 400.3: bounce permanent or return graveyard card to owner's hand.
+        leg::MOVE | spell_legs::RETURN_FROM_GRAVEYARD => {
+            let to = pack_dest(zone::hand(usize::from(owner)), Pos::Top);
+            [Event::zone_move(0, obj.to_u32(), to, Cause::Cost)]
+        }
+        // CR 118.3, 406.2: exile permanent or card from hand or graveyard.
+        leg::MOVE_EXILE | spell_legs::EXILE_FROM_HAND | spell_legs::EXILE_FROM_GRAVEYARD => {
+            let to = pack_dest(zone::exile(n), Pos::Top);
+            [Event::zone_move(0, obj.to_u32(), to, Cause::Exile)]
+        }
+        _ => [Event::tap(0, obj.to_u32())],
     };
     let env = &mut *cx.env;
     let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
@@ -479,6 +601,16 @@ pub(crate) fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Result<(), StepError> {
     if cx.read(f.at as usize + PENDING, 1) == 0 {
         return Ok(());
+    }
+    let o = obj(cx, f);
+    if cost_leg(cx, f, o).is_some_and(|l| l.kind == leg::LIFE) {
+        cx.set(f.at as usize + PENDING, 1, 0)?;
+        let ok = matches!(
+            acted,
+            Acted::Done { emitted, result, .. }
+                if emitted > 0 && result & crate::replace::result::SKIPPED == 0
+        );
+        return cx.set(f.at as usize + CURSOR, 1, if ok { 1 } else { 2 });
     }
     paid(cx, f, acted)
 }
@@ -534,12 +666,15 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let prog = cx.env.derive.prog;
-    // One flags test and one `addl` test for a cast with neither part.
-    let owed = !alt
-        && ((addl != 0 && super::kick_cost::leg(cx.g, prog, o.slot, addl).is_some())
+    let owed = if alt {
+        cx.env.has_casting
+            && alt_leg(cx.g, prog, o.slot).is_some_and(|l| l.kind != leg::TAP_UNTAPPED)
+    } else {
+        (addl != 0 && super::kick_cost::leg(cx.g, prog, o.slot, addl).is_some())
             || (cx.env.has_casting
                 && (super::required_cost::of_slot(cx.g, prog, o.slot, addl).is_some()
-                    || super::origin::retrace::leg(cx.g, o.slot).is_some())));
+                    || super::origin::retrace::leg(cx.g, o.slot).is_some()))
+    };
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits
     // without paying the leg.
     if owed && !gx_state::mutant::on("cost-leg-skipped-after-mana") {

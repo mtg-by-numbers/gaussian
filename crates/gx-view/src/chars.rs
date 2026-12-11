@@ -29,7 +29,7 @@
 //! and `RemoveAll`, which also sets `LOST_ALL`), and keyword counters
 //! (CR 122.1b) add theirs at their timestamps within layer 6.
 
-use crate::ce::part::{Op, Part, copy_val, layer};
+use crate::ce::part::{Op, Part, layer};
 use crate::ce::{self, flag};
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work, seat_bit,
@@ -99,7 +99,7 @@ mod commit;
 mod copy;
 pub mod count;
 mod dep;
-pub use copy::{ability_face, copies, face_of, printed_face};
+pub use copy::{ability_face, copies, face_of, face_of_patched, printed_face};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use dep::trial_count;
@@ -297,7 +297,12 @@ impl Walk<'_, '_> {
         }
         let started = derive::has(self.started, e.effect as usize);
         let fixed = started.then(|| self.fixed_set(e.effect)).flatten();
-        let record_new = !started && e.flags & flag::MULTI != 0;
+        // CR 611.2c: locked-scope records (`e.scope != NONE`) already keep
+        // immutable members in `e.scope` or `f.locked`; only dynamic-scope
+        // multi-part effects need per-walk fixed-member storage (CR 613.6).
+        let record_new = !started
+            && e.flags & flag::MULTI != 0
+            && e.scope == gx_state::event::emit::ce_scope::NONE;
         if record_new && self.nfixed >= self.fixed.len() {
             return Err(DeriveError::Capacity(ID));
         }
@@ -378,7 +383,7 @@ impl Walk<'_, '_> {
             };
             let p = &resolved;
             match (p.op, regs) {
-                (Op::Copy, Some(r)) => copy::apply(self.prog, x, copy_val::from_regs(r)),
+                (Op::Copy, Some(r)) => copy::apply(self.prog, self.f, x, r),
                 (Op::Copy, None) => {}
                 (Op::SetTypes | Op::RemoveTypes, _) => {
                     apply(p, x, (ctl, self.f.left), regs);

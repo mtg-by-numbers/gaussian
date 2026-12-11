@@ -138,9 +138,6 @@ impl<B: MarkOps> Regions<'_, B> {
     /// not built and refused.
     pub(super) fn fold_set_face(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::SetFace;
-        if ev.cause == face_change::MELD {
-            return self.fold_meld_face(ev);
-        }
         let si = self.live(ev.a)?;
         if ev.cause == face_change::CLASS_LEVEL {
             let level = ev.c();

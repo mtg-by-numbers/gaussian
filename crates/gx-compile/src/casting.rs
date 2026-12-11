@@ -157,25 +157,55 @@ fn by_count(set: &ObjSet) -> Result<prog::Casting, Refusal> {
 const ALT_TAP_MAX: u16 = 4;
 
 /// One alternative cost (CR 601.2b, 118.9): its mana parts become `pips`,
-/// its one tap part becomes `alt` (up to [`ALT_TAP_MAX`] taps, else
-/// `engine:alt tap over 4`), and any other part refuses the face.
+/// its one non-mana part becomes `alt` (up to [`ALT_TAP_MAX`] taps, else
+/// `engine:alt tap over 4`; or a single sacrifice, non-random discard, fixed
+/// life payment, or non-self move leg), and any other part or a second
+/// non-mana part refuses the face.
 pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
+    use gx_prog::spell_legs;
     let mut pips: Pips = [0; 8];
     let mut alt = prog::Casting::NONE.alt;
-    let mut tapped = false;
+    let mut has_leg = false;
     for part in &c.parts {
         match part {
-            CostPart::Mana(m) => {
+            CostPart::Mana(m) if m.x == 0 && m.flex.is_empty() => {
                 for (d, s) in pips.iter_mut().zip(crate::layout::pips(m)) {
                     *d = d.saturating_add(s);
                 }
             }
-            CostPart::TapUntapped { .. } if !tapped => {
+            CostPart::TapUntapped { .. } if !has_leg => {
                 alt = crate::layout::parts::leg(part, st)?;
                 if alt.n > ALT_TAP_MAX {
                     return Err("engine:alt tap over 4".into());
                 }
-                tapped = true;
+                has_leg = true;
+            }
+            CostPart::Sacrifice {
+                set: ObjSet::Zone { .. },
+                ..
+            }
+            | CostPart::Discard { random: false, .. }
+            | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
+            | CostPart::Move { .. }
+                if !has_leg =>
+            {
+                let l = crate::layout::parts::leg(part, st)?;
+                let ok = match l.kind {
+                    leg::LIFE => true,
+                    leg::SACRIFICE
+                    | leg::DISCARD
+                    | leg::MOVE
+                    | leg::MOVE_EXILE
+                    | spell_legs::EXILE_FROM_HAND
+                    | spell_legs::EXILE_FROM_GRAVEYARD
+                    | spell_legs::RETURN_FROM_GRAVEYARD => l.n > 0,
+                    _ => false,
+                };
+                if !ok {
+                    return Err("engine:alternative cost".into());
+                }
+                alt = l;
+                has_leg = true;
             }
             _ => return Err("engine:alternative cost".into()),
         }
@@ -244,6 +274,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         }
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
+        // CR 702.96a, 702.148a, 118.9: overload and cleave alternative mana costs.
+        Casting::Overload(m) | Casting::Cleave(m) => only_alternative_mana(m, rows)?,
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
         Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
         // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
@@ -307,6 +339,9 @@ fn retrace(rows: &mut Rows) -> Result<(), Refusal> {
     {
         return Err("engine:retrace cost".into());
     }
+    if crate::toggle::on("retrace-not-compiled") {
+        return Ok(());
+    }
     push_unique(
         rows,
         prog::Casting {
@@ -357,6 +392,24 @@ fn only_alternative(
         return Err("engine:alternative cost".into());
     }
     alternative(c, st)
+}
+
+/// One mana-only alternative cost (`Overload`, `Cleave`; CR 118.9, 702.96a,
+/// 702.148a): at most one alternative cost per face, never beside another
+/// alternative cost or non-mana casting leg.
+fn only_alternative_mana(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::Casting, Refusal> {
+    if rows
+        .records
+        .iter()
+        .any(|r| r.alternative() || r.alt.kind != 0)
+    {
+        return Err("engine:alternative cost".into());
+    }
+    Ok(prog::Casting {
+        flags: flag::ALTERNATIVE,
+        pips: pips_of(m)?,
+        ..Default::default()
+    })
 }
 
 /// Dash's or blitz's rider `x` on the face's one alternative cost (CR

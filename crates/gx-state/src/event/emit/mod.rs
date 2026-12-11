@@ -38,6 +38,7 @@ mod counters;
 mod faces;
 mod facts;
 mod fold_hot;
+mod history;
 pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
 mod copies;
 mod derived;
@@ -239,10 +240,6 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub patches: &'a mut [crate::store::d11_copy_faces::Patch],
     /// The patch pool free mask (set = free).
     pub patches_free: &'a mut [u32],
-    /// The pile pool: melded and merged permanents (11, CR 713, 731).
-    pub piles: &'a mut [crate::store::d11_copy_faces::Pile],
-    /// The pile pool free mask (set = free).
-    pub piles_free: &'a mut [u32],
     /// This-turn tallies per seat.
     pub history: &'a mut [[u16; 64]],
     /// The control header and decision record.
@@ -272,6 +269,14 @@ pub trait EmitStore {
     const SLOTS: usize;
     /// The regions `emit` works on.
     fn regions(&mut self) -> Regions<'_, Self::Marks>;
+    /// True when `ev` (`ZoneMove`) targets a slot carrying a pile.
+    fn is_pile_leave(&mut self, ev: &Event) -> bool {
+        pile::is_pile_leave(self.regions().slots, ev)
+    }
+    /// Borrows `regions()` together with the pile pool (`piles`, `piles_free`).
+    fn regions_piles(&mut self) -> (Regions<'_, Self::Marks>, pile::PilePool<'_>) {
+        (self.regions(), (&mut [], &mut []))
+    }
 }
 
 /// A `derived` `emit` sets dirty.
@@ -289,8 +294,6 @@ pub(crate) mod header_at;
 #[derive(Clone, Copy, Default)]
 struct Touched {
     slot: Option<u16>,
-    extra_slots: [u16; pile::MAX_EXTRA],
-    extra_len: u8,
     seats: u16,
     library: Option<u8>,
     /// The set tail's sweep ran: `CONTROL` was written (02 "Set registers").
@@ -328,7 +331,7 @@ struct MovePlan {
 const ORDER_REMOVED: u8 = 1;
 const ORDER_INSERTED: u8 = 2;
 
-impl<'a, B: MarkOps> Regions<'a, B> {
+impl<'a, B> Regions<'a, B> {
     /// The zone fold's regions.
     pub fn parts(&mut self) -> Parts<'_> {
         Parts {
@@ -372,7 +375,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         h.ce_watch = u16::from_le_bytes([b[60], b[61]]);
         h.damaged = u16::from_le_bytes([b[62], b[63]]);
     }
+}
 
+impl<'a, B: MarkOps> Regions<'a, B> {
     // ------------------------------------------------ resolve
 
     #[inline]
@@ -415,7 +420,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         payload: &[u16],
     ) -> Result<(ObjRef, Touched), EmitError> {
         match kind {
-            K::ZoneMove => self.fold_zone_move(ev),
+            K::ZoneMove => self.fold_zone_move::<false>(ev, None),
             K::Draw => self.fold_draw(ev),
             K::PushSpell => self.fold_push_spell(ev),
             K::Tap | K::Untap => self.fold_tap(ev, kind == K::Tap),
@@ -619,7 +624,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     // the mode is a constant, the kind one compare).
     let staging = J::RECORDS_EVENTS && kind == K::Shuffle && log.staged().is_some();
     let rng = staging.then(|| staged::rng_before(&g.regions(), kind, ev));
-    let (obj, t) = match fold_hot::fold(g, kind, ev, payload) {
+    let (obj, t) = match fold_hot::fold(g, d, kind, ev, payload, w) {
         Ok(x) => x,
         Err(e) => {
             g.regions().mb.truncate_to(head);
@@ -635,7 +640,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     if matches!(kind, K::CeAdd | K::CeEnd) || t.rekeyed {
         dr.bump_ce_records();
     }
-    pile::mark_slots(&mut dr, &t, w);
+    if let Some(s) = t.slot {
+        dr.set_dirty_slot(s as usize, w);
+    }
     // Hosts of a moved/attached/unattached object only changed their attach
     // chain, not their own zone/chars/timestamp/ce bytes (CR 613.7e, 704.5m):
     // match rollback (`marks.rs`) and the cease walk above with `ATTACH` only.

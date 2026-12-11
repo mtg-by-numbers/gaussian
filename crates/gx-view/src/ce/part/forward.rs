@@ -442,6 +442,9 @@ macro_rules! forward_program {
         fn mutate_target(&$s, card: u16) -> Option<&gx_prog::filter::Filter> {
             $inner.mutate_target(card)
         }
+        fn copy_except(&$s, id: u16) -> gx_prog::copy::CopyExcept {
+            $inner.copy_except(id)
+        }
     };
 }
 

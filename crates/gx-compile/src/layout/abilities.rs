@@ -3,6 +3,18 @@
 
 use super::*;
 
+fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
+    crate::walk::all(effects).iter().any(|e| {
+        matches!(
+            e,
+            gx_ir::effect::Effect::May(_)
+                | gx_ir::effect::Effect::ChooseOne(_)
+                | gx_ir::effect::Effect::ChooseAmong(_)
+                | gx_ir::effect::Effect::ChooseCreatureType
+        )
+    })
+}
+
 pub(super) fn ability_row(
     cost: &gx_ir::cost::Cost,
     limits: &gx_ir::ability::Limits,
@@ -73,17 +85,7 @@ pub(super) fn ability_row(
     }
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
-    if mana
-        && crate::walk::all(&body.effects).iter().any(|e| {
-            matches!(
-                e,
-                gx_ir::effect::Effect::May(_)
-                    | gx_ir::effect::Effect::ChooseOne(_)
-                    | gx_ir::effect::Effect::ChooseAmong(_)
-                    | gx_ir::effect::Effect::ChooseCreatureType
-            )
-        })
-    {
+    if mana && has_mana_choice(&body.effects) {
         return Err("engine:may in a mana ability".into());
     }
     parts::check_announced(&legs, mana, paid)?;
@@ -118,6 +120,7 @@ pub(super) fn ability_row(
         up_to: upto::mask(&body.targets),
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
+        copy_excepts: c.copy_excepts,
         ..AbilityRow::default()
     })
 }

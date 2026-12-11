@@ -8,6 +8,7 @@
 
 use super::facet::{self, FacetSet};
 use super::tally;
+use crate::facts::{MARK_SRC, TURN_HISTORY};
 use crate::store::d01_store_identity_zones::{Header, Seat, Slot};
 use crate::store::d06_layers::CeRecord;
 use crate::zone::{self, status};
@@ -393,7 +394,8 @@ macro_rules! touched {
                 if a.facts
                     .iter()
                     .zip(b.facts.iter())
-                    .any(|(x, y)| (x ^ y) & !crate::facts::MARK_SRC.mask() != 0)
+                    // The history flags are no write-set's (`emit::history`; CR 611.3a re-walk in gx-view `ce`).
+                    .any(|(x, y)| (x ^ y) & !(MARK_SRC.mask() | TURN_HISTORY.mask()) != 0)
                 {
                     f |= facet::DESIGNATION;
                 }

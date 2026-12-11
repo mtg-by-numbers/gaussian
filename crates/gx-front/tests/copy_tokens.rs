@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{ObjRef, PlayerRef};
-use gx_front::ir::tokens::CopyTokens;
+use gx_front::ir::tokens::{CopyExcept, CopyTokens};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::effects_of;
@@ -41,6 +41,7 @@ fn a_token_copy_of_a_target_lowers() {
         count: Num::Fixed(5),
         who: PlayerRef::You,
         of: ObjRef::Target(0),
+        except: CopyExcept::default(),
     }));
     assert_eq!(got, Ok(vec![want]));
 }

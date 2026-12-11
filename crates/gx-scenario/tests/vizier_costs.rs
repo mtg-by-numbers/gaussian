@@ -138,3 +138,20 @@ fn vizier_cast_additional_cost_choices_end_to_end() {
     assert_eq!(c, Code::Legal, "{out}");
     assert!(out.contains("$s.zone = battlefield;") && out.contains("$w.zone = A.hand;"));
 }
+
+const PHYREXIAN_ACTIVATED: &str = "c4779671-2a01-4eef-847c-ede36091fc4a";
+
+#[test]
+fn vizier_activate_answers_phyrexian_symbols_with_mana_then_life() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = format!(
+        "player A {{ life = 20; }}\nmana A = {{ black: 1 }};\n\
+         card oracle \"{PHYREXIAN_ACTIVATED}\" as $a {{ owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; }}\n\
+         card oracle \"{PHYREXIAN_ACTIVATED}\" as $b {{ owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; }}"
+    );
+    let (code, out) = run_vizier(&st, "A activate $a ability printed 1;\nA activate $b ability printed 1;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("A.life = 18;\n"), "{out}");
+}

@@ -14,6 +14,9 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::MayCastThisTurn(o) => cast_permit::line(*o, c, t),
         Effect::CreateShield(x) => shield::line(x, c, t),
         Effect::PreventNext { to, amount } => shield::prevent_next(to, amount, c, t),
+        Effect::PreventNextFromChosenSource { sources, to } => {
+            shield::prevent_next_from_chosen_source(sources, to.as_ref(), c, t)
+        }
         Effect::PlayHidden { link } => hidden::line(*link, c, t),
         Effect::Reflexive { after, body } => reflexive::line(*after, body, c, t),
         Effect::SacrificeAny { players, set } => sacrifice_any::line(*players, set, c, t),

@@ -20,7 +20,7 @@ use crate::lower::filter::{number, obj_ref, player_set};
 use crate::lower::{empty, null};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerSet;
-use gx_ir::tokens::CopyTokens;
+use gx_ir::tokens::{CopyExcept, CopyTokens};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): a card
 /// whose copy carries an exception refuses by the exception's kind.
@@ -71,6 +71,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             count,
             who,
             of,
+            except: CopyExcept::default(),
         })))
     })())
 }

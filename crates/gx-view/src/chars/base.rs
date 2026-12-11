@@ -15,7 +15,7 @@ use gx_state::zone;
 pub(crate) fn printed_supertypes(f: &Facts<'_>, prog: &dyn Program, si: usize) -> u8 {
     f.slots
         .get(si)
-        .map_or(0, |s| copy::layer0(f, prog, s).0.supertypes)
+        .map_or(0, |s| copy::layer0_of(f, prog, s).0.supertypes)
 }
 
 /// Layer 0 of slot `si`: the face's values and the store's controller,
@@ -32,7 +32,10 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize, sizes: bool) ->
     if slot.zone == zone::NONE {
         return e;
     }
-    let (face, copy) = copy::layer0(f, prog, slot);
+    let (mut face, copy) = copy::layer0_of(f, prog, slot);
+    if copy_val::patch(copy) != 0 {
+        copy::apply_patch_face(prog, f.patches, copy, &mut face, Some(&mut e));
+    }
     let zb = ce::zone_bit_of(slot.zone, f.n);
     let mut s = 0u128;
     set_field(&mut s, sig::TYPES, 16, face.types as u64);

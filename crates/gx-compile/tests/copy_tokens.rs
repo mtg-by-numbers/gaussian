@@ -8,20 +8,26 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{ObjRef, PlayerRef};
-use gx_ir::tokens::CopyTokens;
+use gx_ir::filter::{Colour, ObjRef, PlayerRef};
+use gx_ir::tokens::{CopyExcept, CopyTokens};
 use gx_ir::value::Value;
+use gx_prog::copy::{self, CopyExcept as ProgCopyExcept};
 
-fn copies(count: i32) -> Body {
+fn copies_with(count: i32, except: CopyExcept) -> Body {
     Body {
         targets: Vec::new(),
         effects: vec![Effect::CreateTokenCopies(Box::new(CopyTokens {
             count: Value::Fixed(count),
             who: PlayerRef::You,
             of: ObjRef::Source,
+            except,
         }))],
         ..Default::default()
     }
+}
+
+fn copies(count: i32) -> Body {
+    copies_with(count, CopyExcept::default())
 }
 
 fn ops(b: &Body) -> String {
@@ -64,4 +70,33 @@ fn five_copies_loop_five_times() {
 #[test]
 fn zero_copies_compile_to_nothing() {
     assert_eq!(ops(&copies(0)), text("RET"));
+}
+
+/// CR 707.9b, 702.129a, 702.128a: copy exceptions compile to templates and
+/// `CREATE_TOKEN_COPY_EXCEPT`; more than four added subtypes refuses.
+#[test]
+fn copy_exceptions_compile_to_templates_and_op() {
+    let st = Subtypes::default();
+    let zombie = st.id("Zombie").unwrap();
+    let mk = |c, pt| CopyExcept {
+        set_colours: Some(vec![c]),
+        add_subtypes: vec!["Zombie".into()],
+        set_pt: pt,
+        no_mana_cost: true,
+    };
+    let (sc, sp, nc) = (copy::flag::SET_COLOURS, copy::flag::SET_PT, copy::flag::NO_COST);
+    let want = |flags, c, (power, toughness)| {
+        vec![ProgCopyExcept { flags, colours: 1 << (c as u8), power, toughness, add_subtypes: [zombie, 0, 0, 0] }]
+    };
+    let et = routine::compile(&copies_with(1, mk(Colour::B, Some((4, 4)))), &st).unwrap();
+    assert_eq!(et.copy_excepts, want(sc | sp | nc, Colour::B, (4, 4)));
+    let packed = copy::pack_op(0, false, 1);
+    assert_eq!(format!("{:?}", et.ops), text(&format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, ctx.self, ctx.controller\nRET")));
+    let emb = routine::compile(&copies_with(1, mk(Colour::W, None)), &st).unwrap();
+    assert_eq!(emb.copy_excepts, want(sc | nc, Colour::W, (0, 0)));
+    let bad = CopyExcept {
+        add_subtypes: ["Zombie", "Goblin", "Elf", "Wizard", "Warrior"].map(Into::into).to_vec(),
+        ..CopyExcept::default()
+    };
+    assert_eq!(routine::compile(&copies_with(1, bad), &st).unwrap_err(), "engine:copy exception subtypes");
 }

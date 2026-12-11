@@ -63,10 +63,27 @@ pub struct CreateTokens {
     pub face: TokenFace,
 }
 
-/// "Create N tokens that are copies of an object" (CR 707.2, 701.7a): how
-/// many, who creates them (their owner and controller, CR 111.2) and the
-/// object whose copiable values each one takes. No copy exception (CR
-/// 707.9) rides here: one refuses where it is lowered.
+/// Exceptions applied to a token copy's copiable values (CR 707.9b).
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CopyExcept {
+    pub set_colours: Option<Vec<Colour>>,
+    pub add_subtypes: Vec<String>,
+    pub set_pt: Option<(i16, i16)>,
+    pub no_mana_cost: bool,
+}
+
+impl CopyExcept {
+    pub fn is_empty(&self) -> bool {
+        self.set_colours.is_none()
+            && self.add_subtypes.is_empty()
+            && self.set_pt.is_none()
+            && !self.no_mana_cost
+    }
+}
+
+/// "Create N tokens that are copies of an object" (CR 707.2, 701.7a, 707.9b):
+/// how many, who creates them (their owner and controller, CR 111.2), and the
+/// object whose copiable values each one takes (with any `except`ions).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CopyTokens {
     /// How many: a fixed number, X, or a count (CR 107.3).
@@ -75,4 +92,6 @@ pub struct CopyTokens {
     pub who: PlayerRef,
     /// The object copied.
     pub of: crate::filter::ObjRef,
+    /// Copy exceptions applied as part of the copiable values (CR 707.9b).
+    pub except: CopyExcept,
 }

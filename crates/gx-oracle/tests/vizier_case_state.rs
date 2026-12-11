@@ -89,3 +89,18 @@ fn card_setup_fields_and_refusals() {
         assert_eq!(rd(&s), Err((Code::Unsupported, "state:card")));
     }
 }
+
+#[test]
+fn turn_upcoming_is_read_as_seats_in_order() {
+    let c = rd(
+        "player C { life = 20; }\n\
+         turn { number = 2; active = B; phase = precombat_main; step = none; upcoming = [A, C, B]; }\n\
+         priority { holder = B; started_with = B; passed = []; }",
+    )
+    .unwrap();
+    assert_eq!(c.upcoming, [0, 2, 1]);
+    let none = rd("turn { number = 2; active = A; phase = precombat_main; step = none; }").unwrap();
+    assert!(none.upcoming.is_empty());
+    let bad = rd("turn { number = 2; active = A; phase = precombat_main; step = none; upcoming = [7]; }");
+    assert_eq!(bad.map_err(|e| e.0), Err(Code::Invalid));
+}

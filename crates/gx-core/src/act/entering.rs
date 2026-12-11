@@ -102,6 +102,8 @@ mod own;
 mod remove_all;
 pub(crate) mod stamps;
 
+pub(crate) use own::create_owner;
+
 /// What [`any`] saw in a single pass over a proposed batch.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Scan(u8);
@@ -500,7 +502,7 @@ where
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let controller = if ev.cause == Cause::Create as u8 {
-        (ev.b >> 24) as u8
+        create_owner(ev)
     } else {
         g.regions().slots.get(si).map_or(0, |s| s.controller())
     };
@@ -510,7 +512,8 @@ where
     };
     let v = d.view();
     let mut n = 0u32;
-    for (i, s) in g.regions().slots.iter().enumerate() {
+    let r = g.regions();
+    for (i, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             continue;
         }
@@ -522,11 +525,9 @@ where
             incarnation: s.incarnation,
         }
         .to_u32();
-        if pf::test(
-            &c.filter,
-            &chars::candidate(pcx.prog, &e, o, &c.filter, Some(s)),
-            &cx,
-        ) {
+        let mut cand = chars::candidate(pcx.prog, &e, o, &c.filter, Some(s));
+        crate::facts::fill_turn_history(&mut cand, &c.filter, &r, i);
+        if pf::test(&c.filter, &cand, &cx) {
             n = if c.cmp == gx_prog::enter::counted::MAX_POWER
                 && !gx_state::mutant::on("enter-counted-max-is-count")
             {
@@ -568,7 +569,7 @@ fn insert_counter(
 #[inline]
 fn entry_seat<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, si: usize, ev: &Event) -> u8 {
     if ev.cause == Cause::Create as u8 {
-        let ctl = (ev.b >> 24) as u8;
+        let ctl = create_owner(ev);
         return prog.entry_counter_seat(ctl, ctl);
     }
     let r = g.regions();

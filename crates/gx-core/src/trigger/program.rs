@@ -487,21 +487,19 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return false;
     }
     t.filter.is_any() || {
-        let c = chars::candidate(
-            prog,
-            &ch,
-            row_object(t, at),
-            &t.filter,
-            si.and_then(|si| g.regions().slots.get(si)),
-        );
+        let r = g.regions();
+        let slot = si.and_then(|si| r.slots.get(si));
+        let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
+        crate::facts::fill_turn_history_opt(&mut c, &t.filter, &r, si);
+        let attached = if t.filter.reads_attached() {
+            super::attached_of(r.slots, e.source)
+        } else {
+            0
+        };
         let mut cx = FilterCx {
             controller: ctl,
             source: e.source,
-            attached: if t.filter.reads_attached() {
-                super::attached_of(g.regions().slots, e.source)
-            } else {
-                0
-            },
+            attached,
             source_card: 0,
             protector: crate::chosen::protector_cx(g, &t.filter, e.source),
             ..FilterCx::default()

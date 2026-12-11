@@ -208,6 +208,31 @@ fn discards_itself(parts: &[CostPart]) -> bool {
     })
 }
 
+/// CR 702.178a-b, 113.6b: lowers a graveyard-scoped "Max speed — ..." ability.
+fn yard_max_speed(inner: &Value) -> Result<Ability, Refusal> {
+    let lowered = super::statics::conditional(args(inner))?;
+    match &lowered {
+        Ability::Activated { cost, body, .. } => {
+            if body.effects.iter().any(|e| matches!(e, Effect::AddMana(_))) {
+                return Err(shape("scoped mana"));
+            }
+            if cost.parts.contains(&CostPart::Tap) {
+                return Err(shape("scoped tap"));
+            }
+        }
+        Ability::Static(s) if !matches!(s.scope, gx_ir::statics::Scope::Objects(_)) => {
+            return Err(shape("scoped graveyard static"));
+        }
+        Ability::Static(_) | Ability::Triggered { .. } => {}
+        _ => return Err(shape("scoped graveyard conditional")),
+    }
+    Ok(Ability::Scoped(Box::new(Scoped {
+        zone: ScopeZone::Graveyard,
+        cycling: false,
+        ability: lowered,
+    })))
+}
+
 fn scoped(x: &Value) -> Result<Ability, Refusal> {
     // "This spell can't be countered" is a static of the card on the stack
     // (CR 101.2, 113.6e): a face fact, not a scoped activated ability.
@@ -232,6 +257,10 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
             cycling: false,
             ability: super::ability::ability(inner)?,
         })));
+    }
+    // CR 702.178a-b, 113.6b: a graveyard-scoped "Max speed — ..." ability.
+    if zone == ScopeZone::Graveyard && super::statics::is_max_speed_conditional(inner) {
+        return yard_max_speed(inner);
     }
     if kind(inner) != Some("Activated") {
         let yard = if zone == ScopeZone::Graveyard {

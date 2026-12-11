@@ -112,6 +112,26 @@ group! {
     /// A one-shot total-damage prevention shield (`ReplacementLimit::TotalDamage`)
     /// clamps its amount to 1 instead of lowering N (wrong, CR 615.7).
     PreventNextClampedToOne,
+    /// A chosen-source prevention shield (`ChooseObjects(DamageSources)` +
+    /// `CreateReplacement(NextOccurrence)`) drops its source filter to
+    /// `Filter::Any`, offering non-matching sources (wrong, CR 615.9, 608.2d).
+    PreventSourceDropsFilter,
+    /// `EnteredThisTurn` candidate history filter inverts its polarity, so
+    /// positive filters match permanents from prior turns and negated filters
+    /// match only those that entered this turn (wrong, CR 403.4, 115.1, 603.4).
+    EnteredThisTurnFilterInverted,
+    /// `WasDealtDamageThisTurn` candidate history filter inverts its polarity,
+    /// so positive filters match undamaged permanents and negated filters match
+    /// damaged ones (wrong, CR 120.3, 115.1, 608.2h).
+    WasDealtDamageThisTurnFilterInverted,
+    /// `AttackedThisTurn` candidate history filter inverts its polarity, so
+    /// positive filters match permanents that did not attack and negated
+    /// filters match those that attacked (wrong, CR 508.6, 603.4).
+    AttackedThisTurnFilterInverted,
+    /// `DealtDamageThisTurn` candidate history filter inverts its polarity, so
+    /// positive filters match permanents that did not deal damage and negated
+    /// filters match those that dealt damage (wrong, CR 120.2a, 115.1).
+    DealtDamageThisTurnFilterInverted,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -302,6 +322,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         &["615.7"],
         &["a-real-spell-prevents-the-next-three-damage-to-any-target"],
     ),
+    (
+        M::PreventSourceDropsFilter,
+        &["615.9"],
+        &["a-real-chosen-source-shield-filters-by-colour-and-consumes-once"],
+    ),
+    (
+        M::EnteredThisTurnFilterInverted,
+        &["403.4", "603.4"],
+        &[
+            "a-real-spell-targets-only-a-creature-that-entered-this-turn",
+            "a-real-end-step-trigger-returns-only-if-it-did-not-enter-this-turn",
+        ],
+    ),
+    (
+        M::WasDealtDamageThisTurnFilterInverted,
+        &["120.3"],
+        &[
+            "a-real-spell-targets-only-a-creature-dealt-damage-this-turn",
+            "a-real-enters-trigger-draws-only-if-destroyed-creature-was-undamaged",
+        ],
+    ),
+    (
+        M::AttackedThisTurnFilterInverted,
+        &["508.6"],
+        &[
+            "a-real-end-step-trigger-sacrifices-only-if-it-attacked-this-turn",
+            "a-real-end-step-trigger-counts-only-creatures-that-did-not-attack",
+        ],
+    ),
+    (
+        M::DealtDamageThisTurnFilterInverted,
+        &["120.3"],
+        &[
+            "a-real-spell-targets-only-a-creature-that-dealt-damage-this-turn",
+            "a-real-spell-sacrifices-only-a-creature-that-dealt-damage-this-turn",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -345,6 +402,26 @@ pub const HOMES: &[(M, &str)] = &[(M::InsteadBranchDropped, "gx-front::lower::fl
         M::PreventNextClampedToOne,
         "gx-front::lower::lanes::prevent_next",
     ),
+    (
+        M::PreventSourceDropsFilter,
+        "gx-front::lower::lanes::prevent_source",
+    ),
+    (
+        M::EnteredThisTurnFilterInverted,
+        "gx-front::lower::lanes::m1_z12",
+    ),
+    (
+        M::WasDealtDamageThisTurnFilterInverted,
+        "gx-front::lower::lanes::m1_z12",
+    ),
+    (
+        M::AttackedThisTurnFilterInverted,
+        "gx-front::lower::lanes::m1_z12",
+    ),
+    (
+        M::DealtDamageThisTurnFilterInverted,
+        "gx-front::lower::lanes::m1_z12",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -382,5 +459,10 @@ pub const fn toggle(m: M) -> &'static str {
         M::LoseKeywordDropsBits => "lose-keyword-drops-bits",
         M::UmbraArmorDropped => "umbra-armor-dropped",
         M::PreventNextClampedToOne => "prevent-next-clamped-to-one",
+        M::PreventSourceDropsFilter => "prevent-source-drops-filter",
+        M::EnteredThisTurnFilterInverted => "entered-this-turn-filter-inverted",
+        M::WasDealtDamageThisTurnFilterInverted => "was-dealt-damage-this-turn-filter-inverted",
+        M::AttackedThisTurnFilterInverted => "attacked-this-turn-filter-inverted",
+        M::DealtDamageThisTurnFilterInverted => "dealt-damage-this-turn-filter-inverted",
     }
 }

@@ -230,6 +230,17 @@ impl<G: Layout> Game<G> {
             .ok_or_else(|| refused("replacement source is not offered"))
     }
 
+    /// Counts a card picked out of a library (`want` a `CHOOSE` code at a
+    /// `Library` decision) toward the answering seat's library epoch.
+    pub(in crate::run::engine) fn note_library_pick(&mut self, dec: &ctl::Decision, want: u32) {
+        if dec.kind == ctl::DecisionKind::Choose
+            && dec.topic == ctl::Topic::Library
+            && class_of(want) == class::CHOOSE
+        {
+            self.log.note_pick(dec.answerer);
+        }
+    }
+
     /// `(min, max, picked)` when `dec`'s posing frame is `FrameKind::Choose`.
     fn choose_frame_bounds(&mut self, dec: &ctl::Decision) -> Option<(u8, u8, u8)> {
         let r = self.g.regions();
@@ -451,7 +462,12 @@ impl<G: Layout> Game<G> {
                 None,
             ));
         }
-        let need_done = check_list_count(bounds, items.len(), offered.len())?;
+        // A trigger's (or an ability's) target stage poses one decision per
+        // target slot and carries no pick bounds (CR 603.3d, 601.2c): the
+        // list answers each slot in turn, then closes an "up to" stage that
+        // is still open once the picks run out.
+        let sequential = bounds.is_none() && dec.topic == ctl::Topic::Target;
+        let need_done = !sequential && check_list_count(bounds, items.len(), offered.len())?;
         let codes = self.resolve_unique_items(&dec, &offered, ordinals, items)?;
         let follow_bottom = ordered_library_follow(ordered, dec.topic, &codes);
         let mut out: Vec<Answer> = codes
@@ -464,6 +480,8 @@ impl<G: Layout> Game<G> {
             .collect();
         if need_done {
             out.push(Answer::done());
+        } else if sequential {
+            out.push(Answer::done_if_open());
         }
         Ok((out, follow_bottom))
     }

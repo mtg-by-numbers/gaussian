@@ -42,7 +42,8 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             }
             Effect::Damage { to, .. }
             | Effect::DamageFrom { to, .. }
-            | Effect::PreventNext { to, .. } => match to {
+            | Effect::PreventNext { to, .. }
+            | Effect::PreventNextFromChosenSource { to: Some(to), .. } => match to {
                 Recipient::Target(i) if names_player(*i, targets) => *player_arms += 1,
                 Recipient::Players(p) => classify_player_set(p, multi, player_arms),
                 Recipient::Target(_)
@@ -54,6 +55,7 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             | Effect::LoseLife(p, _)
             | Effect::Draw(p, _)
             | Effect::Mill(p, _)
+            | Effect::PutPlayerCounters { players: p, .. }
             | Effect::Sacrifice { players: p, .. } => {
                 classify_player_set(p, multi, player_arms);
             }

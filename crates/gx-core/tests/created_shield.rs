@@ -475,7 +475,7 @@ fn plain_shield_prevents_across_events_on_seat_and_creature_and_skips_stale() {
             &NoBodyRoutines,
             spell,
             0,
-            "SHIELD #1, #3, #129\nRET",
+            "SHIELD #1, #3, #131\nRET",
         )
         .unwrap_err(),
         ExecError::Operand {
@@ -542,7 +542,7 @@ fn shield_op_form_index_serves_two_body_rows_and_rejects_bad_form() {
     }
     assert_eq!((g.slots[target.slot as usize].damage, g.slots[other.slot as usize].damage), (0, 0));
 
-    let bad = run_routine(&mut g, &mut d, &mut x, &Cards, spell, 1, "SHIELD #0, #1, #129\nRET");
+    let bad = run_routine(&mut g, &mut d, &mut x, &Cards, spell, 1, "SHIELD #0, #1, #131\nRET");
     assert_eq!(bad.unwrap_err(), ExecError::Operand { pc: 0, op: Opcode::Shield });
     assert_eq!(armed.disarm(), 0);
 }

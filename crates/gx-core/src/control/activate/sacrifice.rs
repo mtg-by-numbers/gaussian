@@ -183,8 +183,8 @@ impl<'a> Lister<'a> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         slot: u16,
-        want: u8,
-    ) -> Result<u8, StepError> {
+        want: u64,
+    ) -> Result<u64, StepError> {
         let prog = cx.env.derive.prog;
         // `ability_of` is `face_of` then `ability_at`; the face is read once.
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
@@ -192,11 +192,11 @@ impl<'a> Lister<'a> {
         // `listed`: ready and unbarred, less the sacrificing ones that fail
         // the test. `shared`: the listed cost-free `{T}` ones, which give up
         // each other. `sacs`: the listed ones that tap and sacrifice.
-        let (mut listed, mut shared, mut sacs) = (0u8, 0u8, 0u8);
+        let (mut listed, mut shared, mut sacs) = (0u64, 0u64, 0u64);
         let mut left = want;
         while left != 0 {
             let i = left.trailing_zeros() as u8;
-            let bit = 1u8 << i;
+            let bit = 1u64 << i;
             left &= left - 1;
             let key = plain::key(card, face, i);
             // A plain ability (see `plain`), decoded now or before: ready is
@@ -238,10 +238,10 @@ impl<'a> Lister<'a> {
         }
         // Two or more abilities on one `{T}`: tapping for one gives the
         // others up, so each is tested as a sacrificing one is.
-        let (mut keep, mut left) = (0u8, shared);
+        let (mut keep, mut left) = (0u64, shared);
         while left != 0 {
             let i = left.trailing_zeros() as u8;
-            let bit = 1u8 << i;
+            let bit = 1u64 << i;
             left &= left - 1;
             let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
                 break;
@@ -348,7 +348,7 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     (slot, i): (u16, u8),
 ) -> Result<bool, StepError> {
     let want = mana_mask(cx, slot)?;
-    let bit = 1u8.checked_shl(i.into()).unwrap_or(0);
+    let bit = 1u64.checked_shl(i.into()).unwrap_or(0);
     if want & bit == 0 || bar.reserved() == Some(slot) {
         return Ok(false);
     }

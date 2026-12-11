@@ -43,7 +43,10 @@ pub(super) fn reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     (card, face): (u16, u8),
 ) -> Result<Pips, StepError> {
     let prog = cx.env.derive.prog;
-    if !prog.has_casting() || !chars::casting_active(prog, card, face).any(|c| c.counted()) {
+    if !prog.has_casting()
+        || !chars::casting_active(prog, card, face)
+            .any(|c| c.counted() || (c.reduces() && c.seat_counter()))
+    {
         return Ok([0; 8]);
     }
     count_reduction(cx, seat, slot, (card, face))
@@ -59,14 +62,24 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let prog = cx.env.derive.prog;
     let mut records = [Casting::NONE; MAX_PER_FACE];
     let mut n = 0usize;
-    for &c in chars::casting_active(prog, card, face).filter(|c| c.counted()) {
+    for &c in chars::casting_active(prog, card, face)
+        .filter(|c| c.counted() || (c.reduces() && c.seat_counter()))
+    {
         if let Some(slot) = records.get_mut(n) {
             *slot = c;
             n += 1;
         }
     }
     let mut totals = [0i32; MAX_PER_FACE];
-    count(cx, seat, slot, records.get(..n).unwrap_or(&[]), &mut totals)?;
+    let slice = records.get(..n).unwrap_or(&[]);
+    for (rec, total) in slice.iter().zip(totals.iter_mut()) {
+        if rec.seat_counter() {
+            *total = seat_counter_max(cx.g, seat, rec.subtype);
+        }
+    }
+    if slice.iter().any(|r| r.counted()) {
+        count(cx, seat, slot, slice, &mut totals)?;
+    }
     Ok(pips_of(&records, &totals))
 }
 
@@ -86,6 +99,9 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     if rec.tally() {
         return Ok(tally_holds(cx.g, seat, rec.subtype, rec.at_least));
+    }
+    if rec.seat_counter() {
+        return Ok(seat_counter_max(cx.g, seat, rec.subtype) >= i32::from(rec.at_least));
     }
     let mut total = [0i32; 1];
     count(cx, seat, slot, core::slice::from_ref(rec), &mut total)?;
@@ -110,6 +126,35 @@ fn tally_holds<G: GameStore>(g: &mut G, seat: u8, id: u16, at_least: u8) -> bool
             && !crate::exec::each::left(g, s)
             && crate::exec::tally::read(g, usize::from(s), id).is_some_and(|v| v >= need)
     })
+}
+
+/// Greatest seat-counter count of kind `id & !ANY_OPPONENT`
+/// (`gx_state::event::counter`) across living opponents when `ANY_OPPONENT` is
+/// set, or the caster's own count otherwise (CR 122.1f, 102.2, 800.4a).
+fn seat_counter_max<G: GameStore>(g: &mut G, seat: u8, id: u16) -> i32 {
+    let read = |g: &mut G, s: u8, kind: u8| -> i32 {
+        let Some(st) = g.regions().seats.get(usize::from(s)) else {
+            return 0;
+        };
+        match kind {
+            gx_state::event::counter::POISON => i32::from(st.poison),
+            gx_state::event::counter::RAD => i32::from(st.rad),
+            gx_state::event::counter::ENERGY => i32::from(st.energy),
+            _ => 0,
+        }
+    };
+    let kind = (id & !gx_prog::spell::tally::ANY_OPPONENT) as u8;
+    if id & gx_prog::spell::tally::ANY_OPPONENT == 0 {
+        return read(g, seat, kind);
+    }
+    let n = crate::exec::seats(g).min(8) as u8;
+    let mut best = 0i32;
+    for s in 0..n {
+        if s != seat && !crate::exec::each::left(g, s) {
+            best = best.max(read(g, s, kind));
+        }
+    }
+    best
 }
 
 /// Adds to `totals[i]` the count of `records[i]` (CR 601.2f, 118.7a): its
@@ -141,8 +186,11 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let types = chars::types(&e);
         for (rec, total) in records.iter().zip(totals.iter_mut()) {
-            // A graveyard count reads the caster's graveyard below (CR 601.2f).
-            if rec.from_yard() || (e.controller() != seat && !rec.any_controller()) {
+            // A graveyard or seat-counter record does not walk the battlefield.
+            if rec.seat_counter()
+                || rec.from_yard()
+                || (e.controller() != seat && !rec.any_controller())
+            {
                 continue;
             }
             let matches = if rec.filtered() {
@@ -155,7 +203,8 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     controller: seat,
                     ..FilterCx::EMPTY
                 };
-                let c = chars::candidate(prog, &e, o.to_u32(), &rec.alt.filter, Some(s));
+                let mut c = chars::candidate(prog, &e, o.to_u32(), &rec.alt.filter, Some(s));
+                crate::facts::fill_turn_history(&mut c, &rec.alt.filter, &r, usize::from(si));
                 pf::test(&rec.alt.filter, &c, &fcx)
                     || gx_state::mutant::on("filtered-count-ignores-filter")
             } else if rec.per_types != 0 {

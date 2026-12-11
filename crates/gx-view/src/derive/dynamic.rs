@@ -107,6 +107,9 @@ pub(super) const fn reads(codes: u16) -> Reads {
     if codes & dyn_code::MAX_SPEED != 0 {
         r.seat |= facet::DESIGNATION;
     }
+    if codes & dyn_code::OPPONENT_SEAT_COUNTERS != 0 {
+        r.seat |= facet::SEAT_COUNTERS | facet::SEAT_STATUS;
+    }
     r
 }
 
@@ -155,13 +158,15 @@ fn life_dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool
     let turn = codes & dyn_code::DURING_YOUR_TURN != 0;
     let tally = codes & dyn_code::TURN_HISTORY != 0;
     let speed = codes & dyn_code::MAX_SPEED != 0;
-    (life || turn || tally || speed)
+    let seat_counters = codes & dyn_code::OPPONENT_SEAT_COUNTERS != 0;
+    (life || turn || tally || speed || seat_counters)
         && (0..n_seats).any(|s| {
             let d = dr.dirty_seat(s);
             (life && d & facet::LIFE != 0)
                 || (turn && d & facet::TURN != 0)
                 || (tally && d & TALLIES != 0)
                 || (speed && d & facet::DESIGNATION != 0)
+                || (seat_counters && d & (facet::SEAT_COUNTERS | facet::SEAT_STATUS) != 0)
         })
 }
 

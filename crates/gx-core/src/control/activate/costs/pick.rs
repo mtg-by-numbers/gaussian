@@ -171,7 +171,9 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.g.regions().slots.get(si),
     );
     if l.filter.reads_defender() {
-        c.defender = crate::control::combat::defender_code(&cx.g.regions(), si, seat, &l.filter);
+        let r = cx.g.regions();
+        c.defender = crate::control::combat::defender_code(&r, si, seat, &l.filter);
+        c.turn_history = crate::facts::turn_history_of(&r, si);
     }
     pf::test(&l.filter, &c, &fcx.fx)
 }

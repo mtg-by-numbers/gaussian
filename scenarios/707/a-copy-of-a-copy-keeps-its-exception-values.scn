@@ -1,0 +1,71 @@
+# A characteristic set by a copy exception becomes part of the copy's copiable
+# values (CR 707.9b): a token copy of a red 2/3 Goblin with mana value 3 created
+# as a black 4/4 Zombie with no mana cost passes those exception values to both
+# a second token copy of it and a creature that becomes a copy of it.
+scenario a-copy-of-a-copy-keeps-its-exception-values
+cites 707.9b
+source cr-rule 707.9b
+seats 2
+format duel
+tag copy token layers
+def "Stand-in Runner" creature 2/3 cost {2}{R} colour R subtype Goblin
+def "Stand-in Shell" creature 1/1 colour G
+def "Grave Echo Rite" sorcery cost {B} target creature token-copy-except colour B pt 4/4 subtype Zombie no-cost
+def "Second Echo Rite" sorcery cost {U} target creature does "CREATE_TOKEN_COPY r1, r0, ctx.controller; RET"
+def "Mirror Form Rite" instant cost {U} target creature target creature copy-of 1 eot
+
+[setup]
+card p1 battlefield "Stand-in Runner" as @orig
+card p1 battlefield "Stand-in Shell" as @shell
+card p1 hand "Grave Echo Rite" as @echo
+card p1 hand "Second Echo Rite" as @second_rite
+card p1 hand "Mirror Form Rite" as @form
+mana p1 {B}{U}{U}
+await-copy @first @orig
+await-copy @second @orig
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @echo target @orig
+p1 pass
+p2 pass
+
+# The first copy carries the exception's characteristics while the original keeps its own.
+[expect]
+tokens p1 1 creature
+mana-value @orig 3
+colour @first B
+stats @first 4 4
+subtype @first Zombie
+subtype @first Goblin
+mana-value @first 0
+
+[actions]
+p1 cast @second_rite target @first
+p1 pass
+p2 pass
+
+# Copying the first copy reproduces the exception's characteristics (CR 707.9b).
+[expect]
+tokens p1 2 creature
+colour @second B
+stats @second 4 4
+subtype @second Zombie
+subtype @second Goblin
+mana-value @second 0
+
+[actions]
+p1 cast @form target @shell target @first
+p1 pass
+p2 pass
+
+# A permanent that becomes a copy of the first copy also gets the exception values.
+[expect]
+colour @shell B
+stats @shell 4 4
+subtype @shell Zombie
+subtype @shell Goblin
+mana-value @shell 0

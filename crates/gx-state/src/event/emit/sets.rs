@@ -89,8 +89,6 @@ pub(super) enum Swept {
     /// the reordered cards become new objects, CR 701.20d; the unmoved
     /// cards of the library stay the same objects).
     Words { at: usize, count: usize },
-    /// Departing slots of a piled permanent (`ZoneMove`, CR 713.8c, 731.3c).
-    List([u16; super::pile::MAX_COMPONENTS], u8),
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -177,18 +175,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let one = match kind {
             K::ZoneMove if ev.cause == Cause::Create as u8 => Some(ObjRef::from_u32(ev.a).slot),
             K::PushAbility => Some(ObjRef::from_u32(ev.a).slot),
-            K::ZoneMove => {
-                let Some(s) = slot(ev.a) else {
-                    return Swept::Nothing;
-                };
-                if zone::unpack_dest(ev.c()).0 != zone::NONE
-                    && let Some((slots, len)) = self.pile_leave_slots(usize::from(s))
-                {
-                    return Swept::List(slots, len);
-                }
-                Some(s)
-            }
-            K::PushSpell | K::PopStack => slot(ev.a),
+            K::ZoneMove | K::PushSpell | K::PopStack => slot(ev.a),
             K::Draw => {
                 let s = ev.seat() as usize;
                 if s >= self.n {
@@ -241,7 +228,6 @@ impl<B: MarkOps> Regions<'_, B> {
             Swept::Nothing => 0,
             Swept::One(_) => 1,
             Swept::Words { count, .. } => count,
-            Swept::List(_, len) => usize::from(len),
         }
     }
 
@@ -252,10 +238,6 @@ impl<B: MarkOps> Regions<'_, B> {
             Swept::One(si) => Some(si),
             Swept::Words { at, .. } => payload
                 .get(at + 1 + p)
-                .map(|&si| usize::from(si))
-                .filter(|&si| si < self.slots.len()),
-            Swept::List(slots, _) => slots
-                .get(p)
                 .map(|&si| usize::from(si))
                 .filter(|&si| si < self.slots.len()),
         }
@@ -327,6 +309,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Saves the prior byte of every tail bit the sweep of `w` will change
     /// (the frame-write rule), before the fold writes anything.
+    #[inline(always)]
     pub(super) fn sweep_save(
         &mut self,
         w: Swept,
@@ -354,6 +337,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Writes the sweep of `w` once its fold succeeded.
     /// Returns whether it wrote a frame byte (then `CONTROL` is bumped).
+    #[inline(always)]
     pub(super) fn sweep_put(&mut self, w: Swept, ev: &Event, payload: &[u16]) -> bool {
         let Some((t, k)) = self.set_tail() else {
             return false;

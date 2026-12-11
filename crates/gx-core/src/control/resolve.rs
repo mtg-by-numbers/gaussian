@@ -181,7 +181,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if ability && triggered && cx.env.derive.prog.has_cases() {
                 apply_case_solve(cx, si, source)?;
             }
-            let n = cast::modes::count(cx.g, prog, &spell, o);
+            let n = cast::modes::count(cx.g, prog, &spell, o, !ability && cx.env.has_casting);
             finish(cx, f, o, n, false)
         }
         Err(ExecError::Suspended { pc, .. }) => {
@@ -354,8 +354,15 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if triggered && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
         return finish(cx, f, o, spell.targets.len().min(8), true).map(Some);
     }
+    // CR 702.33g, 702.96a, 702.148a: compute alt-branch inactive targets once
+    // (never for abilities or untargeted spells), reuse for both range and dead.
+    let alt_skip = if !triggered && cx.env.has_casting && !spell.targets.is_empty() {
+        cast::inactive_alt_mask(cx.g, cx.env.derive.prog, o)
+    } else {
+        0
+    };
     // CR 700.2c, 608.2b: a modal spell's chosen modes' targets alone.
-    let rg = cast::modes::range(cx.g, cx.env.derive.prog, spell, o);
+    let rg = cast::modes::range_with(cx.g, cx.env.derive.prog, spell, o, false).without(alt_skip);
     let n = rg.len();
     let t = cast::targets_of(cx.g, o, rg.end());
     let by = si
@@ -377,8 +384,8 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + reg_at(i), 4, u64::from(v))?;
         }
     }
-    // CR 702.33g: an unkicked spell's kicked-only registers hold no target.
-    let dead = dead | cast::unkicked_mask(cx.g, spell, o);
+    // CR 702.33g, 702.96a, 702.148a: unchosen conditional target registers hold no target.
+    let dead = dead | cast::unkicked_mask(cx.g, spell, o) | alt_skip;
     if dead != 0 {
         cx.set(at + DEAD, 1, u64::from(dead))?;
     }

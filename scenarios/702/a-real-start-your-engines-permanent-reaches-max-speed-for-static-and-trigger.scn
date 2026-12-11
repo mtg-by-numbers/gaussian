@@ -1,0 +1,92 @@
+# CR 702.178a, 702.179a-f: controlling a real Start your engines! permanent
+# (Oracle id 791b8ac8-8db8-44b4-8c85-fcc9017c17ef) sets speed 0 -> 1 as an SBA.
+# Combat damage to an opponent on your turn triggers the inherent sourceless
+# speed-up once per turn (1 -> 2, 2 -> 3, 3 -> 4); a second opponent life loss
+# in the same turn does not trigger it again. Below speed 4 the static +1/+2
+# buff and the real Max speed combat trigger (Oracle id
+# 2af236b0-6b30-4ddc-8735-864d2ffad68e) are inactive; at speed 4 both apply.
+scenario a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger
+cites 702.178 702.178a 702.179 702.179a 702.179b 702.179c 702.179d 702.179e 702.179f
+source cr-rule 702.179a
+seats 2
+format duel
+tag keyword trigger continuous sba oracle combat
+def "Engine Runner" oracle 791b8ac8-8db8-44b4-8c85-fcc9017c17ef
+def "Speed Tactician" oracle 2af236b0-6b30-4ddc-8735-864d2ffad68e
+
+[setup]
+card p1 battlefield "Engine Runner" as @runner
+card p1 battlefield "Speed Tactician" as @tactician
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+turn p1 main1
+
+[expect]
+# Speed 1 (from SBA): static +1/+2 is inactive.
+power @runner 2
+toughness @runner 1
+not-keyword @runner double-strike
+
+[actions]
+# Turn 1: advance from main1 to begin-combat (speed 1: trigger does not fire).
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+# Turn 1 combat: speed 1 -> 2 from combat damage; second life loss in main2 is ignored.
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 attack done
+p1 pass-to p1 main2
+p1 op LOSE_LIFE p2 1
+p1 pass-to p1 begin-combat
+
+[expect]
+# Turn 2 begin-combat (speed 2): combat trigger does not fire and static buff stays off.
+decision p1 priority begin-combat
+power @runner 2
+toughness @runner 1
+not-keyword @runner double-strike
+
+[actions]
+# Turn 2: speed 2 -> 3 from combat damage.
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+# Speed 3: still below max speed (proves Turn 1 once-per-turn cap).
+power @runner 2
+toughness @runner 1
+
+[actions]
+# Turn 3: speed 3 -> 4 from combat damage.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @runner p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+# Speed 4: static +1/+2 applies immediately (2/1 -> 3/3).
+power @runner 3
+toughness @runner 3
+
+[actions]
+# Turn 4 begin-combat at speed 4: Max speed trigger fires and grants double strike.
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p1 choose target @runner
+p1 pass
+p2 pass
+
+[expect]
+has-keyword @runner double-strike

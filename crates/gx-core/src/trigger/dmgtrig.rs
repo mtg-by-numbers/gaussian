@@ -10,17 +10,18 @@
 //! object. An occurrence of 0 damage (prevented, CR 120.8, 603.2g) triggers nothing.
 //!
 //! A row with [`PER_RECIPIENT`] (`this` byte; damage grouped by recipient) triggers
-//! once per recipient of the batch (CR 603.2, 510.2: combat damage is one batch):
-//! a later matching occurrence to a recipient that already has a leader match is a
-//! continuation ([`continues`]), and the leader's pending `amount` is the sum dealt
-//! to that recipient by every matching source ([`amount`], CR 120.3).
+//! once per recipient of the batch (CR 603.2, 510.2: combat damage is one batch),
+//! and a row with [`PER_SOURCE`] (damage grouped by source, CR 603.2c) triggers once
+//! per source of the batch: a later matching occurrence in the same group folds its
+//! damage into the leader's pending `amount` ([`join`], CR 120.3) instead of pending
+//! a second trigger.
 //!
 //! Cost: none unless an entry is in the damage bucket; then one read of the row, and
-//! one `chars` read only for a row with a filter; a per-recipient row also walks the
+//! one `chars` read only for a row with a filter; a grouped row also walks the
 //! phase's matches.
 
 use super::group::BATCH_CONT;
-use super::{Match, Matches, Seen, slot_of};
+use super::{Matches, Seen, slot_of};
 use crate::exec::SEAT_LIMIT;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{seat, this};
@@ -50,43 +51,58 @@ pub mod bits {
 
 /// The row's `this` bit for damage grouped by recipient (`gx_compile::dmgtrig::this_bits`).
 pub const PER_RECIPIENT: u8 = this::PER_RECIPIENT;
+/// The row's `this` bit for damage grouped by source (`gx_compile::dmgtrig::this_bits`).
+pub const PER_SOURCE: u8 = this::PER_SOURCE;
 
-/// Whether matching row `ev` of entry `e` (index `i`), a damage occurrence,
-/// continues a leader of the same entry for the same recipient already in `m`
-/// (a [`PER_RECIPIENT`] row: one trigger per recipient, CR 603.2, 510.2).
+/// If matching row `ev` of entry `e` (index `i`), a damage occurrence,
+/// continues a leader of the same entry already in `m` — the same recipient for
+/// a [`PER_RECIPIENT`] row, or the same source for a [`PER_SOURCE`] row
+/// (CR 603.2, 603.2c, 510.2) — folds `ev`'s damage into that leader's `amount`
+/// (CR 120.3, saturating; left alone on an excess-damage row, whose leader
+/// already holds the batch's excess) and returns `true`.
 #[cold]
 #[inline(never)]
-pub(super) fn continues(
+pub(super) fn join(
     prog: &dyn Program,
     (e, i): (&TrigEntry, u16),
     rows: &[Event],
     ev: &Event,
-    m: &Matches,
+    m: &mut Matches,
 ) -> bool {
-    e.subject_filter & filter::PROGRAM != 0
-        && prog
-            .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
-            .is_some_and(|t| t.this & PER_RECIPIENT != 0)
-        && m.as_slice().iter().any(|x| {
-            x.entry == i
-                && x.ctl & BATCH_CONT == 0
-                && rows.get(usize::from(x.row)).is_some_and(|r| r.b == ev.b)
-        })
-}
-
-/// The damage leader `x` (at `mi` in `m`) and its continuations dealt to its
-/// recipient: the sum of their amounts (CR 120.3), saturating; `x`'s own when
-/// it has none.
-pub(super) fn amount(rows: &[Event], m: &Matches, mi: usize, x: &Match) -> u32 {
-    let at = |r: u16| rows.get(usize::from(r)).copied().unwrap_or(Event::ZERO);
-    let to = at(x.row).b;
-    m.as_slice()
-        .iter()
-        .skip(mi + 1)
-        .filter(|c| c.entry == x.entry && c.ctl & BATCH_CONT != 0)
-        .map(|c| at(c.row))
-        .filter(|r| r.kind == K::DamageDealt as u8 && r.b == to)
-        .fold(at(x.row).c(), |s, r| s.saturating_add(r.c()))
+    if e.subject_filter & filter::PROGRAM == 0 {
+        return false;
+    }
+    let Some(t) = prog.trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD) else {
+        return false;
+    };
+    if t.on != gx_prog::spell::On::Damage {
+        return false;
+    }
+    let by_source = if t.this & PER_SOURCE != 0 {
+        true
+    } else if t.this & PER_RECIPIENT != 0 {
+        false
+    } else {
+        return false;
+    };
+    let Some(leader) = m.as_mut_slice().iter_mut().find(|x| {
+        x.entry == i
+            && x.ctl & BATCH_CONT == 0
+            && rows
+                .get(usize::from(x.row))
+                .is_some_and(|r| if by_source { r.a == ev.a } else { r.b == ev.b })
+    }) else {
+        return false;
+    };
+    if t.this & this::EXCESS == 0 {
+        let base = if leader.amount != 0 {
+            u32::from(leader.amount)
+        } else {
+            rows.get(usize::from(leader.row)).map_or(0, Event::c)
+        };
+        leader.amount = u16::try_from(base.saturating_add(ev.c())).unwrap_or(u16::MAX);
+    }
+    true
 }
 
 /// Whether entry `e` is an excess-damage row ([`this::EXCESS`], CR 120.10).
@@ -251,7 +267,8 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let slot = si
         .and_then(|si| slots.get(si))
         .or_else(|| crate::act::lki_card_slot(slots, &ch, obj));
-    let c = chars::candidate(prog, &ch, obj, &t.filter, slot);
+    let mut c = chars::candidate(prog, &ch, obj, &t.filter, slot);
+    crate::facts::fill_turn_history_obj(&mut c, &t.filter, g, None, obj);
     let mut cx = FilterCx {
         controller: ctl,
         source: e.source,

@@ -265,6 +265,12 @@ impl Exec<'_> {
         let bad = ExecError::Operand { pc, op };
         let [a, b, c] = ins.args;
         let form = Self::imm(c);
+        if matches!(
+            form,
+            gx_prog::op::SHIELD_ONCE_SOURCE | gx_prog::op::SHIELD_ONCE_SOURCE_ANY
+        ) {
+            return self.once_source_shield_step(g, routine, ins, pc);
+        }
         let plain = form == gx_prog::op::SHIELD_PLAIN;
         if form > 0x7F && !plain {
             return Err(bad);
@@ -306,12 +312,7 @@ impl Exec<'_> {
                 .map_or(0, |&s| s as u8),
             flags: if plain { 0 } else { shield_flag::BODY },
         };
-        let at = self.payload;
-        let ev = crate::replace::add_event(&*g, &sh, self.work.payload, at, 0)
-            .ok_or(ExecError::Staging(pc))?;
-        self.stage(ev, pc)?;
-        self.payload += SHIELD_WORDS;
-        Ok(())
+        self.stage_shield(&*g, &sh, pc)
     }
 
     /// Runs `REGENERATE obj` (CR 701.19a, 614.8): stages a `ShieldAdd` for a

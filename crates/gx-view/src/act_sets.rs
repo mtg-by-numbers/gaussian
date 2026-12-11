@@ -35,8 +35,47 @@ use crate::derive::{Facts, Program, View};
 use gx_prog::spell::Ability;
 use gx_state::zone;
 
-/// Activated abilities read per face (indices 0 to 7).
+/// Printed abilities per face (indices 0..8) and inline mask width.
 pub const MAX_ABILITIES: u8 = 8;
+
+/// Max total activated abilities (printed + layer-6 granted, CR 113.10a) per
+/// permanent: fits one `u64` mask (>5x headroom over #3883's 12 abilities).
+pub const MAX_SLOT_ABILITIES: u8 = 64;
+
+/// Overflow sentinel stored in `[0]` and `[1]` (with `[2] == 0`) when total
+/// abilities > 8 (impossible for <= 8 where `nonmana & mana == 0`). Keeping
+/// `[2] == 0` guarantees `to_decode` returns `OVERFLOW` (`0xFF`) whether
+/// tapped or untapped, so hot loops need no extra mask loads or branches.
+pub const OVERFLOW: u8 = 0xFF;
+
+/// Whether a slot's 3-byte inline masks spilled to [`decode_maybe_overflow`].
+#[inline]
+pub const fn is_overflow(m: [u8; 3]) -> bool {
+    m[0] & m[1] != 0
+}
+
+/// Whether slot `si` has any mana ability (handles the overflow sentinel).
+#[inline]
+pub fn has_mana(v: &View<'_>, si: usize) -> bool {
+    let m1 = masks(v, si)[1];
+    if m1 != OVERFLOW {
+        m1 != 0
+    } else {
+        has_mana_slow(v, si)
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn has_mana_slow(v: &View<'_>, si: usize) -> bool {
+    if !is_overflow(masks(v, si)) {
+        return true;
+    }
+    chars::get(v, si).is_some_and(|e| {
+        let w = set(v, usize::from(e.controller()), true).word(si / 32);
+        w & (1u32 << (si % 32)) != 0
+    })
+}
 
 /// Bytes of the activation sets plus the battlefield face-down set at `n`
 /// seats and `s` slots: `3 x N` word masks of 8 bytes, `3 x N` sets of S/8
@@ -85,6 +124,11 @@ pub fn classify(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> O
     try_classify(f, v, prog, si).ok().flatten()
 }
 
+#[inline]
+fn granted_ignored() -> bool {
+    gx_state::mutant::on("granted-ability-ignored")
+}
+
 /// [`classify`], with its capacity stall: an object whose printed and
 /// granted activated abilities pass [`MAX_ABILITIES`] is a declared stall
 /// (06 "Cost and allocation"), never a dropped ability.
@@ -129,16 +173,8 @@ pub fn try_classify(
     if e.flags & ch_flag::LOST_ALL != 0 {
         m = [0; 3];
     }
-    if granted && !gx_state::mutant::on("granted-ability-ignored") {
-        for (j, ab) in granted_abilities(prog, v, si).enumerate() {
-            let i = usize::from(own) + j;
-            if i >= usize::from(MAX_ABILITIES) {
-                return Err(crate::derive::DeriveError::Capacity(
-                    crate::derive::ViewId::SbaCand,
-                ));
-            }
-            put_bits(&mut m, i as u8, &ab);
-        }
+    if granted && !granted_ignored() {
+        return classify_granted(prog, v, f.n, si, own, m, e.controller());
     }
     let [nonmana, mana, _] = m;
     let seat = usize::from(e.controller());
@@ -148,6 +184,51 @@ pub fn try_classify(
         mana_any: mana != 0,
         masks: m,
     }))
+}
+
+/// Folds granted abilities (`own + j`) into `m` or marks overflow past 8.
+fn classify_granted(
+    prog: &dyn Program,
+    v: &View<'_>,
+    n_seats: usize,
+    si: usize,
+    own: u8,
+    mut m: [u8; 3],
+    controller: u8,
+) -> Result<Option<Class>, crate::derive::DeriveError> {
+    let mut nonmana_any = m[0] != 0;
+    let mut mana_any = m[1] != 0;
+    let mut overflow = false;
+    for (j, ab) in granted_abilities(prog, v, si).enumerate() {
+        let i = usize::from(own) + j;
+        if i >= usize::from(MAX_SLOT_ABILITIES) {
+            return Err(crate::derive::DeriveError::Capacity(
+                crate::derive::ViewId::SbaCand,
+            ));
+        }
+        if ab.mana {
+            mana_any = true;
+        } else {
+            nonmana_any = true;
+        }
+        if i < usize::from(MAX_ABILITIES) && !overflow {
+            put_bits(&mut m, i as u8, &ab);
+        } else {
+            overflow = true;
+        }
+    }
+    if overflow {
+        m = [OVERFLOW, OVERFLOW, 0];
+    }
+    let seat = usize::from(controller);
+    Ok(
+        ((nonmana_any || mana_any) && seat < n_seats).then_some(Class {
+            seat,
+            nonmana_any,
+            mana_any,
+            masks: m,
+        }),
+    )
 }
 
 /// Sets ability `i`'s bits in masks `m` (`[non-mana, mana, {T}]`).
@@ -440,6 +521,51 @@ pub fn walked<'v>(v: &View<'v>, seat: usize, mana: bool) -> Set<'v> {
 pub fn to_decode(v: &View<'_>, si: usize, mana: bool, tapped: bool) -> u8 {
     let [nonmana, mana_m, tap] = masks(v, si);
     (if mana { mana_m } else { nonmana }) & if tapped { !tap } else { 0xFF }
+}
+
+/// Cold `u64` mask decode invoked only when an 8-bit decoded mask equals
+/// [`OVERFLOW`] (`0xFF`): returns `0xFF` for a normal 8-ability slot, else
+/// decodes the full `0..MAX_SLOT_ABILITIES` mask.
+#[cold]
+#[inline(never)]
+pub fn decode_maybe_overflow(
+    v: &View<'_>,
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+    prog: &dyn Program,
+    si: usize,
+    mana: bool,
+    tapped: bool,
+) -> u64 {
+    if !is_overflow(masks(v, si)) {
+        return u64::from(OVERFLOW);
+    }
+    let face = chars::ability_face(prog, chars::copies(v.ce_orders), slot, v.chars, si);
+    let lost_all = chars::flags_at(v.chars, si) & ch_flag::LOST_ALL != 0;
+    let mut out = 0u64;
+    let mut own = 0u8;
+    if let Some((card, f)) = face {
+        for i in 0..MAX_ABILITIES {
+            let Some(ab) = prog.ability(card, f, i) else {
+                break;
+            };
+            own = i + 1;
+            if !lost_all && ab.mana == mana && !(tapped && ab.tap) {
+                out |= 1u64 << i;
+            }
+        }
+    }
+    if !granted_ignored() {
+        for (j, ab) in granted_abilities(prog, v, si).enumerate() {
+            let i = usize::from(own) + j;
+            if i >= usize::from(MAX_SLOT_ABILITIES) {
+                break;
+            }
+            if ab.mana == mana && !(tapped && ab.tap) {
+                out |= 1u64 << i;
+            }
+        }
+    }
+    out
 }
 
 /// Battlefield face-down permanents (CR 708.2), ascending by slot. Current

@@ -149,6 +149,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         }
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
+        Expr::PlayerCounters(c, p) => Expr::PlayerCounters(*c, set(p, k, r)),
         other => other.clone(),
     }))
 }
@@ -156,6 +157,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
 fn cond(c: &Cond, k: u8, r: u8) -> Cond {
     match c {
         Cond::Compare(a, m, b) => Cond::Compare(number(a, k, r), *m, number(b, k, r)),
+        Cond::OpponentCounters(c, m, n) => Cond::OpponentCounters(*c, *m, number(n, k, r)),
         Cond::Not(x) => Cond::Not(Box::new(cond(x, k, r))),
         Cond::All(v) => Cond::All(v.iter().map(|x| cond(x, k, r)).collect()),
         Cond::Any(v) => Cond::Any(v.iter().map(|x| cond(x, k, r)).collect()),
@@ -183,10 +185,28 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             },
             amount: number(amount, k, r),
         },
+        Effect::PreventNextFromChosenSource { sources, to } => {
+            Effect::PreventNextFromChosenSource {
+                sources: sources.clone(),
+                to: to.as_ref().map(|to| match to {
+                    Recipient::Players(p) => Recipient::Players(set(p, k, r)),
+                    other => other.clone(),
+                }),
+            }
+        }
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::Mill(p, n) => Effect::Mill(set(p, k, r), number(n, k, r)),
         Effect::GainLife(p, n) => Effect::GainLife(set(p, k, r), number(n, k, r)),
         Effect::LoseLife(p, n) => Effect::LoseLife(set(p, k, r), number(n, k, r)),
+        Effect::PutPlayerCounters {
+            players,
+            counter,
+            count,
+        } => Effect::PutPlayerCounters {
+            players: set(players, k, r),
+            counter: *counter,
+            count: number(count, k, r),
+        },
         Effect::If {
             cond: c,
             then,

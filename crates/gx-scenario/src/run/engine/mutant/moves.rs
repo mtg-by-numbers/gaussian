@@ -171,7 +171,15 @@ impl<G: Layout> Game<G> {
     }
 
     pub(super) fn keep_objects(&mut self, b: &Before) {
-        for (s, old) in self.g.regions().slots.iter_mut().zip(&b.slots) {
+        let mut dirty = Vec::new();
+        for (i, (s, old)) in self
+            .g
+            .regions()
+            .slots
+            .iter_mut()
+            .zip(&b.slots)
+            .enumerate()
+        {
             if s.zone != old.zone && old.zone != zone::NONE && s.zone != zone::NONE {
                 s.incarnation = old.incarnation;
                 s.status = old.status;
@@ -179,7 +187,15 @@ impl<G: Layout> Game<G> {
                 s.counters_0 = old.counters_0;
                 s.counters_1 = old.counters_1;
                 s.counters_2 = old.counters_2;
+                dirty.push(i);
             }
+        }
+        for i in dirty {
+            self.touched(
+                Some(i),
+                None,
+                gx_state::event::facet::ZONE | gx_state::event::facet::CHARS_BASE,
+            );
         }
     }
 

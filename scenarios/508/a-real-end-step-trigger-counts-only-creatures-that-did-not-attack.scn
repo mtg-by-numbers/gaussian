@@ -1,0 +1,36 @@
+# Real creature whose end-step trigger deals damage to each active player equal
+# to the number of creatures they control that didn't attack this turn (Oracle
+# id 42e55b84-8250-441d-a09e-7c61bf7661cc; CR 508.6, 603.2): p1 controls three
+# creatures and declares only one of them as an attacker; at p1's end step the
+# trigger deals 2 damage to p1, counting the two non-attacking creatures and
+# excluding the creature that attacked this turn.
+scenario a-real-end-step-trigger-counts-only-creatures-that-did-not-attack
+cites 508.6
+source cr-rule 508.6
+seats 2
+format duel
+tag combat trigger filter oracle
+def "Vigilant Herald" oracle 42e55b84-8250-441d-a09e-7c61bf7661cc
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Vigilant Herald" as @herald
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+life p1 18
+life p2 18

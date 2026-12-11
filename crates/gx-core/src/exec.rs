@@ -52,6 +52,7 @@ mod rand;
 mod route;
 mod seat_ops;
 mod sets;
+mod shield;
 pub(crate) mod tally;
 mod types;
 mod zone_move;
@@ -613,6 +614,7 @@ impl<'w> Exec<'w> {
             Opcode::CreateToken
             | Opcode::CreateTokenCopy
             | Opcode::CreateTokenCopyTapped
+            | Opcode::CreateTokenCopyExcept
             | Opcode::CopyStackObject
             | Opcode::ChangeTargets
             | Opcode::TurnFaceUp

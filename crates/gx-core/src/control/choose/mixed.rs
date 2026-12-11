@@ -98,7 +98,7 @@ pub(super) fn source_zone(sl: &Slot, n: usize) -> bool {
     match sl.zone {
         z if z == zone::battlefield(n) => sl.status & zone::status::PHASED_OUT == 0,
         z if z == zone::stack(n) => sl.stack_source == 0,
-        z => z == zone::command(n),
+        z => z == zone::command(n) && sl.status & zone::status::FACE_DOWN == 0,
     }
 }
 

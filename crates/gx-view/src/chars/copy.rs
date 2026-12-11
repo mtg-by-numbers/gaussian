@@ -16,20 +16,98 @@
 use super::{ChEntry, colour_byte, field, set_field, sig, sig_of};
 use crate::ce::part::{Face, Program, copy_val, layout};
 use crate::derive::Facts;
+use gx_prog::copy::flag as copy_flag;
+use gx_prog::filter::{OBJECT_SUBTYPE_CELLS, object_subtypes};
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::status;
+
+const MAX_PATCH_DEPTH: usize = 16;
+
+fn patch_chain(patches: &[Patch], mut patch: u8) -> ([u16; MAX_PATCH_DEPTH], usize) {
+    let (mut chain, mut len) = ([0u16; MAX_PATCH_DEPTH], 0usize);
+    while patch != 0 && len < MAX_PATCH_DEPTH {
+        let Some(p) = patches.get(usize::from(patch - 1)) else {
+            break;
+        };
+        if let Some(dst) = chain.get_mut(len) {
+            *dst = p.template;
+            len += 1;
+        }
+        patch = p.parent;
+    }
+    (chain, len)
+}
+
+/// Applies the copy-exception patch chain of `v` root-to-leaf onto `f` (and
+/// `x`'s subtypes when given; CR 707.9b).
+#[cold]
+#[inline(never)]
+pub(super) fn apply_patch_face(
+    prog: &dyn Program,
+    patches: &[Patch],
+    v: u32,
+    f: &mut Face,
+    x: Option<&mut ChEntry>,
+) {
+    let (chain, len) = patch_chain(patches, copy_val::patch(v));
+    if len == 0 {
+        return;
+    }
+    let fi = copy_val::face(v);
+    let mut cur = if x.is_none() || fi & copy_val::PROFILE != 0 {
+        [0; OBJECT_SUBTYPE_CELLS]
+    } else {
+        object_subtypes(prog.subtypes(copy_val::card(v), fi))
+    };
+    let mut changed = false;
+    for &tmpl in chain.get(..len).unwrap_or(&[]).iter().rev() {
+        let ex = prog.copy_except(tmpl);
+        if ex.flags & copy_flag::SET_COLOURS != 0 {
+            f.colours = ex.colours;
+        }
+        if ex.flags & copy_flag::SET_PT != 0 {
+            (f.power, f.toughness) = (ex.power, ex.toughness);
+        }
+        if ex.flags & copy_flag::NO_COST != 0 {
+            (f.mana_value, f.no_cost) = (0, true);
+        }
+        if x.is_some() {
+            for id in ex.add_subtypes.into_iter().filter(|&i| i != 0) {
+                let kind = prog.subtype_types(id);
+                if !cur.contains(&id)
+                    && (kind == 0 || kind & f.types != 0)
+                    && let Some(free) = cur.iter_mut().find(|c| **c == 0)
+                {
+                    *free = id;
+                    changed = true;
+                }
+            }
+        }
+    }
+    if changed && let Some(e) = x {
+        e.subtypes = cur;
+        e.flags |= super::ch_flag::SUBTYPES;
+    }
+}
+
+/// Layer 0 and 1b of `slot`: dispatches piled permanents to `pile_layer0`.
+#[inline(always)]
+pub(super) fn layer0_of(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
+    if slot.pile != 0 {
+        pile_layer0(f, prog, slot)
+    } else {
+        layer0(prog, slot)
+    }
+}
 
 /// Layer 0 and 1b of `slot`: the face values and the copy value. A token or
 /// copy names its `base` patch (CR 111.4, 707.10); a face-down permanent
-/// shows its profile (708.2), and copying it copies the profile (707.2); a
-/// melded or merged permanent reads its pile (CR 713.5c, 731.2a).
-pub(super) fn layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
+/// shows its profile (708.2), and copying it copies the profile (707.2).
+pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     if slot.status & status::FACE_DOWN != 0 {
         let v = copy_val::pack(slot.card, copy_val::PROFILE | slot.down, 0);
         return (prog.face_down(slot.down), v);
-    }
-    if slot.pile != 0 {
-        return pile_layer0(f, prog, slot);
     }
     let patch = if slot.status & (status::TOKEN | status::COPY) != 0 {
         copy_val::patch(slot.base)
@@ -37,41 +115,49 @@ pub(super) fn layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u
         0
     };
     let v = copy_val::pack(slot.card, slot.face, patch);
-    let mut face = face_of(prog, v);
+    let mut f = face_of(prog, v);
     // CR 712.6d, 710.1c: a transformed or flipped permanent's mana value
     // comes from its front face's mana cost (a copy has its own values).
     if slot.face != 0
         && patch == 0
         && matches!(prog.layout(slot.card), layout::TRANSFORMING | layout::FLIP)
     {
-        face.mana_value = prog.face(slot.card, 0).mana_value;
+        f.mana_value = prog.face(slot.card, 0).mana_value;
     }
-    (face, v)
+    (f, v)
 }
 
 /// Layer 0 for a piled permanent (CR 713.5c melded, CR 731.2a merged).
 #[cold]
 #[inline(never)]
-fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
+pub(super) fn pile_layer0(f: &Facts<'_>, prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     use gx_state::event::emit::pile::{self, PILE_MELD, PILE_MERGE};
-    let p = slot
-        .pile
-        .checked_sub(1)
-        .map(usize::from)
-        .filter(|&r| !gx_state::zone::bit(f.piles_free, r))
-        .and_then(|r| f.piles.get(r));
+    if slot.status & status::FACE_DOWN != 0 {
+        return layer0(prog, slot);
+    }
+    let p = f
+        .piles
+        .get(usize::from(slot.pile.saturating_sub(1)))
+        .filter(|p| p.refs != 0);
     if let Some(p) = p.filter(|p| p.flags & PILE_MERGE != 0) {
-        let (c, fa) = (pile::comp_card(p.comp_0_top), pile::comp_face(p.comp_0_top));
-        let v = copy_val::pack(c, fa, 0);
+        let v = copy_val::pack(
+            pile::comp_card(p.comp_0_top),
+            pile::comp_face(p.comp_0_top),
+            0,
+        );
         return (face_of(prog, v), v);
     }
-    let v = copy_val::pack(slot.card, slot.face, 0);
-    let mut face = face_of(prog, v);
+    let (v, mut face) = (
+        copy_val::pack(slot.card, slot.face, 0),
+        face_of(prog, copy_val::pack(slot.card, slot.face, 0)),
+    );
     if let Some(p) = p.filter(|p| p.flags & PILE_MELD != 0) {
         let n = usize::from(p.len).min(pile::MAX_COMPONENTS);
         face.mana_value = (0..n).fold(0u8, |mv, i| {
-            let c = pile::comp_card(pile::pile_comp(p, i));
-            mv.saturating_add(prog.face(c, 0).mana_value)
+            mv.saturating_add(
+                prog.face(pile::comp_card(pile::pile_comp(p, i)), 0)
+                    .mana_value,
+            )
         });
     }
     (face, v)
@@ -87,18 +173,33 @@ pub fn face_of(prog: &dyn Program, v: u32) -> Face {
     }
 }
 
+/// The face a copy value names with its copy-exception patch chain applied (CR 707.9b).
+pub fn face_of_patched(prog: &dyn Program, patches: &[Patch], v: u32) -> Face {
+    let mut f = face_of(prog, v);
+    if copy_val::patch(v) != 0 {
+        apply_patch_face(prog, patches, v, &mut f, None);
+    }
+    f
+}
+
 /// Sublayer 1a: `x`'s copiable values become `v` (CR 707.2, 613.2a); its
 /// zone, status, controller and owner stay. A face-down member keeps its
 /// profile, which 1b applies after 1a (708.10): it is the copy once turned
 /// face up.
-pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, v: u32) {
+pub(super) fn apply(prog: &dyn Program, facts: &Facts<'_>, x: &mut ChEntry, regs: [i16; 3]) {
+    let v = copy_val::from_regs(regs);
     let mut s = sig_of(x);
     if field(s, sig::STATUS, 16) as u16 & status::FACE_DOWN != 0
         && !gx_state::mutant::on("face-down-copy-shows-copied-values")
     {
         return;
     }
-    let f = face_of(prog, v);
+    let mut f = face_of(prog, v);
+    x.subtypes = [0; OBJECT_SUBTYPE_CELLS];
+    x.flags &= !super::ch_flag::SUBTYPES;
+    if copy_val::patch(v) != 0 {
+        apply_patch_face(prog, facts.patches, v, &mut f, Some(x));
+    }
     set_field(&mut s, sig::TYPES, 16, f.types as u64);
     set_field(&mut s, sig::SUPER, 8, f.supertypes as u64);
     set_field(&mut s, sig::COLOURS, 8, colour_byte(f.colours as u64));

@@ -236,6 +236,9 @@ where
     O: observe::Observe + ?Sized,
 {
     let choosing = entering::stage(g, d, pcx, rows, (p.events, batch), scan)?;
+    if !p.payload.is_empty() && p.events.iter().any(|e| e.kind == K::PatchAdd as u8) {
+        rows.result |= replace::result::HAS_PATCH;
+    }
     if !p.own.is_empty() {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         replace::own_first(g, &d.view(), rows, p.own)?;

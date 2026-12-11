@@ -17,7 +17,7 @@ fn row_of(off: usize, len: usize, size: usize) -> Option<usize> {
 }
 
 /// Rollback's side: writes prior bytes `p` at `off` of table `t` in region `reg`.
-pub(in crate::event::emit) fn restore<B: MarkOps>(
+pub(in crate::event::emit) fn restore<B>(
     r: &mut Regions<'_, B>,
     reg: u8,
     t: u16,

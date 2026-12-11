@@ -44,7 +44,7 @@ pub fn affected(ev: &Event) -> Affected {
         }
         Some(K::AddCounters | K::RemoveCounters) if ev.a == 0 => Affected::Seat(ev.seat()),
         Some(K::ZoneMove) if ev.cause == Cause::Create as u8 => {
-            Affected::Created((ev.b >> 24) as u8)
+            Affected::Created(crate::act::entering::create_owner(ev))
         }
         Some(K::DamageDealt) => match u8::try_from(ev.b) {
             Ok(seat) if ev.b < crate::exec::SEAT_LIMIT => Affected::Seat(seat),
@@ -214,6 +214,15 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     let Some(src) = source(ev) else {
         return false;
     };
+    // CR 615.6, 400.7: a chosen-source plain shield matches only the exact
+    // source incarnation recorded in its shield row's `source` field.
+    if e.source_filter == filter::SHIELD_SOURCE {
+        return e.shield != gx_view::repl_index::NIL
+            && g.regions()
+                .shields
+                .get(usize::from(e.shield))
+                .is_some_and(|sh| sh.source != 0 && sh.source == src);
+    }
     // The source clause of a created prevention (CR 615.2): every creature
     // but the one subtype its routine names.
     if e.source_filter == filter::NON_SUBTYPE_CREATURE {
