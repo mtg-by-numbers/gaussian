@@ -93,6 +93,43 @@ fn dsl_setup_state_fields() {
 }
 
 #[test]
+fn tie_battlefield_timestamps_removes_both_initial_world_permanents() {
+    let src = "scenario w\ncites 704.5k 205.4f\nsource cr-rule 704.5k\nseats 2\n\
+         def \"Tide Standard\" world enchantment\n\
+         def \"Ember Standard\" world enchantment\n\
+         [setup]\n\
+         card p1 battlefield \"Tide Standard\" as @first\n\
+         card p2 battlefield \"Ember Standard\" as @second\n\
+         turn p1 main1\npriority p1\n";
+    let pass = Action {
+        seat: Seat(0),
+        verb: Verb::Pass,
+        args: vec![],
+    };
+    let zone_of = |eng: &mut CoreEngine, h: &str| {
+        let r = eng.read().unwrap().unwrap();
+        r.zones
+            .iter()
+            .find(|(_, _, objs)| objs.iter().any(|o| o.handles.iter().any(|x| x == h)))
+            .map(|(z, owner, _)| (*z, *owner))
+            .unwrap()
+    };
+
+    // Without tying, scenario setup preserves declaration timestamp order.
+    let mut ordered = eng_of(src);
+    ordered.apply(&pass).unwrap();
+    assert_eq!(zone_of(&mut ordered, "first"), (Zone::Graveyard, Some(0)));
+    assert_eq!(zone_of(&mut ordered, "second"), (Zone::Battlefield, None));
+
+    // With tied initial timestamps, CR 704.5k puts both into their owners' graveyards.
+    let mut tied = eng_of(src);
+    tied.tie_battlefield_timestamps();
+    tied.apply(&pass).unwrap();
+    assert_eq!(zone_of(&mut tied, "first"), (Zone::Graveyard, Some(0)));
+    assert_eq!(zone_of(&mut tied, "second"), (Zone::Graveyard, Some(1)));
+}
+
+#[test]
 fn vizier_setup_state_end_to_end() {
     if gx_front::ogram::default_dir().is_none() {
         return;
@@ -190,4 +227,38 @@ fn a_back_face_subtype_is_observed() {
     let (code, out) = run_once(&state, "A pass priority;");
     assert_eq!(code, Code::Legal, "{out}");
     assert!(out.contains("$d.subtypes = [\"Eldrazi\", \"Werewolf\"];"), "{out}");
+}
+
+const WORLD_A: &str = "7a06483b-e71c-4d11-86ea-3b48e2a9cdaf";
+const WORLD_B: &str = "8ddf93fe-980b-4dc4-b56f-6a2ee50100a6";
+
+#[test]
+fn initial_world_permanents_share_a_setup_timestamp_for_the_world_rule() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_state: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let tied = format!(
+        "card oracle \"{WORLD_A}\" as $first {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{WORLD_B}\" as $second {{ owner = B; controller = B; zone = battlefield; }}"
+    );
+    check(
+        &tied,
+        "A pass priority;",
+        "$first.zone = A.graveyard|$second.zone = B.graveyard",
+    );
+    check(
+        &tied,
+        "checkpoint;\nA pass priority;",
+        "$first.zone = A.graveyard|$second.zone = B.graveyard",
+    );
+    let cast_newer = format!(
+        "card oracle \"{WORLD_A}\" as $first {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{WORLD_B}\" as $second {{ owner = A; zone = hand; }}"
+    );
+    check(
+        &cast_newer,
+        "A cast $second;",
+        "$first.zone = A.graveyard|$second.zone = battlefield",
+    );
 }

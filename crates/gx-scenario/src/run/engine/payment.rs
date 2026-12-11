@@ -86,6 +86,11 @@ impl CoreEngine {
     pub fn mark_battlefield_echo(&mut self) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.mark_battlefield_echo())
     }
+    /// Gives every permanent currently on the battlefield the same initial
+    /// timestamp (CR 704.5k, 613.7), strictly older than any later entry.
+    pub fn tie_battlefield_timestamps(&mut self) {
+        let _ = on_game!(self, g => g.tie_battlefield_timestamps());
+    }
     pub fn pay_window_activate(
         &mut self,
         s: u8,
@@ -233,6 +238,32 @@ impl<G: Layout> Game<G> {
             self.emit(gx_core::act::echo::seat_row(obj, ctl, 0))?;
         }
         Ok(())
+    }
+
+    fn tie_battlefield_timestamps(&mut self) {
+        let (bf, hi, base) = {
+            let r = self.g.regions();
+            let bf = zone::battlefield(r.n);
+            let hi = usize::from(r.header.slot_high).min(r.slots.len());
+            let Some(base) = r.slots[..hi]
+                .iter()
+                .filter(|s| s.zone == bf)
+                .map(|s| s.timestamp)
+                .min()
+            else {
+                return;
+            };
+            (bf, hi, base)
+        };
+        for si in 0..hi {
+            let needs = {
+                let s = self.g.regions().slots[si];
+                s.zone == bf && s.timestamp != base
+            };
+            if needs {
+                self.write_slot(si, |s| s.timestamp = base);
+            }
+        }
     }
 
     fn pay_window_activate(
