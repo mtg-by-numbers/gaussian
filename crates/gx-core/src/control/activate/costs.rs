@@ -41,6 +41,7 @@ use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 mod counters;
+pub(super) use counters::remove_reps;
 mod identity_life;
 mod life;
 

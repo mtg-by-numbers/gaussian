@@ -65,6 +65,12 @@ group! {
     /// CR 106.6, 109.2). Engine point `mana-ability-zone-ignored` in
     /// `gx-core::control::admit`.
     AbilityRestrictionIgnoresZone,
+    /// Coupled potential requires `{T}` and empty cost legs (wrong, CR 605.3a).
+    CoupledFilterTapOnly,
+    /// Coupled potential reads only the first split colour row (wrong, CR 106.1, 605.3a).
+    CoupledFilterFirstColourOnly,
+    /// Potential omits zero-mana counter-removing mana abilities (wrong, CR 122.6, 605.3a).
+    CounterManaPotentialIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -85,6 +91,15 @@ pub const POINTS: &[(M, &str)] = &[
         "once-per-turn-shared-key-ignored",
     ),
     (M::AbilityRestrictionIgnoresZone, "mana-ability-zone-ignored"),
+    (M::CoupledFilterTapOnly, "coupled-filter-tap-only"),
+    (
+        M::CoupledFilterFirstColourOnly,
+        "coupled-filter-first-colour-only",
+    ),
+    (
+        M::CounterManaPotentialIgnored,
+        "counter-mana-potential-ignored",
+    ),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -159,6 +174,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["106.6"],
         &["artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand"],
     ),
+    (
+        M::CoupledFilterTapOnly,
+        &["605.3a", "601.2g"],
+        &["paid-and-repeatable-mana-filters-pay-a-cast"],
+    ),
+    (
+        M::CoupledFilterFirstColourOnly,
+        &["605.3a", "601.2g"],
+        &["paid-and-repeatable-mana-filters-pay-a-cast"],
+    ),
+    (
+        M::CounterManaPotentialIgnored,
+        &["605.3a", "601.2g"],
+        &["a-counter-removing-mana-ability-pays-per-counter"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -185,6 +215,18 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs",
     ),
     (M::AbilityRestrictionIgnoresZone, "gx-core::control::admit"),
+    (
+        M::CoupledFilterTapOnly,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
+        M::CoupledFilterFirstColourOnly,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
+        M::CounterManaPotentialIgnored,
+        "gx-core::control::activate::potential::legs",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -202,7 +244,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::RiderIgnored
         | M::RiderAnySpell
         | M::SplitManaOncePerTurnNotShared
-        | M::AbilityRestrictionIgnoresZone => None,
+        | M::AbilityRestrictionIgnoresZone
+        | M::CoupledFilterTapOnly
+        | M::CoupledFilterFirstColourOnly
+        | M::CounterManaPotentialIgnored => None,
     }
 }
 

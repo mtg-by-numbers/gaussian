@@ -75,7 +75,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     // The masked walk hands each source its `mana_mask` (`walk::live_word`
     // reads the same view and status), and skips a source with none.
     walk(cx, seat, true, true, |cx, slot, mut want| {
-        let (prog, mut saw) = (cx.env.derive.prog, false);
+        let (prog, mut saw) = (cx.env.derive.prog, 0u8);
         // `ability_of` is `face_of` then `ability_at`; the face is read once.
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
         let (card, face) = at.unwrap_or((0, u8::MAX));

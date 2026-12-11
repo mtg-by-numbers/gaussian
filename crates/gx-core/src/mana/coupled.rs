@@ -33,6 +33,9 @@ pub const COUPLED: usize = 4;
 /// two-colour filter lands `{1}, {T}: Add {A}{B}`).
 pub const COUPLED_WORDS: usize = 2;
 
+/// [`Coupled::count`] sentinel for an unlimited repeatable mana filter.
+pub const REPEAT: u8 = u8::MAX;
+
 /// Search steps [`pays`] takes before it answers false.
 const BUDGET: u32 = 512;
 
@@ -46,7 +49,9 @@ pub struct Coupled {
     pub len: u8,
     /// Each entry's mana cost.
     pub cost: [Pips; COUPLED],
-    /// Each entry's yield, up to [`COUPLED_WORDS`] mana words.
+    /// Each entry's yield, up to [`COUPLED_WORDS`] mana words; a split
+    /// colour-choice entry packs its type mask in `words[i][0]` bits `24..30`
+    /// with `ty = NO_TYPE` and `words[i][1] = 0`.
     pub words: [[u32; COUPLED_WORDS]; COUPLED],
     /// Each entry's forfeited word: what its source's cost-free `{T}` mana
     /// ability merged into the cells, taken out when the entry is activated
@@ -54,6 +59,12 @@ pub struct Coupled {
     pub free: [u32; COUPLED],
     /// Identical sources in each entry.
     pub count: [u8; COUPLED],
+}
+
+/// Encodes a 1-unit flexible colour-choice word for [`Coupled::push_entry`].
+pub(crate) fn flex_word(key: u16, mask: u8) -> u32 {
+    mana::word((key & 0xf0ff) | (u16::from(mana::NO_TYPE) << 8), 1)
+        | (u32::from(mask & TYPE_BITS) << 24)
 }
 
 impl Coupled {
@@ -83,12 +94,22 @@ impl Coupled {
     /// [`push_words`](Self::push_words) for a source whose cost-free `{T}`
     /// mana ability merged `free` into the cells (0: none); entries merge
     /// only when `free` is equal too.
-    pub fn push_with_free(
+    pub fn push_with_free(&mut self, cost: Pips, words: [u32; COUPLED_WORDS], free: u32) -> bool {
+        self.push_entry(cost, words, free, 1)
+    }
+
+    /// Adds a coupled entry with forfeited `free` word and activation budget
+    /// `count` (`1..255` or [`REPEAT`]).
+    pub fn push_entry(
         &mut self,
         cost: Pips,
         mut words: [u32; COUPLED_WORDS],
         free: u32,
+        count: u8,
     ) -> bool {
+        if count == 0 {
+            return true;
+        }
         let [a, b] = words;
         if a == 0 {
             words = [b, 0];
@@ -109,8 +130,12 @@ impl Coupled {
                 && self.free.get(i) == Some(&free)
             {
                 return match self.count.get_mut(i) {
-                    Some(c) if *c < u8::MAX => {
-                        *c += 1;
+                    Some(c) if *c == REPEAT || count == REPEAT => {
+                        *c = REPEAT;
+                        true
+                    }
+                    Some(c) if c.checked_add(count).is_some_and(|s| s < REPEAT) => {
+                        *c += count;
                         true
                     }
                     _ => false,
@@ -124,7 +149,7 @@ impl Coupled {
             self.count.get_mut(n),
         ) {
             (Some(c), Some(w), Some(f), Some(k)) => {
-                (*c, *w, *f, *k) = (cost, words, free, 1);
+                (*c, *w, *f, *k) = (cost, words, free, count);
                 self.len += 1;
                 true
             }
@@ -148,20 +173,65 @@ impl Coupled {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Yields([u32; mana::CELLS], [(u16, u8, u8); COUPLED], u8);
+
+impl Yields {
+    const EMPTY: Self = Self([0; mana::CELLS], [(0, 0, 0); COUPLED], 0);
+    fn empty(&self) -> bool {
+        self.2 == 0 && self.0.iter().all(|&c| mana::count(c) == 0)
+    }
+    fn push_f(&mut self, k: u16, m: u8, add: u8) {
+        let n = usize::from(self.2).min(COUPLED);
+        if let Some(e) = self.1.iter_mut().take(n).find(|e| e.0 == k && e.1 == m) {
+            e.2 = e.2.saturating_add(add);
+        } else if let Some(slot) = self.1.get_mut(n) {
+            (*slot, self.2) = ((k, m, add), self.2 + 1);
+        }
+    }
+    fn add(&mut self, ws: [u32; COUPLED_WORDS]) {
+        let m = (ws[0] >> 24) as u8 & TYPE_BITS;
+        if m != 0 {
+            self.push_f(mana::key_of(ws[0]), m, 1);
+        } else {
+            ws.into_iter().for_each(|w| super::merge(&mut self.0, w));
+        }
+    }
+    fn merge(&mut self, o: &Self) {
+        o.0.iter().for_each(|&w| super::merge(&mut self.0, w));
+        o.1.iter()
+            .take(usize::from(o.2))
+            .for_each(|&(k, m, c)| self.push_f(k, m, c));
+    }
+    fn apply(&self, t: &mut Supply) -> bool {
+        self.0.iter().for_each(|&w| super::merge(&mut t.cells, w));
+        self.1
+            .iter()
+            .take(usize::from(self.2))
+            .all(|&(k, m, c)| (0..c).all(|_| t.flex.push_counted(k, m)))
+    }
+}
+
 /// Whether `s` pays `pips` with some of its coupled sources activated (CR
 /// 601.2g, 605.3a, 601.2h): their costs paid from its cells and flexible
 /// units, their yields added to what is left.
 pub(crate) fn pays(s: &Supply, pips: &Pips, admit: u128) -> bool {
-    let mut base = *s;
-    base.coupled.len = 0;
-    let mut search = Search {
-        c: &s.coupled,
-        pips,
-        admit,
-        budget: BUDGET,
-    };
-    let first = s.coupled.count.first().copied().unwrap_or(0);
-    search.entry(0, first, &base, &[0; mana::CELLS], false)
+    let (base, mut search) = Search::new(s, pips, admit);
+    let st = (&base, &Yields::EMPTY, &Yields::EMPTY, s.coupled.count);
+    search.entry((0, 1), 0, st, false)
+}
+
+/// Whether `s` pays `cost` then (with `added`) pays `pips` (CR 601.2g).
+pub(crate) fn pays_after(
+    s: &Supply,
+    (cost, added): (&Pips, &[u32; mana::CELLS]),
+    pips: &Pips,
+    admit: u128,
+) -> bool {
+    let (base, mut search) = Search::new(s, pips, admit);
+    let cur = Yields(*added, [(0, 0, 0); COUPLED], 0);
+    let st = (&base, &Yields::EMPTY, &cur, s.coupled.count);
+    search.cost((usize::MAX, 0), st, *cost, 0, None)
 }
 
 /// One search over the coupled entries of a supply.
@@ -172,83 +242,104 @@ struct Search<'a> {
     budget: u32,
 }
 
-impl Search<'_> {
-    /// Entry `i` with `left` sources not yet activated, over supply `sup`
-    /// and the yields so far: activate one more, or move to the next entry;
-    /// past the last, the yields join `sup` and the matching decides.
+impl<'a> Search<'a> {
+    fn new(s: &'a Supply, pips: &'a Pips, admit: u128) -> (Supply, Self) {
+        let mut base = *s;
+        base.coupled.len = 0;
+        let search = Self {
+            c: &s.coupled,
+            pips,
+            admit,
+            budget: BUDGET,
+        };
+        (base, search)
+    }
+
     fn entry(
         &mut self,
-        i: usize,
-        left: u8,
-        sup: &Supply,
-        yields: &[u32; mana::CELLS],
+        (i, passes): (usize, u8),
+        min_first: usize,
+        (sup, avail, cur, left): (&Supply, &Yields, &Yields, [u8; COUPLED]),
         any: bool,
     ) -> bool {
         if self.budget == 0 {
             return false;
         }
         self.budget -= 1;
-        if i >= usize::from(self.c.len).min(COUPLED) {
+        let n = usize::from(self.c.len).min(COUPLED);
+        if i >= n {
+            let mut t = *sup;
             if !any {
                 return false;
             }
-            let mut t = *sup;
-            for &w in yields {
-                if mana::count(w) > 0 {
-                    super::merge(&mut t.cells, w);
-                }
+            if avail.apply(&mut t) && pays_base(&t, self.pips, self.admit) {
+                return true;
             }
-            return pays_base(&t, self.pips, self.admit);
+            let chain = n >= 2 || left.iter().take(n).any(|&l| l > 0 && l < REPEAT);
+            let st = (sup, avail, &Yields::EMPTY, left);
+            return passes > 0
+                && !avail.empty()
+                && chain
+                && self.entry((0, passes - 1), 0, st, false);
         }
-        if left > 0
+        let mut next = *avail;
+        next.merge(cur);
+        if self.entry((i + 1, passes), 0, (sup, &next, &Yields::EMPTY, left), any) {
+            return true;
+        }
+        if left.get(i).copied().unwrap_or(0) > 0
             && let (Some(&cost), Some(&ws), Some(&f)) =
                 (self.c.cost.get(i), self.c.words.get(i), self.c.free.get(i))
             && let Some(rest) = forfeit(sup, f)
         {
-            let mut y = *yields;
-            for w in ws {
-                if mana::count(w) > 0 {
-                    super::merge(&mut y, w);
-                }
+            let mut nl = left;
+            if let Some(l) = nl.get_mut(i) {
+                *l -= u8::from(*l != REPEAT);
             }
-            if self.cost(i, left - 1, &rest, cost, 0, &y) {
-                return true;
-            }
+            let mut nc = *cur;
+            nc.add(ws);
+            return self.cost((i, passes), (&rest, avail, &nc, nl), cost, min_first, None);
         }
-        let next = self.c.count.get(i + 1).copied().unwrap_or(0);
-        self.entry(i + 1, next, sup, yields, any)
+        false
     }
 
-    /// Pays the rest `rem` of one activation's cost from `sup`, a unit at a
-    /// time, the first owed group first; within a group the units are taken
-    /// in node order from `from`, so each multiset of nodes is tried once.
-    /// Only unrestricted units pay it (CR 106.6).
     fn cost(
         &mut self,
-        i: usize,
-        left: u8,
-        sup: &Supply,
+        step: (usize, u8),
+        (sup, avail, cur, left): (&Supply, &Yields, &Yields, [u8; COUPLED]),
         rem: Pips,
         from: usize,
-        yields: &[u32; mana::CELLS],
+        first: Option<usize>,
     ) -> bool {
         let Some(g) = (0..GROUPS).find(|&g| rem.get(pip_of(g)).is_some_and(|&p| p > 0)) else {
-            return self.entry(i, left, sup, yields, true);
+            if step.0 != usize::MAX {
+                return self.entry(step, first.unwrap_or(0), (sup, avail, cur, left), true);
+            }
+            let mut t = *sup;
+            cur.apply(&mut t);
+            let st = (&t, &Yields::EMPTY, &Yields::EMPTY, left);
+            return self.budget > 0 && {
+                self.budget -= 1;
+                pays_base(&t, self.pips, self.admit)
+                    || (self.c.len > 0 && self.entry((0, 1), 0, st, false))
+            };
         };
         let mut rest = rem;
         if let Some(p) = rest.get_mut(pip_of(g)) {
             *p -= 1;
         }
         let same = rest.get(pip_of(g)).is_some_and(|&p| p > 0);
-        let flex = usize::from(sup.flex.len).min(FLEX);
-        for node in from..mana::CELLS + flex {
+        let sn = mana::CELLS + usize::from(sup.flex.len).min(FLEX);
+        let ex = usize::from(!avail.empty()) * (mana::CELLS + usize::from(avail.2).min(COUPLED));
+        for node in from..sn + ex {
             if self.budget == 0 {
                 return false;
             }
-            let Some(next) = take(sup, node, g) else {
-                continue;
-            };
-            if self.cost(i, left, &next, rest, if same { node } else { 0 }, yields) {
+            let next_from = if same { node } else { 0 };
+            let next_first = first.or(Some(node));
+            if let Some((ns, na)) = take_any(sup, avail, sn, node, g)
+                && self.cost(step, (&ns, &na, cur, left), rest, next_from, next_first)
+            {
                 return true;
             }
         }
@@ -273,6 +364,34 @@ fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
         .find(|c| mana::count(**c) >= n && mana::key_of(**c) == key)?;
     *c = u32::from(key) | u32::from(mana::count(*c) - n) << 16;
     Some(out)
+}
+
+fn take_any(
+    sup: &Supply,
+    avail: &Yields,
+    sn: usize,
+    node: usize,
+    g: usize,
+) -> Option<(Supply, Yields)> {
+    if node < sn {
+        return take(sup, node, g).map(|s| (s, *avail));
+    }
+    let (mut a, rel) = (*avail, node - sn);
+    if let Some(c) = a.0.get_mut(rel) {
+        let (key, n) = (mana::key_of(*c), mana::count(*c));
+        if n == 0 || mana::class(key) != 0 || !accepts(g, key, type_mask(key)) {
+            return None;
+        }
+        *c = u32::from(key) | u32::from(n - 1) << 16;
+        return Some((*sup, a));
+    }
+    let e = a.1.get_mut(rel - mana::CELLS)?;
+    let mask = e.1 & TYPE_BITS;
+    if e.2 == 0 || mask == 0 || mana::class(e.0) != 0 || !accepts(g, e.0, mask) {
+        return None;
+    }
+    e.2 -= 1;
+    Some((*sup, a))
 }
 
 /// `sup` less one unrestricted unit of node `node` (a cell, then a flexible
@@ -357,6 +476,11 @@ mod tests {
             !super::super::pays(&s, &pips(0, 2), 0),
             "{{C}} pays no {{U}}"
         );
+        let (one, mut b, mut ww) = (pips(0, 1), Supply::of([0; mana::CELLS]), [0; mana::CELLS]);
+        super::super::merge(&mut b.cells, mana::word(key(2), 1));
+        ww[0] = mana::word(key(0), 2);
+        assert!(!pays_after(&b, (&one, &ww), &[1, 0, 1, 0, 0, 0, 0, 0], 0));
+        assert!(pays_after(&b, (&one, &ww), &[2, 0, 0, 0, 0, 0, 0, 0], 0));
     }
 
     /// CR 601.2g, 605.1a: `{1}, {T}: Add {U}{B}` beside two `{G}` pays `{U}`,

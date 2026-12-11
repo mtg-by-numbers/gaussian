@@ -1,0 +1,24 @@
+# A non-`{T}` counter-removing mana ability counts once per counter (CR 122.6,
+# 601.2g, 605.3a): two gold counters pay `{W}{U}`, never `{W}{U}{U}`.
+scenario a-counter-removing-mana-ability-pays-per-counter
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Gilded Cache" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {W} cost remove-counter gold 1 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {U} cost remove-counter gold 1
+def "Dual Drake" creature 2/2 cost {W}{U}
+def "Trio Drake" creature 3/3 cost {W}{U}{U}
+
+[setup]
+card p1 battlefield "Gilded Cache" counter gold 2
+card p1 hand "Dual Drake" as @dual
+card p1 hand "Trio Drake" as @trio
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @dual
+not-castable @trio

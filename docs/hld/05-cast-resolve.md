@@ -461,7 +461,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   restricted or multi-unit unit pays no such cost; 512 search steps), so no
   listed cast is unpayable. `Supply::units` adds each entry's net gain, an
   upper bound. The window activates such an ability like any other: its
-  `Activate` frame pays its cost from the pool.
+  `Activate` frame pays its cost from the pool. Paid filters without `{T}`
+  (repeatable, `REPEAT`), split colour-choice rows (folded into a type `mask`),
+  and `SACRIFICE_SELF` / `REMOVE_COUNTERS_SELF` / `ONCE_PER_TURN` / `ONCE_EVER`
+  / `REQUIRES_CONTROL` / `REQUIRES_SAME_NAME` legs are modeled in `s.coupled`
+  with bounded multi-step chaining across entries; zero-mana
+  `REMOVE_COUNTERS_SELF` and once-per-turn/ever mana abilities also count in
+  `free` (with non-`{T}` counter-removal counted per counter in `potential::legs`).
 - **One matching.** Supply is the pool's cells plus the flexible buckets
   (each bucket node has capacity equal to its unit count); a unit pays
   one pip of any group its mask admits, or one generic pip, matched by
@@ -530,10 +536,10 @@ closed), and the direct scans do its work. A mana ability counts in the
 potential when it is free: no mana cost and no cost part past `{T}` but
 sacrificing its own source, a chosen battlefield sacrifice (`leg::SACRIFICE`,
 `leg::SACRIFICE_OTHER`), tapping untapped permanents (`leg::TAP_UNTAPPED`),
-exiling cards from your graveyard (`spell_legs::EXILE_FROM_GRAVEYARD`), an
-"activate only if" restriction, or a fixed `leg::LIFE` payment within the
-seat's life (`potential.rs`, `free`), or a `{T}` mana-cost conversion of up to
-two constant `ADD_MANA` words (`mana::coupled`).
+exiling cards from your graveyard (`spell_legs::EXILE_FROM_GRAVEYARD`),
+removing counters from itself (`leg::REMOVE_COUNTERS_SELF`), once-per-turn/ever
+limits, an "activate only if" restriction, or a fixed `leg::LIFE` payment within
+the seat's life (`potential.rs`, `free`), or a mana-cost conversion (`mana::coupled`).
 Variable life and other chosen-object costs (discard, hand exile, battlefield
 exile) stay out of the potential. So a
 payable cast that needs one may go unlisted; nothing is ever paid wrongly,

@@ -47,6 +47,14 @@ pub(super) const fn is_pool_leg(kind: u8) -> bool {
             | spell_legs::EXILE_FROM_GRAVEYARD
     )
 }
+#[inline]
+pub(super) fn is_free_leg(kind: u8) -> bool {
+    is_pool_leg(kind)
+        || (kind == leg::REMOVE_COUNTERS_SELF
+            && !gx_state::mutant::on("counter-mana-potential-ignored"))
+        || [leg::SACRIFICE_SELF, leg::LIFE].contains(&kind)
+        || (kind != leg::REQUIRES_SAME_NAME && is_per_ab_leg(kind))
+}
 /// Whether `ab` carries any pool-budgeted cost leg.
 #[inline]
 pub(super) fn has_pool_leg(ab: &Ability<'_>) -> bool {
@@ -55,6 +63,24 @@ pub(super) fn has_pool_leg(ab: &Ability<'_>) -> bool {
 #[inline]
 fn has_tap_leg(ab: &Ability<'_>) -> bool {
     ab.costs.iter().any(|l| l.kind == leg::TAP_UNTAPPED)
+}
+#[inline]
+pub(super) fn has_pool_or_ctr(ab: &Ability<'_>) -> bool {
+    ab.costs
+        .iter()
+        .any(|l| is_pool_leg(l.kind) || l.kind == leg::REMOVE_COUNTERS_SELF)
+}
+#[inline]
+pub(super) fn is_per_ab_leg(kind: u8) -> bool {
+    [leg::REQUIRES_CONTROL, leg::REQUIRES_SAME_NAME].contains(&kind)
+        || kind == leg::ONCE_PER_TURN
+        || kind == spell_legs::ONCE_EVER
+}
+#[inline]
+pub(super) fn uncacheable_leg(ab: &Ability<'_>) -> bool {
+    ab.costs
+        .iter()
+        .any(|l| is_per_ab_leg(l.kind) || l.kind == leg::REMOVE_COUNTERS_SELF)
 }
 
 /// Per-walk budget combining life and lazily initialized consumption pools
@@ -296,8 +322,7 @@ fn pool_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
     life: &mut LifeBudget,
 ) -> (u16, u32) {
-    let one = |l: &Leg| matches!(l.kind, leg::REQUIRES_CONTROL | leg::REQUIRES_SAME_NAME);
-    let lim = if costs::sacrifices_self(ab) || ab.costs.iter().any(one) {
+    let lim = if costs::sacrifices_self(ab) || ab.costs.iter().any(|l| is_per_ab_leg(l.kind)) {
         1
     } else {
         u16::MAX
@@ -311,7 +336,7 @@ fn pool_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (cap, lc)
 }
 
-/// Evaluates and emits `!tap` pool-legged mana abilities in `mask`.
+/// Evaluates and emits `!tap` pool-legged and counter-removing mana abilities in `mask`.
 #[cold]
 pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -320,7 +345,7 @@ pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<bool, StepError> {
-    let (prog, mut chosen, mut any) = (cx.env.derive.prog, None, false);
+    let (prog, mut chosen, mut any, mut spent) = (cx.env.derive.prog, None, false, 0u32);
     while mask != 0 {
         let i0 = mask.trailing_zeros() as u8;
         mask &= mask - 1;
@@ -346,9 +371,17 @@ pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 alt.note(cx, seat, &ab, ch);
             }
         }
-        let (cap, lc) = pool_cap(cx, seat, &ab0, &mut budget.life);
+        let (mut cap, lc) = pool_cap(cx, seat, &ab0, &mut budget.life);
+        let (ctr_cap, per) = costs::remove_reps(cx, slot, &ab0, spent);
+        cap = cap.min(ctr_cap);
         let who = (seat, slot);
-        let reps = budget.claim(cx, who, (&ab0, lost), (cap, true))?;
+        let reps = if has_pool_leg(&ab0) {
+            budget.claim(cx, who, (&ab0, lost), (cap, true))?
+        } else {
+            budget.legs_touched = true;
+            cap
+        };
+        spent = spent.saturating_add(u32::from(reps).saturating_mul(per));
         budget.life.charge(u32::from(reps).saturating_mul(lc));
         any |= reps > 0;
         for _ in 0..reps {

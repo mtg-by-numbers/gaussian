@@ -172,7 +172,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
     let (mut max_life, mut has_self_sac, mut pool_mask, mut tap_pool) = (0u32, false, 0u64, 0u64);
     // CR 607.2, 106.1: lazily read the colour the source chose at most once.
-    let (mut chosen, mut alt, mut ok, mut saw) = (None, Alts::new(), [None; 2], false);
+    let (mut chosen, mut alt, mut ok, mut saw) = (None, Alts::new(), [None; 2], 0u8);
     let mut want = want.map_or_else(|| mana_mask(cx, slot), Ok)?;
     while want != 0 {
         let i = want.trailing_zeros() as u8;
@@ -184,11 +184,11 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         if !ab.mana || lost_ab(lost, slot, &ab) || !super::coupled::free_or_mark(&ab, &mut saw) {
             continue;
         }
-        let pooled = legs::has_pool_leg(&ab);
-        if !ab.tap && pooled {
+        if !ab.tap && legs::has_pool_or_ctr(&ab) {
             pool_mask |= 1u64 << i;
             continue;
         }
+        let pooled = legs::has_pool_leg(&ab);
         let (self_sac, life) = (costs::sacrifices_self(&ab), life_cost(&ab));
         let k = usize::from(ab.tap);
         // The cache holds the answer for an instant-speed, targetless
@@ -201,12 +201,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             && ab.effect.targets.is_empty()
             && ab.effect.timing == gx_prog::spell::Timing::Instant
             && ab.identity == 0
-            && !ab.costs.iter().any(|l| {
-                matches!(
-                    l.kind,
-                    gx_prog::spell::leg::REQUIRES_CONTROL | gx_prog::spell::leg::REQUIRES_SAME_NAME
-                )
-            });
+            && !legs::uncacheable_leg(&ab);
         let r = match ok.get(k).copied().flatten().filter(|_| plain) {
             Some(r) => r,
             None => {
@@ -619,7 +614,7 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             return true;
         }
         if super::coupled::shaped(&ab) {
-            super::coupled::note(cx, slot, true);
+            super::coupled::note(cx, slot, 1 << u8::from(!ab.tap));
         }
     }
     false
