@@ -36,6 +36,7 @@ mod oracle;
 mod payment;
 mod pending;
 mod program;
+mod reserve;
 #[cfg(test)]
 mod seams;
 mod seatview;

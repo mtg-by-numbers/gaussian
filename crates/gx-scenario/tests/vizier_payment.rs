@@ -170,3 +170,30 @@ fn a_cast_answers_a_phyrexian_symbol_with_life_when_no_mana_pays() {
         &["A.life = 18", "$subject.zone = A.graveyard"],
     );
 }
+
+const DISENCHANT: &str = "a7e97fa9-4b72-4548-b854-5be5f18a6f1a";
+const ARTIFACT: &str = "39451b4d-cd7a-40da-b457-cb51b609173f";
+
+#[test]
+fn a_cast_spends_the_colour_no_later_cast_needs() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let pool = format!(
+        "mana A = {{ green: 2, white: 2 }};\n\
+         card oracle \"{DISENCHANT}\" as $first {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{DISENCHANT}\" as $second {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{ARTIFACT}\" as $a1 {{ owner = B; controller = B; zone = battlefield; }}\n\
+         card oracle \"{ARTIFACT}\" as $a2 {{ owner = B; controller = B; zone = battlefield; }}"
+    );
+    check(
+        &pool,
+        "A cast $first targeting $a1;\nA cast $second targeting $a2;",
+        &[
+            "$first.zone = A.graveyard",
+            "$second.zone = A.graveyard",
+            "$a1.zone = B.graveyard",
+            "$a2.zone = B.graveyard",
+        ],
+    );
+}
