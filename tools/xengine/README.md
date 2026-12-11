@@ -226,14 +226,20 @@ that gaussian and a partner both support.
   (plain text, TSV, JSON or JSONL) strictly as data and runs nothing of the partner's. `pool.py
   diff` is a warn-only cross-check of a facts TSV (or built pool) against `oracle-source.jsonl[.gz]`
   and an optional compiled id list.
-- **Deck generator core (`fuzz/fuzzdeck.py`)**: deterministic pure function of
-  `(pool_hash, facts_hash, FUZZ_VERSION, profile, seed, index, deck_size)` using `seed.py` and
-  exact integer/`Fraction` weights only (no stdlib `random`, no floats). Picks archetype, 1–3
-  colours (pool depth, fixing, prior usage), curve buckets (freshness, archetype weights, legend
-  cap) and stub basics (F4 replaces the mana base); enforces size (60 default, 40 allowed), copy
-  limit (basics free), colour identity, creature floor and curve (within 2 per bucket). `corpus`
-  emits canonical `N Name` lists, sibling `.ids.tsv` files, `corpus.toml` and counts-only
-  `CORPUS.json`; `self-check` pins golden digests over a synthetic pool across `PYTHONHASHSEED`.
+- **Deck generator & mana base (`fuzz/fuzzdeck.py`, `fuzz/manabase.py`)**: deterministic pure
+  function of `(pool_hash, facts_hash, FUZZ_VERSION, profile, seed, index, deck_size)` using
+  `seed.py` and exact integer/`Fraction` weights only (no stdlib `random`, no floats). Picks
+  archetype, 1–3 colours (pool depth, fixing, prior usage), curve buckets (freshness, archetype
+  weights, legend cap, strict splash rules) and a curve-scaled mana base (fixing lands first, at
+  most 2 utility lands, never an off-identity land, basics assigned one at a time by largest
+  source deficit); checks every spell's coloured pips against an exact hypergeometric source table
+  (>= 80% by turn = mana value + 1; hybrid met by either colour, Phyrexian as zero) with up to 12
+  repair swaps, splash demotion and counted rejection; enforces size (60 default, 40 allowed), copy
+  limit (basics free), colour identity, creature floor and curve (within 2 per bucket). `--profile
+  chaos` ignores colour under a separate corpus name. `corpus` emits canonical `N Name` lists,
+  sibling `.ids.tsv` files, `decks.tsv` (sources per colour, land count, screw estimates; no
+  names), `corpus.toml` and counts-only `CORPUS.json`; `self-check` pins golden digests over a
+  synthetic pool across `PYTHONHASHSEED`.
 - **Privacy**: pools, generated deck files and third-party partner names, code or results stay
   outside the repository. Only the sister engine's pool hash (inside a corpus file) and counts-only
   summaries may ever be committed.
