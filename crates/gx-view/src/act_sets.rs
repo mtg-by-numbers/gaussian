@@ -35,8 +35,22 @@ use crate::derive::{Facts, Program, View};
 use gx_prog::spell::Ability;
 use gx_state::zone;
 
-/// Activated abilities read per face (indices 0 to 7).
+/// Printed abilities per face (indices 0..8) and inline mask width.
 pub const MAX_ABILITIES: u8 = 8;
+
+/// Max total activated abilities (printed + layer-6 granted, CR 113.10a) per
+/// permanent: fits one `u64` mask (>5x headroom over #3883's 12 abilities).
+pub const MAX_SLOT_ABILITIES: u8 = 64;
+
+/// Overflow sentinel in both `[0]` and `[1]` of a slot's 3-byte inline masks
+/// when total > 8 (impossible for <= 8 where `nonmana & mana == 0`).
+const OVERFLOW: u8 = 0xFF;
+
+/// Whether a slot's 3-byte inline masks spilled to [`to_decode_full`].
+#[inline]
+pub const fn is_overflow(m: [u8; 3]) -> bool {
+    m[0] & m[1] != 0
+}
 
 /// Bytes of the activation sets plus the battlefield face-down set at `n`
 /// seats and `s` slots: `3 x N` word masks of 8 bytes, `3 x N` sets of S/8
@@ -129,25 +143,63 @@ pub fn try_classify(
     if e.flags & ch_flag::LOST_ALL != 0 {
         m = [0; 3];
     }
+    let mut nonmana_any = m[0] != 0;
+    let mut mana_any = m[1] != 0;
+    let mut overflow = false;
     if granted && !gx_state::mutant::on("granted-ability-ignored") {
-        for (j, ab) in granted_abilities(prog, v, si).enumerate() {
-            let i = usize::from(own) + j;
-            if i >= usize::from(MAX_ABILITIES) {
-                return Err(crate::derive::DeriveError::Capacity(
-                    crate::derive::ViewId::SbaCand,
-                ));
-            }
-            put_bits(&mut m, i as u8, &ab);
-        }
+        fold_granted(
+            prog,
+            v,
+            si,
+            own,
+            &mut m,
+            (&mut nonmana_any, &mut mana_any, &mut overflow),
+        )?;
     }
-    let [nonmana, mana, _] = m;
+    if overflow {
+        m = [
+            OVERFLOW,
+            OVERFLOW,
+            u8::from(nonmana_any) | (u8::from(mana_any) << 1),
+        ];
+    }
     let seat = usize::from(e.controller());
-    Ok((nonmana | mana != 0 && seat < f.n).then_some(Class {
+    Ok(((nonmana_any || mana_any) && seat < f.n).then_some(Class {
         seat,
-        nonmana_any: nonmana != 0,
-        mana_any: mana != 0,
+        nonmana_any,
+        mana_any,
         masks: m,
     }))
+}
+
+/// Folds granted abilities (`own + j`) into `m` or marks overflow past 8.
+fn fold_granted(
+    prog: &dyn Program,
+    v: &View<'_>,
+    si: usize,
+    own: u8,
+    m: &mut [u8; 3],
+    (nonmana_any, mana_any, overflow): (&mut bool, &mut bool, &mut bool),
+) -> Result<(), crate::derive::DeriveError> {
+    for (j, ab) in granted_abilities(prog, v, si).enumerate() {
+        let i = usize::from(own) + j;
+        if i >= usize::from(MAX_SLOT_ABILITIES) {
+            return Err(crate::derive::DeriveError::Capacity(
+                crate::derive::ViewId::SbaCand,
+            ));
+        }
+        if ab.mana {
+            *mana_any = true;
+        } else {
+            *nonmana_any = true;
+        }
+        if i < usize::from(MAX_ABILITIES) && !*overflow {
+            put_bits(m, i as u8, &ab);
+        } else {
+            *overflow = true;
+        }
+    }
+    Ok(())
 }
 
 /// Sets ability `i`'s bits in masks `m` (`[non-mana, mana, {T}]`).
@@ -440,6 +492,64 @@ pub fn walked<'v>(v: &View<'v>, seat: usize, mana: bool) -> Set<'v> {
 pub fn to_decode(v: &View<'_>, si: usize, mana: bool, tapped: bool) -> u8 {
     let [nonmana, mana_m, tap] = masks(v, si);
     (if mana { mana_m } else { nonmana }) & if tapped { !tap } else { 0xFF }
+}
+
+/// Two-tier [`to_decode`] returning a `u64` mask over `0..MAX_SLOT_ABILITIES`:
+/// inline 3-byte fast path for `<= 8` abilities, cold decode for `> 8`.
+#[inline]
+pub fn to_decode_full(
+    v: &View<'_>,
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+    prog: &dyn Program,
+    si: usize,
+    mana: bool,
+    tapped: bool,
+) -> u64 {
+    let m = masks(v, si);
+    if !is_overflow(m) {
+        let [nonmana, mana_m, tap] = m;
+        return u64::from((if mana { mana_m } else { nonmana }) & if tapped { !tap } else { 0xFF });
+    }
+    to_decode_overflow(v, slot, prog, si, mana, tapped)
+}
+
+#[cold]
+#[inline(never)]
+fn to_decode_overflow(
+    v: &View<'_>,
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+    prog: &dyn Program,
+    si: usize,
+    mana: bool,
+    tapped: bool,
+) -> u64 {
+    let face = chars::ability_face(prog, chars::copies(v.ce_orders), slot, v.chars, si);
+    let lost_all = chars::flags_at(v.chars, si) & ch_flag::LOST_ALL != 0;
+    let mut out = 0u64;
+    let mut own = 0u8;
+    if let Some((card, f)) = face {
+        for i in 0..MAX_ABILITIES {
+            let Some(ab) = prog.ability(card, f, i) else {
+                break;
+            };
+            own = i + 1;
+            if !lost_all && ab.mana == mana && !(tapped && ab.tap) {
+                out |= 1u64 << i;
+            }
+        }
+    }
+    if !gx_state::mutant::on("granted-ability-ignored") {
+        for (j, ab) in granted_abilities(prog, v, si).enumerate() {
+            let i = usize::from(own) + j;
+            if i >= usize::from(MAX_SLOT_ABILITIES) {
+                break;
+            }
+            if ab.mana == mana && !(tapped && ab.tap) {
+                out |= 1u64 << i;
+            }
+        }
+    }
+    out
 }
 
 /// Battlefield face-down permanents (CR 708.2), ascending by slot. Current

@@ -439,8 +439,8 @@ pub(super) fn member_in(w: &Walk<'_, '_>, x: &Entry, c: &ChEntry, si: usize) -> 
     let fixed = derive::has(w.started, x.ce.effect as usize)
         .then(|| w.fixed_set(x.ce.effect))
         .flatten();
-    if let Some(set) = fixed.and_then(|k| w.sets.get(k * w.stride..k * w.stride + w.words)) {
-        return derive::has(set, si);
+    if let Some(fixed) = fixed {
+        return w.fixed_has(fixed, si);
     }
     let you = effect_controller(w.f, w.walk, &x.ce);
     let pf = (w.pfs && x.ce.record == NO_RECORD)

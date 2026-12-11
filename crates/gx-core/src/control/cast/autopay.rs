@@ -51,7 +51,7 @@ use gx_prog::spell::Ability;
 use gx_state::event::{mana as unit, verify};
 
 use super::*;
-use crate::control::activate::{self as act_, Bar, MAX_ABILITIES, SLOT_WORDS};
+use crate::control::activate::{self as act_, Bar, SLOT_WORDS};
 
 pub mod plan;
 
@@ -239,11 +239,10 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let (mut all, mut first) = (0u8, None);
-        let want_mask = act_::mana_mask(cx, slot)?;
-        for i in 0..MAX_ABILITIES {
-            if want_mask & (1 << i) == 0 {
-                continue;
-            }
+        let mut want_mask = act_::mana_mask(cx, slot)?;
+        while want_mask != 0 {
+            let i = want_mask.trailing_zeros() as u8;
+            want_mask &= want_mask - 1;
             let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
@@ -362,11 +361,10 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Mech, StepError> {
     let prog = cx.env.derive.prog;
     let mut m = Mech::EMPTY;
-    let want = act_::mana_mask(cx, slot)?;
-    for i in 0..MAX_ABILITIES {
-        if want & (1 << i) == 0 {
-            continue;
-        }
+    let mut want = act_::mana_mask(cx, slot)?;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
         let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
             break;
         };

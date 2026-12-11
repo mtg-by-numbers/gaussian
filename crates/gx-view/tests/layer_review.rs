@@ -113,8 +113,8 @@ impl Program for Prog {
                 ..part(layer::L7C, Op::ModPt, 0, 1, YOURS)
             },
             (3, 0) => part(layer::L2, Op::Control, 1, 0, YOURS),
-            (4, 0) => part(layer::L4, Op::AddTypes, 1, 0, Filter::SELF),
-            (4, 1) => part(layer::L7C, Op::ModPt, 0, 1, Filter::SELF),
+            (4, 0) => part(layer::L4, Op::AddTypes, 1, 0, YOURS),
+            (4, 1) => part(layer::L7C, Op::ModPt, 0, 1, YOURS),
             (100, 0) => Part {
                 from_regs: true,
                 ..part(layer::L7C, Op::ModPt, 0, 0, Filter::SELF)
@@ -424,7 +424,7 @@ macro_rules! suite {
                 }
                 let armed = gx_alloc::check::arm();
                 assert_eq!(pull(&g, &mut d), Ok(()));
-                assert_eq!(chars::power(&d.view(), 62), Some(3));
+                assert_eq!(chars::power(&d.view(), 62), Some(65));
                 assert_eq!(armed.disarm(), 0);
                 create(&mut g, &mut d, 63, 4, 0);
                 let armed = gx_alloc::check::arm();

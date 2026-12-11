@@ -130,7 +130,7 @@ pub(super) fn source_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    want: u8,
+    want: u64,
     lost: Option<&Lost>,
     budget: &mut LifeBudget,
     s: &mut Supply,
@@ -156,7 +156,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     cx: &mut Ctx<'_, 'e, J, L, G, C>,
     seat: u8,
     slot: u16,
-    want: Option<u8>,
+    want: Option<u64>,
     lost: Option<&Lost>,
     budget: &mut LifeBudget,
 ) -> Result<Option<Scanned<'e>>, StepError> {
@@ -296,7 +296,7 @@ fn source_tracked_with_want<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    want: Option<u8>,
+    want: Option<u64>,
     lost: Option<&Lost>,
     budget: &mut LifeBudget,
     s: &mut Supply,
@@ -536,7 +536,7 @@ pub(crate) fn unmerge_unit(cells: &mut [u32; unit::CELLS], key: u16) -> bool {
 pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    mut want: u8,
+    mut want: u64,
 ) -> bool {
     let prog = cx.env.derive.prog;
     while want != 0 {

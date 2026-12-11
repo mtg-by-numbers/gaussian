@@ -82,7 +82,7 @@ impl Program for Prog {
             from_regs: false,
             cda: false,
             filter: Filter {
-                self_only: true,
+                self_only: routine != 12,
                 types_any: 0,
                 ctl: Rel::Any,
                 other: false,

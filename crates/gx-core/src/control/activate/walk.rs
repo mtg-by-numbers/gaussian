@@ -43,7 +43,7 @@ pub(super) fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     mana: bool,
     masked: bool,
-    f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u8) -> Result<bool, StepError>,
+    f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u64) -> Result<bool, StepError>,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::SbaCand)?;
     let words = act_sets::walked(&cx.d.view(), usize::from(seat), mana).mask();
@@ -60,9 +60,9 @@ fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mana: bool,
     masked: bool,
     mut words: u64,
-    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u8) -> Result<bool, StepError>,
+    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u64) -> Result<bool, StepError>,
 ) -> Result<(), StepError> {
-    let mut want = [0u8; 32];
+    let mut want = [0u64; 32];
     while words != 0 {
         let k = words.trailing_zeros() as usize;
         words &= words - 1;
@@ -84,9 +84,10 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, mana): (u8, bool),
     k: usize,
-    mut want: Option<&mut [u8; 32]>,
+    mut want: Option<&mut [u64; 32]>,
 ) -> u32 {
     let v = cx.d.view();
+    let prog = cx.env.derive.prog;
     let mut m = act_sets::walked(&v, usize::from(seat), mana).word(k);
     let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
@@ -95,14 +96,12 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let b = m.trailing_zeros() as usize;
         m &= m - 1;
         let si = 32 * k + b;
-        let st = r
-            .slots
-            .get(si)
-            .filter(|s| s.zone == bf)
-            .map_or(status::PHASED_OUT, |s| s.status);
+        let slot = r.slots.get(si).filter(|s| s.zone == bf);
+        let st = slot.map_or(status::PHASED_OUT, |s| s.status);
         let mut on = st & status::PHASED_OUT == 0;
-        if let (true, Some(c)) = (on, want.as_deref_mut().and_then(|w| w.get_mut(b))) {
-            *c = act_sets::to_decode(&v, si, mana, st & status::TAPPED != 0);
+        if let (true, Some(s), Some(c)) = (on, slot, want.as_deref_mut().and_then(|w| w.get_mut(b)))
+        {
+            *c = act_sets::to_decode_full(&v, s, prog, si, mana, st & status::TAPPED != 0);
             on = *c != 0;
         }
         live |= u32::from(on) << b;
@@ -148,17 +147,18 @@ pub(crate) fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 pub(crate) fn mana_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-) -> Result<u8, StepError> {
+) -> Result<u64, StepError> {
     cx.pull(ViewId::SbaCand)?;
-    let tapped =
-        cx.g.regions()
-            .slots
-            .get(usize::from(slot))
-            .is_some_and(|s| s.status & status::TAPPED != 0);
-    Ok(act_sets::to_decode(
+    let si = usize::from(slot);
+    let Some(s) = cx.g.regions().slots.get(si) else {
+        return Ok(0);
+    };
+    Ok(act_sets::to_decode_full(
         &cx.d.view(),
-        usize::from(slot),
+        s,
+        cx.env.derive.prog,
+        si,
         true,
-        tapped,
+        s.status & status::TAPPED != 0,
     ))
 }

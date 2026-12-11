@@ -105,8 +105,7 @@ fn changes_membership(
     let r_set = w.sets.get(..w.words).unwrap_or(&[]);
     let y_fixed = derive::has(w.started, y.0.effect as usize)
         .then(|| w.fixed_set(y.0.effect))
-        .flatten()
-        .and_then(|k| w.sets.get(k * w.stride..k * w.stride + w.words));
+        .flatten();
     let pf_y = (w.pfs && y.0.record == NO_RECORD)
         .then(|| w.prog.part_filter(y.0.routine, y.0.part))
         .flatten();
@@ -121,7 +120,7 @@ fn changes_membership(
             continue;
         }
         let y_hits = match y_fixed {
-            Some(set) => derive::has(set, o),
+            Some(f) => w.fixed_has(f, o),
             None => w.scope_ok(y.0, y.1, pf_y, you_y, &before, o),
         };
         if !y_hits {
@@ -226,8 +225,8 @@ fn reaches(w: &Walk<'_, '_>, e: &CeEntry, p: &Part, o: usize) -> bool {
     let fixed = derive::has(w.started, e.effect as usize)
         .then(|| w.fixed_set(e.effect))
         .flatten();
-    if let Some(set) = fixed.and_then(|k| w.sets.get(k * w.stride..k * w.stride + w.words)) {
-        return derive::has(set, o);
+    if let Some(fixed) = fixed {
+        return w.fixed_has(fixed, o);
     }
     let you = effect_controller(w.f, w.walk, e);
     let pf = (w.pfs && e.record == NO_RECORD)

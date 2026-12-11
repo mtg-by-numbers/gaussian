@@ -281,7 +281,7 @@ fn more_than_thirty_two_layer_four_entries_returns_capacity_error() {
     let mut w = Box::new(Scratch::ZERO);
     create(&mut g, &mut d, 0, CARD_MEADOW, 0);
     create(&mut g, &mut d, 1, CARD_SPINE, 0);
-    for i in 0..32u32 {
+    for i in 0..64u32 {
         create(&mut g, &mut d, 2 + i, CARD_FIELD, 0);
     }
     let r = derive::pull(&*g, &mut *d, &prog, &mut *w, ViewId::Chars);

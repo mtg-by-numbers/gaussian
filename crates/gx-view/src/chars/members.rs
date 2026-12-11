@@ -5,10 +5,114 @@
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md) ("The walk over R",
 //! "Incremental behaviour").
 
-use super::{Walk, base, entry_at};
+use super::{ID, Walk, base, entry_at};
 use crate::ce;
-use crate::derive::{self, Facts, Refresh};
+use crate::derive::{self, DeriveError, Facts, Refresh};
 use gx_state::store::d06_layers::ChEntry;
+
+/// Multi-member dynamic multi-part effects backed by `Scratch::walk_members[1..64]`.
+pub(super) const FIXED_SETS: usize = 63;
+
+/// Single-slot or empty dynamic multi-part effects stored inline on `Walk`
+/// without consuming a `Scratch::walk_members` bitset (`n8::S / 4 = 320`: the
+/// most multi-part effects that can fit in `ce_entries` at the largest layout).
+const FIXED_SMALL: usize = gx_state::store::n8::S / 4;
+
+/// Sentinel slot value in [`FixedSets::small`] for an empty fixed member set.
+const EMPTY_SLOT: u16 = u16::MAX;
+
+/// A started dynamic multi-part effect's fixed member set (CR 613.6).
+#[derive(Clone, Copy)]
+pub(super) enum Fixed {
+    /// Zero members in R when the effect started.
+    Empty,
+    /// Exactly one slot in R when the effect started.
+    One(u16),
+    /// Two or more slots, stored in `Walk.sets` at index `k` (`1..=FIXED_SETS`).
+    Set(usize),
+}
+
+/// Two-tier fixed-member storage for started dynamic-scope multi-part effects:
+/// 0/1-member effects stay in the lazily-initialized `small` tier; only
+/// effects reaching 2+ objects consume a `Scratch::walk_members` bitset.
+pub(super) struct FixedSets {
+    sets: [u16; FIXED_SETS],
+    nsets: usize,
+    small: Option<[(u16, u16); FIXED_SMALL]>,
+    nsmall: usize,
+}
+
+impl FixedSets {
+    pub(super) const fn new() -> Self {
+        Self {
+            sets: [0; FIXED_SETS],
+            nsets: 0,
+            small: None,
+            nsmall: 0,
+        }
+    }
+
+    pub(super) fn get(&self, effect: u16) -> Option<Fixed> {
+        if self.nsmall != 0
+            && let Some(arr) = self.small.as_ref()
+            && let Some(&(_, slot)) = arr.get(..self.nsmall)?.iter().find(|&&(e, _)| e == effect)
+        {
+            return Some(if slot == EMPTY_SLOT {
+                Fixed::Empty
+            } else {
+                Fixed::One(slot)
+            });
+        }
+        self.sets
+            .get(..self.nsets)?
+            .iter()
+            .position(|&x| x == effect)
+            .map(|i| Fixed::Set(i + 1))
+    }
+
+    pub(super) fn record(
+        &mut self,
+        effect: u16,
+        mem: &[u32],
+        sets: &mut [u32],
+        stride: usize,
+        words: usize,
+    ) -> Result<(), DeriveError> {
+        let mut first = None;
+        let mut multi = false;
+        for si in derive::members(mem) {
+            if first.is_none() {
+                first = Some(si);
+            } else {
+                multi = true;
+                break;
+            }
+        }
+        if !multi {
+            let slot = first.map_or(EMPTY_SLOT, |s| s as u16);
+            let arr = self.small.get_or_insert([(0, 0); FIXED_SMALL]);
+            let Some(dst) = arr.get_mut(self.nsmall) else {
+                return Err(DeriveError::Capacity(ID));
+            };
+            *dst = (effect, slot);
+            self.nsmall += 1;
+            return Ok(());
+        }
+        if self.nsets >= FIXED_SETS {
+            return Err(DeriveError::Capacity(ID));
+        }
+        let k = self.nsets + 1;
+        let dst = sets
+            .get_mut(k * stride..k * stride + words)
+            .ok_or(DeriveError::Mismatch)?;
+        dst.copy_from_slice(mem);
+        if let Some(slot) = self.sets.get_mut(self.nsets) {
+            *slot = effect;
+        }
+        self.nsets += 1;
+        Ok(())
+    }
+}
 
 #[cfg(debug_assertions)]
 mod word_probe {

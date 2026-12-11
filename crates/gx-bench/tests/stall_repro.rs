@@ -512,7 +512,7 @@ fn the_stalls_replay_from_state_blobs() {
             bad.push(format!("{}: no repro file {pre}*.blob", case_name(c)));
         }
     }
-    for &(stem, file, expect) in BLOBS.iter().chain(&view_stalls::BLOBS) {
+    for &(stem, file, expect) in &BLOBS {
         let name = format!("{stem}.blob");
         let read = blob::read(file).and_then(|r| Ok((blob::program(&pool, &r.ids)?, r)));
         let (l, r) = match read {
