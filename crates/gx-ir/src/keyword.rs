@@ -196,6 +196,9 @@ pub enum Keyword {
     /// 702.37b: megamorph (turn-face-up mana cost; puts a +1/+1 counter on
     /// the permanent as it is turned face up by its megamorph cost).
     Megamorph(ManaCost),
+    /// 702.86a: annihilator N (whenever this creature attacks, defending player
+    /// sacrifices N permanents; each instance triggers separately, 702.86b).
+    Annihilator(u8),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

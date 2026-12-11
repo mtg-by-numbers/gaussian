@@ -1,0 +1,48 @@
+# CR 702.86a, 400.7: a temporary annihilator 2 grant from casting the real
+# 10/10 annihilator creature (Oracle id 1e9053b5-5cca-486c-9dd8-b198a7b666bf)
+# does not follow its target after that creature leaves the battlefield and
+# reenters as a new object.
+scenario a-real-annihilator-grant-does-not-follow-reentry
+cites 702.86a 400.7
+source cr-rule 702.86a
+seats 2
+format duel
+tag combat keyword trigger oracle continuous
+def "Void Titan" oracle 1e9053b5-5cca-486c-9dd8-b198a7b666bf
+def "Swift Runner" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Void Titan" as @titan
+mana p1 {8}{C}{C}
+card p1 battlefield "Swift Runner" as @hound
+card p2 battlefield "Field Hound" as @relic
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 cast @titan
+p1 choose target @hound
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 op EXILE @hound
+p1 op MOVE @hound battlefield
+
+[expect]
+new-object @hound
+zone @hound battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @hound p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers
+zone @relic battlefield
