@@ -23,7 +23,10 @@ const ADDL_AT: usize = core::mem::offset_of!(CastFrame, plan) + 18;
 const SEAT_FLAGS: usize = core::mem::offset_of!(SeatHeader, flags);
 const CHOICE_ASKED: u16 = 1 << 14;
 const CHOICE_MANA: u16 = 1 << 15;
+/// `gx_core::control::cast::origin::RETRACE` (CR 702.81a).
+const RETRACE_CAST_AS: u8 = 21;
 type CostPick<'a> = (&'a str, u32);
+type PendingCast = (u16, u8, u8, u8, u16);
 
 /// Whether `a` carries any `sacrifice`, `discard`, `exile` or `cost-mana` arg.
 pub(in crate::run::engine) fn has_costs(a: &Action) -> bool {
@@ -89,7 +92,7 @@ impl<G: Layout> Game<G> {
         // A hybrid or Phyrexian symbol still to announce is the adapter's to answer
         // (CR 107.4e), not a spell left incomplete.
         let symbols = match self.pending_cast_info(cast::stage::ANNOUNCE)? {
-            Some((card, face, _, _)) => !self.prog.flex_pips(card, face).is_empty(),
+            Some((card, face, _, _, _)) => !self.prog.flex_pips(card, face).is_empty(),
             None => false,
         };
         let cast = !symbols
@@ -239,7 +242,7 @@ impl<G: Layout> Game<G> {
         self.touched(None, None, facet::TURN | facet::CONTROL);
     }
 
-    fn pending_cast_info(&mut self, pc: u16) -> Result<Option<(u16, u8, u8, u16)>, Refusal> {
+    fn pending_cast_info(&mut self, pc: u16) -> Result<Option<PendingCast>, Refusal> {
         let Some(dec) = self.pending()?.filter(|d| d.kind == DecisionKind::Choose) else {
             return Ok(None);
         };
@@ -255,6 +258,7 @@ impl<G: Layout> Game<G> {
             Some((
                 s.card,
                 s.face,
+                s.cast_as,
                 *r.frames.get(at + FLAGS)?,
                 u16::from_le_bytes([ab[0], ab[1]]),
             ))
@@ -262,7 +266,7 @@ impl<G: Layout> Game<G> {
     }
 
     fn cast_choice_pending(&mut self) -> Result<bool, Refusal> {
-        let Some((card, face, fl, addl)) = self.pending_cast_info(cast::stage::ANNOUNCE)? else {
+        let Some((card, face, _, fl, addl)) = self.pending_cast_info(cast::stage::ANNOUNCE)? else {
             return Ok(false);
         };
         let recs = self.prog.casting(card, face);
@@ -272,9 +276,13 @@ impl<G: Layout> Game<G> {
     }
 
     fn cast_cost_leg_pending(&mut self) -> Result<Option<u8>, Refusal> {
-        let Some((card, face, fl, addl)) = self.pending_cast_info(cast::stage::COSTS)? else {
+        let Some((card, face, cast_as, fl, addl)) = self.pending_cast_info(cast::stage::COSTS)?
+        else {
             return Ok(None);
         };
+        if cast_as == RETRACE_CAST_AS {
+            return Ok(Some(leg::DISCARD));
+        }
         let recs = self.prog.casting(card, face);
         if fl & cast::flag::ALT != 0 {
             return Ok(recs

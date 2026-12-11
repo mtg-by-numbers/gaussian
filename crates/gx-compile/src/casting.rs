@@ -309,6 +309,9 @@ fn retrace(rows: &mut Rows) -> Result<(), Refusal> {
     {
         return Err("engine:retrace cost".into());
     }
+    if crate::toggle::on("retrace-not-compiled") {
+        return Ok(());
+    }
     push_unique(
         rows,
         prog::Casting {

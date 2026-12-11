@@ -129,6 +129,9 @@ group! {
     /// Granted annihilator N compiles to an inert row that never triggers
     /// (wrong, CR 702.86a, 702.86b).
     AnnihilatorGrantDropped,
+    /// A retrace face compiles without `flag::RETRACE`, so it is never offered
+    /// from its owner's graveyard (wrong, CR 702.81a).
+    RetraceNotCompiled,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -347,6 +350,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.86a", "702.86b"],
         &["a-real-granted-annihilator-triggers-stacks-and-expires"],
     ),
+    (
+        M::RetraceNotCompiled,
+        &["702.81", "702.81a"],
+        &[
+            "a-real-retrace-spell-casts-from-the-graveyard-by-discarding-a-land",
+            "a-real-retrace-spell-countered-returns-to-the-graveyard",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -398,6 +409,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnnihilatorNotCompiled, "gx-compile::mech::annihilator"),
     (M::AnnihilatorCountOne, "gx-compile::mech::annihilator"),
     (M::AnnihilatorGrantDropped, "gx-compile::layout::granted"),
+    (M::RetraceNotCompiled, "gx-compile::casting"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -445,5 +457,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AnnihilatorNotCompiled => "annihilator-not-compiled",
         M::AnnihilatorCountOne => "annihilator-count-one",
         M::AnnihilatorGrantDropped => "annihilator-grant-dropped",
+        M::RetraceNotCompiled => "retrace-not-compiled",
     }
 }
