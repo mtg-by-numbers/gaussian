@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::cr_compile_frames_a`: wrong compiles of
-//! the card frames (CR 716.1, 716.2) and of a graveyard set that names its
-//! members (CR 601.2c). A variant is a one-line wrong branch in
+//! the card frames (CR 716.1, 716.2) and of union-batch single-object arms
+//! (CR 601.2c, 608.2b). A variant is a one-line wrong branch in
 //! `gx-compile` behind `toggle::on("name")`, turned on while the scenario's
 //! `oracle` card table is built ([`toggle`] names it).
 
@@ -14,6 +14,11 @@ group! {
     /// graveyard ("return target creature card and target land card"), so the
     /// second named card stays where it was (CR 601.2c).
     NamedGraveyardFirstOnly,
+    /// A union-batch single-object arm deduplicates against earlier arms with
+    /// `JUMP_IF_NOT` + `JUMP` instead of `JUMP_IF`, so an illegal earlier
+    /// target's dead comparison register skips remaining legal targets
+    /// (CR 608.2b).
+    UnionBatchDeadPrevSkips,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -32,12 +37,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c"],
         &["two-named-graveyard-cards-return-in-one-resolution"],
     ),
+    (
+        M::UnionBatchDeadPrevSkips,
+        &["608.2b"],
+        &["a-multi-target-union-batch-acts-on-remaining-legal-target"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AdventureInsetTakesMainTypes, "gx-compile::layout"),
     (M::NamedGraveyardFirstOnly, "gx-compile::routine::members"),
+    (M::UnionBatchDeadPrevSkips, "gx-compile::routine::members"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -46,5 +57,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::AdventureInsetTakesMainTypes => "adventure-inset-takes-main-types",
         M::NamedGraveyardFirstOnly => "named-graveyard-first-only",
+        M::UnionBatchDeadPrevSkips => "union-batch-dead-prev-skips",
     }
 }

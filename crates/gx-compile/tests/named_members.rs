@@ -166,3 +166,79 @@ fn a_named_member_with_another_test_is_a_filtered_loop() {
         .collect();
     assert_eq!(count(&c, Opcode::ForEachObj), 1, "{c:?}");
 }
+
+/// CR 115.3, 608.2b, 608.2c: inside a multi-target union batch, deduplicating a
+/// later target against an earlier one must jump past the op only on live
+/// equality (`JUMP_IF`), never through `JUMP_IF_NOT` + `JUMP`: when an earlier
+/// target is illegal at resolution (dead register), `EQ` kills the comparison
+/// register, so `JUMP_IF` falls through and the remaining legal target is still
+/// acted on.
+#[test]
+fn union_batch_dedup_uses_jump_if_so_dead_earlier_target_does_not_skip() {
+    let card = sorcery(
+        vec![target(CardType::Creature), target(CardType::Land)],
+        Effect::Destroy(named(&[ObjRef::Target(0), ObjRef::Target(1)])),
+    );
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    let insns: Vec<Instr> = row
+        .ops
+        .iter()
+        .map(|o| Instr::decode(*o).expect("valid op"))
+        .collect();
+    let ops: Vec<Opcode> = insns.iter().map(|i| i.op).collect();
+    assert_eq!(count(&ops, Opcode::JumpIfNot), 0, "{ops:?}");
+    assert_eq!(count(&ops, Opcode::Jump), 0, "{ops:?}");
+    let eq_at = ops.iter().position(|&o| o == Opcode::Eq).expect("dedup EQ");
+    let skip = insns[eq_at + 1];
+    assert_eq!(skip.op, Opcode::JumpIf, "{insns:?}");
+    assert_eq!(skip.args[0], insns[eq_at].args[0], "{insns:?}");
+    let after = match skip.args[1] {
+        gx_prog::op::Arg::Imm(pc) => usize::from(pc),
+        other => panic!("expected imm target for JUMP_IF, got {other:?}"),
+    };
+    assert_eq!(ops[after - 1], Opcode::Destroy, "{ops:?}");
+    assert_eq!(ops[after], Opcode::BatchClose, "{ops:?}");
+}
+
+/// Three targets in an `ObjSet::Union` move batch emit one `EQ` + `JUMP_IF`
+/// for the second target and two for the third, each jumping past that arm's
+/// `LOAD` + `MOVE`, with no `JUMP_IF_NOT` or unconditional `JUMP` (CR 608.2b).
+#[test]
+fn three_target_union_move_dedups_with_jump_if_past_load_and_move() {
+    let union = ObjSet::Union(vec![
+        ObjSet::One(ObjRef::Target(0)),
+        ObjSet::One(ObjRef::Target(1)),
+        ObjSet::One(ObjRef::Target(2)),
+    ]);
+    let card = sorcery(
+        vec![
+            target(CardType::Creature),
+            target(CardType::Creature),
+            target(CardType::Creature),
+        ],
+        Effect::Move(union, Destination::Hand),
+    );
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    let insns: Vec<Instr> = row
+        .ops
+        .iter()
+        .map(|o| Instr::decode(*o).expect("valid op"))
+        .collect();
+    let ops: Vec<Opcode> = insns.iter().map(|i| i.op).collect();
+    assert_eq!(count(&ops, Opcode::Eq), 3, "{ops:?}");
+    assert_eq!(count(&ops, Opcode::JumpIf), 3, "{ops:?}");
+    assert_eq!(count(&ops, Opcode::JumpIfNot), 0, "{ops:?}");
+    assert_eq!(count(&ops, Opcode::Jump), 0, "{ops:?}");
+    for (pc, ins) in insns.iter().enumerate() {
+        if ins.op == Opcode::Eq {
+            let skip = insns[pc + 1];
+            assert_eq!(skip.op, Opcode::JumpIf, "pc {pc}: {insns:?}");
+            assert_eq!(skip.args[0], ins.args[0], "pc {pc}: {insns:?}");
+            let after = match skip.args[1] {
+                gx_prog::op::Arg::Imm(dst) => usize::from(dst),
+                other => panic!("expected imm target for JUMP_IF, got {other:?}"),
+            };
+            assert_eq!(ops[after - 1], Opcode::Move, "pc {pc}: {ops:?}");
+        }
+    }
+}
