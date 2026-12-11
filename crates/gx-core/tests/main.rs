@@ -134,6 +134,7 @@ files! {
     exec_status = "exec_status.rs",
     exec_turns = "exec_turns.rs",
     exec_view_stall = "exec_view_stall.rs",
+    exile_top = "exile_top.rs",
     exiled_with = "exiled_with.rs",
     facedown_entry = "facedown_entry.rs",
     facts_departed = "facts_departed.rs",

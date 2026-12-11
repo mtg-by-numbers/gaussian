@@ -410,14 +410,18 @@ impl Exec<'_> {
     ) -> Result<(), ExecError> {
         let op = ins.op;
         let [a, b, c] = ins.args;
+        let (t, reg) = self.set_reg(g, a, pc, op)?;
+        for w in (0..t.len).step_by(8) {
+            Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+        }
         let (Some(s), Some(n)) = (self.val(routine, b, pc, op)?, self.val(routine, c, pc, op)?)
         else {
             return Ok(());
         };
         let s = Self::seat(g, s, pc, op)?;
-        let (t, reg) = self.set_reg(g, a, pc, op)?;
-        for w in (0..t.len).step_by(8) {
-            Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+        // CR 107.1b, 800.4a: a negative count or a departed seat takes nothing.
+        if (n as i32) < 0 || super::each::left(g, s) {
+            return Ok(());
         }
         let from_bottom = n & 0x8000 != 0;
         let one = n >> 16 == TAKE_ONE >> 16;

@@ -16,6 +16,8 @@
 //! filter; both put the rest on the bottom in a random order (CR 401.4).
 //! [`Library::RevealFound`] reveals what a search found (CR 701.20a).
 //! [`Library::SplitFound`] splits what a search found between two places.
+//! [`Library::ExileTop`] exiles the top cards of a library face up (CR 401.1,
+//! 406.1, 406.2, 608.2c).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -261,5 +263,13 @@ pub enum Library {
         controller: PlayerRef,
         /// Where the others go.
         rest: Dest,
+    },
+    /// `player` exiles the top `n` cards of their library face up (CR 401.1,
+    /// 406.1, 406.2, 608.2c).
+    ExileTop {
+        /// Whose library.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
     },
 }

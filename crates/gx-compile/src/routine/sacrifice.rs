@@ -654,7 +654,7 @@ fn prop_code(p: Prop) -> u8 {
 /// set register `s`, before they move: the sum over its members as they last
 /// existed on the battlefield (CR 608.2h). `many`: the set can hold several
 /// members, so each read adds into its register.
-fn capture(s: u8, many: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
+pub(super) fn capture(s: u8, many: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
     let at = t.this_way.at;
     let wanted: Vec<Prop> = t
         .this_way
