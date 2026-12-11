@@ -182,6 +182,7 @@ files! {
     kicker_cost = "kicker_cost.rs",
     kw3_mechanics = "kw3_mechanics.rs",
     kw4_mechanics = "kw4_mechanics.rs",
+    land_subtype_replace = "land_subtype_replace.rs",
     linked_exile = "linked_exile.rs",
     linked_static = "linked_static.rs",
     live_rules_set = "live_rules_set.rs",

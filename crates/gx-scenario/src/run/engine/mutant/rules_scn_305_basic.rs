@@ -32,7 +32,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::BasicLandSetKeepsAbilities,
         &["305.7"],
-        &["setting-a-basic-land-type-replaces-printed-abilities"],
+        &[
+            "setting-a-basic-land-type-replaces-printed-abilities",
+            "a-real-card-replaces-basic-land-types",
+        ],
     ),
 ];
 

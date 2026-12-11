@@ -13,6 +13,7 @@
 //! |---|---|---|---|
 //! | add or set card types | `AddTypes`, `SetTypes` | `engine:cda types` | 4 |
 //! | creature types | `AddSubtypes`, `SetCreatureTypes` | `engine:cda creature types` | 4 |
+//! | land types | `AddSubtypes`, `SetSubtypes` | `engine:cda land types` | 4 |
 //! | colours | `SetColors`, `AddColors` | `engine:cda colours` | 5 |
 //! | base size | `SetPt`, `SetPower`, `SetToughness` | `engine:cda size` (`engine:cda count` for an unencodable counted CDA) | 7b, or 7a |
 //! | counted power alone (`SetPowerCount`, a `*/N` card) | refused (`engine:cda count`) | [`Op::SetPowerCount`] | 7a |
@@ -48,12 +49,22 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
     Ok(match &x.change {
         CdaChange::CreatureTypes { mode, set } => {
             let arg = match set {
-                Types::Listed(names) => pack(names, st)?,
+                Types::Listed(names) => pack(names, st, "engine:effect creature types")?,
                 Types::All => ALL_CREATURE_TYPES,
             };
             match mode {
                 Mode::Add => Op::AddSubtypes(arg),
                 Mode::Set => Op::SetCreatureTypes(arg),
+            }
+        }
+        CdaChange::LandTypes { mode, types } => {
+            if *mode == Mode::Set && types.is_empty() {
+                return Err("engine:empty land types".into());
+            }
+            let arg = pack(types, st, "engine:effect land types")?;
+            match mode {
+                Mode::Add => Op::AddSubtypes(arg),
+                Mode::Set => Op::SetSubtypes(arg),
             }
         }
         CdaChange::SetPower(p) => Op::SetPower(*p),
@@ -90,9 +101,9 @@ pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
 
 /// Subtype ids packed 16 bits each, the layer-4 part's `arg` (the cells
 /// hold four).
-fn pack(names: &[String], st: &Subtypes) -> Result<u64, Refusal> {
+fn pack(names: &[String], st: &Subtypes, too_many: &str) -> Result<u64, Refusal> {
     if names.len() > gx_prog::filter::SUBTYPE_CELLS {
-        return Err("engine:effect creature types".into());
+        return Err(too_many.into());
     }
     names
         .iter()
@@ -121,6 +132,7 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
     Err(match x.change {
         CdaChange::AddTypes(_) | CdaChange::SetTypes(_) => "engine:cda types",
         CdaChange::CreatureTypes { .. } => "engine:cda creature types",
+        CdaChange::LandTypes { .. } => "engine:cda land types",
         CdaChange::Colors { .. } => "engine:cda colours",
         CdaChange::SetBasePt(..) | CdaChange::SetPower(_) | CdaChange::SetToughness(_) => {
             "engine:cda size"
@@ -198,6 +210,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
     match op {
         Op::AddTypes(_) | Op::SetTypes(_) => Layer4Kind::CardType,
         Op::AddSubtypes(_)
+        | Op::SetSubtypes(_)
         | Op::SetCreatureTypes(_)
         | Op::AddChosenType
         | Op::AddTypesLinked(_) => Layer4Kind::Subtype,

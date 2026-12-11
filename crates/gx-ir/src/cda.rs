@@ -72,6 +72,13 @@ pub enum CdaChange {
     /// toughness keeps its printed number (layer 7a; a characteristic-defining
     /// ability of a `*/N` card).
     SetPowerCount(crate::value::Value),
+    /// Layer 4: land subtypes set or added (CR 205.3i, 305.7, 613.1d).
+    LandTypes {
+        /// Set or add.
+        mode: Mode,
+        /// Which, by name.
+        types: Vec<String>,
+    },
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.
@@ -145,6 +152,14 @@ impl Cda {
                 eat(11);
                 let mut sink = Bytes(&mut eat);
                 core::hash::Hash::hash(v, &mut sink);
+            }
+            CdaChange::LandTypes { mode: m, types } => {
+                eat(12);
+                eat(mode(*m));
+                for s in types {
+                    s.bytes().for_each(&mut eat);
+                    eat(0);
+                }
             }
         }
         ((h >> 32) as i32, h as i32)
