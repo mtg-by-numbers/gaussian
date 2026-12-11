@@ -127,3 +127,43 @@ fn vizier_random_pick_executes_and_replays_cleanly() {
     assert_eq!(code2, Code::Legal, "{replay}");
     assert_eq!(facts(&replay), facts(&out));
 }
+
+/// An artifact whose activation discards a card at random (`{3}`, target
+/// creature gets +2/+2).
+const RANDOM_DISCARD: &str = "aa2970c8-f2ea-4e06-8b8f-ec89af0012a0";
+/// A vanilla 2/2 green creature.
+const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+
+fn discard(hand: u32) -> Option<(Code, String)> {
+    gx_front::ogram::default_dir()?;
+    let cards: String = (0..hand)
+        .map(|i| format!("card oracle \"{FOX}\" as $c{i} {{ owner = A; zone = A.hand; }}\n"))
+        .collect();
+    let state = format!(
+        "mana A = {{ colorless: 3 }};\n\
+         card oracle \"{RANDOM_DISCARD}\" as $h {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $t {{ owner = A; controller = A; zone = battlefield; }}\n{cards}"
+    );
+    let src = format!(
+        "compliance = 5;\nid = \"gx.rng2\";\ncase = \"rng\";\nrules = \"r\";\noracle = \"o\";\n\
+         defaults = isolated_action_v3;\nstate {{\n{state}\n}}\nactions {{\n\
+         A activate $h ability printed 1 targeting $t;\n}}\n"
+    );
+    let (code, out) = answer(src.as_bytes());
+    Some((code, String::from_utf8(out).expect("UTF-8")))
+}
+
+#[test]
+fn a_random_discard_that_picks_between_cards_is_unsupported() {
+    // Which of two cards goes depends on the corpus's own generator
+    // (`sha256_case_id_v1`), which the adapter does not implement.
+    let Some((code, out)) = discard(2) else {
+        eprintln!("vizier_rng: no .cards/oracle-grammar; skipped");
+        return;
+    };
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("rng:sha256-case-id"), "{out}");
+    // A hand of one has one outcome whatever the draw.
+    let (code, out) = discard(1).expect("release");
+    assert_eq!(code, Code::Legal, "{out}");
+}
