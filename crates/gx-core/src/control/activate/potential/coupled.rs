@@ -17,7 +17,8 @@
 //! twice. A source whose cost-free side is more than one ready constant word
 //! with no cost leg is counted by that side alone.
 
-use gx_prog::spell::{Ability, Timing};
+use gx_prog::spell::{Ability, Timing, leg};
+use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -27,25 +28,35 @@ use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, free, is_flow_op, lost_ab,
     try_ready, walk, yield_chosen,
 };
+use crate::mana::coupled::{REPEAT, flex_word};
 use crate::mana::{COUPLED_WORDS, Supply};
 
-/// Whether `ab` has the coupled shape: a `{T}` mana ability with a mana
-/// cost and no cost part past mana and `{T}`.
+/// Whether `ab` has the coupled shape: a mana ability with a mana cost,
+/// optional `{T}`, and only cost legs modeled by `Supply::coupled`.
 #[inline]
-pub(super) fn shaped(ab: &Ability<'_>) -> bool {
-    ab.mana && ab.tap && ab.cost != [0; 8] && ab.costs.is_empty()
+pub(in crate::control::activate) fn shaped(ab: &Ability<'_>) -> bool {
+    ab.mana
+        && ab.cost != [0; 8]
+        && if gx_state::mutant::on("coupled-filter-tap-only") {
+            ab.tap && ab.costs.is_empty()
+        } else {
+            ab.costs.iter().all(|l| {
+                [leg::SACRIFICE_SELF, leg::REMOVE_COUNTERS_SELF].contains(&l.kind)
+                    || super::legs::is_per_ab_leg(l.kind)
+            })
+        }
 }
 
 /// [`free`], recording in `seen` when `ab` has the coupled shape ([`shaped`])
 /// so the caller can [`note`] the slot if its own walk ends without a ready
 /// cost-free mana ability.
 #[inline]
-pub(super) fn free_or_mark(ab: &Ability<'_>, seen: &mut bool) -> bool {
+pub(super) fn free_or_mark(ab: &Ability<'_>, seen: &mut u8) -> bool {
     if free(ab) {
         return true;
     }
-    if !*seen && shaped(ab) {
-        *seen = true;
+    if shaped(ab) {
+        *seen |= 1 << u8::from(!ab.tap);
     }
     false
 }
@@ -59,9 +70,9 @@ pub(super) fn free_or_mark(ab: &Ability<'_>, seen: &mut bool) -> bool {
 pub(super) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    seen: bool,
+    seen: u8,
 ) {
-    if seen && !cx.env.coupled_seen && pay::can_tap(cx, slot) {
+    if seen != 0 && !cx.env.coupled_seen && (seen & 2 != 0 || pay::can_tap(cx, slot)) {
         cx.env.coupled_seen = true;
     }
 }
@@ -102,7 +113,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return Ok(true);
         }
         let prog = cx.env.derive.prog;
-        let (mut found, mut frees) = (None, 0u64);
+        let (mut frees, mut cmask) = (0u64, 0u64);
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
@@ -113,27 +124,119 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 continue;
             }
             if free(&ab) {
-                frees |= 1 << i;
-                continue;
-            }
-            if found.is_none()
-                && shaped(&ab)
-                && ready_unpaid(cx, seat, slot, &ab)
-                && let Some(words) = const_words(&ab, chosen_ty(cx, slot))
-            {
-                found = Some((ab.cost, words));
+                frees |= 1u64 << i;
+            } else if shaped(&ab) && ready_unpaid(cx, seat, slot, &ab) {
+                cmask |= 1u64 << i;
             }
         }
-        let Some((cost, words)) = found else {
-            return Ok(true);
-        };
-        let Some(free) = free_word(cx, seat, slot, frees)? else {
-            return Ok(true);
-        };
-        if !s.coupled.push_with_free(cost, words, free) {
-            cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+        if cmask != 0 {
+            push_groups(cx, seat, slot, (frees, cmask), s)?;
         }
         Ok(true)
+    })
+}
+
+fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    (frees, mut cmask): (u64, u64),
+    s: &mut Supply,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    let (chosen, mut free_tap, mut used_tap, mut used_sac, mut spent) =
+        (chosen_ty(cx, slot), None, false, false, 0u32);
+    while cmask != 0 {
+        let i0 = cmask.trailing_zeros() as u8;
+        cmask &= cmask - 1;
+        let Some(ab0) = ability_of(cx.g, &*cx.d, prog, slot, i0) else {
+            continue;
+        };
+        let Some(words) = group_yield(cx, slot, chosen, &ab0, &mut cmask) else {
+            continue;
+        };
+        let self_sac = costs::sacrifices_self(&ab0);
+        if (ab0.tap && used_tap) || (self_sac && used_sac) {
+            continue;
+        }
+        let fw = if !ab0.tap {
+            0
+        } else if let Some(w) = *free_tap.get_or_insert(free_word(cx, seat, slot, frees)?) {
+            w
+        } else {
+            continue;
+        };
+        let (ctr_cap, per) = costs::remove_reps(cx, slot, &ab0, spent);
+        let once = ab0
+            .costs
+            .iter()
+            .any(|l| [leg::ONCE_PER_TURN, spell_legs::ONCE_EVER].contains(&l.kind));
+        let cap = if ab0.tap || self_sac || once {
+            1
+        } else {
+            REPEAT
+        };
+        let cap = if per > 0 {
+            cap.min(ctr_cap.min(u16::from(REPEAT - 1)) as u8)
+        } else {
+            cap
+        };
+        if cap == 0 {
+            continue;
+        }
+        if !s.coupled.push_entry(ab0.cost, words, fw, cap) {
+            cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+        }
+        (used_tap, used_sac) = (used_tap | ab0.tap, used_sac | self_sac);
+        spent = spent.saturating_add(u32::from(cap).saturating_mul(per));
+    }
+    Ok(())
+}
+
+fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    chosen: u8,
+    ab0: &Ability<'_>,
+    cmask: &mut u64,
+) -> Option<[u32; COUPLED_WORDS]> {
+    let (prog, mut peers, mut scan) = (cx.env.derive.prog, 0u64, *cmask);
+    while scan != 0 {
+        let j = scan.trailing_zeros() as u8;
+        scan &= scan - 1;
+        if let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, j)
+            && (ab.cost, ab.tap, ab.costs) == (ab0.cost, ab0.tap, ab0.costs)
+        {
+            (*cmask, peers) = (*cmask & !(1u64 << j), peers | (1u64 << j));
+        }
+    }
+    let first = const_words(ab0, chosen)?;
+    if peers == 0 || gx_state::mutant::on("coupled-filter-first-colour-only") {
+        return Some(first);
+    }
+    let (w0, mut ok) = (first[0], first[1] == 0 && ((first[0] >> 16) & 0xff) == 1);
+    let (rest, mut ty_mask) = (unit::key_of(w0) & 0xf0ff, 1u8 << unit::ty(unit::key_of(w0)));
+    while ok && peers != 0 {
+        let j = peers.trailing_zeros() as u8;
+        peers &= peers - 1;
+        if let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, j) {
+            if let Some([w, 0]) = const_words(&ab, chosen)
+                && (unit::key_of(w) & 0xf0ff) == rest
+                && ((w >> 16) & 0xff) == 1
+            {
+                ty_mask |= 1u8 << unit::ty(unit::key_of(w));
+            } else {
+                ok = false;
+            }
+        }
+    }
+    if !ok {
+        cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+    }
+    Some(if !ok || ty_mask.count_ones() <= 1 {
+        first
+    } else {
+        [flex_word(rest, ty_mask), 0]
     })
 }
 
@@ -155,7 +258,7 @@ fn free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
             break;
         };
-        if !try_ready(cx, seat, slot, &ab, true)? {
+        if !ab.tap || !try_ready(cx, seat, slot, &ab, true)? {
             continue;
         }
         if out != Some(0) || !ab.costs.is_empty() {
@@ -219,7 +322,9 @@ fn ready_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(st) = r.slots.get(usize::from(slot)) else {
         return false;
     };
-    hand::zone_ok(ab.zone, st.zone, gx_state::zone::battlefield(r.n)) && pay::can_tap(cx, slot)
+    hand::zone_ok(ab.zone, st.zone, gx_state::zone::battlefield(r.n))
+        && (!ab.tap || pay::can_tap(cx, slot))
+        && (ab.costs.is_empty() || costs::payable(cx, seat, slot, ab))
 }
 
 #[cfg(test)]

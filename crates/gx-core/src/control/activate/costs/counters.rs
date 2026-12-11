@@ -13,8 +13,7 @@
 //! Cost: a remove leg reads one counter on the source (the three inline cells
 //! first, then its spill chain); an add leg reads nothing.
 
-use gx_prog::spell::Leg;
-use gx_prog::spell::leg;
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -23,6 +22,34 @@ use gx_view::sba_cand::counter;
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PART, Paid};
+
+pub(in crate::control::activate) fn remove_reps<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+    spent: u32,
+) -> (u16, u32) {
+    let (mut cap, mut per) = (u16::MAX, 0u32);
+    for l in ab
+        .costs
+        .iter()
+        .filter(|l| l.kind == leg::REMOVE_COUNTERS_SELF)
+    {
+        if !well_formed(l) {
+            return (0, 0);
+        }
+        let (amt, kind) = amount_kind(l);
+        per = per.saturating_add(u32::from(amt));
+        let q = have(cx, slot, kind).saturating_sub(spent) / u32::from(amt);
+        cap = cap.min(u16::try_from(q).unwrap_or(u16::MAX));
+    }
+    (cap, per)
+}
 
 /// The leg's amount (bits 0 to 7) and counter kind (bits 8 to 15).
 pub(super) const fn amount_kind(l: &Leg) -> (u8, u8) {

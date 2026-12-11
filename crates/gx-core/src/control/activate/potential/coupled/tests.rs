@@ -52,6 +52,22 @@ const fn word(ty: u8, n: u8) -> u32 {
 const ONE_C: [u32; 1] = [word(5, 1)];
 const TWO_W: [u32; 1] = [word(0, 2)];
 const ONE_G: [u32; 1] = [word(4, 1)];
+const fn w1(ty: u8) -> u32 {
+    word(ty, 1)
+}
+const EXTRA: [u32; 7] = [w1(0), w1(1), w1(2), w1(3), w1(4), word(3, 2), word(3, 4)];
+const fn cl(kind: u8, n: u16) -> Leg {
+    Leg {
+        kind,
+        n,
+        filter: Filter::ANY,
+    }
+}
+const LEGS: [Leg; 3] = [
+    cl(leg::SACRIFICE_SELF, 1),
+    cl(leg::ONCE_PER_TURN, 0x8001),
+    cl(leg::REMOVE_COUNTERS_SELF, 1 | (9 << 8)),
+];
 
 const COUPLED_COST: Pips = {
     let mut p = [0u8; 8];
@@ -90,6 +106,18 @@ impl Book {
         self.ability_reads.load(Ordering::Relaxed)
     }
 
+    fn mana_nt(
+        &self,
+        r: u16,
+        c: Pips,
+        k: &'static [u32],
+        l: &'static [Leg],
+    ) -> Option<Ability<'_>> {
+        let mut a = self.mana(r, c, k, l)?;
+        a.tap = false;
+        Some(a)
+    }
+
     fn mana(
         &self,
         routine: u16,
@@ -116,6 +144,7 @@ impl Book {
 
     fn ability_of(&self, card: u16, i: u8) -> Option<Ability<'_>> {
         let r = ROUTINES + 8 * card + u16::from(i);
+        let c = usize::from(i);
         match (card, i) {
             (FILTER_FREE_FIRST, 0) => self.mana(r, [0; 8], &ONE_C, &[]),
             (FILTER_FREE_FIRST, 1) => self.mana(r, COUPLED_COST, &TWO_W, &[]),
@@ -125,6 +154,19 @@ impl Book {
             (UNREADY_FREE_AND_COUPLED, 0) => self.mana(r, [0; 8], &ONE_C, &UNMET_GATE),
             (UNREADY_FREE_AND_COUPLED, 1) => self.mana(r, COUPLED_COST, &TWO_W, &[]),
             (BASIC_G, 0) => self.mana(r, [0; 8], &ONE_G, &[]),
+            (7, 0) | (15, 0) | (17, 0) => self.mana(r, [0; 8], &ONE_C, &[]),
+            (8, 0) => self.mana(r, [0; 8], &EXTRA[3..4], &[]),
+            (9, 0..=4) => self.mana(r, pips(&[(GENERIC, 2)]), &EXTRA[c..c + 1], &[]),
+            (10, 0) => self.mana_nt(r, pips(&[(3, 1)]), &EXTRA[2..3], &[]),
+            (11, 0..=4) => self.mana_nt(r, pips(&[(4, 1)]), &EXTRA[c..c + 1], &[]),
+            (12, 0..=4) => self.mana(r, COUPLED_COST, &EXTRA[c..c + 1], &LEGS[0..1]),
+            (13, 0..=4) => self.mana_nt(r, COUPLED_COST, &EXTRA[c..c + 1], &LEGS[1..2]),
+            (14, 0) => self.mana_nt(r, pips(&[(3, 1), (GENERIC, 1)]), &EXTRA[6..7], &LEGS[0..1]),
+            (15, 1..=5) => self.mana(r, COUPLED_COST, &EXTRA[c - 1..c], &[]),
+            (16, 0..=4) => self.mana_nt(r, [0; 8], &EXTRA[c..c + 1], &LEGS[2..3]),
+            (17, 1..=5) => self.mana(r, [0; 8], &EXTRA[c - 1..c], &LEGS[2..3]),
+            (18, 0..=4) => self.mana_nt(r, COUPLED_COST, &EXTRA[c..c + 1], &LEGS[2..3]),
+            (19, 0) => self.mana(r, COUPLED_COST, &EXTRA[5..6], &[]),
             _ => None,
         }
     }
@@ -370,5 +412,53 @@ fn coupled_only_and_unready_free_sources_note_coupled_and_fill() {
             fill(cx, 0, ([None, None], None), &mut s).unwrap();
             assert_eq!(s.coupled.len, 1);
         });
+    }
+}
+
+#[test]
+fn paid_repeatable_legged_and_counter_filters() {
+    use gx_state::event::EventKind as K;
+    use gx_state::zone::status::{SICK, TAPPED};
+    let ps = |s: &str| {
+        s.bytes().fold([0u8; 8], |mut p, b| {
+            let i = b"WUBRGC".iter().position(|&x| x == b).unwrap_or(GENERIC);
+            p[i] += if b.is_ascii_digit() { b - b'0' } else { 1 };
+            p
+        })
+    };
+    let cases: &[(&[u16], u16, u8, &str, &str)] = &[
+        (&[7, 7, 9], 0, 0, "G", "1G"),
+        (&[8, 8, 10], SICK | TAPPED, 0, "BB", "BBB"),
+        (&[6, 6, 11], SICK, 0, "WU", "WUB"),
+        (&[7, 7, 12], 0, 0, "1B", "BU"),
+        (&[7, 7, 13], TAPPED, 0, "1U", "UB"),
+        (&[7, 8, 14], 0, 0, "2RR", "3RR"),
+        (&[8, 15], 0, 0, "U", "1U"),
+        (&[16], 0, 2, "WU", "WUB"),
+        (&[17], 0, 1, "G", "GC"),
+        (&[7, 7, 7, 18], 0, 2, "1WU", "WUB"),
+        (&[7, 19, 10], 0, 0, "BB", "BBB"),
+        (&[7, 10, 19], 0, 0, "BB", "BBB"),
+    ];
+    for &(cards, st, ctrs, ok, no) in cases {
+        for flex in [false, true] {
+            with_sources(cards, flex, |cx, _, last| {
+                cx.g.slots[usize::from(last)].status |= st;
+                let mut s = Supply::of([0; unit::CELLS]);
+                if ctrs > 0 {
+                    try_potential_into_without(cx, 0, ([None, None], None), &mut s).unwrap();
+                    assert!(!mana::pays(&s, &ps(ok), 0));
+                    let b = cx.batch().unwrap();
+                    let a = (u32::from(cx.g.slots[usize::from(last)].incarnation) << 16)
+                        | u32::from(last);
+                    let c = 9 | (u32::from(ctrs) << 8);
+                    cx.emit_with(&Event::new(K::AddCounters, b).with_a(a).with_c(c), &[])
+                        .unwrap();
+                    s = Supply::of([0; unit::CELLS]);
+                }
+                try_potential_into_without(cx, 0, ([None, None], None), &mut s).unwrap();
+                assert!(mana::pays(&s, &ps(ok), 0) && !mana::pays(&s, &ps(no), 0));
+            });
+        }
     }
 }

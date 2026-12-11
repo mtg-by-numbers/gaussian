@@ -117,9 +117,23 @@ impl SacCache {
         total: &[u8; 8],
     ) -> Result<bool, StepError> {
         let mut s = self.without(cx, seat, slot, bar, life_cost(ab))?;
-        let chosen = chosen_ty(cx, slot);
-        merge_all(cx, &mut s.cells, ab, seat, chosen);
-        if mana::pays(&s, total, self.admit) {
+        let (chosen, paid) = (chosen_ty(cx, slot), ab.cost != [0; 8]);
+        let mut added = [0u32; gx_state::event::mana::CELLS];
+        merge_all(
+            cx,
+            if paid { &mut added } else { &mut s.cells },
+            ab,
+            seat,
+            chosen,
+        );
+        let ok = |s: &Supply, t: &[u8; 8]| {
+            if paid {
+                mana::coupled::pays_after(s, (&ab.cost, &added), t, self.admit)
+            } else {
+                mana::pays(s, t, self.admit)
+            }
+        };
+        if ok(&s, total) {
             return Ok(true);
         }
         let Some(cf) = self.tap_pay else {
@@ -136,7 +150,7 @@ impl SacCache {
         if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
             *g = g.saturating_sub(gen_only);
         }
-        Ok(mana::pays(&s, &t, self.admit))
+        Ok(ok(&s, &t))
     }
 }
 
@@ -215,7 +229,7 @@ impl<'a> Lister<'a> {
                     }
                     if !super::costs::sacrifices_self(&ab) {
                         listed |= bit;
-                        if ab.tap && free(&ab) {
+                        if ab.tap && (free(&ab) || super::potential::coupled::shaped(&ab)) {
                             shared |= bit;
                         }
                     } else if self.pooled || self.keeps(cx, seat, slot, &ab)? {

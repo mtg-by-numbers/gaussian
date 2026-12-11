@@ -6,7 +6,7 @@
 mod alts;
 mod branch;
 mod cells;
-mod coupled;
+pub(super) mod coupled;
 mod legs;
 mod manatrig;
 pub mod proved;
@@ -136,18 +136,10 @@ pub(super) fn single_add(ab: &Ability<'_>, chosen: u8) -> SingleAdd {
     }
 }
 
-/// Whether `ab` is counted by the potential: no mana cost and no cost past
-/// `{T}` except self-sacrifice, pool legs, control restriction, or fixed life
-/// (CR 118.3, 119.4, 406.2, 601.2g, 605.1a).
+/// Whether `ab` is counted by the potential: no mana cost and only cost legs
+/// the potential models (CR 118.3, 119.4, 122.6, 406.2, 601.2g, 605.1a).
 pub(super) fn free(ab: &Ability<'_>) -> bool {
-    use gx_prog::spell::leg;
-    ab.cost == [0; 8]
-        && ab.costs.iter().all(|l| {
-            matches!(
-                l.kind,
-                leg::SACRIFICE_SELF | leg::REQUIRES_CONTROL | leg::LIFE
-            ) || legs::is_pool_leg(l.kind)
-        })
+    ab.cost == [0; 8] && ab.costs.iter().all(|l| legs::is_free_leg(l.kind))
 }
 
 /// Adds every guaranteed constant `ADD_MANA` of `ab` to `cells` (exact sum for
@@ -320,7 +312,7 @@ impl SlotPot {
                 return Ok(true);
             }
             if !has_flex {
-                let (prog, mut want, mut saw) = (cx.env.derive.prog, mana_mask(cx, slot)?, false);
+                let (prog, mut want, mut saw) = (cx.env.derive.prog, mana_mask(cx, slot)?, 0u8);
                 while want != 0 {
                     let i = want.trailing_zeros() as u8;
                     want &= want - 1;
@@ -674,7 +666,7 @@ pub(crate) fn try_potential_into_without_life<
             if skip.skipped(slot) {
                 return Ok(true);
             }
-            let (prog, mut saw) = (cx.env.derive.prog, false);
+            let (prog, mut saw) = (cx.env.derive.prog, 0u8);
             let at = super::plain::face_of(cx.g, &*cx.d, prog, slot);
             let (card, face) = at.unwrap_or((0, u8::MAX));
             while want != 0 {
