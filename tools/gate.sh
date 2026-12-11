@@ -656,7 +656,7 @@ static_checks() {
 	# Net-new logic line budget (report) and 50-token Rust clone gate (report until its false-positive rate is known) over the pull request diff (#3876).
 	[ "$PR" != 1 ] || TIER=report step diffbudget python3 tools/static/diffbudget.py --base "$BASE"
 	step diffbudget-tests python3 -m unittest tools/static/test_diffbudget.py
-	[ "$PR" != 1 ] || TIER=report step clones python3 tools/static/clones.py --base "$BASE"
+	[ "$PR" != 1 ] || TIER=report step clones python3 tools/static/clones.py --report --base "$BASE"
 	step clones-tests python3 -m unittest tools/static/test_clones.py
 }
 

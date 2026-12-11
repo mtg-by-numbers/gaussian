@@ -74,6 +74,14 @@ class ClonesTest(unittest.TestCase):
         self.assertIn("crates/b/src/dup.rs:2", out)
         self.assertIn("crates/a/src/orig.rs:1", out)
 
+    def test_report_tier_prints_findings_and_exits_zero(self):
+        self.write("crates/b/src/dup.rs", RENAMED_FN)
+        self.commit("copy")
+        rc, out = self.run_cli("--report")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("crates/b/src/dup.rs:2", out)
+        self.assertIn("clones: REPORT 1", out)
+
     def test_passes_on_unique_code(self):
         self.write("crates/b/src/new.rs", UNIQUE_FN)
         self.commit("unique")
