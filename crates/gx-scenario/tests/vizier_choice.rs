@@ -24,6 +24,11 @@ const FILLER: &str = "17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24";
 /// A permanent with an activated surveil 1.
 const SURVEILER: &str = "58321467-41d6-4419-bcb2-cd3e60f677b3";
 
+/// A Vehicle with crew 2 (printed ability 2).
+const CART: &str = "73da9297-4c7c-4388-820f-1189b5aa0b98";
+/// A 1-power creature; two crew it.
+const PILOT: &str = "c623bc4b-7fc1-4bc1-84e9-71c301dd402f";
+
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
         return true;
@@ -172,4 +177,22 @@ fn surveil_source_sentinel_keeps_the_card_on_top() {
     );
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["A.library.objects = [$bottom, $top]", "$top.zone = A.library"]);
+}
+
+#[test]
+fn crew_closes_its_cost_stage_with_done() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(
+        &format!(
+            "card oracle \"{CART}\" as $cart {{ owner = A; controller = A; zone = battlefield; \
+             controlled_since = before_current_turn; }}\n\
+             card oracle \"{PILOT}\" as $pilot {{ owner = A; controller = A; zone = battlefield; }}\n\
+             card oracle \"{PILOT}\" as $second {{ owner = A; controller = A; zone = battlefield; }}"
+        ),
+        "A activate $cart ability printed 2 choosing { sacrifice = $pilot; sacrifice = $second; };",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$pilot.tapped = true"]);
 }

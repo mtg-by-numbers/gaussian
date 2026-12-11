@@ -392,6 +392,7 @@ impl Driver<'_> {
         if self.open_stage()?.1 {
             self.apply(*by, Verb::Choose, vec![Arg::Word("done".into())])?;
         }
+        self.close_cost_stage(*by, costs.is_empty())?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }
