@@ -57,6 +57,19 @@ impl Driver<'_> {
         self.apply(by, Verb::Choose, vec![a])
     }
 
+    /// Answers a hybrid or Phyrexian symbol with the first payment the engine
+    /// lists (CR 107.4e, 107.4f, 601.2b): it lists only those some completion
+    /// of the cast pays.
+    fn pick_flex(&mut self, by: usize) -> Result<(), Refusal> {
+        for opt in 0..4 {
+            match self.pick(by, Arg::Int(opt)) {
+                Err(e) if e.code == gx_oracle::vizier::Code::Illegal => {}
+                r => return r,
+            }
+        }
+        Err(Refusal::illegal("no payment for the symbol"))
+    }
+
     pub(super) fn cast(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         let Act::Cast {
             by,
@@ -194,6 +207,7 @@ impl Driver<'_> {
                     mi += 1;
                     self.pick(by, Arg::Int(i64::from(sp[mi - 1]) - 1))?;
                 }
+                CP::Flex => self.pick_flex(by)?,
                 CP::X => match xl.take() {
                     Some(v) => self.pick(by, Arg::Int(i64::from(v)))?,
                     None => break,
