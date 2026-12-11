@@ -95,8 +95,8 @@ gx_tests(
         "//:rule_docs",
         "//:cr_ids",
     ],
-    card_data = ["adventures_mutants", "chosen_pay_mutant", "cite_homes", "coloured_mana_mutants", "corpus", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "real", "resolving_targets_mutant", "vizier", "vizier_aliases", "vizier_assign", "vizier_autopay_helpers", "vizier_cast_forms", "vizier_choice", "vizier_costs", "vizier_drive", "vizier_observe", "vizier_payment", "vizier_pick_lists", "vizier_producing", "vizier_rng", "vizier_state"],
-    census_data = ["adventures_mutants", "chosen_pay_mutant", "cite_homes", "coloured_mana_mutants", "corpus", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "real", "resolving_targets_mutant", "vizier", "vizier_aliases", "vizier_assign", "vizier_autopay_helpers", "vizier_cast_forms", "vizier_choice", "vizier_costs", "vizier_drive", "vizier_observe", "vizier_payment", "vizier_pick_lists", "vizier_producing", "vizier_rng", "vizier_state"],
+    card_data = ["adventures_mutants", "chosen_pay_mutant", "cite_homes", "coloured_mana_mutants", "corpus", "follows_edges_a", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "real", "resolving_targets_mutant", "vizier", "vizier_aliases", "vizier_assign", "vizier_autopay_helpers", "vizier_cast_forms", "vizier_choice", "vizier_costs", "vizier_drive", "vizier_observe", "vizier_payment", "vizier_pick_lists", "vizier_producing", "vizier_rng", "vizier_state"],
+    census_data = ["adventures_mutants", "chosen_pay_mutant", "cite_homes", "coloured_mana_mutants", "corpus", "follows_edges_a", "m1_t5_mutants", "optional_discard_pick", "oracle_face", "pay_x_mutant", "real", "resolving_targets_mutant", "vizier", "vizier_aliases", "vizier_assign", "vizier_autopay_helpers", "vizier_cast_forms", "vizier_choice", "vizier_costs", "vizier_drive", "vizier_observe", "vizier_payment", "vizier_pick_lists", "vizier_producing", "vizier_rng", "vizier_state"],
     oracle = ORACLE,
     data = {
         "adventures_mutants": LEDGER_DATA,
@@ -124,6 +124,7 @@ gx_tests(
         "cost_mod_chosen_mutant": LEDGER_DATA,
         "double_fixed_mutant": LEDGER_DATA,
         "engine_core": LEDGER_DATA,
+        "follows_edges_a": LEDGER_DATA,
         "fuse_mutants": LEDGER_DATA,
         "ledger": LEDGER_DATA,
         "m1_t5_mutants": LEDGER_DATA,
