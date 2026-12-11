@@ -204,8 +204,10 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
 }
 
 /// Maximum fixed count unrolled into sequential Clue creations for
-/// `KeywordAction::Investigate` (CR 701.16a).
+/// `KeywordAction::Investigate` (CR 701.16a), or sequential proliferates for
+/// `KeywordAction::Proliferate` (CR 701.34a).
 const MAX_INVESTIGATE_TIMES: i32 = 8;
+const MAX_PROLIFERATE_TIMES: i32 = 8;
 
 /// The Clue artifact token face created by `KeywordAction::Investigate`
 /// (CR 111.10f, 701.16a).
@@ -341,18 +343,20 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
             _ => Err(super::shape("monarch actor")),
         };
     }
-    // CR 701.34a: "the player proliferates". `times` is null or 1 (the one
-    // keyword action); another count or another actor refuses by its shape.
+    // CR 701.34a: "the player proliferates". `times` is null (1) or a constant
+    // 0..=MAX_PROLIFERATE_TIMES unrolled into sequential proliferate actions;
+    // any other count or actor refuses by its shape.
     if let Some(p) = act.get("Proliferate") {
-        let times_ok = match p.get("times") {
-            None | Some(Value::Null) => true,
-            Some(t) => kind(t) == Some("Constant") && args(t).int() == Some(1),
+        let n = match p.get("times") {
+            None | Some(Value::Null) => 1,
+            Some(t) if kind(t) == Some("Constant") => match args(t).int() {
+                Some(n) if (0..=i64::from(MAX_PROLIFERATE_TIMES)).contains(&n) => n as usize,
+                _ => return Err(super::shape("proliferate times")),
+            },
+            Some(_) => return Err(super::shape("proliferate times")),
         };
-        if !times_ok {
-            return Err(super::shape("proliferate times"));
-        }
         return match player_set(field(a, "actor"))? {
-            PlayerSet::One(p) => Ok(vec![Effect::Proliferate(p)]),
+            PlayerSet::One(p) => Ok(vec![Effect::Proliferate(p); n]),
             _ => Err(super::shape("proliferate actor")),
         };
     }
@@ -392,7 +396,11 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         _ => return Err("engine:token controller".into()),
     };
     if let (Num::Expr(e), None) = (&count, seats)
-        && matches!(**e, gx_ir::arith::Expr::OpponentsWithMore(_))
+        && matches!(
+            **e,
+            gx_ir::arith::Expr::OpponentsWithMore(_)
+                | gx_ir::arith::Expr::Players(PlayerSet::Opponents(PlayerRef::You))
+        )
     {
         return Ok(investigate_counted(count, who));
     }

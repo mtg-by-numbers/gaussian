@@ -89,18 +89,18 @@ fn proliferate_once_lowers() {
     );
 }
 
-/// CR 701.34a: proliferating more than once is not one keyword action.
+/// CR 701.34a: fixed counts 0..=8 unroll; dynamic or >8 counts refuse.
 #[test]
-fn proliferate_twice_refuses_by_shape() {
-    let times = r#"{"kind":"Constant","args":2}"#;
+fn proliferate_fixed_times_unrolls_and_dynamic_refuses() {
+    let you = one("AbilityController");
     assert_eq!(
-        lower::lower(&face_rec(&spell(&proliferate(
-            times,
-            &one("AbilityController")
-        ))))
-        .unwrap_err(),
-        "shape:proliferate times"
+        body_effects(&spell(&proliferate(r#"{"kind":"Constant","args":2}"#, &you))),
+        vec![Effect::Proliferate(PlayerRef::You); 2]
     );
+    assert_eq!(body_effects(&spell(&proliferate(r#"{"kind":"Constant","args":0}"#, &you))), vec![]);
+    for bad in [r#"{"kind":"Constant","args":9}"#, r#"{"kind":"AnnouncedX"}"#] {
+        assert_eq!(lower::lower(&face_rec(&spell(&proliferate(bad, &you)))).unwrap_err(), "shape:proliferate times");
+    }
 }
 
 /// CR 701.34a: an actor that is not one player is a shape this does not

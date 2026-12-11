@@ -140,6 +140,18 @@ fn another_subject_batch_refuses() {
     );
 }
 
+/// CR 603.2c, 122.1a: `BatchPer::Subject` on any `CountersPut` filter lowers; `kind: null` refuses.
+#[test]
+fn non_source_subject_batch_counters_put_lowers() {
+    let c = r#"{"Counters":{"by":null,"change":"Put","kind":{"PowerToughness":[1,1]},"objects":{"kind":"CardType","args":"Creature"}}}"#;
+    assert_eq!(
+        trigger_event(&json(&batch_subject(c))),
+        Ok(TriggerEvent::CountersPut { objects: Filter::Type(gx_ir::filter::CardType::Creature), counter: Counter::PlusOne, by: None })
+    );
+    let untyped = r#"{"Counters":{"by":null,"change":"Put","kind":null,"objects":{"kind":"CardType","args":"Creature"}}}"#;
+    assert_eq!(trigger_event(&json(&batch_subject(untyped))), Err("BatchPer::Subject".to_owned()));
+}
+
 /// CR 603.2h: only "once each turn" is the wrapper; a larger limit has no
 /// meaning here.
 #[test]

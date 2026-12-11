@@ -24,6 +24,15 @@ use crate::routine;
 /// trigger whose routine adds mana is an ordinary triggered ability (CR
 /// 605.5). Stray event-group reads are refused.
 pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
+    trigger_row_with(ev, body, st, false)
+}
+
+pub(super) fn trigger_row_with(
+    ev: &TriggerEvent,
+    body: &Body,
+    st: &Subtypes,
+    held: bool,
+) -> Result<TriggerRow, Refusal> {
     use TriggerEvent as T;
     let batch = matches!(ev, T::Batch(_));
     let ev = if let T::Batch(inner) = ev {
@@ -58,7 +67,11 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
     let mode_history = routine::m1p::fight::mode_history(body)?;
-    let c = routine::compile_trigger(body, st, routine::became_in(ev))?;
+    let c = if held {
+        routine::compile_trigger_held(body, st, routine::became_in(ev))?
+    } else {
+        routine::compile_trigger(body, st, routine::became_in(ev))?
+    };
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
@@ -74,7 +87,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     // CR 303.4, 603.2: a step row about the enchanted object's controller names
     // that object, "that creature" (`gx-core::trigger::subject::step_host`).
     let host_step = seat == seat::HOST_CONTROLLER && !batch;
-    if c.reads_group && !((routine::carries_group(&on) && damage_groups) || host_step) {
+    if c.reads_group && !((routine::carries_group(&on) && damage_groups) || host_step || held) {
         return Err("engine:event group without a batch of objects".into());
     }
     // Every event kind a trigger row listens for names a player (its seat, or

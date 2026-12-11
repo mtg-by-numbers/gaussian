@@ -71,6 +71,9 @@ pub fn row(
     let one = crate::layout::compile(&face, st)?;
     let [mut a] = <[AbilityRow; 1]>::try_from(one.abilities)
         .map_err(|_| Refusal::from("engine:scoped ability"))?;
+    if !one.triggers.is_empty() {
+        return Err("engine:scoped triggers".into());
+    }
     if a.mana {
         return Err("engine:scoped mana".into());
     }

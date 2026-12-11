@@ -191,6 +191,9 @@ fn line_fixed(
     if *set == ObjSet::One(ObjRef::Source) {
         return source(players, t);
     }
+    if *set == ObjSet::Held && *players == PlayerSet::One(PlayerRef::You) && t.held {
+        return super::sacrifice_special::held_sacrifice(c, t);
+    }
     if matches!(
         (set, players),
         (

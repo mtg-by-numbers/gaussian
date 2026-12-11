@@ -27,6 +27,7 @@ pub(super) fn each_obj(
             t.lines.push(op(&format!("r{reg}")));
         }
         ObjSet::Created(_) => created::each(alone, t, op)?,
+        ObjSet::Held if t.held => each_obj(&ObjSet::EventGroup, alone, moves, t, c, op)?,
         set => {
             let mut zs = set_filter_owner(set)?;
             if alone {

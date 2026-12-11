@@ -41,12 +41,20 @@ pub const KINDS: &[&str] = &[
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
+    set: Some(held_set),
     exempt: Some(exempt),
     ..Hooks::NONE
 };
 
-/// The lane's own operation kind a rewritten delayed return carries.
+/// The lane's own operation kinds a rewritten delayed trigger carries.
 const OP: &str = "ReturnNextEnd";
+const OP_HELD: &str = "DelayedHeld";
+/// Internal `ObjectSet` marker written by [`held_created`] for `ObjSet::Held`.
+const HELD_SET: &str = "DelayedHeldSet";
+
+fn held_set(v: &Value) -> Answer<ObjSet> {
+    (kind(v) == Some(HELD_SET)).then_some(Ok(ObjSet::Held))
+}
 
 /// The refusal of every delayed trigger this lane does not lower.
 fn denied() -> Refusal {
@@ -67,8 +75,9 @@ fn ability(a: &Value) -> Answer<Ability> {
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     match k {
         OP => Some(lower(a)),
+        OP_HELD => Some(lower_held(a)),
         "CreateDelayedTrigger" if is_next_upkeep(a) => Some(lower_next_upkeep(a)),
-        "CreateDelayedTrigger" if is_next_end_plain(a) => Some(lower_next_end(a)),
+        "CreateDelayedTrigger" if is_next_end_plain(a) => Some(lower_next_end(a, None)),
         "CreateDelayedTrigger" => Some(Err(denied())),
         _ => None,
     }
@@ -101,10 +110,15 @@ fn is_next_end_plain(d: &Value) -> bool {
     is_next_end_step(d) && !has_outer_ref(d.get("body").unwrap_or(&Value::Null))
 }
 
-fn lower_next_end(d: &Value) -> Result<Effect, Refusal> {
+fn lower_next_end(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
     match crate::lower::ability::triggered(d, d.get("event").unwrap_or(&Value::Null))? {
         Ability::Triggered { event, body } => Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
-            event, body, subject: None, once: true, next: true, hold: None,
+            event,
+            body,
+            subject: None,
+            once: true,
+            next: true,
+            hold,
         }))),
         _ => Err(denied()),
     }
@@ -198,6 +212,71 @@ fn lower(a: &Value) -> Result<Effect, Refusal> {
     })
 }
 
+fn lower_held(a: &Value) -> Result<Effect, Refusal> {
+    let i = a
+        .get("effect")
+        .and_then(Value::int)
+        .and_then(|i| u8::try_from(i).ok())
+        .ok_or_else(denied)?;
+    lower_next_end(a.get("delayed").ok_or_else(denied)?, Some(ObjSet::Created(i)))
+}
+
+/// Replaces the sole `Created(r)` in `v` with [`HELD_SET`]; returns `None` if
+/// another outer reference or a second `Created` id appears.
+fn swap_created(v: &Value, seen: &mut Option<i64>) -> Option<Value> {
+    match v {
+        Value::Arr(xs) => xs.iter().map(|x| swap_created(x, seen)).collect::<Option<Vec<_>>>().map(Value::Arr),
+        Value::Obj(kv) => match kind(v) {
+            Some("Created") => {
+                let r = args(v).int()?;
+                if seen.is_some_and(|p| p != r) {
+                    return None;
+                }
+                *seen = Some(r);
+                Some(Value::Obj(vec![("kind".to_owned(), Value::Str(HELD_SET.into()))]))
+            }
+            Some("Target" | "Targets" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query") => None,
+            _ => kv.iter().map(|(k, x)| Some((k.clone(), swap_created(x, seen)?))).collect::<Option<Vec<_>>>().map(Value::Obj),
+        },
+        other => Some(other.clone()),
+    }
+}
+
+/// Rewrites a next-end-step `CreateDelayedTrigger` referencing only `Created(r)`
+/// of a single earlier `CreateTokens` into [`OP_HELD`] (CR 603.7c, 400.7).
+fn held_created(ins: &[Value], j: usize, inst: &Value, d: &Value) -> Option<Value> {
+    if !is_next_end_step(d) {
+        return None;
+    }
+    let mut r = None;
+    let body2 = swap_created(d.get("body")?, &mut r)?;
+    let r = r?;
+    let before = ins.get(..j)?;
+    let is_create = |x: &Value| {
+        kind(x) == Some("Effect")
+            && kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("CreateTokens")
+    };
+    let i = before
+        .iter()
+        .position(|x| is_create(x) && args(x).get("result").and_then(Value::int) == Some(r))?;
+    if before.iter().filter(|x| is_create(x)).count() != 1 {
+        return None;
+    }
+    let n = instructions(before.get(..i)?).ok()?.len();
+    if instructions(before.get(..=i)?).ok()?.len() != n + 1 {
+        return None;
+    }
+    let at = |k: &str, v: Value| (k.to_owned(), v);
+    let op = Value::Obj(vec![
+        at("kind", Value::Str(OP_HELD.into())),
+        at("args", Value::Obj(vec![
+            at("effect", Value::Int(i64::try_from(n).ok()?)),
+            at("delayed", with(d, "body", body2)),
+        ])),
+    ]);
+    Some(with(inst, "args", with(args(inst), "operation", op)))
+}
+
 /// The instructions with each delayed return or held next-end-step trigger
 /// rewritten; `Ok(None)` when the body holds none needing a rewrite.
 fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
@@ -213,8 +292,11 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
         }
         let new = match one(ins, j, inst, d) {
             Ok(v) => v,
-            Err(_) if is_next_end_plain(d) => continue,
-            Err(e) => return Err(e),
+            Err(_) => match held_created(ins, j, inst, d) {
+                Some(v) => v,
+                None if is_next_end_plain(d) => continue,
+                None => return Err(denied()),
+            },
         };
         if let Some(slot) = out.get_or_insert_with(|| ins.to_vec()).get_mut(j) {
             *slot = new;

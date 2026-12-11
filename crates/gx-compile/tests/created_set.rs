@@ -132,3 +132,38 @@ fn a_second_creation_with_its_own_counters_reader_refuses() {
         Some("compile:one object as a set".to_owned())
     );
 }
+
+/// CR 111.1, 603.7c, 701.21a: tokens + haste + held delayed sacrifice or exile
+/// compiles with `COLLECT_NEXT`, `ADD_EFFECT`, and `DELAY` carrying `HELD`.
+#[test]
+fn created_tokens_with_haste_and_held_delayed_sacrifice_or_exile_compiles() {
+    use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
+    use gx_ir::effect::Destination;
+    use gx_ir::filter::PlayerSet;
+
+    let hold = |effect: Effect| {
+        Effect::DelayedTrigger(Box::new(DelayedTrigger {
+            event: TriggerEvent::Step { step: Step::End, players: PlayerSet::All },
+            body: Body { effects: vec![effect], ..Default::default() },
+            subject: None,
+            once: true,
+            next: true,
+            hold: Some(ObjSet::Created(0)),
+        }))
+    };
+    let sac = hold(Effect::Sacrifice {
+        players: PlayerSet::One(PlayerRef::You),
+        set: ObjSet::Held,
+        one: false,
+    });
+    let row = layout::compile(&sorcery(vec![tokens(1), haste_to_them(), sac]), &Subtypes::default())
+        .expect("create + haste + held delayed sacrifice compiles");
+    let ins: Vec<Instr> = row.ops.iter().map(|o| Instr::decode(*o).expect("op")).collect();
+    let delay = ins.iter().find(|i| i.op == Opcode::Delay).expect("DELAY");
+    assert!(ins.iter().any(|i| i.op == Opcode::CollectNext));
+    assert!(ins.iter().any(|i| i.op == Opcode::AddEffect));
+    assert!(matches!(delay.args[2], gx_prog::op::Arg::Imm(k) if gx_prog::delayed::held_of(k) == Some(0)));
+    assert_eq!(row.triggers.len(), 1);
+    let exile = hold(Effect::Move(ObjSet::Held, Destination::Exile));
+    assert_eq!(layout::compile(&sorcery(vec![tokens(2), exile]), &Subtypes::default()).expect("exile").triggers.len(), 1);
+}
