@@ -211,21 +211,35 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Permits::of(prog, cx.g, &cx.d.view(), Some(seat)))
 }
 
-/// Whether the printed face of `card` passes `rule`'s filter as `seat`'s
-/// spell (the filter reads printed characteristics, as a flash grant's does).
-fn passes(prog: &dyn Program, seat: u8, card: u16, rule: &PlayerRule) -> bool {
-    let cand = super::super::costmods::Active::NONE.face_candidate(
-        prog,
-        seat,
-        (card, 0),
-        None,
-        None,
-        false,
-    );
-    let fx = gx_prog::filter::FilterCx {
+/// Whether `card` (and its derived CDA entry `entry`, when known) passes
+/// `src`'s permission filter as `seat`'s spell (CR 601.3, 607.2, 702.73a).
+fn passes<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    seat: u8,
+    card: u16,
+    entry: Option<gx_state::store::d06_layers::ChEntry>,
+    src: &Src,
+) -> bool {
+    let rule = src.rule(prog);
+    let mut cand =
+        super::super::costmods::filter_candidate(prog, seat, (card, 0), entry, &rule.filter);
+    let mut fx = gx_prog::filter::FilterCx {
         controller: seat,
         ..gx_prog::filter::FilterCx::default()
     };
+    if rule.filter.reads_chosen() {
+        let r = g.regions();
+        let chosen = crate::chosen::marks_in(r.links, r.links_free, src.obj.to_u32());
+        crate::chosen::set_cx(&mut fx, chosen);
+        if fx.chosen_type != 0 && !prog.is_creature_subtype(fx.chosen_type) {
+            for cell in &mut cand.subtypes {
+                if *cell == gx_prog::filter::ALL_CREATURE_SUBTYPE {
+                    *cell = 0;
+                }
+            }
+        }
+    }
     gx_prog::filter::test(&rule.filter, &cand, &fx)
 }
 
@@ -361,9 +375,10 @@ pub(super) fn push<
         let Some(mut spell) = prog.spell(card, 0) else {
             return true;
         };
+        let entry = chars::get(&cx.d.view(), usize::from(slot));
         let rules = p
             .of_kind(kind::PLAY_FROM_TOP)
-            .filter(|s| passes(prog, seat, card, s.rule(prog)));
+            .filter(|s| passes(prog, cx.g, seat, card, entry, s));
         let mut any = false;
         let (mut hit, mut grants) = (false, false);
         for s in rules {
@@ -392,9 +407,10 @@ pub(super) fn push<
         let Some(mut spell) = prog.spell(card, 0) else {
             return true;
         };
+        let entry = chars::get(&cx.d.view(), usize::from(slot));
         if !p
             .of_kind(kind::CAST_FROM_HAND_FREE)
-            .any(|s| passes(prog, seat, card, s.rule(prog)))
+            .any(|s| passes(prog, cx.g, seat, card, entry, s))
         {
             return true;
         }
@@ -556,9 +572,9 @@ pub(in crate::control::cast) fn spends_any<
     let p = gather(cx, seat)?;
     let prog = cx.env.derive.prog;
     Ok(p.of_kind(kind::SPEND_ANY_TYPE)
-        .any(|s| passes(prog, seat, card, s.rule(prog)))
+        .any(|s| passes(prog, cx.g, seat, card, None, s))
         || p.of_kind(kind::PLAY_FROM_TOP)
-            .any(|s| s.n & permit::ANY_MANA != 0 && passes(prog, seat, card, s.rule(prog))))
+            .any(|s| s.n & permit::ANY_MANA != 0 && passes(prog, cx.g, seat, card, None, s)))
 }
 
 /// `spell` priced as the printed listing tests it: with every coloured pip
@@ -597,17 +613,25 @@ pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(());
     }
     let prog = cx.env.derive.prog;
-    let r = cx.g.regions();
     let n = usize::from(seat);
     let land = |card: u16| prog.face(card, 0).types & ty::LAND != 0;
-    if let Some(&s) = zone::segment(r.order, r.zones, r.index, zone::library(n)).first()
-        && let Some(x) = r.slots.get(usize::from(s))
-        && land(x.card)
-        && p.of_kind(kind::PLAY_FROM_TOP)
-            .any(|s| passes(prog, seat, x.card, s.rule(prog)))
-    {
-        walk.insert(s);
+    let top_land = {
+        let r = cx.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::library(n))
+            .first()
+            .copied()
+            .and_then(|s| r.slots.get(usize::from(s)).map(|x| (s, x.card)))
+            .filter(|&(_, card)| land(card))
+    };
+    if let Some((s, card)) = top_land {
+        let entry = chars::get(&cx.d.view(), usize::from(s));
+        if p.of_kind(kind::PLAY_FROM_TOP)
+            .any(|src| passes(prog, cx.g, seat, card, entry, src))
+        {
+            walk.insert(s);
+        }
     }
+    let r = cx.g.regions();
     if p.any(kind::PLAY_FROM_GRAVE_PER_TYPE) {
         for &s in zone::segment(r.order, r.zones, r.index, zone::graveyard(n)) {
             if r.slots
