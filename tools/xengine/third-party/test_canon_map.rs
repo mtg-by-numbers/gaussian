@@ -667,8 +667,8 @@ fn x_fixed_by_the_target() {
     let text = "Counter target spell with mana value X.";
     assert_eq!(fixed_x_values(text, &[4, 4, 1]), Some(vec![4, 1]));
     assert_eq!(fixed_x_values(text, &[]), None);
-    let hellkite = "{X}: Destroy each nonland permanent with mana value X whose controller was dealt combat damage.";
-    assert_eq!(fixed_x_values(hellkite, &[3]), None);
+    // X names a mana value of each permanent, not of a target: no fixing.
+    assert_eq!(fixed_x_values("{X}: Destroy each permanent with mana value X.", &[3]), None);
     assert_eq!(fixed_x_values("Exile target permanent with mana value X or less.", &[3]), None);
     assert_eq!(fixed_x_values("Draw X cards.", &[4]), None);
     // Two Islands pay {X}{U} for X = 1 and not for X = 4.
