@@ -14,6 +14,7 @@ use gx_view::ce::part::features::Features;
 use gx_compile::layout::types::{ARTIFACT, CREATURE};
 use gx_core::control::cast::{self, convoke};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, step};
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{self, Sink, class, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::op::assemble;
@@ -376,7 +377,9 @@ fn double_mana_creature_convokes() {
     let win = w.step_dec();
     let frame = win.frame;
     assert_eq!(w.cast_plan(frame)[4], 1);
-    w.apply_code(win, code(class::CHOOSE, convoke::encode(sprout, 4)));
+    w.apply_code(win, code(class::CHOOSE, convoke::OPEN));
+    let list = w.step_dec();
+    w.apply_code(list, code(class::CHOOSE, OBJECT_BASE + u32::from(sprout)));
     let _ = w.step_dec();
     assert!(w.tapped(sprout), "the convoke tap happened");
     assert_eq!(w.cast_plan(frame)[4], 0, "the {{G}} pip is paid");

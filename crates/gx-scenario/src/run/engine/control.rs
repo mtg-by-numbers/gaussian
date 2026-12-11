@@ -238,18 +238,7 @@ impl<G: Layout> Game<G> {
             },
             Verb::Attack | Verb::Block => self.combat_code(a)?,
             Verb::Convoke => match a.args.as_slice() {
-                [Arg::Handle(h), Arg::Word(w)] => {
-                    let slot = self
-                        .live_slot(h)
-                        .ok_or_else(|| refused(format!("@{h} is gone")))?
-                        as u16;
-                    let pip =
-                        convoke_pip(w).ok_or_else(|| refused(format!("convoke pip {w:?}")))?;
-                    code(
-                        class::CHOOSE,
-                        gx_core::control::cast::convoke::encode(slot, pip),
-                    )
-                }
+                [] => code(class::CHOOSE, gx_core::control::cast::convoke::OPEN),
                 other => return Err(refused(format!("convoke {other:?}"))),
             },
             Verb::Delve => match a.args.as_slice() {
@@ -597,19 +586,6 @@ impl<G: Layout> Game<G> {
         })?;
         Ok(1)
     }
-}
-
-/// Pip index for `convoke @obj PIP` (W U B R G generic).
-pub(super) fn convoke_pip(w: &str) -> Option<u8> {
-    Some(match w {
-        "W" => 0,
-        "U" => 1,
-        "B" => 2,
-        "R" => 3,
-        "G" => 4,
-        "generic" => 7,
-        _ => return None,
-    })
 }
 
 /// The candidate entry of the open `Replace` frame `f` whose source is the

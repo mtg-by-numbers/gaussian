@@ -341,8 +341,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let max = byte(cx.g, at + MAX);
     let live = round::round_mask(cx, at);
     pull_chars(cx)?;
+    let convoke_dest = super::cast::convoke::Ops(cx).is_choose(at);
     let left = if ck & 0x0f == kind::NAME {
         name::total(cx.env.derive.prog) > 0
+    } else if let Some(cast_f) = convoke_dest {
+        super::cast::convoke::Ops(cx).list_open((cast_f, at, seat), None)
     } else {
         let v = cx.d.view();
         any_left(cx.g, &v, at, ck & 0x0f, seat)
@@ -380,6 +383,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + PICKED, 1, 0)?;
             return Ok(Flow::Continue);
         }
+    }
+    if let Some(cast_f) = convoke_dest {
+        super::cast::convoke::Ops(cx).deliver(f, cast_f)?;
+        return Ok(Flow::Continue);
     }
     let n = deliver_all(cx, f)?;
     cx.pop()?;
@@ -468,7 +475,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let v = cx.d.view();
             open_one(cx.g, &v, at, k, d.seat, x)
         };
-        if !ok {
+        let assignable = super::cast::convoke::Ops(cx)
+            .is_choose(at)
+            .is_none_or(|c| super::cast::convoke::Ops(cx).can_add(c, at, x));
+        if !ok || !assignable {
             return Err(StepError::OutOfRange);
         }
         let b = byte(cx.g, at + SET + x / 8);
@@ -510,9 +520,18 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         chosen::list(cx, f, sink);
         return Ok(());
     }
+    let at = f.at as usize;
+    if let Some(cast_f) = super::cast::convoke::Ops(cx).is_choose(at) {
+        let seat = byte(cx.g, at + SEAT);
+        if super::cast::convoke::Ops(cx).list_open((cast_f, at, seat), Some(sink))
+            && byte(cx.g, at + PICKED) >= byte(cx.g, at + MIN)
+        {
+            sink.push(code(class::DONE, 0));
+        }
+        return Ok(());
+    }
     let v = cx.d.view();
     let g = &mut *cx.g;
-    let at = f.at as usize;
     let k = byte(g, at + CKIND) & 0x0f;
     let seat = byte(g, at + SEAT);
     if answers(k) {

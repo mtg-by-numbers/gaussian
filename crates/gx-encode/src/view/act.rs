@@ -140,6 +140,9 @@ impl SeatView<'_> {
                         a.value = off as i32 + 1;
                     }
                 }
+                Operand::TapPay if gx_core::control::cast::convoke::is_open_arg(n) => {
+                    a.value = i32::from(n == gx_core::control::cast::delve::OPEN);
+                }
                 Operand::TapPay => {
                     let (slot, pip) = gx_core::control::cast::convoke::decode(n);
                     a.subject = self.named_slot(slot);

@@ -39,16 +39,31 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program, ViewId};
 use gx_view::repl_index;
 
+use super::super::choose::{self, kind};
 use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate};
 use super::{PLAN, SlotWalk};
 use crate::act::Acted;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
 
+mod assign;
+pub(crate) use assign::Ops;
+
+/// The window's one convoke/improvise action, `CHOOSE | OPEN` (before `delve::OPEN`).
+pub const OPEN: u32 = 0x00ff_fffe;
+/// Whether `action` is the window's convoke/improvise action.
+pub const fn is_code(action: u32) -> bool {
+    class_of(action) == class::CHOOSE && arg_of(action) == OPEN
+}
+/// Whether `arg` is a mana-window open action (`convoke::OPEN` or `delve::OPEN`).
+pub const fn is_open_arg(arg: u32) -> bool {
+    arg == OPEN || arg == super::delve::OPEN
+}
+
 /// Pre-approved additive reserve byte in `CastFrame` (D-ARCH1 rule 6):
-/// `0` = none; `k + 1` = pip `k` awaiting a suspended `EventKind::Tap`
-/// replacement from [`answer`].
+/// `0` = none; `1` = suspended convoke tap batch (8-byte delta at `PLAN + 24`).
 const PENDING_TAP_PIP: usize = offset_of!(CastFrame, reserve);
+const PENDING_PIPS: usize = PLAN + 24;
 
 /// Encodes `(slot, pip)` as the 24-bit operand of a `CHOOSE` convoke action
 /// (ascending by slot, then pip).
@@ -154,15 +169,15 @@ pub(super) fn tap_prohibited<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     !repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1
 }
 
-/// Lowers `PLAN[k]` by one on `f` (saturating at zero).
-fn dec_plan_pip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Lowers each `PLAN[k]` by `delta[k]` on `f` (saturating at zero).
+fn sub_plan_pips<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    k: u8,
+    delta: &Pips,
 ) -> Result<(), StepError> {
     let mut plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    if let Some(p) = plan.get_mut(usize::from(k)) {
-        *p = p.saturating_sub(1);
+    for (p, &d) in plan.iter_mut().zip(delta.iter()) {
+        *p = p.saturating_sub(d);
     }
     cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(plan))
 }
@@ -294,6 +309,12 @@ fn list_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    if !gx_state::mutant::on("convoke-per-object") {
+        if any_slow(cx, f, (card, face), seat)? {
+            sink.push(code(class::CHOOSE, OPEN));
+        }
+        return Ok(());
+    }
     let (records, n) = collect_records(cx.env.derive.prog, card, face);
     let recs = records.get(..n).unwrap_or(&[]);
     let plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
@@ -346,78 +367,58 @@ fn list_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Answers a convoke/improvise `CHOOSE` action in the mana window: validates
-/// every condition `list` checks, taps the chosen permanent through `act::act`,
-/// and reduces `PLAN[pip]` by one (CR 702.51a, 702.126a).
+/// Answers [`OPEN`] in the mana window: poses one `OBJECT` `Choose` frame of
+/// `seat`'s eligible untapped permanents, capped at payable pips (CR 702.51a, 702.126a).
 pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
     action: u32,
 ) -> Result<(), StepError> {
-    if class_of(action) != class::CHOOSE {
+    if !is_code(action) || !any(cx, f, seat)? {
         return Err(StepError::OutOfRange);
     }
-    let arg = arg_of(action);
-    if arg >> 19 != 0 {
-        return Err(StepError::OutOfRange);
-    }
-    let (slot, k) = decode(arg);
     let (card, face) = frame_card(cx, f).ok_or(StepError::OutOfRange)?;
     let (records, n) = collect_records(cx.env.derive.prog, card, face);
     let recs = records.get(..n).unwrap_or(&[]);
-    if recs.is_empty() {
-        return Err(StepError::OutOfRange);
-    }
     let plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    if plan.get(usize::from(k)).copied().unwrap_or(0) == 0 {
-        return Err(StepError::OutOfRange);
+    let (needed, rm) = (needed_mask(&plan), allowed_pips(recs, u16::MAX, 0x1f));
+    let max = (0..8).filter(|&k| rm & (1 << k) != 0).fold(0u8, |a, k| {
+        a.saturating_add(plan.get(k).copied().unwrap_or(0))
+    });
+    let check_tap = pull_tap_repl(cx)?;
+    let mut walk = SlotWalk::empty();
+    let (v, r) = (cx.d.view(), cx.g.regions());
+    for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
+        if r.slots
+            .get(usize::from(si))
+            .is_some_and(|s| s.status & (status::TAPPED | status::PHASED_OUT) == 0)
+            && chars::get(&v, usize::from(si)).is_some_and(|e| {
+                e.controller() == seat
+                    && allowed_pips(recs, chars::types(&e), chars::colours(&e)) & needed != 0
+            })
+        {
+            walk.insert(si);
+        }
     }
-    cx.pull(ViewId::Chars)?;
-    let obj = {
-        let v = cx.d.view();
-        let r = cx.g.regions();
-        let bf = zone::battlefield(r.n);
-        let s = r
-            .slots
-            .get(usize::from(slot))
-            .ok_or(StepError::OutOfRange)?;
-        if s.zone != bf || s.status & (status::TAPPED | status::PHASED_OUT) != 0 {
-            return Err(StepError::OutOfRange);
+    let at = choose::push(
+        cx,
+        &choose::Spec {
+            kind: kind::OBJECT,
+            seat,
+            min: 0,
+            max,
+            apnap: false,
+            dest: f.at,
+            reg: 0,
+        },
+    )?;
+    while let Some(slot) = walk.pop() {
+        if !check_tap || !tap_prohibited(cx, slot) {
+            choose::object::mark(cx, at, slot)?;
         }
-        let e = chars::get(&v, usize::from(slot)).ok_or(StepError::OutOfRange)?;
-        if e.controller() != seat {
-            return Err(StepError::OutOfRange);
-        }
-        let allow = allowed_pips(recs, chars::types(&e), chars::colours(&e));
-        if allow & (1 << k) == 0 {
-            return Err(StepError::OutOfRange);
-        }
-        ObjRef {
-            slot,
-            incarnation: s.incarnation,
-        }
-    };
-    if pull_tap_repl(cx)? && tap_prohibited(cx, slot) {
-        return Err(StepError::OutOfRange);
     }
-    let ev = [Event::tap(0, obj.to_u32())];
-    let env = &mut *cx.env;
-    let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
-        .map_err(|e| super::super::replace::step_error(e, f))?;
-    match acted {
-        Acted::Done {
-            emitted, result, ..
-        } => {
-            // A mandatory replacement dropped the tap without a decision: the
-            // cost still counts as paid (CR 118.11), so lower the pip.
-            if result & crate::replace::result::SKIPPED == 0 && emitted == 0 {
-                return Err(StepError::OutOfRange);
-            }
-            dec_plan_pip(cx, f, k)
-        }
-        Acted::Suspended { .. } => cx.set(f.at as usize + PENDING_TAP_PIP, 1, u64::from(k + 1)),
-    }
+    Ok(())
 }
 
 /// Finishes a suspended convoke tap after its `Replace` frame pops
@@ -434,13 +435,15 @@ pub(crate) fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if pending == 0 {
         return Ok(());
     }
+    let delta = cx.read(f.at as usize + PENDING_PIPS, 8).to_le_bytes();
     cx.set(f.at as usize + PENDING_TAP_PIP, 1, 0)?;
+    cx.set(f.at as usize + PENDING_PIPS, 8, 0)?;
     if let Acted::Done {
         emitted, result, ..
     } = acted
         && (emitted > 0 || result & crate::replace::result::SKIPPED != 0)
     {
-        return dec_plan_pip(cx, f, pending - 1);
+        return sub_plan_pips(cx, f, &delta);
     }
     Ok(())
 }

@@ -64,7 +64,7 @@ fn own_zone<G: EmitStore>(g: &mut G, at: usize, seat: u8) -> Option<u8> {
 /// by [`begin`], then either in the seat's hand (a from-hand choice) or on
 /// the battlefield, phased in (CR 702.26b) and controlled by `seat` (layer
 /// 2's controller from `v`, CR 613.1b).
-pub(super) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8, i: usize) -> bool {
+pub(crate) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8, i: usize) -> bool {
     let s = g.regions().slots.len();
     let marked = byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0;
     // A source-of-damage choice (CR 609.7a) marked its own zones.
