@@ -298,14 +298,15 @@ fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 // ([`exalted_attacks_alone`], [`pend_flanking`], CR 702.83a, 702.25a);
 // [`pend`] and the ability codes below are shared with them.
 
-/// The initial layer-0/cloaked ward trigger code of `chars` entry `e` before
-/// layer 6 (CR 702.21a, 701.58a): cloaked face-down permanents start with
-/// ward `{2}`; otherwise returns `Some(code)` only when the entry's face has
-/// printed `kw::WARD`.
+/// The initial layer-0/face-down ward trigger code of `chars` entry `e` before
+/// layer 6 (CR 702.21a, 701.58a, 702.168b): cloaked and disguised face-down
+/// permanents start with ward `{2}`; otherwise returns `Some(code)` only when
+/// the entry's face has printed `kw::WARD`.
 pub(super) fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepError> {
     let face = copy_val::face(e.copy);
     if face & copy_val::PROFILE != 0 {
-        if face & !copy_val::PROFILE != face_down::CLOAK {
+        let profile = face & !copy_val::PROFILE;
+        if profile != face_down::CLOAK && profile != face_down::DISGUISE {
             return Ok(None);
         }
         let mut p = [0u8; 8];

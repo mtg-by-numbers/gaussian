@@ -330,8 +330,7 @@ impl Program for RealBook {
         protection::filters(&self.rows, self.dfc.row_of(card, f))
     }
     fn trigger(&self, card: u16, f: u8, i: u8) -> Option<Trigger<'_>> {
-        let card = self.dfc.row_of(card, f);
-        self.trigger_printed(card, i)
+        self.trigger_printed(self.dfc.row_of(card, f), i)
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         let k = routine.checked_sub(TRIGGERS)?;
@@ -341,19 +340,16 @@ impl Program for RealBook {
         self.enter.any() || self.sagas.any_read_ahead()
     }
     fn read_ahead(&self, card: u16, f: u8) -> bool {
-        let card = self.dfc.row_of(card, f);
-        self.sagas.read_ahead(card)
+        self.sagas.read_ahead(self.dfc.row_of(card, f))
     }
     fn entry(&self, card: u16, f: u8) -> gx_prog::enter::Entry {
-        let card = self.dfc.row_of(card, f);
-        self.enter.of_card(card)
+        self.enter.of_card(self.dfc.row_of(card, f))
     }
     fn has_entry_grants(&self) -> bool {
         self.enter.any_grants()
     }
     fn entry_grants(&self, card: u16, f: u8) -> &[gx_prog::enter::Grant] {
-        let card = self.dfc.row_of(card, f);
-        self.enter.grants_of_card(card)
+        self.enter.grants_of_card(self.dfc.row_of(card, f))
     }
     fn identity(&self, card: u16) -> u8 {
         self.cmdr.of_card(card)
@@ -362,8 +358,7 @@ impl Program for RealBook {
         self.cost_mods.any()
     }
     fn cost_mods(&self, card: u16, f: u8) -> &[gx_prog::costmod::CostMod] {
-        let card = self.dfc.row_of(card, f);
-        self.cost_mods.of_card(card)
+        self.cost_mods.of_card(self.dfc.row_of(card, f))
     }
     fn has_part_filters(&self) -> bool {
         self.statics.has_part_filters()
@@ -463,6 +458,9 @@ impl Program for RealBook {
     fn is_megamorph(&self, card: u16) -> bool {
         self.row(self.dfc.row_of(card, 0))
             .is_some_and(|r| r.mech.megamorph)
+    }
+    fn face_down_profile(&self, card: u16) -> u8 {
+        self.casting.face_down_profile(self.dfc.row_of(card, 0))
     }
     fn plot_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
         self.casting.plot_flex(self.dfc.row_of(card, 0))

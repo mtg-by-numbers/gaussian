@@ -690,3 +690,35 @@ fn stack_word_flags_writes_only_cast_flags_and_refuses_bad_operands() {
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert_eq!(g.slots[hand_slot as usize].cast_flags, 0);
 }
+
+/// CR 708.4, 702.168b: `PushSpell` with `cast_as::FACE_DOWN` writes the
+/// face-down profile from `c` bits 16..23 into `slot.down`, and resolution to
+/// the battlefield preserves that profile through `face_carry`.
+#[test]
+fn push_spell_carries_face_down_profile_to_stack_and_battlefield() {
+    let (mut g, mut d) = game();
+    let hand_slot = 40u16;
+    let profile: u8 = 2; // face_down::DISGUISE
+    let c = (u32::from(event::emit::cast_as::FACE_DOWN) << 8) | (u32::from(profile) << 16);
+    let push = Event::new(EventKind::PushSpell, 1)
+        .with_a(obj(&g, hand_slot))
+        .with_b(7)
+        .with_c(c);
+    checked(&mut g, &mut d, push, &[]).unwrap();
+    let on_stack = g.slots[hand_slot as usize];
+    assert_ne!(on_stack.status & status::FACE_DOWN, 0);
+    assert_eq!(on_stack.down, profile);
+
+    let bf = zone::battlefield(n4::N);
+    let resolve = Event::zone_move(
+        2,
+        obj(&g, hand_slot),
+        zone::pack_dest(bf, Pos::Bottom),
+        Cause::Resolve,
+    );
+    checked(&mut g, &mut d, resolve, &[]).unwrap();
+    let on_bf = g.slots[hand_slot as usize];
+    assert_eq!(on_bf.zone, bf);
+    assert_ne!(on_bf.status & status::FACE_DOWN, 0);
+    assert_eq!(on_bf.down, profile);
+}

@@ -468,11 +468,12 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
         sl.face = ev.c() as u8;
         sl.cast_as = (ev.c() >> 8) as u8;
-        // CR 708.4: a spell cast face down is face down, the plain 2/2
-        // profile, as it is put on the stack; the carry resolves it so.
+        // CR 708.4, 702.168b: a spell cast face down is face down with the
+        // profile in `c` bits 16..23 (0 the plain 2/2, 2 disguised with ward
+        // {2}) as it is put on the stack; the carry resolves it so.
         if sl.cast_as == super::cast_as::FACE_DOWN {
             sl.status |= status::FACE_DOWN;
-            sl.down = 0;
+            sl.down = (ev.c() >> 16) as u8;
         }
         if let Some(c) = caster {
             sl.set_controller(c);

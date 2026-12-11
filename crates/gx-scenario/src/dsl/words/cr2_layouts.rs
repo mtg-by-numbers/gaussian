@@ -41,11 +41,13 @@ pub struct Cr2LayoutsWords {
     pub marks: Vec<LevelMark>,
     /// `level-up {COST}` bars in order of appearance (one per level, `level >= 2`).
     pub bars: Vec<LevelBar>,
-    /// `morph {COST}` or `megamorph {COST}`: the turn-up cost, which also
-    /// gives the card a face-down cast.
+    /// `morph {COST}`, `megamorph {COST}` or `disguise {COST}`: the turn-up cost,
+    /// which also gives the card a face-down cast.
     pub morph: Option<String>,
     /// Whether `morph` was written as `megamorph` (CR 702.37b).
     pub megamorph: bool,
+    /// Whether `morph` was written as `disguise` (CR 702.168a, 702.168b).
+    pub disguise: bool,
     /// `choose-name`: the spell asks its controller to choose a card name and
     /// gains life equal to the chosen name id (CR 201.4, 709.4a).
     pub choose_name: bool,
@@ -138,6 +140,12 @@ fn megamorph(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn disguise(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    morph(c, d)?;
+    d.cr2_layouts.disguise = true;
+    Ok(())
+}
+
 fn choose_name(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if d.cr2_layouts.choose_name {
         return err(c.line, "a second choose-name");
@@ -167,6 +175,11 @@ pub const WORDS: &[Word] = &[
         name: "megamorph",
         parse: megamorph,
         help: "megamorph COST: morph plus a +1/+1 counter as it turns face up (CR 702.37b)",
+    },
+    Word {
+        name: "disguise",
+        parse: disguise,
+        help: "disguise COST: cast face down as a 2/2 with ward {2}, turn up for COST (CR 702.168a, 702.168b)",
     },
     Word {
         name: "choose-name",

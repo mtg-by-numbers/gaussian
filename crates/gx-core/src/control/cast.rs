@@ -444,13 +444,27 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fl = cx.read(at + FLAGS, 1) as u8;
     if fl & flag::PUSHED == 0 {
         cx.set(at + FLAGS, 1, u64::from(fl | flag::PUSHED))?;
-        // 601.2a, 709.3, 712.8b, 716.3: `c` is the face cast and its
-        // cast-as mode, which the fold writes on the stack object.
+        // 601.2a, 709.3, 712.8b, 716.3, 708.4, 702.168b: `c` is the face cast
+        // (low 8), its cast-as mode (bits 8..15), and for `FACE_DOWN` its
+        // face-down profile (bits 16..23), which the fold writes on the stack
+        // object.
         let face = cx.read(at + FACE, 2) as u32;
+        let profile = if (face >> 8) as u8 == gx_state::event::emit::cast_as::FACE_DOWN
+            && !gx_state::mutant::on("disguise-cast-plain-profile")
+        {
+            let card =
+                cx.g.regions()
+                    .slots
+                    .get(usize::from(o.slot))
+                    .map_or(0, |s| s.card);
+            u32::from(cx.env.derive.prog.face_down_profile(card))
+        } else {
+            0
+        };
         let ev = Event::new(K::PushSpell, 0)
             .with_a(o.to_u32())
             .with_b(u32::from(spell.routine))
-            .with_c(face)
+            .with_c(face | (profile << 16))
             .with_seat(seat);
         if begin::push_spell(cx, f.at, ev)? == super::step::Proposed::Suspended {
             return Ok(Flow::Continue);

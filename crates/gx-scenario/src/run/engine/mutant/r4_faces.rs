@@ -24,6 +24,9 @@ group! {
     /// Turning a cloaked megamorph permanent face up by paying its mana cost
     /// wrongly puts a +1/+1 counter on it (CR 702.37b, 701.58c).
     MegamorphManaWayAddsCounter,
+    /// Casting a card face down with disguise uses the plain profile instead
+    /// of the disguise profile, so it gets no ward {2} (CR 702.168b).
+    DisguiseCastPlainProfile,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::MegamorphManaWayAddsCounter,
         "megamorph-mana-way-adds-counter",
     ),
+    (M::DisguiseCastPlainProfile, "disguise-cast-plain-profile"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -78,6 +82,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.37b"],
         &["a-megamorph-creature-turned-face-up-by-effect-gets-no-counter"],
     ),
+    (
+        M::DisguiseCastPlainProfile,
+        &["702.168b"],
+        &["a-disguised-creature-has-ward-two"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -91,4 +100,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::MegamorphManaWayAddsCounter,
         "gx-core::control::special::cost_ability",
     ),
+    (M::DisguiseCastPlainProfile, "gx-core::control::cast::propose"),
 ];

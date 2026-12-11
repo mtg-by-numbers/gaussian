@@ -67,7 +67,7 @@ pub(super) fn castable<
     }
     spell.cost = COST;
     spell.additional = [0; 8];
-    let profile = gx_view::ce::part::face_down::PLAIN;
+    let profile = prog.face_down_profile(card);
     let saved = memo.paid;
     let ok = if MODS {
         costmods::pays(
