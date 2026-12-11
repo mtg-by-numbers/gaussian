@@ -16,6 +16,7 @@ mod choice;
 mod drive;
 mod observe;
 mod payment;
+mod units;
 
 use crate::dsl::{self, Action, Arg, Seat, Verb};
 use crate::run::engine::{CombatDivision, GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};

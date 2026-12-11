@@ -167,7 +167,7 @@ fn mana_pool_observation_emits_remaining_unrestricted_units() {
             "A.mana[0].snow = false",
             "A.mana[0].restrictions = []",
             "A.mana[0].riders = []",
-            "A.mana[0].expires = step",
+            "A.mana[0].expires = never",
             "A.mana[1].kind = red",
             "A.mana[1].amount = 1",
             "A.mana[2].kind = colorless",
@@ -393,4 +393,14 @@ fn observation_covers_pt_counters_phasing_deck_flags_departure_and_shuffles() {
             "priority.started_with = A",
         ],
     );
+}
+
+#[test]
+fn upcoming_players_lists_only_queued_extra_turns() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = run(&bear("b", "A"), "A pass priority;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["turn.upcoming_players = []"]);
 }

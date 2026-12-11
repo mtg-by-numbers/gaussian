@@ -101,6 +101,8 @@ pub struct GameRead {
     pub priority_passes: u8,
     /// Triggered abilities waiting to be put on the stack.
     pub pending_triggers: usize,
+    /// The seats of the queued extra turns, next turn first (CR 500.7).
+    pub extra_turns: Vec<u8>,
 }
 
 impl CoreEngine {
@@ -461,6 +463,8 @@ impl<G: Layout> Game<G> {
             r.turn_plan.active,
             usize::from(r.turn_plan.cursor),
         );
+        let q = &r.turn_plan;
+        let extra_turns = (0..usize::from(q.n_extra())).map(|i| q.extra_turns[2 * i]);
         Ok(GameRead {
             seats,
             zones,
@@ -470,6 +474,7 @@ impl<G: Layout> Game<G> {
             decision,
             priority_passes,
             pending_triggers,
+            extra_turns: extra_turns.collect(),
         })
     }
 
