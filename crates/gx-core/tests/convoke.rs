@@ -22,11 +22,11 @@ use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, step,
 };
 use gx_core::legal::operand::OBJECT_BASE;
-use gx_core::legal::{self, Sink, arg_of, class, class_of, code};
+use gx_core::legal::{self, Sink, class, class_of, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing, mana_bit};
+use gx_prog::spell::{Ability, Pips, Spell, Timing, mana_bit};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -54,14 +54,17 @@ const DELVE_2W: u16 = 13; // {2}{W} delve
 const DELVE_1C: u16 = 14; // {1}{C} delve
 const DELVE_FB: u16 = 15; // {1}{W} delve + flashback {1}{W}
 const BOTH_2W: u16 = 16; // {2}{W} convoke + delve
+const W_TWICE: u16 = 17; // W creature, {T}: add {W}{W}
 
 const STONE_W: u16 = 40;
 const DORK_G: u16 = 41;
+const TWICE_W: u16 = 42;
 
 const ADD_W: u32 = mana::word(mana::key(0, 0, mana::GENERIC), 1);
 const ADD_G: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const K_W: [u32; 1] = [ADD_W];
 const K_G: [u32; 1] = [ADD_G];
+const K_WW: [u32; 1] = [mana::word(mana::key(0, 0, mana::GENERIC), 2)];
 
 struct Book {
     ret: [Op; 2],
@@ -160,7 +163,7 @@ impl Program for Book {
                 name,
                 ..Face::default()
             },
-            PALE => Face {
+            PALE | W_TWICE => Face {
                 types: CREATURE,
                 colours: 1 << 0,
                 power: 1,
@@ -229,6 +232,7 @@ impl Program for Book {
         match card {
             STONE => Some(self.mana_ability(&K_W, STONE_W)),
             DORK => Some(self.mana_ability(&K_G, DORK_G)),
+            W_TWICE => Some(self.mana_ability(&K_WW, TWICE_W)),
             _ => None,
         }
     }
@@ -237,6 +241,7 @@ impl Program for Book {
         match r {
             STONE_W => Some(self.mana_ability(&K_W, STONE_W)),
             DORK_G => Some(self.mana_ability(&K_G, DORK_G)),
+            TWICE_W => Some(self.mana_ability(&K_WW, TWICE_W)),
             _ => None,
         }
     }
@@ -393,7 +398,7 @@ fn no_record_spell_never_lists_or_accepts_convoke() {
     let mut w = World::new();
     let bf = zone::battlefield(4);
     let spell = w.add_card(0, zone::hand(0), PLAIN_SPELL);
-    let pale = w.add_card(0, bf, PALE);
+    let _pale = w.add_card(0, bf, PALE);
     let _stone = w.add_card(0, bf, STONE);
     w.add_mana(0, 5, 1); // {C} in pool; STONE provides {W} to pay {1}{W}
 
@@ -406,22 +411,19 @@ fn no_record_spell_never_lists_or_accepts_convoke() {
         codes.iter().all(|&c| class_of(c) != class::CHOOSE),
         "plain spell listed convoke codes: {codes:#x?}"
     );
-    let bad = code(class::CHOOSE, convoke::encode(pale, 0));
+    let bad = code(class::CHOOSE, convoke::OPEN);
     assert_eq!(w.pay_answer_raw(win, bad), Err(StepError::OutOfRange));
 }
 
-/// (b) `pay::answer` refuses convoke codes for tapped, foreign, phased-out,
-/// wrong-colour, wrong-type, and zero-pip requests; valid listed codes stay
-/// in canonical order even with out-of-order battlefield slots and decode back
-/// through `convoke::decode`.
 #[test]
-fn answer_refuses_illegal_targets_and_decode_round_trips() {
+fn convoke_is_one_pick_list_not_a_choice_per_creature() {
     let mut w = World::new();
     let bf = zone::battlefield(4);
     let hymn = w.add_card(0, zone::hand(0), HYMN);
     // Insert a higher slot before a lower slot on the battlefield to test canonical ordering.
     let moss = w.put_at(350, 0, bf, MOSS);
     let pale = w.put_at(310, 0, bf, PALE);
+    let pale2 = w.put_at(330, 0, bf, PALE);
     let tapped = w.add_card(0, bf, PALE);
     let phased = w.add_card(0, bf, PALE);
     let opp = w.add_card(1, bf, PALE);
@@ -434,46 +436,38 @@ fn answer_refuses_illegal_targets_and_decode_round_trips() {
     let d = w.enter_main1();
     w.apply_code(d, code(class::CAST, cast::operand(hymn, 0, 0)));
     let win = w.step_dec();
-    // `list` asserts disorder == 0.
-    let codes = w.list(win);
-
-    // Every listed CHOOSE code decodes cleanly via convoke::decode.
-    let mut choose_codes = Vec::new();
-    for &c in codes.iter().filter(|&&c| class_of(c) == class::CHOOSE) {
-        let (slot, pip) = convoke::decode(arg_of(c));
-        assert_eq!(code(class::CHOOSE, convoke::encode(slot, pip)), c);
-        assert!(slot == pale || slot == moss);
-        choose_codes.push((slot, pip));
+    assert_eq!(w.chooses(win), [CV_OPEN]);
+    let enc = code(class::CHOOSE, convoke::encode(pale, 0));
+    assert_eq!(w.pay_answer_raw(win, enc), Err(StepError::OutOfRange));
+    let list = w.step_with(win, CV_OPEN);
+    assert_eq!(w.list(list), [pick(pale), pick(pale2), pick(moss), code(class::DONE, 0)]);
+    for bad in [pick(tapped), pick(phased), pick(opp), pick(idol)] {
+        assert_eq!(w.choose_raw(list, bad), Err(StepError::OutOfRange));
     }
-    assert_eq!(
-        choose_codes,
-        vec![(pale, 0), (pale, GENERIC as u8), (moss, GENERIC as u8)]
-    );
+    let l2 = w.step_with(list, pick(pale));
+    assert!(!w.tapped(pale) && !w.list(l2).contains(&pick(pale)));
+    let l3 = w.step_with(l2, pick(moss));
+    assert!(!w.tapped(pale) && !w.tapped(moss));
+    let win = w.step_with(l3, code(class::DONE, 0));
+    assert!(w.tapped(pale) && w.tapped(moss) && !w.tapped(pale2));
+    assert_eq!(w.cast_plan(win.frame), [0, 0, 0, 0, 0, 0, 0, 1]);
+}
 
-    // Refused cases: tapped, opponent, phased-out, wrong colour (G for W),
-    // artifact for convoke, and a zero-pip colour (U on {2}{W}).
-    for &(slot, pip) in &[
-        (tapped, 0u8),
-        (tapped, GENERIC as u8),
-        (opp, 0),
-        (opp, GENERIC as u8),
-        (phased, 0),
-        (phased, GENERIC as u8),
-        (moss, 0),
-        (idol, GENERIC as u8),
-        (pale, 1),
-    ] {
-        let bad = code(class::CHOOSE, convoke::encode(slot, pip));
-        assert!(
-            !codes.contains(&bad),
-            "illegal convoke ({slot}, {pip}) was listed"
-        );
-        assert_eq!(
-            w.pay_answer_raw(win, bad),
-            Err(StepError::OutOfRange),
-            "answer accepted illegal convoke ({slot}, {pip})"
-        );
-    }
+#[test]
+fn convoke_assigns_picks_to_coloured_pips_first() {
+    let mut w = World::new();
+    let bf = zone::battlefield(4);
+    let sp = w.add_card(0, zone::hand(0), GREEN_HYMN);
+    let (m, p1, p2) = (w.add_card(0, bf, MOSS), w.add_card(0, bf, PALE), w.add_card(0, bf, PALE));
+    let d = w.enter_main1();
+    let win = w.step_with(d, code(class::CAST, cast::operand(sp, 0, 0)));
+    let l1 = w.step_with(win, CV_OPEN);
+    let l2 = w.step_with(l1, pick(p1));
+    assert!(!w.list(l2).contains(&pick(p2)) && w.list(l2).contains(&pick(m)));
+    assert_eq!(w.choose_raw(l2, pick(p2)), Err(StepError::OutOfRange));
+    assert_eq!(w.step_with(l2, pick(m)).kind, DecisionKind::Priority);
+    assert!(w.tapped(m) && w.tapped(p1) && !w.tapped(p2));
+    assert_eq!(w.g.slots[usize::from(sp)].zone, zone::stack(4));
 }
 
 /// (c) Abandoning the payment window rolls back every tap made by convoke
@@ -483,11 +477,9 @@ fn abandon_rolls_back_convoke_taps() {
     let mut w = World::new();
     let bf = zone::battlefield(4);
     let hymn = w.add_card(0, zone::hand(0), HYMN); // {2}{W} convoke
-    let pale = w.add_card(0, bf, PALE);
+    let pale = w.add_card(0, bf, W_TWICE);
+    w.g.slots[usize::from(pale)].status &= !status::SICK;
     let moss = w.add_card(0, bf, MOSS);
-    // Pool {C} + pale + moss can pay {2}{W} only if pale pays {W}. Tapping pale
-    // for generic leaves {1}{W} with only {C} + moss (green) left -> stuck -> ABANDON.
-    w.add_mana(0, 5, 1);
 
     let d = w.enter_main1();
     assert!(w.castable(0, hymn));
@@ -495,10 +487,9 @@ fn abandon_rolls_back_convoke_taps() {
 
     let win1 = w.step_dec();
     assert!(!w.tapped(pale));
-    w.apply_code(
-        win1,
-        code(class::CHOOSE, convoke::encode(pale, GENERIC as u8)),
-    );
+    let l1 = w.step_with(win1, CV_OPEN);
+    let l2 = w.step_with(l1, pick(pale));
+    w.apply_code(l2, code(class::DONE, 0));
     assert!(w.tapped(pale), "convoke tapped pale before abandon");
 
     let win2 = w.step_dec();
@@ -542,12 +533,13 @@ fn dual_use_mana_creature_not_double_counted_and_sick_still_convokes() {
 
 /// (e) Improvise pays generic pips only, never `{C}` pips (CR 702.126a).
 #[test]
-fn improvise_never_pays_colourless_pip() {
+fn improvise_is_one_pick_list_of_artifacts() {
     let mut w = World::new();
     let bf = zone::battlefield(4);
     let void_gear = w.add_card(0, zone::hand(0), VOID_GEAR); // {C}{1} improvise
     let idol1 = w.add_card(0, bf, IDOL);
-    let _idol2 = w.add_card(0, bf, IDOL);
+    let idol2 = w.add_card(0, bf, IDOL);
+    let pale = w.add_card(0, bf, PALE);
     w.g.turn_plan.cursor = gx_core::control::step::id::MAIN1;
     assert!(
         !w.castable(0, void_gear),
@@ -559,17 +551,17 @@ fn improvise_never_pays_colourless_pip() {
     let d = w.enter_main1();
     w.apply_code(d, code(class::CAST, cast::operand(void_gear, 0, 0)));
     let win = w.step_dec();
-    let codes = w.list(win);
-    assert!(codes.contains(&code(class::CHOOSE, convoke::encode(idol1, GENERIC as u8))));
-    assert!(!codes.contains(&code(class::CHOOSE, convoke::encode(idol1, 5))));
-    assert_eq!(
-        w.pay_answer_raw(win, code(class::CHOOSE, convoke::encode(idol1, 5))),
-        Err(StepError::OutOfRange)
-    );
+    assert_eq!(w.chooses(win), [CV_OPEN]);
+    let list = w.step_with(win, CV_OPEN);
+    assert_eq!(w.list(list), [pick(idol1), pick(idol2), code(class::DONE, 0)]);
+    assert_eq!(w.choose_raw(list, pick(pale)), Err(StepError::OutOfRange));
+    assert_eq!(w.step_with(list, pick(idol1)).kind, DecisionKind::Priority);
+    assert!(w.tapped(idol1) && !w.tapped(idol2));
 }
 
 /// The window's delve action, `CHOOSE | delve::OPEN`.
 const OPEN: u32 = code(class::CHOOSE, delve::OPEN);
+const CV_OPEN: u32 = code(class::CHOOSE, convoke::OPEN);
 
 /// A pick of graveyard card `slot` in delve's pick list.
 fn pick(slot: u16) -> u32 {
@@ -577,6 +569,20 @@ fn pick(slot: u16) -> u32 {
 }
 
 impl World {
+    fn step_with(&mut self, d: Decision, c: u32) -> Decision {
+        self.apply_code(d, c);
+        self.step_dec()
+    }
+
+    fn chooses(&mut self, d: Decision) -> Vec<u32> {
+        self.list(d).into_iter().filter(|&c| class_of(c) == class::CHOOSE).collect()
+    }
+
+    fn cast_plan(&mut self, frame_at: u16) -> Pips {
+        let off = core::mem::offset_of!(gx_state::store::d05_cast_resolve::CastFrame, plan);
+        self.with_cx(|cx| cx.read(usize::from(frame_at) + off, 8).to_le_bytes())
+    }
+
     fn frame_kind(&mut self, d: Decision) -> FrameKind {
         self.with_cx(|cx| cx.frame(d.frame).expect("frame").kind)
     }
@@ -693,14 +699,14 @@ fn delve_rollback_plain_colourless_yard_self_and_convoke_order() {
     let mut w = World::new();
     let both = w.add_card(0, zone::hand(0), BOTH_2W);
     let gy = w.add_card(0, zone::graveyard(0), PALE);
-    let cr = w.add_card(0, zone::battlefield(4), PALE);
-    w.add_mana(0, 5, 1); // {C} + cr({W}) + gy({1}) pays {2}{W}
+    let cr = w.add_card(0, zone::battlefield(4), W_TWICE);
+    w.g.slots[usize::from(cr)].status &= !status::SICK;
     let prio = w.enter_main1();
     assert!(w.castable(0, both));
     w.apply_code(prio, code(class::CAST, cast::operand(both, 0, 0)));
     let d1 = w.step_dec();
     let codes = w.list(d1); // asserts disorder == 0
-    assert!(codes.contains(&code(class::CHOOSE, convoke::encode(cr, GENERIC as u8))));
+    assert!(codes.contains(&CV_OPEN));
     assert!(codes.contains(&OPEN));
     w.apply_code(d1, OPEN);
     let list = w.step_dec();
@@ -709,9 +715,9 @@ fn delve_rollback_plain_colourless_yard_self_and_convoke_order() {
     let d2 = w.step_dec();
     assert_eq!(w.frame_kind(d2), FrameKind::Cast);
     assert_eq!(w.g.slots[usize::from(gy)].zone, zone::exile(4));
-    // Tapping cr for generic leaves {W} unpayable with {C} -> rolls back.
-    w.apply_code(d2, code(class::CHOOSE, convoke::encode(cr, GENERIC as u8)));
-    let after = w.step_dec();
+    // Convoking cr instead of making {W}{W} leaves {1} unpayable -> rolls back.
+    let list = w.step_with(d2, CV_OPEN);
+    let after = w.step_with(list, pick(cr));
     assert_eq!(after.kind, DecisionKind::Priority);
     assert_eq!(w.g.slots[usize::from(gy)].zone, zone::graveyard(0));
     assert_eq!(w.g.slots[usize::from(both)].zone, zone::hand(0));

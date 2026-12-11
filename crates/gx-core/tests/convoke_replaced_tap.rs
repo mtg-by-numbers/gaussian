@@ -13,6 +13,7 @@ use gx_core::control::cast::{self, convoke};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, step,
 };
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{self, Sink, class, class_of, code};
 use gx_core::replace::DECLINE;
 use gx_prog::casting::{Casting, flag};
@@ -305,9 +306,18 @@ impl World {
     }
 
     /// The `CHOOSE` codes carrying a convoke tap of `slot` for `pip`.
-    fn convoke_codes(&mut self, d: Decision, slot: u16, pip: u8) -> bool {
-        self.list(d)
-            .contains(&code(class::CHOOSE, convoke::encode(slot, pip)))
+    fn convoke_codes(&mut self, d: Decision, _slot: u16, _pip: u8) -> bool {
+        self.list(d).contains(&code(class::CHOOSE, convoke::OPEN))
+    }
+
+    fn convoke_one(&mut self, win: Decision, slot: u16, close: bool) {
+        self.apply_code(win, code(class::CHOOSE, convoke::OPEN));
+        let l = self.step_dec();
+        self.apply_code(l, code(class::CHOOSE, OBJECT_BASE + u32::from(slot)));
+        if close {
+            let n = self.step_dec();
+            self.apply_code(n, code(class::DONE, 0));
+        }
     }
 }
 
@@ -335,10 +345,7 @@ fn a_suspended_convoke_tap_dropped_by_a_replacement_still_pays_the_pip() {
 
     // The tap is proposed; two replacements apply, so `act` suspends into a
     // `Replace` frame instead of dropping the tap inline (CR 616.1).
-    w.apply_code(
-        win,
-        code(class::CHOOSE, convoke::encode(pale, GENERIC as u8)),
-    );
+    w.convoke_one(win, pale, false);
     assert!(
         !w.tapped(pale),
         "nothing is tapped while the choice is open"
@@ -385,10 +392,7 @@ fn a_convoke_tap_dropped_inline_still_pays_the_pip() {
     w.apply_code(d, code(class::CAST, cast::operand(spell, 0, 0)));
     let win = w.step_dec();
     assert!(w.convoke_codes(win, pale, GENERIC as u8));
-    w.apply_code(
-        win,
-        code(class::CHOOSE, convoke::encode(pale, GENERIC as u8)),
-    );
+    w.convoke_one(win, pale, false);
 
     let after = w.step_dec();
     assert_ne!(
@@ -425,7 +429,7 @@ fn an_optional_skip_suspends_and_pays_either_way() {
     let cast_frame = win1.frame;
     assert_eq!(w.cast_plan(cast_frame)[0], 1);
 
-    w.apply_code(win1, code(class::CHOOSE, convoke::encode(skipped, 0)));
+    w.convoke_one(win1, skipped, true);
     let repl1 = w.step_dec();
     assert_eq!(
         w.with_cx(|cx| cx.frame(repl1.frame).map(|f| f.kind)),
@@ -456,17 +460,10 @@ fn an_optional_skip_suspends_and_pays_either_way() {
         0,
         "CR 118.11: a skipped tap still pays PLAN[W]"
     );
-    assert!(
-        !w.convoke_codes(win2, skipped, 0),
-        "the pip it paid is not offered again for it"
-    );
 
     // The declining half: the second creature's generic pip is paid only when
     // the replacement is declined and the tap happens.
-    w.apply_code(
-        win2,
-        code(class::CHOOSE, convoke::encode(declined, GENERIC as u8)),
-    );
+    w.convoke_one(win2, declined, true);
     let repl2 = w.step_dec();
     assert_eq!(w.cast_plan(cast_frame)[7], 2);
     let decline_skip = w

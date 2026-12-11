@@ -316,10 +316,7 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
             matches!(args.as_slice(), [Arg::Seat(_), Arg::Word(s)] if STEPS.contains(&s.as_str()))
         }
         Verb::Op => matches!(args.first(), Some(Arg::Word(w)) if is_op_name(w)),
-        Verb::Convoke => {
-            matches!(args.as_slice(), [Arg::Handle(_), Arg::Word(w)] if is_convoke_pip(w))
-        }
-        Verb::Delve => args.is_empty(),
+        Verb::Convoke | Verb::Delve => args.is_empty(),
     };
     if !shape_ok {
         return err(
@@ -333,12 +330,6 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
 /// `attack done`, `block done`: the declaration is finished (16).
 fn is_done(args: &[Arg]) -> bool {
     matches!(args, [Arg::Word(w)] if w == "done")
-}
-
-/// Pip names accepted by `convoke @obj PIP` and `offered convoke @obj PIP`
-/// (CR 702.51a, 702.126a).
-fn is_convoke_pip(w: &str) -> bool {
-    matches!(w, "W" | "U" | "B" | "R" | "G" | "generic")
 }
 
 /// `chosen-word @h N`: the index of the word the handle's permanent chose as
@@ -397,7 +388,10 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
         };
         return Ok(Expect::Offered(want, Verb::Choose, vec![arg]));
     }
-    // `delve`: the mana window's one delve action (CR 702.66a).
+    // `convoke` / `delve`: the mana window's single open action (CR 702.51a, 702.126a, 702.66a).
+    if verb == "convoke" {
+        return Ok(Expect::Offered(want, Verb::Convoke, Vec::new()));
+    }
     if verb == "delve" {
         return Ok(Expect::Offered(want, Verb::Delve, Vec::new()));
     }
@@ -427,13 +421,6 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
         "activate" => (Verb::Activate, Arg::Int(c.int("an ability index")?)),
         // The pending target decision's candidates (CR 115.1, 115.5).
         "target" => return Ok(Expect::Offered(want, Verb::Choose, vec![Arg::Handle(h)])),
-        "convoke" => {
-            let pip = c.word("W, U, B, R, G or generic")?;
-            if !is_convoke_pip(pip) {
-                return err(line, format!("offered convoke pip {pip:?}"));
-            }
-            (Verb::Convoke, Arg::Word(pip.to_string()))
-        }
         v => {
             return err(
                 line,

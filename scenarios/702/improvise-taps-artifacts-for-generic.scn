@@ -34,15 +34,18 @@ p1 cast @gear
 
 [expect]
 decision p1 choose
-offered convoke @idol generic
-not-offered convoke @idol U
-not-offered convoke @tapped generic
-not-offered convoke @opp generic
-not-offered convoke @cr generic
-not-offered convoke @cr U
-
+offered convoke
 [actions]
-p1 convoke @idol generic
+p1 convoke
+[expect]
+decision p1 choose
+offered choose @idol
+not-offered choose @tapped
+not-offered choose @opp
+not-offered choose @cr
+offered choose done
+[actions]
+p1 choose @idol
 p1 pass
 p2 pass
 p3 pass

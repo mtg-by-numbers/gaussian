@@ -1,0 +1,165 @@
+//! `gx-core::control::cast::convoke::assign`: pip matching and pick-list
+//! delivery for convoke and improvise (CR 702.51a, 702.126a, 601.2h).
+
+use super::*;
+use crate::act::act;
+use crate::control::replace;
+use crate::legal::operand::OBJECT_BASE;
+use crate::replace::result::SKIPPED;
+use gx_state::store::d04_control_stack::FrameChoose;
+
+const SET: usize = FrameChoose::SIZE;
+const MAX: usize = 255;
+const OOR: StepError = StepError::OutOfRange;
+
+fn dfs(u: usize, a: &[u8], pl: &Pips, us: &mut [u8; 8], m: &mut [u8; MAX], v: &mut u8) -> bool {
+    let mut b = a.get(u).copied().unwrap_or(0) & 0x7f & !*v;
+    while b != 0 {
+        let k = b.trailing_zeros() as usize;
+        b &= b - 1;
+        *v |= 1 << k;
+        let open = us.get(k).copied().unwrap_or(0) < pl.get(k).copied().unwrap_or(0);
+        if open || (0..a.len()).any(|j| m.get(j) == Some(&(k as u8)) && dfs(j, a, pl, us, m, v)) {
+            if open && let Some(d) = us.get_mut(k) {
+                *d += 1;
+            }
+            if let Some(d) = m.get_mut(u) {
+                *d = k as u8;
+            }
+            return true;
+        }
+    }
+    false
+}
+
+/// Maximum matching of `a` to non-generic pips `0..7` of `plan`, rest to `GENERIC`.
+pub(crate) fn assign_pips(plan: &Pips, a: &[u8]) -> Option<Pips> {
+    let (mut us, mut m) = ([0u8; 8], [u8::MAX; MAX]);
+    for col in [true, false] {
+        for (u, &al) in a.iter().enumerate() {
+            let can = al & (1 << GENERIC) != 0;
+            if can != col && !dfs(u, a, plan, &mut us, &mut m, &mut 0) && col {
+                return None;
+            }
+        }
+    }
+    let rem = m.get(..a.len())?.iter().filter(|&&x| x == u8::MAX).count();
+    let g = usize::from(plan.get(GENERIC).copied().unwrap_or(0));
+    (rem <= g).then(|| {
+        if let Some(d) = us.get_mut(GENERIC) {
+            *d = rem as u8;
+        }
+        us
+    })
+}
+
+pub(crate) struct Ops<'a, 'b, 'c, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    pub(crate) &'a mut Ctx<'b, 'c, J, L, G, C>,
+);
+
+fn picked<G: GameStore>(g: &mut G, at: usize, i: usize) -> bool {
+    g.regions()
+        .frames
+        .get(at + SET + i / 8)
+        .is_some_and(|&b| b & (1 << (i % 8)) != 0)
+}
+
+type Loaded = ([Casting; MAX_PER_FACE], usize, Pips, [u8; MAX + 1], usize);
+
+fn add_ok(l: &mut Loaded, v: &gx_view::derive::View<'_>, i: usize) -> bool {
+    chars::get(v, i).is_some_and(|e| {
+        let rs = l.0.get(..l.1).unwrap_or(&[]);
+        let al = allowed_pips(rs, chars::types(&e), chars::colours(&e));
+        if let Some(d) = l.3.get_mut(l.4) {
+            *d = al;
+        }
+        al != 0
+            && l.3
+                .get(..=l.4)
+                .is_some_and(|a| assign_pips(&l.2, a).is_some())
+    })
+}
+
+impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_, '_, J, L, G, C> {
+    pub(crate) fn is_choose(&mut self, at: usize) -> Option<FrameRef> {
+        let k = self.0.read(at + offset_of!(FrameChoose, ckind), 1) as u8;
+        let d = self.0.read(at + offset_of!(FrameChoose, dest), 2) as u16;
+        (k == choose::kind::OBJECT)
+            .then(|| self.0.frame(d))?
+            .filter(|f| f.kind == FrameKind::Cast)
+    }
+
+    fn load(&mut self, cf: FrameRef, at: usize, stage: bool) -> Option<Loaded> {
+        let (card, face) = frame_card(self.0, cf)?;
+        let (recs, nr) = collect_records(self.0.env.derive.prog, card, face);
+        let rs = recs.get(..nr).filter(|r| !r.is_empty())?;
+        let plan = self.0.read(cf.at as usize + PLAN, 8).to_le_bytes();
+        let (mut al, mut n) = ([0u8; MAX + 1], 0usize);
+        for i in 0..self.0.g.regions().slots.len() {
+            if picked(self.0.g, at, i) {
+                let e = chars::get(&self.0.d.view(), i)?;
+                if stage {
+                    let inc = self.0.g.regions().slots.get(i)?.incarnation;
+                    *self.0.env.staged.get_mut(n)? =
+                        Event::tap(0, (u32::from(inc) << 16) | i as u32);
+                }
+                *al.get_mut(n)? = allowed_pips(rs, chars::types(&e), chars::colours(&e));
+                n += 1;
+            }
+        }
+        Some((recs, nr, plan, al, n))
+    }
+
+    pub(crate) fn can_add(&mut self, cf: FrameRef, at: usize, slot: usize) -> bool {
+        self.load(cf, at, false)
+            .is_some_and(|mut l| add_ok(&mut l, &self.0.d.view(), slot))
+    }
+
+    pub(crate) fn list_open(
+        &mut self,
+        (cf, at, st): (FrameRef, usize, u8),
+        mut sk: Option<&mut Sink>,
+    ) -> bool {
+        let Some(mut l) = self.load(cf, at, false) else {
+            return sk.is_some();
+        };
+        let (s, v) = (self.0.g.regions().slots.len(), self.0.d.view());
+        for i in 0..s {
+            if !picked(self.0.g, at, i)
+                && choose::object::member(self.0.g, &v, at, st, i)
+                && add_ok(&mut l, &v, i)
+            {
+                let Some(d) = sk.as_deref_mut() else {
+                    return true;
+                };
+                if !d.push(code(class::CHOOSE, OBJECT_BASE + i as u32)) {
+                    return false;
+                }
+            }
+        }
+        sk.is_some()
+    }
+
+    pub(crate) fn deliver(&mut self, f: FrameRef, cf: FrameRef) -> Result<(), StepError> {
+        let l = self.load(cf, f.at as usize, true).ok_or(OOR)?;
+        if l.4 == 0 {
+            return self.0.pop().map(|_| ());
+        }
+        let delta = assign_pips(&l.2, l.3.get(..l.4).ok_or(OOR)?).ok_or(OOR)?;
+        self.0.pop()?;
+        let c = &mut *self.0;
+        let b = c.env.staged.get(..l.4).ok_or(OOR)?;
+        let res = act::<J, L, G>(c.g, c.d, c.log, &mut c.env.derive, b, &[], &[])
+            .map_err(|e| replace::step_error(e, cf))?;
+        match res {
+            Acted::Done {
+                emitted: 0, result, ..
+            } if result & SKIPPED == 0 => Err(OOR),
+            Acted::Done { .. } => sub_plan_pips(c, cf, &delta),
+            Acted::Suspended { .. } => {
+                c.set(cf.at as usize + PENDING_PIPS, 8, u64::from_le_bytes(delta))?;
+                c.set(cf.at as usize + PENDING_TAP_PIP, 1, 1)
+            }
+        }
+    }
+}

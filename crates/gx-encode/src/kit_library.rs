@@ -82,8 +82,11 @@ pub(crate) fn check_value(c: u32, op: Operand, value: i32, names: &[u32]) -> Opt
         Operand::Number => None,
         Operand::Name => check_name_value(c, value, names, 0),
         Operand::TapPay => {
-            let (_, pip) = gx_core::control::cast::convoke::decode(n);
-            let want = i32::from(pip);
+            let want = if gx_core::control::cast::convoke::is_open_arg(n) {
+                i32::from(n == gx_core::control::cast::delve::OPEN)
+            } else {
+                i32::from(gx_core::control::cast::convoke::decode(n).1)
+            };
             (value != want)
                 .then(|| format!("tap-pay choice {c:#x} decoded to value {value}, expected {want}"))
         }

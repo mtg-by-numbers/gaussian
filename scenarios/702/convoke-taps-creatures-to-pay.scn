@@ -39,20 +39,27 @@ p1 cast @hymn
 [expect]
 decision p1 choose
 mana-value @hymn 3
-offered convoke @g generic
-offered convoke @w1 W
-offered convoke @w2 generic
-not-offered convoke @g W
-not-offered convoke @tapped W
-not-offered convoke @tapped generic
-not-offered convoke @opp W
-not-offered convoke @opp generic
-not-offered convoke @idol generic
+offered convoke
 
 [actions]
-p1 convoke @g generic
-p1 convoke @w1 W
-p1 convoke @w2 generic
+p1 convoke
+[expect]
+decision p1 choose
+offered choose @w1
+offered choose @w2
+offered choose @g
+not-offered choose @tapped
+not-offered choose @opp
+not-offered choose @idol
+offered choose done
+[actions]
+p1 choose @g
+[expect]
+untapped @g
+not-offered choose @g
+[actions]
+p1 choose @w1
+p1 choose @w2
 p1 pass
 p2 pass
 p3 pass
