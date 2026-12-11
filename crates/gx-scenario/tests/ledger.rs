@@ -12,6 +12,8 @@ mod cert;
 mod credit;
 #[path = "ledger/suggest.rs"]
 mod suggest;
+#[path = "ledger/synthetic.rs"]
+mod synthetic;
 #[path = "ledger/variant_only.rs"]
 mod variant_only;
 

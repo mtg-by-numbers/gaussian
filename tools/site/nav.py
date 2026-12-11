@@ -47,6 +47,7 @@ TITLES = {
     "templates/core-topic.md": "Design doc template",
     "templates/rules-doc.md": "Rules doc template",
     "reports/README.md": "Measurements",
+    "reports/scenario-real-defs.md": "Real-card scenario cover",
     "history/README.md": "All history",
     "history/merge-queue-what-it-replaced-2026-11-30.md": "What the queue replaced",
     "reports/review-main-870b6c6.md": "Review of main 870b6c6",

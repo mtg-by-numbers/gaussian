@@ -209,6 +209,12 @@ impl Scenario {
         }
         out
     }
+
+    /// Whether this scenario uses real Oracle card definitions (`def "N" oracle ID`),
+    /// exercising `gx-front` and `gx-compile` on the proof path.
+    pub fn uses_oracle(&self) -> bool {
+        self.defs.iter().any(|d| d.item.oracle.is_some())
+    }
 }
 
 // ---------------------------------------------------------------- tokens
