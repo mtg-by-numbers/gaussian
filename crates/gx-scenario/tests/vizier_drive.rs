@@ -571,3 +571,28 @@ fn mana_ability_leaves_the_trigger_it_caused_on_the_stack() {
     has(&out, &["stack.objects = []", "$draw.zone = A.hand"]);
 }
 
+/// Two keywords on their own lines, then an activated ability.
+const SEPARATE_KEYWORDS: &str = "755ab107-0f65-4536-aa4b-8e9d35a9e524";
+/// A comma-joined keyword line, then a mana ability.
+const JOINED_KEYWORDS: &str = "8ca3852a-fa37-46ef-a74d-3c7487ae50fc";
+
+#[test]
+fn printed_ability_numbers_follow_the_text_lines() {
+    if !have_release() {
+        return;
+    }
+    let on_bf = |id: &str| {
+        format!(
+            "card oracle \"{id}\" as $c {{ owner = A; controller = A; zone = battlefield; \
+             controlled_since = before_current_turn; }}\nmana A = {{ red: 1, colorless: 2 }};"
+        )
+    };
+    // Each keyword on its own line is an ability of its own: the activation is third.
+    let (code, out) = run(&on_bf(SEPARATE_KEYWORDS), "A activate $c ability printed 3;");
+    assert_eq!(code, Code::Legal, "{out}");
+    let (code, _) = run(&on_bf(SEPARATE_KEYWORDS), "A activate $c ability printed 2;");
+    assert_ne!(code, Code::Legal);
+    // "Deathtouch, lifelink" is one line: the mana ability is second.
+    let (code, out) = run(&on_bf(JOINED_KEYWORDS), "A activate $c ability printed 2;");
+    assert_eq!(code, Code::Legal, "{out}");
+}
