@@ -212,3 +212,29 @@ fn a_player_target_for_an_untargeted_spell_is_unsupported_not_illegal() {
     let (code, out) = once(&st, "A cast $s;");
     assert_eq!(code, Code::Legal, "{out}");
 }
+
+const MODAL_BLAST: &str = "65e1558c-6b09-4ddc-b520-f19f4fb972af";
+const RED_CREATURE: &str = "b40c5f3e-7080-4828-9215-79727c7a911f";
+
+#[test]
+fn a_modal_cast_without_a_mode_takes_the_one_mode_its_target_leaves() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = format!(
+        "{}card oracle \"{RED_CREATURE}\" as $creature {{ owner = B; controller = B; zone = battlefield; }} \
+         mana A = {{ blue: 1 }};",
+        card(MODAL_BLAST, "blast", "A", "hand")
+    );
+    let (code, out) = once(&st, "A cast $blast targeting $creature;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$creature.zone = B.graveyard;"), "{out}");
+    // A target no mode accepts stays refused.
+    let none = format!(
+        "{}card oracle \"{VAN}\" as $creature {{ owner = B; controller = B; zone = battlefield; }} \
+         mana A = {{ blue: 1 }};",
+        card(MODAL_BLAST, "blast", "A", "hand")
+    );
+    let (code, out) = once(&none, "A cast $blast targeting $creature;");
+    assert_eq!(code, Code::Illegal, "{out}");
+}
