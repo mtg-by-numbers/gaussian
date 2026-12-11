@@ -281,7 +281,9 @@ impl<G: Layout> Game<G> {
         Ok(n)
     }
 
-    fn pending_kind(&mut self) -> Result<Option<(FrameKind, u16)>, Refusal> {
+    pub(in crate::run::engine) fn pending_kind(
+        &mut self,
+    ) -> Result<Option<(FrameKind, u16)>, Refusal> {
         let Some(dec) = self.pending()? else {
             return Ok(None);
         };
@@ -299,5 +301,48 @@ impl<G: Layout> Game<G> {
             Some((FrameKind::Cast, cast::stage::MANA)) => !costs_only,
             _ => false,
         })
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// Answers the hybrid and Phyrexian symbols an `Activate` frame asks at its
+    /// announce stage, before its targets (CR 107.4e, 107.4f, 602.2b, 601.2b),
+    /// each with the first payment the engine lists: it lists only those some
+    /// completion of the cost pays. Returns the answers given.
+    pub(in crate::run::engine) fn answer_activate_flex(
+        &mut self,
+        a: &Action,
+    ) -> Result<u32, Refusal> {
+        let mut n = 0;
+        while self.pending_kind()? == Some((FrameKind::Activate, activate::stage::ANNOUNCE)) {
+            let mut last = None;
+            let before = n;
+            for opt in 0..4 {
+                match self.answer(a, Answer::of(Kind::Announce, code(class::CHOOSE, opt))) {
+                    Ok(k) => {
+                        n += k;
+                        break;
+                    }
+                    Err(e) => last = Some(e),
+                }
+            }
+            if n == before {
+                return Err(last.unwrap_or_else(|| refused("no payment for the symbol")));
+            }
+        }
+        Ok(n)
+    }
+}
+
+impl CoreEngine {
+    /// Has `activate` answer the hybrid and Phyrexian symbols of the ability's
+    /// cost itself, each with the first payment the engine lists.
+    pub fn set_auto_flex(&mut self, on: bool) {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.auto_flex = on,
+            Some(Either::N4(g)) => g.auto_flex = on,
+            Some(Either::N8(g)) => g.auto_flex = on,
+            None => {}
+        }
     }
 }

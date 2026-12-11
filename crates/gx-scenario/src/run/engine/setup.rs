@@ -88,6 +88,7 @@ impl<G: Layout> Game<G> {
             deferred: 0,
             pending_scry_bottom: None,
             initial_passes: 0,
+            auto_flex: false,
         }
     }
 

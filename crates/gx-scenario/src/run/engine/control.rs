@@ -300,6 +300,9 @@ impl<G: Layout> Game<G> {
                 self.tape.asker = None;
             }
             n += r?;
+            if a.verb == Verb::Activate && self.auto_flex {
+                n += self.answer_activate_flex(a)?;
+            }
         }
         let follow = if let Some(bottom) = follow_bottom {
             self.apply_or_stash_scry_bottom(a, bottom)
