@@ -113,13 +113,13 @@ impl Driver<'_> {
         let Act::Cast {
             by,
             card,
-            alias,
             targets,
             modes,
             choices,
             costs,
             x,
             hold,
+            ..
         } = a
         else {
             return Ok(());
@@ -160,6 +160,8 @@ impl Driver<'_> {
             if manual {
                 self.eng.set_autopay(false);
             }
+            let skip = defer_mana || !choices.is_empty();
+            let held = self.hold_back(skip, (at, *by), (card, face, *x))?;
             let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
                 self.step_cast(
                     (*by, *x, &h, info, alt, defer_mana),
@@ -169,11 +171,33 @@ impl Driver<'_> {
                     costs,
                 )
             });
+            if let Some(held) = held {
+                self.put_back(*by, held)?;
+            }
             if manual {
                 self.eng.set_autopay(true);
             }
             res?;
         }
+        self.finish_cast(a, prep, defer_mana, res_to)
+    }
+
+    /// What a cast leaves to settle once its payment is made: an incomplete
+    /// announcement or payment is illegal, the spell takes its alias, and a
+    /// cast not held resolves (then its combat settles).
+    fn finish_cast(
+        &mut self,
+        a: &Act,
+        prep: Option<super::payment::Prep>,
+        defer_mana: bool,
+        res_to: Option<usize>,
+    ) -> Result<(), Refusal> {
+        let Act::Cast {
+            by, card, alias, ..
+        } = a
+        else {
+            return Ok(());
+        };
         if self.open_stage()?.0 {
             return Err(Refusal::illegal("incomplete cast announcement"));
         }

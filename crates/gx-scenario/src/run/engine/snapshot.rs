@@ -592,7 +592,7 @@ fn sole_set0_slot(
 /// WUBRG pips, colourless for `{C}` and generic pips (plus announced `x` when
 /// `spell.x`), mandatory additional mana and multi-mode surcharges. `None` for
 /// snow pips, unannounced `{X}`, or overflow past one `AddMana` event's u8 cap.
-fn unique_normal_pips(
+pub(super) fn unique_normal_pips(
     spell: &gx_prog::spell::Spell<'_>,
     extra_modes: usize,
     surcharge: Option<gx_prog::spell::Pips>,

@@ -16,6 +16,7 @@ mod choice;
 mod drive;
 mod observe;
 mod payment;
+mod reserve;
 mod turns;
 mod types;
 mod units;
