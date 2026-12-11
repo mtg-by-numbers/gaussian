@@ -225,6 +225,33 @@ fn to_and_by_target_creature_lowers() {
     });
 }
 
+/// CR 615.1, 615.3, 510.2, 611.2c, 400.7: "prevent all combat damage that
+/// would be dealt to and dealt by this creature this turn" (`Either` over
+/// `SameObject(Source)`, Oracle ids 12a8c546 and f8b5d2f4) lowers to
+/// `PreventToObject` followed by `CreateShield` over `ObjRef::Source`.
+#[test]
+fn to_and_by_source_creature_lowers() {
+    let want = [
+        Effect::PreventToObject(Box::new(PreventToObject {
+            set: ObjSet::One(ObjRef::Source),
+            combat_only: true,
+        })),
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: Filter::SameObject(ObjRef::Source),
+            combat_only: true,
+            gain_prevented: false,
+        })),
+    ];
+    visit_many(&["12a8c546", "f8b5d2f4"], |id, schema, f| {
+        let l = lower::judge(schema, f).unwrap_or_else(|r| panic!("{id}: {r:?}"));
+        let has = l.card.abilities.iter().any(|a| match a {
+            Ability::Activated { body, .. } => body.effects.windows(2).any(|w| w == want),
+            _ => false,
+        });
+        assert!(has, "{id}: expected source to-and-by pair in {:?}", l.card.abilities);
+    });
+}
+
 /// Another destination, duration, change or event stays refused by the
 /// operation's own kind.
 #[test]

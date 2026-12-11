@@ -252,12 +252,56 @@ fn a_shield_from_the_spells_target_records_the_target() {
 #[test]
 fn another_source_object_still_refuses() {
     for sources in [
-        Filter::SameObject(ObjRef::Source),
+        Filter::SameObject(ObjRef::AttachedToSource),
         Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(0)))),
     ] {
         let err = layout::compile(&targeted(sources), &Subtypes::default()).expect_err("refused");
         assert_eq!(err, "engine:created shield sources");
     }
+}
+
+/// CR 615.1, 615.3, 510.2: an activated ability creating both a
+/// `PreventToObject` and a `CreateShield` over `ObjRef::Source` stages
+/// `SHIELD ctx.self, #65535, #0` and `SHIELD ctx.self, #65535, #1`.
+#[test]
+fn to_and_by_source_emits_indexed_shields() {
+    let card = Card {
+        types: vec![CardType::Creature],
+        pt: Some((2, 1)),
+        abilities: vec![Ability::Activated {
+            cost: gx_ir::cost::Cost::default(),
+            limits: gx_ir::ability::Limits::default(),
+            body: Body {
+                effects: vec![
+                    Effect::PreventToObject(Box::new(PreventToObject {
+                        set: ObjSet::One(ObjRef::Source),
+                        combat_only: true,
+                    })),
+                    Effect::CreateShield(Box::new(CreatedShield {
+                        sources: Filter::SameObject(ObjRef::Source),
+                        combat_only: true,
+                        gain_prevented: false,
+                    })),
+                ],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("source pair compiles");
+    let mut text = String::new();
+    disassemble(&row.abilities[0].ops, &mut text).expect("disassembles");
+    assert!(text.contains("SHIELD ctx.self, #65535, #0"), "{text}");
+    assert!(text.contains("SHIELD ctx.self, #65535, #1"), "{text}");
+    assert_eq!(row.abilities[0].created.len(), 2);
+    assert_eq!(
+        (row.abilities[0].created[0].affected, row.abilities[0].created[0].source),
+        (filter::SELF, filter::ANY)
+    );
+    assert_eq!(
+        (row.abilities[0].created[1].affected, row.abilities[0].created[1].source),
+        (filter::ANY, filter::SELF)
+    );
 }
 
 /// CR 615.1, 615.7: `Effect::PreventNext` compiles to `SHIELD recipient, #n, #128`

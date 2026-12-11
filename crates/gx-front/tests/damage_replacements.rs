@@ -387,3 +387,54 @@ fn the_to_and_by_creatures_you_control_prevention_lowers() {
         );
     });
 }
+
+/// CR 614.1a, 614.6: "if a red instant or sorcery spell you control or a red
+/// planeswalker you control would deal damage to a permanent or player, it
+/// deals that much damage plus 2 instead" (`ReplacementEvent::Either`, Oracle
+/// id 5cbb70e7) lowers as two replacement registrations sharing one body.
+#[test]
+fn the_either_red_spell_or_planeswalker_plus_two_lowers() {
+    use gx_front::ir::filter::Colour;
+    visit("5cbb70e7", |schema, f| {
+        let l = lower::judge(schema, f).unwrap_or_else(|e| panic!("5cbb70e7: {e:?}"));
+        let repls: Vec<&Repl> = l
+            .card
+            .abilities
+            .iter()
+            .filter_map(|a| match a {
+                Ability::Replacement(r) => Some(r),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            repls,
+            vec![
+                &Repl::DamagePlus {
+                    sources: Filter::AllOf(vec![
+                        Filter::Colour(Colour::R),
+                        Filter::AnyOf(vec![
+                            Filter::Type(CardType::Instant),
+                            Filter::Type(CardType::Sorcery),
+                        ]),
+                        Filter::Controller(Relation::You),
+                    ]),
+                    objects: Filter::Any,
+                    players: PlayerSet::All,
+                    kind: DamageClass::Any,
+                    amount: 2,
+                },
+                &Repl::DamagePlus {
+                    sources: Filter::AllOf(vec![
+                        Filter::Type(CardType::Planeswalker),
+                        Filter::Colour(Colour::R),
+                        Filter::Controller(Relation::You),
+                    ]),
+                    objects: Filter::Any,
+                    players: PlayerSet::All,
+                    kind: DamageClass::Any,
+                    amount: 2,
+                },
+            ]
+        );
+    });
+}
