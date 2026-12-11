@@ -165,11 +165,18 @@ fn another_duration_refuses() {
     assert_eq!(got.err().as_deref(), Some("shape:impulse permission"));
 }
 
-/// An exile with no permission after it stays refused by the kind it uses.
+/// An exile with no permission after it is not paired as an impulse exile:
+/// it lowers through `lower::library` to `Library::ExileTop` (CR 401.1, 406.1).
 #[test]
-fn an_exile_without_a_permission_refuses() {
+fn an_exile_without_a_permission_is_not_impulse() {
     let got = effects(&[exile(1)]);
-    assert_eq!(got.err().as_deref(), Some("ObjectSet::Take"));
+    assert_eq!(
+        got,
+        Ok(vec![Effect::Library(Box::new(Library::ExileTop {
+            player: PlayerRef::You,
+            n: Num::Fixed(1),
+        }))])
+    );
 }
 
 /// A later instruction that reads the exiled cards is a clause this lane
@@ -192,20 +199,22 @@ fn the_cards_of_exile_in_the_result_set() {
     assert_eq!(got, Ok(impulse(2, PlayUntil::YourNextEndStep)));
 }
 
-/// The in-set spelling of another result is not this move's cards.
+/// The in-set spelling of another result is not this move's cards: the pair
+/// is not rewritten and the trailing permission refuses.
 #[test]
 fn the_in_set_of_another_result_refuses() {
     let other = IN_SET.replace(r#""result": 0"#, r#""result": 7"#);
     let got = effects(&[exile(2), permit("Either", &other, "Exile", END_STEP)]);
-    assert_eq!(got.err().as_deref(), Some("ObjectSet::Take"));
+    assert_eq!(got.err().as_deref(), Some("Duration::UntilNext"));
 }
 
-/// The in-set spelling over another zone's cards is not the exile.
+/// The in-set spelling over another zone's cards is not the exile: the pair
+/// is not rewritten and the trailing permission refuses.
 #[test]
 fn the_in_set_over_another_zone_refuses() {
     let other = IN_SET.replace("Shared\": \"Exile", "Shared\": \"Graveyard");
     let got = effects(&[exile(2), permit("Either", &other, "Exile", END_STEP)]);
-    assert_eq!(got.err().as_deref(), Some("ObjectSet::Take"));
+    assert_eq!(got.err().as_deref(), Some("Duration::UntilNext"));
 }
 
 /// "Exile the top X cards, where X is the number of ...": the count is read

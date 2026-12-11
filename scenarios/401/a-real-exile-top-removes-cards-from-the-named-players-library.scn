@@ -1,0 +1,83 @@
+# Real cards that exile the top N cards of a named opponent's library move
+# cards from that player's library face up to exile while leaving the
+# controller's own library untouched (CR 401.1, 406.1, 406.2, 608.2c).
+# Two real cards exercise target-opponent and ForEachPlayer(Opponents) top-of-
+# library exiles:
+# - Void Herald (13f9a845-d0e9-4790-99e0-b857204ad1da): casting a colourless
+#   spell triggers an exile of the top card of target opponent's library.
+# - Soot Creeper (6804e329-800b-4aa4-9a00-b9a1f4b9537b): entering the
+#   battlefield makes each opponent discard one card, lose 2 life, and exile
+#   the top three cards of their library.
+scenario a-real-exile-top-removes-cards-from-the-named-players-library
+cites 401.1 406.1 406.2
+source cr-rule 401.1
+seats 2
+format duel
+tag zone library exile trigger oracle
+def "Void Herald" oracle 13f9a845-d0e9-4790-99e0-b857204ad1da
+def "Soot Creeper" oracle 6804e329-800b-4aa4-9a00-b9a1f4b9537b
+def "Tin Pin" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Void Herald" as @herald
+card p1 hand "Tin Pin" as @pin
+card p1 hand "Soot Creeper" as @stalker
+card p2 hand "Moss Bear" as @discarded
+card p2 hand "Moss Bear" as @kept
+card p1 library "Moss Bear" as @p1_top
+card p1 library "Filler Card" x 4
+card p2 library "Moss Bear" as @p2_top1
+card p2 library "Moss Bear" as @p2_top2
+card p2 library "Moss Bear" as @p2_top3
+card p2 library "Moss Bear" as @p2_top4
+card p2 library "Moss Bear" as @p2_rest
+card p2 library "Filler Card" x 3
+mana p1 {5}{B}{B}
+turn p1 main1
+priority p1
+
+# Casting colourless Tin Pin triggers Void Herald targeting p2: p2's top card
+# moves face up to exile, while p1's library is untouched.
+[actions]
+p1 cast @pin
+p1 choose target p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @pin battlefield
+zone @p2_top1 exile
+face-up @p2_top1
+known-to @p2_top1 p1
+known-to @p2_top1 p2
+zone @p2_top2 library
+zone @p1_top library
+count p1 library 5
+count p2 library 7
+
+# Casting Soot Creeper triggers its ETB: p2 discards @discarded, loses 2 life,
+# and exiles the next three cards of p2's library face up.
+[actions]
+p1 cast @stalker
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p2 choose @discarded
+
+[expect]
+zone @stalker battlefield
+zone @discarded graveyard
+life p2 18
+zone @p2_top2 exile
+zone @p2_top3 exile
+zone @p2_top4 exile
+face-up @p2_top2
+face-up @p2_top4
+zone @p2_rest library
+zone @p1_top library
+count p1 library 5
+count p2 library 4

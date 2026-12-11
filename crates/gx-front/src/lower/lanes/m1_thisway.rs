@@ -559,7 +559,7 @@ fn counted_after(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let Some((idx, op)) = mover(ins, j, r, &["Move"])? else {
         return Ok(None);
     };
-    if enters(op) {
+    if enters(op) && !crate::lower::library::is_exile_top(op) {
         return Ok(None);
     }
     // The release writes "creature cards exiled this way" over a graveyard as
