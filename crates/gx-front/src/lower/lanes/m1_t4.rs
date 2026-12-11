@@ -3,6 +3,7 @@
 //! | Release shape | IR | CR |
 //! |---|---|---|
 //! | a `TargetSpec` with `count: UpTo(Constant n)`, `1 <= n <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | `n` targets, each `TargetKind::UpTo(base, k)` at its place `k` in the word | 115.1, 601.2c |
+//! | a plain object `TargetSpec` with `count: Exactly(Constant n)`, `2 <= n <= 4`, no chooser, constraints or division, in a spell, activated or triggered ability with no modes | `n` required targets, each later target `start + p` filtered with `Not(SameObject(Target(k)))` for `start <= k < start + p` | 115.1, 115.3, 601.2c |
 //! | `Targets(s)` of that word, `n > 1` | `ObjSet::Union` of its `n` targets (one batch, `routine::members`) | 608.2c, 608.2b |
 //! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
 //! | such a word with the one constraint `DifferentFromTarget(s - 1)` ("up to two other targets"), the spec before it one plain target | its places start at 1, so the word continues target `s - 1`'s and none of its targets may be that target again | 115.3, 601.2c |
@@ -60,6 +61,21 @@ fn up_to(t: &Value) -> Option<i64> {
     ((1..=MAX_WORD).contains(&n)
         && plain("chooser")
         && (plain("constraints") || other(t).is_some())
+        && plain("distribute"))
+    .then_some(n)
+}
+
+/// The count `n` of a fixed multi-target object spec (`Exactly(Constant(n))`,
+/// `2 <= n <= MAX_WORD`, plain chooser, constraints and distribute, CR 115.1,
+/// 115.3, 601.2c) that this lane spreads into `n` required distinct slots.
+fn fixed_multi(t: &Value) -> Option<i64> {
+    let c = t.get("count")?.get("Exactly")?;
+    let n = (c.get("kind")?.str()? == "Constant").then(|| c.get("args")?.int())??;
+    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+    ((2..=MAX_WORD).contains(&n)
+        && t.get("kind").and_then(|k| k.get("Object")).is_some()
+        && plain("chooser")
+        && plain("constraints")
         && plain("distribute"))
     .then_some(n)
 }
@@ -218,63 +234,133 @@ fn rewrite(v: &mut Value, m: &Map) {
     }
 }
 
-type SpreadSpecs = (Vec<Value>, Map, Vec<Option<u8>>, Vec<Option<u8>>);
+struct SpreadSpecs {
+    specs: Vec<Value>,
+    map: Map,
+    places: Vec<Option<u8>>,
+    opps: Vec<Option<u8>>,
+    /// Earlier target slots `[lo..hi)` a spread required target must differ from (CR 115.3).
+    distinct: Vec<(u8, u8)>,
+}
 
-/// The target specs `specs` with each "up to" or per-opponent word spread one
-/// spec per target, where each original slot's targets landed, each spread
-/// target's place in its word (`None` for a plain target), and its opponent
-/// seat index (`Some(k)` for per-opponent targets). `None`: no word this lane
-/// lowers, or more than eight targets.
-fn spread_specs_with_opp(specs: &[Value], allow_per_player: bool) -> Option<SpreadSpecs> {
-    if !specs
-        .iter()
-        .any(|t| up_to(t).is_some() || (allow_per_player && per_player_opponents(t)))
+enum SpecKind {
+    Plain,
+    UpTo { n: i64, first: u8 },
+    Fixed(i64),
+    PerPlayer,
+}
+
+fn classify(
+    specs: &[Value],
+    s: usize,
+    allow_per_player: bool,
+    allow_fixed: bool,
+) -> Option<SpecKind> {
+    let t = &specs[s];
+    if allow_per_player && per_player_opponents(t) {
+        return Some(SpecKind::PerPlayer);
+    }
+    if allow_fixed
+        && let Some(n) = fixed_multi(t)
     {
+        return Some(SpecKind::Fixed(n));
+    }
+    if let Some(n) = up_to(t) {
+        return Some(SpecKind::UpTo {
+            n,
+            first: first_place(specs, s)?,
+        });
+    }
+    Some(SpecKind::Plain)
+}
+
+fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
+    let (n, clear_count, clear_other) = match kind {
+        SpecKind::Plain => (1, false, false),
+        SpecKind::UpTo { n, first } => (n, true, first == 1),
+        SpecKind::Fixed(n) => (n, true, false),
+        SpecKind::PerPlayer => (MAX_OPPONENTS, true, false),
+    };
+    let start = out.places.len();
+    out.map.start.push(start as i64);
+    out.map.count.push(n);
+    for p in 0..n {
+        let idx = out.places.len();
+        let mut c = t.clone();
+        if let Some(slot) = field_mut(&mut c, "slot") {
+            *slot = Value::Int(idx as i64);
+        }
+        if clear_count {
+            clear(&mut c, "count", Value::Null);
+        }
+        if clear_other {
+            clear(&mut c, "constraints", Value::Arr(vec![]));
+        }
+        let (place, opp, excl) = match kind {
+            SpecKind::Plain => (None, None, (0, 0)),
+            SpecKind::UpTo { first, .. } => (Some(first + p as u8), None, (0, 0)),
+            SpecKind::Fixed(_) => (
+                None,
+                None,
+                if p > 0 {
+                    (start as u8, idx as u8)
+                } else {
+                    (0, 0)
+                },
+            ),
+            SpecKind::PerPlayer => (Some(0), Some(p as u8), (0, 0)),
+        };
+        out.places.push(place);
+        out.opps.push(opp);
+        out.distinct.push(excl);
+        out.specs.push(c);
+    }
+}
+
+/// The target specs `specs` with each "up to", fixed multi-target, or
+/// per-opponent word spread one spec per target, where each original slot's
+/// targets landed, each spread target's place in its word (`None` for a
+/// required target), its opponent seat index (`Some(k)` for per-opponent
+/// targets), and any earlier slots in the same fixed word it must differ from.
+/// `None`: no word this lane lowers, or more than eight targets.
+fn spread_specs(
+    specs: &[Value],
+    allow_per_player: bool,
+    allow_fixed: bool,
+) -> Option<SpreadSpecs> {
+    if !specs.iter().any(|t| {
+        up_to(t).is_some()
+            || (allow_per_player && per_player_opponents(t))
+            || (allow_fixed && fixed_multi(t).is_some())
+    }) {
         return None;
     }
-    let (mut map, mut spreads, mut places, mut opps) = (
-        Map {
+    let mut out = SpreadSpecs {
+        specs: vec![],
+        map: Map {
             start: vec![],
             count: vec![],
         },
-        vec![],
-        vec![],
-        vec![],
-    );
+        places: vec![],
+        opps: vec![],
+        distinct: vec![],
+    };
     for (s, t) in specs.iter().enumerate() {
         if t.get("slot").and_then(Value::int) != Some(s as i64) {
             return None;
         }
-        let is_pp = allow_per_player && per_player_opponents(t);
-        let n = if is_pp {
-            MAX_OPPONENTS
-        } else {
-            up_to(t).unwrap_or(1)
-        };
-        let first = if is_pp { 0 } else { first_place(specs, s)? };
-        map.start.push(places.len() as i64);
-        map.count.push(n);
-        for p in 0..n {
-            let mut c = t.clone();
-            if let Some(slot) = field_mut(&mut c, "slot") {
-                *slot = Value::Int(places.len() as i64);
-            }
-            if is_pp || up_to(t).is_some() {
-                clear(&mut c, "count", Value::Null);
-            }
-            if first == 1 {
-                clear(&mut c, "constraints", Value::Arr(vec![]));
-            }
-            places.push(if is_pp {
-                Some(0)
-            } else {
-                up_to(t).map(|_| first + p as u8)
-            });
-            opps.push(is_pp.then_some(p as u8));
-            spreads.push(c);
+        let kind = classify(specs, s, allow_per_player, allow_fixed)?;
+        push_spec(&mut out, t, kind);
+    }
+    if out.places.len() > MAX_TARGETS {
+        return None;
+    }
+    for c in &mut out.specs {
+        if let Some(f) = field_mut(c, "filter") {
+            rewrite(f, &out.map);
         }
     }
-    (places.len() <= MAX_TARGETS).then_some((spreads, map, places, opps))
+    Some(out)
 }
 
 /// One mode of a modal spell (CR 700.2c) with "up to" words: its announcement
@@ -283,11 +369,11 @@ fn spread_specs_with_opp(specs: &[Value], allow_per_player: bool) -> Option<Spre
 /// has no word this lane lowers, so the family lowers it as it is.
 pub fn spread_mode(ann: &Value, body: &Value) -> Option<(Value, Value, Vec<Option<u8>>)> {
     let specs = ann.get("targets")?.arr()?;
-    let (spreads, map, places, _) = spread_specs_with_opp(specs, false)?;
+    let spread = spread_specs(specs, false, false)?;
     let (mut ann, mut body) = (ann.clone(), body.clone());
-    *field_mut(&mut ann, "targets")? = Value::Arr(spreads);
-    rewrite(&mut body, &map);
-    Some((ann, body, places))
+    *field_mut(&mut ann, "targets")? = Value::Arr(spread.specs);
+    rewrite(&mut body, &spread.map);
+    Some((ann, body, spread.places))
 }
 
 /// Marks each target of `ts` with its place in its "up to" word, as the
@@ -311,10 +397,17 @@ pub fn mark(ts: &mut [gx_ir::effect::Target], places: &[Option<u8>]) -> Result<(
     Ok(())
 }
 
-type SpreadAbility = (Value, Vec<Option<u8>>, Vec<Option<u8>>);
+struct SpreadAbility {
+    ability: Value,
+    places: Vec<Option<u8>>,
+    opps: Vec<Option<u8>>,
+    distinct: Vec<(u8, u8)>,
+}
 
-/// The ability with its "up to" and per-opponent words spread one target each,
-/// each spread target's place in its word, and its opponent seat index.
+/// The ability with its "up to", fixed multi-target, and per-opponent words
+/// spread one target each, each spread target's place in its word, its
+/// opponent seat index, and any earlier slots in the same fixed word it must
+/// differ from.
 fn spread(a: &Value) -> Option<SpreadAbility> {
     let mut out = a.clone();
     let x = inner(&mut out)?;
@@ -328,37 +421,43 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
         return None;
     }
     let specs = ann.get("targets")?.arr()?.to_vec();
-    let (mut spreads, map, places, opps) = spread_specs_with_opp(&specs, true)?;
+    let mut spread = spread_specs(&specs, true, true)?;
     let Value::Obj(fields) = args else {
         return None;
     };
     for (key, v) in fields.iter_mut() {
         if key == "announcement" {
             if let Some(ts) = field_mut(v, "targets") {
-                *ts = Value::Arr(core::mem::take(&mut spreads));
+                *ts = Value::Arr(core::mem::take(&mut spread.specs));
             }
         } else {
-            rewrite(v, &map);
+            rewrite(v, &spread.map);
         }
     }
-    Some((out, places, opps))
+    Some(SpreadAbility {
+        ability: out,
+        places: spread.places,
+        opps: spread.opps,
+        distinct: spread.distinct,
+    })
 }
 
-/// One ability with "up to" or per-opponent words (see the module): the shared
-/// lowering of the spread ability, then each spread target marked with its
-/// place and optional opponent-seat controller filter.
+/// One ability with "up to", fixed multi-target, or per-opponent words (see
+/// the module): the shared lowering of the spread ability, then each spread
+/// target marked with its place, optional opponent-seat controller filter, and
+/// pairwise distinctness exclusions.
 fn ability(a: &Value) -> Answer<Ability> {
-    let Some((spread, places, opps)) = spread(a) else {
+    let Some(s) = spread(a) else {
         if names_other(a) {
             return Some(Err(OTHER.into()));
         }
         return names_per_player(a).then(|| Err(PER_PLAYER.into()));
     };
-    let lowered = super::super::ability::ability(&spread);
+    let lowered = super::super::ability::ability(&s.ability);
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
-        mark(&mut body.targets, &places)?;
-        for (t, opp) in body.targets.iter_mut().zip(&opps) {
+        mark(&mut body.targets, &s.places)?;
+        for (t, opp) in body.targets.iter_mut().zip(&s.opps) {
             if let Some(k) = opp {
                 let rel = Filter::Controller(Relation::OpponentSeat(*k));
                 t.filter = if t.filter == Filter::Any {
@@ -366,6 +465,13 @@ fn ability(a: &Value) -> Answer<Ability> {
                 } else {
                     Filter::AllOf(vec![core::mem::replace(&mut t.filter, Filter::Any), rel])
                 };
+            }
+        }
+        for (t, &(lo, hi)) in body.targets.iter_mut().zip(&s.distinct) {
+            for k in lo..hi {
+                let prev = core::mem::replace(&mut t.filter, Filter::Any);
+                let excl = Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(k))));
+                t.filter = super::super::filter::and(prev, excl);
             }
         }
         Ok(ab)
