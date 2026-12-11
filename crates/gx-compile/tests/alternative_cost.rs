@@ -12,11 +12,13 @@ use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Effect, Mana, Players, Recipient, Target, TargetBase, TargetKind};
+use gx_ir::effect::{
+    Body, Destination, Effect, Mana, Players, Recipient, Target, TargetBase, TargetKind,
+};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
-use gx_prog::{casting::flag, filter::prop, op::Opcode, spell::leg};
+use gx_prog::{casting::flag, filter::prop, op::Opcode, spell::leg, spell_legs};
 
 fn tap_set() -> ObjSet {
     ObjSet::Zone {
@@ -199,4 +201,74 @@ fn misplaced_alt_targets_and_duplicate_alt_costs_refuse() {
         body: Body { targets: vec![u], effects: vec![d0], ..Default::default() },
     };
     assert_eq!(err(vec![trig]), "compile:alt target outside a spell");
+}
+
+/// CR 118.3, 118.9, 601.2b: empty (`{0}`), sacrifice, discard, life, and move
+/// alternative costs compile to `flag::ALTERNATIVE` with the matching leg.
+#[test]
+fn empty_sacrifice_discard_life_and_move_alternative_costs_compile() {
+    let free = row(&alternative(vec![])).unwrap().records[0];
+    assert_eq!((free.flags, free.pips, free.alt.kind, free.alt.n), (flag::ALTERNATIVE, [0; 8], 0, 0));
+
+    let sac = row(&alternative(vec![CostPart::Sacrifice { set: tap_set(), count: 2 }])).unwrap().records[0];
+    assert_eq!((sac.flags, sac.pips, sac.alt.kind, sac.alt.n), (flag::ALTERNATIVE, [0; 8], leg::SACRIFICE, 2));
+
+    let disc = row(&alternative(vec![CostPart::Discard { count: 1, filter: Filter::Any, random: false }])).unwrap().records[0];
+    assert_eq!((disc.flags, disc.alt.kind, disc.alt.n), (flag::ALTERNATIVE, leg::DISCARD, 1));
+
+    let life = row(&alternative(vec![CostPart::PayLife(Value::Fixed(3))])).unwrap().records[0];
+    assert_eq!((life.flags, life.alt.kind, life.alt.n), (flag::ALTERNATIVE, leg::LIFE, 3));
+
+    let bounce = row(&alternative(vec![
+        CostPart::Mana(ManaCost { pips: [0, 1, 0, 0, 0, 0], ..ManaCost::default() }),
+        CostPart::Move { set: tap_set(), count: 1, to: Destination::Hand },
+    ])).unwrap().records[0];
+    assert_eq!((bounce.pips, bounce.alt.kind, bounce.alt.n), ([0, 1, 0, 0, 0, 0, 0, 0], leg::MOVE, 1));
+
+    let bf_exile = row(&alternative(vec![
+        CostPart::Move { set: tap_set(), count: 1, to: Destination::Exile },
+    ])).unwrap().records[0];
+    assert_eq!((bf_exile.alt.kind, bf_exile.alt.n), (leg::MOVE_EXILE, 1));
+
+    let hand_set = ObjSet::Zone { zone: Zone::Hand, players: Some(PlayerSet::One(PlayerRef::You)), filter: Filter::Any };
+    let ex_hand = row(&alternative(vec![
+        CostPart::Move { set: hand_set, count: 1, to: Destination::Exile },
+    ])).unwrap().records[0];
+    assert_eq!((ex_hand.alt.kind, ex_hand.alt.n), (spell_legs::EXILE_FROM_HAND, 1));
+
+    let gy_set = ObjSet::Zone { zone: Zone::Graveyard, players: Some(PlayerSet::One(PlayerRef::You)), filter: Filter::Any };
+    let ex_gy = row(&alternative(vec![
+        CostPart::Move { set: gy_set.clone(), count: 2, to: Destination::Exile },
+    ])).unwrap().records[0];
+    assert_eq!((ex_gy.alt.kind, ex_gy.alt.n), (spell_legs::EXILE_FROM_GRAVEYARD, 2));
+
+    let ret_gy = row(&alternative(vec![
+        CostPart::Move { set: gy_set, count: 1, to: Destination::Hand },
+    ])).unwrap().records[0];
+    assert_eq!((ret_gy.alt.kind, ret_gy.alt.n), (spell_legs::RETURN_FROM_GRAVEYARD, 1));
+}
+
+/// Invalid or multi-leg alternative cost shapes refuse by name.
+#[test]
+fn invalid_alternative_cost_legs_refuse() {
+    // Two non-mana legs refuse.
+    let two = alternative(vec![
+        CostPart::PayLife(Value::Fixed(1)),
+        CostPart::Discard { count: 1, filter: Filter::Any, random: false },
+    ]);
+    assert_eq!(row(&two).err().as_deref(), Some("engine:alternative cost"));
+
+    // Source sacrifice, zero-count sacrifice, and random discard refuse.
+    let self_sac = alternative(vec![CostPart::Sacrifice { set: ObjSet::One(ObjRef::Source), count: 1 }]);
+    assert_eq!(row(&self_sac).err().as_deref(), Some("engine:alternative cost"));
+
+    let zero_sac = alternative(vec![CostPart::Sacrifice { set: tap_set(), count: 0 }]);
+    assert_eq!(row(&zero_sac).err().as_deref(), Some("engine:alternative cost"));
+
+    let rand_disc = alternative(vec![CostPart::Discard { count: 1, filter: Filter::Any, random: true }]);
+    assert_eq!(row(&rand_disc).err().as_deref(), Some("engine:alternative cost"));
+
+    // Source move refuses.
+    let self_mv = alternative(vec![CostPart::Move { set: ObjSet::One(ObjRef::Source), count: 1, to: Destination::Hand }]);
+    assert_eq!(row(&self_mv).err().as_deref(), Some("engine:alternative cost"));
 }
