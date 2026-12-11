@@ -46,6 +46,9 @@ macro_rules! forward_program {
         fn layout(&$s, card: u16) -> u8 {
             $inner.layout(card)
         }
+        fn meld_pair(&$s, card: u16) -> Option<(u16, u16)> {
+            $inner.meld_pair(card)
+        }
         fn split_flags(&$s, card: u16) -> u8 {
             $inner.split_flags(card)
         }

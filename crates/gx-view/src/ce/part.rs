@@ -70,6 +70,12 @@ pub trait Program {
         let _ = card;
         layout::NORMAL
     }
+    /// The meld partner card id and combined melded card id of meld card `card`
+    /// (CR 701.42b, 713.1, 713.2): `Some((partner, melded))`, or `None` when
+    /// `card` is not part of a meld pair.
+    fn meld_pair(&self, _card: u16) -> Option<(u16, u16)> {
+        None
+    }
     /// The [`split`] bits of split card `card`: fuse (CR 702.102a), aftermath
     /// half (CR 702.127a). Split cards only; zero by default.
     fn split_flags(&self, _card: u16) -> u8 {

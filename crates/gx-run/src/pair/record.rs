@@ -252,7 +252,7 @@ pub fn play(
     }
     let mut tape = s.game.is_some().then(Tape::default);
     if let Some(tr) = s.train.as_mut() {
-        tr.start(rotation);
+        tr.start(seed, rotation);
     }
     let r = game::play_on(t, seed, arms, cap, tape.as_mut(), s.train.as_mut());
     if let (Some(w), Some(tape)) = (s.game.as_mut(), tape) {

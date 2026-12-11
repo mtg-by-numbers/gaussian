@@ -300,6 +300,18 @@ struct Seen {
     casts: u32,
 }
 
+impl Seen {
+    /// Whether the sampled games have covered every condition the post-loop
+    /// assertions require before `grant_and_hide`.
+    fn sampled_enough(&self) -> bool {
+        self.positions > 0
+            && self.keyed > 0
+            && self.coloured > 0
+            && self.colourless > 0
+            && self.casts > 0
+    }
+}
+
 /// Checks every object of `seat`'s view against the `chars` entry of its
 /// slot: a known object reads the entry's layer-5 colours and layer-6
 /// keywords, a hidden object reads 0 (CR 400.2, 708.5).
@@ -360,8 +372,9 @@ fn check_seat(w: &mut Game<'_>, ch: &mut Chars, seat: u8, seen: &mut Seen) {
     }
 }
 
-/// The first seed, and the most games played: games run from `SEED` until a
-/// board with a flying creature is seen, never past `SEED + MAX_SEEDS`.
+/// The first seed, and the most games played: games run from `SEED` until the
+/// sampled positions cover keyed, coloured, colourless objects and a commander
+/// cast, never past `SEED + MAX_SEEDS`.
 const SEED: u64 = 11;
 const MAX_SEEDS: u64 = 12;
 /// Decisions between samples, samples per game, the last turn played.
@@ -384,7 +397,7 @@ fn object_keywords_and_colours_read_chars_on_a_real_board() {
     let mut seen = Seen::default();
     let mut games = 0;
     for seed in SEED..SEED + MAX_SEEDS {
-        if games > 0 && seen.keyed > 0 && seen.coloured > 0 && seen.colourless > 0 {
+        if games > 0 && seen.sampled_enough() {
             break;
         }
         games += 1;
@@ -540,4 +553,25 @@ fn grant_and_hide(c: &RealCmdr, seen: &mut Seen) {
         }
     }
     println!("object_keywords: grant and hidden: {seen:?}");
+}
+
+#[test]
+fn seed_loop_waits_for_a_commander_cast() {
+    let mut seen = Seen {
+        positions: 20,
+        keyed: 1,
+        coloured: 1,
+        colourless: 1,
+        casts: 0,
+        ..Seen::default()
+    };
+    assert!(
+        !seen.sampled_enough(),
+        "seed loop must keep trying seeds until seen.casts > 0: {seen:?}"
+    );
+    seen.casts = 1;
+    assert!(
+        seen.sampled_enough(),
+        "seed loop may stop once every post-loop condition holds: {seen:?}"
+    );
 }

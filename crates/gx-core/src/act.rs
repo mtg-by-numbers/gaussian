@@ -174,7 +174,15 @@ where
     O: observe::Observe + ?Sized,
 {
     let batch = g.regions().header.batch_next;
-    let scan = entering::any(g, pcx.prog, p.events); // CR 614.12, 111.8: own entries, grants or stranded tokens stage it
+    let scan = if p
+        .events
+        .iter()
+        .any(|e| e.kind == K::ZoneMove as u8 || e.kind == K::TurnFaceDown as u8)
+    {
+        entering::any(g, pcx.prog, p.events)
+    } else {
+        entering::Scan::default()
+    };
     if p.own.is_empty() && !scan.any() {
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
@@ -235,7 +243,14 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    let choosing = entering::stage(g, d, pcx, rows, (p.events, batch), scan)?;
+    let choosing = if scan.any() {
+        entering::stage(g, d, pcx, rows, (p.events, batch), scan)?
+    } else {
+        for ev in p.events {
+            rows.push(Event { batch, ..*ev })?;
+        }
+        false
+    };
     if !p.payload.is_empty() && p.events.iter().any(|e| e.kind == K::PatchAdd as u8) {
         rows.result |= replace::result::HAS_PATCH;
     }

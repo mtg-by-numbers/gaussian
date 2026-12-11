@@ -4,7 +4,11 @@
 //! command zone (CR 903.6) and a `gx_log::replay::Record` as the `Full` log.
 //! At every Nth decision whose store holds no open undo mark (#437), and once
 //! at the end if none is open, the record is replayed from its decoded start
-//! blob and compared byte-for-byte with the live store.
+//! blob (or last verified checkpoint) and compared byte-for-byte with the live
+//! store. Once the current window reaches half the ring or buffer capacity on
+//! an unmarked decision, the record is verified and checkpointed
+//! (`Record::checkpoint`, #439) so games longer than `RING_ROWS` replay
+//! without wrapping.
 //!
 //! Prints counts only (never card names); skips with a SKIP line when the
 //! card release is absent.
@@ -24,7 +28,8 @@ use gx_core::control::game::{self, Setup};
 use gx_core::control::step::id as stepid;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, arg_of, class, class_of};
-use gx_log::replay::{Record, ReplayError, verify};
+use gx_log::log::RING_ROWS;
+use gx_log::replay::{BODY_WORDS, Record, ReplayError, TAPE_WORDS, verify};
 use gx_state::event::EmitStore;
 use gx_state::journal::{Full, NoJournal};
 use gx_state::rng::Xoshiro256;
@@ -37,6 +42,12 @@ type Rec = Record<St>;
 const TURNS: u32 = 240;
 /// Replay-verify cadence on unmarked decisions.
 const VERIFY_EVERY: u32 = 16;
+/// Checkpoint a record on an unmarked decision once its window reaches half
+/// capacity, leaving headroom for any open mark before the ring wraps or the
+/// staged/tape buffers fill (03 "`Full` journal ring", #439).
+const CHECKPOINT_ROWS: u64 = (RING_ROWS / 2) as u64;
+const CHECKPOINT_BODIES: usize = BODY_WORDS / 2;
+const CHECKPOINT_TAPE: usize = TAPE_WORDS / 2;
 /// The four M1 deck list stems (numbers only, never names).
 const M1_LISTS: [&str; 4] = ["001", "002", "004", "005"];
 const M1_SEEDS: [u64; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -278,8 +289,15 @@ struct Checked {
     decisions: u32,
     verified: u32,
     marked: u32,
+    checkpoints: u32,
     turns: u32,
     rows: u64,
+}
+
+fn needs_checkpoint(rec: &Rec, base_tail: u64) -> bool {
+    rec.log.len().saturating_sub(base_tail) >= CHECKPOINT_ROWS
+        || rec.bodies().len() >= CHECKPOINT_BODIES
+        || rec.tape().len() >= CHECKPOINT_TAPE
 }
 
 fn from_cmdr(c: RealCmdr) -> (Real, [u16; 4]) {
@@ -344,10 +362,12 @@ fn play_game(
         decisions: 0,
         verified: 0,
         marked: 0,
+        checkpoints: 0,
         turns: 0,
         rows: 0,
     };
     let mut unmarked = 0u32;
+    let mut base_tail = 0u64;
     loop {
         let t = g.turns();
         assert!(
@@ -358,8 +378,9 @@ fn play_game(
         c.decisions += 1;
         if g.open_marks() == 0 {
             unmarked += 1;
+            let checkpoint = needs_checkpoint(&g.rec, base_tail);
             if let Some(cadence) = verify_every
-                && unmarked.is_multiple_of(cadence)
+                && (unmarked.is_multiple_of(cadence) || checkpoint)
             {
                 let r = g.verify();
                 assert!(
@@ -370,6 +391,18 @@ fn play_game(
                     d.topic
                 );
                 c.verified += 1;
+            }
+            if checkpoint {
+                let r = g.rec.checkpoint();
+                assert!(
+                    r.is_ok(),
+                    "seed {seed} decision {} ({:?}, topic {:?}): checkpoint failed: {r:?}",
+                    c.decisions,
+                    d.kind,
+                    d.topic
+                );
+                base_tail = g.rec.log.len();
+                c.checkpoints += 1;
             }
         } else {
             c.marked += 1;
@@ -383,7 +416,11 @@ fn play_game(
     }
     c.turns = g.turns();
     c.rows = g.rec.log.len();
-    assert_eq!(g.rec.log.oldest(), 0, "seed {seed}: the ring did not wrap");
+    assert_eq!(
+        g.rec.log.oldest(),
+        base_tail,
+        "seed {seed}: the ring wrapped past its checkpoint at row {base_tail}"
+    );
     if verify_every.is_some() {
         if g.open_marks() == 0 {
             let r = g.verify();
@@ -470,8 +507,41 @@ fn a_commander_game_replays_from_its_log() {
         };
         let c = run(real, commanders, 1);
         println!(
-            "replay_cmdr: seed=1 turns={} decisions={} verified={} marked={} rows={}",
-            c.turns, c.decisions, c.verified, c.marked, c.rows
+            "replay_cmdr: seed=1 turns={} decisions={} verified={} marked={} checkpoints={} rows={}",
+            c.turns, c.decisions, c.verified, c.marked, c.checkpoints, c.rows
+        );
+    });
+}
+
+#[test]
+fn a_long_commander_game_past_ring_rows_replays_through_checkpoints() {
+    big(|| {
+        let Some((mut real, mut commanders)) = load_cmdr() else {
+            return;
+        };
+        // Build four 40-card basic-land decks paired with off-colour commanders
+        // so the game runs to deck-out (> RING_ROWS events) regardless of which
+        // spells currently compile into `real_cmdr`.
+        for deck in &mut real.decks {
+            let land = *deck.last().expect("deck has a basic land");
+            deck.clear();
+            deck.resize(40, land);
+        }
+        commanders.rotate_left(1);
+        let c = run(real, commanders, 1);
+        assert!(
+            c.rows > RING_ROWS as u64,
+            "expected game longer than RING_ROWS ({RING_ROWS}), got {} rows",
+            c.rows
+        );
+        assert!(
+            c.checkpoints > 0,
+            "expected at least one checkpoint for {} rows",
+            c.rows
+        );
+        println!(
+            "replay_cmdr: long seed=1 turns={} decisions={} verified={} marked={} checkpoints={} rows={}",
+            c.turns, c.decisions, c.verified, c.marked, c.checkpoints, c.rows
         );
     });
 }

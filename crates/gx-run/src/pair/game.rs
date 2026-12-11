@@ -34,7 +34,7 @@ use gx_state::store::n4;
 
 use crate::pair::arm::{Arm, Pos};
 use crate::pair::record::Tape;
-use crate::pair::train::Trainer;
+use crate::pair::train::{Asked, Trainer};
 
 /// The store the four-seat layout is built for.
 pub type St = n4::Store;
@@ -581,8 +581,13 @@ fn steps(
         let seat = usize::from(live.dec.answerer);
         let i = live.ask(t, seed, &mut *arms[seat], &codes);
         if let Some(tr) = train.as_deref_mut() {
-            let (dec, at) = (live.dec, live.decisions);
-            tr.asked(t, &mut live.g, &dec, &codes, at, &mut *arms[seat]);
+            let asked = Asked {
+                dec: &live.dec,
+                codes: &codes,
+                at: live.decisions,
+                choice: i,
+            };
+            tr.asked(t, &mut live.g, asked, &mut *arms[seat]);
         }
         if let Some(tp) = tape.as_deref_mut() {
             tp.choice(i);
