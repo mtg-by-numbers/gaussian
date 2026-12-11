@@ -26,7 +26,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::effect::{Body, Destination, Effect, Mana, Target};
+use gx_ir::effect::{Body, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -341,15 +341,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::LockOrUnlockDoor(_)
         | Effect::Prepare(_)
         | Effect::Unprepare(_) => return Err(seam::unbuilt(e)),
-        // CR 608.2h: a read after the target returns to the battlefield must
-        // follow it, so the copy cannot serve; no destination does that today
-        // ([`dest::returns_to_battlefield`]).
-        Effect::Move(ObjSet::One(ObjRef::Target(i)), d)
-            if dest::returns_to_battlefield(*d) && t.copy(*i) != *i =>
-        {
-            return Err("compile:target read after return".into());
-        }
-        Effect::Move(s, Destination::LibraryShuffled) => dest::shuffled(s, alone, t, c)?,
         Effect::Move(s, d) => dest::line(s, *d, alone, c, t)?,
         Effect::AddCounters { .. } | Effect::RemoveCounters(..) | Effect::MoveCounters { .. } => {
             counters_on::line(e, alone, c, t)?
@@ -391,6 +382,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::MayCastThisTurn(_)
         | Effect::CreateShield(_)
         | Effect::PreventNext { .. }
+        | Effect::PreventNextFromChosenSource { .. }
         | Effect::PlayHidden { .. }
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }

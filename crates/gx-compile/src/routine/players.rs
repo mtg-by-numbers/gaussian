@@ -183,6 +183,15 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             },
             amount: number(amount, k, r),
         },
+        Effect::PreventNextFromChosenSource { sources, to } => {
+            Effect::PreventNextFromChosenSource {
+                sources: sources.clone(),
+                to: to.as_ref().map(|to| match to {
+                    Recipient::Players(p) => Recipient::Players(set(p, k, r)),
+                    other => other.clone(),
+                }),
+            }
+        }
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::Mill(p, n) => Effect::Mill(set(p, k, r), number(n, k, r)),
         Effect::GainLife(p, n) => Effect::GainLife(set(p, k, r), number(n, k, r)),

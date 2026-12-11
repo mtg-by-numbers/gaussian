@@ -33,6 +33,17 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), Refusal> {
+    // CR 608.2h: a read after the target returns to the battlefield must
+    // follow it, so the copy cannot serve; no destination does that today.
+    if let ObjSet::One(ObjRef::Target(i)) = s
+        && returns_to_battlefield(d)
+        && t.copy(*i) != *i
+    {
+        return Err("compile:target read after return".into());
+    }
+    if d == Destination::LibraryShuffled {
+        return shuffled(s, alone, t, c);
+    }
     if t.this_way.returns() {
         return super::until::exile(s, d, c, t);
     }

@@ -66,6 +66,7 @@ files! {
     choose_random = "choose_random.rs",
     choose_seat = "choose_seat.rs",
     chosen_readers = "chosen_readers.rs",
+    chosen_source_shield = "chosen_source_shield.rs",
     class_layout = "class_layout.rs",
     class_sources = "class_sources.rs",
     combat_checks = "combat_checks.rs",
