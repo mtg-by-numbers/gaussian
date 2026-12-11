@@ -6,14 +6,20 @@ use super::{Counts, Full, Game, Layout, ScenarioTape, not_impl, refused};
 use crate::dsl::{Action, Seat, Verb};
 use crate::run::{CoreEngine, Refusal};
 use core::mem::offset_of;
-use gx_core::control::cast::{ABANDON, convoke};
+use gx_core::control::cast::{self, ABANDON, Asked, autopay, convoke, delve};
 use gx_core::control::choose::kind as ck;
 use gx_core::control::{self as ctl, DecisionKind, FrameKind, Topic, activate};
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{arg_of, class, class_of, code};
+use gx_core::mana;
+use gx_prog::casting::{Casting, MAX_PER_FACE};
+use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::{EmitStore, mana as unit};
+use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::zone;
+use gx_view::chars;
+use gx_view::derive::{Buffer, ViewId};
 
 /// Pending payment decision in the engine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,8 +249,9 @@ impl<G: Layout> Game<G> {
         Ok(())
     }
 
-    fn pay_window_auto(&mut self, seat: u8) -> Result<(), Refusal> {
+    pub(in crate::run::engine) fn pay_window_auto(&mut self, seat: u8) -> Result<(), Refusal> {
         self.set_autopay(true);
+        let mut tried = (false, false);
         for _ in 0..64 {
             let Some(dec) = self.pending()? else {
                 return Ok(());
@@ -255,14 +262,185 @@ impl<G: Layout> Game<G> {
             if self.listed(code(class::DONE, 0))? {
                 return self.send(seat, code(class::DONE, 0), Kind::Pay);
             }
-            let want = self
-                .legal_codes(&dec)?
-                .into_iter()
-                .find(|&c| class_of(c) == class::MANA)
-                .ok_or_else(|| refused("cannot auto-pay pending mana window"))?;
-            self.send(seat, want, Kind::Pay)?;
+            self.pay_window_auto_step(seat, &dec, &mut tried)?;
         }
         Err(refused("mana window did not settle"))
+    }
+
+    fn pay_window_auto_step(
+        &mut self,
+        seat: u8,
+        dec: &ctl::Decision,
+        tried: &mut (bool, bool),
+    ) -> Result<(), Refusal> {
+        let legal = self.legal_codes(dec)?;
+        if let Some(info) = self.mana_window_info(seat, dec.frame)? {
+            if let Some(c) = auto_step_code(info.4, &legal) {
+                return self.send(seat, c, Kind::Pay);
+            }
+            if self.try_window_helper(seat, &info, &legal, tried)? {
+                return Ok(());
+            }
+        }
+        let want = legal
+            .into_iter()
+            .find(|&c| class_of(c) == class::MANA)
+            .ok_or_else(|| refused("cannot auto-pay pending mana window"))?;
+        self.send(seat, want, Kind::Pay)
+    }
+
+    fn try_window_helper(
+        &mut self,
+        seat: u8,
+        info: &WindowInfo,
+        legal: &[u32],
+        (delve_tried, convoke_tried): &mut (bool, bool),
+    ) -> Result<bool, Refusal> {
+        if !*delve_tried && legal.contains(&code(class::CHOOSE, delve::OPEN)) {
+            if self.auto_delve(seat, info)? == 0 {
+                *delve_tried = true;
+            } else {
+                *convoke_tried = false;
+            }
+            return Ok(true);
+        }
+        if !*convoke_tried && legal.contains(&code(class::CHOOSE, convoke::OPEN)) {
+            if self.auto_convoke(seat, info, legal)? == 0 {
+                *convoke_tried = true;
+            } else {
+                *delve_tried = false;
+            }
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn mana_window_info(&mut self, seat: u8, frame: u16) -> Result<Option<WindowInfo>, Refusal> {
+        self.control(|g, d, log, env| {
+            let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            cx.pull(ViewId::Chars)?;
+            cx.pull(ViewId::SbaCand)?;
+            let Some(f) = cx.frame(frame) else {
+                return Ok(None);
+            };
+            let Some(Asked::Mana(obj, _, plan)) = cast::asked(cx.g, cx.env.derive.prog, frame)
+            else {
+                return Ok(None);
+            };
+            let admit = {
+                let v = cx.d.view();
+                cast::asked_admit(cx.g, Some(&v), cx.env.derive.prog, frame)
+            };
+            let bar = if f.kind == FrameKind::Activate {
+                activate::frame_bar(&mut cx, f)
+            } else {
+                activate::Bar::NONE
+            };
+            let auto = autopay::next_except(&mut cx, seat, &plan, bar, admit);
+            let mut supply = mana::Supply::of([0; unit::CELLS]);
+            if auto == autopay::Auto::Ask {
+                activate::potential_into_bar(&mut cx, seat, &bar, &mut supply);
+            }
+            Ok(Some((obj, plan, admit, supply, auto)))
+        })
+    }
+
+    fn pick_and_close(
+        &mut self,
+        seat: u8,
+        choose_at: u16,
+        picks: &[u32],
+    ) -> Result<usize, Refusal> {
+        let mut picked = 0usize;
+        for &c in picks {
+            if !self.pending()?.is_some_and(|d| d.frame == choose_at) {
+                break;
+            }
+            if self.listed(c)? {
+                self.send(seat, c, Kind::Pay)?;
+                picked += 1;
+            }
+        }
+        if self.pending()?.is_some_and(|d| d.frame == choose_at)
+            && self.listed(code(class::DONE, 0))?
+        {
+            self.send(seat, code(class::DONE, 0), Kind::Pay)?;
+        }
+        Ok(picked)
+    }
+
+    fn auto_delve(&mut self, seat: u8, info: &WindowInfo) -> Result<usize, Refusal> {
+        let need = usize::from(delve_need(&info.3, &info.1, info.2));
+        if need == 0 {
+            return Ok(0);
+        }
+        self.send(seat, code(class::CHOOSE, delve::OPEN), Kind::Pay)?;
+        let Some(dec) = self.pending()?.filter(|d| d.topic != Topic::Mana) else {
+            return Ok(0);
+        };
+        let picks: Vec<u32> = self
+            .legal_codes(&dec)?
+            .into_iter()
+            .filter(|&c| class_of(c) == class::CHOOSE)
+            .take(need)
+            .collect();
+        self.pick_and_close(seat, dec.frame, &picks)
+    }
+
+    fn auto_convoke(
+        &mut self,
+        seat: u8,
+        info: &WindowInfo,
+        legal: &[u32],
+    ) -> Result<usize, Refusal> {
+        let Some((card, face)) = self
+            .g
+            .regions()
+            .slots
+            .get(usize::from(info.0.slot))
+            .map(|s| (s.card, s.face))
+        else {
+            return Ok(0);
+        };
+        let (mut recs, mut n_recs) = ([Casting::NONE; MAX_PER_FACE], 0usize);
+        for &c in chars::casting_active(&self.prog, card, face).filter(|c| c.tap_pay()) {
+            if let Some(dst) = recs.get_mut(n_recs) {
+                *dst = c;
+                n_recs += 1;
+            }
+        }
+        if n_recs == 0 {
+            return Ok(0);
+        }
+        self.send(seat, code(class::CHOOSE, convoke::OPEN), Kind::Pay)?;
+        let Some(dec) = self.pending()?.filter(|d| d.topic != Topic::Mana) else {
+            return Ok(0);
+        };
+        let mana_slots: Vec<u16> = legal
+            .iter()
+            .copied()
+            .filter(|&c| class_of(c) == class::MANA)
+            .map(|c| activate::split(arg_of(c)).0)
+            .collect();
+        let raw_slots: Vec<u16> = self
+            .legal_codes(&dec)?
+            .into_iter()
+            .filter(|&c| class_of(c) == class::CHOOSE && arg_of(c) >= OBJECT_BASE)
+            .map(|c| (arg_of(c) - OBJECT_BASE) as u16)
+            .collect();
+        let mut cands: Vec<(u16, u8, bool)> = {
+            let v = self.d.view();
+            raw_slots
+                .into_iter()
+                .filter_map(|slot| {
+                    let e = chars::get(&v, usize::from(slot))?;
+                    let allow = allowed_pips(&recs[..n_recs], chars::types(&e), chars::colours(&e));
+                    (allow != 0).then(|| (slot, allow, mana_slots.contains(&slot)))
+                })
+                .collect()
+        };
+        let picks = plan_convoke(&mut cands, &info.1, info.2, &info.3);
+        self.pick_and_close(seat, dec.frame, &picks)
     }
 
     fn cancel_decision(&mut self, seat: u8) -> Result<(), Refusal> {
@@ -285,4 +463,164 @@ impl<G: Layout> Game<G> {
         };
         self.send(seat, want, Kind::Verb)
     }
+}
+
+type WindowInfo = (ObjRef, Pips, u128, mana::Supply, autopay::Auto);
+
+fn auto_step_code(auto: autopay::Auto, legal: &[u32]) -> Option<u32> {
+    let want = match auto {
+        autopay::Auto::Pay => code(class::DONE, 0),
+        autopay::Auto::Activate(s, i) => code(class::MANA, activate::operand(s, i)),
+        autopay::Auto::Ask => return None,
+    };
+    legal.contains(&want).then_some(want)
+}
+
+fn plan_convoke(
+    cands: &mut [(u16, u8, bool)],
+    plan: &Pips,
+    admit: u128,
+    supply: &mana::Supply,
+) -> Vec<u32> {
+    let (short, needed) = (short_colours(supply, plan, admit), needed_mask(plan));
+    cands.sort_by_key(|&(slot, allow, is_mana)| {
+        let col = (allow & 0x3f & needed).count_ones();
+        (is_mana, allow & short == 0, col == 0, col, slot)
+    });
+    let (mut picks, mut allows) = (Vec::new(), Vec::new());
+    for &(slot, allow, is_mana) in cands.iter() {
+        if is_mana && !picks.is_empty() {
+            break;
+        }
+        allows.push(allow);
+        let Some(delta) = assign_pips(plan, &allows) else {
+            allows.pop();
+            continue;
+        };
+        picks.push(code(class::CHOOSE, OBJECT_BASE + u32::from(slot)));
+        let rem = core::array::from_fn(|i| plan[i].saturating_sub(delta[i]));
+        if is_mana || mana::pays(supply, &rem, admit) {
+            break;
+        }
+    }
+    picks
+}
+
+fn delve_need(supply: &mana::Supply, plan: &Pips, admit: u128) -> u8 {
+    let generic = plan[GENERIC];
+    if generic == 0 {
+        return 0;
+    }
+    for k in 1..=generic {
+        let mut rem = *plan;
+        rem[GENERIC] = generic - k;
+        if mana::pays(supply, &rem, admit) {
+            return k;
+        }
+    }
+    let mut non_gen = [0u8; 8];
+    for i in 0..GENERIC {
+        for _ in 0..plan[i] {
+            non_gen[i] += 1;
+            if !mana::pays(supply, &non_gen, admit) {
+                non_gen[i] -= 1;
+                break;
+            }
+        }
+    }
+    let mut coverable_gen = 0u8;
+    for g in 1..=generic {
+        let mut test = non_gen;
+        test[GENERIC] = g;
+        if mana::pays(supply, &test, admit) {
+            coverable_gen = g;
+        } else {
+            break;
+        }
+    }
+    generic.saturating_sub(coverable_gen)
+}
+
+fn short_colours(supply: &mana::Supply, plan: &Pips, admit: u128) -> u8 {
+    let mut covered = [0u8; 8];
+    let mut short = 0u8;
+    for i in 0..GENERIC {
+        let mut single = [0u8; 8];
+        single[i] = plan[i];
+        if plan[i] > 0 && !mana::pays(supply, &single, admit) {
+            short |= 1 << i;
+        }
+        for _ in 0..plan[i] {
+            covered[i] += 1;
+            if !mana::pays(supply, &covered, admit) {
+                covered[i] -= 1;
+                short |= 1 << i;
+                break;
+            }
+        }
+    }
+    short
+}
+
+fn needed_mask(plan: &Pips) -> u8 {
+    let mut m = 0u8;
+    for (k, &p) in plan.iter().enumerate() {
+        if p > 0 {
+            m |= 1 << k;
+        }
+    }
+    m
+}
+
+fn allowed_pips(records: &[Casting], types: u16, colours: u8) -> u8 {
+    let mut allow = 0u8;
+    for rec in records {
+        if types & rec.per_types == 0 {
+            continue;
+        }
+        for (k, &p) in rec.pips.iter().enumerate() {
+            if p != 0 && (k >= 5 || colours & (1 << k) != 0) {
+                allow |= 1 << k;
+            }
+        }
+    }
+    allow
+}
+
+fn assign_pips(plan: &Pips, a: &[u8]) -> Option<Pips> {
+    fn dfs(u: usize, a: &[u8], pl: &Pips, us: &mut [u8; 8], m: &mut [u8], v: &mut u8) -> bool {
+        let mut b = a.get(u).copied().unwrap_or(0) & 0x7f & !*v;
+        while b != 0 {
+            let k = b.trailing_zeros() as usize;
+            b &= b - 1;
+            *v |= 1 << k;
+            let open = us.get(k).copied().unwrap_or(0) < pl.get(k).copied().unwrap_or(0);
+            if open || (0..a.len()).any(|j| m.get(j) == Some(&(k as u8)) && dfs(j, a, pl, us, m, v))
+            {
+                if open && let Some(d) = us.get_mut(k) {
+                    *d += 1;
+                }
+                if let Some(d) = m.get_mut(u) {
+                    *d = k as u8;
+                }
+                return true;
+            }
+        }
+        false
+    }
+    let (mut us, mut m) = ([0u8; 8], vec![u8::MAX; a.len()]);
+    for col in [true, false] {
+        for (u, &al) in a.iter().enumerate() {
+            let can = al & (1 << GENERIC) != 0;
+            if can != col && !dfs(u, a, plan, &mut us, &mut m, &mut 0) && col {
+                return None;
+            }
+        }
+    }
+    let rem = m.iter().filter(|&&x| x == u8::MAX).count();
+    let g = usize::from(plan[GENERIC]);
+    (rem <= g).then(|| {
+        us[GENERIC] = rem as u8;
+        us
+    })
 }
