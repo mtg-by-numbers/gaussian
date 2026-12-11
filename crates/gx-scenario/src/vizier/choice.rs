@@ -10,6 +10,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::PendingChoice;
 use gx_oracle::vizier::Refusal;
+use gx_oracle::vizier::case::Target;
 
 /// How an integer answer maps onto the pending decision.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -176,5 +177,56 @@ impl Driver<'_> {
         let answer = i64::from(picked > 0);
         self.apply(by, Verb::Choose, vec![Arg::Int(answer)])?;
         Ok(true)
+    }
+}
+
+impl Driver<'_> {
+    /// Whether the fixture names, at a point where no choice is pending, only
+    /// cards already in `by`'s graveyard: a player who must discard at least
+    /// the cards held has no choice, so all were discarded at once (CR 701.9b,
+    /// 101.3) and the fixture's explicit pick is a no-op.
+    pub(super) fn already_discarded(
+        &mut self,
+        by: usize,
+        named: &[Target],
+    ) -> Result<bool, Refusal> {
+        if named.is_empty() || self.pending_choice()?.is_some() {
+            return Ok(false);
+        }
+        let mut handles = Vec::with_capacity(named.len());
+        for t in named {
+            let Target::Object(alias) = t else {
+                return Ok(false);
+            };
+            let Some(h) = self.handles.get(alias.as_str()) else {
+                return Ok(false);
+            };
+            handles.push(h.clone());
+        }
+        let read = self.read()?;
+        let graveyard = read
+            .zones
+            .iter()
+            .find(|z| z.0 == crate::dsl::Zone::Graveyard && z.1 == Some(by as u8))
+            .map(|z| &z.2);
+        Ok(graveyard.is_some_and(|objs| {
+            handles
+                .iter()
+                .all(|h| self.discardable.contains(h) && objs.iter().any(|o| o.handles.contains(h)))
+        }))
+    }
+
+    /// Notes every card in a hand or library now, so a later pick names only
+    /// cards that came from there during the action since (the forced
+    /// discards it caused, not a card that reached the graveyard another way).
+    pub(super) fn mark_discardable(&mut self) -> Result<(), Refusal> {
+        let read = self.read()?;
+        self.discardable = read
+            .zones
+            .iter()
+            .filter(|z| matches!(z.0, crate::dsl::Zone::Hand | crate::dsl::Zone::Library))
+            .flat_map(|z| z.2.iter().flat_map(|o| o.handles.iter().cloned()))
+            .collect();
+        Ok(())
     }
 }

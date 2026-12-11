@@ -212,3 +212,22 @@ fn commander_return_empty_list_declines() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$leader.zone = exile"]);
 }
+
+#[test]
+fn forced_discard_pick_is_a_no_op_after_the_discard() {
+    if !have_release() {
+        return;
+    }
+    // "Target player discards two cards" against a two-card hand: no choice.
+    let (code, out) = run(
+        &format!(
+            "mana A = {{ white: 1, black: 1 }};\n\
+             card oracle \"670b5dfb-ffdf-43ed-acc3-855006e352fc\" as $spell {{ owner = A; zone = hand; }}\n\
+             card oracle \"{FILLER}\" as $one {{ owner = B; zone = hand; }}\n\
+             card oracle \"{FILLER}\" as $two {{ owner = B; zone = hand; }}"
+        ),
+        "A cast $spell targeting B;\nB choose for $spell choice 0 = [$one, $two];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$one.zone = B.graveyard", "$two.zone = B.graveyard"]);
+}
