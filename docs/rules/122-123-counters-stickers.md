@@ -54,7 +54,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 122.2 | Counters are not kept across zone moves | `gx-state::zone` `ZoneMove` resets the cells (exile and back: `scenarios/122/a-returned-card-has-none-of-the-counters-it-had.scn`, `MovedKeepsCounters`) | `event` | follows: `scenarios/122/counters-are-not-kept-through-a-move.scn` |
 | 122.3 | +1/+1 and -1/-1 counters cancel in pairs | `gx-core::control::sba` (704.5q) | `check` | follows |
 | 122.4 | "Can't have more than N" counters: the excess is removed | `gx-core::control::sba` (704.5r) | `check` | not-impl; gx not-impl: no scenario cites it |
-| 122.5 | Moving a counter | `gx-core::exec` `MOVE_COUNTERS` op (remove then put, one event each); a move from an object without the counter, or onto a target that left before resolution, moves nothing (`scenarios/122/a-move-from-an-object-without-the-counter-moves-none.scn`, `scenarios/122/a-move-onto-a-departed-object-moves-nothing.scn`, `MovedCountersCopied`, `MoveRemovesWithoutPutting`); the op itself tests no zone, so a move onto a card that left by other means is not refused | `op` | partial: exotic shapes |
+| 122.5 | Moving a counter | `gx-core::exec` `MOVE_COUNTERS` op (`gx-core::exec::counters`, remove then put, one event each); a move from an object without the counter, onto a target that left before resolution, or onto an object not on the battlefield moves nothing (`scenarios/122/a-move-from-an-object-without-the-counter-moves-none.scn`, `scenarios/122/a-move-onto-a-departed-object-moves-nothing.scn`, `scenarios/122/a-move-onto-a-graveyard-card-moves-nothing.scn`, `MovedCountersCopied`, `MoveRemovesWithoutPutting`, `MoveCountersIgnoresDestZone`) | `op` | partial: exotic shapes |
 | 122.6 | Counters "put on" include entering with counters | `gx-core::act::entering`: an entry's counters (`enters-with KIND N` or `x`) and the counters permanents' grants add are `AddCounters` rows in the entering batch, one per counter kind, naming the object the move makes and the seat that puts them (`gx-core::trigger::program` reads that seat for a "whenever you put counters" row) | `event` | follows: `scenarios/122/an-entry-s-counters-are-put-by-its-controller.scn` |
 | 122.6a | Counters are put on an entering object by a player: by the effect that names one, else by the controller it enters under | `gx-core::act::entering` `entry_seat` (the seat the move makes the controller: the spell's controller from the stack, the creator for a token, else the owner) writes it on the entry's `AddCounters` rows; `gx-view::ce::part::Program::entry_counter_seat` names it; `gx-core::trigger::program` tests a counters row's seat bits against it (CR 614.12) | `event` | follows: `scenarios/122/an-entry-s-counters-are-put-by-its-controller.scn` |
 | 122.7 | "When the Nth counter is put on" triggers | `gx-core::trigger` threshold match on the before and after counts | `index` | unknown: not reached; gx not-impl: no "Nth counter" trigger is lowered |
@@ -78,7 +78,7 @@ None of the three cites CR 123; all three treat stickers as absent.
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 11 rows</summary>
+<summary>Full numbers: scenarios, 13 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -94,5 +94,6 @@ None of the three cites CR 123; all three treat stickers as absent.
 | A creature with +1/+1 counters bounced and recast has none | 122.2 |
 | Creature enters with counters: "whenever counters are put on" triggers | 122.6a |
 | Move a counter from a creature that dies in response: nothing moves | 122.5 |
+| Move a counter onto a card in a graveyard: nothing moves | 122.5 |
 
 </details>

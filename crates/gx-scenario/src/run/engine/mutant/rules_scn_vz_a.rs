@@ -1,9 +1,10 @@
-// group: RulesScnVzA + SCOPED
+// group: RulesScnVzA + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::rules_scn_vz_a`: the wrong engines of
 //! the game-concepts rules chunk (CR 106.3 mana an effect adds, CR 122.5 a
 //! counter move that cannot be completed). Each rewrites one statement of a
-//! routine as the scenario card table compiles it, the way `gx-core::exec`
-//! would run it wrongly. A fixture, never a game.
+//! routine as the scenario card table compiles it, or flips one engine point
+//! behind `gx_state::mutant::on("name")`, the way `gx-core::exec` would run it
+//! wrongly. A fixture, never a game.
 
 use super::hooks::Hooks;
 
@@ -16,7 +17,18 @@ group! {
     /// cannot be put onto the second (CR 122.5 broken: "no counter is
     /// removed from or put onto anything").
     MoveRemovesWithoutPutting,
+    /// `MOVE_COUNTERS` ignores the destination object's zone and puts counters
+    /// on a non-battlefield card (CR 122.5 broken).
+    MoveCountersIgnoresDestZone,
 }
+
+/// The `gx_state::mutant::on` name each engine-point variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (
+        M::MoveCountersIgnoresDestZone,
+        "move-counters-ignores-dest-zone",
+    ),
+];
 
 /// No mutation here is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -37,7 +49,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.5"],
         &["a-move-onto-a-departed-object-moves-nothing"],
     ),
+    (
+        M::MoveCountersIgnoresDestZone,
+        &["122.5"],
+        &["a-move-onto-a-graveyard-card-moves-nothing"],
+    ),
 ];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[(M::MoveCountersIgnoresDestZone, "gx-core::exec::counters")];
 
 impl Hooks for M {
     /// [`M::EffectManaToController`]: an `ADD_MANA` naming the target in
@@ -54,6 +74,7 @@ impl Hooks for M {
                 "MOVE_COUNTERS r0, r1, #1",
                 "REMOVE_COUNTERS r0, #1, #3; ADD_COUNTERS r1, #1, #3",
             )),
+            M::MoveCountersIgnoresDestZone => None,
         }
     }
 }

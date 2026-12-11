@@ -88,16 +88,18 @@ impl Exec<'_> {
         let (Some(fs), Some(ts)) = (live_existing(g, from), live_existing(g, to)) else {
             return Ok(());
         };
-        // CR 122.5, 122.1: counters cannot move onto the same object or to/from an ability.
+        // CR 122.5, 122.1: counters cannot move onto the same object, to/from
+        // an ability, or onto an object that is not on the battlefield.
+        // Engine point (`gx-scenario` `mutant::rules_scn_vz_a`): skips the
+        // destination zone check.
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
         if fs == ts
-            || g.regions()
-                .slots
-                .get(fs)
-                .is_none_or(|s| s.stack_source != 0)
-            || g.regions()
-                .slots
-                .get(ts)
-                .is_none_or(|s| s.stack_source != 0)
+            || r.slots.get(fs).is_none_or(|s| s.stack_source != 0)
+            || r.slots.get(ts).is_none_or(|s| {
+                s.stack_source != 0
+                    || (s.zone != bf && !gx_state::mutant::on("move-counters-ignores-dest-zone"))
+            })
         {
             return Ok(());
         }

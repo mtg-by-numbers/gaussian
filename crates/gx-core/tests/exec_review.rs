@@ -349,6 +349,61 @@ fn move_counters_capped() {
     assert_eq!((r2[2], r2[3]), (0, 1));
 }
 
+/// CR 122.5: moving counters onto an object that left the battlefield (either
+/// via its stale reference after a zone change or via its live reference in a
+/// non-battlefield zone) moves nothing and logs no counter events.
+#[test]
+fn move_counters_onto_non_battlefield_or_departed_object_is_nothing() {
+    let mut t = Game::new();
+    let (x, y, z) = (t.bf(0), t.bf(0), t.bf(0));
+    let hand = t.card(0, zone::hand(0));
+    let exile = t.card(0, zone::exile(4));
+    t.run("ADD_COUNTERS r0, #1, #3\nDESTROY r1\nRET", &[x.to_u32(), y.to_u32()])
+        .unwrap();
+    let y_yard = t.now(y);
+    assert_eq!(t.zone(y_yard), zone::graveyard(0));
+    assert_eq!((t.log.of(K::AddCounters), t.log.of(K::RemoveCounters)), (1, 0));
+
+    // Stale reference (pre-zone-change), live graveyard reference, hand, and exile.
+    for dest in [y, y_yard, hand, exile] {
+        let (_, r) = t
+            .run(
+                "MOVE_COUNTERS r0, r1, #1\nCOUNT_COUNTERS r2, r0, #1\nCOUNT_COUNTERS r3, r1, #1\nRET",
+                &[x.to_u32(), dest.to_u32()],
+            )
+            .unwrap();
+        assert_eq!(r[2], 3, "source keeps its counters for dest {dest:?}");
+        assert_eq!(r[3], 0, "destination gets no counters for dest {dest:?}");
+        assert_eq!(
+            (t.log.of(K::AddCounters), t.log.of(K::RemoveCounters)),
+            (1, 0),
+            "no AddCounters/RemoveCounters events logged for dest {dest:?}"
+        );
+    }
+
+    // Destination returns to the battlefield as a new object (CR 400.7): old ref still moves nothing.
+    t.run("MOVE r0, #2, #0\nRET", &[y_yard.to_u32()]).unwrap();
+    assert_eq!(t.zone(t.now(y)), zone::battlefield(4));
+    let (_, r) = t
+        .run(
+            "MOVE_COUNTERS r0, r1, #1\nCOUNT_COUNTERS r2, r0, #1\nCOUNT_COUNTERS r3, r4, #1\nRET",
+            &[x.to_u32(), y.to_u32(), 0, 0, t.now(y).to_u32()],
+        )
+        .unwrap();
+    assert_eq!((r[2], r[3]), (3, 0));
+    assert_eq!((t.log.of(K::AddCounters), t.log.of(K::RemoveCounters)), (1, 0));
+
+    // Positive control: a live battlefield permanent receives all three counters.
+    let (_, r) = t
+        .run(
+            "MOVE_COUNTERS r0, r1, #1\nCOUNT_COUNTERS r2, r0, #1\nCOUNT_COUNTERS r3, r1, #1\nRET",
+            &[x.to_u32(), z.to_u32()],
+        )
+        .unwrap();
+    assert_eq!((r[2], r[3]), (0, 3));
+    assert_eq!((t.log.of(K::AddCounters), t.log.of(K::RemoveCounters)), (2, 1));
+}
+
 /// CR 701.21a: a seat sacrifices only what it controls.
 #[test]
 fn sacrifice_checks_the_controller() {
