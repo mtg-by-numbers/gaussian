@@ -242,6 +242,9 @@ struct Driver<'a> {
     /// True right after a stack resolution or combat payment rollback where
     /// `gx-core` auto-declines an unpayable cost (CR 118.12, 734.1).
     auto_declined: bool,
+    /// The stack depth a final non-`hold` mana ability settles back to at case
+    /// end (what it triggered resolves; what was held stays).
+    mana_floor: Option<usize>,
     /// Aliases declared as blockers in the current combat.
     blockers: Vec<String>,
     /// Unspent initial-state `mana` per seat (non-expiring across step ends).
@@ -311,6 +314,7 @@ impl<'a> Driver<'a> {
             blockers_declared: false,
             pay: None,
             auto_declined: false,
+            mana_floor: None,
             blockers: Vec::new(),
             sticky_mana,
         })
