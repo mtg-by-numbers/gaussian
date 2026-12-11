@@ -189,6 +189,97 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         Ok((ObjRef::NONE, Touched::default()))
     }
+
+    /// CR 400.7b, 609.7a, 615.8: a permanent spell moving from the stack to
+    /// the battlefield (`from`, `to`; never a `Create`) carries live shields
+    /// naming it in `source` or `recipient` to the permanent it becomes.
+    /// Journals each matching live shield row (`SHIELD_ROW`) and reports
+    /// whether any row matched; [`Self::shield_carry_put`] re-keys them once
+    /// the move is made.
+    pub(super) fn shield_carry_save(
+        &mut self,
+        old: u32,
+        (from, to): (u8, u8),
+        create: bool,
+        batch: u16,
+    ) -> Result<bool, EmitError> {
+        if create || from != zone::stack(self.n) || to != zone::battlefield(self.n) {
+            return Ok(false);
+        }
+        let mut matched = false;
+        let mut base = 0usize;
+        for w_idx in 0..self.shields_free.len() {
+            let left = self.shields.len().saturating_sub(base);
+            if left == 0 {
+                break;
+            }
+            let word = self.shields_free.get(w_idx).copied().unwrap_or(u32::MAX);
+            let mut used = !word;
+            if left < 32 {
+                used &= (1u32 << left) - 1;
+            }
+            while used != 0 {
+                let k = base + used.trailing_zeros() as usize;
+                used &= used - 1;
+                let Some(&sh) = self.shields.get(k) else {
+                    continue;
+                };
+                if sh.source == old || sh.recipient == old {
+                    if self.mb.is_open() {
+                        let bytes = row_bytes(&sh);
+                        self.save::<{ region::POOLS }>(
+                            pool::SHIELD_ROW,
+                            Shield::SIZE * k,
+                            &bytes,
+                            batch,
+                        )?;
+                    }
+                    matched = true;
+                }
+            }
+            base += 32;
+        }
+        Ok(matched)
+    }
+
+    /// CR 400.7b, 609.7a, 615.8: re-keys every live shield row naming the
+    /// resolving permanent spell `old` in `source` or `recipient` to `new`.
+    /// Returns whether any row changed.
+    pub(super) fn shield_carry_put(&mut self, old: u32, new: ObjRef) -> bool {
+        let mut any = false;
+        if crate::mutant::on("shield-carry-dropped") {
+            return any;
+        }
+        let new = new.to_u32();
+        let mut base = 0usize;
+        for w_idx in 0..self.shields_free.len() {
+            let left = self.shields.len().saturating_sub(base);
+            if left == 0 {
+                break;
+            }
+            let word = self.shields_free.get(w_idx).copied().unwrap_or(u32::MAX);
+            let mut used = !word;
+            if left < 32 {
+                used &= (1u32 << left) - 1;
+            }
+            while used != 0 {
+                let k = base + used.trailing_zeros() as usize;
+                used &= used - 1;
+                if let Some(sh) = self.shields.get_mut(k) {
+                    if sh.source == old {
+                        sh.source = new;
+                        any = true;
+                    }
+                    if sh.recipient == old {
+                        sh.recipient = new;
+                        any = true;
+                    }
+                }
+            }
+            base += 32;
+        }
+        any
+    }
 }
 
 /// A shield row's bytes in layout order (07-shield.toml).

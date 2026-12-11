@@ -169,16 +169,19 @@ pub(super) fn narrow(
     combat: bool,
     group: bool,
     marks: bool,
+    shields: bool,
 ) -> (FacetSet, u32) {
     let stale = STALES.get(kind as usize).copied().unwrap_or(u32::MAX);
     match NARROW_TAG.get(kind as usize).copied().unwrap_or(TAG_NONE) {
         TAG_NONE => (w, stale),
         TAG_SWEEP => {
-            // `CONTROL` is no view's input, and `SEAT_MARKS` only `sba_cand`'s,
-            // which every move's `ZONE` already stales, so the kind's `STALES`
-            // row is exact for the stripped write-set too (asserted below).
+            // `CONTROL` is no view's input, `SEAT_MARKS` only `sba_cand`'s, and
+            // `SHIELDS` only `repl_index`'s, both of which every move's `ZONE`
+            // already stales, so the kind's `STALES` row is exact for the
+            // stripped write-set too (asserted below).
             let w = if swept { w } else { w & !facet::CONTROL };
-            (if marks { w } else { w & !facet::SEAT_MARKS }, stale)
+            let w = if marks { w } else { w & !facet::SEAT_MARKS };
+            (if shields { w } else { w & !facet::SHIELDS }, stale)
         }
         TAG_COMBAT if !combat => (w & !facet::COMBAT, STEP_QUIET_STALE),
         TAG_STACK if !group => (w & !facet::STACK, PEND_QUIET_STALE),
@@ -192,6 +195,10 @@ pub(super) fn narrow(
 const _: () = assert!(stale_of(facet::CONTROL) == 0);
 const _: () = assert!(
     stale_of(EventKind::ZoneMove.writes() & !facet::SEAT_MARKS)
+        == stale_of(EventKind::ZoneMove.writes())
+);
+const _: () = assert!(
+    stale_of(EventKind::ZoneMove.writes() & !facet::SHIELDS)
         == stale_of(EventKind::ZoneMove.writes())
 );
 const _: () = assert!(stale_of(EventKind::FrameSet.writes()) == 0);

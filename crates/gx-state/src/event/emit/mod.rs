@@ -312,8 +312,9 @@ struct Touched {
     /// pending-return bit, the drew-from-empty flag), or a designation set or
     /// cleared that bit alone (`Event::marks_only`).
     marks: bool,
-    /// A zone move re-keyed effect records (CR 400.7a): a record write.
+    /// A zone move re-keyed effect records (CR 400.7a) or shield rows (CR 400.7b).
     rekeyed: bool,
+    shields: bool,
 }
 
 /// A validated zone move.
@@ -631,7 +632,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             return Err(e);
         }
     };
-    let (w, stale) = derived::narrow(kind, w, t.swept, t.combat, t.group, t.marks);
+    let (w, stale) = derived::narrow(kind, w, t.swept, t.combat, t.group, t.marks, t.shields);
     let mut dr = d.regions();
     dr.bump_stale(w, stale);
     // The record folds are the only forward writers of the `ce` records and

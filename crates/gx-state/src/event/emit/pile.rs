@@ -348,7 +348,16 @@ pub(super) fn fold_pile_leave<G: EmitStore + ?Sized>(
     if active {
         t.swept = r.sweep_put(sw, ev, &words);
     }
-    let wn = derived::narrow(K::ZoneMove, w, t.swept, t.combat, t.group, t.marks).0;
+    let wn = derived::narrow(
+        K::ZoneMove,
+        w,
+        t.swept,
+        t.combat,
+        t.group,
+        t.marks,
+        t.shields,
+    )
+    .0;
     let mut dr = d.regions();
     for &s in ctx.1.0.get(..usize::from(ctx.1.1)).unwrap_or(&[]) {
         dr.set_dirty_slot(usize::from(s), wn);

@@ -4,10 +4,14 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
-use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
+use gx_state::event::verify::StoreFacets;
+use gx_state::event::{
+    EmitDerived, EmitError, Event, EventKind as K, WRITES, emit, facet, open_mark, rollback,
+};
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -229,4 +233,109 @@ fn shield_add_then_use_then_end() {
     assert_eq!(armed.disarm(), 0);
     assert_ne!(g.shields_free[0] & (1 << 1), 0, "ShieldEnd frees row");
     assert!(g.shields[1] == Shield::ZERO);
+}
+
+fn spawn(g: &mut St, d: &mut Dv, slot: u32, dst: u32, card: u32) -> ObjRef {
+    let ev = Event::zone_move(0, slot, dst, Cause::Create).with_b(card);
+    em(g, d, ev).unwrap()
+}
+
+fn add_shield(g: &mut St, d: &mut Dv, row: u32, sh: Shield) {
+    let mut words = [0u16; SHIELD_WORDS];
+    assert!(shield_to_words(&sh, &mut words));
+    emit::<NoJournal, (), St>(
+        g,
+        d,
+        &mut (),
+        &Event::new(K::ShieldAdd, 1).with_a(0).with_c(row),
+        &words,
+    )
+    .unwrap();
+}
+
+/// CR 400.7b, 609.7a, 615.8: moving a permanent spell from the stack to the
+/// battlefield re-keys live shields naming it in `source` or `recipient` to its
+/// new ObjRef, bumps `SHIELDS`, stays within `WRITES[ZoneMove]`, and rolls back
+/// byte-equal.
+#[test]
+fn shield_carry_on_stack_to_battlefield_and_rollback() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let stack = pack_dest(zone::stack(n4::N), Pos::Top);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let old = spawn(&mut g, &mut d, 0, stack, 10);
+    let other = spawn(&mut g, &mut d, 1, stack, 11);
+    let mk = |recipient, source| Shield {
+        recipient,
+        source,
+        remaining: 0xFFFF,
+        flags: shield_flag::ONCE,
+        ..Shield::ZERO
+    };
+    add_shield(&mut g, &mut d, 0, mk(1, old.to_u32()));
+    add_shield(&mut g, &mut d, 1, mk(old.to_u32(), 0));
+    add_shield(&mut g, &mut d, 2, mk(old.to_u32(), old.to_u32()));
+    add_shield(&mut g, &mut d, 3, mk(0, other.to_u32()));
+
+    let before = Box::new(*g);
+    let gen0 = EmitDerived::regions(&mut *d).generation(facet::bit::SHIELDS as usize);
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let mv = Event::zone_move(2, old.to_u32(), bf, Cause::Resolve);
+    let armed = gx_alloc::check::arm();
+    let new = emit::<Undo, (), St>(&mut g, &mut d, &mut (), &mv, &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(new, old);
+    assert_eq!(before.touched(&g) & !WRITES[K::ZoneMove as usize], 0);
+    let gen1 = EmitDerived::regions(&mut *d).generation(facet::bit::SHIELDS as usize);
+    assert_eq!(gen1, gen0 + 1, "re-keyed shield rows bump SHIELDS");
+    assert_eq!((g.shields[0].recipient, g.shields[0].source), (1, new.to_u32()));
+    assert_eq!((g.shields[1].recipient, g.shields[1].source), (new.to_u32(), 0));
+    assert_eq!(
+        (g.shields[2].recipient, g.shields[2].source),
+        (new.to_u32(), new.to_u32())
+    );
+    assert_eq!((g.shields[3].recipient, g.shields[3].source), (0, other.to_u32()));
+
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*g == *before, "rollback restores carried shield rows byte-equal");
+    let gen2 = EmitDerived::regions(&mut *d).generation(facet::bit::SHIELDS as usize);
+    assert!(gen2 > gen1, "rollback bumps SHIELDS");
+}
+
+/// CR 400.7, 400.7b: non-resolution moves (stack to graveyard, hand to
+/// battlefield, battlefield to graveyard) and moves with no matching shield
+/// leave shields untouched and do not bump `SHIELDS`.
+#[test]
+fn shield_carry_skips_non_resolution_moves() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let stack = pack_dest(zone::stack(n4::N), Pos::Top);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let gy = pack_dest(zone::graveyard(0), Pos::Top);
+    let hand = pack_dest(zone::hand(0), Pos::Top);
+    let spell = spawn(&mut g, &mut d, 0, stack, 10);
+    let perm = spawn(&mut g, &mut d, 1, bf, 11);
+    let card = spawn(&mut g, &mut d, 2, hand, 12);
+    let plain = spawn(&mut g, &mut d, 3, stack, 13);
+    let mk = |recipient, source| Shield {
+        recipient,
+        source,
+        remaining: 0xFFFF,
+        flags: shield_flag::ONCE,
+        ..Shield::ZERO
+    };
+    add_shield(&mut g, &mut d, 0, mk(1, spell.to_u32()));
+    add_shield(&mut g, &mut d, 1, mk(1, perm.to_u32()));
+    add_shield(&mut g, &mut d, 2, mk(1, card.to_u32()));
+
+    let gen0 = EmitDerived::regions(&mut *d).generation(facet::bit::SHIELDS as usize);
+    em(&mut g, &mut d, Event::zone_move(1, spell.to_u32(), gy, Cause::Counter)).unwrap();
+    em(&mut g, &mut d, Event::zone_move(2, perm.to_u32(), gy, Cause::Destroy)).unwrap();
+    em(&mut g, &mut d, Event::zone_move(3, card.to_u32(), bf, Cause::Effect)).unwrap();
+    em(&mut g, &mut d, Event::zone_move(4, plain.to_u32(), bf, Cause::Resolve)).unwrap();
+    let gen1 = EmitDerived::regions(&mut *d).generation(facet::bit::SHIELDS as usize);
+    assert_eq!(gen1, gen0, "no carried shield: SHIELDS generation stays quiet");
+    assert_eq!(g.shields[0].source, spell.to_u32());
+    assert_eq!(g.shields[1].source, perm.to_u32());
+    assert_eq!(g.shields[2].source, card.to_u32());
 }

@@ -204,7 +204,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 903.9a: a commander's pending-return bit follows its move (13).
         let cmdr = (!create).then(|| self.commander_move_save(si, to, ev.batch));
         let cmdr = cmdr.transpose()?.flatten();
-        let ce_moves = self.ce_carry_save(ev.a, (from, to), create, ev.batch)?;
+        let carried = self.spell_carry_save(ev.a, (from, to), create, ev.batch)?;
         let played = self.played_seat(ev, si, cause, to);
         if let Some(s) = played {
             self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
@@ -230,7 +230,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.pile_done::<PILE>((si, to), pile, pile_ctx);
         self.enter_under(ev, (si, from, to), cause);
         self.header.damaged = damaged;
-        let rekeyed = ce_moves && self.ce_carry_put(ev.a, r);
+        let (rekeyed, shields) = self.spell_carry_put(carried, ev.a, r);
         self.marks_sweep_put(swept);
         self.links_put(links);
         if let Some(s) = played
@@ -257,20 +257,43 @@ impl<B: MarkOps> Regions<'_, B> {
         self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16, patch);
         self.patch_move_put(patch, cease);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
-        Ok((
-            r,
-            Touched {
-                slot: Some(si as u16),
-                seats,
-                hosts: super::attach::hosts_moved(
-                    was,
-                    self.slots.get(si).map_or(0, |s| s.attached),
-                ),
-                rekeyed,
-                marks: owner_seat != 0,
-                ..Touched::default()
-            },
-        ))
+        let hosts = super::attach::hosts_moved(was, self.slots.get(si).map_or(0, |s| s.attached));
+        let marks = owner_seat != 0;
+        let touched = Touched {
+            slot: Some(si as u16),
+            seats,
+            hosts,
+            rekeyed,
+            shields,
+            marks,
+            ..Touched::default()
+        };
+        Ok((r, touched))
+    }
+
+    /// CR 400.7a, 400.7b: journals live effect records and shield rows carried
+    /// across stack-to-battlefield permanent-spell resolution.
+    fn spell_carry_save(
+        &mut self,
+        old: u32,
+        zones: (u8, u8),
+        create: bool,
+        batch: u16,
+    ) -> Result<(bool, bool), EmitError> {
+        if create || zones.0 != zone::stack(self.n) || zones.1 != zone::battlefield(self.n) {
+            return Ok((false, false));
+        }
+        let ce = self.ce_carry_save(old, zones, false, batch)?;
+        let sh = self.shield_carry_save(old, zones, false, batch)?;
+        Ok((ce, sh))
+    }
+
+    /// Re-keys the carried effect records and shield rows saved by [`Self::spell_carry_save`].
+    fn spell_carry_put(&mut self, (ce, sh): (bool, bool), old: u32, new: ObjRef) -> (bool, bool) {
+        (
+            ce && self.ce_carry_put(old, new),
+            sh && self.shield_carry_put(old, new),
+        )
     }
 
     /// A move's card, face, owner and patch operands (`b`; with `CREATE_PATCH`,

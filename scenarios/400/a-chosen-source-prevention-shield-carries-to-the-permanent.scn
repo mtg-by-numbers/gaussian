@@ -1,0 +1,58 @@
+# Prevention effects that apply to a permanent spell on the stack continue to
+# apply to the permanent that spell becomes (CR 400.7b, 609.7a, 615.8). p2 casts
+# a red creature spell; in response p1 activates a chosen-source prevention
+# ability (Oracle id df2738fe-9cd1-4347-8808-105fcfde1190) and chooses that
+# spell on the stack. After the creature spell resolves onto the battlefield
+# (Oracle id 17ed18cf-33e5-4861-8a36-8f7bb91971f9), p2 activates its 3-damage
+# ability against p1 twice: the first hit is prevented and consumes the ONCE
+# shield, and the second lands, leaving p1 at 17 life.
+scenario a-chosen-source-prevention-shield-carries-to-the-permanent
+cites 400.7b 609.7a
+source cr-rule 400.7b
+seats 2
+format duel
+tag zone stack replace damage choose oracle
+def "Crimson Ward" oracle df2738fe-9cd1-4347-8808-105fcfde1190
+def "Ember Caster" oracle 17ed18cf-33e5-4861-8a36-8f7bb91971f9
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Crimson Ward" as @ward
+card p2 hand "Ember Caster" as @caster
+mana p1 {1}
+mana p2 {18}{R}
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @caster
+p2 pass
+p1 activate @ward ability 0
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @caster
+
+[actions]
+p1 choose @caster
+p2 pass
+p1 pass
+
+[expect]
+zone @caster battlefield
+
+[actions]
+p2 activate @caster ability 0 target p1
+p2 pass
+p1 pass
+p2 activate @caster ability 0 target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 17
+events ShieldUse 1

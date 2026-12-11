@@ -477,6 +477,7 @@ const UNREACHED: &[(K, &[&str])] = &[
             "TALLY",
             "COMBAT",
             "CE",
+            "SHIELDS",
             "PENDING",
             "SEAT_MARKS",
         ],

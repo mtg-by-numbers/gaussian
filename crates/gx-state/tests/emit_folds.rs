@@ -192,8 +192,11 @@ fn each_fold_writes_only_its_write_set() {
     assert_eq!(armed.disarm(), 0);
     let dv = d.regions_dirty(creature as usize);
     // `CONTROL` is the set sweep's, written only under a `Resolve` set tail;
-    // `SEAT_MARKS` is a seat facet, which no slot mask holds.
-    let w = WRITES[EventKind::ZoneMove as usize] & !facet::CONTROL & !facet::SEAT_MARKS;
+    // `SEAT_MARKS` and `SHIELDS` are seat/pool facets, which no slot mask holds.
+    let w = WRITES[EventKind::ZoneMove as usize]
+        & !facet::CONTROL
+        & !facet::SEAT_MARKS
+        & !facet::SHIELDS;
     assert_eq!(dv & WRITES[EventKind::ZoneMove as usize], w);
 }
 
