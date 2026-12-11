@@ -502,6 +502,13 @@ fn apply_part(
         }
         Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes => {
             apply_subtypes(prog, ent, part);
+            if chars::is_basic_land_set(prog, part)
+                && ent.types & sub_ty::LAND != 0
+                && !chars::keeps_abilities()
+            {
+                set_field(&mut ent.sig, pf::sig::KEYWORDS, 48, 0);
+                return true;
+            }
         }
         Op::AddColors => {
             let col = field(ent.sig, pf::sig::COLOURS, 8);

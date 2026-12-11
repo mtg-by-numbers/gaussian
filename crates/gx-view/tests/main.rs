@@ -23,6 +23,7 @@ files! {
     attach_views = "attach_views.rs",
     attached_host = "attached_host.rs",
     attached_to_scope = "attached_to_scope.rs",
+    basic_land_replace = "basic_land_replace.rs",
     cant_untap = "cant_untap.rs",
     cda_count = "cda_count.rs",
     cda_count_walk = "cda_count_walk.rs",

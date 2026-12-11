@@ -1,10 +1,12 @@
 /// Every creature type (CR 205.3m, 702.73a): a subtype filter atom naming a
 /// creature type holds, besides the cells ([`super::subtype::candidate`]).
 pub const ALL_CREATURE_TYPES: u8 = 1;
-/// Lost all abilities (layer 6).
+/// Lost all abilities (layer 4 CR 305.7 or layer 6 CR 613.1f): printed
+/// abilities are gone.
 pub const LOST_ALL: u8 = 2;
-/// Face-down (not built).
-pub const FACE_DOWN: u8 = 4;
+/// Lost all abilities in layer 6 (`Op::RemoveAll`, CR 613.1f): also removes
+/// intrinsic basic-land mana abilities granted in layer 4 (CR 305.6, 305.7).
+pub const LOST_LAYER6: u8 = 4;
 /// The entry's subtype cells hold its set: a layer-4 part changed it
 /// (CR 613.1d); otherwise the face's cells in the program apply.
 pub const SUBTYPES: u8 = 8;

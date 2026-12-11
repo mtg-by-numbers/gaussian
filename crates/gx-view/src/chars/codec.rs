@@ -46,7 +46,7 @@ pub fn view_fields(v: &View<'_>, slot: usize) -> Option<ViewFields> {
 /// The `flags` byte of slot `slot`'s entry in `b` alone, at its generated
 /// offset (06-ch-entry), without decoding the other 55 bytes: the index
 /// refreshes read only `LOST_ALL` (CR 613.1f). 0 past the end, as [`entry_at`].
-pub(crate) fn flags_at(b: &[u8], slot: usize) -> u8 {
+pub fn flags_at(b: &[u8], slot: usize) -> u8 {
     b.get(ChEntry::SIZE * slot + core::mem::offset_of!(ChEntry, flags))
         .copied()
         .unwrap_or(0)
@@ -76,7 +76,7 @@ pub fn controller_at(v: &View<'_>, slot: usize) -> Option<u8> {
 /// generated offsets (06-ch-entry), without decoding the other 54 bytes:
 /// the granted-trigger pool's readers (CR 113.10) look at these two fields
 /// and nothing else. `(0, 0)` past the end, as [`entry_at`].
-pub(crate) fn grants_at(b: &[u8], slot: usize) -> (u16, u8) {
+pub fn grants_at(b: &[u8], slot: usize) -> (u16, u8) {
     let at = ChEntry::SIZE * slot;
     let Some(x) = b.get(at..at + ChEntry::SIZE) else {
         return (0, 0);
@@ -91,7 +91,7 @@ pub(crate) fn grants_at(b: &[u8], slot: usize) -> (u16, u8) {
     )
 }
 
-pub(crate) fn entry_at(b: &[u8], slot: usize) -> ChEntry {
+pub fn entry_at(b: &[u8], slot: usize) -> ChEntry {
     let at = ChEntry::SIZE * slot;
     match b
         .get(at..)

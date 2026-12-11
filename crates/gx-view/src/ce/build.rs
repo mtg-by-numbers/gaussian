@@ -30,8 +30,19 @@ pub(super) struct Builder<'b> {
 
 impl Builder<'_> {
     /// Notes a pushed part's op and layer in the header bits.
-    pub(super) fn mark(&mut self, op: Option<part::Op>, layer: u8) {
+    pub(super) fn mark(
+        &mut self,
+        prog: &dyn crate::derive::Program,
+        part: Option<&part::Part>,
+        layer: u8,
+    ) {
         use head::special as sp;
+        let op = part.map(|p| p.op);
+        if let Some(p) = part
+            && crate::chars::is_basic_land_set(prog, p)
+        {
+            self.special |= sp::REMOVE_ALL;
+        }
         self.special |= match op {
             Some(part::Op::Control) => {
                 sp::CONTROLS

@@ -296,8 +296,9 @@ impl<G: Layout> Game<G> {
         // A granted ability counts as the face's (CR 113.10a).
         if let Some(at) = self.ability_face(slot as usize) {
             let v = gx_view::derive::Buffer::view(&*self.d);
-            let has =
-                gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, 0).is_some();
+            let has = self.prog.ability(at.0, at.1, 0).is_some()
+                || gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, i8)
+                    .is_some();
             if !has {
                 // A face no `def ... activated` names has a blank face (16).
                 return Err(not_impl(format!(

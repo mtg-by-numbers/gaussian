@@ -30,6 +30,12 @@
 //! other re-tests the changed ones. A reader pulls `sba_cand` first and then
 //! reads [`set`]. Nothing here allocates.
 
+mod basic;
+use basic::basic_abilities;
+pub use basic::{
+    BASIC_MANA_ROUTINE_BASE, basic_ability, basic_ability_by_routine, basic_mana_mask,
+};
+
 use crate::chars::{self, ch_flag};
 use crate::derive::{Facts, Program, View};
 use gx_prog::spell::Ability;
@@ -164,7 +170,8 @@ pub fn try_classify(
         put_bits(&mut m, i, &ab);
     }
     let granted = chars::grants_at(v.chars, si).1 != 0;
-    if m == [0; 3] && !granted {
+    let has_sub = chars::flags_at(v.chars, si) & ch_flag::SUBTYPES != 0;
+    if m == [0; 3] && !granted && !has_sub {
         return Ok(None);
     }
     let Some(e) = chars::get(v, si) else {
@@ -173,8 +180,13 @@ pub fn try_classify(
     if e.flags & ch_flag::LOST_ALL != 0 {
         m = [0; 3];
     }
-    if granted && !granted_ignored() {
-        return classify_granted(prog, v, f.n, si, own, m, e.controller());
+    let basic = if has_sub {
+        basic_mana_mask(prog, &e, face)
+    } else {
+        0
+    };
+    if (granted && !granted_ignored()) || basic != 0 {
+        return classify_granted(prog, v, f.n, (si, own), m, e.controller(), basic);
     }
     let [nonmana, mana, _] = m;
     let seat = usize::from(e.controller());
@@ -186,20 +198,23 @@ pub fn try_classify(
     }))
 }
 
-/// Folds granted abilities (`own + j`) into `m` or marks overflow past 8.
+/// Folds granted abilities (`own + j`), then the intrinsic basic-land mana
+/// abilities of WUBRG mask `basic` (CR 305.6, 305.7), into `m` or marks
+/// overflow past 8.
 fn classify_granted(
     prog: &dyn Program,
     v: &View<'_>,
     n_seats: usize,
-    si: usize,
-    own: u8,
+    (si, own): (usize, u8),
     mut m: [u8; 3],
     controller: u8,
+    basic: u8,
 ) -> Result<Option<Class>, crate::derive::DeriveError> {
     let mut nonmana_any = m[0] != 0;
     let mut mana_any = m[1] != 0;
     let mut overflow = false;
-    for (j, ab) in granted_abilities(prog, v, si).enumerate() {
+    let granted = granted_abilities(prog, v, si).filter(|_| !granted_ignored());
+    for (j, ab) in granted.chain(basic_abilities(basic)).enumerate() {
         let i = usize::from(own) + j;
         if i >= usize::from(MAX_SLOT_ABILITIES) {
             return Err(crate::derive::DeriveError::Capacity(
@@ -267,9 +282,9 @@ pub fn granted_abilities<'p>(
 
 /// Ability `i` of slot `si` in its one index space (see [`try_classify`]):
 /// printed ability `i` of `face` (the face [`chars::ability_face`] names,
-/// `None` face down), else granted ability `i - own`. Under `LOST_ALL` a
-/// printed index answers `None` (CR 613.1f). With no grant this is
-/// `prog.ability` alone, read as before.
+/// `None` face down; suppressed under `LOST_ALL`, CR 613.1f / 305.7), then
+/// layer-6 granted abilities from `own` on (CR 113.10a), then layer-4
+/// intrinsic basic-land mana abilities (CR 305.6, 305.7).
 pub fn ability_at<'p>(
     prog: &'p dyn Program,
     v: &View<'_>,
@@ -277,16 +292,23 @@ pub fn ability_at<'p>(
     si: usize,
     i: u8,
 ) -> Option<Ability<'p>> {
+    let flags = chars::flags_at(v.chars, si);
     let printed = face.and_then(|(card, f)| prog.ability(card, f, i));
-    if chars::grants_at(v.chars, si).1 == 0 {
-        return printed;
-    }
     if printed.is_some() {
-        return printed.filter(|_| chars::flags_at(v.chars, si) & ch_flag::LOST_ALL == 0);
+        return printed.filter(|_| flags & ch_flag::LOST_ALL == 0);
+    }
+    let granted = chars::grants_at(v.chars, si).1 != 0;
+    let has_sub = flags & ch_flag::SUBTYPES != 0;
+    if !granted && !has_sub {
+        return None;
     }
     let own = face.map_or(0, |(card, f)| own_count(prog, card, f));
-    let j = i.checked_sub(own)?;
-    granted_abilities(prog, v, si).nth(usize::from(j))
+    let j = usize::from(i.checked_sub(own)?);
+    let basic = chars::get(v, si)
+        .filter(|_| has_sub)
+        .map_or(0, |e| basic_mana_mask(prog, &e, face));
+    let granted = granted_abilities(prog, v, si).filter(|_| !granted_ignored());
+    granted.chain(basic_abilities(basic)).nth(j)
 }
 
 /// Whether slot `si` is a face-down permanent on the battlefield (CR 708.2).
@@ -554,15 +576,21 @@ pub fn decode_maybe_overflow(
             }
         }
     }
-    if !granted_ignored() {
-        for (j, ab) in granted_abilities(prog, v, si).enumerate() {
-            let i = usize::from(own) + j;
-            if i >= usize::from(MAX_SLOT_ABILITIES) {
-                break;
-            }
-            if ab.mana == mana && !(tapped && ab.tap) {
-                out |= 1u64 << i;
-            }
+    let basic = chars::get(v, si).map_or(0, |e| {
+        if chars::flags_at(v.chars, si) & ch_flag::SUBTYPES != 0 {
+            basic_mana_mask(prog, &e, face)
+        } else {
+            0
+        }
+    });
+    let granted = granted_abilities(prog, v, si).filter(|_| !granted_ignored());
+    for (j, ab) in granted.chain(basic_abilities(basic)).enumerate() {
+        let i = usize::from(own) + j;
+        if i >= usize::from(MAX_SLOT_ABILITIES) {
+            break;
+        }
+        if ab.mana == mana && !(tapped && ab.tap) {
+            out |= 1u64 << i;
         }
     }
     out

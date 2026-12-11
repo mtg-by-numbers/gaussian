@@ -61,6 +61,25 @@ fn ids(arg: u64) -> [u16; 4] {
     ]
 }
 
+/// Whether any non-zero id in `ids` is a basic land subtype (CR 205.3i, 305.6).
+pub(crate) fn any_basic_land(prog: &dyn Program, ids: [u16; 4]) -> bool {
+    let basics = prog.basic_land_subtypes();
+    basics != [0; 5] && ids.into_iter().any(|id| id != 0 && basics.contains(&id))
+}
+
+/// Whether layer-4 part `p` sets a land's subtype to one or more basic land
+/// types (CR 305.7): removes the land's printed abilities and replaces them
+/// with the new basic land types' intrinsic mana abilities.
+pub fn is_basic_land_set(prog: &dyn Program, p: &Part) -> bool {
+    p.op == Op::SetSubtypes && p.arg != ALL_CREATURE_TYPES && any_basic_land(prog, ids(p.arg))
+}
+
+/// The scenario mutant that leaves a basic-land set's printed abilities in
+/// place (CR 305.7): the one site both layer-4 walks read.
+pub fn keeps_abilities() -> bool {
+    gx_state::mutant::on("basic-land-set-keeps-abilities")
+}
+
 /// Whether entry `e` has subtype `id` (CR 205.3, 702.73a): either in its
 /// subtype cells or via changeling (`ch_flag::ALL_CREATURE_TYPES`) when `id`
 /// is a creature subtype.
@@ -158,6 +177,18 @@ fn clear_for_set(
     }
 }
 
+/// CR 305.7: when `Op::SetSubtypes` sets a land's subtype to one or more basic
+/// land types, remove its printed keywords, protection, and printed abilities.
+fn strip_for_basic_land(prog: &dyn Program, x: &mut ChEntry, ids: [u16; 4], all: bool, t: u16) {
+    if !all && t & ty::LAND != 0 && any_basic_land(prog, ids) && !keeps_abilities() {
+        x.protection = 0;
+        let mut s = super::sig_of(x);
+        super::set_field(&mut s, super::sig::KEYWORDS, 48, 0);
+        x.signature = s.to_le_bytes();
+        x.flags |= ch_flag::LOST_ALL;
+    }
+}
+
 /// Applies a layer-4 subtype part to `x` (CR 613.1d, 205.1a, 205.3d):
 /// `SetSubtypes` replaces only existing subtypes (and `ALL_CREATURE_TYPES`)
 /// whose card-type kinds both are requested and match `x`'s current card
@@ -181,6 +212,7 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
             if all && can_all {
                 x.flags |= ch_flag::ALL_CREATURE_TYPES;
             }
+            strip_for_basic_land(prog, x, ids, all, t);
         }
         // CR 205.3m: only the creature types go.
         Op::SetCreatureSubtypes if can_all => {

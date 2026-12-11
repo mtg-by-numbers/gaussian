@@ -610,7 +610,14 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         let Some(ab) = super::ability_of(cx.g, &*cx.d, prog, slot, i) else {
             break;
         };
-        if ab.mana && super::free(&ab) && !ab.costs.is_empty() {
+        // Any legged free mana ability, or a layer-4 intrinsic basic-land mana
+        // ability (which `Program::has_flex_mana` cannot see at build time),
+        // requires the full flexible source path.
+        if ab.mana
+            && super::free(&ab)
+            && (!ab.costs.is_empty()
+                || gx_view::act_sets::basic_ability_by_routine(ab.effect.routine).is_some())
+        {
             return true;
         }
         if super::coupled::shaped(&ab) {
