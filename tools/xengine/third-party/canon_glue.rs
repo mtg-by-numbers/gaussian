@@ -94,6 +94,11 @@ fn split(game: &Game, me: PlayerId, cost: &ManaCost, x: Option<u32>, srcs: &[Pay
 
 /// `split` of several costs paid together (a cast and its kicker, CR 601.2f).
 fn split_all(game: &Game, me: PlayerId, costs: &[&ManaCost], x: Option<u32>, srcs: &[PaySource]) -> Option<Option<(Owed, u32)>> {
+    split_ways(game, me, costs, x, srcs).map(|r| r.map(|(o, l, _)| (o, l)))
+}
+
+/// `split_all` with the way each flex symbol took (`canon_map::flex_split_ways`; none for a cost without any).
+fn split_ways(game: &Game, me: PlayerId, costs: &[&ManaCost], x: Option<u32>, srcs: &[PaySource]) -> Option<Option<(Owed, u32, Vec<u8>)>> {
     let (mut base, mut flex) = (Owed { colored: [0; 5], colorless: 0, generic: 0 }, Vec::new());
     for (i, cost) in costs.iter().enumerate() {
         let (o, f) = owed(cost, if i == 0 { x } else { Some(0) })?;
@@ -105,7 +110,7 @@ fn split_all(game: &Game, me: PlayerId, costs: &[&ManaCost], x: Option<u32>, src
         flex.extend(f);
     }
     let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
-    Some(if flex.is_empty() { plan_payment(&base, srcs).map(|_| (base, 0)) } else { flex_split(&base, &flex, srcs, have) })
+    Some(if flex.is_empty() { plan_payment(&base, srcs).map(|_| (base, 0, Vec::new())) } else { flex_split_ways(&base, &flex, srcs, have) })
 }
 
 /// The land types a "you may reveal a ... card from your hand" entry names (`["Swamp", "Forest"]`), read off
@@ -134,26 +139,99 @@ fn mana_spent(a: &ActivatedDef) -> u32 {
     m.generic + m.symbols.iter().sum::<u32>() + m.hybrid.iter().count() as u32 + m.twobrid.iter().sum::<u32>() + m.phyrexian.iter().sum::<u32>()
 }
 
-/// Whether the mana source option `q` may pay for option `o` (CR 106.6). Many restrictions are riders (the
-/// spell gains haste, cannot be countered) and limit nothing; a restriction is read as a limit only when its
-/// name says what it pays for: spells of a card type (artifact, instant or sorcery, creature), or abilities.
-fn restriction_admits(game: &Game, q: &ActionOption, o: &ActionOption) -> bool {
+/// What a payment is for, as a restriction on mana reads it (CR 106.6): the kind of action and its source.
+type PayFor = Option<(ActionKind, ObjectId)>;
+
+/// The purpose of option `o`: `None` for anything but a cast or an activation.
+fn purpose_of_option(o: &ActionOption) -> PayFor {
+    o.source.filter(|_| matches!(o.kind, ActionKind::CastSpell | ActionKind::ActivateAbility)).map(|s| (o.kind, s))
+}
+
+/// Whether the mana source option `q` may pay for `purpose` (CR 106.6). The restrictions that read card types,
+/// subtypes and source types are asked of the engine's own `may_pay` with the payment's characteristics (a
+/// "Dragon creature spell" and "abilities of artifact sources" included); many others are riders (the spell gains
+/// haste, cannot be countered) and limit nothing, and the rest are read by name.
+fn restriction_admits(game: &Game, q: &ActionOption, purpose: PayFor) -> bool {
     let Some(r) = q.restriction else { return true };
-    let r = format!("{r:?}");
-    let spells = r.contains("Spell");
-    let abilities = r.contains("Abilit");
-    match (o.kind, o.source) {
-        (ActionKind::CastSpell, Some(s)) => {
+    let Some((kind, s)) = purpose else { return true };
+    let name = format!("{r:?}");
+    let chars = game.chars(s);
+    let typed = ["Subtypes(", "Spells(", "Abilities(", "SpellsOrAbilities("].iter().any(|p| name.starts_with(p));
+    // "Of the chosen type" mana of an ability option names no type yet (CR 205.3m): not read here.
+    if typed && !name.contains("chosen: true") {
+        let payment = match kind {
+            ActionKind::CastSpell => ManaPayment::Spell {
+                types: chars.types,
+                subtypes: chars.subtypes,
+                colors: chars.colors,
+                x_cost: false,
+                legendary: false,
+                mana_value: 0,
+                x: false,
+                from: ZoneKind::Hand,
+                commander: false,
+                card: s,
+                face_down: false,
+            },
+            _ => ManaPayment::Ability {
+                source: chars.types,
+                subtypes: chars.subtypes,
+                on_battlefield: game.state.zone(Zone::BATTLEFIELD).contains(&s),
+                equip: false,
+                colors: chars.colors,
+                x_cost: false,
+            },
+        };
+        return r.may_pay(&payment);
+    }
+    let spells = name.contains("Spell");
+    let abilities = name.contains("Abilit");
+    match kind {
+        ActionKind::CastSpell => {
             if abilities && !spells {
                 return false;
             }
-            let t = game.chars(s).types;
+            let t = chars.types;
             let typed = [("rtifact", CardType::Artifact), ("Instant", CardType::Instant), ("Sorcery", CardType::Sorcery), ("Creature", CardType::Creature)];
-            let named: Vec<CardType> = typed.iter().filter(|(w, _)| r.contains(w)).map(|&(_, c)| c).collect();
+            let named: Vec<CardType> = typed.iter().filter(|(w, _)| name.contains(w)).map(|&(_, c)| c).collect();
             named.is_empty() || named.iter().any(|&c| t.has(c))
         }
-        (ActionKind::ActivateAbility, _) => !(spells && !abilities),
+        ActionKind::ActivateAbility => !(spells && !abilities),
         _ => true,
+    }
+}
+
+/// What the seat may spend as though it were another kind of mana for `purpose` (CR 609.4b): a static ability of
+/// a permanent on the battlefield ("you can spend mana of any type to cast creature spells"). `Some(true)` any
+/// type, `Some(false)` any colour, `None` neither.
+fn spend_any(game: &Game, me: PlayerId, purpose: PayFor) -> Option<bool> {
+    let (kind, s) = purpose?;
+    let chars = game.chars(s);
+    let purpose = match kind {
+        ActionKind::CastSpell => SpendingFor::Casting,
+        _ => SpendingFor::Activating(ManaPayment::Ability {
+            source: chars.types,
+            subtypes: chars.subtypes,
+            on_battlefield: game.state.zone(Zone::BATTLEFIELD).contains(&s),
+            equip: false,
+                colors: chars.colors,
+                x_cost: false,
+        }),
+    };
+    let spending = Spending { player: me, source: Some(s), purpose };
+    let q: &dyn Query = game;
+    let mut best = AnyMana::No;
+    for &c in game.state.zone(Zone::BATTLEFIELD) {
+        let obj = game.state.obj(c);
+        let asker = Asker { source: c, controller: obj.controller, instance: None, by: None, spell: false };
+        for rule in game.cards.get(obj.card).spend_any_mana {
+            best = best.max(rule(q, &asker, &spending));
+        }
+    }
+    match best {
+        AnyMana::No => None,
+        AnyMana::Color => Some(false),
+        AnyMana::Type => Some(true),
     }
 }
 
@@ -210,9 +288,9 @@ fn first_step(owed: &Owed, srcs: &[PaySource]) -> Pick {
     }
 }
 
-/// Whether option `o` is a mana ability that makes two or more mana in one activation.
-fn is_multi(game: &Game, o: &ActionOption) -> bool {
-    mana_ability(game, o).is_some_and(|a| multi_units(a) > 1)
+/// Whether option `o` is a mana ability that sacrifices its own permanent for two or more mana in one activation.
+fn is_sacrifice_multi(game: &Game, o: &ActionOption) -> bool {
+    mana_ability(game, o).is_some_and(|a| a.cost.sacrifice_self && multi_units(a) > 1)
 }
 
 /// The mana one activation of `a` surely adds net of its mana cost: its stated yield when no condition, yield
@@ -392,6 +470,9 @@ pub struct Canon {
     x_announced: Option<u32>,
     /// The ref of the permanent whose chosen ability taps it: no source while that ability is paid.
     own_tap: Option<u16>,
+    /// For each Phyrexian symbol of the chosen cast or activation, whether gaussian pays it with life, for
+    /// partner B's question which symbols to pay with 2 life (CR 107.4f).
+    life_ways: Vec<bool>,
 }
 
 impl Canon {
@@ -406,7 +487,7 @@ impl Canon {
             }
         }
         let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
-        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None }
+        Canon { sess, refs, x_max: None, unless_paying: None, kick_pending: false, revealing: None, own_tap: None, x_announced: None, life_ways: Vec::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -610,31 +691,50 @@ impl Canon {
         out
     }
 
-    /// Whether the canonical rule pays the option's cost from the pool and the mana abilities on offer.
-    fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
-        let Some(cost) = cost_of(game, o).map(|c| changed_cost(game, me, o, c)) else { return false };
-        // A spell with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f).
+    /// The sources the canonical rule pays option `o` from: the pool and the mana abilities on offer that the
+    /// payment's restrictions admit, the creatures or artifacts it could tap, and none of the permanent whose own
+    /// `{T}` the ability pays (CR 602.2b, 601.2h).
+    fn pay_sources(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Vec<PaySource> {
         let (srcs, opts) = self.pool_and_sources(game, me, options);
+        let purpose = purpose_of_option(o);
         let mut srcs: Vec<PaySource> =
-            srcs.into_iter().zip(&opts).filter(|(_, q)| q.is_none_or(|q| restriction_admits(game, q, o))).map(|(s, _)| s).collect();
+            srcs.into_iter().zip(&opts).filter(|(_, q)| q.is_none_or(|q| restriction_admits(game, q, purpose))).map(|(s, _)| s).collect();
+        widen(&mut srcs, spend_any(game, me, purpose));
         let taps = self.tap_sources(game, me, o);
         srcs.extend(taps);
-        // An ability whose cost taps its own permanent cannot also tap it for mana (CR 602.2b, 601.2h).
         if taps_itself(game, o) {
             let me_ref = self.r(o.source);
             srcs.retain(|s| s.source != me_ref);
         }
+        srcs
+    }
+
+    /// Whether the canonical rule pays the option's cost from the pool and the mana abilities on offer. A spell
+    /// with `{X}` is affordable when it is payable with X = 0 (CR 107.3, 601.2f).
+    fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
+        let Some(cost) = cost_of(game, o).map(|c| changed_cost(game, me, o, c)) else { return false };
+        let srcs = self.pay_sources(game, me, options, o);
         let Some(paid) = split(game, me, &cost, Some(0), &srcs) else {
             self.sess.exception(ExceptionClass::Unencodable, "cost outside the payment rule");
             return false;
         };
-        // This engine settles a Phyrexian symbol as its mana before any ask reaches the driver, so a cast that
-        // gaussian pays with life (CR 107.4f) cannot be followed here.
-        if paid.is_some_and(|(_, life)| life > 0) {
-            self.sess.exception(ExceptionClass::Unencodable, "Phyrexian symbol paid with life");
-            return false;
-        }
         paid.is_some()
+    }
+
+    /// The Phyrexian symbols of the chosen option's cost that gaussian pays with life, in the order partner B
+    /// asks them (by colour, CR 107.4f): the split's way for each (`flex_split`), for the answer to its
+    /// `PayLife` modes request.
+    fn phyrexian_life(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> Vec<bool> {
+        let Some(cost) = cost_of(game, o).map(|c| changed_cost(game, me, o, c)) else { return Vec::new() };
+        let n = cost.phyrexian.iter().map(|&n| n as usize).sum::<usize>();
+        if n == 0 {
+            return Vec::new();
+        }
+        let srcs = self.pay_sources(game, me, options, o);
+        match split_ways(game, me, &[&cost], Some(0), &srcs) {
+            Some(Some((_, _, ways))) if ways.len() >= n => ways[ways.len() - n..].iter().map(|&w| w == 1).collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// The largest `X` the pool and the mana abilities on offer can pay for the option's cost; `None` when the
@@ -748,6 +848,7 @@ impl Canon {
         self.x_max = None;
         self.kick_pending = false;
         self.own_tap = None;
+        self.life_ways.clear();
         self.x_announced = None;
         self.follow(game);
         let turn = game.state.turn.number;
@@ -839,6 +940,7 @@ impl Canon {
         let Some(o) = from[i] else { return Answer::Pass };
         self.kick_pending = recs[i].kicked;
         self.own_tap = taps_itself(game, o).then(|| self.r(o.source));
+        self.life_ways = self.phyrexian_life(game, me, options, o);
         match recs[i].kind {
             act::PLAY_LAND => st.lands += 1,
             act::CAST => {
@@ -943,10 +1045,20 @@ impl Canon {
             let mut it = keep.iter();
             opts.retain(|_| *it.next().unwrap_or(&true));
         }
-        // A source that makes two or more in one tap (a land sacrificed for two) is spent last, as gaussian's
-        // payment spends it: the plan without such taps when it pays, else with them in place of the same
-        // permanents' one-mana taps.
-        let multi: Vec<bool> = opts.iter().map(|o| o.is_some_and(|o| is_multi(game, o))).collect();
+        // Mana with a spending restriction pays only what the restriction allows (CR 106.6), as the
+        // affordability test reads it; a static ability may let any type pay (CR 609.4b).
+        let purpose = p.paying.map(|s| (if p.paying_act == act::CAST { ActionKind::CastSpell } else { ActionKind::ActivateAbility }, s)).filter(|_| p.paying_act != act::SPECIAL);
+        let keep: Vec<bool> = opts.iter().map(|q| q.is_none_or(|q| restriction_admits(game, q, purpose))).collect();
+        let mut it = keep.iter();
+        srcs.retain(|_| *it.next().unwrap_or(&true));
+        let mut it = keep.iter();
+        opts.retain(|_| *it.next().unwrap_or(&true));
+        widen(&mut srcs, spend_any(game, me, purpose));
+        // A source whose mana ability costs `{T}` and sacrificing itself and makes two or more (a land sacrificed
+        // for two) is a candidate only when no set without one pays (`canon.rs`, grain rule 2): the plan without
+        // such taps when it pays, else with them in place of the same permanents' one-mana taps. A multi-mana
+        // source that does not sacrifice itself is an ordinary source: fewest sources, then lowest ref.
+        let multi: Vec<bool> = opts.iter().map(|o| o.is_some_and(|o| is_sacrifice_multi(game, o))).collect();
         let lean: Vec<bool> = multi.iter().map(|m| !m).collect();
         let lean_pays = {
             let s: Vec<PaySource> = srcs.iter().zip(&lean).filter(|(_, k)| **k).map(|(s, _)| *s).collect();
@@ -1244,6 +1356,16 @@ impl Canon {
             RequestKind::ChooseColors { choices, count: 1, .. } => {
                 let choices: Vec<Color> = choices.iter().collect();
                 self.native_unless(game, p, request, st, |c| c.color(game, me, 0, &choices))
+            }
+            // Which Phyrexian symbols are paid with 2 life (CR 107.4f): gaussian's split decides, no decision record.
+            RequestKind::ChooseModes { modes, eligible, at_most, additional_cost: true, .. }
+                if !modes.is_empty() && modes.iter().all(|m| matches!(m, Label::PayLife(_))) =>
+            {
+                let page = eligible.len().min(self.life_ways.len());
+                let ways: Vec<bool> = self.life_ways.drain(..page).collect();
+                let mut chosen: Vec<u8> = eligible.iter().zip(&ways).filter(|(_, l)| **l).map(|(&i, _)| i).collect();
+                chosen.truncate(usize::from(*at_most));
+                Answer::Modes(chosen)
             }
             RequestKind::ChooseModes { additional_cost: true, source, eligible, .. }
                 if game.cards.get(game.state.obj(*source).card).modal.is_none() && eligible.contains(&NO_EXTRA_MODE) =>
