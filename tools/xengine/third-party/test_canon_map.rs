@@ -204,7 +204,11 @@ fn activate_ordinal_counts_activated_non_mana_abilities() {
 }
 
 fn src(source: u16, produces: &[usize]) -> PaySource {
-    PaySource { source, produces: produces.iter().fold(0, |m, &c| m | color_bit(c)), opt: false }
+    PaySource { source, produces: produces.iter().fold(0, |m, &c| m | color_bit(c)), opt: false, creature: false }
+}
+
+fn creature_src(source: u16, produces: &[usize]) -> PaySource {
+    PaySource { creature: true, ..src(source, produces) }
 }
 
 const W: usize = 0;
@@ -213,22 +217,23 @@ const R: usize = 3;
 const G: usize = 4;
 
 #[test]
-fn payment_colored_first() {
-    // {1}{G}: the green symbol goes first, to the lowest ref that makes green, then generic to the lowest left.
+fn payment_ascending_ref_order() {
+    // {1}{G}: the optimal set of non-creature sources is refs [10, 25] (beats [20, 25] and [10, 30]), tapped
+    // in ascending ref order: 10 for generic, 25 for green.
     let sources = [src(30, &[G]), src(20, &[W]), src(25, &[G]), src(10, &[R])];
     let owed = Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() };
     let plan = plan_payment(&owed, &sources).unwrap();
-    assert_eq!(plan, [(2, Some(G)), (3, None)]);
+    assert_eq!(plan, [(3, None), (2, Some(G))]);
 }
 
 #[test]
 fn payment_looks_past_a_pick_that_leaves_a_symbol_short() {
-    // {W}{G} from a white-green land (lowest ref) and a basic white source: the rule's own pick spends the
-    // two-colour land on white and leaves green short; the plan spends the basic on white instead.
+    // {W}{G} from a white-green land (ref 10) and a basic white source (ref 20): ref 10 pays green and ref 20
+    // pays white, tapped in ascending ref order.
     let sources = [src(10, &[W, G]), src(20, &[W])];
     let owed = Owed { colored: [1, 0, 0, 0, 1], generic: 0, ..Owed::default() };
     let plan = plan_payment(&owed, &sources).unwrap();
-    assert_eq!(plan, [(1, Some(W)), (0, Some(G))]);
+    assert_eq!(plan, [(0, Some(G)), (1, Some(W))]);
     // A cost no assignment pays is still short.
     let owed = Owed { colored: [0, 0, 0, 0, 2], generic: 0, ..Owed::default() };
     assert_eq!(plan_payment(&owed, &sources), None);
@@ -248,10 +253,10 @@ fn payment_lowest_ref_wins() {
 
 #[test]
 fn payment_source_making_two_colors() {
-    // A two-color source is lowest and serves the first color owed in W, U, B, R, G order; then it is used.
+    // Grain rule 2c: {20, 30} beats {20, 40} on ascending refs, so 20 pays blue and 30 pays white.
     let sources = [src(20, &[W, U]), src(30, &[W]), src(40, &[U])];
     let owed = Owed { colored: [1, 1, 0, 0, 0], generic: 0, ..Owed::default() };
-    assert_eq!(plan_payment(&owed, &sources).unwrap(), [(0, Some(W)), (2, Some(U))]);
+    assert_eq!(plan_payment(&owed, &sources).unwrap(), [(0, Some(U)), (1, Some(W))]);
     // Two sources of one permanent pay once.
     let twin = [src(20, &[W]), src(20, &[U]), src(30, &[U])];
     assert_eq!(plan_payment(&owed, &twin).unwrap(), [(0, Some(W)), (2, Some(U))]);
@@ -265,8 +270,8 @@ fn payment_source_making_two_colors() {
 fn payment_names_the_option_not_a_raw_entry() {
     // A pool entry and the `AssignMana` option that names it are two sources at the same ref: the payment is
     // made through the option, whichever index it sits at, so a bare pool entry stands in only for affordability.
-    let raw = PaySource { source: POOL_REF, produces: color_bit(W), opt: false };
-    let named = PaySource { source: POOL_REF, produces: color_bit(W), opt: true };
+    let raw = PaySource { source: POOL_REF, produces: color_bit(W), opt: false, creature: false };
+    let named = PaySource { source: POOL_REF, produces: color_bit(W), opt: true, creature: false };
     let owed = Owed { colored: [1, 0, 0, 0, 0], generic: 0, ..Owed::default() };
     let sources = [raw, named];
     assert_eq!(next_payment(&owed, &sources, &[false, false]), Pick::Source(1, Some(W)));
@@ -295,29 +300,127 @@ fn payment_unpayable() {
 
 #[test]
 fn payment_colorless_source_pays_generic_only() {
-    let sources = [PaySource { source: 5, produces: COLORLESS, opt: false }, src(9, &[G])];
-    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() }, &sources).unwrap(), [(1, Some(G)), (0, None)]);
+    let sources = [PaySource { source: 5, produces: COLORLESS, opt: false, creature: false }, src(9, &[G])];
+    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() }, &sources).unwrap(), [(0, None), (1, Some(G))]);
     assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 2], generic: 0, ..Owed::default() }, &sources), None);
 }
 
-/// A `{C}` symbol in the cost is a sixth symbol, owed after the five colors and before generic, and only
-/// a source that makes colorless mana pays it.
+/// A `{C}` symbol in the cost is a sixth symbol that only a source with `COLORLESS` pays; chosen sources are
+/// tapped in ascending ref order.
 #[test]
 fn payment_colorless_symbol() {
-    let sources = [PaySource { source: 9, produces: COLORLESS, opt: true }];
+    let sources = [PaySource { source: 9, produces: COLORLESS, opt: true, creature: false }];
     let owed = Owed { colorless: 1, ..Owed::default() };
     assert_eq!(next_payment(&owed, &sources, &[false]), Pick::Source(0, None));
     assert_eq!(plan_payment(&owed, &sources), Some(vec![(0, None)]));
     // A source that makes only a color cannot pay it.
     assert_eq!(plan_payment(&owed, &[src(9, &[G])]), None);
-    // {C}{1}: colorless first, then generic from the lowest ref that produces anything.
-    let two = [PaySource { source: 9, produces: COLORLESS, opt: true }, src(4, &[W])];
+    // {C}{1}: chosen set is {4, 9}, tapped in ascending ref order (4 generic, 9 colorless).
+    let two = [PaySource { source: 9, produces: COLORLESS, opt: true, creature: false }, src(4, &[W])];
     let owed = Owed { colorless: 1, generic: 1, ..Owed::default() };
-    assert_eq!(plan_payment(&owed, &two), Some(vec![(0, None), (1, None)]));
-    // The five colors still come first: a green symbol is paid before a colorless one.
-    let both = [PaySource { source: 3, produces: COLORLESS, opt: true }, src(5, &[G])];
+    assert_eq!(plan_payment(&owed, &two), Some(vec![(1, None), (0, None)]));
+    // {G}{C}: chosen set is {3, 5}, tapped in ascending ref order (3 colorless, 5 green).
+    let both = [PaySource { source: 3, produces: COLORLESS, opt: true, creature: false }, src(5, &[G])];
     let owed = Owed { colored: [0, 0, 0, 0, 1], colorless: 1, generic: 0 };
-    assert_eq!(plan_payment(&owed, &both), Some(vec![(1, Some(G)), (0, None)]));
+    assert_eq!(plan_payment(&owed, &both), Some(vec![(0, None), (1, Some(G))]));
+}
+
+/// Steps `next_payment` one pick at a time (marking the chosen permanent used and decrementing `owed`), so tests
+/// can check that incremental payment agrees with `plan_payment`.
+fn run_next_steps(mut owed: Owed, sources: &[PaySource]) -> Option<Vec<(usize, Option<usize>)>> {
+    let mut used = vec![false; sources.len()];
+    let mut out = Vec::new();
+    loop {
+        match next_payment(&owed, sources, &used) {
+            Pick::Done => return Some(out),
+            Pick::Short => return None,
+            Pick::Source(i, sym) => {
+                match sym {
+                    Some(c) => owed.colored[c] -= 1,
+                    None if owed.colorless > 0 && (sources[i].produces & COLORLESS) != 0 => owed.colorless -= 1,
+                    None => owed.generic -= 1,
+                }
+                let r = sources[i].source;
+                for (j, s) in sources.iter().enumerate() {
+                    if j == i || (r != POOL_REF && s.source == r) {
+                        used[j] = true;
+                    }
+                }
+                out.push((i, sym));
+            }
+        }
+    }
+}
+
+#[test]
+fn payment_land_beats_lower_ref_creature() {
+    // Grain rule 2: a lower-ref creature that makes any colour is left untapped when lands can pay {1}{G}{G}.
+    let sources = [
+        creature_src(16, &[W, U, 2, R, G]),
+        src(20, &[G]),
+        src(21, &[G]),
+        src(22, &[G]),
+    ];
+    let owed = Owed { colored: [0, 0, 0, 0, 2], generic: 1, ..Owed::default() };
+    assert_eq!(next_payment(&owed, &sources, &[false; 4]), Pick::Source(1, Some(G)));
+    let plan = plan_payment(&owed, &sources).unwrap();
+    let refs: Vec<u16> = plan.iter().map(|&(i, _)| sources[i].source).collect();
+    assert_eq!(refs, [20, 21, 22]);
+    assert_eq!(run_next_steps(owed, &sources), Some(plan));
+}
+
+#[test]
+fn payment_creature_pays_when_it_is_the_only_way() {
+    // Two lands and one lower-ref creature for {1}{G}{G}: all three must pay, tapped in ascending ref order.
+    let sources = [
+        creature_src(16, &[W, U, 2, R, G]),
+        src(20, &[G]),
+        src(21, &[G]),
+    ];
+    let owed = Owed { colored: [0, 0, 0, 0, 2], generic: 1, ..Owed::default() };
+    let plan = plan_payment(&owed, &sources).unwrap();
+    let refs: Vec<u16> = plan.iter().map(|&(i, _)| sources[i].source).collect();
+    assert_eq!(refs, [16, 20, 21]);
+    assert_eq!(run_next_steps(owed, &sources), Some(plan));
+
+    // Only the creature makes blue, while a higher-ref land covers the generic pip: 1 creature + 1 land beats 2 creatures.
+    let mixed = [
+        creature_src(10, &[U]),
+        creature_src(11, &[G]),
+        src(30, &[G]),
+    ];
+    let owed = Owed { colored: [0, 1, 0, 0, 0], generic: 1, ..Owed::default() };
+    let plan = plan_payment(&owed, &mixed).unwrap();
+    assert_eq!(plan, [(0, Some(U)), (2, None)]);
+    assert_eq!(run_next_steps(owed, &mixed), Some(plan));
+}
+
+#[test]
+fn payment_pool_paid_first_and_saves_creatures() {
+    // Pool {W} pays generic, higher-ref green land pays {G}, lower-ref creature stays untapped.
+    let sources = [
+        creature_src(16, &[G]),
+        src(25, &[G]),
+        PaySource { source: POOL_REF, produces: color_bit(W), opt: true, creature: false },
+    ];
+    let owed = Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() };
+    assert_eq!(next_payment(&owed, &sources, &[false; 3]), Pick::Source(2, None));
+    let plan = plan_payment(&owed, &sources).unwrap();
+    assert_eq!(plan, [(2, None), (1, Some(G))]);
+    assert_eq!(run_next_steps(owed, &sources), Some(plan));
+}
+
+#[test]
+fn payment_large_board_avoids_creatures() {
+    // More than 14 permanents (18 lands + 2 lower-ref creatures): still avoids every creature and picks lowest-ref lands.
+    let mut sources = vec![creature_src(16, &[W, U, 2, R, G]), creature_src(17, &[G])];
+    for r in 30..48u16 {
+        sources.push(src(r, &[G]));
+    }
+    let owed = Owed { colored: [0, 0, 0, 0, 2], generic: 3, ..Owed::default() };
+    let plan = plan_payment(&owed, &sources).unwrap();
+    let refs: Vec<u16> = plan.iter().map(|&(i, _)| sources[i].source).collect();
+    assert_eq!(refs, [30, 31, 32, 33, 34]);
 }
 
 /// Every golden `policy.tsv` row, through `canon_map`: options decoded to records, sorted back to the same

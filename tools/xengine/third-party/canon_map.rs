@@ -335,7 +335,8 @@ pub const COLORLESS: u8 = 1 << 5;
 /// Ref a mana pool entry is paid from: ahead of every source (it is already made).
 pub const POOL_REF: u16 = 0;
 
-/// A source of mana, as a plain record: its ref and what one tap can make (one mana per tap).
+/// A source of mana, as a plain record: its ref, what one tap can make (one mana per tap), whether an option
+/// names it, and whether it is currently a creature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PaySource {
     pub source: u16,
@@ -345,6 +346,8 @@ pub struct PaySource {
     /// activation), so the step is paid through that option. False for a bare pool entry, which only stands
     /// in for the affordability test: there is no action to take for it.
     pub opt: bool,
+    /// Whether the source is currently a creature (`canon.rs`, grain rule 2a).
+    pub creature: bool,
 }
 
 /// What is owed: colored symbols in `W, U, B, R, G` order, then `{C}` symbols, then generic.
@@ -366,108 +369,277 @@ pub enum Pick {
     Short,
 }
 
-fn lowest(sources: &[PaySource], used: &[bool], want: impl Fn(&PaySource) -> bool) -> Option<usize> {
-    (0..sources.len())
-        .filter(|&i| !used[i] && want(&sources[i]))
-        .min_by_key(|&i| (sources[i].source, !sources[i].opt, i))
+const ALL_MANA: u8 = 0b0011_1111;
+const PLAN_BUDGET: u32 = 200_000;
+
+struct PermCand {
+    source: u16,
+    creature: bool,
+    produces: u8,
+    entries: Vec<usize>,
 }
 
-/// The rule's next step: colored symbols first in `W, U, B, R, G` order, then `{C}`, then generic; each paid
-/// from the unused source with the lowest ref that produces it (generic: that produces anything). At one ref
-/// the source an option names is paid through that option, and a bare pool entry is a stand-in only.
-pub fn next_payment(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Pick {
-    for c in 0..5 {
-        if owed.colored[c] > 0 {
-            return match lowest(sources, used, |s| s.produces & color_bit(c) != 0) {
-                Some(i) => Pick::Source(i, Some(c)),
-                None => Pick::Short,
-            };
-        }
-    }
-    if owed.colorless > 0 {
-        return match lowest(sources, used, |s| s.produces & COLORLESS != 0) {
-            Some(i) => Pick::Source(i, None),
-            None => Pick::Short,
-        };
-    }
-    if owed.generic > 0 {
-        return match lowest(sources, used, |s| s.produces != 0) {
-            Some(i) => Pick::Source(i, None),
-            None => Pick::Short,
-        };
-    }
-    Pick::Done
+fn owed_needs(owed: &Owed) -> ([u32; 6], u32) {
+    let [w, u, b, r, g] = owed.colored.map(u32::from);
+    let need = [w, u, b, r, g, u32::from(owed.colorless)];
+    (need, need.iter().sum::<u32>() + owed.generic)
 }
 
-/// The whole payment of `owed` by the rule: `(source index, symbol paid)` in order, or `None` when a symbol
-/// finds no unused source. A permanent (a non-pool ref) pays once, however many abilities it lists.
-pub fn plan_payment(owed: &Owed, sources: &[PaySource]) -> Option<Vec<(usize, Option<usize>)>> {
-    // The rule's own order first; where its lowest-ref pick for one symbol leaves a later symbol short (a
-    // two-colour land spent on the colour a basic also makes), the next source in the same order is tried, so
-    // a cost the sources can pay is always found (CR 601.2g, 106.1) and the rule's plan is kept when it pays.
-    let mut used = vec![false; sources.len()];
-    let mut steps = Vec::new();
-    let mut budget = 20_000u32;
-    plan_from(*owed, sources, &mut used, &mut steps, &mut budget).then_some(steps)
-}
-
-fn plan_from(owed: Owed, sources: &[PaySource], used: &mut Vec<bool>, steps: &mut Vec<(usize, Option<usize>)>, budget: &mut u32) -> bool {
-    if *budget == 0 {
+/// Exact feasibility test by Hall's theorem over the six specific mana types (`W, U, B, R, G, C`).
+fn can_pay_masks(need: &[u32; 6], total_owed: u32, counts: &[u32; 64], total_sources: u32) -> bool {
+    if total_sources < total_owed {
         return false;
     }
-    *budget -= 1;
-    // The next symbol the rule pays and what a source must make for it.
-    let (sym, want): (Option<usize>, u8) = if let Some(c) = (0..5).find(|&c| owed.colored[c] > 0) {
-        (Some(c), color_bit(c))
-    } else if owed.colorless > 0 {
-        (None, COLORLESS)
-    } else if owed.generic > 0 {
-        (None, 0)
-    } else {
+    let active = (0..6u8).fold(0u8, |a, t| if need[usize::from(t)] > 0 { a | (1 << t) } else { a });
+    let mut sub = active;
+    while sub > 0 {
+        let req: u32 = (0..6).filter(|&t| sub & (1 << t) != 0).map(|t| need[t]).sum();
+        let avail: u32 = counts.iter().enumerate().skip(1).filter(|&(m, _)| (m as u8) & sub != 0).map(|(_, &c)| c).sum();
+        if avail < req {
+            return false;
+        }
+        sub = (sub - 1) & active;
+    }
+    true
+}
+
+/// Partitions unused producing sources into pool entries (`(!opt, idx)`) and permanents grouped by ascending ref.
+fn group_sources(sources: &[PaySource], used: &[bool]) -> (Vec<usize>, Vec<PermCand>) {
+    let (mut pool, mut non_pool) = (Vec::new(), Vec::new());
+    for (i, s) in sources.iter().enumerate() {
+        if !used.get(i).copied().unwrap_or(false) && (s.produces & ALL_MANA) != 0 {
+            if s.source == POOL_REF { pool.push(i); } else { non_pool.push(i); }
+        }
+    }
+    pool.sort_by_key(|&i| (!sources[i].opt, i));
+    non_pool.sort_by_key(|&i| (sources[i].source, !sources[i].opt, i));
+    let mut perms: Vec<PermCand> = Vec::new();
+    for i in non_pool {
+        let (s, m) = (sources[i], sources[i].produces & ALL_MANA);
+        if let Some(last) = perms.last_mut().filter(|p| p.source == s.source) {
+            last.creature |= s.creature;
+            last.produces |= m;
+            last.entries.push(i);
+        } else {
+            perms.push(PermCand { source: s.source, creature: s.creature, produces: m, entries: vec![i] });
+        }
+    }
+    (pool, perms)
+}
+
+fn can_pay(owed: &Owed, sources: &[PaySource]) -> bool {
+    let (need, total_owed) = owed_needs(owed);
+    if total_owed == 0 {
         return true;
-    };
-    // The rule's own pick first, and with it its symbol (it may pay `{C}` or generic in its own order).
-    let (first, sym) = match next_payment(&owed, sources, used) {
-        Pick::Done => return true,
-        Pick::Short => (None, sym),
-        Pick::Source(i, s) => (Some(i), s),
-    };
-    let want = match sym {
-        Some(c) => color_bit(c),
-        None if owed.colorless > 0 => COLORLESS,
-        None => want,
-    };
-    let mut cands: Vec<usize> =
-        (0..sources.len()).filter(|&i| !used[i] && if want == 0 { sources[i].produces != 0 } else { sources[i].produces & want != 0 }).collect();
-    cands.sort_by_key(|&i| (Some(i) != first, sources[i].source, !sources[i].opt, i));
-    let mut tried: Vec<u16> = Vec::new();
-    for i in cands {
-        // Two units of one permanent's kind are alike: try each permanent once.
-        let r = sources[i].source;
-        if r != POOL_REF && tried.contains(&r) {
-            continue;
+    }
+    let (pool, perms) = group_sources(sources, &[]);
+    let mut counts = [0u32; 64];
+    for &i in &pool { counts[usize::from(sources[i].produces & ALL_MANA)] += 1; }
+    for p in &perms { counts[usize::from(p.produces)] += 1; }
+    can_pay_masks(&need, total_owed, &counts, (pool.len() + perms.len()) as u32)
+}
+
+struct PaySearch<'a> {
+    perms: &'a [PermCand],
+    suf_cnt: Vec<[u32; 2]>,
+    suf_ty: Vec<[[u32; 6]; 2]>,
+    need: [u32; 6],
+    total_owed: u32,
+    counts: [u32; 64],
+    cur_total: u32,
+    cur_ty: [u32; 6],
+    skipped: [bool; 128],
+    picked: Vec<usize>,
+    budget: u32,
+}
+
+impl<'a> PaySearch<'a> {
+    fn dfs(&mut self, idx: usize, rem_nc: u32, rem_c: u32) -> bool {
+        if rem_nc == 0 && rem_c == 0 {
+            return can_pay_masks(&self.need, self.total_owed, &self.counts, self.cur_total);
         }
-        tried.push(r);
-        let mut next = owed;
-        match sym {
-            Some(c) => next.colored[c] -= 1,
-            None if owed.colorless > 0 => next.colorless -= 1,
-            None => next.generic -= 1,
+        if self.budget == 0 || idx >= self.perms.len() || rem_nc > self.suf_cnt[idx][0] || rem_c > self.suf_cnt[idx][1] {
+            return false;
         }
-        let marked: Vec<usize> = (0..sources.len()).filter(|&j| !used[j] && (j == i || (r != POOL_REF && sources[j].source == r))).collect();
-        for &j in &marked {
-            used[j] = true;
+        if (0..6).any(|t| self.need[t] > 0 && self.cur_ty[t] + rem_nc.min(self.suf_ty[idx][0][t]) + rem_c.min(self.suf_ty[idx][1][t]) < self.need[t]) {
+            return false;
         }
-        steps.push((i, sym));
-        if plan_from(next, sources, used, steps, budget) {
-            return true;
+        self.budget -= 1;
+        let p = &self.perms[idx];
+        let cls = (usize::from(p.creature) << 6) | usize::from(p.produces);
+        let want = if p.creature { rem_c > 0 } else { rem_nc > 0 };
+        // Include first for strict ascending ref order; skip if an identical `(creature, produces)` was excluded.
+        if want && !self.skipped[cls] {
+            self.counts[usize::from(p.produces)] += 1;
+            self.cur_total += 1;
+            for t in 0..6 { if p.produces & (1 << t) != 0 { self.cur_ty[t] += 1; } }
+            self.picked.push(idx);
+            if self.dfs(idx + 1, rem_nc - u32::from(!p.creature), rem_c - u32::from(p.creature)) {
+                return true;
+            }
+            self.picked.pop();
+            for t in 0..6 { if p.produces & (1 << t) != 0 { self.cur_ty[t] -= 1; } }
+            self.cur_total -= 1;
+            self.counts[usize::from(p.produces)] -= 1;
         }
-        steps.pop();
-        for &j in &marked {
-            used[j] = false;
+        let prev = self.skipped[cls];
+        self.skipped[cls] = true;
+        let found = self.dfs(idx + 1, rem_nc, rem_c);
+        self.skipped[cls] = prev;
+        found
+    }
+}
+
+fn try_drop(need: &[u32; 6], total_owed: u32, counts: &mut [u32; 64], cur_total: &mut u32, mask: u8) -> bool {
+    let m = usize::from(mask);
+    counts[m] -= 1;
+    *cur_total -= 1;
+    if can_pay_masks(need, total_owed, counts, *cur_total) {
+        return true;
+    }
+    counts[m] += 1;
+    *cur_total += 1;
+    false
+}
+
+fn fallback_set(need: &[u32; 6], total_owed: u32, pool_counts: &[u32; 64], pool_total: u32, perms: &[PermCand]) -> Vec<usize> {
+    let mut counts = *pool_counts;
+    for p in perms { counts[usize::from(p.produces)] += 1; }
+    let (mut cur_total, mut keep) = (pool_total + perms.len() as u32, vec![true; perms.len()]);
+    for drop_c in [true, false] {
+        for i in (0..perms.len()).rev().filter(|&i| perms[i].creature == drop_c) {
+            if try_drop(need, total_owed, &mut counts, &mut cur_total, perms[i].produces) {
+                keep[i] = false;
+            }
+        }
+    }
+    (0..perms.len()).filter(|&i| keep[i]).collect()
+}
+
+fn augment(u: usize, masks: &[u8], slots: &[(Option<usize>, u8)], seen: &mut [bool], match_slot: &mut [Option<usize>]) -> bool {
+    for free_only in [true, false] {
+        for s in 0..slots.len() {
+            if !seen[s] && (masks[u] & slots[s].1) != 0 && (!free_only || match_slot[s].is_none()) {
+                seen[s] = true;
+                if match_slot[s].is_none_or(|prev| augment(prev, masks, slots, seen, match_slot)) {
+                    match_slot[s] = Some(u);
+                    return true;
+                }
+            }
         }
     }
     false
+}
+
+/// Plans the full payment over unused `sources` by `canon.rs` grain rule 2: fewest creatures, fewest sources,
+/// ascending refs; pool entries first (`opt: true` before `opt: false`), then chosen sources in ascending ref order.
+fn plan_unused(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Option<Vec<(usize, Option<usize>)>> {
+    let (need, total_owed) = owed_needs(owed);
+    if total_owed == 0 {
+        return Some(Vec::new());
+    }
+    let (pool, perms) = group_sources(sources, used);
+    let (mut pool_counts, mut pool_ty) = ([0u32; 64], [0u32; 6]);
+    for &i in &pool {
+        let m = sources[i].produces & ALL_MANA;
+        pool_counts[usize::from(m)] += 1;
+        for (t, pt) in pool_ty.iter_mut().enumerate() { if m & (1 << t) != 0 { *pt += 1; } }
+    }
+    let pool_total = pool.len() as u32;
+    let mut all_counts = pool_counts;
+    for p in &perms { all_counts[usize::from(p.produces)] += 1; }
+    if !can_pay_masks(&need, total_owed, &all_counts, pool_total + perms.len() as u32) {
+        return None;
+    }
+
+    let picked_perms = if can_pay_masks(&need, total_owed, &pool_counts, pool_total) {
+        Vec::new()
+    } else {
+        let n = perms.len();
+        let (mut suf_cnt, mut suf_ty) = (vec![[0u32; 2]; n + 1], vec![[[0u32; 6]; 2]; n + 1]);
+        for i in (0..n).rev() {
+            suf_cnt[i] = suf_cnt[i + 1];
+            suf_ty[i] = suf_ty[i + 1];
+            let k = usize::from(perms[i].creature);
+            suf_cnt[i][k] += 1;
+            for t in 0..6 { if perms[i].produces & (1 << t) != 0 { suf_ty[i][k][t] += 1; } }
+        }
+        let (min_k, max_k) = (total_owed.saturating_sub(pool_total).max(1), (n as u32).min(total_owed));
+        let (max_nc, max_c) = (suf_cnt[0][0], suf_cnt[0][1].min(max_k));
+        let mut s = PaySearch {
+            perms: &perms, suf_cnt, suf_ty, need, total_owed, counts: pool_counts,
+            cur_total: pool_total, cur_ty: pool_ty, skipped: [false; 128], picked: Vec::new(), budget: PLAN_BUDGET,
+        };
+        let mut found = None;
+        'outer: for target_c in 0..=max_c {
+            for target_k in target_c.max(min_k)..=max_k {
+                let target_nc = target_k - target_c;
+                if target_nc > max_nc { continue; }
+                (s.counts, s.cur_total, s.cur_ty, s.skipped) = (pool_counts, pool_total, pool_ty, [false; 128]);
+                s.picked.clear();
+                if s.dfs(0, target_nc, target_c) { found = Some(std::mem::take(&mut s.picked)); break 'outer; }
+                if s.budget == 0 { break 'outer; }
+            }
+        }
+        found.unwrap_or_else(|| fallback_set(&need, total_owed, &pool_counts, pool_total, &perms))
+    };
+
+    // Keep highest-priority pool entries (`opt: true`, then lowest index) needed alongside `picked_perms`.
+    let mut counts = pool_counts;
+    for &pi in &picked_perms { counts[usize::from(perms[pi].produces)] += 1; }
+    let (mut cur_total, mut keep_pool) = (pool_total + picked_perms.len() as u32, vec![true; pool.len()]);
+    for j in (0..pool.len()).rev() {
+        if try_drop(&need, total_owed, &mut counts, &mut cur_total, sources[pool[j]].produces & ALL_MANA) {
+            keep_pool[j] = false;
+        }
+    }
+    let chosen_pool: Vec<usize> = pool.into_iter().zip(keep_pool).filter(|&(_, k)| k).map(|(i, _)| i).collect();
+
+    // Order chosen sources (pool first, then permanents in ascending ref order) and match each to a symbol.
+    let mut masks: Vec<u8> = chosen_pool.iter().map(|&i| sources[i].produces & ALL_MANA).collect();
+    masks.extend(picked_perms.iter().map(|&pi| perms[pi].produces));
+    let mut slots: Vec<(Option<usize>, u8)> = Vec::with_capacity(total_owed as usize);
+    for c in 0..5 { slots.extend(std::iter::repeat_n((Some(c), color_bit(c)), need[c] as usize)); }
+    slots.extend(std::iter::repeat_n((None, COLORLESS), need[5] as usize));
+    slots.extend(std::iter::repeat_n((None, ALL_MANA), owed.generic as usize));
+    let mut match_slot: Vec<Option<usize>> = vec![None; slots.len()];
+    for u in 0..masks.len() {
+        let mut seen = vec![false; slots.len()];
+        if !augment(u, &masks, &slots, &mut seen, &mut match_slot) { return None; }
+    }
+    let mut slot_of = vec![0usize; masks.len()];
+    for (s, m) in match_slot.into_iter().enumerate() { if let Some(u) = m { slot_of[u] = s; } }
+    let steps = slot_of.into_iter().enumerate().map(|(u, s)| {
+        let (sym, req_mask) = slots[s];
+        let orig = if u < chosen_pool.len() {
+            chosen_pool[u]
+        } else {
+            let p = &perms[picked_perms[u - chosen_pool.len()]];
+            p.entries.iter().copied().find(|&i| (sources[i].produces & req_mask) != 0).unwrap_or(p.entries[0])
+        };
+        (orig, sym)
+    }).collect();
+    Some(steps)
+}
+
+/// The rule's next step (`canon.rs`, grain rule 2): among all sets of unused sources that pay `owed` with the
+/// pool, picks the set smallest by (a) fewest creature sources, (b) fewest sources, (c) ascending refs, and
+/// returns the first step in ascending ref order (pool entries first, `opt: true` before `opt: false`).
+pub fn next_payment(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Pick {
+    if owed.colored == [0; 5] && owed.colorless == 0 && owed.generic == 0 {
+        return Pick::Done;
+    }
+    match plan_unused(owed, sources, used) {
+        Some(steps) => steps.first().map_or(Pick::Done, |&(i, sym)| Pick::Source(i, sym)),
+        None => Pick::Short,
+    }
+}
+
+/// The whole payment of `owed` by `canon.rs` grain rule 2: `(source index, symbol paid)` with pool entries
+/// first and chosen permanents in ascending ref order, or `None` when no set of unused sources pays `owed`.
+/// A permanent (a non-pool ref) pays once, however many abilities it lists.
+pub fn plan_payment(owed: &Owed, sources: &[PaySource]) -> Option<Vec<(usize, Option<usize>)>> {
+    plan_unused(owed, sources, &[])
 }
 
 /// One hybrid, monocolored hybrid or Phyrexian symbol (CR 107.4e, 107.4f) as gaussian's flex pip
@@ -504,7 +676,7 @@ impl Flex {
 /// life covers.
 fn completes(owed: Owed, life: u32, rest: &[Flex], sources: &[PaySource], have: i64) -> bool {
     match rest.split_first() {
-        None => i64::from(life) <= have && plan_payment(&owed, sources).is_some(),
+        None => i64::from(life) <= have && can_pay(&owed, sources),
         Some((&f, more)) => (0..2).any(|w| {
             let (mut o, mut l) = (owed, life);
             f.apply(w, &mut o, &mut l);
