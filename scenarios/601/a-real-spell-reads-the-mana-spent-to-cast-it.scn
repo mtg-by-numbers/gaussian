@@ -1,0 +1,150 @@
+# Mana spent to cast a spell is recorded as its total cost is paid (CR 601.2h)
+# and carried onto the permanent it becomes as it enters (CR 400.7, 614.1c).
+# Four real cards exercise all three mana-spent aggregations:
+# - Sky Warden (1965ca0e-1357-4437-82d3-1a78353ab5f1, {3}{U} 2/2): enters with
+#   a +1/+1 counter if at least three blue mana was spent (Count, Blue).
+# - Prism Beast (83865eee-709a-4a34-94f1-9b818f31323f, {4}{G} 2/3): enters with
+#   a +1/+1 counter for each colour of mana spent (DistinctColors).
+# - Mono Golem (d4c13349-2faa-46ec-bd8e-80a4e59ef407, {3} 2/2): enters with a
+#   +1/+1 counter if at least three mana of the same colour was spent
+#   (MaximumPerColor).
+# - Converging Call (1f514b02-7827-4087-a6b7-bd6a3f520a64, {3}{W} sorcery):
+#   creates a 1/1 token for each colour of mana spent (DistinctColors in a
+#   spell routine).
+scenario a-real-spell-reads-the-mana-spent-to-cast-it
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast mana entry counters oracle
+def "Sky Warden" oracle 1965ca0e-1357-4437-82d3-1a78353ab5f1
+def "Prism Beast" oracle 83865eee-709a-4a34-94f1-9b818f31323f
+def "Mono Golem" oracle d4c13349-2faa-46ec-bd8e-80a4e59ef407
+def "Converging Call" oracle 1f514b02-7827-4087-a6b7-bd6a3f520a64
+def "White Spring" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Spring" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Spring" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Red Spring" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Spring" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Sky Warden" as @short
+card p1 hand "Sky Warden" as @adamant
+card p1 hand "Prism Beast" as @prism
+card p1 hand "Mono Golem" as @golem
+card p1 hand "Converging Call" as @call
+card p1 battlefield "White Spring" as @w1
+card p1 battlefield "Blue Spring" as @u1
+card p1 battlefield "Blue Spring" as @u2
+card p1 battlefield "Blue Spring" as @u3
+card p1 battlefield "Black Spring" as @b1
+card p1 battlefield "Red Spring" as @r1
+card p1 battlefield "Green Spring" as @g1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: Only one blue mana spent ({U}{W}{R}{G}): no +1/+1 counter.
+[actions]
+p1 activate @u1
+p1 activate @w1
+p1 activate @r1
+p1 activate @g1
+p1 cast @short
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @short battlefield
+new-object @short
+counter @short +1/+1 0
+power @short 2
+
+# Case 2: Three blue mana spent ({U}{U}{U}{W}): enters with one +1/+1 counter.
+[actions]
+p1 op UNTAP @u1
+p1 op UNTAP @w1
+p1 op UNTAP @r1
+p1 op UNTAP @g1
+p1 activate @u1
+p1 activate @u2
+p1 activate @u3
+p1 activate @w1
+p1 cast @adamant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @adamant battlefield
+new-object @adamant
+counter @adamant +1/+1 1
+power @adamant 3
+
+# Case 3: Five distinct colours spent ({W}{U}{B}{R}{G}): five +1/+1 counters.
+[actions]
+p1 op UNTAP @u1
+p1 op UNTAP @u2
+p1 op UNTAP @u3
+p1 op UNTAP @w1
+p1 activate @w1
+p1 activate @u1
+p1 activate @b1
+p1 activate @r1
+p1 activate @g1
+p1 cast @prism
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @prism battlefield
+new-object @prism
+counter @prism +1/+1 5
+
+# Case 4: Three of one colour spent ({U}{U}{U}): MaximumPerColor >= 3 gives one counter.
+[actions]
+p1 op UNTAP @w1
+p1 op UNTAP @u1
+p1 op UNTAP @b1
+p1 op UNTAP @r1
+p1 op UNTAP @g1
+p1 activate @u1
+p1 activate @u2
+p1 activate @u3
+p1 cast @golem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @golem battlefield
+new-object @golem
+counter @golem +1/+1 1
+
+# Case 5: Four distinct colours spent on a spell ({W}{U}{R}{G}): creates four 1/1 tokens.
+[actions]
+p1 op UNTAP @u1
+p1 op UNTAP @u2
+p1 op UNTAP @u3
+p1 activate @w1
+p1 activate @u1
+p1 activate @r1
+p1 activate @g1
+p1 cast @call
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @call graveyard
+tokens p1 4 creature

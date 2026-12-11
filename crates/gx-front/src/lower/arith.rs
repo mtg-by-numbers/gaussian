@@ -13,6 +13,7 @@
 //! | `ObjectProperty` `CurrentOrLastKnown` of `ColorCount` of `EventSubject` ("the number of that spell's colors"; no other object) | `Expr::Sum(Prop::ColorCount, EventGroup)` | 603.2, 105.2, 202.2 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
+//! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -60,10 +61,14 @@ pub const KINDS: &[&str] = &[
     "PaymentRef::Activation",
     "ObjectPhase::Before",
     "Expr::TimesKicked",
+    "Expr::ManaSpent",
+    "SpentManaAggregation::Count",
+    "SpentManaAggregation::DistinctColors",
+    "SpentManaAggregation::MaximumPerColor",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/10";
+pub const VERSION: &str = "arith/11";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -130,6 +135,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             }
         }
         "ObjectProperty" => Ok(object_property(args(v))?),
+        "ManaSpent" => Ok(mana_spent(args(v))?),
         _ => return None,
     };
     Some(e.and_then(|e| {
@@ -236,6 +242,55 @@ fn object_property(a: &Value) -> Option<Expr> {
         ObjRef::EventSubject => return None,
     };
     Some(Expr::Of(p, o))
+}
+
+/// `ManaSpent`: mana or distinct colours spent to cast `object` matching
+/// `filter` (CR 601.2h, 207.2c, 105.4). Any other object reference (such as
+/// `Candidate`), filter combination or aggregation gives `None`.
+fn mana_spent(a: &Value) -> Option<Expr> {
+    let obj = a.get("object")?;
+    let o = match kind(obj)? {
+        "Source" => ObjRef::Source,
+        "EventSubject" => ObjRef::EventSubject,
+        "Target" => match obj_ref(obj).ok()? {
+            o @ ObjRef::Target(_) => o,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let flt = a.get("filter")?;
+    let snow = match flt.get("snow")? {
+        Value::Bool(b) => *b,
+        _ => return None,
+    };
+    let colors = flt.get("colors")?;
+    let plain = matches!(colors, Value::Null) && !snow;
+    let mask = match (colors, snow) {
+        (Value::Null, false) => 0x3F,
+        (Value::Null, true) => 0x40,
+        (Value::Arr(cs), false) if !cs.is_empty() => {
+            let mut m = 0u8;
+            for c in cs {
+                m |= match c.str()? {
+                    "White" => 1 << 0,
+                    "Blue" => 1 << 1,
+                    "Black" => 1 << 2,
+                    "Red" => 1 << 3,
+                    "Green" => 1 << 4,
+                    "Colorless" => 1 << 5,
+                    _ => return None,
+                };
+            }
+            m
+        }
+        _ => return None,
+    };
+    match a.get("aggregation").and_then(Value::str)? {
+        "Count" => Some(Expr::ManaSpent(o, mask)),
+        "DistinctColors" if plain => Some(Expr::ManaSpentColours(o)),
+        "MaximumPerColor" if plain => Some(Expr::ManaSpentMaxColour(o)),
+        _ => None,
+    }
 }
 
 /// `Moved(i)` when `v` is `Query { index: 0, objects: Transition }` whose

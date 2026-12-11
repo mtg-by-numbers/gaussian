@@ -80,10 +80,14 @@ fn arith_registers_its_kinds() {
         "PaymentRef::Activation",
         "ObjectPhase::Before",
         "Expr::TimesKicked",
+        "Expr::ManaSpent",
+        "SpentManaAggregation::Count",
+        "SpentManaAggregation::DistinctColors",
+        "SpentManaAggregation::MaximumPerColor",
     ] {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(arith::KINDS.len(), 22);
+    assert_eq!(arith::KINDS.len(), 26);
 }
 
 /// CR 107.1: "twice X", a sum, a difference, nested.
