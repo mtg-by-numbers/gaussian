@@ -10,6 +10,7 @@
 //! TSV report and one ticket per id that does not `follow`.
 
 pub mod suggest;
+pub mod synthetic;
 mod unobservable;
 
 pub use unobservable::Unobservable;

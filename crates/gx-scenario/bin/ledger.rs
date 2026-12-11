@@ -10,6 +10,7 @@
 //! cargo run -p gx-scenario --bin gx-ledger -- --run-only
 //! cargo run -p gx-scenario --bin gx-ledger -- --suggest-cites
 //! cargo run -p gx-scenario --bin gx-ledger -- --titles
+//! cargo run -p gx-scenario --bin gx-ledger -- --synthetic-ids
 //! cargo run -p gx-scenario --bin gx-ledger -- --files scenarios/119/a-duel-starts-at-twenty.scn
 //! ```
 //!
@@ -57,10 +58,13 @@ fn points_compiled_out(live: bool, registered: bool) -> bool {
 }
 
 /// Whether this invocation runs a mutant: the full ledger and its `--suggest-cites` and
-/// `--titles` derivations, or `--files` with `--mutant`. `--run-only`, `--affected` and plain
-/// `--files` run only the real (or dry) engine.
+/// `--titles` derivations, or `--files` with `--mutant`. `--run-only`, `--affected`,
+/// `--synthetic-ids` and plain `--files` run only the real (or dry) engine or parse files.
 fn runs_mutants(a: &Args) -> bool {
-    !a.run_only && a.affected.is_empty() && (a.files.is_empty() || a.mutant.is_some())
+    !a.run_only
+        && !a.synthetic_ids
+        && a.affected.is_empty()
+        && (a.files.is_empty() || a.mutant.is_some())
 }
 
 /// The command line.
@@ -74,6 +78,7 @@ struct Args {
     run_only: bool,
     suggest_cites: bool,
     titles: bool,
+    synthetic_ids: bool,
 }
 
 fn reject_mode_flags(mode: &str, a: &Args, affected_seen: bool) -> Result<(), String> {
@@ -116,6 +121,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--run-only" => a.run_only = true,
             "--suggest-cites" => a.suggest_cites = true,
             "--titles" => a.titles = true,
+            "--synthetic-ids" => a.synthetic_ids = true,
             "--mutant" => {
                 a.mutant = Some(it.next().ok_or("--mutant needs a name")?.clone());
             }
@@ -125,7 +131,11 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if a.affected.iter().any(|x| x == "--files") {
         return Err("--files cannot be combined with --affected".into());
     }
-    for (on, mode) in [(a.suggest_cites, "--suggest-cites"), (a.titles, "--titles")] {
+    for (on, mode) in [
+        (a.suggest_cites, "--suggest-cites"),
+        (a.titles, "--titles"),
+        (a.synthetic_ids, "--synthetic-ids"),
+    ] {
         if !on {
             continue;
         }
@@ -137,8 +147,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         if a.run_only {
             return Err(format!("{mode} cannot be combined with --run-only"));
         }
-        if a.suggest_cites && a.titles {
-            return Err("--suggest-cites cannot be combined with --titles".into());
+        if usize::from(a.suggest_cites) + usize::from(a.titles) + usize::from(a.synthetic_ids) > 1 {
+            return Err(format!(
+                "{mode} cannot be combined with another report mode"
+            ));
         }
         reject_mode_flags(mode, &a, affected_seen)?;
     }
@@ -292,6 +304,39 @@ fn suggest_cites(root: &Path, pin: &ledger::Pin, results: &[run::RunResult], row
     }
 }
 
+/// Runs `--synthetic-ids`: parses every scenario and prints the synthetic-only CR ids.
+fn synthetic_ids(root: &Path, inputs: &ledger::Inputs) -> ExitCode {
+    let rep = match ledger::synthetic::scan(root, &inputs.pin) {
+        Ok(r) => r,
+        Err(errs) => {
+            for e in errs {
+                eprintln!("gx-ledger: {e}");
+            }
+            return ExitCode::FAILURE;
+        }
+    };
+    eprintln!("{}", ledger::synthetic::summary_line(&rep.summary));
+    let _ = std::io::Write::write_all(
+        &mut std::io::stdout().lock(),
+        ledger::synthetic::tsv(&rep).as_bytes(),
+    );
+    status(inputs.problems.len())
+}
+
+/// Runs `--affected`: reads citations only on the dry engine (no engine run).
+fn run_affected(root: &Path, inputs: &ledger::Inputs, affected: &[String]) -> ExitCode {
+    let results: Vec<run::RunResult> = run::files(root)
+        .iter()
+        .map(|p| run::run_file(root, p, &inputs.pin, &mut run::DryEngine))
+        .collect();
+    let bad = inputs.problems.len() + report(&results);
+    let changed: Vec<&str> = affected.iter().map(String::as_str).collect();
+    for s in ledger::affected(&inputs.homes, &results, &changed) {
+        println!("{s}");
+    }
+    status(bad)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args = match parse_args(&args) {
@@ -333,19 +378,11 @@ fn main() -> ExitCode {
         };
         return run_files(&root, &inputs.pin, &args.files, mutation);
     }
-    // `--affected` reads citations only: the dry engine runs nothing, so the
-    // selection costs no engine run (16 "Affected scenarios").
+    if args.synthetic_ids {
+        return synthetic_ids(&root, &inputs);
+    }
     if !args.affected.is_empty() {
-        let results: Vec<run::RunResult> = run::files(&root)
-            .iter()
-            .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::DryEngine))
-            .collect();
-        let bad = inputs.problems.len() + report(&results);
-        let changed: Vec<&str> = args.affected.iter().map(String::as_str).collect();
-        for s in ledger::affected(&inputs.homes, &results, &changed) {
-            println!("{s}");
-        }
-        return status(bad);
+        return run_affected(&root, &inputs, &args.affected);
     }
     let results = run::run_real(&root, &inputs.pin);
     let bad = inputs.problems.len() + report(&results);
@@ -419,6 +456,7 @@ mod tests {
         assert!(go(&["--titles"]));
         assert!(go(&["--mutant", "X", "--files", "a.scn"]));
         assert!(!go(&["--run-only"]));
+        assert!(!go(&["--synthetic-ids"]));
         assert!(!go(&["--files", "a.scn"]));
         assert!(!go(&["--affected", "a.rs"]));
     }
@@ -470,7 +508,12 @@ mod tests {
                 .suggest_cites
         );
         assert!(parse_args(&s(&["--titles"])).expect("alone").titles);
-        for mode in ["--suggest-cites", "--titles"] {
+        assert!(
+            parse_args(&s(&["--synthetic-ids"]))
+                .expect("alone")
+                .synthetic_ids
+        );
+        for mode in ["--suggest-cites", "--titles", "--synthetic-ids"] {
             for other in [
                 &["--run-only"][..],
                 &["--out", "o.tsv"],
