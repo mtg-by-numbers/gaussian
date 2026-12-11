@@ -56,6 +56,10 @@ group! {
     /// (CR 701.9b, 602.2b broken). Engine point
     /// `random-discard-filter-ignored`.
     RandomDiscardFilterIgnored,
+    /// A `{Q}` untap cost emits `Untap` directly instead of staging
+    /// `stun::untap_or_unstun`, so a stun counter does not replace the untap
+    /// (CR 122.1d, 107.6, 118.11 broken). Engine point `untap-cost-skips-stun`.
+    UntapCostSkipsStun,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -66,6 +70,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostSourceUnread, "cost-source-unread"),
     (M::CostSourceCardUnread, "cost-source-card-unread"),
     (M::RandomDiscardFilterIgnored, "random-discard-filter-ignored"),
+    (M::UntapCostSkipsStun, "untap-cost-skips-stun"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -133,6 +138,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::RandomDiscardFilterIgnored,
     &["602.2b"],
     &["a-filtered-discard-at-random-needs-a-passing-card"],
+), (
+    M::UntapCostSkipsStun,
+    &["122.1d", "107.6", "118.11"],
+    &["a-stun-counter-replaces-an-untap-cost"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -148,6 +157,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::RandomDiscardFilterIgnored,
         "gx-core::control::activate::costs::random",
+    ),
+    (
+        M::UntapCostSkipsStun,
+        "gx-core::control::activate::costs::untap",
     ),
 ];
 
@@ -255,5 +268,32 @@ mod tests {
             &mut run::CoreEngine::mutant(Mutation::YardReturnToExile),
         );
         assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    }
+
+    /// CR 122.1d, 107.6, 118.11: a `{Q}` untap cost removes a stun counter
+    /// instead of untapping on the real engine and fails expectation under
+    /// `UntapCostSkipsStun` (which untaps directly).
+    #[test]
+    fn untap_cost_skips_stun_fails_the_stun_expectation() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let path = root.join("scenarios/122/a-stun-counter-replaces-an-untap-cost.scn");
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{good:?}");
+        let (bad, why) = run::run_file_traced(
+            &root,
+            &path,
+            &pin,
+            &mut run::CoreEngine::mutant(Mutation::UntapCostSkipsStun),
+        );
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+        let run::Outcome::Fail(ps) = &bad.outcome else {
+            panic!("expected Fail, got {:?}", bad.outcome);
+        };
+        assert_eq!(ps[0].line, 33, "{ps:?}");
+        assert_eq!(
+            ps[0].msg,
+            "expected Tapped(\"hound\"), engine has tapped false"
+        );
     }
 }

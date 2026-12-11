@@ -1,11 +1,12 @@
 //! `gx-core::stun`: the stun counter (CR 122.1d).
 //!
 //! "If a permanent with a stun counter would become untapped, instead remove
-//! a stun counter from it" (CR 122.1d). The two sites that untap one
+//! a stun counter from it" (CR 122.1d). The three sites that untap one
 //! permanent stage the event [`untap_or_unstun`] returns: the untap step's
-//! turn-based action (CR 502.3, `control::step::untap`) and the `UNTAP` op
-//! (CR 701.26a, `exec`'s `tap_untap`). An untapped permanent is not
-//! "becoming untapped", so both sites only ask for a permanent that is
+//! turn-based action (CR 502.3, `control::step::untap`), the `UNTAP` op
+//! (CR 701.26a, `exec`'s `tap_untap`), and `{Q}` untap costs (CR 107.6,
+//! 118.11, `control::activate::costs::untap`). An untapped permanent is not
+//! "becoming untapped", so all three sites only ask for a permanent that is
 //! tapped (CR 122.1d).
 //!
 //! Cost: one counter read per tapped permanent the effect untaps, the three

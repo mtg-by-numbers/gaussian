@@ -1,0 +1,71 @@
+# A stun counter replaces the untap of a {Q} cost (CR 122.1d, 107.6, 118.11):
+# paying {Q} on a tapped creature with haste and two stun counters removes one
+# stun counter instead of untapping it; the modified payment still pays the
+# cost, leaving the creature tapped so {Q} can be paid again to remove the
+# second stun counter, and a third time to actually untap it.
+scenario a-stun-counter-replaces-an-untap-cost
+cites 122.1d 107.6 118.11
+source cr-rule 122.1d
+seats 2
+format duel
+tag activate cost counters replace
+def "Rime Hound" creature 2/2 keywords haste activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost untap-this
+
+[setup]
+card p1 battlefield "Rime Hound" sick as @hound tapped counter stun 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# CR 107.6, 302.6, 702.10c: a tapped creature with haste can pay {Q} even when sick.
+[expect]
+offered activate @hound
+tapped @hound
+counter @hound stun 2
+
+# First activation: CR 122.1d replaces the untap with removing one stun counter,
+# and CR 118.11 counts the cost as paid; the creature stays tapped and eligible.
+[actions]
+p1 activate @hound
+
+[expect]
+tapped @hound
+counter @hound stun 1
+events Untap 0
+count p1 stack 1
+offered activate @hound
+
+# Second activation: removes the last stun counter; still tapped and eligible.
+[actions]
+p1 activate @hound
+
+[expect]
+tapped @hound
+counter @hound stun 0
+events Untap 0
+count p1 stack 2
+offered activate @hound
+
+# Third activation: no stun counter left, so {Q} untaps the creature.
+[actions]
+p1 activate @hound
+
+[expect]
+untapped @hound
+counter @hound stun 0
+events Untap 1
+count p1 stack 3
+not-offered activate @hound
+
+# All three activated abilities resolve.
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

@@ -1,11 +1,14 @@
 //! `gx-core::control::activate::costs::untap`: `{Q}` as a cost
-//! (`gx_prog::spell_legs::UNTAP_SELF`, CR 107.6, 602.2b, 118.3, 302.6).
+//! (`gx_prog::spell_legs::UNTAP_SELF`, CR 107.6, 602.2b, 118.3, 118.11, 122.1d,
+//! 302.6).
 //!
-//! The leg untaps the ability's own source in the cost stage, through `act`
-//! under the activation's undo mark, so untap replacements and "becomes
-//! untapped" triggers see it. It is payable only while the source is tapped
-//! (CR 602.2b), and a creature that is summoning sick and has no haste cannot
-//! pay it (CR 302.6, as for `{T}`). No decision is posed.
+//! The leg untaps the ability's own source in the cost stage (or removes one
+//! stun counter from it instead via `crate::stun::untap_or_unstun`, CR 122.1d,
+//! 118.11), through `act` under the activation's undo mark, so untap
+//! replacements and "becomes untapped" triggers see it. It is payable only
+//! while the source is tapped (CR 602.2b), and a creature that is summoning
+//! sick and has no haste cannot pay it (CR 302.6, as for `{T}`). No decision
+//! is posed.
 //!
 //! Cost: only an ability with the leg reaches this module; it reads the
 //! source's status and, when sick, its types once.
@@ -54,8 +57,9 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     })
 }
 
-/// Untaps the source (CR 107.6) and moves past the leg (`nx`). A source that
-/// cannot pay, or an untap a replacement drops, fails the activation.
+/// Untaps the source (CR 107.6), or removes one stun counter from it instead
+/// (CR 122.1d, 118.11), and moves past the leg (`nx`). A source that cannot
+/// pay, or an untap a replacement drops, fails the activation.
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -66,7 +70,16 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(nx))?;
-    if !emit(cx, f, &Event::untap(0, src.to_u32()))? {
+    let ev = if gx_state::mutant::on("untap-cost-skips-stun") {
+        Event::untap(0, src.to_u32())
+    } else {
+        let r = cx.g.regions();
+        r.slots.get(usize::from(src.slot)).map_or_else(
+            || Event::untap(0, src.to_u32()),
+            |s| crate::stun::untap_or_unstun(src.slot, r.counter_spill, s),
+        )
+    };
+    if !emit(cx, f, &ev)? {
         return Ok(Paid::Fail);
     }
     Ok(Paid::On(Flow::Continue))
