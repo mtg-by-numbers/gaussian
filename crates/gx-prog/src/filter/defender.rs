@@ -57,4 +57,18 @@ impl super::Filter {
     pub fn reads_unblocked(&self) -> bool {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::UNBLOCKED)
     }
+
+    /// Whether an atom tests a per-object this-turn history flag (CR 120.2a,
+    /// 120.3, 403.4, 508.6): shares [`needs::DEFENDER`](super::needs::DEFENDER).
+    pub fn reads_turn_history(&self) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+            matches!(
+                a.kind,
+                super::atom::ENTERED_THIS_TURN
+                    | super::atom::WAS_DEALT_DAMAGE_THIS_TURN
+                    | super::atom::ATTACKED_THIS_TURN
+                    | super::atom::DEALT_DAMAGE_THIS_TURN
+            )
+        })
+    }
 }

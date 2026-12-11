@@ -46,3 +46,109 @@ pub fn renowned(w: u64) -> u32 {
         get(w, gx_state::facts::RENOWNED) != 0 && !gx_state::mutant::on("renown-recheck-unseen"),
     )
 }
+
+/// The four per-object this-turn history flags and their designation ids
+/// (`gx_state::facts`: bits 53 to 56, ids 46 to 49).
+const TURN_HISTORY_FLAGS: [(Field, u8); 4] = [
+    (
+        gx_state::facts::ENTERED_THIS_TURN,
+        gx_state::facts::id::ENTERED_THIS_TURN,
+    ),
+    (
+        gx_state::facts::WAS_DEALT_DAMAGE_THIS_TURN,
+        gx_state::facts::id::WAS_DEALT_DAMAGE_THIS_TURN,
+    ),
+    (
+        gx_state::facts::ATTACKED_THIS_TURN,
+        gx_state::facts::id::ATTACKED_THIS_TURN,
+    ),
+    (
+        gx_state::facts::DEALT_DAMAGE_THIS_TURN,
+        gx_state::facts::id::DEALT_DAMAGE_THIS_TURN,
+    ),
+];
+
+/// Clears the four per-object this-turn history flags (CR 120.2a, 120.3,
+/// 403.4, 508.6, 514.2) on every live battlefield slot that carries one, as
+/// the next turn begins. Fast path scans `facts[..slot_high]` and emits
+/// nothing when no slot carries a bit.
+#[inline]
+pub fn clear_turn_history<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: crate::control::GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), crate::control::StepError> {
+    let any = {
+        let r = cx.g.regions();
+        let high = usize::from(r.header.slot_high).min(r.facts.len());
+        let mask = gx_state::facts::TURN_HISTORY.mask();
+        r.facts
+            .get(..high)
+            .is_some_and(|w| w.iter().any(|&x| x & mask != 0))
+    };
+    if !any {
+        return Ok(());
+    }
+    clear_turn_history_slow(cx)
+}
+
+#[cold]
+#[inline(never)]
+fn clear_turn_history_slow<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: crate::control::GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), crate::control::StepError> {
+    let mask = gx_state::facts::TURN_HISTORY.mask();
+    let mut batch: Option<u16> = None;
+    let high = {
+        let r = cx.g.regions();
+        usize::from(r.header.slot_high).min(r.facts.len())
+    };
+    for j in 0..high {
+        let found = {
+            let r = cx.g.regions();
+            let bf = gx_state::zone::battlefield(r.n);
+            let w = r.facts.get(j).copied().unwrap_or(0);
+            if w & mask == 0 {
+                None
+            } else {
+                r.slots.get(j).filter(|s| s.zone == bf).map(|s| {
+                    (
+                        w,
+                        gx_state::store::ObjRef {
+                            slot: j as u16,
+                            incarnation: s.incarnation,
+                        },
+                    )
+                })
+            }
+        };
+        let Some((w, obj)) = found else {
+            continue;
+        };
+        let b = match batch {
+            Some(id) => id,
+            None => {
+                let id = cx.batch()?;
+                batch = Some(id);
+                id
+            }
+        };
+        for &(field, id) in &TURN_HISTORY_FLAGS {
+            if get(w, field) != 0 {
+                let ev = gx_state::event::Event::new(gx_state::event::EventKind::Undesignate, b)
+                    .with_a(obj.to_u32())
+                    .with_c(u32::from(id));
+                cx.emit_with(&ev, &[])?;
+            }
+        }
+    }
+    Ok(())
+}

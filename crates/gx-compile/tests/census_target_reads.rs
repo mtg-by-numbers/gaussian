@@ -218,7 +218,11 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::Transformed
-        | Filter::Unblocked => {}
+        | Filter::Unblocked
+        | Filter::EnteredThisTurn
+        | Filter::WasDealtDamageThisTurn
+        | Filter::AttackedThisTurn
+        | Filter::DealtDamageThisTurn => {}
     }
 }
 

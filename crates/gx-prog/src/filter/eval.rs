@@ -2,7 +2,7 @@
 //! [`super::test`] (02 "Algorithms: filter test"): each atom's left value
 //! and its comparison with the right side.
 
-use super::{Atom, Candidate, Filter, FilterCx, atom, cmp, defender, sig, x};
+use super::{Atom, Candidate, Filter, FilterCx, atom, cmp, defender, sig, turn_history, x};
 use super::{NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR};
 
 pub(super) fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
@@ -26,6 +26,20 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
         cmp::GE => v >= k,
         _ => false,
     }
+}
+
+/// Evaluates a per-object this-turn history atom against `c.turn_history`
+/// (CR 120.2a, 120.3, 403.4, 508.6); `None` for any other atom kind.
+#[inline]
+const fn turn_history_lhs(kind: u8, bits: u8) -> Option<(i16, i16)> {
+    let mask = match kind {
+        atom::ENTERED_THIS_TURN => turn_history::ENTERED,
+        atom::WAS_DEALT_DAMAGE_THIS_TURN => turn_history::WAS_DEALT_DAMAGE,
+        atom::ATTACKED_THIS_TURN => turn_history::ATTACKED,
+        atom::DEALT_DAMAGE_THIS_TURN => turn_history::DEALT_DAMAGE,
+        _ => return None,
+    };
+    Some(((bits & mask != 0) as i16, 1))
 }
 
 /// An atom's left value and its constant right side, `None` for a kind that
@@ -161,6 +175,6 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
-        _ => return None,
+        _ => return turn_history_lhs(a.kind, c.turn_history),
     })
 }

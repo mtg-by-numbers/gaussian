@@ -232,6 +232,19 @@ fn keyword_at(k: Keyword) -> Result<u32, Refusal> {
     Ok(sig::KEYWORDS + m.trailing_zeros())
 }
 
+/// Compiles a per-object this-turn history filter literal (CR 120.2a, 120.3,
+/// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
+fn turn_history_lit(f: &Filter, neg: bool) -> Option<Lit> {
+    let kind = match f {
+        Filter::EnteredThisTurn => atom::ENTERED_THIS_TURN,
+        Filter::WasDealtDamageThisTurn => atom::WAS_DEALT_DAMAGE_THIS_TURN,
+        Filter::AttackedThisTurn => atom::ATTACKED_THIS_TURN,
+        Filter::DealtDamageThisTurn => atom::DEALT_DAMAGE_THIS_TURN,
+        _ => return None,
+    };
+    Some(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1))
+}
+
 pub(super) fn literal(
     f: &Filter,
     neg: bool,
@@ -239,6 +252,9 @@ pub(super) fn literal(
     table: &Subtypes,
     sx: &Scratch<'_>,
 ) -> Result<Lit, Refusal> {
+    if let Some(lit) = turn_history_lit(f, neg) {
+        return Ok(lit);
+    }
     let st = |b: u32| sig_lit(sig::STATUS + b, neg);
     Ok(match f {
         Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
@@ -286,6 +302,11 @@ pub(super) fn literal(
         Filter::Transformed => st(status::TRANSFORMED),
         // CR 509.1h, 702.49c: unblocked attacking creature (declare blockers through end of combat).
         Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
+        // Handled by `turn_history_lit` above.
+        Filter::EnteredThisTurn
+        | Filter::WasDealtDamageThisTurn
+        | Filter::AttackedThisTurn
+        | Filter::DealtDamageThisTurn => return Err("compile:filter literal".into()),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

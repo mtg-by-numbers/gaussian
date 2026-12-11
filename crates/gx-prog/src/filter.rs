@@ -128,6 +128,7 @@ pub struct Clause {
 }
 
 pub mod atom;
+pub use atom::turn_history;
 mod codec;
 mod codes;
 mod eval;
@@ -512,6 +513,12 @@ impl Filter {
                 atom::ATTACKING_SEAT | atom::UNBLOCKED => own |= f::COMBAT,
                 // CR 508.7a: the declared defender is the facts word's field.
                 atom::ATTACKED_CONTROLLER_THIS_COMBAT => ctx |= f::DESIGNATION,
+                // CR 120.2a, 120.3, 403.4, 508.6: per-object this-turn history
+                // bits live in the candidate's facts word (`DESIGNATION`).
+                atom::ENTERED_THIS_TURN
+                | atom::WAS_DEALT_DAMAGE_THIS_TURN
+                | atom::ATTACKED_THIS_TURN
+                | atom::DEALT_DAMAGE_THIS_TURN => own |= f::DESIGNATION,
                 // CR 310.9e: the candidate's controller, and the protector
                 // designation on the source's own slot.
                 atom::PROTECTOR => {
@@ -597,6 +604,9 @@ pub struct Candidate {
     /// Its printed ability kinds ([`atom::printed`] bits, CR 702.29b), filled
     /// only for a filter that [reads them](Filter::reads_printed), else 0.
     pub printed: u8,
+    /// Its per-object this-turn history flags ([`turn_history`] bits, facts
+    /// word bits 53 to 56), filled only when `reads_defender` holds, else 0.
+    pub turn_history: u8,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms

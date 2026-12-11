@@ -106,6 +106,35 @@ pub const SEAT_OFFSET: u8 = 23;
 /// [`defender::UNBLOCKED`](super::defender::UNBLOCKED) bit, which is set only
 /// from the declare blockers step through end of combat.
 pub const UNBLOCKED: u8 = 24;
+/// The candidate entered the battlefield this turn (CR 400.7, 403.4): `EQ`
+/// did, `NE` did not. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
+/// bit [`turn_history::ENTERED`].
+pub const ENTERED_THIS_TURN: u8 = 25;
+/// The candidate was dealt damage this turn (CR 120.3, 120.3d, 701.15a):
+/// `EQ` was, `NE` was not. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
+/// bit [`turn_history::WAS_DEALT_DAMAGE`].
+pub const WAS_DEALT_DAMAGE_THIS_TURN: u8 = 26;
+/// The candidate was declared as an attacker this turn (CR 508.4, 508.6):
+/// `EQ` did, `NE` did not. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
+/// bit [`turn_history::ATTACKED`].
+pub const ATTACKED_THIS_TURN: u8 = 27;
+/// The candidate dealt damage this turn (CR 120.2a, 120.3): `EQ` did, `NE`
+/// did not. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
+/// bit [`turn_history::DEALT_DAMAGE`].
+pub const DEALT_DAMAGE_THIS_TURN: u8 = 28;
+
+/// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
+/// `gx_state::facts::TURN_HISTORY` (facts word bits 53 to 56).
+pub mod turn_history {
+    /// Entered the battlefield this turn (CR 403.4; facts bit 53).
+    pub const ENTERED: u8 = 1 << 0;
+    /// Was dealt damage this turn (CR 120.3, 120.3d, 701.15a; facts bit 54).
+    pub const WAS_DEALT_DAMAGE: u8 = 1 << 1;
+    /// Was declared as an attacker this turn (CR 508.4, 508.6; facts bit 55).
+    pub const ATTACKED: u8 = 1 << 2;
+    /// Dealt damage this turn (CR 120.2a, 120.3; facts bit 56).
+    pub const DEALT_DAMAGE: u8 = 1 << 3;
+}
 
 /// Bits of a [`PRINTED`] atom's mask and of `Program::printed_abilities`.
 pub mod printed {

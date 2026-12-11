@@ -8,7 +8,11 @@
 pub const EVENT_GROUP: u16 = 1 << 0;
 /// An [`atom::COMMANDER`](super::atom::COMMANDER) atom (CR 903.3).
 pub const COMMANDER: u16 = 1 << 1;
-/// An [`atom::ATTACKING_SEAT`](super::atom::ATTACKING_SEAT) atom (CR 508.1b).
+/// An [`atom::ATTACKING_SEAT`](super::atom::ATTACKING_SEAT),
+/// [`atom::ATTACKED_CONTROLLER_THIS_COMBAT`](super::atom::ATTACKED_CONTROLLER_THIS_COMBAT),
+/// [`atom::UNBLOCKED`](super::atom::UNBLOCKED), or per-object this-turn history
+/// atom (CR 508.1b, 508.6, 509.1h, 403.4, 120.3): shared bit so `Filter` keeps
+/// its exact size and padding.
 pub const DEFENDER: u16 = 1 << 2;
 /// An atom that tests the candidate's subtypes (CR 205.3): `SUBTYPE`,
 /// `SUBTYPE_IN` or `CHOSEN_TYPE`.
@@ -56,7 +60,13 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::SOURCE_CARD => SOURCE_CARD,
         atom::PROTECTOR => PROTECTOR,
         atom::COMMANDER => COMMANDER,
-        atom::ATTACKING_SEAT | atom::ATTACKED_CONTROLLER_THIS_COMBAT | atom::UNBLOCKED => DEFENDER,
+        atom::ATTACKING_SEAT
+        | atom::ATTACKED_CONTROLLER_THIS_COMBAT
+        | atom::UNBLOCKED
+        | atom::ENTERED_THIS_TURN
+        | atom::WAS_DEALT_DAMAGE_THIS_TURN
+        | atom::ATTACKED_THIS_TURN
+        | atom::DEALT_DAMAGE_THIS_TURN => DEFENDER,
         atom::EVENT_GROUP => EVENT_GROUP,
         atom::TARGET_REF => TARGETS,
         atom::DEALT_TO_CONTROLLER => MARK,

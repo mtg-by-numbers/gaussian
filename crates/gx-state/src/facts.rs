@@ -152,6 +152,30 @@ pub const MARK_SRC: Field = field(48, 1, false);
 /// carried: a new object never attacked (CR 400.7).
 pub const ATTACKED_SEAT: Field = field(49, 4, false);
 
+/// Bit 53: this permanent entered the battlefield this turn (CR 400.7, 403.4).
+/// Not carried: a zone move clears it; cleared when the next turn begins and
+/// preserved in the LKI facts spill on departure.
+pub const ENTERED_THIS_TURN: Field = field(53, 1, false);
+
+/// Bit 54: this permanent was dealt damage this turn, regardless of whether
+/// damage remains marked on it (CR 120.3, 120.3d, 701.15a). Not carried;
+/// cleared on zone move and when the next turn begins; preserved in LKI spill.
+pub const WAS_DEALT_DAMAGE_THIS_TURN: Field = field(54, 1, false);
+
+/// Bit 55: this permanent was declared as an attacker this turn (CR 508.4,
+/// 508.6). Not carried; cleared on zone move and when the next turn begins;
+/// preserved in LKI spill.
+pub const ATTACKED_THIS_TURN: Field = field(55, 1, false);
+
+/// Bit 56: this permanent dealt damage this turn (CR 120.2a, 120.3). Not
+/// carried; cleared on zone move and when the next turn begins; preserved in
+/// LKI spill.
+pub const DEALT_DAMAGE_THIS_TURN: Field = field(56, 1, false);
+
+/// Bits 53-56: the four per-object this-turn history flags together, in the
+/// same bit order as `gx_prog::filter::turn_history` (bits 0..=3).
+pub const TURN_HISTORY: Field = field(53, 4, false);
+
 /// The bits a stack-to-battlefield move keeps: bits 0 to 27.
 pub const CARRY_MASK: u64 = 0x0FFF_FFFF;
 
@@ -277,6 +301,18 @@ pub mod id {
     /// The player this creature was declared to attack this combat, seat + 1,
     /// 1 to N (battlefield, value; CR 508.7a, 506.4).
     pub const ATTACKED_SEAT: u8 = 45;
+    /// This permanent entered the battlefield this turn (battlefield, flag;
+    /// CR 400.7, 403.4).
+    pub const ENTERED_THIS_TURN: u8 = 46;
+    /// This permanent was dealt damage this turn (battlefield, flag; CR 120.3,
+    /// 120.3d, 701.15a).
+    pub const WAS_DEALT_DAMAGE_THIS_TURN: u8 = 47;
+    /// This permanent was declared as an attacker this turn (battlefield,
+    /// flag; CR 508.4, 508.6).
+    pub const ATTACKED_THIS_TURN: u8 = 48;
+    /// This permanent dealt damage this turn (battlefield, flag; CR 120.2a,
+    /// 120.3).
+    pub const DEALT_DAMAGE_THIS_TURN: u8 = 49;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -352,6 +388,18 @@ pub const OBJECT: &[Entry] = &[
         At::Battlefield,
     ),
     val(id::ATTACKED_SEAT, ATTACKED_SEAT, At::Battlefield),
+    flag(id::ENTERED_THIS_TURN, ENTERED_THIS_TURN, At::Battlefield),
+    flag(
+        id::WAS_DEALT_DAMAGE_THIS_TURN,
+        WAS_DEALT_DAMAGE_THIS_TURN,
+        At::Battlefield,
+    ),
+    flag(id::ATTACKED_THIS_TURN, ATTACKED_THIS_TURN, At::Battlefield),
+    flag(
+        id::DEALT_DAMAGE_THIS_TURN,
+        DEALT_DAMAGE_THIS_TURN,
+        At::Battlefield,
+    ),
 ];
 
 /// The object entry of designation `id`.

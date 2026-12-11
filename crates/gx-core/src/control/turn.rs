@@ -590,6 +590,7 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // `BEGUN` is already set (`begin` wrote it before the proposal, and
     // `after_proposed` kept it): with nothing waiting, this path adds no write.
     super::activate::costs::clear_turn_marks(cx)?;
+    crate::facts::clear_turn_history(cx)?;
     Ok(Flow::Continue)
 }
 

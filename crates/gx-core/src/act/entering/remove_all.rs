@@ -256,6 +256,7 @@ fn part_filter_ok<B: ?Sized>(
         // refuses `engine:counter filter site`) reads no count.
         counters: 0,
         printed: 0,
+        turn_history: 0,
     };
     let attached = src_slot
         .filter(|_| f.reads_attached())
