@@ -363,8 +363,10 @@ impl Driver<'_> {
             ));
         }
         let before_stack = creating.is_some().then(|| self.stack_slots()).transpose()?;
-        let res_to = (!*hold).then(|| self.stack_count()).transpose()?;
+        self.mana_floor = None;
+        let mut res_to = (!*hold).then(|| self.stack_count()).transpose()?;
         let prep = self.begin_pay(at, *by)?;
+        let pool_before: u32 = self.pool_of(*by)?.iter().sum();
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
         let mut args = vec![
@@ -388,6 +390,13 @@ impl Driver<'_> {
         }
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
+        }
+        // CR 605.3b: a mana ability never uses the stack, so what it triggered
+        // (put on the stack under CR 117.5, before its controller next gets
+        // priority) stays there for the case's own passes.
+        if prep.is_none() && self.pool_of(*by)?.iter().sum::<u32>() > pool_before {
+            self.mana_floor = res_to;
+            res_to = res_to.map(|_| self.stack_count()).transpose()?;
         }
         self.finish_or_resolve(prep, res_to)?;
         if let (Some(alias), Some(before)) = (creating, before_stack) {
@@ -553,6 +562,10 @@ impl Driver<'_> {
         }
         if matches!(last, Some(Act::Cast { hold: false, .. })) {
             self.resolve(0)?;
+        } else if matches!(last, Some(Act::Activate { hold: false, .. }))
+            && let Some(floor) = self.mana_floor.take()
+        {
+            self.resolve(floor)?;
         }
         let at = step_index(self.read()?.step);
         if (step_index("attackers")..=step_index("end-combat")).contains(&at) {

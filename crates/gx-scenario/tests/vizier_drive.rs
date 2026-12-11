@@ -531,3 +531,43 @@ fn attackers_and_blockers_declare_in_either_written_order() {
         has(&out, &["$one.zone = A.graveyard", "$x.zone = B.graveyard"]);
     }
 }
+
+/// An aura: whenever enchanted creature becomes tapped, its controller draws.
+const TAP_AURA: &str = "9c3d2e1f-a5da-47f4-aea8-5861ef7e1b90";
+/// A creature with a `{T}: add` mana ability.
+const TAP_MANA_CREATURE: &str = "d3039b42-25d5-4fe2-955a-0d910d7395bd";
+
+#[test]
+fn mana_ability_leaves_the_trigger_it_caused_on_the_stack() {
+    if !have_release() {
+        return;
+    }
+    // CR 605.3b, 117.5: tapping the enchanted creature for mana puts the aura's
+    // trigger on the stack; a non-hold activation must not resolve it.
+    let state = format!(
+        "mana A = {{ blue: 5 }};\n\
+         card oracle \"{TAP_AURA}\" as $aura {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{TAP_MANA_CREATURE}\" as $host {{ owner = B; controller = B; zone = battlefield; \
+         controlled_since = before_current_turn; }}\n\
+         card oracle \"{BEAR}\" as $draw {{ owner = A; zone = A.library; }}"
+    );
+    let (code, out) = run(
+        &state,
+        "A cast $aura targeting $host;\nA pass priority;\nB activate $host ability printed 1;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(
+        out.contains("stack.objects = [") && !out.contains("stack.objects = []"),
+        "{out}"
+    );
+    has(&out, &["$host.tapped = true", "$draw.zone = A.library"]);
+
+    // As the case's last action, the same activation settles what it triggered.
+    let (code, out) = run(
+        &state,
+        "A cast $aura targeting $host;\nA pass priority;\nB activate $host ability printed 1;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["stack.objects = []", "$draw.zone = A.hand"]);
+}
+
