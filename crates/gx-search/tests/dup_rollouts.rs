@@ -389,8 +389,10 @@ fn duplicate_rollouts() {
             sims: SIMS,
             worlds,
             walk_cap: cap,
-            // The recorders mirror the unsettled walk (SRCH-FLIP2 moved the default).
+            // The recorders mirror the unsettled walk without resume
+            // (SRCH-FLIP2 moved leaf_settle; #4175 moved node_cache).
             leaf_settle: Settle::None,
+            node_cache: 0,
             ..Config::DEFAULT
         };
         let run = measure(&fx, &cfg);

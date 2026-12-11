@@ -312,3 +312,20 @@ fn selfplay_knobs_temp_noise_and_sims_pool_keys() {
         "search[adapt_fast_sims=25;adapt_top1_q16=52429]"
     );
 }
+
+#[test]
+fn node_cache_defaults_to_256_and_zero_disables_it() {
+    assert_eq!(Config::DEFAULT.node_cache, 256);
+    assert_eq!(key(Search, "node_cache").unwrap().default, "256");
+    let mut s = Settings::DEFAULT;
+    set(&mut s, Search, "node_cache", &Value::Int(256)).unwrap();
+    assert_eq!(s.config.node_cache, 256);
+    assert!(s.config.world_seeds);
+    assert_eq!(label("search", &s), "search");
+    set(&mut s, Search, "node_cache", &Value::Int(0)).unwrap();
+    assert_eq!(s.config.node_cache, 0);
+    assert_eq!(label("search", &s), "search[node_cache=0]");
+    set(&mut s, Search, "node_cache", &Value::Int(64)).unwrap();
+    assert_eq!(s.config.node_cache, 64);
+    assert_eq!(label("search", &s), "search[node_cache=64]");
+}
