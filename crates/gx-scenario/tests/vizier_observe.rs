@@ -290,7 +290,11 @@ fn created_tokens_are_numbered_in_object_arena_order() {
              B pass priority;\n\
              A pass priority;\n\
              B pass priority;\n\
-             B pass priority;"
+             B pass priority;\n\
+             A pass priority;\n\
+             B pass priority;\n\
+             A pass priority;\n\
+             B cast oracle \"{RIG}\" as $r2;"
         ),
     );
     assert_eq!(code, Code::Legal, "{out}");
