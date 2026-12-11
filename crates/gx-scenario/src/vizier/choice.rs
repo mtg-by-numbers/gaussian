@@ -133,3 +133,30 @@ impl Driver<'_> {
         }
     }
 }
+
+/// The most cost picks one activation closes on its own.
+const COST_PICKS_MAX: usize = 16;
+
+impl Driver<'_> {
+    /// Closes an activation's cost stage after the fixture's explicit picks:
+    /// an open stage that offers `DONE` (a Crew's "any number of creatures",
+    /// CR 702.122a) takes it; with no explicit pick, a stage whose one legal
+    /// choice is a single object takes that object (CR 602.2b, 601.2h).
+    pub(super) fn close_cost_stage(&mut self, by: usize, no_picks: bool) -> Result<(), Refusal> {
+        for _ in 0..COST_PICKS_MAX {
+            if !self.cost_stage_pending()? {
+                return Ok(());
+            }
+            let Some(p) = self.pending_choice()? else {
+                return Ok(());
+            };
+            let answer = match (no_picks, p.choices.as_slice()) {
+                (false, _) if p.done => Arg::Word("done".into()),
+                (true, [only]) => Arg::Int(i64::from(*only)),
+                _ => return Ok(()),
+            };
+            self.apply(by, Verb::Choose, vec![answer])?;
+        }
+        Ok(())
+    }
+}
